@@ -159,8 +159,13 @@ func (s starts) Stop(_ context.Context, asked capability.ConnectionStop) capabil
 	default:
 		s.note("stop")
 	}
-	if s.halting != nil {
-		close(s.halting)
+	s.mu.Lock()
+	halting := s.halting
+	s.halting = nil
+	s.mu.Unlock()
+	// Only the first of two Stops waits.
+	if halting != nil {
+		close(halting)
 		<-s.halted
 	}
 	return s.stop

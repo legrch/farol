@@ -1,7 +1,8 @@
-// What an answer must say beyond its data: where it stops short, how to read
-// on, and what to do after a refusal. Added beside what Go said, never in its
-// place, and read by the model on every call: keep it short.
+// What an answer must say beyond its data: where it stops short and how to read
+// on; answers.ts has the words for one that is not ok. Added beside what Go
+// said, never in its place, and read by the model on every call: keep it short.
 import { isUtf8 } from "node:buffer";
+import { explainFailure } from "./answers.ts";
 
 type Fields = Record<string, unknown>;
 type Answer = {
@@ -9,6 +10,7 @@ type Answer = {
   readonly code?: unknown;
   readonly message?: unknown;
   readonly data?: unknown;
+  readonly nativeRefusalReason?: unknown;
 };
 
 // One window of a command's stream. It is cut at a character's edge, as text
@@ -114,87 +116,103 @@ function filePiece(data: Fields): string | undefined {
     : `Nothing at this offset: the file has ${page.size} bytes.`;
 }
 
+// What a listing or a search met and left out, by kind. Names are not given: the
+// read rules do not open a link or a second name of a file.
+const kinds = [
+  ["links", "link", "links"],
+  ["hardLinks", "hard-linked file", "hard-linked files"],
+  ["special", "special file", "special files"],
+  [
+    "unnamed",
+    "entry with a name Farol does not take",
+    "entries with names Farol does not take",
+  ],
+  ["tooLarge", "file over 8 MiB", "files over 8 MiB"],
+  ["notText", "file that is not UTF-8 text", "files that are not UTF-8 text"],
+] as const;
+
+function leftOut(data: Fields): { words: string; one: boolean } | undefined {
+  const counts = (data.unshown ?? {}) as Fields;
+  const parts = kinds.flatMap(([key, one, many]) => {
+    const count = Number(counts[key] ?? 0);
+    return count
+      ? [{ count, text: `${count} ${count === 1 ? one : many}` }]
+      : [];
+  });
+  const last = parts.pop();
+  if (!last) return undefined;
+  const head = parts.map((part) => part.text).join(", ");
+  return {
+    words: head ? `${head} and ${last.text}` : last.text,
+    one: !head && last.count === 1,
+  };
+}
+
 function searchBounds(data: Fields): string {
+  const passed = leftOut(data);
+  // A search that hit any bound may not have met everything there is to count.
+  const floor = data.resultLimited || data.scanLimited ? "at least " : "";
   return [
     data.resultLimited &&
       "Partial: more lines match than are shown. Narrow the pattern or relativePath.",
     data.scanLimited &&
-      "Partial: not every file was searched. Search a smaller folder.",
+      ((data.unshown as Fields | undefined)?.stoppedEarly
+        ? "Partial: the search stopped at its time or size limit before every file. Search a smaller folder."
+        : "Partial: not every file was searched. Search a smaller folder; a file over 8 MiB is never searched."),
+    passed && `Not searched: ${floor}${passed.words}.`,
     "A folder search skips files .gitignore excludes, binary and non-UTF-8 files, links and excluded paths.",
   ]
     .filter(Boolean)
     .join(" ");
 }
 
-const reasons: Readonly<Record<string, string>> = {
-  WORKSPACE_EDIT_NO_MATCH:
-    "An oldText is not in the file as written. Read it again and copy the text.",
-  WORKSPACE_EDIT_NOT_UNIQUE:
-    "An oldText occurs more than once. Include surrounding lines until it occurs once.",
-  WORKSPACE_EDIT_OVERLAP: "Two edits cover the same text. Merge them.",
-  WORKSPACE_MUTATION_CONFLICT:
-    "The file already exists or is not what expectedSha256 says. Read it again: it may already hold the change.",
-  WORKSPACE_NOT_TEXT: "Not a UTF-8 text file: this tool cannot use it.",
-  WORKSPACE_NOT_FOUND:
-    "Nothing at this path. List the folder for the exact name.",
-  WORKSPACE_SEARCH_TIMEOUT:
-    "The search ran out of time and returned nothing. Search a smaller folder.",
-};
-
-// A start or a change can be refused ahead of the check that knows its
-// operation ID ran before, so a refusal speaks of this call only.
-const sentBefore = "if this operationId was sent before, that";
-const unstarted = `This call started nothing; ${sentBefore} command may have run: read it with computer_shell_read by its handle.`;
-export const maybeChanged = `${sentBefore} change may have been made: read it with computer_mutation_read.`;
-// A refused operation ID stays used.
-const another = "A corrected call needs a new operationId.";
-const changes = new Set(
-  ["write", "edit", "remove"].map((kind) => `computer_workspace_${kind}`),
-);
-// What Go answers to write=true in a Read only workspace.
-const readOnly = new Set([
-  "AUTHORITY_PATH_DENIED",
-  "AUTHORITY_MUTATION_OWNERSHIP_DENIED",
-]);
-
-function nextStep(
-  tool: string,
-  code: string,
-  write: boolean,
-  recorded: boolean,
-) {
-  const reason = Object.hasOwn(reasons, code) ? reasons[code] : undefined;
-  const stopping =
-    code === "COMPUTER_MCP_STOPPING" ? "Farol is stopping." : undefined;
-  const start = tool === "computer_shell_start";
-  if (start || changes.has(tool)) {
-    const spoken = start
-      ? unstarted
-      : `This call changed nothing; ${maybeChanged}`;
-    if (stopping) return `${stopping} ${spoken}`;
-    if (code === "COMPUTER_MUTATION_OPERATION_CONFLICT")
-      return "This operationId was used before. Read what that did with computer_mutation_read before you change anything.";
-    const why = !start
-      ? reason
-      : write && readOnly.has(code)
-        ? "Farol refused writing here. If the workspace is Read only, use write=false, or ask the owner to allow writing."
-        : undefined;
-    return [spoken, why, another].filter(Boolean).join(" ");
+// Where an ok answer stops short of what it may be taken for.
+function limits(tool: string, data: Fields): (string | undefined)[] {
+  if (tool === "computer_workspace_read") return [filePiece(data)];
+  if (tool === "computer_workspace_search") return [searchBounds(data)];
+  if (tool === "computer_workspace_list") {
+    const passed = leftOut(data);
+    return [
+      data.truncated
+        ? "Partial: the folder holds more than is listed here. List a subfolder or search it."
+        : undefined,
+      // A listing that stopped at its bound did not look at the rest.
+      passed &&
+        `${data.truncated ? "At least " : ""}${passed.words} ${passed.one ? "is" : "are"} not shown.`,
+    ];
   }
-  if (stopping) return stopping;
-  // A change read back as refused was not made.
-  if (tool === "computer_mutation_read")
-    return recorded && reason
-      ? `That change was not made. ${reason} ${another}`
-      : undefined;
-  if (tool === "computer_workspace_read" && code === "WORKSPACE_FILE_TOO_LARGE")
-    return "Too large to read whole: pass offset and length to read it in pieces.";
-  if (
-    tool === "computer_workspace_search" &&
-    code === "WORKSPACE_INVALID_REQUEST"
-  )
-    return "The pattern is outside the RE2 subset: write [0-9], [A-Za-z_] or [ \\t] for \\d, \\w, \\s, and drop \\b.";
-  return reason;
+  if (tool === "computer_workspace_bootstrap" && data.complete === false)
+    return [
+      "Partial: not all instructions that apply are here; what is missing is named.",
+    ];
+  if (tool === "computer_shell_start")
+    return [
+      "Started, which is not finished: read it with computer_shell_read by this operationId and handle.",
+    ];
+  if (tool === "computer_shell_cancel")
+    return [
+      data.status === "already_terminal"
+        ? "The command had already ended, so nothing was cancelled: read its result with computer_shell_read."
+        : "The cancel was taken, which does not show that the command ended: read it with computer_shell_read.",
+    ];
+  if (!tool.startsWith("coding_")) return [];
+  const receipt = data.receipt as Fields | undefined;
+  const parts = [data, data.result as Fields | undefined];
+  return [
+    parts.some((part) => part?.observed === false) &&
+      "This is the state Farol stored last, not one seen just now.",
+    data.resultUnavailable !== undefined &&
+      "The result text was not read; the status beside it holds, and calling again is safe.",
+    tool === "coding_task_list" &&
+      data.next !== undefined &&
+      "Partial: more tasks follow: pass next as cursor.",
+    tool === "coding_task_stop" &&
+      data.ended === false &&
+      "The stop was requested, not confirmed: read coding_task_status until the lifecycle ends.",
+    tool === "coding_task_operation_read" &&
+      receipt?.state === "outcome_unknown" &&
+      "What became of this request is not known: do not send it again. The owner can look in the provider's own app.",
+  ].map((note) => note || undefined);
 }
 
 /** `tool` is the name of the tool whose answer this is; `write` is what a
@@ -208,26 +226,20 @@ export function explainAnswer<T extends Answer>(
   const data = answer.data as Fields | undefined;
   let notes: (string | undefined)[] = [];
   let shown = data;
+  // What a command wrote is told with its state, whatever that state is.
   if (tool === "computer_shell_read" && data) {
     const output = commandOutput(data);
     shown = output.data;
     notes = output.notes;
-  } else if (answer.status === "refused")
-    notes = [nextStep(tool, String(answer.code), write, data !== undefined)];
-  else if (answer.status !== "ok" || !data) return answer;
-  else if (
-    tool.startsWith("coding_") &&
-    [data, data.result as Fields | undefined].some(
-      (part) => part?.observed === false,
-    )
-  )
-    notes = ["This is the state Farol stored last, not one seen just now."];
-  else if (tool === "computer_workspace_read") notes = [filePiece(data)];
-  else if (tool === "computer_workspace_search") notes = [searchBounds(data)];
-  else if (tool === "computer_workspace_list" && data.truncated)
+  } else if (answer.status !== "ok")
     notes = [
-      "Partial: the folder holds more than is listed here. List a subfolder or search it.",
+      explainFailure(tool, answer.status, String(answer.code), {
+        write,
+        recorded: data !== undefined,
+        reason: String(answer.nativeRefusalReason),
+      }),
     ];
+  else if (data) notes = limits(tool, data);
   const message = notes.filter(Boolean).join(" ");
   return {
     ...answer,

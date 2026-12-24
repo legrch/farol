@@ -15,7 +15,7 @@ describe("the owner's commands over the authority", () => {
     ["refused", "SETTINGS_REVISION_CONFLICT_X", "SETTINGS_UNAVAILABLE"],
     ["refused", undefined, "SETTINGS_UNAVAILABLE"],
     // Go refused the write, so nothing was saved.
-    ["refused", "SETTINGS_WRITE_FAILED", "SETTINGS_NOT_SAVED"],
+    ["refused", "SETTINGS_WRITE_FAILED", "SETTINGS_CHANGE_NOT_SAVED"],
     // Done under that code saved the folder first, as a check which had its
     // identity saved does: that is known, and the check may be asked again.
     ["done", "SETTINGS_WRITE_FAILED", "SETTINGS_NOT_SAVED_FOLDER_SAVED"],
@@ -37,7 +37,7 @@ describe("the owner's commands over the authority", () => {
       { unconfirmed: true },
       "SETTINGS_NOT_SAVED_CONNECTION_MAY_RUN",
     ],
-    ["neither", {}, "SETTINGS_NOT_SAVED"],
+    ["neither", {}, "SETTINGS_CHANGE_NOT_SAVED"],
   ])("say what a refused write had %s before it", (_, done, shown) => {
     const answer = {
       status: "refused",

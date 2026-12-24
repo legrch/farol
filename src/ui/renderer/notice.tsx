@@ -8,7 +8,7 @@ import {
   updateVersionLabel,
 } from "./update-eligibility";
 import { updateOutcomeUnresolved } from "../../modules/release/contract/installed";
-import { updateBlockMessage } from "../update-block-message";
+import { updateHoldMessage } from "../update-block-message";
 
 // The shell can remount this component while an update changes phase. A
 // dismissed popup stays hidden for this window session; the saved update and
@@ -105,9 +105,11 @@ export function UpdateNotice({
       <div>
         <strong>
           {update.phase === "failed"
-            ? update.code === "UPDATE_NETWORK_FAILURE"
-              ? "Update network request failed"
-              : "The update did not finish"
+            ? updateOutcomeUnresolved(update.code)
+              ? "Update result not confirmed"
+              : update.code === "UPDATE_NETWORK_FAILURE"
+                ? "Update network request failed"
+                : "The update did not finish"
             : `Farol ${updateVersionLabel(update.version)} is ${update.phase === "ready" ? "downloaded" : "available"}`}
         </strong>
         <p>
@@ -117,12 +119,14 @@ export function UpdateNotice({
               : "Review the update status when you choose."
             : update.phase === "ready"
               ? update.blockedBy && !isConfirmedBrowserBlock(update.blockedBy)
-                ? `Installation has not started. ${updateBlockMessage(update.blockedBy)}`
+                ? `Installation has not started. ${updateHoldMessage(update.blockedBy, update.installsByItself)}`
                 : update.blockedBy === "UPDATE_BROWSER_BUSY"
                   ? "ChatGPT was busy when Farol last checked. Installing now may interrupt it."
                   : update.blockedBy === "UPDATE_BROWSER_STATE_UNKNOWN"
                     ? "Farol could not confirm that ChatGPT is idle. Installing now may interrupt it."
-                    : "Ready to install. Farol will restart when you choose."
+                    : update.installsByItself
+                      ? "Ready to install. Farol installs it by itself when idle."
+                      : "Ready to install. Farol will restart when you choose."
               : "A new version is available when you’re ready."}
         </p>
         <button onClick={() => facade.overlay("update")}>View update</button>
@@ -212,7 +216,7 @@ function StoppedMessage({ snapshot, facade }: EngineStoppedProps) {
     <div className="notice engine-stopped">
       {/* The sentence alone is the alert, so it is announced once. */}
       <p id="engine-notice" role="alert">
-        Farol's engine keeps stopping.
+        Farol's engine keeps stopping. Try again, or quit Farol.
       </p>
       <button onClick={() => void ask("retry")}>Try again</button>
       <button onClick={() => void ask("quit")}>Quit Farol</button>

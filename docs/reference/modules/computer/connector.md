@@ -285,8 +285,9 @@ written:
   starts every core fresh; a start in the other mode settles nothing. A write
   that fails leaves the unknown for the next fresh start.
 - A confirmed [Stop](#one-owner-of-every-stop) of the owner or of an update, when
-  the start owner holds no effect without a known end. Quit records nothing, so
-  the next start settles.
+  the start owner holds no effect without a known end. Quit records only the
+  [owner's Stop that was still owed](#tunnel-client-process), so otherwise the
+  next start settles.
 
 It settles more than the client. A configuration of unknown outcome is a profile
 that may be partly written, which the next start writes anew; an open of unknown
@@ -316,25 +317,36 @@ native consent, the ChatGPT page and its admissions, and the 45 second app
 receipt wait (`connector/wait.ts`); it holds no key file, claim file or rule of
 either.
 
-- `Configure` is one key change: the reservation, the checks in their order, the
-  fence begun in the settings document, the key file replaced, the fence settled
-  or released. A key file failure before its rename keeps the old key and
-  releases the fence; from the rename on it is unknown, the fence stays and
-  nothing is repeated. A settlement that failed is retained in memory, and the
-  same key and tunnel over the same document repeat only the settlement. A core
-  that dies between the first save and the settlement leaves the fence, and after
-  a restart nothing is retained. A new key from the owner reopens the connection
-  in both cases: it names the generation and revision of the fence it takes over, the connect
-  fence must be the only thing unknown (no runtime, challenge or attachment
-  record and no pending app check), and the lock each tunnel client holds
-  (`client.lock`) must be free, so that no client goes on with the old key. The
-  document is read once more after that wait, and one that moved is refused as
-  stale. What was retained is forgotten once the file may be replaced. The
-  key is stored, the file is read back, and the same generation is settled. The
-  file decides which key counts: nothing of the lost change can land later, since
-  its calls ended with its process. Anything that is not proven keeps the fence,
-  and the owner may enter a key again. A key that names no fence stays refused
-  with `CONNECTOR_RUNTIME_OUTCOME_UNKNOWN`. A client of an app version older than
+- `Configure` is one key change: the reservation, the checks in their order, for
+  a new key the proof that no tunnel client is left (the lock each one holds,
+  `client.lock`, is free, so that none goes on with the old key), the fence
+  begun in the settings document, the key file replaced, the fence settled or
+  released. A key file failure before its rename keeps the old key and releases
+  the fence. After one from the rename on, the file is read back once, and its
+  digest is compared with that of the old key and of the new one: over the old
+  key, or still none, the fence this change began is released (one it took over
+  stays) and the key answered as not saved;
+  over the new one the folder is synced again, and only then the key counts as
+  saved. Anything else is unknown, the fence stays and nothing is repeated. Two
+  cases are left to the owner, who enters a key again: a core that was killed
+  inside the change, since no digest is kept for the next one, and a file that
+  proved neither key: it could not be read before the write or back after it, was
+  gone, held a third key, or held the new key while the sync of its folder failed
+  after the read. That second sync is taken as proof: a disk that reports a lost
+  write only once can still come back with the old key after a power cut. A settlement that failed is retained in memory, and the same key and
+  tunnel over the same document repeat only the settlement. A core that dies
+  between the first save and the settlement leaves the fence, and after a
+  restart nothing is retained. A new key from the owner reopens the connection
+  in both cases: it names the generation and revision of the fence it takes
+  over, the connect fence must be the only thing unknown (no runtime, challenge
+  or attachment record and no pending app check). The document is read once more
+  after the wait for that lock, and one that moved is refused as stale. What was
+  retained is forgotten once the file may be replaced. The key is stored, the
+  file is read back, and the same generation is settled. The file decides which
+  key counts: nothing of the lost change can land later, since its calls ended
+  with its process. Anything that is not proven keeps the fence, and the owner
+  may enter a key again. A key that names no fence stays refused with
+  `CONNECTOR_RUNTIME_OUTCOME_UNKNOWN`. A client of an app version older than
   that lock holds none and is not seen.
 - `Claim` writes the exclusive claim file and then the pending record. Only a
   done answer grants the Send. A claim of unknown outcome stays consumed and
@@ -347,8 +359,12 @@ either.
   and learns no path; without a saved key the configuration is refused before the
   tunnel owner hears of it.
 - `Settle` records whether a key is saved, where the settings say otherwise, and
-  answers it. The desktop asks at a launch, before any start or resume, and again
-  before a start. A key file that cannot be read records nothing.
+  answers it. The desktop asks at a launch, before any start or resume. A key
+  file that cannot be read records nothing.
+- Before that look, before each start reads the key's name and before each new
+  key, Go removes what a store that never ended left beside the file
+  (`.control-plane-api-key.<uuid>.tmp`): regular files of this user under exactly
+  that name, and no link. One that stays stops none of the three.
 - The record these commands write (the tunnel, the credential and its fence, the
   pending check and the attachment) is no change of
   `computer.settings.document.change`, which reads only what the
@@ -381,6 +397,27 @@ back; Go judges the name.
 desktop code with its answer, the order of its calls, the digests of the settings
 and the key, the claim bytes and the retained recovery. The rows are frozen:
 nothing records them again.
+
+Farol has no command that removes the key: the owner replaces it here or revokes
+it at OpenAI. Where a copy may be once it is replaced:
+
+| Place                                                      | Holds the key                                                                                                                                                              |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The key file                                               | the new one; the rename leaves no old one                                                                                                                                  |
+| `.control-plane-api-key.<uuid>.tmp` beside it              | only after an engine died in a store, until the next look or the next key; one that cannot be removed stays, is tried again each time, and no answer calls the key removed |
+| The tunnel client's profile and arguments                  | never: they name the file                                                                                                                                                  |
+| Settings, claims, journals, logs, the support file         | never                                                                                                                                                                      |
+| An installed update, its predecessor and its records       | never: they hold the app and not the profile                                                                                                                               |
+| The [preserved pair](../../../installed-update-runtime.md) | on purpose: the maintainer's supervised update copies the whole profile, with the key of that day. A key replaced later is still in it, so revoke that one at OpenAI       |
+| A backup of the Mac that the owner makes                   | as of its day; not Farol's                                                                                                                                                 |
+
+The token of the local model endpoint is swept the same way beside its own file.
+Its block in the owner's Codex `config.toml` carries it too: a backup Farol makes
+of that file has the token withheld, and a rollback removes what an earlier write
+or version left there, or fails. Two Farol apps can share that `config.toml`, so
+both looks leave a temporary younger than a minute, which another app may be
+writing. A rollback that met one has removed the block and still fails: asking
+again a minute later removes the rest.
 
 Where Go differs from what the desktop did, on purpose:
 
@@ -450,13 +487,26 @@ slot](#the-task-slot-in-checks-and-verifications).
   revision and starts from the old binding. Sleep may pause it only between that
   record and the open. What the supervision saw decides up to the launch: once
   the client is started, an expiry ends nothing, and the successor is recorded
-  and challenged as any start is.
+  and challenged as any start is. At most three recoveries within ten minutes
+  start a connector. A later one still records the lost one stopped, then answers
+  `CONNECTOR_RECOVERY_UNAVAILABLE` and starts nothing; the owner's start tries
+  again. Until a start or a Stop is asked, `observe` says `keepsStopping`, and
+  Home and Setup tell the owner why nothing is started.
 - `Observe` and `Signal` are the supervision: the samples and their delays are a
   rule of `domain/connector`, the timer and the power events are the caller's.
 
 An answer is done, refused (nothing was sent or written) or unknown, which also
 covers a start that failed after it had an effect. Nothing is retried. The package
 comment states the lock order.
+
+A start whose client is proven gone, with `unreachable` recorded, also says
+`clientGone`: the doctor failed, the configuration was refused before the client
+was launched, or the client ended or never published its health. The answer stays
+unknown where something was written, and the desktop reads it as refused, so the
+owner is told why and may connect again. The session such a start opened is
+ended by the next start, before it opens its own. A client that ran `init` and failed, one
+that published its health and never became ready, and an end that is not proven
+say nothing of it.
 
 `tests/integration/start` replays `tests/fixtures/connector-start-cases.json`:
 each path of the removed desktop code with its answer, its calls in order and the
@@ -516,7 +566,8 @@ the tunnel is stopped and the session closed whatever the lifecycle said.
   unknown. It records nothing of the runtime and clears no receipt: the command
   that asks it does. Where only a left client's
   [lock](#tunnel-client-process) is not confirmed, it answers
-  `CONNECTOR_EARLIER_CLIENT_ENDING`.
+  `CONNECTOR_EARLIER_CLIENT_ENDING`, and the owner's `Stop` saves a runtime that
+  still reads as running as unknown; a recovery's halt does the same.
 - `Drain` is the halt a resume asks under its own holds.
 - `Halt` is the halt under an original stop. The journal records that stop under
   the turn of the halt, so that no other stop runs between the record and the
@@ -564,7 +615,9 @@ Open: the saved runtime is rewritten only once a Stop is confirmed, and nothing
 else on disk says that the owner asked. Where the core dies during a Stop that
 was not yet answered, or the Stop answered unknown, the saved runtime still reads
 as running, and a later launch may connect again. The owner stops it once more.
-Only the desktop holds such a Stop back from
+It is not so where only an earlier client kept the owner's Stop from being
+confirmed: that answer saves the runtime as unknown. For every other such Stop,
+only the desktop holds it back from
 [the successor of a lost core](#the-go-owner-of-the-automatic-resume), and only
 while that run of the app lasts.
 
@@ -892,11 +945,31 @@ nothing, however late it runs, so a Stop is taken while a preparation waits for
 a member to leave.
 
 - An unreadable, foreign or half-written file refuses new work and is left
-  where it is. A start's fence reconciliation drops what the context store no
-  longer holds as running.
+  where it is, the cut markers below apart. The fence reconciliation drops what
+  the context store no longer holds as running. A launch runs it when the
+  [context owner starts](../chat/README.md): with the model route off, only
+  where a record stands.
+- A `stopping`, `revoked-` or `active-` marker that holds only a beginning of its
+  content, the empty one included, was cut short, as by a full disk, and stands
+  as a whole one does. A Stop or a revocation only closes admission: after a cut
+  Stop it stays closed until the ordinary confirmation under the exclusive
+  `lifetime.lock`, and the owner's next start of the connector removes the
+  marker. A cut `active-` marker, which only an earlier release published, is
+  history like any other: a member holds the shared `lifetime.lock` before it
+  writes its marker and for as long as it lives, and member markers are read only
+  under the exclusive one. A cut `prepared-` marker, which only an earlier
+  release published, admits nobody and no member joins over it. A revocation,
+  which runs under the exclusive lock, takes it as it takes a whole one, so that
+  it does not close the start. Any other content is refused.
 - A lifetime marker is written under a name of its own and takes the marker's
   name by an exclusive rename, so a reader beside the writer finds no marker or
-  a whole one. No rule reads a file that a crash left under the other name.
+  what its writer left. Where the write failed, a `prepared-` or `active-` marker
+  is taken back and never gets its name; a Stop's or a revocation's gets it. No
+  rule reads a file that a crash left under the other name.
+- 0.5.34 reads every marker only whole. Over a cut `active-` or `revoked-` marker
+  it refuses its own start; over a cut `stopping` marker it refuses a Stop, its
+  confirmation, a preparation and a join. It writes its markers at their own
+  names, so it can leave a cut one itself.
 - A change that may have reached the disk fails with an unknown outcome. A
   raise that answers unknown counts as raised.
 - No process identifier is recorded or consulted. Only the exclusive
@@ -1069,16 +1142,19 @@ signalled for a client the core does not own, and the next `Stop` asks again.
 
 Where only that held lock keeps an answer from being known, the answer is
 `CONNECTOR_EARLIER_CLIENT_ENDING`, and `app/services/connection` owes one
-ordinary Stop, also for a start of Farol's own. Every supervision period (30
-seconds) it asks only whether the lock is held, at most 20 times. Once it is
-free it runs that Stop, with Farol's resume held back until the record. It
-starts nothing. The Stop is recorded as the owner's where the owner's is owed,
-also with an update's in between, and otherwise settles the unknown runtime
-alone. A command of the owner or Quit cancels the debt, and so does a start
-begun after the answer that sent or wrote something; one still under way is
-asked about again. `observe` says `earlierClient`: `closing` while it asks,
-`open` after the last question, `closed` once the client ended and what was owed
-is recorded.
+ordinary Stop, also for a start or a recovery of Farol's own. Every supervision
+period (30 seconds) it asks only whether the lock is held, at most 20 times.
+Once it is free it runs that Stop, with Farol's resume held back until the
+record. It starts nothing. The Stop is recorded as the owner's where the owner's
+is owed, also with an update's in between or beside it, and otherwise settles the
+unknown runtime alone. An owner's Stop which joins one under way saves the
+unknown runtime as his own does. A command of the owner or Quit cancels the
+debt, and so does a start begun after the answer that sent or wrote something;
+one still under way is asked about again. Quit first records the owner's Stop that was owed where
+its own halt is confirmed, and waits for nothing more; where it is not, the next
+launch finds the saved unknown and does not give the connection back. `observe`
+says `earlierClient`: `closing` while it asks, `open` after the last question,
+`closed` once the client ended and what was owed is recorded.
 
 A Stop that Farol itself asks at an app start is the owner's to this rule: over
 a left client it answers `CONNECTOR_EARLIER_CLIENT_ENDING`, not

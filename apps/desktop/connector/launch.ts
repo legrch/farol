@@ -91,15 +91,20 @@ export async function startConnectorResume(
   }
 }
 
-/** A snapshot with what Go says now about an earlier connection's client. */
-export function withEarlierClient(
+/** A snapshot with what Go says now about the connection and is never saved. */
+export function withGoSays(
   snapshot: ProductConfigurationSnapshot,
   link: ReturnType<Link>,
 ): ProductConfigurationSnapshot {
-  const earlierClient = link?.seen?.earlierClient;
-  return snapshot.status === "ready" && earlierClient
-    ? { ...snapshot, earlierClient }
-    : snapshot;
+  const seen = link?.seen;
+  if (snapshot.status !== "ready" || !seen) return snapshot;
+  const { earlierClient, keepsStopping } = seen;
+  if (!earlierClient && !keepsStopping) return snapshot;
+  return {
+    ...snapshot,
+    ...(earlierClient ? { earlierClient } : {}),
+    ...(keepsStopping ? { keepsStopping } : {}),
+  };
 }
 
 /**
@@ -117,7 +122,7 @@ export function answeredCommands(connection: Link) {
     } finally {
       void connection()?.resume({ kind: "answered" });
     }
-    const snapshot = withEarlierClient(reply.snapshot, connection());
+    const snapshot = withGoSays(reply.snapshot, connection());
     if (
       snapshot.status === "ready" &&
       snapshot.settings.setup.computer.outcomeUnknown

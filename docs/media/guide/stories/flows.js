@@ -38,7 +38,7 @@ const farol = (
 const setup = (page, done, body, connected = false) =>
   farol(`Setup / ${page}`, progress(done) + body, { connected });
 const foot = (cont = false) =>
-  `<div class="foot">${btn("Back")}${cont ? pri("Continue", "continue") : off("Continue")}</div>`;
+  `<div class="foot">${btn("Previous step")}${cont ? pri("Continue", "continue") : off("Continue")}</div>`;
 
 const signPage = (status, cont = false) =>
   setup(

@@ -129,13 +129,14 @@ func dialConnector(members desktop.Sessions) func(context.Context, wire.Computer
 
 // LaunchRoot is the launch root of one state directory as a composition that
 // serves a connector's member itself takes it: the root's owner, which prepares
-// a launch for the member, and the sessions that admit members to it.
-func LaunchRoot(directory string) (memberdesktop.Owner, desktop.Sessions, error) {
+// a launch for the member, the sessions that admit members to it and what the
+// desktop asks of it.
+func LaunchRoot(directory string) (memberdesktop.Owner, desktop.Sessions, map[string]desktop.Method, error) {
 	launch, err := newLaunchOwners(directory)
 	if err != nil {
-		return memberdesktop.Owner{}, nil, err
+		return memberdesktop.Owner{}, nil, nil, err
 	}
-	return memberdesktop.Owner{Custody: launch.lifetime}, launch.members(), nil
+	return memberdesktop.Owner{Custody: launch.lifetime}, launch.members(), launch.pipe.Methods(), nil
 }
 
 // ContextFences is the execution fence of one state directory as the context
@@ -224,7 +225,8 @@ func (a *storageArea) stage() (*stageinfra.Owner, error) {
 // of process ends over it. A launch without one has a log that refuses every
 // call and runs nothing.
 func (a *storageArea) operationsLog(lifetime context.Context, ends auditdesktop.Ends) auditdesktop.Log {
-	parts := auditsvc.Dependencies{Ends: ends, Clock: accessrepo.Clock{}, Limits: audit.Kept, Generation: a.generation, Gate: &sync.Mutex{}}
+	parts := auditsvc.Dependencies{Ends: ends, Clock: accessrepo.Clock{}, Limits: audit.Kept, Generation: a.generation, Gate: &sync.Mutex{},
+		Interrupted: func() map[string]time.Time { return a.owned.mutationStore.UnsettledWrites() }}
 	_ = a.launch.State(func(directory string) error {
 		parts.Repository = auditrepo.New(filepath.Join(directory, "operations"), audit.Kept, time.Now)
 		return nil

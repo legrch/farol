@@ -46,8 +46,8 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 	s.stopping++
 	s.withdraw()
 	// This Stop speaks for itself, whatever an earlier answer still owed; only
-	// what the owner's Stop is owed stays his under an update's.
-	owners := command.By == Owner || command.By == Update && s.owed != nil && s.owed.owner
+	// what the owner's Stop is owed stays his under an update's and Quit's.
+	owners := command.By == Owner || s.owed != nil && s.owed.owner
 	s.owed = nil
 	s.mu.unlock()
 	s.move()
@@ -86,7 +86,9 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 	if owners && command.By != Quit && halted.Status == Unknown {
 		s.deps.Starts.HoldResume(kept)
 	}
-	if halted.Status != Done || command.By == Quit {
+	// Quit records only the owner's Stop that was still owed: its own halt has
+	// now found the client gone.
+	if halted.Status != Done || command.By == Quit && !owners {
 		return result, nil
 	}
 	purpose := connector.StopRequested

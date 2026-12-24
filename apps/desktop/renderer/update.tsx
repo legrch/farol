@@ -16,9 +16,10 @@ import {
   updateDownloadMessage,
 } from "../../../src/ui/renderer/download";
 import {
-  updateBlockMessage,
+  updateHoldMessage,
   updateResultMessage,
 } from "../../../src/ui/update-block-message";
+import { updateOutcomeUnresolved } from "../../../src/modules/release/contract/installed";
 import { retainedSetupIntents } from "./intents";
 import { unresolvedActions } from "./actions";
 import { Overlay } from "./overlay";
@@ -80,7 +81,11 @@ export function Update({
           ? `Previous version ${rollbackVersion} is retained for update safety.`
           : "No interrupted update needs recovery."
         : update.phase === "ready"
-          ? `Version ${updateVersionLabel(update.version)} is ready to install.`
+          ? `Version ${updateVersionLabel(update.version)} is ready to install.${
+              update.installsByItself && !update.blockedBy
+                ? " Farol installs it by itself when idle."
+                : ""
+            }`
           : update.phase === "available"
             ? `Version ${updateVersionLabel(update.version)} is available to download.`
             : update.phase === "failed"
@@ -92,6 +97,7 @@ export function Update({
                     "failed",
                     update.recoveryRequired,
                     update.code,
+                    update.retryAt,
                   )
               : update.phase === "unavailable"
                 ? updateResultMessage("unavailable")
@@ -140,9 +146,12 @@ export function Update({
                   : update.phase === "idle" && update.checkedAt !== null
                     ? "You’re up to date"
                     : update.phase === "failed" &&
-                        update.code === "UPDATE_NETWORK_FAILURE"
-                      ? "Update network request failed"
-                      : updateSheetTitles[update.phase]
+                        updateOutcomeUnresolved(update.code)
+                      ? "Update result not confirmed"
+                      : update.phase === "failed" &&
+                          update.code === "UPDATE_NETWORK_FAILURE"
+                        ? "Update network request failed"
+                        : updateSheetTitles[update.phase]
       }
       onClose={() => facade.overlay("none")}
       dismissible={update.phase !== "applying" || snapshot.engine === "stopped"}
@@ -236,8 +245,14 @@ export function Update({
               !recovery &&
               confirmedRestartAllowed(update) &&
               !isConfirmedBrowserBlock(blockedBy)
-                ? "The last restart did not begin. You can try again or review the current work."
-                : updateBlockMessage(blockedBy)}
+                ? `The last restart did not begin. ${updateHoldMessage(
+                    blockedBy,
+                    update.phase === "ready" && update.installsByItself,
+                  )} You can try again.`
+                : updateHoldMessage(
+                    blockedBy,
+                    update.phase === "ready" && update.installsByItself,
+                  )}
             </p>
             {recoveryMode && (
               <details>

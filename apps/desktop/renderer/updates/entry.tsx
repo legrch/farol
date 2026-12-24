@@ -24,7 +24,7 @@ import {
   updateDownloadMessage,
 } from "../../../../src/ui/renderer/download";
 import {
-  updateBlockMessage,
+  updateHoldMessage,
   updateResultMessage,
 } from "../../../../src/ui/update-block-message";
 import { updateOutcomeUnresolved } from "../../../../src/modules/release/contract/installed";
@@ -130,27 +130,29 @@ export function UpdatesWindow({ api }: { api: UpdatesAPI }) {
   const release = update?.phase === "available" || update?.phase === "ready";
   const title = !update
     ? "Updates unavailable"
-    : projection?.outcome === "unknown"
-      ? "Update status unconfirmed"
-      : update.phase === "available"
-        ? "A new version is available"
-        : update.phase === "ready"
-          ? "Ready to install"
-          : update.phase === "checking"
-            ? "Checking for updates"
-            : update.phase === "downloading"
-              ? "Downloading update"
-              : update.phase === "applying"
-                ? "Restarting to update"
-                : update.phase === "recovery"
-                  ? "Update needs recovery"
-                  : update.phase === "failed"
-                    ? "The update did not finish"
-                    : update.phase === "unavailable"
-                      ? "Updates unavailable"
-                      : update.phase === "idle" && update.checkedAt !== null
-                        ? "You’re up to date"
-                        : "Farol Updates";
+    : update.phase === "failed" && updateOutcomeUnresolved(update.code)
+      ? "Update result not confirmed"
+      : projection?.outcome === "unknown"
+        ? "Update status unconfirmed"
+        : update.phase === "available"
+          ? "A new version is available"
+          : update.phase === "ready"
+            ? "Ready to install"
+            : update.phase === "checking"
+              ? "Checking for updates"
+              : update.phase === "downloading"
+                ? "Downloading update"
+                : update.phase === "applying"
+                  ? "Restarting to update"
+                  : update.phase === "recovery"
+                    ? "Update needs recovery"
+                    : update.phase === "failed"
+                      ? "The update did not finish"
+                      : update.phase === "unavailable"
+                        ? "Updates unavailable"
+                        : update.phase === "idle" && update.checkedAt !== null
+                          ? "You’re up to date"
+                          : "Farol Updates";
   return (
     <main
       ref={frame}
@@ -180,6 +182,7 @@ export function UpdatesWindow({ api }: { api: UpdatesAPI }) {
               "failed",
               update.recoveryRequired,
               update.code,
+              update.retryAt,
             )}
           </p>
         ) : update.phase === "unavailable" ? (
@@ -232,7 +235,12 @@ export function UpdatesWindow({ api }: { api: UpdatesAPI }) {
         "blockedBy" in update &&
         update.blockedBy &&
         !installClearsHold(update) && (
-          <p role="status">{updateBlockMessage(update.blockedBy)}</p>
+          <p role="status">
+            {updateHoldMessage(
+              update.blockedBy,
+              update.phase === "ready" && update.installsByItself,
+            )}
+          </p>
         )}
       {projection && (
         <div className="automatic-update-choice">

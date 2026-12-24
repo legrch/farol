@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	recoverydomain "github.com/legrch/farol/modules/chat/domain/recovery"
 	"github.com/legrch/farol/pkg/profile"
 	"golang.org/x/sys/unix"
 )
@@ -274,105 +275,54 @@ func TestWithTaskBaselineSpansBothScanBoundaries(t *testing.T) {
 	}
 }
 
-// Computer keeps the stage files of a killed writer in one directory of its
-// root. It blocks no recovery and nothing in it is read; no other shape of the
-// name, and no other place, is admitted.
-func TestNamespacesAdmitTheComputerLeftoversDirectoryUnread(t *testing.T) {
-	const name = "mutations-leftovers"
-	build := func(t *testing.T) (string, string, string) {
-		parent, err := filepath.EvalSymlinks(t.TempDir())
-		if err != nil {
-			t.Fatal(err)
-		}
-		computer, chat, task := recoveryRoot(t, parent, "computer"), recoveryRoot(t, parent, "chat"), recoveryRoot(t, parent, "task")
-		for _, file := range []string{"computer-access.json", "computer-access.lock", ".mutation-writer.lock"} {
-			writePrivate(t, filepath.Join(computer.Path, file), "")
-		}
-		for _, file := range []string{"chat-lifecycle.claim", "chat-lifecycle.json", "chat-handoff.claim"} {
-			writePrivate(t, filepath.Join(chat.Path, file), "")
-		}
-		for _, directory := range []string{filepath.Join(computer.Path, "mutations"), filepath.Join(chat.Path, "chat-results")} {
-			if err := os.Mkdir(directory, 0700); err != nil {
-				t.Fatal(err)
+// A closed Computer root holds its fixed names and may hold what Computer's
+// writers add to them, each judged like a fixed one.
+func TestComputerDirectoryAdmitsWhatItsWritersAdd(t *testing.T) {
+	build := func(t *testing.T, added ...string) profile.Root {
+		root := recoveryRoot(t, "", "computer")
+		for name, kind := range recoverydomain.ComputerNames() {
+			path := filepath.Join(root.Path, name)
+			if kind == recoverydomain.Directory {
+				if err := os.Mkdir(path, 0700); err != nil {
+					t.Fatal(err)
+				}
+				continue
 			}
+			writePrivate(t, path, "")
 		}
-		return computer.Path, chat.Path, task.Path
-	}
-	both := func(t *testing.T, computer, chat, task string) []error {
-		t.Helper()
-		roots := []profile.Root{statRoot(t, computer), statRoot(t, chat), statRoot(t, task)}
-		return []error{Namespaces(context.Background(), roots[0], roots[1], roots[2], 1),
-			preservedNamespaces(context.Background(), roots[0], roots[1], roots[2], 0)}
-	}
-	// The two inventories differ only in the steps: give each its own pair.
-	stepped := func(t *testing.T, chat string) {
-		writePrivate(t, filepath.Join(chat, "chat-handoff-0001.attempt"), "a")
-		writePrivate(t, filepath.Join(chat, "chat-handoff-0001.commit"), "c")
-	}
-	admitted := func(t *testing.T, computer, chat, task string) {
-		t.Helper()
-		if err := both(t, computer, chat, task)[1]; err != nil {
-			t.Fatal("the preserved inventory refused", err)
+		for _, name := range added {
+			writePrivate(t, filepath.Join(root.Path, name), "{}")
 		}
-		stepped(t, chat)
-		if err := both(t, computer, chat, task)[0]; err != nil {
-			t.Fatal("the inventory refused", err)
-		}
+		return statRoot(t, root.Path)
 	}
-	refusedByBoth := func(t *testing.T, computer, chat, task string) {
-		t.Helper()
-		if err := both(t, computer, chat, task)[1]; !refused(err) {
-			t.Fatal("the preserved inventory admitted", err)
-		}
-		stepped(t, chat)
-		if err := both(t, computer, chat, task)[0]; !refused(err) {
-			t.Fatal("the inventory admitted", err)
+	used := []string{"computer-stop-prerequisite.json", "computer-stop-prerequisite.present", ".computer-access-first.tmp"}
+	if err := computerDirectory(context.Background(), build(t, used...)); err != nil {
+		t.Fatal("a used root is refused", err)
+	}
+	if err := computerDirectory(context.Background(), build(t, "computer-transition.json")); !refused(err) {
+		t.Fatal("an unnamed file is admitted", err)
+	}
+	public := build(t, used...)
+	if err := os.Chmod(filepath.Join(public.Path, used[0]), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := computerDirectory(context.Background(), public); !refused(err) {
+		t.Fatal("a public record is admitted", err)
+	}
+	// A journal and its witness go together; a first write stands for one.
+	for _, half := range used[:2] {
+		if err := computerDirectory(context.Background(), build(t, half)); !refused(err) {
+			t.Fatal("half a pair is admitted", half, err)
 		}
 	}
-	mkdir := func(t *testing.T, path string, mode os.FileMode) {
-		t.Helper()
-		if err := os.Mkdir(path, 0700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Chmod(path, mode); err != nil {
-			t.Fatal(err)
-		}
+	if err := computerDirectory(context.Background(), build(t, used[1], ".computer-stop-prerequisite-first.tmp")); err != nil {
+		t.Fatal("a first write beside its witness is refused", err)
 	}
-	t.Run("absent", func(t *testing.T) {
-		computer, chat, task := build(t)
-		admitted(t, computer, chat, task)
-	})
-	t.Run("present and unread", func(t *testing.T) {
-		computer, chat, task := build(t)
-		mkdir(t, filepath.Join(computer, name), 0700)
-		// Nothing inside is looked at: a link to nowhere would refuse a reader.
-		if err := os.Symlink("nowhere", filepath.Join(computer, name, "stage")); err != nil {
-			t.Fatal(err)
-		}
-		admitted(t, computer, chat, task)
-	})
-	for label, spoil := range map[string]func(t *testing.T, computer, chat, task string){
-		"a file":                 func(t *testing.T, c, _, _ string) { writePrivate(t, filepath.Join(c, name), "") },
-		"a directory others see": func(t *testing.T, c, _, _ string) { mkdir(t, filepath.Join(c, name), 0755) },
-		"a link": func(t *testing.T, c, _, _ string) {
-			if err := os.Symlink(t.TempDir(), filepath.Join(c, name)); err != nil {
-				t.Fatal(err)
-			}
-		},
-		"another name": func(t *testing.T, c, _, _ string) { mkdir(t, filepath.Join(c, name+"-2"), 0700) },
-		"in the chat":  func(t *testing.T, _, c, _ string) { mkdir(t, filepath.Join(c, name), 0700) },
-		"in the task":  func(t *testing.T, _, _, c string) { mkdir(t, filepath.Join(c, name), 0700) },
-		"in place of a required name": func(t *testing.T, c, _, _ string) {
-			mkdir(t, filepath.Join(c, name), 0700)
-			if err := os.Remove(filepath.Join(c, "computer-access.json")); err != nil {
-				t.Fatal(err)
-			}
-		},
-	} {
-		t.Run(label, func(t *testing.T) {
-			computer, chat, task := build(t)
-			spoil(t, computer, chat, task)
-			refusedByBoth(t, computer, chat, task)
-		})
+	directory := build(t, used[1])
+	if err := os.Mkdir(filepath.Join(directory.Path, used[0]), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := computerDirectory(context.Background(), directory); !refused(err) {
+		t.Fatal("a directory under a record's name is admitted", err)
 	}
 }

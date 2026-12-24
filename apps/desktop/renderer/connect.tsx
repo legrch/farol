@@ -19,14 +19,19 @@ import type {
   RendererFacade,
   WindowSnapshot,
 } from "../../../src/ui/renderer/contract";
-import { setupStepCheck } from "../../../src/ui/renderer/setup-gate";
+import { setupSections } from "../../../src/ui/renderer/setup-checklist";
+import {
+  setupStepCheck,
+  unknownOwner,
+} from "../../../src/ui/renderer/setup-gate";
 import { ConnectionTestButton, useConnectionTest } from "./probe";
 import {
+  actionFeedback,
   intention,
   retainedSetupIntents,
   useSettingsFeedback,
 } from "./intents";
-import { Command, type PageProps } from "./page";
+import { Command, GateNotice, type PageProps } from "./page";
 import { SetupWalkthrough } from "./walkthrough";
 
 const requestedSeparateTests = new WeakMap<RendererFacade, Set<string>>();
@@ -101,6 +106,7 @@ export function AddToChatGPT({
     connector.appVerificationPending === true ||
     snapshot.intents["settings:connector.verify-app:"]?.state === "unknown";
   const waitingForConfirmation =
+    !gate.waited &&
     !gate.allowed &&
     !checking &&
     (gate.state !== "pending" || refreshingConfirmation) &&
@@ -198,12 +204,8 @@ export function AddToChatGPT({
   const separateBinding = separateExpected
     ? JSON.stringify(separateExpected)
     : null;
-  const [requestedSeparate, setRequestedSeparate] = useState<string | null>(
-    null,
-  );
   const separateAvailable =
     separateBinding !== null &&
-    requestedSeparate !== separateBinding &&
     !requestedSeparateTests.get(facade)?.has(separateBinding);
 
   async function saveName() {
@@ -234,7 +236,7 @@ export function AddToChatGPT({
       const requested = requestedSeparateTests.get(facade) ?? new Set<string>();
       requested.add(separateBinding);
       requestedSeparateTests.set(facade, requested);
-      setRequestedSeparate(separateBinding);
+      feedback.changed();
     }
     setChecking(true);
     try {
@@ -303,7 +305,8 @@ export function AddToChatGPT({
       // A cancelled confirmation sent nothing, so the test may be asked again.
       if ((await pending)?.cancelled && separateBinding) {
         requestedSeparateTests.get(facade)?.delete(separateBinding);
-        setRequestedSeparate(null);
+        // The page that asked may be gone: the pages hear of it here.
+        feedback.changed();
       }
     } finally {
       busy.current = false;
@@ -325,8 +328,56 @@ export function AddToChatGPT({
             setup.canVerifySeparateEmbeddedApp
           : actions.allowed("connector.verify-app") &&
             setup.canVerifyEmbeddedApp);
+  // A refused or unconfirmed result is never covered by the saved one, and
+  // neither is a wait for an earlier connection's client.
   const showSavedSetup =
-    savedSetup && !checking && !freshTest.busy && !unconfirmedTest;
+    savedSetup &&
+    !gate.waited &&
+    !checking &&
+    !freshTest.busy &&
+    !unconfirmedTest &&
+    gate.state !== "refused" &&
+    gate.state !== "unknown";
+  const owner = unknownOwner(snapshot, retainedSetupIntents(facade, snapshot));
+  // What keeps the test itself from running; workspace access does not.
+  const blocker =
+    owner ??
+    (!setup.embeddedReady
+      ? "signin"
+      : !setup.localConnectionCurrent
+        ? "connection"
+        : null);
+  const dismissed = settings.setup.journey.dismissed;
+  // The step that keeps the test from running, or a new owner from finishing
+  // after it passed. A finished setup is led only to a step that holds an
+  // unconfirmed action. A test that has to be prepared says so itself.
+  const earlierStep =
+    (!dismissed || owner === "connection" || owner === "folders") &&
+    // A window that is not current cannot tell which step is unfinished.
+    snapshot.status === "current" &&
+    snapshot.runtime === "ready" &&
+    snapshot.update.phase !== "applying" &&
+    !checking &&
+    // An unconfirmed test is its own end; anything else unconfirmed belongs
+    // to the step that holds it.
+    !(waitingForConfirmation && unconfirmedTest) &&
+    gate.state !== "pending"
+      ? (gate.allowed
+          ? (["signin", "folders", "connection"] as const)
+          : testDisabled && !needsNewTest && blocker
+            ? [blocker]
+            : []
+        ).find(
+          (step) =>
+            !setupStepCheck(
+              snapshot,
+              step,
+              false,
+              retainedSetupIntents(facade, snapshot),
+            ).allowed,
+        )
+      : undefined;
+  const earlierName = setupSections.find(([step]) => step === earlierStep)?.[1];
   const testAction = (
     <button
       type="button"
@@ -335,7 +386,9 @@ export function AddToChatGPT({
       aria-describedby={
         waitingForConfirmation && !showSavedSetup
           ? "setup-test-blocked"
-          : undefined
+          : earlierStep && testDisabled
+            ? "setup-test-earlier"
+            : undefined
       }
       title={
         waitingForConfirmation && !showSavedSetup
@@ -462,63 +515,72 @@ export function AddToChatGPT({
             <p role="status">{freshTest.message}</p>
           )}
           <p className="description" id="setup-test-blocked">
-            {showSavedSetup && tested
-              ? "A new connection test is optional. Current connection status is shown on Home."
-              : waitingForConfirmation
-                ? separateAvailable
-                  ? "Test in ChatGPT sends one new test message after confirmation. The earlier result stays in Activity and will not be repeated."
-                  : unconfirmedTest
-                    ? "An earlier test has no confirmed result. It will not be repeated. Refresh status to check its saved result."
-                    : "An earlier action has no confirmed result. Check its saved status before starting a test."
-                : "Farol opens a separate chat, selects Instant and sends one test message to your app. The reply confirms that ChatGPT can reach this Mac — without reading file contents."}
+            {gate.waited
+              ? "A connection test can run once this Mac is connected again."
+              : showSavedSetup && tested
+                ? "A new connection test is optional. Current connection status is shown on Home."
+                : waitingForConfirmation
+                  ? separateAvailable
+                    ? "Test in ChatGPT sends one new test message after confirmation. The earlier result stays in Activity and will not be repeated."
+                    : unconfirmedTest
+                      ? "An earlier test has no confirmed result. It will not be repeated. Refresh status to check its saved result."
+                      : "An earlier action has no confirmed result. Check its saved status before starting a test."
+                  : "Farol opens a separate chat, selects Instant and sends one test message to your app. The reply confirms that ChatGPT can reach this Mac — without reading file contents."}
           </p>
-          <div
-            className="setup-result setup-gate-status"
-            role={
+          <GateNotice
+            facade={facade}
+            failures={
               !showSavedSetup &&
               gate.state === "refused" &&
               !waitingForConfirmation
-                ? "alert"
-                : "status"
+                ? gate.failures
+                : []
             }
-            data-result-state={
+            className="setup-result setup-gate-status"
+            state={
               showSavedSetup ? (tested ? "success" : "missing") : gate.state
             }
-            data-confirmation-pending={
-              (!showSavedSetup && waitingForConfirmation) || undefined
-            }
+            awaiting={(!showSavedSetup && waitingForConfirmation) || undefined}
           >
             <strong>
-              {showSavedSetup
-                ? tested
-                  ? "App added and tested"
-                  : "App added"
-                : gate.allowed
-                  ? "ChatGPT is connected"
-                  : waitingForConfirmation
-                    ? refreshingConfirmation
-                      ? "Checking confirmation…"
-                      : "Waiting for confirmation"
-                    : gate.state === "pending"
-                      ? "Checking the connection…"
-                      : gate.state === "unknown"
-                        ? "Waiting for ChatGPT confirmation"
-                        : gate.state === "refused"
-                          ? "The check stopped"
-                          : "Ready when your app is added"}
+              {gate.waited
+                ? "Previous connection"
+                : showSavedSetup
+                  ? tested
+                    ? "App added and tested"
+                    : "App added"
+                  : gate.allowed
+                    ? "ChatGPT is connected"
+                    : waitingForConfirmation
+                      ? refreshingConfirmation
+                        ? "Checking confirmation…"
+                        : "Waiting for confirmation"
+                      : gate.state === "pending"
+                        ? "Checking the connection…"
+                        : gate.state === "unknown"
+                          ? "Waiting for ChatGPT confirmation"
+                          : gate.state === "refused"
+                            ? "The check stopped"
+                            : "Ready when your app is added"}
             </strong>
             <p>
-              {showSavedSetup
-                ? tested
-                  ? "Setup is saved. View Home for the current connection status, or run a new test below when you need one."
-                  : "Choose Test in ChatGPT to confirm that ChatGPT reaches this Mac."
-                : gate.state === "missing"
-                  ? "Add the app above, then run the check once."
-                  : waitingForConfirmation
-                    ? unconfirmedTest
-                      ? "This Mac has not received confirmation. Check that the app in ChatGPT uses the tunnel ID shown above."
-                      : "An earlier action is not confirmed. Checking status will not repeat it or start a ChatGPT test."
-                    : gate.cause}
+              {gate.waited
+                ? gate.waited
+                : showSavedSetup
+                  ? tested
+                    ? "Setup is saved. View Home for the current connection status, or run a new test below when you need one."
+                    : "Choose Test in ChatGPT to confirm that ChatGPT reaches this Mac."
+                  : gate.state === "missing"
+                    ? earlierStep
+                      ? "The test has not run yet."
+                      : "Add the app above, then run the check once."
+                    : waitingForConfirmation
+                      ? unconfirmedTest
+                        ? "This Mac has not received confirmation. Check that the app in ChatGPT uses the tunnel ID shown above."
+                        : owner
+                          ? gate.cause
+                          : "An earlier action is not confirmed. Checking status will not repeat it or start a ChatGPT test."
+                      : gate.cause}
             </p>
             {gate.action && gate.state !== "missing" && !showSavedSetup && (
               <button
@@ -554,7 +616,7 @@ export function AddToChatGPT({
                 {confirmationRead}
               </p>
             )}
-          </div>
+          </GateNotice>
           {settings.setup.journey.dismissed &&
           !(setupStep === "attachment" && setupTestActionHost) ? (
             <ConnectionTestButton
@@ -562,9 +624,31 @@ export function AddToChatGPT({
               disabled={nameChanged || !nameValid}
             />
           ) : null}
+          {earlierStep && (
+            <>
+              <p className="description" id="setup-test-earlier">
+                {gate.allowed
+                  ? `Finish ${earlierName} to start using Farol.`
+                  : dismissed
+                    ? `Open ${earlierName} first. The test cannot run until it is settled.`
+                    : `Finish ${earlierName} first. The test cannot run before it.`}
+              </p>
+              <button
+                type="button"
+                className="text-button"
+                onClick={() =>
+                  facade.navigate({ area: "setup", setupStep: earlierStep })
+                }
+              >
+                Open {earlierName}
+              </button>
+            </>
+          )}
           {gate.allowed ? (
             <div className="setup-success" role="status">
-              <strong>✓ Everything works</strong>
+              <strong>
+                {earlierStep ? "✓ The test passed" : "✓ Everything works"}
+              </strong>
               <p>
                 ChatGPT used Farol, reached this Mac and verified{" "}
                 {setup.facts.hasFolder
@@ -606,7 +690,7 @@ export function AddToChatGPT({
             </>
           ) : (
             <>
-              {!failed && gate.state !== "unknown" && (
+              {!failed && !earlierStep && gate.state !== "unknown" && (
                 <p className="description">
                   {nameChanged
                     ? "Save the app name above before preparing a new test."
@@ -619,6 +703,12 @@ export function AddToChatGPT({
               )}
               {setupStep !== "attachment" ? testAction : null}
             </>
+          )}
+          {/* The step's check does not count a refused repair. */}
+          {failed && result?.id === intention("connector.repair") && (
+            <p className="description" role="alert">
+              {actionFeedback(result)}
+            </p>
           )}
           {starting && (
             <Command actions={actions} command={{ kind: "connector.stop" }}>

@@ -15,6 +15,9 @@ import (
 type Files struct {
 	// applications replaces /Applications in this package's tests only.
 	applications string
+	// flush replaces the fsync of one staged file, and of the custody record, in
+	// this package's tests only.
+	flush func(*os.File) error
 }
 
 func (f Files) applicationsDirectory() string {

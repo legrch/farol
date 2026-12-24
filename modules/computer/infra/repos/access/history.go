@@ -182,41 +182,6 @@ func (d *disk) connectionCheckWitness(f checkJournalFile) (present bool, err err
 	return true, nil
 }
 
-// markConnectionCheckWitness MUST finish before first ledger file creation. A crash after
-// the witness but before the original admission leaves a restrictive orphan.
-// It is never converted to empty history or retried as a fresh Stop.
-func (d *disk) markConnectionCheckWitness(f checkJournalFile) error {
-	found, err := d.connectionCheckWitness(f)
-	if err != nil || found {
-		return refuse(err)
-	}
-	fd, err := unix.Openat(d.dir, f.witness,
-		unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
-	if err != nil {
-		return refuse(err)
-	}
-	file := os.NewFile(uintptr(fd), f.witness)
-	n, written := file.Write([]byte(connectionCheckWitnessPayload))
-	if written == nil && n != len(connectionCheckWitnessPayload) {
-		written = io.ErrShortWrite
-	}
-	if written == nil {
-		written = file.Sync()
-	}
-	closed := d.closeFile(file)
-	if written != nil || closed != nil {
-		return &CommitFailure{Unknown: true, cause: errors.Join(written, closed)}
-	}
-	if err = d.syncDirectory(d.dir); err != nil {
-		return &CommitFailure{Unknown: true, cause: err}
-	}
-	found, err = d.connectionCheckWitness(f)
-	if err != nil || !found {
-		return &CommitFailure{Unknown: true, cause: err}
-	}
-	return nil
-}
-
 func (d *disk) readConnectionChecks(f checkJournalFile) (raw []byte, err error) {
 	if err = d.check(); err != nil {
 		return nil, err
@@ -304,38 +269,12 @@ func (d *disk) qualifyConnectionChecks(f checkJournalFile, expected []byte) (err
 	return nil
 }
 
+// beginConnectionChecks makes the first write of a journal and of its witness.
 func (d *disk) beginConnectionChecks(f checkJournalFile, raw []byte) error {
-	if err := d.check(); err != nil {
+	if err := d.begin(f.witnessed(), raw); err != nil {
 		return err
 	}
-	marked, err := d.connectionCheckWitness(f)
-	if err != nil || !marked {
-		return refuse(err)
-	}
-	if _, err = d.readConnectionChecks(f); !errors.Is(err, os.ErrNotExist) {
-		return refuse(err)
-	}
-	fd, err := unix.Openat(d.dir, f.name,
-		unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
-	if err != nil {
-		return refuse(err)
-	}
-	file := os.NewFile(uintptr(fd), f.name)
-	n, written := file.Write(raw)
-	if written == nil && n != len(raw) {
-		written = io.ErrShortWrite
-	}
-	if written == nil {
-		written = file.Sync()
-	}
-	closed := d.closeFile(file)
-	if written != nil || closed != nil {
-		return &CommitFailure{Unknown: true, cause: errors.Join(written, closed)}
-	}
-	if err = d.syncDirectory(d.dir); err != nil {
-		return &CommitFailure{Unknown: true, cause: err}
-	}
-	if err = d.qualifyConnectionChecks(f, raw); err != nil {
+	if err := d.qualifyConnectionChecks(f, raw); err != nil {
 		return &CommitFailure{Unknown: true, cause: err}
 	}
 	return nil

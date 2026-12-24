@@ -1,41 +1,48 @@
 import { describe, expect, it, vi } from "vitest";
-import { followMainWindow, quitOnLastWindow } from "./listen";
-
-function follow(embedded: boolean) {
-  const calls: string[] = [];
-  const reconcile = () => {};
-  const reopen = () => {};
-  followMainWindow({
-    embedded: () => embedded,
-    route: () => ({
-      preload: async () => {
-        calls.push("preload");
-        throw new Error("offline");
-      },
-    }),
-    screen: {
-      on: (event: string, listener: () => void) =>
-        calls.push(`${event}:${listener === reconcile}`),
-    } as never,
-    reconcileDisplay: reconcile,
-    app: {
-      on: (event, listener) => calls.push(`${event}:${listener === reopen}`),
-    },
-    reopen,
-  });
-  return calls;
-}
+import {
+  followMainWindow,
+  quitOnLastWindow,
+  warmRetainedBrowser,
+} from "./listen";
 
 describe("main window followers", () => {
-  it("warms the retained browser only when it is embedded", () => {
-    const listeners = [
+  it("follows the displays and the Dock, and opens nothing", () => {
+    const calls: string[] = [];
+    const reconcile = () => {};
+    const reopen = () => {};
+    followMainWindow({
+      screen: {
+        on: (event: string, listener: () => void) =>
+          calls.push(`${event}:${listener === reconcile}`),
+      } as never,
+      reconcileDisplay: reconcile,
+      app: {
+        on: (event, listener) => calls.push(`${event}:${listener === reopen}`),
+      },
+      reopen,
+    });
+    expect(calls).toEqual([
       "display-added:true",
       "display-removed:true",
       "display-metrics-changed:true",
       "activate:true",
-    ];
-    expect(follow(false)).toEqual(listeners);
-    expect(follow(true)).toEqual(["preload", ...listeners]);
+    ]);
+  });
+
+  it("warms the retained browser only when it is embedded", () => {
+    for (const [embedded, warmed] of [
+      [false, 0],
+      [true, 1],
+    ] as const) {
+      const preload = vi.fn(async () => {
+        throw new Error("offline");
+      });
+      warmRetainedBrowser({
+        embedded: () => embedded,
+        route: () => ({ preload }),
+      });
+      expect(preload).toHaveBeenCalledTimes(warmed);
+    }
   });
 
   it("quits with the last window except on macOS", () => {

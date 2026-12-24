@@ -462,7 +462,7 @@ describe("linear Setup", () => {
     expect(h.button("Continue")?.disabled).toBe(false);
     await h.click("Continue");
     expect(h.c.getSnapshot().destination.setupStep).toBe("folders");
-    await h.click("Back");
+    await h.click("Previous step");
     expect(h.c.getSnapshot().destination.setupStep).toBe("signin");
     expect(h.button("Skip for now")).toBeUndefined();
   });
@@ -500,13 +500,13 @@ describe("linear Setup", () => {
       const alert = h.host.querySelector(
         step === "attachment"
           ? '.setup-test [role="status"]'
-          : '[role="alert"]',
+          : '.setup-gate-status[role="status"]',
       )!;
       expect(alert).toBeTruthy();
       expect(alert.querySelectorAll("button")).toHaveLength(1);
       expect(alert.textContent).toContain(
         step === "attachment"
-          ? "An earlier action is not confirmed"
+          ? "Open Connect this Mac"
           : "could not be confirmed",
       );
       expect(

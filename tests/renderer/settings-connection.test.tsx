@@ -133,7 +133,7 @@ describe("Setup Connect this Mac page", () => {
     const prompt = hint(h.host)!;
     expect(prompt.className).toBe("description");
     const status = h.gate();
-    expect(status.getAttribute("role")).toBe("alert");
+    expect(status.getAttribute("role")).toBe("status");
     expect(status.getAttribute("data-result-state")).toBe("missing");
     expect(status.querySelector("strong")?.textContent).toBe("Your next step");
     expect(status.querySelector("p")?.textContent).toBe(
@@ -221,7 +221,7 @@ describe("Setup Connect this Mac page", () => {
     expect(h.button("Disconnect")!.disabled).toBe(false);
     expect(hint(h.host)).toBeTruthy();
     const status = h.gate();
-    expect(status.getAttribute("role")).toBe("alert");
+    expect(status.getAttribute("role")).toBe("status");
     expect(status.getAttribute("data-result-state")).toBe("stale");
     expect(status.querySelector("p")?.textContent).toBe(
       "The connection details changed or need checking again. Connect using the current details.",
@@ -414,7 +414,7 @@ describe("Setup Connect this Mac page", () => {
     expect(hint(h.host)).toBeUndefined();
     const status = h.gate();
     expect(status.getAttribute("data-result-state")).toBe("pending");
-    expect(status.getAttribute("role")).toBe("alert");
+    expect(status.getAttribute("role")).toBe("status");
     expect(status.querySelector("strong")?.textContent).toBe("Checking…");
     expect(status.querySelector("p")?.textContent).toBe(
       "Connection check is still in progress. Wait for its result.",
@@ -439,7 +439,7 @@ describe("Setup Connect this Mac page", () => {
       "This step needs attention",
     );
     expect(status.querySelector("p")?.textContent).toBe(
-      "Connection could not be checked. Review this step before continuing.",
+      "The connection helper stopped or did not become ready. Try Connect again; if it keeps failing, restart Farol.",
     );
     expect(texts(status, "button")).toEqual(["Read the setup guide"]);
     expect(hint(h.host)).toBeUndefined();
@@ -689,11 +689,11 @@ describe("Setup Sign in page", () => {
     expect(action.type).toBe("button");
     expect(action.disabled).toBe(false);
     const status = h.gate();
-    expect(status.getAttribute("role")).toBe("alert");
+    expect(status.getAttribute("role")).toBe("status");
     expect(status.getAttribute("data-result-state")).toBe("missing");
     expect(status.querySelector("strong")?.textContent).toBe("Your next step");
     expect(status.querySelector("p")?.textContent).toBe(
-      "Sign-in has no current confirmed check. Complete this step before continuing.",
+      "ChatGPT is signed out. Choose Sign in, then return here.",
     );
     expect(texts(status, "button")).toEqual(["Read the setup guide"]);
     expect(h.button("Continue")!.disabled).toBe(true);

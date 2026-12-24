@@ -1,17 +1,35 @@
-// One timer for an absolute monotonic deadline. A timer armed for the whole
+// One timer for an absolute deadline of a clock. A timer armed for the whole
 // milliseconds left can still fire before the deadline: libuv floors its own
-// clock, so a delay rounded up from a fractional reading may be eligible up to
-// a millisecond early. No caller may conclude "the deadline passed" from a
-// timer alone, so this re-reads the clock when the timer fires and re-arms for
-// what is left until the clock itself has reached the deadline.
+// clock, which is not the clock the deadline is read from, so it may be eligible
+// up to a millisecond early. A caller that later compares the clock with the
+// deadline would then be told it has not passed. So this re-reads the clock
+// when the timer fires and re-arms for what is left until the clock has reached
+// the deadline, within limits: a clock that was set back or stands still does
+// not lengthen the wait by more than CLOCK_LAG_MS.
 export type DeadlineClock = Readonly<{
   now: () => number;
   // Arms one timer; the returned function cancels it.
   after: (callback: () => void, ms: number) => () => void;
 }>;
 
-// Calls `callback` once, only when `clock.now() >= deadline`, unless cancelled
-// first. The returned function cancels the pending timer and any re-arm.
+// The wall clock, for a deadline that is a reading of Date.now().
+export const wallClock: DeadlineClock = {
+  now: () => Date.now(),
+  after: (callback, ms) => {
+    const timer = setTimeout(callback, ms);
+    return () => clearTimeout(timer);
+  },
+};
+
+// A longer delay makes a timer fire at once.
+const LONGEST_TIMER_MS = 2_147_483_647;
+// How far a clock may be behind its own timers and still be waited for. An early
+// timer and the slewing of the wall clock are well inside it.
+const CLOCK_LAG_MS = 100;
+
+// Calls `callback` once, unless cancelled first: when `clock.now() >= deadline`,
+// or when the timers have run CLOCK_LAG_MS past the time the clock gave at the
+// start. The returned function cancels the pending timer and any re-arm.
 export function atDeadline(
   deadline: number,
   clock: DeadlineClock,
@@ -19,19 +37,24 @@ export function atDeadline(
 ): () => void {
   let cancelled = false;
   let cancelTimer: (() => void) | undefined;
+  const span = Math.max(0, Math.ceil(deadline - clock.now()));
+  // What the timers may still be armed for, all of them together.
+  let left = span + CLOCK_LAG_MS;
   const arm = (ms: number): void => {
-    cancelTimer = clock.after(fired, ms);
+    const delay = Math.min(LONGEST_TIMER_MS, ms, left);
+    left -= delay;
+    cancelTimer = clock.after(fired, delay);
   };
   const fired = (): void => {
     if (cancelled) return;
     const remaining = deadline - clock.now();
-    if (remaining > 0) {
+    if (remaining > 0 && left > 0) {
       arm(Math.max(1, Math.ceil(remaining)));
       return;
     }
     callback();
   };
-  arm(Math.max(0, Math.ceil(deadline - clock.now())));
+  arm(span);
   return () => {
     cancelled = true;
     cancelTimer?.();

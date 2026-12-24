@@ -2,8 +2,8 @@
 // in the names, bytes, modes and lock protocol of the TypeScript owner that
 // shares them: apps of both versions read each other's state.
 //
-// A marker is never repaired: one that is half written or foreign refuses and
-// stays where it is.
+// A marker is never repaired: a foreign one, or a half written one that could
+// admit somebody, refuses and stays where it is.
 package lifecycle
 
 import (

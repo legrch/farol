@@ -174,11 +174,10 @@ describe("Setup Add to ChatGPT page", () => {
       "Enter 1–64 letters, numbers, spaces, periods, underscores or hyphens. Start with a letter or number.",
     );
     expect(h.button("Save app name")).toBeUndefined();
-    expect(
-      h.host.querySelector(".setup-test")?.lastElementChild?.textContent,
-    ).toBe(
-      "Finish sign-in, workspace and connection checks before testing in ChatGPT.",
+    expect(h.host.querySelector("#setup-test-earlier")?.textContent).toBe(
+      "Finish Sign in first. The test cannot run before it.",
     );
+    expect(h.button("Open Sign in")).toBeTruthy();
     expect(h.button("Test in ChatGPT")!.disabled).toBe(true);
     await act(async () => h.button("Test in ChatGPT")!.click());
     expect(
@@ -560,6 +559,31 @@ describe("Setup Add to ChatGPT page", () => {
     expect(test.disabled).toBe(false);
     await act(async () => test.click());
     await vi.waitFor(() => expect(tests()).toHaveLength(2));
+  });
+
+  it("offers the test again to a page mounted while its dialog was open", async () => {
+    const h = await attach({ value: unconfirmed() });
+    const dialog = deferred<unknown>();
+    h.reply(() => dialog.promise);
+    await act(async () => h.button("Test in ChatGPT")!.click());
+    await h.navigate("attachment");
+    expect(h.button("Test in ChatGPT")!.disabled).toBe(true);
+    // Outside act, so that the page renders when the window tells it to, as it
+    // does in the app, and not once after everything has settled.
+    const environment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    environment.IS_REACT_ACT_ENVIRONMENT = false;
+    try {
+      dialog.resolve({
+        ok: false,
+        error: "CONNECTOR_APP_VERIFICATION_OWNER_CONSENT_REQUIRED",
+        snapshot: h.configuration(),
+      });
+      await vi.waitFor(() =>
+        expect(h.button("Test in ChatGPT")!.disabled).toBe(false),
+      );
+    } finally {
+      environment.IS_REACT_ACT_ENVIRONMENT = true;
+    }
   });
 
   it("reads a pending confirmation on arrival and says what it found", async () => {

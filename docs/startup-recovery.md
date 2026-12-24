@@ -147,8 +147,10 @@ Completed consumer. Explicit previous-session maintenance keeps its own guards.
 
 The host retains its startup promotion lease and singleton ownership while
 preserving the original run marker and optional Quit bytes in a private,
-append-only `run-history/<UUID>` directory. It refuses an alive or unidentified
-marker owner. A dead marker owner permits preservation only, not a claim that
+`run-history/<UUID>` directory of its own, never rewritten. One older than 30
+days is removed when a later unclean stop adds one; nothing reads them, and a
+folder that holds anything besides the two copies stays. It refuses an alive or
+unidentified marker owner. A dead marker owner permits preservation only, not a claim that
 the old process or operation succeeded. Settings integrity remains mandatory;
 no reset, default repair or permission migration qualifies an interrupted profile.
 
@@ -242,7 +244,9 @@ The read-only `core.fresh.status` observation reports only whether this history
 contains an interrupted writable command. Desktop combines this observation
 with the preserved legacy Shell markers and records one summary in the
 existing Activity log: “Interrupted command: outcome unknown.” The notice is
-deduplicated against retained summaries and can be marked read normally. It
+deduplicated against retained summaries by an identity taken from the key of the
+command's journal record, so each command that never settled is told once. It can
+be marked read normally. It
 contains no command or output, changes no historical record and admits no replay.
 No new PID scanner, cleanup retry or lease protocol is introduced.
 

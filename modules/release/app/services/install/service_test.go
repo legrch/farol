@@ -420,17 +420,41 @@ func TestSwapRefusesWithoutAnEffectiveIdentity(t *testing.T) {
 	}
 }
 
-// L162: a previous record admits a new attempt only when it is completed or
-// refused; a pending one blocks it before the slot is observed.
-func TestSwapRefusesAfterAPendingRecord(t *testing.T) {
+// L162: a previous record admits a new attempt when it is completed or
+// refused. A pending one does only over an empty slot: this attempt holds the
+// custody lock, so no installer is left to make that move, and nothing it would
+// have placed is there.
+func TestSwapAfterAnUnfinishedAttempt(t *testing.T) {
+	record := func(phase string) []byte {
+		return []byte(`{"schema":"farol.bootstrap-install/1","id":"` + strings.Repeat("a", 32) + `","phase":"` + phase + `"}`)
+	}
+	occupied := func(w *world) {
+		w.fail["files.EmptySlot "+installdomain.Slot] = installdomain.New(installdomain.OccupiedSlotUnsupported)
+	}
 	w := newWorld(t)
-	w.previous = []byte(`{"schema":"farol.bootstrap-install/1","id":"` + strings.Repeat("a", 32) + `","phase":"pending"}`)
+	w.previous = record("pending")
+	occupied(w)
 	if err := swap(t, w); err == nil || err.Error() != "INSTALL_PREVIOUS_OUTCOME_UNKNOWN" {
 		t.Fatalf("error = %v", err)
 	}
-	w.expect(join(before[:12], release[1:]))
+	w.expect(join(before[:13], release[1:]))
 	w = newWorld(t)
-	w.previous = []byte(`{"schema":"farol.bootstrap-install/1","id":"` + strings.Repeat("a", 32) + `","phase":"refused"}`)
+	w.previous = record("pending")
+	if err := swap(t, w); err != nil {
+		t.Fatalf("a pending record over an empty slot blocked a new attempt: %v", err)
+	}
+	if got := w.phases(); !reflect.DeepEqual(got, []string{"pending", "completed"}) {
+		t.Fatalf("written %v", got)
+	}
+	for name, previous := range map[string][]byte{"malformed": []byte("{"), "unknown phase": record("unknown")} {
+		w = newWorld(t)
+		w.previous = previous
+		if err := swap(t, w); err == nil || err.Error() != "INSTALL_PREVIOUS_OUTCOME_UNKNOWN" || len(w.writes) != 0 {
+			t.Fatalf("%s: error = %v", name, err)
+		}
+	}
+	w = newWorld(t)
+	w.previous = record("refused")
 	if err := swap(t, w); err != nil {
 		t.Fatalf("refused previous record blocked a new attempt: %v", err)
 	}
