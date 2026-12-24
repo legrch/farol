@@ -267,6 +267,8 @@ func (f *File) Store(value connector.Secret) (err error) {
 	switch now, stored, failed := f.Digest(); {
 	case failed != nil:
 	case stored && now == value.Digest():
+		// Whoever put these bytes there is taken to have synced them: Store syncs
+		// its own before the rename.
 		if f.synced(f.root) == nil {
 			return nil
 		}
