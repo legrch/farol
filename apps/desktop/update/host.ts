@@ -488,6 +488,8 @@ export async function withInstalledStartupFence<Update, T>(
     update: Update,
     verify: () => Promise<boolean>,
     lease: PromotionLeaseHandle,
+    // False for a relaunch: it is observed before the lease is held.
+    observedInLease: boolean,
   ) => Promise<T>,
   promotion: typeof withStartupPromotionLease = withStartupPromotionLease,
 ): Promise<T> {
@@ -499,6 +501,6 @@ export async function withInstalledStartupFence<Update, T>(
   );
   const relaunch = explicit ? await observe() : undefined;
   return promotion(userData, generation, async (verify, lease) =>
-    start(explicit ? relaunch! : await observe(), verify, lease),
+    start(explicit ? relaunch! : await observe(), verify, lease, !explicit),
   );
 }
