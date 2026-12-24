@@ -36,12 +36,14 @@ type Props = { snapshot: WindowSnapshot; facade: RendererFacade };
 function ConnectionProgress({
   title,
   detail,
+  slowDetail = "The current check is still in progress. Your setup remains saved.",
   appChecking,
   checking,
   facade,
 }: {
   title: string;
   detail: string;
+  slowDetail?: string | undefined;
   appChecking: boolean;
   checking: boolean;
   facade: RendererFacade;
@@ -63,11 +65,7 @@ function ConnectionProgress({
       <span className="home-progress-spinner" aria-hidden="true" />
       <div>
         <h2>{displayedTitle}</h2>
-        <p>
-          {slow
-            ? "The current check is still in progress. Your setup remains saved."
-            : detail}
-        </p>
+        <p>{slow ? slowDetail : detail}</p>
       </div>
       {appChecking ? (
         <button
@@ -434,6 +432,11 @@ export function Home({ snapshot, facade }: Props) {
           key={progressTitle}
           title={progressTitle}
           detail={progressDetail}
+          slowDetail={
+            updating
+              ? "The update is still being installed. Your setup remains saved."
+              : undefined
+          }
           appChecking={appChecking}
           checking={checking}
           facade={facade}

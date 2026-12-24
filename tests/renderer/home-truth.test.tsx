@@ -660,6 +660,36 @@ describe("Home says what is so and leads on", () => {
   });
 });
 
+it("calls a slow update an update", async () => {
+  const h = await start();
+  h.c.navigate({ area: "home" });
+  const snapshot = scene(h.c.getSnapshot(), {
+    name: "slow update",
+    snapshot: () => ({ update: { phase: "applying", version: "0.2.0" } }),
+    title: null,
+    offers: [],
+    rail: "calm",
+  });
+  vi.useFakeTimers();
+  cleanups.unshift(async () => {
+    vi.useRealTimers();
+  });
+  await act(async () =>
+    h.root.render(
+      <Services value={fixed(h.c, snapshot)}>
+        <Shell />
+      </Services>,
+    ),
+  );
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(30_000);
+  });
+  const card = h.host.querySelector(".home-connection-progress")!.textContent;
+  expect(card).toContain("Taking longer than expected");
+  expect(card).toContain("The update is still being installed.");
+  expect(card).not.toContain("check");
+});
+
 describe("a check and the sign-in page", () => {
   const operationId = "00000000-0000-4000-8000-000000000001";
   // The proof an applied Ping or Full check answers with.
