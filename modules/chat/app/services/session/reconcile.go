@@ -290,7 +290,14 @@ func (c *Continuity) Delete(ctx context.Context, cmd DeleteCommand) (*DeleteResu
 		return nil, err
 	}
 	defer end()
-	if err := c.deps.Tasks.DeleteTask(context.WithoutCancel(ctx), c.binding(cmd.TaskID, cmd.ModelID)); err != nil {
+	binding := c.binding(cmd.TaskID, cmd.ModelID)
+	// No host is left to confirm a compaction of a closed task. What cannot be
+	// given up is answered by the deletion.
+	current, found, err := c.deps.Store.Load(ctx, binding)
+	if err == nil && found && current.Binding == binding && current.Unconfirmed() {
+		_ = c.compaction.GiveUp(context.WithoutCancel(ctx), CompactCommand{Binding: binding, Request: current.Operation.Request})
+	}
+	if err := c.deps.Tasks.DeleteTask(context.WithoutCancel(ctx), binding); err != nil {
 		return nil, err
 	}
 	_ = c.deps.Fences.Release(context.WithoutCancel(ctx), cmd.TaskID)

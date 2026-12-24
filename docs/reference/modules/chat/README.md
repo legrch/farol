@@ -91,7 +91,8 @@ shows that the offer was taken, and it is finished; otherwise it is given up,
 with its summary and its checkpoint, so no host sees two checkpoints of one
 epoch. The same request asked again is offered the same checkpoint. It is never
 offered to another request, as both the replacement and the completion evidence
-are bound to the request that made it.
+are bound to the request that made it. Closing the task gives such a
+compaction up before its context is deleted.
 
 `SummaryTurns`, in the same package, drives the pages of summaries through
 `ContextPages` and the connector's execution fence through `ContextFence`,

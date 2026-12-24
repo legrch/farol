@@ -92,3 +92,26 @@ func TestACompactionTheHostTookIsFinishedByTheNextOne(t *testing.T) {
 	c.takes(t, continuity, "checkpoint-2")
 	c.stands(t, session.Active, 3)
 }
+
+// Closing a task ends a compaction the host was never heard to confirm: its
+// context goes, so the next turn of the thread starts from nothing.
+func TestAClosedTaskTakesItsUnconfirmedCompaction(t *testing.T) {
+	for name, arrange := range map[string]func(*flaky){
+		"the codec did not answer":       func(c *flaky) { c.unbuilt = true },
+		"the checkpoint was not written": func(c *flaky) { c.unwritten = true },
+		"the host has not sent it back":  func(*flaky) {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := faulty(t)
+			continuity := begun(t, c)
+			arrange(c)
+			_ = replace(continuity, compaction)
+			if _, err := continuity.Delete(ctx, chat.DeleteCommand{TaskID: binding.TaskID, ModelID: binding.ModelID}); err != nil {
+				t.Fatal(err)
+			}
+			if _, found, err := c.Load(ctx, binding); found || err != nil {
+				t.Fatal("the context is still there", err)
+			}
+		})
+	}
+}
