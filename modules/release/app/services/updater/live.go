@@ -290,7 +290,7 @@ func withLive(ctx context.Context, until time.Time, fn func(helper) error, deps 
 				scoped = callback
 				return settleCallback(callback, fn, check)
 			}()
-			deps.reopenUntouched(effective, until, borrow, request, launch, admission, scoped, left)
+			deps.reopenInstalled(effective, until, borrow, request, launch, admission, scoped, left)
 			return err
 		})), closeRoutes)
 	}())

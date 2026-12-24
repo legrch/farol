@@ -3,6 +3,7 @@ package updater
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -85,7 +86,7 @@ func TestLiveHelperOpensNothingItIsNotCertainAbout(t *testing.T) {
 	}{
 		{"an exchange or a launch was asked for", "apply", true, func(f *liveHelperFixture) {
 			f.execFn = func(_ context.Context, in execution) (*capability.UpdaterResult, error) {
-				in.helper.state.recordEffect()
+				in.helper.state.recordLaunch()
 				return nil, errors.New("unknown")
 			}
 		}},
@@ -230,6 +231,100 @@ func TestLiveHelperReopensAfterARefusedExchange(t *testing.T) {
 			}
 			f.run(relaunching(f, out))
 			if len(out.builds) != c.opened {
+				t.Fatal(out.builds, f.events)
+			}
+		})
+	}
+}
+
+// swapping answers each exchange in turn, writes no phase and finds the trees
+// as scripted.
+type swapping struct {
+	client.UpdaterRuntime
+	exchanges      []error
+	differs, blind bool
+}
+
+func (s *swapping) Exchange(context.Context, client.HelperRecoveryEntry, client.HelperRecoveryEntry, release.HelperIdentity, release.HelperIdentity) error {
+	answer := s.exchanges[0]
+	s.exchanges = s.exchanges[1:]
+	return answer
+}
+func (s *swapping) WritePhase(context.Context, string) error { return errors.New("no space left") }
+func (s *swapping) Rename(context.Context, client.HelperRecoveryEntry, client.HelperRecoveryEntry, release.HelperIdentity) error {
+	return errors.New("no space left")
+}
+func (s *swapping) MatchesTree(context.Context, client.HelperRecoveryEntry, release.HelperBuild) (bool, error) {
+	return !s.differs, nil
+}
+func (s *swapping) VerifyTree(context.Context, client.HelperRecoveryEntry, release.HelperBuild) error {
+	if s.blind {
+		return errors.New("tree_mismatch")
+	}
+	return nil
+}
+func (s *swapping) LaunchTarget(context.Context, release.HelperSelfIdentity) error { return nil }
+
+// A phase that cannot be written after the swap ends the execution with the
+// app closed. The slot is known from the exchanges that returned success, so
+// its build is opened once.
+func TestLiveHelperOpensTheSlotWhenAPhaseCannotBeWritten(t *testing.T) {
+	type step func(context.Context, client.UpdaterRuntime) error
+	exchange := func(ctx context.Context, n client.UpdaterRuntime) error {
+		return n.Exchange(ctx, client.EntryApp, client.EntryStaged, release.HelperIdentity{}, release.HelperIdentity{})
+	}
+	write := func(ctx context.Context, n client.UpdaterRuntime) error { return n.WritePhase(ctx, "new_installed") }
+	rename := func(ctx context.Context, n client.UpdaterRuntime) error {
+		return n.Rename(ctx, client.EntryStaged, client.EntryPrevious, release.HelperIdentity{})
+	}
+	match := func(ctx context.Context, n client.UpdaterRuntime) error {
+		_, err := n.MatchesTree(ctx, client.EntryApp, release.HelperBuild{})
+		return err
+	}
+	verify := func(ctx context.Context, n client.UpdaterRuntime) error {
+		return n.VerifyTree(ctx, client.EntryApp, release.HelperBuild{})
+	}
+	launch := func(ctx context.Context, n client.UpdaterRuntime) error {
+		return n.LaunchTarget(ctx, release.HelperSelfIdentity{})
+	}
+	for _, c := range []struct {
+		name, action string
+		runtime      swapping
+		steps        []step
+		// want names the build opened, or nothing.
+		want string
+	}{
+		{"an apply stopped after the swap", "apply", swapping{exchanges: []error{nil}}, []step{exchange, write}, "target"},
+		{"an apply stopped after the target was verified", "apply", swapping{exchanges: []error{nil}}, []step{exchange, verify, match, write}, "target"},
+		{"a compensated apply", "apply", swapping{exchanges: []error{nil, nil}}, []step{exchange, exchange, write}, "source"},
+		{"a rollback stopped after the swap", "rollback", swapping{exchanges: []error{nil}}, []step{exchange, write}, "source"},
+		{"the target did not match", "apply", swapping{exchanges: []error{nil}, differs: true}, []step{exchange, match, write}, ""},
+		{"a tree did not verify", "apply", swapping{exchanges: []error{nil}, blind: true}, []step{exchange, verify, write}, ""},
+		{"the exchange is uncertain", "apply", swapping{exchanges: []error{errors.New("unknown")}}, []step{exchange, write}, ""},
+		{"the way back is uncertain", "apply", swapping{exchanges: []error{nil, errors.New("unknown")}}, []step{exchange, write, exchange}, ""},
+		{"a launch was asked for", "apply", swapping{exchanges: []error{nil}}, []step{exchange, launch, write}, ""},
+		{"something else than a phase failed", "apply", swapping{exchanges: []error{nil}}, []step{exchange, rename}, ""},
+		{"a recovery", "recover", swapping{exchanges: []error{nil}}, []step{exchange, write}, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f, out := liveRelaunch(t, c.action), &reopened{}
+			f.execFn = func(ctx context.Context, in execution) (*capability.UpdaterResult, error) {
+				scripted := c.runtime
+				native := watched{&scripted, in.helper.state}
+				for _, run := range c.steps {
+					_ = run(ctx, native)
+				}
+				return nil, errors.New("apply failed")
+			}
+			f.run(relaunching(f, out))
+			var want []release.HelperBuild
+			switch c.want {
+			case "source":
+				want = []release.HelperBuild{f.captured.Source}
+			case "target":
+				want = []release.HelperBuild{f.captured.Target}
+			}
+			if !slices.Equal(out.builds, want) {
 				t.Fatal(out.builds, f.events)
 			}
 		})

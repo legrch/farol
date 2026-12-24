@@ -266,32 +266,42 @@ no-replay and sticky uncertainty are the closed owners'. Offline recover
 (`relaunch: false`, which has no production caller), a closed predecessor and a
 request without an install location refuse before any IO.
 
-A relaunch request that ends after the ACK with the installation as it was gets
-its app back. An attempt that asked for neither an exchange nor a launch (a
-journal write on a full disk, a `ps` that timed out, a preflight that changed its
-mind), or only for an exchange that was certainly refused, such as
-`exchange_unsupported`, opens the installed app once: the source of an apply with
-the hint phase `rollback_completed`, the target of a rollback with `completed`.
-It does so only on certainty: the wait saw the process gone, or signal zero
-answers ESRCH later (an app slower to quit than `waitSeconds` is asked about
-until 180 s before the original bound, which leaves room for the lease, the
-digest and the open); the promotion lease and the Quit observation succeed; a
-custody check passes right before the open; and the slot's tree digest is the
-expected build's. It
-reads and writes no journal, so startup settles the operation as after any
-interrupted helper, and it leaves the terminal outcome unchanged. A frame that
-could not be sent, a failed Quit, a custody check that fails right after the
-exit or right before the open, a panic while waiting for the exit, a recover
-request, a launch that was asked for and an exchange that happened or may have
-happened open nothing. A panic inside the execution before an exchange, or a
-custody check that fails during it, does not stop the reopening by itself:
-custody and the digest are checked again before the open.
+A relaunch request that ends after the ACK with no launch asked for gets its app
+back where the helper knows from its own calls which build the slot holds. An
+attempt that asked for neither an exchange nor a launch (a journal write on a
+full disk, a `ps` that timed out, a preflight that changed its mind), or only for
+an exchange that was certainly refused, such as `exchange_unsupported`, opens the
+installed app once: the source of an apply with the hint phase
+`rollback_completed`, the target of a rollback with `completed`. An attempt that
+could not write a journal phase after a swap opens the slot's build once as well,
+when every exchange it asked for returned success: the target after an apply's
+exchange (`completed`, after its executable signatures are checked), the source
+after a compensated apply or a rollback's exchange (`rollback_completed`). The
+failed write leaves the runtime unable to do anything further, and startup
+settles by the installed content, whatever phase the journal kept.
+
+Each of these opens happens only on certainty: the wait saw the process gone, or
+signal zero answers ESRCH later (an app slower to quit than `waitSeconds` is
+asked about until 180 s before the original bound, which leaves room for the
+lease, the digest and the open); the promotion lease and the Quit observation
+succeed; a custody check passes right before the open; and the slot's tree digest
+is the expected build's. None reads or writes the journal, so startup settles the
+operation as after any interrupted helper, and the terminal outcome is unchanged.
+Nothing is opened after a frame that could not be sent, a failed Quit, a custody
+check that fails right after the exit or right before the open, a panic while
+waiting for the exit, a recover request, a launch that was asked for, an exchange
+that did not say whether it happened, a tree that differed or could not be
+verified after a swap (so a failed target match opens neither build), or any
+other failure after a swap that left no launch behind. A panic inside the
+execution before an exchange, or a custody check that fails during it, does not
+stop the reopening by itself: custody and the digest are checked again before the
+open.
 
 Which launches are `/usr/bin/open -n`. The LaunchServices root of the desktop
 still runs while the helper does, from the bundle in the slot or the one swapped
 out of it, because it waits for this helper; without `-n` `open` may count it as
 the running app, only activate it, drop the arguments and return zero. Every
-launch that gives a build back passes `-n`: the reopening above, and the launch
+launch that gives a build back passes `-n`: the reopenings above, and the launch
 of the restored source after a compensated apply or a rollback. The ordinary
 first launch of a verified target does not. A second start of the root from the
 same slot neither refuses nor hands over: it holds no lock and starts its own

@@ -41,33 +41,77 @@ type state struct {
 	// check passed. The preflight scope never sets it. The admission's Check
 	// verifies the update lease only when one exists, so it cannot prove this.
 	updateHeld bool
-	// effect records that the execution asked for an exchange of slots or for
-	// a launch: nothing may then be opened again, unless the first exchange was
-	// certainly refused.
-	effect bool
+	// did is what the execution asked of the slot: it decides whether a build
+	// may be opened after it.
+	did effects
 }
 
-// recordEffect reports whether this call is the one that set the record.
-func (s *state) recordEffect() bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	first := !s.effect
-	s.effect = true
-	return first
+type effects struct {
+	// done counts the exchanges that returned success. unanswered counts those
+	// that did not say whether they happened.
+	done, unanswered int
+	// launched: a launch was asked for. differs: a tree was not what it had to
+	// be after an exchange. unwritten: a phase could not be written.
+	launched, differs, unwritten bool
 }
 
-// withdrawEffect is for the caller that set the record and learned that
-// certainly nothing happened.
-func (s *state) withdrawEffect() {
+// askExchange is called before an exchange; the result takes its answer. Only a
+// certain refusal says that nothing moved.
+func (s *state) askExchange() func(error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.effect = false
+	s.did.unanswered++
+	return func(err error) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		refused, ok := err.(*release.HelperRecoveryFailure)
+		switch {
+		case err == nil:
+			s.did.done++
+		case !ok || refused == nil || refused.Uncertain:
+			return
+		}
+		s.did.unanswered--
+	}
+}
+
+func (s *state) recordLaunch() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.did.launched = true
+}
+
+func (s *state) recordTree(asRequired bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.did.differs = s.did.differs || !asRequired && s.did.done > 0
+}
+
+func (s *state) recordPhase(err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.did.unwritten = s.did.unwritten || err != nil
 }
 
 func (s *state) effectRecorded() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.effect
+	return s.did.launched || s.did.done > 0 || s.did.unanswered > 0
+}
+
+// opens is the build the installed slot certainly holds, if the attempt may
+// open it. Nothing is opened after a launch was asked for or while an exchange
+// is unanswered. After an exchange that returned success it takes a phase that
+// could not be written, which ends the execution with nothing left to open it,
+// and no tree that differed.
+func (s *state) opens(r release.HelperRequest) (release.HelperBuild, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	did := s.did
+	if did.launched || did.unanswered > 0 || did.done > 0 && (!did.unwritten || did.differs) {
+		return release.HelperBuild{}, false
+	}
+	return updaterdomain.Slot(r, did.done)
 }
 
 // newState activates s with its own fresh gates and clock.

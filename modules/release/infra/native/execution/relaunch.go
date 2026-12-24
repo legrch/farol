@@ -58,25 +58,7 @@ func (r *runtime) LaunchTarget(ctx context.Context, self release.HelperSelfIdent
 			if view == nil || view.Value == nil || view.Value.Operation != operation(r.config.Request) || view.Value.Phase != "launch_requested" {
 				return fail("launch_phase", false, false, nil)
 			}
-			location, err := r.location(client.EntryApp)
-			if err != nil {
-				return err
-			}
-			// Verify the permanent slot that LaunchServices will actually open.
-			negative, err := r.image(ctx, location, r.config.Request.Target, func(app *os.File, _ release.HelperIdentity) error {
-				if !signatures {
-					return nil
-				}
-				check := r.config.verifyExecutables
-				if check == nil {
-					check = helperprocess.VerifyExecutableSignatures
-				}
-				slot := r.config.Request.Home + "/Applications/Farol.app"
-				if r.config.Files.SharedParent {
-					slot = "/Applications/Farol.app"
-				}
-				return check(ctx, r.until, slot)
-			})
+			negative, err := r.launchImage(ctx, r.config.Request.Target, signatures)
 			if err != nil {
 				return err
 			}
@@ -101,6 +83,30 @@ func (r *runtime) LaunchTarget(ctx context.Context, self release.HelperSelfIdent
 		// process is looked up, measured or signalled afterwards.
 		r.effected = true
 		return open(c, r.until, arguments, func(ctx context.Context) error { return verify(ctx, false) })
+	})
+}
+
+// launchImage verifies that the permanent slot, which LaunchServices will
+// actually open, holds build; with signatures also that its executables are
+// signed.
+func (r *runtime) launchImage(ctx context.Context, build release.HelperBuild, signatures bool) (bool, error) {
+	location, err := r.location(client.EntryApp)
+	if err != nil {
+		return false, err
+	}
+	return r.image(ctx, location, build, func(*os.File, release.HelperIdentity) error {
+		if !signatures {
+			return nil
+		}
+		check := r.config.verifyExecutables
+		if check == nil {
+			check = helperprocess.VerifyExecutableSignatures
+		}
+		slot := r.config.Request.Home + "/Applications/Farol.app"
+		if r.config.Files.SharedParent {
+			slot = "/Applications/Farol.app"
+		}
+		return check(ctx, r.until, slot)
 	})
 }
 
@@ -206,8 +212,8 @@ func (noJournal) ReadHelper(context.Context) (*release.JournalView, error) {
 	return nil, fail("internal", true, false, nil)
 }
 
-// Reopen launches the build an abandoned helper left in the permanent slot:
-// once, after verifying it there. It neither reads nor writes the journal, so
+// Reopen launches the build a stopped helper left in the permanent slot: once,
+// after verifying it there. It neither reads nor writes the journal, so
 // startup settles the operation as it would after any interrupted helper.
 func Reopen(ctx context.Context, config Config, build release.HelperBuild) error {
 	return reopen(ctx, config, config.Files.Reverify, build)
@@ -220,12 +226,12 @@ func reopen(ctx context.Context, config Config, routes func(context.Context) err
 		if err != nil {
 			return err
 		}
-		return r.invoke(ctx, "launch:untouched", func(c context.Context) error {
-			verify := func(ctx context.Context) error {
+		return r.invoke(ctx, "launch:installed", func(c context.Context) error {
+			verify := func(ctx context.Context, signatures bool) error {
 				if err := r.fence(ctx); err != nil {
 					return err
 				}
-				negative, err := r.tree(ctx, client.EntryApp, build)
+				negative, err := r.launchImage(ctx, build, signatures)
 				if err != nil {
 					return err
 				}
@@ -234,11 +240,14 @@ func reopen(ctx context.Context, config Config, routes func(context.Context) err
 				}
 				return r.fence(ctx)
 			}
-			if err := verify(c); err != nil {
+			// A target this apply installed has not run yet, so it gets the
+			// check of a first launch.
+			if err := verify(c, r.config.Request.Action == "apply" && build == r.config.Request.Target); err != nil {
 				return err
 			}
-			// The source runs where a rollback would have put it back; a target
-			// left by a rollback that never began runs as a completed update.
+			// The source runs where a rollback would have put it back; a target,
+			// installed by an apply or left by a rollback that never began, runs
+			// as a completed update.
 			var arguments []string
 			if build == r.config.Request.Source {
 				arguments, err = r.previousArguments(self)
@@ -258,7 +267,7 @@ func reopen(ctx context.Context, config Config, routes func(context.Context) err
 				open = helperprocess.Open
 			}
 			r.effected = true
-			return open(c, r.until, newInstance(arguments), verify)
+			return open(c, r.until, newInstance(arguments), func(ctx context.Context) error { return verify(ctx, false) })
 		})
 	})
 }
