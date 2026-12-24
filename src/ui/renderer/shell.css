@@ -423,7 +423,7 @@ kbd {
   background: currentColor;
   flex: none;
 }
-/* The collapsed rail shows the dot without its words: a ring is not connected,
+/* In both layouts, and the collapsed one has no words: a ring is not connected,
  * and a square asks to be looked at. */
 .rail-connection[data-connected="false"] .connection-dot {
   background: transparent;

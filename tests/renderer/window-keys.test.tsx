@@ -3,12 +3,14 @@
 // the order of focus and every description names something on the page.
 import { act } from "react";
 import { describe, expect, it } from "vitest";
-import type {
-  Destination,
-  RendererFacade,
-} from "../../src/ui/renderer/contract";
+import {
+  settingsPages,
+  setupPages,
+  sheets,
+} from "../../apps/desktop/renderer/navigation-destinations";
+import type { Destination } from "../../src/ui/renderer/contract";
 import { mount, readySettings } from "./setup-fixture";
-import { settings } from "./fixture";
+import { settings, task } from "./fixture";
 
 HTMLDialogElement.prototype.showModal = function () {
   this.open = true;
@@ -19,24 +21,10 @@ HTMLDialogElement.prototype.close = function () {
 
 const pages: Partial<Destination>[] = [
   { area: "home" },
-  ...(
-    ["overview", "signin", "folders", "connection", "attachment"] as const
-  ).map((setupStep) => ({ area: "setup" as const, setupStep })),
-  ...(["general", "appearance", "shortcuts"] as const).map((page) => ({
-    area: "settings" as const,
-    page,
-  })),
+  ...setupPages.map((setupStep) => ({ area: "setup" as const, setupStep })),
+  ...settingsPages.map((page) => ({ area: "settings" as const, page })),
   { area: "activity" },
   { area: "chatgpt" },
-];
-const sheets: Parameters<RendererFacade["overlay"]>[0][] = [
-  "search",
-  "update",
-  "connection-tests",
-  "deep-test",
-  "chat-conversations",
-  "unresolved-actions",
-  "task",
 ];
 
 const controls =
@@ -115,6 +103,26 @@ describe("every page and sheet", () => {
       }
     }
     expect([...new Set(found)]).toEqual([]);
+  });
+});
+
+describe("a chat's own sheet", () => {
+  it("names its controls", async () => {
+    const h = await mount({ shell: true, value: readySettings(true) });
+    const chat = task();
+    await act(async () =>
+      h.f.emit("tasks", {
+        status: "ready",
+        computerId: chat.computerId,
+        tasks: [chat],
+      }),
+    );
+    await act(async () =>
+      h.c.navigate({ area: "chatgpt", taskId: chat.taskId }),
+    );
+    await act(async () => h.c.overlay("task"));
+    expect(document.getElementById("task-label")).not.toBeNull();
+    expect(faults("task")).toEqual([]);
   });
 });
 

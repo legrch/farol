@@ -1,5 +1,5 @@
-// The window's text follows the reader's font size, and a state the collapsed
-// sidebar shows without words differs by shape as well as by colour.
+// The window sizes no text in pixels, which readies it for a text size setting
+// (none exists), and the connection dot says its state by shape as by colour.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -14,20 +14,16 @@ describe("the window's styles", () => {
     "src/ui/renderer/setup.css",
     "apps/desktop/renderer/recovery/view.css",
   ])("sizes no text in pixels: %s", (file) => {
-    expect(
-      read(file).match(/\bfont(-size)?:\s*(\n\s*)?[\d.]+px[^;]*;/gu) ?? [],
-    ).toEqual([]);
+    expect(read(file).match(/\bfont(-size)?:[^;{}]*\dpx/gu) ?? []).toEqual([]);
   });
 
-  it.each(["false", "true"])(
-    "shapes the connection dot apart when connected is %s",
-    (connected) => {
-      expect(read("src/ui/renderer/shell.css")).toContain(
-        `.rail-connection[data-connected="${connected === "true"}"]`,
-      );
-      expect(read("src/ui/renderer/shell.css")).toMatch(
-        /\.rail-connection\[data-connected="false"\] \.connection-dot \{[^}]*border:/u,
-      );
-    },
-  );
+  it("shapes the connection dot apart from its colour", () => {
+    const css = read("src/ui/renderer/shell.css");
+    expect(css).toMatch(
+      /\.rail-connection\[data-connected="false"\] \.connection-dot \{[^}]*border:/u,
+    );
+    expect(css).toMatch(
+      /\.rail-connection\[data-attention="true"\] \.connection-dot \{[^}]*border-radius: 1px/u,
+    );
+  });
 });

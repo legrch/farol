@@ -52,16 +52,16 @@ remain Lead-owned.
 `tests/renderer/window-keys.test.tsx` opens every page and sheet in jsdom: each
 control has a name, no id is used twice, no `tabindex` is positive and every
 description names something on the page. `window-access.test.tsx` holds the
-focus cases, and `window-text.test.ts` that text follows the default font size.
+focus cases, and `window-text.test.ts` that no text is sized in pixels. That
+readies the sizes for a text size setting; none exists, and nothing in the app
+makes the text larger today.
 Only real Chromium and VoiceOver can show the rest:
 
 - that VoiceOver reads each name, state and description, and each live region
   once, also while Activity and connection status are polled;
 - that focus is visible and in reading order, and stays in an open sheet;
 - that the embedded ChatGPT view can be entered and left with the keyboard;
-- that a larger default font neither clips nor overlaps the sidebar, the sheets
-  and the fixed line above the ChatGPT page;
-- that the collapsed sidebar's connection shapes can be told apart.
+- that the connection dot's shapes can be told apart.
 
 ## Current shell implementation
 
