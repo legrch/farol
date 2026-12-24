@@ -133,6 +133,7 @@ async function setup(
     removal?: GoComputerMcpOptions["removal"];
     processes?: GoComputerMcpOptions["processes"];
     workspaceLabel?: GoComputerMcpOptions["workspaceLabel"];
+    refreshWorkspaceLabels?: GoComputerMcpOptions["refreshWorkspaceLabels"];
     onEffectUnknown?: () => void;
     respond?: (method: string, params: Json, id: string) => unknown;
   } = {},
@@ -175,6 +176,9 @@ async function setup(
       ...(options.processes ? { processes: options.processes } : {}),
       ...(options.workspaceLabel
         ? { workspaceLabel: options.workspaceLabel }
+        : {}),
+      ...(options.refreshWorkspaceLabels
+        ? { refreshWorkspaceLabels: options.refreshWorkspaceLabels }
         : {}),
       ...(options.onEffectUnknown
         ? { onEffectUnknown: options.onEffectUnknown }
@@ -2415,6 +2419,33 @@ it.each([
   },
 );
 
+// A read's content must not be with ChatGPT while nothing of the call has left
+// this process: an engine that dies then would leave no trace of it.
+it("sends a call's start to the log while the engine still has the call", async () => {
+  const log = fakeOperationsLog();
+  const operations = new OperationsStore(() => log.link);
+  const held = deferred<void>();
+  const { client } = await setup({
+    operations,
+    respond: async (method, params, id) => {
+      await held.promise;
+      return wireReply(method, params, id);
+    },
+  });
+  const pending = client.callTool({
+    name: "computer_workspace_read",
+    arguments: { workspaceId: "workspace", relativePath: "note.md" },
+  });
+  await vi.waitFor(() =>
+    expect(log.sent().map(({ event }) => event.lifecycle?.phase)).toEqual([
+      "started",
+    ]),
+  );
+  held.resolve();
+  await pending;
+  await operations.shutdown(5000);
+});
+
 describe("Read only write refusal (pure/in-memory only)", () => {
   const target = {
     workspaceId: "workspace",
@@ -2449,10 +2480,16 @@ describe("Read only write refusal (pure/in-memory only)", () => {
     const removal = {
       remove: vi.fn(refusal("AUTHORITY_PATH_DENIED", "workspace_read_only")),
     };
+    // The names are asked for by the refusal that needs one.
+    let named: string | undefined;
+    const refreshWorkspaceLabels = vi.fn(async () => {
+      named = "brain";
+    });
     const { client } = await setup({
       mutations,
       removal,
-      workspaceLabel: (id) => (id === "workspace" ? "brain" : undefined),
+      refreshWorkspaceLabels,
+      workspaceLabel: (id) => (id === "workspace" ? named : undefined),
     });
     for (const [name, args, effect] of [
       [
@@ -2488,6 +2525,32 @@ describe("Read only write refusal (pure/in-memory only)", () => {
     expect(mutations.write).toHaveBeenCalledTimes(1);
     expect(mutations.edit).toHaveBeenCalledTimes(1);
     expect(removal.remove).toHaveBeenCalledTimes(1);
+    expect(refreshWorkspaceLabels).toHaveBeenCalledTimes(3);
+  });
+  it("keeps a proven refusal when a Stop comes while the names are asked", async () => {
+    let stopping = false;
+    const onEffectUnknown = vi.fn();
+    const { client } = await setup({
+      mutations: selected("AUTHORITY_CAPABILITY_DENIED", "workspace_read_only"),
+      lifecycle: {
+        enterHandler: () => () => {},
+        isStopping: async () => stopping,
+      },
+      refreshWorkspaceLabels: async () => {
+        stopping = true;
+      },
+      onEffectUnknown,
+    });
+    const out = await client.callTool({
+      name: "computer_workspace_write",
+      arguments: { ...target, content: "text", expectedSha256: null },
+    });
+    expect(stopping).toBe(true);
+    expect(out.structuredContent).toMatchObject({
+      status: "refused",
+      refusalReason: "workspace_read_only",
+    });
+    expect(onEffectUnknown).not.toHaveBeenCalled();
   });
   it("falls back to the workspace ID when no owner label is known", async () => {
     const { client } = await setup({

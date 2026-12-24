@@ -23,6 +23,7 @@ async function harness(env: Record<string, string | undefined>) {
   const sets: string[] = [];
   const written: string[] = [];
   const exits: number[] = [];
+  const boxes: string[] = [];
   const ports: BootIdentityPorts = {
     app: {
       getPath: (name) => paths[name] ?? "",
@@ -35,12 +36,13 @@ async function harness(env: Record<string, string | undefined>) {
     env,
     argv: [],
     stderr: { write: (message) => written.push(message) },
+    notify: (title) => void boxes.push(title),
     exit: (code) => {
       exits.push(code);
       throw new Error(`EXIT:${code}`);
     },
   };
-  return { appData, paths, sets, written, exits, ports };
+  return { appData, paths, sets, written, exits, boxes, ports };
 }
 
 describe("boot identity", () => {
@@ -75,6 +77,7 @@ describe("boot identity", () => {
     const h = await harness({ FAROL_PROFILE_MODE: "shared" });
     expect(() => selectBootIdentity(h.ports)).toThrow(/^EXIT:/u);
     expect(h.written.join("")).toContain("DESKTOP_PROFILE_SELECTION_INVALID");
+    expect(h.boxes).toEqual(["Farol could not start"]);
     expect(h.exits).toHaveLength(1);
     expect(h.sets).toEqual([]);
   });

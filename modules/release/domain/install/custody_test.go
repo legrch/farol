@@ -99,3 +99,29 @@ func TestAdmitPrevious(t *testing.T) {
 		t.Fatalf("malformed record: %v", err)
 	}
 }
+
+// Over an empty slot a pending record admits too, and only a consistent one.
+func TestAdmitOverEmptySlot(t *testing.T) {
+	pending := Record{Schema: Schema, ID: strings.Repeat("f", 32), Phase: PhasePending, Version: "0.5.20", BuildID: strings.Repeat("c", 64), Digest: strings.Repeat("d", 64), Installed: Slot, Profile: "/Users/owner/Library/Application Support/io.github.legrch.farol", Manifest: manifestJSON(t, nil)}
+	admitted := func(record Record) error {
+		data, err := Encode(record)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return AdmitOverEmptySlot(data)
+	}
+	if err := admitted(pending); err != nil {
+		t.Fatalf("pending record refused: %v", err)
+	}
+	for name, change := range map[string]func(*Record){
+		"unknown phase": func(r *Record) { r.Phase = "moved" },
+		"digest":        func(r *Record) { r.Digest = strings.Repeat("0", 64) },
+		"other slot":    func(r *Record) { r.Installed = "/Applications/Farol Dev.app" },
+	} {
+		record := pending
+		change(&record)
+		if err := admitted(record); code(err) != "INSTALL_PREVIOUS_OUTCOME_UNKNOWN" {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+}

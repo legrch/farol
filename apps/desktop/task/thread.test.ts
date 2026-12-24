@@ -9,7 +9,7 @@ import { assembleTaskThread, type ThreadAssemblyPorts } from "./thread";
 // The thread side over fake owners: building it starts nothing, and each
 // owner answers through the others.
 
-function fixture() {
+function fixture(owner: object = {}) {
   // The page of a summary, which runs until the test ends it.
   let endPage!: () => void;
   const page = new Promise<unknown>((resolve) => {
@@ -40,12 +40,14 @@ function fixture() {
         status: "done",
         value: { maximumCheckpointContentBytes: 1024 },
       }),
+      delete: async () => ({ status: "done", value: { status: "done" } }),
     };
   };
   const thread = assembleTaskThread({
     contextOwnerId: "owner",
     contextProviderProfileId: "profile",
     contextModel: "model",
+    owner,
     taskMutations: new TaskMutationGate(),
     liveTaskRegistry: { get: () => null },
     liveTaskRoutes: new Map([["task", route]]),
@@ -79,6 +81,30 @@ describe("task thread assembly", () => {
     await thread.contextHost.initializeRouteBRuntime();
     expect(thread.contextHost.routeB.get()).toBeNull();
     expect(callerRelay).not.toHaveBeenCalled();
+  });
+
+  it("deletes a closed task's context from a store this launch left alone", async () => {
+    const answered = async (value: unknown) => ({ status: "done", value });
+    const { thread, sessions } = fixture({
+      ref: () => ({}),
+      steps: () => answered(["remove", "context", "route"]),
+      close: () => answered(null),
+    });
+    thread.contextHost.leaveContextStore();
+
+    await expect(
+      thread.routeBTaskLifecycle.close("task", {
+        closed: false,
+        demo: false,
+        pending: false,
+        writable: true,
+      }),
+    ).resolves.toEqual({
+      ok: true,
+      contextDeletion: "deleted",
+      agentInput: "removed",
+    });
+    expect(sessions).toHaveLength(1);
   });
 
   it("moves the turns to another Go core through the context host", () => {

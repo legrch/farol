@@ -18,6 +18,15 @@ describe("configuration result schema", () => {
     ).toBe(false);
   });
 
+  it("accepts the refusal of an edit that would lose metadata", () => {
+    expect(
+      ProductConfigurationResultSchema.safeParse({
+        ...failure,
+        error: "WORKSPACE_METADATA_NOT_KEPT",
+      }).success,
+    ).toBe(true);
+  });
+
   it("is strict and discriminated on ok", () => {
     expect(
       ProductConfigurationResultSchema.safeParse({ ...failure, extra: 1 })

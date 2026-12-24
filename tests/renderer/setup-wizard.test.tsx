@@ -506,7 +506,7 @@ describe("linear Setup", () => {
       expect(alert.querySelectorAll("button")).toHaveLength(1);
       expect(alert.textContent).toContain(
         step === "attachment"
-          ? "An earlier action is not confirmed"
+          ? "Open Connect this Mac"
           : "could not be confirmed",
       );
       expect(
@@ -1262,6 +1262,9 @@ it("shows local readiness separately from an unconfirmed app on Overview", async
 it("retains completed ChatGPT setup without granting stale attachment authority", async () => {
   const value = readySettings(true);
   value.setup.journey.dismissed = true;
+  // What Go keeps once the live attachment has gone.
+  value.connectors.secureMcp.lastVerifiedAttachment =
+    value.connectors.secureMcp.attachment;
   value.connectors.secureMcp.attachment = null;
   const h = await mount({ step: "overview", value, signIn: "authenticated" });
   await h.confirmSignIn();
@@ -1312,4 +1315,18 @@ it("completed Setup keeps Next and returns to Activity rather than forcing Home"
   expect(
     h.host.querySelector(".setup-wizard-footer .primary")?.textContent,
   ).toBe("Test in ChatGPT");
+});
+
+it("does not call the app tested in a finished Setup without a proof", async () => {
+  const value = readySettings(true);
+  value.setup.journey.dismissed = true;
+  value.connectors.secureMcp.attachment = null;
+  const h = await mount({ step: "overview", value, signIn: "authenticated" });
+  await h.confirmSignIn();
+  await h.navigate("overview");
+  const row = h.host.querySelector(
+    '.setup-overview-step[aria-label="Add to ChatGPT"]',
+  );
+  expect(row?.textContent).toContain("App added in ChatGPT");
+  expect(row?.textContent).not.toContain("tested");
 });

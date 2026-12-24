@@ -34,6 +34,9 @@ it("lends current window/runtime state to both window adapters", () => {
     expect(state).toContain(` ${setter}: cells.${owner}.set,`);
   const surfaces = call(source, "const windowSurfaces = taskSurfaces({");
   const window = call(source, "const mainWindows = mainWindow({");
+  expect(window.replace(/\s+/g, " ")).toContain(
+    "reportWindowFailure: windowFailureReporter({",
+  );
   for (const body of [surfaces, window])
     expect(body).toContain("state: windowState,");
   for (const lent of [

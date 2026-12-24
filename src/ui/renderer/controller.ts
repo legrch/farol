@@ -103,6 +103,7 @@ import {
   BrowserHistoryStateSchema,
   BrowserHistoryReplySchema,
   type EngineAction,
+  PageNoticeSchema,
 } from "../../pkg/ipc/runtime";
 import { TaskSurfaceStatusSchema } from "../../pkg/ipc/surface";
 import {
@@ -203,6 +204,8 @@ export class WindowController implements RendererFacade {
   private startPromise: Promise<void> | null = null;
   private disposed = false;
   private booting = true;
+  /** The menu asked for the sidebar: the saved default does not hide it. */
+  private sidebarAsked = false;
   private readonly configOrder = new ConfigurationRequestOrder();
   private browserRouteRevision = 0;
   private browserHistoryRevision = 0;
@@ -429,6 +432,8 @@ export class WindowController implements RendererFacade {
         const parsed = TaskSurfaceStatusSchema.safeParse(value);
         if (parsed.success && parsed.data.state === "failed") this.stale();
       }),
+      this.api.onPageNotice?.((value) => this.adoptPageNotice(value)) ??
+        (() => {}),
       this.api.onLayout((value) => this.hostLayout(value)),
       this.api.onShellAction((value) => this.shellAction(value)),
       this.api.onWindowState((value) => {
@@ -439,11 +444,23 @@ export class WindowController implements RendererFacade {
     const browserRouteAtStart = this.browserRouteRevision;
     const browserHistoryAtStart = this.browserHistoryRevision;
     const windowAtStart = this.state.window;
+    void this.api
+      .pageNotice?.({ action: "read" })
+      .then((value) => this.adoptPageNotice(value))
+      .catch(() => {});
     const order = this.configOrder.begin();
     if (this.api.operations) {
       void this.readOperations();
-      const timer = setInterval(() => void this.readOperations(), 1500);
-      this.disposers.push(() => clearInterval(timer));
+      // A window nobody can see needs no refresh; it reads again once shown.
+      const seen = () => {
+        if (document.visibilityState !== "hidden") void this.readOperations();
+      };
+      const timer = setInterval(seen, 1500);
+      document.addEventListener("visibilitychange", seen);
+      this.disposers.push(() => {
+        clearInterval(timer);
+        document.removeEventListener("visibilitychange", seen);
+      });
     }
     this.startPromise = (async () => {
       try {
@@ -522,7 +539,11 @@ export class WindowController implements RendererFacade {
           this.state.configuration?.status === "ready"
         ) {
           const settings = this.state.configuration.settings;
-          this.patch({ sidebar: settings.general.sidebarDefault });
+          this.patch({
+            sidebar: this.sidebarAsked
+              ? "full"
+              : settings.general.sidebarDefault,
+          });
           if (
             !this.pendingSectionNavigation &&
             settings.setup.journey.dismissed
@@ -614,6 +635,11 @@ export class WindowController implements RendererFacade {
       this.operationsReading = false;
     }
   }
+  private adoptPageNotice(value: unknown): void {
+    const parsed = PageNoticeSchema.nullable().safeParse(value);
+    if (parsed.success && !this.disposed)
+      this.patch({ pageNotice: parsed.data });
+  }
   private record(value: unknown): void {
     if (this.api.operations) return;
     const parsed = ClientEventSchema.safeParse(value);
@@ -657,6 +683,9 @@ export class WindowController implements RendererFacade {
     // What came of it is what the next bootstrap says.
     await this.api.engine?.(action)?.catch(() => undefined);
   }
+  answerPageNotice(action: "open" | "again" | "dismiss", id: number): void {
+    void this.api.pageNotice?.({ action, id }).catch(() => {});
+  }
   refreshSignInStatus(): void {
     if (
       !this.signin.observationEntry() ||
@@ -669,12 +698,17 @@ export class WindowController implements RendererFacade {
     // Taken before the read: only a write that had ended by then is answered.
     const write = this.state.intents[GENERAL_WRITE];
     const receipt = await this.readback.refresh();
-    if (receipt.status === "adopted") this.answerGeneralWrite(write);
+    if (receipt.status === "adopted") this.answerWrite(write);
     return receipt;
   }
-  // The saved general settings were read, so an unconfirmed write of them holds
-  // nothing more. Nothing is sent again, and its own outcome stays as recorded.
-  private answerGeneralWrite(write: Intent | undefined): void {
+  // A folder check past its bound, which no read can confirm: the saved
+  // settings were read after it.
+  lapseFolderCheck(intention: string): void {
+    this.answerWrite(this.state.intents[intention]);
+  }
+  // The saved settings were read, so an unconfirmed write of them holds nothing
+  // more. Nothing is sent again, and its own outcome stays as recorded.
+  private answerWrite(write: Intent | undefined): void {
     if (
       !write ||
       !outcomeUnconfirmed(write) ||
@@ -1378,6 +1412,12 @@ export class WindowController implements RendererFacade {
     });
     this.presentation();
   }
+  private showSidebar(): void {
+    if (this.disposed || this.state.update.phase === "applying") return;
+    this.sidebarAsked = true;
+    this.patch({ sidebar: "full" });
+    this.presentation();
+  }
   private sheetsHeld(): boolean {
     return (
       this.state.update.phase === "applying" && this.state.engine !== "stopped"
@@ -1491,6 +1531,7 @@ export class WindowController implements RendererFacade {
         this.travel(action.action === "history-back" ? -1 : 1);
     } else if (action.action === "toggle-sidebar")
       this.toggleSidebar(this.compactViewport());
+    else if (action.action === "show-sidebar") this.showSidebar();
     else if (action.action === "open-quick-switcher") this.overlay("search");
     else if (action.action === "close-overlay") this.dismissOverlay();
     else if (action.action === "open-updates") {
