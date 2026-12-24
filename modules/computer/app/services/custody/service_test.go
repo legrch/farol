@@ -58,6 +58,7 @@ type fake struct {
 	key                 string
 	storeErr, statusErr error
 	beforeStore         func()
+	afterStore          func()
 	claimed             bool
 	claimedErr          error
 	claimErr            error
@@ -65,6 +66,8 @@ type fake struct {
 	marked              connector.AppScope
 	beside              *connector.SeparateScope
 	running, unresolved bool
+	left                bool
+	onAbsent            func()
 	proof               *capability.VerificationProof
 	proofErr            error
 	onProof             func()
@@ -136,6 +139,9 @@ func (f *fake) Store(value connector.Secret) error {
 	if f.storeErr == nil {
 		f.key, f.stored = value.Reveal(), true
 	}
+	if f.afterStore != nil {
+		f.afterStore()
+	}
 	return f.storeErr
 }
 
@@ -159,6 +165,12 @@ func (f *fake) ReserveKeyChange(context.Context) (func(), capability.Recorded) {
 
 func (f *fake) Running(context.Context) bool    { return f.running }
 func (f *fake) Unresolved(context.Context) bool { return f.unresolved }
+func (f *fake) Absent(context.Context) bool {
+	if f.onAbsent != nil {
+		f.onAbsent()
+	}
+	return !f.running && !f.unresolved && !f.left
+}
 
 func (f *fake) Proof(context.Context) (*capability.VerificationProof, error) {
 	f.calls = append(f.calls, "proof")
@@ -170,9 +182,14 @@ func (f *fake) Proof(context.Context) (*capability.VerificationProof, error) {
 
 func service(t *testing.T) (*Service, *fake) {
 	f := &fake{document: ready(t), answers: map[string]capability.RecordStatus{}, stored: true, key: firstKey}
+	return serve(f), f
+}
+
+// serve is the owner of one process over what the fake holds.
+func serve(f *fake) *Service {
 	return New(Dependencies{Authority: f, Records: f, Keys: f, Claims: f, Process: f, Proofs: f, BuildID: build,
 		Now:   func() time.Time { return time.Date(2026, 10, 4, 9, 0, 0, 0, time.UTC) },
-		NewID: func() string { return "00000000-0000-4000-8000-0000000000aa" }}), f
+		NewID: func() string { return "00000000-0000-4000-8000-0000000000aa" }})
 }
 
 func TestComposingTheServiceReadsAndWritesNothing(t *testing.T) {

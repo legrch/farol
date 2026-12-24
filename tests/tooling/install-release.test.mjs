@@ -28,6 +28,13 @@ test("installer never removes the active app", () => {
   assert.doesNotMatch(source, /\/usr\/bin\/ditto\s+"\$app"\s+"\$installed"/);
   assert.match(source, /"\$backend"\s+run-install-release-swap/);
 });
+// Writing the tree out can take minutes on a slow disk, with nothing to show.
+test("installer says what it does before the placement", () => {
+  assert.match(
+    readFileSync(script, "utf8"),
+    /printf '%s\\n' 'Writing Farol to disk[^\n]*'\n"\$backend" run-install-release-swap/,
+  );
+});
 const python = "/usr/bin/python3";
 const fixtureCode = String.raw`
 import hashlib, json, os, pathlib, stat, struct, sys, zipfile
