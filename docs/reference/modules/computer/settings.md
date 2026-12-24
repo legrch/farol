@@ -78,7 +78,8 @@ as a refusal. The next answer or start shows what the file holds. A call that
 outlives its time is lost alone: the core goes on, the state its late answer
 brings is shown and the window told, and a `next` not answered in time is
 followed by another. A stop that meets such a wait ends as unknown, never as
-stopped. A core that does not answer is not ended for it. Without a core
+stopped. A core that then leaves the client's own question unanswered too is
+[ended](../../../desktop-core.md#wire-and-generation). Without a core
 every change is refused and the last shown document stays readable. A retiring
 core ends the wait with `settings_document_quiet`.
 
