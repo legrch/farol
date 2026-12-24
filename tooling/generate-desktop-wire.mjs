@@ -23,6 +23,14 @@ if (
   )
 )
   throw Error("invalid method classification");
+// The effects whose answer Go writes before it reads the next request. Only what
+// is named here is taken for that by a peer.
+if (
+  !Array.isArray(schema.ordered) ||
+  new Set(schema.ordered).size !== schema.ordered.length ||
+  schema.ordered.some((name) => schema.methods[name] !== "effect")
+)
+  throw Error("invalid ordered methods");
 // Protocol 2.0 has fixed mechanism limits in both peers. Refuse metadata drift
 // until a coordinated implementation/version change supports different limits.
 // Requests are sequenced per connection without a lifetime count; only
@@ -72,8 +80,11 @@ const effectNames = methodNames.filter(
   (name) => schema.methods[name] === "effect",
 );
 go += `func MethodNames() []string { return []string{${methodNames.map(JSON.stringify).join(",")}} }\nfunc KnownMethod(name string) bool { switch name { case ${methodNames.map(JSON.stringify).join(",")}:return true };return false }\nfunc RequiresOperationID(name string) bool { ${effectNames.length ? `switch name { case ${effectNames.map(JSON.stringify).join(",")}:return true };` : ""}return false }\n`;
+const orderedNames = JSON.stringify([...schema.ordered].sort());
+go += `// AnsweredInOrder names the effects whose answer is written before the next request is read.\nfunc AnsweredInOrder(name string) bool { ${schema.ordered.length ? `switch name { case ${orderedNames.slice(1, -1)}:return true };` : ""}return false }\n`;
 let ts = `// ${title}\nexport const protocolMajor = ${schema.protocolMajor};\nexport const protocolMinor = ${schema.protocolMinor};\nexport const maxFrameBytes = ${schema.maxFrameBytes};\nexport const schemaSHA256 = "${digest}";\nexport type Json = null | boolean | number | string | readonly Json[] | { readonly [key: string]: Json };\n`;
 ts += `export const methodKinds = Object.freeze(${JSON.stringify(Object.fromEntries(methodNames.map((name) => [name, schema.methods[name]])))} as const);\nexport function knownMethod(name: string): boolean { return Object.hasOwn(methodKinds,name); }\nexport function requiresOperationID(name: string): boolean { return knownMethod(name) && methodKinds[name as keyof typeof methodKinds] === "effect"; }\n`;
+ts += `const orderedMethods: ReadonlySet<string> = new Set(${orderedNames});\n/** Whether Go writes the answer of this effect before it reads the next request. */\nexport function answeredInOrder(name: string): boolean { return orderedMethods.has(name); }\n`;
 for (const [name, def] of Object.entries(schema.definitions)) {
   go += `type ${name} struct {\n`;
   ts += `export interface ${name} {\n`;
