@@ -31,6 +31,10 @@ import {
 // so a value is read at the moment it is needed, never at the moment this is
 // built.
 
+// How long the chosen folder is measured. A call on a volume that hangs never
+// returns and cannot be cancelled.
+const PICK_MEASUREMENT_MS = 10_000;
+
 export type WorkspaceHostPorts = Readonly<{
   folderLink: () => FolderLink | null;
   facts: Pick<DesktopFactsOwner, "changed">;
@@ -72,6 +76,50 @@ export function createWorkspaceHost(ports: WorkspaceHostPorts) {
         : null;
     } catch {
       return null;
+    }
+  }
+
+  // The chosen folder, resolved and measured. It never rejects.
+  async function measuredPick(
+    selected: string,
+  ): Promise<SelectedWorkspace | "invalid"> {
+    try {
+      const listed = await lstat(selected);
+      if (!listed.isDirectory() || listed.isSymbolicLink()) return "invalid";
+      const root = await realpath(selected);
+      if (!path.isAbsolute(root)) return "invalid";
+      const rootIdentity = await measuredRootIdentity(root);
+      if (!rootIdentity) return "invalid";
+      return { root, label: path.basename(root) || root, rootIdentity };
+    } catch {
+      return "invalid";
+    }
+  }
+
+  // The picks that were not measured in time and whose calls still run. Each
+  // holds one of the process's few file system threads, so no second
+  // measurement of that path begins.
+  const hanging = new Set<string>();
+
+  // A pick that is not measured in time is answered as one that could not be
+  // measured. Its calls are left to run and what they find is dropped.
+  async function boundedPick(
+    selected: string,
+  ): Promise<SelectedWorkspace | "invalid"> {
+    if (hanging.has(selected)) return "invalid";
+    const measuring = measuredPick(selected);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<"invalid">((resolve) => {
+      timer = setTimeout(() => {
+        hanging.add(selected);
+        void measuring.then(() => hanging.delete(selected));
+        resolve("invalid");
+      }, PICK_MEASUREMENT_MS);
+    });
+    try {
+      return await Promise.race([measuring, late]);
+    } finally {
+      clearTimeout(timer);
     }
   }
 
@@ -137,17 +185,7 @@ export function createWorkspaceHost(ports: WorkspaceHostPorts) {
       selected = result.filePaths[0];
     }
     if (!selected || !path.isAbsolute(selected)) return "invalid";
-    try {
-      const listed = await lstat(selected);
-      if (!listed.isDirectory() || listed.isSymbolicLink()) return "invalid";
-      const root = await realpath(selected);
-      if (!path.isAbsolute(root)) return "invalid";
-      const rootIdentity = await measuredRootIdentity(root);
-      if (!rootIdentity) return "invalid";
-      return { root, label: path.basename(root) || root, rootIdentity };
-    } catch {
-      return "invalid";
-    }
+    return boundedPick(selected);
   }
 
   // A renderer-chosen discovery candidate is never trusted at face value: the

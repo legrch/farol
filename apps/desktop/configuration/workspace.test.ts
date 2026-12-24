@@ -20,6 +20,12 @@ import { createWorkspaceHost, type WorkspaceHostPorts } from "./workspace";
 // call, not at construction. No window, dialog, settings file or reservation is
 // real; the folder measurements are.
 
+// The real calls, unless a test makes one of them hang.
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const real = await importOriginal<typeof import("node:fs/promises")>();
+  return { ...real, lstat: vi.fn(real.lstat), realpath: vi.fn(real.realpath) };
+});
+
 const roots: string[] = [];
 
 async function scratch(): Promise<string> {
@@ -404,6 +410,91 @@ describe("selectedWorkspace", () => {
       root: "/",
       label: "/",
     });
+  });
+});
+
+describe("selectedWorkspace on a volume that hangs", () => {
+  afterEach(() => void vi.useRealTimers());
+
+  // The next call of `name` does not settle until it is released.
+  async function hang(name: "lstat" | "realpath", skip = 0) {
+    const real =
+      await vi.importActual<typeof import("node:fs/promises")>(
+        "node:fs/promises",
+      );
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    const mocked = vi.mocked(name === "lstat" ? lstat : realpath) as ReturnType<
+      typeof vi.fn<(...args: unknown[]) => Promise<unknown>>
+    >;
+    const call = real[name] as (...args: unknown[]) => Promise<unknown>;
+    for (let i = 0; i < skip; i += 1) mocked.mockImplementationOnce(call);
+    mocked.mockImplementationOnce(async (...args) => {
+      await released;
+      return call(...args);
+    });
+    return release;
+  }
+
+  // The answer, and whether it has come, under the fake clock.
+  function watched<T>(pending: Promise<T>) {
+    const seen: { answer?: T } = {};
+    void pending.then((answer) => (seen.answer = answer));
+    return seen;
+  }
+
+  for (const [step, name, skip] of [
+    ["the first lstat", "lstat", 0],
+    ["the realpath", "realpath", 0],
+    ["the identity's lstat", "lstat", 1],
+  ] as const)
+    it(`refuses the pick after 10 s where ${step} never settles`, async () => {
+      const root = await scratch();
+      const other = await scratch();
+      const identity = await identityOf(root);
+      const s = fixture();
+      s.state.dialogPaths = [root];
+      const release = await hang(name, skip);
+      vi.useFakeTimers();
+      const first = watched(s.subject.selectedWorkspace());
+      await vi.advanceTimersByTimeAsync(9_999);
+      expect(first.answer).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1);
+      await vi.waitFor(() => expect(first.answer).toBe("invalid"));
+      vi.useRealTimers();
+
+      // The same folder is refused at once, with no second measurement.
+      vi.mocked(lstat).mockClear();
+      vi.mocked(realpath).mockClear();
+      expect(await s.subject.selectedWorkspace()).toBe("invalid");
+      expect(lstat).not.toHaveBeenCalled();
+      expect(realpath).not.toHaveBeenCalled();
+
+      // Another folder is not held up by it.
+      s.state.dialogPaths = [other];
+      expect(await s.subject.selectedWorkspace()).toMatchObject({
+        root: other,
+      });
+
+      // Once the call returns, the folder is measured again.
+      release();
+      s.state.dialogPaths = [root];
+      await vi.waitFor(async () =>
+        expect(await s.subject.selectedWorkspace()).toEqual({
+          root,
+          label: path.basename(root),
+          rootIdentity: identity,
+        }),
+      );
+    });
+
+  it("leaves no timer behind a pick that was measured", async () => {
+    const root = await scratch();
+    const s = fixture();
+    s.state.dialogPaths = [root];
+    vi.useFakeTimers();
+    expect(await s.subject.selectedWorkspace()).toMatchObject({ root });
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
 
