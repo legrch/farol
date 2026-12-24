@@ -105,6 +105,7 @@ export function composeConfiguration(
     hostCheckClients: cells.work.hostCheckClients,
     chatGptSignInBlocked: done.chatGptSignInBlocked,
     readonlyAccountCommands: done.readonlyAccountCommands,
+    lostChat: done.lostChat,
     readonlyAccountConfirmations: done.readonlyAccountConfirmations,
     deepTestAcknowledgements: done.deepTestAcknowledgements,
     deepTestRequests: done.deepTestRequests,
