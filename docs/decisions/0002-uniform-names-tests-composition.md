@@ -362,6 +362,7 @@ rules report everywhere and block only where a scope is migrated:
 | `GO_CAPABILITY_DIRECTION` | Capability imports a service (ADR-0001).                                                                            |
 | `GO_INFRA_SERVICE`        | Infrastructure imports a service (ADR-0001).                                                                        |
 | `GO_DTO_ALIAS`            | DTO alias across operations or owners (ADR-0001).                                                                   |
+| `GO_ENGINE_ROOT`          | A folder of the engine outside `apps/engine`, or one there beside `boot`, `cmd`, `kernel` and `modules`.            |
 | `GO_TRANSPORT_ROOT`       | A file in a folder of transports at the root.                                                                       |
 
 A finding's scope is its module (`computer`, `task`, `chat`, `release`) or its

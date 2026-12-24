@@ -22,6 +22,7 @@ import (
 	admissionpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peer/admission"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
+	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	updatedesktop "github.com/legrch/farol/apps/engine/modules/release/desktop/update"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
 	taskct "github.com/legrch/farol/apps/engine/modules/task/contracts/admission"
@@ -159,7 +160,7 @@ func TestComputerCompositionRefusesMissingOwnersExactly(t *testing.T) {
 		}
 	}
 	routes["connector root"] = func() (bool, error) {
-		out, err := ComputerConnector(context.Background(), accessrepo.Root{}, nil, connectordesktop.Typed{}, nil, nil, nil, "", nil, nil, nil, nil, nil)
+		out, err := ComputerConnector(context.Background(), rootinfra.Root{}, nil, connectordesktop.Typed{}, nil, nil, nil, "", nil, nil, nil, nil, nil)
 		return out != nil, err
 	}
 	for name, compose := range routes {

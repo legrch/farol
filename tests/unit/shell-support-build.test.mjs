@@ -53,8 +53,8 @@ async function fixture() {
   for (const input of inputs) {
     const target = path.join(root, input.path);
     await fs.mkdir(path.dirname(target), { recursive: true });
-    // Immutable copy of the natively qualified process source, matching the
-    // checked-in platform record. Its digest remains an independent pin;
+    // Immutable copy of the process source that the checked-in platform
+    // record pins. Its digest remains an independent pin;
     // never learn a pin from live bytes.
     const source =
       input.path === "apps/engine/modules/computer/infra/process/process.go"

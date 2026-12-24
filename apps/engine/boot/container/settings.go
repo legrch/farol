@@ -44,6 +44,7 @@ import (
 	folderrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
+	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
 	tunnelinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/tunnel"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
@@ -173,7 +174,7 @@ func (a *settingsArea) readShell() computercapability.ShellSelection {
 
 // SettingsMutations composes the Settings mutation owner of a root over a
 // qualified exclusive journal/native owner.
-func SettingsMutations(held accessrepo.Root, root *publication.Service, operations *operationsvc.Service, writes computercapability.RelayMutations) (*settingsdesktop.Owner, error) {
+func SettingsMutations(held rootinfra.Root, root *publication.Service, operations *operationsvc.Service, writes computercapability.RelayMutations) (*settingsdesktop.Owner, error) {
 	if err := connectordesktop.Owned(root != nil); err != nil {
 		return nil, err
 	}
@@ -183,19 +184,19 @@ func SettingsMutations(held accessrepo.Root, root *publication.Service, operatio
 }
 
 // SettingsSource is the Settings authority over the parts a root holds now.
-func SettingsSource(held accessrepo.Root, root *publication.Service) settingsdesktop.Source {
+func SettingsSource(held rootinfra.Root, root *publication.Service) settingsdesktop.Source {
 	_, approvals := held.Store().(accessrepo.OwnerApprovals)
 	return settingsdesktop.Source{Root: root, Approvals: approvals, Native: held.Native(), Clock: held.Clock}
 }
 
-func settingsAuthority(held accessrepo.Root, root *publication.Service) func(context.Context, wire.ComputerAuthorityPublication) (*publication.Lease, error) {
+func settingsAuthority(held rootinfra.Root, root *publication.Service) func(context.Context, wire.ComputerAuthorityPublication) (*publication.Lease, error) {
 	return func(ctx context.Context, requested wire.ComputerAuthorityPublication) (*publication.Lease, error) {
 		return SettingsSource(held, root).Authority(ctx, requested)
 	}
 }
 
 // SettingsReads is the desktop route of the owner Settings listing.
-func SettingsReads(held accessrepo.Root, root *publication.Service) settingsdesktop.Browse {
+func SettingsReads(held rootinfra.Root, root *publication.Service) settingsdesktop.Browse {
 	return settingsdesktop.Browse{Ready: held.Native() != nil, Refresh: renewal(root),
 		Select: func(ctx context.Context, requested wire.ComputerAuthorityPublication) (*browsect.Contract, error) {
 			return SettingsSource(held, root).Contract(ctx, requested)

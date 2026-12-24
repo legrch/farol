@@ -35,6 +35,7 @@ import (
 	processinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/process"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
+	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	selftestinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/selftest"
 	tunnelinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/tunnel"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/workspace"
@@ -82,7 +83,7 @@ func (s *ComputerIngress) connector(ctx context.Context, buildID string, journal
 // ComputerConnector composes the one connector of a root. Its admission is
 // constructed here, once per backend lifetime. mutations, shell and codex answer
 // with what the root has when the connector is called.
-func ComputerConnector(ctx context.Context, held accessrepo.Root, root *publication.Service, typed connectordesktop.Typed,
+func ComputerConnector(ctx context.Context, held rootinfra.Root, root *publication.Service, typed connectordesktop.Typed,
 	mutations func() *settingsdesktop.Owner, shell func() computercapability.ShellSelection, codex func() *delegation.HostRead,
 	buildID string, journal computerrepo.ConnectorJournal, clock computerport.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error),
 	originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (connector *connectordesktop.Connector, err error) {
@@ -116,7 +117,7 @@ func (s *ComputerIngress) selfTest(connector *connectordesktop.Connector) selfte
 
 // ConnectorSelfTest is the self-test of a root over the slots of connector.
 // Everything is read from the root when called.
-func ConnectorSelfTest(held accessrepo.Root, root *publication.Service, connector *connectordesktop.Connector, mutations func() *settingsdesktop.Owner,
+func ConnectorSelfTest(held rootinfra.Root, root *publication.Service, connector *connectordesktop.Connector, mutations func() *settingsdesktop.Owner,
 	shell func() computercapability.ShellSelection) selftestdesktop.Join[*connectordesktop.Slot, connectordesktop.SlotPort] {
 	return selftestdesktop.Join[*connectordesktop.Slot, connectordesktop.SlotPort]{Sessions: connector.Service, Host: connector, Root: &selftestdesktop.Root[*connectordesktop.Slot]{
 		Owner:    func() selftestdesktop.Owner { return selftestdesktop.Owner(mutations().Scratch()) },
