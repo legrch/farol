@@ -35,6 +35,10 @@ const assemblySource = path.resolve(
   import.meta.dirname,
   "../../apps/desktop/task/assembly.ts",
 );
+const launchSource = path.resolve(
+  import.meta.dirname,
+  "../../apps/desktop/task/launch.ts",
+);
 const fixtureSource = path.resolve(
   import.meta.dirname,
   "../../apps/desktop/dev/fixture.ts",
@@ -198,9 +202,13 @@ describe("Route B and context host wiring in main", () => {
   });
 
   it("starts the context controller, its recovery and Route B in that order at startup", async () => {
-    const { flat } = await read();
+    const { flat: steps } = await read();
+    expect(steps).toContain(
+      'runDesktopStartupBoundary("context", () => startContextStage(done, process.env, proceed), );',
+    );
+    const flat = (await readFile(launchSource, "utf8")).replace(/\s+/g, " ");
     expect(flat).toContain(
-      "await done.contextHost.initializeCodexContextController(); proceed(); await done.contextHost.reconcileContextAfterRestart(); proceed(); await done.bridge.initializeCallerRelay(); proceed(); await done.contextHost.initializeRouteBRuntime(); });",
+      "await done.contextHost.initializeCodexContextController(); proceed(); await done.contextHost.reconcileContextAfterRestart(); proceed(); await done.bridge.initializeCallerRelay(); proceed(); if (FAROL_MODEL_ENABLED) await done.contextHost.initializeRouteBRuntime(); }",
     );
     for (const call of [
       "initializeCodexContextController",
@@ -218,7 +226,7 @@ describe("Route B and context host wiring in main", () => {
       "owns: (taskId) => contextHost.routeB.get()?.owns(taskId) ?? false,",
     );
     expect(threadFlat).toContain(
-      'deleteContext: (taskId) => { // Without Go\'s context owner nothing shows the context is gone. const controller = contextHost.controller.get(); return controller ? controller.delete(taskId, contextModel) : Promise.resolve("failed"); },',
+      'deleteContext: (taskId) => { // A store this launch left alone keeps what it holds. if (contextHost.recovery.get()?.status === "untouched") { return Promise.resolve("none"); } // Without Go\'s context owner nothing shows the context is gone. const controller = contextHost.controller.get(); return controller ? controller.delete(taskId, contextModel) : Promise.resolve("failed"); },',
     );
   });
 

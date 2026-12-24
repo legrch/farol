@@ -334,6 +334,7 @@ function fixture(
     codexHostProcessHomePath: async () => root,
     contextHost: {
       routeB: { get: () => null, set: () => {} },
+      leaveContextStore: () => {},
       initializeCodexContextController: opened("context"),
       reconcileContextAfterRestart: async () => {},
       initializeRouteBRuntime: opened("route-b"),

@@ -18,6 +18,11 @@ const quitSource = path.resolve(
   import.meta.dirname,
   "../../apps/desktop/host/quit.ts",
 );
+const launchSource = path.resolve(
+  import.meta.dirname,
+  "../../apps/desktop/task/launch.ts",
+);
+
 const contextSource = path.resolve(
   import.meta.dirname,
   "../../apps/desktop/task/context.ts",
@@ -47,7 +52,8 @@ describe("relay wiring in main", () => {
   });
 
   it("declares no relay handle and keeps no initializer", async () => {
-    const source = composition("services") + composition("recover");
+    const source =
+      composition("services") + (await readFile(launchSource, "utf8"));
     expect(source).not.toMatch(/\bcallerRelayRuntime\b/);
     expect(source).not.toMatch(/\bcallerRelayDirectoryWitness\b/);
     expect(source).not.toContain("function initializeCallerRelay");
@@ -72,9 +78,12 @@ describe("relay wiring in main", () => {
   });
 
   it("starts the relay between context recovery and Route B", async () => {
-    const source = composition("recover");
+    expect(composition("recover")).toContain(
+      "startContextStage(done, process.env, proceed)",
+    );
+    const source = await readFile(launchSource, "utf8");
     expect(source.replace(/\s+/g, " ")).toContain(
-      "await done.contextHost.initializeCodexContextController(); proceed(); await done.contextHost.reconcileContextAfterRestart(); proceed(); await done.bridge.initializeCallerRelay(); proceed(); await done.contextHost.initializeRouteBRuntime(); });",
+      "await done.contextHost.initializeCodexContextController(); proceed(); await done.contextHost.reconcileContextAfterRestart(); proceed(); await done.bridge.initializeCallerRelay(); proceed(); if (FAROL_MODEL_ENABLED) await done.contextHost.initializeRouteBRuntime(); }",
     );
     expect(source.match(/bridge\.initializeCallerRelay\(/g)).toHaveLength(1);
   });

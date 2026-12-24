@@ -195,6 +195,13 @@ export function createContextHost(ports: ContextHostPorts) {
     }
   }
 
+  // With the model route off nothing compacts, so the store is not opened:
+  // what an earlier run left in it is neither read nor changed, and a fence
+  // that run raised stays raised.
+  function leaveContextStore(): void {
+    summaryFenceRecovery.set({ status: "untouched" });
+  }
+
   async function initializeCodexContextController(): Promise<void> {
     // While a summary-only phase runs, Go fences the connector's Computer
     // tools. A summary a crash interrupted may still be running on its page, so
@@ -314,6 +321,7 @@ export function createContextHost(ports: ContextHostPorts) {
     routeB: routeBRuntime,
     leftSummary,
     openRouteBTask,
+    leaveContextStore,
     initializeCodexContextController,
     reconcileContextAfterRestart,
     initializeRouteBRuntime,

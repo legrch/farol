@@ -8,6 +8,7 @@ import {
   recoveredOperations,
 } from "../chat/recover";
 import { startupRouteOptions } from "../chat/route";
+import { startContextStage } from "../task/launch";
 import type { DesktopBase } from "./base";
 import type { DesktopSteps } from "./steps";
 import type { Admission } from "./steps";
@@ -86,13 +87,7 @@ export async function recoverChat(
     await done.recoverProductAgentExpiry();
   });
   proceed();
-  await runDesktopStartupBoundary("context", async () => {
-    await done.contextHost.initializeCodexContextController();
-    proceed();
-    await done.contextHost.reconcileContextAfterRestart();
-    proceed();
-    await done.bridge.initializeCallerRelay();
-    proceed();
-    await done.contextHost.initializeRouteBRuntime();
-  });
+  await runDesktopStartupBoundary("context", () =>
+    startContextStage(done, process.env, proceed),
+  );
 }

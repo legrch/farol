@@ -81,6 +81,10 @@ export function assembleTaskThread(ports: ThreadAssemblyPorts) {
         : Promise.resolve({ status: "refused", code: "TASK_NOT_FOUND" });
     },
     deleteContext: (taskId) => {
+      // A store this launch left alone keeps what it holds.
+      if (contextHost.recovery.get()?.status === "untouched") {
+        return Promise.resolve("none");
+      }
       // Without Go's context owner nothing shows the context is gone.
       const controller = contextHost.controller.get();
       return controller

@@ -142,6 +142,12 @@ prepared or deleted. Tests that drive the bridge against it on any platform
 use `tests/fixtures/context-session`: `farol serve` takes a state directory only
 with a macOS profile.
 
+While `FAROL_MODEL_ENABLED` is false a launch opens no context session
+(`apps/desktop/task/launch.ts`; the E2E lanes do, for their fixture). The store
+and every raised fence stay as an earlier build left them, closing a task
+deletes nothing there, and Go still refuses Computer tools beside a raised
+fence until a build with the route on reconciles it.
+
 ## Route B turn records
 
 `infra/repos/admission` implements the passive `TurnAdmissionStore` port
