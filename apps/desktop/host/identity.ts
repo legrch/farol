@@ -7,7 +7,7 @@ import {
   desktopUserDataPath,
   prepareOwnerPreviewProfile,
 } from "./settings";
-import { terminateDesktopStartup } from "./reason";
+import { startupNoticeAllowed, terminateDesktopStartup } from "./reason";
 import { resolvePhysicalDevDataDirectoryName } from "../../../src/apps/desktop/dev-profile-directory";
 
 // Boot identity: which Farol this process is (production, Owner Preview, Dev,
@@ -30,11 +30,19 @@ export type BootIdentityPorts = Readonly<{
   argv: readonly string[];
   stderr: Readonly<{ write: (message: string) => unknown }>;
   exit: (code: number) => never;
+  /** The native error box of an interactive launch. */
+  notify?: (title: string, message: string) => void;
 }>;
 
 export function selectBootIdentity(ports: BootIdentityPorts) {
-  const { app, env, argv, stderr, exit } = ports;
+  const { app, env, argv, stderr, exit, notify } = ports;
   const buildEnvironment = desktopEnvironment(env.FAROL_ENVIRONMENT);
+  const end = (error: unknown, environment: typeof buildEnvironment) =>
+    terminateDesktopStartup(error, environment, {
+      write: (message) => stderr.write(message),
+      exit: (code) => exit(code),
+      ...(notify && startupNoticeAllowed(env) ? { notify } : {}),
+    });
   const runtimeEnvironment = (() => {
     try {
       return desktopProfileEnvironment(
@@ -43,10 +51,7 @@ export function selectBootIdentity(ports: BootIdentityPorts) {
         env.FAROL_ACCEPTANCE_PROFILE,
       );
     } catch (error) {
-      terminateDesktopStartup(error, buildEnvironment, {
-        write: (message) => stderr.write(message),
-        exit: (code) => exit(code),
-      });
+      end(error, buildEnvironment);
       throw error;
     }
   })();
@@ -64,10 +69,7 @@ export function selectBootIdentity(ports: BootIdentityPorts) {
     } catch (error) {
       // An invalid E2E profile must fail before Electron selects any owner path
       // or shows an uncaught-exception dialog.
-      terminateDesktopStartup(error, runtimeEnvironment, {
-        write: (message) => stderr.write(message),
-        exit: (code) => exit(code),
-      });
+      end(error, runtimeEnvironment);
       throw error;
     }
   })();
@@ -87,10 +89,7 @@ export function selectBootIdentity(ports: BootIdentityPorts) {
           : undefined,
       );
     } catch (error) {
-      terminateDesktopStartup(error, runtimeEnvironment, {
-        write: (message) => stderr.write(message),
-        exit: (code) => exit(code),
-      });
+      end(error, runtimeEnvironment);
       throw error;
     }
   })();
@@ -102,10 +101,7 @@ export function selectBootIdentity(ports: BootIdentityPorts) {
         devProfileArguments: argv,
       });
     } catch (error) {
-      terminateDesktopStartup(error, runtimeEnvironment, {
-        write: (message) => stderr.write(message),
-        exit: (code) => exit(code),
-      });
+      end(error, runtimeEnvironment);
       throw error;
     }
   })();

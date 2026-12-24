@@ -1,3 +1,4 @@
+import type { Dialog } from "electron";
 import type { DesktopEnvironment } from "./settings";
 import { BridgeError } from "../bridge/client";
 
@@ -87,13 +88,13 @@ const PREVIOUS_DRAIN_FAILURE_CODES = new Set([
   "GO_CORE_PREVIOUS_HOST_DRAIN_UNCONFIRMED",
 ]);
 
-// First-launch adoption failures and an update relaunch out of time are the
-// startup failures a recipient can act on, and the process has no window yet:
-// these are shown in a native error box and repeated in the stderr remedy. Keyed by closed code, never by text.
-const USER_NOTICES: ReadonlyMap<
-  string,
-  Readonly<{ title: string; message: string }>
-> = new Map([
+// A startup failure comes before any window, so without a native box it ends in
+// silence. These are the words for the owner; the developer's remedy stays in
+// the stderr report. A code listed here also gives the report its remedy. Keyed
+// by closed code, never by text.
+type StartupNotice = Readonly<{ title: string; message: string }>;
+
+const USER_NOTICES: ReadonlyMap<string, StartupNotice> = new Map([
   [
     PROFILE_NEWER_THAN_BUILD_CODE,
     {
@@ -107,15 +108,15 @@ const USER_NOTICES: ReadonlyMap<
     {
       title: "Farol did not open after the update",
       message:
-        "Farol could not finish checking the update in time, so it did not start; open Farol again in a few minutes.",
+        "Farol could not finish checking the update in time, so it did not start. Your folders were not changed. Open Farol again in a few minutes.",
     },
   ],
   [
     "UPDATE_INSTALLER_CUSTODY_UNCONFIRMED",
     {
-      title: "Farol installation needs review",
+      title: "Farol installation is not confirmed",
       message:
-        "Farol cannot confirm the previous installation result. Keep the installed app and saved installation files. Do not run the installer again until this result is reviewed.",
+        "Farol cannot confirm that its installation finished, so it did not start. Nothing was changed. If an installation is still running, let it finish and open Farol again: Farol reads the result each time it opens. Otherwise Farol cannot settle this by itself. Keep the app and its saved installation files, and report the code below.",
     },
   ],
   [
@@ -123,7 +124,7 @@ const USER_NOTICES: ReadonlyMap<
     {
       title: "Farol can't verify this copy yet",
       message:
-        "Connect to the internet to verify Farol on first launch, then open Farol again.",
+        "Farol could not verify this copy on its first launch, so it did not start. Nothing was changed. Connect to the internet, then open Farol again.",
     },
   ],
   [
@@ -131,7 +132,7 @@ const USER_NOTICES: ReadonlyMap<
     {
       title: "Farol isn't a published release",
       message:
-        "This copy of Farol isn't a published release. Download Farol from its releases page.",
+        "This copy of Farol isn't a published release. Nothing was changed. Download Farol from its releases page.",
     },
   ],
   [
@@ -139,7 +140,7 @@ const USER_NOTICES: ReadonlyMap<
     {
       title: "Farol doesn't match its release",
       message:
-        "This copy of Farol doesn't match its published release. Download it again.",
+        "This copy of Farol doesn't match its published release. Nothing was changed. Download it again.",
     },
   ],
   [
@@ -147,16 +148,60 @@ const USER_NOTICES: ReadonlyMap<
     {
       title: "Farol doesn't match its release",
       message:
-        "This copy of Farol doesn't match its published release. Download it again.",
+        "This copy of Farol doesn't match its published release. Nothing was changed. Download it again.",
     },
   ],
 ]);
 
-/** The user-facing notice for a recoverable startup code, or null. */
+const UNLISTED_NOTICE: StartupNotice = {
+  title: "Farol could not start",
+  message:
+    "Something went wrong while Farol was starting, so it closed. Your folders were not changed. Open Farol again. If this happens again, report the code below.",
+};
+const UNCONFIRMED_NOTICE: StartupNotice = {
+  title: "Farol could not confirm its start",
+  message:
+    "Farol could not tell how its start ended, so it closed. Your folders were not changed. Keep Farol's saved data and open Farol again. If this happens again, report the code below.",
+};
+
+// A launch beside a running update leaves at once and shows nothing: a box
+// would keep this process open while the update helper opens the new version,
+// which it does only once.
+const BESIDE_AN_UPDATE_CODES = new Set([
+  "STARTUP_PROMOTION_BUSY",
+  "UPDATE_HELPER_EXIT_UNCONFIRMED",
+]);
+
+/** The owner's notice for a startup failure, or null beside a running update. */
 export function desktopStartupFailureNotice(
   code: string,
-): Readonly<{ title: string; message: string }> | null {
-  return USER_NOTICES.get(code) ?? null;
+  outcomeUnknown = false,
+): StartupNotice | null {
+  if (BESIDE_AN_UPDATE_CODES.has(code)) return null;
+  const { title, message } = outcomeUnknown
+    ? UNCONFIRMED_NOTICE
+    : (USER_NOTICES.get(code) ?? UNLISTED_NOTICE);
+  return { title, message: `${message}\n\nCode: ${code}` };
+}
+
+/** Why a second launch closed although the running Farol did not take its place. */
+export const SECOND_LAUNCH_OTHER_VERSION: StartupNotice = {
+  title: "Another version of Farol is running",
+  message:
+    "This copy of Farol did not open because a different one is already running. Nothing was changed. Quit the running Farol, then open this copy again.\n\nCode: identity-mismatch",
+};
+export const SECOND_LAUNCH_UNANSWERED: StartupNotice = {
+  title: "Farol is already open",
+  message:
+    "Farol is already open or still starting and did not answer in time, so this second launch closed. Nothing was changed. If no Farol window appears, force quit Farol and open it again.\n\nCode: unverified",
+};
+
+function outcomeUnconfirmed(error: unknown, code: string): boolean {
+  return (
+    (error instanceof BridgeError && error.state === "unknown") ||
+    (error instanceof StartupBoundaryFailure && error.outcomeUnknown) ||
+    code === "GO_CORE_UNKNOWN"
+  );
 }
 
 export function desktopStartupFailureCode(error: unknown): string {
@@ -192,11 +237,8 @@ export function desktopStartupFailureReport(
       : environment === "owner-preview"
         ? "Farol Preview"
         : "Farol";
-  const notice = desktopStartupFailureNotice(code);
-  const outcomeUnknown =
-    (error instanceof BridgeError && error.state === "unknown") ||
-    (error instanceof StartupBoundaryFailure && error.outcomeUnknown) ||
-    code === "GO_CORE_UNKNOWN";
+  const notice = USER_NOTICES.get(code);
+  const outcomeUnknown = outcomeUnconfirmed(error, code);
   const remedy =
     code === "DEV_SECONDARY_DISPLAY_UNAVAILABLE"
       ? "No non-primary display is available. Connect a second display, then run task dev -- --display=secondary again."
@@ -242,14 +284,23 @@ export function startupNoticeAllowed(env: NodeJS.ProcessEnv): boolean {
   );
 }
 
+/** The native error box, which a launch nobody is watching never gets. */
+export function startupNotifier(
+  env: NodeJS.ProcessEnv,
+  dialog: Pick<Dialog, "showErrorBox">,
+): (title: string, message: string) => void {
+  return (title, message) => {
+    if (startupNoticeAllowed(env)) dialog.showErrorBox(title, message);
+  };
+}
+
 export function terminateDesktopStartup(
   error: unknown,
   environment: DesktopEnvironment,
   sink: Readonly<{
     write: (message: string) => void;
     exit: (code: number) => void;
-    // Optional native notice for recoverable first-launch failures only. It is
-    // shown once and never retried. It cannot skip the exit, but a modal notice
+    // The native notice. It is shown once and never retried. It cannot skip the exit, but a modal notice
     // delays it until dismissed, so callers pass it only for an interactive
     // launch (`startupNoticeAllowed`).
     notify?: (title: string, message: string) => void;
@@ -257,8 +308,10 @@ export function terminateDesktopStartup(
 ): void {
   try {
     sink.write(desktopStartupFailureReport(error, environment));
+    const code = desktopStartupFailureCode(error);
     const notice = desktopStartupFailureNotice(
-      desktopStartupFailureCode(error),
+      code,
+      outcomeUnconfirmed(error, code),
     );
     if (notice && sink.notify) {
       try {

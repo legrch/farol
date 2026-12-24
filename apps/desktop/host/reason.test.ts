@@ -11,6 +11,7 @@ import {
   desktopStartupFailureNotice,
   runDesktopStartupBoundary,
   startupNoticeAllowed,
+  startupNotifier,
   terminateDesktopStartup,
 } from "./reason";
 import { BridgeError } from "../bridge/client";
@@ -25,7 +26,7 @@ describe("an app reopened by an update", () => {
     });
     expect(notify).toHaveBeenCalledExactlyOnceWith(
       "Farol did not open after the update",
-      "Farol could not finish checking the update in time, so it did not start; open Farol again in a few minutes.",
+      "Farol could not finish checking the update in time, so it did not start. Your folders were not changed. Open Farol again in a few minutes.\n\nCode: UPDATE_RELAUNCH_TIMEOUT",
     );
   });
 });
@@ -39,6 +40,14 @@ describe("startup notice interactivity", () => {
     expect(startupNoticeAllowed({ CI: "true" })).toBe(false);
     expect(startupNoticeAllowed({ CI: "1" })).toBe(false);
   });
+});
+
+it("keeps the box away from a launch nobody is watching", () => {
+  const showErrorBox = vi.fn();
+  startupNotifier({ CI: "true" }, { showErrorBox })("title", "message");
+  expect(showErrorBox).not.toHaveBeenCalled();
+  startupNotifier({}, { showErrorBox })("title", "message");
+  expect(showErrorBox).toHaveBeenCalledExactlyOnceWith("title", "message");
 });
 
 describe("desktop startup failure boundary", () => {
@@ -386,30 +395,31 @@ describe("desktop startup failure boundary", () => {
       ],
       [
         "UPDATE_INSTALLER_CUSTODY_UNCONFIRMED",
-        "Farol cannot confirm the previous installation result. Keep the installed app and saved installation files. Do not run the installer again until this result is reviewed.",
+        "Farol cannot confirm that its installation finished, so it did not start. Nothing was changed. If an installation is still running, let it finish and open Farol again: Farol reads the result each time it opens. Otherwise Farol cannot settle this by itself. Keep the app and its saved installation files, and report the code below.",
       ],
       [
         "UPDATE_ADOPTION_NETWORK_FAILURE",
-        "Connect to the internet to verify Farol on first launch, then open Farol again.",
+        "Farol could not verify this copy on its first launch, so it did not start. Nothing was changed. Connect to the internet, then open Farol again.",
       ],
       [
         "UPDATE_ADOPTION_RELEASE_NOT_FOUND",
-        "This copy of Farol isn't a published release. Download Farol from its releases page.",
+        "This copy of Farol isn't a published release. Nothing was changed. Download Farol from its releases page.",
       ],
       [
         "UPDATE_ADOPTION_TREE_MISMATCH",
-        "This copy of Farol doesn't match its published release. Download it again.",
+        "This copy of Farol doesn't match its published release. Nothing was changed. Download it again.",
       ],
       [
         "UPDATE_ADOPTION_RELEASE_MISMATCH",
-        "This copy of Farol doesn't match its published release. Download it again.",
+        "This copy of Farol doesn't match its published release. Nothing was changed. Download it again.",
       ],
     ] as const;
 
     it.each(notices)(
       "maps %s to its notice and remedy and notifies once",
       (code, message) => {
-        expect(desktopStartupFailureNotice(code)?.message).toBe(message);
+        const shown = `${message}\n\nCode: ${code}`;
+        expect(desktopStartupFailureNotice(code)?.message).toBe(shown);
         const write = vi.fn<(message: string) => void>();
         const exit = vi.fn<(code: number) => void>();
         const notify = vi.fn<(title: string, message: string) => void>();
@@ -424,14 +434,14 @@ describe("desktop startup failure boundary", () => {
         expect(report).toContain(`${DESKTOP_STARTUP_FAILURE_PREFIX}${code}`);
         expect(notify).toHaveBeenCalledExactlyOnceWith(
           expect.any(String),
-          message,
+          shown,
         );
         expect(notify.mock.calls[0]![0].length).toBeGreaterThan(0);
         expect(exit).toHaveBeenCalledExactlyOnceWith(1);
       },
     );
 
-    it("never notifies for any other code and keeps the generic remedy", () => {
+    it("says something for every other code and keeps the developer remedy on stderr", () => {
       for (const failure of [
         new Error("UPDATE_ACCEPTED_SOURCE_UNCONFIRMED"),
         new Error("UPDATE_ADOPTION_RECORD_UNWRITTEN"),
@@ -440,18 +450,49 @@ describe("desktop startup failure boundary", () => {
       ]) {
         const write = vi.fn<(message: string) => void>();
         const exit = vi.fn<(code: number) => void>();
-        const notify = vi.fn();
+        const notify = vi.fn<(title: string, message: string) => void>();
         terminateDesktopStartup(failure, "preview", { write, exit, notify });
-        expect(
-          desktopStartupFailureNotice(desktopStartupFailureCode(failure)),
-        ).toBeNull();
-        expect(notify).not.toHaveBeenCalled();
+        expect(notify).toHaveBeenCalledExactlyOnceWith(
+          "Farol could not start",
+          `Something went wrong while Farol was starting, so it closed. Your folders were not changed. Open Farol again. If this happens again, report the code below.\n\nCode: ${desktopStartupFailureCode(failure)}`,
+        );
         expect(write.mock.calls[0]?.[0]).toContain(
           "Rebuild the exact candidate",
         );
         expect(exit).toHaveBeenCalledExactlyOnceWith(1);
       }
     });
+
+    it("says that it could not tell how an unconfirmed start ended", async () => {
+      const failure = await runDesktopStartupBoundary("go-core", () => {
+        throw new BridgeError("unknown", "transport_ended");
+      }).catch((error: unknown) => error);
+      const notify = vi.fn<(title: string, message: string) => void>();
+      terminateDesktopStartup(failure, "preview", {
+        write: () => undefined,
+        exit: () => undefined,
+        notify,
+      });
+      expect(notify).toHaveBeenCalledExactlyOnceWith(
+        "Farol could not confirm its start",
+        "Farol could not tell how its start ended, so it closed. Your folders were not changed. Keep Farol's saved data and open Farol again. If this happens again, report the code below.\n\nCode: GO_CORE_UNKNOWN",
+      );
+    });
+
+    // A box would keep this process open while the helper opens the new
+    // version, which it does only once.
+    it.each(["STARTUP_PROMOTION_BUSY", "UPDATE_HELPER_EXIT_UNCONFIRMED"])(
+      "leaves a launch beside an update at once: %s",
+      (code) => {
+        const notify = vi.fn();
+        terminateDesktopStartup(new Error(code), "preview", {
+          write: () => undefined,
+          exit: () => undefined,
+          notify,
+        });
+        expect(notify).not.toHaveBeenCalled();
+      },
+    );
 
     it("exits with code 1 and still reports when the notice throws", () => {
       const write = vi.fn<(message: string) => void>();

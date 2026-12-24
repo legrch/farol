@@ -251,6 +251,7 @@ describe("primary startup", () => {
   // A launch beside an update must leave at once: the helper may be waiting
   // for its promotion lease and opens the new version only once.
   it.each([
+    ["PRIMARY_FAILED", ["dialog:Farol could not start"]],
     ["UPDATE_HELPER_EXIT_UNCONFIRMED", []],
     ["STARTUP_PROMOTION_BUSY", []],
     [
@@ -258,7 +259,7 @@ describe("primary startup", () => {
       ["dialog:Farol can't verify this copy yet"],
     ],
   ])(
-    "shows a box only for a code with a notice, then exits: %s",
+    "shows a box for every failure but a launch beside an update, then exits: %s",
     async (code, dialogs) => {
       const { ports, log, startup } = build();
       runPrimaryStartup(ports);
@@ -326,7 +327,7 @@ describe("primary startup", () => {
     expect(log.at(-1)).toBe("exit:1");
   });
 
-  it("shows a native notice for a recoverable code on an interactive launch only", async () => {
+  it("shows a native notice on an interactive launch only", async () => {
     const interactive = build({ env: {} });
     runPrimaryStartup(interactive.ports);
     interactive.startup.reject(new Error("UPDATE_ADOPTION_NETWORK_FAILURE"));
