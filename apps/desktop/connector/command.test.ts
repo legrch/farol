@@ -143,7 +143,7 @@ describe("the owner's connector commands", () => {
     const saved = await h.commands.saveAndConnect(save, () => {});
     expect(failure(saved)).toBe("CONNECTOR_START_LIMIT");
     // A certain refusal: the key is saved and nothing was started.
-    expect(saved.ok ? null : saved.receipt).toMatchObject({
+    expect(saved.connectorSetup).toMatchObject({
       credentials: "saved",
       connection: "refused",
       stoppedAt: "connection",
