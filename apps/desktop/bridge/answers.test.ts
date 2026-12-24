@@ -121,6 +121,11 @@ const rows: readonly (readonly [string, string, string])[] = [
     "PROCESS_PREPARATION_WORKSPACE_STALE",
   ],
   [
+    "computer_shell_start",
+    "press Check access on each folder that has not passed",
+    "PROCESS_PREPARATION_WORKSPACE_STALE",
+  ],
+  [
     "computer_workspace_read",
     "Access and Commands in Setup → Workspaces",
     "AUTHORITY_PATH_DENIED AUTHORITY_CAPABILITY_DENIED AUTHORITY_COMMAND_DENIED AUTHORITY_NETWORK_DENIED AUTHORITY_MUTATION_OWNERSHIP_DENIED",

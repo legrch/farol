@@ -30,7 +30,8 @@ it broke.
 | `farol_connector_verify`, `_catalogue`         | This call verified nothing: do not send it again. The owner can run the check again in Setup → Add to ChatGPT. | The check may have been recorded: do not send it again. Call computer_connection_status to see what stands.                                                                        |
 
 A refusal speaks of its own call. Where this connection sent the same operation
-ID before, and that call was not refused, one sentence more points at it:
+ID before for the same kind of effect (a file change, a command or a coding task
+request), and that call was not refused, one sentence more points at it:
 
 - An earlier call with this operationId may have made the change: read it with computer_mutation_read.
 - An earlier call with this operationId may have run the command: read it with computer_shell_read by its handle.

@@ -2583,6 +2583,128 @@ describe("Read only write refusal (pure/in-memory only)", () => {
     // And a refused repeat forgets nothing.
     expect(await send()).toContain("An earlier call");
   });
+  // Two calls with one ID are under way together, and one of them is refused.
+  it.each(["first", "second"] as const)(
+    "keeps the mark of the call that took effect when the %s of two is refused",
+    async (refused) => {
+      const mutations = selected("COMPUTER_MUTATION_IN_PROGRESS");
+      const refuse = mutations.write.getMockImplementation()!;
+      const ends = [deferred<void>(), deferred<void>()] as const;
+      const refusedAt = refused === "first" ? 0 : 1;
+      for (const at of [0, 1] as const)
+        mutations.write.mockImplementationOnce(async (...args) => {
+          await ends[at].promise;
+          const answer = await refuse(...args);
+          return at === refusedAt
+            ? answer
+            : ({ ...answer, status: "unknown" } as unknown as typeof answer);
+        });
+      const { client } = await setup({ mutations });
+      const send = async () => {
+        const out = await client.callTool({
+          name: "computer_workspace_write",
+          arguments: { ...target, content: "text", expectedSha256: null },
+        });
+        return out.structuredContent as { status: string; message: string };
+      };
+      const calls = [send(), send()] as const;
+      await vi.waitFor(() => expect(mutations.write).toHaveBeenCalledTimes(2));
+      // The one that took effect ends first, the refused one after it.
+      ends[1 - refusedAt]!.resolve();
+      expect((await calls[1 - refusedAt]!).status).toBe("unknown");
+      ends[refusedAt]!.resolve();
+      const answer = await calls[refusedAt]!;
+      expect(answer.status).toBe("refused");
+      // Only the second was sent after another one.
+      if (refused === "second")
+        expect(answer.message).toContain("An earlier call");
+      else expect(answer.message).not.toContain("earlier");
+      expect((await send()).message).toContain("An earlier call");
+    },
+  );
+  it("forgets an operationId once both of two overlapping calls are refused", async () => {
+    const mutations = selected("COMPUTER_MUTATION_IN_PROGRESS");
+    const refuse = mutations.write.getMockImplementation()!;
+    const end = deferred<void>();
+    for (let call = 0; call < 2; call++)
+      mutations.write.mockImplementationOnce(async (...args) => {
+        await end.promise;
+        return refuse(...args);
+      });
+    const { client } = await setup({ mutations });
+    const send = async () => {
+      const out = await client.callTool({
+        name: "computer_workspace_write",
+        arguments: { ...target, content: "text", expectedSha256: null },
+      });
+      return (out.structuredContent as { message: string }).message;
+    };
+    const calls = [send(), send()];
+    await vi.waitFor(() => expect(mutations.write).toHaveBeenCalledTimes(2));
+    end.resolve();
+    await Promise.all(calls);
+    expect(await send()).not.toContain("earlier");
+  });
+  it("tells a refused command nothing of a change or a cancel with its operationId", async () => {
+    const mutations = selected("AUTHORITY_CAPABILITY_DENIED");
+    const refuse = mutations.write.getMockImplementation()!;
+    // Neither the change nor the cancel is refused.
+    const unknown = async (
+      operationId: string,
+      call: { requestId: string; context: Context },
+    ) =>
+      ({
+        ...(await refuse({}, operationId, call)),
+        status: "unknown",
+      }) as never;
+    mutations.write.mockImplementation((_input, operationId, call) =>
+      unknown(operationId, call),
+    );
+    const processes = {
+      start: vi.fn(refusal("PROCESS_PREPARATION_SCOPE_REFUSED")),
+      read: vi.fn(),
+      cancel: vi.fn(
+        (
+          _input: unknown,
+          cancelOperationId: string,
+          call: { requestId: string; context: Context },
+        ) => unknown(cancelOperationId, call),
+      ),
+    };
+    const { client } = await setup({
+      mutations,
+      processes: processes as unknown as GoComputerMcpOptions["processes"],
+    });
+    const { workspaceId, operationId } = target;
+    const call = async (name: string, args: Record<string, unknown>) => {
+      const out = await client.callTool({ name, arguments: args });
+      return out.structuredContent as { status: string; message: string };
+    };
+    const start = () =>
+      call("computer_shell_start", {
+        operationId,
+        workspaceId,
+        relativeCwd: ".",
+        command: "true",
+        write: false,
+      });
+    const written = await call("computer_workspace_write", {
+      ...target,
+      content: "text",
+      expectedSha256: null,
+    });
+    expect(written.status).toBe("unknown");
+    expect((await start()).message).not.toContain("earlier");
+    await call("computer_shell_cancel", {
+      operationId,
+      workspaceId,
+      handle: "handle-1",
+      cancelOperationId: "cancel-1",
+    });
+    expect(processes.cancel).toHaveBeenCalledTimes(1);
+    expect((await start()).message).not.toContain("earlier");
+    expect(processes.start).toHaveBeenCalledTimes(2);
+  });
   it("falls back to the workspace ID when no owner label is known", async () => {
     const { client } = await setup({
       mutations: selected("AUTHORITY_CAPABILITY_DENIED", "workspace_read_only"),

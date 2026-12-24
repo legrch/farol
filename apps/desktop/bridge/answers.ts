@@ -289,7 +289,7 @@ const causes = table([
   // Go refuses a command where any folder of the connection owes its check.
   [
     "PROCESS_PREPARATION_WORKSPACE_STALE",
-    "A command needs Commands checked for every folder of this connection, not only the one it runs in. Ask the owner to select Commands in Setup → Workspaces, which checks them all.",
+    "A command needs a passed check of every folder of this connection, not only the one it runs in. Ask the owner to open Setup → Workspaces and press Check access on each folder that has not passed, or to select Commands there if it is not selected.",
   ],
   [
     "PROCESS_PREPARATION_SCOPE_REFUSED",
