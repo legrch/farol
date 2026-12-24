@@ -104,13 +104,16 @@ export class SecureMcpConnectorRuntime {
   private stateFrom: TunnelLink | null = null;
   // The core that was asked for a call: its tunnel is the one owned.
   private bound: TunnelLink | null = null;
+  // The core whose end the host observed, and its tunnel with it.
+  private ended: TunnelLink | null = null;
   private readonly waiting = new Map<
     string,
     (done: ComputerTunnelDone | null) => void
   >();
   // Results that arrived before the answer naming their job.
   private readonly finished = new Map<string, ComputerTunnelDone>();
-  private watching = false;
+  // The core whose results and reports are being read.
+  private watching: TunnelLink | null = null;
   // Reads that expired since the core last answered one.
   private expired = 0;
 
@@ -118,6 +121,18 @@ export class SecureMcpConnectorRuntime {
     private readonly options: Options,
     private readonly dependencies: Dependencies,
   ) {}
+
+  /**
+   * Forgets an ended core: the host observed that it exited. Nothing it showed
+   * stands, what it still answers is not taken, and a call it left is unknown.
+   */
+  reset(ended: TunnelLink): void {
+    this.ended = ended;
+    this.bound = this.stateFrom = this.watching = null;
+    this.state = idle;
+    this.finished.clear();
+    this.release();
+  }
 
   hasUnresolvedEffect(): boolean {
     return this.state.unresolved || this.seen()?.unresolved === true;
@@ -268,7 +283,8 @@ export class SecureMcpConnectorRuntime {
   }
 
   private seen() {
-    return this.dependencies.core()?.connection.seen;
+    const core = this.dependencies.core();
+    return core === this.ended ? undefined : core?.connection.seen;
   }
 
   // The core to ask. A replaced core is another owner: it cannot answer for a
@@ -322,12 +338,15 @@ export class SecureMcpConnectorRuntime {
   // take: an unanswered call, or a tunnel that may end by itself.
   private async watch(link: TunnelLink): Promise<void> {
     if (this.watching) return;
-    this.watching = true;
+    this.watching = link;
     this.expired = 0;
     // Whether the last read brought something: more may be queued behind it.
     let more = false;
     try {
-      while (this.waiting.size > 0 || this.state.running || more) {
+      while (
+        this.watching === link &&
+        (this.waiting.size > 0 || this.state.running || more)
+      ) {
         let seen: ComputerTunnelObservation;
         try {
           seen = await this.look(link, { next: true });
@@ -347,11 +366,19 @@ export class SecureMcpConnectorRuntime {
         if (!more) await pause(pauseMillis);
       }
     } finally {
-      this.watching = false;
-      for (const [job, resolve] of this.waiting) {
-        this.waiting.delete(job);
-        resolve(null);
+      // After a reset the calls that wait now are another core's.
+      if (this.watching === link) {
+        this.watching = null;
+        this.release();
       }
+    }
+  }
+
+  // No answer is coming for the calls that wait for one.
+  private release(): void {
+    for (const [job, resolve] of this.waiting) {
+      this.waiting.delete(job);
+      resolve(null);
     }
   }
 
@@ -372,6 +399,7 @@ export class SecureMcpConnectorRuntime {
   // Keeps a newer state of this core, and what a read took from the queue,
   // however old the answer is.
   private take(link: TunnelLink, seen: ComputerTunnelObservation): void {
+    if (link === this.ended) return;
     this.expired = 0;
     if (
       (this.bound ?? link) === link &&

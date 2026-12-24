@@ -62,6 +62,7 @@ function fixture() {
         report = onReport;
       },
     ),
+    unfollow: vi.fn(async () => {}),
     resume: vi.fn(async () => ({ status: "done" })),
     signal: vi.fn(async () => ({ status: "done" })),
   };
@@ -300,6 +301,41 @@ describe("what Go shows", () => {
     });
   });
 
+  it("is followed on the successor of a lost core, and there alone", () => {
+    const f = fixture();
+    f.supervisor.followConnection();
+    const old = f.core.connection;
+    const next = {
+      ...old,
+      follow: vi.fn(),
+      unfollow: vi.fn(async () => {}),
+      resume: vi.fn(async () => ({ status: "done" })),
+      signal: vi.fn(async () => ({ status: "done" })),
+    };
+    f.core.connection = next;
+    f.supervisor.followConnection();
+    f.supervisor.followConnection();
+    expect(next.follow).toHaveBeenCalledOnce();
+    expect(old.unfollow).toHaveBeenCalledOnce();
+    expect(next.unfollow).not.toHaveBeenCalled();
+    f.state.power.emit("suspend");
+    expect(next.signal.mock.calls).toEqual([["sleep"]]);
+    expect(old.signal).not.toHaveBeenCalled();
+    f.supervisor.connectorTransportWatch.current!.close();
+    expect(next.resume).toHaveBeenCalledExactlyOnceWith({ kind: "close" });
+    expect(old.resume).not.toHaveBeenCalled();
+  });
+
+  // The status watch starts only once the launch resume is answered, which may
+  // take minutes.
+  it("tells Go of a sleep while the launch resume is still under way", () => {
+    const f = fixture();
+    f.supervisor.followConnection();
+    f.state.power.emit("suspend");
+    f.state.power.emit("resume");
+    expect(f.connection.signal.mock.calls).toEqual([["sleep"], ["wake"]]);
+  });
+
   it("shows the status over a window that lost its page", () => {
     const f = fixture();
     f.supervisor.followConnection();
@@ -355,7 +391,7 @@ describe("what Go shows", () => {
 });
 
 describe("status watch", () => {
-  it("starts once with a 30 s sample, a 1 s projection and power listeners", () => {
+  it("starts once with a 30 s sample and a 1 s projection", () => {
     const f = fixture();
     const timers: { milliseconds: number; unref: () => void }[] = [];
     vi.spyOn(globalThis, "setInterval").mockImplementation(((
@@ -372,11 +408,6 @@ describe("status watch", () => {
     for (const timer of timers) expect(timer.unref).toHaveBeenCalledTimes(1);
     expect(f.supervisor.connectorTransportTimer.current).toBe(timers[0]);
     expect(f.supervisor.connectorStatusTimer.current).toBe(timers[1]);
-    expect(f.state.power.listenerCount("suspend")).toBe(1);
-    expect(f.state.power.listenerCount("resume")).toBe(1);
-    f.state.power.emit("suspend");
-    f.state.power.emit("resume");
-    expect(f.connection.signal.mock.calls).toEqual([["sleep"], ["wake"]]);
   });
 
   it("does not start during Quit", () => {
