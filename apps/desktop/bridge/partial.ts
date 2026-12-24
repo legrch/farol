@@ -10,6 +10,7 @@ type Answer = {
   readonly code?: unknown;
   readonly message?: unknown;
   readonly data?: unknown;
+  readonly nativeRefusalReason?: unknown;
 };
 
 // One window of a command's stream. It is cut at a character's edge, as text
@@ -235,6 +236,7 @@ export function explainAnswer<T extends Answer>(
       explainFailure(tool, answer.status, String(answer.code), {
         write,
         recorded: data !== undefined,
+        reason: String(answer.nativeRefusalReason),
       }),
     ];
   else if (data) notes = limits(tool, data);

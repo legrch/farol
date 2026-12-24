@@ -110,7 +110,10 @@ const said = (): Record<string, string[]> => ({
     `reaches ${size(output())}`,
     `command takes at most ${size(commandBytes())} and stdin ${size(stdinBytes())}`,
   ],
-  computer_shell_read: [`up to ${size(window())} of each`],
+  computer_shell_read: [
+    `up to ${size(window())} of each`,
+    "waits up to 8 seconds",
+  ],
 });
 
 it("says no number that is not one of Go's limits", async () => {
