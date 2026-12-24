@@ -102,7 +102,13 @@ func TestSearchPureGlobalEntryBudget(t *testing.T) {
 }
 
 func TestSearchNativeCountsWhatItPassesOver(t *testing.T) {
+	// The policy that walks .git, so that what is passed over there is met.
 	d := fixture(t)
+	d.FilePolicy = authority.RootScopedFiles
+	w, err := NewWithFilePolicy(d.Root+"-home", authority.RootScopedFiles)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Mkdir(filepath.Join(d.Root, ".git"), 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +119,10 @@ func TestSearchNativeCountsWhatItPassesOver(t *testing.T) {
 	put(t, d, "twice.md", []byte("hit"))
 	put(t, d, "private.bin", []byte{0})
 	put(t, d, "skipped.bin", []byte{0})
-	put(t, d, ".gitignore", []byte("skipped.bin\nignored-link\n"))
+	put(t, d, ".gitignore", []byte("skipped.bin\nignored-link\n*.tmp\n"))
+	// Two names Farol does not take; .gitignore excludes one of them.
+	put(t, d, "odd\x01.md", []byte("hit"))
+	put(t, d, "odd\x01.tmp", []byte("hit"))
 	// Git's own objects are not text and are nobody's missing files.
 	put(t, d, ".git/object", []byte{0, 1})
 	d.DeniedPaths = []string{"private.bin"}
@@ -128,13 +137,31 @@ func TestSearchNativeCountsWhatItPassesOver(t *testing.T) {
 			t.Fatal(step)
 		}
 	}
-	out, err := New(d.Root+"-home").Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: ".", Pattern: "hit"})
+	out, err := w.Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: ".", Pattern: "hit"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := store.Unshown{Links: 1, HardLinks: 2, Special: 1, TooLarge: 1, NotText: 2}
+	want := store.Unshown{Links: 1, HardLinks: 2, Special: 1, Unnamed: 1, TooLarge: 1, NotText: 2}
 	if len(out.Matches) != 1 || !out.ScanLimited || out.Unshown != want {
 		t.Fatalf("passed over: %d matches, %+v", len(out.Matches), out.Unshown)
+	}
+}
+
+func TestSearchPureSaysThatItStoppedEarly(t *testing.T) {
+	late := pureSearch(t, "hit")
+	late.deadline = time.Now().Add(-time.Second)
+	if err := late.checkpoint(); err != nil || !late.stop || !late.result.Unshown.StoppedEarly || !late.result.ScanLimited {
+		t.Fatalf("deadline: %+v %v", late.result, err)
+	}
+	full := pureSearch(t, "hit")
+	full.bytes = searchTotalBytes - 1
+	if allowed, err := full.allowBytes(2, searchFileBytes, false); err != nil || allowed || !full.stop || !full.result.Unshown.StoppedEarly || !full.result.ScanLimited {
+		t.Fatalf("byte budget: %+v %v", full.result, err)
+	}
+	// A single file over its own bound stops nothing.
+	large := pureSearch(t, "hit")
+	if allowed, err := large.allowBytes(searchFileBytes+1, searchFileBytes, false); err != nil || allowed || large.stop || large.result.Unshown.StoppedEarly {
+		t.Fatalf("one large file: %+v %v", large.result, err)
 	}
 }
 
@@ -229,6 +256,12 @@ func TestSearchNativeChangedEntriesAreSkipped(t *testing.T) {
 		for _, name := range []string{"a.md", "logs/first.md", "logs/second.md", "z.md"} {
 			put(t, d, name, []byte("hit"))
 		}
+		// Passed over in logs/: what a dropped directory takes with it. The names
+		// keep the order of the reads that the cases count.
+		put(t, d, "logs/zz.bin", []byte{0})
+		if err := os.Symlink("first.md", filepath.Join(d.Root, "logs/alias.md")); err != nil {
+			t.Fatal(err)
+		}
 		age(t, d, "logs", ".")
 		return d, New(d.Root + "-home")
 	}
@@ -237,19 +270,21 @@ func TestSearchNativeChangedEntriesAreSkipped(t *testing.T) {
 		read   int
 		change func(*testing.T, store.Descriptor)
 		want   string
+		// counted is what the answer still says it passed over.
+		counted store.Unshown
 	}{
-		{"file rewritten", 1, func(t *testing.T, d store.Descriptor) { put(t, d, "a.md", []byte("hit, rewritten")) }, "logs/first.md,logs/second.md,z.md"},
+		{"file rewritten", 1, func(t *testing.T, d store.Descriptor) { put(t, d, "a.md", []byte("hit, rewritten")) }, "logs/first.md,logs/second.md,z.md", store.Unshown{Links: 1, NotText: 1}},
 		{"entry removed", 2, func(t *testing.T, d store.Descriptor) {
 			if err := os.Remove(filepath.Join(d.Root, "logs/second.md")); err != nil {
 				t.Fatal(err)
 			}
-		}, "a.md,z.md"},
-		{"entry added", 3, func(t *testing.T, d store.Descriptor) { put(t, d, "logs/new.md", []byte("hit")) }, "a.md,z.md"},
+		}, "a.md,z.md", store.Unshown{}},
+		{"entry added", 3, func(t *testing.T, d store.Descriptor) { put(t, d, "logs/new.md", []byte("hit")) }, "a.md,z.md", store.Unshown{}},
 		{"directory replaced", 2, func(t *testing.T, d store.Descriptor) {
 			if err := os.Rename(filepath.Join(d.Root, "logs"), filepath.Join(t.TempDir(), "old")); err != nil {
 				t.Skip("the temporary directories are not on one volume")
 			}
-		}, ""},
+		}, "", store.Unshown{}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			d, w := tree(t)
@@ -263,7 +298,7 @@ func TestSearchNativeChangedEntriesAreSkipped(t *testing.T) {
 				expectCode(t, err, "WORKSPACE_RACE_DETECTED")
 				return
 			}
-			if err != nil || found(out) != test.want || !out.ScanLimited || out.ResultLimited {
+			if err != nil || found(out) != test.want || !out.ScanLimited || out.ResultLimited || out.Unshown != test.counted {
 				t.Fatalf("changed entry: %+v %v", out, err)
 			}
 		})
@@ -285,7 +320,7 @@ func TestSearchNativeChangedEntriesAreSkipped(t *testing.T) {
 		put(t, d, "logs/first.md", []byte(strings.Repeat("hit\n", searchMatches+20)))
 		onRead(w, 2, func() { put(t, d, "logs/new.md", []byte("hit")) })
 		out, err := w.Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: ".", Pattern: "hit"})
-		if err != nil || found(out) != "a.md,z.md" || !out.ScanLimited || out.ResultLimited {
+		if err != nil || found(out) != "a.md,z.md" || !out.ScanLimited || out.ResultLimited || out.Unshown != (store.Unshown{}) {
 			t.Fatalf("dropped matches: %+v %v", out, err)
 		}
 	})

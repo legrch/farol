@@ -384,7 +384,7 @@ func (s *searchScan) directory(fd int, parts []string, inherited []searchIgnoreR
 		}
 		if _, err := components(name, false, false); err != nil || strings.Contains(name, "/") {
 			s.result.ScanLimited = true
-			s.unshown().Unnamed++
+			s.unnamed(fd, name, strings.Join(append(append([]string{}, parts...), name), "/"), rules)
 			continue
 		}
 		target := append(append([]string{}, parts...), name)
@@ -394,7 +394,7 @@ func (s *searchScan) directory(fd int, parts []string, inherited []searchIgnoreR
 		path := strings.Join(target, "/")
 		if _, err := components(path, false, false); err != nil {
 			s.result.ScanLimited = true
-			s.unshown().Unnamed++
+			s.unnamed(fd, name, path, rules)
 			continue
 		}
 		var listed unix.Stat_t
@@ -448,6 +448,16 @@ func (s *searchScan) directory(fd int, parts []string, inherited []searchIgnoreR
 		}
 	}
 	return s.recheckDirectory(fd, parts, before)
+}
+
+// unnamed counts an entry whose name Farol does not take, unless .gitignore
+// excludes it.
+func (s *searchScan) unnamed(fd int, name, path string, rules []searchIgnoreRule) {
+	var listed unix.Stat_t
+	isDirectory := unix.Fstatat(fd, name, &listed, unix.AT_SYMLINK_NOFOLLOW) == nil && listed.Mode&unix.S_IFMT == unix.S_IFDIR
+	if !searchIgnored(rules, path, isDirectory) {
+		s.unshown().Unnamed++
+	}
 }
 
 // traversalError is the refusal of code for a failed look into a directory,
@@ -554,10 +564,11 @@ func (s *searchScan) gap(err error) bool {
 type searchMark struct {
 	matches, output, stores int
 	limited                 bool
+	unshown                 store.Unshown
 }
 
 func (s *searchScan) mark() searchMark {
-	return searchMark{len(s.result.Matches), s.output, len(s.stores), s.result.ResultLimited}
+	return searchMark{len(s.result.Matches), s.output, len(s.stores), s.result.ResultLimited, s.result.Unshown}
 }
 
 // drop takes back what was found since mark. Where those matches had filled the
@@ -568,6 +579,10 @@ func (s *searchScan) drop(mark searchMark) {
 	}
 	s.result.Matches, s.output, s.result.ResultLimited = s.result.Matches[:mark.matches], mark.output, mark.limited
 	s.stores = s.stores[:mark.stores]
+	// That the search stopped early stays true of the whole of it.
+	stopped := s.result.Unshown.StoppedEarly
+	s.result.Unshown = mark.unshown
+	s.result.Unshown.StoppedEarly = stopped
 }
 
 func (s *searchScan) recheckDirectory(fd int, parts []string, before unix.Stat_t) error {
