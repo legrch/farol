@@ -171,19 +171,21 @@ func (w *Workspace) read(ctx context.Context, request store.ReadRequest, binding
 	if offset > math.MaxInt64 {
 		return nil, refusal("WORKSPACE_INVALID_REQUEST")
 	}
-	raw := make([]byte, int(length))
-	for read := 0; read < len(raw); {
-		if err := cancelled(ctx); err != nil {
+	// A window of a file that can still be edited also names the digest of the
+	// whole file, which is then read once, so that the window is cut from the
+	// very bytes that were hashed.
+	var raw []byte
+	var fileDigest string
+	if request.Range != nil && before.Size <= mutation.MaxBytes {
+		whole, err := readAt(ctx, fd, 0, int(before.Size))
+		if err != nil {
 			return nil, err
 		}
-		n, err := unix.Pread(fd, raw[read:], int64(offset)+int64(read))
-		if err == unix.EINTR {
-			continue
-		}
-		if err != nil || n == 0 {
-			return nil, refusal("WORKSPACE_RACE_DETECTED")
-		}
-		read += n
+		fileDigest = payloadHash(whole)
+		from := min(offset, uint64(len(whole)))
+		raw = whole[from : from+length]
+	} else if raw, err = readAt(ctx, fd, int64(offset), int(length)); err != nil {
+		return nil, err
 	}
 	if w.afterRead != nil {
 		w.afterRead()
@@ -243,6 +245,7 @@ func (w *Workspace) read(ctx context.Context, request store.ReadRequest, binding
 		digest := sha256.Sum256(raw)
 		response.SHA256 = hex.EncodeToString(digest[:])
 	} else {
+		response.FileSHA256 = fileDigest
 		var next *uint64
 		boundary := offset + uint64(end)
 		if boundary < uint64(before.Size) {
@@ -251,6 +254,26 @@ func (w *Workspace) read(ctx context.Context, request store.ReadRequest, binding
 		response.Page = &store.Page{Offset: offset + uint64(start), Size: uint64(before.Size), NextOffset: next}
 	}
 	return response, nil
+}
+
+// readAt returns the length bytes at offset. A file that ends before them
+// changed under the read.
+func readAt(ctx context.Context, fd int, offset int64, length int) ([]byte, error) {
+	out := make([]byte, length)
+	for read := 0; read < len(out); {
+		if err := cancelled(ctx); err != nil {
+			return nil, err
+		}
+		n, err := unix.Pread(fd, out[read:], offset+int64(read))
+		if err == unix.EINTR {
+			continue
+		}
+		if err != nil || n == 0 {
+			return nil, refusal("WORKSPACE_RACE_DETECTED")
+		}
+		read += n
+	}
+	return out, nil
 }
 
 func validScratchReadBinding(b store.ScratchReadBinding) bool {

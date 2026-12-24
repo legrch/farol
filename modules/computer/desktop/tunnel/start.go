@@ -135,6 +135,20 @@ func (c Client) Stop() error {
 	return nil
 }
 
+// Left proves that no client of an earlier owner runs. Before the desktop named
+// the host there is no owner to ask, and Unowned asks the same lock: it refuses
+// whoever holds it, and signals nobody.
+func (c Client) Left(ctx context.Context) error {
+	if _, known := c.Host(); !known && c.Unowned != nil {
+		return c.Unowned()
+	}
+	owner, err := c.owner()
+	if err != nil {
+		return err
+	}
+	return owner.Left(ctx)
+}
+
 // Closing says that the tunnel is about to be ended, or is not after all.
 func (c Client) Closing(closing bool) {
 	adapter := c.Adapter()

@@ -473,8 +473,9 @@ describe("Setup Folders page", () => {
         h.button("+ Add workspace"),
       ];
       await h.click("Re-check");
+      // Removing the folder takes access away, so the lost Stop holds it not.
       await vi.waitFor(() =>
-        expect(controls().map((b) => b!.disabled)).toEqual([true, true, true]),
+        expect(controls().map((b) => b!.disabled)).toEqual([true, false, true]),
       );
       h.reply(async () => ({ ok: true, snapshot: h.configuration() }));
       await h.navigate("connection");
@@ -517,8 +518,37 @@ describe("Setup Folders page", () => {
     });
   });
 
-  it("fences every control after a removal whose outcome is unknown", async () => {
-    const h = await folders(quiet());
+  // Two folders, the second writable, with commands: every reduction there is.
+  function reducible() {
+    const value = quiet();
+    value.computer.commands = "workspace";
+    value.computer.filePolicy = "approved-roots-v1";
+    for (const folder of value.computer.workspaces)
+      folder.gitHistoryApproved = true;
+    value.computer.workspaces[1]!.access = "write";
+    return value;
+  }
+  const controls = (h: Awaited<ReturnType<typeof folders>>) => ({
+    remove: h.button("Remove scratch")!,
+    readOnly: h.row("scratch").querySelector<HTMLSelectElement>("select")!,
+    grant: h.row("project").querySelector<HTMLSelectElement>("select")!,
+    commands: h.row("project").querySelector<HTMLInputElement>("input")!,
+    add: h.button("+ Add workspace")!,
+  });
+  const disabled = (h: Awaited<ReturnType<typeof folders>>) =>
+    Object.fromEntries(
+      Object.entries(controls(h)).map(([name, e]) => [name, e.disabled]),
+    );
+  const takingOnly = {
+    remove: false,
+    readOnly: false,
+    grant: true,
+    commands: false,
+    add: true,
+  };
+
+  it("takes access away after a removal whose outcome is unknown, and gives none", async () => {
+    const h = await folders(reducible());
     h.reply(async () => {
       throw Error("scripted lost removal acknowledgement");
     });
@@ -528,18 +558,216 @@ describe("Setup Folders page", () => {
         "The last action could not be confirmed. Refresh its saved result before continuing; do not repeat it.",
       ),
     );
-    for (const name of ["project", "scratch"]) {
-      const row = h.row(name);
-      expect(row.textContent).not.toContain("✓ Works");
-      expect(row.querySelector<HTMLSelectElement>("select")!.disabled).toBe(
-        true,
+    expect(disabled(h)).toEqual(takingOnly);
+    // The same removal is sent again: its lost answer latches nothing.
+    await h.click("Remove scratch");
+    await vi.waitFor(() =>
+      expect(h.sent().map((command) => command.kind)).toEqual([
+        "computer.remove-workspace",
+        "computer.remove-workspace",
+      ]),
+    );
+  });
+
+  it.each([
+    ["read only", "computer.update-access"],
+    ["no commands", "computer.update-commands"],
+  ])(
+    "sends %s over a Stop that was not confirmed before it",
+    async (change_, kind) => {
+      const value = reducible();
+      value.connectors.secureMcp.runtime = {
+        ...readySettings().connectors.secureMcp.runtime!,
+      };
+      const h = await folders(value);
+      h.reply(async (command) => {
+        if (command.kind === "connector.stop")
+          return {
+            ok: false,
+            error: "CONNECTOR_STOP_UNCONFIRMED",
+            snapshot: h.configuration(),
+          };
+        return { ok: true, snapshot: h.configuration() };
+      });
+      const reduce = async () => {
+        if (change_ === "read only") await change(controls(h).readOnly, "read");
+        else await act(async () => controls(h).commands.click());
+      };
+      await reduce();
+      await vi.waitFor(() =>
+        expect(h.sent().map((command) => command.kind)).toEqual([
+          "connector.stop",
+          kind,
+        ]),
       );
-      expect(row.querySelector<HTMLInputElement>("input")!.disabled).toBe(true);
-      expect(texts(row, "button")).toEqual(["Check access", `Remove ${name}`]);
-      for (const b of row.querySelectorAll("button"))
-        expect(b.disabled).toBe(true);
-    }
-    expect(h.button("+ Add workspace")!.disabled).toBe(true);
+      // What is uncertain now holds what gives access and nothing that takes it.
+      await vi.waitFor(() => expect(disabled(h)).toEqual(takingOnly));
+      await reduce();
+      await vi.waitFor(() => expect(h.sent().at(-1)!.kind).toBe(kind));
+    },
+  );
+
+  it("sends a reduction over a connector write of unknown outcome", async () => {
+    const value = reducible();
+    value.setup.connect.outcomeUnknown = true;
+    const h = await folders(value);
+    h.reply(async () => ({ ok: true, snapshot: h.configuration() }));
+    expect(disabled(h)).toEqual(takingOnly);
+    await change(controls(h).readOnly, "read");
+    await vi.waitFor(() =>
+      expect(h.sent()).toEqual([
+        {
+          kind: "computer.update-access",
+          workspaceId: scratchId,
+          access: "read",
+        },
+      ]),
+    );
+  });
+
+  it("asks for no more of a lost removal once the settings were read", async () => {
+    const h = await folders(reducible());
+    h.reply(async () => {
+      throw Error("scripted lost removal acknowledgement");
+    });
+    await h.click("Remove scratch");
+    await vi.waitFor(() =>
+      expect(h.host.textContent).toContain("could not be confirmed"),
+    );
+    await h.click("Refresh status");
+    await vi.waitFor(() =>
+      expect(h.host.textContent).not.toContain("could not be confirmed"),
+    );
+  });
+
+  const notSaved = "This change was not saved. Make it again.";
+  it.each(
+    (["read only", "removal"] as const).flatMap((change_) =>
+      (["confirmed", "unconfirmed"] as const).flatMap((step) =>
+        (
+          [
+            ["SETTINGS_CHANGE_NOT_SAVED", notSaved],
+            [
+              "SETTINGS_NOT_SAVED_CONNECTION_STOPPED",
+              "Not saved: Farol stopped the connection for this change, but could not write its settings. Try again, then connect again.",
+            ],
+          ] as const
+        ).map(([code, said]) => [change_, step, code, said] as const),
+      ),
+    ),
+  )(
+    "says of a refused %s on a %s folder step that it was not saved (%s)",
+    async (change_, step, code, said) => {
+      const value = reducible();
+      if (step === "unconfirmed")
+        value.computer.workspaces[0]!.accessCheck = null;
+      const h = await folders(value);
+      const ready = "All listed workspaces passed their access checks.";
+      expect(h.host.textContent!.includes(ready)).toBe(step === "confirmed");
+      h.reply(async () => ({
+        ok: false,
+        error: code,
+        snapshot: h.configuration(),
+      }));
+      if (change_ === "read only") await change(controls(h).readOnly, "read");
+      else await h.click("Remove scratch");
+      await vi.waitFor(() =>
+        expect(h.host.textContent!.split(said)).toHaveLength(2),
+      );
+    },
+  );
+
+  it("says once why Go refused a removal", async () => {
+    const h = await folders(reducible());
+    h.reply(async () => ({
+      ok: false,
+      error: "CODEX_HOST_TASK_IN_PROGRESS",
+      snapshot: h.configuration(),
+    }));
+    await h.click("Remove scratch");
+    const reason =
+      "Not changed: an agent task is working with your folders. Try again when it has ended.";
+    await vi.waitFor(() =>
+      expect(h.host.textContent!.split(reason)).toHaveLength(2),
+    );
+  });
+
+  it("allows the check again after one that saved the folder alone", async () => {
+    const value = reducible();
+    value.computer.workspaces[1]!.accessCheck = null;
+    const h = await folders(value);
+    h.reply(async () => ({
+      ok: false,
+      error: "SETTINGS_NOT_SAVED_FOLDER_SAVED",
+      snapshot: h.configuration(),
+    }));
+    await h.click("Check access");
+    await vi.waitFor(() =>
+      expect(h.host.textContent).toContain(
+        "The folder is saved, its check is not. Check it again.",
+      ),
+    );
+    await h.click("Check access");
+    await vi.waitFor(() =>
+      expect(h.sent().map((command) => command.kind)).toEqual([
+        "computer.verify-workspace",
+        "computer.verify-workspace",
+      ]),
+    );
+  });
+
+  it("shows Go's refusal of a reduction and keeps the lost answer under it", async () => {
+    const value = reducible();
+    const h = await folders(value);
+    h.reply(async () => {
+      throw Error("scripted lost removal acknowledgement");
+    });
+    await h.click("Remove scratch");
+    await vi.waitFor(() => expect(disabled(h)).toEqual(takingOnly));
+    h.reply(async () => ({
+      ok: false,
+      error: "CODEX_HOST_TASK_IN_PROGRESS",
+      snapshot: h.configuration(),
+    }));
+    await h.click("Remove scratch");
+    await vi.waitFor(() =>
+      expect(h.host.textContent).toContain(
+        "Not changed: an agent task is working with your folders. Try again when it has ended.",
+      ),
+    );
+    expect(
+      h.c.getSnapshot().intents[
+        `settings:computer.remove-workspace:${scratchId}`
+      ]?.state,
+    ).toBe("unknown");
+    expect(disabled(h)).toEqual(takingOnly);
+    // It is an alert when it happens, and a status when the owner comes back.
+    const role = () =>
+      [...h.host.querySelectorAll(".setup-result")]
+        .find((e) => e.textContent?.startsWith("Not changed: an agent task"))
+        ?.getAttribute("role");
+    expect(role()).toBe("alert");
+    expect(
+      h.host.querySelector(".setup-gate-status")?.getAttribute("role"),
+    ).toBe("status");
+    await h.navigate("connection");
+    await h.navigate("folders");
+    expect(role()).toBe("status");
+  });
+
+  it("ends the hold of an undelivered edit with its folder", async () => {
+    const value = quiet();
+    value.computer.pendingEdit = {
+      operationId: "55555555-5555-4555-8555-555555555555",
+      workspaceId: "66666666-6666-4666-8666-666666666666",
+      relativePath: "notes.md",
+      computerGeneration: value.computer.generation,
+      submittedAt: "2026-12-23T10:00:00.000Z",
+    };
+    const h = await folders(value);
+    expect(commandAllowed(h.c.getSnapshot(), "computer.choose-workspace")).toBe(
+      true,
+    );
   });
 });
 

@@ -36,7 +36,8 @@ export type PreloadApi = Readonly<{
   settleUpdates?(value: { sequence: number }): void;
   operations?(): Promise<unknown>;
   selfTest?(command: unknown): Promise<unknown>;
-  bootstrap(): Promise<unknown>;
+  /** With settle, read behind every change of the settings under way. */
+  bootstrap(settle?: true): Promise<unknown>;
   engine?(action: EngineAction): Promise<unknown>;
   configure(command: ProductConfigurationCommand): Promise<unknown>;
   chatHistory?(request: unknown): Promise<unknown>;
@@ -350,6 +351,8 @@ export type NativeRefreshResult =
       generation: number;
       configuration: Extract<ProductConfigurationSnapshot, { status: "ready" }>;
       evidence: null;
+      /** The read asked to be behind every change was so. */
+      settled?: boolean;
     }>
   | Readonly<{
       status: "unqualified";

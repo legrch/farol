@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"time"
 
 	domain "github.com/legrch/farol/modules/computer/domain/mutation"
 )
@@ -25,6 +26,18 @@ func (r *Repository) FreshHistory(ctx context.Context, fresh bool, selection Set
 		return false, errors.Join(errProcessSafetyUnconfirmed, err)
 	}
 	return unknown, nil
+}
+
+// UnsettledWrites names each write that the last inspection found still unsettled
+// by the key of its record, which stays the same for the life of the record, and
+// tells when it was recorded.
+func (r *Repository) UnsettledWrites() map[string]time.Time {
+	if r == nil {
+		return nil
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.unsettled
 }
 
 // Historical process uncertainty is an observation, never permission to replay
@@ -65,7 +78,7 @@ func qualifyProcessHistoryBoundedContext(ctx context.Context, entries []settledB
 type historyQualifier struct {
 	ctx                 context.Context
 	selection           SettledSelection
-	unknownWrite        bool
+	unsettledWrites     []string
 	seen                map[string]bool
 	parents             map[string]domain.Identity
 	scratchParents      map[string]*domain.State
@@ -194,7 +207,7 @@ func (q *historyQualifier) add(key string, raw []byte) error {
 		identity = processIdentity(scope, intent.OperationID)
 		q.reservations[key] = true
 		if intent.Seal.Write {
-			q.unknownWrite = true
+			q.unsettledWrites = append(q.unsettledWrites, key)
 		}
 	case (header.Version == 5 || header.Version == 6) && header.Kind == "workspace_connector_process_terminal":
 		result, terminal, err := decodeProcessTerminal(raw)
@@ -204,7 +217,7 @@ func (q *historyQualifier) add(key string, raw []byte) error {
 		identity = processIdentity(result.Scope, result.Intent.OperationID)
 		q.parents[key] = identity
 		if result.Intent.Seal.Write && !processTerminalGroupConfirmed(result) {
-			q.unknownWrite = true
+			q.unsettledWrites = append(q.unsettledWrites, key)
 		}
 		// Name every chunk this terminal publishes. A chunk may be named once.
 		for _, stream := range []struct {
@@ -334,5 +347,5 @@ func (q *historyQualifier) finish() (bool, error) {
 	if q.ctx.Err() != nil {
 		return false, unavailable()
 	}
-	return q.unknownWrite, nil
+	return len(q.unsettledWrites) != 0, nil
 }

@@ -14,6 +14,8 @@ import (
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/modules/computer/domain/document"
+	"github.com/legrch/farol/modules/computer/domain/journal"
+	"github.com/legrch/farol/pkg/kernel/domain/failure"
 )
 
 const (
@@ -22,6 +24,16 @@ const (
 )
 
 var errPort = errors.New("PORT_FAILURE")
+
+// stopRefusal is the access store's refusal under a pending original Stop,
+// which names it.
+type stopRefusal struct{}
+
+func (stopRefusal) Error() string        { return "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" }
+func (stopRefusal) Kind() failure.Kind   { return failure.Refused }
+func (stopRefusal) Is(target error) bool { return target == journal.ErrStopPending }
+
+var errStop error = stopRefusal{}
 
 // world is every port: a file in memory and the owners around it, each with the
 // failure a test gives it, and the order they were asked in.

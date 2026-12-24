@@ -101,11 +101,34 @@ describe("native profile storage selection", () => {
       first.profileId,
     );
   });
-  it("refuses partial initialization without silently completing it", () => {
+  it("completes a first provisioning that was cut short", () => {
     const root = fixture();
     fs.mkdirSync(path.join(root, "go-core"), { mode: 0o700 });
+    const selected = openNativeProfileStorage(root, "computer");
+    expect(selected.storeMode).toBe("create");
+    for (const child of ["chat", "task", "computer/mutations"])
+      expect(fs.readdirSync(path.join(selected.root, child))).toEqual([]);
+    expect(fs.readdirSync(selected.root).sort()).toEqual([
+      "chat",
+      "computer",
+      "profile.json",
+      "task",
+    ]);
+    const marker = fs.lstatSync(path.join(selected.root, "profile.json"));
+    expect([marker.nlink, marker.mode & 0o777]).toEqual([1, 0o600]);
+    // Until a core has published its store, the same profile asks to create.
+    expect(openNativeProfileStorage(root, "computer")).toEqual(selected);
+  });
+  it("never provisions over a served profile that lost its store", () => {
+    const root = fixture();
+    const goCore = path.join(root, "go-core");
+    fs.mkdirSync(path.join(goCore, "chat"), { recursive: true, mode: 0o700 });
+    fs.writeFileSync(path.join(goCore, "chat", "fresh-session.claim"), "", {
+      mode: 0o600,
+    });
+    const before = fs.readdirSync(goCore, { recursive: true }).sort();
     expect(() => openNativeProfileStorage(root, "computer")).toThrow();
-    expect(fs.readdirSync(path.join(root, "go-core"))).toEqual([]);
+    expect(fs.readdirSync(goCore, { recursive: true }).sort()).toEqual(before);
   });
   it("refuses redirected root and leaves the target untouched", () => {
     const root = fixture();

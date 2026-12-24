@@ -119,7 +119,9 @@ export function UnresolvedActionsContent({
       <Command actions={actions} command={{ kind: "support.export" }}>
         Save support file…
       </Command>
-      {(exported?.supportFile || exported?.state === "unknown") && (
+      {(exported?.supportFile ||
+        exported?.state === "unknown" ||
+        (exported?.state === "refused" && !exported.cancelled)) && (
         <p role="status">{actionFeedback(exported)}</p>
       )}
     </>

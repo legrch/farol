@@ -361,14 +361,27 @@ native consent, the ChatGPT page and its admissions, and the 45 second app
 receipt wait (`connector/wait.ts`); it holds no key file, claim file or rule of
 either.
 
-- `Configure` is one key change: the reservation, the checks in their order, the
-  fence begun in the settings document, the key file replaced, the fence settled
-  or released. A key file failure before its rename keeps the old key and
-  releases the fence; from the rename on it is unknown, the fence stays and
-  nothing is repeated. A settlement that failed is retained in memory and retried
-  only by the same key and tunnel over the same document. A core that dies
-  between the rename and the settlement leaves the fence, and after a restart
-  nothing is retained.
+- `Configure` is one key change: the reservation, the checks in their order, for
+  a new key the proof that no tunnel client is left (the lock each one holds,
+  `client.lock`, is free, so that none goes on with the old key), the fence
+  begun in the settings document, the key file replaced, the fence settled or
+  released. A key file failure before its rename keeps the old key and releases
+  the fence; from the rename on it is unknown, the fence stays and nothing is
+  repeated. A settlement that failed is retained in memory, and the same key and
+  tunnel over the same document repeat only the settlement. A core that dies
+  between the first save and the settlement leaves the fence, and after a
+  restart nothing is retained. A new key from the owner reopens the connection
+  in both cases: it names the generation and revision of the fence it takes
+  over, the connect fence must be the only thing unknown (no runtime, challenge
+  or attachment record and no pending app check). The document is read once more
+  after the wait for that lock, and one that moved is refused as stale. What was
+  retained is forgotten once the file may be replaced. The key is stored, the
+  file is read back, and the same generation is settled. The file decides which
+  key counts: nothing of the lost change can land later, since its calls ended
+  with its process. Anything that is not proven keeps the fence, and the owner
+  may enter a key again. A key that names no fence stays refused with
+  `CONNECTOR_RUNTIME_OUTCOME_UNKNOWN`. A client of an app version older than
+  that lock holds none and is not seen.
 - `Claim` writes the exclusive claim file and then the pending record. Only a
   done answer grants the Send. A claim of unknown outcome stays consumed and
   never grants a second one. `Clear` withdraws the mark of an attempt that
@@ -572,9 +585,12 @@ members, stop the tunnel, close the session, and confirm under
 the revision of that Stop. A step that fails ends the confirmation, not the halt:
 the tunnel is stopped and the session closed whatever the lifecycle said.
 
-- `Stop` is the ordinary Stop, the owner's or Quit's. It is refused with
-  `CONNECTOR_STOP_UNCONFIRMED`, with nothing withdrawn or sent, while an original
-  stop restricts. Otherwise it withdraws the start under way, waits for its end
+- `Stop` is the ordinary Stop, the owner's or Quit's. It is refused, with
+  nothing withdrawn or sent, while an original stop restricts. The owner's is
+  answered `AUTHORITY_STOP_UNFINISHED` where no holder has the reservation: only
+  a restart of Farol gets past it. Quit's and an update's, a Stop beside a change
+  under way and one over a journal that cannot be read and holds no such stop are
+  answered `CONNECTOR_STOP_UNCONFIRMED`. Otherwise it withdraws the start under way, waits for its end
   inside the halt until the caller's deadline, and admits no start until it ends.
   A second `Stop` joins the one under way. A fresh session with no start under
   way, no tunnel running and no Stop left unconfirmed asks the tunnel's owner
@@ -943,13 +959,30 @@ nothing, however late it runs, so a Stop is taken while a preparation waits for
 a member to leave.
 
 - An unreadable, foreign or half-written file refuses new work and is left
-  where it is. The fence reconciliation drops what the context store no longer
-  holds as running. A launch runs it when the
+  where it is, the cut markers below apart. The fence reconciliation drops what
+  the context store no longer holds as running. A launch runs it when the
   [context owner starts](../chat/README.md): with the model route off, only
   where a record stands.
+- A `stopping`, `revoked-` or `active-` marker that holds only a beginning of its
+  content, the empty one included, was cut short, as by a full disk, and stands
+  as a whole one does. A Stop or a revocation only closes admission: after a cut
+  Stop it stays closed until the ordinary confirmation under the exclusive
+  `lifetime.lock`, and the owner's next start of the connector removes the
+  marker. A cut `active-` marker, which only an earlier release published, is
+  history like any other: a member holds the shared `lifetime.lock` before it
+  writes its marker and for as long as it lives, and member markers are read only
+  under the exclusive one. Any other content is refused, and so is a cut
+  `prepared-` marker, which admits nobody: one that an earlier release published
+  still refuses the start.
 - A lifetime marker is written under a name of its own and takes the marker's
   name by an exclusive rename, so a reader beside the writer finds no marker or
-  a whole one. No rule reads a file that a crash left under the other name.
+  what its writer left. Where the write failed, a `prepared-` or `active-` marker
+  is taken back and never gets its name; a Stop's or a revocation's gets it. No
+  rule reads a file that a crash left under the other name.
+- 0.5.34 reads every marker only whole. Over a cut `active-` or `revoked-` marker
+  it refuses its own start; over a cut `stopping` marker it refuses a Stop, its
+  confirmation, a preparation and a join. It writes its markers at their own
+  names, so it can leave a cut one itself.
 - A change that may have reached the disk fails with an unknown outcome. A
   raise that answers unknown counts as raised.
 - No process identifier is recorded or consulted. Only the exclusive
