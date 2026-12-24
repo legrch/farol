@@ -73,7 +73,9 @@ afterwards. Whom it binds:
   launch's resume, a resume after sleep or a called-off update, and a recovery
   are refused with `CONNECTOR_STOP_UNCONFIRMED`. The owner's Start connects over
   what the stop left, and then drops the entry, so that the launches after it
-  resume as before.
+  resume as before. An automatic start refused for it first takes back the
+  runtime an earlier run saved as running, unless it is drained: nothing runs,
+  so the window offers Connect, and a later launch has nothing to resume.
 - The store of the run before is free once its tunnel client's end is confirmed,
   where that core closed in order. After a kill the anchor ends the client
   shortly afterwards, and a client that survives can join nothing, for its

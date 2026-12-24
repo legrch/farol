@@ -199,6 +199,7 @@ func (a *attempt) start(repair, resume bool) Outcome {
 	// nothing but his own start decides.
 	released := stops.Unfinished()
 	if released && (resume || a.from != nil) {
+		a.withdrawSaved()
 		return a.end(connector.RefusedStopUnconfirmed)
 	}
 	if !a.permitted() {
@@ -286,6 +287,21 @@ func (a *attempt) start(repair, resume bool) Outcome {
 		_ = deps.Stops.ForgetReleasedStop(a.kept)
 	}
 	return outcome
+}
+
+// withdrawSaved publishes the stop of a runtime that an earlier run saved as
+// running, before an automatic start is refused for good: it does not run, and
+// the window offers Connect only over a runtime that is not saved as ready. It
+// is the publication every automatic start makes before it launches. A drained
+// runtime already says that nothing runs, and a write that does not land leaves
+// the refusal as it is.
+func (a *attempt) withdrawSaved() {
+	deps := a.s.deps
+	held, _, shown := a.s.held(a.kept)
+	if !shown || connector.Drained(held) || deps.Tunnel.State().Running || !a.permitted() {
+		return
+	}
+	deps.Records.Stopped(a.kept, connector.Stop{Purpose: connector.StopRequested}, deps.Now())
 }
 
 // rebind probes the shipped client and saves it as the choice.

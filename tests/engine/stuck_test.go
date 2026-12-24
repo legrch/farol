@@ -268,8 +268,9 @@ func (e *engine) quitsFresh(client tunnel) {
 }
 
 // Neither the launch nor the successor of a lost core connects over folders that
-// a Stop nobody finished was taking away. The owner's own Start does, and the
-// launch after it resumes as before.
+// a Stop nobody finished was taking away. The first refusal takes back what was
+// saved as running, so nothing is left to resume until the owner's own Start,
+// and the launch after it resumes as before.
 func TestNoLaunchResumesOverAStopNobodyFinished(t *testing.T) {
 	t.Parallel()
 	// As changing sets it up, with the folder checked: without a check no launch
@@ -302,10 +303,13 @@ func TestNoLaunchResumesOverAStopNobodyFinished(t *testing.T) {
 		return next, value(resumed.Outcome)
 	}
 	// Neither the successor of the killed core nor a launch after a clean run
-	// gives the connection back: the unfinished Stop refuses each.
-	for i, run := range []struct{ clean, successor bool }{{false, true}, {true, false}, {true, false}} {
+	// gives the connection back.
+	for i, run := range []struct {
+		clean, successor bool
+		want             string
+	}{{false, true, "start-refused"}, {true, false, "skipped"}, {true, false, "skipped"}} {
 		next, outcome := launch(run.clean, run.successor)
-		if outcome != "start-refused" || len(fx.runs(t)) != 1 || next.connection().Running {
+		if outcome != run.want || len(fx.runs(t)) != 1 || next.connection().Running {
 			t.Fatalf("launch %d connected or was not refused: %s", i, outcome)
 		}
 		next.quitsFresh(client)
