@@ -511,7 +511,9 @@ func TestAnUnacknowledgedRevocationIsReadAgainByTheNextOpen(t *testing.T) {
 		t.Fatal("over a participant still read", err)
 	}
 	p.live = false
-	if _, err := s.Open(ctx, startRequest("later", "fourth")); err != nil || p.count("revoked") != 1 || p.count("publish") != 2 {
+	// The open which still read it live asked one revocation more; this one
+	// reads it gone and asks none.
+	if _, err := s.Open(ctx, startRequest("later", "fourth")); err != nil || p.count("revoked") != 2 || p.count("publish") != 2 {
 		t.Fatal(err, p.log)
 	}
 }

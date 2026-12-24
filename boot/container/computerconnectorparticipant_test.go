@@ -298,7 +298,7 @@ func (j *resumableJournalFixture) WithdrawConnector(ctx context.Context, id stri
 
 // An unacknowledged revocation of the retained participant at a generation
 // change is never retried: that Open, every later Open and shutdown refuse.
-func TestComputerConnectorUnknownRetainedRevocationNeverRetries(t *testing.T) {
+func TestComputerConnectorUnknownRetainedRevocationIsAskedAgainOnlyByAnOpen(t *testing.T) {
 	s, j, _, _, in := newConnectorFixture(t)
 	r := &resumableJournalFixture{connectorJournalFixture: j}
 	s.Journal = r
@@ -315,10 +315,12 @@ func TestComputerConnectorUnknownRetainedRevocationNeverRetries(t *testing.T) {
 	if _, err = s.Open(context.Background(), "next", in); err == nil || j.withdrawals != 1 || j.publications != 1 {
 		t.Fatal("unknown revocation admitted a new participant", err)
 	}
-	if _, err = s.Open(context.Background(), "later", in); err == nil || j.withdrawals != 1 || j.publications != 1 {
-		t.Fatal("unknown revocation retried or replaced", err)
+	// The participant is still read as live: nothing was written, and a later
+	// Open asks one revocation more.
+	if _, err = s.Open(context.Background(), "later", in); err == nil || j.withdrawals != 2 || j.publications != 1 {
+		t.Fatal("unknown revocation not asked again, or replaced", err)
 	}
-	if err = s.Shutdown(); err == nil || j.withdrawals != 1 {
+	if err = s.Shutdown(); err == nil || j.withdrawals != 2 {
 		t.Fatal("shutdown replayed an unknown revocation", err)
 	}
 }
