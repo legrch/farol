@@ -63,6 +63,14 @@ Only real Chromium and VoiceOver can show the rest:
 - that the embedded ChatGPT view can be entered and left with the keyboard;
 - that the connection dot's shapes can be told apart.
 
+## Refusals
+
+`tests/renderer/window-refusals.test.tsx` answers each command a press sends with
+each error of main's result vocabulary, and requires the page to say something,
+the sentence written for that code where there is one, and no advice that cannot
+work. `window-refusals-open.ts` beside it lists what is still open, and the
+commands no single press reaches.
+
 ## Current shell implementation
 
 The production build entry is `src/ui/renderer/entry.tsx`, with one React root,

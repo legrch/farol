@@ -206,10 +206,15 @@ export async function mount({
     );
   }
   await render();
-  cleanup.push(async () => {
+  let disposed = false;
+  const dispose = async () => {
+    if (disposed) return;
+    disposed = true;
     await act(async () => root.unmount());
     c.dispose();
-  });
+    host.remove();
+  };
+  cleanup.push(dispose);
   const visible = (element: Element) => !element.closest("[hidden]");
   const button = (label: string) =>
     [...host.querySelectorAll<HTMLButtonElement>("button")].find(
@@ -296,6 +301,7 @@ export async function mount({
     confirmSignIn,
     visible,
     configuration,
+    dispose,
   };
 }
 export async function change(

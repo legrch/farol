@@ -26,6 +26,7 @@ import {
 } from "../../../src/ui/renderer/setup-gate";
 import { ConnectionTestButton, useConnectionTest } from "./probe";
 import {
+  actionFeedback,
   intention,
   retainedSetupIntents,
   useSettingsFeedback,
@@ -697,6 +698,12 @@ export function AddToChatGPT({
               )}
               {setupStep !== "attachment" ? testAction : null}
             </>
+          )}
+          {/* The step's check does not count a refused repair. */}
+          {failed && result?.id === intention("connector.repair") && (
+            <p className="description" role="alert">
+              {actionFeedback(result)}
+            </p>
           )}
           {starting && (
             <Command actions={actions} command={{ kind: "connector.stop" }}>
