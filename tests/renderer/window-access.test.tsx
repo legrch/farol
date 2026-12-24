@@ -386,6 +386,30 @@ describe("what is said without sight", () => {
     await h.navigate("connection");
     expect(gate().getAttribute("data-result-state")).toBe("refused");
     expect(gate().getAttribute("role")).toBe("status");
+    // Nothing that does not hold this step announces the old refusal again.
+    const unrelated = [
+      "connection-test:run:44444444-4444-4444-8444-444444444444",
+      "settings:support.export:",
+      "settings:model.status:",
+    ];
+    await act(async () =>
+      (h.c as unknown as { patch(value: object): void }).patch({
+        intents: {
+          ...h.c.getSnapshot().intents,
+          ...Object.fromEntries(
+            unrelated.map((id) => [id, { id, state: "unknown", code: null }]),
+          ),
+          "settings:connector.start:": {
+            id: "settings:connector.start:",
+            state: "unknown",
+            code: null,
+            savedValueRead: true,
+          },
+        },
+      }),
+    );
+    expect(gate().getAttribute("data-result-state")).toBe("refused");
+    expect(gate().getAttribute("role")).toBe("status");
   });
 
   it("announces an update notice once", async () => {

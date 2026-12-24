@@ -35,6 +35,9 @@ export type SetupCheckResult = Readonly<{
   cause: string;
   action: SetupAction | null;
   actionError: Readonly<{ cause: string; action: SetupAction }> | null;
+  // This window's own attempts behind what is shown: the unconfirmed ones
+  // that hold the step, else the refusals it states.
+  failures: readonly string[];
 }>;
 const labels: Record<SetupCheckpoint, string> = {
   signin: "Sign-in",
@@ -61,13 +64,6 @@ const commands: Record<SetupCheckpoint, readonly string[]> = {
     "connector.check-attachment",
   ],
 };
-
-const ofStep = (intent: Intent, step: SetupCheckpoint) =>
-  commands[step].some((command) =>
-    intent.id.startsWith(
-      `settings:${command}${command.endsWith(".") ? "" : ":"}`,
-    ),
-  );
 
 const confirmingCommands: Record<SetupCheckpoint, readonly string[]> = {
   signin: ["chatgpt.verify"],
@@ -134,28 +130,6 @@ export function connectorVerificationInFlight(
 }
 
 /**
- * This window's own actions that did not go through, each named by its attempt:
- * a refusal of the step's commands, or any result nobody confirmed.
- */
-export function ownFailures(
-  snapshot: WindowSnapshot,
-  step: SetupCheckpoint,
-  local: readonly Intent[] = [],
-): string[] {
-  return [...Object.values(snapshot.intents), ...local]
-    .filter(
-      (intent) =>
-        intent.state === "unknown" ||
-        (intent.state === "refused" &&
-          !intent.cancelled &&
-          ofStep(intent, step)),
-    )
-    .map(
-      (intent) => `${intent.id}#${snapshot.setupCheckOrder?.[intent.id] ?? 0}`,
-    );
-}
-
-/**
  * The step that owns what nobody confirmed. One unconfirmed action holds every
  * step, and only its own step can say or end it.
  */
@@ -219,6 +193,7 @@ export function setupStepCheck(
     onlyFileMark(snapshot, local) &&
     folderCheck(snapshot) !== "stop-unconfirmed";
   const checking = marked && folderCheck(snapshot) === "checking";
+  const holding: Intent[] = [];
   const fence = dependencyFences(
     snapshot,
     step === "signin"
@@ -231,9 +206,15 @@ export function setupStepCheck(
     false,
     false,
     marked,
+    (intent) => holding.push(intent),
   );
   const intents = [...Object.values(snapshot.intents), ...local].filter(
-    (intent) => ofStep(intent, step),
+    (intent) =>
+      commands[step].some((command) =>
+        intent.id.startsWith(
+          `settings:${command}${command.endsWith(".") ? "" : ":"}`,
+        ),
+      ),
   );
   const observation = snapshot.signInObservation;
   const check = snapshot.setupSignInCheck;
@@ -254,6 +235,7 @@ export function setupStepCheck(
       cause: "Signed in during setup.",
       action: null,
       actionError: null,
+      failures: [],
     };
   const connector = settings?.connectors.secureMcp;
   const confirmed = setupCompletionChecks(settings, {
@@ -283,25 +265,24 @@ export function setupStepCheck(
     settings !== null;
   // Unknown is sticky even through observation loss or edits. A new input never
   // licenses repeating an operation whose original outcome remains unknown.
-  const unknown =
-    fence.unknown ||
-    intents.some(
-      (i) =>
-        i.state === "unknown" &&
-        // A read of the saved settings answered it.
-        !i.savedValueRead &&
-        !attemptOutgrown(i, snapshot, local) &&
-        !deliveredUnknownEdit(i, snapshot) &&
-        !(
-          step === "attachment" &&
-          confirmed &&
-          [
-            "settings:connector.verify-app:",
-            "settings:connector.verify-separate-app:",
-          ].includes(i.id) &&
-          i.code === "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN"
-        ),
-    );
+  const unconfirmed = intents.filter(
+    (i) =>
+      i.state === "unknown" &&
+      // A read of the saved settings answered it.
+      !i.savedValueRead &&
+      !attemptOutgrown(i, snapshot, local) &&
+      !deliveredUnknownEdit(i, snapshot) &&
+      !(
+        step === "attachment" &&
+        confirmed &&
+        [
+          "settings:connector.verify-app:",
+          "settings:connector.verify-separate-app:",
+        ].includes(i.id) &&
+        i.code === "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN"
+      ),
+  );
+  const unknown = fence.unknown || unconfirmed.length > 0;
   const browserCheckRunning =
     step === "signin" &&
     observation?.state === "unknown" &&
@@ -482,9 +463,18 @@ export function setupStepCheck(
     marked || state === "success" || state === "pending" || state === "refused"
       ? null
       : earlierClientSaid(intents, snapshot);
+  const behind =
+    state === "unknown"
+      ? [...holding, ...unconfirmed]
+      : state === "refused" || (state === "success" && refusals.length > 0)
+        ? [...refusals, ...(blockingRefusal ? [blockingRefusal] : [])]
+        : [];
   return {
     state,
     allowed: state === "success",
+    failures: behind.map(
+      (intent) => `${intent.id}#${snapshot.setupCheckOrder?.[intent.id] ?? 0}`,
+    ),
     cause: waited ?? cause,
     actionError:
       state === "success" && refusals.length > 0

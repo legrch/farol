@@ -1,5 +1,5 @@
 import { UnresolvedActionsContent } from "../../../apps/desktop/renderer/unresolved";
-import { ownFailures, setupStepCheck } from "./setup-gate";
+import { setupStepCheck } from "./setup-gate";
 import { useEffect, useRef, useState } from "react";
 import {
   ProductConfigurationCommandSchema,
@@ -397,13 +397,6 @@ export function Settings({
       : null;
   // On the overview the step's panel is mounted and hidden.
   const hidden = snapshot.destination.setupStep !== setupStep;
-  const failures =
-    setupStep &&
-    (gate?.state === "refused" ||
-      gate?.state === "unknown" ||
-      gate?.actionError)
-      ? ownFailures(snapshot, setupStep, retainedSetupIntents(facade, snapshot))
-      : [];
   return (
     <div
       className="settings-page"
@@ -437,7 +430,8 @@ export function Settings({
             <GateNotice
               key={snapshot.destination.setupStep}
               facade={facade}
-              failures={failures}
+              // A passing step's refusal is the other notice's to say.
+              failures={gate.actionError ? [] : gate.failures}
               unseen={hidden}
               className="setup-gate-status setup-result"
               state={gate.state}
@@ -478,7 +472,7 @@ export function Settings({
           <GateNotice
             key={`error:${snapshot.destination.setupStep}`}
             facade={facade}
-            failures={gate?.actionError ? failures : []}
+            failures={gate?.actionError ? gate.failures : []}
             unseen={hidden}
             shown={Boolean(gate?.actionError)}
             className="setup-result setup-action-error"

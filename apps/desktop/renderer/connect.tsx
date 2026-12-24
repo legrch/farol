@@ -21,7 +21,6 @@ import type {
 } from "../../../src/ui/renderer/contract";
 import { setupSections } from "../../../src/ui/renderer/setup-checklist";
 import {
-  ownFailures,
   setupStepCheck,
   unknownOwner,
 } from "../../../src/ui/renderer/setup-gate";
@@ -531,11 +530,7 @@ export function AddToChatGPT({
               !showSavedSetup &&
               gate.state === "refused" &&
               !waitingForConfirmation
-                ? ownFailures(
-                    snapshot,
-                    "attachment",
-                    retainedSetupIntents(facade, snapshot),
-                  )
+                ? gate.failures
                 : []
             }
             className="setup-result setup-gate-status"
