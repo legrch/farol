@@ -34,7 +34,7 @@ func (s *Store) restoreStopLedger() error {
 		if s.disk.finish(stopJournal, stopLedgerMaxBytes, func(raw []byte) bool {
 			// A first ledger has one admission and nothing after it.
 			first, e := decodeStopLedger(s.binding, raw)
-			return e == nil && len(first.Entries) > 0 && first.Entries[len(first.Entries)-1].Phase == stop.StopAdmissionIntent
+			return e == nil && len(first.Entries) == 1 && first.Entries[0].Phase == stop.StopAdmissionIntent
 		}) != nil {
 			return unavailable()
 		}

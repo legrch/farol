@@ -238,7 +238,9 @@ function marked(marker: string): Marked {
 }
 
 // A cut marker goes only while it is still the file that was judged and still
-// says nothing: one that another provisioner made whole stays.
+// says nothing: one that another provisioner made whole stays. Nothing holds the
+// name between that look and the removal. There only the app's single-instance
+// lock keeps another provisioner out.
 function removeCut(marker: string, judged: string): void {
   const again = marked(marker);
   if (again.state === "partial" && again.file === judged)

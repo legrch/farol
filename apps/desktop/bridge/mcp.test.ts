@@ -266,7 +266,6 @@ it("serves legacy initialize, strict tool schemas and catalogue through the real
           status: "ok",
           context,
           data: {
-            ...execution,
             workspaces: [
               { workspaceId: "workspace", root: root.path, approvedRoot: root },
             ],
@@ -275,6 +274,8 @@ it("serves legacy initialize, strict tool schemas and catalogue through the real
       },
     });
     expect(catalogue).not.toHaveProperty("error");
+    // Who asked stays in the bridge.
+    expect(JSON.stringify(catalogue)).not.toContain(execution.ownerId);
     if (!("result" in catalogue)) throw Error("catalogue_failed");
     expect(catalogue.result.isError).not.toBe(true);
     expect(request).toHaveBeenCalledTimes(1);

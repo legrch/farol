@@ -152,11 +152,15 @@ func (fx *fixture) temporaries(t *testing.T) []string {
 	return found
 }
 
-// recovers is the next start over what a writer left: it serves, none of the
+// recovers is the next start over what a writer left, which the closed
+// profile's recovery reads as it stands: it serves, none of the
 // writes' temporaries is left, and the owner adds a folder, starts the
 // connector, takes the folder away and stops.
 func (fx *fixture) recovers(t *testing.T, client tunnel) {
 	t.Helper()
+	if err := fx.recovery(t); err != nil {
+		t.Error("the recovery refuses what was left:", err, fx.remains(t))
+	}
 	next := fx.start(t)
 	state, _ := next.publish("publish-next")
 	if found := fx.temporaries(t); len(found) != 0 {

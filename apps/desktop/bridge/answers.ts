@@ -211,7 +211,7 @@ const causes = table([
   ["WORKSPACE_NOT_TEXT", "Not a UTF-8 text file: this tool cannot use it."],
   [
     "WORKSPACE_NOT_FOUND",
-    "Nothing at this path. List the folder for the exact name.",
+    'Nothing at this path. List the folder for the exact name. If the workspace\'s own "." is not found, its folder was moved or removed: ask the owner to check it in Setup → Workspaces.',
   ],
   [
     "WORKSPACE_NOT_A_FILE",
@@ -271,7 +271,11 @@ const causes = table([
     "The system did not let the command run (see nativeRefusalReason): tell the owner.",
   ],
   [
-    "PROCESS_UNAVAILABLE PROCESS_ADMISSION_UNAVAILABLE PROCESS_PREPARATION_UNAVAILABLE PROCESS_PREPARATION_PENDING PROCESS_PREPARATION_DEADLINE PROCESS_START_PENDING PROCESS_NOT_PREPARED",
+    "PROCESS_PREPARATION_UNAVAILABLE",
+    "Farol could not prepare a command here. See with computer_workspace_list that the workspace and relativeCwd are still there; if they are, ask the owner.",
+  ],
+  [
+    "PROCESS_UNAVAILABLE PROCESS_ADMISSION_UNAVAILABLE PROCESS_PREPARATION_PENDING PROCESS_PREPARATION_DEADLINE PROCESS_START_PENDING PROCESS_NOT_PREPARED",
     "Farol cannot do this with a command now. If it happens again, ask the owner.",
   ],
   [
@@ -371,23 +375,29 @@ const ofTool: Readonly<Record<string, string>> = {
     "The selected Codex turn cannot be read now: ask the owner.",
 };
 
+// Where Go says why macOS or the Linux fence refused, and it is the request
+// or the folder rather than the machine.
+const ofReason: Readonly<Record<string, string>> = {
+  cwd_fence:
+    "A command cannot start in this relativeCwd: see with computer_workspace_list that the folder is there, or use another.",
+  workspace_root_identity:
+    "The workspace folder was moved or replaced: ask the owner to check it in Setup → Workspaces.",
+};
+
 // What Go answers to write=true in a Read only workspace.
 const readOnlyStart = new Set([
   "AUTHORITY_PATH_DENIED",
   "AUTHORITY_MUTATION_OWNERSHIP_DENIED",
 ]);
 
-// relativeCwd is what a command's folder is held to on both systems.
-const noFolder =
-  'relativeCwd is not a folder a command can start in: it is missing, is a file or is reached through a link. Use "." or a folder computer_workspace_list shows.';
-
 function cause(
   tool: string,
   code: string,
-  { write = false, reason }: { write?: boolean; reason?: string | undefined },
+  write: boolean,
+  reason: string,
 ): string | undefined {
-  if (code === "PROCESS_NATIVE_REFUSED" && reason === "cwd_fence")
-    return noFolder;
+  if (code === "PROCESS_NATIVE_REFUSED" && Object.hasOwn(ofReason, reason))
+    return ofReason[reason];
   if (tool === "computer_shell_start" && write && readOnlyStart.has(code))
     return "Farol refused writing here. If the workspace is Read only, use write=false, or ask the owner to set its Access to Read & write in Setup → Workspaces.";
   const key = `${tool} ${code}`;
@@ -403,19 +413,11 @@ export function explainFailure(
   tool: string,
   status: string,
   code: string,
-  {
-    write = false,
-    recorded = false,
-    reason,
-  }: {
-    write?: boolean;
-    recorded?: boolean;
-    reason?: string | undefined;
-  } = {},
+  { write = false, recorded = false, reason = "" } = {},
 ): string {
   // A tool that is not listed is taken for the one that can leave most open.
   const kind = Object.hasOwn(toolKinds, tool) ? toolKinds[tool]! : "change";
-  const why = cause(tool, code, { write, reason });
+  const why = cause(tool, code, write, reason);
   const join = (...parts: (string | undefined)[]) =>
     parts.filter(Boolean).join(" ");
   // Said first: it holds whatever the step is.

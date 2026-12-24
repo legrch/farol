@@ -253,10 +253,7 @@ export function explainAnswer<T extends Answer>(
       explainFailure(tool, answer.status, String(answer.code), {
         write,
         recorded: data !== undefined,
-        reason:
-          answer.nativeRefusalReason === undefined
-            ? undefined
-            : String(answer.nativeRefusalReason),
+        reason: String(answer.nativeRefusalReason),
       }),
     ];
   else if (data) notes = limits(tool, data);
