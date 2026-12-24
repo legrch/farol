@@ -234,7 +234,7 @@ export function Shell() {
           {destination.area === "chatgpt" && state.route === "failed" && (
             <small role="status">ChatGPT page load failed</small>
           )}
-          <EngineLine state={state.engine} />
+          <EngineLine state={state.engine} restarts={state.engineRestarts} />
           {state.environment === "dev" && <small>Development</small>}
           {state.environment === "owner-preview" && <small>Preview</small>}
         </div>
@@ -489,18 +489,26 @@ export function Shell() {
         }}
       >
         <EngineStopped snapshot={state} facade={facade} />
-        {state.status !== "current" && !engineDown(state.engine) && (
-          <div className="notice" role="status">
-            {state.status === "starting"
-              ? "Connecting to Farol…"
-              : state.status === "incompatible"
-                ? "This renderer and host could not agree on their schema."
-                : state.status === "unavailable"
-                  ? "Farol state is unavailable."
-                  : "State is stale. Observe current state before changing access."}
-            <button onClick={() => void facade.refresh()}>Refresh state</button>
-          </div>
-        )}
+        {/* The engine explains a stale window only when it was just read. */}
+        {state.status !== "current" &&
+          !(
+            state.status === "stale" &&
+            engineDown(state.engine) &&
+            !state.readFailed
+          ) && (
+            <div className="notice" role="status">
+              {state.status === "starting"
+                ? "Connecting to Farol…"
+                : state.status === "incompatible"
+                  ? "This renderer and host could not agree on their schema."
+                  : state.status === "unavailable"
+                    ? "Farol state is unavailable."
+                    : "State is stale. Observe current state before changing access."}
+              <button onClick={() => void facade.refresh()}>
+                Refresh state
+              </button>
+            </div>
+          )}
         <PanelBoundary key={destination.area}>
           {destination.area === "home" ? (
             <Home snapshot={state} facade={facade} />

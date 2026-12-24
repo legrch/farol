@@ -28,10 +28,16 @@ import type { RuntimeReady } from "./start";
 /**
  * The engine as the owner of its restart knows it. Whoever changes the state
  * also sends the window the configuration notice, so that it reads the
- * bootstrap again.
+ * bootstrap again. `restarted` is not kept: within a bounded time the state
+ * returns to `running`.
  */
 export type EnginePort = Readonly<{
   state(): EngineState;
+  /**
+   * The restarts that have finished in this run. It grows with every change to
+   * `restarted`, so that a window tells a new restart from one it has seen.
+   */
+  restarts(): number;
   /** One more start of an engine that was given up on; asked only then. */
   retry(): void;
 }>;
@@ -132,6 +138,7 @@ export function createRuntimeStatus(ports: RuntimeStatusPorts) {
       },
       runtimeState: runtimeState(),
       engine: engine.state(),
+      engineRestarts: engine.restarts(),
       independentSession: desktopGoCore()?.limitedSession === true,
       browserRouteState:
         selectedTaskId() === ""

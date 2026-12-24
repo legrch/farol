@@ -243,6 +243,10 @@ export type WindowSnapshot = Readonly<{
   runtime: "starting" | "ready";
   /** Absent until main said it: running. */
   engine?: EngineState;
+  /** The restarts of the engine that have finished. */
+  engineRestarts?: number;
+  /** The last read did not come back: what it last said may be old. */
+  readFailed?: boolean;
   independentSession?: boolean;
   connectionStatus?: ConnectionStatusView;
   /**

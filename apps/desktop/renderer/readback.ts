@@ -259,7 +259,10 @@ export function createReadback(ports: ReadbackPorts): Readback {
       ports.patch({
         status,
         runtime,
-        ...(engine ? { engine } : {}),
+        ...(engine
+          ? { engine, engineRestarts: parsed.data.engineRestarts }
+          : {}),
+        readFailed: false,
       });
       effects.reconcileSignIn();
       if (ports.disposed())
@@ -299,6 +302,7 @@ export function createReadback(ports: ReadbackPorts): Readback {
       if (!counters.order.isLatest(order))
         return { status: "unqualified", reason: "superseded" };
       effects.stale();
+      ports.patch({ readFailed: true });
       return { status: "unqualified", reason: "transport-unknown" };
     }
   }

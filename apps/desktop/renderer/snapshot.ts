@@ -53,6 +53,7 @@ export const BootstrapProjectionSchema = z.object({
   configuration: ProductConfigurationSnapshotSchema,
   runtimeState: RuntimeStateSchema,
   engine: EngineStateSchema.optional(),
+  engineRestarts: z.number().int().nonnegative().optional(),
   independentSession: z.boolean().optional(),
   connectionStatus: ConnectionStatusViewSchema.optional(),
   credentialRecovery: z

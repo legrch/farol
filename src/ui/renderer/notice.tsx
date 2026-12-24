@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { RendererFacade, WindowSnapshot } from "./contract";
+import type { Intent, RendererFacade, WindowSnapshot } from "./contract";
 import { commandAllowed } from "./command-eligibility";
 import { actionFeedback } from "../../../apps/desktop/renderer/intents";
 import type { EngineAction, EngineState } from "../../pkg/ipc/runtime";
@@ -110,18 +110,26 @@ export function UpdateNotice({
 /** How long the line over a finished restart stays. */
 export const restartedLineMs = 10_000;
 
-/** The quiet line while the engine is started again, and after it was. */
-export function EngineLine({ state }: { state: EngineState | undefined }) {
-  const [over, setOver] = useState(false);
+/** The quiet line while the engine is started again, and once after it was. */
+export function EngineLine({
+  state,
+  restarts,
+}: {
+  state: EngineState | undefined;
+  restarts: number | undefined;
+}) {
+  // The restarts the line has nothing more to say of: those over before the
+  // window opened, and those it has said for its time.
+  const [said, setSaid] = useState(restarts);
+  if (said === undefined && restarts !== undefined) setSaid(restarts);
+  const news =
+    state === "restarted" && said !== undefined && (restarts ?? 0) > said;
   useEffect(() => {
-    if (state !== "restarted") return;
-    const timer = setTimeout(() => setOver(true), restartedLineMs);
-    return () => {
-      clearTimeout(timer);
-      setOver(false);
-    };
-  }, [state]);
-  if (state !== "restarting" && (state !== "restarted" || over)) return null;
+    if (!news) return;
+    const timer = setTimeout(() => setSaid(restarts), restartedLineMs);
+    return () => clearTimeout(timer);
+  }, [news, restarts]);
+  if (state !== "restarting" && !news) return null;
   return (
     <small className="engine-line" role="status">
       {state === "restarting"
@@ -131,17 +139,23 @@ export function EngineLine({ state }: { state: EngineState | undefined }) {
   );
 }
 
-/** The one message of an engine that keeps stopping. */
-export function EngineStopped({
-  snapshot,
-  facade,
-}: {
+type EngineStoppedProps = {
   snapshot: WindowSnapshot;
   facade: RendererFacade;
-}) {
+};
+
+/** The one message of an engine that keeps stopping. */
+export function EngineStopped(props: EngineStoppedProps) {
+  // Mounted anew each time: what an earlier one asked for is not shown again.
+  return props.snapshot.engine === "stopped" ? (
+    <StoppedMessage {...props} />
+  ) : null;
+}
+
+function StoppedMessage({ snapshot, facade }: EngineStoppedProps) {
   const asking = useRef(false);
-  if (snapshot.engine !== "stopped") return null;
-  const saved = snapshot.intents["settings:support.export:"];
+  // Only a support file asked for here is this failure's report.
+  const [saved, setSaved] = useState<Intent>();
   async function ask(action: EngineAction) {
     if (asking.current) return;
     asking.current = true;
@@ -159,15 +173,14 @@ export function EngineStopped({
       <button
         disabled={!commandAllowed(snapshot, "support.export")}
         onClick={() =>
-          void facade.configure(
-            { kind: "support.export" },
-            "settings:support.export:",
-          )
+          void facade
+            .configure({ kind: "support.export" }, "settings:support.export:")
+            .then(setSaved)
         }
       >
         Save support file…
       </button>
-      {saved && saved.state !== "pending" && <p>{actionFeedback(saved)}</p>}
+      {saved && <p>{actionFeedback(saved)}</p>}
     </div>
   );
 }
