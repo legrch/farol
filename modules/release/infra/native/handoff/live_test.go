@@ -419,3 +419,23 @@ func TestAwaitAbsentProvesExitAfterAnUnknownWait(t *testing.T) {
 		})
 	}
 }
+
+// The marker's writer read its start before the owner changed zone; the request
+// reads it in the zone the machine is in now.
+func TestLiveRecordKnowsItsWriterAfterAZoneChange(t *testing.T) {
+	const layout = "Mon Jan _2 15:04:05 2006"
+	started := time.Date(2026, 12, 20, 11, 42, 6, 0, time.UTC)
+	_, offset := started.In(time.Local).Zone()
+	written := offset + 3*3600
+	if written > 14*3600 {
+		written = offset - 3*3600
+	}
+	recorded := started.In(time.FixedZone("", written)).Format(layout)
+	wire := []byte(fmt.Sprintf(`{"schema":1,"pid":42,"startedAt":"2026-12-20T11:42:07.512Z","bootTime":null,"processStart":%q}`, recorded))
+	if _, err := liveMarker(wire, 42, started.In(time.Local).Format(layout)); err != nil {
+		t.Fatal("the writer was refused", err)
+	}
+	if _, err := liveMarker(wire, 42, started.Add(time.Second).In(time.Local).Format(layout)); err != errRunMarkerMismatch {
+		t.Fatal("another process was accepted", err)
+	}
+}

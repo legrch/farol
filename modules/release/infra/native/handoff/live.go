@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"github.com/legrch/farol/modules/release/app/ports/capability"
+	"github.com/legrch/farol/modules/release/domain/updater"
 	"io"
 	"math"
 	"os"
@@ -94,7 +95,7 @@ func liveMarker(data []byte, expectedPID int, expectedStart string) (string, err
 	_, bootPresent := fields["bootTime"]
 	// Match the current producer's value schema. These fields still supply no
 	// process or lease authentication; the original native owners supply that.
-	if !bootPresent || json.Unmarshal(fields["pid"], &pid) != nil || pid != expectedPID || json.Unmarshal(fields["processStart"], &start) != nil || start != expectedStart || json.Unmarshal(fields["startedAt"], &at) != nil {
+	if !bootPresent || json.Unmarshal(fields["pid"], &pid) != nil || pid != expectedPID || json.Unmarshal(fields["processStart"], &start) != nil || json.Unmarshal(fields["startedAt"], &at) != nil || !updater.SameStart(start, at, expectedStart, time.Local) {
 		return "", errRunMarkerMismatch
 	}
 	boot := bytes.TrimSpace(fields["bootTime"])
