@@ -2,6 +2,7 @@ import { StrictMode, act, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Overlay } from "../../apps/desktop/renderer/overlay";
+import { ConnectionTestButton } from "../../apps/desktop/renderer/probe";
 import type { InstalledUpdateView } from "../../src/modules/release/contract/installed";
 import { mount, readySettings } from "./setup-fixture";
 import { bootstrap, settings } from "./fixture";
@@ -337,6 +338,31 @@ describe("what is said without sight", () => {
     await update(true);
     expect(button.getAttribute("aria-label")).toBe("Update available");
     expect(button.getAttribute("title")).not.toContain("seen");
+  });
+
+  it("says why Ping is dimmed when the window can tell", async () => {
+    const h = await mount({ value: readySettings(true) });
+    const ready = h.c.getSnapshot();
+    const own = {
+      id: "settings:connector.test-connection:",
+      state: "pending" as const,
+      code: null,
+    };
+    const ping = async (snapshot: typeof ready) => {
+      const facade = { getSnapshot: () => snapshot } as unknown as typeof h.c;
+      const host = await render(<ConnectionTestButton facade={facade} />);
+      return host.querySelector("button")!;
+    };
+    const usual = "Check that ChatGPT can reach this Mac, in a temporary chat";
+    const starting = await ping({ ...ready, runtime: "starting" });
+    expect(starting.disabled).toBe(true);
+    expect(starting.title).toBe("Farol is still starting.");
+    const untold = await ping({
+      ...ready,
+      intents: { ...ready.intents, [own.id]: own },
+    });
+    expect(untold.disabled).toBe(true);
+    expect(untold.title).toBe(usual);
   });
 
   it("announces an update notice once", async () => {
