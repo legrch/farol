@@ -62,6 +62,25 @@ describe("the kept place", () => {
     expect(document.activeElement).toBe(one("#other"));
   });
 
+  it("keeps its place after a press on the focused control", async () => {
+    const button = one("section button");
+    button.focus();
+    button.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    one("section p").remove();
+    await settle();
+    expect(document.activeElement).toBe(one("section"));
+  });
+
+  it("keeps its place after a press on the focused field's label", async () => {
+    one("section p").innerHTML = "<label><span>Name</span><input></label>";
+    const input = one<HTMLInputElement>("input");
+    input.focus();
+    one("span").dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    one("section p").remove();
+    await settle();
+    expect(document.activeElement).toBe(one("section"));
+  });
+
   it("takes nothing back after the owner pressed elsewhere", async () => {
     const button = one("section button");
     button.focus();

@@ -25,9 +25,20 @@ export function keepFocus(root: HTMLElement): () => void {
     )
       trail.push(node);
   }
-  function pressed() {
-    trail = [];
+  function pressed(event: Event) {
     dimmed = null;
+    // A press on the focused control, or its label, moves the focus nowhere.
+    const control = trail[0];
+    const { target } = event;
+    if (
+      control &&
+      target instanceof Node &&
+      [control, ...((control as HTMLInputElement).labels ?? [])].some((part) =>
+        part.contains(target),
+      )
+    )
+      return;
+    trail = [];
   }
   function settle() {
     timer = undefined;
