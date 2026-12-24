@@ -109,7 +109,7 @@ func TestReadClassifiedRefusalCarriesOnlySafePair(t *testing.T) {
 
 func TestDiagnosticAuthorizationUsesCurrentGrantWithoutNativeRead(t *testing.T) {
 	contract, native, access, body := readContractFixture(t)
-	method := ReadDiagnosticAuthorizationMethod(func(context.Context, ReadOperation) (*workspacect.Contract, error) { return contract, nil })
+	method := ReadDiagnosticAuthorizationMethod(func(context.Context, workspacect.ReadRequest) (*workspacect.Contract, error) { return contract, nil })
 	if out := invokeRead(t, method, body); out.Status != "ok" || native.calls != 0 {
 		t.Fatalf("authorization did not remain policy-only: %+v", out)
 	}

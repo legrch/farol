@@ -26,6 +26,8 @@ const (
 const (
 	// WorkspaceServiceReadProcedure is the procedure name of the WorkspaceService's Read RPC.
 	WorkspaceServiceReadProcedure = "/farol.computer.v1.WorkspaceService/Read"
+	// WorkspaceServiceListProcedure is the procedure name of the WorkspaceService's List RPC.
+	WorkspaceServiceListProcedure = "/farol.computer.v1.WorkspaceService/List"
 )
 
 var (
@@ -36,12 +38,21 @@ var (
 			Procedure:  WorkspaceServiceReadProcedure,
 		}
 	})
+	workspaceServiceListSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_computer_v1_workspace_proto.Services().ByName("WorkspaceService").Methods().ByName("List"),
+			Procedure:  WorkspaceServiceListProcedure,
+		}
+	})
 )
 
 // WorkspaceServiceClient is a client for the farol.computer.v1.WorkspaceService service.
 type WorkspaceServiceClient interface {
 	// Reads one text file, whole or in part.
 	Read(context.Context, *v1.ReadRequest) (*v1.ReadResponse, error)
+	// Names what one folder holds, without looking into its folders.
+	List(context.Context, *v1.ListRequest) (*v1.ListResponse, error)
 }
 
 // NewWorkspaceServiceClient constructs a client for the farol.computer.v1.WorkspaceService service.
@@ -54,6 +65,8 @@ func NewWorkspaceServiceClient(client *connect.Client) WorkspaceServiceClient {
 type WorkspaceServiceHandler interface {
 	// Reads one text file, whole or in part.
 	Read(context.Context, *v1.ReadRequest) (*v1.ReadResponse, error)
+	// Names what one folder holds, without looking into its folders.
+	List(context.Context, *v1.ListRequest) (*v1.ListResponse, error)
 }
 
 // RegisterWorkspaceServiceHandler registers svc as the farol.computer.v1.WorkspaceService
@@ -62,6 +75,7 @@ func RegisterWorkspaceServiceHandler(server *connect.Server, svc WorkspaceServic
 	adapter := workspaceServiceHandler{svc: svc}
 	server.Register(
 		connect.Method{Spec: workspaceServiceReadSpec(), Handler: adapter.read},
+		connect.Method{Spec: workspaceServiceListSpec(), Handler: adapter.list},
 	)
 }
 
@@ -70,6 +84,10 @@ type UnimplementedWorkspaceServiceHandler struct{}
 
 func (UnimplementedWorkspaceServiceHandler) Read(context.Context, *v1.ReadRequest) (*v1.ReadResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "farol.computer.v1.WorkspaceService.Read is not implemented")
+}
+
+func (UnimplementedWorkspaceServiceHandler) List(context.Context, *v1.ListRequest) (*v1.ListResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "farol.computer.v1.WorkspaceService.List is not implemented")
 }
 
 type workspaceServiceClient struct {
@@ -84,6 +102,14 @@ func (c *workspaceServiceClient) Read(ctx context.Context, req *v1.ReadRequest) 
 	return &res, nil
 }
 
+func (c *workspaceServiceClient) List(ctx context.Context, req *v1.ListRequest) (*v1.ListResponse, error) {
+	var res v1.ListResponse
+	if err := c.client.CallUnary(ctx, workspaceServiceListSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
 type workspaceServiceHandler struct{ svc WorkspaceServiceHandler }
 
 func (h workspaceServiceHandler) read(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
@@ -92,6 +118,18 @@ func (h workspaceServiceHandler) read(ctx context.Context, _ connect.Spec, strea
 		return err
 	}
 	res, err := h.svc.Read(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h workspaceServiceHandler) list(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.List(ctx, &req)
 	if err != nil {
 		return err
 	}

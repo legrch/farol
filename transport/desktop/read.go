@@ -11,16 +11,6 @@ import (
 	"github.com/legrch/farol/pkg/ipc"
 )
 
-// ReadOperation contains validated correlation, never admitted authority. The
-// factory must select its existing trusted Task/Chat owners independently and
-// acquire one immutable Computer lease for this operation, not the connection.
-type ReadOperation struct {
-	RequestID string
-	Input     workspacect.ReadRequest
-}
-
-type ReadFactory func(context.Context, ReadOperation) (*workspacect.Contract, error)
-
 func readRefusal(request *wire.ComputerReadRequest, code, source string) *Outcome {
 	data, _ := json.Marshal(wire.ComputerReadRefusal{Request: request, Code: code, Source: source, Retry: "never"})
 	return &Outcome{Status: "refused", Code: code, Data: data}
@@ -40,7 +30,7 @@ func readClassifiedRefusal(request *wire.ComputerReadRequest, failure *workspace
 
 // ReadDiagnosticAuthorizationMethod checks current authority only; it never
 // opens the requested path and cannot turn a refusal into a repeated read.
-func ReadDiagnosticAuthorizationMethod(resolve ReadFactory) Method {
+func ReadDiagnosticAuthorizationMethod(resolve workspacect.Factory[workspacect.ReadRequest]) Method {
 	return Method{Handle: func(ctx context.Context, request Request) (*Outcome, error) {
 		if ipc.ValidateJSON(request.Body) != nil || wire.Validate("ComputerReadRequest", request.Body) != nil {
 			return readRefusal(nil, "invalid_read_request", "transport"), nil
@@ -55,7 +45,7 @@ func ReadDiagnosticAuthorizationMethod(resolve ReadFactory) Method {
 		if resolve == nil {
 			return &Outcome{Status: "unavailable", Code: "capability_unavailable"}, nil
 		}
-		contract, err := resolve(ctx, ReadOperation{RequestID: request.RequestID, Input: input})
+		contract, err := resolve(ctx, input)
 		var binding string
 		if err == nil && contract != nil {
 			binding, err = contract.AuthorizeReadDiagnostic(ctx, input)

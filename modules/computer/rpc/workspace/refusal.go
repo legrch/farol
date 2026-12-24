@@ -23,27 +23,20 @@ func (r *refusal) FailureData() json.RawMessage { return r.data }
 
 // refuse is a refusal this adapter decides. request is nil for a body that was
 // not admitted, which is not repeated to its sender.
-func refuse(request *wire.ComputerReadRequest, code, source string) *refusal {
-	data, _ := json.Marshal(wire.ComputerReadRefusal{Request: request, Code: code, Source: source, Retry: "never"})
+func (o operation[Body, Out]) refuse(request *Body, code, source string) *refusal {
+	data, _ := json.Marshal(o.refusal(request, &workspacect.Failure{Code: code, Source: source}))
 	return &refusal{code: code, data: data}
 }
 
 // classified is the refusal the module itself decided, or nil when err is none
 // or does not fit the wire.
-func classified(request *wire.ComputerReadRequest, err error) *refusal {
+func (o operation[Body, Out]) classified(request *Body, err error) *refusal {
 	var decided *workspacect.Failure
 	if !errors.As(err, &decided) || decided == nil || decided.Retry != "never" {
 		return nil
 	}
-	shown := wire.ComputerReadRefusal{Request: request, Code: decided.Code, Source: decided.Source, Retry: "never"}
-	if decided.Code == "WORKSPACE_PATH_REFUSED" && decided.Source == "native-workspace" && workspacect.SafePathReason(decided.Stage, decided.Reason) {
-		shown.Stage, shown.Reason = &decided.Stage, &decided.Reason
-		if len(decided.DiagnosticBinding) == 64 {
-			shown.DiagnosticBinding = &decided.DiagnosticBinding
-		}
-	}
-	data, err := json.Marshal(shown)
-	if err != nil || wire.Validate("ComputerReadRefusal", data) != nil {
+	data, err := json.Marshal(o.refusal(request, decided))
+	if err != nil || wire.Validate("Computer"+o.name+"Refusal", data) != nil {
 		return nil
 	}
 	return &refusal{code: decided.Code, data: data}

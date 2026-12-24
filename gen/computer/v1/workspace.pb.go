@@ -418,6 +418,359 @@ func (x *ReadPage) GetNextOffset() uint64 {
 	return 0
 }
 
+type ListRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OwnerId       string                 `protobuf:"bytes,1,opt,name=owner_id,json=ownerId,proto3" json:"owner_id,omitempty"`
+	SessionId     string                 `protobuf:"bytes,2,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	TaskId        string                 `protobuf:"bytes,3,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
+	TaskEpoch     uint64                 `protobuf:"varint,4,opt,name=task_epoch,json=taskEpoch,proto3" json:"task_epoch,omitempty"`
+	ParticipantId string                 `protobuf:"bytes,5,opt,name=participant_id,json=participantId,proto3" json:"participant_id,omitempty"`
+	TurnId        string                 `protobuf:"bytes,6,opt,name=turn_id,json=turnId,proto3" json:"turn_id,omitempty"`
+	Generation    uint64                 `protobuf:"varint,7,opt,name=generation,proto3" json:"generation,omitempty"`
+	CallId        string                 `protobuf:"bytes,8,opt,name=call_id,json=callId,proto3" json:"call_id,omitempty"`
+	WorkspaceId   string                 `protobuf:"bytes,9,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
+	RelativePath  string                 `protobuf:"bytes,10,opt,name=relative_path,json=relativePath,proto3" json:"relative_path,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListRequest) Reset() {
+	*x = ListRequest{}
+	mi := &file_computer_v1_workspace_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListRequest) ProtoMessage() {}
+
+func (x *ListRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_computer_v1_workspace_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListRequest.ProtoReflect.Descriptor instead.
+func (*ListRequest) Descriptor() ([]byte, []int) {
+	return file_computer_v1_workspace_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *ListRequest) GetOwnerId() string {
+	if x != nil {
+		return x.OwnerId
+	}
+	return ""
+}
+
+func (x *ListRequest) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *ListRequest) GetTaskId() string {
+	if x != nil {
+		return x.TaskId
+	}
+	return ""
+}
+
+func (x *ListRequest) GetTaskEpoch() uint64 {
+	if x != nil {
+		return x.TaskEpoch
+	}
+	return 0
+}
+
+func (x *ListRequest) GetParticipantId() string {
+	if x != nil {
+		return x.ParticipantId
+	}
+	return ""
+}
+
+func (x *ListRequest) GetTurnId() string {
+	if x != nil {
+		return x.TurnId
+	}
+	return ""
+}
+
+func (x *ListRequest) GetGeneration() uint64 {
+	if x != nil {
+		return x.Generation
+	}
+	return 0
+}
+
+func (x *ListRequest) GetCallId() string {
+	if x != nil {
+		return x.CallId
+	}
+	return ""
+}
+
+func (x *ListRequest) GetWorkspaceId() string {
+	if x != nil {
+		return x.WorkspaceId
+	}
+	return ""
+}
+
+func (x *ListRequest) GetRelativePath() string {
+	if x != nil {
+		return x.RelativePath
+	}
+	return ""
+}
+
+type ListResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OwnerId       string                 `protobuf:"bytes,1,opt,name=owner_id,json=ownerId,proto3" json:"owner_id,omitempty"`
+	SessionId     string                 `protobuf:"bytes,2,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	TaskId        string                 `protobuf:"bytes,3,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
+	TaskEpoch     uint64                 `protobuf:"varint,4,opt,name=task_epoch,json=taskEpoch,proto3" json:"task_epoch,omitempty"`
+	ParticipantId string                 `protobuf:"bytes,5,opt,name=participant_id,json=participantId,proto3" json:"participant_id,omitempty"`
+	TurnId        string                 `protobuf:"bytes,6,opt,name=turn_id,json=turnId,proto3" json:"turn_id,omitempty"`
+	Generation    uint64                 `protobuf:"varint,7,opt,name=generation,proto3" json:"generation,omitempty"`
+	CallId        string                 `protobuf:"bytes,8,opt,name=call_id,json=callId,proto3" json:"call_id,omitempty"`
+	WorkspaceId   string                 `protobuf:"bytes,9,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
+	RelativePath  string                 `protobuf:"bytes,10,opt,name=relative_path,json=relativePath,proto3" json:"relative_path,omitempty"`
+	// At most 500 names, each once. The name of a folder ends with a slash.
+	Entries []string `protobuf:"bytes,11,rep,name=entries,proto3" json:"entries,omitempty"`
+	// The folder holds more than the entries.
+	Truncated bool `protobuf:"varint,12,opt,name=truncated,proto3" json:"truncated,omitempty"`
+	// Absent when nothing was passed over.
+	Unshown       *Unshown `protobuf:"bytes,13,opt,name=unshown,proto3" json:"unshown,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListResponse) Reset() {
+	*x = ListResponse{}
+	mi := &file_computer_v1_workspace_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListResponse) ProtoMessage() {}
+
+func (x *ListResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_computer_v1_workspace_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListResponse.ProtoReflect.Descriptor instead.
+func (*ListResponse) Descriptor() ([]byte, []int) {
+	return file_computer_v1_workspace_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *ListResponse) GetOwnerId() string {
+	if x != nil {
+		return x.OwnerId
+	}
+	return ""
+}
+
+func (x *ListResponse) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *ListResponse) GetTaskId() string {
+	if x != nil {
+		return x.TaskId
+	}
+	return ""
+}
+
+func (x *ListResponse) GetTaskEpoch() uint64 {
+	if x != nil {
+		return x.TaskEpoch
+	}
+	return 0
+}
+
+func (x *ListResponse) GetParticipantId() string {
+	if x != nil {
+		return x.ParticipantId
+	}
+	return ""
+}
+
+func (x *ListResponse) GetTurnId() string {
+	if x != nil {
+		return x.TurnId
+	}
+	return ""
+}
+
+func (x *ListResponse) GetGeneration() uint64 {
+	if x != nil {
+		return x.Generation
+	}
+	return 0
+}
+
+func (x *ListResponse) GetCallId() string {
+	if x != nil {
+		return x.CallId
+	}
+	return ""
+}
+
+func (x *ListResponse) GetWorkspaceId() string {
+	if x != nil {
+		return x.WorkspaceId
+	}
+	return ""
+}
+
+func (x *ListResponse) GetRelativePath() string {
+	if x != nil {
+		return x.RelativePath
+	}
+	return ""
+}
+
+func (x *ListResponse) GetEntries() []string {
+	if x != nil {
+		return x.Entries
+	}
+	return nil
+}
+
+func (x *ListResponse) GetTruncated() bool {
+	if x != nil {
+		return x.Truncated
+	}
+	return false
+}
+
+func (x *ListResponse) GetUnshown() *Unshown {
+	if x != nil {
+		return x.Unshown
+	}
+	return nil
+}
+
+// How much was met and left out, by kind.
+type Unshown struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Links     uint32                 `protobuf:"varint,1,opt,name=links,proto3" json:"links,omitempty"`
+	HardLinks uint32                 `protobuf:"varint,2,opt,name=hard_links,json=hardLinks,proto3" json:"hard_links,omitempty"`
+	Special   uint32                 `protobuf:"varint,3,opt,name=special,proto3" json:"special,omitempty"`
+	Unnamed   uint32                 `protobuf:"varint,4,opt,name=unnamed,proto3" json:"unnamed,omitempty"`
+	TooLarge  uint32                 `protobuf:"varint,5,opt,name=too_large,json=tooLarge,proto3" json:"too_large,omitempty"`
+	NotText   uint32                 `protobuf:"varint,6,opt,name=not_text,json=notText,proto3" json:"not_text,omitempty"`
+	// It stopped at its time or byte budget before every file.
+	StoppedEarly  bool `protobuf:"varint,7,opt,name=stopped_early,json=stoppedEarly,proto3" json:"stopped_early,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Unshown) Reset() {
+	*x = Unshown{}
+	mi := &file_computer_v1_workspace_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Unshown) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Unshown) ProtoMessage() {}
+
+func (x *Unshown) ProtoReflect() protoreflect.Message {
+	mi := &file_computer_v1_workspace_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Unshown.ProtoReflect.Descriptor instead.
+func (*Unshown) Descriptor() ([]byte, []int) {
+	return file_computer_v1_workspace_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *Unshown) GetLinks() uint32 {
+	if x != nil {
+		return x.Links
+	}
+	return 0
+}
+
+func (x *Unshown) GetHardLinks() uint32 {
+	if x != nil {
+		return x.HardLinks
+	}
+	return 0
+}
+
+func (x *Unshown) GetSpecial() uint32 {
+	if x != nil {
+		return x.Special
+	}
+	return 0
+}
+
+func (x *Unshown) GetUnnamed() uint32 {
+	if x != nil {
+		return x.Unnamed
+	}
+	return 0
+}
+
+func (x *Unshown) GetTooLarge() uint32 {
+	if x != nil {
+		return x.TooLarge
+	}
+	return 0
+}
+
+func (x *Unshown) GetNotText() uint32 {
+	if x != nil {
+		return x.NotText
+	}
+	return 0
+}
+
+func (x *Unshown) GetStoppedEarly() bool {
+	if x != nil {
+		return x.StoppedEarly
+	}
+	return false
+}
+
 var file_computer_v1_workspace_proto_extTypes = []protoimpl.ExtensionInfo{
 	{
 		ExtendedType:  (*descriptorpb.MethodOptions)(nil),
@@ -491,9 +844,54 @@ const file_computer_v1_workspace_proto_rawDesc = "" +
 	"\x04size\x18\x02 \x01(\x04R\x04size\x12$\n" +
 	"\vnext_offset\x18\x03 \x01(\x04H\x00R\n" +
 	"nextOffset\x88\x01\x01B\x0e\n" +
-	"\f_next_offset2x\n" +
+	"\f_next_offset\"\xc0\x02\n" +
+	"\vListRequest\x12\x19\n" +
+	"\bowner_id\x18\x01 \x01(\tR\aownerId\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x02 \x01(\tR\tsessionId\x12\x17\n" +
+	"\atask_id\x18\x03 \x01(\tR\x06taskId\x12\x1d\n" +
+	"\n" +
+	"task_epoch\x18\x04 \x01(\x04R\ttaskEpoch\x12%\n" +
+	"\x0eparticipant_id\x18\x05 \x01(\tR\rparticipantId\x12\x17\n" +
+	"\aturn_id\x18\x06 \x01(\tR\x06turnId\x12\x1e\n" +
+	"\n" +
+	"generation\x18\a \x01(\x04R\n" +
+	"generation\x12\x17\n" +
+	"\acall_id\x18\b \x01(\tR\x06callId\x12!\n" +
+	"\fworkspace_id\x18\t \x01(\tR\vworkspaceId\x12#\n" +
+	"\rrelative_path\x18\n" +
+	" \x01(\tR\frelativePath\"\xaf\x03\n" +
+	"\fListResponse\x12\x19\n" +
+	"\bowner_id\x18\x01 \x01(\tR\aownerId\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x02 \x01(\tR\tsessionId\x12\x17\n" +
+	"\atask_id\x18\x03 \x01(\tR\x06taskId\x12\x1d\n" +
+	"\n" +
+	"task_epoch\x18\x04 \x01(\x04R\ttaskEpoch\x12%\n" +
+	"\x0eparticipant_id\x18\x05 \x01(\tR\rparticipantId\x12\x17\n" +
+	"\aturn_id\x18\x06 \x01(\tR\x06turnId\x12\x1e\n" +
+	"\n" +
+	"generation\x18\a \x01(\x04R\n" +
+	"generation\x12\x17\n" +
+	"\acall_id\x18\b \x01(\tR\x06callId\x12!\n" +
+	"\fworkspace_id\x18\t \x01(\tR\vworkspaceId\x12#\n" +
+	"\rrelative_path\x18\n" +
+	" \x01(\tR\frelativePath\x12\x18\n" +
+	"\aentries\x18\v \x03(\tR\aentries\x12\x1c\n" +
+	"\ttruncated\x18\f \x01(\bR\ttruncated\x124\n" +
+	"\aunshown\x18\r \x01(\v2\x1a.farol.computer.v1.UnshownR\aunshown\"\xcf\x01\n" +
+	"\aUnshown\x12\x14\n" +
+	"\x05links\x18\x01 \x01(\rR\x05links\x12\x1d\n" +
+	"\n" +
+	"hard_links\x18\x02 \x01(\rR\thardLinks\x12\x18\n" +
+	"\aspecial\x18\x03 \x01(\rR\aspecial\x12\x18\n" +
+	"\aunnamed\x18\x04 \x01(\rR\aunnamed\x12\x1b\n" +
+	"\ttoo_large\x18\x05 \x01(\rR\btooLarge\x12\x19\n" +
+	"\bnot_text\x18\x06 \x01(\rR\anotText\x12#\n" +
+	"\rstopped_early\x18\a \x01(\bR\fstoppedEarly2\xde\x01\n" +
 	"\x10WorkspaceService\x12d\n" +
-	"\x04Read\x12\x1e.farol.computer.v1.ReadRequest\x1a\x1f.farol.computer.v1.ReadResponse\"\x1b\xca\xf3\x18\x17computer.workspace.read:?\n" +
+	"\x04Read\x12\x1e.farol.computer.v1.ReadRequest\x1a\x1f.farol.computer.v1.ReadResponse\"\x1b\xca\xf3\x18\x17computer.workspace.read\x12d\n" +
+	"\x04List\x12\x1e.farol.computer.v1.ListRequest\x1a\x1f.farol.computer.v1.ListResponse\"\x1b\xca\xf3\x18\x17computer.workspace.list:?\n" +
 	"\n" +
 	"outer_name\x12\x1e.google.protobuf.MethodOptions\x18\xb9\x8e\x03 \x01(\tR\touterNameB4Z2github.com/legrch/farol/gen/computer/v1;computerv1b\x06proto3"
 
@@ -509,25 +907,31 @@ func file_computer_v1_workspace_proto_rawDescGZIP() []byte {
 	return file_computer_v1_workspace_proto_rawDescData
 }
 
-var file_computer_v1_workspace_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_computer_v1_workspace_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_computer_v1_workspace_proto_goTypes = []any{
 	(*ReadRequest)(nil),                // 0: farol.computer.v1.ReadRequest
 	(*ReadRange)(nil),                  // 1: farol.computer.v1.ReadRange
 	(*ReadResponse)(nil),               // 2: farol.computer.v1.ReadResponse
 	(*ReadPage)(nil),                   // 3: farol.computer.v1.ReadPage
-	(*descriptorpb.MethodOptions)(nil), // 4: google.protobuf.MethodOptions
+	(*ListRequest)(nil),                // 4: farol.computer.v1.ListRequest
+	(*ListResponse)(nil),               // 5: farol.computer.v1.ListResponse
+	(*Unshown)(nil),                    // 6: farol.computer.v1.Unshown
+	(*descriptorpb.MethodOptions)(nil), // 7: google.protobuf.MethodOptions
 }
 var file_computer_v1_workspace_proto_depIdxs = []int32{
 	1, // 0: farol.computer.v1.ReadRequest.range:type_name -> farol.computer.v1.ReadRange
 	3, // 1: farol.computer.v1.ReadResponse.page:type_name -> farol.computer.v1.ReadPage
-	4, // 2: farol.computer.v1.outer_name:extendee -> google.protobuf.MethodOptions
-	0, // 3: farol.computer.v1.WorkspaceService.Read:input_type -> farol.computer.v1.ReadRequest
-	2, // 4: farol.computer.v1.WorkspaceService.Read:output_type -> farol.computer.v1.ReadResponse
-	4, // [4:5] is the sub-list for method output_type
-	3, // [3:4] is the sub-list for method input_type
-	3, // [3:3] is the sub-list for extension type_name
-	2, // [2:3] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	6, // 2: farol.computer.v1.ListResponse.unshown:type_name -> farol.computer.v1.Unshown
+	7, // 3: farol.computer.v1.outer_name:extendee -> google.protobuf.MethodOptions
+	0, // 4: farol.computer.v1.WorkspaceService.Read:input_type -> farol.computer.v1.ReadRequest
+	4, // 5: farol.computer.v1.WorkspaceService.List:input_type -> farol.computer.v1.ListRequest
+	2, // 6: farol.computer.v1.WorkspaceService.Read:output_type -> farol.computer.v1.ReadResponse
+	5, // 7: farol.computer.v1.WorkspaceService.List:output_type -> farol.computer.v1.ListResponse
+	6, // [6:8] is the sub-list for method output_type
+	4, // [4:6] is the sub-list for method input_type
+	4, // [4:4] is the sub-list for extension type_name
+	3, // [3:4] is the sub-list for extension extendee
+	0, // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_computer_v1_workspace_proto_init() }
@@ -543,7 +947,7 @@ func file_computer_v1_workspace_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_computer_v1_workspace_proto_rawDesc), len(file_computer_v1_workspace_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   4,
+			NumMessages:   7,
 			NumExtensions: 1,
 			NumServices:   1,
 		},

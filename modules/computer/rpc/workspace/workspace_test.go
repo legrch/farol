@@ -158,7 +158,7 @@ func TestReadNativeDiagnosticCrossesServiceContractAndWire(t *testing.T) {
 	if out.Status != "refused" || result.Stage == nil || *result.Stage != "policy" || result.Reason == nil || *result.Reason != "policy_denied" || result.Retry != "never" || native.calls != 1 {
 		t.Fatalf("diagnostic lost: %+v", result)
 	}
-	authorize := desktop.ReadDiagnosticAuthorizationMethod(func(context.Context, desktop.ReadOperation) (*workspacect.Contract, error) { return contract, nil })
+	authorize := desktop.ReadDiagnosticAuthorizationMethod(func(context.Context, workspacect.ReadRequest) (*workspacect.Contract, error) { return contract, nil })
 	authorized := invokeRead(t, authorize, body)
 	var proof wire.ComputerReadDiagnosticAuthorizationResponse
 	if json.Unmarshal(authorized.Data, &proof) != nil || authorized.Status != "ok" || result.DiagnosticBinding == nil || len(proof.DiagnosticBinding) != 64 || *result.DiagnosticBinding != proof.DiagnosticBinding || native.calls != 1 {
@@ -274,18 +274,18 @@ func TestOperationReadResolvesEachParsedRequestExactlyOnce(t *testing.T) {
 	second, nativeSecond, _, _ := readContractFixture(t)
 	body.Range = &wire.ComputerReadRange{Offset: "0", Length: 4}
 	calls := 0
-	method := open(t)(func(_ context.Context, operation desktop.ReadOperation) (*workspacect.Contract, error) {
+	method := open(t)(func(_ context.Context, operation workspacect.ReadRequest) (*workspacect.Contract, error) {
 		calls++
-		if operation.RequestID != strconv.Itoa(calls) || operation.Input.TaskEpoch != 9007199254740993 || operation.Input.Generation != math.MaxUint64 || operation.Input.CallID != body.CallId {
+		if operation.TaskEpoch != 9007199254740993 || operation.Generation != math.MaxUint64 || operation.CallID != body.CallId {
 			t.Fatalf("lost parsed correlation: %+v", operation)
 		}
-		if operation.Input.Range == nil || operation.Input.Range.Offset != 0 || operation.Input.Range.Length != 4 {
+		if operation.Range == nil || operation.Range.Offset != 0 || operation.Range.Length != 4 {
 			t.Fatal("lost range")
 		}
 		// A resolver owns an independent DTO; mutation cannot rewrite the input
 		// later dispatched to its selected contract or disclosed to the caller.
-		operation.Input.OwnerID = "other"
-		operation.Input.Range.Offset = 99
+		operation.OwnerID = "other"
+		operation.Range.Offset = 99
 		if calls == 1 {
 			return first, nil
 		}
@@ -306,7 +306,7 @@ func TestOperationReadResolvesEachParsedRequestExactlyOnce(t *testing.T) {
 func TestOperationReadMalformedOrCancelledNeverResolves(t *testing.T) {
 	_, _, _, body := readContractFixture(t)
 	calls := 0
-	method := open(t)(func(context.Context, desktop.ReadOperation) (*workspacect.Contract, error) {
+	method := open(t)(func(context.Context, workspacect.ReadRequest) (*workspacect.Contract, error) {
 		calls++
 		return nil, nil
 	}, wire.Context{ProfileId: "test", BackendGeneration: "generation"})
@@ -332,9 +332,9 @@ func TestOperationReadUnavailableAndResolverRefusalDoNotDispatch(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			calls := 0
 			original := errors.New("admission outcome unknown")
-			var resolve desktop.ReadFactory
+			var resolve workspacect.Factory[workspacect.ReadRequest]
 			if mode != "missing" {
-				resolve = func(context.Context, desktop.ReadOperation) (*workspacect.Contract, error) {
+				resolve = func(context.Context, workspacect.ReadRequest) (*workspacect.Contract, error) {
 					calls++
 					if mode == "refused" {
 						return nil, &workspacect.Failure{Code: "AUTHORITY_TASK_MISMATCH", Source: "task-grant", Retry: "never"}
@@ -374,7 +374,7 @@ func TestOperationReadSelectedOwnerRefusalNeverReissuesContract(t *testing.T) {
 	contract, native, access, body := readContractFixture(t)
 	access.RevokeParticipant("participant")
 	calls := 0
-	method := open(t)(func(context.Context, desktop.ReadOperation) (*workspacect.Contract, error) {
+	method := open(t)(func(context.Context, workspacect.ReadRequest) (*workspacect.Contract, error) {
 		calls++
 		return contract, nil
 	}, wire.Context{ProfileId: "test", BackendGeneration: "generation"})
@@ -385,8 +385,8 @@ func TestOperationReadSelectedOwnerRefusalNeverReissuesContract(t *testing.T) {
 }
 
 // only is the factory of a caller that has one contract.
-func only(contract *workspacect.Contract) desktop.ReadFactory {
-	return func(context.Context, desktop.ReadOperation) (*workspacect.Contract, error) { return contract, nil }
+func only(contract *workspacect.Contract) workspacect.Factory[workspacect.ReadRequest] {
+	return func(context.Context, workspacect.ReadRequest) (*workspacect.Contract, error) { return contract, nil }
 }
 
 // seq names the n-th ordinary request on a test connection.

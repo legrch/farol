@@ -195,16 +195,21 @@ func (r *Route) ReadAuthorization() desktop.Method {
 	return desktop.ReadDiagnosticAuthorizationMethod(r.readContract)
 }
 
-// readContract selects the workspace contract of one read.
-func (r *Route) readContract(ctx context.Context, op desktop.ReadOperation) (*workspacect.Contract, error) {
-	in := op.Input
+// readContract takes the lease of one read.
+func (r *Route) readContract(ctx context.Context, in workspacect.ReadRequest) (*workspacect.Contract, error) {
 	return r.Contract(ctx, operationBinding(in.OwnerID, in.SessionID, in.TaskID, in.TaskEpoch, in.ParticipantID, in.TurnID), authority.Read)
+}
+
+// listContract takes the lease of one list.
+func (r *Route) listContract(ctx context.Context, in workspacect.ListRequest) (*workspacect.Contract, error) {
+	return r.Contract(ctx, operationBinding(in.OwnerID, in.SessionID, in.TaskID, in.TaskEpoch, in.ParticipantID, in.TurnID), authority.List)
 }
 
 // Typed are the calls composition opened on the module's typed contract. One it
 // did not open is nil and is not offered.
 type Typed struct {
-	Read func(desktop.ReadFactory, wire.Context) desktop.Method
+	Read func(workspacect.Factory[workspacect.ReadRequest], wire.Context) desktop.Method
+	List func(workspacect.Factory[workspacect.ListRequest], wire.Context) desktop.Method
 }
 
 // Methods is explicit registration for a previously selected live route. Missing
@@ -216,9 +221,6 @@ func (r *Route) Methods(peer wire.Context, typed Typed) map[string]desktop.Metho
 		"computer.workspace.search": desktop.SearchMethod(func(ctx context.Context, in workspacect.SearchRequest) (*workspacect.Contract, error) {
 			return r.Contract(ctx, operationBinding(in.OwnerID, in.SessionID, in.TaskID, in.TaskEpoch, in.ParticipantID, in.TurnID), authority.Search)
 		}, peer),
-		"computer.workspace.list": desktop.ListMethod(func(ctx context.Context, in workspacect.ListRequest) (*workspacect.Contract, error) {
-			return r.Contract(ctx, operationBinding(in.OwnerID, in.SessionID, in.TaskID, in.TaskEpoch, in.ParticipantID, in.TurnID), authority.List)
-		}, peer),
 		"computer.workspace.catalogue": desktop.CatalogueMethod(func(ctx context.Context, in workspacect.CatalogueRequest) (*workspacect.Contract, error) {
 			return r.Catalogue(ctx, operationBinding(in.OwnerID, in.SessionID, in.TaskID, in.TaskEpoch, in.ParticipantID, in.TurnID))
 		}, peer),
@@ -228,6 +230,9 @@ func (r *Route) Methods(peer wire.Context, typed Typed) map[string]desktop.Metho
 	}
 	if typed.Read != nil {
 		methods["computer.workspace.read"] = typed.Read(r.readContract, peer)
+	}
+	if typed.List != nil {
+		methods["computer.workspace.list"] = typed.List(r.listContract, peer)
 	}
 	for name, method := range methods {
 		method.Shared = true

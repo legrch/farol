@@ -123,3 +123,12 @@ func validSearchResultPath(value, selected string) bool {
 	}
 	return selected == "." || value == selected || strings.HasPrefix(value, selected+"/")
 }
+
+// unshown is what a listing or a search passed over, and nothing where it passed
+// over nothing: such an answer is byte for byte what it was before the counts.
+func unshown(counts workspacect.Unshown) *wire.ComputerUnshown {
+	if counts == (workspacect.Unshown{}) {
+		return nil
+	}
+	return &wire.ComputerUnshown{Links: counts.Links, HardLinks: counts.HardLinks, Special: counts.Special, Unnamed: counts.Unnamed, TooLarge: counts.TooLarge, NotText: counts.NotText, StoppedEarly: counts.StoppedEarly}
+}

@@ -23,6 +23,10 @@ service WorkspaceService {
   rpc Read(ReadRequest) returns (ReadResponse) {
     option (outer_name) = "computer.workspace.read";
   }
+  // Names what one folder holds, without looking into its folders.
+  rpc List(ListRequest) returns (ListResponse) {
+    option (outer_name) = "computer.workspace.list";
+  }
 }
 
 message ReadRequest {
@@ -70,4 +74,48 @@ message ReadPage {
   uint64 size = 2;
   // Absent on the last page.
   optional uint64 next_offset = 3;
+}
+
+message ListRequest {
+  string owner_id = 1;
+  string session_id = 2;
+  string task_id = 3;
+  uint64 task_epoch = 4;
+  string participant_id = 5;
+  string turn_id = 6;
+  uint64 generation = 7;
+  string call_id = 8;
+  string workspace_id = 9;
+  string relative_path = 10;
+}
+
+message ListResponse {
+  string owner_id = 1;
+  string session_id = 2;
+  string task_id = 3;
+  uint64 task_epoch = 4;
+  string participant_id = 5;
+  string turn_id = 6;
+  uint64 generation = 7;
+  string call_id = 8;
+  string workspace_id = 9;
+  string relative_path = 10;
+  // At most 500 names, each once. The name of a folder ends with a slash.
+  repeated string entries = 11;
+  // The folder holds more than the entries.
+  bool truncated = 12;
+  // Absent when nothing was passed over.
+  Unshown unshown = 13;
+}
+
+// How much was met and left out, by kind.
+message Unshown {
+  uint32 links = 1;
+  uint32 hard_links = 2;
+  uint32 special = 3;
+  uint32 unnamed = 4;
+  uint32 too_large = 5;
+  uint32 not_text = 6;
+  // It stopped at its time or byte budget before every file.
+  bool stopped_early = 7;
 }

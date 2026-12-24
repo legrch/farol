@@ -16,21 +16,14 @@ import (
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/pkg/kernel/domain/failure"
 	"github.com/legrch/farol/transport/desktop"
-	"github.com/legrch/netgex/rpc"
 )
 
 var testPeer = wire.Context{ProfileId: "test", BackendGeneration: "generation"}
 
-// open binds the read on a registry of its own, as boot does.
-func open(t *testing.T, interceptors ...connect.ServerInterceptor) func(desktop.ReadFactory, wire.Context) desktop.Method {
+// open binds the read on a registry of its own.
+func open(t *testing.T, interceptors ...connect.ServerInterceptor) func(workspacect.Factory[workspacect.ReadRequest], wire.Context) desktop.Method {
 	t.Helper()
-	server := connect.NewServer(interceptors...)
-	Register(server)
-	opened, err := rpc.Bind(server, OuterName, computerv1connect.WorkspaceServiceReadProcedure)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return Read(opened)
+	return Read(opened(t, interceptors...))
 }
 
 // readUse is the use case, which counts its calls. The nil service serves no
@@ -77,7 +70,7 @@ type readCase struct {
 	body              string
 	answer            readAnswer
 	admit             func() error
-	factory           func(desktop.ReadFactory) desktop.ReadFactory
+	factory           func(workspacect.Factory[workspacect.ReadRequest]) workspacect.Factory[workspacect.ReadRequest]
 	cancelled         bool
 	interrupted       bool // the use case answers after its caller left
 	admissions, calls int
@@ -129,9 +122,11 @@ func readCases() map[string]readCase {
 		"crossed answer":          {body: wholeBody, admissions: 1, calls: 1, answer: gives(func(out *workspacesvc.ReadResult) { out.CallID = "another" })},
 		"answer outside the wire": {body: wholeBody, admissions: 1, calls: 1, answer: gives(func(out *workspacesvc.ReadResult) { out.SHA256 = "no digest" })},
 
-		"no factory": {body: wholeBody, answer: plain, factory: func(desktop.ReadFactory) desktop.ReadFactory { return nil }},
-		"no owner": {body: wholeBody, admissions: 1, answer: plain, factory: func(count desktop.ReadFactory) desktop.ReadFactory {
-			return func(ctx context.Context, op desktop.ReadOperation) (*workspacect.Contract, error) {
+		"no factory": {body: wholeBody, answer: plain, factory: func(workspacect.Factory[workspacect.ReadRequest]) workspacect.Factory[workspacect.ReadRequest] {
+			return nil
+		}},
+		"no owner": {body: wholeBody, admissions: 1, answer: plain, factory: func(count workspacect.Factory[workspacect.ReadRequest]) workspacect.Factory[workspacect.ReadRequest] {
+			return func(ctx context.Context, op workspacect.ReadRequest) (*workspacect.Contract, error) {
 				_, err := count(ctx, op)
 				return nil, err
 			}
@@ -158,7 +153,7 @@ func readCases() map[string]readCase {
 	return cases
 }
 
-func (c readCase) run(t *testing.T, serve func(desktop.ReadFactory, wire.Context) desktop.Method) recorded {
+func (c readCase) run(t *testing.T, serve func(workspacect.Factory[workspacect.ReadRequest], wire.Context) desktop.Method) recorded {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -169,7 +164,7 @@ func (c readCase) run(t *testing.T, serve func(desktop.ReadFactory, wire.Context
 		return c.answer(ctx, query)
 	}}
 	admissions := 0
-	var resolve desktop.ReadFactory = func(context.Context, desktop.ReadOperation) (*workspacect.Contract, error) {
+	var resolve workspacect.Factory[workspacect.ReadRequest] = func(context.Context, workspacect.ReadRequest) (*workspacect.Contract, error) {
 		admissions++
 		if c.admit != nil {
 			return nil, c.admit()
@@ -199,7 +194,7 @@ func TestReadGivesTheRecordedAnswers(t *testing.T) {
 // The use case is asked for exactly what the body named.
 func TestReadAsksTheUseCaseForTheWholeRequest(t *testing.T) {
 	use := &readUse{answer: gives(func(*workspacesvc.ReadResult) {})}
-	resolve := func(context.Context, desktop.ReadOperation) (*workspacect.Contract, error) {
+	resolve := func(context.Context, workspacect.ReadRequest) (*workspacect.Contract, error) {
 		return workspacect.New(use), nil
 	}
 	out, err := open(t)(resolve, testPeer).Handle(context.Background(), desktop.Request{RequestID: "request", Body: json.RawMessage(partBody(`"7"`, "2.62144e5"))})
