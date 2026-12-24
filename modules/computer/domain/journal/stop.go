@@ -2,6 +2,7 @@ package journal
 
 import (
 	"errors"
+	"slices"
 	"strconv"
 
 	"github.com/legrch/farol/modules/computer/domain/observation"
@@ -122,6 +123,9 @@ type StopEntry struct {
 
 type StopLedger struct {
 	Entries []StopEntry `json:"entries"`
+	// Released names an unfinished entry of an earlier lifetime that a proven
+	// fresh start released. It is never stored: the entry stays as it is.
+	Released string `json:"-"`
 }
 
 // This projection contains only previously acknowledged effects. Its protected
@@ -325,13 +329,32 @@ func (l StopLedger) Valid() bool {
 	}
 	return pending <= 1
 }
+
+// Pending reports whether an original Stop restricts.
 func (l StopLedger) Pending() bool {
 	for _, e := range l.Entries {
-		if !e.Terminal() {
+		if !e.Terminal() && (l.Released == "" || e.Request.OperationID != l.Released) {
 			return true
 		}
 	}
 	return false
+}
+
+// Unfinished reports an original Stop that nobody finished, released or not:
+// only the owner's own start may connect over what it left.
+func (l StopLedger) Unfinished() bool {
+	return slices.ContainsFunc(l.Entries, func(e StopEntry) bool { return !e.Terminal() })
+}
+
+// WithoutReleased is the ledger without the released entry, false where it
+// holds none. A released entry certifies nothing and no transition names it.
+func (l StopLedger) WithoutReleased() (StopLedger, bool) {
+	out := l.Clone()
+	out.Entries = slices.DeleteFunc(out.Entries, func(e StopEntry) bool {
+		return !e.Terminal() && e.Request.OperationID == l.Released
+	})
+	out.Released = ""
+	return out, len(out.Entries) != len(l.Entries)
 }
 func (l StopLedger) Find(id string) (StopEntry, bool) {
 	for _, e := range l.Entries {
@@ -361,7 +384,7 @@ func (e StopEntry) Clone() StopEntry {
 	return e
 }
 func (l StopLedger) Clone() StopLedger {
-	out := StopLedger{Entries: make([]StopEntry, len(l.Entries))}
+	out := StopLedger{Entries: make([]StopEntry, len(l.Entries)), Released: l.Released}
 	for i, e := range l.Entries {
 		out.Entries[i] = e.Clone()
 	}
@@ -381,15 +404,34 @@ func (l StopLedger) Begin(r StopRequest) (StopLedger, bool, error) {
 	if l.Pending() {
 		return StopLedger{}, false, ErrStopPending
 	}
-	if len(l.Entries) >= MaxStopEntries {
+	// At most one entry is unfinished on disk: a released one goes in the same
+	// write that admits its successor.
+	next, _ := l.WithoutReleased()
+	if len(next.Entries) >= MaxStopEntries {
 		return StopLedger{}, false, ErrStopCapacity
 	}
-	next := l.Clone()
 	next.Entries = append(next.Entries, StopEntry{Request: r, Phase: StopAdmissionIntent})
 	if !next.Valid() {
 		return StopLedger{}, false, ErrStopRefused
 	}
 	return next, true, nil
+}
+
+// Retire drops the oldest entry that kept does not name, to make room for a
+// successor. Nothing goes while the newest restricts; before that one, every
+// entry is finished or was released. false says none can go.
+func (l StopLedger) Retire(kept func(operationID string) bool) (StopLedger, bool) {
+	if l.Pending() {
+		return l, false
+	}
+	for i, e := range l.Entries {
+		if !kept(e.Request.OperationID) {
+			out := l.Clone()
+			out.Entries = slices.Delete(out.Entries, i, i+1)
+			return out, true
+		}
+	}
+	return l, false
 }
 
 // Update accepts only a single original next phase. Repeating an intent or ACK

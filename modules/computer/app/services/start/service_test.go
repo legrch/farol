@@ -270,9 +270,12 @@ func (w *world) Status(context.Context) (journal.StopLedger, error) {
 		return journal.StopLedger{}, nil
 	case "restricted":
 		return journal.StopLedger{Entries: []journal.StopEntry{{}}}, nil
+	case "released":
+		return journal.StopLedger{Released: "left", Entries: []journal.StopEntry{{Request: journal.StopRequest{OperationID: "left"}}}}, nil
 	}
 	return journal.StopLedger{}, errors.New("unreadable")
 }
+func (w *world) ForgetReleasedStop(context.Context) error { return w.port("forget-stop") }
 
 func (w *world) revision() capability.StartRevision {
 	return capability.StartRevision{Lifetime: "host", Stop: w.stops}

@@ -1,5 +1,15 @@
 # Computer Stop prerequisite: original-operation custody
 
+Amended on 2026-12-24: a pending entry no longer binds every later core. It
+binds the lifetime that wrote it, and a later one until that core's fresh start
+has proven the run over, after which only the owner's own start connects. A full
+journal now gives up its oldest entry that restricts nothing and no transition
+names. A released entry goes in the write that admits a new stop, or once the
+owner has connected. The present rule is
+[in the reference](../reference/modules/computer/authority.md#a-stop-left-unfinished);
+where the text below says that pending custody stays restricted after a restart,
+or that exhaustion only refuses, it is history.
+
 Status: accepted for ordinary prerequisite-producer construction at
 `b01f5605caf1e4eff85329dac4db823c359a2a15`. Source baseline:
 `c430010177aed88e266872e0c815b3c5041381c6`.
