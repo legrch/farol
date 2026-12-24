@@ -1,6 +1,7 @@
 package task
 
 import (
+	"github.com/legrch/farol/modules/task/app/ports/repo"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -84,4 +85,43 @@ func filesystemFinish(before task.Task, i task.Intent, r task.Receipt, next task
 		return task.ErrIdentity
 	}
 	return nil
+}
+
+// filesystemSettle ends a pending operation with its receipt and leaves the task
+// as next. The revision is the caller's to raise, once for its whole update.
+func filesystemSettle(image *filesystemImage, id string, receipt task.Receipt, next task.Task) error {
+	op, snapshot, err := filesystemPending(image, id)
+	if err != nil {
+		return err
+	}
+	if receipt.State == task.Uncertain || (receipt.State == task.Rejected && !receipt.RefusesAfter(op.Intent.Action, op.Lineage)) {
+		return task.ErrUnknown
+	}
+	if receipt.State == task.Rejected {
+		// The empty thread goes: a stored refusal has no lineage, and an engine
+		// of before takes a journal with one for a damaged one.
+		op.Lineage = task.Reference{}
+	}
+	if !filesystemReceipt(op.Intent, op.Lineage, receipt) {
+		return task.ErrIdentity
+	}
+	if err := filesystemFinish(snapshot.Task, op.Intent, receipt, next); err != nil {
+		return err
+	}
+	op.Receipt, op.Settled = receipt, true
+	snapshot.Task, snapshot.Pending = next, ""
+	image.Operations[id], image.Tasks[next.ID] = op, snapshot
+	return nil
+}
+
+// filesystemReplace gives up on the pending message or stop of a task for a stop
+// that takes its place. One that the provider acknowledged is known, not given up.
+func filesystemReplace(image *filesystemImage, before repo.Snapshot, id string) error {
+	if before.Pending != id {
+		return task.ErrConflict
+	}
+	if action := image.Operations[id].Intent.Action; action != task.Message && action != task.Cancel {
+		return task.ErrUnknown
+	}
+	return filesystemSettle(image, id, task.Receipt{State: task.Rejected, Code: task.NeverKnown}, before.Task)
 }

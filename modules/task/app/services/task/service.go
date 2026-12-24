@@ -149,7 +149,7 @@ func (s *Service) executeWithDispatch(ctx context.Context, req mutationCommand, 
 		return nil, err
 	}
 	intent.Digest = s.fingerprint(intent, req.Message, expectedDispatchID)
-	admitted, err := s.journal.Admit(ctx, intent, before.Revision, prepared)
+	admitted, err := s.admit(ctx, intent, before, prepared)
 	if err != nil {
 		return nil, s.admissionFailure(ctx, intent, err)
 	}
@@ -261,6 +261,19 @@ func (s *Service) executeWithDispatch(ctx context.Context, req mutationCommand, 
 		return withheld(unknown, receipt, err)
 	}
 	return response(intent, receipt), nil
+}
+
+// admit stores the intent. An operation is pending here only when a stop takes its
+// place.
+func (s *Service) admit(ctx context.Context, intent task.Intent, before repo.Snapshot, prepared task.Task) (*repo.Admission, error) {
+	if before.Pending == "" {
+		return s.journal.Admit(ctx, intent, before.Revision, prepared)
+	}
+	journal, ok := s.journal.(repo.StopJournal)
+	if !ok {
+		return nil, task.ErrUnsupported
+	}
+	return journal.AdmitStop(ctx, intent, before.Revision, prepared, before.Pending)
 }
 
 // withheld answers a caller that lost authority after its operation, or the same

@@ -203,7 +203,8 @@ A stop is three facts:
 
 A turn that is seen to run can be stopped after a restart, without the client
 that started it, and while the outcome of a message or an earlier stop is not
-known. That one is never known then. An acknowledged stop is not sent a second
+known. That one is never known once the new stop is stored, in one step with it: a
+stop that is refused before that gives nothing up. An acknowledged stop is not sent a second
 time. A turn that is not known cannot be stopped here. A journal that cannot tell
 whether its last write arrived takes no stop until the engine is started again.
 

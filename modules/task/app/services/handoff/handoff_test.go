@@ -356,7 +356,7 @@ func (a adapter) Apply(ctx context.Context, e capability.HandoffEffect) (task.Re
 		}
 		return out.Receipt, nil
 	}
-	out, err := a.CancelExact(ctx, tasksvc.CancelExactCommand{OperationID: e.OperationID, TaskID: e.TaskID, ExpectedDispatchID: e.DispatchID, ExpectedReference: e.Expected})
+	out, err := a.CancelExact(ctx, tasksvc.CancelExactCommand{OperationID: e.OperationID, TaskID: e.TaskID, ExpectedDispatchID: e.DispatchID, ExpectedReference: e.Expected, Replaces: e.Replaces})
 	if err != nil {
 		return task.Receipt{}, err
 	}

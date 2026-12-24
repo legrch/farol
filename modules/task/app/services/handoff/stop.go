@@ -49,8 +49,9 @@ func (s *Service) Stop(ctx context.Context, c StopCommand) (*StopResult, error) 
 
 // stop admits a stop of a turn that is known and runs. A message or an earlier
 // stop whose outcome is unknown does not hold it back once the turn is seen to
-// run: that one is never known then, and never sent again. Without an unknown
-// one no observation is needed, for Codex itself looks at the turn.
+// run: once this stop is stored that one is never known, and never sent again. A
+// stop that is refused before leaves it to be learned. Without an unknown one no
+// observation is needed, for Codex itself looks at the turn.
 func (s *Service) stop(ctx context.Context, grant *capability.HandoffGrant, effect *capability.HandoffEffect) (none capability.HandoffScope, err error) {
 	found, err := s.find(ctx, grant, effect.TaskID)
 	if err != nil {
@@ -65,14 +66,9 @@ func (s *Service) stop(ctx context.Context, grant *capability.HandoffGrant, effe
 	if err := s.allowed(ctx, grant, found, effect); err != nil {
 		return none, err
 	}
-	if found.Pending != "" {
-		if !observed {
-			return none, task.ErrUnavailable
-		}
-		if found, err = s.settle(ctx, grant, found, never); err != nil {
-			return none, task.ErrUnavailable
-		}
+	if found.Pending != "" && !observed {
+		return none, task.ErrUnavailable
 	}
-	effect.Expected = found.Task.Reference
+	effect.Expected, effect.Replaces = found.Task.Reference, found.Pending
 	return scope(grant, found.Task.Admission.Binding), nil
 }
