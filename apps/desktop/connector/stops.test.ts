@@ -294,3 +294,53 @@ it("asks for no Stop anew while the owner's own is still asked", async () => {
   expect(stop).toHaveBeenCalledOnce();
   expect(s.answered()).toBe(true);
 });
+
+describe("the folder flow's own commands", () => {
+  const stop = { kind: "connector.stop", resume: true };
+  const start = { kind: "connector.start", resume: true };
+
+  it("settle no Stop of the owner", async () => {
+    const s = setup();
+    await s.ask("connector.stop", failed("SETTINGS_UNAVAILABLE"));
+    await s.ask(stop, done);
+    await s.ask(start, done);
+    expect(s.answered()).toBe(false);
+    await s.ask("connector.start", done);
+    expect(s.answered()).toBe(true);
+  });
+
+  it("settle a change before them by the Stop alone", async () => {
+    const s = setup();
+    await s.lose("computer.rename");
+    await s.ask(start, done);
+    expect(s.answered()).toBe(false);
+    await s.ask(stop, done);
+    expect(s.answered()).toBe(true);
+  });
+
+  it.each([
+    ["refused", failed("AUTHORITY_STOP_UNFINISHED")],
+    ["unknown", failed("CONNECTOR_STOP_UNCONFIRMED")],
+    [
+      "waiting for an earlier client",
+      failed("CONNECTOR_EARLIER_CLIENT_ENDING"),
+    ],
+  ])("are never asked anew as the owner's: %s", async (_name, answer) => {
+    const s = setup();
+    await s.ask(stop, answer);
+    const renewed = vi.fn(async () => ({ status: "done" as const, code: "" }));
+    await s.settle(renewed);
+    expect(renewed).not.toHaveBeenCalled();
+    await expect(s.ended()).resolves.toBeUndefined();
+  });
+
+  it("are not asked anew where the engine was lost, nor hold up Quit", async () => {
+    const s = setup();
+    await s.lose(stop);
+    const renewed = vi.fn(async () => ({ status: "done" as const, code: "" }));
+    await s.settle(renewed);
+    expect(renewed).not.toHaveBeenCalled();
+    await expect(s.ended()).resolves.toBeUndefined();
+    expect(s.launch(true)).toEqual({ successor: true });
+  });
+});
