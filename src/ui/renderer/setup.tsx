@@ -88,6 +88,14 @@ export function SetupNavigation({
 export function Setup({ snapshot, facade, onInputsChanged }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const step = visibleSetupSection(snapshot.destination.setupStep);
+  // A step moved to is read from its title.
+  const title = useRef<HTMLHeadingElement>(null);
+  const shown = useRef(step);
+  useEffect(() => {
+    if (shown.current === step) return;
+    shown.current = step;
+    title.current?.focus({ preventScroll: true });
+  }, [step]);
   const [inputsChanged, setInputsChanged] = useState(false);
   useEffect(() => () => onInputsChanged?.(false), [onInputsChanged]);
   const changed = useRef(false);
@@ -135,7 +143,7 @@ export function Setup({ snapshot, facade, onInputsChanged }: Props) {
         onNavigate={navigateToStep}
       />
       <header className="setup-wizard-intro">
-        <h1>
+        <h1 ref={title} tabIndex={-1}>
           {step === "overview" && (checklist.completed || completedCount > 0)
             ? "Your setup"
             : context[step].title}

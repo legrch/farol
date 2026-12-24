@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { Overlay } from "../../apps/desktop/renderer/overlay";
 import type { InstalledUpdateView } from "../../src/modules/release/contract/installed";
-import { mount } from "./setup-fixture";
+import { mount, readySettings } from "./setup-fixture";
 // DOM-only evidence: Chromium's focus fixup and VoiceOver are a separate gate.
 HTMLDialogElement.prototype.showModal = function () {
   this.open = true;
@@ -90,6 +90,17 @@ describe("the keyboard keeps its place", () => {
     )!;
     await press(toggle);
     expect(document.activeElement).toBe(toggle);
+  });
+
+  it("goes to the title of the Setup step it moved to", async () => {
+    const h = await mount({ shell: true, value: readySettings(true) });
+    await press(named(h.host, "Workspaces"));
+    const title = () => h.host.querySelector(".setup-wizard-intro h1");
+    expect(document.activeElement).toBe(title());
+    await press(
+      h.host.querySelector<HTMLElement>(".setup-wizard-footer .subtle")!,
+    );
+    expect(document.activeElement).toBe(title());
   });
 
   it("returns from a sheet opened by a sheet to what opened the first", async () => {
