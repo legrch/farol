@@ -12,9 +12,11 @@ import (
 // resumes the retained participant. On a match it rewrites launch to the
 // retained identity; the turn correlation stays fresh. A retained participant
 // that is no longer live is forgotten. A live one of another generation is
-// revoked ONCE before a new admission; an unacknowledged revocation is kept
-// and refuses this and every later Open, as an unknown Close does. A failed
-// liveness read refuses this Open and keeps the participant.
+// revoked ONCE before a new admission; an unacknowledged revocation is kept,
+// and refuses this Open and every later one that still reads the participant as
+// live: it is never asked again, and a later read is what says that it was
+// written after all. A failed liveness read refuses this Open and keeps the
+// participant.
 func (s *Service[A]) selectRetained(ctx context.Context, cmd OpenCommand, launch *repo.ConnectorLaunch) (bool, error) {
 	if s.retained == nil {
 		return false, nil
@@ -30,6 +32,9 @@ func (s *Service[A]) selectRetained(ctx context.Context, cmd OpenCommand, launch
 	if !live {
 		s.retained = nil
 		return false, nil
+	}
+	if r.revokeErr != nil {
+		return false, s.unavailable()
 	}
 	candidate := *launch
 	candidate.Admission.Identity, candidate.Admission.AuthorityID = r.Admission.Identity, r.Admission.AuthorityID

@@ -74,10 +74,7 @@ func (s *Service[A]) Close(ctx context.Context, cmd CloseCommand) (*CloseResult,
 	if err := s.closeSlot(ctx, parent, parent == "" && cmd.Ordinary); err != nil {
 		return nil, err
 	}
-	// Every handle of the endpoint is settled and its last reader is gone.
-	if cmd.ClientGone && slot.transport != nil {
-		slot.transport.Retire()
-	}
+	slot.retire(cmd.ClientGone)
 	s.closedSequence++
 	s.closed = &Closed[A]{Binding: cmd.Binding, Publication: slot.publication, OwnerID: cmd.OwnerID, ComputerID: cmd.ComputerID,
 		Ledger: cmd.Ledger, Attachment: slot.attachment, sequence: s.closedSequence}
@@ -97,17 +94,23 @@ func (s *Service[A]) Close(ctx context.Context, cmd CloseCommand) (*CloseResult,
 }
 
 // SettleCommand asks to let go of a slot whose Open or Close ended unknown.
-type SettleCommand struct{}
+type SettleCommand struct {
+	// ClientGone: nothing reads the endpoint's files again.
+	ClientGone bool
+}
 
 // SettleResult is empty: an error is the only other answer.
 type SettleResult struct{}
 
-// Settle is the way out of such a slot, for the owner's Stop alone. Nothing is
-// asked twice: a slot whose Close was never asked is closed, and after that only
-// a read decides. The slot is let go where the journal reads back no live
-// participant of it: its guard is closed, so nothing is admitted under it again.
-// Anything else keeps the slot and answers why.
-func (s *Service[A]) Settle(ctx context.Context, _ SettleCommand) (*SettleResult, error) {
+// Settle is the way out of such a slot, for the owner's Stop alone. A slot
+// whose Close was never asked is closed. After a Close which did not come to its
+// end nothing of it is asked twice: the endpoint's handlers and the renewal are
+// only awaited, and a slot where either still lives is kept. Once both are done,
+// a participant the journal still reads is revoked, once: a Close that ran out
+// of time never wrote that. The slot is let go where the journal reads back no
+// live participant of it: its guard is closed, so nothing is admitted under it
+// again. Anything else keeps the slot and answers why.
+func (s *Service[A]) Settle(ctx context.Context, cmd SettleCommand) (*SettleResult, error) {
 	if err := s.enter(ctx); err != nil {
 		return nil, err
 	}
@@ -119,19 +122,81 @@ func (s *Service[A]) Settle(ctx context.Context, _ SettleCommand) (*SettleResult
 		return nil, s.unavailable()
 	}
 	slot := s.current
-	if slot == nil || !slot.closing && s.closeSlot(ctx, "", false) == nil {
+	if slot == nil {
 		return &SettleResult{}, nil
 	}
-	live := true
-	err := s.journal.WithSnapshot(ctx, slot.participantID, func(v port.AccessSnapshot) error {
+	if slot.closing || s.closeSlot(ctx, "", false) != nil {
+		if err := s.abandon(ctx, slot); err != nil {
+			return nil, errors.Join(slot.closeErr, err, s.unavailable())
+		}
+	}
+	slot.retire(cmd.ClientGone)
+	return &SettleResult{}, nil
+}
+
+// abandon lets go of a slot whose Close did not come to its end, as Settle says.
+func (s *Service[A]) abandon(ctx context.Context, slot *Slot[A]) error {
+	if err := slot.quiet(ctx); err != nil {
+		return err
+	}
+	live, err := s.participates(ctx, slot.participantID)
+	if err != nil {
+		return err
+	}
+	var revoked error
+	if live && !slot.revokedAgain {
+		slot.revokedAgain = true
+		// The read back alone says how it went.
+		revoked = s.root.WithdrawConnector(ctx, slot.participantID)
+		live, err = s.participates(ctx, slot.participantID)
+	}
+	if err != nil || live {
+		return errors.Join(revoked, err, s.unavailable())
+	}
+	s.current = nil
+	return nil
+}
+
+// participates reads whether the journal holds a live participant of that ID.
+func (s *Service[A]) participates(ctx context.Context, id string) (live bool, err error) {
+	err = s.journal.WithSnapshot(ctx, id, func(v port.AccessSnapshot) error {
 		live = v.Participant != nil
 		return nil
 	})
-	if err != nil || live {
-		return nil, errors.Join(slot.closeErr, err, s.unavailable())
+	return live, err
+}
+
+// quiet reports that no handler of the slot's endpoint and no renewal of it
+// lives. It asks neither of them anything twice: a repeated Close of a transport
+// only awaits the one close, and the renewal was told to end by closeSlot.
+func (s *Slot[A]) quiet(ctx context.Context) error {
+	if s.transport != nil {
+		if err := s.transport.Close(ctx); err != nil {
+			return err
+		}
 	}
-	s.current = nil
-	return &SettleResult{}, nil
+	if s.renewalDone == nil {
+		return nil
+	}
+	select {
+	case <-s.renewalDone:
+		return nil
+	default:
+	}
+	select {
+	case <-s.renewalDone:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// retire removes the files of a slot's closed endpoint where nothing reads them
+// again.
+func (s *Slot[A]) retire(clientGone bool) {
+	if clientGone && s.transport != nil {
+		s.transport.Retire()
+	}
 }
 
 // closeSlot retires the current slot. Negative authority precedes all

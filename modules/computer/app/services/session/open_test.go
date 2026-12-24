@@ -415,10 +415,6 @@ func TestOpenRefusalsBeforeTheClaimConsumeNothing(t *testing.T) {
 		}},
 		"ended lifetime": {func(h *harness, _ *OpenCommand) context.Context { h.service.cancel(); return context.Background() }},
 		"current slot":   {func(h *harness, _ *OpenCommand) context.Context { h.open("first"); return context.Background() }},
-		"retained revocation unknown": {func(h *harness, _ *OpenCommand) context.Context {
-			h.service.retained = &Participant{revokeErr: errors.New("lost")}
-			return context.Background()
-		}},
 		"attempt window spent": {func(h *harness, _ *OpenCommand) context.Context {
 			for range OpenBurst {
 				h.service.recentOpens = append(h.service.recentOpens, h.clock.now)

@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -292,54 +293,100 @@ func TestCloseGivesEachKeptOriginItsOwnSequence(t *testing.T) {
 }
 
 // Settle lets go of a slot whose Open or Close ended unknown only where the
-// journal reads no live participant of it, and asks no Close twice.
+// journal reads no live participant of it and no handler of its endpoint lives.
+// A Close is never asked twice, and a participant which is still read is revoked
+// once. The endpoint's files go where the caller says nobody reads them.
 func TestSettleLetsGoOnlyWhereNoParticipantIsLive(t *testing.T) {
 	lost := errors.New("lost")
+	unpublished := func(t *testing.T, h *harness) {
+		h.ports.participant.publishErr = lost
+		if _, err := h.openWith(h.openCommand("open")); err == nil {
+			t.Fatal("a lost publication was told as opened")
+		}
+	}
+	unclosed := func(t *testing.T, h *harness) {
+		h.transport.closeErr = lost
+		h.open("first")
+		if _, err := h.close("close", nil); err == nil {
+			t.Fatal("a lost close was told as closed")
+		}
+	}
 	for name, test := range map[string]struct {
-		break_ func(*harness)
+		break_ func(*testing.T, *harness)
 		settle func(*harness)
-		closed bool
 		holds  bool
+		// revocations Settle asks, and endpoints whose files it removes.
+		revoked, retired int
 	}{
-		"a lost publication": {func(h *harness) { h.ports.participant.publishErr = lost }, func(*harness) {}, false, false},
-		"a lost close":       {func(h *harness) { h.transport.closeErr = lost }, func(*harness) {}, true, false},
-		"a live participant": {func(h *harness) { h.ports.participant.publishErr = lost },
-			func(h *harness) { h.ports.live = &authority.Participant{} }, false, true},
-		"an unreadable journal": {func(h *harness) { h.ports.participant.publishErr = lost },
-			func(h *harness) { h.ports.snapshotErr = lost }, false, true},
-		"a pending original Stop": {func(h *harness) { h.ports.participant.publishErr = lost },
-			func(h *harness) { h.stop.restricted = true }, false, true},
+		"a lost publication":           {unpublished, func(*harness) {}, false, 0, 0},
+		"a Close that was never asked": {func(_ *testing.T, h *harness) { h.open("first") }, func(*harness) {}, false, 0, 1},
+		"a handler that has ended":     {unclosed, func(h *harness) { h.transport.closeErr = nil }, false, 0, 1},
+		"a handler that still lives":   {unclosed, func(*harness) {}, true, 0, 0},
+		"a revocation the Close never wrote": {unclosed, func(h *harness) {
+			h.transport.closeErr, h.ports.live = nil, &authority.Participant{}
+			h.root.onWithdraw = func() { h.ports.live = nil }
+		}, false, 1, 1},
+		"a revocation that commits and is not read back": {unclosed, func(h *harness) {
+			h.transport.closeErr, h.ports.live, h.root.withdrawErr = nil, &authority.Participant{}, lost
+			h.root.onWithdraw = func() { h.ports.live = nil }
+		}, false, 1, 1},
+		"a live participant":      {unpublished, func(h *harness) { h.ports.live = &authority.Participant{} }, true, 1, 0},
+		"an unreadable journal":   {unpublished, func(h *harness) { h.ports.snapshotErr = lost }, true, 0, 0},
+		"a pending original Stop": {unpublished, func(h *harness) { h.stop.restricted = true }, true, 0, 0},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newHarness(t)
-			test.break_(h)
-			if test.closed {
-				h.open("first")
-				if _, err := h.close("close", nil); err == nil {
-					t.Fatal("a lost close was told as closed")
-				}
-			} else if _, err := h.openWith(h.openCommand("open")); err == nil {
-				t.Fatal("a lost publication was told as opened")
-			}
+			test.break_(t, h)
 			h.calls.take()
 			test.settle(h)
-			out, err := h.service.Settle(context.Background(), SettleCommand{})
+			out, err := h.service.Settle(context.Background(), SettleCommand{ClientGone: true})
 			log := h.calls.take()
 			if (err != nil) != test.holds || (out == nil) != test.holds || (h.service.current != nil) != test.holds {
 				t.Fatal(out, err, log)
 			}
-			asked := 1
-			if test.closed || h.stop.restricted {
-				asked = 0
+			revoked := func(log []string) (n int) {
+				for _, entry := range log {
+					if strings.HasPrefix(entry, "withdraw retained ") {
+						n++
+					}
+				}
+				return n
 			}
-			if countOf(log, "owner withdraw") != asked {
-				t.Fatal("asked of the participant", log)
+			if revoked(log) != test.revoked || countOf(log, "transport retire") != test.retired {
+				t.Fatal(log)
 			}
-			// Another Settle reads again and asks nothing.
+			// Another Settle reads again and revokes nothing.
 			_, _ = h.service.Settle(context.Background(), SettleCommand{})
-			if again := h.calls.take(); countOf(again, "owner withdraw") != 0 || countOf(again, "transport close") != 0 {
+			if again := h.calls.take(); revoked(again) != 0 || countOf(again, "owner withdraw") != 0 || countOf(again, "transport retire") != 0 {
 				t.Fatal("asked again", again)
 			}
 		})
+	}
+}
+
+// A renewal which outlives the Close keeps the slot as a handler does, whatever
+// the journal reads.
+func TestSettleAwaitsTheRenewalOfAnUnfinishedClose(t *testing.T) {
+	h := newHarness(t)
+	release := make(chan struct{})
+	slot := h.started("stuck", func(context.Context) { <-release })
+	slot.participant = nil
+	bounded := func() (context.Context, context.CancelFunc) {
+		return context.WithTimeout(context.Background(), 200*time.Millisecond)
+	}
+	ctx, cancel := bounded()
+	defer cancel()
+	if _, err := h.service.Close(ctx, CloseCommand{OperationID: "close", Binding: h.binding, Ordinary: true,
+		Acknowledge: func(string) (string, error) { return "", nil }}); err == nil {
+		t.Fatal("an unjoined renewal was told as closed")
+	}
+	again, stop := bounded()
+	defer stop()
+	if _, err := h.service.Settle(again, SettleCommand{}); !errors.Is(err, context.DeadlineExceeded) || h.service.current != slot {
+		t.Fatal("let go of a slot whose renewal lives", err)
+	}
+	close(release)
+	if _, err := h.service.Settle(context.Background(), SettleCommand{}); err != nil || h.service.current != nil {
+		t.Fatal(err)
 	}
 }

@@ -235,7 +235,7 @@ func (s *StartSession) Close(ctx context.Context, order capability.CloseOrder) (
 		unknown := s.blocked && !s.pending
 		s.mutex.Unlock()
 		if unknown {
-			return capability.SessionClosure{}, s.settle(ctx)
+			return capability.SessionClosure{}, s.settle(ctx, order.ClientGone)
 		}
 	}
 	return s.close(ctx, order)
@@ -244,10 +244,10 @@ func (s *StartSession) Close(ctx context.Context, order capability.CloseOrder) (
 // settle lets go of what an open or a close left unknown, where the session can
 // prove that nothing of it is live. No session is named afterwards, and no
 // recovery starts from it.
-func (s *StartSession) settle(ctx context.Context) error {
+func (s *StartSession) settle(ctx context.Context, clientGone bool) error {
 	bounded, cancel := context.WithTimeout(ctx, closeBound)
 	defer cancel()
-	if _, err := s.Host.Sessions.Settle(bounded, session.SettleCommand{}); err != nil {
+	if _, err := s.Host.Sessions.Settle(bounded, session.SettleCommand{ClientGone: clientGone}); err != nil {
 		return errCloseUnconfirmed
 	}
 	s.mutex.Lock()

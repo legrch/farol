@@ -46,6 +46,8 @@ type rootDouble struct {
 	claimErr    error
 	resumable   bool
 	withdrawErr error
+	// onWithdraw is what a revocation does to the journal.
+	onWithdraw func()
 }
 
 func (r *rootDouble) Claim(operation string) error {
@@ -56,6 +58,9 @@ func (r *rootDouble) DetachRenewal(a parts) { r.calls.add("detach %s", a.name) }
 func (r *rootDouble) Resumable() bool       { return r.resumable }
 func (r *rootDouble) WithdrawConnector(_ context.Context, id string) error {
 	r.calls.add("withdraw retained %s", id)
+	if r.onWithdraw != nil {
+		r.onWithdraw()
+	}
 	return r.withdrawErr
 }
 

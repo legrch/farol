@@ -104,7 +104,7 @@ func (s *Service[A]) open(ctx context.Context, cmd OpenCommand, published *bool)
 	if err != nil {
 		return nil, err
 	}
-	if ctx.Err() != nil || s.lifetime.Err() != nil || s.current != nil || s.retained != nil && s.retained.revokeErr != nil {
+	if ctx.Err() != nil || s.lifetime.Err() != nil || s.current != nil {
 		return nil, s.unavailable()
 	}
 	if !s.openAttemptAvailable() {

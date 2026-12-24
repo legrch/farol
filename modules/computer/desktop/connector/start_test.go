@@ -34,9 +34,14 @@ type starting struct {
 	publicationErr                 error
 	settingsErr, refreshErr        error
 	// live: the journal still reads a participant. unreadable: it reads nothing.
-	live       bool
-	unreadable error
-	now        time.Time
+	// withdrawErr: it takes no revocation.
+	live        bool
+	unreadable  error
+	withdrawErr error
+	// handler, where set, is a request the endpoint still serves: a close waits
+	// for it until it ends.
+	handler chan struct{}
+	now     time.Time
 }
 
 // Now is a clock the test moves.
@@ -64,11 +69,17 @@ func (p *starting) WithSnapshot(_ context.Context, _ string, inspect func(port.A
 	}
 	return inspect(out)
 }
-func (p *starting) Claim(string) error                              { return nil }
-func (p *starting) DetachRenewal(struct{})                          {}
-func (p *starting) Resumable() bool                                 { return true }
-func (p *starting) WithdrawConnector(context.Context, string) error { return nil }
-func (p *starting) StopRestricted(context.Context) (bool, error)    { return false, nil }
+func (p *starting) Claim(string) error     { return nil }
+func (p *starting) DetachRenewal(struct{}) {}
+func (p *starting) Resumable() bool        { return true }
+func (p *starting) WithdrawConnector(context.Context, string) error {
+	p.did("revoked")
+	if p.withdrawErr == nil {
+		p.live = false
+	}
+	return p.withdrawErr
+}
+func (p *starting) StopRestricted(context.Context) (bool, error) { return false, nil }
 func (p *starting) SettingsCurrent(context.Context, domain.Publication) error {
 	return p.settingsErr
 }
@@ -112,7 +123,7 @@ func (p *starting) Reconnect(context.Context) (*peer.TaskBinding, error) { retur
 func (p *starting) ExecutionCeiling(context.Context) (*capability.ConnectorExecutionCeiling, error) {
 	return &capability.ConnectorExecutionCeiling{}, nil
 }
-func (p *starting) Withdraw(context.Context) error                     { return nil }
+func (p *starting) Withdraw(ctx context.Context) error                 { return ctx.Err() }
 func (p *starting) WithdrawOriginalStop(context.Context, string) error { return nil }
 func (p *starting) ValidateOriginalStopConnector(context.Context, string, string, string, string, string) error {
 	return nil
@@ -134,14 +145,31 @@ func (settledLedger) ReleaseRecovery()                              {}
 type startingTransport struct {
 	p       *starting
 	binding domain.Binding
+	// asked: the one close was asked, and every later call observes it.
+	asked bool
 }
 
 func (t *startingTransport) Endpoint() domain.Endpoint {
 	return domain.Endpoint{Binding: t.binding, SocketPath: "/open.sock", Token: strings.Repeat("A", 43)}
 }
-func (t *startingTransport) Close(context.Context) error {
-	t.p.did("session closed")
-	return t.p.closeErr
+func (t *startingTransport) Close(ctx context.Context) error {
+	first := !t.asked
+	t.asked = true
+	if first {
+		t.p.did("session closed")
+	}
+	if t.p.handler != nil {
+		select {
+		case <-t.p.handler:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	// closeErr is how the close was told: an observation after it sees it done.
+	if first {
+		return t.p.closeErr
+	}
+	return nil
 }
 func (t *startingTransport) Retire() { t.p.did("endpoint retired") }
 func (t *startingTransport) PublishLaunch(context.Context, []byte) (string, string, error) {
@@ -365,7 +393,8 @@ func TestTheOpenBeyondTheLimitBlocksNothing(t *testing.T) {
 }
 
 // An open that may have published blocks every open and close until the owner's
-// Stop reads that no participant of it is live. It asks neither of the two again.
+// Stop reads that no participant of it is live. It asks neither of the two again,
+// and revokes a participant which is still read once.
 func TestTheOwnersStopIsTheWayOutOfAnUnknownOpenOrClose(t *testing.T) {
 	ctx := context.Background()
 	lost := errors.New("lost")
@@ -394,7 +423,9 @@ func TestTheOwnersStopIsTheWayOutOfAnUnknownOpenOrClose(t *testing.T) {
 		if _, err := s.Close(ctx, capability.CloseOrder{Ended: domain.EndedByLoss}); !errors.Is(err, errCloseUnconfirmed) {
 			t.Fatal(name, err)
 		}
-		// Nor the owner's Stop while a participant is live or cannot be read.
+		// Nor the owner's Stop while a participant is live, its revocation not
+		// taken, or cannot be read.
+		p.withdrawErr = lost
 		for _, held := range []func(){func() { p.live = true }, func() { p.live, p.unreadable = false, lost }} {
 			held()
 			if _, err := s.Close(ctx, owner); !errors.Is(err, errCloseUnconfirmed) {
@@ -405,6 +436,9 @@ func TestTheOwnersStopIsTheWayOutOfAnUnknownOpenOrClose(t *testing.T) {
 			}
 		}
 		p.unreadable = nil
+		if p.count("revoked") != 1 {
+			t.Fatal(name, "revocations", p.log)
+		}
 		asked := p.count("session closed")
 		if closure, err := s.Close(ctx, owner); err != nil || closure.Closed {
 			t.Fatal(name, closure, err)
@@ -421,6 +455,64 @@ func TestTheOwnersStopIsTheWayOutOfAnUnknownOpenOrClose(t *testing.T) {
 		if _, err := s.Open(ctx, startRequest("next", "third")); err != nil || p.count("publish") != published+1 {
 			t.Fatal(name, "after the owner's Stop", err, p.log)
 		}
+	}
+}
+
+// A request that outlives the close's bound keeps the session: the owner's Stop
+// awaits it, and only once it ended asks the revocation the close never wrote.
+func TestTheOwnersStopSettlesACloseThatRanOutOfTime(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx := context.Background()
+		s, p := started(t)
+		if _, err := s.Open(ctx, startRequest("open", "first")); err != nil {
+			t.Fatal(err)
+		}
+		p.handler, p.live = make(chan struct{}), true
+		if closure, err := s.Close(ctx, capability.CloseOrder{}); err == nil || closure.Closed {
+			t.Fatal("a close over a live handler", closure, err)
+		}
+		owner := capability.CloseOrder{Ended: domain.EndedByOwner, ClientGone: true}
+		if _, err := s.Close(ctx, owner); !errors.Is(err, errCloseUnconfirmed) || p.count("revoked") != 0 || p.count("endpoint retired") != 0 {
+			t.Fatal("let go of a session whose handler lives", err, p.log)
+		}
+		close(p.handler)
+		if closure, err := s.Close(ctx, owner); err != nil || closure.Closed {
+			t.Fatal(closure, err, p.log)
+		}
+		if p.live || p.count("revoked") != 1 || p.count("endpoint retired") != 1 || p.count("session closed") != 1 {
+			t.Fatal(p.log)
+		}
+		if _, err := s.Open(ctx, startRequest("next", "second")); err != nil {
+			t.Fatal("after the owner's Stop", err)
+		}
+	})
+}
+
+// A revocation of the retained participant that ends unknown refuses the open
+// and needs no Stop: each later open reads the journal, asks no second
+// revocation, and goes on once the participant is gone.
+func TestAnUnacknowledgedRevocationIsReadAgainByTheNextOpen(t *testing.T) {
+	ctx := context.Background()
+	s, p := started(t)
+	if _, err := s.Open(ctx, startRequest("open", "first")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Close(ctx, capability.CloseOrder{}); err != nil {
+		t.Fatal(err)
+	}
+	p.live, p.withdrawErr = true, errors.New("lost")
+	if _, err := s.Open(ctx, startRequest("next", "second")); openFailure(t, err).Unknown {
+		t.Fatal("an open which published nothing", err)
+	}
+	if closure, err := s.Close(ctx, capability.CloseOrder{Ended: domain.EndedByOwner}); err != nil || closure.Closed {
+		t.Fatal("the owner's Stop", closure, err)
+	}
+	if _, err := s.Open(ctx, startRequest("held", "third")); openFailure(t, err) != (domain.OpenError{Code: codeRefused}) {
+		t.Fatal("over a participant still read", err)
+	}
+	p.live = false
+	if _, err := s.Open(ctx, startRequest("later", "fourth")); err != nil || p.count("revoked") != 1 || p.count("publish") != 2 {
+		t.Fatal(err, p.log)
 	}
 }
 

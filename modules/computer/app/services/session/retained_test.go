@@ -11,8 +11,9 @@ import (
 // The retained participant decision: a participant that is no longer live is
 // forgotten; a failed liveness read refuses and keeps it; a live one of
 // another generation is revoked once, and an unacknowledged revocation
-// refuses this and every later Open without another revocation; an exact
-// live match is resumed under its identity.
+// refuses this Open and every later one that reads the participant live,
+// without another revocation; an exact live match is resumed under its
+// identity.
 func TestOpenRetainedParticipantDecision(t *testing.T) {
 	retain := func(t *testing.T) (*harness, authority.Participant) {
 		h := newHarness(t)
@@ -89,10 +90,23 @@ func TestOpenRetainedParticipantDecision(t *testing.T) {
 		if len(h.service.recentOpens) != 2 || h.service.current != nil {
 			t.Fatal("attempts or slot", len(h.service.recentOpens), h.service.current)
 		}
-		// Refused before the claim, whatever the generation: no attempt.
+		// A later Open reads again and asks no second revocation, though it
+		// could resume the participant it names.
 		h.root.withdrawErr = nil
-		if _, err := h.openWith(h.openCommand("later")); !errors.Is(err, errUnavailable) || len(h.calls.take()) != 0 || len(h.service.recentOpens) != 2 {
-			t.Fatal("an unknown revocation was retried", err)
+		var unpublished *Unpublished
+		if _, err := h.openWith(h.openCommand("later")); !errors.Is(err, errUnavailable) || !errors.As(err, &unpublished) || h.service.current != nil {
+			t.Fatal(err)
+		}
+		if log := h.calls.take(); countOf(log, "withdraw retained id-4") != 0 || countOf(log, "publish*") != 0 || countOf(log, "resume*") != 0 {
+			t.Fatal("an unknown revocation was retried", log)
+		}
+		// It was written after all: the next read says so, and no Stop is needed.
+		h.ports.live = nil
+		if _, err := h.openWith(h.openCommand("after")); err != nil || h.service.retained != nil {
+			t.Fatal(err)
+		}
+		if log := h.calls.take(); countOf(log, "withdraw retained id-4") != 0 || countOf(log, "publish*") != 1 {
+			t.Fatal(log)
 		}
 	})
 	// The identity is forgotten before Resume runs and the slot is installed,
