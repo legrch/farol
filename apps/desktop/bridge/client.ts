@@ -101,6 +101,15 @@ type Pending = {
   handshake?: Handshake;
 };
 
+/**
+ * How a child of this client ended: in which phase the client was lost, and the
+ * exit that was seen. `unobserved` says only that none was seen in time.
+ */
+export type ClientEnd = Readonly<{
+  phase: BackendLifecycleObservation["phase"];
+  terminal: ChildTerminalObservation | "unobserved";
+}>;
+
 export {
   copyNativeCodexReadLaunch,
   type NativeCodexReadSelection,
@@ -147,6 +156,10 @@ export class Client {
   private writerBusy = false;
   private childClosed = false;
   private terminal: ChildTerminalObservation | undefined;
+  private endPhase: ClientEnd["phase"] = "startup";
+  private endLimit: ReturnType<typeof setTimeout> | undefined;
+  private end: ClientEnd | undefined;
+  private readonly endListeners = new Set<(end: ClientEnd) => void>();
   private terminalObservation: Promise<ChildTerminalObservation> | undefined;
   private forcedTermination = false;
   private detachStreams: (() => void)[] = [];
@@ -226,6 +239,11 @@ export class Client {
         signal,
       );
       this.fail("backend_unavailable");
+      clearTimeout(this.endLimit);
+      // Told after the cleanup has let go what this launch held.
+      const { terminal } = this;
+      const tell = (): void => this.tellEnd(terminal);
+      void this.cleanupOwned().then(tell, tell);
     };
     child.stdout.on("data", onData);
     child.stdout.on("end", onEnd);
@@ -337,6 +355,29 @@ export class Client {
       this.listeners.delete(listener);
     };
   }
+  /**
+   * Tells how the child ended. A child whose exit is not seen in time is told
+   * as unobserved, and once more if its exit is seen after all. An end that was
+   * told already is told to a new listener at once.
+   */
+  onEnded(listener: (end: ClientEnd) => void): () => void {
+    this.endListeners.add(listener);
+    if (this.end) this.hearEnd(listener, this.end);
+    return () => {
+      this.endListeners.delete(listener);
+    };
+  }
+  private tellEnd(terminal: ClientEnd["terminal"]): void {
+    this.end = Object.freeze({ phase: this.endPhase, terminal });
+    for (const listener of this.endListeners) this.hearEnd(listener, this.end);
+  }
+  private hearEnd(listener: (end: ClientEnd) => void, end: ClientEnd): void {
+    try {
+      listener(end);
+    } catch {
+      // A listener cannot change what ended.
+    }
+  }
   get cleanupState(): "none" | "pending" | "confirmed" | "unknown" {
     return this.cleanup;
   }
@@ -345,6 +386,13 @@ export class Client {
   }
   get lifecycleObservations(): readonly BackendLifecycleObservation[] {
     return Object.freeze([...this.lifecycle.values()]);
+  }
+  private get phase(): ClientEnd["phase"] {
+    return this.closeRequested
+      ? "closing"
+      : this.context
+        ? "active"
+        : "startup";
   }
   private observeLifecycle(
     event: BackendLifecycleObservation["event"],
@@ -358,11 +406,7 @@ export class Client {
       event,
       code,
       state,
-      phase: this.closeRequested
-        ? "closing"
-        : this.context
-          ? "active"
-          : "startup",
+      phase: this.phase,
       exitCode,
       signal,
       forced: this.forcedTermination,
@@ -779,6 +823,7 @@ export class Client {
   ): void {
     if (this.stopped) return;
     this.stopped = true;
+    this.endPhase = this.phase;
     // Closing a quiet transport is not an operation with an unknown result.
     // Outstanding requests, unexpected failures and unconfirmed child cleanup
     // retain their original UNKNOWN evidence; terminal observation is separate.
@@ -811,6 +856,14 @@ export class Client {
     void this.cleanupOwned().catch(() => {
       /* close() exposes unconfirmed cleanup. */
     });
+    // Set here and not in the cleanup, which takes an exit code for an end.
+    if (this.owned && !this.childClosed) {
+      this.endLimit = setTimeout(
+        () => this.tellEnd("unobserved"),
+        exitSeenMillis,
+      );
+      this.endLimit.unref();
+    }
   }
   private terminateOwned(): Promise<void> {
     if (!this.owned) return Promise.resolve();

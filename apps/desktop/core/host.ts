@@ -11,6 +11,7 @@ import {
   copyNativeCodexReadLaunch,
   type BackendLifecycleObservation,
   type Client,
+  type ClientEnd,
   type NativeCodexReadSelection,
 } from "../bridge/client.ts";
 import { SelfTestManager } from "../bridge/manager.ts";
@@ -410,6 +411,13 @@ export class DesktopGoCore {
     } catch {
       return false;
     }
+  }
+  /**
+   * Tells how this backend ended, also after this core was closed. Only an exit
+   * that was seen lets another backend take its place.
+   */
+  onEnded(listener: (end: ClientEnd) => void): () => void {
+    return this.client.onEnded(listener);
   }
   computerConnectorOwnerStoppedBinding() {
     return this.backendAvailable

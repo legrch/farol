@@ -64,7 +64,7 @@ function fixture(closeOnEnd = true) {
 }
 // A connected client over a framed in-memory peer that answers the handshake
 // alone. It proves the client's rules, not what Go does.
-async function connected() {
+async function connected(release?: () => void) {
   const child = Object.assign(new EventEmitter(), {
     pid: 123,
     exitCode: null,
@@ -111,6 +111,7 @@ async function connected() {
   const client = new Client(
     child as unknown as ChildProcessWithoutNullStreams,
     true,
+    release,
   );
   await client.handshake(
     {
@@ -239,6 +240,94 @@ describe("a read that is not answered in time", () => {
       if (request.method !== "core.status") f.reply(request);
     await expect(admitted).resolves.toMatchObject({ status: "ok" });
     await Promise.all(others);
+  });
+});
+
+describe("the end of the child", () => {
+  it("tells a crash once with its exit, after the launch was let go", async () => {
+    const release = vi.fn();
+    const f = await connected(release);
+    const ended = vi.fn(() => expect(release).toHaveBeenCalledTimes(1));
+    f.client.onEnded(ended);
+    f.child.emit("close", null, "SIGSEGV");
+    await vi.waitFor(() => expect(ended).toHaveBeenCalledTimes(1));
+    expect(ended).toHaveBeenCalledWith({
+      phase: "active",
+      terminal: { exitCode: null, signal: "SIGSEGV", forced: false },
+    });
+    expect(ended).toHaveReturned();
+    await f.client.close();
+    expect(ended).toHaveBeenCalledTimes(1);
+  });
+
+  it("says nothing after a timeout until the exit is seen", async () => {
+    vi.useFakeTimers();
+    const f = await connected();
+    const ended = vi.fn();
+    f.client.onEnded(ended);
+    const lost = failure(
+      f.client.request("core.fresh.close", {}, { operationId: "effect" }),
+    );
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(await lost).toMatchObject({ code: "response_timeout" });
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(f.child.kill).toHaveBeenCalledExactlyOnceWith("SIGKILL");
+    // A later close by Farol does not make this end one it asked for.
+    const closing = f.client.close();
+    expect(ended).not.toHaveBeenCalled();
+    f.child.emit("close", null, "SIGKILL");
+    await closing;
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(ended).toHaveBeenCalledExactlyOnceWith({
+      phase: "active",
+      terminal: { exitCode: null, signal: "SIGKILL", forced: true },
+    });
+  });
+
+  it("tells the end Farol asked for as closing", async () => {
+    const f = await connected();
+    const ended = vi.fn();
+    f.client.onEnded(ended);
+    f.child.stdin.once("finish", () => f.child.emit("close", 0, null));
+    await f.client.close();
+    await vi.waitFor(() =>
+      expect(ended).toHaveBeenCalledExactlyOnceWith({
+        phase: "closing",
+        terminal: { exitCode: 0, signal: null, forced: false },
+      }),
+    );
+  });
+
+  it("claims no exit it did not see, and tells one that comes late", async () => {
+    vi.useFakeTimers();
+    const f = await connected();
+    const ended = vi.fn();
+    const removed = vi.fn();
+    f.client.onEnded(() => {
+      throw new Error("a listener's own failure");
+    });
+    f.client.onEnded(ended);
+    f.client.onEnded(removed)();
+    // An exit code alone is no exit that was seen.
+    Object.assign(f.child, { exitCode: 0 });
+    f.child.stdout.write(Buffer.alloc(4));
+    await vi.advanceTimersByTimeAsync(5999);
+    expect(ended).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(ended.mock.calls).toEqual([
+      [{ phase: "active", terminal: "unobserved" }],
+    ]);
+    f.child.emit("close", 0, null);
+    await vi.advanceTimersByTimeAsync(10000);
+    const seen = {
+      phase: "active",
+      terminal: { exitCode: 0, signal: null, forced: false },
+    };
+    expect(ended.mock.calls.slice(1)).toEqual([[seen]]);
+    expect(removed).not.toHaveBeenCalled();
+    const after = vi.fn();
+    f.client.onEnded(after);
+    expect(after).toHaveBeenCalledExactlyOnceWith(seen);
   });
 });
 
