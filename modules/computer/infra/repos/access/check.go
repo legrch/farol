@@ -30,6 +30,17 @@ func (s *Store) restoreConnectionChecks() error {
 		return err
 	}
 	raw, err := s.disk.readConnectionChecks(historyCheckFile)
+	// A first write stopped between its witness and its name.
+	if marked && errors.Is(err, os.ErrNotExist) {
+		if s.disk.finish(historyCheckFile.witnessed(), historyCheckFile.maxBytes, func(raw []byte) bool {
+			// A first history ends in the claim it was written for.
+			first, _, e := decodeConnectionCheckHistory(s.binding, raw)
+			return e == nil && len(first.Entries) > 0 && first.Entries[len(first.Entries)-1].Phase == check.Claimed
+		}) != nil {
+			return unavailable()
+		}
+		raw, err = s.disk.readConnectionChecks(historyCheckFile)
+	}
 	if !marked && errors.Is(err, os.ErrNotExist) {
 		s.checks, s.checksLegacy = legacy, legacyDigest
 		return nil
@@ -137,9 +148,7 @@ func (s *Store) writeConnectionCheck(next check.Journal, first bool) error {
 		return err
 	}
 	if first {
-		if err = s.disk.markConnectionCheckWitness(historyCheckFile); err == nil {
-			err = s.disk.beginConnectionChecks(historyCheckFile, raw)
-		}
+		err = s.disk.beginConnectionChecks(historyCheckFile, raw)
 	} else {
 		err = s.disk.updateConnectionChecks(historyCheckFile, raw, s.checksDigest)
 	}
