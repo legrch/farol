@@ -1,6 +1,20 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 
-const harness = vi.hoisted(() => ({ windows: [] as any[], loadError: false }));
+/** What these tests read of the faked BrowserWindow below. */
+type FakeWindow = {
+  options: { webPreferences: { preload?: string } };
+  destroyed: boolean;
+  webContents: { setWindowOpenHandler: Mock<(handler: unknown) => void> };
+  show: Mock;
+  showInactive: Mock;
+  hide: Mock;
+  close(): void;
+};
+
+const harness = vi.hoisted(() => ({
+  windows: [] as FakeWindow[],
+  loadError: false,
+}));
 vi.mock("electron", () => ({
   screen: {
     getDisplayMatching: () => ({
@@ -9,19 +23,19 @@ vi.mock("electron", () => ({
   },
   BrowserWindow: class {
     destroyed = false;
-    events = new Map<string, (...args: any[]) => void>();
-    options: any;
+    events = new Map<string, () => void>();
+    options: unknown;
     url = "";
     webContents = { setWindowOpenHandler: vi.fn(), on: vi.fn() };
     setBounds = vi.fn();
     show = vi.fn();
     showInactive = vi.fn();
     hide = vi.fn();
-    constructor(options: any) {
+    constructor(options: unknown) {
       this.options = options;
       harness.windows.push(this);
     }
-    once(event: string, action: (...args: any[]) => void) {
+    once(event: string, action: () => void) {
       this.events.set(event, action);
     }
     isDestroyed() {
@@ -51,7 +65,7 @@ const options = (
 ): AboutPanelOptions => ({
   owner: {
     getBounds: () => ({ x: -1100, y: 30, width: 1000, height: 700 }),
-  } as any,
+  } as AboutPanelOptions["owner"],
   name: "Farol",
   version: "0.2.2",
   builtAt: "2026-10-12T17:00:00.000Z",
@@ -88,7 +102,7 @@ describe("About panel", () => {
     await panel.open(options());
     await panel.open(options());
     expect(harness.windows).toHaveLength(1);
-    const win = harness.windows[0];
+    const win = harness.windows[0]!;
     expect(win.options).toMatchObject({
       title: "About Farol",
       x: -737,
@@ -105,7 +119,11 @@ describe("About panel", () => {
     });
     expect(win.options.webPreferences.preload).toBeUndefined();
     expect(win.show).toHaveBeenCalledTimes(2);
-    expect(win.webContents.setWindowOpenHandler.mock.calls[0][0]()).toEqual({
+    expect(
+      (
+        win.webContents.setWindowOpenHandler.mock.calls[0]![0] as () => unknown
+      )(),
+    ).toEqual({
       action: "deny",
     });
     win.close();
@@ -115,13 +133,13 @@ describe("About panel", () => {
   it("preserves hidden mode and secondary inactive presentation", async () => {
     const hidden = new DesktopAboutPanel();
     await hidden.open(options("hidden"));
-    const hiddenWindow = harness.windows[0];
+    const hiddenWindow = harness.windows[0]!;
     expect(hiddenWindow.show).not.toHaveBeenCalled();
     expect(hiddenWindow.showInactive).not.toHaveBeenCalled();
     const secondary = new DesktopAboutPanel();
     const scoped = options("secondary-visible");
     await secondary.open(scoped);
-    const win = harness.windows[1];
+    const win = harness.windows[1]!;
     expect(win.show).not.toHaveBeenCalled();
     expect(win.showInactive).toHaveBeenCalledOnce();
     scoped.place = () => {
@@ -134,7 +152,7 @@ describe("About panel", () => {
     const panel = new DesktopAboutPanel();
     harness.loadError = true;
     await expect(panel.open(options())).rejects.toThrow("load failure");
-    expect(harness.windows[0].destroyed).toBe(true);
+    expect(harness.windows[0]!.destroyed).toBe(true);
     harness.loadError = false;
     await panel.open(options());
     expect(harness.windows).toHaveLength(2);
