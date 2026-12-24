@@ -11,6 +11,30 @@ import (
 type CloseCommand struct{}
 type CloseResult struct{}
 
+// Shut takes no read any more, waits for an opening already under way and
+// releases nothing. The run shuts the read before it ends a lifetime the read
+// shares: an opening that met an ended lifetime would keep that failure, and its
+// cleanup could never call the read joined. An opening that outlasts the wait is
+// left to Close, which calls it unknown. A nil Service has nothing to shut.
+func (s *Service) Shut() {
+	if s == nil {
+		return
+	}
+	s.gate.Lock()
+	s.shut = true
+	opening := s.initDone
+	s.gate.Unlock()
+	if opening == nil {
+		return
+	}
+	ctx, cancel := s.timeout(context.Background(), cleanupBudget)
+	defer cancel()
+	select {
+	case <-opening:
+	case <-ctx.Done():
+	}
+}
+
 // Close spends one fixed first budget, independent of any request: the caller's
 // context can neither shorten nor renew it. Repeated callers observe the same
 // work and result. The worker retains a late original opening even after an

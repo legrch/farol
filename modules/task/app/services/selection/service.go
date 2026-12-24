@@ -49,6 +49,7 @@ type Service struct {
 	unattempted  bool
 	handlers     int
 	drained      chan struct{}
+	shut         bool
 	closing      bool
 	closeDone    chan struct{}
 	closeContext context.Context

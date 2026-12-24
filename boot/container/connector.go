@@ -129,9 +129,11 @@ func (a *taskArea) handoff() *handoffdesktop.Ingress {
 		}})
 }
 
-// closeCodexRead ends the handoff first, which joins its calls and ends the
-// lifetime it shares with the read, and then the read.
+// closeCodexRead shuts the read before the handoff ends the lifetime they share,
+// ends the handoff, which joins its calls, and then ends the read, which lets go
+// of the scratch.
 func (r *nativeRuntime) closeCodexRead() error {
+	r.codexRead.Shut()
 	retired := r.handoff.Retire(context.Background())
 	_, err := r.codexRead.Close(context.Background(), selection.CloseCommand{})
 	return cmp.Or(retired, err)
