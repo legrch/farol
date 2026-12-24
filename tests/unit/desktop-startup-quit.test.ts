@@ -1260,12 +1260,16 @@ describe("Quit at each step of startup", () => {
 });
 
 describe("a refused admission", () => {
-  it("shows its failure alone, and opens nothing", async () => {
+  // Beside a running update a refusal says nothing; any other says what failed.
+  it.each([
+    ["STARTUP_PROMOTION_BUSY", 0],
+    ["STARTUP_PROMOTION_LEASE_LOST", 1],
+  ])("opens nothing after %s", async (code, notices) => {
     asMac();
     const ready = host.app.isReady;
     host.app.isReady = () => true;
     onTestFinished(() => void (host.app.isReady = ready));
-    const refused = Promise.reject(new Error("STARTUP_PROMOTION_BUSY"));
+    const refused = Promise.reject(new Error(code));
     refused.catch(() => {});
     host.state.admitting = refused;
     const f = fixture({ page: chatGptPage().open });
@@ -1276,7 +1280,7 @@ describe("a refused admission", () => {
     expect(log.indexOf("splash")).toBeLessThan(log.indexOf("admission"));
     expect(log).toContain("splash-closed");
     expect(host.state.windows.size).toBe(0);
-    expect(f.messageBox).toHaveBeenCalledOnce();
+    expect(f.messageBox).toHaveBeenCalledTimes(notices);
     expect(log).toContain("exit:1");
     for (const never of ["native-exit", "configuration", "show", "shell-load"])
       expect(log).not.toContain(never);
