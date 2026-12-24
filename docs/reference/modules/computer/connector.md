@@ -528,6 +528,16 @@ Where Go differs from the desktop, on purpose:
 - The rows of Quit's Stop and of a recovery's halt are Farol's own (`Setup`).
   The desktop says `You`.
 
+### A Stop without its answer
+
+Open: the saved runtime is rewritten only once a Stop is confirmed, and nothing
+else on disk says that the owner asked. Where the core dies during a Stop that
+was not yet answered, or the Stop answered unknown, the saved runtime still reads
+as running, and a later launch may connect again. The owner stops it once more.
+Only the desktop holds such a Stop back from
+[the successor of a lost core](#the-go-owner-of-the-automatic-resume), and only
+while that run of the app lasts.
+
 ### What the desktop asks
 
 `app/services/connection` is what the desktop calls of this owner and of the
@@ -744,7 +754,11 @@ update that was called off.
   The caller runs the ordinary Stop and then says `Stopped`.
 - After each folder check before a plain resume the settings must be exactly
   that check's one write (`settings.OwnRefresh`); any other write wins over the
-  resume.
+  resume. A check of unknown outcome is settled by reading the file: it goes on
+  where the file shows that one write, and is not sent again elsewhere.
+- No connector is started while an approval that a write
+  [left unpublished](settings.md#the-owner-of-the-document) is not published: the
+  start is kept and made once it is.
 - After the check of an unknown file mark the saved drained runtime decides
   instead: the connection comes back only while the document still says that
   Farol drained it, under the present connector and Computer generations. A
@@ -778,9 +792,14 @@ frozen: nothing records them again.
 
 Where Go differs, on purpose:
 
-- A check, a drained record or a withdrawal of unknown outcome is not sent again
-  while the file mark stands: the window shows the failed check with its ordinary
+- A drained record or a withdrawal of unknown outcome is not sent again while
+  the file mark stands: the window shows the failed check with its ordinary
   action. The desktop counts it as a failed attempt and sends it again.
+- A check of unknown outcome is settled by
+  [reading the file again](settings.md#unknown-outcome). It is counted as an
+  attempt only where the file is as before the check and withdraws nothing,
+  also as the second one. It is not sent again where the file does not settle
+  it.
 - A connector that is gone with an effect still open is not recorded as drained.
   The desktop records it when the effect turns open during the run.
 - A drain that sent nothing, as over a pending original stop, is an ordinary wait
@@ -913,6 +932,11 @@ So does the successor of a run whose drain it has proven, after it excluded ever
 member and found no shell command unproven: the end of that Stop is known. It
 acknowledges nothing. Any other inherited Stop stays unconfirmed, and only the
 owner's Stop or a repair settles it.
+A fresh start revokes the contracts of the run before only once the core holds the profile,
+so a core started beside a living one is refused having written nothing. A fresh
+start alone releases an
+[original stop left unfinished](authority.md#a-stop-left-unfinished) by an
+earlier run.
 
 Without a core the desktop drains nothing. A Stop asked of a core that is gone,
 or whose answer was lost, stays unconfirmed for the run.

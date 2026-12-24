@@ -258,22 +258,23 @@ func TestStopAdmissionReservesCompletionBeforePublishing(t *testing.T) {
 	if err := f.store.disk.beginStopLedger(historyRaw); err != nil {
 		t.Fatal(err)
 	}
+	// The oldest history makes room: the admitted Stop can be completed.
 	store := restored(t, f)
-	before, err := os.ReadFile(filepath.Join(f.root, stopLedgerName))
+	if _, admitted, err := store.BeginStop(context.Background(), next); err != nil || !admitted {
+		t.Fatal(admitted, err)
+	}
+	state, err := store.StopStatus(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, admitted, err := store.BeginStop(context.Background(), next)
-	if admitted || !errors.Is(err, stop.ErrStopCapacity) {
-		t.Errorf("admitted unfinishable Stop: admitted=%v err=%v", admitted, err)
+	kept := len(state.Ledger.Entries)
+	if kept < 1 || kept > len(history.Entries) || state.Ledger.Entries[kept-1].Request != next ||
+		kept > 1 && state.Ledger.Entries[0].Request != history.Entries[len(history.Entries)+1-kept].Request {
+		t.Fatal("not the oldest entries went", kept)
 	}
-	after, err := os.ReadFile(filepath.Join(f.root, stopLedgerName))
-	if err != nil || string(before) != string(after) || store.activeStopID != "" {
-		t.Error("capacity refusal published or granted an effect")
-	}
-	state, err := store.StopStatus(context.Background())
-	if err != nil || state.Restricted || len(state.Ledger.Entries) != len(history.Entries) {
-		t.Error("capacity refusal fenced existing history", err)
+	written, err := os.ReadFile(filepath.Join(f.root, stopLedgerName))
+	if err != nil || !stopCompletionCapacity(written, state.Ledger.Entries[kept-1]) {
+		t.Fatal("admitted unfinishable Stop", err)
 	}
 }
 

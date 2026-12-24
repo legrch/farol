@@ -12,6 +12,7 @@ import (
 	connectiondesktop "github.com/legrch/farol/modules/computer/desktop/connection"
 	folderdesktop "github.com/legrch/farol/modules/computer/desktop/folder"
 	hostdesktop "github.com/legrch/farol/modules/computer/desktop/host"
+	policydesktop "github.com/legrch/farol/modules/computer/desktop/policy"
 	resumedesktop "github.com/legrch/farol/modules/computer/desktop/resume"
 	startdesktop "github.com/legrch/farol/modules/computer/desktop/start"
 	tunneldesktop "github.com/legrch/farol/modules/computer/desktop/tunnel"
@@ -99,12 +100,23 @@ func closeConnection(s *connectionsvc.Service) error {
 }
 
 // closeOwnWork ends the selected Codex read and then what Farol does by itself
-// with the connection, before anything a start would write to is frozen.
+// with the connection and with an owed approval, before anything a start or a
+// publication would write to is frozen.
 func (r *nativeRuntime) closeOwnWork() error {
 	if err := r.closeCodexRead(); err != nil {
 		return err
 	}
-	return desktop.Owned(r.connection, closeConnection)()
+	err := desktop.Owned(r.connection, closeConnection)()
+	if err != nil {
+		return err
+	}
+	return desktop.Owned(r.document, (*policydesktop.Document).StopRestores)()
+}
+
+// settleStop releases the original Stop an earlier run left unfinished. The
+// store it asks is opened by the start this is asked after.
+func (r *nativeRuntime) settleStop(ctx context.Context, proven bool) (bool, error) {
+	return r.store.SettleInheritedStop(ctx, proven)
 }
 
 // releaseStore ends the tunnel client of this run and only then lets go of the
