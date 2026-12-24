@@ -13,17 +13,17 @@ import (
 const hostKind = "codexHost"
 
 // Measured holds what the desktop last proved of the further controls of its
-// Codex, for the publications that follow. Nothing of it is saved: a restart
-// forgets it until the host is checked again. A nil one, and one that was not
-// enabled, holds nothing. A measurement that proves neither control is held
-// too: it may say that Codex lacks the message proof.
+// Codex: for the owner of the tasks, and for the publications that follow where
+// the launch enabled them. Nothing of it is saved: a restart forgets it until
+// the host is checked again. A nil one holds nothing. A measurement that proves
+// neither control is held too: it may say that Codex lacks the message proof.
 type Measured struct {
 	mu           sync.Mutex
 	enabled      bool
 	held, served *wire.TaskSourceControls
 }
 
-// Enable lets the measurements count. A launch that turned no task control on
+// Enable lets the measurements travel. A launch that turned no task control on
 // leaves them out of every publication.
 func (m *Measured) Enable(on bool) {
 	if m == nil {
@@ -62,9 +62,6 @@ func (m *Measured) read(asked Asked) (undo func()) {
 	next.ExecutableSha256 = input.Text("executableSha256")
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if !m.enabled {
-		return undo
-	}
 	previous := m.held
 	m.held = next
 	return func() {
@@ -77,6 +74,17 @@ func (m *Measured) read(asked Asked) (undo func()) {
 	}
 }
 
+// Held is the last measurement, also of a launch that publishes none. It is nil
+// before the first.
+func (m *Measured) Held() *wire.TaskSourceControls {
+	if m == nil {
+		return nil
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.held
+}
+
 // behind reports that the last publication carried other facts than are held.
 func (m *Measured) behind() bool {
 	if m == nil {
@@ -84,7 +92,7 @@ func (m *Measured) behind() bool {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return !reflect.DeepEqual(m.held, m.served)
+	return m.enabled && !reflect.DeepEqual(m.held, m.served)
 }
 
 // publishing answers what a publication carries, and counts it as served.
@@ -94,6 +102,9 @@ func (m *Measured) publishing() *wire.TaskSourceControls {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if !m.enabled {
+		return nil
+	}
 	m.served = m.held
 	return m.served
 }

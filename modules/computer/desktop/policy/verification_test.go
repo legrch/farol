@@ -27,10 +27,17 @@ func TestMeasuredControlsTravelBesideTheSavedFacts(t *testing.T) {
 		t.Fatal("an absent owner held something")
 	}
 
+	// A launch without control holds the proof for the owner and publishes none.
 	off := new(Measured)
+	if off.Held() != nil || absent.Held() != nil {
+		t.Fatal("something was invented")
+	}
 	off.read(recorded(message))
 	if off.behind() || off.publishing() != nil {
 		t.Fatal("a launch without control published a proof")
+	}
+	if held := off.Held(); held == nil || held.ExecutableSha256 != digest || held.Message == nil {
+		t.Fatalf("held %+v", held)
 	}
 
 	m := new(Measured)
