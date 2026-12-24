@@ -446,8 +446,9 @@ field of an entry or of the settings does not appear by itself. The report witho
 its operations is at most 64 KiB and the whole at most 12 MiB, or it is refused
 with `SUPPORT_EXPORT_TOO_LARGE`. As in the Activity view, a log directory or a
 segment that cannot be opened counts in `corruptLines`. A report is marked
-`readIncomplete` when a segment ends in an append that was not completed or the
-log was not read at all. Unread settings are reported by their code.
+`readIncomplete` when a segment written within the last minute ends in an append
+that was not completed, or the log was not read at all; an older torn line counts
+in `corruptLines`. Unread settings are reported by their code.
 
 `infra/repos/evidence` writes the file with mode `0600`. The parent is resolved,
 must be a folder of this user and is held open; the target must be absent or one
