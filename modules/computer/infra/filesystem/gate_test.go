@@ -2,10 +2,12 @@ package filesystem
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/ports/store"
+	"github.com/legrch/farol/modules/computer/domain/authority"
 )
 
 func TestSearchesOfBothPoliciesShareTheEnginesPlaces(t *testing.T) {
@@ -23,7 +25,7 @@ func TestASearchWithoutAPlaceWaitsAsLongAsItsCallAndItsLease(t *testing.T) {
 	gate := newSearchGate()
 	var held []func()
 	for range searchPlaces {
-		leave, err := gate.enter(context.Background())
+		leave, _, err := gate.enter(context.Background())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -31,16 +33,20 @@ func TestASearchWithoutAPlaceWaitsAsLongAsItsCallAndItsLease(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, err := gate.enter(ctx)
+	_, _, err := gate.enter(ctx)
 	expectCode(t, err, "WORKSPACE_REQUEST_CANCELLED")
-	outlived := &searchGate{places: gate.places, wait: time.Millisecond}
-	_, err = outlived.enter(context.Background())
+	outlived := &searchGate{places: gate.places, lease: 2 * time.Millisecond, least: time.Millisecond}
+	_, _, err = outlived.enter(context.Background())
 	expectCode(t, err, "WORKSPACE_SEARCH_TIMEOUT")
 	entered := make(chan error, 1)
 	go func() {
-		leave, err := gate.enter(context.Background())
+		leave, end, err := gate.enter(context.Background())
 		if err == nil {
 			leave()
+			// The lease runs from before the wait.
+			if left := time.Until(end); left > authority.OrdinaryExecutionLifetime-20*time.Millisecond {
+				err = fmt.Errorf("a waited lease still has %s", left)
+			}
 		}
 		entered <- err
 	}()
@@ -57,7 +63,7 @@ func TestASearchWithoutAPlaceWaitsAsLongAsItsCallAndItsLease(t *testing.T) {
 
 // A search that cannot run is refused before it would take a place.
 func TestARefusedSearchTakesNoPlace(t *testing.T) {
-	gate := &searchGate{places: make(chan struct{}), wait: time.Hour}
+	gate := &searchGate{places: make(chan struct{}), lease: time.Hour}
 	workspace := &Workspace{homeDirectory: t.TempDir(), searches: gate}
 	_, err := workspace.Search(context.Background(), store.SearchRequest{Pattern: "(?<name>a)"})
 	expectCode(t, err, "WORKSPACE_INVALID_REQUEST")

@@ -28,8 +28,15 @@ before activating this adapter.
 Results use workspace-relative paths and one-based LF line numbers. Each excerpt
 contains at most 500 code points. The adapter bounds results to 100 matches,
 8 MiB per file, 64 MiB per scan, 100,000 entries, 10,000 directories and depth 64.
-It checks the five-second deadline between native operations. This is not a
-guarantee that an individual blocked filesystem syscall returns within five seconds.
+It checks the five-second deadline between native operations, and inside a line
+longer than 64 KiB. This is not a guarantee that an individual blocked filesystem
+syscall returns within five seconds.
+
+The searches of one engine, the owner's Settings search included, share eight
+places; one that finds none waits in order. The wait counts against the fifteen
+seconds of an execution lease, and a search that cannot have at least one of them
+left ends as `WORKSPACE_SEARCH_TIMEOUT`. See
+[the connector](connector.md#members-are-connections).
 
 `ResultLimited` and `ScanLimited` are independent. Neither a partial result nor
 an empty partial result proves absence. Explicit exclusions and mandatory path

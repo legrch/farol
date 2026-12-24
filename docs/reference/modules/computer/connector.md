@@ -821,9 +821,10 @@ the member's waiting read and log calls. The host pipe serves the five reads one
 at a time.
 
 A search holds one file of at most 8 MiB at a time and scans it where it was
-read, so the searches of all connections share eight places: one that finds none
-waits for its turn inside its lease, and ends as timed out once it has waited the
-lease out.
+read, so the searches of the whole engine, the owner's folder search included,
+share eight places: one that finds none waits for its turn inside its lease. The
+wait counts against the lease: the scan ends at its five seconds or with the
+lease, whichever comes first, and no place is taken for less than a second.
 
 A call that expires on the MCP side ends the whole connection, and with it every
 tool. A call that names no deadline therefore waits out the core: 18 seconds

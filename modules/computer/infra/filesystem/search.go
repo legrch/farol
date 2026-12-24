@@ -57,7 +57,7 @@ func (w *Workspace) search(ctx context.Context, request store.SearchRequest, scr
 	}
 	// The wait holds nothing of the workspace, and the search's own time starts
 	// after it.
-	leave, err := w.searches.enter(ctx)
+	leave, end, err := w.searches.enter(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -68,7 +68,12 @@ func (w *Workspace) search(ctx context.Context, request store.SearchRequest, scr
 	}
 	defer unix.Close(root)
 	binding.RelativePath = request.RelativePath
-	scan := searchScan{ctx: ctx, deadline: time.Now().Add(5 * time.Second), workspace: w, root: root, policy: p, expression: expression, result: &store.SearchResponse{Binding: binding, Matches: make([]store.SearchMatch, 0)}, scratch: scratch}
+	// A search that waited has less than its own time left of its lease.
+	deadline := time.Now().Add(searchTime)
+	if !end.IsZero() && end.Before(deadline) {
+		deadline = end
+	}
+	scan := searchScan{ctx: ctx, deadline: deadline, workspace: w, root: root, policy: p, expression: expression, result: &store.SearchResponse{Binding: binding, Matches: make([]store.SearchMatch, 0)}, scratch: scratch}
 	if len(parts) == 0 {
 		if p.exact != nil {
 			return nil, refusal("WORKSPACE_PATH_REFUSED")
@@ -275,7 +280,10 @@ func (s *searchScan) lines(path string, text []byte) error {
 		line, rest, _ := bytes.Cut(text, []byte("\n"))
 		text = rest
 		line = bytes.TrimSuffix(line, []byte("\r"))
-		location := s.expression.FindIndex(line)
+		location, err := s.match(line)
+		if err != nil {
+			return err
+		}
 		if location == nil {
 			continue
 		}
