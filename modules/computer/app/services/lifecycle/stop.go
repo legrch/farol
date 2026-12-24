@@ -230,22 +230,24 @@ func (s *Service) Fresh(ctx context.Context, cmd FreshCommand) (*FreshResult, er
 
 // fresh runs with the lifetime held alone.
 func (s *Service) fresh(ctx context.Context, admit func(context.Context) error) (bool, error) {
-	wrote := false
-	for _, step := range []func() error{s.settled, s.inactive, func() error { return s.revoke(&wrote) }} {
+	for _, step := range []func() error{s.settled, s.inactive} {
 		if err := step(); err != nil {
-			return false, outcome(err, wrote)
+			return false, domain.Refused(err)
 		}
 	}
 	s.with((*domain.State).Fresh)
+	// Nothing is written until the new owner holds the profile: a core started
+	// beside one that lives is refused here and has changed nothing.
 	if err := admit(ctx); err != nil {
-		if wrote {
-			return false, domain.Doubtful(err)
-		}
 		return false, err
 	}
-	// Native admission excluded the old owner; keep the members out until its
-	// shell markers are preserved. The new owner has started by now, so a
-	// failure here proves nothing about it.
+	// Native admission excluded the old owner; keep the members out until the
+	// contracts of its run are revoked and its shell markers are preserved. The
+	// new owner has started by now, so a failure here proves nothing about it.
+	wrote := false
+	if err := s.revoke(&wrote); err != nil {
+		return false, domain.Doubtful(err)
+	}
 	interrupted, err := s.history.Preserve(ctx)
 	return interrupted, domain.Doubtful(err)
 }
