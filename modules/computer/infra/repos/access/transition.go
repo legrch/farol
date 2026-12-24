@@ -50,8 +50,12 @@ func (s *Store) transitionRestricted() bool {
 //
 // It reads every file a grant depends on and compares its bytes with what this
 // Store holds, however lately it did: a running command asks ten times a second.
-// A file's identity, size and times are not taken for its bytes, which they do
-// not prove unchanged on every filesystem.
+// The reads are there to see a change this Store did not make, so nothing short
+// of the bytes proves there was none. A file's identity, size and times do not
+// prove them unchanged on every filesystem; a generation file would tell only of
+// writers that keep it; and the Store's own memory only of its own changes. For
+// each running command that is seven files read ten times a second and, on
+// hosted Linux, under 1% of a core; for eight, about 3%.
 //
 // Verifying the directory and lock around each file is most of the cost: eleven
 // times some 8 µs of about 115 µs on hosted Linux. Once before and once after
