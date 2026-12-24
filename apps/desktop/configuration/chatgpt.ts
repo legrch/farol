@@ -58,7 +58,6 @@ export function createConfigurationChatgpt(ports: ConfigurationChatgptPorts) {
       case "chatgpt.ack-readonly-conversation":
       case "chatgpt.follow-readonly-conversation":
       case "chatgpt.recover-task-result":
-      case "chatgpt.reset-conversation":
       case "chatgpt.ack-task-result":
         return conversation.configureConversation(command);
       case "chatgpt.open-sign-in":

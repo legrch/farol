@@ -4473,11 +4473,6 @@ describe("Farol product configuration", () => {
       }).success,
     ).toBe(true);
     expect(
-      ProductConfigurationCommandSchema.safeParse({
-        kind: "chatgpt.reset-conversation",
-      }).success,
-    ).toBe(true);
-    expect(
       ProductConfigurationEvidenceSchema.safeParse({
         kind: "chatgpt.readonly-task-preview",
         operationId,

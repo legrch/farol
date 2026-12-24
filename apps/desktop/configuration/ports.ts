@@ -138,7 +138,7 @@ export type ConfigurationChatgptPorts = Readonly<{
   setRecoverableChatGptObservationPersisted: (value: boolean) => void;
   retainedConversation: Pick<
     RetainedConversation,
-    "remove" | "refusal" | "mark" | "holds"
+    "refusal" | "mark" | "holds"
   >;
   operationLedger: OperationLedger;
   chatGptSignInGeneration: () => number;

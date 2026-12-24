@@ -748,9 +748,9 @@ it("leaves the conversation unproven where the record outlives the dismissal", a
   expect(fs.existsSync(record)).toBe(false);
 }, 60_000);
 
-// A finished task nobody acknowledged: the reset names what it dismissed, and
-// the desktop holds no result of it to deliver.
-it("forgets a finished result that a reset dismissed", async () => {
+// A finished task nobody acknowledged: removing the record names what it
+// dismissed, and the ledger counts its delivery as acknowledged.
+it("names a finished result that removing the record dismissed", async () => {
   const at = profile();
   await starts(at, async (ledger, _bridge, host) => {
     await recover(ledger, true);
@@ -760,37 +760,8 @@ it("forgets a finished result that a reset dismissed", async () => {
     done(await attach(host, at, operationId));
     expect(done(await submit(host, operationId)).granted).toBe(true);
     const kept = done((await ends(ledger, host, operationId)).record);
-    let waiting: ChatGptTaskJournalRecord | null = kept;
-    const handler = createConfigurationChatgpt(
-      scriptedChatgptPorts({
-        operationLedger: ledger,
-        retainedConversation: owner,
-        desktopAdmission: {
-          occupied: () => false,
-          reserveAdmitted: () => ({ refusal: async () => null, release() {} }),
-        } as never,
-        configuration: () =>
-          ({
-            snapshot: () => ({
-              status: "error",
-              error: "SETTINGS_READ_FAILED",
-            }),
-          }) as never,
-        chatGptRoute: () => ({ resetConversation: () => {} }) as never,
-        pendingChatGptReadonlyTask: () => null,
-        pendingChatGptAttachmentTask: () => null,
-        recoverableChatGptTask: () => waiting,
-        setRecoverableChatGptTask: (task) => {
-          waiting = task;
-        },
-        setRecoverableChatGptObservationPersisted: () => {},
-        configurationFailure: (code) => ({ ok: false, code }) as never,
-      }),
-    );
-    await handler.configureAdmittedChatgpt({
-      kind: "chatgpt.reset-conversation",
-    });
-    expect(waiting).toBeNull();
+    expect(kept).not.toBeNull();
+    await expect(owner.remove()).resolves.toEqual({ dismissed: operationId });
     expect(owner.view()).toBe("new");
     expect(done(await ledger.read(null))?.phase).toBe("delivery_acknowledged");
   });

@@ -376,10 +376,6 @@ export const ProductConfigurationEvidenceSchema = z.discriminatedUnion("kind", [
     deliveryAckRequired: z.boolean(),
   }),
   z.strictObject({
-    kind: z.literal("chatgpt.conversation-reset"),
-    state: z.literal("new"),
-  }),
-  z.strictObject({
     kind: z.literal("computer.workspace-read"),
     workspaceId: IdentifierSchema,
     relativePath: ProductRelativePathSchema,

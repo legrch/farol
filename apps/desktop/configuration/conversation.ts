@@ -22,7 +22,6 @@ type ConversationCommand = Extract<
       | "chatgpt.ack-readonly-conversation"
       | "chatgpt.follow-readonly-conversation"
       | "chatgpt.recover-task-result"
-      | "chatgpt.reset-conversation"
       | "chatgpt.ack-task-result";
   }
 >;
@@ -44,7 +43,6 @@ export type ConversationPorts = Pick<
   | "setRecoverableChatGptTask"
   | "recoverableChatGptObservationPersisted"
   | "setRecoverableChatGptObservationPersisted"
-  | "retainedConversation"
   | "operationLedger"
   | "desktopAdmission"
   | "runtimeEnvironment"
@@ -73,7 +71,6 @@ export function createChatgptConversation(ports: ConversationPorts) {
     setRecoverableChatGptTask,
     recoverableChatGptObservationPersisted,
     setRecoverableChatGptObservationPersisted,
-    retainedConversation,
     operationLedger,
     desktopAdmission,
     runtimeEnvironment,
@@ -329,55 +326,6 @@ export function createChatgptConversation(ports: ConversationPorts) {
             redelivered: true,
             deliveryAckRequired: true,
           },
-        });
-      }
-      case "chatgpt.reset-conversation": {
-        if (desktopAdmission.occupied("chatgpt-task")) {
-          return configurationFailure("CHATGPT_TASK_IN_PROGRESS");
-        }
-        if (pendingChatGptReadonlyTask() || pendingChatGptAttachmentTask()) {
-          return configurationFailure("CHATGPT_TASK_PREVIEW_PENDING");
-        }
-        const snapshot = configuration()!.snapshot();
-        if (
-          snapshot.status === "ready" &&
-          snapshot.settings.setup.chatgpt.outcomeUnknown
-        ) {
-          return configurationFailure("CHATGPT_TASK_REQUIRES_REVIEW");
-        }
-        // Reset, preparation and a submit take the one lane in turn, so no
-        // task is admitted over a record that is being removed.
-        const chatAdmission = desktopAdmission.reserveAdmitted("chatgpt-task");
-        try {
-          const refused = await chatAdmission.refusal();
-          if (refused) return configurationFailure(refused);
-          // The page is left only when Go proved the record gone.
-          const removed = chatGptRoute()
-            ? await retainedConversation.remove()
-            : null;
-          if (!removed) {
-            return configurationFailure("CHATGPT_CONVERSATION_STATE_FAILED");
-          }
-          // Go gave that operation up: its result is no longer to deliver.
-          if (
-            removed.dismissed !== null &&
-            recoverableChatGptTask()?.operationId === removed.dismissed
-          ) {
-            setRecoverableChatGptTask(null);
-            setRecoverableChatGptObservationPersisted(false);
-          }
-          try {
-            chatGptRoute()!.resetConversation();
-          } catch {
-            return configurationFailure("CHATGPT_CONVERSATION_STATE_FAILED");
-          }
-        } finally {
-          chatAdmission.release();
-        }
-        return ProductConfigurationResultSchema.parse({
-          ok: true,
-          snapshot: configuration()!.snapshot(),
-          evidence: { kind: "chatgpt.conversation-reset", state: "new" },
         });
       }
       case "chatgpt.ack-task-result": {

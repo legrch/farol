@@ -107,7 +107,6 @@ const answers: Record<ProductConfigurationCommand["kind"], "read" | "held"> = {
   "chatgpt.verify": "held",
   "chatgpt.sign-in-return": "held",
   "chatgpt.verification-return": "held",
-  "chatgpt.reset-conversation": "held",
   "support.export": "held",
   "host.select-codex": "read",
   "host.discover-codex": "held",

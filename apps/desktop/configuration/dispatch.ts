@@ -193,7 +193,6 @@ export function createConfigurationDispatch(ports: ConfigurationDispatchPorts) {
       case "chatgpt.ack-readonly-conversation":
       case "chatgpt.follow-readonly-conversation":
       case "chatgpt.recover-task-result":
-      case "chatgpt.reset-conversation":
       case "chatgpt.ack-task-result":
       case "chatgpt.open-sign-in":
       case "chatgpt.observe-sign-in":
