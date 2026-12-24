@@ -117,6 +117,9 @@ those steps stay. The remote owner keeps no rule of its own:
   tasks, the context reconcile among it, is not repeated.
 - A refused native Agent start removes the saved Agent input; an unknown or
   unsent one keeps it.
+- A task's route reports the conversation its page shows and clears it on the
+  home page only. A window closed on another page that is no conversation, such
+  as a sign-in page, leaves the stored one.
 
 Whether a task command goes on is Go's (`domain/registry/command.go`,
 `task.registry.steps`). The desktop sends what only it knows: whether it takes
