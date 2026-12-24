@@ -19,6 +19,7 @@ import {
   type SelectedCodexReadBridge,
 } from "../bridge/selected";
 import { handoffBridge, type HandoffBridge } from "../bridge/handoff";
+import { boundedStdio } from "./lines";
 import { ConnectorMember } from "./member";
 
 // Stdio, socket and existing adapter drain mechanics only. This path never
@@ -129,6 +130,9 @@ export async function runGoComputerMcp(file: string): Promise<void> {
         },
       ),
     {
+      // A request too large to read or to answer ends the process: the client
+      // sees that.
+      transport: boundedStdio(() => requestClose()),
       legacy: "serve",
       onerror: () => {
         process.stderr.write("Farol Go Computer MCP transport failed.\n");
@@ -142,10 +146,16 @@ export async function runGoComputerMcp(file: string): Promise<void> {
     if (closing) return closing;
     // Publish the one drain before invoking cleanup ports that may reenter close.
     closing = Promise.resolve().then(async () => {
-      const results = await Promise.allSettled([
-        handle.close(),
-        member.waitForHandlers(),
-      ]);
+      const drain = Promise.allSettled([member.waitForHandlers()]);
+      // Every call under way is answered before the transport closes, which
+      // drops what is not written; an answer goes out a few turns after its
+      // handler returns.
+      await member.answerHandlers();
+      await new Promise((resolve) => setImmediate(resolve));
+      const results = [
+        ...(await Promise.allSettled([handle.close()])),
+        ...(await drain),
+      ];
       await operations.shutdown();
       const drained = results.every((result) => result.status === "fulfilled");
       // Leaving is separate from the outcome of earlier effects: unresolved

@@ -50,7 +50,25 @@ export { explainReadOnlyRefusal };
 export type GoComputerMcpLifecycle = Readonly<{
   isStopping(): Promise<boolean>;
   enterHandler(): (() => void) | null;
+  /** Set once the process closes. */
+  closing?: boolean;
+  /** Calls `late` when it waits no longer for the calls under way; the answer
+   * takes the listener back. */
+  onOverdue?(late: () => void): () => void;
 }>;
+// The call's own answer, or undefined once the process waits no longer. A
+// listener per call: racing one promise for the process's life would keep every
+// answer.
+function unlessOverdue<Answer>(
+  working: Promise<Answer>,
+  lifecycle: GoComputerMcpLifecycle | undefined,
+): Promise<Answer | undefined> {
+  if (!lifecycle?.onOverdue) return working;
+  return new Promise((resolve, reject) => {
+    const forget = lifecycle.onOverdue!(() => resolve(undefined));
+    void working.then(resolve, reject).finally(forget);
+  });
+}
 export type GoComputerMcpOptions = Readonly<{
   operations?: OperationsRecorder;
   refreshWorkspaceLabels?: () => Promise<void>;
@@ -184,7 +202,10 @@ export function createGoComputerMcpServer(
       options.operations?.begin?.(metadata) ??
       ((said: OperationStatement, code: string | null, durationMs: number) =>
         options.operations?.record(metadata, said, code, durationMs));
-    const failure = (status: "refused" | "unknown", code: string) =>
+    const failure = (
+      status: "refused" | "unknown" | "unavailable",
+      code: string,
+    ) =>
       encode(
         explainAnswer(metadata.kind, {
           ...call,
@@ -206,6 +227,8 @@ export function createGoComputerMcpServer(
     }
     let release: (() => void) | null | undefined;
     let dispatched = false;
+    // Answered by a closing process while the engine still had the call.
+    let cut = false;
     let result: CallToolResult;
     try {
       release = lifecycle?.enterHandler();
@@ -215,8 +238,22 @@ export function createGoComputerMcpServer(
         result = failure("refused", "computer_mcp_aborted_before_dispatch");
       } else {
         dispatched = true;
-        const response = explainAnswer(metadata.kind, await operation(call));
-        result = encode(response, response.status !== "ok");
+        const working = operation(call);
+        const answer = await unlessOverdue(working, lifecycle);
+        if (answer) {
+          const response = explainAnswer(metadata.kind, answer);
+          result = encode(response, response.status !== "ok");
+        } else {
+          cut = true;
+          // The handler stays entered until the call itself returns.
+          const done = release ?? (() => {});
+          release = undefined;
+          void working.then(done, done);
+          result = failure(
+            effect ? "unknown" : "unavailable",
+            "COMPUTER_MCP_STOPPING",
+          );
+        }
       }
     } catch (error) {
       // Bridge-returned classified outcomes remain intact. An unexpected throw
@@ -246,16 +283,14 @@ export function createGoComputerMcpServer(
       const finalStopping = await stopping();
       // The engine ends what a Stop overtakes and says so itself: that answer
       // is classified already and stays.
-      const refusedByEngine = () => {
-        const content = result.structuredContent as
-          { status?: unknown; code?: unknown } | undefined;
-        return (
-          dispatched &&
-          content?.status === "refused" &&
-          content.code === "COMPUTER_MCP_STOPPING"
-        );
-      };
-      if (signal.aborted || (finalStopping && !refusedByEngine()))
+      const said = () =>
+        result.structuredContent as
+          { status?: unknown; code?: string; data?: unknown } | undefined;
+      const refusedByEngine = () =>
+        dispatched &&
+        said()?.status === "refused" &&
+        said()?.code === "COMPUTER_MCP_STOPPING";
+      if (!cut && (signal.aborted || (finalStopping && !refusedByEngine())))
         result = failure(
           dispatched ? "unknown" : "refused",
           signal.aborted
@@ -264,6 +299,15 @@ export function createGoComputerMcpServer(
               : "computer_mcp_aborted_before_dispatch"
             : "COMPUTER_MCP_STOPPING",
         );
+      // A closing process that got no outcome of a read has read nothing.
+      if (
+        !effect &&
+        dispatched &&
+        lifecycle?.closing &&
+        said()?.status === "unknown" &&
+        said()?.data === undefined
+      )
+        result = failure("unavailable", said()!.code!);
       const retainUnknown = () => {
         const content = result.structuredContent;
         if (

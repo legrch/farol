@@ -128,6 +128,8 @@ vi.mock("../bridge/connector", () => ({
     }
   },
 }));
+// The process's own stdin is the test runner's here.
+vi.mock("./lines", () => ({ boundedStdio: () => undefined }));
 vi.mock("@modelcontextprotocol/server/stdio", () => ({
   serveStdio: (factory: () => McpServer) => {
     expect(ports.operationsLabels).toHaveBeenCalledOnce();
