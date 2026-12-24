@@ -99,6 +99,33 @@ describe("startup admission", () => {
     await expect(stat(marker(root))).resolves.toBeTruthy();
   });
 
+  // A recheck measures the whole installed package.
+  it.each([
+    ["observed in this lease", true, false, 1],
+    ["observed before the lease", false, false, 2],
+    ["observed in this lease, after an unclean run", true, true, 3],
+  ])(
+    "rechecks the package before each effect, %s",
+    async (_name, observedInLease, unclean, rechecks) => {
+      const root = await stateRoot();
+      if (unclean) await crashed(root);
+      const log: string[] = [];
+      const recheck = vi.fn(async () => {
+        log.push("recheck");
+      });
+      const host = createStartup(ports(root, {}, log));
+      await host.admit(
+        { resourcesOrigin: {}, recheck } as never,
+        async () => true,
+        lease,
+        observedInLease,
+      );
+      expect(recheck).toHaveBeenCalledTimes(rechecks);
+      // The last one stands right before the run marker.
+      expect(log.slice(-2)).toEqual(["recheck", "stage:run-marker"]);
+    },
+  );
+
   it("without a compiled core admits a clean predecessor as an ordinary start", async () => {
     const root = await stateRoot();
     const log: string[] = [];
