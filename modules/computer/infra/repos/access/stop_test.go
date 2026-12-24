@@ -140,9 +140,20 @@ func TestStopFirstPresenceUnknownDoesNotPermitMissingLedgerAsFresh(t *testing.T)
 	if err := f.store.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if s, err := Open(f.root, testBinding, f.clock); err == nil {
-		s.Close()
-		t.Fatal("first witness without ledger restored as fresh profile")
+	// The witness may have its name, so the admission's bytes stayed: the next
+	// opening names them, and the Stop restricts. No ledger is taken as fresh.
+	reopened, err := Open(f.root, testBinding, f.clock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := reopened.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	s, err := reopened.StopStatus(ctx)
+	if err != nil || !s.Present || !s.Restricted || s.Ledger.Entries[0].Phase != stop.StopAdmissionIntent {
+		t.Fatal("first witness without ledger restored as fresh profile", err)
 	}
 }
 

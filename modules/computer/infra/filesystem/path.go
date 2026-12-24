@@ -173,18 +173,13 @@ func searchIgnored(rules []searchIgnoreRule, relative string, directory bool) bo
 		if local == "" || rule.directoryOnly && !directory {
 			continue
 		}
-		matched := false
+		// A rule without a slash is about a name. The folders above were judged
+		// when the walk met them, or passed over because a request named one, so
+		// only the last name is matched here.
 		if !rule.anchored && !strings.Contains(rule.pattern, "/") {
-			for _, part := range strings.Split(local, "/") {
-				if rule.expression.MatchString(part) {
-					matched = true
-					break
-				}
-			}
-		} else {
-			matched = rule.expression.MatchString(local)
+			local = local[strings.LastIndexByte(local, '/')+1:]
 		}
-		if matched {
+		if rule.expression.MatchString(local) {
 			ignored = !rule.negated
 		}
 	}

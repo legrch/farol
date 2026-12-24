@@ -63,6 +63,8 @@ export type ComputerList = Omit<ComputerListResponse, "entries"> & {
 export type ComputerSearch = Omit<ComputerSearchResponse, "matches"> & {
   readonly matches: readonly ComputerSearchMatch[];
 };
+export type ComputerRead = ComputerReadResponse &
+  Readonly<{ byteOrderMark?: true }>;
 export type ComputerResult<T> =
   | Readonly<{ status: "ok"; requestId: string; context: Context; data: T }>
   | Readonly<{
@@ -242,14 +244,18 @@ function bootstrap(value: unknown): ComputerBootstrap {
   });
 }
 
-function read(value: unknown): ComputerReadResponse {
+function read(value: unknown): ComputerRead {
   const data = dto<ComputerReadResponse>("ComputerReadResponse", value);
   const bytes = BigInt(data.bytes);
   const length = BigInt(Buffer.byteLength(data.text, "utf8"));
   // Native text may omit the three-byte BOM; counters remain decimal strings.
   if (bytes > 262144n || (bytes !== length && bytes !== length + 3n))
     throw Error("invalid_computer_result");
-  return data;
+  // The text leaves the mark out, and the reader of the answer cannot count
+  // bytes to learn of it: said, so that a write can keep it.
+  return bytes === length
+    ? data
+    : Object.freeze({ ...data, byteOrderMark: true as const });
 }
 
 function list(value: unknown): ComputerList {
@@ -345,7 +351,7 @@ export class ComputerBridge {
   read(
     request: ComputerReadRequest,
     call: ComputerCall,
-  ): Promise<ComputerResult<ComputerReadResponse>> {
+  ): Promise<ComputerResult<ComputerRead>> {
     return this.invoke("read", request, call, read);
   }
 

@@ -37,7 +37,7 @@ export type PrimaryStartupPorts = Readonly<{
   startupStage: (stage: StartupStage) => void;
   instance: () => Pick<
     Instance,
-    "refuseDevReopen" | "settleSecondInstance" | "isPrimaryReady"
+    "refuseDevReopen" | "settleSecondInstance" | "isStartupComplete"
   >;
   /** Builds the quit signals and runs main's startup: called only by the primary. */
   initialize: () => Promise<void>;
@@ -68,7 +68,7 @@ export function runPrimaryStartup(ports: PrimaryStartupPorts): void {
   } else {
     const initialization = ports.initialize();
     const readiness = initialization.then(() => {
-      if (!ports.instance().isPrimaryReady())
+      if (!ports.instance().isStartupComplete())
         throw new Error("PRIMARY_STARTUP_INCOMPLETE");
     });
     ports.primaryStartup.begin(readiness);
@@ -78,7 +78,7 @@ export function runPrimaryStartup(ports: PrimaryStartupPorts): void {
           ports.closeStartupSplash();
           return;
         }
-        if (ports.instance().isPrimaryReady()) {
+        if (ports.instance().isStartupComplete()) {
           try {
             ports.publishInstallProof();
           } catch {
@@ -88,7 +88,7 @@ export function runPrimaryStartup(ports: PrimaryStartupPorts): void {
         ports.closeStartupSplash();
         ports.startupStage("startup-complete");
         process.stderr.write(
-          `${secondInstanceResultPrefix}${ports.instance().isPrimaryReady() ? "primary-started" : "reopen-failed"}\n`,
+          `${secondInstanceResultPrefix}${ports.instance().isStartupComplete() ? "primary-started" : "reopen-failed"}\n`,
         );
       })
       .catch(async (error: unknown) => {

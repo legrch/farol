@@ -47,6 +47,30 @@ dependency attestation/notices, renderer test environment/coverage and lint) are
 included in this source composition. Exact integrated checks and native acceptance
 remain Lead-owned.
 
+## Keyboard and screen reader
+
+`tests/renderer/window-keys.test.tsx` opens every page and sheet in jsdom: each
+control has a name, no id is used twice, no `tabindex` is positive and every
+description names something on the page. `window-access.test.tsx` holds the
+focus cases, and `window-text.test.ts` that no text is sized in pixels. That
+readies the sizes for a text size setting; none exists, and nothing in the app
+makes the text larger today.
+Only real Chromium and VoiceOver can show the rest:
+
+- that VoiceOver reads each name, state and description, and each live region
+  once, also while Activity and connection status are polled;
+- that focus is visible and in reading order, and stays in an open sheet;
+- that the embedded ChatGPT view can be entered and left with the keyboard;
+- that the connection dot's shapes can be told apart.
+
+## Refusals
+
+`tests/renderer/window-refusals.test.tsx` answers each command a press sends with
+each error of main's result vocabulary, and requires the page to say something,
+the sentence written for that code where there is one, and no advice that cannot
+work. `window-refusals-open.ts` beside it lists what is still open, and the
+commands no single press reaches.
+
 ## Current shell implementation
 
 The production build entry is `src/ui/renderer/entry.tsx`, with one React root,
