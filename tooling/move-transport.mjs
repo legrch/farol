@@ -12,7 +12,8 @@
 // `node tooling/move-transport.mjs` refuses a dirty tree, a tree that has nothing
 // to move, and a folder in which a file still names a module: what an application
 // decides leaves first. When a branch is still to be merged, merge it first and
-// run this again on the result. It works before and after tooling/move-engine.mjs.
+// run this again on the result. Move the engine to apps/engine first when both moves
+// are due: that script looks for texts that this one changes.
 //
 // This file exists for the move alone. Delete it in the final candidate.
 import { execFileSync } from "node:child_process";
@@ -153,6 +154,18 @@ const edits = {
 };
 // Decision records keep what they say of the day they were made.
 const kept = ["docs/decisions/"];
+
+// The engine's move adds these two, so before it neither is there.
+const later = {
+  "AGENTS.md": [
+    ["the kits in `pkg`, `transport`\n  and", "the kits in `pkg`\n  and"],
+  ],
+  "docs/architecture.md": [
+    ["the kits in `pkg`, `transport`, `tests`", "the kits in `pkg`, `tests`"],
+  ],
+};
+// A test that walks the source roots names each of them.
+const walked = /"(?:\.\.\/)+transport", /u;
 
 const fail = (code, detail = "") => {
   process.stderr.write(`${code}${detail && `: ${detail}`}\n`);
@@ -394,6 +407,10 @@ const unknown = [];
 for (const file of tracked) {
   if (moving.includes(file) || !file.endsWith(".go")) continue;
   let text = read(file);
+  if (walked.test(text)) {
+    text = text.replace(walked, "");
+    results.set(file, text);
+  }
   const entry = imports(text).find((item) => item.path === old);
   if (!entry) continue;
   const alias = entry.alias ?? "desktop";
@@ -439,7 +456,8 @@ for (const file of tracked) {
 }
 if (unknown.length)
   fail("MOVE_TRANSPORT_UNKNOWN_NAME", [...new Set(unknown)].join("\n  "));
-for (const [file, changes] of Object.entries(edits)) {
+for (const [name, changes] of Object.entries(edits)) {
+  const file = tracked.includes(name) ? name : `apps/engine/${name}`;
   if (!tracked.includes(file)) fail("MOVE_TRANSPORT_EDIT_LOST", file);
   let text = results.get(file) ?? read(file);
   for (const [from, to] of changes) {
@@ -449,6 +467,15 @@ for (const [file, changes] of Object.entries(edits)) {
   }
   results.set(file, text);
 }
+for (const [file, changes] of Object.entries(later))
+  for (const [from, to] of changes) {
+    const text = results.get(file) ?? read(file);
+    if (text.includes(from))
+      results.set(
+        file,
+        text.replace(from, () => to),
+      );
+  }
 const rows = "tooling/go-architecture-enforcement.json";
 const enforcement = JSON.parse(read(rows));
 const rule = "GO_TRANSPORT_ROOT";
