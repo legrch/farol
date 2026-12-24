@@ -15,7 +15,7 @@ function setup() {
   };
   let core: Core = { backendAvailable: true };
   const stops = createConnectorStops(
-    (kind) => kind.startsWith("computer."),
+    (kind) => /^(computer|host)\./.test(kind),
     () => core,
   );
   const command = (value: string | object) =>
@@ -299,6 +299,7 @@ describe("an owner's change of the access without an answer", () => {
     // The renewed Stop says nothing about it, and neither does a check.
     await s.settle(async () => ({ status: "done" }));
     await s.ask("computer.verify-workspace", done);
+    await s.ask("host.verify-codex", done);
     await s.ask("connector.start", done);
     await s.ask("computer.rename", failed("SETTINGS_WRITE_FAILED"));
     expect(s.withholds()).toBe(true);

@@ -424,7 +424,13 @@ export async function launch(mac: Machine) {
         e2eTunnelClientExecutable: () => mac.client,
       }),
     );
-    Object.assign(done, composeServices(base, done, { applyLayout: none }));
+    Object.assign(
+      done,
+      composeServices(base, done, {
+        applyLayout: none,
+        stopsAnswered: () => done.connectorStops.answered(),
+      }),
+    );
     Object.assign(done, {
       ...createWorkspaceHost({
         ...picked,

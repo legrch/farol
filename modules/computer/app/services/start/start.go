@@ -266,7 +266,7 @@ func (a *attempt) start(repair, resume bool) Outcome {
 	}
 	held, _, _ := s.held(a.kept)
 	refusal := connector.AdmitStart(held, connector.StartGate{
-		OriginalStopClear: true, Unresolved: s.unresolved(), Fence: deps.Desktop.Fence(),
+		OriginalStopClear: true, Unresolved: s.unresolved(), Withheld: deps.Records.Withheld(a.kept), Fence: deps.Desktop.Fence(),
 		Running: deps.Tunnel.State().Running, Repair: repair,
 	})
 	if refusal != nil {

@@ -315,12 +315,15 @@ function follow(
           () => undefined,
         );
       },
-      facts: none,
+      facts: async () => true,
       records: none,
       tasks: async () => {
         next.opened = await new TaskRegistryBridge(cell.engine.client).open();
       },
-      context: async () => turns.replace(),
+      context: async () => {
+        await turns.replace();
+        return true;
+      },
       folders: async () => true,
       resume: () => undefined,
     },

@@ -151,12 +151,15 @@ export function createConnectorStops(
         open.add(wish);
         underWay.add(wish);
       }
-      const result = await (open.has(wish) ? asking(run()) : run()).finally(
-        () => underWay.delete(wish),
-      );
+      let result: ProductConfigurationResult;
+      try {
+        result = await (open.has(wish) ? asking(run()) : run());
+      } finally {
+        underWay.delete(wish);
+      }
       if (result.ok || mappedOperationOutcome(result.error) !== "unknown")
         unsure.delete(wish);
-      if (result.ok && changes && kind !== "computer.verify-workspace")
+      if (result.ok && changes && !CHECKS.has(kind))
         for (const earlier of unsureBefore) unsure.delete(earlier);
       if (result.ok) {
         open.delete(wish);

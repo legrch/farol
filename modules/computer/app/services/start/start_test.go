@@ -35,6 +35,20 @@ func TestAStartRunsInItsOrder(t *testing.T) {
 	}
 }
 
+// A client over nothing served would end as one of unknown outcome: no start,
+// the owner's included, reaches it before the change is made again.
+func TestNoStartReachesAClientWhileAccessIsWithheld(t *testing.T) {
+	for name, command := range map[string]StartCommand{"a start": {}, "a repair": {Repair: true}, "a resume": {Resume: true}} {
+		w, s := newWorld(t, "stopped")
+		w.withheld = true
+		outcome := run(t, s, command)
+		if outcome.Status != Refused || outcome.Code != string(connector.RefusedWithheld) || len(w.opened) != 0 ||
+			!slices.Equal(w.calls(), []string{"original-stop"}) {
+			t.Fatal(name, outcome.Status, outcome.Code, w.calls())
+		}
+	}
+}
+
 // A released Stop binds the owner's own start in nothing, and every other one
 // entirely: nothing but his click connects over what it left.
 func TestOnlyTheOwnersStartConnectsOverAReleasedStop(t *testing.T) {

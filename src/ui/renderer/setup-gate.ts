@@ -579,9 +579,9 @@ export function setupStepCheck(
   );
   // A refusal after the newest of them says the cause. What Go still holds is
   // said until its core ends.
-  const held = heldSaid(snapshot);
+  const withheld = heldSaid(snapshot);
   const caveat =
-    (held === always ? null : held) ??
+    (withheld === always ? null : withheld) ??
     (newest && refusals.some((intent) => order(intent) > order(newest))
       ? null
       : savedCaveat(newest));

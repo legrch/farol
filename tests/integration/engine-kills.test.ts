@@ -106,10 +106,10 @@ type Flow = Readonly<{
   sends?: true;
   /** The app goes with it. */
   quits?: true;
-  /** Farol gives the connection back by itself after it. */
-  resumes?: true;
-  /** It takes access away: without an answer nothing is served after it. */
-  takes?: true;
+  /** Whether Farol gives the connection back by itself after it. */
+  resumes?: (mac: Machine) => boolean;
+  /** It changes the access: without an answer nothing is served after it. */
+  changes?: true;
 }>;
 
 const key = "fixture-runtime-key-0000000000000000";
@@ -210,6 +210,7 @@ const flows: Record<string, Flow> = {
   "folder add": {
     through: ["computer.authority.change"],
     connected: true,
+    changes: true,
     act: add,
     did: (mac, desk) => folders(desk).includes(mac.at("two")),
     again: add,
@@ -218,7 +219,7 @@ const flows: Record<string, Flow> = {
     through: ["computer.authority.change"],
     connected: true,
     stops: "unrefused",
-    takes: true,
+    changes: true,
     act: (_, desk) =>
       desk.ask({
         kind: "computer.remove-workspace",
@@ -252,7 +253,8 @@ const flows: Record<string, Flow> = {
       "computer.folder.apply",
     ],
     connected: true,
-    resumes: true,
+    // An edit ends the check of its folder, and only a checked one is given back.
+    resumes: (mac) => note(mac) === before,
     act: (_, desk) => edit(desk),
     did: (mac) => note(mac) === after,
     again: (_, desk) => edit(desk),
@@ -260,7 +262,7 @@ const flows: Record<string, Flow> = {
   search: {
     through: ["computer.folder.search"],
     connected: true,
-    resumes: true,
+    resumes: () => true,
     act: (_, desk) => search(desk),
     again: (_, desk) => search(desk),
   },
@@ -271,7 +273,7 @@ const flows: Record<string, Flow> = {
       "computer.check.advance",
     ],
     connected: true,
-    resumes: true,
+    resumes: () => true,
     prepare: async (_, desk) => {
       const { tunnelId, generation } = desk.connector();
       passed(
@@ -296,7 +298,7 @@ const flows: Record<string, Flow> = {
       "computer.authority.release",
     ],
     connected: true,
-    resumes: true,
+    resumes: () => true,
     act: update,
     again: update,
   },
@@ -355,6 +357,13 @@ async function shown(mac: Machine, desk: Desk): Promise<void> {
   await waitFor("the window to be right", right).catch(() => {
     throw new Error(`the window shows ${JSON.stringify(view())}`);
   });
+}
+
+const NOT_SAVED = "SETTINGS_CHANGE_NOT_SAVED";
+/** What the window says of the access while it is held. */
+function held(desk: Desk): string | undefined {
+  const shown = desk.cells.desk.configuration.get()!.snapshot();
+  return shown.status === "ready" ? shown.accessHeld : undefined;
 }
 
 /** The connection that Farol gives back by itself is there, and runs once. */
@@ -459,11 +468,8 @@ async function kill(flow: Flow, place: Place): Promise<void> {
       expect(mac.clients(), "a client after the Stop").toEqual([]);
       expect(last.connector().runtime, "a saved runtime").toBeNull();
     }
-    if (flow.takes && !reply.ok && said === "unknown" && !flow.did?.(mac, last))
-      expect(
-        last.cells.desk.configuration.get()!.snapshot(),
-        "what the window says of a change without an answer",
-      ).toMatchObject({ accessHeld: "SETTINGS_CHANGE_NOT_SAVED" });
+    if (flow.changes && !reply.ok && said === "unknown")
+      expect(held(last), "a change without an answer").toBe(NOT_SAVED);
     // One start is one client, and only what ran comes back.
     if (!flow.connected && !flow.stops)
       expect(mac.runs() - runs, "clients").toBeLessThanOrEqual(2);
@@ -486,7 +492,7 @@ async function kill(flow: Flow, place: Place): Promise<void> {
 
     // 5. The owner goes on without another start of the app.
     const unknown = await settled(mac, last);
-    if (flow.resumes) await back(mac, last);
+    if (flow.resumes?.(mac)) await back(mac, last);
     if (unknown) {
       // The lost edit is not known: a new one is of another line.
       const had = note(mac);
@@ -515,6 +521,16 @@ async function kill(flow: Flow, place: Place): Promise<void> {
       );
       expect(mac.clients(), "a client without its key").toEqual([]);
     } else if (folders(last).length > 0) {
+      if (held(last) === NOT_SAVED) {
+        // Nothing is served until his next change, so nothing connects.
+        expect(refusal(await connects(mac, last)), "Connect").toBe(NOT_SAVED);
+        const name = "Studio";
+        expect(
+          refusal(await last.ask({ kind: "computer.rename", name })),
+          "his next change",
+        ).toBeUndefined();
+        expect(held(last), "after his next change").toBeUndefined();
+      }
       const on = await connects(mac, last);
       expect(refusal(on), "Connect").toBeUndefined();
       await shown(mac, last);

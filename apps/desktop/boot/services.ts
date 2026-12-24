@@ -24,7 +24,11 @@ import type { TaskStep } from "./tasks";
 // Admission, the connector, the installed update host and the two local
 // bridges. Nothing here starts; each reads later owners when it runs.
 
-export type ServiceStepPorts = Readonly<{ applyLayout: () => void }>;
+export type ServiceStepPorts = Readonly<{
+  applyLayout: () => void;
+  /** No Stop of the owner is without a done answer. */
+  stopsAnswered: () => boolean;
+}>;
 
 export function composeServices(
   base: DesktopBase,
@@ -137,7 +141,7 @@ export function composeServices(
     authority: done.desktopAuthority,
     taskMutations: () => done.taskMutations,
     connection: () => cells.desk.goCore.get()?.connection ?? null,
-    stopsAnswered: () => done.connectorStops.answered(),
+    stopsAnswered: () => later.stopsAnswered(),
     routes: () => [
       ...done.managedChatGptRoutes,
       ...retainedRoutes(cells.chat.route.get()),

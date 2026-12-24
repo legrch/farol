@@ -183,7 +183,8 @@ started. It runs in the startup sequence, so Quit waits for it as for startup.
   served by the new engine no more than by the lost one, whatever ended the
   change: the engine is told so with its first publication, and serves nothing
   until the owner's next change. The window says that the change was not saved
-  and is to be made again.
+  and is to be made again, and a start of the connector is refused with the same
+  until then: its client would find nothing served.
 - A change of the access whose engine was lost before the answer stays unknown
   and is not made again. The settings may still hold what it was to take away, so
   it counts as such a change: the folders are served again after the owner's next

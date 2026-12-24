@@ -57,6 +57,7 @@ type world struct {
 	repo.VerificationReceipt
 	mu       sync.Mutex
 	document *document.Object
+	withheld bool
 	events   []string
 	answers  map[string]string
 	hooks    map[string]func()
@@ -178,6 +179,8 @@ func (w *world) Current(context.Context) *document.Object {
 	defer w.mu.Unlock()
 	return w.document
 }
+
+func (w *world) Withheld(context.Context) bool { return w.withheld }
 
 func (w *world) change(event string, rule func(connector.Settings) (connector.Delta, error)) capability.Recorded {
 	if w.call(event) != "" {

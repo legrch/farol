@@ -109,7 +109,7 @@ function fixture(
     authority: openAuthority(transition),
     taskMutations: () => tasks,
     connection: () => connection as never,
-    stopsAnswered: () => true,
+    stopsAnswered: vi.fn(() => true),
     routes: () => [],
     saved: async () => true,
     launchRoot: () => "/scripted/launch",
@@ -535,7 +535,7 @@ describe("installed update host", () => {
 
     it("stays stopped while a Stop of the owner has no done answer", async () => {
       const h = await admitted(done);
-      h.ports.stopsAnswered = () => false;
+      vi.mocked(h.ports.stopsAnswered).mockReturnValue(false);
       const result = await h.acquire();
       if (!result.ok) throw new Error(result.code);
       await result.release();

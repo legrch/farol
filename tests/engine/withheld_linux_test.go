@@ -12,11 +12,13 @@ import (
 // What the owner took away, and is not known as saved and published, is served
 // by no engine that takes the place of this one until he writes again.
 
-// accessWrite is the nth writing of the approval that is served: a change
-// withdraws it with the first and publishes the next one with the second.
-func accessWrite(nth int) *step {
-	return &step{"create", "state/go-core/computer/.computer-access-*.tmp", nth}
-}
+// A change withdraws the approval, which reads its file first, then saves the
+// settings and then writes the next approval.
+var (
+	withdrawal  = step{"open", "state/go-core/computer/computer-access.json", 1}
+	saving      = step{"rename", "state/config.json", 1}
+	publication = step{"create", "state/go-core/computer/.computer-access-*.tmp", 1}
+)
 
 // excludes leaves exactly these exclusions of the approved folder.
 func (fx *fixture) excludes(paths ...string) wire.ComputerAuthorityChange {
@@ -61,10 +63,11 @@ func TestAReplacedExclusionWhoseWithdrawalFailsStaysHeld(t *testing.T) {
 	fx.write(t, "workspace/secrets/two.txt", before)
 	e := fx.start(t)
 	e.approve(fx.workspace, "read", "a")
-	faults.arm(accessWrite(1), ioError)
+	saved := string(fx.saved(t))
+	faults.arm(&withdrawal, ioError)
 	made := e.changed(e.ok("computer.authority.change", fx.excludes("secrets"), "swap"))
-	if came, fired := faults.disarm(); !fired || made.Status == "done" || made.State.Served != "none" {
-		t.Fatalf("the change: %s %s, serves %s; %v", made.Status, value(made.Code), made.State.Served, came)
+	if came, fired := faults.disarm(); !fired || made.Status == "done" || string(fx.saved(t)) != saved {
+		t.Fatalf("the change: %s %s; %v", made.Status, value(made.Code), came)
 	}
 	fx.succeeded(t, e, made.State.Withheld, fx.excludes("secrets"))
 }
@@ -77,11 +80,11 @@ func TestAFolderRemovedOverALostWriterStaysHeld(t *testing.T) {
 	faults := newDisk(t, fx)
 	e := fx.start(t)
 	e.approve(fx.workspace, "read")
-	faults.arm(accessWrite(2), ioError)
-	renamed := e.changed(e.ok("computer.authority.change",
-		command("computer.rename", "rename", map[string]any{"name": "Studio"}), "rename"))
-	if came, fired := faults.disarm(); !fired || renamed.Status != "unknown" || renamed.State.Document != nil || renamed.State.Withheld != nil {
-		t.Fatalf("the writer is not lost: %s %s, %+v; %v", renamed.Status, value(renamed.Code), renamed.State, came)
+	faults.arm(&publication, ioError)
+	// It gives more, so that nothing is withheld for it.
+	widened := e.changed(e.ok("computer.authority.change", fx.access("write"), "widen"))
+	if came, fired := faults.disarm(); !fired || widened.Status != "unknown" || widened.State.Document != nil || widened.State.Withheld != nil {
+		t.Fatalf("the writer is not lost: %s %s, %+v; %v", widened.Status, value(widened.Code), widened.State, came)
 	}
 	removed := e.changed(e.ok("computer.authority.change", fx.takeAway(), "remove"))
 	if removed.Status == "done" {
@@ -101,8 +104,7 @@ func TestAChangeKilledBeforeItsSaveStaysHeld(t *testing.T) {
 	e.approve(fx.workspace, "read")
 	saved := string(fx.saved(t))
 	reached := make(chan struct{})
-	at := &step{"dirsync", "state/go-core/computer", 1}
-	faults.arm(at, failure{name: "SIGKILL", then: func(thread int) {
+	faults.arm(&saving, failure{name: "SIGKILL", then: func(thread int) {
 		_ = unix.Kill(thread, unix.SIGKILL)
 		close(reached)
 	}})
@@ -111,7 +113,7 @@ func TestAChangeKilledBeforeItsSaveStaysHeld(t *testing.T) {
 	case <-reached:
 	case <-time.After(answerBound):
 		came, _ := faults.disarm()
-		t.Fatal("the change came to no withdrawal: ", came)
+		t.Fatal("the change came to no save: ", came)
 	}
 	faults.disarm()
 	if string(fx.saved(t)) != saved {
