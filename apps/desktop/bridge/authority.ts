@@ -84,9 +84,24 @@ async function released(
   }
 }
 
+// The end of one granted hold.
+function releaseOf(link: AuthorityLink, id: string): Held["release"] {
+  let ended: Promise<void> | undefined;
+  return (agentRunning) =>
+    (ended ??= released(link, {
+      id,
+      ...(agentRunning === undefined ? {} : { agentRunning }),
+    }));
+}
+
+/**
+ * `lapsed` is given the release of a hold granted after this stopped waiting:
+ * nobody holds it then, and one left taken refuses every change.
+ */
 export async function holdAuthority(
   link: AuthorityLink | null,
   kind: HoldKind,
+  lapsed: (release: Held["release"]) => void,
 ): Promise<Held | NotHeld> {
   const reply = link
     ? await link.ask<ComputerAuthorityHeld>(
@@ -96,31 +111,15 @@ export async function holdAuthority(
         {
           effect: true,
           timeoutMs: holdMillis,
-          // Nobody waits for a hold that came late, and one left taken refuses
-          // every change. No Agent was admitted under it.
           late: ({ id }) => {
-            if (id !== undefined)
-              void released(link, {
-                id,
-                ...(kind === "agent" ? { agentRunning: false } : {}),
-              });
+            if (id !== undefined) lapsed(releaseOf(link, id));
           },
         },
       )
     : { ...noCore, answer: undefined };
   const { answer } = reply;
-  if (link && reply.status === "done" && answer?.id !== undefined) {
-    const { id } = answer;
-    let ended: Promise<void> | undefined;
-    return {
-      held: true,
-      release: (agentRunning) =>
-        (ended ??= released(link, {
-          id,
-          ...(agentRunning === undefined ? {} : { agentRunning }),
-        })),
-    };
-  }
+  if (link && reply.status === "done" && answer?.id !== undefined)
+    return { held: true, release: releaseOf(link, answer.id) };
   return {
     held: false,
     status: reply.status === "refused" ? "refused" : "unknown",
