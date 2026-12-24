@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/boot"
+	"github.com/legrch/farol/apps/engine/boot"
 )
 
 func TestPreservedProfileObservationCommandRejectsBeforeIO(t *testing.T) {

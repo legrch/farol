@@ -10,13 +10,13 @@ import (
 	"io"
 	"os"
 
-	"github.com/legrch/farol/modules/task/app/ports/capability"
-	policyapp "github.com/legrch/farol/modules/task/app/services/policy"
-	sourceapp "github.com/legrch/farol/modules/task/app/services/source"
-	policycontract "github.com/legrch/farol/modules/task/contracts/policy"
-	sourcecontract "github.com/legrch/farol/modules/task/contracts/source"
-	policynative "github.com/legrch/farol/modules/task/infra/policy"
-	"github.com/legrch/farol/modules/task/infra/settings"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	policyapp "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
+	sourceapp "github.com/legrch/farol/apps/engine/modules/task/app/services/source"
+	policycontract "github.com/legrch/farol/apps/engine/modules/task/contracts/policy"
+	sourcecontract "github.com/legrch/farol/apps/engine/modules/task/contracts/source"
+	policynative "github.com/legrch/farol/apps/engine/modules/task/infra/policy"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/settings"
 )
 
 // This consumer-owned fixture adapter maps published policy DTOs, with explicit

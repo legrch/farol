@@ -284,7 +284,7 @@ Lead must still complete and qualify:
 
 ## Saved connector settings rules
 
-[`domain/connector`](../../../../modules/computer/domain/connector/state.go) also
+[`domain/connector`](../../../../apps/engine/modules/computer/domain/connector/state.go) also
 states the rules of the connector part of `config.json`: tunnel client, tunnel and
 stored-key record, the credential fence, app choice, runtime observation,
 challenge and attachment, the pending app check, the stopped publication, the
@@ -315,7 +315,7 @@ the key's owner alone.
 The end of the client is known in two places, and nowhere else is `Settle`
 written:
 
-- A [fresh start](../../../../modules/computer/command/launch/launch.go) of the
+- A [fresh start](../../../../apps/engine/modules/computer/command/launch/launch.go) of the
   core, when the settings are loaded and before anything serves them. The new
   core holds the profile's store by then. A core that closes in order ends its
   tunnel before it lets go of that store, and keeps the store until its process
@@ -1117,7 +1117,7 @@ a member to leave.
 
 The MCP process runs no effect of its own: each one goes over its connector
 connection to the core. That connection is the member.
-[`desktop/lifecycle`](../../../../modules/computer/desktop/lifecycle/session.go)
+[`desktop/lifecycle`](../../../../apps/engine/modules/computer/desktop/lifecycle/session.go)
 states what it may call:
 
 Of the methods that all connections share, the core serves on this socket only
@@ -1144,7 +1144,7 @@ the member's log calls. The host pipe serves the five reads one at a time.
 The member's waiting read waits for none of these. The core reads the connection
 beside its calls, up to 32 that wait for their turn, which is as many as the
 process leaves unanswered, and starts that read as soon as it arrives
-(`Method.Ahead` in `transport/desktop/envelope.go`). What waits keeps its order.
+(`Method.Ahead` in `pkg/envelope/envelope.go`). What waits keeps its order.
 
 A search holds one file of at most 8 MiB at a time and scans it where it was
 read, so the searches of the whole engine, the owner's folder search included,
@@ -1232,7 +1232,7 @@ and installed journeys remain distinct qualification gates.
 
 ## Tunnel-client process
 
-`modules/computer/infra/tunnel` implements the consumer-owned `client.Tunnel` port
+`apps/engine/modules/computer/infra/tunnel` implements the consumer-owned `client.Tunnel` port
 for the tunnel-client: executable check and probe, `init` and `doctor`, the running
 tunnel, readiness, stop, the passive health and poll reads and the content-free
 lifecycle reports. It is the only code that runs the client. `boot` builds one per
@@ -1340,7 +1340,7 @@ Open points, none guessed at meanwhile:
 
 ### The desktop calls
 
-`modules/computer/desktop/tunnel` serves `computer.tunnel.{observe,probe}`; the
+`apps/engine/modules/computer/desktop/tunnel` serves `computer.tunnel.{observe,probe}`; the
 configuration, the check, the start and the stop of the client are Go's own, in
 process, and no wire method asks for them. A probe answers with a job; `observe` with `next`
 takes its result, or a lifecycle report, from a queue, and every answer carries the

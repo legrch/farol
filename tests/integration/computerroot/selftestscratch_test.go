@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"testing"
 
-	state "github.com/legrch/farol/modules/computer/domain/mutation"
+	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 func TestColdScratchObservationRejectsOrdinaryMutationWithMatchingIdentity(t *testing.T) {

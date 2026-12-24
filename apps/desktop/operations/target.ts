@@ -37,7 +37,7 @@ function labelIndex(workspaces: OperationWorkspaceLabels): LabelIndex {
 
 /**
  * The digest by which the log's owner tells which names it resolved rows under,
- * taken as it takes it (modules/computer/domain/audit, Names).
+ * taken as it takes it (apps/engine/modules/computer/domain/audit, Names).
  */
 export function namesDigest(workspaces: OperationWorkspaceLabels): string {
   const digest = createHash("sha256");

@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
-	processct "github.com/legrch/farol/modules/computer/contracts/process"
+	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	processct "github.com/legrch/farol/apps/engine/modules/computer/contracts/process"
 )
 
 // Reuse the actual collector, connector admission and observation owners. The

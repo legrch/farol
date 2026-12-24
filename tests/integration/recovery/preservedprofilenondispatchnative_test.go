@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/chat/domain/recovery"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 	"github.com/legrch/farol/pkg/profile"
 )
 

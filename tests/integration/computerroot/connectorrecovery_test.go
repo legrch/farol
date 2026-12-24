@@ -10,15 +10,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
+	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
+	mutationct "github.com/legrch/farol/apps/engine/modules/computer/contracts/mutation"
+	processct "github.com/legrch/farol/apps/engine/modules/computer/contracts/process"
+	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	computerclient "github.com/legrch/farol/modules/computer/app/ports/client"
-	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
-	"github.com/legrch/farol/modules/computer/app/services/session"
-	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
-	processct "github.com/legrch/farol/modules/computer/contracts/process"
-	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
-	"github.com/legrch/farol/pkg/kernel/domain/fence"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Real existing root, connector and ledger owners; injected journals, endpoint,
@@ -41,7 +41,7 @@ func closeRecoveryFixture(t *testing.T, s *computerConnector, in wire.ComputerCo
 func closeRecoveryFixtureFor(t *testing.T, s *computerConnector, in wire.ComputerConnectorOpen, reason *string) (wire.ComputerConnectorOpen, string) {
 	t.Helper()
 	closed, err := s.Close(context.Background(), "recovery-close", wire.ComputerConnectorClose{Binding: connectorEndpointOf(t, s).current(t).Endpoint.Binding, Reason: reason})
-	if err != nil || closed == nil || !closed.Closed || closed.Recovery == nil || desktop.ValidateValue("ComputerConnectorClosed", closed) != nil {
+	if err != nil || closed == nil || !closed.Closed || closed.Recovery == nil || envelope.ValidateValue("ComputerConnectorClosed", closed) != nil {
 		t.Fatal("missing successful Close disposition", closed, err)
 	}
 	connectorEndpointOf(t, s).live = false
@@ -128,7 +128,7 @@ func TestConnectorRecoverySettledProcessRetainsResultAndBlocksControl(t *testing
 	}
 	start := s.Dial
 	entered, release := make(chan struct{}), make(chan struct{})
-	s.Dial = func(ctx context.Context, binding wire.ComputerConnectorBinding, methods map[string]desktop.Method) (connectorEndpoint, error) {
+	s.Dial = func(ctx context.Context, binding wire.ComputerConnectorBinding, methods map[string]envelope.Method) (connectorEndpoint, error) {
 		close(entered)
 		<-release
 		return start(ctx, binding, methods)
@@ -316,7 +316,7 @@ func TestConnectorRecoveryReservationRefusesConcurrentAdmissions(t *testing.T) {
 	}
 	start := s.Dial
 	entered, release := make(chan struct{}), make(chan struct{})
-	s.Dial = func(ctx context.Context, binding wire.ComputerConnectorBinding, methods map[string]desktop.Method) (connectorEndpoint, error) {
+	s.Dial = func(ctx context.Context, binding wire.ComputerConnectorBinding, methods map[string]envelope.Method) (connectorEndpoint, error) {
 		if !s.mutations().fixture().TryLock() {
 			return nil, errors.New("endpoint IO under ledger mutex")
 		}
@@ -365,7 +365,7 @@ func TestConnectorRecoveryRevokeRaceNeverDisclosesEndpoint(t *testing.T) {
 			in, _ = closeRecoveryFixture(t, s, in)
 			starts := 0
 			start := s.Dial
-			s.Dial = func(ctx context.Context, binding wire.ComputerConnectorBinding, methods map[string]desktop.Method) (connectorEndpoint, error) {
+			s.Dial = func(ctx context.Context, binding wire.ComputerConnectorBinding, methods map[string]envelope.Method) (connectorEndpoint, error) {
 				starts++
 				_, _ = s.root.rootState().Withdraw()
 				return start(ctx, binding, methods)
@@ -560,7 +560,7 @@ func TestConnectorOpenInvalidRequestChangesNothing(t *testing.T) {
 	in, _ = closeRecoveryFixtureFor(t, s, in, &reason)
 	invalid := in
 	invalid.LaunchDigest = "not a digest"
-	if desktop.ValidateValue("ComputerConnectorOpen", invalid) == nil {
+	if envelope.ValidateValue("ComputerConnectorOpen", invalid) == nil {
 		t.Fatal("the fixture request is wire-valid")
 	}
 	body, err := json.Marshal(invalid)
@@ -578,7 +578,7 @@ func TestConnectorOpenInvalidRequestChangesNothing(t *testing.T) {
 			t.Fatal("an invalid Open changed connector state", operation, got, access.publications)
 		}
 	}
-	out, err := connectorOpening(s).Handle(context.Background(), desktop.Request{RequestID: "request", OperationID: "invalid-open", Body: body})
+	out, err := connectorOpening(s).Handle(context.Background(), envelope.Request{RequestID: "request", OperationID: "invalid-open", Body: body})
 	if err != nil || out == nil || out.Status != "refused" || out.Code != "invalid_ingress_request" {
 		t.Fatal("handler outcome", out, err)
 	}
@@ -608,7 +608,7 @@ func settingsEditWaitsInRefresh() bool {
 	for _, g := range strings.Split(string(buffer), "\n\n") {
 		header, _, _ := strings.Cut(g, "\n")
 		if (strings.Contains(header, "[sync.Mutex.Lock") || strings.Contains(header, "[semacquire")) &&
-			strings.Contains(g, "(*ComputerIngress).refreshCurrentApproval(") && strings.Contains(g, "(*SettingsMutationIngress).edit(") {
+			strings.Contains(g, "/boot/container.renewal.func1(") && strings.Contains(g, "(*SettingsMutationIngress).edit(") {
 			return true
 		}
 	}
@@ -828,7 +828,7 @@ func TestConnectorRecoverySettingsCancellationLeavesNoPendingRecord(t *testing.T
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 		entered := make(chan bool, 1)
-		s.Dial = func(startCtx context.Context, binding wire.ComputerConnectorBinding, methods map[string]desktop.Method) (connectorEndpoint, error) {
+		s.Dial = func(startCtx context.Context, binding wire.ComputerConnectorBinding, methods map[string]envelope.Method) (connectorEndpoint, error) {
 			entered <- ledgerRecoveryReserved(s.mutations())
 			cancel()
 			return start(startCtx, binding, methods)
@@ -956,7 +956,7 @@ func TestConnectorRecoveryReleasesTheOriginalLedger(t *testing.T) {
 	}
 	start := s.Dial
 	reserved := false
-	s.Dial = func(ctx context.Context, binding wire.ComputerConnectorBinding, methods map[string]desktop.Method) (connectorEndpoint, error) {
+	s.Dial = func(ctx context.Context, binding wire.ComputerConnectorBinding, methods map[string]envelope.Method) (connectorEndpoint, error) {
 		reserved = ledgerRecoveryReserved(original)
 		s.root.mutations = replacement.Owner
 		return start(ctx, binding, methods)

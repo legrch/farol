@@ -1,0 +1,85 @@
+package task
+
+import (
+	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
+)
+
+func granted(t *testing.T) (*Service, *effects) {
+	t.Helper()
+	s, e := held(t)
+	if got, err := submit(s); err != nil || !got.Granted {
+		t.Fatal(got, err)
+	}
+	e.done = nil
+	return s, e
+}
+
+func ended() FinishCommand {
+	address := "https://chatgpt.com/c/one"
+	return FinishCommand{ID: one, State: operation.Completed, Deltas: 3, Characters: 42, Page: &client.Shown{Routed: true, Address: &address}}
+}
+
+func TestAFinishedTaskIsKeptOnceAfterItsCopiesWent(t *testing.T) {
+	s, e := granted(t)
+	got, err := s.Finish(ctx, ended())
+	if err != nil || !got.Removed || got.SavedErr != nil || got.RecordErr != nil {
+		t.Fatal(got, err)
+	}
+	did(t, e, "remove", "keep "+one, "retain")
+	if want := (operation.Result{State: "completed", Deltas: 3, Characters: 42, Attachments: 1, Bytes: 1, Cleanup: operation.Removed}); e.ended != want {
+		t.Fatal(e.ended)
+	}
+	if got.Saved == nil || got.Saved.State != "retained" || !got.Record.HasResult || !e.left.Routed || *e.left.Address != "https://chatgpt.com/c/one" {
+		t.Fatal(got, e.left)
+	}
+	if again, err := s.Finish(ctx, ended()); err != ErrUnavailable || again != nil {
+		t.Fatal(again, err)
+	}
+	did(t, e)
+}
+
+// Each of the three is tried whatever became of the others, and none again.
+func TestAStepThatFailedDoesNotStopTheNext(t *testing.T) {
+	s, e := granted(t)
+	e.fail["remove"], e.fail["keep "+one], e.fail["retain"] = unknownStep, unknownStep, refusedStep
+	command := ended()
+	command.State, command.Code = operation.OutcomeUnknown, "CHATGPT_TASK_TIMEOUT"
+	got, err := s.Finish(ctx, command)
+	if err != nil || got.Removed || got.Saved != nil || got.SavedErr != unknownStep || got.RecordErr != refusedStep {
+		t.Fatal(got, err)
+	}
+	did(t, e, "remove", "keep "+one, "retain")
+	if e.ended.Cleanup != operation.PendingCleanup || e.ended.Code != "CHATGPT_TASK_TIMEOUT" {
+		t.Fatal(e.ended)
+	}
+}
+
+func TestAConversationThatMayNotChangeIsLeft(t *testing.T) {
+	s, e := granted(t)
+	command := ended()
+	command.Page = nil
+	got, err := s.Finish(ctx, command)
+	if err != nil || got.Saved != nil || got.SavedErr != nil || got.RecordErr != nil {
+		t.Fatal(got, err)
+	}
+	did(t, e, "remove", "retain")
+}
+
+func TestOnlyAPermittedTaskIsFinished(t *testing.T) {
+	s, e := held(t)
+	for _, id := range []string{one, other} {
+		command := ended()
+		command.ID = id
+		if got, err := s.Finish(ctx, command); err != ErrUnavailable || got != nil {
+			t.Fatal(id, got, err)
+		}
+	}
+	did(t, e)
+	// The preview stands.
+	if got, err := submit(s); err != nil || !got.Granted {
+		t.Fatal(got, err)
+	}
+}

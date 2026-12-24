@@ -13,14 +13,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/task/app/ports/capability"
-	"github.com/legrch/farol/modules/task/app/ports/peer"
-	storeport "github.com/legrch/farol/modules/task/app/ports/store"
-	profilesvc "github.com/legrch/farol/modules/task/app/services/profile"
-	"github.com/legrch/farol/modules/task/contracts/thread"
-	"github.com/legrch/farol/modules/task/domain/task"
-	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
-	"github.com/legrch/farol/modules/task/infra/scratch"
+	"github.com/legrch/farol/apps/engine/boot/container"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
+	storeport "github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
+	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
+	"github.com/legrch/farol/apps/engine/modules/task/contracts/thread"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/scratch"
 	"github.com/legrch/farol/pkg/profile"
 )
 
@@ -140,10 +141,10 @@ type codexReadProfiles struct {
 
 func newCodexReadProfiles(input PublishedCodexReadSource, open func() (*TaskProfile, error)) *codexReadProfiles {
 	p := &codexReadProfiles{open: open}
-	p.Reads = newTaskReads(input.Current, input.read(), func() (*TaskProfile, error) {
+	p.Reads = container.NewTaskReads(input.Current.contract(), input.read(), func() (*container.TaskProfile, error) {
 		opened, err := p.open()
 		p.profile = opened
-		return opened, err
+		return opened.product(), err
 	})
 	return p
 }
@@ -200,7 +201,7 @@ func newNativeCodexReadFixture(t *testing.T) *nativeCodexReadFixture {
 		return f.source.publication.f.profile, nil
 	})
 	f.opening = &nativeReadOpening{codexReadProfiles: f.profiles}
-	f.run = newCodexReads(context.Background(), f.directory, f.opening)
+	f.run = &codexReads{read: container.NewCodexRead(context.Background(), f.directory, f.opening)}
 	t.Cleanup(func() { _ = f.close() })
 	return f
 }

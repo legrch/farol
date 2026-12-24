@@ -357,13 +357,13 @@ it("maps every declared TS contract/producer code and Go result kind exactly onc
   // Ensure the inventory reaches each required owner, rather than testing the
   // mapping against a duplicate hand-maintained list of its own keys.
   expect(declared.get("PROCESS_PREPARATION_DEADLINE")).toContain(
-    "modules/computer/app/services/process/launch.go",
+    "apps/engine/modules/computer/app/services/process/launch.go",
   );
   expect(declared.get("PROCESS_CONTROL_LIFETIME_MISMATCH")).toContain(
-    "modules/computer/app/services/process/control.go",
+    "apps/engine/modules/computer/app/services/process/control.go",
   );
   expect(declared.get("computer_connection_check_unknown")).toContain(
-    "modules/computer/desktop/check/outcome.go",
+    "apps/engine/modules/computer/desktop/check/outcome.go",
   );
   expect(declared.get("CHATGPT_CONVERSATION_UNCONFIRMED")).toContain(
     "src/pkg/product-settings/result.ts",
@@ -372,13 +372,13 @@ it("maps every declared TS contract/producer code and Go result kind exactly onc
     "src/modules/chat/contract/product-task.ts",
   );
   expect(declared.get("outcome_unknown")).toContain(
-    "modules/computer/domain/mutation/state.go",
+    "apps/engine/modules/computer/domain/mutation/state.go",
   );
   expect(declared.get("completed")).toContain(
-    "modules/chat/domain/turn/turn.go",
+    "apps/engine/modules/chat/domain/turn/turn.go",
   );
   expect(declared.get("UPDATE_HANDOFF_UNKNOWN")).toContain(
-    "modules/release/domain/update/handoff.go",
+    "apps/engine/modules/release/domain/update/handoff.go",
   );
   expect(declared.get("chat_browser_send_reply_unknown")).toContain(
     "apps/desktop/browser/chat.ts",

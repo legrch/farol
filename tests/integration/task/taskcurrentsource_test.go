@@ -13,9 +13,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/boot/container"
+	sourcect "github.com/legrch/farol/apps/engine/modules/task/contracts/source"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	sourcect "github.com/legrch/farol/modules/task/contracts/source"
-	"github.com/legrch/farol/modules/task/domain/task"
 )
 
 const sourceFixtureNow = int64(1791108000000)
@@ -23,7 +24,7 @@ const sourceFixtureNow = int64(1791108000000)
 func currentSourcePublicationFixture(t *testing.T) (*taskPublicationFixture, *wire.TaskCurrentSourceFacts) {
 	t.Helper()
 	p := newTaskPublicationFixture(t)
-	p.ingress.taskCurrentSource = newTaskCurrentSource()
+	p.ingress.taskCurrentSource = container.TaskCurrentSource()
 	p.store.clock.now = time.UnixMilli(sourceFixtureNow)
 	// Frozen shared synthetic facts from Task's owning-service fixture. No live
 	// settings/profile/process evidence or positive source DTO is supplied here.
@@ -117,7 +118,7 @@ func TestTaskCurrentSourceMalformedOrUnavailableNeverFallsBack(t *testing.T) {
 				p.ingress.taskCurrentSource = nil
 			case "canceled-after-resolve", "withdrawn-during-resolve":
 				p.ingress.taskCurrentSource = sourceResolverFunc(func(c context.Context, in sourcect.Request) (*sourcect.Response, error) {
-					result, err := newTaskCurrentSource().Resolve(c, in)
+					result, err := container.TaskCurrentSource().Resolve(c, in)
 					if fault == "canceled-after-resolve" {
 						cancel()
 					} else if _, e := p.ingress.Deactivate(c, "source-reentrant-withdraw"); e != nil {

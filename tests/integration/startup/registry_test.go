@@ -9,9 +9,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/legrch/farol/boot"
-	registryrepo "github.com/legrch/farol/modules/task/infra/repos/registry"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/apps/engine/boot"
+	registryrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/registry"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // The live tasks of a composed runtime: nothing is made before
@@ -35,9 +35,9 @@ func TestTheLiveTasksLiveInTheLaunchStateDirectory(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		call := func(method, body string) *desktop.Outcome {
+		call := func(method, body string) *envelope.Outcome {
 			t.Helper()
-			out, err := methods[method].Handle(context.Background(), desktop.Request{OperationID: "operation", Body: json.RawMessage(body)})
+			out, err := methods[method].Handle(context.Background(), envelope.Request{OperationID: "operation", Body: json.RawMessage(body)})
 			if err != nil {
 				t.Fatal(method, err)
 			}

@@ -9,22 +9,22 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/boot/container"
+	chatct "github.com/legrch/farol/apps/engine/modules/chat/contracts/admission"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	executionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
+	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
+	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
+	admissionpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peer/admission"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	taskct "github.com/legrch/farol/apps/engine/modules/task/contracts/admission"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	chatct "github.com/legrch/farol/modules/chat/contracts/admission"
-	"github.com/legrch/farol/modules/computer/app/port"
-	computerpeer "github.com/legrch/farol/modules/computer/app/ports/peer"
-	computerstore "github.com/legrch/farol/modules/computer/app/ports/store"
-	executionsvc "github.com/legrch/farol/modules/computer/app/services/execution"
-	"github.com/legrch/farol/modules/computer/app/services/publication"
-	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
-	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
-	"github.com/legrch/farol/modules/computer/domain/authority"
-	"github.com/legrch/farol/modules/computer/infra/filesystem"
-	admissionpeer "github.com/legrch/farol/modules/computer/infra/peer/admission"
-	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
-	taskct "github.com/legrch/farol/modules/task/contracts/admission"
-	"github.com/legrch/farol/tests/support/composed"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // ComputerRoute names the selected route as these tests hold it.
@@ -176,13 +176,13 @@ func computerFixtureWithScopes(t *testing.T, empty bool, capabilities ...authori
 	return route, access, current, native, clock, body
 }
 
-func computerInvoke(t *testing.T, method desktop.Method, body any) *desktop.Outcome {
+func computerInvoke(t *testing.T, method envelope.Method, body any) *envelope.Outcome {
 	t.Helper()
 	data, err := json.Marshal(body)
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := method.Handle(context.Background(), desktop.Request{RequestID: "request", Body: data})
+	out, err := method.Handle(context.Background(), envelope.Request{RequestID: "request", Body: data})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -194,14 +194,14 @@ func computerInvoke(t *testing.T, method desktop.Method, body any) *desktop.Outc
 
 // typedCalls are the calls a composed root opens on the typed contract.
 func typedCalls() connectordesktop.Typed {
-	typed, err := composed.TypedCalls()
+	typed, err := container.TypedCalls()
 	if err != nil {
 		panic(err)
 	}
 	return typed
 }
 
-func readComputerMethod(route *ComputerRoute) desktop.Method {
+func readComputerMethod(route *ComputerRoute) envelope.Method {
 	return route.Methods(wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, typedCalls())["computer.workspace.read"]
 }
 

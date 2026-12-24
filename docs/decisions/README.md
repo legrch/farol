@@ -11,3 +11,7 @@ Farol only; it does not amend another project's decisions.
 | [ADR-0003](0003-command-adapters.md)                | Module-owned command adapters for the one-shot commands, the exact-match command table of `pkg/command`, the thin-shell rule and the per-command contract                                                                    |
 | [ADR-0004](0004-passive-ports-and-capabilities.md)  | Passive ports by kind, capabilities behind ports, formats in adapters, one owner per error                                                                                                                                   |
 | [ADR-0005](0005-assembly-container.md)              | An assembly container with one area per file, one root per role and explicit shutdown protocols; supersedes decision 3 of ADR-0002                                                                                           |
+
+The records name the engine's files from the engine's root, `apps/engine`:
+`boot/`, `cmd/farol` and `modules/` stand there, and `pkg/kernel` is
+`apps/engine/kernel`.

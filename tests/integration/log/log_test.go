@@ -17,12 +17,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/modules/computer/app/ports/repo"
-	app "github.com/legrch/farol/modules/computer/app/services/audit"
-	adapter "github.com/legrch/farol/modules/computer/desktop/audit"
-	"github.com/legrch/farol/modules/computer/domain/audit"
-	files "github.com/legrch/farol/modules/computer/infra/repos/audit"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
+	adapter "github.com/legrch/farol/apps/engine/modules/computer/desktop/audit"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
+	files "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/audit"
 )
 
 type row struct {

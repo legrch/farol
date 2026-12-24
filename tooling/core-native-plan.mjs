@@ -5,7 +5,7 @@ import { goRaceTimeout } from "./core-test-plan.mjs";
 
 // The composition root wires the Darwin adapters, whatever its own files say.
 export const alwaysNative = Object.freeze([
-  "github.com/legrch/farol/boot/container",
+  "github.com/legrch/farol/apps/engine/boot/container",
 ]);
 // It builds the core for the host and drives that process over inherited pipes,
 // unlike the other protocol files, which read source only.

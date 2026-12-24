@@ -86,7 +86,7 @@ describe("semantic runtime launch ratchet", () => {
         (row) => row.id === "computer.workspace-volume-identity",
       ),
     ).toMatchObject({
-      file: "modules/computer/infra/lease/anchor_darwin.go",
+      file: "apps/engine/modules/computer/infra/lease/anchor_darwin.go",
       symbol: "darwinOperations.metadata",
       api: "go.CommandContext",
       executable: '"/usr/sbin/diskutil"',

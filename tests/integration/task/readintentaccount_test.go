@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
+	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	computerpeer "github.com/legrch/farol/modules/computer/app/ports/peer"
-	"github.com/legrch/farol/pkg/kernel/domain/fence"
 )
 
 func readAccountInput(a computerpeer.IntentReceipt) readAccountConfirmation {

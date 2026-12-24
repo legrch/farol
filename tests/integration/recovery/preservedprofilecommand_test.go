@@ -7,26 +7,26 @@ import (
 	"io"
 	"time"
 
-	"github.com/legrch/farol/boot"
-	"github.com/legrch/farol/boot/container"
+	"github.com/legrch/farol/apps/engine/boot"
+	"github.com/legrch/farol/apps/engine/boot/container"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/archive"
+	chatcapability "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
+	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/preservation"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/recovery"
+	recoverycommand "github.com/legrch/farol/apps/engine/modules/chat/command/recovery"
+	domainhandoff "github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
+	recoverynative "github.com/legrch/farol/apps/engine/modules/chat/infra/native/recovery"
+	inspectionpeer "github.com/legrch/farol/apps/engine/modules/chat/infra/peer/inspection"
+	computerinspection "github.com/legrch/farol/apps/engine/modules/computer/app/services/inspection"
+	inspectionct "github.com/legrch/farol/apps/engine/modules/computer/contracts/inspection"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/chat/app/capabilities/archive"
-	chatcapability "github.com/legrch/farol/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/modules/chat/app/ports/store"
-	"github.com/legrch/farol/modules/chat/app/services/handoff"
-	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
-	"github.com/legrch/farol/modules/chat/app/services/preservation"
-	"github.com/legrch/farol/modules/chat/app/services/recovery"
-	recoverycommand "github.com/legrch/farol/modules/chat/command/recovery"
-	domainhandoff "github.com/legrch/farol/modules/chat/domain/handoff"
-	recoverynative "github.com/legrch/farol/modules/chat/infra/native/recovery"
-	inspectionpeer "github.com/legrch/farol/modules/chat/infra/peer/inspection"
-	computerinspection "github.com/legrch/farol/modules/computer/app/services/inspection"
-	inspectionct "github.com/legrch/farol/modules/computer/contracts/inspection"
-	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
-	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Test-only renames of the family's values that moved to Chat, so the
@@ -110,7 +110,7 @@ func bindPreservedProfileContext(ctx context.Context) (context.Context, error) {
 // preparation go through the preservation role.
 func chatPreservation() *preservation.Service {
 	computers := inspectionpeer.New(inspectionct.New(computerinspection.New(accessrepo.Inspector{}, mutationrepo.Inspector{})))
-	return preservation.New(preservation.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: recoverynative.NewPreservedJournals(handoff.RecordValidator{}), Inventory: recoverynative.PreservedInventory{}, Archive: recoverynative.PreservedArchive{}, Stores: recoverynative.NewStores(handoff.RecordValidator{}), Retirement: chatlifecycle.Retirer{}, Handoffs: handoff.Opener{}, Empty: recovery.Planner{}, Records: handoff.RecordValidator{}, Policy: archive.Policy{}, Computers: computers, ValidID: desktop.ValidID, BuildID: boot.BuildID, Now: time.Now})
+	return preservation.New(preservation.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: recoverynative.NewPreservedJournals(handoff.RecordValidator{}), Inventory: recoverynative.PreservedInventory{}, Archive: recoverynative.PreservedArchive{}, Stores: recoverynative.NewStores(handoff.RecordValidator{}), Retirement: chatlifecycle.Retirer{}, Handoffs: handoff.Opener{}, Empty: recovery.Planner{}, Records: handoff.RecordValidator{}, Policy: archive.Policy{}, Computers: computers, ValidID: envelope.ValidID, BuildID: boot.BuildID, Now: time.Now})
 }
 
 func inspectPreservedProfile(ctx context.Context, in preservedProfileInspectionInput, visit func(preservedProfileInspection) error) error {

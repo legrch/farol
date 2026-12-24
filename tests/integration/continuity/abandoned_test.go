@@ -8,9 +8,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/ports/client"
-	chat "github.com/legrch/farol/modules/chat/app/services/session"
-	"github.com/legrch/farol/modules/chat/domain/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	chat "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
 
 // signedOut is a page that answers its first submit with a sign-in wall.

@@ -58,10 +58,10 @@ export function buildDeskEngine(directory: string) {
     [
       "build",
       "-ldflags",
-      `-X github.com/legrch/farol/boot.BuildID=${build.buildId}`,
+      `-X github.com/legrch/farol/apps/engine/boot.BuildID=${build.buildId}`,
       "-o",
       executable,
-      "./cmd/farol",
+      "./apps/engine/cmd/farol",
     ],
     { cwd: path.resolve(import.meta.dirname, "../..") },
   );

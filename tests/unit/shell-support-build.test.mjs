@@ -57,7 +57,7 @@ async function fixture() {
     // checked-in platform record. Its digest remains an independent pin;
     // never learn a pin from live bytes.
     const source =
-      input.path === "modules/computer/infra/process/process.go"
+      input.path === "apps/engine/modules/computer/infra/process/process.go"
         ? "tests/fixtures/shell-qualified-process.go.txt"
         : input.path;
     await fs.copyFile(path.join(repository, source), target);
@@ -92,7 +92,8 @@ describe("independent build Shell support", () => {
   it("refuses live source while its independent process qualification pin differs", async () => {
     const { core, identity } = values();
     const input = SHELL_PLATFORM.compilerInputs.find(
-      (entry) => entry.path === "modules/computer/infra/process/process.go",
+      (entry) =>
+        entry.path === "apps/engine/modules/computer/infra/process/process.go",
     );
     const actual = createHash("sha256")
       .update(await fs.readFile(path.join(repository, input.path)))

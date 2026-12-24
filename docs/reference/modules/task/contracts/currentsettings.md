@@ -1,13 +1,13 @@
 # Current Task settings comparison
 
 The Go settings writer asks Task, in process, whether a change moves what Task
-was authorized for: `modules/task/desktop/settings.Compared` over
+was authorized for: `apps/engine/modules/task/desktop/settings.Compared` over
 `contracts/settings` and `app/services/settings`. There is no wire method. This
 capability does not open a provider, activate Task lifecycle or register Task
 tools.
 
 The writer derives the complete relevant facts from the saved document
-(`modules/computer/domain/settings.TaskFacts`). Task selects matching
+(`apps/engine/modules/computer/domain/settings.TaskFacts`). Task selects matching
 workspaces, preserves negative evidence, orders set-like fields and compares the
 resulting values. Device/inode identities and generation/revision correlations
 stay decimal strings. No clock, settings store or native authority is owned by

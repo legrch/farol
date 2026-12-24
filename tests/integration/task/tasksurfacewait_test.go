@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
+	chatct "github.com/legrch/farol/apps/engine/modules/chat/contracts/admission"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	chatct "github.com/legrch/farol/modules/chat/contracts/admission"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // One controlled parent-gate wait exercises actual Root/profile/address-map
@@ -28,7 +28,7 @@ func TestTaskSurfaceSelectionWaitAllowsReadAndClosePreventsPublication(t *testin
 		t.Fatal(err)
 	}
 	methods := s.Methods()
-	create := desktop.Request{RequestID: "create-request", OperationID: "create", Body: json.RawMessage(taskSurfaceBody(t, h, wire.TaskCreate{Message: "original"}))}
+	create := envelope.Request{RequestID: "create-request", OperationID: "create", Body: json.RawMessage(taskSurfaceBody(t, h, wire.TaskCreate{Message: "original"}))}
 	if out, err := methods["task.create"].Handle(ctx, create); err != nil || out == nil || out.Status != "ok" {
 		t.Fatal(out, err)
 	}
@@ -62,7 +62,7 @@ func TestTaskSurfaceSelectionWaitAllowsReadAndClosePreventsPublication(t *testin
 	if err = taskSurfaceWaitForSelectionGate(); err != nil {
 		t.Fatal(err)
 	}
-	read := desktop.Request{RequestID: "read-request", Body: json.RawMessage(taskSurfaceBody(t, h, wire.TaskOperationRequest{OperationId: "create"}))}
+	read := envelope.Request{RequestID: "read-request", Body: json.RawMessage(taskSurfaceBody(t, h, wire.TaskOperationRequest{OperationId: "create"}))}
 	readDone := make(chan error, 1)
 	go func() {
 		out, err := methods["task.operation.status"].Handle(ctx, read)
@@ -109,7 +109,7 @@ func taskSurfaceWaitForSelectionGate() error {
 	for time.Now().Before(deadline) {
 		for _, stack := range strings.Split(string(buffer[:runtime.Stack(buffer, true)]), "\n\n") {
 			if strings.Contains(stack, "delegation.(*Surface[...]).SelectCodex") &&
-				strings.Contains(stack, "modules/chat/infra/gate.(*Mutex).Lock") &&
+				strings.Contains(stack, "apps/engine/modules/chat/infra/gate.(*Mutex).Lock") &&
 				strings.Contains(stack, "[sync.Mutex.Lock]") {
 				return nil
 			}
@@ -143,7 +143,7 @@ func TestTaskSurfaceForeignHandleAndMethodIdentityCannotQualifyProvider(t *testi
 		{s, "task.resolve", "forbidden-read-effect", taskSurfaceBody(t, h, nil)},
 		{s, "task.create", "", taskSurfaceBody(t, h, wire.TaskCreate{Message: "missing stable effect id"})},
 	} {
-		out, err := sample.surface.Methods()[sample.method].Handle(context.Background(), desktop.Request{RequestID: "request", OperationID: sample.op, Body: json.RawMessage(sample.body)})
+		out, err := sample.surface.Methods()[sample.method].Handle(context.Background(), envelope.Request{RequestID: "request", OperationID: sample.op, Body: json.RawMessage(sample.body)})
 		if err == nil && out != nil && out.Status == "ok" {
 			t.Fatal("foreign handle/method acquired provider authority")
 		}

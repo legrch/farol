@@ -12,11 +12,11 @@ import (
 	"io"
 	"os"
 
-	"github.com/legrch/farol/modules/computer/app/ports/peer"
-	service "github.com/legrch/farol/modules/computer/app/services/settings"
-	"github.com/legrch/farol/modules/computer/desktop/policy"
-	"github.com/legrch/farol/modules/computer/domain/document"
-	store "github.com/legrch/farol/modules/computer/infra/repos/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 )
 
 // alone is every owner around the document in a process that has none.

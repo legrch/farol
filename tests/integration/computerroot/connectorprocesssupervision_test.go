@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	processct "github.com/legrch/farol/apps/engine/modules/computer/contracts/process"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
-	processct "github.com/legrch/farol/modules/computer/contracts/process"
 )
 
 // These controlled child/repository values exercise the actual collector and

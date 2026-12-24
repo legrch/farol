@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
+	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 )
 
 func TestSelfTestScratchReservationBlocksConcurrentShellBeforeNativeAdmission(t *testing.T) {

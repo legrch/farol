@@ -45,7 +45,7 @@ async function fixture() {
     sourceCommit: identity.sourceCommit,
     sourceTreeDigest: identity.sourceTreeDigest,
     inputExact: true,
-    entry: "./cmd/farol",
+    entry: "./apps/engine/cmd/farol",
     goVersion: "go1.27.3",
     goos: "darwin",
     goarch: "arm64",

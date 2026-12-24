@@ -14,21 +14,21 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/boot"
+	"github.com/legrch/farol/apps/engine/boot"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
+	policy "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/recovery"
+	recoverycommand "github.com/legrch/farol/apps/engine/modules/chat/command/recovery"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	recoverydomain "github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
+	recoverynative "github.com/legrch/farol/apps/engine/modules/chat/infra/native/recovery"
+	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/modules/chat/app/ports/store"
-	policy "github.com/legrch/farol/modules/chat/app/services/handoff"
-	"github.com/legrch/farol/modules/chat/app/services/recovery"
-	recoverycommand "github.com/legrch/farol/modules/chat/command/recovery"
-	"github.com/legrch/farol/modules/chat/domain/handoff"
-	"github.com/legrch/farol/modules/chat/domain/journal"
-	recoverydomain "github.com/legrch/farol/modules/chat/domain/recovery"
-	recoverynative "github.com/legrch/farol/modules/chat/infra/native/recovery"
-	lifecyclerepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
-	"github.com/legrch/farol/modules/chat/infra/result"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/profile"
-	"github.com/legrch/farol/transport/desktop"
 	"golang.org/x/sys/unix"
 )
 
@@ -51,7 +51,7 @@ func recoveryAcknowledgement(a wire.CoreRetirementAcknowledged) store.RecoveryAc
 }
 
 func preparedEmptyInputValid(in preparedEmptyInspectionInput) bool {
-	return recovery.ValidPrepared(in, desktop.ValidID, recoverynative.Profiles{})
+	return recovery.ValidPrepared(in, envelope.ValidID, recoverynative.Profiles{})
 }
 
 func inspectPreparedEmptyRecovery(ctx context.Context, in preparedEmptyInspectionInput, visit func(preparedEmptyInspection) error) error {

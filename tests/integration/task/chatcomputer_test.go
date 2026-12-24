@@ -12,30 +12,30 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/boot/container"
+	"github.com/legrch/farol/apps/engine/boot/container"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
+	chatct "github.com/legrch/farol/apps/engine/modules/chat/contracts/admission"
+	conversation "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
+	turndesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/turn"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	browser "github.com/legrch/farol/apps/engine/modules/chat/infra/browser"
+	chatcodec "github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/intent"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
+	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	relaysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/relay"
+	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
+	relaydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/relay"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	relaypeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peer/relay"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/chat/app/ports/repo"
-	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
-	chatct "github.com/legrch/farol/modules/chat/contracts/admission"
-	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
-	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
-	"github.com/legrch/farol/modules/chat/domain/bridge"
-	"github.com/legrch/farol/modules/chat/domain/journal"
-	browser "github.com/legrch/farol/modules/chat/infra/browser"
-	chatcodec "github.com/legrch/farol/modules/chat/infra/codec"
-	"github.com/legrch/farol/modules/chat/infra/gate"
-	"github.com/legrch/farol/modules/chat/infra/intent"
-	"github.com/legrch/farol/modules/chat/infra/result"
-	computercapability "github.com/legrch/farol/modules/computer/app/ports/capability"
-	computerpeer "github.com/legrch/farol/modules/computer/app/ports/peer"
-	computerstore "github.com/legrch/farol/modules/computer/app/ports/store"
-	relaysvc "github.com/legrch/farol/modules/computer/app/services/relay"
-	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
-	relaydesktop "github.com/legrch/farol/modules/computer/desktop/relay"
-	"github.com/legrch/farol/modules/computer/domain/authority"
-	relaypeer "github.com/legrch/farol/modules/computer/infra/peer/relay"
-	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // ChatComputerIngress is the composed Chat/Computer join as these tests hold it.
@@ -654,7 +654,7 @@ func TestChatComputerWireReadOutputAndFrameBounds(t *testing.T) {
 				t.Fatal(err)
 			}
 			body := []byte(chatComputerWireJSON(t, chatComputerWireInput(h)))
-			out, err := relay.Methods()["chat.computer.read"].Handle(context.Background(), desktop.Request{OperationID: "bounded-read", RequestID: "request", Body: body})
+			out, err := relay.Methods()["chat.computer.read"].Handle(context.Background(), envelope.Request{OperationID: "bounded-read", RequestID: "request", Body: body})
 			if out != nil || err == nil || err.Error() != bound.code {
 				t.Fatal("bound not applied", out != nil, err)
 			}
@@ -690,7 +690,7 @@ func relayFixture(relay *ChatComputerIngress) relaysvc.Fixture {
 // joins builds a relay owner of this root for its joins alone, without a call
 // table of its own.
 func (s *ComputerIngress) joins(d computerMutationDependencies) relaysvc.Fixture {
-	owner, err := s.relayOwner(relaypeer.New(nil, workspacect.StoreUnavailable), computercapability.RelayMutations{Repository: d.Repository, Native: d.Native, Digester: d.Digester})
+	owner, err := container.ComputerRelay(s.shared(), s.root, relaypeer.New(nil, workspacect.StoreUnavailable), computercapability.RelayMutations{Repository: d.Repository, Native: d.Native, Digester: d.Digester})
 	if err != nil {
 		panic(err)
 	}

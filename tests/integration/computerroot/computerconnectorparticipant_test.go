@@ -12,14 +12,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/port"
-	computerrepo "github.com/legrch/farol/modules/computer/app/ports/repo"
-	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
-	"github.com/legrch/farol/modules/computer/domain/authority"
-	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
-	"github.com/legrch/farol/pkg/kernel/domain/fence"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Real disposable access Store and ConnectorJournal behind the real connector
@@ -84,7 +84,7 @@ func (f *participantConnectorFixture) connector(t *testing.T, backend string) (*
 	endpoint := &connectorEndpointFixture{}
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	s, err := composeConnector(ctx, root, journal, f.clock, func(_ context.Context, b wire.ComputerConnectorBinding, methods map[string]desktop.Method) (connectorEndpoint, error) {
+	s, err := composeConnector(ctx, root, journal, f.clock, func(_ context.Context, b wire.ComputerConnectorBinding, methods map[string]envelope.Method) (connectorEndpoint, error) {
 		endpoint.value = wire.ComputerConnectorEndpoint{Binding: b, SocketPath: "/private/tmp/fixture.sock", Token: strings.Repeat("a", 64)}
 		endpoint.methods = methods
 		return endpoint, nil

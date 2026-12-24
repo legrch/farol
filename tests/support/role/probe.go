@@ -35,18 +35,18 @@ type Probe struct {
 // steps names each step's trace entry and its function, by package and name,
 // which a move of the composition keeps.
 var steps = map[string]string{
-	"fresh claim":      "modules/chat/infra/native/fresh.Start",
-	"handoff store":    "modules/chat/infra/repos/handoff.New",
-	"handoff open":     "modules/chat/app/services/handoff.(*Service).Open",
-	"journal":          "modules/chat/infra/repos/lifecycle.New",
-	"results":          "modules/chat/infra/result.NewNative",
-	"chat lifecycle":   "modules/chat/app/services/lifecycle.New",
-	"mutation store":   "modules/computer/infra/repos/mutation.New",
-	"mutation history": "modules/computer/infra/repos/mutation.(*Repository).FreshHistory",
-	"staging baseline": "modules/computer/infra/repos/mutation.(*Repository).StagingBaseline",
+	"fresh claim":      "apps/engine/modules/chat/infra/native/fresh.Start",
+	"handoff store":    "apps/engine/modules/chat/infra/repos/handoff.New",
+	"handoff open":     "apps/engine/modules/chat/app/services/handoff.(*Service).Open",
+	"journal":          "apps/engine/modules/chat/infra/repos/lifecycle.New",
+	"results":          "apps/engine/modules/chat/infra/result.NewNative",
+	"chat lifecycle":   "apps/engine/modules/chat/app/services/lifecycle.New",
+	"mutation store":   "apps/engine/modules/computer/infra/repos/mutation.New",
+	"mutation history": "apps/engine/modules/computer/infra/repos/mutation.(*Repository).FreshHistory",
+	"staging baseline": "apps/engine/modules/computer/infra/repos/mutation.(*Repository).StagingBaseline",
 	// Only a retirement replaces a journal; no start reaches it.
-	"journal replacement": "modules/chat/infra/repos/lifecycle.(*disk).replace",
-	"settings freeze":     "modules/computer/app/services/settings.(*Service).Read",
+	"journal replacement": "apps/engine/modules/chat/infra/repos/lifecycle.(*disk).replace",
+	"settings freeze":     "apps/engine/modules/computer/app/services/settings.(*Service).Read",
 }
 
 // NewProbe watches the files below root. Those it already holds are left out of

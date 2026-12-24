@@ -14,21 +14,22 @@ import (
 	"sync"
 	"time"
 
-	"github.com/legrch/farol/boot/container"
+	"github.com/legrch/farol/apps/engine/boot/container"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
+	browserdesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/browser"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/browser"
+	chatcodec "github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/intent"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/chat/app/ports/client"
-	"github.com/legrch/farol/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/modules/chat/app/services/lifecycle"
-	"github.com/legrch/farol/modules/chat/contracts/conversation"
-	browserdesktop "github.com/legrch/farol/modules/chat/desktop/browser"
-	"github.com/legrch/farol/modules/chat/domain/bridge"
-	"github.com/legrch/farol/modules/chat/domain/journal"
-	"github.com/legrch/farol/modules/chat/infra/browser"
-	chatcodec "github.com/legrch/farol/modules/chat/infra/codec"
-	"github.com/legrch/farol/modules/chat/infra/gate"
-	"github.com/legrch/farol/modules/chat/infra/intent"
-	"github.com/legrch/farol/modules/chat/infra/result"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
+	desktopserver "github.com/legrch/farol/pkg/server"
 )
 
 const fixtureBuild = "chat-responses-cpu"
@@ -148,7 +149,7 @@ func (s *state) Exchange(ctx context.Context, c bridge.Command) (bridge.Reply, e
 		return nil, errors.New("fixture_command_unsupported")
 	}
 }
-func compose(ctx context.Context, scenario string) (*desktop.Server, *state, error) {
+func compose(ctx context.Context, scenario string) (*desktopserver.Server, *state, error) {
 	if scenario != "text" && scenario != "lost-send-reply" && scenario != "reciprocal" {
 		return nil, nil, errors.New("fixture_scenario_invalid")
 	}
@@ -186,7 +187,7 @@ func compose(ctx context.Context, scenario string) (*desktop.Server, *state, err
 	}
 	for name, method := range methods {
 		original := method.Handle
-		method.Handle = func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+		method.Handle = func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 			s.mu.Lock()
 			count := s.receipt.Methods[name]
 			count.Attempts++
@@ -204,7 +205,7 @@ func compose(ctx context.Context, scenario string) (*desktop.Server, *state, err
 		}
 		methods[name] = method
 	}
-	server, err := desktop.New(desktop.Config{BuildID: fixtureBuild, ProfileID: scope.ProfileID, Generation: scope.BackendGeneration, Methods: methods})
+	server, err := desktopserver.New(desktopserver.Config{BuildID: fixtureBuild, ProfileID: scope.ProfileID, Generation: scope.BackendGeneration, Methods: methods})
 	return server, s, err
 }
 func run(args []string, in io.ReadCloser, out io.WriteCloser, diagnostic io.Writer) int {

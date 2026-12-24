@@ -95,13 +95,13 @@ func init() {
 		}
 		probes = filepath.Join(directory, "probes")
 		source := filepath.Join(directory, "probe.go")
-		main, err := filepath.Abs(filepath.Join("..", "..", "cmd", "farol", "zz_soak_probe.go"))
+		main, err := filepath.Abs(filepath.Join("..", "..", "apps", "engine", "cmd", "farol", "zz_soak_probe.go"))
 		if err != nil {
 			return err
 		}
 		// The core admits 32 connector sessions in ten minutes: the 200 of this
 		// run take far less, so the measured binary alone admits them all.
-		limited, err := filepath.Abs(filepath.Join("..", "..", "modules", "computer", "app", "services", "session", "open.go"))
+		limited, err := filepath.Abs(filepath.Join("..", "..", "apps", "engine", "modules", "computer", "app", "services", "session", "open.go"))
 		if err != nil {
 			return err
 		}

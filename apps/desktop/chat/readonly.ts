@@ -17,7 +17,7 @@ import type { DesktopGoCore } from "../core/host";
 
 export type { ReadonlyDiscard };
 
-// How much of a file Go puts in a message: modules/chat/domain/read.
+// How much of a file Go puts in a message: apps/engine/modules/chat/domain/read.
 const MAX_CHATGPT_CONTEXT_CHARACTERS = 24_000;
 
 type ReadonlyCore = Readonly<{

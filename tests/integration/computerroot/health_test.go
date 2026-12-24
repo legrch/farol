@@ -10,13 +10,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
+	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
+	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/port"
-	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
-	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
-	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
-	"github.com/legrch/farol/modules/computer/domain/authority"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Aggregate source fixtures only: real boot mapping and owner policy with an
@@ -52,7 +52,7 @@ var healthSnapshot = connectordesktop.HealthSnapshotFromWire
 
 func healthTestStatus(value uint32) *uint32 { return &value }
 
-func healthCall(t *testing.T, s *computerConnector, ctx context.Context, query wire.ComputerConnectorHealthRequest, operation string) (*desktop.Outcome, error) {
+func healthCall(t *testing.T, s *computerConnector, ctx context.Context, query wire.ComputerConnectorHealthRequest, operation string) (*envelope.Outcome, error) {
 	t.Helper()
 	raw, err := json.Marshal(query)
 	if err != nil {
@@ -62,7 +62,7 @@ func healthCall(t *testing.T, s *computerConnector, ctx context.Context, query w
 	if !ok {
 		t.Fatal("inherited health method is absent")
 	}
-	return method.Handle(ctx, desktop.Request{Body: raw, OperationID: operation})
+	return method.Handle(ctx, envelope.Request{Body: raw, OperationID: operation})
 }
 
 func healthRead(t *testing.T, s *computerConnector, query wire.ComputerConnectorHealthRequest) wire.ComputerConnectorHealthState {
@@ -100,7 +100,7 @@ func mustHealthJSON(t *testing.T, value any) []byte {
 	return raw
 }
 
-func healthRefused(t *testing.T, out *desktop.Outcome, err error) {
+func healthRefused(t *testing.T, out *envelope.Outcome, err error) {
 	t.Helper()
 	if err == nil && (out == nil || out.Status == "ok") {
 		t.Fatalf("expected a health refusal, got %+v, %v", out, err)
@@ -399,7 +399,7 @@ func TestHealthRejectsMalformedBoundaryAndOptionalConversions(t *testing.T) {
 		{"unknown nested field", strings.Replace(string(raw), `"controlPlane":{`, `"controlPlane":{"ownerStopped":true,`, 1)},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			out, err := s.Methods()["computer.connector.health"].Handle(context.Background(), desktop.Request{Body: json.RawMessage(test.raw)})
+			out, err := s.Methods()["computer.connector.health"].Handle(context.Background(), envelope.Request{Body: json.RawMessage(test.raw)})
 			healthRefused(t, out, err)
 		})
 	}
@@ -421,7 +421,7 @@ const (
 	observeOwnerRefused observeShape = "owner refused outcome"
 )
 
-func requireObserveShape(t *testing.T, out *desktop.Outcome, err error, want observeShape) {
+func requireObserveShape(t *testing.T, out *envelope.Outcome, err error, want observeShape) {
 	t.Helper()
 	var failure *workspacect.Failure
 	switch want {
@@ -653,13 +653,13 @@ func TestHealthValidatesTheWireBeforeTheAdmission(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			ctx, cancel := bounded()
 			defer cancel()
-			out, err := s.Methods()["computer.connector.health"].Handle(ctx, desktop.Request{Body: test.body, OperationID: test.operation})
+			out, err := s.Methods()["computer.connector.health"].Handle(ctx, envelope.Request{Body: test.body, OperationID: test.operation})
 			requireObserveShape(t, out, err, observeInvalid)
 		})
 	}
 	ctx, cancel := bounded()
 	defer cancel()
-	out, err := s.Methods()["computer.connector.health"].Handle(ctx, desktop.Request{Body: raw})
+	out, err := s.Methods()["computer.connector.health"].Handle(ctx, envelope.Request{Body: raw})
 	requireObserveShape(t, out, err, observeUnavailable)
 	release()
 	healthRead(t, s, good)

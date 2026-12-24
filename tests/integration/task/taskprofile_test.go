@@ -13,19 +13,19 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/boot/container"
+	"github.com/legrch/farol/apps/engine/boot/container"
+	turndesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/turn"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	peerport "github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
+	controlct "github.com/legrch/farol/apps/engine/modules/task/contracts/control"
+	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
-	"github.com/legrch/farol/modules/task/app/ports/capability"
-	clientport "github.com/legrch/farol/modules/task/app/ports/client"
-	peerport "github.com/legrch/farol/modules/task/app/ports/peer"
-	"github.com/legrch/farol/modules/task/app/ports/repo"
-	"github.com/legrch/farol/modules/task/app/services/profile"
-	controlct "github.com/legrch/farol/modules/task/contracts/control"
-	"github.com/legrch/farol/modules/task/desktop/delegation"
-	"github.com/legrch/farol/modules/task/domain/task"
-	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
-	taskrepo "github.com/legrch/farol/modules/task/infra/repos/task"
 	hostprofile "github.com/legrch/farol/pkg/profile"
 )
 
@@ -246,7 +246,7 @@ func TestTaskProfileUnknownOriginalEffectCannotSelectReplacementLifetime(t *test
 }
 
 func TestTaskProfileCloseUninitializedAndRetainedAfterCancellation(t *testing.T) {
-	if err := (&TaskProfile{}).Close(context.Background()); !errors.Is(err, task.ErrUnavailable) {
+	if err := (&container.TaskProfile{}).Close(context.Background()); !errors.Is(err, task.ErrUnavailable) {
 		t.Fatal(err)
 	}
 	f := taskProfileTestSetup(t, false)
@@ -766,6 +766,23 @@ func TestTaskProfileCloseJoinsClientAndJournalUncertainty(t *testing.T) {
 	f.profile.journal.Retire = func() error { return original }
 	if err := f.profile.Close(ctx); !errors.Is(err, task.ErrUnknown) || !errors.Is(err, original) {
 		t.Fatal("a cleanup failure was dropped", err)
+	}
+}
+
+// A Chat of another backend holds the right profile, owner and turn, and still
+// selects nothing.
+func TestTaskProfileRefusesAChatOfAnotherBackend(t *testing.T) {
+	f := taskProfileTestSetup(t, false)
+	peer := f.profile.peer
+	peer.BackendGeneration = "other-backend"
+	crossed := newTaskProfile(peer, f.profile.owner, f.profile.chat, f.task.store, f.profile.journal.Retire, f.profile.clients)
+	g, err := crossed.SelectCodex(context.Background(), f.input.turn())
+	if g != nil {
+		t.Fatal("a crossed Chat selected a turn")
+	}
+	runtimeFailure(t, err, "TASK_RUNTIME_IDENTITY_MISMATCH")
+	if len(crossed.ownedClients()) != 0 || f.task.pipe.launches.Load() != 0 {
+		t.Fatal("a refused selection built a client")
 	}
 }
 

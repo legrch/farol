@@ -14,8 +14,8 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/tests/support/role"
-	"github.com/legrch/farol/transport/desktop"
 )
 
 // serving is a first run that published its settings document, so that a
@@ -44,7 +44,7 @@ func journalBytes(t *testing.T, launch role.Launch) []byte {
 // acknowledged and that no handoff step is on disk.
 func spent(t *testing.T, launch role.Launch, runtime *role.Runtime) {
 	t.Helper()
-	for name, out := range map[string]*desktop.Outcome{
+	for name, out := range map[string]*envelope.Outcome{
 		"second prepare": runtime.Prepare(t, "second-handoff"),
 		"acknowledge":    runtime.Acknowledge(t, "handoff-1", strings.Repeat("a", 64)),
 	} {
@@ -56,9 +56,9 @@ func spent(t *testing.T, launch role.Launch, runtime *role.Runtime) {
 }
 
 // asked is one prepare under way with the context of its caller.
-func asked(t *testing.T, ctx context.Context, runtime *role.Runtime) <-chan *desktop.Outcome {
+func asked(t *testing.T, ctx context.Context, runtime *role.Runtime) <-chan *envelope.Outcome {
 	t.Helper()
-	answer := make(chan *desktop.Outcome, 1)
+	answer := make(chan *envelope.Outcome, 1)
 	go func() {
 		out, err := runtime.Ask(ctx, "core.retirement.prepare", "pending-prepare", wire.CoreRetirementPrepare{HandoffId: "handoff-1"})
 		if err != nil {
@@ -149,7 +149,7 @@ func TestNativeRetirementFailedMiddleStepPublishesNothingAndCloseReleasesEveryth
 				}
 			}
 			// No step after it ran.
-			polled := runtime.Call(t, "chat.browser.next", "", wire.BrowserNext{DeadlineMillis: desktop.Decimal(uint64(time.Now().Add(20 * time.Millisecond).UnixMilli()))})
+			polled := runtime.Call(t, "chat.browser.next", "", wire.BrowserNext{DeadlineMillis: envelope.Decimal(uint64(time.Now().Add(20 * time.Millisecond).UnixMilli()))})
 			if polled.Status != "ok" {
 				t.Fatal("browser polling was quiesced", polled)
 			}
@@ -309,7 +309,7 @@ func TestRetirementLostJournalRetirementPublishesNothing(t *testing.T) {
 	if out := runtime.Prepare(t, "handoff-1"); out.Status != "unknown" || out.Code != "NATIVE_RETIREMENT_UNKNOWN" {
 		t.Fatal("lost journal retirement", out)
 	}
-	polled := runtime.Call(t, "chat.browser.next", "", wire.BrowserNext{DeadlineMillis: desktop.Decimal(uint64(time.Now().Add(20 * time.Millisecond).UnixMilli()))})
+	polled := runtime.Call(t, "chat.browser.next", "", wire.BrowserNext{DeadlineMillis: envelope.Decimal(uint64(time.Now().Add(20 * time.Millisecond).UnixMilli()))})
 	if polled.Status != "ok" {
 		t.Fatal("a later step ran", polled)
 	}
@@ -349,7 +349,7 @@ func TestRetirementRoutesAreConcurrentAndRefuseMalformedRequestsUnclaimed(t *tes
 		if !method.Concurrent {
 			t.Fatal(name, "is serialized")
 		}
-		for _, request := range []desktop.Request{
+		for _, request := range []envelope.Request{
 			{Body: []byte(body)},
 			{OperationID: "operation", Body: []byte(`{}`)},
 			{OperationID: "operation", Body: []byte(body[:len(body)-1] + `,"handoffId":"handoff-2"}`)},

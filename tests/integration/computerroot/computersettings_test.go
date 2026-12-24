@@ -8,14 +8,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/port"
-	computerstore "github.com/legrch/farol/modules/computer/app/ports/store"
-	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
-	"github.com/legrch/farol/modules/computer/domain/authority"
-	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
-	"github.com/legrch/farol/transport/desktop"
 )
 
 // Real root/application/contract with controlled authority and native ports.
@@ -88,7 +88,7 @@ func TestSettingsListUsesPublishedOwnerWithoutChatAdmission(t *testing.T) {
 	store.revision++
 	root.rootState().SetActive(true)
 	body, _ := json.Marshal(request)
-	out, err := root.Methods()["computer.settings.list"].Handle(context.Background(), desktop.Request{RequestID: "request", Body: body})
+	out, err := root.Methods()["computer.settings.list"].Handle(context.Background(), envelope.Request{RequestID: "request", Body: body})
 	if err != nil || out == nil || out.Status != "ok" || wire.Validate("ComputerSettingsListResponse", out.Data) != nil {
 		t.Fatalf("owner list: %+v %v", out, err)
 	}
@@ -174,7 +174,7 @@ func TestSettingsListRejectsWithdrawalBeforeIOAndMalformedWire(t *testing.T) {
 	}
 	method := root.Methods()["computer.settings.list"]
 	for _, body := range []string{`{}`, `{"publication":null}`, `{"workspaceId":"work","workspaceId":"other"}`} {
-		out, err := method.Handle(context.Background(), desktop.Request{RequestID: "request", Body: json.RawMessage(body)})
+		out, err := method.Handle(context.Background(), envelope.Request{RequestID: "request", Body: json.RawMessage(body)})
 		if err != nil || out == nil || out.Status != "refused" || native.calls != 0 {
 			t.Fatalf("invalid boundary accepted: %+v %v", out, err)
 		}
@@ -594,22 +594,22 @@ func (n *settingsScriptedNative) List(ctx context.Context, r computerstore.ListR
 	return out, err
 }
 
-func settingsRefused(out *desktop.Outcome, err error) bool {
+func settingsRefused(out *envelope.Outcome, err error) bool {
 	return err == nil && out != nil && out.Status == "refused" && out.Code == "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" && out.Data == nil
 }
 
 // settingsReadCall builds a fixture and calls the Settings listing through its
 // registered method.
-func settingsReadCall(t *testing.T, native computerstore.Workspace) (*ComputerIngress, *leaseStoreFixture, func(context.Context) (*desktop.Outcome, error)) {
+func settingsReadCall(t *testing.T, native computerstore.Workspace) (*ComputerIngress, *leaseStoreFixture, func(context.Context) (*envelope.Outcome, error)) {
 	t.Helper()
 	root, store, request := leaseFixture(t)
 	root.native = native
-	return root, store, func(ctx context.Context) (*desktop.Outcome, error) {
+	return root, store, func(ctx context.Context) (*envelope.Outcome, error) {
 		body, err := json.Marshal(request)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return root.Methods()["computer.settings.list"].Handle(ctx, desktop.Request{RequestID: "read", Body: body})
+		return root.Methods()["computer.settings.list"].Handle(ctx, envelope.Request{RequestID: "read", Body: body})
 	}
 }
 
@@ -685,7 +685,7 @@ func TestOwnerSettingsListUsesPublishedGoAuthority(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			r := desktop.Request{RequestID: "list", Body: body}
+			r := envelope.Request{RequestID: "list", Body: body}
 			if mode == "effect-id" {
 				r.OperationID = "not-an-effect"
 			}
@@ -714,7 +714,7 @@ func TestSettingsReadsAfterWithdrawalAreRefused(t *testing.T) {
 	root, store, native, request := settingsFixture(t)
 	body, _ := json.Marshal(request)
 	method := root.Methods()["computer.settings.list"]
-	call := desktop.Request{RequestID: "request", Body: body}
+	call := envelope.Request{RequestID: "request", Body: body}
 	_, _ = root.rootState().Withdraw()
 	out, err := method.Handle(context.Background(), call)
 	if err != nil || out == nil || out.Status != "refused" || out.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" || out.Data != nil {
@@ -751,7 +751,7 @@ func TestSettingsReadsUseThePartsHeldAtTheCall(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := method.Handle(context.Background(), desktop.Request{RequestID: "request", Body: body})
+	out, err := method.Handle(context.Background(), envelope.Request{RequestID: "request", Body: body})
 	if err != nil || out == nil || out.Status != "ok" || registered.calls != 0 || later.calls != 1 {
 		t.Fatal(out, err, registered.calls, later.calls)
 	}

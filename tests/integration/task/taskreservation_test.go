@@ -10,15 +10,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/boot/container"
+	"github.com/legrch/farol/apps/engine/boot/container"
+	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	controlct "github.com/legrch/farol/apps/engine/modules/task/contracts/control"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	computerpeer "github.com/legrch/farol/modules/computer/app/ports/peer"
-	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
-	"github.com/legrch/farol/modules/computer/domain/authority"
-	"github.com/legrch/farol/modules/task/app/ports/repo"
-	controlct "github.com/legrch/farol/modules/task/contracts/control"
-	"github.com/legrch/farol/modules/task/domain/task"
-	taskrepo "github.com/legrch/farol/modules/task/infra/repos/task"
 )
 
 type taskReservationTestMemory struct {
@@ -92,7 +92,7 @@ func TestTaskReservationDefaultClaudeCreateAndExactResume(t *testing.T) {
 		t.Fatal("missing same-owner reservation", j.calls, f.native.starts)
 	}
 	original := j.last
-	adapter, err := taskReservation(f.task.route)
+	adapter, err := container.TaskReservation(f.task.route)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +149,7 @@ func TestTaskReservationPublicationUnknownPreventsClaudeSpawn(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			adapter, err := taskReservation(route)
+			adapter, err := container.TaskReservation(route)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -172,7 +172,7 @@ func TestTaskReservationMappingRefusesChangedOrUnrepresentableIntent(t *testing.
 	f, j := taskReservationSetup(t)
 	p := taskWireTestConnect(t, f.ingress)
 	taskWireTestData[wire.TaskMutation](t, p.call("task.create", "create-1", `{"message":"initial"}`), "TaskMutation")
-	adapter, err := taskReservation(f.task.route)
+	adapter, err := container.TaskReservation(f.task.route)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -201,7 +201,7 @@ func TestTaskReservationMappingRefusesChangedOrUnrepresentableIntent(t *testing.
 
 func TestTaskReservationRefusalCodesStayExact(t *testing.T) {
 	for _, route := range []*taskrepo.Route{nil, {}} {
-		adapter, err := taskReservation(route)
+		adapter, err := container.TaskReservation(route)
 		if err == nil || err.Error() != "TASK_RUNTIME_RESERVATION_UNAVAILABLE" {
 			t.Fatal("unselected route published", adapter, err)
 		}
@@ -210,7 +210,7 @@ func TestTaskReservationRefusalCodesStayExact(t *testing.T) {
 	f, j := taskReservationSetup(t)
 	p := taskWireTestConnect(t, f.ingress)
 	taskWireTestData[wire.TaskMutation](t, p.call("task.create", "create-1", `{"message":"initial"}`), "TaskMutation")
-	adapter, err := taskReservation(f.task.route)
+	adapter, err := container.TaskReservation(f.task.route)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -265,7 +265,7 @@ func TestTaskReservationAnswersOnlyReservedOrExisting(t *testing.T) {
 		Deadline: time.Now().Add(time.Hour)}
 	for status, want := range map[repo.ReservationStatus]processsvc.ReservationStatus{repo.Reserved: processsvc.Reserved, repo.Existing: processsvc.Existing} {
 		route := &taskReservationScript{status: status}
-		adapter, err := taskReservation(route)
+		adapter, err := container.TaskReservation(route)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -281,7 +281,7 @@ func TestTaskReservationAnswersOnlyReservedOrExisting(t *testing.T) {
 		"changed intent":   {status: repo.Reserved, change: true},
 		"changed existing": {status: repo.Existing, change: true},
 	} {
-		adapter, err := taskReservation(route)
+		adapter, err := container.TaskReservation(route)
 		if err != nil {
 			t.Fatal(err)
 		}

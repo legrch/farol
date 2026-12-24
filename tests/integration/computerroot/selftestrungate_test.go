@@ -6,11 +6,11 @@ import (
 	"testing"
 	"time"
 
-	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
-	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
-	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
-	"github.com/legrch/farol/modules/computer/domain/mutation"
-	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
+	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
+	mutationct "github.com/legrch/farol/apps/engine/modules/computer/contracts/mutation"
+	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	stageinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/stage"
 )
 
 func runGateFixture() *SettingsMutationIngress {

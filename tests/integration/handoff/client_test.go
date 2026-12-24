@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	clientport "github.com/legrch/farol/modules/task/app/ports/client"
-	"github.com/legrch/farol/modules/task/domain/task"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 // An ordinary connector lease lasts this long. The check of one create against

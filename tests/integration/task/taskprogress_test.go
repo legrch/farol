@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/task/domain/task"
 )
 
 func (j *taskRuntimeTestMemory) RecordEvent(_ context.Context, event task.ExecutionEvent) error {

@@ -3,7 +3,7 @@
 The desktop selects the Go apply/recovery/rollback helper entries; the retained
 `resources/native/update_helper.py` is no longer dispatched. Its `rename_checked`
 and `exchange_checked` operations have a Go primitive in
-`modules/release/infra/native/move`, composed by those entries. This primitive moves directory
+`apps/engine/modules/release/infra/native/move`, composed by those entries. This primitive moves directory
 entries; it owns no update policy, durable journal, admission lease, recovery,
 installation or relaunch decision; those stay with the Release owners that the
 helper entries compose.

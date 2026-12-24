@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/boot"
+	"github.com/legrch/farol/apps/engine/boot"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/tests/support/role"
-	"github.com/legrch/farol/transport/desktop"
 	"golang.org/x/sys/unix"
 )
 
@@ -97,13 +97,13 @@ type page struct {
 }
 
 type answered struct {
-	outcome *desktop.Outcome
+	outcome *envelope.Outcome
 	err     error
 }
 
 // during sends one request and serves the page while it runs, one command for
 // each kind.
-func (p *page) during(method, operation string, body any, kinds ...string) *desktop.Outcome {
+func (p *page) during(method, operation string, body any, kinds ...string) *envelope.Outcome {
 	p.t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()

@@ -15,19 +15,19 @@ import (
 	"testing"
 	"time"
 
+	chatadmission "github.com/legrch/farol/apps/engine/modules/chat/app/services/admission"
+	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
+	chatct "github.com/legrch/farol/apps/engine/modules/chat/contracts/admission"
+	domainjournal "github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
+	chatrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
+	execution "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	chatadmission "github.com/legrch/farol/modules/chat/app/services/admission"
-	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
-	chatct "github.com/legrch/farol/modules/chat/contracts/admission"
-	domainjournal "github.com/legrch/farol/modules/chat/domain/journal"
-	"github.com/legrch/farol/modules/chat/domain/turn"
-	"github.com/legrch/farol/modules/chat/infra/gate"
-	chatrepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
-	execution "github.com/legrch/farol/modules/computer/app/services/execution"
-	"github.com/legrch/farol/modules/computer/domain/authority"
-	"github.com/legrch/farol/modules/computer/infra/filesystem"
-	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 	"golang.org/x/sys/unix"
 )
 
@@ -116,7 +116,7 @@ func TestComputerNativeSelectedChatJournalToWorkspace(t *testing.T) {
 	}
 	methods := route.Methods(wire.Context{ProfileId: profile, BackendGeneration: backend}, typedCalls())
 	read := wire.ComputerReadRequest{OwnerId: binding.OwnerID, SessionId: binding.SessionID, TaskId: binding.TaskID, TaskEpoch: "7", ParticipantId: binding.ParticipantID, TurnId: binding.TurnID, Generation: "11", CallId: "read-note", WorkspaceId: "work", RelativePath: "note.md"}
-	invoke := func(method string, body any) *desktop.Outcome {
+	invoke := func(method string, body any) *envelope.Outcome {
 		t.Helper()
 		out := computerInvoke(t, methods[method], body)
 		if out.Status != "ok" {

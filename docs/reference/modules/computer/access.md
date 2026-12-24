@@ -101,7 +101,7 @@ an activation fallback for `Create`/`Open`.
 
 Chat's recovery and inspection commands require an exact inventory of a closed
 profile's Computer root
-([`ComputerNames` and `ComputerExtra`](../../../../modules/chat/domain/recovery/namespace.go)).
+([`ComputerNames` and `ComputerExtra`](../../../../apps/engine/modules/chat/domain/recovery/namespace.go)).
 Always there: `computer-access.json`, the empty `computer-access.lock` and
 `.mutation-writer.lock`, and `mutations/`. There once used: the Stop ledger, the
 connection-check history and the predecessor's check journal, each with its
@@ -159,7 +159,7 @@ Three services save one, and a shipped window reaches only the first:
 | --------------------------- | ------------------------------------------------------------------------- | ------------- | ------------------------------------ |
 | `app/services/session` open | ChatGPT, through the connector                                            | one an open   | the session's close or the next open |
 | `app/services/intent` admit | `chat.readonly.prepare`, sent only from the Chat sheet that nothing opens | one a preview | nobody                               |
-| `app/services/relay` bind   | tests alone compose it (`NewChatComputerIngress`)                         | one a turn    | nobody                               |
+| `app/services/relay` bind   | tests alone compose it (`ChatComputer`)                                   | one a turn    | nobody                               |
 
 The connector keeps at most one participant that is not revoked. A close revokes
 it, or keeps it for the next open of the same connector generation and
@@ -269,13 +269,13 @@ if err != nil {
 native := filesystem.New(trustedHome)
 service := workspacesvc.New(owner, native, clock)
 contract := workspacect.New(service)
-// Open the read of modules/computer/rpc/workspace with Core's exact backend context.
+// Open the read of apps/engine/modules/computer/rpc/workspace with Core's exact backend context.
 // Root lifetime drains work and closes owner once.
 ```
 
 Proposed shared changes remain with their owners:
 
-- Core/Lead `boot/container/serve.go`: inject the repository/native/live clock into
+- Core/Lead `apps/engine/boot/container/serve.go`: inject the repository/native/live clock into
   existing constructors and existing method registration; own drain/teardown.
   No read wire, handwritten socket protocol, or default approval is required.
 - Desktop/Lead: transfer current owner approval updates and participant admission

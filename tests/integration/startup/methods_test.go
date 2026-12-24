@@ -14,12 +14,12 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/legrch/farol/boot"
-	launchcommand "github.com/legrch/farol/modules/computer/command/launch"
-	shellinfra "github.com/legrch/farol/modules/computer/infra/shell"
-	"github.com/legrch/farol/modules/task/desktop/delegation"
+	"github.com/legrch/farol/apps/engine/boot"
+	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/command/launch"
+	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
+	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/profile"
-	"github.com/legrch/farol/transport/desktop"
 )
 
 // The registered native desktop method set of each startup graph. A method that
@@ -90,7 +90,7 @@ func launchFixture(t *testing.T, mutations bool) nativeLaunch {
 }
 
 // pollingLanes are the lanes of the reads that wait long, in every startup graph.
-var pollingLanes = map[string]desktop.Lane{
+var pollingLanes = map[string]envelope.Lane{
 	"chat.browser.next":               {Name: "browser", Body: "BrowserNext"},
 	"computer.settings.document.next": {Name: "settings", Body: "SettingsDocumentNext"},
 	"computer.connector.health":       {Name: "health", Body: "ComputerConnectorHealthRequest"},
@@ -98,7 +98,7 @@ var pollingLanes = map[string]desktop.Lane{
 
 // registeredMethods composes the launch's runtime and returns the sorted names
 // of its methods with the lanes they carry after the runtime's own wrapping.
-func registeredMethods(t *testing.T, launch nativeLaunch) ([]string, map[string]desktop.Lane) {
+func registeredMethods(t *testing.T, launch nativeLaunch) ([]string, map[string]envelope.Lane) {
 	t.Helper()
 	runtime, err := boot.NewNativeRuntime(context.Background(), launch, "startup-methods")
 	if err != nil {
@@ -113,13 +113,13 @@ func registeredMethods(t *testing.T, launch nativeLaunch) ([]string, map[string]
 	if err != nil {
 		t.Fatal(err)
 	}
-	names, lanes := make([]string, 0, len(methods)), make(map[string]desktop.Lane)
+	names, lanes := make([]string, 0, len(methods)), make(map[string]envelope.Lane)
 	for name, method := range methods {
 		if method.Handle == nil {
 			t.Fatalf("method %s has no handler after the runtime's own wrapping", name)
 		}
 		names = append(names, name)
-		if method.Lane != (desktop.Lane{}) {
+		if method.Lane != (envelope.Lane{}) {
 			lanes[name] = method.Lane
 		}
 	}

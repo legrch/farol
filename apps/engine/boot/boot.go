@@ -1,0 +1,144 @@
+package boot
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"io"
+
+	"github.com/legrch/farol/apps/engine/boot/container"
+	inspectioncommand "github.com/legrch/farol/apps/engine/modules/chat/command/inspection"
+	recoverycommand "github.com/legrch/farol/apps/engine/modules/chat/command/recovery"
+	evidencecommand "github.com/legrch/farol/apps/engine/modules/computer/command/evidence"
+	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/command/launch"
+	fenceinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/fence"
+	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
+	tunnelinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/tunnel"
+	installcommand "github.com/legrch/farol/apps/engine/modules/release/command/install"
+	"github.com/legrch/farol/apps/engine/modules/release/command/launcher"
+	slotcommand "github.com/legrch/farol/apps/engine/modules/release/command/slot"
+	updatercommand "github.com/legrch/farol/apps/engine/modules/release/command/updater"
+	slotnative "github.com/legrch/farol/apps/engine/modules/release/infra/native/slot"
+	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
+	"github.com/legrch/farol/pkg/command"
+	"github.com/legrch/farol/pkg/envelope"
+	desktopserver "github.com/legrch/farol/pkg/server"
+)
+
+// BuildID is set by the build via -ldflags; it cannot be overridden by a client.
+var BuildID = "development"
+
+// usage answers every argument no command owns.
+const usage = "usage: farol serve --profile <id>"
+
+func Serve(ctx context.Context, profileID string, in io.ReadCloser, out io.WriteCloser) error {
+	return serve(ctx, profileID, nil, in, out)
+}
+
+func serve(ctx context.Context, profileID string, launch *launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config], in io.ReadCloser, out io.WriteCloser) (result error) {
+	var bytes [16]byte
+	if _, err := rand.Read(bytes[:]); err != nil {
+		return err
+	}
+	generation := hex.EncodeToString(bytes[:])
+	tasks := container.TaskMethods()
+	tunnel := container.Tunnel()
+	// The anchor ends the tunnel's group when this process ends, however it
+	// ends; closing also joins the calls under way.
+	defer func() {
+		// A failed close joins the result and hides nothing that came before.
+		if err := tunnel.Close(); err != nil {
+			result = errors.Join(result, err)
+		}
+	}()
+	// As NewNativeRuntime composes it, joined with the tunnel before it serves.
+	compose := func(ctx context.Context, launch launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config], generation string) (launchcommand.Application[map[string]envelope.Method], error) {
+		runtime, err := container.NewNativeRuntime(ctx, launch, generation, BuildID)
+		if err != nil {
+			return nil, err
+		}
+		runtime.Connect(tunnel)
+		return runtime, nil
+	}
+	return launchcommand.Host(ctx, launch, generation, compose, func(native map[string]envelope.Method) error {
+		methods, err := envelope.Merge(tasks, container.SettingsPolicyMethods(), tunnel.Methods(), native)
+		if err != nil {
+			return errors.New("native_method_conflict")
+		}
+		server, err := desktopserver.New(desktopserver.Config{BuildID: BuildID, ProfileID: profileID, Generation: generation, Methods: methods})
+		if err != nil {
+			return err
+		}
+		return server.Serve(ctx, in, out)
+	})
+}
+
+// commandTable registers every command, serve included, by its exact first
+// argument. A one-shot command is named by its module and built by its root in
+// apps/engine/boot/container when it runs, so registering builds no graph. An entry with
+// another stream signature is a plain forwarding function that passes the same
+// values on; no stream is wrapped.
+func commandTable() (command.Table, error) {
+	slot := func() slotcommand.Dependencies[*slotnative.Publisher] { return container.ReleaseSlot(BuildID) }
+	recovery := func() recoverycommand.Dependencies { return container.ChatRecovery(BuildID) }
+	preservation := func() recoverycommand.Dependencies { return container.ChatPreservation(BuildID) }
+	inspection := func() inspectioncommand.Dependencies { return container.ChatInspection(BuildID) }
+	return command.NewTable(
+		command.Defer(launcher.New, container.ReleaseLauncher),
+		command.Defer(updatercommand.NewClosed, container.ReleaseClosedHelper),
+		command.Defer(updatercommand.NewLive, container.ReleaseLiveHelper),
+		command.Defer(recoverycommand.NewDiscover, preservation),
+		command.Defer(recoverycommand.NewObserve, preservation),
+		command.Defer(recoverycommand.NewPreserve, preservation),
+		command.Defer(slotcommand.New, slot),
+		command.Defer(recoverycommand.NewPrepare, recovery),
+		command.Defer(recoverycommand.NewInspect, recovery),
+		command.Defer(recoverycommand.NewInspectPrepared, recovery),
+		command.Defer(recoverycommand.NewPrepareInstalled, recovery),
+		command.Defer(inspectioncommand.NewState, inspection),
+		command.Defer(inspectioncommand.NewTerminated, inspection),
+		command.Defer(inspectioncommand.NewTerminal, inspection),
+		command.Defer(installcommand.New, container.ReleaseInstall),
+		command.Defer(evidencecommand.New, container.SupportReport),
+		// The leader of the tunnel client's process group. It owns its own
+		// pipes and descriptors.
+		command.Command{Name: tunnelinfra.AnchorCommand, Run: func(args []string, _ io.ReadCloser, _ io.WriteCloser, _ io.Writer) int {
+			return tunnelinfra.Anchor(args)
+		}},
+		// The supervisor and the first stage of a fenced Linux command. They
+		// read their own pipes and refuse any parent but this same binary.
+		command.Command{Name: fenceinfra.Command, Run: func(args []string, _ io.ReadCloser, _ io.WriteCloser, _ io.Writer) int {
+			return fenceinfra.Run(args)
+		}},
+		launchcommand.New(launchcommand.Dependencies[delegation.LaunchFlag, *delegation.LaunchFlag, *delegation.ReadLaunch, *shellinfra.Config]{DecodeRead: delegation.DecodeReadLaunch, DecodeShell: decodeShellLaunch, ShellLimit: shellinfra.LaunchMaximumBytes, Serve: serve}),
+	)
+}
+
+// Run dispatches the exact first argument to its command; diagnostics never use
+// stdout. Anything else, and a table that cannot be built, answers with the
+// usage line and writes nothing to stdout.
+func Run(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+	commands, err := commandTable()
+	if err != nil {
+		commands = command.Table{}
+	}
+	return commands.Run(args, in, out, diagnostics, usage)
+}
+
+// decodeShellLaunch decodes the inherited Shell metadata against what the host
+// already fixed about this child.
+func decodeShellLaunch(raw []byte, launch launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config]) (*shellinfra.Config, error) {
+	return shellinfra.DecodeLaunch(raw, shellinfra.Launch{BuildID: BuildID, ProfileID: launch.Profile.ProfileID, HostLifetimeID: launch.HostLifetimeID,
+		ChildLaunchID: launch.ChildLaunchID, Home: launch.Home, SettingsMutations: launch.SettingsMutations}, envelope.ValidID)
+}
+
+// NewNativeRuntime composes the native application of one checked launch under
+// this build. A failed composition offers no application at all.
+func NewNativeRuntime(ctx context.Context, launch launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config], generation string) (launchcommand.Application[map[string]envelope.Method], error) {
+	runtime, err := container.NewNativeRuntime(ctx, launch, generation, BuildID)
+	if err != nil {
+		return nil, err
+	}
+	return runtime, nil
+}

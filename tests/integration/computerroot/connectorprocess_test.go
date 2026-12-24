@@ -11,19 +11,19 @@ import (
 	"testing"
 	"time"
 
+	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
+	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	mutationct "github.com/legrch/farol/apps/engine/modules/computer/contracts/mutation"
+	processct "github.com/legrch/farol/apps/engine/modules/computer/contracts/process"
+	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
+	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	computerclient "github.com/legrch/farol/modules/computer/app/ports/client"
-	computerrepo "github.com/legrch/farol/modules/computer/app/ports/repo"
-	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
-	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
-	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
-	processct "github.com/legrch/farol/modules/computer/contracts/process"
-	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
-	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
-	"github.com/legrch/farol/modules/computer/domain/authority"
-	ledgerdomain "github.com/legrch/farol/modules/computer/domain/ledger"
-	"github.com/legrch/farol/modules/computer/domain/mutation"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // The process family's former boot methods, rebuilt over the app operations
@@ -696,7 +696,7 @@ func (g *ledgerProbeGate) Unlock() { g.root.Unlock() }
 func probeConnectorClaims(t *testing.T, s *computerConnector) *ledgerProbeGate {
 	t.Helper()
 	probe := &ledgerProbeGate{root: &s.root.mu, ledger: s.mutations()}
-	claims, err := operationsvc.New(operationsvc.Dependencies{Gate: probe, Revoked: s.root.revoked, Valid: desktop.ValidID, Unavailable: workspacect.StoreUnavailable})
+	claims, err := operationsvc.New(operationsvc.Dependencies{Gate: probe, Revoked: s.root.revoked, Valid: envelope.ValidID, Unavailable: workspacect.StoreUnavailable})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -14,18 +14,18 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/boot/container"
+	"github.com/legrch/farol/apps/engine/boot/container"
+	routedesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/route"
+	chatclock "github.com/legrch/farol/apps/engine/modules/chat/infra/clock"
+	owner "github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
+	desktopadapter "github.com/legrch/farol/apps/engine/modules/task/desktop/registry"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/id"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/lease"
+	repository "github.com/legrch/farol/apps/engine/modules/task/infra/repos/registry"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	routedesktop "github.com/legrch/farol/modules/chat/desktop/route"
-	chatclock "github.com/legrch/farol/modules/chat/infra/clock"
-	owner "github.com/legrch/farol/modules/task/app/services/registry"
-	desktopadapter "github.com/legrch/farol/modules/task/desktop/registry"
-	"github.com/legrch/farol/modules/task/infra/id"
-	"github.com/legrch/farol/modules/task/infra/lease"
-	repository "github.com/legrch/farol/modules/task/infra/repos/registry"
 	"github.com/legrch/farol/pkg/clock"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
-	"github.com/legrch/farol/transport/desktop"
 )
 
 // served runs the fixture and answers one request after another.
@@ -209,7 +209,7 @@ type direct struct {
 	faults    string
 	tasks     *owner.Service
 	turns     *routedesktop.Turns
-	methods   map[string]desktop.Method
+	methods   map[string]envelope.Method
 }
 
 func composed(t *testing.T) *direct {
@@ -233,7 +233,7 @@ func composed(t *testing.T) *direct {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d.methods, err = desktop.Merge(desktopadapter.Methods(d.tasks), d.turns.Methods())
+	d.methods, err = envelope.Merge(desktopadapter.Methods(d.tasks), d.turns.Methods())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -243,7 +243,7 @@ func composed(t *testing.T) *direct {
 
 // call sends one request and answers its data when ok, else status and code.
 func (d *direct) call(method, body string) string {
-	request := desktop.Request{Body: json.RawMessage(body)}
+	request := envelope.Request{Body: json.RawMessage(body)}
 	if wire.RequiresOperationID(method) {
 		request.OperationID = "operation"
 	}

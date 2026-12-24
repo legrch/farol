@@ -2,7 +2,7 @@
 
 // Package updater holds the native lanes of the closed and live release
 // updaters (run-closed-release-helper and run-live-release-helper). Each lane
-// runs the REAL compiled cmd/farol entry as a child against disposable
+// runs the REAL compiled apps/engine/cmd/farol entry as a child against disposable
 // fixtures under the process temporary directory, and only when Root
 // allocates it explicitly. Nothing here touches /Applications, an installed
 // app, the running Farol or a real profile, except the explicitly allocated
@@ -24,13 +24,13 @@ import (
 	"testing"
 	"time"
 
-	inputapp "github.com/legrch/farol/modules/release/app/services/input"
-	protocolapp "github.com/legrch/farol/modules/release/app/services/protocol"
-	"github.com/legrch/farol/modules/release/app/services/wait"
-	release "github.com/legrch/farol/modules/release/domain"
-	inputnative "github.com/legrch/farol/modules/release/infra/native/input"
-	protocolnative "github.com/legrch/farol/modules/release/infra/native/protocol"
-	updaternative "github.com/legrch/farol/modules/release/infra/native/updater"
+	inputapp "github.com/legrch/farol/apps/engine/modules/release/app/services/input"
+	protocolapp "github.com/legrch/farol/apps/engine/modules/release/app/services/protocol"
+	"github.com/legrch/farol/apps/engine/modules/release/app/services/wait"
+	release "github.com/legrch/farol/apps/engine/modules/release/domain"
+	inputnative "github.com/legrch/farol/apps/engine/modules/release/infra/native/input"
+	protocolnative "github.com/legrch/farol/apps/engine/modules/release/infra/native/protocol"
+	updaternative "github.com/legrch/farol/apps/engine/modules/release/infra/native/updater"
 	"golang.org/x/sys/unix"
 )
 
@@ -170,7 +170,7 @@ func closedHelperNativeStart(t *testing.T, dir, name, mode string, extra []*os.F
 	t.Helper()
 	// Only the scratch predecessor is spawned here; the inherited-custody child
 	// lane lives beside the updater's own composition
-	// (modules/release/app/services/updater/updater_test.go).
+	// (apps/engine/modules/release/app/services/updater/updater_test.go).
 	if mode != "predecessor" || extra != nil {
 		return nil, nil, errors.New("only the scratch predecessor is spawned here")
 	}

@@ -28,7 +28,7 @@ export type RelaunchWait = Readonly<{
 }>;
 
 // The helper's own bound from its start (EntryBudget in
-// modules/release/domain/updater/budget.go): none runs longer.
+// apps/engine/modules/release/domain/updater/budget.go): none runs longer.
 const HELPER_WAIT_MS = 600_000;
 
 export function createRelaunchWait(

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
-	state "github.com/legrch/farol/modules/computer/domain/mutation"
+	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
+	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 // Real V4 coordinator and connector policy, with an in-memory journal and a

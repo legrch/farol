@@ -1419,7 +1419,9 @@ const thrown = /(?:new Error\(|\.message\s*[!=]==)\s*$/u;
 
 describe("release update codes", () => {
   const shared = fixture<Codes>("release-update-codes.json");
-  const recheckable = source("modules/release/domain/update/refusal.go")
+  const recheckable = source(
+    "apps/engine/modules/release/domain/update/refusal.go",
+  )
     .split("var recheckable = []string{")[1]!
     .split("}")[0]!
     .match(/UPDATE_[A-Z_]+/gu)!;

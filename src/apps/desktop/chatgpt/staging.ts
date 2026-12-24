@@ -1,5 +1,5 @@
 // The private copies of an attachment task, as the page is given them. Go makes,
-// checks and removes them (modules/chat/infra/repos/staging).
+// checks and removes them (apps/engine/modules/chat/infra/repos/staging).
 
 export type ChatGptAttachmentMimeType =
   | "image/png"

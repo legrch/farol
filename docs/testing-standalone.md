@@ -9,7 +9,7 @@ See [testing scopes](testing.md) for the commands that are implemented.
 The external Go connector switch has additional tests outside this historical
 E2E inventory. `tests/unit/go-computer-mcp.test.ts` uses the MCP SDK in memory;
 connector client/host/launch/verification unit files use bounded offline fixtures.
-`go test -race -p 1 -run '^TestNativeConnectorSocket' ./transport/desktop`
+`go test -race -p 1 -run '^TestNativeConnectorSocket' ./pkg/socket`
 uses real disposable Darwin sockets and files and needs the exclusive native
 lane. It does not launch Electron, a child backend or a provider. Existing E2E
 scripts that construct `computer-launch.json` select the legacy adapter; they do
@@ -109,15 +109,16 @@ Connector mutations have separate lower-layer evidence:
 These selectors neither run native effects nor qualify the external mutation
 route, clean retirement, installed recovery or a live ChatGPT connector.
 
-`go test -race -p 1 -run '^TestNativeConnectorMutation' ./boot/... -ingress-native`
-uses the normal Go runtime with an actual private Darwin socket, mutation journal
-and disposable workspace. It covers create, collision, exact-hash edit, stale
-preimage refusal, reconnect observation, duplicate suppression and current
-authority withdrawal. Workspace approval and the inherited host open call remain
-fixtures. No Electron, child backend, MCP process, provider or real host retirement
-is exercised. It requires the exclusive native lane. The adjacent
-`TestNativeSettingsMutation*` suites protect the shared owner's Settings and
-retirement behavior, with explicit fixture terminal/host facts.
+`go test -race -p 1 -run '^TestNativeConnectorMutation' ./tests/engine`
+builds the real `farol` binary and starts it the way the desktop does, with an
+actual private socket, mutation journal and disposable workspace. It covers
+create, collision, exact-hash edit, stale preimage refusal, reconnect
+observation, duplicate suppression and current authority withdrawal. Workspace
+consent, the browser page and the MCP adapter are the test's own. No Electron,
+MCP process, provider or real host retirement is exercised. It needs no flag and
+no exclusive native lane. The `TestNativeSettingsMutation*` suites in
+`apps/engine/boot/container` protect the shared owner's Settings and retirement
+behavior, with explicit fixture terminal/host facts; they need `-ingress-native`.
 
 The gated tests skip in a plain `go test`. The core gate runs them in the
 `ingress-native` step (`node tooling/check-ingress-native.mjs`): every package

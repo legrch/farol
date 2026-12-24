@@ -246,7 +246,7 @@ function isTransparentHistoryItem(candidate: unknown): boolean {
 }
 
 // What the context owner keeps of a history: its record of an original holds
-// 1 MiB and 4096 items (`modules/chat/infra/repos/session`), the rest of the
+// 1 MiB and 4096 items (`apps/engine/modules/chat/infra/repos/session`), the rest of the
 // record included.
 export const KEPT_HISTORY_BYTES = 960 * 1_024;
 const KEPT_HISTORY_ITEMS = 4_000;

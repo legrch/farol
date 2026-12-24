@@ -47,7 +47,7 @@ describe("operation target", () => {
   });
 });
 
-// The core takes the same digest (modules/computer/domain/audit).
+// The core takes the same digest (apps/engine/modules/computer/domain/audit).
 it("digests the names as the log's owner does, whatever their order", () => {
   const one = { workspaceId: "w1", label: "One" };
   const two = { workspaceId: "w2", label: "Проект 🗂 <&>" };

@@ -15,20 +15,20 @@ import (
 	"testing"
 	"time"
 
+	chathandoff "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
+	chatjournal "github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/native/fresh"
+	handoffrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/handoff"
+	chatrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
+	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
+	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	chathandoff "github.com/legrch/farol/modules/chat/app/services/handoff"
-	chatjournal "github.com/legrch/farol/modules/chat/domain/journal"
-	"github.com/legrch/farol/modules/chat/infra/native/fresh"
-	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
-	chatrepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
-	"github.com/legrch/farol/modules/chat/infra/result"
-	"github.com/legrch/farol/modules/computer/domain/mutation"
-	lifecyclerepo "github.com/legrch/farol/modules/computer/infra/repos/lifecycle"
-	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
-	"github.com/legrch/farol/modules/task/desktop/delegation"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/tests/support/role"
-	"github.com/legrch/farol/transport/desktop"
 	"golang.org/x/sys/unix"
 )
 
@@ -123,11 +123,11 @@ func TestFreshSessionEndsTheDocumentWaitBeforeDrainReply(t *testing.T) {
 	launch.StartupMode, launch.SettingsMutations = "fresh", true
 	r := role.Start(t, launch, "fresh-idle-settings")
 	// wait asks for a settings state later than any.
-	wait := func(within time.Duration) (*desktop.Outcome, error) {
+	wait := func(within time.Duration) (*envelope.Outcome, error) {
 		return r.Ask(context.Background(), "computer.settings.document.next", "", map[string]string{"after": "18446744073709551615", "deadlineMillis": fmt.Sprint(time.Now().Add(within).UnixMilli())})
 	}
 	type answer struct {
-		out *desktop.Outcome
+		out *envelope.Outcome
 		err error
 	}
 	done := make(chan answer, 1)
@@ -169,6 +169,11 @@ func TestFreshSessionRetainsHistoryWithoutPreviousRetirement(t *testing.T) {
 		}
 		if _, ok := r.Methods()["core.retirement.prepare"]; ok {
 			t.Fatal("old retirement route exposed")
+		}
+		for name := range r.Methods() {
+			if strings.HasPrefix(name, "computer.process.") || slices.Contains([]string{"computer.workspace.write", "computer.workspace.edit", "computer.workspace.remove", "computer.workspace.mutation.read"}, name) {
+				t.Fatal("fresh run without settings mutations offers", name)
+			}
 		}
 		sessions, err := filepath.Glob(filepath.Join(launch.Profile.Root, "chat", "fresh-*", "chat", "*"))
 		if err != nil || !slices.ContainsFunc(sessions, func(file string) bool { return !slices.Contains(earlier, file) }) {

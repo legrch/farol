@@ -1,0 +1,139 @@
+//go:build unix
+
+package tunnel
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+)
+
+// The version output of the reviewed client: semver first, with its build.
+const reviewedVersion = "0.0.14+0f870e50a973fa820d4c409000059e181e8d242b (git sha: 0f870e50a973fa820d4c409000059e181e8d242b)"
+
+// probed is a supervisor over a picked link whose client answers by script.
+type probed struct {
+	supervisor       *Supervisor
+	selected, target string
+	digest           string
+	asked            [][]string
+}
+
+func newProbed(t *testing.T, answer func([]string) (string, string, error)) *probed {
+	t.Helper()
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	must(t, err)
+	target := filepath.Join(base, "client-target")
+	must(t, os.WriteFile(target, []byte("#!/bin/sh\nexit 0\n"), 0o755))
+	p := &probed{selected: filepath.Join(base, "tunnel-client"), target: target, digest: digestOf(t, target)}
+	must(t, os.Symlink(target, p.selected))
+	p.supervisor, err = New(Config{Root: filepath.Join(base, "root"), Home: base, Temp: base, Anchor: []string{"/anchor"}})
+	must(t, err)
+	p.supervisor.system.run = func(_ context.Context, run command) (bool, error) {
+		if run.path != target || run.directory != base || run.timeout != probeCommandTimeout {
+			t.Fatalf("command: %+v", run)
+		}
+		for _, variable := range run.environment {
+			if strings.HasPrefix(variable, "HOME=") || strings.HasPrefix(variable, "TUNNEL_CLIENT_") {
+				t.Fatal("a probe was given", variable)
+			}
+		}
+		p.asked = append(p.asked, run.arguments)
+		stdout, stderr, err := answer(run.arguments)
+		run.stdout.WriteString(stdout)
+		run.stderr.WriteString(stderr)
+		return true, err
+	}
+	return p
+}
+
+func reviewed(version string) func([]string) (string, string, error) {
+	return func(arguments []string) (string, string, error) {
+		if arguments[0] == "--version" {
+			return version + "\n", "", nil
+		}
+		for _, surface := range surfaces {
+			if slices.Equal(surface.arguments, arguments) {
+				return strings.Join(surface.flags, "\n"), "", nil
+			}
+		}
+		return "Run diagnostics for a tunnel profile.\n", "", nil
+	}
+}
+
+func TestProbeAsksTheReviewedSurfacesOnce(t *testing.T) {
+	for name, version := range map[string]string{"bare": reviewedVersion, "labeled": "tunnel-client version " + reviewedVersion} {
+		p := newProbed(t, reviewed(version))
+		got, err := p.supervisor.Probe(context.Background(), client.TunnelSelection{Path: p.selected})
+		must(t, err)
+		want := client.TunnelProbed{Executable: client.TunnelExecutable{Path: p.target, SHA256: p.digest},
+			Version: "0.0.14+0f870e50a973fa820d4c409000059e181e8d242b"}
+		if *got != want {
+			t.Fatal(name, *got)
+		}
+		asked := [][]string{{"--version"}, {"help", "init"}, {"doctor", "--help"}, {"help", "run"}}
+		if !slices.EqualFunc(p.asked, asked, slices.Equal) {
+			t.Fatal(name, p.asked)
+		}
+	}
+}
+
+func TestProbeRefuses(t *testing.T) {
+	incompatible := func(output string) func([]string) (string, string, error) {
+		return func([]string) (string, string, error) { return output, "", nil }
+	}
+	for name, c := range map[string]struct {
+		answer func([]string) (string, string, error)
+		change func(*probed, *client.TunnelSelection)
+		want   string
+		asked  int
+	}{
+		"discovery drift": {answer: reviewed(reviewedVersion), want: "TUNNEL_CLIENT_DISCOVERY_CANDIDATE_STALE",
+			change: func(p *probed, s *client.TunnelSelection) {
+				s.Expected = &client.TunnelExecutable{Path: p.target, SHA256: strings.Repeat("f", 64)}
+			}},
+		"writable": {answer: reviewed(reviewedVersion), want: "TUNNEL_CLIENT_EXECUTABLE_UNSAFE",
+			change: func(p *probed, _ *client.TunnelSelection) { must(t, os.Chmod(p.target, 0o777)) }},
+		"relative": {answer: reviewed(reviewedVersion), want: "TUNNEL_CLIENT_SELECTION_INVALID",
+			change: func(_ *probed, s *client.TunnelSelection) { s.Path = "tunnel-client" }},
+		"trailing":      {answer: incompatible("0.0.14+build trailing junk\n"), want: "TUNNEL_CLIENT_INCOMPATIBLE", asked: 1},
+		"prefix":        {answer: incompatible("prefix 0.0.14+build\n"), want: "TUNNEL_CLIENT_INCOMPATIBLE", asked: 1},
+		"two lines":     {answer: incompatible("0.0.14+build\nunexpected\n"), want: "TUNNEL_CLIENT_INCOMPATIBLE", asked: 1},
+		"other build":   {answer: incompatible("0.0.14+build (git sha: 1234567)\n"), want: "TUNNEL_CLIENT_INCOMPATIBLE", asked: 1},
+		"both streams":  {answer: func([]string) (string, string, error) { return "1.0.0", "1.0.0", nil }, want: "TUNNEL_CLIENT_INCOMPATIBLE", asked: 1},
+		"missing flags": {answer: incompatible("1.0.0"), want: "TUNNEL_CLIENT_INCOMPATIBLE", asked: 2},
+		"failed":        {answer: func([]string) (string, string, error) { return "", "", errors.New("exit 1") }, want: "TUNNEL_CLIENT_PROBE_FAILED", asked: 1},
+	} {
+		p := newProbed(t, c.answer)
+		selection := client.TunnelSelection{Path: p.selected}
+		if c.change != nil {
+			c.change(p, &selection)
+		}
+		got, err := p.supervisor.Probe(context.Background(), selection)
+		if got != nil || err == nil || err.Error() != c.want || len(p.asked) != c.asked {
+			t.Error(name, got, err, len(p.asked))
+		}
+	}
+}
+
+// The production runner keeps both streams of a real script.
+func TestProbeReadsTheStreamsOfARealClient(t *testing.T) {
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	must(t, err)
+	path := filepath.Join(base, "tunnel-client")
+	must(t, os.WriteFile(path, []byte("#!/bin/sh\ncase $1 in\n--version) echo 1.0.0 >&2 ;;\n*) echo '"+
+		"--profile --profile-dir --tunnel-id --control-plane-api-key-ref --health-listen-addr --mcp-command --json --explain --health.listen-addr --health.url-file --pid.file' ;;\nesac\n"), 0o755))
+	s, err := New(Config{Root: filepath.Join(base, "root"), Home: base, Temp: base, Anchor: []string{"/anchor"}})
+	must(t, err)
+	got, err := s.Probe(context.Background(), client.TunnelSelection{Path: path})
+	must(t, err)
+	if got.Version != "1.0.0" || got.Executable.Path != path {
+		t.Fatalf("probe: %+v", got)
+	}
+}

@@ -15,14 +15,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/boot"
-	"github.com/legrch/farol/modules/chat/domain/recovery"
-	computerpeer "github.com/legrch/farol/modules/computer/app/ports/peer"
-	computerrepo "github.com/legrch/farol/modules/computer/app/ports/repo"
-	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
-	"github.com/legrch/farol/modules/computer/domain/authority"
-	domain "github.com/legrch/farol/modules/computer/domain/mutation"
-	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
+	"github.com/legrch/farol/apps/engine/boot"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
+	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	"github.com/legrch/farol/pkg/profile"
 )
 

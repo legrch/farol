@@ -2,12 +2,12 @@
   {
     "name": "unadmitted package contextcheckpoint",
     "files": {
-      "modules/chat/domain/contextcheckpoint/policy.go": "package contextcheckpoint\n"
+      "apps/engine/modules/chat/domain/contextcheckpoint/policy.go": "package contextcheckpoint\n"
     },
     "reports": [
       {
         "code": "GO_PACKAGE_NAME",
-        "file": "modules/chat/domain/contextcheckpoint",
+        "file": "apps/engine/modules/chat/domain/contextcheckpoint",
         "detail": "Package name outside the admitted vocabulary: contextcheckpoint"
       }
     ],
@@ -16,12 +16,12 @@
   {
     "name": "unadmitted package turns",
     "files": {
-      "modules/chat/domain/turns/policy.go": "package turns\n"
+      "apps/engine/modules/chat/domain/turns/policy.go": "package turns\n"
     },
     "reports": [
       {
         "code": "GO_PACKAGE_NAME",
-        "file": "modules/chat/domain/turns",
+        "file": "apps/engine/modules/chat/domain/turns",
         "detail": "Package name outside the admitted vocabulary: turns"
       }
     ],
@@ -30,12 +30,12 @@
   {
     "name": "unadmitted package turn2",
     "files": {
-      "modules/chat/domain/turn2/policy.go": "package turn2\n"
+      "apps/engine/modules/chat/domain/turn2/policy.go": "package turn2\n"
     },
     "reports": [
       {
         "code": "GO_PACKAGE_NAME",
-        "file": "modules/chat/domain/turn2",
+        "file": "apps/engine/modules/chat/domain/turn2",
         "detail": "Package name outside the admitted vocabulary: turn2"
       }
     ],
@@ -44,12 +44,12 @@
   {
     "name": "unadmitted package turn_name",
     "files": {
-      "modules/chat/domain/turn_name/policy.go": "package turn_name\n"
+      "apps/engine/modules/chat/domain/turn_name/policy.go": "package turn_name\n"
     },
     "reports": [
       {
         "code": "GO_PACKAGE_NAME",
-        "file": "modules/chat/domain/turn_name",
+        "file": "apps/engine/modules/chat/domain/turn_name",
         "detail": "Package name outside the admitted vocabulary: turn_name"
       }
     ],
@@ -58,12 +58,12 @@
   {
     "name": "unadmitted package Turn",
     "files": {
-      "modules/chat/domain/Turn/policy.go": "package Turn\n"
+      "apps/engine/modules/chat/domain/Turn/policy.go": "package Turn\n"
     },
     "reports": [
       {
         "code": "GO_PACKAGE_NAME",
-        "file": "modules/chat/domain/Turn",
+        "file": "apps/engine/modules/chat/domain/Turn",
         "detail": "Package name outside the admitted vocabulary: Turn"
       }
     ],
@@ -72,12 +72,12 @@
   {
     "name": "catch-all package util",
     "files": {
-      "modules/chat/domain/util/policy.go": "package util\n"
+      "apps/engine/modules/chat/domain/util/policy.go": "package util\n"
     },
     "reports": [
       {
         "code": "GO_CATCH_ALL_NAME",
-        "file": "modules/chat/domain/util",
+        "file": "apps/engine/modules/chat/domain/util",
         "detail": "Catch-all package name: util"
       }
     ],
@@ -86,12 +86,12 @@
   {
     "name": "catch-all file util",
     "files": {
-      "modules/chat/app/services/turn/util.go": "package turn\n"
+      "apps/engine/modules/chat/app/services/turn/util.go": "package turn\n"
     },
     "reports": [
       {
         "code": "GO_CATCH_ALL_NAME",
-        "file": "modules/chat/app/services/turn/util.go",
+        "file": "apps/engine/modules/chat/app/services/turn/util.go",
         "detail": "Catch-all production file name: util"
       }
     ],
@@ -100,12 +100,12 @@
   {
     "name": "catch-all package utils",
     "files": {
-      "modules/chat/domain/utils/policy.go": "package utils\n"
+      "apps/engine/modules/chat/domain/utils/policy.go": "package utils\n"
     },
     "reports": [
       {
         "code": "GO_CATCH_ALL_NAME",
-        "file": "modules/chat/domain/utils",
+        "file": "apps/engine/modules/chat/domain/utils",
         "detail": "Catch-all package name: utils"
       }
     ],
@@ -114,12 +114,12 @@
   {
     "name": "catch-all file utils",
     "files": {
-      "modules/chat/app/services/turn/utils.go": "package turn\n"
+      "apps/engine/modules/chat/app/services/turn/utils.go": "package turn\n"
     },
     "reports": [
       {
         "code": "GO_CATCH_ALL_NAME",
-        "file": "modules/chat/app/services/turn/utils.go",
+        "file": "apps/engine/modules/chat/app/services/turn/utils.go",
         "detail": "Catch-all production file name: utils"
       }
     ],
@@ -128,12 +128,12 @@
   {
     "name": "catch-all package common",
     "files": {
-      "modules/chat/domain/common/policy.go": "package common\n"
+      "apps/engine/modules/chat/domain/common/policy.go": "package common\n"
     },
     "reports": [
       {
         "code": "GO_CATCH_ALL_NAME",
-        "file": "modules/chat/domain/common",
+        "file": "apps/engine/modules/chat/domain/common",
         "detail": "Catch-all package name: common"
       }
     ],
@@ -142,12 +142,12 @@
   {
     "name": "catch-all file common",
     "files": {
-      "modules/chat/app/services/turn/common.go": "package turn\n"
+      "apps/engine/modules/chat/app/services/turn/common.go": "package turn\n"
     },
     "reports": [
       {
         "code": "GO_CATCH_ALL_NAME",
-        "file": "modules/chat/app/services/turn/common.go",
+        "file": "apps/engine/modules/chat/app/services/turn/common.go",
         "detail": "Catch-all production file name: common"
       }
     ],
@@ -156,12 +156,12 @@
   {
     "name": "catch-all package helper",
     "files": {
-      "modules/chat/domain/helper/policy.go": "package helper\n"
+      "apps/engine/modules/chat/domain/helper/policy.go": "package helper\n"
     },
     "reports": [
       {
         "code": "GO_CATCH_ALL_NAME",
-        "file": "modules/chat/domain/helper",
+        "file": "apps/engine/modules/chat/domain/helper",
         "detail": "Catch-all package name: helper"
       }
     ],
@@ -170,12 +170,12 @@
   {
     "name": "catch-all file helper",
     "files": {
-      "modules/chat/app/services/turn/helper.go": "package turn\n"
+      "apps/engine/modules/chat/app/services/turn/helper.go": "package turn\n"
     },
     "reports": [
       {
         "code": "GO_CATCH_ALL_NAME",
-        "file": "modules/chat/app/services/turn/helper.go",
+        "file": "apps/engine/modules/chat/app/services/turn/helper.go",
         "detail": "Catch-all production file name: helper"
       }
     ],
@@ -184,12 +184,12 @@
   {
     "name": "catch-all package helpers",
     "files": {
-      "modules/chat/domain/helpers/policy.go": "package helpers\n"
+      "apps/engine/modules/chat/domain/helpers/policy.go": "package helpers\n"
     },
     "reports": [
       {
         "code": "GO_CATCH_ALL_NAME",
-        "file": "modules/chat/domain/helpers",
+        "file": "apps/engine/modules/chat/domain/helpers",
         "detail": "Catch-all package name: helpers"
       }
     ],
@@ -198,12 +198,12 @@
   {
     "name": "catch-all file helpers",
     "files": {
-      "modules/chat/app/services/turn/helpers.go": "package turn\n"
+      "apps/engine/modules/chat/app/services/turn/helpers.go": "package turn\n"
     },
     "reports": [
       {
         "code": "GO_CATCH_ALL_NAME",
-        "file": "modules/chat/app/services/turn/helpers.go",
+        "file": "apps/engine/modules/chat/app/services/turn/helpers.go",
         "detail": "Catch-all production file name: helpers"
       }
     ],
@@ -212,12 +212,12 @@
   {
     "name": "catch-all package types",
     "files": {
-      "modules/chat/domain/types/policy.go": "package types\n"
+      "apps/engine/modules/chat/domain/types/policy.go": "package types\n"
     },
     "reports": [
       {
         "code": "GO_CATCH_ALL_NAME",
-        "file": "modules/chat/domain/types",
+        "file": "apps/engine/modules/chat/domain/types",
         "detail": "Catch-all package name: types"
       }
     ],
@@ -226,12 +226,12 @@
   {
     "name": "catch-all file types",
     "files": {
-      "modules/chat/app/services/turn/types.go": "package turn\n"
+      "apps/engine/modules/chat/app/services/turn/types.go": "package turn\n"
     },
     "reports": [
       {
         "code": "GO_CATCH_ALL_NAME",
-        "file": "modules/chat/app/services/turn/types.go",
+        "file": "apps/engine/modules/chat/app/services/turn/types.go",
         "detail": "Catch-all production file name: types"
       }
     ],
@@ -240,12 +240,12 @@
   {
     "name": "catch-all package values",
     "files": {
-      "modules/chat/domain/values/policy.go": "package values\n"
+      "apps/engine/modules/chat/domain/values/policy.go": "package values\n"
     },
     "reports": [
       {
         "code": "GO_CATCH_ALL_NAME",
-        "file": "modules/chat/domain/values",
+        "file": "apps/engine/modules/chat/domain/values",
         "detail": "Catch-all package name: values"
       }
     ],
@@ -254,12 +254,12 @@
   {
     "name": "catch-all file values",
     "files": {
-      "modules/chat/app/services/turn/values.go": "package turn\n"
+      "apps/engine/modules/chat/app/services/turn/values.go": "package turn\n"
     },
     "reports": [
       {
         "code": "GO_CATCH_ALL_NAME",
-        "file": "modules/chat/app/services/turn/values.go",
+        "file": "apps/engine/modules/chat/app/services/turn/values.go",
         "detail": "Catch-all production file name: values"
       }
     ],
@@ -268,12 +268,12 @@
   {
     "name": "catch-all package misc",
     "files": {
-      "modules/chat/domain/misc/policy.go": "package misc\n"
+      "apps/engine/modules/chat/domain/misc/policy.go": "package misc\n"
     },
     "reports": [
       {
         "code": "GO_CATCH_ALL_NAME",
-        "file": "modules/chat/domain/misc",
+        "file": "apps/engine/modules/chat/domain/misc",
         "detail": "Catch-all package name: misc"
       }
     ],
@@ -282,12 +282,12 @@
   {
     "name": "catch-all file misc",
     "files": {
-      "modules/chat/app/services/turn/misc.go": "package turn\n"
+      "apps/engine/modules/chat/app/services/turn/misc.go": "package turn\n"
     },
     "reports": [
       {
         "code": "GO_CATCH_ALL_NAME",
-        "file": "modules/chat/app/services/turn/misc.go",
+        "file": "apps/engine/modules/chat/app/services/turn/misc.go",
         "detail": "Catch-all production file name: misc"
       }
     ],
@@ -296,12 +296,12 @@
   {
     "name": "catch-all package manager",
     "files": {
-      "modules/chat/domain/manager/policy.go": "package manager\n"
+      "apps/engine/modules/chat/domain/manager/policy.go": "package manager\n"
     },
     "reports": [
       {
         "code": "GO_CATCH_ALL_NAME",
-        "file": "modules/chat/domain/manager",
+        "file": "apps/engine/modules/chat/domain/manager",
         "detail": "Catch-all package name: manager"
       }
     ],
@@ -310,12 +310,12 @@
   {
     "name": "catch-all file manager",
     "files": {
-      "modules/chat/app/services/turn/manager.go": "package turn\n"
+      "apps/engine/modules/chat/app/services/turn/manager.go": "package turn\n"
     },
     "reports": [
       {
         "code": "GO_CATCH_ALL_NAME",
-        "file": "modules/chat/app/services/turn/manager.go",
+        "file": "apps/engine/modules/chat/app/services/turn/manager.go",
         "detail": "Catch-all production file name: manager"
       }
     ],
@@ -324,12 +324,12 @@
   {
     "name": "package clauses are checked independently of directory names",
     "files": {
-      "modules/chat/domain/turn/policy.go": "package contextcheckpoint\n"
+      "apps/engine/modules/chat/domain/turn/policy.go": "package contextcheckpoint\n"
     },
     "reports": [
       {
         "code": "GO_PACKAGE_NAME",
-        "file": "modules/chat/domain/turn",
+        "file": "apps/engine/modules/chat/domain/turn",
         "detail": "Package name outside the admitted vocabulary: contextcheckpoint"
       }
     ],
@@ -338,14 +338,14 @@
   {
     "name": "app/capabilities/guard imports a service",
     "files": {
-      "modules/chat/app/capabilities/guard/policy.go": "package guard\nimport _ \"github.com/legrch/farol/modules/chat/app/services/turn\"\n",
-      "modules/chat/app/services/turn/service.go": "package turn\n"
+      "apps/engine/modules/chat/app/capabilities/guard/policy.go": "package guard\nimport _ \"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn\"\n",
+      "apps/engine/modules/chat/app/services/turn/service.go": "package turn\n"
     },
     "reports": [
       {
         "code": "GO_CAPABILITY_DIRECTION",
-        "file": "modules/chat/app/capabilities/guard/policy.go",
-        "detail": "github.com/legrch/farol/modules/chat/app/services/turn"
+        "file": "apps/engine/modules/chat/app/capabilities/guard/policy.go",
+        "detail": "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
       }
     ],
     "blocking": []
@@ -353,14 +353,14 @@
   {
     "name": "infra/client imports a service",
     "files": {
-      "modules/chat/infra/client/policy.go": "package client\nimport _ \"github.com/legrch/farol/modules/chat/app/services/turn\"\n",
-      "modules/chat/app/services/turn/service.go": "package turn\n"
+      "apps/engine/modules/chat/infra/client/policy.go": "package client\nimport _ \"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn\"\n",
+      "apps/engine/modules/chat/app/services/turn/service.go": "package turn\n"
     },
     "reports": [
       {
         "code": "GO_INFRA_SERVICE",
-        "file": "modules/chat/infra/client/policy.go",
-        "detail": "github.com/legrch/farol/modules/chat/app/services/turn"
+        "file": "apps/engine/modules/chat/infra/client/policy.go",
+        "detail": "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
       }
     ],
     "blocking": []
@@ -368,10 +368,10 @@
   {
     "name": "allowed capability and infrastructure ports",
     "files": {
-      "modules/chat/app/services/turn/create.go": "package turn\nimport _ \"github.com/legrch/farol/modules/chat/app/capabilities/guard\"\n",
-      "modules/chat/app/capabilities/guard/policy.go": "package guard\nimport _ \"github.com/legrch/farol/modules/chat/app/port\"\n",
-      "modules/chat/infra/client/client.go": "package client\nimport _ \"github.com/legrch/farol/modules/chat/app/port\"\n",
-      "modules/chat/app/port/clock.go": "package port\n"
+      "apps/engine/modules/chat/app/services/turn/create.go": "package turn\nimport _ \"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/guard\"\n",
+      "apps/engine/modules/chat/app/capabilities/guard/policy.go": "package guard\nimport _ \"github.com/legrch/farol/apps/engine/modules/chat/app/port\"\n",
+      "apps/engine/modules/chat/infra/client/client.go": "package client\nimport _ \"github.com/legrch/farol/apps/engine/modules/chat/app/port\"\n",
+      "apps/engine/modules/chat/app/port/clock.go": "package port\n"
     },
     "reports": [],
     "blocking": []
@@ -379,12 +379,12 @@
   {
     "name": "direct cross-operation DTO alias",
     "files": {
-      "modules/chat/app/services/turn/read.go": "package turn\ntype ReadRequest = CheckRequest\n"
+      "apps/engine/modules/chat/app/services/turn/read.go": "package turn\ntype ReadRequest = CheckRequest\n"
     },
     "reports": [
       {
         "code": "GO_DTO_ALIAS",
-        "file": "modules/chat/app/services/turn/read.go",
+        "file": "apps/engine/modules/chat/app/services/turn/read.go",
         "detail": "DTO alias ReadRequest = CheckRequest"
       }
     ],
@@ -393,17 +393,17 @@
   {
     "name": "grouped cross-operation DTO alias",
     "files": {
-      "modules/chat/app/services/turn/read.go": "package turn\ntype (\n ReadRequest = CheckRequest\n ReadResponse = ExecuteResponse\n)\n"
+      "apps/engine/modules/chat/app/services/turn/read.go": "package turn\ntype (\n ReadRequest = CheckRequest\n ReadResponse = ExecuteResponse\n)\n"
     },
     "reports": [
       {
         "code": "GO_DTO_ALIAS",
-        "file": "modules/chat/app/services/turn/read.go",
+        "file": "apps/engine/modules/chat/app/services/turn/read.go",
         "detail": "DTO alias ReadResponse = ExecuteResponse"
       },
       {
         "code": "GO_DTO_ALIAS",
-        "file": "modules/chat/app/services/turn/read.go",
+        "file": "apps/engine/modules/chat/app/services/turn/read.go",
         "detail": "DTO alias ReadRequest = CheckRequest"
       }
     ],
@@ -412,12 +412,12 @@
   {
     "name": "generic cross-operation DTO alias",
     "files": {
-      "modules/chat/app/services/turn/read.go": "package turn\ntype ReadResult[T any] = CheckResult[T]\n"
+      "apps/engine/modules/chat/app/services/turn/read.go": "package turn\ntype ReadResult[T any] = CheckResult[T]\n"
     },
     "reports": [
       {
         "code": "GO_DTO_ALIAS",
-        "file": "modules/chat/app/services/turn/read.go",
+        "file": "apps/engine/modules/chat/app/services/turn/read.go",
         "detail": "DTO alias ReadResult = CheckResult"
       }
     ],
@@ -426,13 +426,13 @@
   {
     "name": "cross-layer same-operation alias from app/services/turn",
     "files": {
-      "modules/chat/contracts/turn/contract.go": "package turn\nimport operation \"github.com/legrch/farol/modules/chat/app/services/turn\"\ntype ReadRequest = operation.ReadRequest\n",
-      "modules/chat/app/services/turn/read.go": "package turn\ntype ReadRequest struct{}\n"
+      "apps/engine/modules/chat/contracts/turn/contract.go": "package turn\nimport operation \"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn\"\ntype ReadRequest = operation.ReadRequest\n",
+      "apps/engine/modules/chat/app/services/turn/read.go": "package turn\ntype ReadRequest struct{}\n"
     },
     "reports": [
       {
         "code": "GO_DTO_ALIAS",
-        "file": "modules/chat/contracts/turn/contract.go",
+        "file": "apps/engine/modules/chat/contracts/turn/contract.go",
         "detail": "DTO alias ReadRequest = operation.ReadRequest"
       }
     ],
@@ -441,13 +441,13 @@
   {
     "name": "cross-layer same-operation alias from domain/turn",
     "files": {
-      "modules/chat/contracts/turn/contract.go": "package turn\nimport operation \"github.com/legrch/farol/modules/chat/domain/turn\"\ntype ReadRequest = operation.ReadRequest\n",
-      "modules/chat/domain/turn/read.go": "package turn\ntype ReadRequest struct{}\n"
+      "apps/engine/modules/chat/contracts/turn/contract.go": "package turn\nimport operation \"github.com/legrch/farol/apps/engine/modules/chat/domain/turn\"\ntype ReadRequest = operation.ReadRequest\n",
+      "apps/engine/modules/chat/domain/turn/read.go": "package turn\ntype ReadRequest struct{}\n"
     },
     "reports": [
       {
         "code": "GO_DTO_ALIAS",
-        "file": "modules/chat/contracts/turn/contract.go",
+        "file": "apps/engine/modules/chat/contracts/turn/contract.go",
         "detail": "DTO alias ReadRequest = operation.ReadRequest"
       }
     ],
@@ -456,13 +456,13 @@
   {
     "name": "cross-service same-operation alias",
     "files": {
-      "modules/chat/app/services/turn/read.go": "package turn\nimport \"github.com/legrch/farol/modules/chat/app/services/browse\"\ntype ReadRequest = browse.ReadRequest\n",
-      "modules/chat/app/services/browse/read.go": "package browse\ntype ReadRequest struct{}\n"
+      "apps/engine/modules/chat/app/services/turn/read.go": "package turn\nimport \"github.com/legrch/farol/apps/engine/modules/chat/app/services/browse\"\ntype ReadRequest = browse.ReadRequest\n",
+      "apps/engine/modules/chat/app/services/browse/read.go": "package browse\ntype ReadRequest struct{}\n"
     },
     "reports": [
       {
         "code": "GO_DTO_ALIAS",
-        "file": "modules/chat/app/services/turn/read.go",
+        "file": "apps/engine/modules/chat/app/services/turn/read.go",
         "detail": "DTO alias ReadRequest = browse.ReadRequest"
       }
     ],
@@ -471,7 +471,7 @@
   {
     "name": "aliases are not defined types or comments",
     "files": {
-      "modules/chat/app/services/turn/read.go": "package turn\n// type ReadRequest = CheckRequest\nconst text = `type ReadRequest = CheckRequest`\ntype ReadRequest CheckRequest\ntype ReadResult = ReadView\ntype Handle = Session\ntype Group struct { ReadRequest CheckRequest }\nfunc local() { type ReadRequest = CheckRequest }\n"
+      "apps/engine/modules/chat/app/services/turn/read.go": "package turn\n// type ReadRequest = CheckRequest\nconst text = `type ReadRequest = CheckRequest`\ntype ReadRequest CheckRequest\ntype ReadResult = ReadView\ntype Handle = Session\ntype Group struct { ReadRequest CheckRequest }\nfunc local() { type ReadRequest = CheckRequest }\n"
     },
     "reports": [],
     "blocking": []
@@ -479,7 +479,7 @@
   {
     "name": "tests and generated schema keep existing exclusions",
     "files": {
-      "modules/chat/app/services/turn/read_test.go": "package turn\ntype ReadRequest = CheckRequest\n",
+      "apps/engine/modules/chat/app/services/turn/read_test.go": "package turn\ntype ReadRequest = CheckRequest\n",
       "gen/desktop/v1/types.go": "// Code generated by Farol schema generator. DO NOT EDIT.\npackage v1\ntype ReadRequest = CheckRequest\n"
     },
     "reports": [],
@@ -488,12 +488,12 @@
   {
     "name": "existing blockers stay blocking",
     "files": {
-      "modules/chat/app/services/turn/create.go": "package turn\nimport _ \"os\"\ntype ReadRequest = CheckRequest\n"
+      "apps/engine/modules/chat/app/services/turn/create.go": "package turn\nimport _ \"os\"\ntype ReadRequest = CheckRequest\n"
     },
     "reports": [
       {
         "code": "GO_DTO_ALIAS",
-        "file": "modules/chat/app/services/turn/create.go",
+        "file": "apps/engine/modules/chat/app/services/turn/create.go",
         "detail": "DTO alias ReadRequest = CheckRequest"
       }
     ],
@@ -502,13 +502,13 @@
   {
     "name": "same-layer independent contract DTO alias",
     "files": {
-      "modules/chat/contracts/turn/contract.go": "package turn\nimport operation \"github.com/legrch/farol/modules/chat/contracts/browse\"\ntype ReadRequest = operation.ReadRequest\n",
-      "modules/chat/contracts/browse/contract.go": "package browse\ntype ReadRequest struct{}\n"
+      "apps/engine/modules/chat/contracts/turn/contract.go": "package turn\nimport operation \"github.com/legrch/farol/apps/engine/modules/chat/contracts/browse\"\ntype ReadRequest = operation.ReadRequest\n",
+      "apps/engine/modules/chat/contracts/browse/contract.go": "package browse\ntype ReadRequest struct{}\n"
     },
     "reports": [
       {
         "code": "GO_DTO_ALIAS",
-        "file": "modules/chat/contracts/turn/contract.go",
+        "file": "apps/engine/modules/chat/contracts/turn/contract.go",
         "detail": "DTO alias ReadRequest = operation.ReadRequest"
       }
     ],
@@ -517,15 +517,15 @@
   {
     "name": "G2b admitted package words are not reported",
     "files": {
-      "modules/chat/domain/integration/policy.go": "package integration\n",
-      "modules/chat/domain/startup/policy.go": "package startup\n",
-      "modules/chat/domain/launcher/policy.go": "package launcher\n",
-      "modules/chat/domain/updater/policy.go": "package updater\n",
-      "modules/chat/domain/error/policy.go": "package error\n",
-      "modules/chat/domain/detail/policy.go": "package detail\n",
-      "modules/chat/domain/selftest/policy.go": "package selftest\n",
-      "modules/chat/domain/json/policy.go": "package json\n",
-      "modules/chat/domain/codec/policy.go": "package codec\n"
+      "apps/engine/modules/chat/domain/integration/policy.go": "package integration\n",
+      "apps/engine/modules/chat/domain/startup/policy.go": "package startup\n",
+      "apps/engine/modules/chat/domain/launcher/policy.go": "package launcher\n",
+      "apps/engine/modules/chat/domain/updater/policy.go": "package updater\n",
+      "apps/engine/modules/chat/domain/error/policy.go": "package error\n",
+      "apps/engine/modules/chat/domain/detail/policy.go": "package detail\n",
+      "apps/engine/modules/chat/domain/selftest/policy.go": "package selftest\n",
+      "apps/engine/modules/chat/domain/json/policy.go": "package json\n",
+      "apps/engine/modules/chat/domain/codec/policy.go": "package codec\n"
     },
     "reports": [],
     "blocking": []
@@ -533,12 +533,12 @@
   {
     "name": "G2b rejected package value stays a catch-all",
     "files": {
-      "modules/chat/domain/value/policy.go": "package value\n"
+      "apps/engine/modules/chat/domain/value/policy.go": "package value\n"
     },
     "reports": [
       {
         "code": "GO_PACKAGE_NAME",
-        "file": "modules/chat/domain/value",
+        "file": "apps/engine/modules/chat/domain/value",
         "detail": "Package name outside the admitted vocabulary: value"
       }
     ],
@@ -547,12 +547,12 @@
   {
     "name": "G2b rejected plural package events",
     "files": {
-      "modules/chat/domain/events/policy.go": "package events\n"
+      "apps/engine/modules/chat/domain/events/policy.go": "package events\n"
     },
     "reports": [
       {
         "code": "GO_PACKAGE_NAME",
-        "file": "modules/chat/domain/events",
+        "file": "apps/engine/modules/chat/domain/events",
         "detail": "Package name outside the admitted vocabulary: events"
       }
     ],
@@ -561,12 +561,12 @@
   {
     "name": "G2b rejected platform placeholder package native",
     "files": {
-      "modules/release/infra/native/policy.go": "package native\n"
+      "apps/engine/modules/release/infra/native/policy.go": "package native\n"
     },
     "reports": [
       {
         "code": "GO_PACKAGE_NAME",
-        "file": "modules/release/infra/native",
+        "file": "apps/engine/modules/release/infra/native",
         "detail": "Package name outside the admitted vocabulary: native"
       }
     ],
