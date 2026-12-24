@@ -97,6 +97,9 @@ func TestARepeatOfAStoredChangeIsNeverToldAsRefused(t *testing.T) {
 		"unavailable":     func() { e.recheck = task.ErrUnavailable },
 		"another binding": func() { e.grant.Selection = another },
 		"no control":      func() { e.grant.Control = false },
+		"no sight":        func() { e.grant.See = false },
+		"expired":         func() { e.grant.ExpiresAt = e.Now() },
+		"withdrawn":       func() { e.published = task.ErrUnavailable },
 	}
 	granted := e.grant
 	for n, repeat := range calls {
@@ -105,19 +108,19 @@ func TestARepeatOfAStoredChangeIsNeverToldAsRefused(t *testing.T) {
 			if err := repeat(); !errors.Is(err, task.ErrUnknown) {
 				t.Error(n, name, err)
 			}
-			e.grant, e.recheck = granted, nil
+			e.grant, e.recheck, e.published = granted, nil, nil
 		}
 		if err := repeat(); err != nil || e.codex.sent() != 4 {
 			t.Error(n, err)
 		}
 	}
 	// One that was never stored is refused all the same.
-	for name, want := range map[string]error{"another binding": task.ErrNotFound, "no control": task.ErrUnsupported} {
+	for name, want := range map[string]error{"another binding": task.ErrNotFound, "no control": task.ErrUnsupported, "expired": task.ErrUnavailable, "withdrawn": task.ErrUnavailable} {
 		changes[name]()
 		if _, err := e.Message(context.Background(), following(id, "next", "new")); !errors.Is(err, want) {
 			t.Error(name, err)
 		}
-		e.grant = granted
+		e.grant, e.published = granted, nil
 	}
 	if err := os.WriteFile(filepath.Join(e.root.Path, "journal.json"), []byte("{"), 0600); err != nil {
 		t.Fatal(err)

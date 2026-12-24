@@ -532,6 +532,99 @@ func TestFilesystemLogicCancellationAcknowledgesRequestOnly(t *testing.T) {
 		t.Fatal("cancel converted to terminal")
 	}
 }
+
+// A stop takes the place of a message or a stop of unknown outcome in one update,
+// so that one is given up only with the stop that is stored for it.
+func TestFilesystemLogicAStopReplacesAnUnknownControlInOneUpdate(t *testing.T) {
+	never := task.Receipt{State: task.Uncertain, Code: task.NeverKnown}
+	pending := func(t *testing.T, action task.Action) (*Filesystem, *filesystemMemory, *repo.Admission, task.Intent, task.Task) {
+		j, m := filesystemFixture(t)
+		running := filesystemLaunch(t, j, task.Codex)
+		first, _ := filesystemCreate(task.Codex)
+		first.OperationID, first.Action, first.Expected = "first", action, running.Reference
+		if action == task.Cancel {
+			running.Admission.State = task.AdmissionRevoked
+		}
+		before, _ := j.Read(filesystemCtx, "task")
+		admitted, err := j.Admit(filesystemCtx, first, before.Revision, running)
+		if err != nil {
+			t.Fatal(err)
+		}
+		stop := first
+		stop.OperationID, stop.Action = "stop", task.Cancel
+		running.Admission.State = task.AdmissionRevoked
+		return j, m, admitted, stop, running
+	}
+	for _, action := range []task.Action{task.Message, task.Cancel} {
+		j, m, before, stop, prepared := pending(t, action)
+		if _, err := j.Admit(filesystemCtx, stop, before.Snapshot.Revision, prepared); !errors.Is(err, task.ErrUnknown) {
+			t.Fatal("a plain admission passed the unknown one", err)
+		}
+		writes, data := m.writes, bytes.Clone(m.data)
+		for name, refused := range map[string]func() error{
+			"another operation": func() error {
+				_, err := j.AdmitStop(filesystemCtx, stop, before.Snapshot.Revision, prepared, "create")
+				return err
+			},
+			"no operation": func() error {
+				_, err := j.AdmitStop(filesystemCtx, stop, before.Snapshot.Revision, prepared, "")
+				return err
+			},
+			"another revision": func() error {
+				_, err := j.AdmitStop(filesystemCtx, stop, before.Snapshot.Revision-1, prepared, "first")
+				return err
+			},
+			"no stop": func() error {
+				message := stop
+				message.Action = task.Message
+				_, err := j.AdmitStop(filesystemCtx, message, before.Snapshot.Revision, prepared, "first")
+				return err
+			},
+			"an unprepared task": func() error {
+				active := prepared
+				active.Admission.State = task.AdmissionActive
+				_, err := j.AdmitStop(filesystemCtx, stop, before.Snapshot.Revision, active, "first")
+				return err
+			},
+		} {
+			if err := refused(); err == nil || m.writes != writes || !bytes.Equal(m.data, data) {
+				t.Fatal(action, name, err)
+			}
+		}
+		admitted, err := j.AdmitStop(filesystemCtx, stop, before.Snapshot.Revision, prepared, "first")
+		if err != nil || !admitted.Claimed || admitted.Snapshot.Pending != "stop" || m.writes != writes+1 {
+			t.Fatal(action, admitted, err, m.writes-writes)
+		}
+		again, err := newFilesystem(m, "dev")
+		if err != nil {
+			t.Fatal(err)
+		}
+		first, err := again.Lookup(filesystemCtx, "first")
+		if err != nil || !first.Settled || first.Receipt != never {
+			t.Fatal(action, first, err)
+		}
+	}
+	// Codex acknowledged it: that is known, and not to be given up.
+	j, m, before, stop, prepared := pending(t, task.Message)
+	if err := j.Progress(filesystemCtx, "first", stop.Expected); err != nil {
+		t.Fatal(err)
+	}
+	data := bytes.Clone(m.data)
+	if _, err := j.AdmitStop(filesystemCtx, stop, before.Snapshot.Revision, prepared, "first"); !errors.Is(err, task.ErrUnknown) || !bytes.Equal(m.data, data) {
+		t.Fatal(err)
+	}
+	// No turn is known yet, so there is nothing to stop.
+	j, _ = filesystemFixture(t)
+	create, unknown := filesystemCreate(task.Codex)
+	admitted, err := j.Admit(filesystemCtx, create, 0, unknown)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := j.AdmitStop(filesystemCtx, stop, admitted.Snapshot.Revision, prepared, "create"); !errors.Is(err, task.ErrUnknown) {
+		t.Fatal(err)
+	}
+}
+
 func TestFilesystemLogicReplayAfterLostACKIsOnlyRetainedRead(t *testing.T) {
 	j, m := filesystemFixture(t)
 	i, next := filesystemCreate(task.Codex)

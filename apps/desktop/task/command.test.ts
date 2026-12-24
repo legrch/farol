@@ -308,6 +308,8 @@ async function build(
       },
     },
   });
+  const unhurried = vi.fn();
+  const hurry = vi.fn(() => unhurried);
   const ports: Ports = {
     parseCommand: (value) => ProductTaskCommandSchema.safeParse(value),
     taskFailure: (error) => ({ ok: false, error }),
@@ -317,6 +319,7 @@ async function build(
         log("admission");
         return state.admissionClosed;
       },
+      hurry,
     },
     demoMode: false,
     taskMutations: gate,
@@ -422,6 +425,8 @@ async function build(
   const failure = (error: TaskCommandError) => ({ ok: false, error });
   return {
     commands,
+    hurry,
+    unhurried,
     events,
     registry,
     routes,
@@ -1089,6 +1094,15 @@ describe("task.close", () => {
 });
 
 describe("task.cancel", () => {
+  it("hurries slow effects while it runs, and no other command does", async () => {
+    const h = await build();
+    await h.run({ kind: "task.rename", taskId: "nope", label: "x" });
+    expect(h.hurry).not.toHaveBeenCalled();
+    await h.run({ kind: "task.cancel", taskId: "nope" });
+    expect(h.hurry).toHaveBeenCalledTimes(1);
+    expect(h.unhurried).toHaveBeenCalledTimes(1);
+  });
+
   it("refuses an unknown task", async () => {
     const h = await build();
     expect(await h.run({ kind: "task.cancel", taskId: "nope" })).toEqual(

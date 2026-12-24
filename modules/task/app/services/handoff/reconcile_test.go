@@ -216,12 +216,84 @@ func TestARecordedAcknowledgementSettlesAControl(t *testing.T) {
 	}
 }
 
-// Whether a message arrived is never known then, but its turn is over: it holds
-// neither the task nor the folder.
-func TestALostMessageEndsWithItsTurn(t *testing.T) {
+// A turn gives back the ID of each message it took, so a lost answer is learned
+// while the turn runs and after it ended. Nothing is sent again.
+func TestALostMessageIsKnownWhereItsTurnShowsIt(t *testing.T) {
+	for _, ended := range []bool{false, true} {
+		e := start(t)
+		id := e.created("op")
+		e.codex.lost = "turn"
+		if out, err := e.Message(context.Background(), following(id, "op", "steer")); err != nil || out.Receipt.State != task.Uncertain {
+			t.Fatal(out, err)
+		}
+		e.codex.lost = ""
+		if ended {
+			e.codex.end("op", task.Completed, "done")
+		}
+		if s := e.status(id); s.Row.Pending != "" || !s.Observed {
+			t.Fatal(ended, s)
+		}
+		out, err := e.Message(context.Background(), following(id, "op", "steer"))
+		if err != nil || out.Receipt.State != task.Known || e.codex.sent() != 2 {
+			t.Fatal(ended, out, err)
+		}
+	}
+}
+
+// A history that could not be read, or was cut short, settles nothing: the next
+// reading may still show the message. A running turn can be stopped beside it.
+func TestAnUnreadHistoryNeverEndsALostMessage(t *testing.T) {
+	for lost, want := range map[string]task.ReceiptState{"turn": task.Known, "start": task.Uncertain} {
+		e := start(t)
+		id := e.created("op")
+		e.codex.lost = lost
+		if out, err := e.Message(context.Background(), following(id, "op", "steer")); err != nil || out.Receipt.State != task.Uncertain {
+			t.Fatal(out, err)
+		}
+		e.codex.lost, e.codex.unread = "", true
+		e.codex.end("op", task.Completed, "done")
+		stored := e.bytes()
+		if s := e.status(id); s.Row.Pending != task.Message || s.Observed {
+			t.Fatal(lost, "an unread history settled it", s)
+		}
+		if !bytes.Equal(stored, e.bytes()) {
+			t.Fatal(lost, "an unread history changed the journal")
+		}
+		e.codex.unread = false
+		if s := e.status(id); s.Row.Pending != "" || s.Row.Lifecycle != task.Completed {
+			t.Fatal(lost, s)
+		}
+		op, err := e.Operation(context.Background(), OperationQuery{Caller: allowed, OperationID: "steer"})
+		if err != nil || op.Receipt.State != want || e.codex.sent() != 2 {
+			t.Fatal(lost, op, err)
+		}
+	}
 	e := start(t)
 	id := e.created("op")
 	e.codex.lost = "turn"
+	if _, err := e.Message(context.Background(), following(id, "op", "steer")); err != nil {
+		t.Fatal(err)
+	}
+	e.codex.lost, e.codex.unread = "", true
+	if out, err := e.Stop(context.Background(), stopping(id, "op", "stop")); err != nil || !out.Receipt.CancelRequested {
+		t.Fatal("an unread history held back a stop", out, err)
+	}
+}
+
+// Whether a message arrived is never known where the turn does not show it, or
+// gives no ID back. Its turn is over: it holds neither the task nor the folder.
+func TestALostMessageEndsWithItsTurn(t *testing.T) {
+	for _, unnamed := range []bool{false, true} {
+		lostMessageEnds(t, unnamed)
+	}
+}
+
+func lostMessageEnds(t *testing.T, unnamed bool) {
+	e := start(t)
+	id := e.created("op")
+	if e.codex.lost, e.codex.unnamed = "start", unnamed; unnamed {
+		e.codex.lost = "turn"
+	}
 	if out, err := e.Message(context.Background(), following(id, "op", "steer")); err != nil || out.Receipt.State != task.Uncertain {
 		t.Fatal(out, err)
 	}
@@ -241,7 +313,7 @@ func TestALostMessageEndsWithItsTurn(t *testing.T) {
 func TestNoReaderTakesANeverKnownEffectForARefusal(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
-	e.codex.lost = "turn"
+	e.codex.lost = "start" // The turn's history never shows it.
 	if _, err := e.Message(context.Background(), following(id, "op", "steer")); err != nil {
 		t.Fatal(err)
 	}

@@ -320,6 +320,8 @@ func (a *taskArea) compose(r *nativeRuntime, read delegation.ReadLaunch) {
 	r.ingress.codexRead = selectedRead(read.HostID, thread.ReaderFunc(r.ReadSelectedCodex))
 	r.handoff = a.handoff()
 	r.ingress.handoff = r.handoff
+	// Only a launch that may control tasks publishes the proofs that offer it.
+	r.measured.Enable(read.Handoff.Control)
 }
 
 func (a *taskArea) codexOf() taskCodex {

@@ -21,6 +21,10 @@ type Observation struct {
 	Reference task.Reference
 	Lifecycle task.Lifecycle
 	Result    string
+	// Unreadable says that the turn completed and its final text cannot be read
+	// within the client's bounds. Result is empty then, and reading again gives
+	// the same.
+	Unreadable bool
 }
 
 // A selected provider never retries or falls back. Supports is selected-host

@@ -41,12 +41,11 @@ export function ownerLaunchEnvironment(environment = process.env) {
     PATH: SAFE_PATH,
     TMPDIR: textValue(environment.TMPDIR, os.tmpdir()),
   };
-  if (
-    typeof environment.LC_ALL === "string" &&
-    environment.LC_ALL.length > 0 &&
-    !environment.LC_ALL.includes("\0")
-  ) {
-    launchEnvironment.LC_ALL = environment.LC_ALL;
+  // CI and FAROL_NONINTERACTIVE say that nobody is watching: without them a
+  // failed launch would wait on a modal box.
+  for (const name of ["LC_ALL", "CI", "FAROL_NONINTERACTIVE"]) {
+    const value = textValue(environment[name], undefined);
+    if (value !== undefined) launchEnvironment[name] = value;
   }
   return launchEnvironment;
 }

@@ -33,6 +33,13 @@ type StoredResults interface {
 	LoadProcessTerminal(context.Context, mutation.Identity) (*TerminalResult, error)
 }
 
+// StoredOutput reads back chosen chunks of the result published with the given
+// digest, one slice each, for a command whose facts and chunk digests are still
+// held. Those prove the bytes, so a store whose writer is fenced still answers.
+type StoredOutput interface {
+	LoadProcessOutput(context.Context, mutation.Identity, string, []OutputChunk) ([][]byte, error)
+}
+
 // Publisher durably publishes one original terminal result and returns its
 // lowercase hex digest.
 type Publisher interface {
@@ -58,7 +65,9 @@ type ConnectorDependencies struct {
 	OwnerID, ComputerID, ProfileID string
 	Reservations                   Reservations
 	Results                        StoredResults
-	Publisher                      Publisher
+	// Outputs reads released output back; without it none is released.
+	Outputs   StoredOutput
+	Publisher Publisher
 	// Observe selects the fixed physical workspace observer of an original
 	// seal, for a cold read.
 	Observe func(Seal) (ObservationWorkspace, error)
@@ -121,6 +130,12 @@ type Attempt struct {
 	collectionDone   chan struct{}
 	collectionErr    error
 	auditCommand     AuditCommand
+	// released: the output is in the store only. result then holds the facts
+	// without it, and service is gone.
+	released *released
+	// earlier: the operation was recorded before this attempt, which therefore
+	// owns no child.
+	earlier bool
 	// auditOnce and auditLock are one-slot locks: the first projects the
 	// audit details once, the second guards the four fields after it.
 	auditOnce      chan struct{}
@@ -134,10 +149,22 @@ type Attempt struct {
 
 func newAttempt(owner capability.Slot, generation uint64, command AuditCommand) *Attempt {
 	return &Attempt{owner: owner, generation: generation, collectionDone: make(chan struct{}), auditCommand: command,
-		auditOnce: make(chan struct{}, 1), auditLock: make(chan struct{}, 1)}
+		auditOnce: make(chan struct{}, 1), auditLock: make(chan struct{}, 1), auditDone: make(chan struct{})}
+}
+
+// original is the operation's attempt as the owner of a child, and whether
+// this root owns the operation at all. The caller holds the ledger Gate.
+func original(held repo.LedgerHeld[*Attempt], operation string) (*Attempt, bool) {
+	if held.Entry(operation).Earlier {
+		return nil, false
+	}
+	return held.Attempt(operation)
 }
 
 // Read accessors; the caller holds the ledger Gate.
+
+// Earlier reports that the journal held the operation before this attempt.
+func (p *Attempt) Earlier() bool { return p != nil && p.earlier }
 
 // Generation is the Computer generation the attempt was admitted under.
 func (p *Attempt) Generation() uint64 { return p.generation }
@@ -158,12 +185,12 @@ func (p *Attempt) Publication() string { return p.publication }
 func (p *Attempt) Result() *TerminalResult { return p.result }
 
 // HasService reports that the attempt's engine was constructed.
-func (p *Attempt) HasService() bool { return p.service != nil }
+func (p *Attempt) HasService() bool { return p.service != nil || p.released != nil }
 
 // Process is the attempt as the ledger's rules read it. Settlement is
 // qualified retained state, never a lack of telemetry.
 func (p *Attempt) Process() ledger.Process {
-	facts := ledger.Process{Result: p.result != nil, Service: p.service != nil, Published: p.publication != "",
+	facts := ledger.Process{Result: p.result != nil, Service: p.HasService(), Published: p.publication != "",
 		CollectionFailed: p.collectionErr != nil, CancelUnknown: p.cancelUnknown}
 	if p.collectionDone != nil {
 		facts.Collection = p.collectionDone

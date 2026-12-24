@@ -321,6 +321,7 @@ function fixture(mode: "bootstrap" | "status" = "bootstrap", empty = false) {
       runtimeEnvironment: "test",
       secureMcpConnectorRuntime: {
         isRunning: () => true,
+        getTunnelObservation: () => null,
         hasUnresolvedEffect: () => false,
       },
       connectorConnection: { sample: async () => {} },
@@ -470,6 +471,23 @@ it.each(["exact", "wrong", "missing"] as const)(
     }
   },
 );
+it.each(["bootstrap", "status"] as const)(
+  "a signed out page ends a %s check as signed out, with nothing sent",
+  async (mode) => {
+    const f = fixture(mode);
+    f.route.runReadonlyTask.mockResolvedValue({
+      state: "not_authenticated",
+      code: "CHATGPT_SIGN_IN_REQUIRED",
+    } as never);
+    expect(await f.run()).toMatchObject({
+      ok: false,
+      error: "CHATGPT_SIGN_IN_REQUIRED",
+    });
+    expect(f.sends()).toBe(0);
+    expect(f.events).toContain("refuse");
+    expect(f.events).not.toContain("settings");
+  },
+);
 it("Setup verification keeps its main browser route while a task is selected", async () => {
   const f = fixture("status");
   f.settings.connectors.secureMcp.challenge = null;
@@ -506,6 +524,7 @@ it("Main refuses before Send when connector start remains unresolved", async () 
   const f = fixture("bootstrap");
   f.context.secureMcpConnectorRuntime = {
     isRunning: () => true,
+    getTunnelObservation: () => null,
     hasUnresolvedEffect: () => true,
   };
   expect(await f.run()).toMatchObject({

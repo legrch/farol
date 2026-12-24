@@ -24,6 +24,7 @@ type Client struct {
 	followup        FollowupQualification
 	interrupt       InterruptQualification
 	message         MessageQualification
+	measured        bool
 	boundary        Boundary
 	now             func() time.Time
 	recheck         func(context.Context, task.Binding) error
@@ -56,7 +57,7 @@ func New(o Options) (*Client, error) {
 		return nil, task.ErrInvalid
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	return &Client{selection: o.Selection, followup: o.Followup, interrupt: o.Interrupt, message: o.Message, boundary: o.Boundary, now: o.Now, recheck: o.Recheck, dispatchRecheck: o.RecheckDispatch, gate: make(chan struct{}, 1), used: make(map[string][32]byte), closeDone: make(chan struct{}), lifetime: ctx, cancel: cancel}, nil
+	return &Client{selection: o.Selection, followup: o.Followup, interrupt: o.Interrupt, message: o.Message, measured: o.Measured, boundary: o.Boundary, now: o.Now, recheck: o.Recheck, dispatchRecheck: o.RecheckDispatch, gate: make(chan struct{}, 1), used: make(map[string][32]byte), closeDone: make(chan struct{}), lifetime: ctx, cancel: cancel}, nil
 }
 
 func (c *Client) enter(parent context.Context) (context.Context, func(), error) {
@@ -255,11 +256,10 @@ func (c *Client) Create(parent context.Context, d client.Dispatch, progress func
 		return uncertain()
 	}
 	ref.ThreadID = id
-	if err := publish(progress, ref); err != nil {
-		return uncertain()
-	}
-	if err := c.current(ctx, qualified.epoch); err != nil {
-		return uncertain()
+	// No turn was asked for yet: whatever changed leaves only an empty thread. A
+	// thread that could not be stored binds the journal's owner, not this answer.
+	if publish(progress, ref) != nil || c.current(ctx, qualified.epoch) != nil {
+		return c.unanswered(errNotWritten, i, ref)
 	}
 	policy := map[string]any{"type": kind, "networkAccess": false}
 	if c.selection.Sandbox == "workspace-write" {
@@ -321,7 +321,9 @@ type Options struct {
 	Interrupt InterruptQualification
 	// Zero refuses create and follow-up of a handed off task, and nothing else. A
 	// nonzero value must match Selection.
-	Message  MessageQualification
+	Message MessageQualification
+	// Measured is AuthoritySnapshot's.
+	Measured bool
 	Boundary Boundary
 	Now      func() time.Time
 	// Recheck must use the owning current grant and selected route/config/host

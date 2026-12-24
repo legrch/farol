@@ -1,6 +1,11 @@
 package process
 
-import "context"
+import (
+	"context"
+	"errors"
+
+	"github.com/legrch/farol/modules/computer/app/ports/repo"
+)
 
 type DispatchCommand struct{ OperationID string }
 type DispatchResult struct{ OperationID, Handle string }
@@ -61,6 +66,11 @@ func (s *Service) Dispatch(ctx context.Context, request DispatchCommand) (*Dispa
 		return finish(err)
 	}
 	receipt, err := s.reservations.Reserve(ctx, s.intent)
+	if errors.Is(err, repo.ErrOperationRecorded) || err == nil && receipt != nil && receipt.Status == Existing {
+		s.gate.Lock()
+		s.recorded = true
+		s.gate.Unlock()
+	}
 	if err != nil || receipt == nil || receipt.Status != Reserved || !sameIntent(receipt.Intent, s.intent) {
 		return finish(fail("PROCESS_RESERVATION_UNKNOWN", true))
 	}

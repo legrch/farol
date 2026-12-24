@@ -4,6 +4,8 @@ import {
   buildProviderBlockBody,
   buildSelectionBody,
   FAROL_MODEL_HOST_TUNING,
+  REMOTE_COMPACTION_CAPABILITY,
+  takesRemoteCompaction,
   tomlString,
   type FarolModelProviderSpec,
 } from "./build";
@@ -67,5 +69,25 @@ describe("managed block text", () => {
         "# END FAROL MANAGED MODEL_PROVIDER SELECTION",
       ].join("\n"),
     );
+  });
+});
+
+describe("remote compaction in the managed block", () => {
+  it("is declared only for a host that takes it", () => {
+    expect(
+      buildProviderBlockBody({ ...spec, remoteCompaction: true }).split("\n"),
+    ).toContain(REMOTE_COMPACTION_CAPABILITY);
+    expect(buildProviderBlockBody(spec)).not.toContain("remote_compaction");
+  });
+
+  it.each([
+    ["0.177.4", true],
+    ["0.180.0-alpha.5.1", true],
+    ["1.0.0", true],
+    ["0.177.3", false],
+    ["0.99.0", false],
+    [undefined, false],
+  ])("knows whether Codex %s takes it", (version, taken) => {
+    expect(takesRemoteCompaction(version)).toBe(taken);
   });
 });

@@ -31,3 +31,14 @@ func TestWaitUntilNeverExtendsTheOriginalBound(t *testing.T) {
 		}
 	}
 }
+
+func TestGoneUntilKeepsRoomToReopen(t *testing.T) {
+	start := time.Unix(1_000_000, 0)
+	until := start.Add(EntryBudget)
+	if got := GoneUntil(until, start.Add(120*time.Second)); got != start.Add(420*time.Second) {
+		t.Fatal(got.Sub(start))
+	}
+	if got := GoneUntil(until, start.Add(500*time.Second)); got != start.Add(500*time.Second) {
+		t.Fatal(got.Sub(start))
+	}
+}

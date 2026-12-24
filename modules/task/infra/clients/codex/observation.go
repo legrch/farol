@@ -3,19 +3,28 @@ package codex
 import (
 	"context"
 	"encoding/json"
+	"errors"
 
 	"github.com/legrch/farol/modules/task/app/ports/client"
 	task "github.com/legrch/farol/modules/task/domain/task"
 )
 
 func (c *Client) Observe(parent context.Context, b task.Binding, ref task.Reference) (client.Observation, error) {
-	return c.observe(parent, b, ref, nil)
+	return c.observe(parent, b, ref, nil, true)
+}
+
+// Lifecycle answers with the client.TurnFinder contract: Observe without a read
+// of the turn's items.
+func (c *Client) Lifecycle(parent context.Context, b task.Binding, ref task.Reference) (task.Lifecycle, error) {
+	seen, err := c.observe(parent, b, ref, nil, false)
+	return seen.Lifecycle, err
 }
 
 // observe keeps an optional sealed read selection inside the original Client
 // gate/budget and carries one connection witness through the last awaited check.
 // Public Observe retains its existing producer port and binding-only authority.
-func (c *Client) observe(parent context.Context, b task.Binding, ref task.Reference, recheckSelection func(context.Context) error) (client.Observation, error) {
+// The final text of a completed turn is read only where final asks for it.
+func (c *Client) observe(parent context.Context, b task.Binding, ref task.Reference, recheckSelection func(context.Context) error, final bool) (client.Observation, error) {
 	ctx, leave, err := c.enter(parent)
 	if err != nil {
 		return client.Observation{}, task.ErrUnknown
@@ -59,10 +68,21 @@ func (c *Client) observe(parent context.Context, b task.Binding, ref task.Refere
 	if err != nil {
 		return client.Observation{}, task.ErrUnknown
 	}
-	text := ""
-	if lifecycle == task.Completed {
+	text, unreadable := "", false
+	if lifecycle == task.Completed && final {
 		text, err = readFinal(ctx, read, ref)
-		if err != nil {
+		switch {
+		case errors.Is(err, errFinalUnreadable):
+			unreadable = true
+		case err != nil && recheckSelection == nil && c.connection.oversized.Load():
+			// One page too large for the transport ended the connection, so the
+			// thread cannot be asked again. Nothing of the page is told, and the
+			// turn's end was read under the check above.
+			if c.verify(ctx) != nil || c.connection.epoch.Load() != qualified.epoch {
+				return client.Observation{}, task.ErrUnknown
+			}
+			return client.Observation{Reference: ref, Lifecycle: lifecycle, Unreadable: true}, nil
+		case err != nil:
 			return client.Observation{}, task.ErrUnknown
 		}
 	}
@@ -82,7 +102,7 @@ func (c *Client) observe(parent context.Context, b task.Binding, ref task.Refere
 			return client.Observation{}, task.ErrUnknown
 		}
 	}
-	return client.Observation{Reference: ref, Lifecycle: lifecycle, Result: text}, nil
+	return client.Observation{Reference: ref, Lifecycle: lifecycle, Result: text, Unreadable: unreadable}, nil
 }
 
 // readWitness is value-only and runs after the last awaited selection check.
@@ -160,18 +180,24 @@ func readTurn(ctx context.Context, read historyRead, ref task.Reference) (task.L
 	}
 	return task.Unknown, protocolError()
 }
+
+// errFinalUnreadable says that the items of a completed turn give no one final
+// answer within the client's bounds.
+var errFinalUnreadable = errors.New("CODEX_FINAL_ANSWER_UNREADABLE")
+
+// readFinal reads the items as Evidence does, few at a time.
 func readFinal(ctx context.Context, read historyRead, ref task.Reference) (string, error) {
 	var cursor any
 	seen := map[string]bool{}
 	ids := map[string]bool{}
 	matches := 0
 	text := ""
-	for page := 0; page < maxPages; page++ {
-		m, err := read(ctx, "thread/items/list", map[string]any{"threadId": ref.ThreadID, "turnId": ref.TurnID, "cursor": cursor, "limit": pageSize})
+	for page := 0; page < evidencePageCount; page++ {
+		m, err := read(ctx, "thread/items/list", map[string]any{"threadId": ref.ThreadID, "turnId": ref.TurnID, "cursor": cursor, "limit": evidencePageLimit})
 		if err != nil {
 			return "", err
 		}
-		rows, ok := array(m, "data", pageSize)
+		rows, ok := array(m, "data", evidencePageLimit)
 		if !ok {
 			return "", protocolError()
 		}
@@ -188,8 +214,11 @@ func readFinal(ctx context.Context, read historyRead, ref task.Reference) (strin
 			ids[id] = true
 			if equals(item, "type", "agentMessage") && equals(item, "phase", "final_answer") {
 				s, ok := str(item, "text")
-				if !ok || !task.Text(s, maxResultBytes) {
+				if !ok {
 					return "", protocolError()
+				}
+				if !task.Text(s, maxResultBytes) {
+					return "", errFinalUnreadable
 				}
 				matches++
 				text = s
@@ -203,7 +232,7 @@ func readFinal(ctx context.Context, read historyRead, ref task.Reference) (strin
 			if matches == 1 {
 				return text, nil
 			}
-			return "", task.ErrUnknown
+			return "", errFinalUnreadable
 		}
 		if seen[n] {
 			return "", protocolError()
@@ -211,5 +240,5 @@ func readFinal(ctx context.Context, read historyRead, ref task.Reference) (strin
 		seen[n] = true
 		cursor = n
 	}
-	return "", protocolError()
+	return "", errFinalUnreadable
 }

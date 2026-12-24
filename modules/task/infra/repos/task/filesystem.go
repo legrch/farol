@@ -48,6 +48,7 @@ func (j *Filesystem) damaged() (*filesystemImage, error) {
 }
 
 var _ repo.AdmissionJournal = (*Filesystem)(nil)
+var _ repo.StopJournal = (*Filesystem)(nil)
 
 // OpenFilesystem takes one exclusive lease of the approved root. Existing
 // partial publication is inspected without repair; a valid canonical image may
@@ -208,6 +209,15 @@ func filesystemFolderBusy(image *filesystemImage, i task.Intent) bool {
 	return false
 }
 func (j *Filesystem) Admit(ctx context.Context, i task.Intent, revision uint64, prepared task.Task) (*repo.Admission, error) {
+	return j.admit(ctx, i, revision, prepared, "")
+}
+func (j *Filesystem) AdmitStop(ctx context.Context, i task.Intent, revision uint64, prepared task.Task, replaced string) (*repo.Admission, error) {
+	if i.Action != task.Cancel || !task.ID(replaced) {
+		return nil, task.ErrInvalid
+	}
+	return j.admit(ctx, i, revision, prepared, replaced)
+}
+func (j *Filesystem) admit(ctx context.Context, i task.Intent, revision uint64, prepared task.Task, replaced string) (*repo.Admission, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	image, err := j.load(ctx)
@@ -238,6 +248,12 @@ func (j *Filesystem) Admit(ctx context.Context, i task.Intent, revision uint64, 
 		before, found := image.Tasks[i.TaskID]
 		if before.Revision != revision {
 			return false, task.ErrConflict
+		}
+		if replaced != "" {
+			if err := filesystemReplace(image, before, replaced); err != nil {
+				return false, err
+			}
+			before = image.Tasks[i.TaskID]
 		}
 		if before.Pending != "" {
 			return false, task.ErrUnknown
@@ -304,31 +320,15 @@ func (j *Filesystem) Finish(ctx context.Context, id string, receipt task.Receipt
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	return j.update(ctx, func(image *filesystemImage) (bool, error) {
-		op, snapshot, err := filesystemPending(image, id)
-		if err != nil {
+		if err := filesystemSettle(image, id, receipt, next); err != nil {
 			return false, err
 		}
-		if receipt.State == task.Uncertain || (receipt.State == task.Rejected && !receipt.RefusesAfter(op.Intent.Action, op.Lineage)) {
-			return false, task.ErrUnknown
-		}
-		if receipt.State == task.Rejected {
-			// The empty thread goes: a stored refusal has no lineage, and an engine
-			// of before takes a journal with one for a damaged one.
-			op.Lineage = task.Reference{}
-		}
-		if !filesystemReceipt(op.Intent, op.Lineage, receipt) {
-			return false, task.ErrIdentity
-		}
-		if err := filesystemFinish(snapshot.Task, op.Intent, receipt, next); err != nil {
-			return false, err
-		}
+		snapshot := image.Tasks[next.ID]
 		if snapshot.Revision == ^uint64(0) {
 			return false, task.ErrUnavailable
 		}
-		op.Receipt, op.Settled = receipt, true
-		snapshot.Task, snapshot.Pending = next, ""
 		snapshot.Revision++
-		image.Operations[id], image.Tasks[next.ID] = op, snapshot
+		image.Tasks[next.ID] = snapshot
 		return true, nil
 	})
 }

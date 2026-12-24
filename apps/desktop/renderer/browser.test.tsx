@@ -28,6 +28,7 @@ function mount(
   const facade = {
     overlay: vi.fn(),
     navigate: vi.fn(),
+    configure: vi.fn(async () => undefined),
   } as unknown as RendererFacade;
   const host = document.createElement("div");
   document.body.append(host);
@@ -60,7 +61,7 @@ describe("ChatBrowser", () => {
   it("explains a failed page and offers the Connection step", () => {
     const { host, facade } = mount("failed");
     expect(host.querySelector(".notice")?.textContent).toContain(
-      "The page failed to load.",
+      "stopped responding. Reload it, or check Connection in Setup.",
     );
     act(() => host.querySelector("button")?.click());
     expect(facade.navigate).toHaveBeenCalledWith({
@@ -85,8 +86,56 @@ describe("ChatBrowser", () => {
       "Sign-in is already open in ChatGPT.",
     );
   });
-  it("omits the button for a failed route when a sign-in return is set", () => {
-    const { host } = mount("failed", {}, { setupSignInReturn: {} });
+  const signingIn = {
+    "settings:chatgpt.open-sign-in:": intent(
+      "failed",
+      "CHATGPT_SIGN_IN_IN_PROGRESS",
+    ),
+  };
+  it("sends an unfinished setup to its sign-in step", () => {
+    const { host, facade } = mount("loaded", signingIn);
+    expect(host.querySelector(".notice")?.textContent).toBe(
+      "Sign-in is already open in ChatGPT. Finish there, then check it in Setup.",
+    );
+    expect(host.querySelector("button")?.textContent).toBe("Sign-in");
+    act(() => host.querySelector("button")?.click());
+    expect(facade.navigate).toHaveBeenCalledWith({
+      area: "setup",
+      setupStep: "signin",
+    });
+  });
+  it("asks for nothing more once setup is finished", () => {
+    const { host } = mount("loaded", signingIn, {
+      configuration: {
+        status: "ready",
+        settings: { setup: { journey: { dismissed: true } } },
+      },
+    });
+    expect(host.querySelector(".notice")?.textContent).toBe(
+      "Sign-in is already open in ChatGPT. Finish there.",
+    );
     expect(host.querySelector("button")).toBeNull();
+  });
+  it("omits the Connection button for a failed route when a sign-in return is set", () => {
+    const { host } = mount("failed", {}, { setupSignInReturn: {} });
+    expect(
+      [...host.querySelectorAll("button")].map((button) => button.textContent),
+    ).toEqual(["Reload ChatGPT"]);
+  });
+  it.each([
+    ["a failed page", {}],
+    ["a failed retry", { [key]: intent("failed", "CHATGPT_PAGE_UNREACHABLE") }],
+  ])("offers to reload %s", (_name, intents) => {
+    const { host, facade } = mount("failed", intents, {
+      setupSignInReturn: {},
+    });
+    const reload = [...host.querySelectorAll("button")].find(
+      (button) => button.textContent === "Reload ChatGPT",
+    );
+    act(() => reload?.click());
+    expect(facade.configure).toHaveBeenCalledExactlyOnceWith(
+      { kind: "chatgpt.open-browser" },
+      key,
+    );
   });
 });

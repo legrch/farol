@@ -23,9 +23,8 @@ and makes attempted mutations sticky unknown without launching qualification.
 Hook failure/cancellation after a durable intent remains unknown without Send
 or retry; if thread creation already happened, its partial lineage is retained
 and the later turn start is prevented. A handed off task, which has an admission
-and no Chat parent, is told more: its create or follow-up whose `thread/start` or
-`turn/start` was kept back before the first byte is refused with `TASK_NOT_SENT`,
-also when the connection was lost by then. Reads do not invoke this mutation hook.
+and no Chat parent, is told more: its mutation that was kept back before the first
+byte is refused with `TASK_NOT_SENT`, also when the connection was lost by then. Reads do not invoke this mutation hook.
 The originally qualified connection identity and account epoch are carried to
 each mutation write. They are matched after the write lock and again after the
 awaited Binding/dispatch checks. `account/updated` or `account/login/completed`
@@ -60,9 +59,19 @@ Creating a replacement client is not authorization to replay durable pending wor
 Observe reads an exact project/worktree/model-bound thread, traverses bounded
 turn pages to establish a unique exact turn, and accepts a completed result only
 with one explicit final-answer item from that turn, at most 64 KiB to match the
-Go Task result contract. Requests retain the existing 8 KiB message limit. Duplicate identities,
-malformed data, cursor cycles, partial results and changed grant/connection epoch
-are unknown. Observation never settles a pending mutation or issues admission.
+Go Task result contract. It asks for items as `Evidence` does, 10 a page and to
+the reach of 3200. A completed turn that gives no one such answer within those
+bounds (none, two, a longer one, more items, or a page over the transport's
+8 MiB) is told as completed with `Unreadable` and no result: reading again gives
+the same, and a handed off task would keep its folder for good. A selected read
+and a delegation's status keep that turn unknown, as before. Requests retain the
+existing 8 KiB message limit. Duplicate identities, malformed data, cursor
+cycles, failed reads and changed grant/connection epoch are unknown. Observation
+never settles a pending mutation or issues admission.
+
+`Lifecycle` is the same read without the items. A lost message or stop is judged
+by it, so that a page too large for the transport does not end the connection
+the search for the message needs.
 Provider terminal evidence and parent delivery acknowledgement remain separate.
 
 `Evidence` reads what the same stored items show of the work of one exact ended
@@ -70,7 +79,8 @@ turn, under the checks of Observe; a running turn is refused. The result is the
 port's `TurnEvidence`: the lifecycle, the exit codes of the first 64 command
 items, the names of changed files, counts of command, file change, failed file
 change and other items, and a list of gaps. [The handoff status](../../handoff.md)
-is its one caller, and no composition builds that yet.
+is its one caller; it is composed only where a launch carries the see right, and
+no launch does yet.
 
 It needs the message witness, which covers the `asc` order it asks
 `thread/items/list` in, and is unknown without it. A stored item carries diffs
@@ -320,10 +330,10 @@ does not change. Message text is compared nowhere, so a turn typed by hand in
 Codex does not settle the operation, whatever it says. A turn with another
 `clientId`, none, or from a Codex that keeps none is not found, never a guess.
 
-That the schema has `TurnStartParams.clientUserMessageId`, the user message's
-`clientId` and the `asc` order of `thread/items/list`, which makes the first
-message read the first one sent, is a fact of its own: a
-`codex-message-schema/v1` witness from
+That the schema has `clientUserMessageId` on `TurnStartParams` and
+`TurnSteerParams`, the user message's `clientId` and the `asc` order of
+`thread/items/list`, which makes the first message read the first one sent, is a
+fact of its own: a `codex-message-schema/v1` witness from
 `inspectCodexMessageHostContract`, supplied as `Options.Message` and bound to the
 whole selection like the follow-up one. The handoff witness does not ask for the
 any of them, so a Codex without them keeps everything else. Without the witness
@@ -331,9 +341,20 @@ this client refuses create and follow-up of a handed off task with
 `TASK_CONTROL_NOT_QUALIFIED` before it reads or sends anything, and a lookup is
 an error before it reads anything.
 
-The host probe computes the schema fact beside the handoff witness and keeps it
-in memory; no saved form has a place for it, and nothing carries it to the
-publication yet, so `Published` never sets `Message`. That an installed Codex
+A steer of a handed off task is named the same way, with its own operation ID,
+where the client has the witness; without it the steer is sent as ever. `Steered` looks for that ID in one turn: it reads
+the turn's items oldest first until a user message has it or the pages end. Not
+found is a read of the whole turn without it. A page that cannot be read or
+trusted, a repeated cursor and a history longer than `maxPages` pages are errors
+that wrap `task.ErrUnknown`; a client without the witness reads nothing and
+answers `task.ErrUnsupported`.
+
+The host probe reads the message witness and the interrupt witness beside the
+handoff one and saves neither. The desktop states them with the record of the
+host, and a launch that may control tasks puts them into the publications of the
+same executable (`TaskCurrentSourceFacts.controls`), where `Published` binds
+them to the selection. A witness that was not measured over the published
+handoff schema is left out, and the publication stands. That an installed Codex
 gives the ID back is established by its schema only, not by a recorded run.
 
 Cancel interrupts one exact active turn. It is unsupported unless trusted
@@ -342,23 +363,24 @@ with its own digest, bound to the whole immutable selection like the follow-up
 one. Zero is the default: `Supports` then reports no Cancel, and a Cancel is
 refused before any host check or launch. `AuthoritySnapshot` and
 `ProfileSelection` carry the witness to the profile lifetime's clients, and
-`ProfileSelection.Interrupts` reports it. It is absent by default: no host
-inspection emits it and a publication has no field for it, so production
-composition cannot enable stop. Granting or withdrawing it changes the sealed
-snapshot like any other change of the publication. Even over a granted
-selection, a Chat turn's task never advertises stop, because its lifetime's
-write hook refuses the interrupt. With a witness, Cancel takes the steps of
-Message: the same intent and admission checks (an empty message; a complete or
-absent parent), one unique active turn between two thread membership reads, the
-dispatch hook, and the refusal of the turn whose completion was reported last.
-It then sends one `turn/interrupt` with `threadId` and `turnId`; the vendor's
-matching reply is the acknowledgement, and the client reads nothing from its
-body. A known receipt is `running` with `cancelRequested`: the stop was
+`ProfileSelection.Interrupts` reports it. It is absent by default:
+`inspectCodexInterruptHostContract` proves it from the generated schema and only
+the publications of a launch that may control tasks carry it, as told above for
+the message witness. No launch turns that on yet. Granting or withdrawing it
+changes the sealed snapshot like any other change of the publication. Even over
+a granted selection, a Chat turn's task never advertises stop, because its
+lifetime's write hook refuses the interrupt. With a witness, Cancel takes the
+steps of Message: the same intent and admission checks (an empty message; a
+complete or absent parent), one unique active turn between two thread membership
+reads, the dispatch hook, and the refusal of a turn whose completion was already
+reported. It then sends one `turn/interrupt` with `threadId` and `turnId`; the
+vendor's matching reply is the acknowledgement, and the client reads nothing
+from its body. A known receipt is `running` with `cancelRequested`: the stop was
 requested and acknowledged, and only a later observation says how the turn
 ended, which may be `completed`. A refusal before the write is a known no-effect
 receipt. A lost reply, an RPC error, a failed persistence callback or a
 post-reply grant/account change is unknown and fences all later mutations, and
-so does a refusal at the write boundary. A client already fenced by an earlier
+so does a refusal at the write boundary, except for a handed off task. A client already fenced by an earlier
 uncertain mutation sends no interrupt. Through `DispatchObserved` the stopped
 turn keeps its original event sink.
 
@@ -402,16 +424,16 @@ recovery or a production tool catalogue. Those gates and integration remain Lead
 
 ## Opt-in original proxy lifetime qualification
 
-`nativeclose_test.go` authors one macOS-only target for the original
+`process_test.go` authors one target, built on macOS and Linux, for the original
 `NativeBoundary.Verify`/`Launch`, real `nativeProcess.Close`/`Wait`, and current
 Client late original registration. Lead qualified the six selected cases on
 macOS with Go 1.26.2 on 9 October 2026; the original terminal and retained
 unknown diagnostics are recorded under
 `_output/evidence/connection-reliability-20261009/task-native-proxy-26f1e19e/`.
-This is bounded adapter evidence, not provider or product acceptance.
-Native execution and integration belong to Lead. Ordinary test collection has
-no fixture effects. Without `FAROL_TASK_NATIVE_PROXY_QUALIFICATION=1`, this
-target explicitly skips; a skip is not native qualification.
+This is bounded adapter evidence, not provider or product acceptance. Native
+execution and integration belong to Lead. Ordinary test collection has no
+fixture effects. Without `FAROL_TASK_NATIVE_PROXY_QUALIFICATION=1`, this target
+explicitly skips; a skip is not native qualification.
 
 After freezing the source, Lead runs only this target from the repository root,
 upfront in the host-native lane, with the local Go toolchain/dependencies:
@@ -434,16 +456,17 @@ if the child exits promptly.
 Real signal refusal is not deliberately induced; existing hermetic refusal
 tests remain separate evidence, not native refusal qualification.
 
-Every case creates a fresh private `/private/tmp/farol-proxy-*` root, disposable
-Git repository, owned Unix socket and fixed synthetic executable bytes. The
-helper accepts exactly `app-server proxy --sock <owned socket>`; `/bin/bash`
-builtins alone install a TERM trap, write PID markers and self-exit after a
-ten-second deadline (a pending builtin read is bounded to one second). It has
-no descendants or provider protocol and never connects the socket. Verify uses
-normal host UID, executable, Git and filesystem semantics. Project and writer
-share this one fixture Git root; separate-worktree topology is not covered.
-The Client grant clock and authority callback remain controlled test ports;
-this does not qualify current owner consent or real host/provider selection.
+Every case creates a fresh private `farol-proxy-*` root in `temporaryRoot`
+(`/private/tmp` on macOS, `/tmp` on Linux), disposable Git repository, owned
+Unix socket and fixed synthetic executable bytes. The helper accepts exactly
+`app-server proxy --sock <owned socket>`; `/bin/bash` builtins alone install a
+TERM trap, write PID markers and self-exit after a ten-second deadline (a
+pending builtin read is bounded to one second). It has no descendants or
+provider protocol and never connects the socket. Verify uses normal host UID,
+executable, Git and filesystem semantics. Project and writer share this one
+fixture Git root; separate-worktree topology is not covered. The Client grant
+clock and authority callback remain controlled test ports; this does not qualify
+current owner consent or real host/provider selection.
 
 The suite has a 45-second shared context, three-second fixture Git init,
 two-second readiness and unchanged original two-second Client cleanup budgets.

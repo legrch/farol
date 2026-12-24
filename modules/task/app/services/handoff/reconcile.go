@@ -2,6 +2,7 @@ package handoff
 
 import (
 	"context"
+	"errors"
 
 	"github.com/legrch/farol/modules/task/app/ports/capability"
 	"github.com/legrch/farol/modules/task/app/ports/repo"
@@ -36,11 +37,6 @@ func (s *Service) settle(ctx context.Context, grant *capability.HandoffGrant, be
 	return s.find(ctx, grant, before.Task.ID)
 }
 
-// never gives up on an unknown message or stop of a turn that is to be stopped.
-func never(context.Context, capability.HandoffTurn, *repo.Operation) (task.Receipt, error) {
-	return task.Receipt{State: task.Rejected, Code: task.NeverKnown}, nil
-}
-
 // learn reads what became of a lost answer. Running says that a message or a stop
 // stays unknown because its turn was just seen to run.
 func learn(ctx context.Context, turn capability.HandoffTurn, binding task.Binding, op *repo.Operation) (receipt task.Receipt, running bool, err error) {
@@ -51,13 +47,32 @@ func learn(ctx context.Context, turn capability.HandoffTurn, binding task.Bindin
 		if at == i.Expected {
 			return taken, false, nil // Recorded only once Codex had taken it.
 		}
-		seen, err := look(ctx, turn, binding, i.Expected)
-		switch {
-		case err != nil:
+		// The text of the turn is not wanted, and a turn too large to tell it
+		// must still be searched.
+		lifecycle, err := turn.Lifecycle(ctx, binding, i.Expected)
+		if err == nil && lifecycle != task.Running && !lifecycle.Terminal() {
+			err = task.ErrIdentity
+		}
+		if err != nil {
 			return unknown, false, err
-		case seen.Lifecycle == task.Running:
+		}
+		// Read after the look, an ended turn holds all it will ever hold.
+		var unread error
+		if i.Action == task.Message {
+			found, err := turn.Steered(ctx, binding, i.Expected, i.OperationID)
+			if found && err == nil {
+				return taken, false, nil
+			}
+			if err != nil && !errors.Is(err, task.ErrUnsupported) {
+				unread = err
+			}
+		}
+		switch {
+		case lifecycle == task.Running:
 			return unknown, true, nil
-		case i.Action == task.Cancel && seen.Lifecycle == task.Interrupted:
+		case unread != nil:
+			return unknown, false, unread
+		case i.Action == task.Cancel && lifecycle == task.Interrupted:
 			return taken, false, nil
 		}
 		// Codex may have taken a stop too, and the turn have ended before it acted.

@@ -55,6 +55,31 @@ describe("the hold on the launch root", () => {
     },
   );
 
+  it("asks the next engine once the asked one is known to be gone", async () => {
+    const { current, lifetime } = hold();
+    await lifetime.drained(async () => {});
+    const next = core();
+    current.core = next;
+    lifetime.engineReplaced();
+    await expect(lifetime.drained(async () => "done")).resolves.toBe("done");
+    expect(next.drain).toHaveBeenCalledOnce();
+    expect(next.release).toHaveBeenCalledOnce();
+  });
+
+  it("proves no fence for work that outlived its engine", async () => {
+    const owner = core();
+    owner.release.mockRejectedValue(Error("backend_unavailable"));
+    const { current, lifetime } = hold(owner);
+    const next = core();
+    await expect(
+      lifetime.drained(async () => {
+        current.core = next;
+        lifetime.engineReplaced();
+      }),
+    ).rejects.toThrow("backend_unavailable");
+    expect(next.release).not.toHaveBeenCalled();
+  });
+
   it.each(["returns", "throws"])(
     "releases a drain when its work %s",
     async (how) => {

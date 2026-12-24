@@ -99,44 +99,113 @@ func (c *Client) onlyTurnAfter(ctx context.Context, known task.Reference) (strin
 
 // opensWith reports that the first user message of a turn names the sent one. A
 // turn somebody else started has another client ID or none, whatever it says, and
-// so does every turn of a Codex that keeps none. A client ID that is no string
-// cannot be compared.
+// so does every turn of a Codex that keeps none.
 func (c *Client) opensWith(ctx context.Context, threadID, turnID, messageID string) (bool, error) {
-	m, err := c.rpc(ctx, "thread/items/list", map[string]any{"threadId": threadID, "turnId": turnID, "cursor": nil, "limit": pageSize, "sortDirection": "asc"})
+	sent := false
+	opened, ended, err := c.userMessages(ctx, threadID, turnID, func(id string) bool {
+		sent = id == messageID
+		return true
+	})
+	// The first user message may be beyond what was read.
+	if err != nil || !opened && !ended {
+		return false, task.ErrUnknown
+	}
+	return sent, nil
+}
+
+// Steered answers with the client.TurnFinder contract. An error never carries
+// what the host said.
+func (c *Client) Steered(parent context.Context, b task.Binding, at task.Reference, messageID string) (bool, error) {
+	ctx, leave, err := c.enter(parent)
 	if err != nil {
 		return false, task.ErrUnknown
 	}
-	rows, ok := array(m, "data", pageSize)
-	_, last, paged := next(m)
-	if !ok || !paged {
+	defer leave()
+	// Without the witness a message goes out with no ID, so none comes back. Of a
+	// Codex that was not asked, that is not known.
+	if !c.message.valid(c.selection) {
+		if c.measured {
+			return false, task.ErrUnsupported
+		}
 		return false, task.ErrUnknown
 	}
-	for _, raw := range rows {
-		row, err := parse(raw)
+	if !task.ID(messageID) || b != c.selection.Binding || !at.Complete(task.Codex) || !providerID(at.ThreadID) || !providerID(at.TurnID) {
+		return false, task.ErrUnknown
+	}
+	if c.verify(ctx) != nil || c.ensure(ctx) != nil {
+		return false, task.ErrUnknown
+	}
+	epoch := c.connection.epoch.Load()
+	if readThread(ctx, c.rpc, b, at.ThreadID) != nil {
+		return false, task.ErrUnknown
+	}
+	found, err := c.namedIn(ctx, at, messageID)
+	// The pages are not atomic with the membership checked before them.
+	if err != nil || readThread(ctx, c.rpc, b, at.ThreadID) != nil || c.current(ctx, epoch) != nil {
+		return false, task.ErrUnknown
+	}
+	return found, nil
+}
+
+// namedIn reads a turn's items to their end, or until a user message names the
+// sent one. A longer turn is read to the client's bound and counts as not naming
+// it: no later look reads further, and the task would keep its folder for good.
+func (c *Client) namedIn(ctx context.Context, at task.Reference, messageID string) (bool, error) {
+	found, _, err := c.userMessages(ctx, at.ThreadID, at.TurnID, func(id string) bool { return id == messageID })
+	return found, err
+}
+
+// userMessages reads a turn's items oldest first, few at a time as Evidence does,
+// and hands the client ID of each user message to stop, until that says so. A
+// message without an ID hands over the empty one. An ID that is no string cannot
+// be compared. ended says that no item was left unread.
+func (c *Client) userMessages(ctx context.Context, threadID, turnID string, stop func(string) bool) (stopped, ended bool, err error) {
+	var cursor any
+	cursors := map[string]bool{}
+	for page := 0; page < evidencePageCount; page++ {
+		m, err := c.rpc(ctx, "thread/items/list", map[string]any{"threadId": threadID, "turnId": turnID, "cursor": cursor, "limit": evidencePageLimit, "sortDirection": "asc"})
 		if err != nil {
-			return false, task.ErrUnknown
+			return false, false, task.ErrUnknown
 		}
-		item, ok := object(row, "item")
-		kind, typed := str(item, "type")
-		if !equals(row, "turnId", turnID) || !ok || !typed {
-			return false, task.ErrUnknown
+		rows, ok := array(m, "data", evidencePageLimit)
+		nextCursor, last, paged := next(m)
+		if !ok || !paged {
+			return false, false, task.ErrUnknown
 		}
-		if kind == "userMessage" {
-			if raw, present := item["clientId"]; !present || bytes.Equal(raw, []byte("null")) {
-				return false, nil
+		for _, raw := range rows {
+			row, err := parse(raw)
+			if err != nil {
+				return false, false, task.ErrUnknown
 			}
-			sent, named := str(item, "clientId")
-			if !named {
-				return false, task.ErrUnknown
+			item, ok := object(row, "item")
+			kind, typed := str(item, "type")
+			if !equals(row, "turnId", turnID) || !ok || !typed {
+				return false, false, task.ErrUnknown
 			}
-			return sent == messageID, nil
+			if kind != "userMessage" {
+				continue
+			}
+			sent := ""
+			if raw, present := item["clientId"]; present && !bytes.Equal(raw, []byte("null")) {
+				named := false
+				if sent, named = str(item, "clientId"); !named {
+					return false, false, task.ErrUnknown
+				}
+			}
+			if stop(sent) {
+				return true, last, nil
+			}
 		}
+		if last {
+			return false, true, nil
+		}
+		if cursors[nextCursor] {
+			return false, false, task.ErrUnknown
+		}
+		cursors[nextCursor] = true
+		cursor = nextCursor
 	}
-	// The first user message may be on a page that was not read.
-	if !last {
-		return false, task.ErrUnknown
-	}
-	return false, nil
+	return false, false, nil
 }
 
 // handedOff reports a task with an admission and no Chat parent.

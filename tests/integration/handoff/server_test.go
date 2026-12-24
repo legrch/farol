@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -35,6 +36,7 @@ type appServer struct {
 	open    map[net.Conn]*peer
 	threads []*thread
 	counts  map[string]int // every mutation that reached the server
+	seen    map[string]int // the same by what the sender called it
 	drops   map[string]bool
 	holds   map[string]*hold
 	delays  map[string]*delayed
@@ -50,15 +52,20 @@ type peer struct {
 }
 
 type thread struct {
-	id, cwd, model string
-	turns          []*turn
+	id, projectID, cwd, model string
+
+	turns []*turn
 }
 
 type turn struct {
 	id, status, final string
-	// clientID is what the sender of the first input called it.
+	// clientID is what the sender of the first input called it, and named that of
+	// each later one that was given a name.
 	clientID string
+	named    map[int]string
 	inputs   []string
+	// worked are the command and file change items the turn reports.
+	worked []map[string]any
 }
 
 type hold struct{ arrived, release chan struct{} }
@@ -73,6 +80,7 @@ func serve(t *testing.T, socket string, s *appServer) {
 		t.Fatal(err)
 	}
 	s.listener, s.open = listener, map[net.Conn]*peer{}
+	s.seen = map[string]int{}
 	s.counts, s.drops, s.holds, s.delays = map[string]int{}, map[string]bool{}, map[string]*hold{}, map[string]*delayed{}
 	released := make(chan struct{})
 	s.serving.Add(1)
@@ -200,6 +208,14 @@ func (s *appServer) answer(method string, params map[string]any) (map[string]any
 		s.counts[method]++
 	}
 	text := func(key string) string { value, _ := params[key].(string); return value }
+	// A start names its message; a correction is known by its turn and its words,
+	// so a test gives no two the same.
+	switch name := text("clientUserMessageId"); {
+	case method == "turn/start" && name != "":
+		s.seen[method+" "+name]++
+	case method == "turn/steer":
+		s.seen[method+" "+text("expectedTurnId")+" "+strings.Join(inputs(params), " ")]++
+	}
 	switch method {
 	case "initialize":
 		// "macos" on every system: the client accepts nothing else. A run on
@@ -215,7 +231,7 @@ func (s *appServer) answer(method string, params map[string]any) (map[string]any
 			return nil, errors.New("unknown project")
 		}
 		kind := map[string]string{"read-only": "readOnly", "workspace-write": "workspaceWrite"}[text("sandbox")]
-		started := &thread{id: "thread-" + strconv.Itoa(len(s.threads)+1), cwd: text("cwd"), model: text("model")}
+		started := &thread{id: "thread-" + strconv.Itoa(len(s.threads)+1), projectID: s.projectID, cwd: text("cwd"), model: text("model")}
 		s.threads = append(s.threads, started)
 		return map[string]any{"thread": s.describe(started), "cwd": started.cwd, "model": started.model,
 			"approvalPolicy": text("approvalPolicy"), "sandbox": map[string]any{"type": kind}}, nil
@@ -236,6 +252,12 @@ func (s *appServer) answer(method string, params map[string]any) (map[string]any
 	case "turn/steer":
 		if active == nil || text("expectedTurnId") != active.id {
 			return nil, errors.New("not the active turn")
+		}
+		if name := text("clientUserMessageId"); name != "" {
+			if active.named == nil {
+				active.named = map[int]string{}
+			}
+			active.named[len(active.inputs)] = name
 		}
 		active.inputs = append(active.inputs, inputs(params)...)
 		return map[string]any{"turnId": active.id}, nil
@@ -263,12 +285,19 @@ func (s *appServer) answer(method string, params map[string]any) (map[string]any
 				continue
 			}
 			for n, input := range each.inputs {
+				name := each.named[n]
+				if n == 0 {
+					name = each.clientID
+				}
 				var clientID any
-				if n == 0 && each.clientID != "" {
-					clientID = each.clientID
+				if name != "" {
+					clientID = name
 				}
 				rows = append(rows, map[string]any{"turnId": each.id, "item": map[string]any{"id": each.id + "-input-" + strconv.Itoa(n+1), "type": "userMessage", "clientId": clientID,
 					"content": []any{map[string]any{"type": "text", "text": input, "text_elements": []any{}}}}})
+			}
+			for _, item := range each.worked {
+				rows = append(rows, map[string]any{"turnId": each.id, "item": item})
 			}
 			if each.status == "completed" {
 				rows = append(rows, map[string]any{"turnId": each.id, "item": map[string]any{"id": each.id + "-final", "type": "agentMessage", "phase": "final_answer", "text": each.final}})
@@ -306,7 +335,7 @@ func inputs(params map[string]any) (texts []string) {
 }
 
 func (s *appServer) describe(t *thread) map[string]any {
-	return map[string]any{"id": t.id, "projectId": s.projectID, "cwd": t.cwd, "model": t.model}
+	return map[string]any{"id": t.id, "projectId": t.projectID, "cwd": t.cwd, "model": t.model}
 }
 
 func (s *appServer) find(id string) *thread {
@@ -369,6 +398,46 @@ func (s *appServer) startByHand(t *testing.T, threadID, text string) {
 		t.Fatal("no idle thread to type into", threadID)
 	}
 	found.turns = append(found.turns, &turn{id: found.id + "-turn-" + strconv.Itoa(len(found.turns)+1), status: "inProgress", inputs: []string{text}, clientID: "codex-window-message"})
+}
+
+// work has the active turn of a thread report one successful command and one
+// completed change of a file.
+func (s *appServer) work(t *testing.T, threadID, path string) {
+	t.Helper()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	found := s.find(threadID)
+	if found == nil || found.active() == nil {
+		t.Fatal("no active turn to work in", threadID)
+	}
+	turn := found.active()
+	turn.worked = append(turn.worked,
+		map[string]any{"id": turn.id + "-command", "type": "commandExecution", "status": "completed", "exitCode": 0, "command": "go test ./..."},
+		map[string]any{"id": turn.id + "-change", "type": "fileChange", "status": "completed",
+			"changes": []any{map[string]any{"path": path, "kind": map[string]any{"type": "update"}, "diff": "-a\n+b\n"}}})
+}
+
+// grow has the active turn of a thread report that many more items.
+func (s *appServer) grow(t *testing.T, threadID string, items int) {
+	t.Helper()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	found := s.find(threadID)
+	if found == nil || found.active() == nil {
+		t.Fatal("no active turn to grow", threadID)
+	}
+	turn := found.active()
+	for range items {
+		turn.worked = append(turn.worked, map[string]any{"id": turn.id + "-reasoning-" + strconv.Itoa(len(turn.worked)+1), "type": "reasoning"})
+	}
+}
+
+// move is the owner giving the folder to another project. A thread stays with the
+// project it was started in.
+func (s *appServer) move(projectID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.projectID = projectID
 }
 
 // disconnect closes every connection; threads and turns stay.
@@ -466,6 +535,19 @@ func (s *appServer) mutations() map[string]int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return maps.Clone(s.counts)
+}
+
+// repeated names every start and correction that reached the server more than
+// once.
+func (s *appServer) repeated() (again []string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for name, times := range s.seen {
+		if times > 1 {
+			again = append(again, name)
+		}
+	}
+	return again
 }
 
 // turns copies the turns of one thread, oldest first.

@@ -93,7 +93,12 @@ export async function startDesktop(
     phase: cells.quit.tracePhase.get,
   });
   done.instance().listenForSecondInstance();
+  // Admission has no window and can take minutes after an update: a launch of
+  // the running app in that time shows that Farol is starting.
+  const answerLaunch = () => done.showStartupSplash();
+  app.on("activate", answerLaunch);
   const admission = await admitStartup(base, done, primaryInstanceLock);
+  app.removeListener("activate", answerLaunch);
   // Armed before the first owner opens: from here a Quit drains them instead of
   // exiting under them, and `proceed` ends startup at its next step.
   const startup = createSequence(() => done.desktopAdmission.quitInProgress);

@@ -30,7 +30,11 @@ func (s *Service) record(reference audit.Reference, fact audit.Fact) string {
 	of := func(kind string) func(audit.Entry) bool {
 		return func(entry audit.Entry) bool { return entry.Kind == kind && audit.About(entry, fact) }
 	}
-	if read.Incomplete || read.Corrupt > 0 || !slices.ContainsFunc(read.Entries, of("computer_shell_start")) {
+	// A damaged line can hold the end only of a process started before it.
+	started := of("computer_shell_start")
+	if read.Incomplete || !slices.ContainsFunc(read.Entries, func(entry audit.Entry) bool {
+		return started(entry) && (read.Corrupt == 0 || read.Undamaged[entry.ID])
+	}) {
 		return Unavailable
 	}
 	if n := slices.IndexFunc(read.Entries, of("computer.process.terminal")); n >= 0 {
@@ -40,7 +44,7 @@ func (s *Service) record(reference audit.Reference, fact audit.Fact) string {
 	if !ok {
 		return Unavailable
 	}
-	if s.Repository.Append([]audit.Entry{entry}) != nil {
+	if s.add([]audit.Entry{entry}) != nil {
 		s.unknown[key] = true
 		s.failed(1)
 		return Unknown

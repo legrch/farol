@@ -31,6 +31,8 @@ func (s *Service) Drain(ctx context.Context, _ DrainCommand) (*DrainResult, erro
 	// The look which counts is the halt's own: what it did not begin is refused.
 	case haltUntouched:
 		return &DrainResult{s.refused(kept, connector.RefusedAuthority)}, nil
+	case haltHeld:
+		return &DrainResult{s.answer(kept, Unknown, string(end.unconfirmed()))}, nil
 	}
 	return &DrainResult{s.answer(kept, Unknown, string(connector.RefusedStopUnconfirmed))}, nil
 }

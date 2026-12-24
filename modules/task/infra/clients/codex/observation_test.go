@@ -3,6 +3,7 @@ package codex
 import (
 	"context"
 	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -10,10 +11,13 @@ import (
 )
 
 func TestSourceOnlyObserveExactAndUniqueTerminal(t *testing.T) {
-	for _, mode := range []string{"running", "failed", "interrupted", "wrong-thread", "wrong-model", "missing-turn", "duplicate-turn-across-pages", "unknown-turn-status", "no-final", "duplicate-final", "wrong-item-turn", "non-final", "cursor-cycle", "trailing-json", "oversized-result"} {
+	// A completed turn that gives no one final answer within the client's bounds
+	// has ended all the same.
+	unreadable := map[string]bool{"no-final": true, "duplicate-final": true, "non-final": true, "oversized-result": true, "oversized-page": true, "unending-items": true}
+	for _, mode := range []string{"running", "failed", "interrupted", "wrong-thread", "wrong-model", "missing-turn", "duplicate-turn-across-pages", "unknown-turn-status", "no-final", "duplicate-final", "wrong-item-turn", "non-final", "cursor-cycle", "trailing-json", "text-not-a-string", "oversized-result", "oversized-page", "unending-items"} {
 		t.Run(mode, func(t *testing.T) {
 			c, f := newFixture(t)
-			turnPages := 0
+			turnPages, itemPages := 0, 0
 			f.handle = func(q fixtureRequest) (any, bool) {
 				v, drop := f.response(q)
 				m, _ := v.(map[string]any)
@@ -67,12 +71,24 @@ func TestSourceOnlyObserveExactAndUniqueTerminal(t *testing.T) {
 						return json.RawMessage(`{} {}`), false
 					case "oversized-result":
 						item["text"] = strings.Repeat("x", maxResultBytes+1)
+					case "text-not-a-string":
+						item["text"] = 7
+					case "oversized-page":
+						item["text"] = strings.Repeat("x", maxMessageBytes)
+					case "unending-items":
+						itemPages++
+						page := strconv.Itoa(itemPages)
+						row["item"] = map[string]any{"id": "item-" + page, "type": "reasoning"}
+						m["nextCursor"] = "page-" + page
 					}
 				}
 				return v, drop
 			}
 			o, err := c.Observe(context.Background(), c.selection.Binding, completeRef())
 			want := task.Unknown
+			if unreadable[mode] {
+				want = task.Completed
+			}
 			switch mode {
 			case "running":
 				want = task.Running
@@ -85,12 +101,29 @@ func TestSourceOnlyObserveExactAndUniqueTerminal(t *testing.T) {
 				if err == nil {
 					t.Fatalf("ambiguous observation accepted: %+v", o)
 				}
-			} else if err != nil || o.Lifecycle != want || o.Result != "" {
+			} else if err != nil || o.Lifecycle != want || o.Result != "" || o.Unreadable != unreadable[mode] {
 				t.Fatalf("observation: %+v %v", o, err)
+			}
+			if mode == "unending-items" && itemPages != evidencePageCount {
+				t.Fatal("item pages", itemPages)
+			}
+			for _, q := range f.seen("thread/items/list") {
+				if string(q.params["limit"]) != strconv.Itoa(evidencePageLimit) {
+					t.Fatal("items asked for", string(q.params["limit"]))
+				}
 			}
 			if len(f.seen("thread/start")) != 0 || len(f.seen("turn/start")) != 0 {
 				t.Fatal("observation dispatched work")
 			}
 		})
+	}
+}
+
+// The lifecycle of a completed turn is read without one of its items.
+func TestSourceOnlyLifecycleReadsNoItem(t *testing.T) {
+	c, f := newFixture(t)
+	lifecycle, err := c.Lifecycle(context.Background(), c.selection.Binding, completeRef())
+	if err != nil || lifecycle != task.Completed || len(f.seen("thread/items/list")) != 0 || len(f.seen("thread/read")) != 2 {
+		t.Fatal(lifecycle, err, len(f.seen("thread/items/list")), len(f.seen("thread/read")))
 	}
 }

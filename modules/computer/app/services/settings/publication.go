@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/document"
 	"github.com/legrch/farol/modules/computer/domain/settings"
+	"github.com/legrch/farol/pkg/kernel/domain/failure"
 )
 
 // writing is one admitted change on its way to the file.
@@ -44,6 +45,10 @@ func (s *Service) moves(ctx context.Context, before, candidate, original *docume
 	if err != nil || !same {
 		return !same, err
 	}
+	// What the authority measured since it last published travels with this write.
+	if s.authority.Behind() {
+		return true, s.unmoved(original)
+	}
 	if s.deps.Tasks == nil {
 		return false, errTasks
 	}
@@ -63,6 +68,45 @@ func (s *Service) withdraw(ctx context.Context) (peer.DocumentPublisher, error) 
 	s.mark()
 	s.mu.unlock()
 	return publisher, err
+}
+
+// serving records that a publication is about to be asked: none is owed, and
+// the withdrawal before it is used up.
+func (s *Service) serving() {
+	s.withdrawn, s.asked = false, nil
+	s.mu.lock()
+	s.owed, s.heldBack = false, false
+	s.mu.unlock()
+}
+
+// restricted says a pending original Stop is what refused a withdrawal. The
+// serving authority answers nothing then: nothing is served, nothing is in
+// doubt and the document stays as readable as it was.
+func (s *Service) restricted(ctx context.Context) bool {
+	if s.deps.Stops == nil {
+		return false
+	}
+	restricted, err := s.deps.Stops.StopRestricted(ctx)
+	return err == nil && restricted
+}
+
+// unwritten says that a Stop begun after the withdrawal had the store refuse the
+// publication before writing: the approval stays withdrawn, nothing is in doubt.
+func (s *Service) unwritten(ctx context.Context, err error) bool {
+	if failure.Of(err) == failure.Unknown || !s.restricted(ctx) {
+		return false
+	}
+	s.withdrawn = true
+	return true
+}
+
+// unserved records that a Stop kept a publication from being made: the approval
+// is still owed, and what was held back still is. The caller holds the turn.
+func (s *Service) unserved(asked []*document.Object) {
+	s.asked = asked
+	s.mu.lock()
+	s.owed = true
+	s.mu.unlock()
 }
 
 // distrust keeps the failure of a serving call: it may have completed, so it
@@ -86,26 +130,47 @@ func (s *Service) Publish(ctx context.Context, _ PublishCommand) (*PublishResult
 	if !s.readable() {
 		return &PublishResult{s.refused(codeReadFailed)}, nil
 	}
+	return &PublishResult{s.serve(ctx)}, nil
+}
+
+// serve is Publish over a readable document, for a caller that holds the turn.
+func (s *Service) serve(ctx context.Context) Outcome {
 	current := s.current()
 	if current == nil || s.lost() || s.authority == nil {
-		return &PublishResult{s.refused(codeUnavailable)}, nil
+		return s.refused(codeUnavailable)
+	}
+	if !s.covered(s.floored(current)) {
+		// Held back. While a Stop restricts, that is still what is answered.
+		if s.restricted(ctx) {
+			return s.refused(codeAuthority)
+		}
+		return s.refused(codeUnavailable)
 	}
 	publisher, err := s.withdraw(ctx)
+	if err != nil && s.restricted(ctx) {
+		s.unserved(s.asked)
+		return s.refused(codeAuthority)
+	}
 	if err == nil {
-		s.withdrawn = false
+		asked := s.asked
+		s.serving()
 		err = publisher.Publish(ctx, s.floored(current))
+		if err != nil && s.unwritten(ctx, err) {
+			s.unserved(asked)
+			return s.refused(codeAuthority)
+		}
 	}
 	if err != nil {
 		// A serving call may have taken effect: it is not made again.
 		if s.deps.Delivery {
 			s.distrust(err)
 		}
-		return &PublishResult{s.unknown(codeUnavailable)}, nil
+		return s.unknown(codeUnavailable)
 	}
 	s.mu.lock()
 	s.mark()
 	s.mu.unlock()
-	return &PublishResult{s.done()}, nil
+	return s.done()
 }
 
 // commit is the one order of a write: the change, every invalidation, the
@@ -128,6 +193,7 @@ func (s *Service) commit(ctx context.Context, w writing) Outcome {
 		return s.refused(codeInvalid)
 	}
 	var publisher peer.DocumentPublisher
+	defer func() { s.owe(publisher, before, candidate) }()
 	// called: the writer was asked. sent: the file may have been replaced.
 	// attempted: that, or a serving call may have taken effect.
 	var called, sent, attempted, reading bool
@@ -135,12 +201,22 @@ func (s *Service) commit(ctx context.Context, w writing) Outcome {
 		if s.lost() {
 			return settings.WriteUnknown
 		}
-		if publisher == nil {
+		// What is held back stays withdrawn over the saved document, and owed,
+		// until the owner writes.
+		if publisher == nil || !byOwner(ctx) && !s.covered(saved) {
 			return nil
 		}
-		s.withdrawn = false
+		asked := s.asked
+		s.serving()
 		err := publisher.Publish(ctx, saved)
-		if err != nil && s.deps.Delivery {
+		switch {
+		case err == nil:
+		case s.unwritten(ctx, err):
+			// The owner's write ends what was held back, served or not.
+			if !byOwner(ctx) {
+				s.asked = asked
+			}
+		case s.deps.Delivery:
 			s.distrust(err)
 		}
 		return err
@@ -156,8 +232,14 @@ func (s *Service) commit(ctx context.Context, w writing) Outcome {
 		if err != nil {
 			return err
 		}
-		if changed && s.authority != nil {
+		if (changed || s.confirms(ctx)) && s.authority != nil {
 			if publisher, err = s.withdraw(ctx); err != nil {
+				if s.restricted(ctx) {
+					// Nothing is served while the Stop restricts, and what this
+					// write was to take away stays held after it.
+					s.keep(before, candidate)
+					return err
+				}
 				attempted = true
 				if s.deps.Delivery {
 					s.distrust(err)

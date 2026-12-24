@@ -24,6 +24,8 @@ type Owner interface {
 	Publish(context.Context, service.PublishCommand) (*service.PublishResult, error)
 	Snapshot(context.Context, service.SnapshotQuery) (*service.SnapshotResult, error)
 	Watch(context.Context, service.WatchQuery) (*service.WatchResult, error)
+	StartRestore(context.Context, service.StartRestoreCommand) (*service.StartRestoreResult, error)
+	StopRestores(context.Context, service.StopRestoresCommand) (*service.StopRestoresResult, error)
 	Quiesce(context.Context, service.QuiesceCommand) (*service.QuiesceResult, error)
 }
 
@@ -35,6 +37,8 @@ type Document struct {
 	Owner Owner
 	// Claim consumes an effect's operation ID before the effect; see Lifetime.
 	Claim func(string) error
+	// Measured keeps what a recorded host says beside what is saved of it.
+	Measured *Measured
 }
 
 // Lifetime is the claim set of one backend lifetime: an operation ID is
@@ -133,6 +137,17 @@ func effected(request desktop.Request, shape string, into any) bool {
 	return request.OperationID != "" && desktop.DecodeBody(request, shape, into) == nil
 }
 
+// written makes one change and keeps what it says was proven of the host only if
+// the record was written.
+func (d Document) written(ctx context.Context, asked Asked, run Run) (service.Outcome, error) {
+	undo := d.Measured.read(asked)
+	outcome, err := run(ctx, d.Owner)
+	if err != nil || outcome.Status != service.Done {
+		undo()
+	}
+	return outcome, err
+}
+
 // Applied reads one change of the settings for the owner of the authority, which
 // makes it once it is admitted. It reads only what a command of the authority
 // applies. Its error is an input that is no change: nothing was asked of the
@@ -151,7 +166,7 @@ func (d Document) Applied(body wire.SettingsDocumentChange) (func(context.Contex
 		return nil, errInput
 	}
 	return func(ctx context.Context) (capability.Recorded, error) {
-		outcome, err := run(ctx, d.Owner)
+		outcome, err := d.written(ctx, asked, run)
 		if err != nil {
 			return capability.Recorded{}, err
 		}
@@ -177,7 +192,7 @@ func (d Document) change(ctx context.Context, request desktop.Request) (*desktop
 	if err != nil || !recordable[asked.Kind] {
 		return d.refused(ctx)
 	}
-	outcome, err := run(ctx, d.Owner)
+	outcome, err := d.written(ctx, asked, run)
 	if err != nil {
 		return nil, err
 	}
@@ -209,6 +224,12 @@ func (d Document) next(ctx context.Context, request desktop.Request) (*desktop.O
 	}
 	waiting, done := context.WithDeadline(ctx, until)
 	defer done()
+	// A window asks for states all the time, so its asking is when an approval
+	// that a write left unpublished is published again. The answer does not wait
+	// for that: what comes of it is a later state.
+	if _, err := d.Owner.StartRestore(ctx, service.StartRestoreCommand{}); err != nil {
+		return nil, err
+	}
 	shown, err := d.Owner.Watch(waiting, service.WatchQuery{After: desktop.Uint(body.After)})
 	if err != nil {
 		return nil, err
@@ -220,9 +241,19 @@ func (d Document) next(ctx context.Context, request desktop.Request) (*desktop.O
 	return desktop.Result(state(shown.Sequence, shown.Document, shown.Error, shown.Served), nil)
 }
 
-// Retire ends the waiting of the desktop for the next state, for a runtime
-// that retires or closes.
+// StopRestores ends what the writer publishes by itself, before the
+// publication is closed: a Restore that met it closed would lose the writer.
+func (d *Document) StopRestores() error {
+	_, err := d.Owner.StopRestores(context.Background(), service.StopRestoresCommand{})
+	return err
+}
+
+// Retire ends the restoring and the waiting of the desktop for the next state,
+// for a runtime that retires or closes.
 func (d *Document) Retire() error {
+	if err := d.StopRestores(); err != nil {
+		return err
+	}
 	_, err := d.Owner.Quiesce(context.Background(), service.QuiesceCommand{})
 	return err
 }

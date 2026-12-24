@@ -8,6 +8,18 @@ import (
 )
 
 func (r *Route) Admit(ctx context.Context, intent task.Intent, revision uint64, prepared task.Task) (*repo.Admission, error) {
+	return r.admit(ctx, intent, revision, prepared, r.owner.store.Admit)
+}
+func (r *Route) AdmitStop(ctx context.Context, stop task.Intent, revision uint64, prepared task.Task, replaced string) (*repo.Admission, error) {
+	journal, ok := r.owner.store.(repo.StopJournal)
+	if !ok {
+		return nil, task.ErrUnsupported
+	}
+	return r.admit(ctx, stop, revision, prepared, func(ctx context.Context, stop task.Intent, revision uint64, prepared task.Task) (*repo.Admission, error) {
+		return journal.AdmitStop(ctx, stop, revision, prepared, replaced)
+	})
+}
+func (r *Route) admit(ctx context.Context, intent task.Intent, revision uint64, prepared task.Task, store func(context.Context, task.Intent, uint64, task.Task) (*repo.Admission, error)) (*repo.Admission, error) {
 	o := r.owner
 	o.write.Lock()
 	defer o.write.Unlock()
@@ -54,7 +66,7 @@ func (r *Route) Admit(ctx context.Context, intent task.Intent, revision uint64, 
 	if err != nil {
 		return nil, err
 	}
-	admitted, err := o.store.Admit(ctx, intent, revision, prepared)
+	admitted, err := store(ctx, intent, revision, prepared)
 	if err != nil {
 		r.Fence()
 		return nil, err

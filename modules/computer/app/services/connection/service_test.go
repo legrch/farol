@@ -3,6 +3,7 @@ package connection
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"sync"
 	"testing"
@@ -19,10 +20,14 @@ type world struct {
 	mu    sync.Mutex
 	calls []string
 
-	closed   bool
-	state    capability.ConnectionState
-	busy     bool
-	taken    bool
+	closed bool
+	state  capability.ConnectionState
+	busy   bool
+	taken  bool
+	// earlier says that an earlier client still holds its lock; again is the
+	// answer to the Stop Farol asks by itself.
+	earlier  bool
+	again    capability.ConnectionAnswer
 	document *document.Object
 	// saves is the document a done key change leaves.
 	saves *document.Object
@@ -34,6 +39,15 @@ type world struct {
 	receipts    error
 	// starting, where set, is entered by a start, which then waits for its end.
 	starting chan struct{}
+	// waited is the Begun of a start of Farol's own that met that client, until
+	// it is taken.
+	waited uint64
+	// late, where set, is what a start that waits in starting answers.
+	late *capability.ConnectionAnswer
+	// recording, where set, runs while a stop is recorded; resumeHeld says that
+	// Farol's own resume is held back then.
+	recording  func()
+	resumeHeld bool
 	// halting, where set, is entered by a Stop's halt, which then waits for halted.
 	halting, halted chan struct{}
 	// withheld counts the Stops that let no check begin.
@@ -71,6 +85,9 @@ func (w *world) Current(context.Context) *document.Object {
 
 func (w *world) Stopped(_ context.Context, stop connector.Stop, _ time.Time) capability.Recorded {
 	w.note("record " + string(stop.Purpose))
+	if w.recording != nil {
+		w.recording()
+	}
 	return capability.Recorded{Status: w.stopped, Code: w.unsaved, Document: w.document}
 }
 
@@ -119,12 +136,21 @@ func (s starts) Start(ctx context.Context, repair, held bool) capability.Connect
 	if s.starting != nil {
 		close(s.starting)
 		<-ctx.Done()
+		if s.late != nil {
+			return *s.late
+		}
 		return capability.ConnectionAnswer{Status: capability.RecordRefused, Code: "WITHDRAWN"}
 	}
 	return s.world.start
 }
 
 func (s starts) Stop(_ context.Context, asked capability.ConnectionStop) capability.ConnectionAnswer {
+	if asked.Since != nil {
+		s.note(fmt.Sprintf("stop again owner=%v since=%d", asked.Owner, *asked.Since))
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return s.world.again
+	}
 	switch asked {
 	case capability.ConnectionStop{Owner: true}:
 		s.note("stop owner")
@@ -153,6 +179,14 @@ func (s starts) Signal(_ context.Context, event capability.ConnectionEvent) {
 	s.note([]string{"", "suspended", "resumed", "changing", "stopping", "closed", "abandoned"}[event])
 }
 
+func (s starts) Waited() uint64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	begun := s.waited
+	s.world.waited = 0
+	return begun
+}
+
 type resumes struct{ *world }
 
 func (r resumes) Launch(context.Context, capability.ConnectionLaunch) (string, error) {
@@ -167,12 +201,19 @@ func (r resumes) CalledOff(_ context.Context, drain capability.ConnectionDrain) 
 	r.note("called off")
 	return r.run, nil
 }
-func (r resumes) Answered()                  { r.note("answered") }
-func (r resumes) Supersede()                 { r.note("supersede") }
-func (r resumes) Stop(context.Context) error { r.note("resume stop"); return nil }
-func (r resumes) Stopped()                   { r.note("resume stopped") }
-func (r resumes) Suspend()                   { r.note("suspend") }
-func (r resumes) Wake()                      { r.note("wake") }
+func (r resumes) Answered()  { r.note("answered") }
+func (r resumes) Supersede() { r.note("supersede") }
+func (r resumes) Stop(context.Context) error {
+	r.note("resume stop")
+	r.set(func() { r.resumeHeld = true })
+	return nil
+}
+func (r resumes) Stopped() {
+	r.note("resume stopped")
+	r.set(func() { r.resumeHeld = false })
+}
+func (r resumes) Suspend() { r.note("suspend") }
+func (r resumes) Wake()    { r.note("wake") }
 func (r resumes) View(context.Context) connector.FolderCheck {
 	return ""
 }
@@ -207,8 +248,14 @@ func serve(t *testing.T, w *world) *Service {
 	w.times = make(chan time.Time)
 	names := 0
 	s := New(Dependencies{Records: w, Starts: starts{w}, Resume: resumes{w}, Keys: w, Reservation: w, Slot: w,
-		Taken:    func() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.taken },
-		Busy:     func() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.busy },
+		Taken: func() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.taken },
+		Busy:  func() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.busy },
+		Earlier: func() bool {
+			w.note("lock")
+			w.mu.Lock()
+			defer w.mu.Unlock()
+			return w.earlier
+		},
 		Receipts: w, Desktop: w, Timers: w, Now: func() time.Time { return time.Unix(0, 0) },
 		NewID: func() string { names++; return "drain-" + string(rune('0'+names)) }})
 	t.Cleanup(func() {

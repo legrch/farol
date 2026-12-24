@@ -104,6 +104,16 @@ func (m *memory) Save(_ context.Context, next session.Session, grant *session.Gr
 	return nil
 }
 
+func (m *memory) DeleteCheckpoint(_ context.Context, b session.Binding, id string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.enter("deleteCheckpoint"); err != nil {
+		return err
+	}
+	delete(m.checkpoints, b.TaskID+"/"+id)
+	return nil
+}
+
 func (m *memory) Admit(_ context.Context, b session.Binding, epoch int64, r session.Request) (session.Admitted, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -116,7 +126,7 @@ func (m *memory) Admit(_ context.Context, b session.Binding, epoch int64, r sess
 	asked := session.Admission{Binding: b, SourceEpoch: epoch, Request: r}
 	for _, key := range []string{b.TaskID + "/" + strconv.FormatInt(epoch, 10), b.TaskID + "/" + r.SourceBoundary} {
 		if admitted, ok := m.admissions[key]; ok {
-			if conflict := admitted.Conflict(asked); conflict != "" {
+			if conflict := admitted.Conflict(asked); conflict != "" && !m.sessions[b].Abandoned(admitted) {
 				return session.Admitted{Conflict: conflict}, nil
 			}
 		}
@@ -234,6 +244,10 @@ func (o *outside) Observe(context.Context, session.SummaryAsk) (session.SummaryR
 		return *o.seen, err
 	}
 	return o.summary, err
+}
+
+func (o *outside) Known(context.Context, session.SummaryAsk) (session.SummaryReceipt, bool, error) {
+	return session.SummaryReceipt{}, false, o.effect("known")
 }
 
 func (o *outside) Conclude(context.Context, session.SummaryAsk) error {

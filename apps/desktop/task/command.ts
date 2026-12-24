@@ -114,7 +114,11 @@ export type TaskCommandsPorts<Result> = Readonly<{
   parseCommand: (value: unknown) => TaskCommandParse;
   taskFailure: (error: TaskCommandError) => Result;
   taskSuccess: (taskId: string | null) => Result;
-  desktopAdmission: Readonly<{ closed: () => boolean }>;
+  desktopAdmission: Readonly<{
+    closed: () => boolean;
+    // Until its release no slow effect of Go is waited for past its limit.
+    hurry: () => () => void;
+  }>;
   demoMode: boolean;
   taskMutations: Readonly<{
     tryEnter: () => Readonly<{ release: () => void }> | null;
@@ -312,6 +316,8 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
     // Claimed before anything is awaited, so that two commands can never both
     // be told that no other one holds it.
     const mutation = taskMutations.tryEnter();
+    const unhurried =
+      command.data.kind === "task.cancel" ? desktopAdmission.hurry() : null;
     try {
       const desktop = {
         closed: desktopAdmission.closed(),
@@ -652,6 +658,7 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
       }
       return taskSuccess(task.taskId);
     } finally {
+      unhurried?.();
       mutation?.release();
     }
   }

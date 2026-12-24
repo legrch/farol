@@ -1,6 +1,10 @@
 package settings
 
-import "context"
+import (
+	"context"
+
+	"github.com/legrch/farol/modules/computer/domain/document"
+)
 
 // The owner also writes on its own: a guarded edit's delivery, a stop and a
 // folder check. Whoever shows the document asks for the next state after the
@@ -32,6 +36,25 @@ func (s *Service) Watch(ctx context.Context, query WatchQuery) (*WatchResult, er
 		case <-ctx.Done():
 		}
 	}
+}
+
+// RereadQuery asks for the document as the file holds it now, read anew.
+type RereadQuery struct{}
+
+// RereadResult is that document, nil where the file could not be read.
+type RereadResult struct{ Document *document.Object }
+
+// Reread settles what a write of unknown outcome left in the file. It writes
+// and publishes nothing.
+func (s *Service) Reread(context.Context, RereadQuery) (*RereadResult, error) {
+	s.turn.lock()
+	defer s.turn.unlock()
+	if s.lost() || !s.again() {
+		return &RereadResult{}, nil
+	}
+	s.mu.lock()
+	defer s.mu.unlock()
+	return &RereadResult{s.shown().Document}, nil
 }
 
 // QuiesceCommand ends every wait, for a retiring runtime.

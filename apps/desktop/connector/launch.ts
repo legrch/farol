@@ -25,6 +25,14 @@ export type ConnectorResumePorts = Readonly<{
     previousRunClean: boolean;
     /** False when the drifted-workspace withdrawal did not settle. */
     settled: boolean;
+    /**
+     * This core takes the place of one that was lost in this run of the app, so
+     * Go may resume although that run did not end cleanly. Only after the lost
+     * core's end was observed, and never while a Stop of the owner, or a change
+     * that stops the connector, has no answer that it is done: the settings
+     * then still name a running connector.
+     */
+    successor?: true;
   }>;
   /** The owner took the connector over, or Quit claimed the run. */
   cancelled: () => boolean;
@@ -83,6 +91,17 @@ export async function startConnectorResume(
   }
 }
 
+/** A snapshot with what Go says now about an earlier connection's client. */
+export function withEarlierClient(
+  snapshot: ProductConfigurationSnapshot,
+  link: ReturnType<Link>,
+): ProductConfigurationSnapshot {
+  const earlierClient = link?.seen?.earlierClient;
+  return snapshot.status === "ready" && earlierClient
+    ? { ...snapshot, earlierClient }
+    : snapshot;
+}
+
 /**
  * Every product command: once it was answered Go looks again, because it may
  * have left a file mark or ended one. Over a mark the reply says what Go does
@@ -98,16 +117,18 @@ export function answeredCommands(connection: Link) {
     } finally {
       void connection()?.resume({ kind: "answered" });
     }
-    const { snapshot } = reply;
-    return snapshot.status === "ready" &&
+    const snapshot = withEarlierClient(reply.snapshot, connection());
+    if (
+      snapshot.status === "ready" &&
       snapshot.settings.setup.computer.outcomeUnknown
-      ? {
-          ...reply,
-          snapshot: {
-            ...snapshot,
-            folderCheck: connection()?.seen?.folder ?? "checking",
-          },
-        }
-      : reply;
+    )
+      return {
+        ...reply,
+        snapshot: {
+          ...snapshot,
+          folderCheck: connection()?.seen?.folder ?? "checking",
+        },
+      };
+    return snapshot === reply.snapshot ? reply : { ...reply, snapshot };
   };
 }

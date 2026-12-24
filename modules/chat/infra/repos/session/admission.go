@@ -77,6 +77,9 @@ func (s *Store) admit(asked session.Admission) (session.Admitted, bool, error) {
 			return none, false, err
 		}
 	}
+	if err := s.withdraw(asked); err != nil {
+		return none, false, err
+	}
 	boundary, epoch := s.admissionFiles(asked)
 	var absent []string
 	for _, path := range []string{boundary, epoch} {
@@ -112,6 +115,56 @@ func (s *Store) admit(asked session.Admission) (session.Admitted, bool, error) {
 		}
 	}
 	return session.Admitted{Admission: asked}, written, nil
+}
+
+// withdraw removes the records of another compaction of this epoch that was
+// abandoned: only one can be admitted for an epoch. The epoch record goes
+// last, as it is what finds the other one.
+func (s *Store) withdraw(asked session.Admission) error {
+	_, epoch := s.admissionFiles(asked)
+	held, found, err := s.admission(epoch)
+	if err != nil || !found || held.Conflict(asked) == "" {
+		return err
+	}
+	current, found, err := s.load(asked.Binding)
+	if err != nil {
+		return err
+	}
+	abandoned, err := s.abandoned(asked.Binding, current, found, held)
+	if err != nil || !abandoned {
+		return err
+	}
+	// Its kept original goes with it, unless the next one is asked from it.
+	if operation := held.Request.OperationID; operation != asked.Request.OperationID {
+		if err := s.remove(Keyed(s.layout.Originals(held.Binding), operation)); err != nil {
+			return err
+		}
+	}
+	boundary, _ := s.admissionFiles(held)
+	if err := s.remove(boundary); err != nil {
+		return err
+	}
+	return s.remove(epoch)
+}
+
+// abandoned reports that an admitted compaction of a context left nothing. The
+// session is stored before anything is asked, so one that was never stored
+// asked nothing; an attempt or a summary kept for the compaction says otherwise
+// all the same.
+func (s *Store) abandoned(binding session.Binding, current session.Session, stored bool, admitted session.Admission) (bool, error) {
+	if !stored {
+		current = session.New(binding)
+	}
+	if !current.Abandoned(admitted) {
+		return false, nil
+	}
+	operation := admitted.Request.OperationID
+	_, attempted, err := s.attempt(Keyed(s.layout.Attempts(binding), operation), binding)
+	if err != nil || attempted {
+		return false, err
+	}
+	_, summarized, err := s.summary(Keyed(s.layout.Summaries(binding), operation), binding)
+	return !summarized && err == nil, err
 }
 
 // Release gives back a lease this holder still has. A release that fails has

@@ -138,6 +138,16 @@ func (c *Connector) Start(ctx context.Context, cmd StartCommand) (*StartResult, 
 	} else if out == nil {
 		err = uncertain()
 	}
+	// An operation the journal already held started nothing here. The attempt
+	// has no child to collect or settle, and later reads are of the stored
+	// result. The caller is still told that the outcome is not known.
+	if service.recorded {
+		c.d.Ledger.With(func(repo.LedgerHeld[*Attempt]) {
+			attempt.earlier, attempt.service, attempt.workspace = true, nil, nil
+		})
+		finish(err, true)
+		return nil, err
+	}
 	// Once Dispatch was entered, errors can follow durable reservation or
 	// dispatch. Even terminal memory observation is not a durable result
 	// publication. Keep retirement fenced until the existing repository owns
@@ -145,7 +155,7 @@ func (c *Connector) Start(ctx context.Context, cmd StartCommand) (*StartResult, 
 	finish(err, false)
 	// The original child remains owned even when final Dispatch disclosure
 	// fails. Its backend-lifetime collector never renews execution or READ.
-	go c.collect(attempt, operation)
+	go c.collect(attempt, service, operation)
 	if err != nil {
 		return nil, err
 	}

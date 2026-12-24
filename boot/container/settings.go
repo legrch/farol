@@ -109,18 +109,23 @@ func (r *nativeRuntime) startDocument(ctx context.Context, area *settingsArea, d
 	}
 	// wire: the writer over Task's readers. A first run names this computer.
 	tasks, models := taskReaders()
-	area.writer = settingssvc.New(settingssvc.Dependencies{Documents: files, History: r.store, Tasks: tasks, Models: models, Leases: leases,
-		NewID: func() string { return area.launch.ComputerID }, Delivery: area.launch.SettingsMutations, WithTimeout: context.WithTimeout})
+	area.writer = settingssvc.New(settingssvc.Dependencies{Documents: files, History: r.store, Stops: r.store, Tasks: tasks, Models: models, Leases: leases,
+		NewID: func() string { return area.launch.ComputerID }, Delivery: area.launch.SettingsMutations, WithTimeout: context.WithTimeout,
+		// An owed publication is made under the reservation, which the owner of
+		// the authority takes once it is composed; before that it is refused.
+		Hold: func(ctx context.Context) (func(), bool) { return r.reserving.HoldSettled(ctx) }, Now: time.Now})
 	// start: the reading, with what an older file needs.
 	if _, err := area.writer.Initialize(ctx, settingssvc.InitializeCommand{Fresh: area.launch.StartupMode == "fresh"}); err != nil {
 		return err
 	}
 	// connect: the authority of the approval the writer publishes.
-	served := &policydesktop.Authority{Deactivate: r.ingress.publisher().DeactivateAfterAdmission, Publish: r.ingress.publisher().Approved, NewID: desktop.NewID, Now: time.Now}
+	// What the desktop measures of its Codex travels beside the saved facts.
+	r.measured = new(policydesktop.Measured)
+	served := &policydesktop.Authority{Deactivate: r.ingress.publisher().DeactivateAfterAdmission, Publish: r.ingress.publisher().Approved, NewID: desktop.NewID, Now: time.Now, Measured: r.measured}
 	if _, err := area.writer.Attach(ctx, settingssvc.AttachCommand{Authority: served}); err != nil {
 		return err
 	}
-	r.document = &policydesktop.Document{Owner: area.writer, Claim: policydesktop.Lifetime()}
+	r.document = &policydesktop.Document{Owner: area.writer, Claim: policydesktop.Lifetime(), Measured: r.measured}
 	// wire: the owner of the connector key, over that writer.
 	return r.startCustody(area, directory)
 }

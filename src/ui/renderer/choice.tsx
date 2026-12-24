@@ -46,8 +46,7 @@ export function AutomaticUpdateChoice({
       </label>
       {unknown ? (
         <p role="alert">
-          Preference outcome is unknown. Do not repeat this change; review
-          Diagnostics.
+          Preference outcome is unknown. Do not repeat this change.
         </p>
       ) : intent?.state === "pending" ? (
         <p role="status">Saving update preference…</p>
@@ -56,9 +55,7 @@ export function AutomaticUpdateChoice({
           Update preference cannot be confirmed in this session.
         </p>
       ) : intent?.state === "refused" ? (
-        <p role="status">
-          The update preference could not be saved. Review Diagnostics.
-        </p>
+        <p role="status">The update preference could not be saved.</p>
       ) : null}
     </div>
   );

@@ -53,7 +53,10 @@ func Derive(ctx context.Context, resolver Resolver, facts *wire.TaskCurrentSourc
 	if result.Read != nil {
 		read = &wire.TaskCodexReadSelection{ThreadId: result.Read.ThreadID, TurnId: result.Read.TurnID}
 	}
-	return wireSource(result.Source), read, nil
+	source := wireSource(result.Source)
+	// Nothing of the controls is saved: they come beside the saved facts.
+	source.Controls = facts.Controls
+	return source, read, nil
 }
 
 func wireSource(x *sourcect.CodexSource) *wire.TaskCodexSource {

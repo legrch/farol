@@ -87,14 +87,15 @@ var edits = map[string]func(input *document.Object, now string) (service.ChangeC
 	},
 	"codexHost": func(in *document.Object, now string) (service.ChangeCommand, error) {
 		var host settings.Host
-		if err := onto(in.Without("taskSource"), &host); err != nil {
+		// The controls go to the publications and into no saved record.
+		if err := onto(in.Without("taskSource").Without("taskControls"), &host); err != nil {
 			return service.ChangeCommand{}, err
 		}
 		host.TaskSource = in.At("taskSource")
 		return service.ChangeCommand{Edit: settings.RecordHost(host, now), Host: true}, nil
 	},
 	"codexHostFailure": func(in *document.Object, _ string) (service.ChangeCommand, error) {
-		return service.ChangeCommand{Edit: settings.HostFailed(in.Text("failure")), Host: true}, nil
+		return service.ChangeCommand{Edit: settings.HostFailed(in.Text("failure"), in.Text("version")), Host: true}, nil
 	},
 	"clearCodexHost": func(*document.Object, string) (service.ChangeCommand, error) {
 		return service.ChangeCommand{Edit: settings.ClearHost, Host: true}, nil

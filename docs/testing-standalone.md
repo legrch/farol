@@ -123,8 +123,8 @@ The gated tests of `boot` and `boot/container` skip in a plain `go test`. The
 core gate runs them in the `ingress-native` step
 (`node tooling/check-ingress-native.mjs`): both whole packages with
 `-ingress-native`, one package at a time and without `-race`. The step is part of
-`task test:core` (the `portable_core` job, the `linux.yml` core job and
-`task ci`) and of `task test:core:native` (the Mac core lane), and these run it
+`task test:core` (the `portable_core_rest` job, the `linux.yml` job of that
+part and `task ci`) and of `task test:core:native` (the Mac core lane), and these run it
 after their race run. The cloud shards schedule it as a step of its own, not tied
 to the race run of these packages. It drops test selection flags from `GOFLAGS`
 and fails when a package passed no test or a test skipped for want of the flag. Tests behind other flags or the

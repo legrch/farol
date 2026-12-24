@@ -39,9 +39,15 @@ var proxy struct {
 }
 
 func TestMain(m *testing.M) {
+	// Run as a copy under that name, this binary is the owner's tunnel client.
+	if filepath.Base(os.Args[0]) == tunnelName {
+		os.Exit(tunnelClient())
+	}
 	code := m.Run()
-	if proxy.directory != "" {
-		_ = os.RemoveAll(proxy.directory)
+	for _, built := range []string{proxy.directory, journeyEngine.directory} {
+		if built != "" {
+			_ = os.RemoveAll(built)
+		}
 	}
 	os.Exit(code)
 }
