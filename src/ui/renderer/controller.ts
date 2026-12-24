@@ -100,6 +100,7 @@ import {
   BrowserRouteStatusSchema,
   BrowserHistoryStateSchema,
   BrowserHistoryReplySchema,
+  type EngineAction,
 } from "../../pkg/ipc/runtime";
 import { TaskSurfaceStatusSchema } from "../../pkg/ipc/surface";
 import {
@@ -326,6 +327,9 @@ export class WindowController implements RendererFacade {
       if (next.credentialRecovery && !credentialRecoveryMatches(next))
         value = { ...value, credentialRecovery: null };
     }
+    // The message of an engine that keeps stopping must not lie behind a sheet.
+    if (value.engine === "stopped" && this.state.engine !== "stopped")
+      value = { ...value, ...closedOverlayPatch(this.state) };
     this.signin.supersedeReturnAttempt(value);
     // General configuration publication cannot overwrite this independent read.
     // Navigation retires pending reads. A settled document sample remains visible
@@ -634,6 +638,10 @@ export class WindowController implements RendererFacade {
   }
   async refresh(): Promise<void> {
     await this.refreshReadback();
+  }
+  async engine(action: EngineAction): Promise<void> {
+    // What came of it is what the next bootstrap says.
+    await this.api.engine?.(action)?.catch(() => undefined);
   }
   refreshSignInStatus(): void {
     if (
@@ -1353,11 +1361,21 @@ export class WindowController implements RendererFacade {
     });
     this.presentation();
   }
+  private sheetsHeld(): boolean {
+    return (
+      this.state.update.phase === "applying" && this.state.engine !== "stopped"
+    );
+  }
   overlay(kind: WindowSnapshot["overlay"]): void {
     if (kind !== "none" && !sheets.includes(kind)) return;
     // Applying admission owns presentation until a newer update result settles.
     // Host layout rejects these changes too; keep both owners on the same view.
-    if (this.disposed || this.state.update.phase === "applying") return;
+    // Only closing over a stopped engine passes, as it does there.
+    const held =
+      kind === "none"
+        ? this.sheetsHeld()
+        : this.state.update.phase === "applying";
+    if (this.disposed || held) return;
     if (kind === "update" && this.api.openUpdates) {
       this.api.openUpdates();
       return;
@@ -1367,7 +1385,7 @@ export class WindowController implements RendererFacade {
     this.presentation();
   }
   dismissOverlay(): void {
-    if (this.disposed || this.state.update.phase === "applying") return;
+    if (this.disposed || this.sheetsHeld()) return;
     this.presentationRevision++;
     this.patch(closedOverlayPatch(this.state));
     this.presentation();
@@ -1394,7 +1412,9 @@ export class WindowController implements RendererFacade {
   presentation(): void {
     if (this.disposed) return;
     const state = this.state;
-    if (state.update.phase === "applying") {
+    // An update being applied holds the window still, but the page must not
+    // stay over the message of an engine that keeps stopping.
+    if (state.update.phase === "applying" && state.engine !== "stopped") {
       this.presentationDeferred = true;
       return;
     }

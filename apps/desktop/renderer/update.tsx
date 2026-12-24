@@ -144,7 +144,7 @@ export function Update({
                       : updateSheetTitles[update.phase]
       }
       onClose={() => facade.overlay("none")}
-      dismissible={update.phase !== "applying"}
+      dismissible={update.phase !== "applying" || snapshot.engine === "stopped"}
       className="update-sheet"
       initialFocus={update.phase === "applying" ? progressStatus : safeAction}
       headingIcon={
