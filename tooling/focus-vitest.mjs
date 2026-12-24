@@ -181,6 +181,11 @@ export function focusRuns(args, files) {
       });
     }
   }
+  // Each run would write over the report of the one before it.
+  if (runs.length > 1 && flags.some((flag) => /^--outputFile\b/u.test(flag)))
+    throw Error(
+      "FOCUS_VITEST_OUTPUT_FILE_SHARED: the selection takes several runs; name fewer files",
+    );
   // Nothing matches: Vitest says so itself and fails.
   if (!matched) runs.push({ files: [], args: ["run", ...args] });
   return { runs, left };

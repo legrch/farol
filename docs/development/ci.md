@@ -18,10 +18,10 @@ Ubuntu `checks` job always runs type, lint, format, architecture, runtime and
 documentation checks, delivery-parity checks, and `scan:secrets`, in parallel
 with the heavy jobs.
 The heavy work runs as parallel jobs, so a pull request waits for the slowest
-one rather than their sum: the two parts of `portable`, the three parts of the
+one rather than their sum: the two parts of `portable`, the five parts of the
 Linux core gate and `native`. Together they run every command that the previous single
 `portable` and `native` jobs ran, with these differences: the Linux core gate runs
-apart, in [three parts](#the-parts-of-the-core-gate); the static checks and the
+apart, in [five parts](#the-parts-of-the-core-gate); the static checks and the
 secret scan run once, in `checks`; and the Mac tests only the
 Go packages that differ by platform ([Go on the Mac](#go-on-the-mac)).
 Each may be skipped only when the changed paths match the strict docs-only
@@ -228,9 +228,9 @@ binary, the system clipboard, or are not green on `main` today
 the readiness lane of these, through `task ci`.
 
 The core gate (`task test:core`) runs every Go package with race detection and at
-most two test binaries at once (`go test -p=2 -race ./...`), for both root and transitional
-nested modules. This bounds filesystem and process contention independently of
-the host CPU count. It changes no test selection, operation timeout, race check
+most two test binaries at once (`go test -p=2 -race`), for both root and transitional
+nested modules, and gives a package of the root module twenty minutes. This bounds filesystem and process contention independently of
+the host CPU count. It changes no test selection, timeout inside a test, race check
 or unavailable/unknown result predicate. A passing isolated test is diagnostic
 evidence; only the completed aggregate gate accepts the candidate.
 
@@ -254,11 +254,11 @@ gh workflow run linux.yml --ref <branch> -f scope=all
 ```
 
 `scope` is one of `all`, `checks`, `portable`, `core` and `electron`. The jobs
-`linux-dev checks`, the two `linux-dev portable <part>` and the three
+`linux-dev checks`, the two `linux-dev portable <part>` and the five
 `linux-dev core <part>` run the same steps as `checks`, the `portable_tests` parts
 and the `portable_core` parts above; the delivery policy fails if they differ.
 Scope `portable` runs `linux-dev checks` too, where the static checks are, and
-scope `core` runs all three parts. `linux-dev electron` is described below, and
+scope `core` runs all five parts. `linux-dev electron` is described below, and
 the delivery policy pins its steps. The jobs run in parallel. A new run on the same ref cancels the
 previous one, whatever its scope. GitHub offers the workflow once the file is on
 `main`, and runs the copy on the selected ref.

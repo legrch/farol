@@ -276,7 +276,11 @@ describe("Darwin core steps", () => {
         ({ executable, args, cwd }) => [executable, args.join(" "), cwd ?? "."],
       ),
     ).toEqual([
-      ["go", "test -p=2 -race ./boot/container ./pkg/profile", "."],
+      [
+        "go",
+        "test -p=2 -race -timeout=20m ./boot/container ./pkg/profile",
+        ".",
+      ],
       ["go", "vet ./...", "."],
       [
         "go",

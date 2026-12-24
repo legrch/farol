@@ -154,6 +154,14 @@ describe("a focused Vitest run on Linux", () => {
     );
   });
 
+  it("refuses one report file for several runs", () => {
+    const report = "--outputFile=out.json";
+    expect(() => focusRuns([report], files)).toThrow(
+      "FOCUS_VITEST_OUTPUT_FILE_SHARED",
+    );
+    expect(focusRuns(["lock-flags", report], files).runs).toHaveLength(1);
+  });
+
   // The real entry point and the real Vitest.
   const focus = (...args) => {
     const child = spawnSync(

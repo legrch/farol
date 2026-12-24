@@ -69,7 +69,7 @@ jobs:
   # slowest one, not their sum. `task ci:cloud:portable` plus `task test:core`
   # is `task ci:cloud`. The two `ci:portable:*` tasks and `checks` above run all
   # of the first (tooling/portable-test-plan.mjs divides the test files), and
-  # the three `test:core:*` parts together are `task test:core`
+  # the five `test:core:*` parts together are `task test:core`
   # (tooling/core-test-plan.mjs). The Darwin core gate, `task test:core:native`, tests only
   # the Go packages that differ by platform; Linux tests every package. It stays
   # in `native` because it reuses the Go build cache that the native selection

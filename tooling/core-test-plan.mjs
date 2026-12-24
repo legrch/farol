@@ -14,6 +14,10 @@ export const coreProtocolFiles = Object.freeze([
 // included.
 export const dividedStep = "root-go-race";
 
+// How long one package of the root module may take. The engine package alone
+// takes ten minutes when nothing divides it, which is what Go allows by itself.
+export const goRaceTimeout = "-timeout=20m";
+
 // The engine package starts and kills hundreds of real engines, too much for
 // one machine. Two parts share it: `lasting` runs the tests named here and `engine`
 // every other one, a new one included.
@@ -168,12 +172,10 @@ export function coreTestSteps({ nested, node, go }) {
     },
     // Bound test-binary concurrency independently of the runner's CPU count.
     // Native filesystem checks retain their real operation deadlines under race.
-    // The engine package alone takes ten minutes when nothing divides it, which
-    // is the time Go gives a package by itself.
     {
       id: "root-go-race",
       executable: go,
-      args: ["test", "-p=2", "-race", "-timeout=20m", "./..."],
+      args: ["test", "-p=2", "-race", goRaceTimeout, "./..."],
     },
     { id: "root-go-vet", executable: go, args: ["vet", "./..."] },
     {

@@ -69,6 +69,8 @@ func leavesChild() {
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
+	// Only the copy on the child's own descriptor reaches it.
+	syscall.CloseOnExec(clientLock)
 	child := exec.Command(os.Args[0], childCommand)
 	child.ExtraFiles = []*os.File{os.NewFile(clientLock, "client-lock")}
 	child.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
