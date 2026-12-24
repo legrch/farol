@@ -61,10 +61,11 @@ type world struct {
 	hooks    map[string]func()
 
 	closed, agent, configuring, fresh, running, unresolved bool
-	// resourcesEnded is the context of the resources read as it ended.
-	resourcesEnded    error
-	pending           bool
-	reserved, claimed bool
+	// resourcesEnded is the context of the resources read as it ended, as are
+	// probeEnded of the client's probe and doctorEnded of its doctor.
+	resourcesEnded, probeEnded, doctorEnded error
+	pending                                 bool
+	reserved, claimed                       bool
 	// shared: a check holds the slot, which is then taken but not held alone.
 	shared     bool
 	binding    *connector.Binding
@@ -379,8 +380,11 @@ func (s sessions) Close(_ context.Context, order capability.CloseOrder) (capabil
 
 type tunnels struct{ w *world }
 
-func (c tunnels) Probe(_ context.Context, selection client.TunnelSelection) (*client.TunnelProbed, error) {
-	if err := c.w.port("probe"); err != nil {
+func (c tunnels) Probe(ctx context.Context, selection client.TunnelSelection) (*client.TunnelProbed, error) {
+	err := c.w.port("probe")
+	c.w.probeEnded = ctx.Err()
+	// An ended command fails, as the real one does.
+	if err = errors.Join(err, ctx.Err()); err != nil {
 		return nil, err
 	}
 	return &client.TunnelProbed{Executable: *selection.Expected, Version: "1.2.3"}, nil
@@ -403,9 +407,12 @@ func (c tunnels) Doctor(ctx context.Context, doctor client.TunnelDoctor) error {
 	if err := doctor.Check(ctx); err != nil {
 		return err
 	}
-	switch c.w.call("doctor") {
+	answer := c.w.call("doctor")
+	c.w.doctorEnded = ctx.Err()
+	switch answer {
 	case "":
-		return nil
+		// An ended command fails, as the real one does.
+		return ctx.Err()
 	case "lost":
 		return failure.New(failure.Unknown, "CONNECTOR_DOCTOR_OUTCOME_UNKNOWN")
 	}
@@ -489,7 +496,8 @@ func (w *world) Fence() *connector.FenceRecovery {
 func (w *world) Resources(ctx context.Context) (client.TunnelMCP, error) {
 	err := w.port("resources")
 	w.resourcesEnded = ctx.Err()
-	return client.TunnelMCP{Electron: "/electron", Entry: "/entry"}, err
+	// An ended read fails, as the real one does.
+	return client.TunnelMCP{Electron: "/electron", Entry: "/entry"}, errors.Join(err, ctx.Err())
 }
 
 func (w *world) runtime(t *testing.T) *connector.Runtime {

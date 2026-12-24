@@ -38,6 +38,10 @@ func TestNoCommandRunsWithoutItsShapeAndAFreshOperation(t *testing.T) {
 		if !methods[name].Concurrent {
 			t.Fatal(name, "holds the lane")
 		}
+		// One method tells the owner that the desktop is gone.
+		if (methods[name].PeerGone != nil) != (name == "computer.connector.start") {
+			t.Fatal(name, "and the end of the pipe")
+		}
 		// There is no owner behind these calls: one that ran would end the test.
 		for _, row := range []struct{ operation, body, status, code string }{
 			{"used", body, "unknown", codeRepeated}, {"fresh", body, "refused", ""}, {"", body, "refused", ""},
