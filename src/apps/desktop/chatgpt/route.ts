@@ -1242,7 +1242,6 @@ export class ChatGptRoute {
     this.routeWindow = candidate;
     this.disposing = false;
     this.hardenContents(candidate.webContents, true);
-    let closingConversationObserved = false;
     let closingConversationUrl: string | null = null;
     let closingTaskRunning = false;
     candidate.onPageTitleUpdated((event) => {
@@ -1250,7 +1249,6 @@ export class ChatGptRoute {
       candidate.setTitle(this.displayTitle);
     });
     candidate.onClosing(() => {
-      closingConversationObserved = true;
       closingConversationUrl = this.captureConversationUrl(
         candidate.webContents,
       );
@@ -1300,13 +1298,12 @@ export class ChatGptRoute {
         })();
       }
       if (!this.disposing) {
-        const retainedConversationUrl = closingConversationObserved
-          ? closingConversationUrl
-          : canonicalChatGptConversationUrl(
-              this.entryUrl,
-              this.options.e2eOrigin,
-            );
-        this.options.onClosed?.(retainedConversationUrl, closingTaskRunning);
+        // A page that is no conversation says nothing about the one the route
+        // had, which stays.
+        this.options.onClosed?.(
+          closingConversationUrl ?? this.retainedConversationUrl(),
+          closingTaskRunning,
+        );
       }
       setTimeout(() => {
         if (

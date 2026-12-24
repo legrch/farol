@@ -2,7 +2,7 @@ import { unresolvedStageCodes } from "../modules/release/contract/installed";
 
 const messages: Readonly<Record<string, string>> = {
   UPDATE_CONNECTOR_ACTIVE:
-    "Disconnect the active connector in Connection before restarting.",
+    "Wait for the connection action in progress to finish before restarting.",
   UPDATE_TASK_ROUTE_NEEDS_DRAIN:
     "Wait for the current task to finish before restarting.",
   UPDATE_BROWSER_OPEN:

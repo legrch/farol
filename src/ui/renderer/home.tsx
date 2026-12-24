@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { commandAllowed } from "./command-eligibility";
+import { commandAllowed, refusalAnswered } from "./command-eligibility";
 import { computerSetup } from "./computer-setup";
 import { connectionPresentation } from "../../../apps/desktop/renderer/connection-presentation";
 import { setupChecklist } from "./setup-navigation";
@@ -163,7 +163,10 @@ export function Home({ snapshot, facade }: Props) {
       ),
   );
   const refused = Object.values(snapshot.intents).filter(
-    (intent) => intent.state === "refused" && !intent.cancelled,
+    (intent) =>
+      intent.state === "refused" &&
+      !intent.cancelled &&
+      !refusalAnswered(intent, snapshot.intents),
   );
   const recent = activityGroups(
     [...snapshot.activity]

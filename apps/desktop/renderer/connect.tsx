@@ -288,7 +288,11 @@ export function AddToChatGPT({
           taskId: "",
           connectionCheckReturn: true,
         });
-      await pending;
+      // A cancelled confirmation sent nothing, so the test may be asked again.
+      if ((await pending)?.cancelled && separateBinding) {
+        requestedSeparateTests.get(facade)?.delete(separateBinding);
+        setRequestedSeparate(null);
+      }
     } finally {
       busy.current = false;
       setChecking(false);

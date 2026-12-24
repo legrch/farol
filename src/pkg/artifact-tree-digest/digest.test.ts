@@ -3,8 +3,8 @@ import * as fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, it } from "vitest";
-import { treeDigest } from "../../src/pkg/artifact-tree-digest/digest";
-import fixture from "../fixtures/installed-image-tree.json";
+import { treeDigest } from "./digest";
+import fixture from "../../../tests/fixtures/installed-image-tree.json";
 
 // Go rechecks the private copy of the installed image against the digest that
 // this code authenticates; modules/computer/infra/peer/image builds the same
