@@ -181,8 +181,9 @@ func (s *Service) retunnel(ctx context.Context, tunnelID string) Outcome {
 }
 
 // replace writes a new key behind the fence. The settings own that admission
-// fence before the file can be replaced: a failed sync after the rename is an
-// uncertain effect, not a known refusal or permission to submit the key again.
+// fence before the file can be replaced: a failure that the file's own bytes do
+// not settle is an uncertain effect, not a known refusal or permission to submit
+// the key again.
 func (s *Service) replace(ctx context.Context, tunnelID string, key connector.Secret) Outcome {
 	before := s.deps.Records.Current(ctx)
 	begun := s.deps.Records.BeginCredential(ctx)
@@ -202,8 +203,8 @@ func (s *Service) replace(ctx context.Context, tunnelID string, key connector.Se
 	generation, revision := begun.Document.Count("connectors.secureMcp.generation"), begun.Document.Count("revision")
 	switch err := s.deps.Keys.Store(key); {
 	case errors.Is(err, repo.CredentialKept):
-		// Only a failure the file proves happened before its rename leaves the
-		// old key in place.
+		// Only a failure over which the file provably holds the old key leaves
+		// that key in place.
 		if released := s.release(ctx, generation, revision); released.Status != Done {
 			return s.unrecorded(ctx, released)
 		}
