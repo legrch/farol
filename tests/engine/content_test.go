@@ -3,10 +3,12 @@
 package engine
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -30,6 +32,19 @@ func failedWith(t *testing.T, response wire.ComputerConnectorMutationResponse) s
 		t.Fatalf("answer: %+v", response)
 	}
 	return response.Failure.Code
+}
+
+// window is one read of a byte window, with the members an answer may carry
+// about the whole file.
+func window(t *testing.T, c *connector, name string) (out struct {
+	Text       string `json:"text"`
+	SHA256     string `json:"sha256"`
+	FileSHA256 string `json:"fileSha256"`
+}) {
+	t.Helper()
+	outcome := c.ok("computer.workspace.read", c.target(map[string]any{"workspaceId": c.folder, "relativePath": name, "range": map[string]any{"offset": "0", "length": 64}}), "")
+	must(t, json.Unmarshal(outcome.Data, &out))
+	return out
 }
 
 // An edit changes the bytes it names and keeps every other one: line ends, a
@@ -87,6 +102,38 @@ func TestAnEditKeepsTheBytesItWasNotAskedToChange(t *testing.T) {
 		t.Errorf("a changed file: %q", code)
 	}
 	content(t, file, "v2\n")
+}
+
+// A window names the digest of the whole file, so that a file too large to
+// read whole can still be edited. A file too large to edit has none.
+func TestAWindowNamesTheDigestOfTheWholeFile(t *testing.T) {
+	t.Parallel()
+	_, _, c, file := writing(t)
+	large := "HEAD\n" + strings.Repeat("0123456789abcde\n", 64<<10) // 1 MiB
+	must(t, os.WriteFile(file, []byte(large), 0600))
+	part := window(t, c, "status.txt")
+	if part.FileSHA256 != digest(large) || part.SHA256 != "" || !strings.HasPrefix(part.Text, "HEAD\n") {
+		t.Fatalf("window: whole-file %q, of the window %q", part.FileSHA256, part.SHA256)
+	}
+	if code := editCode(t, c, c.edit("status.txt", part.FileSHA256, "HEAD", "TAIL")); code != "" {
+		t.Fatalf("the edit by the window's digest: %q", code)
+	}
+	content(t, file, "TAIL"+large[4:])
+
+	limit := strings.Repeat("x", 8<<20)
+	must(t, os.WriteFile(file, []byte(limit), 0600))
+	if part := window(t, c, "status.txt"); part.FileSHA256 != digest(limit) {
+		t.Fatalf("at the edit limit: %q", part.FileSHA256)
+	}
+	must(t, os.WriteFile(file, []byte(limit+"x"), 0600))
+	if part := window(t, c, "status.txt"); part.FileSHA256 != "" {
+		t.Fatalf("over the edit limit: %q", part.FileSHA256)
+	}
+	// A whole read keeps the one name for the bytes it showed.
+	must(t, os.WriteFile(file, []byte("small\n"), 0600))
+	if whole := c.read("status.txt"); whole.Sha256 != digest("small\n") {
+		t.Fatalf("whole read: %+v", whole)
+	}
 }
 
 // Eight edits of one version of a file: one is applied, and the others are told

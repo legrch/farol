@@ -1080,7 +1080,7 @@ export function createGoComputerMcpServer(
     {
       title: "Read an approved workspace file",
       description:
-        "Read one approved text file through Go. Whole reads are bounded to 256 KiB and include a raw-byte sha256. Either offset or length requests a byte window: offset defaults to 0, length to 65536, with length from 4 to 262144. Window page offsets and sizes are decimal strings; absent page.nextOffset means the last page. A window has no whole-file digest. text leaves out a leading byte-order mark and the answer then says byteOrderMark: true; computer_workspace_edit keeps the mark, computer_workspace_write stores exactly its content, so begin the content with U+FEFF to keep it. No writes, shell or additional authority. Request abort suppresses disclosure but does not prove backend cancellation.",
+        "Read one approved text file through Go. Whole reads are bounded to 256 KiB and include a raw-byte sha256. Either offset or length requests a byte window: offset defaults to 0, length to 65536, with length from 4 to 262144. Window page offsets and sizes are decimal strings; absent page.nextOffset means the last page. A window's fileSha256 is of the whole file, of which you saw a part: use it to edit, not to replace; text leaves out a leading byte-order mark, which byteOrderMark: true reports and written content keeps by beginning with U+FEFF. No writes, shell or additional authority. Request abort suppresses disclosure but does not prove backend cancellation.",
       inputSchema: ReadInputSchema,
       annotations,
     },
