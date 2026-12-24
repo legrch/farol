@@ -9,6 +9,18 @@ const (
 	zoneStep, zoneAhead, zoneBehind = 15 * 60, 14 * 3600, 12 * 3600
 )
 
+// StartedAt reports whether token, a ps start time, is the wall clock of instant
+// in some zone. A token is printed in the machine's zone at the time of reading,
+// which a process that loaded its own zone earlier may not know.
+func StartedAt(token string, instant time.Time) bool {
+	local, err := time.ParseInLocation(psStart, token, time.UTC)
+	if err != nil || local.Format(psStart) != token {
+		return false
+	}
+	offset := local.Unix() - instant.Unix()
+	return offset%zoneStep == 0 && offset <= zoneAhead && offset >= -zoneBehind
+}
+
 // SameStart reports whether two ps start readings name the process that wrote
 // the run marker: recorded is the marker's own, writtenAt the instant the
 // marker was written and current a reading taken now in zone.

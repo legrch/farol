@@ -52,10 +52,14 @@ test after an unresolved run, or any production lifecycle change.
 Current beta qualification covers matching English process-start tokens in the
 caller and native helper contexts. Localized `LC_TIME` and custom `TZ` contexts
 remain unqualified; a mismatch refuses enrollment before the helper request.
-Saved process-start tokens remain opaque. Do not normalize historical marker
-readers or rewrite saved tokens to make an update proceed. The native helper's
-existing process observer also has its own fixed locale, so changing only the
-guardian formatter would not qualify localized OTA.
+Saved process-start tokens are compared as text, with one exception. `ps` prints
+them in the machine's zone, so after a zone change the writer of the run marker
+is recognised by the instant its token names, and the launcher, which keeps the
+zone it started in, compares that instant with the kernel's start in any zone.
+No saved token is rewritten: do not normalize historical marker readers or
+rewrite saved tokens to make an update proceed. The native helper's existing
+process observer also has its own fixed locale, so changing only the guardian
+formatter would not qualify localized OTA.
 
 ## Unsigned beta reliability contract (2026-10-22)
 

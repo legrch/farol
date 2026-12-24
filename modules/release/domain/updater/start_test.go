@@ -33,3 +33,24 @@ func TestSameStartSurvivesAZoneChange(t *testing.T) {
 		}
 	}
 }
+
+func TestStartedAtReadsTheInstantInAnyZone(t *testing.T) {
+	// Sun Dec 20 11:42:06 2026 UTC, with a fraction ps does not print.
+	born := time.Date(2026, 12, 20, 11, 42, 6, 500_000_000, time.UTC)
+	for _, token := range []string{
+		"Sun Dec 20 11:42:06 2026", "Sun Dec 20 14:42:06 2026", "Sun Dec 20 07:42:06 2026",
+		"Sun Dec 20 17:27:06 2026", "Mon Dec 21 01:42:06 2026",
+	} {
+		if !StartedAt(token, born) {
+			t.Error("refused", token)
+		}
+	}
+	for _, token := range []string{
+		"Sun Dec 20 11:42:07 2026", "Sun Dec 20 12:00:00 2026", "Mon Dec 21 01:57:06 2026",
+		"Sat Dec 19 23:27:06 2026", "Mon Dec 20 11:42:06 2026", "birth", "",
+	} {
+		if StartedAt(token, born) {
+			t.Error("accepted", token)
+		}
+	}
+}
