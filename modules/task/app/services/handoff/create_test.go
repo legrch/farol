@@ -54,7 +54,7 @@ func TestCreateRepeatedAnswersTheStoredReceiptAlsoAfterARestart(t *testing.T) {
 
 func TestCreateWithALostAnswerStaysUnknownAndIsNeverSentAgain(t *testing.T) {
 	e := start(t)
-	e.codex.lost = true
+	e.codex.lost = "thread"
 	for range 3 {
 		out, err := e.Create(context.Background(), creating("op"))
 		if err != nil || !out.Accepted || out.Receipt.State != task.Uncertain || out.DispatchID != "" || e.codex.sent() != 1 {
@@ -153,7 +153,7 @@ func TestCreateRefusesASecondWorkerInTheFolderUnderAnotherPolicy(t *testing.T) {
 // A lost create keeps the folder, whatever number its volume has now.
 func TestALostCreateKeepsARenumberedFolder(t *testing.T) {
 	e := start(t)
-	e.codex.lost = true
+	e.codex.lost = "thread"
 	if _, err := e.Create(context.Background(), creating("op")); err != nil {
 		t.Fatal(err)
 	}

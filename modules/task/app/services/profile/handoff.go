@@ -31,9 +31,6 @@ type served struct {
 	// grant is the latest read of the live publication: a publication can move
 	// on while its selection stays equal.
 	grant *capability.HandoffGrant
-	// uncertain is set by an unknown outcome and never cleared: the client that
-	// had it is not replaced, and no other effect of the task is sent.
-	uncertain bool
 }
 
 // observer is the client that may only read.
@@ -118,8 +115,15 @@ func (h *Handoff) Dispatch(ctx context.Context, in capability.HandoffScope, effe
 	if err != nil {
 		return task.Receipt{}, err
 	}
-	receipt, err := h.effect(ctx, in, record, effect)
+	receipt, reused, err := h.effect(ctx, in, record, effect)
 	receipt, kept, err := s.outcome(ctx, effect.OperationID, receipt, err)
+	if effect.Action == task.Cancel && reused && kept == nothing {
+		// The client of the running turn may be the reason, and a turn must be
+		// stoppable without it. Nothing is stored, so nothing is sent twice.
+		s.drop(ctx, record)
+		receipt, _, err = h.effect(ctx, in, record, effect)
+		receipt, kept, err = s.outcome(ctx, effect.OperationID, receipt, err)
+	}
 	// Only a task that was never created is forgotten with its owner. One the
 	// journal has may be read right now over a route of the same owner.
 	s.leave(ctx, record, in.Turn, kept, fresh && kept == nothing && effect.Action == task.Create)
@@ -127,20 +131,20 @@ func (h *Handoff) Dispatch(ctx context.Context, in capability.HandoffScope, effe
 }
 
 // effect runs over the task's own client, opened now unless it has one that the
-// grant still covers.
-func (h *Handoff) effect(ctx context.Context, in capability.HandoffScope, record *owned, effect capability.HandoffEffect) (task.Receipt, error) {
+// grant still covers. Reused says that it had.
+func (h *Handoff) effect(ctx context.Context, in capability.HandoffScope, record *owned, effect capability.HandoffEffect) (receipt task.Receipt, reused bool, err error) {
 	s := h.profile
 	s.retire(ctx, in, record)
 	s.d.Gate.Lock()
 	if s.d.Closed.Load() {
 		s.d.Gate.Unlock()
-		return task.Receipt{}, task.ErrUnavailable
+		return task.Receipt{}, false, task.ErrUnavailable
 	}
-	if record.client == nil {
+	if reused = record.client != nil; !reused {
 		client, err := s.open(ctx, in.Grant.Selection, func() *capability.HandoffGrant { return record.served.grant }, s.recheckDispatch, in.Turn.TaskID)
 		if err != nil {
 			s.d.Gate.Unlock()
-			return task.Receipt{}, err
+			return task.Receipt{}, false, err
 		}
 		record.client, record.selection = client, in.Grant.Selection
 	}
@@ -148,9 +152,10 @@ func (h *Handoff) effect(ctx context.Context, in capability.HandoffScope, record
 	s.d.Gate.Unlock()
 	turn, err := h.build(selected.route, client, selected.authority, true)
 	if err != nil {
-		return task.Receipt{}, err
+		return task.Receipt{}, reused, err
 	}
-	return turn.Apply(ctx, effect)
+	receipt, err = turn.Apply(ctx, effect)
+	return receipt, reused, err
 }
 
 func (h *Handoff) Read(ctx context.Context, in capability.HandoffScope, read func(context.Context, capability.HandoffTurn, repo.SelectedJournal) error) error {
@@ -201,24 +206,23 @@ func (h *Handoff) Read(ctx context.Context, in capability.HandoffScope, read fun
 	return err
 }
 
-func (h *Handoff) Standing(ctx context.Context, scope task.CurrentBinding) (live, fenced bool) {
+func (h *Handoff) Standing(ctx context.Context, scope task.CurrentBinding) (live bool) {
 	s := h.profile
 	s.d.Gate.Lock()
 	record := s.tasks[scope.TaskID]
-	if record == nil || record.served == nil {
-		s.d.Gate.Unlock()
-		return false, false
+	var route repo.SelectedJournal
+	if record != nil && record.served != nil {
+		route = record.turns[scope].route
 	}
-	route, fenced := record.turns[scope].route, record.served.uncertain
 	s.d.Gate.Unlock()
-	if route == nil || fenced {
-		return false, fenced
+	if route == nil {
+		return false
 	}
 	err := route.WithCurrent(ctx, func(current *task.CurrentBinding) error {
 		live = current != nil && *current == scope
 		return nil
 	})
-	return live && err == nil, false
+	return live && err == nil
 }
 
 // serves refuses a scope that is not this lifetime's own.
@@ -277,7 +281,9 @@ func (s *Service) serve(in capability.HandoffScope) (record *owned, fresh bool, 
 	return record, fresh, nil
 }
 
-// enter begins the one effect a task may have in flight.
+// enter begins the one effect a task may have in flight. That none is sent while
+// the outcome of another is unknown is the journal's rule: it admits no second
+// pending operation, in this run or a later one.
 func (s *Service) enter(in capability.HandoffScope, operation string) (*owned, bool, error) {
 	s.d.Gate.Lock()
 	defer s.d.Gate.Unlock()
@@ -288,7 +294,7 @@ func (s *Service) enter(in capability.HandoffScope, operation string) (*owned, b
 	if err != nil {
 		return nil, false, err
 	}
-	if record.served.operation != "" || record.served.uncertain {
+	if record.served.operation != "" {
 		return nil, false, task.ErrUnavailable
 	}
 	record.served.operation, record.served.grant = operation, in.Grant
@@ -328,29 +334,36 @@ func (s *Service) outcome(ctx context.Context, operation string, receipt task.Re
 	return op.Receipt, settled, nil
 }
 
-// leave ends an effect. The client of one that never began is not asked again:
-// why it failed is not known, and a later attempt gets a fresh one.
+// leave ends an effect. Only a client whose effect was settled is used again: why
+// another one never began is not known, and one that lost an answer takes no
+// further effect.
 func (s *Service) leave(ctx context.Context, record *owned, scope task.CurrentBinding, what kept, forget bool) {
-	s.d.Gate.Lock()
-	record.served.operation = ""
-	record.served.uncertain = what == unsettled
-	var idle clientport.ProfileClient
-	if what == nothing {
-		idle, record.client = record.client, nil
+	if what != settled {
+		s.drop(ctx, record)
 	}
+	s.d.Gate.Lock()
+	defer s.d.Gate.Unlock()
+	record.served.operation = ""
 	if forget {
 		route := record.turns[scope].route
 		s.routes = slices.DeleteFunc(s.routes, func(r repo.SelectedJournal) bool { return r == route })
 		delete(s.tasks, scope.TaskID)
 	}
+}
+
+// drop closes the client of a task once nothing is in flight over it.
+func (s *Service) drop(ctx context.Context, record *owned) {
+	s.d.Gate.Lock()
+	client := record.client
+	record.client = nil
 	s.d.Gate.Unlock()
-	_ = s.release(ctx, idle)
+	_ = s.release(ctx, client)
 }
 
 // retire closes, before an effect, this task's client when the grant was renewed
-// since, and the idle ones of other tasks. A client with an effect in flight or
-// an unknown outcome stays. One that does not close holds nothing back: it has
-// no effect in flight, and only a running one passes the write boundary.
+// since, and the idle ones of other tasks. A client with an effect in flight
+// stays. One that does not close holds nothing back: only an effect in flight
+// passes the write boundary.
 func (s *Service) retire(ctx context.Context, in capability.HandoffScope, record *owned) {
 	s.d.Gate.Lock()
 	var idle []clientport.ProfileClient
@@ -358,7 +371,7 @@ func (s *Service) retire(ctx context.Context, in capability.HandoffScope, record
 		if other.client == nil || other.served == nil {
 			continue
 		}
-		if other == record && record.selection != in.Grant.Selection || other != record && other.served.operation == "" && !other.served.uncertain {
+		if other == record && record.selection != in.Grant.Selection || other != record && other.served.operation == "" {
 			idle = append(idle, other.client)
 			other.client = nil
 		}

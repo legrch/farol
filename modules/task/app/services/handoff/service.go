@@ -1,6 +1,7 @@
 // Package handoff lets the participant of a granted connector see the owner's
-// coding tasks that no Chat turn started, and start one. The rules of who may
-// see and do what are here; how a task is written stays with the Task service.
+// coding tasks that no Chat turn started, start one, steer it, follow it up and
+// stop it. The rules of who may see and do what are here; how a task is written
+// stays with the Task service.
 //
 // "Accepted" says that the journal has the intent. "Started" is another fact: a
 // known receipt that names a Codex turn.
@@ -28,12 +29,14 @@ type Dependencies struct {
 	Revisions clientport.Revisions
 	IDs       clientport.IDs
 	Clock     clientport.Clock
+	// Fingerprint is the one the Task service stores its intents with.
+	Fingerprint clientport.Fingerprint
 }
 
 type Service struct{ d Dependencies }
 
 func New(d Dependencies) (*Service, error) {
-	if d.Origin == (clientport.ProfileOrigin{}) || d.Journal == nil || d.Lifetime == nil || d.Grants == nil || d.Revisions == nil || d.IDs == nil || d.Clock == nil {
+	if d.Origin == (clientport.ProfileOrigin{}) || d.Journal == nil || d.Lifetime == nil || d.Grants == nil || d.Revisions == nil || d.IDs == nil || d.Clock == nil || d.Fingerprint == nil {
 		return nil, task.ErrUnavailable
 	}
 	return &Service{d: d}, nil
@@ -108,22 +111,30 @@ func scope(grant *capability.HandoffGrant, a task.AdmissionBinding) capability.H
 	return capability.HandoffScope{Grant: grant, Turn: task.CurrentBinding{OwnerID: a.OwnerID, SessionID: a.SessionID, TaskID: a.TaskID, TaskEpoch: a.TaskEpoch, ParticipantID: a.ParticipantID, TurnID: a.TurnID}}
 }
 
-// refresh asks Codex about a running turn and stores what it saw. Observed says
-// that the task is as it is now: it has ended, or its turn was just seen. A
-// pending operation is left as it is, its outcome is not known. The caller holds
-// the lifetime's turnstile.
+// refresh asks Codex about an unknown outcome and a running turn, and stores what
+// it saw. Observed says that the task is as it is now: it has ended, or its turn
+// was just seen. The caller holds the lifetime's turnstile.
 func (s *Service) refresh(ctx context.Context, grant *capability.HandoffGrant, before *repo.Snapshot) (now *repo.Snapshot, observed bool, err error) {
-	if before.Pending != "" || before.Task.Lifecycle != task.Running {
-		return before, before.Pending == "", nil
+	if before.Pending != "" {
+		running := false
+		settled, err := s.settle(ctx, grant, before, func(ctx context.Context, turn capability.HandoffTurn, op *repo.Operation) (receipt task.Receipt, err error) {
+			receipt, running, err = s.learn(ctx, turn, grant.Selection.Binding(), op, before.Task.DispatchID)
+			return receipt, err
+		})
+		if err != nil {
+			return before, false, nil
+		}
+		if before = settled; before.Pending != "" {
+			return before, running, nil
+		}
+	}
+	if before.Task.Lifecycle != task.Running {
+		return before, true, nil
 	}
 	failed := s.d.Lifetime.Read(ctx, scope(grant, before.Task.Admission.Binding), func(ctx context.Context, turn capability.HandoffTurn, route repo.SelectedJournal) error {
-		// Under the binding of today: the volume may have been renumbered since.
-		seen, err := turn.Observe(ctx, grant.Selection.Binding(), before.Task.Reference)
+		seen, err := look(ctx, turn, grant.Selection.Binding(), before.Task.Reference)
 		if err != nil {
 			return err
-		}
-		if seen.Reference != before.Task.Reference || seen.Lifecycle != task.Running && !seen.Lifecycle.Terminal() {
-			return task.ErrIdentity
 		}
 		next := before.Task
 		next.Lifecycle, next.Result = seen.Lifecycle, seen.Result
@@ -137,6 +148,16 @@ func (s *Service) refresh(ctx context.Context, grant *capability.HandoffGrant, b
 	}
 	now, err = s.find(ctx, grant, before.Task.ID)
 	return now, err == nil, err
+}
+
+// look reads one turn, under the binding of today: the volume may have been
+// renumbered since the turn was started.
+func look(ctx context.Context, turn capability.HandoffTurn, binding task.Binding, at task.Reference) (clientport.Observation, error) {
+	seen, err := turn.Observe(ctx, binding, at)
+	if err == nil && (seen.Reference != at || seen.Lifecycle != task.Running && !seen.Lifecycle.Terminal()) {
+		err = task.ErrIdentity
+	}
+	return seen, err
 }
 
 // latest is find with a refresh, unless another call changes or observes a task

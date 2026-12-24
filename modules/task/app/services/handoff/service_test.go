@@ -18,6 +18,7 @@ func TestNewNeedsEveryPort(t *testing.T) {
 		"revisions": func(d *Dependencies) { d.Revisions = nil },
 		"ids":       func(d *Dependencies) { d.IDs = nil },
 		"clock":     func(d *Dependencies) { d.Clock = nil },
+		"digest":    func(d *Dependencies) { d.Fingerprint = nil },
 	} {
 		d := whole
 		missing(&d)

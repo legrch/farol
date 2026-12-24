@@ -317,7 +317,9 @@ func TestTheAuthorityOfATurnOutlivesTheCallThatStartedIt(t *testing.T) {
 	}
 }
 
-func TestDispatchNeverReplacesAClientAfterAnUnknownOutcome(t *testing.T) {
+// Its client takes no further effect, and nothing about the task needs it. That no
+// other effect is sent meanwhile is held by the journal, which Dispatch asks.
+func TestAnUnknownOutcomeCostsTheClient(t *testing.T) {
 	for name, uncertain := range map[string]func(*handoffFixture){
 		"pending":    func(f *handoffFixture) { f.found = &repo.Operation{} },
 		"unreadable": func(f *handoffFixture) { f.lookupErr = task.ErrUnknown },
@@ -325,24 +327,56 @@ func TestDispatchNeverReplacesAClientAfterAnUnknownOutcome(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			f := newHandoffFixture(t)
 			uncertain(f)
+			applied := 0
 			f.apply = func(context.Context, capability.HandoffEffect) (task.Receipt, error) {
+				applied++
 				return task.Receipt{State: task.Uncertain}, nil
 			}
-			receipt, err := f.run(t, f.scope("task"), task.Create)
+			receipt, err := f.run(t, f.scope("task"), task.Cancel)
 			if name == "pending" && (err != nil || receipt.State != task.Uncertain) || name == "unreadable" && err != task.ErrUnknown {
 				t.Fatal("outcome changed", receipt, err)
 			}
-			if live, fenced := f.handoff.Standing(context.Background(), f.scope("task").Turn); live || !fenced {
-				t.Fatal("control kept", live, fenced)
+			if applied != 1 || len(f.opened) != 1 || f.opened[0].closes != 1 {
+				t.Fatal("sent again, or the client stayed", applied, len(f.opened))
 			}
-			renewed := f.scope("task")
-			renewed.Grant.Selection = fixtureSelection{binding: fixtureBinding(), socket: "renewed"}
-			for _, scope := range []capability.HandoffScope{f.scope("task"), renewed} {
-				if _, err := f.run(t, scope, task.Message); err != task.ErrUnavailable || len(f.opened) != 1 || f.opened[0].closes != 0 {
-					t.Fatal("a second effect after an unknown one", err, len(f.opened))
-				}
+			if got := f.retained(t); got.Tasks != 1 || len(got.Clients) != 0 {
+				t.Fatal("the owner of the task was dropped", got)
 			}
 		})
+	}
+}
+
+// A turn must be stoppable when the client that runs it is lost. Only a stop that
+// the journal has not stored is tried again, and only once.
+func TestAStopNeedsNoClientThatWorkedBefore(t *testing.T) {
+	for _, c := range []struct {
+		action  task.Action
+		repairs bool
+		clients int
+	}{{task.Cancel, true, 2}, {task.Cancel, false, 2}, {task.Message, true, 1}} {
+		f := newHandoffFixture(t)
+		if _, err := f.run(t, f.scope("task"), task.Create); err != nil {
+			t.Fatal(err)
+		}
+		applied := 0
+		f.apply = func(context.Context, capability.HandoffEffect) (task.Receipt, error) {
+			if applied++; applied == 2 && c.repairs {
+				return task.Receipt{State: task.Known}, nil
+			}
+			return task.Receipt{}, task.ErrUnknown
+		}
+		_, err := f.run(t, f.scope("task"), c.action)
+		if (err == nil) != (c.clients == 2 && c.repairs) || applied != c.clients || len(f.opened) != c.clients || f.opened[0].closes != 1 {
+			t.Fatal(c, err, applied, len(f.opened))
+		}
+	}
+	// The first client of a task is fresh already.
+	f := newHandoffFixture(t)
+	f.apply = func(context.Context, capability.HandoffEffect) (task.Receipt, error) {
+		return task.Receipt{}, task.ErrUnknown
+	}
+	if _, err := f.run(t, f.scope("task"), task.Cancel); err != task.ErrUnavailable || len(f.opened) != 1 {
+		t.Fatal(err, len(f.opened))
 	}
 }
 
@@ -421,18 +455,18 @@ func TestReadSharesOneClientThatCannotDispatchAndReplacesALostOne(t *testing.T) 
 func TestStandingFollowsTheAdmissionOfThisRun(t *testing.T) {
 	f := newHandoffFixture(t)
 	scope := f.scope("task")
-	if live, fenced := f.handoff.Standing(context.Background(), scope.Turn); live || fenced {
+	if f.handoff.Standing(context.Background(), scope.Turn) {
 		t.Fatal("an unselected turn stands")
 	}
 	if _, err := f.run(t, scope, task.Create); err != nil {
 		t.Fatal(err)
 	}
-	if live, _ := f.handoff.Standing(context.Background(), scope.Turn); live {
+	if f.handoff.Standing(context.Background(), scope.Turn) {
 		t.Fatal("standing without an admission")
 	}
 	f.routes[0].current = &scope.Turn
-	if live, fenced := f.handoff.Standing(context.Background(), scope.Turn); !live || fenced {
-		t.Fatal(live, fenced)
+	if !f.handoff.Standing(context.Background(), scope.Turn) {
+		t.Fatal("a held admission does not stand")
 	}
 }
 

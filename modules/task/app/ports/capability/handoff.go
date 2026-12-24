@@ -55,9 +55,13 @@ type HandoffEffect struct {
 type HandoffTurn interface {
 	// Apply runs the effect, or answers a stored one with its receipt.
 	Apply(context.Context, HandoffEffect) (task.Receipt, error)
-	// Observe reads one exact turn. A reference without a turn names the only
-	// turn of its thread: with none or several the answer is an error.
+	// Observe reads one exact turn.
 	Observe(context.Context, task.Binding, task.Reference) (client.Observation, error)
+	// NewTurn looks for the turn that a send without an answer started after
+	// known, which names no turn when its thread was new. Sent tells the message of
+	// that send. Not found says that nobody can tell, never that there is no turn:
+	// Codex may still run what it took.
+	NewTurn(ctx context.Context, binding task.Binding, known task.Reference, sent func(message string) bool) (turnID string, found bool)
 }
 
 // HandoffBuild composes a turn. Over an effect client the service owns the
@@ -82,13 +86,14 @@ type HandoffLifetime interface {
 	// TryHold is Hold without the wait: nil while another call is inside.
 	TryHold(context.Context) (release func())
 	// Dispatch runs a claimed effect once, to its end also when the call that
-	// asked is gone: a write the journal cannot finish fences it. An answer means the intent is in the
-	// journal; an error other than task.ErrUnknown means nothing happened.
+	// asked is gone: a write the journal cannot finish fences it. An answer means
+	// the intent is in the journal; an error other than task.ErrUnknown means
+	// nothing happened. A cancel needs no client that worked before.
 	Dispatch(context.Context, HandoffScope, HandoffEffect) (task.Receipt, error)
 	// Read runs read over the observing client, which cannot change a task, with
 	// a context that outlives the call for the same reason.
 	Read(ctx context.Context, scope HandoffScope, read func(context.Context, HandoffTurn, repo.SelectedJournal) error) error
-	// Standing says whether this run still holds the turn's admission, and
-	// whether an unknown outcome ended the task's control for this run.
-	Standing(context.Context, task.CurrentBinding) (live, fenced bool)
+	// Standing says whether this run still holds the turn's admission. An unknown
+	// outcome ends it for the run, also when the outcome is learned later.
+	Standing(context.Context, task.CurrentBinding) bool
 }
