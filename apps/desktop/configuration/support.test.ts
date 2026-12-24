@@ -210,6 +210,7 @@ function scene(overrides: Partial<ConfigurationSupportPorts> = {}) {
     codexAgent: () => false,
     hostCheck: () => false,
     connectorStart: () => false,
+    engineRestart: () => false,
   });
   const ports = scriptedSupportPorts({
     configuration: () => configuration as never,

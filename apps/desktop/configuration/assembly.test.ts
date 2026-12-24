@@ -49,6 +49,7 @@ function fixture(
     codexAgent: () => false,
     hostCheck: () => false,
     connectorStart: () => false,
+    engineRestart: () => false,
   });
   const configuration =
     options.settings === false

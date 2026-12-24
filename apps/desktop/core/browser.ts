@@ -87,8 +87,18 @@ export function createCoreBrowser(
     return {
       ...connection,
       dispose: () => {
-        for (const route of opened.values()) route.dispose();
+        const routes = [...opened.values()];
         opened.clear();
+        const failures: unknown[] = [];
+        // One view that cannot be destroyed leaves none of the others open.
+        for (const route of routes) {
+          try {
+            route.dispose();
+          } catch (error) {
+            failures.push(error);
+          }
+        }
+        if (failures.length > 0) throw failures[0];
       },
     };
   };

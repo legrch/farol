@@ -356,6 +356,7 @@ const admission = () =>
     codexAgent: idle,
     hostCheck: idle,
     connectorStart: idle,
+    engineRestart: () => false,
   });
 
 describe("Quit and an installed update around a change", () => {

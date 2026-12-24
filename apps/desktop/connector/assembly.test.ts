@@ -34,6 +34,7 @@ function fixture() {
     codexAgent: () => false,
     hostCheck: () => false,
     connectorStart: () => state.startInFlight.get() !== null,
+    engineRestart: () => false,
   });
   const core: { connection?: object; backendAvailable?: boolean } = {};
   const liveTaskRoutes = vi.fn(() => new Map());

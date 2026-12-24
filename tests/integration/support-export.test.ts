@@ -188,6 +188,7 @@ async function scene(
       codexAgent: () => false,
       hostCheck: () => false,
       connectorStart: () => false,
+      engineRestart: () => false,
     }),
     deliverConfigurationReply: dispatch.deliverConfigurationReply,
     configureAdmittedProduct: dispatch.configureAdmittedProduct,

@@ -24,8 +24,8 @@ export type DesktopPendingWork = Readonly<{
   codexAgent(): boolean;
   hostCheck(): boolean;
   connectorStart(): boolean;
-  /** A lost Go core is being started again; absent where none ever is. */
-  engineRestart?(): boolean;
+  /** A lost Go core is being started again. */
+  engineRestart(): boolean;
 }>;
 
 export class DesktopAdmission {
@@ -147,7 +147,7 @@ export class DesktopAdmission {
       this.update !== null ||
       !admissionCurrent ||
       this.requests > 0 ||
-      this.pending.engineRestart?.() === true ||
+      this.pending.engineRestart() ||
       this.occupied("chatgpt-task") ||
       this.pending.chatGptReadonlyTask() ||
       this.pending.directChatStart() ||

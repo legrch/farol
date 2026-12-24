@@ -218,6 +218,7 @@ function build(options: Options = {}) {
       codexAgent: () => false,
       hostCheck: () => false,
       connectorStart: () => false,
+      engineRestart: () => false,
     },
     facts,
   );

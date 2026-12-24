@@ -191,6 +191,7 @@ function build(mode: "pending" | "attached" = "pending") {
       codexAgent: () => false,
       hostCheck: () => false,
       connectorStart: () => false,
+      engineRestart: () => false,
     },
     facts,
   );

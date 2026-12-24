@@ -131,6 +131,7 @@ export async function deepFixture() {
     codexAgent: () => false,
     hostCheck: () => false,
     connectorStart: () => false,
+    engineRestart: () => false,
   });
   const ledger = memoryLedger();
   const operationLedger = createOperationLedger(() => ledger.bridge);

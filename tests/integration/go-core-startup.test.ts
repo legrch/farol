@@ -68,6 +68,7 @@ function folderCommands(
       codexAgent: idle,
       hostCheck: idle,
       connectorStart: idle,
+      engineRestart: () => false,
     }),
     runtime: () => null,
     selectedWorkspace: async () => "cancelled",

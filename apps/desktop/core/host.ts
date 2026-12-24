@@ -582,13 +582,16 @@ export class DesktopGoCore {
   // crashed or was killed shows no clean exit, so that one rejection, which
   // follows the cleanup, is expected. Any other is passed on.
   async discard(): Promise<void> {
+    const failures: unknown[] = [];
+    await this.abortStartup().catch((error: unknown) => {
+      if (!uncleanExit(error)) failures.push(error);
+    });
     try {
-      await this.abortStartup();
-    } catch (error) {
-      if (!uncleanExit(error)) throw error;
-    } finally {
       this.browser?.dispose?.();
+    } catch (error) {
+      failures.push(error);
     }
+    if (failures.length > 0) throw failures[0];
   }
   private async closeOnce(retire: boolean): Promise<void> {
     // Quit leaves the core a bounded time: each call below keeps its own limit.

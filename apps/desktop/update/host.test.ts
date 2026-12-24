@@ -49,6 +49,7 @@ function fixture(
     codexAgent: () => false,
     hostCheck: () => false,
     connectorStart: () => false,
+    engineRestart: () => false,
   });
   const transition = new ScriptedReservation();
   const tasks = new TaskMutationGate();

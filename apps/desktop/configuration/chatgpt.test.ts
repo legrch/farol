@@ -216,6 +216,7 @@ function scene() {
     codexAgent: () => false,
     hostCheck: () => false,
     connectorStart: () => false,
+    engineRestart: () => false,
   });
   const route = {
     open: vi.fn(async (): Promise<{ status: string }> => {

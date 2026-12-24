@@ -101,6 +101,8 @@ function fixture(overrides: Partial<CoreBrowserPorts> = {}) {
   });
   // One entry for each route made: how often it was disposed.
   const disposed: number[] = [];
+  // The routes, by their number, that throw as they are disposed.
+  const stuck = new Set<number>();
   const createRoute = vi.fn<CoreBrowserPorts["createRoute"]>(() => {
     log.push("route");
     const made = disposed.push(0) - 1;
@@ -109,6 +111,7 @@ function fixture(overrides: Partial<CoreBrowserPorts> = {}) {
       chatPhysical: physical,
       dispose: () => {
         disposed[made]! += 1;
+        if (stuck.has(made)) throw new Error(`STUCK_${made}`);
       },
     };
   });
@@ -141,6 +144,7 @@ function fixture(overrides: Partial<CoreBrowserPorts> = {}) {
     physical,
     log,
     disposed,
+    stuck,
   };
 }
 
@@ -258,6 +262,22 @@ describe("core chat browser", () => {
     expect(f.disposed).toEqual([0, 1, 1, 0]);
     next.dispose!();
     expect(f.disposed).toEqual([0, 1, 1, 1]);
+  });
+
+  it("disposes every view where one of them throws, and tells of the first", async () => {
+    const f = fixture();
+    f.stuck.add(0).add(2);
+    const connection = f.browser(context);
+    const input = prepare({ mode: "new-saved", id: "" });
+    for (const slotOrdinal of [1, 2, 3])
+      await f.hostOptions[0]!.create({
+        ...input,
+        lease: { ...input.lease, slotOrdinal },
+      });
+    expect(() => connection.dispose!()).toThrow("STUCK_0");
+    expect(f.disposed).toEqual([1, 1, 1]);
+    connection.dispose!();
+    expect(f.disposed).toEqual([1, 1, 1]);
   });
 
   it("disposes a view whose open was never confirmed", async () => {

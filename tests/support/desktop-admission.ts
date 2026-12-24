@@ -129,6 +129,7 @@ export function admissionFixture<T extends object>(
         (state.hostCheckClients as Map<unknown, unknown> | undefined)?.size,
       ),
     connectorStart: () => Boolean(state.connectorStartInFlight),
+    engineRestart: () => false,
   });
   for (const [name, kind] of Object.entries({
     chatGptTaskAdmission: "chatgpt-task",

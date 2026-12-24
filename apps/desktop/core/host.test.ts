@@ -1335,13 +1335,22 @@ describe("normal host Go Settings mutation route", () => {
 // An engine that is gone: every poll that was out fails, no request is taken any
 // more, and the exit that is seen is a kill, not a clean one.
 it.each([
-  ["a crashed engine", null],
-  ["an exit nobody saw", "backend_terminal_unobserved"],
-] as const)("releases the core of %s", async (_name, unseen) => {
+  ["a crashed engine", null, null],
+  ["an exit nobody saw", "backend_terminal_unobserved", null],
+  ["a crashed engine whose view is stuck", null, "VIEW_STUCK"],
+  [
+    "an exit nobody saw, whose view is stuck too",
+    "backend_terminal_unobserved",
+    "VIEW_STUCK",
+  ],
+] as const)("releases the core of %s", async (_name, unseen, stuck) => {
   const f = transport();
   start.mockResolvedValueOnce(f.client);
   const withdraw = vi.fn();
-  const dispose = vi.fn();
+  const view = stuck && new Error(stuck);
+  const dispose = vi.fn(() => {
+    if (view) throw view;
+  });
   const connection = selection.browser(context);
   const host = await startDesktopGoCore({
     ...selection,
@@ -1362,7 +1371,8 @@ it.each([
       forced: false,
     });
   const released = host.discard();
-  if (failure) await expect(released).rejects.toBe(failure);
+  // How the engine ended comes before a view that could not be destroyed.
+  if (failure ?? view) await expect(released).rejects.toBe(failure ?? view);
   else {
     await expect(released).resolves.toBeUndefined();
     // The start's own cleanup ran to its end before it rejected the kill.
