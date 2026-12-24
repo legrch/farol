@@ -19,8 +19,8 @@ import (
 	workspacesvc "github.com/legrch/farol/modules/computer/app/services/workspace"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
-	"github.com/legrch/farol/pkg/kernel/domain/failure"
 	"github.com/legrch/farol/pkg/ipc"
+	"github.com/legrch/farol/pkg/kernel/domain/failure"
 	"github.com/legrch/farol/transport/desktop"
 	"github.com/legrch/netgex/rpc"
 )

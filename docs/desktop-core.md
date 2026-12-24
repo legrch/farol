@@ -688,9 +688,11 @@ not used by the app yet; it needs a new driver for each engine once it is.
 
 ## Typed contracts
 
-`computer.workspace.read` is a method of a protobuf contract, `api/proto/computer/v1/workspace.proto`. `modules/computer/rpc/workspace` registers it on a `connect.Server` that has no listener, and `boot` opens it there with `rpc.Bind` from an explicit list of procedures. A method that is registered and not listed is served nowhere and is no capability. The option `outer_name` of a method is its name on the desktop wire; two opened methods with one name fail the start.
+The workspace calls `computer.workspace.read`, `list`, `search`, `catalogue` and `bootstrap` are methods of a protobuf contract, `api/proto/computer/v1/workspace.proto`. `modules/computer/rpc/workspace` registers them on a `connect.Server` that has no listener, and `boot` opens them there with `rpc.Bind` from an explicit list of procedures. A method that is registered and not listed is served nowhere and is no capability. The option `outer_name` of a method is its name on the desktop wire; two opened methods with one name fail the start.
 
-`api/desktop/v1/schema.json` stays the authority of the wire. The adapter checks a body against it before protobuf decodes it and an answer before it is written, so field names, decimal strings, refusals and their order are those of the wire. An interceptor given to the server in `boot` runs once around every opened method. `transport/desktop.Result` maps a classified error to its outcome, and the module gives a refusal its details; any other error stays unknown.
+`api/desktop/v1/schema.json` stays the authority of the wire. The adapter checks a body against it before protobuf decodes it and an answer before it is written, so field names, decimal strings, refusals and their order are those of the wire. An interceptor given to the server in `boot` runs once around every opened method. `transport/desktop.Result` maps a classified error to its outcome, and the module gives a refusal its details; any other error stays unknown. A caller that left is refused until the factory is asked for a lease, also when an interceptor waited in between.
+
+The schema says `json` for `entries`, `matches`, `workspaces`, `instructions` and `complete`. The contract has fields for them, and the adapter checks each value before it is written: an entry by its rules, a match, a workspace and an instruction by its own shape in the schema.
 
 Run `node tooling/generate-rpc.mjs` after a change of a contract. It needs `buf` and builds the two plugins from the versions in `go.mod`; `--check` compares the committed code with the digests in `api/proto/generated.json` and needs neither. Only `modules/*/rpc`, `boot` and generated code may import these libraries.
 

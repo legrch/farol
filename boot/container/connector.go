@@ -54,7 +54,8 @@ func openTypedCalls() (connectordesktop.Typed, error) {
 		return connectordesktop.Typed{}, err
 	}
 	return connectordesktop.Typed{Read: workspacerpc.Read(opened), List: workspacerpc.List(opened), Search: workspacerpc.Search(opened),
-		Catalogue: workspacerpc.Catalogue(opened), Bootstrap: workspacerpc.Bootstrap(opened)}, nil
+		Catalogue: workspacerpc.Catalogue(opened), Bootstrap: workspacerpc.Bootstrap(opened),
+		ReadAuthorization: workspacerpc.ReadAuthorization}, nil
 }
 
 // connectionOwners are the owners of the connection's life and of the

@@ -118,6 +118,19 @@ func TestSelectedServesTheRouteOfEachCall(t *testing.T) {
 	}
 }
 
+// The check beside the read asks this route, and there is none without one.
+func TestReadAuthorizationAsksItsRoute(t *testing.T) {
+	if method := (&Route{}).ReadAuthorization(Typed{}); method.Handle != nil {
+		t.Fatal("an authorization nobody gave")
+	}
+	method := (&Route{}).ReadAuthorization(Typed{ReadAuthorization: func(resolve workspacect.Factory[workspacect.ReadRequest]) desktop.Method {
+		return asking(resolve, wire.Context{})
+	}})
+	if out, err := method.Handle(context.Background(), desktop.Request{}); out != nil || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
+		t.Fatal(out, err)
+	}
+}
+
 func TestOwnedNeedsEveryOwner(t *testing.T) {
 	if err := Owned(); err != nil {
 		t.Fatal(err)

@@ -190,9 +190,12 @@ func operationBinding(owner, session, task string, epoch uint64, participant, tu
 
 // ReadAuthorization checks the route's current authority over one read and opens
 // nothing. It is no method of a connection: the operations log answers a
-// diagnostic lookup under it.
-func (r *Route) ReadAuthorization() desktop.Method {
-	return desktop.ReadDiagnosticAuthorizationMethod(r.readContract)
+// diagnostic lookup under it, and finds none where composition gave none.
+func (r *Route) ReadAuthorization(typed Typed) desktop.Method {
+	if typed.ReadAuthorization == nil {
+		return desktop.Method{}
+	}
+	return typed.ReadAuthorization(r.readContract)
 }
 
 // readContract takes the lease of one read.
@@ -228,6 +231,8 @@ type Typed struct {
 	Search    func(workspacect.Factory[workspacect.SearchRequest], wire.Context) desktop.Method
 	Catalogue func(workspacect.Factory[workspacect.CatalogueRequest], wire.Context) desktop.Method
 	Bootstrap func(workspacect.Factory[workspacect.BootstrapRequest], wire.Context) desktop.Method
+	// ReadAuthorization is the check beside the read, which no connection offers.
+	ReadAuthorization func(workspacect.Factory[workspacect.ReadRequest]) desktop.Method
 }
 
 // Methods is explicit registration for a previously selected live route. Missing

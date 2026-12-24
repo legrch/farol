@@ -158,7 +158,7 @@ func TestReadNativeDiagnosticCrossesServiceContractAndWire(t *testing.T) {
 	if out.Status != "refused" || result.Stage == nil || *result.Stage != "policy" || result.Reason == nil || *result.Reason != "policy_denied" || result.Retry != "never" || native.calls != 1 {
 		t.Fatalf("diagnostic lost: %+v", result)
 	}
-	authorize := desktop.ReadDiagnosticAuthorizationMethod(func(context.Context, workspacect.ReadRequest) (*workspacect.Contract, error) { return contract, nil })
+	authorize := ReadAuthorization(only(contract))
 	authorized := invokeRead(t, authorize, body)
 	var proof wire.ComputerReadDiagnosticAuthorizationResponse
 	if json.Unmarshal(authorized.Data, &proof) != nil || authorized.Status != "ok" || result.DiagnosticBinding == nil || len(proof.DiagnosticBinding) != 64 || *result.DiagnosticBinding != proof.DiagnosticBinding || native.calls != 1 {
