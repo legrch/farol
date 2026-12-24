@@ -137,7 +137,7 @@ func TestJoinedDerivesThenJoinsForItsProfile(t *testing.T) {
 // The publication request has no field a caller could name a Task selection in.
 func TestTaskCurrentSourcePublicationRequestRejectsLegacySelection(t *testing.T) {
 	for _, field := range []string{"taskCodex", "taskCodexRead"} {
-		body := map[string]any{"fence": "00000000-0000-4000-8000-000000000001", "expectedStoreRevision": "1", "settingsRevision": "1",
+		body := map[string]any{"fence": "1", "expectedStoreRevision": "1", "settingsRevision": "1",
 			"approval": map[string]any{}, "taskCurrentSettings": map[string]any{"snapshot": "{}", "nowMillis": "0"}}
 		raw, _ := json.Marshal(body)
 		if err := wire.Validate("ComputerAuthorityPublishRequest", raw); err != nil {

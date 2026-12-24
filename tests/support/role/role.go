@@ -183,12 +183,6 @@ func Refused(t *testing.T, launch Launch, generation string) error {
 // Close ends the runtime once; every call gets the answer of that one run.
 func (r *Runtime) Close() error { return r.owner.Close() }
 
-// Serves reports whether the runtime offers method.
-func (r *Runtime) Serves(method string) bool {
-	_, offered := r.methods[method]
-	return offered
-}
-
 // Methods are the offered methods, for a test of the set or of a raw request.
 func (r *Runtime) Methods() map[string]desktop.Method { return maps.Clone(r.methods) }
 

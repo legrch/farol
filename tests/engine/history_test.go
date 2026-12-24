@@ -68,8 +68,8 @@ func TestNativeRetainedTwoTurnResultsSurviveCleanSuccessorsWithoutSend(t *testin
 				t.Fatalf("kept: %+v, first read as %+v", kept, first)
 			}
 		}
-		for index, handle := range handles {
-			next.forgets(handle, "send-again-"+handles[index])
+		for _, handle := range handles {
+			next.forgets(handle, "send-again-"+handle)
 		}
 		if next.sends != 0 {
 			t.Fatalf("%d sends by a later run", next.sends)
