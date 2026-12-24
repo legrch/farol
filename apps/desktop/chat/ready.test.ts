@@ -1364,4 +1364,29 @@ describe("a sign-in popup that cannot be used", () => {
     h.emit("did-stop-loading");
     expect(h.failed).not.toHaveBeenCalled();
   });
+
+  it("is left alone when a superseded navigation fails late", () => {
+    const h = popup();
+    h.emit("did-start-navigation", {}, "https://a.example/", false, true);
+    h.emit("did-start-navigation", {}, "https://b.example/", false, true);
+    h.emit("did-fail-load", {}, -106, "", "https://a.example/", true);
+    expect(h.state.destroyed).toBe(false);
+  });
+
+  it("is closed and named when nothing answers", () => {
+    vi.useFakeTimers();
+    try {
+      const silent = popup();
+      const answered = popup();
+      answered.emit("did-navigate", {}, "https://a.example/");
+      const closed = popup();
+      closed.emit("close");
+      vi.advanceTimersByTime(30_000);
+      expect(
+        [silent, answered, closed].map((h) => h.failed.mock.calls.length),
+      ).toEqual([1, 0, 0]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

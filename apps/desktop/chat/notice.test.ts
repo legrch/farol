@@ -1,14 +1,22 @@
 import { describe, expect, it, vi } from "vitest";
+import { PageNoticeSchema } from "../../../src/pkg/ipc/runtime";
 import { createPageNotice } from "./notice";
 
 function subject() {
-  const notice = createPageNotice();
-  const effects = { openExternal: vi.fn(), again: vi.fn() };
+  let time = 0;
+  const notice = createPageNotice(() => time);
+  const effects = { openExternal: vi.fn(), again: vi.fn(() => true) };
   const published: unknown[] = [];
   notice.follow((next) => published.push(next));
-  const answer = (action: string, id?: number) =>
+  const now = (action: string, id?: number) =>
     notice.answer({ action, ...(id === undefined ? {} : { id }) }, effects);
-  return { notice, effects, published, answer };
+  // The owner answers once he has had time to read.
+  const answer = (action: string, id?: number) => {
+    time += 1_000;
+    return now(action, id);
+  };
+  const wait = (ms: number) => (time += ms);
+  return { notice, effects, published, answer, now, wait };
 }
 
 describe("a link the owner clicked that Farol does not open", () => {
@@ -33,6 +41,18 @@ describe("a link the owner clicked that Farol does not open", () => {
     expect(h.notice.current()).toBeNull();
   });
 
+  it("cannot be answered as it appears", () => {
+    const h = subject();
+    h.notice.refused("https://example.com/", true);
+    const { id } = h.notice.current()!;
+    h.wait(500);
+    h.now("open", id);
+    expect(h.effects.openExternal).not.toHaveBeenCalled();
+    h.wait(500);
+    h.now("open", id);
+    expect(h.effects.openExternal).toHaveBeenCalledOnce();
+  });
+
   it.each([
     "http://example.com/",
     "https://user:pw@example.com/",
@@ -45,12 +65,14 @@ describe("a link the owner clicked that Farol does not open", () => {
     "javascript:alert(1)",
     "mailto:someone@example.com",
     "not an address",
+    `https://${"a".repeat(60)}.${"b".repeat(60)}.${"c".repeat(60)}.${"d".repeat(60)}.${"e".repeat(60)}.com/`,
     `https://example.com/${"a".repeat(4_096)}`,
   ])("is only named when it is %s", (url) => {
     const h = subject();
     h.notice.refused(url, true);
     const shown = h.notice.current()!;
     expect(shown).toEqual({ id: shown.id, kind: "link-refused" });
+    expect(PageNoticeSchema.safeParse(shown).success).toBe(true);
     h.answer("open", shown.id);
     expect(h.effects.openExternal).not.toHaveBeenCalled();
   });
@@ -87,6 +109,15 @@ describe("what the page asks for by itself", () => {
     expect(h.notice.current()).toMatchObject({ kind: "address-refused" });
   });
 
+  it("is published once however often it is asked", () => {
+    const h = subject();
+    h.notice.refused("https://ads.example.net/", false);
+    h.notice.refused("https://ads.example.net/", false);
+    h.notice.signInFailed();
+    h.notice.signInFailed();
+    expect(h.published).toHaveLength(2);
+  });
+
   it("leaves with the document it was said about", () => {
     const h = subject();
     h.notice.refused("https://example.com/", true);
@@ -111,6 +142,15 @@ describe("a sign-in page that did not open", () => {
     expect(h.notice.current()).toBeNull();
     expect(h.published.at(-1)).toBeNull();
     expect(h.effects.again).toHaveBeenCalledOnce();
+  });
+
+  it("stays while trying again could not be done", () => {
+    const h = subject();
+    h.effects.again.mockReturnValue(false);
+    h.notice.signInFailed();
+    const { id } = h.notice.current()!;
+    h.answer("again", id);
+    expect(h.notice.current()).toMatchObject({ id });
   });
 
   it("answers a read and refuses anything else", () => {

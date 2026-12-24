@@ -1,4 +1,11 @@
-import type { PageNotice } from "../../../src/pkg/ipc/runtime";
+import { useEffect, useState } from "react";
+import {
+  PAGE_NOTICE_ARM_MS,
+  type PageNotice,
+} from "../../../src/pkg/ipc/runtime";
+
+// A host is read from its end, so a long one loses its start.
+const SHOWN_ORIGIN = 60;
 
 const words: Readonly<Record<PageNotice["kind"], string>> = {
   "link-refused": "This link is not opened inside Farol.",
@@ -21,14 +28,34 @@ export function PageNoticeBar({
       : notice.kind === "sign-in-failed"
         ? (["again", "Try again"] as const)
         : null;
+  const [armed, setArmed] = useState<number | null>(null);
+  useEffect(() => {
+    const timer = setTimeout(() => setArmed(notice.id), PAGE_NOTICE_ARM_MS);
+    return () => clearTimeout(timer);
+  }, [notice.id]);
+  const { origin } = notice;
   return (
     <div className="notice page-notice" role="status">
       <span>
         {words[notice.kind]}
-        {notice.origin === undefined ? "" : ` It leads to ${notice.origin}.`}
+        {origin !== undefined && (
+          <>
+            {" It leads to "}
+            <b title={origin}>
+              {origin.length > SHOWN_ORIGIN
+                ? `…${origin.slice(-SHOWN_ORIGIN)}`
+                : origin}
+            </b>
+          </>
+        )}
       </span>
       {step && (
-        <button onClick={() => onAnswer(step[0], notice.id)}>{step[1]}</button>
+        <button
+          disabled={armed !== notice.id}
+          onClick={() => onAnswer(step[0], notice.id)}
+        >
+          {step[1]}
+        </button>
       )}
       <button onClick={() => onAnswer("dismiss", notice.id)}>Dismiss</button>
     </div>

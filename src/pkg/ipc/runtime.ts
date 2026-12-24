@@ -34,6 +34,9 @@ export const PageNoticeSchema = z.strictObject({
   origin: z.string().max(270).optional(),
 });
 export type PageNotice = z.infer<typeof PageNoticeSchema>;
+// A notice cannot be acted on as it appears: the second half of a double
+// click, aimed at the page, must not land on its button.
+export const PAGE_NOTICE_ARM_MS = 1_000;
 export const PageNoticeRequestSchema = z.union([
   z.strictObject({ action: z.literal("read") }),
   z.strictObject({

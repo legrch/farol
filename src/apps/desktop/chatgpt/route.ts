@@ -773,16 +773,19 @@ export class ChatGptRoute {
     this.options.onLoadStateChanged?.(this.lost === "no" ? state : "failed");
   }
 
-  /** The owner's "Try again": the page is loaded anew, lost or not. */
-  async reloadPage(): Promise<void> {
-    if (this.taskInFlight || this.opening !== null) return;
+  /** The owner's "Try again": the page is loaded anew, lost or not. Says
+   * whether it is. */
+  reloadPage(): boolean {
+    if (this.updateAdmission || this.taskInFlight || this.opening !== null)
+      return false;
     if (this.routeWindow && !this.pageLost()) {
       this.routeWindow.webContents.reload();
-      return;
+      return true;
     }
     // Also within a sign-in, which a plain retry would leave alone.
     this.discardSurface();
-    await this.open();
+    void this.open().catch(() => {});
+    return true;
   }
 
   private discardSurface(): void {

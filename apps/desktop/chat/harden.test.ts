@@ -1027,38 +1027,66 @@ describe("hardening a route contents", () => {
   });
 });
 
+type Refusals = Readonly<{
+  emit: (event: string, ...args: unknown[]) => void;
+  popup: () => Refusals;
+  contents: RouteContentsTarget;
+  refused: [string, boolean][];
+  open: (url?: string) => unknown;
+  hover: (url: string) => void;
+  click: () => void;
+  wait: (ms: number) => number;
+}>;
+
 describe("a refused address", () => {
-  function refusals() {
+  function refusals(): Refusals {
     let time = 0;
     const listeners = new Map<string, ((...args: unknown[]) => void)[]>();
     let windowOpen!: (details: { url: string }) => unknown;
     const refused: [string, boolean][] = [];
-    hardenRouteContents(
-      {
-        isDestroyed: () => false,
-        isFocused: () => true,
-        getURL: () => "https://chatgpt.com/",
-        on: (event: string, listener: (...args: unknown[]) => void) => {
-          listeners.set(event, [...(listeners.get(event) ?? []), listener]);
-        },
-        setWindowOpenHandler: (handler: typeof windowOpen) => {
-          windowOpen = handler;
-        },
-      } as unknown as RouteContentsTarget,
-      {
-        allowedUrl: (url) => url.startsWith("https://chatgpt.com/"),
-        blocked: () => undefined,
-        refused: (url, byOwner) => refused.push([url, byOwner]),
-        now: () => time,
-        tracking: null,
-        popups: {} as RouteContentsPorts<RouteContentsTarget>["popups"],
+    let adopted: ReturnType<typeof refusals> | null = null;
+    const contents = {
+      isDestroyed: () => false,
+      isFocused: () => true,
+      getURL: () => "https://chatgpt.com/",
+      on: (event: string, listener: (...args: unknown[]) => void) => {
+        listeners.set(event, [...(listeners.get(event) ?? []), listener]);
       },
-    );
+      setWindowOpenHandler: (handler: typeof windowOpen) => {
+        windowOpen = handler;
+      },
+    } as unknown as RouteContentsTarget;
+    hardenRouteContents(contents, {
+      allowedUrl: (url) => url.startsWith("https://chatgpt.com/"),
+      blocked: () => undefined,
+      refused: (url, byOwner) => refused.push([url, byOwner]),
+      now: () => time,
+      tracking: null,
+      popups: {
+        presentation: () => undefined,
+        requiredAppName: () => undefined,
+        title: () => "",
+        webPreferences: () => ({}),
+        adopt: () => {
+          adopted = refusals();
+        },
+      } as RouteContentsPorts<RouteContentsTarget>["popups"],
+    });
     const emit = (event: string, ...args: unknown[]) => {
       for (const listener of listeners.get(event) ?? []) listener(...args);
     };
     return {
       emit,
+      // The popup the page opens, hardened as the route would harden it.
+      popup: () => {
+        emit("did-create-window", {
+          get webContents() {
+            return adopted!.contents;
+          },
+        });
+        return adopted!;
+      },
+      contents,
       refused,
       open: (url = "https://example.com/") => windowOpen({ url }),
       hover: (url: string) => emit("update-target-url", {}, url),
@@ -1099,6 +1127,34 @@ describe("a refused address", () => {
     h.click();
     h.open();
     expect(byOwner()).toBe(false);
+  });
+
+  it.each(["a navigation", "a popup"])(
+    "stays the owner's when the pressed link redirects out of %s",
+    (way) => {
+      const h = refusals();
+      const link = "https://chatgpt.com/out";
+      const event = { preventDefault: vi.fn() };
+      h.hover(link);
+      h.click();
+      let page = h;
+      if (way === "a popup") {
+        h.open(link);
+        page = h.popup();
+      } else h.emit("will-navigate", event, link);
+      page.emit("will-redirect", event, "https://example.com/", false, true);
+      expect(page.refused).toEqual([["https://example.com/", true]]);
+    },
+  );
+
+  it("is not the owner's after a redirect of what a script followed", () => {
+    const h = refusals();
+    const event = { preventDefault: vi.fn() };
+    h.hover("https://chatgpt.com/pressed");
+    h.click();
+    h.emit("will-navigate", event, "https://chatgpt.com/other");
+    h.emit("will-redirect", event, "https://example.com/", false, true);
+    expect(h.refused).toEqual([["https://example.com/", false]]);
   });
 
   it("is named for a navigation and for the main frame's redirect only", () => {

@@ -1,3 +1,4 @@
+import { refusedAnAddress } from "./harden";
 import { isChatGptPage } from "./policy";
 import type { ChatGptSignInBlockedDiagnostic } from "./signin";
 import {
@@ -430,7 +431,11 @@ export type PopupContents = Readonly<{
     ) => void,
   ): unknown;
   on(
-    event: "did-finish-load" | "render-process-gone" | "did-stop-loading",
+    event:
+      | "did-navigate"
+      | "did-finish-load"
+      | "render-process-gone"
+      | "did-stop-loading",
     listener: () => void,
   ): unknown;
   getURL(): string;
@@ -485,27 +490,49 @@ export type PopupAdoptionPorts<Popup> = Readonly<{
   failed?: () => void;
 }>;
 
-// Closes a popup that failed to load, lost its process or stayed blank, and
-// says so. One the owner or the page is closing says nothing.
+// How long a popup may take to show its first page.
+const POPUP_ANSWER_MS = 30_000;
+
+// Closes a popup that failed to load, lost its process, stayed blank or never
+// answered, and says so. One the owner or the page is closing says nothing,
+// and neither does one left blank by a refused address: that is already said.
 function closeUnusable(popup: AdoptedPopup, failed: () => void): void {
   let closing = false;
-  popup.on("close", () => {
-    closing = true;
-  });
+  // The main-frame navigation now under way: an older one failing late is no
+  // failure of this popup.
+  let current: string | null = null;
+  const contents = popup.webContents;
   const fail = () => {
     if (closing || popup.isDestroyed()) return;
+    clearTimeout(timer);
+    const said = refusedAnAddress(contents);
     popup.destroy();
-    failed();
+    if (!said) failed();
   };
-  popup.webContents.on(
+  const timer = setTimeout(fail, POPUP_ANSWER_MS);
+  const answered = () => clearTimeout(timer);
+  popup.on("close", () => {
+    closing = true;
+    answered();
+  });
+  popup.on("closed", answered);
+  contents.on("did-navigate", answered);
+  contents.on("did-start-navigation", (_event, url, inPlace, isMainFrame) => {
+    if (isMainFrame && !inPlace) current = url;
+  });
+  contents.on("did-redirect-navigation", (_event, url, _in, isMainFrame) => {
+    if (isMainFrame) current = url;
+  });
+  contents.on(
     "did-fail-load",
-    (_event, code, _description, _url, isMainFrame) => {
-      if (isMainFrame && code !== -3) fail();
+    (_event, code, _description, url, isMainFrame) => {
+      if (!isMainFrame || code === -3) return;
+      if (current === null || url === current) fail();
     },
   );
-  popup.webContents.on("render-process-gone", fail);
-  popup.webContents.on("did-stop-loading", () => {
-    if (!popup.isDestroyed() && popup.webContents.getURL() === "") fail();
+  contents.on("render-process-gone", fail);
+  contents.on("did-stop-loading", () => {
+    if (!popup.isDestroyed() && contents.getURL() === "") fail();
   });
 }
 

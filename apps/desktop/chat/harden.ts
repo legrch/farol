@@ -283,43 +283,85 @@ export type RouteContentsPorts<Contents extends RouteContentsTarget> =
     popups: RoutePopupPorts;
   }>;
 
-// How long after the owner's press an address still counts as his.
+// How long after the owner's press an address still counts as his, and how
+// long the link he pressed may take to redirect.
 const PRESS_MS = 1_000;
+const REDIRECT_MS = 10_000;
+
+// A popup that opens on the pressed link goes on as his press.
+const carried = new WeakMap<object, () => void>();
+const refusing = new WeakSet<object>();
+/** Whether these contents were refused an address and have shown no document
+ * since. */
+export const refusedAnAddress = (contents: object): boolean =>
+  refusing.has(contents);
 
 // Reports refused addresses. One is the owner's when he pressed, in the native
-// input a page's script cannot make, a link that leads exactly there: Electron
-// reports the address of the link under the pointer or the keyboard focus. A
-// press answers for one address only.
+// input a page's script cannot make, a link that leads there: Electron reports
+// the address of the link under the pointer or the keyboard focus. The page
+// draws that link, so the named site is what he has to go by. A press answers
+// for one address only.
 function refusals<Contents extends RouteContentsTarget>(
   contents: Contents,
   ports: RouteContentsPorts<Contents>,
-): (url: string) => void {
+) {
   const { refused } = ports;
-  if (refused === undefined) return () => {};
   const now = ports.now ?? (() => performance.now());
   const address = (value: string) => URL.parse(value)?.href;
   let link: string | undefined;
   let press: Readonly<{ at: number; link: string | undefined }> | null = null;
-  const pressed = () => {
-    press = { at: now(), link };
-  };
-  contents.on("update-target-url", (_event, url) => {
-    link = address(url);
-  });
-  contents.on("before-mouse-event", (_event, mouse) => {
-    if (mouse.type === "mouseUp" && mouse.button !== "right") pressed();
-  });
-  contents.on("before-input-event", (_event, input) => {
-    if (input.type === "keyDown" && input.key === "Enter") pressed();
-  });
-  return (url) => {
-    const byOwner =
-      press !== null &&
-      now() - press.at <= PRESS_MS &&
-      press.link !== undefined &&
-      press.link === address(url);
-    if (byOwner) press = null;
-    refused(url, byOwner);
+  // Since when the pressed link is being followed.
+  let followed: number | null = null;
+  const leadsThere = (url: string) =>
+    press !== null &&
+    now() - press.at <= PRESS_MS &&
+    press.link !== undefined &&
+    press.link === address(url);
+  if (refused !== undefined) {
+    const pressed = () => {
+      press = { at: now(), link };
+      followed = null;
+    };
+    contents.on("update-target-url", (_event, url) => {
+      link = address(url);
+    });
+    contents.on("before-mouse-event", (_event, mouse) => {
+      if (mouse.type === "mouseUp" && mouse.button !== "right") pressed();
+    });
+    contents.on("before-input-event", (_event, input) => {
+      if (input.type === "keyDown" && input.key === "Enter") pressed();
+    });
+    contents.on("did-navigate", () => {
+      followed = null;
+      refusing.delete(contents);
+    });
+    carried.set(contents, () => {
+      followed = now();
+    });
+  }
+  return {
+    // An allowed address the page goes to: the pressed link's redirects stay
+    // his.
+    follow(url: string): void {
+      if (!leadsThere(url)) return;
+      press = null;
+      followed = now();
+    },
+    handTo(popup: object): void {
+      if (followed === null) return;
+      followed = null;
+      carried.get(popup)?.();
+    },
+    refuse(url: string, redirected = false): void {
+      const direct = leadsThere(url);
+      const byOwner =
+        direct ||
+        (redirected && followed !== null && now() - followed <= REDIRECT_MS);
+      if (direct) press = null;
+      if (byOwner) followed = null;
+      refusing.add(contents);
+      refused?.(url, byOwner);
+    },
   };
 }
 
@@ -350,7 +392,7 @@ export function hardenRouteContents<Contents extends RouteContentsTarget>(
         : null,
     );
   const allowed = ports.allowedUrl;
-  const refuse = refusals(contents, ports);
+  const owner = refusals(contents, ports);
   contents.on("will-navigate", (event, url) => {
     if (!allowed(url)) {
       event.preventDefault();
@@ -358,8 +400,8 @@ export function hardenRouteContents<Contents extends RouteContentsTarget>(
         kind: "navigation-blocked",
         host: hostOf(url),
       });
-      refuse(url);
-    }
+      owner.refuse(url);
+    } else owner.follow(url);
   });
   contents.on("will-redirect", (event, url, _inPlace, isMainFrame) => {
     if (!allowed(url)) {
@@ -369,16 +411,17 @@ export function hardenRouteContents<Contents extends RouteContentsTarget>(
         host: hostOf(url),
       });
       // A frame's refused redirect is nothing the owner asked for.
-      if (isMainFrame !== false) refuse(url);
+      if (isMainFrame !== false) owner.refuse(url, true);
     }
   });
   if (tracking !== null) tracking.trackReadiness();
   contents.setWindowOpenHandler(({ url }) => {
     if (!allowed(url)) {
       ports.blocked({ kind: "popup-blocked", host: hostOf(url) });
-      refuse(url);
+      owner.refuse(url);
       return { action: "deny" };
     }
+    owner.follow(url);
     const requested = { width: 720, height: 760 } as const;
     let presentation: ResolvedChatGptWindowPresentation;
     try {
@@ -407,5 +450,8 @@ export function hardenRouteContents<Contents extends RouteContentsTarget>(
       },
     };
   });
-  contents.on("did-create-window", (popup) => popups.adopt(popup));
+  contents.on("did-create-window", (popup) => {
+    popups.adopt(popup);
+    owner.handTo(popup.webContents);
+  });
 }

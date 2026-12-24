@@ -16,6 +16,7 @@ describe("the notice about the page", () => {
     [{ kind: "address-refused" }, "Farol does not open", undefined],
     [{ kind: "sign-in-failed" }, "sign-in page did not open", "again"],
   ] as const)("says %j and offers its one step", (notice, text, action) => {
+    vi.useFakeTimers();
     const onAnswer = vi.fn();
     const host = document.createElement("div");
     const root = createRoot(host);
@@ -35,8 +36,30 @@ describe("the notice about the page", () => {
     ]);
     if (action) {
       act(() => buttons[0]!.click());
+      expect(onAnswer).not.toHaveBeenCalled();
+      act(() => void vi.advanceTimersByTime(1_000));
+      act(() => buttons[0]!.click());
       expect(onAnswer).toHaveBeenCalledExactlyOnceWith(action, 7);
     }
+    act(() => root.unmount());
+    vi.useRealTimers();
+  });
+
+  it("always shows the end of a long site", () => {
+    const origin = `https://accounts.google.com.${"a".repeat(80)}.evil.example`;
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    act(() =>
+      root.render(
+        createElement(PageNoticeBar, {
+          notice: { id: 1, kind: "link-refused", origin },
+          onAnswer: () => {},
+        }),
+      ),
+    );
+    const site = host.querySelector("[title]")!;
+    expect(site.getAttribute("title")).toBe(origin);
+    expect(site.textContent).toBe(`…${origin.slice(-60)}`);
     act(() => root.unmount());
   });
 });

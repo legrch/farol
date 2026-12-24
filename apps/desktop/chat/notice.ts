@@ -1,6 +1,7 @@
 import type { BrowserWindow } from "electron";
 import { channels } from "../../../src/pkg/ipc/channels";
 import {
+  PAGE_NOTICE_ARM_MS,
   PageNoticeRequestSchema,
   type PageNotice,
 } from "../../../src/pkg/ipc/runtime";
@@ -32,7 +33,8 @@ function ordinary(value: string): URL | null {
     : parsed;
 }
 
-export function createPageNotice() {
+export function createPageNotice(now: () => number = () => performance.now()) {
+  let shownAt = 0;
   let shown: PageNotice | null = null;
   let address: string | null = null;
   let count = 0;
@@ -47,6 +49,7 @@ export function createPageNotice() {
   ): void => {
     shown = next === null ? null : { id: ++count, ...next };
     address = url;
+    shownAt = now();
     publish(shown);
   };
 
@@ -78,14 +81,15 @@ export function createPageNotice() {
       if (shown !== null) set(null);
     },
     signInFailed(): void {
-      set({ kind: "sign-in-failed" });
+      if (shown?.kind !== "sign-in-failed") set({ kind: "sign-in-failed" });
     },
     /** The window's request. Each step runs once, for the notice it names. */
     answer(
       request: unknown,
       effects: Readonly<{
         openExternal: (url: string) => unknown;
-        again: () => unknown;
+        // Whether the page is being loaded anew.
+        again: () => boolean;
       }>,
     ): PageNotice | null {
       const parsed = PageNoticeRequestSchema.safeParse(request);
@@ -96,12 +100,15 @@ export function createPageNotice() {
       )
         return shown;
       const { action } = parsed.data;
+      if (action !== "dismiss" && now() - shownAt < PAGE_NOTICE_ARM_MS)
+        return shown;
       const open = action === "open" ? address : null;
-      const again = action === "again" && shown.kind === "sign-in-failed";
-      if (action !== "dismiss" && open === null && !again) return shown;
+      if (action === "again") {
+        // The line stays when nothing could be done.
+        if (shown.kind !== "sign-in-failed" || !effects.again()) return shown;
+      } else if (action === "open" && open === null) return shown;
       set(null);
       if (open !== null) void effects.openExternal(open);
-      if (again) void effects.again();
       return shown;
     },
   };
@@ -117,7 +124,7 @@ export function bindPageNotice(
     // A notice moves the page down.
     applyLayout: () => void;
     openExternal: (url: string) => Promise<unknown>;
-    again: () => Promise<unknown> | undefined;
+    again: () => boolean | undefined;
   }>,
 ): (request: unknown) => PageNotice | null {
   notice.follow((next) => {
@@ -127,6 +134,6 @@ export function bindPageNotice(
   return (request) =>
     notice.answer(request, {
       openExternal: (url) => void host.openExternal(url).catch(() => {}),
-      again: () => void host.again()?.catch(() => {}),
+      again: () => host.again() ?? false,
     });
 }
