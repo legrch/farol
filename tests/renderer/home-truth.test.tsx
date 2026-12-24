@@ -190,6 +190,41 @@ const rows: readonly Row[] = [
     ],
     rail: "attention",
   },
+  // One lost answer holds every step unread. Only the step that can end it is
+  // named; an action no step owns stays on its own row.
+  {
+    name: "a sign-in page that may not have opened",
+    snapshot: () => ({
+      intents: intents("settings:chatgpt.open-sign-in:", "unknown"),
+    }),
+    title: "Connected · sign-in needs attention",
+    never: /workspace needs attention/u,
+    offers: [
+      ["Review sign-in", "setup:signin"],
+      ["Opening sign-in", "unresolved-actions"],
+    ],
+    rail: "calm",
+  },
+  {
+    name: "an update setting with no answer",
+    snapshot: () => ({
+      intents: intents("settings:general.update:", "unknown"),
+    }),
+    title: "Connected",
+    never: /workspace needs attention/u,
+    offers: [["general update", "unresolved-actions"]],
+    rail: "calm",
+  },
+  {
+    name: "an app check with no answer",
+    snapshot: () => ({
+      intents: intents("settings:connector.verify-app:", "unknown"),
+    }),
+    title: "Connected",
+    never: /workspace needs attention/u,
+    offers: [["Checking the ChatGPT app", "unresolved-actions"]],
+    rail: "calm",
+  },
   {
     name: "a folder check refused",
     settings: uncheck,

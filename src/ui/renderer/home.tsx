@@ -176,6 +176,7 @@ function stepOf(kind: string) {
 }
 // What a finished setup still names when something needs its owner.
 const problemNames = {
+  signin: "sign-in",
   folders: "workspace",
   connection: "connection",
   attachment: "ChatGPT app",
@@ -213,6 +214,11 @@ export function Home({ snapshot, facade }: Props) {
     snapshot.configuration?.status === "ready" &&
     snapshot.configuration.settings.setup.journey.dismissed &&
     (checklist.ready || (computer.localConnectionCurrent && !first));
+  // A lost answer reads every step unconfirmed; only its owner is named.
+  const named =
+    first && (first.liveState !== "unknown" || first.step === owner)
+      ? first.step
+      : null;
   // The one thing a finished setup asks for first. A broken connection comes
   // before everything; a refused workspace check is a workspace problem even
   // while nothing is connected.
@@ -231,13 +237,13 @@ export function Home({ snapshot, facade }: Props) {
                 (owner === "connection" ||
                   stepEntry("connection")?.liveState !== "verified")
               ? "connection"
-              : // An unconfirmed connect leaves the other steps unread.
-                owner !== "connection" &&
-                  (first?.step === "folders" || first?.step === "attachment")
-                ? first.step
-                : connection.connected
-                  ? null
-                  : "connection";
+              : owner === "signin"
+                ? "signin"
+                : named === "folders" || named === "attachment"
+                  ? named
+                  : connection.connected
+                    ? null
+                    : "connection";
   // The transport's own words, where the connection step still reads as done.
   const problemCause =
     problem === "state"
@@ -430,11 +436,13 @@ export function Home({ snapshot, facade }: Props) {
         <section
           className="home-status-card home-health-warning"
           aria-label={
-            problem === "folders"
-              ? "Workspace needs attention"
-              : problem === "attachment"
-                ? "ChatGPT app needs attention"
-                : "Connection needs attention"
+            problem === "signin"
+              ? "Sign-in needs attention"
+              : problem === "folders"
+                ? "Workspace needs attention"
+                : problem === "attachment"
+                  ? "ChatGPT app needs attention"
+                  : "Connection needs attention"
           }
           role="status"
         >
@@ -458,11 +466,13 @@ export function Home({ snapshot, facade }: Props) {
           >
             {problem === "state"
               ? "Refresh state"
-              : problem === "folders"
-                ? "Review workspaces"
-                : problem === "attachment"
-                  ? "Review ChatGPT app"
-                  : "Review connection"}
+              : problem === "signin"
+                ? "Review sign-in"
+                : problem === "folders"
+                  ? "Review workspaces"
+                  : problem === "attachment"
+                    ? "Review ChatGPT app"
+                    : "Review connection"}
           </button>
         </section>
       ) : !down && !checklist.completed && !checking ? (
