@@ -83,7 +83,7 @@ function scratch(prefix: string): string {
 function executable(): string {
   if (!binary) {
     binary = path.join(scratch("farol-rules-"), "farol");
-    execFileSync("go", ["build", "-o", binary, "./cmd/farol"], {
+    execFileSync("go", ["build", "-o", binary, "./apps/engine/cmd/farol"], {
       cwd: path.resolve(import.meta.dirname, "../.."),
     });
   }
@@ -186,10 +186,10 @@ export function buildEngine(directory: string, buildId: string): Engine {
     [
       "build",
       "-ldflags",
-      `-X github.com/legrch/farol/boot.BuildID=${buildId}`,
+      `-X github.com/legrch/farol/apps/engine/boot.BuildID=${buildId}`,
       "-o",
       built,
-      "./cmd/farol",
+      "./apps/engine/cmd/farol",
     ],
     { cwd: path.resolve(import.meta.dirname, "../..") },
   );

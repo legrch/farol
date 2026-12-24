@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/delivery"
+	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
+	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/services/delivery"
-	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
-	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
 )
 
 // The actual delivery app, desktop mapping, root composition and existing owner

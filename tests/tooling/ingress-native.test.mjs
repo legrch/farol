@@ -31,7 +31,7 @@ const passing = () => [
 describe("the gated tests", () => {
   it("runs the whole packages with the flag, one at a time", () => {
     expect(ingressNativeArgs.join(" ")).toBe(
-      "test -json -count=1 -p=1 ./boot/container ./tests/integration/chat ./tests/integration/computerroot ./tests/integration/recovery ./tests/integration/retirement ./tests/integration/startup ./tests/integration/task -ingress-native",
+      "test -json -count=1 -p=1 ./apps/engine/boot/container ./tests/integration/chat ./tests/integration/computerroot ./tests/integration/recovery ./tests/integration/retirement ./tests/integration/startup ./tests/integration/task -ingress-native",
     );
   });
 

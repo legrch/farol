@@ -1,5 +1,5 @@
 // The chat half of the hunt model. The product's turn rules are Go's
-// (modules/chat/domain/turn); nothing shipped imports this.
+// (apps/engine/modules/chat/domain/turn); nothing shipped imports this.
 import {
   failure,
   success,

@@ -28,29 +28,31 @@ import (
 	"sync"
 	"time"
 
-	"github.com/legrch/farol/boot/container"
+	"github.com/legrch/farol/apps/engine/boot/container"
+	chatclient "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	chatclock "github.com/legrch/farol/apps/engine/modules/chat/infra/clock"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	auditsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
+	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
+	auditdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/audit"
+	policydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	auditrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/audit"
+	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
+	taskrepo "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	owner "github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
+	desktopadapter "github.com/legrch/farol/apps/engine/modules/task/desktop/registry"
+	stored "github.com/legrch/farol/apps/engine/modules/task/domain/registry"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/id"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/lease"
+	repository "github.com/legrch/farol/apps/engine/modules/task/infra/repos/registry"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	chatclient "github.com/legrch/farol/modules/chat/app/ports/client"
-	chatclock "github.com/legrch/farol/modules/chat/infra/clock"
-	"github.com/legrch/farol/modules/computer/app/ports/peer"
-	auditsvc "github.com/legrch/farol/modules/computer/app/services/audit"
-	settingssvc "github.com/legrch/farol/modules/computer/app/services/settings"
-	auditdesktop "github.com/legrch/farol/modules/computer/desktop/audit"
-	policydesktop "github.com/legrch/farol/modules/computer/desktop/policy"
-	"github.com/legrch/farol/modules/computer/domain/audit"
-	"github.com/legrch/farol/modules/computer/domain/document"
-	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
-	auditrepo "github.com/legrch/farol/modules/computer/infra/repos/audit"
-	settingsrepo "github.com/legrch/farol/modules/computer/infra/repos/settings"
-	taskrepo "github.com/legrch/farol/modules/task/app/ports/repo"
-	owner "github.com/legrch/farol/modules/task/app/services/registry"
-	desktopadapter "github.com/legrch/farol/modules/task/desktop/registry"
-	stored "github.com/legrch/farol/modules/task/domain/registry"
-	"github.com/legrch/farol/modules/task/infra/id"
-	"github.com/legrch/farol/modules/task/infra/lease"
-	repository "github.com/legrch/farol/modules/task/infra/repos/registry"
 	"github.com/legrch/farol/pkg/clock"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/lifetime"
+	desktopserver "github.com/legrch/farol/pkg/server"
 )
 
 const fixtureBuild = "route-turn-cpu"
@@ -147,7 +149,7 @@ func (alone) Approved(context.Context) (bool, error) { return false, nil }
 
 // settingsDocument is the settings document of a state directory under its one
 // writer. computer names the computer of a first run.
-func settingsDocument(ctx context.Context, directory, computer string) (map[string]desktop.Method, error) {
+func settingsDocument(ctx context.Context, directory, computer string) (map[string]envelope.Method, error) {
 	file, err := settingsrepo.Open(directory)
 	if err != nil {
 		return nil, err
@@ -174,10 +176,10 @@ func operationsLog(ctx context.Context, directory, generation string) auditdeskt
 
 // held keeps a request waiting while the folder names its method, or until the
 // process ends.
-func held(methods map[string]desktop.Method, folder string) map[string]desktop.Method {
+func held(methods map[string]envelope.Method, folder string) map[string]envelope.Method {
 	for name, method := range methods {
 		handle := method.Handle
-		method.Handle = func(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
+		method.Handle = func(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
 			for has(folder, name) && ctx.Err() == nil {
 				time.Sleep(10 * time.Millisecond)
 			}
@@ -190,7 +192,7 @@ func held(methods map[string]desktop.Method, folder string) map[string]desktop.M
 
 // compose is the server and the one step that closes what it serves. Without a
 // state directory nothing has a file, as in `farol serve`.
-func compose(ctx context.Context, profile, directory string, set settings, diagnostic io.Writer) (*desktop.Server, desktop.Step, error) {
+func compose(ctx context.Context, profile, directory string, set settings, diagnostic io.Writer) (*desktopserver.Server, lifetime.Step, error) {
 	parts := owner.Dependencies{Clock: clock.System{}, IDs: id.Random{}, Log: log.New(diagnostic, "", 0), Gate: &sync.Mutex{}}
 	state := func(build func(string) error) error {
 		if directory == "" {
@@ -221,7 +223,7 @@ func compose(ctx context.Context, profile, directory string, set settings, diagn
 		return nil, nil, err
 	}
 	closing := container.CloseTasks(turns, tasks)
-	var documents, logged map[string]desktop.Method
+	var documents, logged map[string]envelope.Method
 	err = state(func(directory string) (err error) {
 		documents, err = settingsDocument(ctx, directory, generation)
 		if err != nil {
@@ -239,11 +241,11 @@ func compose(ctx context.Context, profile, directory string, set settings, diagn
 	if err != nil {
 		return nil, nil, err
 	}
-	methods, err := desktop.Merge(desktopadapter.Methods(tasks), turns.Methods(), held(documents, set.faults), held(logged, set.faults))
+	methods, err := envelope.Merge(desktopadapter.Methods(tasks), turns.Methods(), held(documents, set.faults), held(logged, set.faults))
 	if err != nil {
 		return nil, nil, err
 	}
-	server, err := desktop.New(desktop.Config{BuildID: fixtureBuild, ProfileID: profile, Generation: generation, Methods: methods})
+	server, err := desktopserver.New(desktopserver.Config{BuildID: fixtureBuild, ProfileID: profile, Generation: generation, Methods: methods})
 	if err != nil {
 		return nil, nil, err
 	}

@@ -10,9 +10,9 @@ import (
 	"path/filepath"
 	"testing"
 
+	chathandoff "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
+	chatrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	chathandoff "github.com/legrch/farol/modules/chat/app/services/handoff"
-	chatrepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/tests/support/role"
 )
 

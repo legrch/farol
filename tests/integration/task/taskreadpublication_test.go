@@ -12,25 +12,26 @@ import (
 	"testing"
 	"time"
 
+	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
+	controlct "github.com/legrch/farol/apps/engine/modules/task/contracts/control"
+	taskpublication "github.com/legrch/farol/apps/engine/modules/task/desktop/publication"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peer/publication"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/services/publication"
-	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
-	"github.com/legrch/farol/modules/task/app/ports/peer"
-	controlct "github.com/legrch/farol/modules/task/contracts/control"
-	taskpublication "github.com/legrch/farol/modules/task/desktop/publication"
-	"github.com/legrch/farol/modules/task/domain/task"
-	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // currentCodexPublication reads both projections of the root's publication in
 // one visit, as Task's peer does.
 func (s *ComputerIngress) currentCodexPublication(ctx context.Context, hostID, scratch string) (codexclient.AuthoritySnapshot, *peer.TaskPublicationRead, error) {
-	return s.taskPublication().Current(ctx, hostID, scratch)
+	return publicationpeer.New(s.contract(), envelope.ValidID).Current(ctx, hostID, scratch)
 }
 
 // currentCodexReadAuthority is the same visit with the exact read it names.
 func (s *ComputerIngress) currentCodexReadAuthority(ctx context.Context, hostID, scratch string) (codexclient.AuthoritySnapshot, controlct.Reference, error) {
-	return s.taskPublication().Authority(ctx, hostID, scratch)
+	return publicationpeer.New(s.contract(), envelope.ValidID).Authority(ctx, hostID, scratch)
 }
 
 // publishedPair joins a source and its read pair as publication does.
@@ -327,11 +328,11 @@ func (g *countedFence) Lock() { g.visits.Add(1); g.Mutex.Lock() }
 func TestTaskReadPublicationVisitsOnce(t *testing.T) {
 	p := newTaskPublicationFixture(t)
 	root, fence := p.ingress, &countedFence{}
-	service, err := publication.New(root.publicationDependencies(fence))
-	if err != nil {
+	held := root.shared()
+	held.Fence = fence
+	if err := root.publishOver(held); err != nil {
 		t.Fatal(err)
 	}
-	root.bind(service)
 	selected := wire.TaskCodexReadSelection{ThreadId: "thread", TurnId: "turn"}
 	if err := publishTaskReadMetadata(t, p, &p.metadata, &selected); err != nil {
 		t.Fatal(err)

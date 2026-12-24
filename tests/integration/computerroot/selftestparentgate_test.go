@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
-	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
+	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 )
 
 func TestSelfTestParentGateExcludesConcurrentAndUnknown(t *testing.T) {

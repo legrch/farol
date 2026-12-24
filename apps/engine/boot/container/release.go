@@ -1,0 +1,100 @@
+// Package container composes what boot runs (ADR-0005). A one-shot command is a
+// role of an area: every call assembles a fresh area and asks it for what that
+// role uses, so a role builds nothing another one needs, and building opens
+// nothing and starts nothing. serve is the one role that opens and starts: the
+// start in serve.go runs its steps over the areas, whose getters only wire.
+package container
+
+import (
+	"os"
+	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/release/app/services/execution"
+	imagesvc "github.com/legrch/farol/apps/engine/modules/release/app/services/image"
+	"github.com/legrch/farol/apps/engine/modules/release/app/services/input"
+	installapp "github.com/legrch/farol/apps/engine/modules/release/app/services/install"
+	"github.com/legrch/farol/apps/engine/modules/release/app/services/protocol"
+	"github.com/legrch/farol/apps/engine/modules/release/app/services/recovery"
+	updaterapp "github.com/legrch/farol/apps/engine/modules/release/app/services/updater"
+	"github.com/legrch/farol/apps/engine/modules/release/app/services/wait"
+	installcommand "github.com/legrch/farol/apps/engine/modules/release/command/install"
+	"github.com/legrch/farol/apps/engine/modules/release/command/launcher"
+	slotcommand "github.com/legrch/farol/apps/engine/modules/release/command/slot"
+	updatercommand "github.com/legrch/farol/apps/engine/modules/release/command/updater"
+	imagect "github.com/legrch/farol/apps/engine/modules/release/contracts/image"
+	updatedesktop "github.com/legrch/farol/apps/engine/modules/release/desktop/update"
+	desktoplauncher "github.com/legrch/farol/apps/engine/modules/release/infra/native/desktop"
+	inputnative "github.com/legrch/farol/apps/engine/modules/release/infra/native/input"
+	installnative "github.com/legrch/farol/apps/engine/modules/release/infra/native/install"
+	protocolnative "github.com/legrch/farol/apps/engine/modules/release/infra/native/protocol"
+	slotnative "github.com/legrch/farol/apps/engine/modules/release/infra/native/slot"
+	treenative "github.com/legrch/farol/apps/engine/modules/release/infra/native/tree"
+	updaternative "github.com/legrch/farol/apps/engine/modules/release/infra/native/updater"
+	"github.com/legrch/farol/pkg/assembly"
+)
+
+// releaseArea is what Release's commands and serve's update methods are built
+// from.
+type releaseArea struct {
+	updaterService assembly.Once[*updaterapp.Service]
+	updateAdapter  assembly.Once[*updatedesktop.Adapter]
+}
+
+// ReleaseLauncher is the role of the desktop launcher command.
+func ReleaseLauncher() launcher.Dependencies { return new(releaseArea).launcher() }
+
+// ReleaseClosedHelper is the role of the closed updater helper.
+func ReleaseClosedHelper() updatercommand.Dependencies { return new(releaseArea).closedHelper() }
+
+// ReleaseLiveHelper is the role of the live updater helper.
+func ReleaseLiveHelper() updatercommand.Dependencies { return new(releaseArea).liveHelper() }
+
+// ReleaseSlot is the role of the slot publication command; buildID is the
+// compiled identity the host must repeat.
+func ReleaseSlot(buildID string) slotcommand.Dependencies[*slotnative.Publisher] {
+	return new(releaseArea).slot(buildID)
+}
+
+// ReleaseInstall is the role of the install swap command.
+func ReleaseInstall() installcommand.Dependencies { return new(releaseArea).install() }
+
+func (a *releaseArea) launcher() launcher.Dependencies {
+	return launcher.Dependencies{Executable: os.Executable, Launch: desktoplauncher.Run}
+}
+
+func (a *releaseArea) updater() *updaterapp.Service {
+	return a.updaterService.Get(func() *updaterapp.Service {
+		return updaterapp.New(updaterapp.Dependencies{Custody: updaternative.Custody{Waits: wait.Waits{}}, Installation: updaternative.Installation{}, Clock: updaternative.Clock{}, Gates: updaternative.Gates{}, Protocols: protocol.Binder{Parser: input.NewRequests(inputnative.JSONDecoder{}), Codec: protocolnative.JSONCodec{}}, Milestones: execution.Milestones{}, Recovery: recovery.Policies{}, Waits: wait.Waits{}})
+	})
+}
+
+// images is Release's answer to whether an application image is the one a digest
+// names. It reads a tree when it is asked and holds nothing.
+func (a *releaseArea) images() *imagect.Contract {
+	return imagect.New(imagesvc.New(treenative.Measurer{}))
+}
+
+// updates is the installed updater's methods on serve. Its service is built when
+// the desktop opens it, so this opens and starts nothing.
+func (a *releaseArea) updates() *updatedesktop.Adapter {
+	return a.updateAdapter.Get(func() *updatedesktop.Adapter {
+		return updatedesktop.New(updatedesktop.Dependencies{Clock: updaternative.Clock{}, Timers: updaternative.Clock{}, Gate: updaternative.Gates{}.Gate()})
+	})
+}
+
+func (a *releaseArea) closedHelper() updatercommand.Dependencies {
+	return updatercommand.Dependencies{Closed: a.updater().Closed, Now: time.Now}
+}
+
+func (a *releaseArea) liveHelper() updatercommand.Dependencies {
+	return updatercommand.Dependencies{Live: a.updater().Live, Now: time.Now}
+}
+
+func (a *releaseArea) slot(buildID string) slotcommand.Dependencies[*slotnative.Publisher] {
+	return slotcommand.Dependencies[*slotnative.Publisher]{BuildID: buildID, Open: slotnative.New}
+}
+
+func (a *releaseArea) install() installcommand.Dependencies {
+	files := installnative.Files{}
+	return installcommand.Dependencies{WriteAhead: files.WriteAhead, Swap: installapp.New(installapp.Dependencies{Host: installnative.Host{}, Files: files, Profile: installnative.Profile{}, Processes: installnative.Processes{}}).Swap}
+}

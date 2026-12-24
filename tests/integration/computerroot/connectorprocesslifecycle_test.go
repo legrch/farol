@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
+	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	processct "github.com/legrch/farol/apps/engine/modules/computer/contracts/process"
+	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
-	processct "github.com/legrch/farol/modules/computer/contracts/process"
-	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // These are actual root/service/connector owners with a controlled child and
@@ -333,14 +333,14 @@ func TestConnectorProcessWireReopenDeliversTerminalOnlyToCurrentSlot(t *testing.
 		body              any
 	}{{"computer.process.read", "", oldRead}, {"computer.process.cancel", "stale-cancel", oldCancel}} {
 		raw, _ := json.Marshal(stale.body)
-		got, err := replaced[stale.method].Handle(context.Background(), desktop.Request{OperationID: stale.operation, Body: raw})
+		got, err := replaced[stale.method].Handle(context.Background(), envelope.Request{OperationID: stale.operation, Body: raw})
 		if err != nil {
 			t.Fatal(err)
 		}
-		connectorExactOutcome(t, "replaced "+stale.method, got, desktop.Outcome{Status: "unknown", Code: "PROCESS_OUTCOME_UNKNOWN"})
+		connectorExactOutcome(t, "replaced "+stale.method, got, envelope.Outcome{Status: "unknown", Code: "PROCESS_OUTCOME_UNKNOWN"})
 	}
 	connectorExactOutcome(t, "current cancel", connectorMutationInvoke(t, s, "computer.process.cancel", "current-cancel", processWireCancel(t, s)),
-		desktop.Outcome{Status: "refused", Code: "PROCESS_CONTROL_LIFETIME_MISMATCH"})
+		envelope.Outcome{Status: "refused", Code: "PROCESS_CONTROL_LIFETIME_MISMATCH"})
 	if n.reads != reads || n.cancels != 0 || operationClaimed(s.root, "stale-cancel") || operationClaimed(s.root, "current-cancel") || publisher.publishes != 1 || n.spawns != 1 {
 		t.Fatal("replaced slot or refused control reached an effect or a claim")
 	}
@@ -360,7 +360,7 @@ func TestConnectorProcessWireCancelAfterPublicationClaimsNothing(t *testing.T) {
 			done := processCollectionDone(s, "wire-process")
 			close(n.completed)
 			awaitProcessCollectionDone(t, done)
-			want := desktop.Outcome{Status: "refused", Code: "PROCESS_ALREADY_EXITED"}
+			want := envelope.Outcome{Status: "refused", Code: "PROCESS_ALREADY_EXITED"}
 			if mode == "withdrawn" {
 				connectorSlotHandle(t, s).Attachment().Guard.Close()
 				want.Code = "PROCESS_UNAVAILABLE"

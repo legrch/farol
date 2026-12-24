@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 
-	computerrepo "github.com/legrch/farol/modules/computer/app/ports/repo"
-	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
-	state "github.com/legrch/farol/modules/computer/domain/mutation"
+	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
+	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 // durablePlanStore is the self-test and marker journal the boot self-test

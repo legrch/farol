@@ -12,19 +12,20 @@ import (
 	"testing"
 	"time"
 
+	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
+	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	mutation "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	computercapability "github.com/legrch/farol/modules/computer/app/ports/capability"
-	computerpeer "github.com/legrch/farol/modules/computer/app/ports/peer"
-	computerrepo "github.com/legrch/farol/modules/computer/app/ports/repo"
-	computerstore "github.com/legrch/farol/modules/computer/app/ports/store"
-	intentsvc "github.com/legrch/farol/modules/computer/app/services/intent"
-	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
-	"github.com/legrch/farol/modules/computer/domain/authority"
-	mutation "github.com/legrch/farol/modules/computer/domain/mutation"
-	"github.com/legrch/farol/modules/computer/infra/filesystem"
-	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
-	"github.com/legrch/farol/transport/desktop"
+	desktopserver "github.com/legrch/farol/pkg/server"
 )
 
 // Only native publication/Store persistence is doubled. Derive/Create, the
@@ -323,9 +324,9 @@ type taskWireTestPeer struct {
 	scope    wire.Context
 }
 
-func taskWireTestConnectMethods(t *testing.T, methods map[string]desktop.Method, peer wire.Context) *taskWireTestPeer {
+func taskWireTestConnectMethods(t *testing.T, methods map[string]envelope.Method, peer wire.Context) *taskWireTestPeer {
 	t.Helper()
-	server, err := desktop.New(desktop.Config{BuildID: "task-fixture", ProfileID: peer.ProfileId, Generation: peer.BackendGeneration, Methods: methods})
+	server, err := desktopserver.New(desktopserver.Config{BuildID: "task-fixture", ProfileID: peer.ProfileId, Generation: peer.BackendGeneration, Methods: methods})
 	if err != nil {
 		t.Fatal(err)
 	}

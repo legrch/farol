@@ -47,37 +47,37 @@ it.each([
 it.each([
   [
     "computer-access",
-    "modules/computer/domain/journal/journal.go",
+    "apps/engine/modules/computer/domain/journal/journal.go",
     'json:"withdrawIntent,omitempty"',
     'json:"aNewMember,omitempty"',
   ],
   [
     "computer-access",
-    "modules/computer/domain/journal/stop.go",
+    "apps/engine/modules/computer/domain/journal/stop.go",
     'json:"stopEffectId"',
     'json:"aNewMember"',
   ],
   [
     "computer-journal",
-    "modules/computer/domain/process/observation.go",
+    "apps/engine/modules/computer/domain/process/observation.go",
     'Cleanup = "unverified"',
     'Cleanup = "aNewMember"',
   ],
   [
     "chat-lifecycle",
-    "modules/chat/infra/repos/lifecycle/codec.go",
+    "apps/engine/modules/chat/infra/repos/lifecycle/codec.go",
     "type entryRecord struct {",
     "type entryRecord struct {\n\tANewMember bool",
   ],
   [
     "chat-lifecycle",
-    "modules/chat/domain/turn/turn.go",
+    "apps/engine/modules/chat/domain/turn/turn.go",
     "type Snapshot struct {",
     'type Snapshot struct {\n\tAdded string `json:"aNewMember"`',
   ],
   [
     "computer-journal",
-    "modules/computer/infra/repos/mutation/codec.go",
+    "apps/engine/modules/computer/infra/repos/mutation/codec.go",
     "package mutation",
     'package mutation\nvar _ = "aNewMember"',
   ],

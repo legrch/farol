@@ -1,0 +1,180 @@
+package workspace
+
+import (
+	"encoding/json"
+	"maps"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+
+	"connectrpc.com/connect/v2"
+	"github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
+	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
+	"github.com/legrch/netgex/rpc"
+	"google.golang.org/protobuf/reflect/protoreflect"
+)
+
+// opened binds every method of the service on a registry of its own, as boot does.
+func opened(t *testing.T, interceptors ...connect.ServerInterceptor) map[string]rpc.Method {
+	t.Helper()
+	server := connect.NewServer(interceptors...)
+	Register(server)
+	var procedures []string
+	for spec := range server.Specs() {
+		procedures = append(procedures, spec.Procedure)
+	}
+	methods, err := rpc.Bind(server, OuterName, procedures...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return methods
+}
+
+func workspaceMethods() protoreflect.MethodDescriptors {
+	return computerv1.File_computer_v1_workspace_proto.Services().ByName("WorkspaceService").Methods()
+}
+
+// typed is what boot gives a connector of the opened methods.
+func typed(opened map[string]rpc.Method) connector.Typed {
+	return connector.Typed{Read: Read(opened), List: List(opened), Search: Search(opened), Catalogue: Catalogue(opened), Bootstrap: Bootstrap(opened), ReadAuthorization: ReadAuthorization}
+}
+
+// A registered method that is not listed is opened nowhere: it has no desktop
+// method, so neither the pipe nor a connector offers it as a capability, and a
+// tool of the MCP process stands on such a capability.
+func TestARegisteredMethodIsPublishedOnlyByTheList(t *testing.T) {
+	server := connect.NewServer()
+	Register(server)
+	if registered := len(slices.Collect(server.Specs())); registered != workspaceMethods().Len() {
+		t.Fatalf("%d methods registered", registered)
+	}
+	unopened, err := rpc.Bind(server, OuterName)
+	if err != nil || len(unopened) != 0 {
+		t.Fatal("an unlisted method was opened", unopened, err)
+	}
+	offered := func(opened map[string]rpc.Method) map[string][]string {
+		return map[string][]string{
+			"socket": slices.Collect(maps.Keys((&connector.Route{}).Methods(testPeer, typed(opened)))),
+			"pipe":   slices.Collect(maps.Keys(connector.Selected(testPeer, typed(opened), nil))),
+		}
+	}
+	for where, names := range offered(unopened) {
+		if len(names) != 0 {
+			t.Errorf("the %s offers %q", where, names)
+		}
+	}
+	for i := range workspaceMethods().Len() {
+		method := workspaceMethods().Get(i)
+		one, err := rpc.Bind(server, OuterName, "/"+string(method.Parent().FullName())+"/"+string(method.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for where, names := range offered(one) {
+			if !slices.Contains(names, OuterName(method)) || len(names) != 1 {
+				t.Errorf("the %s offers %q for %s alone", where, names, method.Name())
+			}
+		}
+	}
+}
+
+// Two methods that the contract gives one name cannot both be opened, and a
+// listed procedure that nobody registered fails the start.
+func TestTheListRefusesOneNameForTwoMethodsAndAnAbsentMethod(t *testing.T) {
+	const twin = "/farol.computer.v1.WorkspaceService/Twin"
+	server := connect.NewServer()
+	Register(server)
+	server.Register(connect.Method{Spec: connect.Spec{Procedure: twin, StreamType: connect.StreamTypeUnary, Schema: workspaceMethods().ByName("Read")}})
+	if opened, err := rpc.Bind(server, OuterName, computerv1connect.WorkspaceServiceReadProcedure, twin); opened != nil || err == nil || !strings.Contains(err.Error(), "computer.workspace.read") {
+		t.Error("one name for two methods", opened, err)
+	}
+	if opened, err := rpc.Bind(server, OuterName, "/farol.computer.v1.WorkspaceService/Absent"); opened != nil || err == nil {
+		t.Error("an absent method", opened, err)
+	}
+}
+
+// The contract names a method and its fields as the wire schema does, with the
+// same choice of strings and numbers.
+func TestTheContractHasTheNamesOfTheWire(t *testing.T) {
+	raw, err := os.ReadFile("../../../../../../api/desktop/v1/schema.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var schema struct {
+		Methods     map[string]string `json:"methods"`
+		Definitions map[string]struct {
+			Fields map[string]struct {
+				Type     string   `json:"type"`
+				Optional bool     `json:"optional"`
+				Values   []string `json:"values"`
+			} `json:"fields"`
+		} `json:"definitions"`
+	}
+	if err := json.Unmarshal(raw, &schema); err != nil {
+		t.Fatal(err)
+	}
+	for i := range workspaceMethods().Len() {
+		if name := OuterName(workspaceMethods().Get(i)); schema.Methods[name] == "" {
+			t.Errorf("the wire has no method %q", name)
+		}
+	}
+	kinds := map[string]protoreflect.Kind{"id": protoreflect.StringKind, "string": protoreflect.StringKind, "text": protoreflect.StringKind, "decimal": protoreflect.Uint64Kind, "uint32": protoreflect.Uint32Kind,
+		"boolean": protoreflect.BoolKind}
+	// The wire says json for what it has no type for. The contract has the type.
+	free := map[string]struct {
+		of   string
+		list bool
+	}{
+		"ListResponse.entries":           {"string", true},
+		"SearchResponse.matches":         {"ComputerSearchMatch", true},
+		"CatalogueResponse.workspaces":   {"ComputerCatalogueEntry", true},
+		"BootstrapResponse.complete":     {"boolean", false},
+		"BootstrapResponse.instructions": {"ComputerInstruction", true},
+	}
+	messages := computerv1.File_computer_v1_workspace_proto.Messages()
+	outcomes := map[protoreflect.Name]string{}
+	variants := messages.ByName("Instruction").Fields()
+	for i := range variants.Len() {
+		outcomes[variants.Get(i).Message().Name()] = string(variants.Get(i).Name())
+	}
+	if len(outcomes) != 3 {
+		t.Errorf("the outcomes of an instruction: %q", outcomes)
+	}
+	for i := range messages.Len() {
+		message := messages.Get(i)
+		if message.Name() == "Instruction" {
+			continue // the wire has its variants alone
+		}
+		shape := schema.Definitions["Computer"+string(message.Name())].Fields
+		// The outcome of an instruction is its status on the wire.
+		if outcome := outcomes[message.Name()]; outcome != "" {
+			if !slices.Equal(shape["status"].Values, []string{outcome}) {
+				t.Errorf("%s is the outcome %s, the wire says %q", message.Name(), outcome, shape["status"].Values)
+			}
+			delete(shape, "status")
+		}
+		if len(shape) != message.Fields().Len() {
+			t.Errorf("%s has %d fields, the wire %d", message.Name(), message.Fields().Len(), len(shape))
+		}
+		for j := range message.Fields().Len() {
+			field := message.Fields().Get(j)
+			wanted, ok := shape[field.JSONName()]
+			list := false
+			if wanted.Type == "json" {
+				form := free[string(message.Name())+"."+field.JSONName()]
+				wanted.Type, list = form.of, form.list
+			}
+			kind, scalar := kinds[wanted.Type]
+			if !scalar {
+				kind = protoreflect.MessageKind
+			}
+			if !ok || field.Kind() != kind || field.IsList() != list || scalar && field.HasPresence() != wanted.Optional {
+				t.Errorf("%s.%s is not the field of the wire: %+v", message.Name(), field.JSONName(), wanted)
+			}
+			if !scalar && (field.Message() == nil || "Computer"+string(field.Message().Name()) != wanted.Type) {
+				t.Errorf("%s.%s is no %s", message.Name(), field.JSONName(), wanted.Type)
+			}
+		}
+	}
+}

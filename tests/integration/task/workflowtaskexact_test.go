@@ -6,15 +6,15 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/legrch/farol/modules/task/app/ports/capability"
-	"github.com/legrch/farol/modules/task/app/ports/client"
-	"github.com/legrch/farol/modules/task/app/ports/repo"
-	workflowapp "github.com/legrch/farol/modules/task/app/services/workflow"
-	"github.com/legrch/farol/modules/task/contracts/control"
-	"github.com/legrch/farol/modules/task/domain/task"
-	wf "github.com/legrch/farol/modules/task/domain/workflow"
-	taskrepo "github.com/legrch/farol/modules/task/infra/repos/task"
-	workflowrt "github.com/legrch/farol/modules/task/infra/workflow"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	workflowapp "github.com/legrch/farol/apps/engine/modules/task/app/services/workflow"
+	"github.com/legrch/farol/apps/engine/modules/task/contracts/control"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	wf "github.com/legrch/farol/apps/engine/modules/task/domain/workflow"
+	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
+	workflowrt "github.com/legrch/farol/apps/engine/modules/task/infra/workflow"
 )
 
 // Controlled composition witness: the real Workflow consumer calls the published

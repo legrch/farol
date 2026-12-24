@@ -16,14 +16,14 @@ import (
 	"testing"
 	"time"
 
-	releaseclient "github.com/legrch/farol/modules/release/app/ports/client"
-	inputapp "github.com/legrch/farol/modules/release/app/services/input"
-	protocolapp "github.com/legrch/farol/modules/release/app/services/protocol"
-	updatercommand "github.com/legrch/farol/modules/release/command/updater"
-	release "github.com/legrch/farol/modules/release/domain"
-	inputnative "github.com/legrch/farol/modules/release/infra/native/input"
-	"github.com/legrch/farol/modules/release/infra/native/probe"
-	protocolnative "github.com/legrch/farol/modules/release/infra/native/protocol"
+	releaseclient "github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
+	inputapp "github.com/legrch/farol/apps/engine/modules/release/app/services/input"
+	protocolapp "github.com/legrch/farol/apps/engine/modules/release/app/services/protocol"
+	updatercommand "github.com/legrch/farol/apps/engine/modules/release/command/updater"
+	release "github.com/legrch/farol/apps/engine/modules/release/domain"
+	inputnative "github.com/legrch/farol/apps/engine/modules/release/infra/native/input"
+	"github.com/legrch/farol/apps/engine/modules/release/infra/native/probe"
+	protocolnative "github.com/legrch/farol/apps/engine/modules/release/infra/native/protocol"
 )
 
 // This lane runs the REAL compiled `farol run-live-release-helper` entry as a
@@ -436,7 +436,7 @@ func TestLiveHelperNativeApplyThenRollback(t *testing.T) {
 // run LaunchServices over a disposable inert image that carries the production
 // bundle id: it registers that temporary path with the owner's LaunchServices and
 // can collide with the owner's Farol. The launch is exercised with a replaced
-// open in modules/release/infra/native/execution (deterministic Milestone tests
+// open in apps/engine/modules/release/infra/native/execution (deterministic Milestone tests
 // and FAROL_RELAUNCH_NATIVE=1), and the terminal line and exit code of every
 // result in the boot terminal-mapping tests.
 

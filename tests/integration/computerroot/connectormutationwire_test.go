@@ -8,20 +8,20 @@ import (
 	"testing"
 	"time"
 
+	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
+	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
+	mutationct "github.com/legrch/farol/apps/engine/modules/computer/contracts/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
+	mutationstate "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	mutationsvc "github.com/legrch/farol/modules/computer/app/services/mutation"
-	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
-	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
-	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
-	"github.com/legrch/farol/modules/computer/domain/authority"
-	ledgerdomain "github.com/legrch/farol/modules/computer/domain/ledger"
-	mutationstate "github.com/legrch/farol/modules/computer/domain/mutation"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Actual registered wire handlers and Go owners; the endpoint, filesystem and
 // journal are injected. This is not native/socket/normal-app acceptance.
-func connectorMutationInvoke(t *testing.T, s *computerConnector, method, operation string, in any) *desktop.Outcome {
+func connectorMutationInvoke(t *testing.T, s *computerConnector, method, operation string, in any) *envelope.Outcome {
 	t.Helper()
 	body, err := json.Marshal(in)
 	if err != nil {
@@ -31,7 +31,7 @@ func connectorMutationInvoke(t *testing.T, s *computerConnector, method, operati
 	if handler.Handle == nil {
 		t.Fatal("missing registered mutation route", method)
 	}
-	out, err := handler.Handle(context.Background(), desktop.Request{RequestID: "request", OperationID: operation, Body: body})
+	out, err := handler.Handle(context.Background(), envelope.Request{RequestID: "request", OperationID: operation, Body: body})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +43,7 @@ func connectorWireWrite(t *testing.T, s *computerConnector) wire.ComputerConnect
 	return wire.ComputerConnectorWrite{Execution: connectorEndpointOf(t, s).current(t).Execution, CallId: "write-call", WorkspaceId: "work", RelativePath: "note.md", Content: "new"}
 }
 
-func connectorWireResult(t *testing.T, out *desktop.Outcome) wire.ComputerConnectorMutationResponse {
+func connectorWireResult(t *testing.T, out *envelope.Outcome) wire.ComputerConnectorMutationResponse {
 	t.Helper()
 	var result wire.ComputerConnectorMutationResponse
 	if out == nil || out.Status != "ok" || wire.Validate("ComputerConnectorMutationResponse", out.Data) != nil || json.Unmarshal(out.Data, &result) != nil {
@@ -184,7 +184,7 @@ func TestConnectorMutationWireRejectsMalformedBeforeOwner(t *testing.T) {
 			case "invalid-unicode":
 				raw = []byte(strings.Replace(string(raw), `"new"`, `"\ud800"`, 1))
 			}
-			out, err := connectorEndpointOf(t, s).methods[method].Handle(context.Background(), desktop.Request{OperationID: operation, Body: raw})
+			out, err := connectorEndpointOf(t, s).methods[method].Handle(context.Background(), envelope.Request{OperationID: operation, Body: raw})
 			if err != nil || out == nil || out.Status == "ok" || journal.admits != 0 || journal.loads != 0 || native.calls != 0 || len(s.mutations().fixture().Records()) != 0 {
 				t.Fatal("invalid request reached owner", out, err)
 			}
@@ -225,7 +225,7 @@ func TestConnectorMutationWireKeepsLostPublicationAndClosedSlot(t *testing.T) {
 		t.Fatal("lost ACK upgraded on reconnect")
 	}
 	data, _ := json.Marshal(in)
-	out, err := old.Handle(context.Background(), desktop.Request{OperationID: "stale-slot", Body: data})
+	out, err := old.Handle(context.Background(), envelope.Request{OperationID: "stale-slot", Body: data})
 	if err != nil || out == nil || out.Status == "ok" || native.calls != 1 || journal.admits != 1 {
 		t.Fatal("closed slot admitted effect")
 	}
@@ -280,7 +280,7 @@ func TestConnectorMutationWireEditArrayBoundary(t *testing.T) {
 		in := connectorWireWrite(t, s)
 		edits := make([]wire.ComputerTextEdit, count)
 		for i := range edits {
-			edits[i] = wire.ComputerTextEdit{OldText: "old-" + desktop.Decimal(uint64(i)), NewText: "new-" + desktop.Decimal(uint64(i))}
+			edits[i] = wire.ComputerTextEdit{OldText: "old-" + envelope.Decimal(uint64(i)), NewText: "new-" + envelope.Decimal(uint64(i))}
 		}
 		edit := wire.ComputerConnectorEdit{Execution: in.Execution, CallId: in.CallId, WorkspaceId: in.WorkspaceId, RelativePath: in.RelativePath, ExpectedSHA256: strings.Repeat("a", 64), Edits: edits}
 		out := connectorMutationInvoke(t, s, "computer.workspace.edit", "operation", edit)
@@ -402,15 +402,15 @@ func connectorMutationWireRequests(execution wire.ComputerConnectorExecution, pr
 	}
 }
 
-func connectorMutationWireHandle(ctx context.Context, methods map[string]desktop.Method, request connectorMutationWireRequest) (*desktop.Outcome, error) {
+func connectorMutationWireHandle(ctx context.Context, methods map[string]envelope.Method, request connectorMutationWireRequest) (*envelope.Outcome, error) {
 	raw, err := json.Marshal(request.body)
 	if err != nil {
 		return nil, err
 	}
-	return methods[request.method].Handle(ctx, desktop.Request{RequestID: "request", OperationID: request.operation, Body: raw})
+	return methods[request.method].Handle(ctx, envelope.Request{RequestID: "request", OperationID: request.operation, Body: raw})
 }
 
-func connectorMutationWireMethods(t *testing.T, s *computerConnector) map[string]desktop.Method {
+func connectorMutationWireMethods(t *testing.T, s *computerConnector) map[string]envelope.Method {
 	t.Helper()
 	return connectorEndpointOf(t, s).methods
 }
@@ -421,7 +421,7 @@ func connectorMutationWireMethods(t *testing.T, s *computerConnector) map[string
 func TestConnectorMutationWireRefusesUnusableSlotWithStoreUnavailable(t *testing.T) {
 	type arranged struct {
 		ctx       context.Context
-		methods   map[string]desktop.Method
+		methods   map[string]envelope.Method
 		execution wire.ComputerConnectorExecution
 	}
 	var nilContext context.Context
@@ -636,7 +636,7 @@ func TestConnectorMutationWireValidatesBeforeTakingAdmission(t *testing.T) {
 
 // connectorExactOutcome compares a refused or unknown wire outcome field by
 // field: status, code, both closed reasons and no data.
-func connectorExactOutcome(t *testing.T, name string, got *desktop.Outcome, want desktop.Outcome) {
+func connectorExactOutcome(t *testing.T, name string, got *envelope.Outcome, want envelope.Outcome) {
 	t.Helper()
 	if got == nil || got.Status != want.Status || got.Code != want.Code || got.RefusalReason != want.RefusalReason ||
 		got.NativeRefusalReason != want.NativeRefusalReason || len(got.Data) != 0 {
@@ -649,8 +649,8 @@ func connectorExactOutcome(t *testing.T, name string, got *desktop.Outcome, want
 // A claim refusal leaves a settled record with that refusal, which a read of
 // the same operation returns again.
 func TestConnectorMutationWireExactOutcomePerRefusal(t *testing.T) {
-	unknown := desktop.Outcome{Status: "unknown", Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN"}
-	refused := func(code string) desktop.Outcome { return desktop.Outcome{Status: "refused", Code: code} }
+	unknown := envelope.Outcome{Status: "unknown", Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN"}
+	refused := func(code string) envelope.Outcome { return envelope.Outcome{Status: "refused", Code: code} }
 	invalid := refused("invalid_ingress_request")
 	insert := func(s *computerConnector, id string, record *settingsMutationOperation) {
 		s.mutations().fixture().Gate().Lock()
@@ -669,7 +669,7 @@ func TestConnectorMutationWireExactOutcomePerRefusal(t *testing.T) {
 		name    string
 		prepare func(*computerConnector, *chatMutationJournal)
 		request func(*computerConnector) (method, operation string, body any)
-		want    desktop.Outcome
+		want    envelope.Outcome
 		claimed bool
 		effects int
 	}{
@@ -724,7 +724,7 @@ func TestConnectorMutationWireExactOutcomePerRefusal(t *testing.T) {
 			state(s, func(v *ledgerdomain.State) { v.Draining = true })
 		}, request: func(s *computerConnector) (string, string, any) {
 			return "computer.workspace.write", "draining", connectorWireWrite(t, s)
-		}, want: desktop.Outcome{Status: "ok"}, claimed: true, effects: 1},
+		}, want: envelope.Outcome{Status: "ok"}, claimed: true, effects: 1},
 		{name: "write-scratch-pending", prepare: func(s *computerConnector, _ *chatMutationJournal) {
 			insert(s, "scratch", &settingsMutationOperation{Pending: true, Stage: selftestsvc.AttemptFixture{}.Attempt()})
 		}, request: func(s *computerConnector) (string, string, any) {
@@ -824,7 +824,7 @@ func TestConnectorMutationWireUnknownOutcomeIsNeverRetried(t *testing.T) {
 					t.Fatal("uncertain publication promoted", result.Publication, result.Phase)
 				}
 			} else {
-				connectorExactOutcome(t, "first", first, desktop.Outcome{Status: "unknown", Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN"})
+				connectorExactOutcome(t, "first", first, envelope.Outcome{Status: "unknown", Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN"})
 			}
 			journal.admitFault, journal.saveFault, native.after = "", "", nil
 			admits, saves, calls := journal.admits, journal.saves, native.calls
@@ -834,7 +834,7 @@ func TestConnectorMutationWireUnknownOutcomeIsNeverRetried(t *testing.T) {
 				method string
 				body   any
 			}{{"computer.workspace.write", in}, {"computer.workspace.edit", edit}, {"computer.workspace.remove", remove}} {
-				connectorExactOutcome(t, retry.method, connectorMutationInvoke(t, s, retry.method, "uncertain", retry.body), desktop.Outcome{Status: "unknown", Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN"})
+				connectorExactOutcome(t, retry.method, connectorMutationInvoke(t, s, retry.method, "uncertain", retry.body), envelope.Outcome{Status: "unknown", Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN"})
 			}
 			if journal.admits != admits || journal.saves != saves || native.calls != calls || ledgerSize(s.mutations()) != 1 {
 				t.Fatal("unknown outcome was retried", journal.admits, journal.saves, native.calls)

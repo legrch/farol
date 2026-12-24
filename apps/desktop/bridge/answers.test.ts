@@ -7,10 +7,12 @@ const source = (path: string) => readFileSync(new URL(path, root), "utf8");
 
 // Where a code that a tool answers with can be written.
 const goFolders = [
-  "transport/desktop",
-  "modules/computer/desktop/connector",
+  "pkg/envelope",
+  "pkg/server",
+  "pkg/socket",
+  "apps/engine/modules/computer/desktop/connector",
   ...["workspace", "mutation", "process", "browse"].map(
-    (name) => `modules/computer/contracts/${name}`,
+    (name) => `apps/engine/modules/computer/contracts/${name}`,
   ),
   ...[
     "authority",
@@ -21,16 +23,16 @@ const goFolders = [
     "mutation",
     "process",
     "workspace",
-  ].map((name) => `modules/computer/app/services/${name}`),
+  ].map((name) => `apps/engine/modules/computer/app/services/${name}`),
   ...["authority", "connector", "fence", "folder", "mutation", "process"].map(
-    (name) => `modules/computer/domain/${name}`,
+    (name) => `apps/engine/modules/computer/domain/${name}`,
   ),
-  "modules/task/desktop/delegation",
-  "modules/task/domain/task",
-  "modules/task/app/services/handoff",
-  "modules/task/app/ports/capability",
-  "modules/task/contracts/control",
-  "modules/task/contracts/thread",
+  "apps/engine/modules/task/desktop/delegation",
+  "apps/engine/modules/task/domain/task",
+  "apps/engine/modules/task/app/services/handoff",
+  "apps/engine/modules/task/app/ports/capability",
+  "apps/engine/modules/task/contracts/control",
+  "apps/engine/modules/task/contracts/thread",
 ];
 const files = [
   ...goFolders.flatMap((folder) =>

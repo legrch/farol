@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/boot"
-	"github.com/legrch/farol/modules/task/desktop/delegation"
+	"github.com/legrch/farol/apps/engine/boot"
+	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
 )
 
 func TestCodexReadLaunchAtomicPairAndOccurrenceCounts(t *testing.T) {

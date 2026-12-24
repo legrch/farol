@@ -5,8 +5,8 @@ import (
 	"sync"
 	"testing"
 
-	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
-	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
+	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
+	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 )
 
 func TestSelfTestRegistryRetainsSingleOriginalOwner(t *testing.T) {

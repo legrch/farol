@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/boot"
-	"github.com/legrch/farol/modules/chat/app/ports/store"
-	"github.com/legrch/farol/modules/chat/domain/journal"
-	"github.com/legrch/farol/modules/chat/domain/recovery"
+	"github.com/legrch/farol/apps/engine/boot"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 )
 
 // This syntactically valid selection deliberately names no native fixture. Its

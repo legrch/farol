@@ -15,16 +15,17 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
+	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/workspace"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/ports/store"
-	workspacesvc "github.com/legrch/farol/modules/computer/app/services/workspace"
-	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
-	"github.com/legrch/farol/modules/computer/domain/authority"
-	"github.com/legrch/farol/modules/computer/infra/filesystem"
-	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
-	workspacerpc "github.com/legrch/farol/modules/computer/rpc/workspace"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
+	desktopserver "github.com/legrch/farol/pkg/server"
 	"github.com/legrch/netgex/rpc"
 	"golang.org/x/sys/unix"
 )
@@ -113,7 +114,7 @@ func run() error {
 	read := workspacerpc.Read(opened)
 	only := func(context.Context, workspacect.ReadRequest) (*workspacect.Contract, error) { return contract, nil }
 	peer := wire.Context{ProfileId: "k1-disposable", BackendGeneration: "k1-incarnation"}
-	server, err := desktop.New(desktop.Config{BuildID: "k1-test", ProfileID: peer.ProfileId, Generation: peer.BackendGeneration, Methods: map[string]desktop.Method{"computer.workspace.read": read(only, peer)}})
+	server, err := desktopserver.New(desktopserver.Config{BuildID: "k1-test", ProfileID: peer.ProfileId, Generation: peer.BackendGeneration, Methods: map[string]envelope.Method{"computer.workspace.read": read(only, peer)}})
 	if err != nil {
 		return err
 	}

@@ -1,5 +1,5 @@
 // Package chat_test drives Chat's one-shot commands as they are composed,
-// through the exported surface: boot.Run and the roles of boot/container. Every
+// through the exported surface: boot.Run and the roles of apps/engine/boot/container. Every
 // case stops before a profile exists, so none needs a native fixture.
 package chat_test
 
@@ -14,11 +14,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/boot"
-	"github.com/legrch/farol/boot/container"
-	chatinspection "github.com/legrch/farol/modules/chat/app/services/inspection"
-	inspectioncommand "github.com/legrch/farol/modules/chat/command/inspection"
-	"github.com/legrch/farol/modules/chat/domain/recovery"
+	"github.com/legrch/farol/apps/engine/boot"
+	"github.com/legrch/farol/apps/engine/boot/container"
+	chatinspection "github.com/legrch/farol/apps/engine/modules/chat/app/services/inspection"
+	inspectioncommand "github.com/legrch/farol/apps/engine/modules/chat/command/inspection"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 	"github.com/legrch/farol/pkg/profile"
 )
 

@@ -15,12 +15,12 @@ import (
 	"testing"
 	"time"
 
-	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
-	processct "github.com/legrch/farol/modules/computer/contracts/process"
-	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
-	"github.com/legrch/farol/modules/computer/domain/mutation"
-	processdomain "github.com/legrch/farol/modules/computer/domain/process"
-	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
+	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	processct "github.com/legrch/farol/apps/engine/modules/computer/contracts/process"
+	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 )
 
 // Existing root and current connector owners, with an explicit publication

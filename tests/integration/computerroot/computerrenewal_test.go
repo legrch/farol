@@ -10,16 +10,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
+	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
+	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/port"
-	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
-	"github.com/legrch/farol/modules/computer/app/services/publication"
-	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
-	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
-	"github.com/legrch/farol/modules/computer/domain/authority"
-	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
-	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Real Root/execution/connector/Settings policy with deterministic Store/native
@@ -178,7 +178,7 @@ func TestComputerRenewalFreshOpenAfterIdleWithoutSettingsRead(t *testing.T) {
 	}
 }
 
-func renewalList(t *testing.T, methods map[string]desktop.Method, e wire.ComputerConnectorExecution) *desktop.Outcome {
+func renewalList(t *testing.T, methods map[string]envelope.Method, e wire.ComputerConnectorExecution) *envelope.Outcome {
 	t.Helper()
 	return computerInvoke(t, methods["computer.workspace.list"], wire.ComputerListRequest{OwnerId: e.OwnerId, SessionId: e.SessionId, TaskId: e.TaskId, TaskEpoch: e.TaskEpoch, ParticipantId: e.ParticipantId, TurnId: e.TurnId, Generation: e.Generation, CallId: "list", WorkspaceId: "work", RelativePath: "."})
 }

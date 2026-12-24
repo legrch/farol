@@ -18,22 +18,24 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/boot/container"
+	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
+	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
+	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
+	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	mutationstate "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/port"
-	computerclient "github.com/legrch/farol/modules/computer/app/ports/client"
-	computerrepo "github.com/legrch/farol/modules/computer/app/ports/repo"
-	computerstore "github.com/legrch/farol/modules/computer/app/ports/store"
-	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
-	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
-	"github.com/legrch/farol/modules/computer/app/services/publication"
-	"github.com/legrch/farol/modules/computer/app/services/session"
-	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
-	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
-	"github.com/legrch/farol/modules/computer/domain/authority"
-	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
-	mutationstate "github.com/legrch/farol/modules/computer/domain/mutation"
-	"github.com/legrch/farol/pkg/kernel/domain/fence"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // computerConnector is these composition tests' view of the module connector
@@ -43,8 +45,9 @@ type computerConnector struct {
 	root *ComputerIngress
 }
 
-func composeConnector(ctx context.Context, root *ComputerIngress, journal computerrepo.ConnectorJournal, clock port.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]desktop.Method) (computerclient.ConnectorTransport, error), originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (*computerConnector, error) {
-	connector, err := newComputerConnector(ctx, root, BuildID, journal, clock, start, originalStop, restriction)
+func composeConnector(ctx context.Context, root *ComputerIngress, journal computerrepo.ConnectorJournal, clock port.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error), originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (*computerConnector, error) {
+	connector, err := container.ComputerConnector(ctx, root.shared(), root.root, root.typed, root.lateMutations, root.lateShell,
+		func() *delegation.HostRead { return nil }, BuildID, journal, clock, start, originalStop, restriction)
 	if err != nil {
 		return nil, err
 	}
@@ -52,7 +55,7 @@ func composeConnector(ctx context.Context, root *ComputerIngress, journal comput
 }
 
 // Methods are the host-pipe methods the runtime registers for this connector.
-func (s *computerConnector) Methods() map[string]desktop.Method {
+func (s *computerConnector) Methods() map[string]envelope.Method {
 	if s == nil {
 		return nil
 	}
@@ -134,7 +137,7 @@ const (
 
 type connectorEndpointFixture struct {
 	value      wire.ComputerConnectorEndpoint
-	methods    map[string]desktop.Method
+	methods    map[string]envelope.Method
 	closes     int
 	fail       bool
 	closing    chan struct{}
@@ -415,7 +418,7 @@ func TestComputerConnectorOpenTailDoesNotRaceUnadmittedMutationReads(t *testing.
 			}
 			read := wire.ComputerConnectorMutationRead{Execution: contract.Opened.Execution, CallId: "read-call", OperationId: "missing-operation", WorkspaceId: "work", RelativePath: "note.md"}
 			body, _ := json.Marshal(read)
-			_, _ = endpoint.methods["computer.workspace.mutation.read"].Handle(context.Background(), desktop.Request{RequestID: "request", Body: body})
+			_, _ = endpoint.methods["computer.workspace.mutation.read"].Handle(context.Background(), envelope.Request{RequestID: "request", Body: body})
 		})
 	}
 	out, err := s.Open(context.Background(), "open", in)
@@ -496,7 +499,7 @@ func newConnectorFixture(t *testing.T) (*computerConnector, *connectorJournalFix
 	e := &connectorEndpointFixture{t: t}
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	s, err := composeConnector(ctx, root, j, store.clock, func(_ context.Context, b wire.ComputerConnectorBinding, methods map[string]desktop.Method) (connectorEndpoint, error) {
+	s, err := composeConnector(ctx, root, j, store.clock, func(_ context.Context, b wire.ComputerConnectorBinding, methods map[string]envelope.Method) (connectorEndpoint, error) {
 		e.starts.Add(1)
 		e.value = wire.ComputerConnectorEndpoint{Binding: b, SocketPath: "/private/tmp/fixture.sock", Token: strings.Repeat("a", 64)}
 		e.methods = methods
@@ -547,7 +550,7 @@ func (s *computerConnector) sessionFixture() session.Fixture[*connectordesktop.P
 
 // connectorListFixture lists the approved workspace through the socket
 // methods the slot's start received.
-func connectorListFixture(t *testing.T, methods map[string]desktop.Method, out *wire.ComputerConnectorOpened) *desktop.Outcome {
+func connectorListFixture(t *testing.T, methods map[string]envelope.Method, out *wire.ComputerConnectorOpened) *envelope.Outcome {
 	t.Helper()
 	e := out.Execution
 	in := wire.ComputerListRequest{OwnerId: e.OwnerId, SessionId: e.SessionId, TaskId: e.TaskId, TaskEpoch: e.TaskEpoch, ParticipantId: e.ParticipantId, TurnId: e.TurnId, Generation: e.Generation, CallId: "list", WorkspaceId: "work", RelativePath: "."}
@@ -686,7 +689,7 @@ func TestComputerConnectorCloseFailureRetainsFenceAndNeverRetries(t *testing.T) 
 func TestComputerConnectorShutdownBoundsBusyStart(t *testing.T) {
 	s, _, _, endpoint, in := newConnectorFixture(t)
 	entered, release := make(chan struct{}), make(chan struct{})
-	s.Dial = func(_ context.Context, b wire.ComputerConnectorBinding, _ map[string]desktop.Method) (connectorEndpoint, error) {
+	s.Dial = func(_ context.Context, b wire.ComputerConnectorBinding, _ map[string]envelope.Method) (connectorEndpoint, error) {
 		endpoint.value = wire.ComputerConnectorEndpoint{Binding: b, SocketPath: "/private/tmp/fixture.sock", Token: strings.Repeat("a", 64)}
 		close(entered)
 		<-release
@@ -763,11 +766,11 @@ func TestComputerConnectorOpenBoundsRecentAttemptsNotLifetime(t *testing.T) {
 // what every operation that reads the current slot does while another operation
 // holds the gate, so a later move of that gate must preserve it.
 type connectorGateResult struct {
-	out *desktop.Outcome
+	out *envelope.Outcome
 	err error
 }
 
-func connectorGateCall(ctx context.Context, method desktop.Method, operation string, body any) <-chan connectorGateResult {
+func connectorGateCall(ctx context.Context, method envelope.Method, operation string, body any) <-chan connectorGateResult {
 	done := make(chan connectorGateResult, 1)
 	go func() {
 		raw, err := json.Marshal(body)
@@ -775,7 +778,7 @@ func connectorGateCall(ctx context.Context, method desktop.Method, operation str
 			done <- connectorGateResult{err: err}
 			return
 		}
-		out, err := method.Handle(ctx, desktop.Request{RequestID: "gate-" + operation, OperationID: operation, Body: raw})
+		out, err := method.Handle(ctx, envelope.Request{RequestID: "gate-" + operation, OperationID: operation, Body: raw})
 		done <- connectorGateResult{out: out, err: err}
 	}()
 	return done
@@ -898,13 +901,13 @@ func TestComputerConnectorAdmissionSerializesEveryCurrentSlotOperation(t *testin
 		verified, _ := connectorsvc.Borrow(owner).CurrentVerification(context.Background())
 		return fmt.Sprint(endpoint.closes, j.publications, j.withdrawals, native.calls, verified != nil)
 	}
-	handler := func(method desktop.Method, operation string, body any) func(context.Context) connectorGateResult {
+	handler := func(method envelope.Method, operation string, body any) func(context.Context) connectorGateResult {
 		return func(ctx context.Context) connectorGateResult {
 			raw, err := json.Marshal(body)
 			if err != nil {
 				return connectorGateResult{err: err}
 			}
-			out, err := method.Handle(ctx, desktop.Request{RequestID: "gate", OperationID: operation, Body: raw})
+			out, err := method.Handle(ctx, envelope.Request{RequestID: "gate", OperationID: operation, Body: raw})
 			return connectorGateResult{out: out, err: err}
 		}
 	}
@@ -956,7 +959,7 @@ func connectorGateErr(err error) connectorGateResult {
 	if err != nil {
 		return connectorGateResult{err: err}
 	}
-	return connectorGateResult{out: &desktop.Outcome{Status: "ok"}}
+	return connectorGateResult{out: &envelope.Outcome{Status: "ok"}}
 }
 
 // connectorGateExercise holds the admission, starts call, and requires it to
@@ -1008,7 +1011,7 @@ func TestComputerConnectorAdmissionSerializesCatalogueVerification(t *testing.T)
 		t.Fatal(err)
 	}
 	call := func(ctx context.Context) connectorGateResult {
-		out, err := endpoint.methods["computer.connector.catalogueverify"].Handle(ctx, desktop.Request{RequestID: "gate", Body: body})
+		out, err := endpoint.methods["computer.connector.catalogueverify"].Handle(ctx, envelope.Request{RequestID: "gate", Body: body})
 		return connectorGateResult{out: out, err: err}
 	}
 	connectorGateExercise(t, s, "catalogue verification", state, call, "outcome refused COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "outcome ok ")
@@ -1207,13 +1210,13 @@ func TestComputerConnectorStartWindowHandlersNeverSeeAHalfBuiltSlot(t *testing.T
 			"computer.connector.verification":  {"", wire.ComputerConnectorVerificationQuery{Binding: b}},
 		}
 	}
-	call := func(ctx context.Context, method desktop.Method, p probeCall) connectorGateResult {
+	call := func(ctx context.Context, method envelope.Method, p probeCall) connectorGateResult {
 		raw, err := json.Marshal(p.body)
 		if err != nil {
 			t.Error(err)
 			return connectorGateResult{}
 		}
-		out, err := method.Handle(ctx, desktop.Request{RequestID: "window", OperationID: p.operation, Body: raw})
+		out, err := method.Handle(ctx, envelope.Request{RequestID: "window", OperationID: p.operation, Body: raw})
 		return connectorGateResult{out: out, err: err}
 	}
 	type named struct {
@@ -1224,7 +1227,7 @@ func TestComputerConnectorStartWindowHandlersNeverSeeAHalfBuiltSlot(t *testing.T
 	var used wire.ComputerConnectorExecution
 	synchronous := map[string]connectorGateResult{}
 	asynchronous := make(chan named, 8)
-	s.Dial = func(_ context.Context, b wire.ComputerConnectorBinding, methods map[string]desktop.Method) (connectorEndpoint, error) {
+	s.Dial = func(_ context.Context, b wire.ComputerConnectorBinding, methods map[string]envelope.Method) (connectorEndpoint, error) {
 		if connectorAdmissionHeld(s) != 1 {
 			t.Error("Open does not hold the admission gate while start runs")
 		}
@@ -1480,29 +1483,29 @@ func TestComputerConnectorOriginalCloseAcknowledgementDigestIsGolden(t *testing.
 // connectorOpening and connectorClosing are the Open and the Close that the owner
 // of the connector's starts asks in this process, shaped as the outcome of a
 // method: these tests hold them beside the methods of the same slot.
-func connectorOpening(s *computerConnector) desktop.Method {
-	return desktop.Method{Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+func connectorOpening(s *computerConnector) envelope.Method {
+	return envelope.Method{Handle: func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 		var in wire.ComputerConnectorOpen
-		if r.OperationID == "" || desktop.DecodeBody(r, "ComputerConnectorOpen", &in) != nil {
-			return desktop.InvalidRequest()
+		if r.OperationID == "" || envelope.DecodeBody(r, "ComputerConnectorOpen", &in) != nil {
+			return envelope.InvalidRequest()
 		}
-		return desktop.Result(s.Open(ctx, r.OperationID, in))
+		return envelope.Result(s.Open(ctx, r.OperationID, in))
 	}}
 }
 
-func connectorClosing(s *computerConnector) desktop.Method {
-	return desktop.Method{Handle: func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+func connectorClosing(s *computerConnector) envelope.Method {
+	return envelope.Method{Handle: func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 		var in wire.ComputerConnectorClose
-		if r.OperationID == "" || desktop.DecodeBody(r, "ComputerConnectorClose", &in) != nil {
-			return desktop.InvalidRequest()
+		if r.OperationID == "" || envelope.DecodeBody(r, "ComputerConnectorClose", &in) != nil {
+			return envelope.InvalidRequest()
 		}
 		closed, err := s.Close(ctx, r.OperationID, in)
-		return desktop.Result(closed, err)
+		return envelope.Result(closed, err)
 	}}
 }
 
 // connectorRegistry lists each method name with its Concurrent flag, sorted.
-func connectorRegistry(methods map[string]desktop.Method) []string {
+func connectorRegistry(methods map[string]envelope.Method) []string {
 	var out []string
 	for name, method := range methods {
 		out = append(out, fmt.Sprintf("%s concurrent=%t", name, method.Concurrent))
@@ -1590,7 +1593,7 @@ func TestConnectorSessionMethodsPinTheirWireOutcomes(t *testing.T) {
 	closing := mustJSON(wire.ComputerConnectorClose{Binding: binding})
 	type pinned struct {
 		name   string
-		method desktop.Method
+		method envelope.Method
 		effect bool
 		body   []byte
 	}
@@ -1604,7 +1607,7 @@ func TestConnectorSessionMethodsPinTheirWireOutcomes(t *testing.T) {
 		{"verify", socket["computer.connector.verify"], false, verify},
 		{"catalogue verify", socket["computer.connector.catalogueverify"], false, catalogue},
 	}
-	invalid := &desktop.Outcome{Status: "refused", Code: "invalid_ingress_request"}
+	invalid := &envelope.Outcome{Status: "refused", Code: "invalid_ingress_request"}
 	for _, m := range methods {
 		operation, wrong := "", "pin-operation"
 		if m.effect {
@@ -1618,7 +1621,7 @@ func TestConnectorSessionMethodsPinTheirWireOutcomes(t *testing.T) {
 			{"unknown field", operation, append([]byte(`{"pinUnknown":true,`), m.body[1:]...)},
 			{"operation ID", wrong, m.body},
 		} {
-			out, err := m.method.Handle(context.Background(), desktop.Request{RequestID: "pin", OperationID: test.operation, Body: test.body})
+			out, err := m.method.Handle(context.Background(), envelope.Request{RequestID: "pin", OperationID: test.operation, Body: test.body})
 			if err != nil || !reflect.DeepEqual(out, invalid) {
 				t.Fatalf("%s %s = %+v, %v", m.name, test.name, out, err)
 			}
@@ -1626,7 +1629,7 @@ func TestConnectorSessionMethodsPinTheirWireOutcomes(t *testing.T) {
 	}
 	ok := func(m pinned, operation, shape string) json.RawMessage {
 		t.Helper()
-		out, err := m.method.Handle(context.Background(), desktop.Request{RequestID: "pin", OperationID: operation, Body: m.body})
+		out, err := m.method.Handle(context.Background(), envelope.Request{RequestID: "pin", OperationID: operation, Body: m.body})
 		if err != nil || out == nil || out.Status != "ok" || out.Code != "" || wire.Validate(shape, out.Data) != nil {
 			t.Fatalf("%s = %+v, %v", m.name, out, err)
 		}
@@ -1662,7 +1665,7 @@ func connectorHeldOpen(t *testing.T, s *computerConnector, j *connectorJournalFi
 	}
 	starts = &atomic.Int32{}
 	start := s.Dial
-	s.Dial = func(ctx context.Context, b wire.ComputerConnectorBinding, methods map[string]desktop.Method) (connectorEndpoint, error) {
+	s.Dial = func(ctx context.Context, b wire.ComputerConnectorBinding, methods map[string]envelope.Method) (connectorEndpoint, error) {
 		starts.Add(1)
 		return start(ctx, b, methods)
 	}
@@ -1683,7 +1686,7 @@ func connectorHeldOpen(t *testing.T, s *computerConnector, j *connectorJournalFi
 	return release, done, starts
 }
 
-// Production wiring: Open holds the one admission newComputerConnector
+// Production wiring: Open holds the one admission ComputerConnector
 // constructs for its whole duration. A Close queued behind it waits in that
 // same admission and runs only after Open; a waiter whose context ends gets
 // no slot and the unchanged refusal. Exact effects: one publication, one
@@ -1931,9 +1934,9 @@ func TestConnectorRenewalAttachAndDetachKeepOneRootScope(t *testing.T) {
 
 // routeRefusals lists each method with its Concurrent flag and what it answers
 // a request that is not JSON and an empty object without an operation.
-func routeRefusals(set string, methods map[string]desktop.Method) []string {
-	answer := func(method desktop.Method, body string) string {
-		out, err := method.Handle(context.Background(), desktop.Request{Body: []byte(body)})
+func routeRefusals(set string, methods map[string]envelope.Method) []string {
+	answer := func(method envelope.Method, body string) string {
+		out, err := method.Handle(context.Background(), envelope.Request{Body: []byte(body)})
 		if err != nil {
 			return "error " + err.Error()
 		}

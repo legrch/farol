@@ -18,7 +18,7 @@ function freeze(value) {
 // This class describes selected bytes, not a package/native acceptance receipt.
 // Changes require new qualification and source review before release delivery.
 export const SHELL_PLATFORM = freeze(platform);
-const processDirectory = "modules/computer/infra/process";
+const processDirectory = "apps/engine/modules/computer/infra/process";
 
 async function readPinned(
   root,

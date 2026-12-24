@@ -6,8 +6,8 @@ import (
 	"encoding/base64"
 	"testing"
 
-	chat "github.com/legrch/farol/modules/chat/app/services/session"
-	"github.com/legrch/farol/modules/chat/domain/session"
+	chat "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
 
 // shows sends a turn that carries the marker of a checkpoint.

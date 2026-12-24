@@ -114,13 +114,12 @@ Each module owns one inbound desktop adapter directory,
 `modules/<module>/desktop/<feature>/`. It maps `desktop.Request` to its own
 module's contracts or application services and back. It may import its own
 module's `contracts`, `app` and `domain`, kernel domain/app, kits, `pkg/ipc`,
-`gen/desktop/v1` and the shared `transport/desktop` server. It never imports
+`gen/desktop/v1` and the framed kits `pkg/envelope`, `pkg/server` and `pkg/socket`. It never imports
 its own infrastructure, another module (`GO_CROSS_MODULE`), kernel
 infrastructure, `boot` or any other desktop package, including a subpackage
 of its own feature (`GO_DESKTOP_DEPENDENCY`); shared wire helpers live in
-`transport/desktop` or a
-kit. Only `boot` imports it; `transport/desktop` remains the shared server and
-imports no module adapter.
+a kit. Only `boot` imports it; the framed kits import no module
+adapter.
 
 ### 6. Shared code
 
@@ -142,7 +141,7 @@ pkg/
   peer port belongs to its consumers' `app` and the shared adapter, never to the
   owner's contract surface.
 - A kit (`pkg/<word>`, an admitted non-catch-all word, flat) is importable by
-  module `infra`, desktop adapters, `transport/desktop`, other kits and `boot`;
+  module `infra`, desktop adapters, other kits and `boot`;
   never by module `domain`, `app` or `contracts`, kernel or `pkg/ipc`. A kit
   imports only the standard library, external modules, kernel domain/app,
   other kits and `pkg/ipc`; never a module, `boot`, `transport`, `cmd`, `gen`
@@ -189,7 +188,7 @@ Backend policy lives in Go modules: not in `boot`, not in Electron.
 
 ### 9. Failure classification
 
-[`pkg/kernel/domain/failure`](../../pkg/kernel/domain/failure/failure.go) is
+[`pkg/kernel/domain/failure`](../../apps/engine/kernel/domain/failure/failure.go) is
 the one classification of a failed operation: what the caller may assume
 about its effect.
 
@@ -219,7 +218,7 @@ about its effect.
 Migration rule: a module keeps its own code constants, failure types and
 error texts and classifies them through the kernel; it adds no private
 uncertainty walker. Each adapter has one mapper from kind to its wire outcome,
-the desktop one in `transport/desktop`. A migration pull request moves one
+the desktop one in `pkg/envelope`. A migration pull request moves one
 module, proves parity with a table test against the classification it
 replaces, and lists every `Of`/`Marked` site that a newly classified type can
 reach, because classifying a type widens those sites.
@@ -319,9 +318,8 @@ command adapters ([ADR-0003](0003-command-adapters.md)) import them.
 `envelope`, `server` and `socket` are the names of the framed kits: the envelope
 of a desktop call, its framed server and the private socket. They import no
 module, no `boot` and, of the generated wire, only the envelope; a module's name
-in a text of theirs is `GO_KIT_NAMES_MODULE`. The code they are for still stands
-in `transport/desktop`. That folder only gets smaller: `GO_TRANSPORT_ROOT` holds
-one row for each file of it, and refuses a `transport` under `apps/engine`.
+in a text of theirs is `GO_KIT_NAMES_MODULE`. `GO_TRANSPORT_ROOT`
+refuses a `transport` at the root, and `GO_ENGINE_ROOT` one under `apps/engine`.
 
 Package names that shadow a Go predeclared identifier or a standard-library
 package, such as `error` or `json`, are discouraged even though the shared word
@@ -333,17 +331,17 @@ set admits them as file stems; review rejects such a package directory.
 implements every mechanical rule. Blocking rules fail the executable (and
 `task test:core`) everywhere:
 
-| Code                                                                           | Rule                                                                                          |
-| ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
-| `GO_SHORT_NAME` (changed)                                                      | One lowercase stem plus only `_test` and toolchain `_GOOS`/`_GOARCH` suffixes.                |
-| `GO_GENERIC_NAME` (changed)                                                    | The generic stems are refused with any suffix.                                                |
-| `GO_KERNEL_LAYOUT` (new)                                                       | Kernel admits only `domain/<word>`, `app/port/<topic>` and `infra/peer`.                      |
-| `GO_KIT_DEPENDENCY` (new)                                                      | Kit import directions (decision 6).                                                           |
-| `GO_DESKTOP_DEPENDENCY` (new)                                                  | Module desktop adapter import directions (decision 5).                                        |
-| `GO_LAYER_DIRECTION`, `GO_CONTRACT_LEAK`, `GO_TRANSPORT_DEPENDENCY` (extended) | Kits for module infra and transport; no kit in pure layers; no import of a module adapter.    |
-| `GO_EXCEPTION_STALE` (new)                                                     | An exception row that matches no finding or sits in an unmigrated scope.                      |
-| `GO_REPORT_NEW` (new)                                                          | A report finding with no exact baseline row, or a boot-logic amount above its row.            |
-| `GO_BASELINE_STALE` (new)                                                      | A baseline row with no finding, in a migrated scope, or with an amount above the current one. |
+| Code                                                | Rule                                                                                          |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `GO_SHORT_NAME` (changed)                           | One lowercase stem plus only `_test` and toolchain `_GOOS`/`_GOARCH` suffixes.                |
+| `GO_GENERIC_NAME` (changed)                         | The generic stems are refused with any suffix.                                                |
+| `GO_KERNEL_LAYOUT` (new)                            | Kernel admits only `domain/<word>`, `app/port/<topic>` and `infra/peer`.                      |
+| `GO_KIT_DEPENDENCY` (new)                           | Kit import directions (decision 6).                                                           |
+| `GO_DESKTOP_DEPENDENCY` (new)                       | Module desktop adapter import directions (decision 5).                                        |
+| `GO_LAYER_DIRECTION`, `GO_CONTRACT_LEAK` (extended) | Kits for module infra and adapters; no kit in pure layers; no import of a module adapter.     |
+| `GO_EXCEPTION_STALE` (new)                          | An exception row that matches no finding or sits in an unmigrated scope.                      |
+| `GO_REPORT_NEW` (new)                               | A report finding with no exact baseline row, or a boot-logic amount above its row.            |
+| `GO_BASELINE_STALE` (new)                           | A baseline row with no finding, in a migrated scope, or with an amount above the current one. |
 
 These new blocking rules have no finding on `main`; several replace the former
 blanket refusal of any unknown `pkg` path, which was also blocking. Migration
@@ -364,7 +362,8 @@ rules report everywhere and block only where a scope is migrated:
 | `GO_CAPABILITY_DIRECTION` | Capability imports a service (ADR-0001).                                                                            |
 | `GO_INFRA_SERVICE`        | Infrastructure imports a service (ADR-0001).                                                                        |
 | `GO_DTO_ALIAS`            | DTO alias across operations or owners (ADR-0001).                                                                   |
-| `GO_TRANSPORT_ROOT`       | A file in a folder of transports, at the root or under `apps/engine`.                                               |
+| `GO_ENGINE_ROOT`          | A folder of the engine outside `apps/engine`, or one there beside `boot`, `cmd`, `kernel` and `modules`.            |
+| `GO_TRANSPORT_ROOT`       | A file in a folder of transports at the root.                                                                       |
 
 A finding's scope is its module (`computer`, `task`, `chat`, `release`) or its
 top-level directory (`boot`, `cmd`, `gen`, `pkg`, `transport`). The

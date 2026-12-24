@@ -17,10 +17,8 @@ const repository = path.resolve(
 const supportedNode = new Set(["24.20.0", "26.7.0"]);
 const roots = [
   "tests",
-  "modules",
-  "boot",
+  "apps/engine",
   "gen",
-  "transport",
   "pkg",
   "resources/native/go",
   ...colocatedRoots,

@@ -2,7 +2,7 @@
 
 // Synthetic stand-in for the owner's real `tunnel-client` executable — the
 // OpenAI secure-MCP tunnel client that the product probes, configures,
-// doctors, and supervises through modules/computer/infra/tunnel once
+// doctors, and supervises through apps/engine/modules/computer/infra/tunnel once
 // `FAROL_E2E_TUNNEL_CLIENT` names it. It speaks only to
 // 127.0.0.1 and never spawns a child, dials the `--mcp-command` it is
 // handed, or reaches any control plane. It exists to prove that the product's
@@ -25,12 +25,12 @@ const path = require("node:path");
 // for, not guessed:
 //
 // - `REQUIRED_FLAGS` mirrors `surfaces` in
-//   modules/computer/infra/tunnel/probe.go. The reviewed client exposes
+//   apps/engine/modules/computer/infra/tunnel/probe.go. The reviewed client exposes
 //   doctor's flags through `doctor --help`; `help doctor` is prose and is not
 //   a compatibility surface. Init and run retain `help <subcommand>`.
 // - The exact argv shapes documented on each `run*` function below are
 //   what `configureArguments`, `doctorArguments` and `runArguments` in
-//   modules/computer/infra/tunnel/command.go actually send.
+//   apps/engine/modules/computer/infra/tunnel/command.go actually send.
 //   Note `init`'s `--health-listen-addr` (hyphen) and `run`'s
 //   `--health.listen-addr` (dot) are genuinely different flag names in
 //   that source, not a typo here.
@@ -80,7 +80,7 @@ function parseFlags(argv) {
 
 // Writes `content` by creating a sibling temp file and renaming it onto
 // `targetPath`. `readHealthURL`
-// (modules/computer/infra/tunnel/root.go) polls the health-url file
+// (apps/engine/modules/computer/infra/tunnel/root.go) polls the health-url file
 // straight off disk while `run` below is starting up; a plain write would
 // let it observe a half-written value, which its strict shape checks refuse.
 // A rename within the same directory is atomic on a local filesystem, so

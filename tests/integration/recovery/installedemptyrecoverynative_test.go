@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/boot"
-	"github.com/legrch/farol/modules/chat/domain/recovery"
-	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
+	"github.com/legrch/farol/apps/engine/boot"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
+	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 )
 
 // Disposable native consumed-empty chain. Removing exact fixture-owned records

@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
+	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	mutationct "github.com/legrch/farol/apps/engine/modules/computer/contracts/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	computerstore "github.com/legrch/farol/modules/computer/app/ports/store"
-	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
-	"github.com/legrch/farol/modules/computer/domain/authority"
 )
 
 // Explicit synchronous port barrier: no threads/processes outside this test,

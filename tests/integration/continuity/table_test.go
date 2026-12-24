@@ -6,9 +6,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/ports/client"
-	chat "github.com/legrch/farol/modules/chat/app/services/session"
-	"github.com/legrch/farol/modules/chat/domain/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	chat "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
 
 // The table of the reference page: what a thread gets for each event after its

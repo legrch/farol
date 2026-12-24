@@ -18,15 +18,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/boot/container"
+	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
-	"github.com/legrch/farol/modules/computer/domain/authority"
-	"github.com/legrch/farol/modules/computer/infra/filesystem"
-	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
-	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
-	"github.com/legrch/farol/tests/support/composed"
-	"github.com/legrch/farol/transport/desktop"
 	"golang.org/x/sys/unix"
 )
 
@@ -131,7 +131,7 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 		t.Fatal(err)
 	}
 	renewable := true
-	publication, err := root.Publish(ctx, id("original-owner-publication"), wire.ComputerAuthorityPublishRequest{Fence: fence.Fence, ExpectedStoreRevision: fence.StoreRevision, SettingsRevision: "1", Approval: raw, RenewableOwnerConsent: &renewable})
+	publication, err := root.publisher().Publish(ctx, id("original-owner-publication"), wire.ComputerAuthorityPublishRequest{Fence: fence.Fence, ExpectedStoreRevision: fence.StoreRevision, SettingsRevision: "1", Approval: raw, RenewableOwnerConsent: &renewable})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +139,7 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	dial, err := composed.Dial(nil)
+	dial, err := container.DialConnector(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -357,11 +357,11 @@ func TestNativeComputerConnectorOpenPublishesLaunchThroughTheWrappedListener(t *
 	s, _, _, _, in := newConnectorFixture(t)
 	// Cleanup is registered as soon as the real listener exists, so a failed
 	// Open still settles it and removes the owned root.
-	dial, err := composed.Dial(nil)
+	dial, err := container.DialConnector(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.Dial = func(ctx context.Context, b wire.ComputerConnectorBinding, m map[string]desktop.Method) (connectorEndpoint, error) {
+	s.Dial = func(ctx context.Context, b wire.ComputerConnectorBinding, m map[string]envelope.Method) (connectorEndpoint, error) {
 		listener, err := dial(ctx, b, m)
 		if err == nil {
 			socket := listener.Endpoint().SocketPath

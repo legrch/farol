@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/task/domain/task"
-	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
-	taskrepo "github.com/legrch/farol/modules/task/infra/repos/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 )
 
 func TestTaskProfileParentWithdrawalDuringTaskGateWaitPreventsSend(t *testing.T) {
@@ -162,7 +162,7 @@ func taskProfileRouteCheckOrWrite(f *taskProfileTestFixture) (bool, error) {
 			return false, nil
 		}
 		for _, stack := range strings.Split(string(buffer[:runtime.Stack(buffer, true)]), "\n\n") {
-			if strings.Contains(stack, "modules/task/infra/repos/task.(*Route).Sendable") && strings.Contains(stack, "[sync.Mutex.Lock]") {
+			if strings.Contains(stack, "apps/engine/modules/task/infra/repos/task.(*Route).Sendable") && strings.Contains(stack, "[sync.Mutex.Lock]") {
 				return true, nil
 			}
 		}
@@ -176,8 +176,8 @@ func taskProfileWaitForDispatchGate() error {
 	buffer := make([]byte, 1<<20)
 	for time.Now().Before(deadline) {
 		for _, stack := range strings.Split(string(buffer[:runtime.Stack(buffer, true)]), "\n\n") {
-			if strings.Contains(stack, "modules/task/app/services/profile.(*Service).recheckDispatch") &&
-				strings.Contains(stack, "modules/task/infra/repos/task.(*Route).WithCurrent") &&
+			if strings.Contains(stack, "apps/engine/modules/task/app/services/profile.(*Service).recheckDispatch") &&
+				strings.Contains(stack, "apps/engine/modules/task/infra/repos/task.(*Route).WithCurrent") &&
 				strings.Contains(stack, "[sync.Mutex.Lock]") {
 				return nil
 			}

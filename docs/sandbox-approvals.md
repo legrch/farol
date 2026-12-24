@@ -183,14 +183,14 @@ The current source now persists the owner-selected File policy through the
 Go settings owner and its generation transition
 ([settings](reference/modules/computer/settings.md)).
 The Computer filesystem adapter selects matching legacy or root-scoped read and
-mutation owners in [`policy.go`](../modules/computer/infra/filesystem/policy.go),
-assembled by [`computer.go`](../boot/container/computer.go). The selected policy
+mutation owners in [`policy.go`](../apps/engine/modules/computer/infra/filesystem/policy.go),
+assembled by [`computer.go`](../apps/engine/boot/container/computer.go). The selected policy
 is carried by trusted Computer authority; it is not accepted from an MCP request.
 Existing admitted operations retain their captured policy, and a mode change is
 not a retrospective grant or retry permit. These source changes wire File API
 policy selection; they do not qualify a live root-scoped grant.
 
-The internal connector Shell factory in `modules/computer/infra/shell` now composes
+The internal connector Shell factory in `apps/engine/modules/computer/infra/shell` now composes
 the original admitted lease with the supervised producer. It copies the current
 approval/grant under the existing owner, then performs native preparation outside
 the owner locks and within that same deadline. It selects the approved physical
@@ -208,7 +208,7 @@ a qualifier that always refuses execution.
 
 The host/backend startup boundary can now carry a private Shell declaration on
 inherited descriptor 3, read by the
-[`serve` launch adapter](../modules/computer/command/launch/shell.go). The host copies at most 256 KiB and delivers it once;
+[`serve` launch adapter](../apps/engine/modules/computer/command/launch/shell.go). The host copies at most 256 KiB and delivers it once;
 delivery consumes the original handshake budget. Go accepts only a pipe/socket,
 requires bounded EOF within two seconds and closes the original descriptor once.
 Strict JSON and exact field spellings bind the payload to the compiled BuildID,

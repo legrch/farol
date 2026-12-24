@@ -93,13 +93,13 @@ runs every step over every package; a pull request runs `task test:core:computer
 `task test:core:modules`, `task test:core:engine`, `task test:core:lasting` and
 `task test:core:rest`, each on its own machine:
 
-| Part       | What it runs                                                                                  |
-| ---------- | --------------------------------------------------------------------------------------------- |
-| `computer` | the root race tests of `modules/computer`                                                     |
-| `modules`  | the root race tests of `modules/chat`, `modules/release` and `modules/task`                   |
-| `engine`   | the race tests of `tests/engine`, those of `lasting` aside                                    |
-| `lasting`  | the race tests of `tests/engine` that last longest, named in the plan                         |
-| `rest`     | the root race tests of every other package, and every step that is not the root race test run |
+| Part       | What it runs                                                                                                    |
+| ---------- | --------------------------------------------------------------------------------------------------------------- |
+| `computer` | the root race tests of `apps/engine/modules/computer`                                                           |
+| `modules`  | the root race tests of `apps/engine/modules/chat`, `apps/engine/modules/release` and `apps/engine/modules/task` |
+| `engine`   | the race tests of `tests/engine`, those of `lasting` aside                                                      |
+| `lasting`  | the race tests of `tests/engine` that last longest, named in the plan                                           |
+| `rest`     | the root race tests of every other package, and every step that is not the root race test run                   |
 
 A package that no part names, a new one included, falls to `rest`. A step that
 no part names, or that two name, fails the run, and
@@ -147,7 +147,7 @@ the hosted runners build them, and selects a package when any of these holds:
 - one of its files names `GOOS`, however `runtime` is imported;
 - it or its tests import `syscall` or `golang.org/x/sys/unix`, whose behaviour
   follows the kernel and filesystem even where both platforms compile one file;
-- it is `boot/container`, the composition root.
+- it is `apps/engine/boot/container`, the composition root.
 
 It then runs `go test -p=2 -race` on the selection, `go vet ./...` on both whole
 modules, the [gated tests](../testing-standalone.md), and `tests/contract/desktop-wire.test.ts`, which drives the core built
@@ -356,7 +356,7 @@ also built for Linux so that the `portable_core_*` jobs can test them there, and
 ships from that build. Where the Linux call gives less than the Darwin one, the
 adapter says so beside the call and its Darwin test remains required.
 
-Chat's native recovery, the connector socket (`transport/desktop`) and the
+Chat's native recovery, the connector socket (`pkg/socket`) and the
 composed core's tests differ in these rows only; the file producer lists its own
 in [file mutation](../reference/modules/computer/mutation.md). Other platforms
 refuse.

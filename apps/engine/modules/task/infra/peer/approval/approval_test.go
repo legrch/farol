@@ -1,0 +1,31 @@
+package approval
+
+import (
+	"reflect"
+	"testing"
+	"time"
+
+	approvalct "github.com/legrch/farol/apps/engine/modules/computer/contracts/approval"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
+)
+
+func TestGrantMapsEveryValueInOrder(t *testing.T) {
+	expires := time.Unix(1900000000, 7)
+	in := approvalct.Response{Generation: 9, ExpiresAt: expires,
+		Workspaces: []approvalct.Workspace{{WorkspaceID: "plain", Root: "/plain", Access: "read"}, {WorkspaceID: "git", Root: "/git", Access: "write", GitCommonDirectory: "/common", HistoryApproved: true}},
+		Excluded:   []string{"git", "plain", "git"}}
+	want := peer.TaskGrant{Generation: 9, ExpiresAt: expires,
+		Workspaces: []peer.TaskGrantWorkspace{{WorkspaceID: "plain", Root: "/plain", Access: "read"}, {WorkspaceID: "git", Root: "/git", Access: "write", GitCommonDirectory: "/common", HistoryApproved: true}},
+		Excluded:   []string{"git", "plain", "git"}}
+	got := Grant(in)
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("grant %+v", got)
+	}
+	in.Excluded[0] = "changed"
+	if got.Excluded[0] != "git" {
+		t.Fatal("grant aliases the published exclusions")
+	}
+	if empty := Grant(approvalct.Response{}); !reflect.DeepEqual(empty, peer.TaskGrant{}) {
+		t.Fatalf("empty approval %+v", empty)
+	}
+}

@@ -19,7 +19,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/boot"
+	"github.com/legrch/farol/apps/engine/boot"
 )
 
 // These tests pin the one-shot command dispatch of boot.Run: which first tokens are
@@ -189,7 +189,7 @@ func applicationCases() []applicationCase {
 		&applicationCase{code: 2, diagnostics: "INSTALL_INPUT_INVALID\n"},
 		&applicationCase{code: 2, diagnostics: "INSTALL_INPUT_INVALID\n"},
 		&applicationCase{code: 2, diagnostics: applicationUnknownFlag("run-install-release-swap", "-evidence string\n    \tprivate attempt evidence\n  -installed string\n    \tcanonical installation slot\n  -manifest string\n    \tverified release manifest\n  -staged-app string\n    \tprivate staged bundle\n") + "INSTALL_INPUT_INVALID\n"})
-	// serve is a table entry too, owned by modules/computer/command/launch.
+	// serve is a table entry too, owned by apps/engine/modules/computer/command/launch.
 	refuse("serve", silent, silentExtra,
 		&applicationCase{code: 2, diagnostics: applicationUnknownFlag("serve", applicationServeFlags)})
 	return cases
@@ -508,7 +508,7 @@ func TestInstalledSlotBindingChildProcess(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer read.Close()
-	data, err := os.ReadFile("../../../modules/release/infra/native/slot/testdata/slot-binding.bytes")
+	data, err := os.ReadFile("../../../apps/engine/modules/release/infra/native/slot/testdata/slot-binding.bytes")
 	if err != nil {
 		write.Close()
 		t.Fatal(err)

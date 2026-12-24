@@ -12,17 +12,17 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	controlct "github.com/legrch/farol/apps/engine/modules/task/contracts/control"
+	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/task/app/capabilities/budget"
-	"github.com/legrch/farol/modules/task/app/ports/capability"
-	"github.com/legrch/farol/modules/task/app/ports/client"
-	controlct "github.com/legrch/farol/modules/task/contracts/control"
-	"github.com/legrch/farol/modules/task/desktop/delegation"
-	"github.com/legrch/farol/modules/task/domain/task"
-	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
-	taskrepo "github.com/legrch/farol/modules/task/infra/repos/task"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
-	"github.com/legrch/farol/transport/desktop"
 )
 
 func taskSurfaceBody(t *testing.T, h *wire.TaskHandle, request any) string {
@@ -52,7 +52,7 @@ type TaskSurface struct {
 
 func NewTaskSurface(profile *TaskProfile) (*TaskSurface, error) {
 	handles := make(map[string]*delegation.Ingress)
-	surface, err := delegation.NewSurface[capability.ProfileTurn](profile, handles)
+	surface, err := delegation.NewSurface[capability.ProfileTurn](profile.product(), handles)
 	if err != nil {
 		return nil, err
 	}
@@ -224,7 +224,7 @@ func TestTaskSurfaceRefusalsNameTheirCode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	missing := desktop.Request{RequestID: "request", Body: json.RawMessage(`{"handleId":"missing"}`)}
+	missing := envelope.Request{RequestID: "request", Body: json.RawMessage(`{"handleId":"missing"}`)}
 	out, err := s.Methods()["task.resolve"].Handle(context.Background(), missing)
 	if err != nil || out == nil || out.Status != "refused" || out.Code != "TASK_NOT_FOUND" {
 		t.Fatal("unknown address", out, err)
@@ -280,7 +280,7 @@ func TestTaskSurfaceDeadlineRejectsBeforeQualificationOrAdmission(t *testing.T) 
 	now := time.Now()
 	for _, method := range []string{"task.create", "task.continue", "task.resume", "task.message"} {
 		for _, value := range []any{nil, 1790000000000, "", "0", "-1", "01", "1.5", "NaN", "9223372036854775808", strconv.FormatInt(now.Add(-time.Second).UnixMilli(), 10), strconv.FormatInt(now.Add(time.Second).UnixMilli(), 10), strconv.FormatInt(now.Add(31*time.Second).UnixMilli(), 10)} {
-			r := desktop.Request{RequestID: "deadline-request", OperationID: "create-1", Body: taskDeadlineBody(t, h.HandleId, value)}
+			r := envelope.Request{RequestID: "deadline-request", OperationID: "create-1", Body: taskDeadlineBody(t, h.HandleId, value)}
 			if method != "task.create" {
 				body := map[string]any{"handleId": h.HandleId, "request": map[string]any{"dispatchId": "dispatch", "message": "continue"}}
 				if value != nil {
@@ -340,7 +340,7 @@ func TestTaskSurfaceDeadlineReachesOriginalCodexQualificationAndDispatch(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := s.Methods()["task.create"].Handle(context.Background(), desktop.Request{RequestID: "original-request", OperationID: "original-operation", Body: taskDeadlineBody(t, h.HandleId, strconv.FormatInt(deadline.UnixMilli(), 10))})
+	out, err := s.Methods()["task.create"].Handle(context.Background(), envelope.Request{RequestID: "original-request", OperationID: "original-operation", Body: taskDeadlineBody(t, h.HandleId, strconv.FormatInt(deadline.UnixMilli(), 10))})
 	if err != nil || out == nil || out.Status != "ok" {
 		t.Fatal(out, err)
 	}
@@ -493,10 +493,10 @@ func TestTaskSurfaceQueuedEffectCannotRenewItsOriginalDeadline(t *testing.T) {
 				t.Fatal(err)
 			}
 			entered, release := make(chan struct{}), make(chan struct{})
-			methods["task.resolve"] = desktop.Method{Handle: func(context.Context, desktop.Request) (*desktop.Outcome, error) {
+			methods["task.resolve"] = envelope.Method{Handle: func(context.Context, envelope.Request) (*envelope.Outcome, error) {
 				close(entered)
 				<-release
-				return &desktop.Outcome{Status: "unavailable", Code: "controlled_queue_holder"}, nil
+				return &envelope.Outcome{Status: "unavailable", Code: "controlled_queue_holder"}, nil
 			}}
 			peer := taskWireTestConnectMethods(t, methods, f.profile.peer)
 			write := func(request wire.Request) error {
@@ -611,7 +611,7 @@ func TestTaskSurfaceDeadlineKeepsExistingCodexAndGrantCeilings(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			out, err := s.Methods()["task.create"].Handle(context.Background(), desktop.Request{RequestID: "original-request", OperationID: "original-operation", Body: taskDeadlineBody(t, h.HandleId, strconv.FormatInt(deadline.UnixMilli(), 10))})
+			out, err := s.Methods()["task.create"].Handle(context.Background(), envelope.Request{RequestID: "original-request", OperationID: "original-operation", Body: taskDeadlineBody(t, h.HandleId, strconv.FormatInt(deadline.UnixMilli(), 10))})
 			if err != nil || out == nil || out.Status != "ok" || len(boundary.observed) < 2 {
 				t.Fatal("existing provider ceiling/composition failed", out, err, boundary.observed)
 			}

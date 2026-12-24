@@ -15,17 +15,18 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	browserdesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/browser"
+	turndesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/turn"
+	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
+	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	browserdesktop "github.com/legrch/farol/modules/chat/desktop/browser"
-	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
-	computercapability "github.com/legrch/farol/modules/computer/app/ports/capability"
-	computerpeer "github.com/legrch/farol/modules/computer/app/ports/peer"
-	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
-	"github.com/legrch/farol/modules/computer/domain/authority"
-	"github.com/legrch/farol/modules/computer/infra/filesystem"
-	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
-	"github.com/legrch/farol/pkg/kernel/domain/failure"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
+	desktopserver "github.com/legrch/farol/pkg/server"
 )
 
 func chatComputerWireConnect(t *testing.T, f *chatComputerFixture, computer *ComputerIngress) *taskWireTestPeer {
@@ -45,12 +46,12 @@ func chatComputerWireConnectRelay(t *testing.T, f *chatComputerFixture, computer
 		cancel()
 		t.Fatal(err)
 	}
-	methods, err := desktop.Merge(computer.Methods(), browser.Methods(), f.ingress.Methods(), relay.Methods())
+	methods, err := envelope.Merge(computer.Methods(), browser.Methods(), f.ingress.Methods(), relay.Methods())
 	if err != nil {
 		cancel()
 		t.Fatal(err)
 	}
-	server, err := desktop.New(desktop.Config{BuildID: "chat-computer", ProfileID: "profile", Generation: "backend", Methods: methods})
+	server, err := desktopserver.New(desktopserver.Config{BuildID: "chat-computer", ProfileID: "profile", Generation: "backend", Methods: methods})
 	if err != nil {
 		cancel()
 		t.Fatal(err)

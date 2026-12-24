@@ -8,11 +8,11 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/legrch/farol/boot"
-	"github.com/legrch/farol/boot/container"
-	computerclient "github.com/legrch/farol/modules/computer/app/ports/client"
-	tunneldesktop "github.com/legrch/farol/modules/computer/desktop/tunnel"
-	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
+	"github.com/legrch/farol/apps/engine/boot"
+	"github.com/legrch/farol/apps/engine/boot/container"
+	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	tunneldesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/tunnel"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/tests/support/role"
 )
 

@@ -7,12 +7,12 @@ import (
 	"strconv"
 	"testing"
 
-	computerstore "github.com/legrch/farol/modules/computer/app/ports/store"
-	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
-	"github.com/legrch/farol/modules/computer/domain/authority"
-	state "github.com/legrch/farol/modules/computer/domain/mutation"
-	"github.com/legrch/farol/modules/computer/infra/filesystem"
-	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
+	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
+	stageinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/stage"
 	"golang.org/x/sys/unix"
 )
 

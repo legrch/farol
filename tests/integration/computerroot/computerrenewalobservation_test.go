@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 )
 
 // Exercise the registered retained-result route as the first request after

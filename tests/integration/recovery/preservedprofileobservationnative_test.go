@@ -17,9 +17,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/boot"
-	"github.com/legrch/farol/modules/chat/domain/handoff"
-	"github.com/legrch/farol/modules/chat/domain/recovery"
+	"github.com/legrch/farol/apps/engine/boot"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/tests/support/role"
 	"golang.org/x/sys/unix"

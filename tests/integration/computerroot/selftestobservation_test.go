@@ -5,9 +5,9 @@ import (
 	"errors"
 	"testing"
 
-	computerrepo "github.com/legrch/farol/modules/computer/app/ports/repo"
-	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
-	state "github.com/legrch/farol/modules/computer/domain/mutation"
+	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
+	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 type observationHistoryJournal struct {

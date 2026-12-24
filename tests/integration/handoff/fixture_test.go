@@ -21,10 +21,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/boot/container"
-	clientport "github.com/legrch/farol/modules/task/app/ports/client"
-	"github.com/legrch/farol/modules/task/domain/task"
-	"github.com/legrch/farol/modules/task/infra/clients/codex"
+	"github.com/legrch/farol/apps/engine/boot/container"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 )
 
 // revision is the commit the project's HEAD names.

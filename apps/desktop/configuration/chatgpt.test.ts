@@ -1856,7 +1856,7 @@ function pendingReadonly(
   };
 }
 
-// What Go says of the preview on screen; see modules/chat/domain/task.
+// What Go says of the preview on screen; see apps/engine/modules/chat/domain/task.
 function verdict(
   s: Scene,
   over: Partial<typeof stands> & { code?: string; refusal?: string },
@@ -2965,7 +2965,7 @@ describe("the saved conversation between a preview and its Send", () => {
         expect(s.events.join()).not.toContain("setGoReadonlyConversation");
         expect(sent(s)).toEqual([]);
         // chat.readonly.submit withdraws off the pipe reader, which is safe
-        // only where no page is observed (modules/chat/desktop/read).
+        // only where no page is observed (apps/engine/modules/chat/desktop/read).
         expect(s.core.readonlyTask.submit).not.toHaveBeenCalled();
         // The preview is the owner's to cancel or to send afterwards.
         expect(flow.previewed(s)).not.toBeNull();

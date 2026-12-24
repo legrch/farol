@@ -20,13 +20,13 @@ import (
 	"testing"
 	"time"
 
-	releaseclient "github.com/legrch/farol/modules/release/app/ports/client"
-	inputapp "github.com/legrch/farol/modules/release/app/services/input"
-	protocolapp "github.com/legrch/farol/modules/release/app/services/protocol"
-	updatercommand "github.com/legrch/farol/modules/release/command/updater"
-	inputnative "github.com/legrch/farol/modules/release/infra/native/input"
-	"github.com/legrch/farol/modules/release/infra/native/probe"
-	protocolnative "github.com/legrch/farol/modules/release/infra/native/protocol"
+	releaseclient "github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
+	inputapp "github.com/legrch/farol/apps/engine/modules/release/app/services/input"
+	protocolapp "github.com/legrch/farol/apps/engine/modules/release/app/services/protocol"
+	updatercommand "github.com/legrch/farol/apps/engine/modules/release/command/updater"
+	inputnative "github.com/legrch/farol/apps/engine/modules/release/infra/native/input"
+	"github.com/legrch/farol/apps/engine/modules/release/infra/native/probe"
+	protocolnative "github.com/legrch/farol/apps/engine/modules/release/infra/native/protocol"
 	"golang.org/x/sys/unix"
 )
 
@@ -50,7 +50,7 @@ var (
 	execNativeBuildErr  error
 )
 
-// execNativeCompiled builds the actual cmd/farol executable once, from the module root.
+// execNativeCompiled builds the actual apps/engine/cmd/farol executable once, from the module root.
 func execNativeCompiled(t *testing.T) string {
 	t.Helper()
 	execNativeBuildOnce.Do(func() {
@@ -60,7 +60,7 @@ func execNativeCompiled(t *testing.T) string {
 			return
 		}
 		execNativeBinary = filepath.Join(dir, "farol")
-		build := exec.Command(filepath.Join(runtime.GOROOT(), "bin", "go"), "build", "-o", execNativeBinary, "github.com/legrch/farol/cmd/farol")
+		build := exec.Command(filepath.Join(runtime.GOROOT(), "bin", "go"), "build", "-o", execNativeBinary, "github.com/legrch/farol/apps/engine/cmd/farol")
 		build.Dir = repositoryRoot
 		if out, e := build.CombinedOutput(); e != nil {
 			execNativeBuildErr = errors.Join(e, errors.New(string(out)))
@@ -77,7 +77,7 @@ func execNativeTree(t *testing.T, root, plist string) {
 	if err := os.MkdirAll(filepath.Join(root, "Contents", "Resources", "app"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	testdata := filepath.Join(repositoryRoot, "modules", "release", "infra", "native", "identity", "testdata")
+	testdata := filepath.Join(repositoryRoot, "apps", "engine", "modules", "release", "infra", "native", "identity", "testdata")
 	for _, document := range []struct{ from, to string }{{plist, "Contents/Info.plist"}, {"oracle.json", "Contents/Resources/app/build-identity.json"}} {
 		data, err := os.ReadFile(filepath.Join(testdata, document.from))
 		if err != nil {
@@ -132,7 +132,7 @@ func execNativeRequireLog(t *testing.T, operation string, want ...[]string) {
 
 func execNativeTestdata(t *testing.T, name string) string {
 	t.Helper()
-	return execNativeRead(t, filepath.Join(repositoryRoot, "modules", "release", "infra", "native", "identity", "testdata", name))
+	return execNativeRead(t, filepath.Join(repositoryRoot, "apps", "engine", "modules", "release", "infra", "native", "identity", "testdata", name))
 }
 
 type execNativeFixture struct {

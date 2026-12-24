@@ -8,7 +8,7 @@ import { ProductConfigurationResultSchema } from "../../src/pkg/product-settings
 // missing is told as a plain failed start, or as a save with no known end.
 // The codes are read from the Go owners of Start, Repair, Save-and-connect and
 // Stop, so a new one fails here until it has its place.
-const computer = "modules/computer";
+const computer = "apps/engine/modules/computer";
 const owners = [
   "app/services/start",
   "app/services/connection",

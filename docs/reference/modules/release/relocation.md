@@ -41,7 +41,7 @@ module. Importing the moved package uses
 
 The current `cmd/update-archive/{main.go,main_test.go}` supplies the exact CLI
 behavior vectors. Core extracts its protocol-only wiring into the accepted root
-`cmd/farol` dispatcher/boot adapter. The final mode/argv and exact boot file are
+`apps/engine/cmd/farol` dispatcher/boot adapter. The final mode/argv and exact boot file are
 pending Core acceptance; this map creates no second executable or private command
 protocol. Until that accepted consumer exists, the old active extractor stays in
 place. Release can supply the moved `Run`/`Code` implementation independently.

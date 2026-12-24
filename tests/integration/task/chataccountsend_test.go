@@ -5,13 +5,13 @@ import (
 	"strings"
 	"testing"
 
+	conversation "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
+	turndesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/turn"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
+	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	intentpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peer/intent"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	conversation "github.com/legrch/farol/modules/chat/contracts/conversation"
-	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
-	"github.com/legrch/farol/modules/chat/domain/bridge"
-	"github.com/legrch/farol/modules/chat/infra/gate"
-	computerpeer "github.com/legrch/farol/modules/computer/app/ports/peer"
-	intentpeer "github.com/legrch/farol/modules/computer/infra/peer/intent"
 )
 
 type accountSendClock struct{ now uint64 }

@@ -4,12 +4,12 @@ import (
 	"context"
 	"testing"
 
-	computercapability "github.com/legrch/farol/modules/computer/app/ports/capability"
-	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
-	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
-	processct "github.com/legrch/farol/modules/computer/contracts/process"
-	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
-	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
+	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
+	processct "github.com/legrch/farol/apps/engine/modules/computer/contracts/process"
+	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
+	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 // This exercises the common foreground entry point with the real connector

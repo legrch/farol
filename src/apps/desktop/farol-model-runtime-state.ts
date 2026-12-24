@@ -9,7 +9,7 @@ import path from "node:path";
 // tell "Farol is running" from "Farol is not running" without a network
 // round trip. Every file here is 0600, inside a 0700 root this process owns
 // — the same shape the Go core keeps the tunnel key in
-// (`modules/computer/infra/repos/custody`).
+// (`apps/engine/modules/computer/infra/repos/custody`).
 
 const TOKEN_FILE = "model-endpoint-token";
 const PORT_FILE = "model-endpoint-port";

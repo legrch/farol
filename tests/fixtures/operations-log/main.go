@@ -15,28 +15,29 @@ import (
 	"sync"
 	"time"
 
-	service "github.com/legrch/farol/modules/computer/app/services/audit"
-	desktopadapter "github.com/legrch/farol/modules/computer/desktop/audit"
-	"github.com/legrch/farol/modules/computer/domain/audit"
-	repository "github.com/legrch/farol/modules/computer/infra/repos/audit"
+	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
+	desktopadapter "github.com/legrch/farol/apps/engine/modules/computer/desktop/audit"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
+	repository "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/audit"
 	"github.com/legrch/farol/pkg/clock"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
+	desktopserver "github.com/legrch/farol/pkg/server"
 )
 
 const fixtureBuild = "operations-log-cpu"
 
-func compose(profile, directory string) (*desktop.Server, error) {
+func compose(profile, directory string) (*desktopserver.Server, error) {
 	if !filepath.IsAbs(directory) {
 		return nil, fmt.Errorf("state directory")
 	}
 	// Every run is a backend of its own.
-	generation, err := desktop.NewID()
+	generation, err := envelope.NewID()
 	if err != nil {
 		return nil, err
 	}
 	log := service.New(service.Dependencies{Repository: repository.New(filepath.Join(directory, "operations"), audit.Kept, time.Now),
 		Clock: clock.System{}, Limits: audit.Kept, Generation: generation, Gate: &sync.Mutex{}})
-	return desktop.New(desktop.Config{BuildID: fixtureBuild, ProfileID: profile, Generation: generation, Methods: desktopadapter.New(log, nil).Host()})
+	return desktopserver.New(desktopserver.Config{BuildID: fixtureBuild, ProfileID: profile, Generation: generation, Methods: desktopadapter.New(log, nil).Host()})
 }
 
 // option is the value of one launch argument. The client passes the whole list

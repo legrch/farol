@@ -22,19 +22,19 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/boot"
-	"github.com/legrch/farol/boot/container"
+	"github.com/legrch/farol/apps/engine/boot"
+	"github.com/legrch/farol/apps/engine/boot/container"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
+	chathandoff "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
+	chatinspection "github.com/legrch/farol/apps/engine/modules/chat/app/services/inspection"
+	inspectioncommand "github.com/legrch/farol/apps/engine/modules/chat/command/inspection"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	recoverynative "github.com/legrch/farol/apps/engine/modules/chat/infra/native/recovery"
+	handoffrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/handoff"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/modules/chat/app/ports/store"
-	chathandoff "github.com/legrch/farol/modules/chat/app/services/handoff"
-	chatinspection "github.com/legrch/farol/modules/chat/app/services/inspection"
-	inspectioncommand "github.com/legrch/farol/modules/chat/command/inspection"
-	"github.com/legrch/farol/modules/chat/domain/handoff"
-	"github.com/legrch/farol/modules/chat/domain/journal"
-	recoverynative "github.com/legrch/farol/modules/chat/infra/native/recovery"
-	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	"github.com/legrch/farol/pkg/pipe"
 	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/tests/support/role"
@@ -324,7 +324,7 @@ func TestNativeTerminalCommandDeliveryAndReplay(t *testing.T) {
 }
 
 // TestNativeTerminalCommandChild is the real command entry in its own process:
-// boot.Run over the process's own standard streams, as cmd/farol calls it.
+// boot.Run over the process's own standard streams, as apps/engine/cmd/farol calls it.
 func TestNativeTerminalCommandChild(t *testing.T) {
 	if os.Getenv("FAROL_TEST_TERMINAL_CHILD") != "1" {
 		t.Skip("Only the vanished-host terminal parent launches this helper")

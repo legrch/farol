@@ -8,7 +8,7 @@ activate Task lifecycle or register Task tools.
 The call graph is the settings writer's publication of the saved document
 (`computer/desktop/policy`) → Computer's in-process publisher, with no wire
 method of its own → the Task desktop adapter
-`modules/task/desktop/publication` → current-settings decoder and existing
+`apps/engine/modules/task/desktop/publication` → current-settings decoder and existing
 configured-model policy owner → the Task publication join. The Task app uses a
 consumer-owned model resolver; the same adapter maps the independent
 model-policy values. There is no application-service import of a sibling service

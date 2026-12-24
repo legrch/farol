@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	chat "github.com/legrch/farol/modules/chat/app/services/session"
+	chat "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
 )
 
 // A second event never takes back a compaction that is running. In its process

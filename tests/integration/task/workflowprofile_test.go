@@ -19,19 +19,19 @@ import (
 	"sync/atomic"
 	"testing"
 
-	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
-	"github.com/legrch/farol/modules/task/app/ports/capability"
-	peerport "github.com/legrch/farol/modules/task/app/ports/peer"
-	"github.com/legrch/farol/modules/task/app/ports/repo"
-	"github.com/legrch/farol/modules/task/app/services/profile"
-	controlct "github.com/legrch/farol/modules/task/contracts/control"
-	"github.com/legrch/farol/modules/task/desktop/delegation"
-	"github.com/legrch/farol/modules/task/domain/task"
-	wf "github.com/legrch/farol/modules/task/domain/workflow"
-	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
-	parentpeer "github.com/legrch/farol/modules/task/infra/peer/parent"
-	taskrepo "github.com/legrch/farol/modules/task/infra/repos/task"
-	workflowrt "github.com/legrch/farol/modules/task/infra/workflow"
+	turndesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/turn"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	peerport "github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
+	controlct "github.com/legrch/farol/apps/engine/modules/task/contracts/control"
+	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	wf "github.com/legrch/farol/apps/engine/modules/task/domain/workflow"
+	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	parentpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peer/parent"
+	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
+	workflowrt "github.com/legrch/farol/apps/engine/modules/task/infra/workflow"
 	"golang.org/x/sys/unix"
 )
 
@@ -718,7 +718,7 @@ func (log *workflowProfileParents) observe(p *TaskProfile) {
 		}
 		return parentpeer.Turn{Binding: h.Binding, Admission: h.Conversation.Admission}, nil
 	})
-	p.lifetime = profile.New(profile.Dependencies{OwnerID: p.owner, ProfileID: p.peer.ProfileId, BackendGeneration: p.peer.BackendGeneration,
+	p.serve(profile.New(profile.Dependencies{OwnerID: p.owner, ProfileID: p.peer.ProfileId, BackendGeneration: p.peer.BackendGeneration,
 		Bound:   func() bool { return taskProfileIdentity(p.peer, p.owner, p.chat) },
 		Journal: p.journal, Clients: p.clients, Gate: &p.gate, Closed: &p.closed,
 		Missing: delegation.Missing, Refuse: delegation.Refuse, Classify: delegation.RuntimeFailure,
@@ -748,7 +748,7 @@ func (log *workflowProfileParents) observe(p *TaskProfile) {
 				}, nil
 			}
 			return chat, nil
-		}})
+		}}))
 }
 
 // workflowProfilePair selects "task" and then "another" and captures both in the
@@ -883,7 +883,7 @@ func TestWorkflowProfileEarlierTurnOfAnotherChatHandleIsNotAdopted(t *testing.T)
 // decision with its own qualification.
 func TestWorkflowProfileHasNoProductionCaller(t *testing.T) {
 	var constructed, captured []string
-	for _, root := range []string{"../../../boot", "../../../modules", "../../../cmd", "../../../transport", "../../../pkg"} {
+	for _, root := range []string{"../../../apps/engine", "../../../cmd", "../../../pkg"} {
 		if err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
 			if err != nil || entry.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 				return err
@@ -917,7 +917,7 @@ func TestWorkflowProfileHasNoProductionCaller(t *testing.T) {
 		}
 	}
 	// Its one constructor is the only production mention, and nothing calls that.
-	if constructed != nil || !slices.Equal(captured, []string{"../../../boot/container/task.go"}) {
+	if constructed != nil || !slices.Equal(captured, []string{"../../../apps/engine/boot/container/task.go"}) {
 		t.Fatal("a production caller composes a workflow", constructed, captured)
 	}
 }

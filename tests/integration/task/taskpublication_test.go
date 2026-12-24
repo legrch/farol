@@ -16,25 +16,25 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
+	approvalct "github.com/legrch/farol/apps/engine/modules/computer/contracts/approval"
+	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
+	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
+	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
+	controlct "github.com/legrch/farol/apps/engine/modules/task/contracts/control"
+	sourcect "github.com/legrch/farol/apps/engine/modules/task/contracts/source"
+	taskpublication "github.com/legrch/farol/apps/engine/modules/task/desktop/publication"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	approvalpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peer/approval"
+	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peer/publication"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	computerpeer "github.com/legrch/farol/modules/computer/app/ports/peer"
-	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
-	approvalct "github.com/legrch/farol/modules/computer/contracts/approval"
-	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
-	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
-	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
-	"github.com/legrch/farol/modules/computer/domain/authority"
-	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
-	"github.com/legrch/farol/modules/task/app/ports/peer"
-	controlct "github.com/legrch/farol/modules/task/contracts/control"
-	sourcect "github.com/legrch/farol/modules/task/contracts/source"
-	taskpublication "github.com/legrch/farol/modules/task/desktop/publication"
-	"github.com/legrch/farol/modules/task/domain/task"
-	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
-	approvalpeer "github.com/legrch/farol/modules/task/infra/peer/approval"
-	publicationpeer "github.com/legrch/farol/modules/task/infra/peer/publication"
-	"github.com/legrch/farol/pkg/kernel/domain/failure"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 type taskPublicationStore struct {
@@ -698,7 +698,7 @@ func (g *rootClaimProbe) Unlock() {
 func probeRootClaims(t *testing.T, root *ComputerIngress) *rootClaimProbe {
 	t.Helper()
 	probe := &rootClaimProbe{root: root}
-	claims, err := operationsvc.New(operationsvc.Dependencies{Gate: probe, Revoked: root.revoked, Valid: desktop.ValidID, Unavailable: workspacect.StoreUnavailable})
+	claims, err := operationsvc.New(operationsvc.Dependencies{Gate: probe, Revoked: root.revoked, Valid: envelope.ValidID, Unavailable: workspacect.StoreUnavailable})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1192,7 +1192,7 @@ type PublishedCodexTaskSource struct {
 }
 
 func (s *TaskSelector) BeginPublishedCodex(ctx context.Context, input PublishedCodexTaskSource) (*wire.TaskHandle, error) {
-	c := s.surface.profile.PublishedCodexTurn(input.Current, codexclient.PublishedTurn{HostID: input.HostID, ScratchRoot: input.ScratchRoot, Verifier: input.Verifier, Now: input.Now})
+	c := s.surface.profile.PublishedCodexTurn(input.Current.contract(), codexclient.PublishedTurn{HostID: input.HostID, ScratchRoot: input.ScratchRoot, Verifier: input.Verifier, Now: input.Now})
 	c.Delivery, c.ChatHandle, c.Parent = input.Delivery, input.ChatHandle, task.Parent(input.Parent)
 	return taskSelectorHandle(s.selector.Published(ctx, c))
 }

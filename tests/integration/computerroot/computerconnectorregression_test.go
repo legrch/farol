@@ -9,18 +9,18 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
+	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
+	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	computerclient "github.com/legrch/farol/modules/computer/app/ports/client"
-	computerrepo "github.com/legrch/farol/modules/computer/app/ports/repo"
-	computerstore "github.com/legrch/farol/modules/computer/app/ports/store"
-	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
-	"github.com/legrch/farol/modules/computer/app/services/session"
-	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
-	"github.com/legrch/farol/modules/computer/domain/authority"
-	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
-	"github.com/legrch/farol/pkg/kernel/domain/failure"
-	"github.com/legrch/farol/pkg/kernel/domain/fence"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Real root/connector policy with injected stores, endpoint and native ports.
@@ -79,7 +79,7 @@ func TestComputerConnectorLostPublicationNeverClaimsConstructorRefusal(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := connectorOpening(s).Handle(context.Background(), desktop.Request{RequestID: "request", OperationID: "lost-open", Body: body})
+	out, err := connectorOpening(s).Handle(context.Background(), envelope.Request{RequestID: "request", OperationID: "lost-open", Body: body})
 	if out != nil || err == nil || failure.Of(err) != failure.Unknown {
 		t.Fatal("lost publication was not passed through as an unclassified-or-unknown failure", out, err)
 	}
@@ -112,7 +112,7 @@ func TestComputerConnectorFailedReadbackAfterAdmitIsUnknownWithItsCause(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := connectorOpening(s).Handle(context.Background(), desktop.Request{RequestID: "request", OperationID: "readback-open", Body: body})
+	out, err := connectorOpening(s).Handle(context.Background(), envelope.Request{RequestID: "request", OperationID: "readback-open", Body: body})
 	if out != nil || err == nil || failure.Of(err) != failure.Unknown || !errors.Is(err, readback) {
 		t.Fatal("failed readback was not unknown with its cause", out, err)
 	}
@@ -131,7 +131,7 @@ func TestComputerConnectorPreAdmitRefusalStaysRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := connectorOpening(s).Handle(context.Background(), desktop.Request{RequestID: "request", OperationID: "pre-admit-open", Body: body})
+	out, err := connectorOpening(s).Handle(context.Background(), envelope.Request{RequestID: "request", OperationID: "pre-admit-open", Body: body})
 	if err != nil || out == nil || out.Status != "refused" || out.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" {
 		t.Fatal("pre-Admit refusal changed class", out, err)
 	}
@@ -149,7 +149,7 @@ func TestComputerConnectorCancelAfterPublicationIsUnknownButBeforeIsRefused(t *t
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	start := s.Dial
-	s.Dial = func(lifetime context.Context, binding wire.ComputerConnectorBinding, methods map[string]desktop.Method) (connectorEndpoint, error) {
+	s.Dial = func(lifetime context.Context, binding wire.ComputerConnectorBinding, methods map[string]envelope.Method) (connectorEndpoint, error) {
 		cancel()
 		return start(lifetime, binding, methods)
 	}
@@ -158,7 +158,7 @@ func TestComputerConnectorCancelAfterPublicationIsUnknownButBeforeIsRefused(t *t
 		t.Fatal(err)
 	}
 	method := connectorOpening(s)
-	out, err := method.Handle(ctx, desktop.Request{RequestID: "request", OperationID: "cancel-open", Body: body})
+	out, err := method.Handle(ctx, envelope.Request{RequestID: "request", OperationID: "cancel-open", Body: body})
 	if out != nil || err == nil || failure.Of(err) != failure.Unknown {
 		t.Fatal("cancelled Open after publication was not unknown", out, err)
 	}
@@ -176,7 +176,7 @@ func TestComputerConnectorCancelAfterPublicationIsUnknownButBeforeIsRefused(t *t
 	before, journal, _, _, in := newConnectorFixture(t)
 	early, stop := context.WithCancel(context.Background())
 	stop()
-	out, err = connectorOpening(before).Handle(early, desktop.Request{RequestID: "request", OperationID: "early-open", Body: body})
+	out, err = connectorOpening(before).Handle(early, envelope.Request{RequestID: "request", OperationID: "early-open", Body: body})
 	if out != nil || err == nil || hasCode(err, "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN") || !strings.Contains(err.Error(), "COMPUTER_AUTHORITY_STORE_UNAVAILABLE") {
 		t.Fatal("cancellation before publication changed its refusal", out, err)
 	}
@@ -187,13 +187,13 @@ func TestComputerConnectorCancelAfterPublicationIsUnknownButBeforeIsRefused(t *t
 	// An endpoint that fails to start after publication keeps its own cause.
 	failed, journal, _, _, in := newConnectorFixture(t)
 	sentinel := errors.New("endpoint start sentinel")
-	failed.Dial = func(context.Context, wire.ComputerConnectorBinding, map[string]desktop.Method) (connectorEndpoint, error) {
+	failed.Dial = func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (connectorEndpoint, error) {
 		return nil, sentinel
 	}
 	if body, err = json.Marshal(in); err != nil {
 		t.Fatal(err)
 	}
-	out, err = connectorOpening(failed).Handle(context.Background(), desktop.Request{RequestID: "request", OperationID: "start-open", Body: body})
+	out, err = connectorOpening(failed).Handle(context.Background(), envelope.Request{RequestID: "request", OperationID: "start-open", Body: body})
 	if out != nil || failure.Of(err) != failure.Unknown || !errors.Is(err, sentinel) || !hasCode(err, "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN") {
 		t.Fatal("endpoint start failure after publication lost its cause or certainty", out, err)
 	}
@@ -210,7 +210,7 @@ func TestComputerConnectorPartialStartFailureClosesItsTransportOnce(t *testing.T
 	s, journal, _, endpoint, in := newConnectorFixture(t)
 	sentinel := errors.New("partial endpoint start sentinel")
 	start := s.Dial
-	s.Dial = func(ctx context.Context, b wire.ComputerConnectorBinding, m map[string]desktop.Method) (connectorEndpoint, error) {
+	s.Dial = func(ctx context.Context, b wire.ComputerConnectorBinding, m map[string]envelope.Method) (connectorEndpoint, error) {
 		built, err := start(ctx, b, m)
 		if err != nil {
 			t.Fatal("fixture start failed", err)
@@ -221,7 +221,7 @@ func TestComputerConnectorPartialStartFailureClosesItsTransportOnce(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := connectorOpening(s).Handle(context.Background(), desktop.Request{RequestID: "request", OperationID: "partial-open", Body: body})
+	out, err := connectorOpening(s).Handle(context.Background(), envelope.Request{RequestID: "request", OperationID: "partial-open", Body: body})
 	if out != nil || failure.Of(err) != failure.Unknown || !errors.Is(err, sentinel) || !hasCode(err, "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN") {
 		t.Fatal("partial start failure gave an endpoint or lost its cause or uncertainty", out, err)
 	}
@@ -319,7 +319,7 @@ func probeConnectorOpen(s *computerConnector, j *connectorJournalFixture) *conne
 	// runs after its slot is installed, startup uncertain.
 	j.onPublish = func(computerrepo.ConnectorLaunch) { p.log = append(p.log, "publish") }
 	start := s.Dial
-	s.Dial = func(ctx context.Context, b wire.ComputerConnectorBinding, methods map[string]desktop.Method) (connectorEndpoint, error) {
+	s.Dial = func(ctx context.Context, b wire.ComputerConnectorBinding, methods map[string]envelope.Method) (connectorEndpoint, error) {
 		p.log = append(p.log, "start")
 		if p.beforeStart != nil {
 			p.beforeStart()

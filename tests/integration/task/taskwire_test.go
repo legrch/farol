@@ -12,11 +12,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/boot/container"
+	"github.com/legrch/farol/apps/engine/boot/container"
+	controlct "github.com/legrch/farol/apps/engine/modules/task/contracts/control"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	controlct "github.com/legrch/farol/modules/task/contracts/control"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
-	"github.com/legrch/farol/transport/desktop"
+	desktopserver "github.com/legrch/farol/pkg/server"
 )
 
 // Framed requests omit an absent operation ID.
@@ -54,9 +55,9 @@ func taskWireTestConnect(t *testing.T, ingress *TaskIngress) *taskWireTestPeer {
 	return taskWireTestConnectMethods(t, ingress.Methods(), wire.Context{ProfileId: "fixture-profile", BackendGeneration: "backend"})
 }
 
-func taskWireTestConnectMethods(t *testing.T, methods map[string]desktop.Method, peer wire.Context) *taskWireTestPeer {
+func taskWireTestConnectMethods(t *testing.T, methods map[string]envelope.Method, peer wire.Context) *taskWireTestPeer {
 	t.Helper()
-	server, err := desktop.New(desktop.Config{BuildID: "task-fixture", ProfileID: peer.ProfileId, Generation: peer.BackendGeneration, Methods: methods})
+	server, err := desktopserver.New(desktopserver.Config{BuildID: "task-fixture", ProfileID: peer.ProfileId, Generation: peer.BackendGeneration, Methods: methods})
 	if err != nil {
 		t.Fatal(err)
 	}

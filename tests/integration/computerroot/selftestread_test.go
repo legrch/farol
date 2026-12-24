@@ -9,13 +9,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/computer/app/port"
-	computerstore "github.com/legrch/farol/modules/computer/app/ports/store"
-	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
-	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
-	"github.com/legrch/farol/modules/computer/domain/authority"
-	state "github.com/legrch/farol/modules/computer/domain/mutation"
-	"github.com/legrch/farol/modules/computer/infra/filesystem"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
+	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 )
 
 type selfTestReadNative struct {

@@ -13,7 +13,7 @@ const run = promisify(execFile);
 
 export async function buildContextCore(
   directory: string,
-  command = "./cmd/farol",
+  command = "./apps/engine/cmd/farol",
 ): Promise<string> {
   const output = path.join(directory, "farol-backend");
   await run("go", ["build", "-p", "2", "-o", output, command], {
