@@ -18,7 +18,10 @@ var (
 type fileAttempt struct {
 	workspace, path string
 	generation      uint64
+	unran           bool
 }
+
+func (a *fileAttempt) Unran() bool { return a != nil && a.unran }
 
 func (a *fileAttempt) Workspace() string  { return a.workspace }
 func (a *fileAttempt) Path() string       { return a.path }

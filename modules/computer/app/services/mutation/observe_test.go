@@ -29,10 +29,12 @@ func TestObserveRefusesFromTheLedger(t *testing.T) {
 		raw    error
 	}{
 		"other-kind": {&mutationRecord{settled: true}, "COMPUTER_MUTATION_OPERATION_CONFLICT", nil},
-		"other-path": {&mutationRecord{settled: true, attempt: Fixture{Workspace: "work", Path: "other.md"}.Attempt()}, "COMPUTER_MUTATION_OPERATION_CONFLICT", nil},
-		"pending":    {&mutationRecord{pending: true, attempt: Fixture{Workspace: "work", Path: "note.md"}.Attempt()}, "COMPUTER_MUTATION_IN_PROGRESS", nil},
-		"ownerless":  {&mutationRecord{settled: true, attempt: Fixture{Workspace: "work", Path: "note.md"}.Attempt()}, "COMPUTER_INVALID_REQUEST", nil},
-		"refused":    {&mutationRecord{settled: true, failure: refused, attempt: Fixture{Workspace: "work", Path: "note.md"}.Attempt()}, "", refused},
+		// A refusal before the engine stays when the rest of the record left.
+		"rested refusal": {&mutationRecord{settled: true, rested: true, failure: refused}, "", refused},
+		"other-path":     {&mutationRecord{settled: true, attempt: Fixture{Workspace: "work", Path: "other.md"}.Attempt()}, "COMPUTER_MUTATION_OPERATION_CONFLICT", nil},
+		"pending":        {&mutationRecord{pending: true, attempt: Fixture{Workspace: "work", Path: "note.md"}.Attempt()}, "COMPUTER_MUTATION_IN_PROGRESS", nil},
+		"ownerless":      {&mutationRecord{settled: true, attempt: Fixture{Workspace: "work", Path: "note.md"}.Attempt()}, "COMPUTER_INVALID_REQUEST", nil},
+		"refused":        {&mutationRecord{settled: true, failure: refused, attempt: Fixture{Workspace: "work", Path: "note.md"}.Attempt()}, "", refused},
 	} {
 		h := newMutationHarness(t)
 		readable(h)
@@ -52,6 +54,22 @@ func TestObserveChecksItsInputFirst(t *testing.T) {
 	h := newMutationHarness(t)
 	_, err := h.c.Observe(context.Background(), ObserveQuery{Slot: h.slot, OperationID: "op", Request: ConnectorObservation{WorkspaceID: "work", RelativePath: "../x"}})
 	boundaryCode(t, err, "COMPUTER_INVALID_REQUEST")
+}
+
+// A record that left memory is read from the journal, as one of an earlier
+// session is.
+func TestObserveReadsARestedRecordFromTheJournal(t *testing.T) {
+	h := newMutationHarness(t)
+	first, err := h.c.Mutate(context.Background(), h.command("op"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	readable(h)
+	h.l.records["op"] = &mutationRecord{settled: true, rested: true}
+	out, err := h.c.Observe(context.Background(), ObserveQuery{Slot: h.slot, OperationID: "op", Request: ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"}})
+	if err != nil || out.Response.Phase != first.Response.Phase || out.Response.Publication != "durable" {
+		t.Fatalf("the journal was not read: %+v %v", out, err)
+	}
 }
 
 // readable lets the fixture lease read as well as write.

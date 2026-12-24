@@ -71,8 +71,6 @@ func (c *Connector) Start(ctx context.Context, cmd StartCommand) (*StartResult, 
 			// staging lease.
 			staging := cmd.Run != nil && !owns || held.ScratchPending() && !owns
 			_, exists := held.Attempt(operation)
-			// The ceiling stays until mutation-history retention (doc 39)
-			// bounds the on-disk inventory.
 			return ledger.AdmitConnectorProcess(*held.State(), staging, held.Entries(), exists, held.Len())
 		}})
 	switch {

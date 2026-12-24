@@ -1,12 +1,14 @@
 // Package ledger holds the rules of the Computer operation ledger: the
-// bounded set of original mutation, process and scratch attempts of one
-// backend lifetime. It knows record phases, the ceiling, which admissions a
-// ledger refuses and how settled it is for a connector recovery. It holds no
-// records and takes no lock; the operation service owns both.
+// original mutation, process and scratch attempts of one backend lifetime. It
+// knows record phases, the ceiling on those in memory and which may leave it,
+// which admissions a ledger refuses and how settled it is for a connector
+// recovery. It holds no records and takes no lock; the operation service owns
+// both.
 package ledger
 
-// Capacity is the most records one ledger keeps, settled ones included. It
-// stays until mutation-history retention bounds the on-disk inventory.
+// Capacity is the most records one ledger keeps in memory. A record that Rests
+// leaves it when a new one needs the place, so only records the journal cannot
+// answer for fill it.
 const Capacity = 4096
 
 // Full reports that a ledger holding size records admits no other.
@@ -83,6 +85,8 @@ type Process struct {
 	// CollectionFailed: its collection ended uncertain. CancelUnknown: its
 	// cancellation is uncertain.
 	CollectionFailed, CancelUnknown bool
+	// Released: its published output left memory for the store.
+	Released bool
 	// GroupConfirmed and DescendantConfirmed: its captured result confirmed
 	// the process group's and the descendants' cleanup. Write: the captured
 	// result's seal allowed writes.
@@ -113,6 +117,10 @@ type Entry struct {
 	// Earlier: the journal held the operation before the record's attempt,
 	// which therefore owns nothing of it.
 	Earlier bool
+	// Rested: the record left memory. It keeps no attempt, and at most the
+	// refusal that ran nothing; the journal answers for the rest, as for an
+	// Earlier one.
+	Rested bool
 	// Edit is the identity of a Settings edit record, nil for every
 	// connector-scoped record.
 	Edit *Edit

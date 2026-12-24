@@ -43,6 +43,8 @@ type Fields[M targeted, P supervised, S targeted] struct {
 	// Run is the self-test run the record keeps.
 	Run     *repo.RunToken
 	Failure error
+	// Rested marks what stays of a record that left memory.
+	Rested bool
 }
 
 // Entry reads the record for the ledger's rules, which run with the Gate
@@ -59,8 +61,24 @@ func (f *Fields[M, P, S]) Entry() ledger.Entry {
 		facts := f.Process.Process()
 		entry.Process = &facts
 	}
-	entry.Earlier = ownsNothing(f.Mutation) || ownsNothing(f.Process)
+	entry.Rested = f.Rested
+	entry.Earlier = f.Rested || ownsNothing(f.Mutation) || ownsNothing(f.Process)
 	return entry
+}
+
+// Rest is what stays of the record once the journal can answer for it: its
+// target and, for an attempt that never ran, its refusal. A self-test run's
+// record stays whole.
+func (r *row[M, P, S]) Rest() (*row[M, P, S], bool) {
+	was := r.Entry()
+	if !ledger.Rests(was) || r.Run != nil {
+		return nil, false
+	}
+	kept := &row[M, P, S]{Workspace: r.Workspace, Path: r.Path, Generation: r.Generation, Settled: true, ConnectorScope: true, Rested: true}
+	if unran, ok := any(r.Mutation).(interface{ Unran() bool }); ok && !was.Earlier && unran.Unran() {
+		kept.Failure = r.Failure
+	}
+	return kept, true
 }
 
 // ownsNothing asks an attempt, which may be the zero value, whether the

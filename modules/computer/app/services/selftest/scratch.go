@@ -160,7 +160,6 @@ func (v *Service) AdmitScratch(ctx context.Context, cmd AdmitScratchCommand) (*A
 			if a.st.admitted || a.path != mutation.ScratchPath(cmd.OperationID) {
 				return ledger.Staging
 			}
-			// Kept until mutation-history retention (doc 39) bounds the on-disk inventory.
 			if !s.staging() || s.stageClosed || s.stagePending || s.closed(h.State()) || !h.Entry(cmd.OperationID).Missing || ledger.Full(h.Len()) || s.run != run || run != nil && (run.state != s || run.operation != cmd.OperationID || run.workspace != a.workspace || run.ctx.Err() != nil) {
 				return ledger.Staging
 			}

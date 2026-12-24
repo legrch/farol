@@ -122,6 +122,33 @@ func TestColdReadClassifiesTheStoredResult(t *testing.T) {
 	}
 }
 
+func TestARestedRecordIsReadFromTheJournal(t *testing.T) {
+	h := newConnectorHarness(t)
+	stored := &storedDouble{}
+	h.d.Results = stored
+	h.d.Observe = func(Seal) (ObservationWorkspace, error) { return nil, errors.New("unused") }
+	h.l.records["operation"] = &recordDouble{settled: true, rested: true}
+	c := NewConnector(h.d)
+	_, err := c.Read(context.Background(), ReadQuery{Slot: h.slot, OperationID: "operation", Request: OutputCommand{Handle: "h"}})
+	if f := failureOf(t, err); f.Code != "PROCESS_RESULT_UNAVAILABLE" || len(stored.loads) != 1 {
+		t.Fatal("the journal was not asked", f, stored.loads)
+	}
+	// A read that held the original while its record left memory stays good;
+	// another owner in its place does not.
+	read := &guard{c: c, operation: "operation", original: Fixture{}.Attempt()}
+	current := func() (err error) {
+		h.l.With(func(held repo.LedgerHeld[*Attempt]) { _, err = read.current(held) })
+		return err
+	}
+	if err := current(); err != nil {
+		t.Fatal("resting broke a read", err)
+	}
+	h.stage("operation", Fixture{}.Attempt(), true)
+	if f := failureOf(t, current()); f.Code != "PROCESS_OUTCOME_UNKNOWN" {
+		t.Fatal("another owner passed", f)
+	}
+}
+
 func TestObservedMapsAnEmptyReadAsUnknown(t *testing.T) {
 	if _, err := observed(nil, nil); failureOf(t, err).Code != "PROCESS_OBSERVATION_UNKNOWN" {
 		t.Fatal("empty read")

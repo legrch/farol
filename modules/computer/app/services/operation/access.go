@@ -74,12 +74,13 @@ func (v *View[P, A]) decide(cmd repo.LedgerAdmission[A]) ledger.Refusal {
 		h.left = true
 		v.l.gate.Unlock()
 	}()
+	v.l.room()
 	refusal := cmd.Decide(h)
 	if _, exists := h.record(cmd.OperationID); refusal == ledger.Admitted && exists {
 		refusal = ledger.Exists
 	}
 	if refusal == ledger.Admitted {
-		v.l.records[cmd.OperationID] = v.a.New(cmd.Attempt, cmd.Owner)
+		v.l.insert(cmd.OperationID, v.a.New(cmd.Attempt, cmd.Owner))
 	}
 	return refusal
 }
@@ -111,7 +112,7 @@ func (h *held[P, A]) live() *View[P, A] {
 // record is the operation's record; a key without a record is absent.
 func (h *held[P, A]) record(id string) (P, bool) {
 	var missing P
-	r := h.live().l.records[id]
+	r := h.live().l.lookup(id)
 	return r, r != missing
 }
 
@@ -175,6 +176,9 @@ func (h *held[P, A]) Records() func(yield func(string, ledger.Entry, *repo.RunTo
 			if !yield(id, entry(r), v.owner(r)) {
 				return
 			}
+		}
+		if w := v.l.withheld; w != nil {
+			yield(w.id, w.entry, nil)
 		}
 	}
 }

@@ -142,15 +142,14 @@ lifetime in a compact `fence` set with no eviction and no count bound, so a
 late or lost reply can never mint replacement work, and connector Close,
 read-intent withdrawal and authority Deactivate need no reserved slots (a
 durable operation-ID record is deferred; a restart empties the set as before).
-The connector mutation, process, Settings and scratch ledgers also keep every
-operation for the lifetime. Their admission refusals include a reused
-operation ID, a frozen ledger, a recovery reservation, a pending scratch
-admission, a draining process owner, the scratch stage checks (missing
-staging baseline, expired lifetime, closed stage, prior retirement error), and a ceiling of 4,096 entries (reported as the existing UNKNOWN outcome). That
-ceiling stays until mutation-history retention (doc 39) bounds the on-disk
-inventory: each entry can be a durable mutation file, and a lifetime that
-wrote more would leave the next fresh-session startup unable to confirm
-process safety. A command whose operation ID the journal already holds, from an
+The connector mutation, process, Settings and scratch ledgers refuse a reused
+operation ID for the whole lifetime. Their other admission refusals are a frozen
+ledger, a recovery reservation, a pending scratch admission, a draining process
+owner, the scratch stage checks (missing staging baseline, expired lifetime,
+closed stage, prior retirement error) and a full ledger (reported as the existing
+UNKNOWN outcome). A ledger keeps at most 4,096 records in memory, and a lifetime
+runs any number of operations: [settled records leave it](#records-that-left-memory).
+A command whose operation ID the journal already holds, from an
 earlier lifetime or a file edit, starts nothing and answers UNKNOWN. That
 attempt owns no child: it leaves nothing for retirement or recovery to settle,
 and a later read still finds the stored result of the original. A file edit that
@@ -174,6 +173,29 @@ UNKNOWN, never empty output. The kept digests prove the bytes, so this read also
 answers while the journal's writer is fenced by an unrelated uncertain write; the
 fence stays, and a cold read of a result stays behind it. An unpublished command
 keeps its output, and nothing caps what the store holds on disk.
+
+### Records that left memory
+
+When a ledger holds 4,096 records and another operation arrives, the oldest
+record the journal can answer for leaves memory: a settled mutation, a settled
+command whose result is published and whose output went to the store, a command
+refused before it started, or a repeat that owned nothing. What stays is the
+operation ID, its target and, for a mutation refused before its engine, that
+refusal. The ID is still claimed and the ledger still knows it, so it is refused
+as before and nothing runs twice. Retirement and recovery owe such a record
+nothing. A writable command without confirmed descendant cleanup still withholds
+the optional self-test.
+
+A later observation or output read asks the journal, as for an operation of an
+earlier session: it answers the durable record, and it stays behind a fenced
+writer. What only memory held is gone with the record: a command's audit details
+are no longer offered, and a Cancel of it answers as for a command the session
+does not own.
+
+Never leaving: Settings edits, self-test records, running work and unknown
+outcomes. A ledger full of those refuses the next operation. The store on disk is
+not bounded by this; only the journal's retention can do that, and a fresh start
+reads the whole store within its handshake time.
 
 The start owner in Go opens and closes the session; the desktop asks neither and
 keeps no reply of them. The socket adapter of the MCP process authenticates the
