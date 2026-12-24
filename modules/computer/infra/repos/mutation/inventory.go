@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"slices"
+	"time"
 
 	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
@@ -108,6 +109,11 @@ func (r *Repository) inspectProcessHistoryStream(ctx context.Context, selection 
 	}
 	if observation.restream(witnesses) != nil || ctx.Err() != nil {
 		return unknown, unavailable()
+	}
+	r.unsettled = make(map[string]time.Time, len(q.unsettledWrites))
+	for _, key := range q.unsettledWrites {
+		stat := witnesses[key].stat
+		r.unsettled[key] = time.Unix(stat.Mtim.Unix())
 	}
 	return unknown, nil
 }

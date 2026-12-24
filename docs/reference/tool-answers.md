@@ -1,0 +1,62 @@
+# What a tool answer tells ChatGPT to do
+
+Every answer of the Computer MCP that is not `ok` carries a `message` beside its
+`status` and `code`. ChatGPT reads it to decide the next call, so it says what is
+known to have happened and the one next step. The words come from
+[`answers.ts`](../../apps/desktop/bridge/answers.ts);
+[`answers.test.ts`](../../apps/desktop/bridge/answers.test.ts) holds every code
+that the sources can answer with, so a new code without an answer fails there.
+
+`retry: "never"` in an answer is about the call that was made: the same operation
+ID is never sent again. A read that got no result can be called again, and its
+message says so.
+
+An argument that a tool's schema refuses never reaches Farol. Such an answer has
+no status: it is the MCP SDK's error text, which names the argument and the rule
+it broke.
+
+## What each status leaves open
+
+`refused`, `unavailable` and `unsupported` mean that this call did nothing.
+`unknown` means that it may have. The sentence an effect adds:
+
+| Tool                                           | Nothing happened                                                                                                                           | It may have happened                                                                                                                                                               |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `computer_workspace_write`, `_edit`, `_remove` | This call changed nothing; if this operationId was sent before, that change may have been made: read it with computer_mutation_read.       | The change may have been made: do not send it again. Read it with computer_mutation_read first.                                                                                    |
+| `computer_shell_start`                         | This call started nothing; if this operationId was sent before, that command may have run: read it with computer_shell_read by its handle. | The command may have started: do not start it again, with this operationId or a new one. No handle came back to read it by, so check what it would have changed, or ask the owner. |
+| `computer_shell_cancel`                        | This call cancelled nothing. Read the command with computer_shell_read for how it stands.                                                  | The cancel may or may not have reached the command: do not send it again. Read the command with computer_shell_read.                                                               |
+| `coding_task_create`, `_message`, `_continue`  | This call did not do what was asked; if this operationId was sent before, read what became of it with coding_task_operation_read.          | The request may have reached the provider: do not send it again under a new operationId. Read it with coding_task_operation_read and this one.                                     |
+| `coding_task_stop`                             | This call did not stop the turn. Read coding_task_status before any other request.                                                         | The request may have reached the provider: do not send it again under a new operationId. Read it with coding_task_operation_read and this one.                                     |
+| `farol_connector_verify`, `_catalogue`         | This call verified nothing: do not send it again. The owner can run the check again in Setup → Add to ChatGPT.                             | The check may have been recorded: do not send it again. Call computer_connection_status to see what stands.                                                                        |
+
+A read says "calling it again is safe" for `unknown` and `unavailable`. A read
+that looks back at an effect (`computer_mutation_read`, `computer_shell_read`,
+`coding_task_operation_read`) first says that its own failure tells nothing about
+that effect, and each of its `unknown` answers says not to send or start the
+effect again. `computer_connection_status` says instead that the owner's check
+may have been counted.
+
+## Where the code changes the step
+
+| Cause                                          | Step                                                        |
+| ---------------------------------------------- | ----------------------------------------------------------- |
+| Farol is stopping                              | The owner connects this Mac again: Setup → Connect this Mac |
+| The call ran out of time, or access expired    | Call again; if it fails the same way, the owner reconnects  |
+| The link to Farol does not answer              | If it goes on, the owner disconnects and connects there     |
+| Farol is busy, updating, or access is changing | Wait                                                        |
+| Access changed since the connection started    | `computer_workspace_catalogue`, then the owner reconnects   |
+| The access does not allow it                   | The owner decides, in Setup → Workspaces (Access, Commands) |
+| Arguments, text or path of a file              | Correct them; read or list first                            |
+| An operation ID already stands for something   | Read that record before anything else                       |
+| A task is busy, moved on or in another state   | Read the list, project or status named                      |
+| Farol's own records, helper or lock fail       | Tell the owner                                              |
+
+## Known
+
+- Every answer still carries `context` (profile ID and backend generation) in
+  its structured data, and some read refusals a `diagnosticBinding` digest. No
+  tool needs them from ChatGPT; leaving them out is a change of the answer's
+  schema.
+- The Read only message names the workspace by its label.
+- `retry: "never"` stands on a read that got no result too; only the message says
+  that the read can be repeated.

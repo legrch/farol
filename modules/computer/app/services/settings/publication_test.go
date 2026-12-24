@@ -3,16 +3,17 @@ package settings
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/document"
 	"github.com/legrch/farol/modules/computer/domain/journal"
 	rules "github.com/legrch/farol/modules/computer/domain/settings"
-	"github.com/legrch/farol/pkg/kernel/domain/failure"
 )
 
 func TestAMovedApprovalIsWithdrawnBeforeTheWriteAndPublishedAfterIt(t *testing.T) {
@@ -82,7 +83,7 @@ func TestWhatIsRefusedAndWhatIsUnknown(t *testing.T) {
 // doubt.
 func TestAPublicationThatAStopRefusedLeavesNothingInDoubt(t *testing.T) {
 	s, w := open(t, verified(t))
-	w.publish, w.restricted = failure.New(failure.Refused, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"), true
+	w.publish, w.restricted = errStop, true
 	got, err := s.Publish(t.Context(), PublishCommand{})
 	if err != nil || got.Status != Refused || got.Code != codeAuthority || got.Served.Kind != peer.ServedNone {
 		t.Fatalf("%+v %v", got, err)
@@ -398,6 +399,61 @@ func TestTheNarrowingSurvivesAPublicationAndAnotherChange(t *testing.T) {
 	outcome(t, got, Done, "")
 	if !excludes(w.file) || w.file.Text("general.openAtLaunch") != "computer" {
 		t.Fatal("the narrowing was written over")
+	}
+}
+
+// A settled state is behind the write that has the turn, and behind one that
+// was never read back.
+func TestASettledStateIsBehindWhatIsUnderWay(t *testing.T) {
+	ctx := context.Background()
+	settled := func(s *Service, ctx context.Context) *SettledResult {
+		result, err := s.Settled(ctx, SettledQuery{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	s, w := open(t, verified(t))
+	w.on = map[string]func(){}
+	ended, cancel := context.WithCancel(ctx)
+	cancel()
+	w.on["saved"] = func() {
+		if settled(s, ended).Settled {
+			t.Error("settled beside a write")
+		}
+	}
+	w.loads = 2
+	outcome(t, change(t, s, ChangeCommand{Edit: narrow}), Unknown, "SETTINGS_WRITE_FAILED")
+	w.loads = 1
+	if got := settled(s, ctx); got.Settled || excludes(got.Document) {
+		t.Fatal("settled over a write never read back")
+	}
+	if got := settled(s, ctx); !got.Settled || !excludes(got.Document) {
+		t.Fatal("the file read now is not the settled state")
+	}
+}
+
+// The write of a change which takes access away with no stop confirmed is told
+// so through its context.
+func TestAWriteToldThatNothingStoppedKeepsTheConnection(t *testing.T) {
+	first := verified(t)
+	runtime, err := document.Decode([]byte(`{"state":"ready","runtimeGeneration":"` + strings.Repeat("b", 64) +
+		`","computerGeneration":1,"buildId":"` + strings.Repeat("c", 64) + `","observedAt":"2026-10-04T09:00:00.000Z","connectorGeneration":` +
+		strconv.FormatUint(first.Count("connectors.secureMcp.generation"), 10) + `}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved, err := document.Parse(first.With("connectors.secureMcp.runtime", runtime))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, _ := open(t, saved)
+	removal := ChangeCommand{Rule: rules.Ruled(func(state rules.State) (rules.Delta, error) {
+		return rules.Remove(state, folderID)
+	})}
+	result, err := s.Change(context.WithValue(context.Background(), capability.NothingStopped{}, true), removal)
+	if err != nil || result.Status != Done || result.Document.Text("connectors.secureMcp.runtime.state") != "outcome_unknown" {
+		t.Fatal(err, result.Outcome)
 	}
 }
 
@@ -885,7 +941,7 @@ func route(t *testing.T, project string) *document.Object {
 func TestAWithdrawalRefusedByAStopLeavesTheSettingsReadable(t *testing.T) {
 	saved := verified(t)
 	s, w := open(t, saved)
-	w.withdraw, w.restricted = errPort, true
+	w.withdraw, w.restricted = errStop, true
 	refusedPublication := func() {
 		t.Helper()
 		got, err := s.Publish(t.Context(), PublishCommand{})
@@ -911,7 +967,8 @@ func TestAWithdrawalRefusedByAStopLeavesTheSettingsReadable(t *testing.T) {
 }
 
 // Each kind of write that a Stop refuses holds what it was to take away, by
-// itself: the other ones do not run here.
+// itself: the other ones do not run here. The refusal names the Stop, so one
+// that is over before the refusal is judged changes nothing.
 func TestEachWriteThatAStopRefusedStaysHeld(t *testing.T) {
 	for name, write := range map[string]func(*testing.T, *Service){
 		"a change": func(t *testing.T, s *Service) {
@@ -924,17 +981,22 @@ func TestEachWriteThatAStopRefusedStaysHeld(t *testing.T) {
 			}
 		},
 	} {
-		t.Run(name, func(t *testing.T) {
-			s, w := open(t, verified(t))
-			w.withdraw, w.restricted = errPort, true
-			write(t, s)
-			w.withdraw, w.restricted, w.asked = nil, false, nil
-			if got, err := s.Publish(t.Context(), PublishCommand{}); err != nil || got.Status != Refused || w.served {
-				t.Fatal("served what the refused write was to take away", got, err)
-			}
-			w.asked = nil
-			owners(t, s, w)
-		})
+		for when, pendingStill := range map[string]bool{"the Stop pending": true, "the Stop over since": false} {
+			t.Run(name+", "+when, func(t *testing.T) {
+				s, w := open(t, verified(t))
+				w.withdraw, w.restricted = errStop, pendingStill
+				write(t, s)
+				if w.fenced.Load() {
+					t.Fatal("a refusal by a Stop fenced the writer")
+				}
+				w.withdraw, w.restricted, w.asked = nil, false, nil
+				if got, err := s.Publish(t.Context(), PublishCommand{}); err != nil || got.Status != Refused || w.served {
+					t.Fatal("served what the refused write was to take away", got, err)
+				}
+				w.asked = nil
+				owners(t, s, w)
+			})
+		}
 	}
 }
 
@@ -943,13 +1005,16 @@ func TestEachWriteThatAStopRefusedStaysHeld(t *testing.T) {
 func TestAnApprovalThatOnlyAStopKeptBackIsOwed(t *testing.T) {
 	for name, row := range map[string]struct {
 		withdraw, publish error
+		pending           bool
 	}{
-		"the withdrawal refused":  {withdraw: errPort},
-		"the publication refused": {publish: failure.New(failure.Refused, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")},
+		"the withdrawal refused":                       {withdraw: errStop, pending: true},
+		"the publication refused":                      {publish: errStop, pending: true},
+		"the withdrawal refused, the Stop over since":  {withdraw: errStop},
+		"the publication refused, the Stop over since": {publish: errStop},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, w := open(t, verified(t))
-			w.withdraw, w.publish, w.restricted = row.withdraw, row.publish, true
+			w.withdraw, w.publish, w.restricted = row.withdraw, row.publish, row.pending
 			if got, err := s.Publish(t.Context(), PublishCommand{}); err != nil || got.Code != codeAuthority {
 				t.Fatalf("%+v %v", got, err)
 			}
@@ -959,5 +1024,91 @@ func TestAnApprovalThatOnlyAStopKeptBackIsOwed(t *testing.T) {
 				t.Fatal("not published", w.order())
 			}
 		})
+	}
+}
+
+// A Stop can restrict for as long as this core lives, and the window asks all
+// the time: the volume is not written while one is pending.
+func TestNoVolumeIsAskedWhileAStopRestricts(t *testing.T) {
+	s, w := open(t, verified(t))
+	unreadBack(t, s, w, 1)
+	w.restricted, w.asked = true, nil
+	w.on = map[string]func(){"room": func() { t.Error("the volume was written") }}
+	outcome(t, restore(t, s, &holds{taken: true}), Refused, "AUTHORITY_CHANGE_IN_PROGRESS")
+	w.restricted, w.on = false, nil
+	w.now = w.now.Add(roomRetry)
+	outcome(t, restore(t, s, &holds{}), Done, "")
+	if w.order() != "withdraw publish" {
+		t.Fatal("not published once the Stop was over")
+	}
+}
+
+// Admission marks the write of a change which only takes access away while a
+// Stop restricts: it is saved, unpublished, and no publication gives more than
+// it left. A marked write that gives access is refused as any other.
+func TestAReductionIsSavedWhileAStopRestricts(t *testing.T) {
+	marked := context.WithValue(context.Background(), capability.NothingStopped{}, true)
+	written, err := access("write")(verified(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, w := open(t, written)
+	w.withdraw, w.restricted = errStop, true
+	got, err := s.Change(marked, ChangeCommand{Edit: access("read")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	folder := func(d *document.Object) string {
+		held, _ := d.List("computer.workspaces")[0].(*document.Object)
+		return held.Text("access")
+	}
+	if got.Status != Done || got.Served.Kind != peer.ServedNone || folder(w.file) != "read" || w.served || w.fenced.Load() {
+		t.Fatal(got.Outcome, w.order())
+	}
+	got, err = s.Change(marked, ChangeCommand{Edit: access("write")})
+	if err != nil || got.Status != Refused || folder(w.file) != "read" || w.served {
+		t.Fatal("saved a wider document", got, err)
+	}
+	// A window's asking publishes nothing and shows no new state meanwhile.
+	before, _ := s.Snapshot(t.Context(), SnapshotQuery{})
+	w.asked = nil
+	outcome(t, restore(t, s, &holds{}), Refused, "AUTHORITY_CHANGE_IN_PROGRESS")
+	after, _ := s.Snapshot(t.Context(), SnapshotQuery{})
+	if w.order() != "" || after.Sequence != before.Sequence {
+		t.Fatal("tried, or a new state was shown", w.order())
+	}
+	w.withdraw, w.restricted = nil, false
+	w.now = w.now.Add(roomRetry)
+	outcome(t, restore(t, s, &holds{}), Done, "")
+	if !w.served || folder(w.published) != "read" {
+		t.Fatal("served other than what the file holds", w.order())
+	}
+}
+
+// The owner's write which a Stop leaves unpublished is still what they last
+// confirmed: what an earlier refused write was to take away is no longer held,
+// and a publication once none restricts gives this document.
+func TestASavedOwnerWriteUnderAStopEndsWhatWasHeld(t *testing.T) {
+	marked := ByOwner(context.WithValue(context.Background(), capability.NothingStopped{}, true))
+	written, err := access("write")(verified(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, w := open(t, written)
+	w.save = errPort
+	outcome(t, change(t, s, ChangeCommand{Edit: func(d *document.Object) (*document.Object, error) {
+		held, _ := d.List("computer.workspaces")[0].(*document.Object)
+		return d.With("revision", d.Count("revision")+1).
+			With("computer.workspaces", []any{held.With("excludedPaths", []any{"/a/b"})}), nil
+	}}), Refused, "SETTINGS_WRITE_FAILED")
+	w.save, w.withdraw, w.restricted = nil, errStop, true
+	got, err := s.Change(marked, ChangeCommand{Edit: access("read")})
+	if err != nil || got.Status != Done {
+		t.Fatal(got, err)
+	}
+	w.withdraw, w.restricted, w.asked = nil, false, nil
+	outcome(t, restore(t, s, &holds{}), Done, "")
+	if !w.served || !document.Same(w.published, w.file) {
+		t.Fatal("what the owner confirmed stays unpublished", w.order())
 	}
 }

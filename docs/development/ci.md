@@ -18,26 +18,30 @@ Ubuntu `checks` job always runs type, lint, format, architecture, runtime and
 documentation checks, delivery-parity checks, and `scan:secrets`, in parallel
 with the heavy jobs.
 The heavy work runs as parallel jobs, so a pull request waits for the slowest
-one rather than their sum: `portable`, the three parts of the Linux core gate
-and `native`. Together they run every command that the previous single
-`portable` and `native` jobs ran, with two differences: the Linux core gate runs
-apart, in [three parts](#the-parts-of-the-core-gate), and the Mac tests only the
+one rather than their sum: the two parts of `portable`, the three parts of the
+Linux core gate and `native`. Together they run every command that the previous single
+`portable` and `native` jobs ran, with these differences: the Linux core gate runs
+apart, in [three parts](#the-parts-of-the-core-gate); the static checks and the
+secret scan run once, in `checks`; and the Mac tests only the
 Go packages that differ by platform ([Go on the Mac](#go-on-the-mac)).
 Each may be skipped only when the changed paths match the strict docs-only
 allowlist.
 
-- `portable` runs on Ubuntu and executes `task ci:cloud:portable`, which is
-  `task ci:cloud` without `task test:core`: the release preflight, toolchain and
-  type checks, lint and formatting, architecture and runtime checks,
-  documentation, Cloud-selected unit and renderer checks, tooling, VM
-  isolation tests, and secret scanning. `task ci:cloud` itself is that task
-  followed by `task test:core`, so a local run keeps its full meaning and the
-  two cannot drift. A red test group does not hide the next one: the run goes on
-  through every group, fails at the end and lists the red groups, with the red
-  tests of the groups that write a Vitest report; for another group see its
-  output. It stops early only after a group that was killed for its time limit or
-  whose end is not known. The checks before the groups and the tooling, VM and
-  secret checks after them still stop at their first failure.
+- `portable_tests_1` and `portable_tests_2` run on Ubuntu and execute
+  `task ci:portable:1` and `task ci:portable:2`: each its share of the
+  Cloud-selected unit, integration and renderer files
+  ([the parts of the portable tests](#the-parts-of-the-portable-tests)), the
+  first also the release preflight and the tooling checks, the second the VM
+  isolation tests. `portable` then succeeds only when both did. Together with
+  `checks` they run every command of `task ci:cloud:portable`, which is
+  `task ci:cloud` without `task test:core`. `task ci:cloud` itself is that task
+  followed by `task test:core`, so a local run keeps its full meaning and the two
+  cannot drift. A red test group does not hide the next one: the run of a part
+  goes on through every group, fails at the end and lists the red groups, with
+  the red tests of the groups that write a Vitest report; for another group see
+  its output. It stops early only after a group that was killed for its time
+  limit or whose end is not known. The commands before and after the groups
+  still stop at their first failure, and the other part runs either way.
 - `portable_core_computer`, `portable_core_modules` and `portable_core_rest`
   run on Ubuntu and together execute `task test:core`: generated bindings, Go
   import enforcement, root and nested Go race/vet, protocol tests and strict
@@ -60,6 +64,27 @@ allowlist.
   they run over a Linux stand-in of Apple's interpreter and its `renameatx_np`
   ([Computer helper on Linux](cloud-source-integration.md#computer-helper-on-linux)),
   so only this job exercises the helper as macOS runs it.
+
+### The parts of the portable tests
+
+`tooling/portable-test-plan.mjs` divides the files that `task test:cloud` runs.
+Nothing lists the files of a part: every file of the selection goes to one of
+them, the longest first onto the lighter, by the estimates of
+`tooling/cloud-shards.mjs`; a file without an estimate, a new one included,
+counts as a short one. A part is `--scope=cloud --part=<number>/2` of the same
+entry point, with the same groups, time limits and name patterns. Before it runs,
+every part plans all of them and refuses a union that is not the whole selection,
+and `tests/tooling/portable-parts.test.mjs` asks the entry point for each part
+and requires each file once. To rebalance, correct an estimate; to change the
+number of parts, change it in the plan, and the delivery policy asks for the
+jobs, tasks and results that go with it.
+
+`checks` alone runs the type, lint, format, architecture, runtime and
+documentation checks and the secret scan, which the one `portable` job used to
+repeat on the same commit. The delivery policy holds the two together: every
+command of `ci:cloud:portable` must run in a part or in `checks`, and `checks`
+must stay a required job that nothing skips. So a check added to `ci:cloud` needs
+its line in `checks`, and one dropped there fails the policy.
 
 ### The parts of the core gate
 
@@ -86,7 +111,9 @@ directory between the parts in that one file.
 The setup action restores the npm, Go module and Electron downloads in every
 run, and saves them only in a run of `main`. A cache saved for a pull request
 serves no other pull request, and many of them push `main`'s entry out of the
-repository's quota. Nothing runs on a push to `main`, so the daily
+repository's quota. A pull request or a branch of the on-demand Linux run can
+restore only what its own branch, its base branch or `main` saved, so it hits
+only while `main` holds the entry. Nothing runs on a push to `main`, so the daily
 [unstable workflow](#dry-unstable-build) is what saves: its `warm` job for Linux,
 and its build, when `main` changed, for macOS. After a change of `go.sum` or
 `package-lock.json`, runs download again until that next daily run. Build
@@ -141,13 +168,14 @@ checked-out `HEAD` is `GITHUB_SHA` (for a pull request, the commit the checkout
 leaves detached) and end with a guard that requires an unchanged tree and the
 same `HEAD` again. These checks detect revision drift in the working tree; they
 do not make the candidate's own code trustworthy, which still needs independent
-review. The `portable` and `native` jobs print the failed test-scope cases on
-failure.
+review. The parts of `portable` and the `native` job print the failed test-scope
+cases on failure.
 
 Parity is machine-checked: `tests/tooling/delivery-policy.test.mjs` expands each
 job's commands through `Taskfile.yml` and requires the same commands on the same
 platform as the reviewed list of the single-job graph (with `task test:core:native`
-in place of `task test:core` on the Mac), and the delivery policy
+in place of `task test:core` on the Mac, and without the second run of the static
+checks and the secret scan), and the delivery policy
 pins the job graph, runners, `needs`, guards and the `required` script, and
 compares every job of `pr.yml` with its reviewed definition in
 `tooling/reviewed-ci-steps.mjs` (steps, names, order, run text, timeouts). It also
@@ -157,7 +185,8 @@ unconditional first checkout per job with only `fetch-depth: 0` and
 `persist-credentials: false`, and only the Taskfile keys (`desc`, `cmds`,
 `platforms`) that the command expansion models. The policy also pins the
 `changes` job (the base-branch classifier and the `docs_only` output), the
-`checks` steps, the exact text of the `portable_core` and `required` scripts and
+`checks` steps, the exact text of the `portable`, `portable_core` and `required`
+scripts and
 the `setup-ci` action, and allows actions in source-consuming jobs only as the checkout first
 and `setup-ci` second; `setup-ci` may not check out or fetch other revisions.
 Moving a command between jobs is therefore a reviewed change to that list.
@@ -211,10 +240,12 @@ gh workflow run linux.yml --ref <branch> -f scope=all
 ```
 
 `scope` is one of `all`, `checks`, `portable`, `core` and `electron`. The jobs
-`linux-dev checks`, `linux-dev portable` and the three `linux-dev core <part>`
-run the same steps as `checks`, `portable` and the `portable_core` parts above;
-the delivery policy fails if they differ. Scope `core` runs all three parts. `linux-dev electron` is described below, and the delivery policy
-pins its steps. The jobs run in parallel. A new run on the same ref cancels the
+`linux-dev checks`, the two `linux-dev portable <part>` and the three
+`linux-dev core <part>` run the same steps as `checks`, the `portable_tests` parts
+and the `portable_core` parts above; the delivery policy fails if they differ.
+Scope `portable` runs `linux-dev checks` too, where the static checks are, and
+scope `core` runs all three parts. `linux-dev electron` is described below, and
+the delivery policy pins its steps. The jobs run in parallel. A new run on the same ref cancels the
 previous one, whatever its scope. GitHub offers the workflow once the file is on
 `main`, and runs the copy on the selected ref.
 

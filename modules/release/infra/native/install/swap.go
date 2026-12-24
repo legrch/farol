@@ -41,11 +41,7 @@ func (f Files) OpenPlacement(evidence, staged string) (client.InstallPlacement, 
 		parent.Close()
 		return nil, err
 	}
-	flush := f.flush
-	if flush == nil {
-		flush = func(file *os.File) error { return unix.Fsync(int(file.Fd())) }
-	}
-	return &placement{parent: parent, stage: stage, applications: applications, flush: flush}, nil
+	return &placement{parent: parent, stage: stage, applications: applications, flush: f.fileFlush()}, nil
 }
 
 func (p *placement) StageIdentity() (installdomain.Identity, error) { return identity(p.stage) }
@@ -68,28 +64,63 @@ func (p *placement) VerifyStage(ctx context.Context, m installdomain.Manifest) e
 	return err
 }
 
-// durable writes the staged tree to the disk. The files were copied moments
-// ago; a power loss after an unflushed rename can leave the slot holding an app
-// of empty files that no later start accepts. Links live in their directory's
-// entry and are not opened.
-func (p *placement) durable(until time.Time) error {
-	flush := func(path string) error {
-		if !time.Now().Before(until) {
-			return context.DeadlineExceeded
-		}
-		file, err := os.OpenFile(path, os.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
-		if err != nil {
-			return err
-		}
-		return errors.Join(p.flush(file), file.Close())
+// writeOut flushes one file or directory to the disk with flush.
+func writeOut(path string, flush func(*os.File) error) error {
+	file, err := os.OpenFile(path, os.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
+	if err != nil {
+		return err
 	}
-	err := filepath.WalkDir(p.stage.Name(), func(path string, entry fs.DirEntry, err error) error {
+	return errors.Join(flush(file), file.Close())
+}
+
+// writeTree visits the files and directories of root. Links live in their
+// directory's entry and are not opened.
+func writeTree(root string, visit func(path string) error) error {
+	return filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.Type()&fs.ModeSymlink != 0 {
 			return err
 		}
-		return flush(path)
+		return visit(path)
 	})
-	if err != nil {
+}
+
+// WriteAhead writes the staged tree to the disk before the swap's limit starts.
+// Its failure ends the installation: a failed write may be told only once, so
+// the placement's flush before the move can succeed over data that never
+// reached the disk. An absent tree has nothing to write and is left to the
+// swap, which refuses it under its own code. The limit is checked between
+// files; one fsync blocked in the kernel cannot be interrupted.
+func (f Files) WriteAhead(staged string, until time.Time) error {
+	if _, err := os.Lstat(staged); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return writeTree(staged, writeBefore(until, f.fileFlush()))
+}
+
+// writeBefore writes one path out while until has not passed.
+func writeBefore(until time.Time, flush func(*os.File) error) func(string) error {
+	return func(path string) error {
+		if !time.Now().Before(until) {
+			return context.DeadlineExceeded
+		}
+		return writeOut(path, flush)
+	}
+}
+
+func (f Files) fileFlush() func(*os.File) error {
+	if f.flush != nil {
+		return f.flush
+	}
+	return func(file *os.File) error { return unix.Fsync(int(file.Fd())) }
+}
+
+// durable writes the staged tree to the disk. The files were copied moments
+// ago; a power loss after an unflushed rename can leave the slot holding an app
+// of empty files that no later start accepts. After WriteAhead there is little
+// left to write.
+func (p *placement) durable(until time.Time) error {
+	flush := writeBefore(until, p.flush)
+	if err := writeTree(p.stage.Name(), flush); err != nil {
 		return err
 	}
 	// The evidence directory names the staged bundle. Its full sync comes last:
