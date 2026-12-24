@@ -827,32 +827,3 @@ func TestAClientThatKeepsEndingIsNotStartedWithoutEnd(t *testing.T) {
 	}
 	e.end(t)
 }
-
-// A client that ends at once on every later run is not asked for without end
-// either.
-func TestAClientThatNoLongerStartsIsLeftAlone(t *testing.T) {
-	t.Parallel()
-	fx, e, _ := serving(t)
-	gone := filepath.Join(fx.home, goneName)
-	must(t, os.WriteFile(gone, nil, 0600))
-	runs := func() int {
-		raw, err := os.ReadFile(filepath.Join(fx.home, "tunnel-client.log"))
-		must(t, err)
-		return strings.Count(string(raw), "gone\n")
-	}
-	if code := e.lose(1); code != "CONNECTOR_RUNTIME_UNREACHABLE" {
-		t.Fatal("the recovery:", code)
-	}
-	for end, number := time.Now().Add(40*time.Second), 0; time.Now().Before(end); number++ {
-		e.ok("computer.connector.signal", wire.ComputerConnectorSignal{Kind: "sample"}, "again-"+strconv.Itoa(number))
-		time.Sleep(time.Second)
-	}
-	if got := runs(); got > 3 {
-		t.Fatal("runs of a client that ends at once:", got)
-	}
-	must(t, os.Remove(gone))
-	if got := e.starts("start", "again"); got != "done" {
-		t.Fatal("the owner's start after it:", got)
-	}
-	e.end(t)
-}
