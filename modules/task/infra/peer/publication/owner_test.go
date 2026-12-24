@@ -12,7 +12,7 @@ import (
 func TestTheOwnersWayNeedsNoRightButACurrentRouteOfTheTask(t *testing.T) {
 	ctx := context.Background()
 	source, _ := granting("on-request")
-	g, _, _ := grants(source)
+	g, scratch, _ := grants(source)
 	granted, err := g.Current(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -26,8 +26,9 @@ func TestTheOwnersWayNeedsNoRightButACurrentRouteOfTheTask(t *testing.T) {
 	}
 	other := binding
 	other.Model = "other"
-	if got, err := way.Owner(ctx, other); got != nil || err != task.ErrUnavailable {
-		t.Fatal("another task's way", got, err)
+	scratch.opens = 0
+	if got, err := way.Owner(ctx, other); got != nil || err != task.ErrUnavailable || scratch.opens != 0 {
+		t.Fatal("another task's way", got, err, scratch.opens)
 	}
 	late := g
 	late.Now = func() time.Time { return time.Unix(2000, 0) }
@@ -35,7 +36,8 @@ func TestTheOwnersWayNeedsNoRightButACurrentRouteOfTheTask(t *testing.T) {
 		t.Fatal("an expired route is a way", got)
 	}
 	source.current = publicationct.Current{Revision: 4}
-	if got, err := way.Owner(ctx, binding); got != nil || err != task.ErrUnavailable {
-		t.Fatal("a withdrawn route is a way", got, err)
+	scratch.opens = 0
+	if got, err := way.Owner(ctx, binding); got != nil || err != task.ErrUnavailable || scratch.opens != 0 {
+		t.Fatal("a withdrawn route is a way", got, err, scratch.opens)
 	}
 }
