@@ -9,9 +9,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/recovery"
 	domainrecovery "github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
-	"github.com/legrch/farol/pkg/command"
 	"github.com/legrch/farol/pkg/limit"
 	"github.com/legrch/farol/pkg/profile"
+	"github.com/legrch/netgex/command"
 )
 
 // InspectName is the exact first argument of the read-only inspection.

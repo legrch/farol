@@ -9,9 +9,9 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/inspection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
-	"github.com/legrch/farol/pkg/command"
 	"github.com/legrch/farol/pkg/pipe"
 	"github.com/legrch/farol/pkg/profile"
+	"github.com/legrch/netgex/command"
 )
 
 // StateName is the exact first argument of the native state inspection.

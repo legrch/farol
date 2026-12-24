@@ -390,7 +390,7 @@ export async function verifyPackageContent({
   );
   requireValue(
     notices.includes("connectrpc.com/connect/v2 v2.2.0 (Apache-2.0)") &&
-      notices.includes("github.com/legrch/netgex v1.11.1 (MIT)") &&
+      notices.includes("github.com/legrch/netgex v1.12.0 (MIT)") &&
       notices.includes("google.golang.org/protobuf v1.36.12 (BSD-3-Clause)"),
     "PACKAGE_RPC_NOTICE_INVALID",
   );
