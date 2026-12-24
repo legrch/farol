@@ -75,7 +75,11 @@ is its one caller, and no composition builds that yet.
 It needs the message witness, which covers the `asc` order it asks
 `thread/items/list` in, and is unknown without it. A stored item carries diffs
 and output, so it asks for 10 items a page, to the reach of 3200 items, and stops
-paging while a quarter of its time is left, which `truncated` tells. One reply
+paging while a quarter of its time is left, which `truncated` tells. Where the
+caller has a deadline, the read takes three quarters of what the client's own
+close of at most 2 seconds leaves of it, and with less than 1 second starts
+nothing and is unknown, so that a read that hangs still leaves its caller time to
+close the client and to answer. One reply
 over the transport's 8 MiB still ends the connection it came on. So the profile
 lifetime opens a client for each such read, with no dispatch check, and closes it
 after: the client that controls live work is not the one at risk. A turn with so

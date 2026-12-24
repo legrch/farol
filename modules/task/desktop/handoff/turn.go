@@ -115,23 +115,10 @@ func Served(lifetime *profile.Service, failure error, turns Turns, d handoffsvc.
 	if err != nil {
 		return nil, err
 	}
-	d.Lifetime = looking{served, turns.Budget}
+	d.Lifetime = served
 	tasks, err := handoffsvc.New(d)
 	if err != nil {
 		return nil, err
 	}
 	return tasks, nil
-}
-
-// looking keeps the read of a turn's evidence inside the execution part of its
-// call too: a status that could not read it in time still has itself to tell.
-type looking struct {
-	capability.HandoffLifetime
-	budget *budget.Budget
-}
-
-func (l looking) Evidence(ctx context.Context, scope capability.HandoffScope, at task.Reference) (clientport.TurnEvidence, error) {
-	execution, cancel := l.budget.Execution(ctx)
-	defer cancel()
-	return l.HandoffLifetime.Evidence(execution, scope, at)
 }

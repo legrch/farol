@@ -45,10 +45,11 @@
   },
   "TaskHandoffReportedCommand": { "reportedExitCode": 3 },
   "TaskHandoffGap": { "kind": "changed_paths" },
+  "TaskHandoffReportedPath": { "path": "src/main.go" },
   "TaskHandoffEvidence": {
     "reportedCommands": [{ "reportedExitCode": 0 }, {}],
     "commandCount": 2,
-    "reportedPaths": ["src/main.go"],
+    "reportedPaths": [{ "path": "src/main.go" }],
     "unnamedPathCount": 1,
     "fileChangeCount": 2,
     "failedFileChangeCount": 1,

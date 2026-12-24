@@ -90,7 +90,7 @@ func wireList(r *handoffsvc.ListResult) wire.TaskHandoffList {
 
 func wireStatus(r *handoffsvc.StatusResult) wire.TaskHandoffStatus {
 	return wire.TaskHandoffStatus{Row: wireRow(r.Row), Reference: wireReference(r.Reference), Capabilities: wireCapabilities(r.Capabilities), MayNeedApproval: r.MayNeedApproval, Observed: r.Observed,
-		Evidence: wireEvidence(r.Evidence)}
+		Evidence: wireEvidence(r.Evidence), EvidenceState: optional(string(r.EvidenceState))}
 }
 
 // wireEvidence is what Codex reported of an ended turn, nil when none was read.
@@ -100,7 +100,7 @@ func wireEvidence(e *clientport.TurnEvidence) *wire.TaskHandoffEvidence {
 		return nil
 	}
 	out := &wire.TaskHandoffEvidence{ReportedCommands: []wire.TaskHandoffReportedCommand{}, CommandCount: uint32(e.CommandCount),
-		ReportedPaths: append([]string{}, e.ReportedPaths...), UnnamedPathCount: uint32(e.UnnamedPathCount),
+		ReportedPaths: []wire.TaskHandoffReportedPath{}, UnnamedPathCount: uint32(e.UnnamedPathCount),
 		FileChangeCount: uint32(e.FileChangeCount), FailedFileChangeCount: uint32(e.FailedFileChangeCount),
 		OtherCount: uint32(e.OtherCount), Gaps: []wire.TaskHandoffGap{}}
 	for _, command := range e.ReportedCommands {
@@ -110,6 +110,9 @@ func wireEvidence(e *clientport.TurnEvidence) *wire.TaskHandoffEvidence {
 			reported.ReportedExitCode = &code
 		}
 		out.ReportedCommands = append(out.ReportedCommands, reported)
+	}
+	for _, path := range e.ReportedPaths {
+		out.ReportedPaths = append(out.ReportedPaths, wire.TaskHandoffReportedPath{Path: path})
 	}
 	for _, gap := range e.Gaps {
 		out.Gaps = append(out.Gaps, wire.TaskHandoffGap{Kind: string(gap)})

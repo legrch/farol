@@ -27,6 +27,8 @@ const (
 	// bound, and for as many pages as reach the same number of items.
 	evidencePageLimit = 10
 	evidencePageCount = maxPages * pageSize / evidencePageLimit
+	// A read with less time than this is not started.
+	evidenceLeast = time.Second
 )
 
 // Evidence reads the items of one exact ended turn under the checks of Observe.
@@ -34,6 +36,17 @@ const (
 // reply too large for the transport ends this client's connection, so it is asked
 // of a client opened for the read alone.
 func (c *Client) Evidence(parent context.Context, b task.Binding, ref task.Reference) (clientport.TurnEvidence, error) {
+	// A read that hangs must not use up its caller: it gets three quarters of
+	// what the close of this client leaves.
+	if deadline, ok := parent.Deadline(); ok {
+		share := (time.Until(deadline) - closeBudget) * 3 / 4
+		if share < evidenceLeast {
+			return clientport.TurnEvidence{}, task.ErrUnknown
+		}
+		bounded, cancel := context.WithTimeout(parent, share)
+		defer cancel()
+		parent = bounded
+	}
 	ctx, leave, err := c.enter(parent)
 	if err != nil {
 		return clientport.TurnEvidence{}, task.ErrUnknown

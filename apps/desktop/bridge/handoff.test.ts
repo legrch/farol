@@ -480,70 +480,45 @@ it.each([
   },
 );
 
-it("asks for evidence only when asked and passes it on", async () => {
-  const evidence = {
-    reportedCommands: [{ reportedExitCode: 0 }, {}],
-    commandCount: 2,
-    reportedPaths: ["src/a.ts"],
-    unnamedPathCount: 0,
-    fileChangeCount: 1,
-    failedFileChangeCount: 0,
-    otherCount: 0,
-    gaps: [{ kind: "history_completeness" }],
-  };
-  const selected = await mcp(every, (out, sent) => {
-    if (sent.body.includeEvidence)
-      (out.data as Body).evidence = structuredClone(evidence);
-    return out;
-  });
-  const out = await selected.call("coding_task_status", {
-    taskId,
-    includeEvidence: true,
-  });
-  expect(out.content.data).toMatchObject({ evidence });
-  expect(out.content.data).not.toHaveProperty("evidenceUnavailable");
-  await selected.call("coding_task_status", { taskId, includeEvidence: false });
-  expect(selected.sent.map((sent) => sent.body)).toEqual([
-    { taskId, includeEvidence: true },
-    { taskId },
-  ]);
-  expect(JSON.stringify(selected.record.mock.calls)).not.toContain("src/a.ts");
-});
+const evidence = {
+  reportedCommands: [{ reportedExitCode: 0 }, {}],
+  commandCount: 2,
+  reportedPaths: [{ path: "src/a.ts" }],
+  unnamedPathCount: 0,
+  fileChangeCount: 1,
+  failedFileChangeCount: 0,
+  otherCount: 0,
+  gaps: [{ kind: "history_completeness" }],
+};
 
 it.each([
-  ["ended and unread", {}, "unknown", "TASK_OBSERVATION_UNKNOWN"],
-  ["running", { lifecycle: "running" }, "refused", "TASK_STATE_REFUSED"],
-  [
-    "with an outcome pending",
-    { pending: "message" },
-    "refused",
-    "TASK_STATE_REFUSED",
-  ],
+  { evidenceState: "read", evidence },
+  { evidenceState: "unreadable" },
+  { evidenceState: "turn_not_seen_ended" },
 ])(
-  "says why a status of a turn %s carries no evidence",
-  async (_name, change, status, code) => {
+  "asks for evidence only when asked and passes on that it was $evidenceState",
+  async (told) => {
     const selected = await mcp(every, (out, sent) => {
-      if (sent.method === "task.handoff.status")
-        Object.assign((out.data as Body).row as Body, {
-          lifecycle: "completed",
-          ...change,
-        });
+      if (sent.body.includeEvidence)
+        Object.assign(out.data as Body, structuredClone(told));
       return out;
     });
-    for (const includeResult of [false, true]) {
-      const out = await selected.call("coding_task_status", {
-        taskId,
-        includeEvidence: true,
-        includeResult,
-      });
-      expect(out.content).toMatchObject({
-        status: "ok",
-        data: { evidenceUnavailable: { status, code } },
-      });
-      expect(out.content.data).not.toHaveProperty("evidence");
-    }
-    const plain = await selected.call("coding_task_status", { taskId });
-    expect(plain.content.data).not.toHaveProperty("evidenceUnavailable");
+    const out = await selected.call("coding_task_status", {
+      taskId,
+      includeEvidence: true,
+    });
+    expect(out.content).toMatchObject({ status: "ok", data: told });
+    await selected.call("coding_task_status", {
+      taskId,
+      includeEvidence: false,
+    });
+    expect(selected.sent.map((sent) => sent.body)).toEqual([
+      { taskId, includeEvidence: true },
+      { taskId },
+    ]);
+    expect(JSON.stringify(selected.record.mock.calls)).not.toContain(
+      "src/a.ts",
+    );
   },
 );
 

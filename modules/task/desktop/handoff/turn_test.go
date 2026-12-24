@@ -325,18 +325,21 @@ func TestALookTakesOnlyTheExecutionPartOfACall(t *testing.T) {
 	call(t, e.methods, "task.handoff.status", "", wire.TaskHandoffStatusRequest{TaskId: made.TaskId, IncludeEvidence: &asked}, &evidenced)
 	if said := evidenced.Evidence; said == nil || said.CommandCount != 2 || len(said.ReportedCommands) != 2 ||
 		said.ReportedCommands[0].ReportedExitCode == nil || *said.ReportedCommands[0].ReportedExitCode != 0 || said.ReportedCommands[1].ReportedExitCode != nil ||
-		len(said.ReportedPaths) != 1 || said.ReportedPaths[0] != "src/a.go" || len(said.Gaps) != 1 || said.Gaps[0].Kind != "history_completeness" {
-		t.Fatal(evidenced.Evidence)
+		len(said.ReportedPaths) != 1 || said.ReportedPaths[0].Path != "src/a.go" || len(said.Gaps) != 1 || said.Gaps[0].Kind != "history_completeness" ||
+		evidenced.EvidenceState == nil || *evidenced.EvidenceState != "read" {
+		t.Fatal(evidenced.Evidence, evidenced.EvidenceState)
 	}
+	// The read leaves the call time to answer in.
 	bounded("evidence")
-	if plain := e.status(t, made.TaskId); plain.Evidence != nil {
-		t.Fatal("evidence that was not asked for", plain.Evidence)
+	if plain := e.status(t, made.TaskId); plain.Evidence != nil || plain.EvidenceState != nil {
+		t.Fatal("evidence that was not asked for", plain)
 	}
 	// A turn whose work cannot be read is still a turn that ended.
 	e.codex.unread = true
 	var unread wire.TaskHandoffStatus
 	call(t, e.methods, "task.handoff.status", "", wire.TaskHandoffStatusRequest{TaskId: made.TaskId, IncludeEvidence: &asked}, &unread)
-	if unread.Evidence != nil || !unread.Observed || unread.Row.Lifecycle != "completed" {
+	if unread.Evidence != nil || !unread.Observed || unread.Row.Lifecycle != "completed" ||
+		unread.EvidenceState == nil || *unread.EvidenceState != "unreadable" {
 		t.Fatal(unread)
 	}
 }

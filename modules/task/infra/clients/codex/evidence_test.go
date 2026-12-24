@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	clientport "github.com/legrch/farol/modules/task/app/ports/client"
 	task "github.com/legrch/farol/modules/task/domain/task"
@@ -160,6 +161,31 @@ func TestSourceOnlyEvidenceHoldsReportedCodesNamesAndGaps(t *testing.T) {
 				t.Fatal("evidence dispatched work")
 			}
 		})
+	}
+}
+
+// A read that hangs leaves its caller the time to close the client and to answer,
+// and one that has too little left starts nothing.
+func TestSourceOnlyEvidenceLeavesItsCallerTimeToAnswer(t *testing.T) {
+	const closing = 2 * time.Second
+	c, f := newEvidenceFixture(t)
+	release := make(chan struct{})
+	evidencePages(f, "completed", func(int) ([]any, any) { <-release; return nil, nil })
+	t.Cleanup(func() { close(release) })
+	ctx, cancel := context.WithTimeout(context.Background(), 2*closing)
+	defer cancel()
+	_, err := c.Evidence(ctx, c.selection.Binding, completeRef())
+	deadline, _ := ctx.Deadline()
+	if left := time.Until(deadline); !errors.Is(err, task.ErrUnknown) || ctx.Err() != nil || left < closing || len(f.seen("thread/items/list")) != 1 {
+		t.Fatal("the read used what its caller answers in", left, ctx.Err(), err)
+	}
+
+	late, lf := newEvidenceFixture(t)
+	evidencePages(lf, "completed", paged([]any{}))
+	short, stop := context.WithTimeout(context.Background(), closing+time.Second)
+	defer stop()
+	if _, err := late.Evidence(short, late.selection.Binding, completeRef()); !errors.Is(err, task.ErrUnknown) || lf.launches.Load() != 0 {
+		t.Fatal("a read was started without time for it", lf.launches.Load(), err)
 	}
 }
 

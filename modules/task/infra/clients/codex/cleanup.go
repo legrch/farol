@@ -62,6 +62,9 @@ func (c *Client) scheduleCleanup() {
 	}()
 }
 
+// closeBudget is the most Close takes.
+const closeBudget = 2 * time.Second
+
 // Close fences both an in-flight Launch and the retained original proxy. It
 // never interrupts a provider turn or repeats termination/exit collection. Its
 // bounded wait runs outside the read gate, including from authority callbacks.
@@ -69,7 +72,7 @@ func (c *Client) Close(ctx context.Context) error {
 	if ctx == nil {
 		return task.ErrUnavailable
 	}
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, closeBudget)
 	defer cancel()
 	c.mu.Lock()
 	if !c.closeStarted {

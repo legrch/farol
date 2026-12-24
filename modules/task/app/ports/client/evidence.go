@@ -66,7 +66,8 @@ type TurnEvidence struct {
 // EvidenceReader reads the evidence of one exact ended turn and sends nothing. A
 // running turn is task.ErrState, and a turn that cannot be read task.ErrUnknown.
 // One reply too large for the transport ends the client's connection, so it is
-// asked of a client opened for this read alone.
+// asked of a client opened for this read alone. Where ctx has a deadline, a
+// reader ends early enough to be closed and its caller to answer.
 type EvidenceReader interface {
 	Evidence(ctx context.Context, binding task.Binding, at task.Reference) (TurnEvidence, error)
 }
