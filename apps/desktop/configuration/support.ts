@@ -7,6 +7,7 @@ import type { BuildIdentity } from "../../../src/pkg/build-info/identity";
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import { onboardingHelpUrl } from "../../../src/apps/desktop/onboarding-help";
 import type { ProductConfigurationService } from "./product";
+import type { SupportHostFacts } from "./facts";
 import {
   setupCompletionAllowed,
   type SetupCompletionContext,
@@ -58,6 +59,8 @@ export type ConfigurationSupportPorts = Readonly<{
   runtimeState: () => "starting" | "ready";
   runtime: () => Readonly<{ identity: string | null }> | null;
   productAgentCapabilityAvailable: () => boolean;
+  // What ended, and on what: see ./facts.
+  hostFacts: () => SupportHostFacts;
   routeBRuntime: () => object | null;
   taskSurfaceFailures: Readonly<{ size: number }>;
   chatGptRoute: () => SetupRoute | null;
@@ -81,6 +84,7 @@ export function createConfigurationSupport(ports: ConfigurationSupportPorts) {
     runtimeState,
     runtime,
     productAgentCapabilityAvailable,
+    hostFacts,
     routeBRuntime,
     taskSurfaceFailures,
     chatGptRoute,
@@ -177,6 +181,7 @@ export function createConfigurationSupport(ports: ConfigurationSupportPorts) {
             writer: own.writer,
             ...own.counters,
             activeLifecycles: own.activeLifecycleIds.map((id) => ({ id })),
+            ...hostFacts(),
           });
           return exported(receipt);
         } catch (error) {

@@ -3,6 +3,7 @@ package mutation
 import (
 	"context"
 	"errors"
+	"time"
 
 	domain "github.com/legrch/farol/modules/computer/domain/mutation"
 )
@@ -17,6 +18,18 @@ func (r *Repository) FreshHistory(ctx context.Context, fresh bool, selection Set
 		return false, nil
 	}
 	return r.freshHistory(ctx, selection)
+}
+
+// UnsettledWrites names each write that the last inspection found still unsettled
+// by the key of its record, which stays the same for the life of the record, and
+// tells when it was recorded.
+func (r *Repository) UnsettledWrites() map[string]time.Time {
+	if r == nil {
+		return nil
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.unsettled
 }
 
 // Historical process uncertainty is an observation, never permission to replay
@@ -64,10 +77,10 @@ func qualifyProcessHistoryBoundedContext(ctx context.Context, entries []settledB
 // Whatever order the records arrive in, finish reaches the verdict that one pass
 // over all of them would reach.
 type historyQualifier struct {
-	ctx          context.Context
-	selection    SettledSelection
-	unknownWrite bool
-	seen         map[string]bool
+	ctx             context.Context
+	selection       SettledSelection
+	unsettledWrites []string
+	seen            map[string]bool
 	// fetch reads the record under a key again, for the few that a later one
 	// asks for.
 	fetch               func(key string) ([]byte, error)
@@ -218,7 +231,9 @@ func (q *historyQualifier) decoded(key string, raw []byte) (func() error, error)
 		write := intent.Seal.Write
 		keep = func() error {
 			q.reservations[key] = true
-			q.unknownWrite = q.unknownWrite || write
+			if write {
+				q.unsettledWrites = append(q.unsettledWrites, key)
+			}
 			return nil
 		}
 	case (version == 5 || version == 6) && kind == "workspace_connector_process_terminal":
@@ -239,7 +254,9 @@ func (q *historyQualifier) decoded(key string, raw []byte) (func() error, error)
 			}
 		}
 		keep = func() error {
-			q.unknownWrite = q.unknownWrite || unsettled
+			if unsettled {
+				q.unsettledWrites = append(q.unsettledWrites, key)
+			}
 			return q.claim(claims)
 		}
 	case version == 5 && kind == "workspace_connector_process_output":
@@ -400,5 +417,5 @@ func (q *historyQualifier) finish() (bool, error) {
 	if q.ctx.Err() != nil {
 		return false, unavailable()
 	}
-	return q.unknownWrite, nil
+	return len(q.unsettledWrites) != 0, nil
 }

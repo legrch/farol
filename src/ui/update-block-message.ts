@@ -4,19 +4,23 @@ const messages: Readonly<Record<string, string>> = {
   UPDATE_CONNECTOR_ACTIVE:
     "Wait for the connection action in progress to finish before restarting.",
   UPDATE_TASK_ROUTE_NEEDS_DRAIN:
-    "Wait for the current task to finish before restarting.",
+    "A task was not idle, or its state could not be read, so Farol did not restart.",
   UPDATE_BROWSER_OPEN:
     "Close open ChatGPT tabs before restarting so browser work is not interrupted.",
   UPDATE_BROWSER_BUSY:
-    "Wait for the active ChatGPT response, check or voice session to finish before restarting.",
+    "Wait for the active ChatGPT response, sign-in, popup or voice session to finish before restarting.",
   UPDATE_BROWSER_DRAFT:
     "Send or clear the unsent ChatGPT draft and attachments before restarting.",
   UPDATE_BROWSER_STATE_UNKNOWN:
-    "Farol could not confirm that ChatGPT is idle. Installation has not started. Keep your current work.",
+    "Farol could not confirm that ChatGPT is idle, so it did not restart. Keep your current work before you restart.",
   UPDATE_BROWSER_RELEASE_UNCONFIRMED:
     "Farol could not confirm that ChatGPT resumed. Quit Farol and reopen it before updating.",
   UPDATE_WORK_PENDING:
-    "Farol could not confirm that current work has stopped. Installation has not started. Review Activity before trying again.",
+    "Farol could not confirm that other work (an update, a quit, a settings change or a task) had ended, so it did not restart.",
+  UPDATE_RESTORE_NOT_READY:
+    "An earlier restore of the previous version is not settled, so this update cannot start yet.",
+  UPDATE_DISK_FULL:
+    "The disk is full, so Farol could not check or prepare the downloaded update. Free disk space, then quit and reopen Farol.",
   UPDATE_WORK_DRAIN_UNCONFIRMED:
     "Farol could not confirm that local work has finished. Review its current result before restarting.",
   UPDATE_HELPER_GO_CORE_REQUIRED:
@@ -42,6 +46,46 @@ const messages: Readonly<Record<string, string>> = {
     "Farol moved an interrupted update download aside to clean it up and could not put it back. Its files are kept, and Farol checks them again the next time it starts.",
 };
 
+// Why a check or a download stopped, each with its one next step. Nothing was
+// installed: these are said only of a result that needs no recovery.
+const stopped: Readonly<Record<string, string>> = {
+  UPDATE_INTERRUPTED:
+    "The connection to GitHub stopped before Farol had everything, so nothing was installed. Check for updates again.",
+  UPDATE_STAGE_UNAVAILABLE:
+    "Farol could not use its update folder on this Mac, so nothing was installed. Quit and reopen Farol, then check for updates again.",
+  UPDATE_DOWNLOAD_TIMED_OUT:
+    "The download ran past Farol’s 15 minute limit, so it was stopped and nothing was installed. Check for updates again on a faster connection.",
+  UPDATE_RELEASE_WITHDRAWN:
+    "GitHub no longer has this release’s files, so nothing was installed. Check for updates again to see the current release.",
+  UPDATE_CHECKSUM_MISMATCH:
+    "The downloaded file did not match the published release, so it was removed and not installed. Check for updates to download it again.",
+  UPDATE_DISK_FULL:
+    "The disk is full, so the update could not be downloaded and prepared. Nothing was installed. Free disk space, then check for updates again.",
+  UPDATE_ADOPTION_RELEASE_WITHDRAWN:
+    "GitHub no longer has this version’s release file, so Farol couldn’t check this copy. Download Farol from its releases page.",
+};
+
+// GitHub's limit names the time it ends, when GitHub gave one.
+const limited: Readonly<Record<string, string>> = {
+  UPDATE_RATE_LIMITED: "GitHub is limiting requests, so nothing was installed.",
+  UPDATE_ADOPTION_RATE_LIMITED:
+    "GitHub is limiting requests, so Farol couldn’t check its release.",
+};
+
+/** The clock time from which a limit that ends at `retryAt` no longer holds:
+ * rounded up, since a request before the end does nothing. */
+export function limitEndTime(retryAt: number): string {
+  return new Date(Math.ceil(retryAt / 60_000) * 60_000).toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function checkAgain(retryAt: number | undefined): string {
+  if (retryAt === undefined) return "Check for updates again in a few minutes.";
+  return `Check for updates again after ${limitEndTime(retryAt)}.`;
+}
+
 const stageRecoveryCodes: ReadonlySet<string> = new Set(unresolvedStageCodes);
 
 // These failures carry their own guidance, not the generic copy: first-launch
@@ -61,11 +105,26 @@ export function updateBlockMessage(
   return messages[code] ?? fallback;
 }
 
+/**
+ * What holds a Ready update. Only the updater knows whether its timer will
+ * install it, so that is said only when it says so.
+ */
+export function updateHoldMessage(
+  code: string,
+  installsByItself: boolean | undefined,
+): string {
+  const held = updateBlockMessage(code);
+  return installsByItself
+    ? `${held} Farol installs it by itself once this has passed.`
+    : held;
+}
+
 /** A failure projection is not evidence that the installed slot changed. */
 export function updateResultMessage(
   phase: "failed" | "unavailable",
   recoveryRequired = false,
   code?: string,
+  retryAt?: number,
 ): string {
   if (phase === "unavailable")
     return "Farol cannot confirm update availability in this session.";
@@ -76,6 +135,12 @@ export function updateResultMessage(
     return messages[code]!;
   if (code !== undefined && adoptionResultCodes.has(code))
     return messages[code]!;
+  if (!recoveryRequired && code !== undefined) {
+    if (limited[code]) return `${limited[code]} ${checkAgain(retryAt)}`;
+    if (stopped[code]) return stopped[code];
+  }
+  // Recovery verifies the retained package again, at the next start.
+  if (code === "UPDATE_DISK_FULL") return messages[code]!;
   return recoveryRequired
     ? "The update result needs recovery. Farol checks it again the next time it starts."
     : "The update did not finish. Check for updates to try again.";

@@ -3,6 +3,23 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import {
+  ContextSessionBridge,
+  type ContextSessionCallbacks,
+} from "../../apps/desktop/bridge/session";
+import { createCodexContextController } from "../../apps/desktop/provider/context";
+import {
+  createContextHost,
+  type ContextHostPorts,
+} from "../../apps/desktop/task/context";
+import {
+  startEngineContext,
+  startModelRoute,
+} from "../../apps/desktop/task/launch";
+import { LifetimeBridge } from "../../apps/desktop/bridge/lifetime";
+import { startContextCore } from "../../tooling/context-core";
+import { remoteOwner } from "../support/tasks";
+
 import type { ContextSummaryRoute } from "../../apps/desktop/chat/summary";
 import type { ProductTaskContext } from "../../src/modules/chat/contract/product-task";
 import type {
@@ -11,6 +28,7 @@ import type {
 } from "../../src/apps/desktop/chatgpt/route";
 import {
   CONTEXT_CORE_MS,
+  contextExecutable,
   openContextOwner,
   type ContextOwner,
 } from "../support/context";
@@ -196,7 +214,7 @@ async function product(pages: Record<string, Page>) {
       .catch(() => [] as string[]);
     return names.filter((name) => name.endsWith(".json")).length;
   };
-  return { start, fenced, views };
+  return { start, fenced, views, core };
 }
 
 const said = (role: "user" | "assistant", text: string) => ({
@@ -446,5 +464,126 @@ describe("Quit and the task registry", () => {
     // No host is left to take what a closed task was offered.
     await expect(restore(true)).resolves.toEqual([{ task: thread }]);
     await expect(confirm(owner)).resolves.toMatchObject({ ok: false });
+  });
+});
+
+// The state an earlier build keeps: the context store and the raised fences.
+async function kept(core: string): Promise<Record<string, string>> {
+  const state = path.join(core, "state");
+  const roots = [
+    "context-continuity",
+    "secure-mcp-connector/computer-authority/execution-fence",
+  ];
+  const files: Record<string, string> = {};
+  for (const root of roots) {
+    const entries = await fs.readdir(path.join(state, root), {
+      recursive: true,
+      withFileTypes: true,
+    });
+    for (const entry of entries) {
+      if (!entry.isFile()) continue;
+      const file = path.join(entry.parentPath, entry.name);
+      files[path.relative(state, file)] = await fs.readFile(file, "utf8");
+    }
+  }
+  return files;
+}
+
+// A launch of the desktop over the core an earlier run left, with the model
+// route off, as far as it goes for the context.
+async function quietLaunch(root: string) {
+  const core = await startContextCore(await contextExecutable(), root);
+  const contextHost = createContextHost({
+    contextOwnerId: "owner-desktop",
+    contextProviderProfileId: "profile-isolated-farol",
+    contextModel: model,
+    owner: remoteOwner().owner,
+    // An unread registry closes no task: the thread's stays open.
+    tasksLoaded: () => false,
+    liveTaskRoutes: new Map(),
+    publishTasksState: () => undefined,
+    observeLaunch: () => new LifetimeBridge(core).observe(),
+    connectContextSession: (callbacks: ContextSessionCallbacks) =>
+      new ContextSessionBridge(core, callbacks),
+    createCodexContextController,
+  } as unknown as ContextHostPorts);
+  const relay = vi.fn(async () => undefined);
+  const proceed = () => undefined;
+  await startEngineContext({ contextHost }, {}, proceed);
+  await startModelRoute(
+    { contextHost, bridge: { initializeCallerRelay: relay } },
+    {},
+    proceed,
+  );
+  expect(relay).not.toHaveBeenCalled();
+  return { core, contextHost };
+}
+
+// What a Computer read answers a member of that core.
+async function read(core: Awaited<ReturnType<typeof startContextCore>>) {
+  await core.request("computer.member.join", { digest: "a".repeat(64) });
+  return core.request("computer.workspace.read", {});
+}
+
+const fencedRead = {
+  status: "refused",
+  code: "COMPUTER_SUMMARY_PHASE_ACTIVE",
+};
+
+describe("a launch with the model route off", () => {
+  // Nothing of a summary cut at `prepared` left; one cut at `sent` may have.
+  it.each([
+    ["lowers the fence of a summary that never left", "prepared", 0],
+    ["keeps the fence of a summary that may have left", "sent", 1],
+  ] as const)("%s", async (_name, cut, fences) => {
+    const page = new Page();
+    const { start, fenced, core: root } = await product({ [thread]: page });
+    const earlier = await start();
+    page.cut = cut;
+    page.crash = earlier.kill;
+    await expect(compact(earlier)).resolves.toMatchObject({ ok: false });
+    expect(await fenced()).toBe(1);
+
+    const { core, contextHost } = await quietLaunch(root);
+    try {
+      expect(contextHost.recovery.get()).toEqual({
+        status: "reconciled",
+        unresolved: fences,
+      });
+      const answer = expect(await read(core));
+      if (fences === 0) answer.not.toMatchObject(fencedRead);
+      else answer.toMatchObject(fencedRead);
+    } finally {
+      await core.close();
+    }
+    expect(await fenced()).toBe(fences);
+  });
+
+  it("leaves a store without a record as it is, until its task is closed", async () => {
+    const {
+      start,
+      fenced,
+      core: root,
+    } = await product({
+      [thread]: new Page(),
+    });
+    const earlier = await start();
+    expect((await compact(earlier)).ok).toBe(true);
+    await earlier.close();
+    expect(await fenced()).toBe(0);
+    const before = await kept(root);
+    expect(Object.keys(before).length).toBeGreaterThan(0);
+
+    const { core, contextHost } = await quietLaunch(root);
+    try {
+      expect(contextHost.recovery.get()).toEqual({ status: "untouched" });
+      expect(contextHost.controller.get()).toBeNull();
+      expect(await kept(root)).toEqual(before);
+      const controller = await contextHost.contextOfClosedTask();
+      await expect(controller?.delete(thread, model)).resolves.toBe("deleted");
+    } finally {
+      await core.close();
+    }
+    expect(await kept(root)).not.toEqual(before);
   });
 });

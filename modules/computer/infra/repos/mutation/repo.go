@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"time"
 
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	domain "github.com/legrch/farol/modules/computer/domain/mutation"
@@ -43,17 +44,25 @@ type Repository struct {
 	closed   bool
 	fenced   bool
 	closeErr error
+	// unsettled is when each write that never settled was recorded, by the key of
+	// its record. A set is never changed, only replaced.
+	unsettled map[string]time.Time
 }
 
 var _ repo.MutationRepository = (*Repository)(nil)
 
 func newRepository(d storage) *Repository { return &Repository{disk: d} }
 func (r *Repository) ready(ctx context.Context) error {
+	if r != nil && r.disk != nil && !r.closed && r.fenced {
+		return unknown()
+	}
+	return r.readable(ctx)
+}
+
+// readable is ready without the writer's fence.
+func (r *Repository) readable(ctx context.Context) error {
 	if r == nil || r.disk == nil || r.closed {
 		return unavailable()
-	}
-	if r.fenced {
-		return unknown()
 	}
 	if ctx == nil || ctx.Err() != nil {
 		return failure("WORKSPACE_MUTATION_CANCELLED")
@@ -171,6 +180,10 @@ func (r *Repository) Load(ctx context.Context, id domain.Identity) (*domain.Stat
 // Save preserves the TS store's exact no-op and prepared-to-terminal rule.
 // One failed publication attempt fences the whole writer; no Save is retried.
 func (r *Repository) Save(ctx context.Context, state *domain.State) error {
+	state, err := durable(state)
+	if err != nil {
+		return err
+	}
 	raw, err := encode(state)
 	if err != nil {
 		return err

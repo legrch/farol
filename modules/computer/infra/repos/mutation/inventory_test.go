@@ -8,6 +8,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"maps"
 	"math/rand"
 	"os"
 	"os/exec"
@@ -437,8 +438,13 @@ func buildSettledHistory(t *testing.T, records int) (SettledSelection, []settled
 // verdict does not depend on where it lands in a listing.
 func unsettledWrite(t *testing.T) settledBytes {
 	t.Helper()
+	return unsettledProcess(t, "unsettled-write")
+}
+
+func unsettledProcess(t *testing.T, operation string) settledBytes {
+	t.Helper()
 	_, _, scope, intent := processFixture()
-	intent.OperationID = "unsettled-write"
+	intent.OperationID = operation
 	intent.Seal.Write = true
 	key, err := recordKey(processIdentity(scope, intent.OperationID))
 	if err != nil {
@@ -508,6 +514,43 @@ func TestFreshHistoryPastOldFileWallKeepsUnsettledWrite(t *testing.T) {
 		t.Fatalf("unsettled write past the file wall: unknown=%v err=%v", unknown, err)
 	}
 	settledNativePreserved(t, root.Path, before)
+}
+
+// Each unsettled write is told by the key and the time of its own record: a
+// settled write does not count, however late it is.
+func TestFreshHistoryNamesEveryUnsettledWrite(t *testing.T) {
+	selection, settled := settledHistoryFixture(t, 9)
+	first, second := unsettledProcess(t, "unsettled-write"), unsettledProcess(t, "unsettled-write-2")
+	began := time.Unix(1_800_000_000, 5_000_000)
+	for name, unsettled := range map[string][]settledBytes{"none": nil, "one": {first}, "two": {first, second}} {
+		t.Run(name, func(t *testing.T) {
+			root, _, _, _ := settledNativeFixtureForRecords(t, selection, nil, append(slices.Clone(settled), unsettled...))
+			at := func(key string, when time.Time) {
+				if err := os.Chtimes(filepath.Join(root.Path, "mutations", key), when, when); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, entry := range settled {
+				at(entry.key, began.Add(time.Hour))
+			}
+			want := map[string]time.Time{}
+			for n, entry := range unsettled {
+				want[entry.key] = began.Add(time.Duration(n) * time.Minute)
+				at(entry.key, want[entry.key])
+			}
+			r, err := New(context.Background(), root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer r.Close()
+			if unknown, err := r.InspectFreshProcesses(context.Background(), selection); err != nil || unknown != (unsettled != nil) {
+				t.Fatal(unknown, err)
+			}
+			if got := r.UnsettledWrites(); !maps.EqualFunc(got, want, time.Time.Equal) {
+				t.Fatal(got, want)
+			}
+		})
+	}
 }
 
 // Doc 37 test 3. A malformed record deep in the listing still refuses with the

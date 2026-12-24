@@ -1,4 +1,6 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { ProductConfigurationResultSchema } from "../pkg/product-settings/result";
 import type { ConfigurationOutcome } from "./outcome";
 import {
   workspaceEditRefusalMessage,
@@ -87,6 +89,7 @@ describe("guarded edit delivery acknowledgement", () => {
       "WORKSPACE_MUTATION_CONFLICT",
       "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
       "WORKSPACE_MUTATION_NOT_ADMITTED",
+      "WORKSPACE_METADATA_NOT_KEPT",
     ]) {
       expect(
         workspaceEditToAcknowledge(observe, refused(code, operationId)),
@@ -138,10 +141,45 @@ describe("A6 unknown guarded-edit outcome message", () => {
     expect(message).not.toMatch(/\/Users\/|~\/|README/u);
   });
 
+  it("says that an edit that would lose metadata left the file alone", () => {
+    const message = workspaceEditRefusalMessage("WORKSPACE_METADATA_NOT_KEPT");
+    expect(message).toMatch(/not applied/u);
+    expect(message).toMatch(/untouched/u);
+  });
+
   it("leaves every other refusal to its own sentence", () => {
     expect(
       workspaceEditRefusalMessage("WORKSPACE_MUTATION_CONFLICT"),
     ).toBeNull();
     expect(workspaceEditRefusalMessage("WORKSPACE_PATH_REFUSED")).toBeNull();
   });
+});
+
+// Every code a failed edit record may hold, and what the observation of that
+// record answers. After a restart the answer comes from the stored record, and
+// each one is the outcome of the edit: the window must be able to record it.
+const storedRefusals = JSON.parse(
+  readFileSync(
+    new URL("../../tests/fixtures/stored-edit-refusals.json", import.meta.url),
+    "utf8",
+  ),
+) as Record<string, string>;
+
+describe("observing a stored refusal", () => {
+  it.each(Object.entries(storedRefusals))(
+    "delivers the edit refused with %s",
+    (_stored, answered) => {
+      // A code the result cannot carry would reach the window as another one.
+      expect(
+        ProductConfigurationResultSchema.safeParse({
+          ok: false,
+          error: answered,
+          snapshot: { status: "error", error: "SETTINGS_CORRUPT" },
+        }).success,
+      ).toBe(true);
+      expect(
+        workspaceEditToAcknowledge(observe, refused(answered, operationId)),
+      ).toBe(operationId);
+    },
+  );
 });

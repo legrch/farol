@@ -56,6 +56,43 @@ baseline before Go starts. The Go artifact and Shell support roots come from
 this owner-private immutable image, satisfying attestation through the child
 lifetime even if the public app pathname is replaced after this trusted startup.
 
+The first installer records its one placement in
+`~/Library/Application Support/io.github.legrch.farol-installer/current.json`:
+`pending` before it, then `completed`, or `refused` when nothing moved. Every
+shared-slot startup reads the record, and a `pending` one refuses the startup
+with `UPDATE_INSTALLER_CUSTODY_UNCONFIRMED`. Startup settles one such state
+itself: a `farol.bootstrap-install/2` record of this profile and of the running
+build, while no installer holds the custody `lock` and the slot's tree is exactly
+the recorded digest. It then writes `completed` under that lock, in the same file
+and schema. Every other pending or unreadable record stays refused. The notice
+names what ends it: moving that folder aside, after which this copy is checked
+against the published releases as a manually placed one is. Both readers take at
+most 4096 bytes, so a record that would pass that size once `completed` stays
+`pending`. A disk with no room for the settled record is its own notice,
+`UPDATE_INSTALLER_RECORD_DISK_FULL`: free space and open Farol again.
+
+The installer command writes over a consistent pending record, of either schema,
+only when it holds the custody lock and sees the slot empty: no installer is then
+left to make that move, and nothing it would have placed is there. So after an
+installer that stopped before the move, or after the owner removes the app, the
+command can be run again. With anything in the slot it refuses as before, and an
+unreadable or inconsistent record is never written over.
+
+Before the move the installer writes the staged tree to the disk, so a power loss
+after it cannot leave the slot with empty files. It writes the tree once before
+the swap's 45 second limit starts, since a copy just made can take most of it,
+and flushes again before the move. That first write has a limit of ten minutes,
+checked between files, and either it or a failed write ends the installation with
+`INSTALL_SWAP_UNAVAILABLE` before anything has moved or been recorded. A profile that a launch created
+is admitted over the empty slot when its `installed-updates` exists and is empty:
+every update, repair and adoption writes there, so none ever ran. That also
+admits a profile with no `farol-state` and so no promotion lease. One entry is
+not evidence: a private `installed-execution` directory, the running app's cache
+of its own image, which a first start on a full disk leaves half copied. Anything
+else in the directory, or an `installed-updates-quarantine-*` beside it, leaves the
+completed-update conditions in force, and a profile that does not meet them is
+refused with `INSTALL_FRESH_STATE_UNCONFIRMED`.
+
 The unsigned preview starts from an owner-selected, trusted installation. Its
 outer launcher, embedded Electron runtime and first `main.cjs` execute before
 Farol can capture the private image. Snapshot authentication covers the resources
@@ -78,7 +115,10 @@ pending operation or closed-repair generation supplies the expected full tree
 digest. A private complete image under `installed-updates/installed-execution/`
 binds the executable and scripts; physical ASAR copying and hashing use
 `original-fs`. Invalid, displaced or incomplete images never fall back to public
-slot code. A target generation can authenticate from its pending operation
+slot code. A copy in progress is `.capture-<pid>-<uuid>` beside the images. One
+that was not published is never used; the next capture removes it once that
+process has ended. A directory that names no process, from an earlier version,
+is left alone. A target generation can authenticate from its pending operation
 before recovery writes its new settled receipt.
 
 For new shared-slot updates the helper verifies the accepted target tree in
@@ -112,10 +152,11 @@ held by an update or by maintenance is still refused without a notice, because i
 must leave at once. No notice is shown to a background-only, hidden or
 non-interactive launch, or by Dev.
 
-Not covered: either second-copy notice is modal and keeps its process alive until
-it is dismissed. A copy still showing one when an update helper makes its ordinary
-first launch of the new version, which has no `-n`, may be brought forward in
-place of that launch.
+Either second-copy notice is modal and keeps its process alive until it is
+dismissed. It does not stand in the way of an update: every launch a helper or
+the installer makes passes `-n`, so it starts a new process, and the copy showing
+the notice holds no instance lock. A startup refused beside an update is the
+first instance and holds that lock, which is why it shows nothing.
 
 The shared `/Applications` parent must be canonical, root-owned and not world
 writable. Group write is allowed only for the standard macOS administrator group
@@ -535,6 +576,35 @@ These source tests exercise ports and disposable filesystem state. They are not
 proof of a public GitHub download, installed N-to-N+1 upgrade, native relaunch,
 configuration preservation or rollback on the owner's live installation. Those
 require separate release/update receipts from the accepted packaged candidate.
+
+## Why a check or a download stopped
+
+A check or a download that ends without a result to recover says its cause and
+one next step. Nothing was installed by it.
+
+| Code                        | Cause                                               |
+| --------------------------- | --------------------------------------------------- |
+| `UPDATE_NETWORK_FAILURE`    | GitHub could not be reached or answered an error    |
+| `UPDATE_INTERRUPTED`        | the connection stopped before everything arrived    |
+| `UPDATE_DOWNLOAD_TIMED_OUT` | the download passed its 15 minute limit             |
+| `UPDATE_RATE_LIMITED`       | GitHub's 429, or its 403, limit                     |
+| `UPDATE_RELEASE_WITHDRAWN`  | 404 for a release file the catalogue named          |
+| `UPDATE_CHECKSUM_MISMATCH`  | the bytes differ from the manifest; removed         |
+| `UPDATE_DISK_FULL`          | no room in the transfer, extraction or saved record |
+| `UPDATE_STAGE_UNAVAILABLE`  | this Mac's update folder or a record in it failed   |
+
+The limit's end comes from `Retry-After`, or `X-RateLimit-Reset` when nothing
+remains; without either it is one minute, and never more than one hour. The
+updater asks GitHub nothing before it, for an explicit check too. It is held in
+memory: a restarted Farol asks again. The extractor reports only that it could
+not read or write and removes what it wrote, so that failure with less free space
+than four times the archive is taken for a full disk.
+
+A ready update that a full disk stops at Restart, in its check or in the copy
+beside the slot, is kept and says `UPDATE_DISK_FULL`; it is checked again after
+Farol is reopened. A startup that a full disk stops shows the full-disk notice
+(`DESKTOP_DISK_FULL`), also when it was recording the adopted copy. The window says that Farol installs a
+ready update by itself only while the updater's timer will.
 
 ## Prepared external transition
 

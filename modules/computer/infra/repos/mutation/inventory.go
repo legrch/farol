@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"slices"
+	"time"
 
 	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
@@ -125,6 +126,10 @@ func (r *Repository) qualifyHistoryLocked(ctx context.Context, selection Settled
 	}
 	if observation.confirm(stamps) != nil || ctx.Err() != nil {
 		return unknown, unavailable()
+	}
+	r.unsettled = make(map[string]time.Time, len(q.unsettledWrites))
+	for _, key := range q.unsettledWrites {
+		r.unsettled[key] = time.Unix(stamps[key].mtime.Unix())
 	}
 	return unknown, nil
 }
