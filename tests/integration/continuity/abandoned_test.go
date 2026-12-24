@@ -122,3 +122,74 @@ func TestAFailureBeforeTheSendDoesNotBlockTheThread(t *testing.T) {
 		})
 	}
 }
+
+// full is a disk that cannot keep the step back to active, once.
+type full struct {
+	*chatgpt
+	refused bool
+}
+
+func (c *full) Open(ctx context.Context, ref client.PageRef) (client.PageView, bool, error) {
+	if !c.refused && ref.OperationID != "" {
+		return client.PageView{}, false, errors.New("the desktop is gone")
+	}
+	return c.chatgpt.Open(ctx, ref)
+}
+
+func (c *full) Save(ctx context.Context, next session.Session, grant *session.Grant) error {
+	if !c.refused && next.Phase == session.Active && next.Operation == nil {
+		c.refused = true
+		return errors.New("no space left on device")
+	}
+	return c.chatgpt.Save(ctx, next, grant)
+}
+
+// A compaction left requested with nothing recorded of a send was never typed.
+// The same turn asking again runs it, and after a restart, when that turn is
+// gone, the thread takes turns and its next compaction runs.
+func TestAnInterruptedCompactionThatSentNothingDoesNotBlockTheThread(t *testing.T) {
+	for _, later := range []string{"the same turn", "after a restart"} {
+		t.Run(later, func(t *testing.T) {
+			p, _ := open(t, t.TempDir(), 0)
+			c := &full{chatgpt: &chatgpt{product: p, output: string(session.Encode(summary().Content))}}
+			started := func() *chat.Continuity {
+				turns := chat.NewSummaryTurns(chat.SummaryDependencies{Traces: c, Checkpoints: c, Pages: c, Fence: c, Gate: &sync.Mutex{}})
+				continuity, err := chat.NewContinuity(chat.ContinuityDependencies{
+					Owner: "owner-1", Profile: "profile-1", Store: c, Tasks: p.Store, Fences: fences{c.chatgpt}, Engine: turns,
+					Codec: p, Clock: p, IDs: names{}, Gate: &sync.Mutex{},
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return continuity
+			}
+			continuity := started()
+			if _, err := continuity.Replace(ctx, chat.ReplaceCommand{Compaction: compaction}); err == nil {
+				t.Fatal("compacted")
+			}
+			asked := compaction
+			if later == "after a restart" {
+				continuity = started()
+				restored, err := continuity.Restore(ctx, chat.RestoreCommand{Tasks: []string{"thread-1"}, Loaded: true, ModelID: binding.ModelID})
+				if err != nil || len(restored.Views) != 1 || restored.Views[0].View.Phase != session.Active {
+					t.Fatalf("%+v %v", restored, err)
+				}
+				if _, err := continuity.Prepare(ctx, chat.PrepareCommand{
+					ThreadID: "thread-1", TurnID: "turn-2", ModelID: binding.ModelID,
+					Replay: session.Replay{Code: string(chat.CheckpointNotFound)},
+				}); err != nil {
+					t.Fatal(err)
+				}
+				asked.TurnID, asked.SourceBoundary = "turn-3", "message-3"
+			}
+			_, err := continuity.Replace(ctx, chat.ReplaceCommand{Compaction: asked})
+			// The first ask after an interrupted one observes that nothing left.
+			if errors.Is(err, chat.CheckpointNotFound) {
+				_, err = continuity.Replace(ctx, chat.ReplaceCommand{Compaction: asked})
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}

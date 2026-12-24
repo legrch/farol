@@ -118,6 +118,11 @@ turn's attempt and fence stay and it is observed again. `tests/fixtures/history-
 holds what the replaced TypeScript answered. The ceilings of a handoff are Go's
 too: `chat.session.open` answers them and the desktop's codec applies them.
 
+A start first takes back each compaction left requested with no attempt, or a
+prepared one only: nothing of it was typed, and the turn that asked ended with
+its process, so no later request would take it up. The same observation answers
+`SUMMARY_NOT_SUBMITTED` to a turn that asks again in the process that lived on.
+
 `Recover` is what a start makes of the store for the fence: every summary past
 `prepared` is fenced, a store that cannot be read keeps every fence, and a
 fence that cannot be reconciled is held by a sentinel record. An attempt whose

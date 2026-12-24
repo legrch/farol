@@ -406,6 +406,11 @@ func (s *SummaryTurns) observe(ctx context.Context, original session.Original) (
 		if attempt, recorded, err = s.deps.Traces.Attempt(record, binding, operation); err != nil {
 			return session.SummaryReceipt{}, client.ErrSummaryUnread
 		}
+		// The attempt is durable before anything can be typed: with none, and
+		// no turn held here, nothing left.
+		if !recorded && !pending {
+			return unsent(summaryNotSubmitted)
+		}
 		if recorded && attempt.Phase == session.Prepared {
 			if s.deps.Traces.DeleteAttempt(record, binding, operation) != nil {
 				return blocked(summaryStoreFailed)

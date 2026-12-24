@@ -192,6 +192,7 @@ type RestoreResult struct {
 // removes what closed tasks left, only when the registry was read, and then
 // reconciles the fence with what is left.
 func (c *Continuity) Restore(ctx context.Context, cmd RestoreCommand) (*RestoreResult, error) {
+	c.withdrawUnsent(ctx)
 	result := &RestoreResult{}
 	for _, task := range cmd.Tasks {
 		if view, found := Shown(ctx, c.deps.Store, c.binding(task, cmd.ModelID)); found {
@@ -217,6 +218,38 @@ func (c *Continuity) Restore(ctx context.Context, cmd RestoreCommand) (*RestoreR
 	result.Fence = *fence
 	c.recorded(ctx, *fence)
 	return result, nil
+}
+
+// withdrawUnsent takes back the compactions an earlier process asked for and
+// provably never sent. The turn that asked ended with it, so no later request
+// would take one up, and its thread would be refused for good. What cannot be
+// read stays as it is.
+func (c *Continuity) withdrawUnsent(ctx context.Context) {
+	tasks, err := c.deps.Tasks.Tasks(ctx)
+	if err != nil {
+		return
+	}
+	for _, task := range tasks {
+		if !task.Readable {
+			continue
+		}
+		current, found, err := c.deps.Store.Load(ctx, task.Binding)
+		if err != nil || !found || current.Phase != session.CheckpointRequested {
+			continue
+		}
+		asked := current.Operation.Request
+		attempts, err := c.deps.Tasks.Attempts(ctx, task.Binding)
+		if err != nil || slices.ContainsFunc(attempts, func(a session.Attempt) bool {
+			return a.OperationID == asked.OperationID && a.Phase != session.Prepared
+		}) {
+			continue
+		}
+		// With nothing sent this only observes, which restores the session.
+		if end, idle := c.idle(task.Binding.TaskID); idle {
+			_, _ = c.compaction.Compact(ctx, CompactCommand{Binding: task.Binding, Request: asked})
+			end()
+		}
+	}
 }
 
 // recorded keeps what a start concluded, after the fence follows it. A record
