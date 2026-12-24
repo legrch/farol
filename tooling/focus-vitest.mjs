@@ -4,8 +4,10 @@
 // and prints it. So a focused run is not red for a test that needs macOS. The
 // portable scope and the Mac job do not use this file.
 import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   cloudDeferredFiles,
   cloudMixedFiles,
@@ -14,24 +16,52 @@ import {
 import { discoverTests } from "./test-scopes.mjs";
 import { classifyTests } from "./test-scope-plan.mjs";
 
+const countReporter = fileURLToPath(
+  new URL("focus-count.mjs", import.meta.url),
+);
 const rendererConfig = "vitest.renderer.config.ts";
-// Flags whose value is the next argument.
+// Flags that always take a value, which may be the next argument.
 const valued = new Set([
   "-t",
-  "--testNamePattern",
   "-c",
+  "-p",
+  "-r",
+  "--root",
   "--config",
-  "--project",
+  "--testNamePattern",
+  "--dir",
   "--reporter",
-  "--retry",
-  "--bail",
+  "--outputFile",
+  "--mode",
+  "--browser",
   "--pool",
-  "--shard",
+  "--execArgv",
+  "--vmMemoryLimit",
   "--maxWorkers",
+  "--environment",
+  "--shard",
   "--testTimeout",
   "--hookTimeout",
+  "--bail",
+  "--retry",
+  "--repeats",
+  "--diff",
   "--exclude",
+  "--project",
+  "--slowTestThreshold",
+  "--teardownTimeout",
+  "--maxConcurrency",
+  "--fsModuleCachePath",
+  "--attachmentsDir",
+  "--configLoader",
+  "--tagsFilter",
 ]);
+// Vitest takes `--max-workers` for `--maxWorkers`.
+const camelCase = (name) =>
+  name.replace(
+    /([a-z])-([a-z])/gu,
+    (_, end, start) => end + start.toUpperCase(),
+  );
 
 export function parseFocusArgs(args) {
   const filters = [];
@@ -45,13 +75,18 @@ export function parseFocusArgs(args) {
       continue;
     }
     const equals = argument.indexOf("=");
-    const name = equals < 0 ? argument : argument.slice(0, equals);
+    const name = camelCase(equals < 0 ? argument : argument.slice(0, equals));
     let value = equals < 0 ? null : argument.slice(equals + 1);
     if (value === null && valued.has(name)) {
       value = args[++index];
       if (value === undefined)
         throw Error("FOCUS_VITEST_VALUE_MISSING:" + name);
     }
+    // Whether the next word is this flag's value or a filter is not known here.
+    if (value === null && args[index + 1]?.startsWith("-") === false)
+      throw Error(
+        `FOCUS_VITEST_VALUE_UNCLEAR:${name}: write ${name}=<value>, or put the filters before the flags`,
+      );
     if (name === "-t" || name === "--testNamePattern") pattern = value;
     else if (name === "-c" || name === "--config") config = value;
     else if (value === null) flags.push(name);
@@ -77,7 +112,8 @@ export const narrowPattern = (listed, given) =>
 
 /**
  * The Vitest runs of a focused selection, and what they leave out. `files` is
- * the discovered test inventory.
+ * the discovered test inventory. The filters stand right after `run`, where no
+ * flag can take one for its value.
  */
 export function focusRuns(args, files) {
   const { filters, flags, config, pattern } = parseFocusArgs(args);
@@ -112,10 +148,10 @@ export function focusRuns(args, files) {
         files: ordinary,
         args: [
           "run",
+          ...filters,
           ...configured,
           ...flags,
           ...given,
-          ...filters,
           ...apart.flatMap((file) => ["--exclude", file]),
         ],
       });
@@ -136,11 +172,11 @@ export function focusRuns(args, files) {
         files: [file],
         args: [
           "run",
+          file,
           ...configured,
           ...flags,
           "--testNamePattern",
           narrowPattern(cloudPattern(entry), pattern),
-          file,
         ],
       });
     }
@@ -161,23 +197,56 @@ export function describeLeftOut(left) {
   });
 }
 
+// Naming a reporter turns off Vitest's own choice, so that is named with it.
+const reporters = (args) => [
+  ...(args.some((argument) => argument.startsWith("--reporter="))
+    ? []
+    : [
+        "--reporter=default",
+        ...(process.env.GITHUB_ACTIONS === "true"
+          ? ["--reporter=github-actions"]
+          : []),
+      ]),
+  "--reporter=" + countReporter,
+];
+
+// How many cases a run executed; a run that wrote no count proves none.
+function executedCases(file) {
+  try {
+    return Number(readFileSync(file, "utf8"));
+  } catch {
+    return 0;
+  }
+}
+
 function main(args) {
   const { runs, left } = focusRuns(args, discoverTests());
   for (const line of describeLeftOut(left)) process.stdout.write(line + "\n");
+  const counts = mkdtempSync(path.join(os.tmpdir(), "farol-focus-"));
+  let status = 0;
+  let executed = 0;
+  try {
+    for (const [index, run] of runs.entries()) {
+      const count = path.join(counts, String(index));
+      const child = spawnSync(
+        process.execPath,
+        ["node_modules/vitest/vitest.mjs", ...run.args, ...reporters(run.args)],
+        {
+          stdio: "inherit",
+          env: { ...process.env, FOCUS_VITEST_COUNT: count },
+        },
+      );
+      executed += executedCases(count);
+      if (child.status !== 0) status = 1;
+      if (child.signal) break;
+    }
+  } finally {
+    rmSync(counts, { recursive: true, force: true });
+  }
   // A green run that ran nothing would be taken for a pass.
-  if (!runs.length) {
+  if (status === 0 && executed === 0) {
     process.stderr.write("FOCUS_VITEST_NOTHING_TO_RUN_ON_LINUX\n");
     return 1;
-  }
-  let status = 0;
-  for (const run of runs) {
-    const child = spawnSync(
-      process.execPath,
-      ["node_modules/vitest/vitest.mjs", ...run.args],
-      { stdio: "inherit" },
-    );
-    if (child.status !== 0) status = 1;
-    if (child.signal) break;
   }
   return status;
 }

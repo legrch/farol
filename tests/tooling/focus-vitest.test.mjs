@@ -1,10 +1,12 @@
 // A focused run on Linux must leave out what the portable scope leaves out,
 // from the same list, say so, and lose nothing else.
+import { spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import {
   describeLeftOut,
   focusRuns,
   narrowPattern,
+  parseFocusArgs,
 } from "../../tooling/focus-vitest.mjs";
 import {
   cloudDeferredFiles,
@@ -95,7 +97,93 @@ describe("a focused Vitest run on Linux", () => {
     ]) {
       const { runs } = focusRuns(args, files);
       expect(runs).toHaveLength(1);
-      expect(runs[0].args.slice(0, 3)).toEqual(["run", "--config", renderer]);
+      expect(runs[0].args.slice(0, 4)).toEqual([
+        "run",
+        "apps/desktop/renderer",
+        "--config",
+        renderer,
+      ]);
+    }
+  });
+
+  it("puts the filters where no flag can take one for its value", () => {
+    const { runs } = focusRuns(
+      ["lock-flags", "readonly.test", "--silent"],
+      files,
+    );
+    const mixed = "src/modules/computer/infra/native/readonly.test.ts";
+    expect(runs.map((run) => run.args.slice(0, 4))).toContainEqual([
+      "run",
+      "lock-flags",
+      "readonly.test",
+      "--silent",
+    ]);
+    expect(runs.map((run) => run.args.slice(0, 3))).toContainEqual([
+      "run",
+      mixed,
+      "--silent",
+    ]);
+  });
+
+  it("takes the value of a flag that always has one, however it is written", () => {
+    expect(
+      parseFocusArgs([
+        "lock-flags",
+        "--outputFile",
+        "out.json",
+        "--max-workers",
+        "1",
+        "--test-name-pattern=reads",
+        "--silent=false",
+      ]),
+    ).toEqual({
+      filters: ["lock-flags"],
+      flags: ["--outputFile=out.json", "--maxWorkers=1", "--silent=false"],
+      config: null,
+      pattern: "reads",
+    });
+  });
+
+  it("refuses a flag whose value it cannot tell from a filter", () => {
+    for (const flag of ["--silent", "-u", "--changed", "--no-such-flag"])
+      expect(() => parseFocusArgs([flag, "lock-flags"])).toThrow(
+        "FOCUS_VITEST_VALUE_UNCLEAR:" + flag,
+      );
+    expect(() => parseFocusArgs(["lock-flags", "--dir"])).toThrow(
+      "FOCUS_VITEST_VALUE_MISSING:--dir",
+    );
+  });
+
+  // The real entry point and the real Vitest.
+  const focus = (...args) => {
+    const child = spawnSync(
+      process.execPath,
+      ["tooling/focus-vitest.mjs", ...args],
+      { encoding: "utf8" },
+    );
+    return { status: child.status, out: child.stdout + child.stderr };
+  };
+  const nothing = "FOCUS_VITEST_NOTHING_TO_RUN_ON_LINUX";
+
+  it("passes where a selected case ran", { timeout: 60_000 }, () => {
+    const { status, out } = focus("tests/unit/lock-flags", "--silent");
+    expect(status, out).toBe(0);
+    expect(out).not.toContain(nothing);
+  });
+
+  it("fails where no selected case ran", { timeout: 90_000 }, () => {
+    const left = cloudMixedFiles.find((entry) =>
+      entry.file.endsWith("native/readonly.test.ts"),
+    ).excludedTests[0];
+    for (const args of [
+      // Only a case that is left out on Linux.
+      ["native/readonly.test", "-t", left],
+      ["tests/unit/lock-flags", "-t", "no such case"],
+      ["unregistered-app-copy"],
+    ]) {
+      const { status, out } = focus(...args);
+      expect(status, out).toBe(1);
+      expect(out).toContain(nothing);
     }
   });
 

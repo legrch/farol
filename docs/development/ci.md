@@ -124,9 +124,9 @@ and its build, when `main` changed, for macOS. After a change of `go.sum` or
 outputs are never cached.
 
 The setup action builds `task` and `gitleaks` from their pinned versions, about
-half a minute of every job. A job that runs neither passes `gate-tools: "false"`,
-as the focus jobs of a development run do; every job of the workflows above
-builds both.
+half a minute of every job. The input `gate-tools: "false"` leaves both out. It is
+for a development workflow written by hand whose jobs run neither: no job in this
+repository passes it, so every job here builds both.
 
 ### Go on the Mac
 
@@ -262,8 +262,10 @@ A focused Vitest run on Linux goes through
 `node tooling/focus-vitest.mjs <vitest filters and flags>`. It leaves out the
 files and cases that the portable scope leaves out, from the same list
 (`tooling/cloud-test-prerequisites.mjs`), prints each with its reason, and runs
-the window's files with their own configuration. A selection of which nothing
-runs on Linux fails. It selects nothing for any required job.
+the window's files with their own configuration. Put the filters before the
+flags: a word after a flag that does not always take a value is refused, unless it
+is written `--flag=value`. A selection of which no case runs on Linux fails with
+`FOCUS_VITEST_NOTHING_TO_RUN_ON_LINUX`. It selects nothing for any required job.
 
 This is development feedback, **not acceptance**. It has no `required` job, its
 job names differ from every pull request check, and a green run does not replace
