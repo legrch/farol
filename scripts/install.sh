@@ -473,7 +473,8 @@ case "$nonce" in
 esac
 proof="$tmp/startup-proof.json"
 suffix=${tmp##*.}
-/usr/bin/open "$installed" --args "--farol-install-proof=$suffix:$nonce" || fail 'launch request failed; inspect retained recovery files'
+# -n: a process still running from this bundle would otherwise only be activated.
+/usr/bin/open -n "$installed" --args "--farol-install-proof=$suffix:$nonce" || fail 'launch request failed; inspect retained recovery files'
 count=0
 while check_stopped main; do
   [ "$count" -lt 30 ] || fail 'launch not confirmed; inspect retained recovery files'

@@ -133,10 +133,11 @@ or by maintenance is still refused without a notice, because it must leave at
 once. No notice is shown to a background-only or non-interactive launch, or by
 Dev.
 
-Not covered: either second-copy notice is modal and keeps its process alive until
-it is dismissed. A copy still showing one when an update helper makes its ordinary
-first launch of the new version, which has no `-n`, may be brought forward in
-place of that launch.
+Either second-copy notice is modal and keeps its process alive until it is
+dismissed. It does not stand in the way of an update: every launch a helper or
+the installer makes passes `-n`, so it starts a new process, and the copy showing
+the notice holds no instance lock. A startup refused beside an update is the
+first instance and holds that lock, which is why it shows nothing.
 
 The shared `/Applications` parent must be canonical, root-owned and not world
 writable. Group write is allowed only for the standard macOS administrator group

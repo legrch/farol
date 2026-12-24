@@ -303,17 +303,17 @@ execution before an exchange, or a custody check that fails during it, does not
 stop the reopening by itself: custody and the digest are checked again before the
 open.
 
-Which launches are `/usr/bin/open -n`. The LaunchServices root of the desktop
-still runs while the helper does, from the bundle in the slot or the one swapped
-out of it, because it waits for this helper; without `-n` `open` may count it as
-the running app, only activate it, drop the arguments and return zero. Every
-launch that gives a build back passes `-n`: the reopenings above, and the launch
-of the restored source after a compensated apply, a rollback or a recovery that
-settled `rolled_back`. The ordinary
-first launch of a verified target does not. A second start of the root from the
-same slot neither refuses nor hands over: it holds no lock and starts its own
-Electron, and Electron's single-instance lock and the promotion lease keep a
-second app out.
+Every launch the helper makes is `/usr/bin/open -n`. The LaunchServices root of
+the desktop still runs while the helper does, from the bundle in the slot or the
+one swapped out of it, because it waits for this helper; without `-n` `open` may
+count it as the running app, only activate it, drop the arguments and return
+zero. That holds for the first launch of a verified target, for the reopenings
+above and for the launch of the restored source after a compensated apply, a
+rollback or a recovery that settled `rolled_back`. The reference helper passes no
+`-n`. A second start of the root from the same slot neither refuses nor hands
+over: it holds no lock and starts its own Electron, and Electron's
+single-instance lock and the promotion lease keep a second app out. The
+installer's first launch passes `-n` as well.
 
 Live recover runs the apply order (`update_helper.py` 1366-1376): marker capture,
 pre-ACK readiness (the original `inspect_recovery`, observation only), process

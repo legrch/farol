@@ -353,6 +353,9 @@ test("isolated installation orders checks, native placement and launch without G
     assert.ok(!log.includes("osascript"));
     assert.ok(log.indexOf("ditto-stage") < log.indexOf("native-swap"));
     assert.ok(log.indexOf("native-swap") < log.indexOf("open"));
+    // A new instance: a process still running from this bundle would otherwise
+    // be activated, the proof argument dropped and zero returned.
+    assert.match(log, /^open -n \S*Farol\.app --args /m);
     assert.match(
       readFileSync(
         path.join(root, "Applications/Farol.app/Contents/MacOS/Farol"),
@@ -627,7 +630,7 @@ else if (cmd === 'swap') {
 }
 else if (cmd === 'sleep') { if (process.env.SCENARIO === 'early-exit' && fs.existsSync(path.join(root, 'launched'))) fs.rmSync(path.join(root, 'running'), {force:true}); }
 else if (cmd === 'open') {
-  log('open');
+  log('open ' + args.join(' '));
   if (process.env.SCENARIO === 'bad-launch') process.exit(1);
   fs.writeFileSync(path.join(root, 'launched'), 'yes');
   fs.writeFileSync(path.join(root, 'running'), 'yes');
