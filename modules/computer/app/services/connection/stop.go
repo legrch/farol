@@ -44,7 +44,6 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 	s.stopping++
 	s.withdraw()
 	// This Stop speaks for itself, whatever an earlier answer still owed.
-	before := s.owed
 	s.owed = nil
 	s.mu.unlock()
 	s.move()
@@ -72,9 +71,9 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 		switch {
 		case halted.Code == client.TunnelEarlierClient:
 			s.owe(command.By == Owner, halted.Begun)
-		case halted.Status == Done && before != nil:
-			// A confirmed halt asked the lock: that client is gone.
-			s.earlierClosed = true
+		case halted.Status == Done:
+			// A confirmed halt asked the lock: a client waited for before is gone.
+			s.earlierClosed = s.waited
 		}
 		s.mu.unlock()
 	}

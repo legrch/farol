@@ -25,7 +25,7 @@ type debt struct {
 
 // owe takes up such an answer. The caller holds mu.
 func (s *Service) owe(owner bool, begun uint64) {
-	s.owed, s.earlierClosed = &debt{owner: owner, since: begun}, false
+	s.owed, s.waited, s.earlierClosed = &debt{owner: owner, since: begun}, true, false
 }
 
 // cancelOwed drops the debt: a command of the owner speaks for itself.

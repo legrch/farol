@@ -199,6 +199,13 @@ func TestACommandOfTheOwnerCancelsWhatWasOwed(t *testing.T) {
 			w.set(func() { w.stop = done })
 			stopBy(t, s, Owner)
 		}, connector.EarlierClosed},
+		// Also after one in between that failed otherwise.
+		"a Stop that is done later": {func(t *testing.T, w *world, s *Service) {
+			w.set(func() { w.stop = capability.ConnectionAnswer{Status: Unknown, Code: "U"} })
+			stopBy(t, s, Owner)
+			w.set(func() { w.stop = done })
+			stopBy(t, s, Owner)
+		}, connector.EarlierClosed},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := held()
@@ -241,4 +248,12 @@ func TestAnEarlierClientThatIsBackIsAskedAboutFurther(t *testing.T) {
 	w.ticks(t, 1)
 	w.comes(t, from, append(once, once...)...)
 	says(t, s, connector.EarlierClosing)
+}
+
+// Where no answer ever waited, a done Stop says nothing of an earlier client.
+func TestAPlainStopSaysNothingOfAnEarlierClient(t *testing.T) {
+	w := held(func(w *world) { w.stop = capability.ConnectionAnswer{Status: Done} })
+	s := serve(t, w)
+	stopBy(t, s, Owner)
+	says(t, s, "")
 }

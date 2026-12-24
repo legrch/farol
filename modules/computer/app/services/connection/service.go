@@ -123,10 +123,10 @@ type Service struct {
 	// drain is the newest update's drain, under its name.
 	drain   *capability.ConnectionDrain
 	drained string
-	// owed is the Stop still owed over an earlier client, and earlierClosed says
-	// that the last one owed was done.
-	owed          *debt
-	earlierClosed bool
+	// owed is the Stop still owed over an earlier client. waited says that an
+	// answer of this run waited for one, and earlierClosed that it closed.
+	owed                  *debt
+	waited, earlierClosed bool
 	// shown is what the last look saw and sequence its number; changed is closed
 	// and replaced where something may have moved.
 	shown    look
