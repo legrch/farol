@@ -80,7 +80,11 @@ export function UpdateNotice({
             : update.phase === "ready"
               ? update.blockedBy && !isConfirmedBrowserBlock(update.blockedBy)
                 ? `Installation has not started. ${updateBlockMessage(update.blockedBy)}`
-                : "Ready to install. Farol will restart when you choose."
+                : update.blockedBy === "UPDATE_BROWSER_BUSY"
+                  ? "ChatGPT is still working. Installing now interrupts it."
+                  : update.blockedBy === "UPDATE_BROWSER_STATE_UNKNOWN"
+                    ? "Farol could not confirm that ChatGPT is idle. Installing now may interrupt it."
+                    : "Ready to install. Farol will restart when you choose."
               : "A new version is available when you’re ready."}
         </p>
         <button onClick={() => facade.overlay("update")}>View update</button>

@@ -483,18 +483,28 @@ it("keeps a dismissed unresolved notice hidden after a component remount", async
   expect(c.getSnapshot().update).toEqual(failed);
   await act(async () => root.unmount());
 });
-it("offers explicit confirmation when browser activity could not be observed", async () => {
+it.each([
+  [
+    "UPDATE_BROWSER_STATE_UNKNOWN",
+    "Farol could not confirm that ChatGPT is idle. Installing now may interrupt it.",
+  ],
+  [
+    "UPDATE_BROWSER_BUSY",
+    "ChatGPT is still working. Installing now interrupts it.",
+  ],
+])("says what installing does while %s holds it", async (blockedBy, text) => {
   const blocked: InstalledUpdateView = {
     phase: "ready",
     version: available.version,
     deferred: false,
-    blockedBy: "UPDATE_BROWSER_STATE_UNKNOWN",
+    blockedBy,
     notice: available.notice,
   };
   const { host, f } = await mount(blocked);
   const notice = host.querySelector('[aria-label="Update notice"]')!;
   expect(notice.textContent).toContain("is downloaded");
-  expect(notice.textContent).toContain("Ready to install");
+  expect(notice.textContent).toContain(text);
+  expect(notice.textContent).not.toContain("Ready to install");
   expect(notice.textContent).not.toContain("Do not retry this update action");
   expect(button(notice, "Dismiss update notice").disabled).toBe(false);
   await act(async () => button(notice, "View update").click());
