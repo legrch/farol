@@ -105,6 +105,7 @@ function harness(
     installApplicationMenu: vi.fn(),
     runContextFixtureControl: vi.fn(async (..._args: unknown[]) => "fixture"),
     applyRendererLayout: vi.fn(),
+    pageNotice: vi.fn((_request: unknown) => null),
     connectionAdmissionInProgress: vi.fn(() => state.connectionAdmission),
     selectedVisibleTestPlacement: vi.fn((_size: unknown) => ({
       bounds: { x: 1, y: 2, width: 3, height: 4 },
@@ -191,6 +192,7 @@ function harness(
     chatGptRoute: () => fake(chatGptRoute),
     liveTaskRoutes: { get: fake(liveRouteLookup) },
     applyRendererLayout: calls.applyRendererLayout,
+    pageNotice: calls.pageNotice,
   };
   createIpc(ports).install();
   const find = (channel: string): Registration => {
@@ -247,6 +249,7 @@ describe("IPC table registration", () => {
       `handle:${channels.navigationShortcuts}`,
       `handle:${channels.control}`,
       `handle:${channels.browserHistory}`,
+      `handle:${channels.pageNotice}`,
       `on:${channels.layout}`,
     ]);
   });
@@ -366,6 +369,12 @@ describe("IPC sender trust", () => {
       untouched: (h) => h.calls.travelHistory,
     },
     {
+      channel: channels.pageNotice,
+      args: [{ action: "read" }],
+      answer: null,
+      untouched: (h) => h.calls.pageNotice,
+    },
+    {
       channel: channels.layout,
       args: [{}],
       answer: undefined,
@@ -373,7 +382,7 @@ describe("IPC sender trust", () => {
     },
   ];
 
-  it("covers exactly the thirteen product channels the contract names", () => {
+  it("covers exactly the fourteen product channels the contract names", () => {
     expect(refusals.map((entry) => entry.channel)).toEqual(
       harness()
         .registered.map((entry) => entry.channel)

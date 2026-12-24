@@ -79,6 +79,7 @@ function fixture() {
     signInSurfaceId: "sign-in",
     compactBrowser: () => false,
     browserPageLost: () => false,
+    browserNotice: () => false,
     productTasksState: () => ({
       tasks: [...taskViews.keys()].map((taskId) => ({ taskId })),
     }),
@@ -480,5 +481,21 @@ describe("a page that cannot be shown", () => {
       browserPageLost: () => lost,
     }).applyLayout();
     expect(h.events.includes("sign-in:attach")).toBe(attached);
+  });
+});
+
+describe("a notice about the page", () => {
+  it.each([
+    [false, 58],
+    [true, 114],
+  ])("has its own strip above the page: %s", (notice, top) => {
+    const h = fixture();
+    h.state.selectedTaskId = "";
+    h.state.browserHomeSurfaceOpen = true;
+    const layout = surfaceNavigation({
+      ...h.ports,
+      browserNotice: () => notice,
+    }).currentSurfaceLayout();
+    expect(layout?.pageBounds).toMatchObject({ y: top, height: 760 - top });
   });
 });

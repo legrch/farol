@@ -1,6 +1,7 @@
 import { ConnectionTestButton } from "../../../apps/desktop/renderer/probe";
 import { fullCheckNotSent } from "../../../apps/desktop/renderer/fullcheck";
 import { ChatBrowser } from "../../../apps/desktop/renderer/browser";
+import { PageNoticeBar } from "../../../apps/desktop/renderer/notice";
 import {
   Activity,
   type ActivityFilter,
@@ -543,6 +544,14 @@ export function Shell() {
           });
         }}
       >
+        {destination.area === "chatgpt" &&
+          !destination.taskId &&
+          state.pageNotice && (
+            <PageNoticeBar
+              notice={state.pageNotice}
+              onAnswer={(action, id) => facade.answerPageNotice?.(action, id)}
+            />
+          )}
         <EngineStopped snapshot={state} facade={facade} />
         {/* The engine explains a stale window only when it was just read. */}
         {state.status !== "current" &&
