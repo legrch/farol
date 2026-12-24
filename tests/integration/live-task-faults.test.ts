@@ -192,7 +192,7 @@ async function build(seed: ProductTask[]) {
     currentWindow: () => null,
     demoMode: false,
     channels: { tasksState: "tasks" },
-    desktopAdmission: { closed: () => false },
+    desktopAdmission: { closed: () => false, quitInProgress: false },
     owner: {
       get state() {
         return owner.state;
