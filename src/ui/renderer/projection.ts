@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import { shellGeometry } from "../../pkg/shell-layout/geometry";
+import { engineDown } from "../../pkg/ipc/runtime";
 import type { BootstrapProjectionSchema } from "../../../apps/desktop/renderer/snapshot";
 import {
   canGoBack,
@@ -38,11 +39,13 @@ export function layoutArguments(
         ? "settings"
         : "activity",
     state.destination.taskId,
-    state.status !== "current" &&
-      !(
-        state.destination.area === "chatgpt" &&
-        browserPresentationAllowed(state)
-      ),
+    // The message of an engine that keeps stopping must not lie behind a page.
+    state.engine === "stopped" ||
+      (state.status !== "current" &&
+        !(
+          state.destination.area === "chatgpt" &&
+          browserPresentationAllowed(state)
+        )),
     false,
     sidebar,
     state.overlay === "none"
@@ -133,6 +136,7 @@ export function bootstrapPatch(input: {
       sourceDirty: data.build.sourceDirty,
     },
     runtime: data.runtimeState,
+    ...(data.engine ? { engine: data.engine } : {}),
     window:
       state.window === input.windowAtStart ? data.windowState : state.window,
   };
@@ -145,7 +149,8 @@ export function startupStatus(
 ): "stale" | "current" {
   return overflow ||
     state.configuration?.status !== "ready" ||
-    state.runtime !== "ready"
+    state.runtime !== "ready" ||
+    engineDown(state.engine)
     ? "stale"
     : "current";
 }

@@ -1,5 +1,8 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { RendererFacade, WindowSnapshot } from "./contract";
+import { commandAllowed } from "./command-eligibility";
+import { actionFeedback } from "../../../apps/desktop/renderer/intents";
+import type { EngineAction, EngineState } from "../../pkg/ipc/runtime";
 import {
   isConfirmedBrowserBlock,
   updateVersionLabel,
@@ -101,5 +104,70 @@ export function UpdateNotice({
         ×
       </button>
     </section>
+  );
+}
+
+/** How long the line over a finished restart stays. */
+export const restartedLineMs = 10_000;
+
+/** The quiet line while the engine is started again, and after it was. */
+export function EngineLine({ state }: { state: EngineState | undefined }) {
+  const [over, setOver] = useState(false);
+  useEffect(() => {
+    if (state !== "restarted") return;
+    const timer = setTimeout(() => setOver(true), restartedLineMs);
+    return () => {
+      clearTimeout(timer);
+      setOver(false);
+    };
+  }, [state]);
+  if (state !== "restarting" && (state !== "restarted" || over)) return null;
+  return (
+    <small className="engine-line" role="status">
+      {state === "restarting"
+        ? "Farol's engine stopped. Starting it again."
+        : "The engine runs again. Work under way then has an unknown result."}
+    </small>
+  );
+}
+
+/** The one message of an engine that keeps stopping. */
+export function EngineStopped({
+  snapshot,
+  facade,
+}: {
+  snapshot: WindowSnapshot;
+  facade: RendererFacade;
+}) {
+  const asking = useRef(false);
+  if (snapshot.engine !== "stopped") return null;
+  const saved = snapshot.intents["settings:support.export:"];
+  async function ask(action: EngineAction) {
+    if (asking.current) return;
+    asking.current = true;
+    try {
+      await facade.engine?.(action);
+    } finally {
+      asking.current = false;
+    }
+  }
+  return (
+    <div className="notice" role="alert">
+      Farol's engine keeps stopping.
+      <button onClick={() => void ask("retry")}>Try again</button>
+      <button onClick={() => void ask("quit")}>Quit Farol</button>
+      <button
+        disabled={!commandAllowed(snapshot, "support.export")}
+        onClick={() =>
+          void facade.configure(
+            { kind: "support.export" },
+            "settings:support.export:",
+          )
+        }
+      >
+        Save support file…
+      </button>
+      {saved && saved.state !== "pending" && <p>{actionFeedback(saved)}</p>}
+    </div>
   );
 }

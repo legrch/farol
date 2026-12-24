@@ -251,6 +251,10 @@ code {
 .toolbar-title:focus-within {
   overflow: visible;
 }
+/* It wraps in a narrow window instead of being cut off. */
+.toolbar-title .engine-line {
+  white-space: normal;
+}
 .toolbar-title span {
   color: var(--muted);
   font-size: 12px;

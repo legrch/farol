@@ -34,7 +34,8 @@ import { Update } from "../../../apps/desktop/renderer/update";
 import { Search } from "../../../apps/desktop/renderer/search";
 import { pages } from "../../../apps/desktop/renderer/pages";
 import { title } from "../../../apps/desktop/renderer/heading";
-import { UpdateNotice } from "./notice";
+import { EngineLine, EngineStopped, UpdateNotice } from "./notice";
+import { engineDown } from "../../pkg/ipc/runtime";
 import { updateVersionLabel } from "./update-eligibility";
 export function connection(snapshot: WindowSnapshot) {
   return computerSetup(snapshot).label;
@@ -233,6 +234,7 @@ export function Shell() {
           {destination.area === "chatgpt" && state.route === "failed" && (
             <small role="status">ChatGPT page load failed</small>
           )}
+          <EngineLine state={state.engine} />
           {state.environment === "dev" && <small>Development</small>}
           {state.environment === "owner-preview" && <small>Preview</small>}
         </div>
@@ -486,7 +488,8 @@ export function Shell() {
           });
         }}
       >
-        {state.status !== "current" && (
+        <EngineStopped snapshot={state} facade={facade} />
+        {state.status !== "current" && !engineDown(state.engine) && (
           <div className="notice" role="status">
             {state.status === "starting"
               ? "Connecting to Farol…"

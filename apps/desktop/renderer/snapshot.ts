@@ -4,6 +4,7 @@ import { BuildIdentitySchema } from "../../../src/pkg/build-info/identity";
 import {
   BrowserHistoryStateSchema,
   BrowserRouteStatusSchema,
+  EngineStateSchema,
   RuntimeStateSchema,
 } from "../../../src/pkg/ipc/runtime";
 import { ChatHistoryContextSchema } from "../../../src/pkg/ipc/history";
@@ -51,6 +52,7 @@ export const BootstrapProjectionSchema = z.object({
   build: BuildIdentitySchema,
   configuration: ProductConfigurationSnapshotSchema,
   runtimeState: RuntimeStateSchema,
+  engine: EngineStateSchema.optional(),
   independentSession: z.boolean().optional(),
   connectionStatus: ConnectionStatusViewSchema.optional(),
   credentialRecovery: z

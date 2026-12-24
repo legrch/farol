@@ -98,6 +98,7 @@ import {
   BrowserRouteStatusSchema,
   BrowserHistoryStateSchema,
   BrowserHistoryReplySchema,
+  type EngineAction,
 } from "../../pkg/ipc/runtime";
 import { TaskSurfaceStatusSchema } from "../../pkg/ipc/surface";
 import {
@@ -632,6 +633,10 @@ export class WindowController implements RendererFacade {
   }
   async refresh(): Promise<void> {
     await this.refreshReadback();
+  }
+  async engine(action: EngineAction): Promise<void> {
+    // What came of it is what the next bootstrap says.
+    await this.api.engine?.(action)?.catch(() => undefined);
   }
   refreshSignInStatus(): void {
     if (
