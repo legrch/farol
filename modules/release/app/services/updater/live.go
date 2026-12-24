@@ -28,6 +28,9 @@ import (
 //	-> wait for that exact process to exit -> promotion lease + diagnostic Quit observation ->
 //	custody check -> callback scope (Execute once).
 //
+// After the ACK the desktop quits. An attempt that ends with neither an exchange
+// nor a launch asked for reopens the app it left installed, once (relaunch.go).
+//
 // There is no continuation channel and no inherited lease: fd3 is the request
 // and fd4 the ACK, exactly the live launch layout of installed-update-helper.ts.
 
@@ -41,6 +44,9 @@ type liveDependencies struct {
 	// process_start of os.getpid()). It is consulted only through a request
 	// that asked for relaunch.
 	measure func(context.Context, time.Time) (release.HelperSelfIdentity, error)
+	// reopen launches the build left installed by an attempt that exchanged
+	// nothing.
+	reopen func(context.Context, client.UpdaterConfig, release.HelperBuild) error
 	// now supplies the wait budget's start.
 	now func() time.Time
 	// recovery is the policy owner attached to the Milestone of a recover
@@ -264,20 +270,28 @@ func withLive(ctx context.Context, until time.Time, fn func(helper) error, deps 
 			// No custody check between the frame and the observed exit: the
 			// desktop quits on the frame, and its marker is expected to vanish.
 			waitUntil := updaterdomain.WaitUntil(until, deps.now(), request.WaitSeconds)
-			logTo(borrow, "waiting_for_exit", "")
-			if err = admission.Wait(effective, waitUntil); err != nil {
-				return fail(true, err)
-			}
-			if err = admission.Quit(effective); err != nil {
-				return fail(true, err)
-			}
-			if err = check(); err != nil {
-				return err
-			}
-			logTo(borrow, "predecessor_exited", "")
-			callback := deps.state(state{files: borrow, request: requestCopy(request), original: effective, until: until, admission: admission, milestone: milestone, readiness: readiness, execution: deps.execute, relaunch: launch, updateHeld: true})
-			scoped = callback
-			return settleCallback(callback, fn, check)
+			left := departure{until: waitUntil}
+			err = func() error {
+				logTo(borrow, "waiting_for_exit", "")
+				if err := admission.Wait(effective, waitUntil); err != nil {
+					return fail(true, err)
+				}
+				left.asked = true
+				if err := admission.Quit(effective); err != nil {
+					return fail(true, err)
+				}
+				left.held = true
+				if err := check(); err != nil {
+					left.lost = true
+					return err
+				}
+				logTo(borrow, "predecessor_exited", "")
+				callback := deps.state(state{files: borrow, request: requestCopy(request), original: effective, until: until, admission: admission, milestone: milestone, readiness: readiness, execution: deps.execute, relaunch: launch, updateHeld: true})
+				scoped = callback
+				return settleCallback(callback, fn, check)
+			}()
+			deps.reopenUntouched(effective, until, borrow, request, launch, admission, scoped, left)
+			return err
 		})), closeRoutes)
 	}())
 }

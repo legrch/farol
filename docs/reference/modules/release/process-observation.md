@@ -31,6 +31,11 @@ port, parallel updater, new journal schema or fallback engine is introduced.
 4. `WaitExit` consumes one wait after that witness, polls immediately, then sleeps
    at most 100ms, clamped to the remaining budget. Only positively known absence
    within budget succeeds. A different birth refuses as `process_reused`.
+5. `AwaitAbsence` follows the witness and consumes nothing. It asks the probe's
+   `Absent`, signal zero alone, at least once and then every 100ms until the
+   bound, so it still answers after a `ps` that timed out tainted the probe. Only
+   ESRCH succeeds. The live updater uses it to tell that the app it asked to quit
+   is gone.
 
 Service copies share the private witness and consumption state; a caller cannot
 forge it with Python's public `observed=True` shortcut. A failed

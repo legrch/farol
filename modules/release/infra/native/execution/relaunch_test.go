@@ -10,6 +10,8 @@ import (
 	release "github.com/legrch/farol/modules/release/domain"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -233,6 +235,70 @@ func TestNativeMilestoneRelaunchEndToEnd(t *testing.T) {
 				t.Fatal("the launched process was not left running")
 			}
 			lifecycleRequireTree(t, f.app, f.target)
+		})
+	}
+}
+
+// An abandoned helper opens the app it left installed. The fixture is a
+// disposable slot and the launch is recorded, never run.
+func TestReopenLaunchesOnlyTheVerifiedInstalledBuild(t *testing.T) {
+	for _, c := range []struct {
+		name, action, phase string
+		shared              bool
+		changed             bool
+	}{
+		{name: "apply", action: "apply", phase: "rollback_completed"},
+		{name: "rollback", action: "rollback", phase: "completed"},
+		{name: "changed app", action: "apply", changed: true},
+		{name: "changed target", action: "rollback", changed: true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newCompositionFixture(t)
+			app := filepath.Join(f.config.Files.Applications.Name(), "Farol.app")
+			writeLifecycleVector(t, app, "oracle.xml", "")
+			installed := release.HelperBuild{Digest: treeDigest(t, app), Version: "1.2.3-preview.4", BuildID: strings.Repeat("a", 64)}
+			request := f.config.Request
+			request.Schema, request.Action, request.Home = "farol.installed-update/1", c.action, f.root
+			other := request.Target
+			if c.action == "apply" {
+				request.Source, request.Target = installed, other
+			} else {
+				request.Target = installed
+			}
+			f.owner.request, f.config.Request = request, request
+			if c.changed {
+				must(t, os.WriteFile(filepath.Join(app, "Contents/Resources/app/added"), []byte("x"), 0600))
+			}
+			var opened [][]string
+			self := release.HelperSelfIdentity{PID: int64(os.Getpid()), ProcessStart: "birth"}
+			f.config.MeasureSelf = func(context.Context, time.Time) (release.HelperSelfIdentity, error) { return self, nil }
+			f.config.RelaunchArguments = func(context.Context, release.HelperSelfIdentity) ([]string, error) {
+				return []string{"/usr/bin/open", "-a", f.root + "/Applications/Farol.app", "--args", "--farol-installed-update-relaunch={\"phase\":\"completed\"}"}, nil
+			}
+			f.config.open = func(ctx context.Context, _ time.Time, arguments []string, fence func(context.Context) error) error {
+				opened = append(opened, arguments)
+				return fence(ctx)
+			}
+			err := reopen(context.Background(), f.config, func(ctx context.Context) error { return ctx.Err() }, installed)
+			if c.changed {
+				if err == nil || len(opened) != 0 {
+					t.Fatal("an unverified app was opened", err, opened)
+				}
+				return
+			}
+			if err != nil || len(opened) != 1 {
+				t.Fatal(err, opened)
+			}
+			hint := opened[0][len(opened[0])-1]
+			if opened[0][2] != f.root+"/Applications/Farol.app" || !strings.Contains(hint, `"phase":"`+c.phase+`"`) {
+				t.Fatal(opened)
+			}
+			if c.action == "apply" && !strings.Contains(hint, `"buildId":"`+installed.BuildID+`"`) {
+				t.Fatal("the hint does not name the source", hint)
+			}
+			if _, err := os.Stat(filepath.Join(f.path, "journal.json")); !os.IsNotExist(err) {
+				t.Fatal("a journal was written", err)
+			}
 		})
 	}
 }

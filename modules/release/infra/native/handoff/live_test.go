@@ -67,6 +67,8 @@ func TestLiveRecordDeterministicProducerSchema(t *testing.T) {
 type liveBoundWaiter struct {
 	calls               int
 	until, contextUntil time.Time
+	waitErr, absentErr  error
+	awaits              int
 }
 
 func (w *liveBoundWaiter) ConfirmIdentity(context.Context, time.Time) error { return nil }
@@ -74,7 +76,11 @@ func (w *liveBoundWaiter) WaitExit(ctx context.Context, until time.Time) error {
 	w.calls++
 	w.until = until
 	w.contextUntil, _ = ctx.Deadline()
-	return nil
+	return w.waitErr
+}
+func (w *liveBoundWaiter) AwaitAbsence(context.Context, time.Time) error {
+	w.awaits++
+	return w.absentErr
 }
 
 // Real disposable route/borrow/cleanup with a symbolic prepared waiter. This
@@ -376,6 +382,39 @@ func TestUpdateQuitRejectsSuccessorMarkerAfterPredecessorExit(t *testing.T) {
 			}
 			if err := l.CheckUpdateStopped(context.Background()); err == nil {
 				t.Fatal("effect fence accepted a successor or unreadable marker")
+			}
+		})
+	}
+}
+
+// A wait that ended unknown leaves the predecessor unproven until the kernel's
+// absence answer arrives; only then is the Quit observation open.
+func TestAwaitAbsentProvesExitAfterAnUnknownWait(t *testing.T) {
+	for _, gone := range []bool{true, false} {
+		t.Run(fmt.Sprint(gone), func(t *testing.T) {
+			f := newFixture(t)
+			running := filepath.Join(f.statePath, "running.json")
+			marker := `{"schema":1,"pid":42,"startedAt":"2026-10-15T12:00:00.000Z","bootTime":null,"processStart":"Thu Oct 15 12:00:00 2026"}`
+			must(t, os.WriteFile(running, []byte(marker), 0600))
+			waiter := &liveBoundWaiter{waitErr: ErrProcessUnknown}
+			if !gone {
+				waiter.absentErr = ErrProcessUnknown
+			}
+			l, err := NewLive(f.homePath, f.home, f.state, f.v.expected.StateIdentity, 42, f.v.expected.ProcessStart, waiter, time.Now().Add(time.Minute))
+			must(t, err)
+			l.route.reopen = fixtureRoute
+			if err := l.AwaitAbsent(context.Background(), time.Now().Add(time.Second)); err == nil || waiter.awaits != 0 {
+				t.Fatal("an uncaptured predecessor was awaited")
+			}
+			must(t, l.CaptureMarker(context.Background()))
+			if err := l.WaitExit(context.Background(), time.Now().Add(time.Second)); err == nil {
+				t.Fatal("unknown wait succeeded")
+			}
+			must(t, os.Remove(running))
+			err = l.AwaitAbsent(context.Background(), time.Now().Add(time.Second))
+			_, observed := l.ObserveUpdateQuit(context.Background())
+			if (err == nil) != gone || (observed == nil) != gone || waiter.awaits != 1 {
+				t.Fatal(err, observed, waiter.awaits)
 			}
 		})
 	}

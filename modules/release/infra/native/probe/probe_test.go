@@ -563,3 +563,18 @@ func waitExit(s *wait.Service, ctx context.Context, until time.Time) error {
 	}
 	return err
 }
+
+// Absence is its own primitive: a failed ps observation does not silence it.
+func TestAbsentAnswersAfterAFailedObservation(t *testing.T) {
+	p, b, _ := completeFixture("", "denied", 2, false)
+	if _, err := p.Observe(context.Background(), time.Now().Add(time.Second)); err == nil {
+		t.Fatal("the observation did not fail")
+	}
+	if p.Absent() {
+		t.Fatal("a present process read as absent")
+	}
+	b.existence = func(int) bool { return true }
+	if !p.Absent() || b.prepares.Load() != 1 {
+		t.Fatal("absence was not answered, or ps was launched again")
+	}
+}

@@ -231,6 +231,8 @@ type quitPredecessor struct {
 	observed int
 }
 
+func (p *quitPredecessor) AwaitAbsent(context.Context, time.Time) error { return p.ran }
+
 func (p *quitPredecessor) CheckUpdateStopped(context.Context) error { return p.ran }
 
 func (p *quitPredecessor) ObserveUpdateQuit(context.Context) (string, error) {
@@ -370,6 +372,7 @@ type exitedWaiter struct{}
 
 func (exitedWaiter) ConfirmIdentity(context.Context, time.Time) error { return nil }
 func (exitedWaiter) WaitExit(context.Context, time.Time) error        { return nil }
+func (exitedWaiter) AwaitAbsence(context.Context, time.Time) error    { return nil }
 
 // The real marker owner beside the real lease: a refused launch leaves the
 // running marker alone and the helper takes the lease after it; a launch that
@@ -442,5 +445,23 @@ func TestLiveQuitNativeAfterALaunchInTheWindow(t *testing.T) {
 				t.Fatal("custody check refused after the refused launch", err)
 			}
 		})
+	}
+}
+
+// Absence may be established only for the captured predecessor, and it is the
+// handoff owner's answer.
+func TestLiveGoneAsksOnlyForTheMarkedPredecessor(t *testing.T) {
+	a, stopped, _ := waitingAdmission(t, time.Minute)
+	if err := a.Gone(context.Background(), a.until); err != nil {
+		t.Fatal(err)
+	}
+	stopped.ran = handoff.ErrProcessUnknown
+	if err := a.Gone(context.Background(), a.until); err != handoff.ErrProcessUnknown {
+		t.Fatal(err)
+	}
+	stopped.ran = nil
+	a.phase.Store(phaseNone)
+	if err := a.Gone(context.Background(), a.until); err == nil {
+		t.Fatal("an unmarked predecessor was declared gone")
 	}
 }

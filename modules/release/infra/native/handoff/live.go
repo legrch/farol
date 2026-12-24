@@ -166,6 +166,21 @@ func (l *Live) WaitExit(ctx context.Context, originalUntil time.Time) error {
 	})
 }
 
+// AwaitAbsent establishes the captured process's absence after a WaitExit that
+// did not. It is bounded by this owner's own bound, not by the ended wait.
+func (l *Live) AwaitAbsent(ctx context.Context, until time.Time) error {
+	return l.run(ctx, func(ctx context.Context, _ int, _ int) error {
+		if !l.state.markerCaptured {
+			return ErrRunningMarker
+		}
+		if err := l.wait.AwaitAbsence(ctx, until); err != nil {
+			return err
+		}
+		l.state.stopped = true
+		return nil
+	})
+}
+
 // VerifyQuit follows actual WaitExit (live) or the offline owner's acquired
 // promotion lease. It records the first exact confirmed receipt and never adopts
 // a later replacement. This observation alone grants no writer admission.
