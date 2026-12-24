@@ -157,6 +157,16 @@ const UNLISTED_NOTICE: StartupNotice = {
   message:
     "Something went wrong while Farol was starting, so it closed. Your folders were not changed. Open Farol again. If this happens again, report the code below.",
 };
+USER_NOTICES.set("DESKTOP_DISK_FULL", {
+  title: "Your disk is full",
+  message:
+    "Farol could not write to your disk because it is full, so it did not start. Nothing of yours was lost. Free up some space, then open Farol again.",
+});
+USER_NOTICES.set("DESKTOP_DISK_READ_ONLY", {
+  title: "Your disk is read-only",
+  message:
+    "Farol could not write to your disk because it is read-only, so it did not start. Nothing of yours was lost. Restart your Mac, then open Farol again.",
+});
 const UNCONFIRMED_NOTICE: StartupNotice = {
   title: "Farol could not confirm its start",
   message:
@@ -191,6 +201,14 @@ function outcomeUnconfirmed(error: unknown, code: string): boolean {
   );
 }
 
+// A full or read-only disk fails whichever write comes first, under a system
+// message that names a private path: the errno says which of the two it is.
+const DISK_FAILURE_CODES: Readonly<Record<string, string>> = {
+  ENOSPC: "DESKTOP_DISK_FULL",
+  EDQUOT: "DESKTOP_DISK_FULL",
+  EROFS: "DESKTOP_DISK_READ_ONLY",
+};
+
 export function desktopStartupFailureCode(error: unknown): string {
   if (error instanceof BridgeError) {
     if (error.code === PROFILE_NEWER_THAN_BUILD_CODE) return error.code;
@@ -209,6 +227,10 @@ export function desktopStartupFailureCode(error: unknown): string {
         return "GO_CORE_FAILURE";
     }
   }
+  const errno = (error as NodeJS.ErrnoException | null | undefined)?.code;
+  const disk =
+    typeof errno === "string" ? DISK_FAILURE_CODES[errno] : undefined;
+  if (disk) return disk;
   const message = error instanceof Error ? error.message : "";
   return SAFE_FAILURE_CODE.test(message) ? message : "DESKTOP_STARTUP_FAILED";
 }

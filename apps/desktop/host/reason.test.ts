@@ -522,3 +522,55 @@ describe("desktop startup failure boundary", () => {
     });
   });
 });
+
+describe("a start that could not write to the disk", () => {
+  const failure = (code: string) =>
+    Object.assign(new Error(`${code}: write failed, open '/private/x'`), {
+      code,
+    });
+  const shown = async (error: unknown) => {
+    const notify = vi.fn();
+    terminateDesktopStartup(error, "preview", {
+      write: vi.fn(),
+      exit: vi.fn(),
+      notify,
+    });
+    expect(notify).toHaveBeenCalledTimes(1);
+    return notify.mock.calls[0] as [string, string];
+  };
+
+  it.each([
+    [
+      "ENOSPC",
+      "Your disk is full",
+      "Farol could not write to your disk because it is full, so it did not start. Nothing of yours was lost. Free up some space, then open Farol again.\n\nCode: DESKTOP_DISK_FULL",
+    ],
+    [
+      "EDQUOT",
+      "Your disk is full",
+      "Farol could not write to your disk because it is full, so it did not start. Nothing of yours was lost. Free up some space, then open Farol again.\n\nCode: DESKTOP_DISK_FULL",
+    ],
+    [
+      "EROFS",
+      "Your disk is read-only",
+      "Farol could not write to your disk because it is read-only, so it did not start. Nothing of yours was lost. Restart your Mac, then open Farol again.\n\nCode: DESKTOP_DISK_READ_ONLY",
+    ],
+  ])("says what is wrong after %s", async (code, title, message) => {
+    expect(await shown(failure(code))).toEqual([title, message]);
+    const bounded = await runDesktopStartupBoundary("configuration", () => {
+      throw failure(code);
+    }).catch((error: unknown) => error);
+    expect(await shown(bounded)).toEqual([title, message]);
+  });
+
+  it.each([new Error("/private/x"), new Error(""), "not an error", undefined])(
+    "has a sentence for a failure it cannot name (%s)",
+    async (error) => {
+      const [title, message] = await shown(error);
+      expect(title).toBe("Farol could not start");
+      expect(message).toMatch(
+        /^[A-Z][\s\S]+\.\n\nCode: DESKTOP_STARTUP_FAILED$/u,
+      );
+    },
+  );
+});
