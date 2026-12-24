@@ -1,5 +1,6 @@
 import { app, dialog, ipcMain, nativeImage, shell } from "electron";
 import os from "node:os";
+import { recordedCodexProbe } from "../operations/codex";
 import { probeCodexHost } from "../provider/probe";
 import {
   WORKSPACE_EDIT_ACK_HOLD_ENV,
@@ -238,7 +239,7 @@ export function composeStatus(
       buildIdentity,
       directory,
       configurationFailure: base.configurationFailure,
-      probeCodexHost,
+      probeCodexHost: recordedCodexProbe(done.operationsStore, probeCodexHost),
       probeTunnelClient,
       env: process.env,
     }));

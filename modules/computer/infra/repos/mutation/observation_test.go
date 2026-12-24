@@ -354,7 +354,7 @@ func streamFixture(t *testing.T, records int, prepare ...func(mutations string))
 	for _, f := range prepare {
 		f(filepath.Join(root.Path, "mutations"))
 	}
-	d, err := openNativeMode(root, false)
+	d, err := openNativeMode(context.Background(), root, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -563,7 +563,7 @@ func TestStreamRetainsStateNotRecordBytes(t *testing.T) {
 	root, _, _, _ := settledNativeFixtureForRecords(t, selection, nil, entries)
 	files := len(entries)
 	entries = nil
-	d, err := openNativeMode(root, false)
+	d, err := openNativeMode(context.Background(), root, false)
 	if err != nil {
 		t.Fatal(err)
 	}

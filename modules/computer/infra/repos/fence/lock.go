@@ -108,6 +108,11 @@ func (r *Repo) take(how int) (locked int, err error) {
 	return locked, err
 }
 
+// Within is the clock of the fence's owner.
+func (r *Repo) Within(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(ctx, limit)
+}
+
 // Mutation makes the directory that only one raise at a time can make. It is
 // removed by its holder alone: a holder that died leaves it, and every later
 // raise and drain is refused.

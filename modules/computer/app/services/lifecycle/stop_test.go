@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -372,5 +373,70 @@ func TestAStopRaisesWhatAReaderHolds(t *testing.T) {
 	}
 	if !observe().Stopping {
 		t.Fatal("a standing Stop is not seen")
+	}
+}
+
+// The original Stop of an earlier run is released only where no shell command is
+// unproven, neither as a marker nor as the history a start made of one. A held
+// one keeps its marker, where it fences every tool.
+func TestAFreshStartAsksForTheInheritedStopBeforeItArchives(t *testing.T) {
+	_, _, root := fixture(t)
+	shells := filepath.Join(root, fences.Directory)
+	if err := errors.Join(os.Mkdir(shells, 0o700), os.WriteFile(filepath.Join(shells, fences.Shell("left")), nil, 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	var asked []bool
+	pending := true
+	start := func(t *testing.T) *FreshResult {
+		t.Helper()
+		s, _, _ := at(t, root)
+		result, err := s.Fresh(ctx, FreshCommand{
+			Admit: func(context.Context) error { return nil },
+			Inherited: func(_ context.Context, proven bool) (bool, error) {
+				asked = append(asked, proven)
+				return pending && !proven, nil
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	marked := func(t *testing.T) bool {
+		t.Helper()
+		_, repo, _ := at(t, root)
+		fenced, err := repo.Fenced()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return errors.Is(domain.Clean(fenced), domain.ErrShell)
+	}
+	for range 2 {
+		if result := start(t); !result.Interrupted || !marked(t) {
+			t.Fatal("a held stop let its marker become history", result)
+		}
+	}
+	// Without a Stop that waits for it the marker is history as before.
+	pending = false
+	if result := start(t); !result.Interrupted || marked(t) {
+		t.Fatal(result)
+	}
+	// The history of it still counts for a Stop that a later death leaves.
+	start(t)
+	if !slices.Equal(asked, []bool{false, false, false, false}) {
+		t.Fatal(asked)
+	}
+}
+
+// What the owner of the stop cannot answer leaves the start unknown: the core
+// has started by then.
+func TestAFreshStartWhoseInheritedStopCannotBeAskedIsUnknown(t *testing.T) {
+	s, _, _ := fixture(t)
+	_, err := s.Fresh(ctx, FreshCommand{
+		Admit:     func(context.Context) error { return nil },
+		Inherited: func(context.Context, bool) (bool, error) { return false, errDisk },
+	})
+	if !errors.Is(err, errDisk) || failure.Of(err) != failure.Unknown {
+		t.Fatal(err)
 	}
 }
