@@ -3,6 +3,7 @@ import {
   automaticUpdateAvailable,
   automaticUpdateEnabled,
   confirmedRestartAllowed,
+  isConfirmedBrowserBlock,
   updateCheckAllowed,
 } from "../../../../src/ui/renderer/update-eligibility";
 import { useEffect, useState } from "react";
@@ -222,9 +223,13 @@ export function UpdatesWindow({ api }: { api: UpdatesAPI }) {
           <p className="update-notes">{update.notes}</p>
         </details>
       )}
-      {update && "blockedBy" in update && update.blockedBy && (
-        <p role="status">{updateBlockMessage(update.blockedBy)}</p>
-      )}
+      {/* Install and Relaunch closes a confirmed browser block itself. */}
+      {update &&
+        "blockedBy" in update &&
+        update.blockedBy &&
+        !isConfirmedBrowserBlock(update.blockedBy) && (
+          <p role="status">{updateBlockMessage(update.blockedBy)}</p>
+        )}
       {projection && (
         <div className="automatic-update-choice">
           <label>

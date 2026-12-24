@@ -431,6 +431,41 @@ it.each([
     await act(async () => root.unmount());
   },
 );
+it.each([
+  ["UPDATE_BROWSER_OPEN", null],
+  ["UPDATE_BROWSER_DRAFT", null],
+] as const)("explains a restart held by %s", async (blockedBy, message) => {
+  const f = await owner({ ...ready, blockedBy });
+  let emit!: (state: unknown) => void;
+  const api: UpdatesAPI = {
+    state: async () => ({ status: "unavailable" }),
+    onState: (listener) => {
+      emit = listener;
+      return vi.fn();
+    },
+    intent: vi.fn(),
+    close: vi.fn(),
+  };
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  await act(async () => root.render(<UpdatesWindow api={api} />));
+  await act(async () =>
+    emit({
+      status: "ready",
+      projection: projectUpdates(f.c.getSnapshot()),
+      pending: false,
+    }),
+  );
+  if (message) expect(host.textContent).toContain(message);
+  else {
+    // Install and Relaunch closes these itself, and the window says so.
+    expect(host.textContent).toContain("Farol will close open ChatGPT");
+    expect(host.textContent).not.toContain("before restarting so");
+    expect(host.textContent).not.toContain("Send or clear");
+  }
+  await act(async () => root.unmount());
+});
 it("does not treat a plain failure as an unknown outcome", async () => {
   const f = await owner({
     phase: "failed",
