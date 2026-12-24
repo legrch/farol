@@ -2521,7 +2521,7 @@ describe("Read only write refusal (pure/in-memory only)", () => {
         refusalReason: "workspace_read_only",
         operationId: target.operationId,
         retry: "never",
-        message: `This call ${effect === "removed" ? "removed" : "wrote"} nothing; if this operationId was sent before, that change may have been made: read it with computer_mutation_read. Workspace brain is Read only. If writing is needed, the owner can enable Setup → Workspaces → brain → Access → Read & write. Do not repeat this operation; after the owner changes access, use a new operationId.`,
+        message: `This call ${effect === "removed" ? "removed" : "wrote"} nothing. Workspace brain is Read only. If writing is needed, the owner can enable Setup → Workspaces → brain → Access → Read & write. Do not repeat this operation; after the owner changes access, use a new operationId.`,
       });
     }
     expect(mutations.write).toHaveBeenCalledTimes(1);
@@ -2553,6 +2553,35 @@ describe("Read only write refusal (pure/in-memory only)", () => {
       refusalReason: "workspace_read_only",
     });
     expect(onEffectUnknown).not.toHaveBeenCalled();
+  });
+  // The words speak of an earlier send only where one may have had its effect.
+  it("speaks of an earlier call only for an operationId that reached the engine", async () => {
+    const refusing = selected("AUTHORITY_CAPABILITY_DENIED");
+    const { client } = await setup({ mutations: refusing });
+    const send = async () => {
+      const out = await client.callTool({
+        name: "computer_workspace_write",
+        arguments: { ...target, content: "text", expectedSha256: null },
+      });
+      return (out.structuredContent as { message: string }).message;
+    };
+    // Refused both times: nothing earlier can have happened.
+    expect(await send()).not.toContain("earlier");
+    expect(await send()).not.toContain("earlier");
+    const written = refusing.write.getMockImplementation()!;
+    refusing.write.mockImplementationOnce(
+      async (...args) =>
+        ({
+          ...(await written(...args)),
+          status: "unknown",
+        }) as unknown as Awaited<ReturnType<typeof written>>,
+    );
+    await send();
+    expect(await send()).toContain(
+      "An earlier call with this operationId may have made the change",
+    );
+    // And a refused repeat forgets nothing.
+    expect(await send()).toContain("An earlier call");
   });
   it("falls back to the workspace ID when no owner label is known", async () => {
     const { client } = await setup({
@@ -2587,7 +2616,7 @@ describe("Read only write refusal (pure/in-memory only)", () => {
       // What is true of every refused write, then what the code says.
       expect(out.structuredContent).toMatchObject({
         message: expect.stringMatching(
-          /^This call changed nothing; if this operationId was sent before, that change may have been made: read it with computer_mutation_read\. .+ (?:A new attempt needs|After they change it, use) a new operationId\.$/u,
+          /^This call changed nothing\. .+ (?:A new attempt needs|After they change it, use) a new operationId\.$/u,
         ),
       });
     }

@@ -1,5 +1,5 @@
 import type { CallToolResult } from "@modelcontextprotocol/server";
-import { maybeChanged } from "./answers.ts";
+import { before } from "./answers.ts";
 
 // One answer, sent twice, which about doubles its bytes. Both copies stay: a
 // client that takes no structuredContent reads the text, which MCP asks a tool
@@ -54,6 +54,7 @@ export function explainReadOnlyRefusal<
   result: T,
   workspace: string,
   effect: "wrote" | "removed" = "wrote",
+  resent = false,
 ): T | (T & { message: string }) {
   if (
     result.status !== "refused" ||
@@ -62,6 +63,6 @@ export function explainReadOnlyRefusal<
     return result;
   return {
     ...result,
-    message: `This call ${effect} nothing; ${maybeChanged} Workspace ${workspace} is Read only. If writing is needed, the owner can enable Setup → Workspaces → ${workspace} → Access → Read & write. Do not repeat this operation; after the owner changes access, use a new operationId.`,
+    message: `This call ${effect} nothing.${resent ? ` ${before.change}` : ""} Workspace ${workspace} is Read only. If writing is needed, the owner can enable Setup → Workspaces → ${workspace} → Access → Read & write. Do not repeat this operation; after the owner changes access, use a new operationId.`,
   };
 }
