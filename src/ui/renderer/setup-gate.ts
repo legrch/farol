@@ -223,6 +223,7 @@ const folderChange =
   /^settings:computer\.(?:choose-workspace|add-workspace|remove-workspace|update-access|update-commands|update-file-policy|keep-settings):/u;
 const connectionChange =
   /^settings:connector\.(?:save-and-connect|start|repair|stop):/u;
+const STOP_UNFINISHED = "AUTHORITY_STOP_UNFINISHED";
 /** A refused write, by what had already happened when it was refused. */
 export const NOT_SAVED: Readonly<Record<string, string>> = {
   SETTINGS_NOT_SAVED:
@@ -344,7 +345,7 @@ export function everyStepRefusal(
   );
 }
 // Why a change of the folders or of the connection was not made, where the
-// window knows.
+// window knows. A command of the connection changes nothing and has its own words.
 export function folderRefusal(
   result: Intent | null | undefined,
 ): string | null {
@@ -353,9 +354,13 @@ export function folderRefusal(
   const told =
     folderChange.test(result.id) ||
     connectionChange.test(result.id) ||
-    (result.code === "AUTHORITY_STOP_UNFINISHED" &&
+    (result.code === STOP_UNFINISHED &&
       /^settings:(?:computer|host)\./u.test(result.id));
-  return (told && result.code && refusals[result.code]) || null;
+  if (!told || !result.code || !refusals[result.code]) return null;
+  return (
+    (connectionChange.test(result.id) ? everyStepRefusal(result) : null) ??
+    refusals[result.code]!
+  );
 }
 /** The sole Setup gate: only confirmed success for current inputs can advance. */
 export function setupStepCheck(
@@ -518,10 +523,31 @@ export function setupStepCheck(
   const changedAt = lastApplied(folderChange);
   const unsaved = changeHeld(snapshot);
   const order = (intent: Intent) => snapshot.setupCheckOrder?.[intent.id] ?? 0;
+  // Go took a later command of the connection, so the change that had not
+  // finished before it refuses nothing any more.
+  const finishedAt = Math.max(
+    0,
+    ...[...Object.values(snapshot.intents), ...local]
+      .filter(
+        (intent) =>
+          connectionChange.test(intent.id) &&
+          !intent.cancelled &&
+          (intent.state === "applied" ||
+            (intent.state === "refused" && intent.code !== STOP_UNFINISHED)),
+      )
+      .map(order),
+  );
+  const outlived = (intent: Intent) =>
+    intent.code === STOP_UNFINISHED &&
+    intent.id.startsWith("settings:connector.") &&
+    // Without an order nothing is known to be later.
+    order(intent) > 0 &&
+    order(intent) < finishedAt;
   const answered = intents.filter(
     (intent) =>
       intent.state === "refused" &&
       !intent.cancelled &&
+      !outlived(intent) &&
       !(
         intent.code === CHANGE_NOT_SAVED &&
         (snapshot.setupCheckOrder?.[intent.id] ?? 0) <

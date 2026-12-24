@@ -2,6 +2,7 @@ import { commandAllowed } from "../../src/ui/renderer/command-eligibility";
 import { describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import type {
+  Intent,
   RendererFacade,
   WindowSnapshot,
 } from "../../src/ui/renderer/contract";
@@ -207,6 +208,108 @@ it.each([
   expect(result.actionError?.cause ?? result.cause).toBe(
     `Not connected: an earlier change did not finish. Quit Farol, open it again and ${next}. If this stays, export a diagnostic for support.`,
   );
+});
+// The refusal of an engine that was replaced since, before what the new one says.
+describe("an unfinished stop that a later command outlived", () => {
+  const start = "settings:connector.start:";
+  const keyed =
+    "settings:connector.save-and-connect:465a9d2b-2080-4324-8d68-190efb462e01";
+  const unfinished = "AUTHORITY_STOP_UNFINISHED";
+  const said = async (
+    later: Partial<Intent> & Readonly<{ id: string }>,
+    order: Readonly<Record<string, number>>,
+    step: SetupCheckpoint = "connection",
+    earlier = start,
+  ) => {
+    const h = await mount({ step: "connection" });
+    const result = setupStepCheck(
+      {
+        ...syntheticSnapshot(h.c.getSnapshot(), "connection", "refused"),
+        intents: {
+          [earlier]: { id: earlier, state: "refused", code: unfinished },
+          [later.id]: { state: "refused", code: null, ...later },
+        },
+        setupCheckOrder: order,
+      },
+      step,
+    );
+    return `${result.cause} ${result.actionError?.cause ?? ""}`;
+  };
+  const newer = (id: string, earlier = start) => ({
+    [earlier]: 1001,
+    [id]: 1002,
+  });
+  const old = "an earlier change did not finish";
+
+  it("lets the refusal of the next key speak", async () => {
+    const text = await said(
+      { id: keyed, code: "CONNECTOR_CREDENTIAL_STORE_FAILED" },
+      newer(keyed),
+    );
+    expect(text).toContain("Farol could not use the key storage on this Mac.");
+    expect(text).not.toContain(old);
+  });
+
+  it.each([
+    ["settings:connector.stop:", start],
+    ["settings:connector.repair:", start],
+    [keyed, start],
+    [start, "settings:connector.stop:"],
+  ])("is over once %s was applied after %s", async (id, earlier) => {
+    for (const step of ["connection", "folders"] as const)
+      expect(
+        await said({ id, state: "applied" }, newer(id, earlier), step, earlier),
+      ).not.toContain(old);
+  });
+
+  it.each([
+    [
+      "an older refusal",
+      { id: keyed, code: "CONNECTOR_CREDENTIAL_STORE_FAILED" },
+      { [start]: 1002, [keyed]: 1001 },
+    ],
+    [
+      "a refusal of no known order",
+      { id: keyed, code: "CONNECTOR_CREDENTIAL_STORE_FAILED" },
+      { [keyed]: 1001 },
+    ],
+    ["the same refusal", { id: keyed, code: unfinished }, newer(keyed)],
+    [
+      "an unconfirmed one",
+      { id: keyed, state: "unknown" as const },
+      newer(keyed),
+    ],
+    ["a cancelled one", { id: keyed, cancelled: true }, newer(keyed)],
+  ])("still speaks beside %s", async (_name, later, order) => {
+    expect(await said(later, order)).toContain(old);
+  });
+
+  it("leaves a change that was not saved before what came later", async () => {
+    const id = "settings:connector.start:";
+    const h = await mount({ step: "connection" });
+    const result = setupStepCheck(
+      {
+        ...syntheticSnapshot(h.c.getSnapshot(), "connection", "refused"),
+        intents: {
+          [id]: {
+            id,
+            state: "refused",
+            code: "SETTINGS_NOT_SAVED_CONNECTION_STOPPED",
+          },
+          [keyed]: {
+            id: keyed,
+            state: "refused",
+            code: "CONNECTOR_CREDENTIAL_STORE_FAILED",
+          },
+        },
+        setupCheckOrder: newer(keyed),
+      },
+      "connection",
+    );
+    expect(result.actionError?.cause ?? result.cause).toContain(
+      "Not saved: Farol stopped the connection for this change",
+    );
+  });
 });
 const states = [
   "success-current",
