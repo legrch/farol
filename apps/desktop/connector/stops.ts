@@ -25,9 +25,10 @@ const UNKNOWN_SETTINGS = "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN";
 
 export function createConnectorStops(
   changesAuthority: (kind: string) => boolean,
+  engine: () => Readonly<{ backendAvailable: boolean }> | null,
 ) {
   // Each command that stops the connector, until its answer says it is done.
-  const open = new Set<object>();
+  const open = new Set<Readonly<{ kind: unknown }>>();
   // Those that are still asked.
   const asked = new Set<Promise<unknown>>();
 
@@ -49,7 +50,7 @@ export function createConnectorStops(
     answered: () => open.size === 0,
     /** One that did not end cleanly may have left a Stop without an answer. */
     previousRun: (clean: boolean): void => {
-      if (!clean) open.add({});
+      if (!clean) open.add({ kind: "connector.stop" });
     },
     /** Asks a core for a Stop of its own while one has no done answer. */
     settle: async (
@@ -84,19 +85,23 @@ export function createConnectorStops(
     ): Promise<ProductConfigurationResult> => {
       const kind = (value as Readonly<{ kind?: unknown }> | null)?.kind;
       const before = [...open];
-      const wish = {};
+      const wish = { kind };
+      const core = engine();
       if (stops(kind)) open.add(wish);
       const result = await (open.has(wish) ? asking(run()) : run());
       if (result.ok) {
         open.delete(wish);
-        if (SETTLES.has(kind))
-          for (const earlier of before) open.delete(earlier);
+        for (const earlier of before)
+          if (SETTLES.has(kind) || earlier.kind === kind) open.delete(earlier);
       }
-      // A refused change was not made. A Stop that was not done is still wanted,
-      // also one refused because the engine was not there.
+      // A Stop that was not done is still wanted, also one refused because the
+      // engine was not there. A refused change was not made. One that an engine
+      // which lives answers as unknown stays that engine's own to restrict. Only
+      // where the engine was lost before the answer nobody else knows of it.
       else if (
         kind !== "connector.stop" &&
-        mappedOperationOutcome(result.error) !== "unknown"
+        (mappedOperationOutcome(result.error) !== "unknown" ||
+          core?.backendAvailable)
       )
         open.delete(wish);
       return result;

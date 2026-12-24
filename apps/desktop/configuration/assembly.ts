@@ -244,7 +244,10 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
   // Once a command was answered Go looks again, and over an unknown file mark
   // the reply says what Go does about it.
   const around = answeredCommands(() => desktopGoCore()?.connection ?? null);
-  const connectorStops = createConnectorStops(changesComputerAuthority);
+  const connectorStops = createConnectorStops(
+    changesComputerAuthority,
+    desktopGoCore,
+  );
   function configureProduct(
     value: unknown,
   ): Promise<ProductConfigurationResult> {

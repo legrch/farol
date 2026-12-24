@@ -345,7 +345,10 @@ function fixture(
     followConnection: () => {},
     commands: () => ({}),
   };
-  const connectorStops = createConnectorStops(() => false);
+  const connectorStops = createConnectorStops(
+    () => false,
+    cells.desk.goCore.get,
+  );
   const operationLedger = createOperationLedger(() => options.ledger ?? null);
   // Go's clean-up of the attachment copies an earlier run left.
   const prepared = preparedBridge({
@@ -905,9 +908,18 @@ describe("a start after an unclean run", () => {
 
   it("stops the connection as the owner would and then quits cleanly", async () => {
     await unclean();
+    const ready = deferred();
+    host.state.readying = ready.promise;
     const f = fixture({ drift: Promise.resolve(true) });
-    await f.start();
+    const started = f.start();
+    await idle();
+    const [waiting] = host.state.activates;
+    expect(waiting).toBeDefined();
+    ready.resolve();
+    await started;
     await until(logged("transport-watch"));
+    // The end of admission ends the splash and says how that run ended.
+    expect(host.state.activates).not.toContain(waiting);
     expect(host.state.log).toContain("connector-stop:owner");
     expect(f.resumes).toMatchObject([
       { launch: { previousRunClean: false, settled: true } },

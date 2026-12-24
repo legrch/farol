@@ -163,11 +163,11 @@ started. It runs in the startup sequence, so Quit waits for it as for startup.
 - The connector is given back where it ran under the lost engine, or where the
   run of the app before this one ended cleanly and left it saved; and only once
   every Stop of the owner, and every change that stops it, was answered as done.
-- A Stop that never got its answer is made anew: before the new engine is told
-  that it may resume, it is asked for an owner's Stop of its own, with an
-  operation of its own. Done, it records that nothing is to be resumed. Not done,
-  that engine resumes nothing, and Quit is not confirmed, so that the next start
-  is an unclean one. An unclean start asks for the same Stop, because the run
+- A Stop that was not done, and a change whose engine was lost before its answer,
+  is made anew as a Stop: before the new engine is told that it may resume, it is
+  asked for an owner's Stop of its own, with an operation of its own. Done, it
+  records that nothing is to be resumed. Not done, that engine resumes nothing,
+  and Quit is not confirmed, so that the next start is an unclean one. An unclean start asks for the same Stop, because the run
   before may have lost one: a clean Quit after it leaves nothing to resume
   either. A lost change of access stays unknown; only the connection is stopped.
 - The reading of the records is given up after 60 seconds, for the owner to

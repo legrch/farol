@@ -6,11 +6,24 @@ const done = { ok: true } as ProductConfigurationResult;
 const failed = (error: string) =>
   ({ ok: false, error }) as ProductConfigurationResult;
 
+const LOST = failed("CONNECTOR_RUNTIME_OUTCOME_UNKNOWN");
+
 function setup() {
-  const stops = createConnectorStops((kind) => kind.startsWith("computer."));
+  let core = { backendAvailable: true };
+  const stops = createConnectorStops(
+    (kind) => kind.startsWith("computer."),
+    () => core,
+  );
   const ask = (kind: string, result: ProductConfigurationResult) =>
     stops.around({ kind }, async () => result);
-  return { ...stops, ask };
+  /** The engine ends under the command, and another one takes its place. */
+  const lose = (kind: string) =>
+    stops.around({ kind }, async () => {
+      core.backendAvailable = false;
+      core = { backendAvailable: true };
+      return LOST;
+    });
+  return { ...stops, ask, lose };
 }
 
 it.each([
@@ -28,9 +41,10 @@ it.each([
     answer(done);
     expect(await asked).toBe(done);
     expect(s.answered()).toBe(true);
-    await s.ask(kind, failed("CONNECTOR_RUNTIME_OUTCOME_UNKNOWN"));
+    await s.lose(kind);
     expect(s.answered()).toBe(false);
-    // Whatever else is done, only what the owner says of the connector ends it.
+    // Whatever else is done, only the same or what the owner says of the
+    // connector ends it.
     await s.ask("general.update", done);
     await s.ask("computer.rename", done);
     expect(s.answered()).toBe(false);
@@ -40,6 +54,30 @@ it.each([
     expect(s.answered()).toBe(true);
   },
 );
+
+it("leaves a change of unknown outcome to the engine that answered it", async () => {
+  const s = setup();
+  await s.ask("computer.rename", failed("SETTINGS_WRITE_FAILED"));
+  expect(s.answered()).toBe(true);
+  await expect(s.ended()).resolves.toBeUndefined();
+  expect(s.launch(true)).toEqual({ successor: true });
+  // His Stop is wanted all the same.
+  await s.ask("connector.stop", LOST);
+  expect(s.answered()).toBe(false);
+});
+
+it("ends a change whose engine was lost with the same one done", async () => {
+  const s = setup();
+  await s.lose("computer.rename");
+  await s.ask("computer.remove-workspace", done);
+  expect(s.answered()).toBe(false);
+  await s.ask("computer.rename", done);
+  expect(s.answered()).toBe(true);
+  // It ends no Stop of the owner.
+  await s.lose("connector.stop");
+  await s.ask("computer.rename", done);
+  expect(s.answered()).toBe(false);
+});
 
 it("keeps a refused Stop, and forgets a refused change", async () => {
   const s = setup();
@@ -60,8 +98,6 @@ it("gives the connector to the next core only where it ran and nothing stopped i
   expect(s.launch(true)).toEqual({ previousRunClean: false });
 });
 
-const LOST = failed("CONNECTOR_RUNTIME_OUTCOME_UNKNOWN");
-
 describe("a Stop without an answer", () => {
   it("is asked of the next core as a Stop of its own", async () => {
     const s = setup();
@@ -70,7 +106,7 @@ describe("a Stop without an answer", () => {
     expect(stop).not.toHaveBeenCalled();
     await s.ask("connector.stop", LOST);
     // What it took away is not asked again: only the connection is stopped.
-    await s.ask("computer.remove-workspace", LOST);
+    await s.lose("computer.remove-workspace");
     await s.settle(stop);
     expect(stop).toHaveBeenCalledOnce();
     expect(s.answered()).toBe(true);

@@ -16,7 +16,10 @@ function harness(
     ...(outcome ? { answer: { outcome } } : {}),
   }));
   const stop = vi.fn(async (_kind: string) => ({ status: "done" as string }));
-  const stops = createConnectorStops(() => false);
+  const stops = createConnectorStops(
+    () => false,
+    () => null,
+  );
   const stages: string[] = [];
   const events: string[] = [];
   const ports = {
