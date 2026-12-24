@@ -47,6 +47,8 @@ export const build: BuildIdentity = {
 };
 export const tunnelId = `tunnel_${"a".repeat(32)}`;
 const until = { millis: 45_000, look: 10 };
+/** A page that is slow asks for the receipt later than the check does. */
+const pagePollMs = 1_000;
 
 /** The engine of this tree with the declaration the desktop starts it by. */
 export function buildDeskEngine(directory: string) {
@@ -124,6 +126,20 @@ const alive = (pid: number) => {
   }
 };
 
+/** Whether that is this client, and not a later process with its number. */
+const isClient = (client: string, pid: number) => {
+  try {
+    const shown = execFileSync(
+      "ps",
+      ["-ww", "-o", "command=", "-p", String(pid)],
+      { encoding: "utf8" },
+    );
+    return shown.includes(client);
+  } catch {
+    return false;
+  }
+};
+
 /** One Mac: a profile, a home and folders that outlive each run of the app. */
 export function machine(engine: DeskEngine, parent: string) {
   const root = fs.mkdtempSync(path.join(parent, "k-"));
@@ -181,7 +197,7 @@ export function machine(engine: DeskEngine, parent: string) {
         .at(-1)![1]!,
     remove: () => {
       for (const pid of calls().map(([one]) => one))
-        if (alive(pid)) process.kill(pid, "SIGKILL");
+        if (alive(pid) && isClient(client, pid)) process.kill(pid, "SIGKILL");
       fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
     },
   };
@@ -347,7 +363,7 @@ export async function launch(mac: Machine) {
         await observer.onSendAcknowledged();
         void verify().catch(none);
         while (!(await observer.readConnectorReceipt()))
-          await delay(until.look);
+          await delay(pagePollMs);
         return { state: "receipt_confirmed", code: null };
       },
     };
