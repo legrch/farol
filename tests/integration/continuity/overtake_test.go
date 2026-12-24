@@ -130,6 +130,22 @@ func TestAFinishThatFailsInANewCompactionIsGoneOnWith(t *testing.T) {
 	}
 }
 
+// A kept summary ends its send: a start removes what is left of it, also when
+// it cannot yet store the summary as its checkpoint.
+func TestAStartRemovesTheSendOfAKeptSummary(t *testing.T) {
+	c := faulty(t)
+	c.attempt, c.save = true, observed
+	if replace(begun(t, c), compaction) == nil {
+		t.Fatal("compacted")
+	}
+	c.save = phase(session.Validated)
+	result, err := begun(t, c).Restore(ctx, chat.RestoreCommand{Tasks: []string{"thread-1"}, Loaded: true, ModelID: binding.ModelID})
+	if err != nil || result.Fence.Unresolved != 0 {
+		t.Fatal(result, err)
+	}
+	c.stands(t, session.CheckpointRequested, 1)
+}
+
 // Closing a task ends a compaction the host was never heard to confirm: its
 // context goes, so the next turn of the thread starts from nothing.
 func TestAClosedTaskTakesItsUnconfirmedCompaction(t *testing.T) {

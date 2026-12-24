@@ -117,15 +117,20 @@ type unfinished struct {
 	stored    *session.Session
 }
 
-// concluded finishes what a process left between storing a compaction blocked
-// by its completed turn and dropping the attempt of that turn.
+// concluded reports a send that is over, so that no fence is owed to it. One
+// whose completed turn blocked the compaction is finished here, where a process
+// left it before dropping the attempt. One whose result the session holds keeps
+// its attempt until the compaction's retirement, give-up or task takes it.
 func concluded(ctx context.Context, deps RecoverDependencies, one unfinished) bool {
 	current := one.stored
-	if current == nil || current.Phase != session.Blocked || current.BlockedCode == nil || !turnOver(*current.BlockedCode) {
+	if current == nil || current.Operation == nil || current.Operation.OperationID != one.operation {
 		return false
 	}
-	ask, ok := summaryAsk(*current)
-	return ok && ask.Request.OperationID == one.operation && deps.Engine.Conclude(context.WithoutCancel(ctx), ask) == nil
+	if current.Phase == session.Blocked && current.BlockedCode != nil && turnOver(*current.BlockedCode) {
+		ask, ok := summaryAsk(*current)
+		return ok && deps.Engine.Conclude(context.WithoutCancel(ctx), ask) == nil
+	}
+	return current.Operation.SummaryDispatch == session.ResultReceived
 }
 
 // View is what a task shows of its context. An empty Source is none.

@@ -90,7 +90,8 @@ nothing was asked is taken back, and a kept summary is stored as its
 checkpoint. Settling reads the session again under its lease; it never asks,
 reads a page or hands off, and what it cannot read or prove it leaves. Proof
 that nothing left also takes back one whose answer was recorded without a
-result.
+result. A kept summary ends its send: the record of the send goes with its
+fence, and a start fences nothing for a result the session holds.
 
 | left as                                                            | a turn                                                     | a new compaction                              | the task closed             | a start                  |
 | ------------------------------------------------------------------ | ---------------------------------------------------------- | --------------------------------------------- | --------------------------- | ------------------------ |

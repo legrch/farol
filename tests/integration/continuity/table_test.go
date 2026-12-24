@@ -42,6 +42,8 @@ type left struct {
 	refused []event
 	// resends: the same request is the first to type the summary.
 	resends bool
+	// unresolved counts the fences a start leaves up.
+	unresolved int
 	// restarts limits the runs: by default an event meets both the process that
 	// left the compaction and a later one.
 	restarts []bool
@@ -101,6 +103,12 @@ var table = []left{
 			c.save = phase(session.Validated)
 			asks(c, continuity)
 		}},
+	{name: "requested, summary and its send kept", phase: session.CheckpointRequested,
+		started: session.DurablyStored,
+		arrange: func(_ *testing.T, c *flaky, continuity *chat.Continuity) {
+			c.attempt, c.save = true, observed
+			asks(c, continuity)
+		}},
 	// The refusal of a check, and the failure of a send before its note, are
 	// recorded in two writes: the second one is lost.
 	{name: "refused by the check, block not stored", phase: session.CheckpointRequested, started: session.Active,
@@ -127,6 +135,11 @@ var table = []left{
 		}},
 	{name: "offered", phase: session.HandoffOffered, started: session.HandoffOffered, offered: true,
 		arrange: func(_ *testing.T, c *flaky, continuity *chat.Continuity) { asks(c, continuity) }},
+	{name: "offered, send kept", phase: session.HandoffOffered, started: session.HandoffOffered, offered: true,
+		arrange: func(_ *testing.T, c *flaky, continuity *chat.Continuity) {
+			c.attempt = true
+			asks(c, continuity)
+		}},
 	{name: "confirmed", phase: session.HostContextConfirmed, started: session.HostContextConfirmed,
 		offered: true, confirmed: true,
 		arrange: confirming(func(c *flaky) { c.save = phase(session.OldEpochRetired) })},
@@ -145,19 +158,19 @@ var table = []left{
 			asks(c, continuity)
 		}},
 	{name: "unsent, attempt kept, after a restart", phase: session.CheckpointRequested,
-		started: session.CheckpointRequested, refused: unresolved, restarts: []bool{true},
+		started: session.CheckpointRequested, refused: unresolved, restarts: []bool{true}, unresolved: 1,
 		arrange: func(_ *testing.T, c *flaky, continuity *chat.Continuity) {
 			c.ends, c.attempt = unpressed, true
 			asks(c, continuity)
 		}},
 	{name: "may have left", phase: session.CheckpointRequested, started: session.CheckpointRequested,
-		refused: unresolved,
+		refused: unresolved, unresolved: 1,
 		arrange: func(_ *testing.T, c *flaky, continuity *chat.Continuity) {
 			c.ends, c.save = lost, observed
 			asks(c, continuity)
 		}},
 	{name: "outcome unknown", phase: session.OutcomeUnknown, started: session.OutcomeUnknown,
-		refused: unresolved,
+		refused: unresolved, unresolved: 1,
 		arrange: func(_ *testing.T, c *flaky, continuity *chat.Continuity) {
 			c.ends = lost
 			asks(c, continuity)
@@ -276,10 +289,13 @@ func TestEveryLeftCompactionMeetsEveryEvent(t *testing.T) {
 			t.Run(row.name+"/a start/"+process, func(t *testing.T) {
 				c, continuity := arranged(t, row, restarted)
 				sent := c.sends()
-				restored(t, continuity, binding.TaskID)
+				result := restored(t, continuity, binding.TaskID)
 				current, _, err := c.Load(ctx, binding)
 				if err != nil || current.Phase != row.started || c.sends() != sent {
 					t.Fatal(current.Phase, err, c.effects())
+				}
+				if result.Fence.Unresolved != row.unresolved {
+					t.Fatalf("%d fences up, want %d", result.Fence.Unresolved, row.unresolved)
 				}
 			})
 		}

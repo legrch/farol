@@ -418,6 +418,11 @@ func (s *SummaryTurns) known(ctx context.Context, original session.Original) (se
 	case err != nil:
 		return unread()
 	case stored:
+		// A kept summary proves its turn over: what is left of the send goes
+		// with its fence. One that cannot be removed stays for a later look.
+		if s.deps.Traces.DeleteAttempt(record, binding, operation) == nil {
+			s.lower(ctx, operation)
+		}
 		return answered(completedReceipt(summary, original.SourceBoundary))
 	case unpressed:
 		return answered(s.withdrawn(ctx, binding, operation, code))
