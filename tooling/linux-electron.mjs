@@ -24,6 +24,9 @@ const repository = path.resolve(path.dirname(script), "..");
 const LOGS = "_output/evidence/linux-electron";
 // Where a fixture keeps its scratch inside the checkout.
 const FIXTURES = "_output/tmp";
+// Builds the test application the `app` lanes drive. It needs the runner's Go
+// and module cache, so it runs before any lane is isolated.
+const APP_BUILD = "tests/support/linux-app/build.mjs";
 
 export const LANES = Object.freeze([
   {
@@ -54,6 +57,12 @@ export const LANES = Object.freeze([
   {
     id: "chatgpt-update-idle",
     args: ["tests/e2e/chatgpt-update-idle.e2e.mjs"],
+  },
+  // The lanes below drive the built application and its Go core.
+  {
+    id: "operations-log",
+    args: ["tests/e2e/operations-log.e2e.mjs"],
+    app: true,
   },
 ]);
 
@@ -409,8 +418,15 @@ export async function runLanes({
 async function lanes() {
   if (process.platform !== "linux" || !process.env.DISPLAY)
     throw Error("LINUX_ELECTRON_REQUIRES_LINUX_DISPLAY");
+  // A build that fails leaves the app lanes to fail; the others still run.
+  const built = await closed(
+    spawn(process.execPath, [APP_BUILD], {
+      cwd: repository,
+      stdio: "inherit",
+    }),
+  );
   const { failed, cancelled } = await runLanes();
-  process.exitCode = failed || cancelled ? 1 : 0;
+  process.exitCode = built !== 0 || failed || cancelled ? 1 : 0;
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === script) {

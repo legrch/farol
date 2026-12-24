@@ -10,7 +10,8 @@ import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { _electron } from "playwright-core";
 import { sourceIdentity } from "../../tooling/source-identity.mjs";
-import { qualifyGoBuild } from "./qualified-go-build.mjs";
+import { testedApp } from "../support/linux-app/layout.mjs";
+import { displayEnvironment } from "../support/electron.mjs";
 import {
   readQuitObservation,
   beginQuitObservation,
@@ -20,9 +21,9 @@ import { createRequire } from "node:module";
 const root = process.cwd(),
   output = path.join(root, "_output/shell-screens");
 await fs.mkdir(output, { recursive: true });
-const source = sourceIdentity(root),
-  buildRoot = path.join(root, "_output/build/app");
-const build = await qualifyGoBuild(buildRoot, source);
+const source = sourceIdentity(root);
+const build = await testedApp(root, source),
+  { buildRoot } = build;
 const profile = await fs.realpath(
   await fs.mkdtemp(path.join(os.tmpdir(), "farol-e2e-home-")),
 );
@@ -65,6 +66,7 @@ const env = {
   LANG: "en_US.UTF-8",
   LC_ALL: "en_US.UTF-8",
   TMPDIR: os.tmpdir(),
+  ...displayEnvironment(),
 };
 let application, page, activeInstance;
 async function launch() {
@@ -72,9 +74,12 @@ async function launch() {
     executablePath: createRequire(import.meta.url)("electron"),
     args: [path.join(buildRoot, "main.cjs"), "--preview-window-mode=hidden"],
     env,
+    chromiumSandbox: true,
     timeout: 20000,
   });
   const child = application.process();
+  // A startup the application refuses says why on its own output only.
+  child.stderr?.pipe(process.stderr, { end: false });
   const terminal = once(child, "exit");
   activeInstance = { child, terminal };
   page = await application.firstWindow();
