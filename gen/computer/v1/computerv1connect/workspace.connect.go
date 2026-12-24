@@ -32,6 +32,8 @@ const (
 	WorkspaceServiceSearchProcedure = "/farol.computer.v1.WorkspaceService/Search"
 	// WorkspaceServiceCatalogueProcedure is the procedure name of the WorkspaceService's Catalogue RPC.
 	WorkspaceServiceCatalogueProcedure = "/farol.computer.v1.WorkspaceService/Catalogue"
+	// WorkspaceServiceBootstrapProcedure is the procedure name of the WorkspaceService's Bootstrap RPC.
+	WorkspaceServiceBootstrapProcedure = "/farol.computer.v1.WorkspaceService/Bootstrap"
 )
 
 var (
@@ -63,6 +65,13 @@ var (
 			Procedure:  WorkspaceServiceCatalogueProcedure,
 		}
 	})
+	workspaceServiceBootstrapSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_computer_v1_workspace_proto.Services().ByName("WorkspaceService").Methods().ByName("Bootstrap"),
+			Procedure:  WorkspaceServiceBootstrapProcedure,
+		}
+	})
 )
 
 // WorkspaceServiceClient is a client for the farol.computer.v1.WorkspaceService service.
@@ -75,6 +84,9 @@ type WorkspaceServiceClient interface {
 	Search(context.Context, *v1.SearchRequest) (*v1.SearchResponse, error)
 	// Names the workspaces the caller may use, and those whose folder is refused.
 	Catalogue(context.Context, *v1.CatalogueRequest) (*v1.CatalogueResponse, error)
+	// Reads the instructions that apply in one folder: its own and those of every
+	// folder above it, up to the root.
+	Bootstrap(context.Context, *v1.BootstrapRequest) (*v1.BootstrapResponse, error)
 }
 
 // NewWorkspaceServiceClient constructs a client for the farol.computer.v1.WorkspaceService service.
@@ -93,6 +105,9 @@ type WorkspaceServiceHandler interface {
 	Search(context.Context, *v1.SearchRequest) (*v1.SearchResponse, error)
 	// Names the workspaces the caller may use, and those whose folder is refused.
 	Catalogue(context.Context, *v1.CatalogueRequest) (*v1.CatalogueResponse, error)
+	// Reads the instructions that apply in one folder: its own and those of every
+	// folder above it, up to the root.
+	Bootstrap(context.Context, *v1.BootstrapRequest) (*v1.BootstrapResponse, error)
 }
 
 // RegisterWorkspaceServiceHandler registers svc as the farol.computer.v1.WorkspaceService
@@ -104,6 +119,7 @@ func RegisterWorkspaceServiceHandler(server *connect.Server, svc WorkspaceServic
 		connect.Method{Spec: workspaceServiceListSpec(), Handler: adapter.list},
 		connect.Method{Spec: workspaceServiceSearchSpec(), Handler: adapter.search},
 		connect.Method{Spec: workspaceServiceCatalogueSpec(), Handler: adapter.catalogue},
+		connect.Method{Spec: workspaceServiceBootstrapSpec(), Handler: adapter.bootstrap},
 	)
 }
 
@@ -124,6 +140,10 @@ func (UnimplementedWorkspaceServiceHandler) Search(context.Context, *v1.SearchRe
 
 func (UnimplementedWorkspaceServiceHandler) Catalogue(context.Context, *v1.CatalogueRequest) (*v1.CatalogueResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "farol.computer.v1.WorkspaceService.Catalogue is not implemented")
+}
+
+func (UnimplementedWorkspaceServiceHandler) Bootstrap(context.Context, *v1.BootstrapRequest) (*v1.BootstrapResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "farol.computer.v1.WorkspaceService.Bootstrap is not implemented")
 }
 
 type workspaceServiceClient struct {
@@ -157,6 +177,14 @@ func (c *workspaceServiceClient) Search(ctx context.Context, req *v1.SearchReque
 func (c *workspaceServiceClient) Catalogue(ctx context.Context, req *v1.CatalogueRequest) (*v1.CatalogueResponse, error) {
 	var res v1.CatalogueResponse
 	if err := c.client.CallUnary(ctx, workspaceServiceCatalogueSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *workspaceServiceClient) Bootstrap(ctx context.Context, req *v1.BootstrapRequest) (*v1.BootstrapResponse, error) {
+	var res v1.BootstrapResponse
+	if err := c.client.CallUnary(ctx, workspaceServiceBootstrapSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -206,6 +234,18 @@ func (h workspaceServiceHandler) catalogue(ctx context.Context, _ connect.Spec, 
 		return err
 	}
 	res, err := h.svc.Catalogue(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h workspaceServiceHandler) bootstrap(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.BootstrapRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.Bootstrap(ctx, &req)
 	if err != nil {
 		return err
 	}

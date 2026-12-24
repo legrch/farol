@@ -185,7 +185,7 @@ type discovery struct {
 func discoveries(t *testing.T) []discovery {
 	return []discovery{
 		{"computer.workspace.catalogue", identityBody, "ComputerCatalogueRefusal", over(Catalogue(opened(t)))},
-		{"computer.workspace.bootstrap", naming(`"workspaceId":"workspace","relativeDirectory":"a/b"`), "ComputerBootstrapRefusal", over(desktop.BootstrapMethod)},
+		{"computer.workspace.bootstrap", naming(`"workspaceId":"workspace","relativeDirectory":"a/b"`), "ComputerBootstrapRefusal", over(Bootstrap(opened(t)))},
 	}
 }
 

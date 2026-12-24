@@ -1558,6 +1558,560 @@ func (x *ApprovedRoot) GetInode() uint64 {
 	return 0
 }
 
+type BootstrapRequest struct {
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	OwnerId           string                 `protobuf:"bytes,1,opt,name=owner_id,json=ownerId,proto3" json:"owner_id,omitempty"`
+	SessionId         string                 `protobuf:"bytes,2,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	TaskId            string                 `protobuf:"bytes,3,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
+	TaskEpoch         uint64                 `protobuf:"varint,4,opt,name=task_epoch,json=taskEpoch,proto3" json:"task_epoch,omitempty"`
+	ParticipantId     string                 `protobuf:"bytes,5,opt,name=participant_id,json=participantId,proto3" json:"participant_id,omitempty"`
+	TurnId            string                 `protobuf:"bytes,6,opt,name=turn_id,json=turnId,proto3" json:"turn_id,omitempty"`
+	Generation        uint64                 `protobuf:"varint,7,opt,name=generation,proto3" json:"generation,omitempty"`
+	CallId            string                 `protobuf:"bytes,8,opt,name=call_id,json=callId,proto3" json:"call_id,omitempty"`
+	WorkspaceId       string                 `protobuf:"bytes,9,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
+	RelativeDirectory string                 `protobuf:"bytes,10,opt,name=relative_directory,json=relativeDirectory,proto3" json:"relative_directory,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *BootstrapRequest) Reset() {
+	*x = BootstrapRequest{}
+	mi := &file_computer_v1_workspace_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BootstrapRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BootstrapRequest) ProtoMessage() {}
+
+func (x *BootstrapRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_computer_v1_workspace_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BootstrapRequest.ProtoReflect.Descriptor instead.
+func (*BootstrapRequest) Descriptor() ([]byte, []int) {
+	return file_computer_v1_workspace_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *BootstrapRequest) GetOwnerId() string {
+	if x != nil {
+		return x.OwnerId
+	}
+	return ""
+}
+
+func (x *BootstrapRequest) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *BootstrapRequest) GetTaskId() string {
+	if x != nil {
+		return x.TaskId
+	}
+	return ""
+}
+
+func (x *BootstrapRequest) GetTaskEpoch() uint64 {
+	if x != nil {
+		return x.TaskEpoch
+	}
+	return 0
+}
+
+func (x *BootstrapRequest) GetParticipantId() string {
+	if x != nil {
+		return x.ParticipantId
+	}
+	return ""
+}
+
+func (x *BootstrapRequest) GetTurnId() string {
+	if x != nil {
+		return x.TurnId
+	}
+	return ""
+}
+
+func (x *BootstrapRequest) GetGeneration() uint64 {
+	if x != nil {
+		return x.Generation
+	}
+	return 0
+}
+
+func (x *BootstrapRequest) GetCallId() string {
+	if x != nil {
+		return x.CallId
+	}
+	return ""
+}
+
+func (x *BootstrapRequest) GetWorkspaceId() string {
+	if x != nil {
+		return x.WorkspaceId
+	}
+	return ""
+}
+
+func (x *BootstrapRequest) GetRelativeDirectory() string {
+	if x != nil {
+		return x.RelativeDirectory
+	}
+	return ""
+}
+
+type BootstrapResponse struct {
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	OwnerId           string                 `protobuf:"bytes,1,opt,name=owner_id,json=ownerId,proto3" json:"owner_id,omitempty"`
+	SessionId         string                 `protobuf:"bytes,2,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	TaskId            string                 `protobuf:"bytes,3,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
+	TaskEpoch         uint64                 `protobuf:"varint,4,opt,name=task_epoch,json=taskEpoch,proto3" json:"task_epoch,omitempty"`
+	ParticipantId     string                 `protobuf:"bytes,5,opt,name=participant_id,json=participantId,proto3" json:"participant_id,omitempty"`
+	TurnId            string                 `protobuf:"bytes,6,opt,name=turn_id,json=turnId,proto3" json:"turn_id,omitempty"`
+	Generation        uint64                 `protobuf:"varint,7,opt,name=generation,proto3" json:"generation,omitempty"`
+	CallId            string                 `protobuf:"bytes,8,opt,name=call_id,json=callId,proto3" json:"call_id,omitempty"`
+	WorkspaceId       string                 `protobuf:"bytes,9,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
+	RelativeDirectory string                 `protobuf:"bytes,10,opt,name=relative_directory,json=relativeDirectory,proto3" json:"relative_directory,omitempty"`
+	Root              string                 `protobuf:"bytes,11,opt,name=root,proto3" json:"root,omitempty"`
+	ApprovedRoot      *ApprovedRoot          `protobuf:"bytes,12,opt,name=approved_root,json=approvedRoot,proto3" json:"approved_root,omitempty"`
+	Scope             string                 `protobuf:"bytes,13,opt,name=scope,proto3" json:"scope,omitempty"`
+	// Every instruction was read or is not there.
+	Complete bool `protobuf:"varint,14,opt,name=complete,proto3" json:"complete,omitempty"`
+	// At most 33, from the root down.
+	Instructions  []*Instruction `protobuf:"bytes,15,rep,name=instructions,proto3" json:"instructions,omitempty"`
+	Coverage      string         `protobuf:"bytes,16,opt,name=coverage,proto3" json:"coverage,omitempty"`
+	Consistency   string         `protobuf:"bytes,17,opt,name=consistency,proto3" json:"consistency,omitempty"`
+	Precedence    string         `protobuf:"bytes,18,opt,name=precedence,proto3" json:"precedence,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BootstrapResponse) Reset() {
+	*x = BootstrapResponse{}
+	mi := &file_computer_v1_workspace_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BootstrapResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BootstrapResponse) ProtoMessage() {}
+
+func (x *BootstrapResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_computer_v1_workspace_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BootstrapResponse.ProtoReflect.Descriptor instead.
+func (*BootstrapResponse) Descriptor() ([]byte, []int) {
+	return file_computer_v1_workspace_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *BootstrapResponse) GetOwnerId() string {
+	if x != nil {
+		return x.OwnerId
+	}
+	return ""
+}
+
+func (x *BootstrapResponse) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *BootstrapResponse) GetTaskId() string {
+	if x != nil {
+		return x.TaskId
+	}
+	return ""
+}
+
+func (x *BootstrapResponse) GetTaskEpoch() uint64 {
+	if x != nil {
+		return x.TaskEpoch
+	}
+	return 0
+}
+
+func (x *BootstrapResponse) GetParticipantId() string {
+	if x != nil {
+		return x.ParticipantId
+	}
+	return ""
+}
+
+func (x *BootstrapResponse) GetTurnId() string {
+	if x != nil {
+		return x.TurnId
+	}
+	return ""
+}
+
+func (x *BootstrapResponse) GetGeneration() uint64 {
+	if x != nil {
+		return x.Generation
+	}
+	return 0
+}
+
+func (x *BootstrapResponse) GetCallId() string {
+	if x != nil {
+		return x.CallId
+	}
+	return ""
+}
+
+func (x *BootstrapResponse) GetWorkspaceId() string {
+	if x != nil {
+		return x.WorkspaceId
+	}
+	return ""
+}
+
+func (x *BootstrapResponse) GetRelativeDirectory() string {
+	if x != nil {
+		return x.RelativeDirectory
+	}
+	return ""
+}
+
+func (x *BootstrapResponse) GetRoot() string {
+	if x != nil {
+		return x.Root
+	}
+	return ""
+}
+
+func (x *BootstrapResponse) GetApprovedRoot() *ApprovedRoot {
+	if x != nil {
+		return x.ApprovedRoot
+	}
+	return nil
+}
+
+func (x *BootstrapResponse) GetScope() string {
+	if x != nil {
+		return x.Scope
+	}
+	return ""
+}
+
+func (x *BootstrapResponse) GetComplete() bool {
+	if x != nil {
+		return x.Complete
+	}
+	return false
+}
+
+func (x *BootstrapResponse) GetInstructions() []*Instruction {
+	if x != nil {
+		return x.Instructions
+	}
+	return nil
+}
+
+func (x *BootstrapResponse) GetCoverage() string {
+	if x != nil {
+		return x.Coverage
+	}
+	return ""
+}
+
+func (x *BootstrapResponse) GetConsistency() string {
+	if x != nil {
+		return x.Consistency
+	}
+	return ""
+}
+
+func (x *BootstrapResponse) GetPrecedence() string {
+	if x != nil {
+		return x.Precedence
+	}
+	return ""
+}
+
+// What became of one instruction file. The name of the outcome is its status on
+// the wire.
+type Instruction struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Outcome:
+	//
+	//	*Instruction_Read
+	//	*Instruction_NotFound
+	//	*Instruction_Unavailable
+	Outcome       isInstruction_Outcome `protobuf_oneof:"outcome"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Instruction) Reset() {
+	*x = Instruction{}
+	mi := &file_computer_v1_workspace_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Instruction) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Instruction) ProtoMessage() {}
+
+func (x *Instruction) ProtoReflect() protoreflect.Message {
+	mi := &file_computer_v1_workspace_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Instruction.ProtoReflect.Descriptor instead.
+func (*Instruction) Descriptor() ([]byte, []int) {
+	return file_computer_v1_workspace_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *Instruction) GetOutcome() isInstruction_Outcome {
+	if x != nil {
+		return x.Outcome
+	}
+	return nil
+}
+
+func (x *Instruction) GetRead() *InstructionRead {
+	if x != nil {
+		if x, ok := x.Outcome.(*Instruction_Read); ok {
+			return x.Read
+		}
+	}
+	return nil
+}
+
+func (x *Instruction) GetNotFound() *InstructionMissing {
+	if x != nil {
+		if x, ok := x.Outcome.(*Instruction_NotFound); ok {
+			return x.NotFound
+		}
+	}
+	return nil
+}
+
+func (x *Instruction) GetUnavailable() *InstructionUnavailable {
+	if x != nil {
+		if x, ok := x.Outcome.(*Instruction_Unavailable); ok {
+			return x.Unavailable
+		}
+	}
+	return nil
+}
+
+type isInstruction_Outcome interface {
+	isInstruction_Outcome()
+}
+
+type Instruction_Read struct {
+	Read *InstructionRead `protobuf:"bytes,1,opt,name=read,proto3,oneof"`
+}
+
+type Instruction_NotFound struct {
+	NotFound *InstructionMissing `protobuf:"bytes,2,opt,name=not_found,json=notFound,proto3,oneof"`
+}
+
+type Instruction_Unavailable struct {
+	Unavailable *InstructionUnavailable `protobuf:"bytes,3,opt,name=unavailable,proto3,oneof"`
+}
+
+func (*Instruction_Read) isInstruction_Outcome() {}
+
+func (*Instruction_NotFound) isInstruction_Outcome() {}
+
+func (*Instruction_Unavailable) isInstruction_Outcome() {}
+
+type InstructionRead struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RelativePath  string                 `protobuf:"bytes,1,opt,name=relative_path,json=relativePath,proto3" json:"relative_path,omitempty"`
+	Text          string                 `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
+	Bytes         uint64                 `protobuf:"varint,3,opt,name=bytes,proto3" json:"bytes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *InstructionRead) Reset() {
+	*x = InstructionRead{}
+	mi := &file_computer_v1_workspace_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *InstructionRead) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*InstructionRead) ProtoMessage() {}
+
+func (x *InstructionRead) ProtoReflect() protoreflect.Message {
+	mi := &file_computer_v1_workspace_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use InstructionRead.ProtoReflect.Descriptor instead.
+func (*InstructionRead) Descriptor() ([]byte, []int) {
+	return file_computer_v1_workspace_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *InstructionRead) GetRelativePath() string {
+	if x != nil {
+		return x.RelativePath
+	}
+	return ""
+}
+
+func (x *InstructionRead) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *InstructionRead) GetBytes() uint64 {
+	if x != nil {
+		return x.Bytes
+	}
+	return 0
+}
+
+type InstructionMissing struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RelativePath  string                 `protobuf:"bytes,1,opt,name=relative_path,json=relativePath,proto3" json:"relative_path,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *InstructionMissing) Reset() {
+	*x = InstructionMissing{}
+	mi := &file_computer_v1_workspace_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *InstructionMissing) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*InstructionMissing) ProtoMessage() {}
+
+func (x *InstructionMissing) ProtoReflect() protoreflect.Message {
+	mi := &file_computer_v1_workspace_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use InstructionMissing.ProtoReflect.Descriptor instead.
+func (*InstructionMissing) Descriptor() ([]byte, []int) {
+	return file_computer_v1_workspace_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *InstructionMissing) GetRelativePath() string {
+	if x != nil {
+		return x.RelativePath
+	}
+	return ""
+}
+
+type InstructionUnavailable struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RelativePath  string                 `protobuf:"bytes,1,opt,name=relative_path,json=relativePath,proto3" json:"relative_path,omitempty"`
+	Code          string                 `protobuf:"bytes,2,opt,name=code,proto3" json:"code,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *InstructionUnavailable) Reset() {
+	*x = InstructionUnavailable{}
+	mi := &file_computer_v1_workspace_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *InstructionUnavailable) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*InstructionUnavailable) ProtoMessage() {}
+
+func (x *InstructionUnavailable) ProtoReflect() protoreflect.Message {
+	mi := &file_computer_v1_workspace_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use InstructionUnavailable.ProtoReflect.Descriptor instead.
+func (*InstructionUnavailable) Descriptor() ([]byte, []int) {
+	return file_computer_v1_workspace_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *InstructionUnavailable) GetRelativePath() string {
+	if x != nil {
+		return x.RelativePath
+	}
+	return ""
+}
+
+func (x *InstructionUnavailable) GetCode() string {
+	if x != nil {
+		return x.Code
+	}
+	return ""
+}
+
 var file_computer_v1_workspace_proto_extTypes = []protoimpl.ExtensionInfo{
 	{
 		ExtendedType:  (*descriptorpb.MethodOptions)(nil),
@@ -1769,12 +2323,69 @@ const file_computer_v1_workspace_proto_rawDesc = "" +
 	"\fApprovedRoot\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x12\x16\n" +
 	"\x06device\x18\x02 \x01(\x04R\x06device\x12\x14\n" +
-	"\x05inode\x18\x03 \x01(\x04R\x05inode2\xc6\x03\n" +
+	"\x05inode\x18\x03 \x01(\x04R\x05inode\"\xcf\x02\n" +
+	"\x10BootstrapRequest\x12\x19\n" +
+	"\bowner_id\x18\x01 \x01(\tR\aownerId\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x02 \x01(\tR\tsessionId\x12\x17\n" +
+	"\atask_id\x18\x03 \x01(\tR\x06taskId\x12\x1d\n" +
+	"\n" +
+	"task_epoch\x18\x04 \x01(\x04R\ttaskEpoch\x12%\n" +
+	"\x0eparticipant_id\x18\x05 \x01(\tR\rparticipantId\x12\x17\n" +
+	"\aturn_id\x18\x06 \x01(\tR\x06turnId\x12\x1e\n" +
+	"\n" +
+	"generation\x18\a \x01(\x04R\n" +
+	"generation\x12\x17\n" +
+	"\acall_id\x18\b \x01(\tR\x06callId\x12!\n" +
+	"\fworkspace_id\x18\t \x01(\tR\vworkspaceId\x12-\n" +
+	"\x12relative_directory\x18\n" +
+	" \x01(\tR\x11relativeDirectory\"\xfe\x04\n" +
+	"\x11BootstrapResponse\x12\x19\n" +
+	"\bowner_id\x18\x01 \x01(\tR\aownerId\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x02 \x01(\tR\tsessionId\x12\x17\n" +
+	"\atask_id\x18\x03 \x01(\tR\x06taskId\x12\x1d\n" +
+	"\n" +
+	"task_epoch\x18\x04 \x01(\x04R\ttaskEpoch\x12%\n" +
+	"\x0eparticipant_id\x18\x05 \x01(\tR\rparticipantId\x12\x17\n" +
+	"\aturn_id\x18\x06 \x01(\tR\x06turnId\x12\x1e\n" +
+	"\n" +
+	"generation\x18\a \x01(\x04R\n" +
+	"generation\x12\x17\n" +
+	"\acall_id\x18\b \x01(\tR\x06callId\x12!\n" +
+	"\fworkspace_id\x18\t \x01(\tR\vworkspaceId\x12-\n" +
+	"\x12relative_directory\x18\n" +
+	" \x01(\tR\x11relativeDirectory\x12\x12\n" +
+	"\x04root\x18\v \x01(\tR\x04root\x12D\n" +
+	"\rapproved_root\x18\f \x01(\v2\x1f.farol.computer.v1.ApprovedRootR\fapprovedRoot\x12\x14\n" +
+	"\x05scope\x18\r \x01(\tR\x05scope\x12\x1a\n" +
+	"\bcomplete\x18\x0e \x01(\bR\bcomplete\x12B\n" +
+	"\finstructions\x18\x0f \x03(\v2\x1e.farol.computer.v1.InstructionR\finstructions\x12\x1a\n" +
+	"\bcoverage\x18\x10 \x01(\tR\bcoverage\x12 \n" +
+	"\vconsistency\x18\x11 \x01(\tR\vconsistency\x12\x1e\n" +
+	"\n" +
+	"precedence\x18\x12 \x01(\tR\n" +
+	"precedence\"\xe7\x01\n" +
+	"\vInstruction\x128\n" +
+	"\x04read\x18\x01 \x01(\v2\".farol.computer.v1.InstructionReadH\x00R\x04read\x12D\n" +
+	"\tnot_found\x18\x02 \x01(\v2%.farol.computer.v1.InstructionMissingH\x00R\bnotFound\x12M\n" +
+	"\vunavailable\x18\x03 \x01(\v2).farol.computer.v1.InstructionUnavailableH\x00R\vunavailableB\t\n" +
+	"\aoutcome\"`\n" +
+	"\x0fInstructionRead\x12#\n" +
+	"\rrelative_path\x18\x01 \x01(\tR\frelativePath\x12\x12\n" +
+	"\x04text\x18\x02 \x01(\tR\x04text\x12\x14\n" +
+	"\x05bytes\x18\x03 \x01(\x04R\x05bytes\"9\n" +
+	"\x12InstructionMissing\x12#\n" +
+	"\rrelative_path\x18\x01 \x01(\tR\frelativePath\"Q\n" +
+	"\x16InstructionUnavailable\x12#\n" +
+	"\rrelative_path\x18\x01 \x01(\tR\frelativePath\x12\x12\n" +
+	"\x04code\x18\x02 \x01(\tR\x04code2\xc0\x04\n" +
 	"\x10WorkspaceService\x12d\n" +
 	"\x04Read\x12\x1e.farol.computer.v1.ReadRequest\x1a\x1f.farol.computer.v1.ReadResponse\"\x1b\xca\xf3\x18\x17computer.workspace.read\x12d\n" +
 	"\x04List\x12\x1e.farol.computer.v1.ListRequest\x1a\x1f.farol.computer.v1.ListResponse\"\x1b\xca\xf3\x18\x17computer.workspace.list\x12l\n" +
 	"\x06Search\x12 .farol.computer.v1.SearchRequest\x1a!.farol.computer.v1.SearchResponse\"\x1d\xca\xf3\x18\x19computer.workspace.search\x12x\n" +
-	"\tCatalogue\x12#.farol.computer.v1.CatalogueRequest\x1a$.farol.computer.v1.CatalogueResponse\" \xca\xf3\x18\x1ccomputer.workspace.catalogue:?\n" +
+	"\tCatalogue\x12#.farol.computer.v1.CatalogueRequest\x1a$.farol.computer.v1.CatalogueResponse\" \xca\xf3\x18\x1ccomputer.workspace.catalogue\x12x\n" +
+	"\tBootstrap\x12#.farol.computer.v1.BootstrapRequest\x1a$.farol.computer.v1.BootstrapResponse\" \xca\xf3\x18\x1ccomputer.workspace.bootstrap:?\n" +
 	"\n" +
 	"outer_name\x12\x1e.google.protobuf.MethodOptions\x18\xb9\x8e\x03 \x01(\tR\touterNameB4Z2github.com/legrch/farol/gen/computer/v1;computerv1b\x06proto3"
 
@@ -1790,7 +2401,7 @@ func file_computer_v1_workspace_proto_rawDescGZIP() []byte {
 	return file_computer_v1_workspace_proto_rawDescData
 }
 
-var file_computer_v1_workspace_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
+var file_computer_v1_workspace_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
 var file_computer_v1_workspace_proto_goTypes = []any{
 	(*ReadRequest)(nil),                // 0: farol.computer.v1.ReadRequest
 	(*ReadRange)(nil),                  // 1: farol.computer.v1.ReadRange
@@ -1807,7 +2418,13 @@ var file_computer_v1_workspace_proto_goTypes = []any{
 	(*CatalogueEntry)(nil),             // 12: farol.computer.v1.CatalogueEntry
 	(*CatalogueEntryRefusal)(nil),      // 13: farol.computer.v1.CatalogueEntryRefusal
 	(*ApprovedRoot)(nil),               // 14: farol.computer.v1.ApprovedRoot
-	(*descriptorpb.MethodOptions)(nil), // 15: google.protobuf.MethodOptions
+	(*BootstrapRequest)(nil),           // 15: farol.computer.v1.BootstrapRequest
+	(*BootstrapResponse)(nil),          // 16: farol.computer.v1.BootstrapResponse
+	(*Instruction)(nil),                // 17: farol.computer.v1.Instruction
+	(*InstructionRead)(nil),            // 18: farol.computer.v1.InstructionRead
+	(*InstructionMissing)(nil),         // 19: farol.computer.v1.InstructionMissing
+	(*InstructionUnavailable)(nil),     // 20: farol.computer.v1.InstructionUnavailable
+	(*descriptorpb.MethodOptions)(nil), // 21: google.protobuf.MethodOptions
 }
 var file_computer_v1_workspace_proto_depIdxs = []int32{
 	1,  // 0: farol.computer.v1.ReadRequest.range:type_name -> farol.computer.v1.ReadRange
@@ -1818,20 +2435,27 @@ var file_computer_v1_workspace_proto_depIdxs = []int32{
 	12, // 5: farol.computer.v1.CatalogueResponse.workspaces:type_name -> farol.computer.v1.CatalogueEntry
 	14, // 6: farol.computer.v1.CatalogueEntry.approved_root:type_name -> farol.computer.v1.ApprovedRoot
 	13, // 7: farol.computer.v1.CatalogueEntry.refusal:type_name -> farol.computer.v1.CatalogueEntryRefusal
-	15, // 8: farol.computer.v1.outer_name:extendee -> google.protobuf.MethodOptions
-	0,  // 9: farol.computer.v1.WorkspaceService.Read:input_type -> farol.computer.v1.ReadRequest
-	4,  // 10: farol.computer.v1.WorkspaceService.List:input_type -> farol.computer.v1.ListRequest
-	7,  // 11: farol.computer.v1.WorkspaceService.Search:input_type -> farol.computer.v1.SearchRequest
-	10, // 12: farol.computer.v1.WorkspaceService.Catalogue:input_type -> farol.computer.v1.CatalogueRequest
-	2,  // 13: farol.computer.v1.WorkspaceService.Read:output_type -> farol.computer.v1.ReadResponse
-	5,  // 14: farol.computer.v1.WorkspaceService.List:output_type -> farol.computer.v1.ListResponse
-	8,  // 15: farol.computer.v1.WorkspaceService.Search:output_type -> farol.computer.v1.SearchResponse
-	11, // 16: farol.computer.v1.WorkspaceService.Catalogue:output_type -> farol.computer.v1.CatalogueResponse
-	13, // [13:17] is the sub-list for method output_type
-	9,  // [9:13] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	8,  // [8:9] is the sub-list for extension extendee
-	0,  // [0:8] is the sub-list for field type_name
+	14, // 8: farol.computer.v1.BootstrapResponse.approved_root:type_name -> farol.computer.v1.ApprovedRoot
+	17, // 9: farol.computer.v1.BootstrapResponse.instructions:type_name -> farol.computer.v1.Instruction
+	18, // 10: farol.computer.v1.Instruction.read:type_name -> farol.computer.v1.InstructionRead
+	19, // 11: farol.computer.v1.Instruction.not_found:type_name -> farol.computer.v1.InstructionMissing
+	20, // 12: farol.computer.v1.Instruction.unavailable:type_name -> farol.computer.v1.InstructionUnavailable
+	21, // 13: farol.computer.v1.outer_name:extendee -> google.protobuf.MethodOptions
+	0,  // 14: farol.computer.v1.WorkspaceService.Read:input_type -> farol.computer.v1.ReadRequest
+	4,  // 15: farol.computer.v1.WorkspaceService.List:input_type -> farol.computer.v1.ListRequest
+	7,  // 16: farol.computer.v1.WorkspaceService.Search:input_type -> farol.computer.v1.SearchRequest
+	10, // 17: farol.computer.v1.WorkspaceService.Catalogue:input_type -> farol.computer.v1.CatalogueRequest
+	15, // 18: farol.computer.v1.WorkspaceService.Bootstrap:input_type -> farol.computer.v1.BootstrapRequest
+	2,  // 19: farol.computer.v1.WorkspaceService.Read:output_type -> farol.computer.v1.ReadResponse
+	5,  // 20: farol.computer.v1.WorkspaceService.List:output_type -> farol.computer.v1.ListResponse
+	8,  // 21: farol.computer.v1.WorkspaceService.Search:output_type -> farol.computer.v1.SearchResponse
+	11, // 22: farol.computer.v1.WorkspaceService.Catalogue:output_type -> farol.computer.v1.CatalogueResponse
+	16, // 23: farol.computer.v1.WorkspaceService.Bootstrap:output_type -> farol.computer.v1.BootstrapResponse
+	19, // [19:24] is the sub-list for method output_type
+	14, // [14:19] is the sub-list for method input_type
+	14, // [14:14] is the sub-list for extension type_name
+	13, // [13:14] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_computer_v1_workspace_proto_init() }
@@ -1843,13 +2467,18 @@ func file_computer_v1_workspace_proto_init() {
 	file_computer_v1_workspace_proto_msgTypes[3].OneofWrappers = []any{}
 	file_computer_v1_workspace_proto_msgTypes[12].OneofWrappers = []any{}
 	file_computer_v1_workspace_proto_msgTypes[13].OneofWrappers = []any{}
+	file_computer_v1_workspace_proto_msgTypes[17].OneofWrappers = []any{
+		(*Instruction_Read)(nil),
+		(*Instruction_NotFound)(nil),
+		(*Instruction_Unavailable)(nil),
+	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_computer_v1_workspace_proto_rawDesc), len(file_computer_v1_workspace_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   15,
+			NumMessages:   21,
 			NumExtensions: 1,
 			NumServices:   1,
 		},

@@ -1,11 +1,15 @@
 package workspace
 
 import (
+	"context"
+	"encoding/json"
 	"math"
 	"strings"
 	"testing"
 
+	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	workspacesvc "github.com/legrch/farol/modules/computer/app/services/workspace"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -95,6 +99,36 @@ func bootstrapExchanges() map[string]exchange {
 }
 
 func TestBootstrapGivesTheRecordedAnswers(t *testing.T) {
-	serve := over(desktop.BootstrapMethod)
+	serve := over(Bootstrap(opened(t)))
 	matchRecords(t, "bootstrap.json", bootstrapExchanges(), func(t *testing.T, e exchange) recorded { return e.run(t, serve) })
+}
+
+// The use case is asked for exactly what the body named.
+func TestBootstrapAsksTheUseCaseForTheWholeRequest(t *testing.T) {
+	var asked workspacesvc.BootstrapQuery
+	use := &useCases{bootstrap: func(query workspacesvc.BootstrapQuery) (*workspacesvc.BootstrapResult, error) {
+		asked = query
+		return nil, nil
+	}}
+	over(Bootstrap(opened(t)))(func(context.Context) (*workspacect.Contract, error) { return workspacect.New(use), nil }, testPeer).
+		Handle(context.Background(), desktop.Request{RequestID: "request", Body: json.RawMessage(bootstrapBody)})
+	if want := (workspacesvc.BootstrapQuery{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 9007199254740993, ParticipantID: "participant", TurnID: "turn",
+		Generation: math.MaxUint64, CallID: "call", WorkspaceID: "workspace", RelativeDirectory: "a <b>/🌊"}); asked != want {
+		t.Fatalf("asked %+v", asked)
+	}
+}
+
+// The variants are closed on both sides of the contract.
+func TestOnlyAPublishedInstructionIsShown(t *testing.T) {
+	for _, entry := range []workspacect.Instruction{nil, (*workspacect.ReadInstruction)(nil), &workspacect.MissingInstruction{RelativePath: "AGENTS.md"}, struct{ workspacect.Instruction }{},
+		workspacect.ReadInstruction{RelativePath: "AGENTS.md", Text: "\xff"}, workspacect.MissingInstruction{RelativePath: "\xff"}, workspacect.UnavailableInstruction{RelativePath: "AGENTS.md", Code: "\xff"}} {
+		if mapped, err := instruction(entry); mapped != nil || err == nil {
+			t.Errorf("%T became %v", entry, mapped)
+		}
+	}
+	for name, entry := range map[string]*computerv1.Instruction{"nothing": nil, "no outcome": {}, "an empty outcome": {Outcome: &computerv1.Instruction_Read{}}} {
+		if shown, err := instructionResult(entry); shown != nil || err == nil {
+			t.Errorf("%s became %v", name, shown)
+		}
+	}
 }

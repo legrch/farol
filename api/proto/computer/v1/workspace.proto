@@ -35,6 +35,11 @@ service WorkspaceService {
   rpc Catalogue(CatalogueRequest) returns (CatalogueResponse) {
     option (outer_name) = "computer.workspace.catalogue";
   }
+  // Reads the instructions that apply in one folder: its own and those of every
+  // folder above it, up to the root.
+  rpc Bootstrap(BootstrapRequest) returns (BootstrapResponse) {
+    option (outer_name) = "computer.workspace.bootstrap";
+  }
 }
 
 message ReadRequest {
@@ -222,4 +227,65 @@ message ApprovedRoot {
   string path = 1;
   uint64 device = 2;
   uint64 inode = 3;
+}
+
+message BootstrapRequest {
+  string owner_id = 1;
+  string session_id = 2;
+  string task_id = 3;
+  uint64 task_epoch = 4;
+  string participant_id = 5;
+  string turn_id = 6;
+  uint64 generation = 7;
+  string call_id = 8;
+  string workspace_id = 9;
+  string relative_directory = 10;
+}
+
+message BootstrapResponse {
+  string owner_id = 1;
+  string session_id = 2;
+  string task_id = 3;
+  uint64 task_epoch = 4;
+  string participant_id = 5;
+  string turn_id = 6;
+  uint64 generation = 7;
+  string call_id = 8;
+  string workspace_id = 9;
+  string relative_directory = 10;
+  string root = 11;
+  ApprovedRoot approved_root = 12;
+  string scope = 13;
+  // Every instruction was read or is not there.
+  bool complete = 14;
+  // At most 33, from the root down.
+  repeated Instruction instructions = 15;
+  string coverage = 16;
+  string consistency = 17;
+  string precedence = 18;
+}
+
+// What became of one instruction file. The name of the outcome is its status on
+// the wire.
+message Instruction {
+  oneof outcome {
+    InstructionRead read = 1;
+    InstructionMissing not_found = 2;
+    InstructionUnavailable unavailable = 3;
+  }
+}
+
+message InstructionRead {
+  string relative_path = 1;
+  string text = 2;
+  uint64 bytes = 3;
+}
+
+message InstructionMissing {
+  string relative_path = 1;
+}
+
+message InstructionUnavailable {
+  string relative_path = 1;
+  string code = 2;
 }

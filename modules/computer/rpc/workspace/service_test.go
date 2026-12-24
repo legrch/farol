@@ -38,7 +38,7 @@ func workspaceMethods() protoreflect.MethodDescriptors {
 
 // typed is what boot gives a connector of the opened methods.
 func typed(opened map[string]rpc.Method) connector.Typed {
-	return connector.Typed{Read: Read(opened), List: List(opened), Search: Search(opened), Catalogue: Catalogue(opened)}
+	return connector.Typed{Read: Read(opened), List: List(opened), Search: Search(opened), Catalogue: Catalogue(opened), Bootstrap: Bootstrap(opened)}
 }
 
 // A registered method that is not listed is opened nowhere: it has no desktop
@@ -54,7 +54,6 @@ func TestARegisteredMethodIsPublishedOnlyByTheList(t *testing.T) {
 	if err != nil || len(unopened) != 0 {
 		t.Fatal("an unlisted method was opened", unopened, err)
 	}
-	const others = 1 // served beside the contract
 	offered := func(opened map[string]rpc.Method) map[string][]string {
 		return map[string][]string{
 			"socket": slices.Collect(maps.Keys((&connector.Route{}).Methods(testPeer, typed(opened)))),
@@ -62,7 +61,7 @@ func TestARegisteredMethodIsPublishedOnlyByTheList(t *testing.T) {
 		}
 	}
 	for where, names := range offered(unopened) {
-		if len(names) != others {
+		if len(names) != 0 {
 			t.Errorf("the %s offers %q", where, names)
 		}
 	}
@@ -73,7 +72,7 @@ func TestARegisteredMethodIsPublishedOnlyByTheList(t *testing.T) {
 			t.Fatal(err)
 		}
 		for where, names := range offered(one) {
-			if !slices.Contains(names, OuterName(method)) || len(names) != others+1 {
+			if !slices.Contains(names, OuterName(method)) || len(names) != 1 {
 				t.Errorf("the %s offers %q for %s alone", where, names, method.Name())
 			}
 		}
@@ -106,8 +105,9 @@ func TestTheContractHasTheNamesOfTheWire(t *testing.T) {
 		Methods     map[string]string `json:"methods"`
 		Definitions map[string]struct {
 			Fields map[string]struct {
-				Type     string `json:"type"`
-				Optional bool   `json:"optional"`
+				Type     string   `json:"type"`
+				Optional bool     `json:"optional"`
+				Values   []string `json:"values"`
 			} `json:"fields"`
 		} `json:"definitions"`
 	}
@@ -126,14 +126,34 @@ func TestTheContractHasTheNamesOfTheWire(t *testing.T) {
 		of   string
 		list bool
 	}{
-		"ListResponse.entries":         {"string", true},
-		"SearchResponse.matches":       {"ComputerSearchMatch", true},
-		"CatalogueResponse.workspaces": {"ComputerCatalogueEntry", true},
+		"ListResponse.entries":           {"string", true},
+		"SearchResponse.matches":         {"ComputerSearchMatch", true},
+		"CatalogueResponse.workspaces":   {"ComputerCatalogueEntry", true},
+		"BootstrapResponse.complete":     {"boolean", false},
+		"BootstrapResponse.instructions": {"ComputerInstruction", true},
 	}
 	messages := computerv1.File_computer_v1_workspace_proto.Messages()
+	outcomes := map[protoreflect.Name]string{}
+	variants := messages.ByName("Instruction").Fields()
+	for i := range variants.Len() {
+		outcomes[variants.Get(i).Message().Name()] = string(variants.Get(i).Name())
+	}
+	if len(outcomes) != 3 {
+		t.Errorf("the outcomes of an instruction: %q", outcomes)
+	}
 	for i := range messages.Len() {
 		message := messages.Get(i)
+		if message.Name() == "Instruction" {
+			continue // the wire has its variants alone
+		}
 		shape := schema.Definitions["Computer"+string(message.Name())].Fields
+		// The outcome of an instruction is its status on the wire.
+		if outcome := outcomes[message.Name()]; outcome != "" {
+			if !slices.Equal(shape["status"].Values, []string{outcome}) {
+				t.Errorf("%s is the outcome %s, the wire says %q", message.Name(), outcome, shape["status"].Values)
+			}
+			delete(shape, "status")
+		}
 		if len(shape) != message.Fields().Len() {
 			t.Errorf("%s has %d fields, the wire %d", message.Name(), message.Fields().Len(), len(shape))
 		}

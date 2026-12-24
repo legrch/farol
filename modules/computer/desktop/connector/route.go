@@ -215,6 +215,11 @@ func (r *Route) catalogueContract(ctx context.Context, in workspacect.CatalogueR
 	return r.Catalogue(ctx, operationBinding(in.OwnerID, in.SessionID, in.TaskID, in.TaskEpoch, in.ParticipantID, in.TurnID))
 }
 
+// bootstrapContract takes the lease of one bootstrap.
+func (r *Route) bootstrapContract(ctx context.Context, in workspacect.BootstrapRequest) (*workspacect.Contract, error) {
+	return r.Contract(ctx, operationBinding(in.OwnerID, in.SessionID, in.TaskID, in.TaskEpoch, in.ParticipantID, in.TurnID), authority.Read)
+}
+
 // Typed are the calls composition opened on the module's typed contract. One it
 // did not open is nil and is not offered.
 type Typed struct {
@@ -222,6 +227,7 @@ type Typed struct {
 	List      func(workspacect.Factory[workspacect.ListRequest], wire.Context) desktop.Method
 	Search    func(workspacect.Factory[workspacect.SearchRequest], wire.Context) desktop.Method
 	Catalogue func(workspacect.Factory[workspacect.CatalogueRequest], wire.Context) desktop.Method
+	Bootstrap func(workspacect.Factory[workspacect.BootstrapRequest], wire.Context) desktop.Method
 }
 
 // Methods is explicit registration for a previously selected live route. Missing
@@ -229,11 +235,7 @@ type Typed struct {
 // Each is a read with its own lease, so one connection runs them beside each
 // other; Selected, the host pipe's, serves them one at a time.
 func (r *Route) Methods(peer wire.Context, typed Typed) map[string]desktop.Method {
-	methods := map[string]desktop.Method{
-		"computer.workspace.bootstrap": desktop.BootstrapMethod(func(ctx context.Context, in workspacect.BootstrapRequest) (*workspacect.Contract, error) {
-			return r.Contract(ctx, operationBinding(in.OwnerID, in.SessionID, in.TaskID, in.TaskEpoch, in.ParticipantID, in.TurnID), authority.Read)
-		}, peer),
-	}
+	methods := map[string]desktop.Method{}
 	if typed.Read != nil {
 		methods["computer.workspace.read"] = typed.Read(r.readContract, peer)
 	}
@@ -245,6 +247,9 @@ func (r *Route) Methods(peer wire.Context, typed Typed) map[string]desktop.Metho
 	}
 	if typed.Catalogue != nil {
 		methods["computer.workspace.catalogue"] = typed.Catalogue(r.catalogueContract, peer)
+	}
+	if typed.Bootstrap != nil {
+		methods["computer.workspace.bootstrap"] = typed.Bootstrap(r.bootstrapContract, peer)
 	}
 	for name, method := range methods {
 		method.Shared = true
