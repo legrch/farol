@@ -52,18 +52,49 @@ func marks(before, after *document.Object) bool {
 	return !before.Flag("setup.computer.outcomeUnknown") && after.Flag("setup.computer.outcomeUnknown")
 }
 
+// narrows reports a write that only takes access away: a folder, the right to
+// write in one, or the commands, with what each of them took with it.
+func narrows(before, after *document.Object) bool {
+	commands := after.Text("computer.commands")
+	if commands != before.Text("computer.commands") && commands != "none" ||
+		after.Get("computer.filePolicy") != before.Get("computer.filePolicy") {
+		return false
+	}
+	kept := after.List("computer.workspaces")
+	taken := commands != before.Text("computer.commands") || len(kept) < len(before.List("computer.workspaces"))
+	for _, member := range kept {
+		workspace, _ := member.(*document.Object)
+		held, _ := folderAt(before.List("computer.workspaces"), workspace.Text("workspaceId"))
+		if held == nil || workspace.Text("root") != held.Text("root") ||
+			workspace.Flag("gitHistoryApproved") && !held.Flag("gitHistoryApproved") ||
+			string(document.Compact(workspace.Get("excludedPaths"))) != string(document.Compact(held.Get("excludedPaths"))) {
+			return false
+		}
+		if access := workspace.Text("access"); access != held.Text("access") {
+			if access != "read" {
+				return false
+			}
+			taken = true
+		}
+	}
+	return taken
+}
+
 // carried moves the saved connector runtime with a generation the owner did not
 // choose, without its live proofs: it is what the connector still owes. A new
 // file mark moves whatever is saved; after it only a drained runtime moves,
 // because a ready one the checks made stale is restarted by their caller.
+// Where access is only taken away, an outcome that is not known moves as well:
+// it stays on record and does not hold what the owner takes back.
 func carried(before, after *document.Object) (*document.Object, error) {
 	runtime := after.At("connectors.secureMcp.runtime")
 	connect := after.At("setup.connect")
 	drained := runtime.Text("state") == "unreachable" && connect.Text("unavailable") == "CONNECTOR_UPDATE_DRAINED"
 	previous := before.Count("computer.generation")
 	generation := after.Count("computer.generation")
-	if !marks(before, after) && !drained || generation == previous || runtime == nil ||
-		runtime.Count("computerGeneration") != previous || string(choices(before)) != string(choices(after)) {
+	taken := Uncertain(before) && narrows(before, after)
+	if !taken && (!marks(before, after) && !drained || string(choices(before)) != string(choices(after))) ||
+		generation == previous || runtime == nil || runtime.Count("computerGeneration") != previous {
 		return after, nil
 	}
 	next := after.With("connectors.secureMcp.runtime.computerGeneration", generation).

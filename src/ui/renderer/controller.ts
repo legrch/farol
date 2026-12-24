@@ -5,6 +5,7 @@ import {
   GENERAL_WRITE,
   outcomeUnconfirmed,
   supportExportAdmitted,
+  takesAway,
 } from "./command-eligibility";
 import { OperationsSnapshotSchema } from "../../../apps/desktop/renderer/operations-contract";
 import { ConnectionStatusClock } from "./connection/clock";
@@ -875,6 +876,11 @@ export class WindowController implements RendererFacade {
     }
     const overtaken =
       command.kind === "connector.stop" ? pendingStarts(this.state) : [];
+    // Taking access away is sent again over a lost answer: the latch that
+    // holds what gives access does not hold it.
+    const earlier = this.state.intents[intention];
+    const overUnknown = takesAway(command) && earlier?.state === "unknown";
+    if (overUnknown) this.commands.delete(intention);
     const sent = this.dispatch(
       intention,
       command,
@@ -1121,7 +1127,13 @@ export class WindowController implements RendererFacade {
         : undefined,
     );
     for (const start of overtaken) this.stops.set(start, sent);
-    return sent;
+    if (!overUnknown) return sent;
+    // A refusal is shown as it is and says nothing of the answer that was lost.
+    return sent.then((result) => {
+      if (result.state === "refused")
+        this.patch(intentPatch(this.state, intention, earlier));
+      return result;
+    });
   }
   markDeepTestUnconfirmed(operationId: string): void {
     if (this.disposed) return;

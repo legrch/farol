@@ -53,6 +53,22 @@ Where Go differs, on purpose:
 - The receipt removal refuses with a plain error. The desktop's names for those
   refusals never reached the window.
 
+## Taking access away
+
+Removing a folder, making one read only and turning commands off only take
+access away. The settings owner withdraws the approval before it writes, so such
+a change waits for no stop that cannot be confirmed: over an unconfirmed Stop,
+an effect without a known end or a saved outcome that is not known it is applied
+with nothing stopped. The unknown record of the connector stays, under the new
+generation; a change that gives access is refused over it. Where the connector
+can be stopped, a drain stops it as for any change.
+
+Two things still hold such a change. A running Agent works under the folders it
+was given, which no withdrawal reaches; it ends first. An original stop that was
+never finished fences every publication, of a narrower approval too, and nothing
+in Farol finishes it: a change of the folders answers
+`AUTHORITY_STOP_UNFINISHED`.
+
 ## A pending folder transition
 
 A drain refuses while a folder continuity transition is recorded or restricts.

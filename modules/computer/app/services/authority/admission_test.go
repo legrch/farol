@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/domain/settings"
 )
 
 const rename = `{"kind":"computer.rename","name":"Another"}`
@@ -334,6 +335,68 @@ func TestARevocationEndsTheHoldOfACheck(t *testing.T) {
 		}
 		if got := change(t, s, w, row.text); got.Status != Refused || got.Code != row.code || !w.checking || w.asked != nil {
 			t.Error(name, got.Status, got.Code, w.checking, w.asked)
+		}
+	}
+}
+
+// The settings owner withdraws the approval before it writes, so taking access
+// away waits for no stop that cannot be had. Giving access does.
+func TestTakingAccessAwayWaitsForNoStop(t *testing.T) {
+	const folder = `"workspaceId":"00000000-0000-4000-8000-000000000001"`
+	reductions := []string{
+		`{"kind":"computer.remove-workspace",` + folder + `}`,
+		`{"kind":"computer.update-access",` + folder + `,"access":"read"}`,
+		`{"kind":"computer.update-commands","commands":"none"}`,
+	}
+	extensions := []string{
+		`{"kind":"computer.update-access",` + folder + `,"access":"write"}`,
+		`{"kind":"computer.update-commands","commands":"workspace"}`,
+	}
+	for name, given := range map[string]func(*world){
+		"an unconfirmed Stop":                  func(w *world) { w.unconfirmed = true },
+		"an unconfirmed Stop over a connector": func(w *world) { w.unconfirmed, w.running = true, true },
+		"a Stop marker that cannot be read":    func(w *world) { w.failures["unconfirmed"] = true },
+		"an effect without an end":             func(w *world) { w.unresolved, w.running = true, true },
+		"a runtime of unknown outcome":         func(w *world) { w.saved = w.saved.With("connectors.secureMcp.runtime.state", "outcome_unknown") },
+		"a connector write of unknown outcome": func(w *world) { w.saved, w.running = w.saved.With("setup.connect.outcomeUnknown", true), true },
+	} {
+		for _, text := range reductions {
+			s, w := open(t)
+			given(w)
+			got := change(t, s, w, text)
+			if got.Status != Done || !got.Applied || got.ConnectorStopped || w.claimed ||
+				slices.Contains(w.asked, "admit") || slices.Contains(w.asked, "begin") {
+				t.Error(name, text, got.Status, got.Code, w.asked)
+			}
+		}
+		for _, text := range extensions {
+			s, w := open(t)
+			given(w)
+			w.failures["idle"] = w.unresolved || settings.Uncertain(w.saved)
+			if got := change(t, s, w, text); got.Status == Done && !settings.Uncertain(w.saved) {
+				t.Error(name, "extends", text, w.asked)
+			}
+		}
+	}
+	for _, text := range reductions {
+		s, w := open(t)
+		w.agent = true
+		if got := change(t, s, w, text); got.Status != Refused || got.Code != "CODEX_HOST_TASK_IN_PROGRESS" || got.Applied {
+			t.Error("an agent holds its own grant", text, got.Status, got.Code)
+		}
+		// An original stop that never ended fences every publication: it is
+		// named, since nothing that passes ends it.
+		s, w = open(t)
+		w.pending, w.unconfirmed = true, true
+		if got := change(t, s, w, text); got.Status != Refused || got.Code != codeStopUnfinished || got.Applied {
+			t.Error("over an unfinished original stop", text, got.Status, got.Code)
+		}
+	}
+	// Where the connector can be stopped, it is.
+	for _, text := range reductions {
+		s, w := drainable(t)
+		if got := change(t, s, w, text); got.Status != Done || !got.ConnectorStopped {
+			t.Error("a drain", text, got.Status, got.Code, w.asked)
 		}
 	}
 }

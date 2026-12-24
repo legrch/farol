@@ -119,6 +119,17 @@ export function useSettingsAttention(
     ),
   );
 }
+// What Go still refuses a change of the folders for, and what ends it.
+const folderChange =
+  /^settings:computer\.(?:add-workspace|remove-workspace|update-access|update-commands|update-file-policy):/u;
+const refusals: Record<string, string> = {
+  CODEX_HOST_TASK_IN_PROGRESS:
+    "Not changed: an agent task is working with your folders. Try again when it has ended.",
+  AUTHORITY_CHANGE_IN_PROGRESS:
+    "Not changed: Farol is still working on something else. Try again when it has finished.",
+  AUTHORITY_STOP_UNFINISHED:
+    "Not changed: an earlier folder change stopped the connection and was never finished. Farol cannot finish it yet and refuses further folder changes. Export a diagnostic for support.",
+};
 export function actionFeedback(result: Intent): string {
   if (result.state === "pending") return "Saving or checking…";
   if (result.supportFile)
@@ -138,6 +149,9 @@ export function actionFeedback(result: Intent): string {
   if (unconfirmedStop(result)) return STOP_UNCONFIRMED;
   if (result.state === "unknown" || result.code === "SETTINGS_WRITE_FAILED")
     return "Farol could not confirm the last action. Refresh its saved result before continuing; do not repeat it.";
+  const kept = result.code ? refusals[result.code] : undefined;
+  if (result.state === "refused" && kept && folderChange.test(result.id))
+    return kept;
   if (result.state === "refused")
     return "The action could not be completed. Check the setup guide before trying again.";
   return "Saved.";

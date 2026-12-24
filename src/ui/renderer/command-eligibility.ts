@@ -107,6 +107,19 @@ function conflicts(source: Dependency, target: Dependency): boolean {
 }
 
 /**
+ * A command that only takes access away: a folder, the right to write in one,
+ * or the commands. Nothing unconfirmed holds it, only its own send under way:
+ * Go withdraws the approval before it writes, and judges the rest.
+ */
+export function takesAway(command: ProductConfigurationCommand): boolean {
+  return (
+    command.kind === "computer.remove-workspace" ||
+    (command.kind === "computer.update-access" && command.access === "read") ||
+    (command.kind === "computer.update-commands" && command.commands === "none")
+  );
+}
+
+/**
  * Whether main's retained credential recovery names exactly the fenced
  * document this window holds. Advisory presentation, never owner authority:
  * main re-validates generation, revision, key digest and tunnel on every retry.
@@ -236,7 +249,11 @@ export function dependencyFences(
   let pending = false;
   let unknown = Boolean(
     settings &&
-    (settings.computer.pendingEdit ||
+    // The hold of an undelivered edit ends with its folder.
+    (settings.computer.workspaces.some(
+      (workspace) =>
+        workspace.workspaceId === settings.computer.pendingEdit?.workspaceId,
+    ) ||
       (!settlingFileMark && settings.setup.computer.outcomeUnknown) ||
       // A recoverable credential fence is the connect fence alone; an
       // uncertain runtime still refuses through the explicit term below.
@@ -350,6 +367,7 @@ export function commandAllowed(
   kind: Kind,
   workspaceId?: string,
   local: readonly Intent[] = [],
+  reduces = kind === "computer.remove-workspace",
 ) {
   if (kind === "chatgpt.present-browser")
     return (
@@ -384,7 +402,8 @@ export function commandAllowed(
     [snapshot.intents[id], ...local.filter((item) => item.id === id)].some(
       (item) =>
         item?.state === "pending" ||
-        (item?.state === "unknown" &&
+        (!reduces &&
+          item?.state === "unknown" &&
           id !== STOP_INTENT &&
           !item.savedValueRead),
     )
@@ -400,6 +419,7 @@ export function commandAllowed(
     )
   )
     return false;
+  if (reduces) return true;
   // Owner Ping is a tunnel diagnostic (@Farol + challenge). Workspace
   // continuity and unrelated Computer pending edits must not disable Send;
   // main still validates the live runtime before the prompt leaves.

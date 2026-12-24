@@ -6,6 +6,7 @@ import (
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/modules/computer/domain/admission"
 	"github.com/legrch/farol/modules/computer/domain/document"
+	"github.com/legrch/farol/modules/computer/domain/settings"
 )
 
 // ChangeCommand is one owner command that asks to change something.
@@ -95,7 +96,12 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 	if code := rule.Refusal(s.facts()); code != "" {
 		return s.refused(ctx, code)
 	}
-	if rule.Drained {
+	// Taking access away waits for no stop that cannot be had: the settings
+	// owner withdraws the approval before it writes, so what may still run gets
+	// nothing it had.
+	reduces := admission.Reduces(kind, command.Command.Text("access"), command.Command.Text("commands"))
+	unstoppable := reduces && s.unstoppable(ctx)
+	if rule.Drained && !unstoppable {
 		// A child that is no longer alive cannot settle a retained stop: the
 		// route is chosen before either way of stopping.
 		unconfirmed, err := s.deps.Lifecycle.HasUnconfirmedStop(ctx)
@@ -119,6 +125,11 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 		return s.unknown(ctx, codeUnconfirmed)
 	}
 	if ledger.Pending() {
+		// That stop fences every publication, of a narrower approval too, and
+		// nothing finishes it: a change of the folders is told so.
+		if rule.Drained {
+			return s.refused(ctx, codeStopUnfinished)
+		}
 		return s.refused(ctx, codeTransition)
 	}
 	// The reservation refuses a start, not a check: with the slot nothing of the
@@ -131,6 +142,9 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 		}
 		defer free()
 	}
+	if unstoppable {
+		return apply()
+	}
 	asked, err := s.deps.Connector.StopIdle(ctx)
 	if err != nil {
 		return s.unknown(ctx, codeUnconfirmed)
@@ -140,6 +154,15 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 		return s.refused(ctx, codeTransition)
 	}
 	return apply()
+}
+
+// unstoppable reports a connector that no stop can be confirmed of: a Stop
+// nobody confirmed, an effect without a known end, or a saved outcome that is
+// not known. A drain refuses over each.
+func (s *Service) unstoppable(ctx context.Context) bool {
+	unconfirmed, err := s.deps.Lifecycle.HasUnconfirmedStop(ctx)
+	saved := s.deps.Records.Current(ctx)
+	return err != nil || unconfirmed || s.deps.Connector.Unresolved() || saved != nil && settings.Uncertain(saved)
 }
 
 // changing reports a change under way that has the slot of a connector which

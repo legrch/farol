@@ -52,6 +52,8 @@ const (
 	codeTransition  = "AUTHORITY_CHANGE_IN_PROGRESS"
 	codeUnconfirmed = "CONNECTOR_STOP_UNCONFIRMED"
 	codeRunning     = "CONNECTOR_ALREADY_RUNNING"
+	// A change of folders was interrupted over its stop, and nothing finishes it.
+	codeStopUnfinished = "AUTHORITY_STOP_UNFINISHED"
 )
 
 // gate is a lock held by filling it.

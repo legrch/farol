@@ -1,5 +1,8 @@
 import { useState } from "react";
-import type { ApprovedProductWorkspace } from "../../../src/pkg/product-settings/contract";
+import type {
+  ApprovedProductWorkspace,
+  ProductConfigurationCommand,
+} from "../../../src/pkg/product-settings/contract";
 import { folderAccessChecked, folderDisplayName } from "../../../src/ui/access";
 import { GuidedWorkspaceAccess } from "../../../src/ui/workspace";
 import { onboardingFacts } from "../../../src/ui/onboarding";
@@ -133,7 +136,7 @@ export function Folders(props: PageProps) {
   }
 
   async function remove(workspaceId: string) {
-    if (folderFlow.busy || folderFlow.access.requiresReadback()) return;
+    if (folderFlow.busy) return;
     const before = facade.getSnapshot();
     if (before.configuration?.status !== "ready") return;
     const initialFacts = onboardingFacts(
@@ -212,7 +215,17 @@ export function Folders(props: PageProps) {
     connectWhenConfigured = false,
     previousRuntimeGeneration?: string,
   ) {
-    if (folderFlow.busy || folderFlow.access.requiresReadback()) return;
+    // The flow holds over what is uncertain and over a Stop it could not
+    // confirm. Taking access away is sent all the same: Go judges it.
+    const reduction: ProductConfigurationCommand | null =
+      plan.access === "read"
+        ? { kind: "computer.update-access", workspaceId, access: "read" }
+        : plan.commands === "none"
+          ? { kind: "computer.update-commands", commands: "none" }
+          : null;
+    if (folderFlow.busy || (!reduction && folderFlow.access.requiresReadback()))
+      return;
+    let asked = false;
     folderFlow.busy = true;
     setAdding(true);
     const current = facade.getSnapshot();
@@ -230,6 +243,7 @@ export function Folders(props: PageProps) {
           buildId: () => facade.getSnapshot().buildId ?? "",
           issueCheckId: () => crypto.randomUUID(),
           run: async (command) => {
+            asked ||= command.kind === reduction?.kind;
             const outcome = await actions.runClassified(command);
             return outcome.state === "not-sent" ||
               outcome.result?.state === "refused"
@@ -261,13 +275,15 @@ export function Folders(props: PageProps) {
           current.buildId ?? "",
         ),
       );
+      if (reduction && !asked) await actions.run(reduction);
     } finally {
       folderFlow.busy = false;
       setAdding(false);
     }
   }
-  const paused =
-    adding || folderFlow.busy || folderFlow.access.requiresReadback();
+  // Only the window's own run under way holds what takes access away.
+  const running = adding || folderFlow.busy;
+  const paused = running || folderFlow.access.requiresReadback();
   const commandsReady =
     settings.computer.commands === "workspace" &&
     settings.computer.filePolicy === "approved-roots-v1" &&
@@ -298,11 +314,19 @@ export function Folders(props: PageProps) {
                   aria-label={`Access for ${folderDisplayName(workspace)}`}
                   value={workspace.access}
                   disabled={
-                    paused ||
-                    !actions.allowed(
-                      "computer.update-access",
-                      workspace.workspaceId,
-                    )
+                    // Read only is all a writable folder offers to change to.
+                    workspace.access === "write"
+                      ? running ||
+                        !actions.allowed(
+                          "computer.update-access",
+                          workspace.workspaceId,
+                          true,
+                        )
+                      : paused ||
+                        !actions.allowed(
+                          "computer.update-access",
+                          workspace.workspaceId,
+                        )
                   }
                   onChange={(event) =>
                     void update(workspace.workspaceId, {
@@ -321,10 +345,17 @@ export function Folders(props: PageProps) {
                   aria-label={`Commands for ${folderDisplayName(workspace)}`}
                   checked={commandsReady}
                   disabled={
-                    paused ||
-                    !actions.allowed("computer.update-commands") ||
-                    (settings.computer.filePolicy !== "approved-roots-v1" &&
-                      !actions.allowed("computer.update-file-policy"))
+                    commandsReady
+                      ? running ||
+                        !actions.allowed(
+                          "computer.update-commands",
+                          undefined,
+                          true,
+                        )
+                      : paused ||
+                        !actions.allowed("computer.update-commands") ||
+                        (settings.computer.filePolicy !== "approved-roots-v1" &&
+                          !actions.allowed("computer.update-file-policy"))
                   }
                   onChange={(event) =>
                     void update(workspace.workspaceId, {
@@ -396,7 +427,7 @@ export function Folders(props: PageProps) {
                 type="button"
                 className="text-button"
                 disabled={
-                  paused ||
+                  running ||
                   !actions.allowed(
                     "computer.remove-workspace",
                     workspace.workspaceId,

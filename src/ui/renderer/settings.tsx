@@ -13,6 +13,7 @@ import {
   onlyFileMark,
   STOP_INTENT,
   STOP_UNCONFIRMED,
+  takesAway,
   unconfirmedStop,
 } from "./command-eligibility";
 import {
@@ -79,18 +80,24 @@ export function Settings({
     Object.values(feedback.intents).map(
       (intent) => settledEdit(intent, current) ?? intent,
     );
-  // A lost receipt holds everything but the owner's Stop and the support export,
-  // which holds and is held by nothing besides its own pending run.
+  // A lost receipt holds everything but the owner's Stop, what takes access away
+  // and the support export, which holds and is held by nothing besides its own
+  // pending run.
   const permitted = (
     current: WindowSnapshot,
-    ...[kind, workspaceId]: Parameters<Actions["allowed"]>
+    ...[
+      kind,
+      workspaceId,
+      reduces = kind === "computer.remove-workspace",
+    ]: Parameters<Actions["allowed"]>
   ) =>
     (kind === "support.export" ||
       kind === "connector.stop" ||
+      reduces ||
       !feedback.unretained) &&
-    commandAllowed(current, kind, workspaceId, retained(current));
-  const allowed: Actions["allowed"] = (kind, workspaceId) =>
-    permitted(snapshot, kind, workspaceId);
+    commandAllowed(current, kind, workspaceId, retained(current), reduces);
+  const allowed: Actions["allowed"] = (kind, workspaceId, reduces) =>
+    permitted(snapshot, kind, workspaceId, reduces);
   const computerFences = dependencyFences(
     snapshot,
     "computer",
@@ -220,6 +227,7 @@ export function Settings({
           current,
           command.kind,
           "workspaceId" in command ? command.workspaceId : undefined,
+          takesAway(command),
         )
       ) {
         feedback.pages[page] = {

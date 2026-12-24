@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/document"
 )
 
@@ -140,6 +141,44 @@ func TestPublicationSettlesOnlyTheStopOfAnUnknownRuntime(t *testing.T) {
 		// No other proof admits any write over an unknown runtime.
 		if _, err := Publication(row.before, row.change, Write{Proven: true}); Unsettled(row.before) && !errors.Is(err, ConnectorUnknown) {
 			t.Error(name, "admitted without the settling proof", err)
+		}
+	}
+}
+
+// Taking access away is not held by an outcome nobody knows: the same uncertain
+// record moves to the new generation. Giving access stays refused over it.
+func TestPublicationKeepsAnUnknownOutcomeWhereAccessIsTakenAway(t *testing.T) {
+	d := rich(t).With("connectors.secureMcp.challenge", nil).With("connectors.secureMcp.attachment", nil)
+	runtime := d.With("connectors.secureMcp.runtime.state", "outcome_unknown").With("setup.connect.outcomeUnknown", true)
+	// A lost answer of a connector write over a connector that reads ready.
+	sent := d.With("setup.connect.outcomeUnknown", true)
+	for name, before := range map[string]*document.Object{"an unknown runtime": runtime, "a connector write": sent} {
+		for reduction, rule := range map[string]func(State) (Delta, error){
+			"a removal":   func(s State) (Delta, error) { return Remove(s, docFolder) },
+			"read only":   func(s State) (Delta, error) { return SetAccess(s, docFolder, authority.ReadAccess) },
+			"no commands": func(s State) (Delta, error) { return SetCommands(s, authority.NoCommands) },
+		} {
+			got, err := Publication(before, Ruled(rule), Write{})
+			if err != nil {
+				t.Fatal(name, reduction, err)
+			}
+			if got.Count("computer.generation") != 5 || got.Flag("setup.connect.outcomeUnknown") != true ||
+				got.Text("connectors.secureMcp.runtime.state") != before.Text("connectors.secureMcp.runtime.state") ||
+				got.Count("connectors.secureMcp.runtime.computerGeneration") != 5 ||
+				got.Count("connectors.secureMcp.generation") != 3 {
+				t.Error(name, reduction, string(document.Compact(got.At("connectors.secureMcp"))))
+			}
+		}
+		narrow := before.With("computer.commands", "none")
+		if _, err := Publication(narrow, Ruled(func(s State) (Delta, error) {
+			return SetCommands(s, authority.WorkspaceCommands)
+		}), Write{}); !errors.Is(err, ConnectorUnknown) {
+			t.Error(name, "commands given", err)
+		}
+		if _, err := Publication(before, Ruled(func(s State) (Delta, error) {
+			return SetPolicy(s, authority.LegacyProtectedFiles)
+		}), Write{}); !errors.Is(err, ConnectorUnknown) {
+			t.Error(name, "another file policy", err)
 		}
 	}
 }

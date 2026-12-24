@@ -82,10 +82,10 @@ func Publication(before *document.Object, change Change, write Write) (*document
 func erases(before, candidate *document.Object, proven bool) bool {
 	original := before.Get("connectors.secureMcp.runtime")
 	runtime := candidate.Get("connectors.secureMcp.runtime")
-	// A new file mark moves only the runtime's Computer generation: the same
-	// uncertain write is still recorded.
+	// A new file mark, and access taken away, move only the runtime's Computer
+	// generation: the same uncertain write is still recorded.
 	identity := func(value any) string {
-		if held, _ := value.(*document.Object); held != nil && marks(before, candidate) {
+		if held, _ := value.(*document.Object); held != nil && (marks(before, candidate) || narrows(before, candidate)) {
 			value = held.With("computerGeneration", 0.0)
 		}
 		return string(document.Compact(value))
