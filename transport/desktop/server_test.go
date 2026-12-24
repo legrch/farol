@@ -1166,3 +1166,18 @@ func (w *sealedWriter) Write(data []byte) (int, error) {
 	}
 }
 func (w *sealedWriter) Close() error { close(w.closed); return nil }
+
+func TestNewRefusesAGuardedMethodWithoutHandler(t *testing.T) {
+	served := func(context.Context, Request) (*Outcome, error) { return &Outcome{Status: "ok"}, nil }
+	guarded := Guard(map[string]Method{"core.none": {}, "core.some": {Handle: served}}, func() bool { return true }, func() *Outcome { return nil })
+	register := func(m Method) error {
+		_, err := New(Config{BuildID: "build", ProfileID: "test", Generation: "generation", Methods: map[string]Method{"chat.retired.list": m}})
+		return err
+	}
+	if err := register(guarded["core.some"]); err != nil {
+		t.Fatalf("control registration failed: %v", err)
+	}
+	if err := register(guarded["core.none"]); err == nil {
+		t.Fatal("server accepted a guarded method with no handler")
+	}
+}

@@ -401,6 +401,15 @@ for (const file of moving) {
   results.set(destination(file), text);
 }
 if (naming.length) fail("MOVE_TRANSPORT_HIDDEN", naming.join("\n  "));
+// A kit reads only those before it; a test of it stands in the same package.
+const order = ["envelope", "server", "socket"];
+const cycles = [...results].flatMap(([file, text]) =>
+  imports(text)
+    .map((entry) => order.indexOf(entry.path.split("/pkg/")[1]))
+    .filter((at) => at > order.indexOf(file.split("/")[1]))
+    .map((at) => `${file} reads pkg/${order[at]}`),
+);
+if (cycles.length) fail("MOVE_TRANSPORT_CYCLE", cycles.join("\n  "));
 
 const old = `${repository}/${folder}`;
 const packages = new Map();
