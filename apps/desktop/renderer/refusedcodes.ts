@@ -448,6 +448,7 @@ export const refusedCodes = [
   "CODEX_HOST_HANDOFF_UNAVAILABLE",
   "CODEX_HOST_HOME_UNSAFE",
   "CODEX_HOST_INCOMPATIBLE",
+  "CODEX_HOST_MESSAGE_UNAVAILABLE",
   "CODEX_HOST_MODEL_UNAVAILABLE",
   "CODEX_HOST_NOT_CONFIGURED",
   "CODEX_HOST_PICKER_CANCELLED",
@@ -1112,8 +1113,9 @@ export const refusedCodes = [
   // A change of another turn than the task is at: nothing was stored or sent.
   "TASK_DISPATCH_CHANGED",
   // Farol kept the start back before its first byte: Codex was never asked for
-  // the turn.
+  // the turn. The client names the same moment for every mutation.
   "TASK_NOT_SENT",
+  "CODEX_MUTATION_NOT_WRITTEN",
   // A lost create that recorded no thread, so no turn was asked for.
   "TASK_TURN_NOT_STARTED",
   "TASK_STATE_UNAVAILABLE",
