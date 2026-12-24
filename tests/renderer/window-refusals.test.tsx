@@ -111,12 +111,14 @@ function written(kind: string, code: string): string | null {
   if (/^computer\.(verify-workspace|check-folder)$/u.test(kind))
     return workspaceRootChangeRemedy(code) ?? workspaceCheckRefusalReason(code);
   if (kind.startsWith("computer.")) return folderLimitRefusal(code);
-  // The two the setup gate writes itself.
-  if (
-    code === "CONNECTOR_CREDENTIAL_STORE_FAILED" &&
-    /^connector\.(configure|save-and-connect)$/u.test(kind)
-  )
-    return "Farol could not save the key on this Mac. Check this account’s key storage before connecting again.";
+  // The ones the setup gate writes itself. The receipt `refusal` gives save
+  // and connect says that the key is saved.
+  if (code === "CONNECTOR_CREDENTIAL_STORE_FAILED") {
+    if (kind === "connector.configure")
+      return "Farol could not save the key on this Mac. Check this account’s key storage before connecting again.";
+    if (kind === "connector.save-and-connect")
+      return "The key is saved on this Mac, but Farol could not use it and the connection did not start. Check this account’s key storage, then connect again.";
+  }
   if (
     code === "CONNECTOR_POLLING_EXPIRED" &&
     /^connector\.(start|repair|check-health|save-and-connect)$/u.test(kind)
