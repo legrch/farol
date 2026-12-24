@@ -30,10 +30,7 @@ func TestTheWindowsAskingServesAnApprovalAgainAfterARefusedWrite(t *testing.T) {
 	// for the time of the change.
 	must(t, os.Chmod(fx.state, 0o500))
 	t.Cleanup(func() { _ = os.Chmod(fx.state, 0o700) })
-	refused := e.changed(e.ok("computer.authority.change", wire.ComputerAuthorityChange{
-		Command: `{"kind":"computer.update-access","workspaceId":"` + fx.folder + `","access":"write"}`,
-		Change: &wire.SettingsDocumentChange{Kind: "access", Now: "2026-12-23T00:00:00.000Z",
-			Input: `{"workspaceId":"` + fx.folder + `","access":"write"}`}}, "widen"))
+	refused := e.changed(e.ok("computer.authority.change", fx.access("write"), "widen"))
 	must(t, os.Chmod(fx.state, 0o700))
 	if refused.Status != "refused" || refused.State.Served != "none" {
 		t.Fatalf("the refused write: %s %s, served %s", refused.Status, value(refused.Code), refused.State.Served)
@@ -61,4 +58,51 @@ func TestTheWindowsAskingServesAnApprovalAgainAfterARefusedWrite(t *testing.T) {
 	}
 	e.close(c, "close-restored")
 	e.stop(t)
+}
+
+// After a refused narrowing the approval stays withdrawn until the owner writes
+// again, also where that write changes nothing that is served.
+func TestTheOwnersNextWritePublishesAfterARefusedNarrowing(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes past the folder's mode")
+	}
+	t.Parallel()
+	fx := newFixture(t)
+	fx.write(t, "workspace/status.txt", before)
+	e := fx.start(t)
+	e.approve(fx.workspace, "write")
+
+	must(t, os.Chmod(fx.state, 0o500))
+	t.Cleanup(func() { _ = os.Chmod(fx.state, 0o700) })
+	refused := e.changed(e.ok("computer.authority.change", fx.access("read"), "narrow"))
+	must(t, os.Chmod(fx.state, 0o700))
+	if refused.Status != "refused" || refused.State.Served != "none" {
+		t.Fatalf("the refused write: %s %s, served %s", refused.Status, value(refused.Code), refused.State.Served)
+	}
+	// Nothing comes back by itself.
+	state := data[wire.SettingsDocumentState](t, "SettingsDocumentState", e.ok("computer.settings.document.next",
+		wire.SettingsDocumentNext{After: refused.State.Sequence, DeadlineMillis: strconv.FormatInt(time.Now().Add(time.Second).UnixMilli(), 10)}, ""))
+	if state.Served != "none" {
+		t.Fatalf("served after a refused narrowing: %+v", state)
+	}
+
+	made := e.authority("again", fx.access("write"))
+	if made.State.Served != "granted" {
+		t.Fatalf("the owner's write published nothing: %+v", made.State)
+	}
+	c := e.connect()
+	c.discover()
+	if got := c.read("status.txt"); got.Text != before {
+		t.Fatalf("read: %q", got.Text)
+	}
+	e.close(c, "close-again")
+	e.stop(t)
+}
+
+// access is the owner's change of the right over the approved folder.
+func (fx *fixture) access(allowed string) wire.ComputerAuthorityChange {
+	return wire.ComputerAuthorityChange{
+		Command: `{"kind":"computer.update-access","workspaceId":"` + fx.folder + `","access":"` + allowed + `"}`,
+		Change: &wire.SettingsDocumentChange{Kind: "access", Now: "2026-12-23T00:00:00.000Z",
+			Input: `{"workspaceId":"` + fx.folder + `","access":"` + allowed + `"}`}}
 }

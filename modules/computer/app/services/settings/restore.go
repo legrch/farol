@@ -2,6 +2,7 @@ package settings
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/ports/peer"
@@ -11,28 +12,50 @@ import (
 
 // An approval that a write withdrew and did not publish is owed. The next
 // successful reading of the file publishes it (Restore), unless that would give
-// back a right that the write was to take away.
+// back a right that a refused write was to take away. Then it is held back: no
+// publication gives that right again until the owner writes (ByOwner).
 
 // How long after a volume took no write as large as a publication it is asked
 // again.
 const roomRetry = 30 * time.Second
 
 // owe records that a write withdrew the approval and published none, whatever
-// ended it, and what it asked for over the document before it. A publication
-// that was asked used the withdrawal up, a withdrawal that failed gave no
-// publisher, and a lost writer publishes nothing. The caller holds the turn.
+// ended it, and keeps what it asked for where that takes something away from the
+// document before it. A publication that was asked used the withdrawal up, a
+// withdrawal that failed gave no publisher, and a lost writer publishes
+// nothing. The caller holds the turn.
 func (s *Service) owe(publisher peer.DocumentPublisher, before, candidate *document.Object) {
 	if publisher == nil || !s.withdrawn {
 		return
 	}
-	// An earlier write that would have taken a right away from this one's
-	// document stays the one judged.
-	if s.asked == nil || settings.Covers(s.asked, before) {
-		s.asked = candidate
+	if !settings.Covers(candidate, before) {
+		s.asked = append(s.asked, candidate)
 	}
 	s.mu.lock()
 	s.owed, s.heldBack = true, false
 	s.mu.unlock()
+}
+
+// covered reports that publishing saved gives back nothing that a refused write
+// was to take away. The caller holds the turn.
+func (s *Service) covered(saved *document.Object) bool {
+	return !slices.ContainsFunc(s.asked, func(asked *document.Object) bool { return !settings.Covers(asked, saved) })
+}
+
+type ownerKey struct{}
+
+// ByOwner marks the context of a change the owner makes. The file it writes is
+// what they last confirmed, so its write ends what is held back.
+func ByOwner(ctx context.Context) context.Context { return context.WithValue(ctx, ownerKey{}, true) }
+
+func byOwner(ctx context.Context) bool { return ctx.Value(ownerKey{}) != nil }
+
+// confirms reports a write of the owner while an approval is unpublished: it
+// publishes also where it changes nothing served.
+func (s *Service) confirms(ctx context.Context) bool {
+	s.mu.lock()
+	defer s.mu.unlock()
+	return s.owed && byOwner(ctx)
 }
 
 // owes reports an owed publication that may be tried now.
@@ -103,9 +126,9 @@ func (s *Service) restore(ctx context.Context) Outcome {
 	if !s.again() {
 		return s.refused(codeReadFailed)
 	}
-	// The file as it was would give back what the write was to take away: the
-	// approval stays unpublished until a write or a publication that is asked for.
-	withheld := s.asked != nil && !settings.Covers(s.asked, s.floored(s.current()))
+	// The file as it was would give back what a refused write was to take away:
+	// the approval stays unpublished.
+	withheld := !s.covered(s.floored(s.current()))
 	// Otherwise one attempt: whatever becomes of it is not owed, so no asking
 	// repeats it.
 	s.mu.lock()

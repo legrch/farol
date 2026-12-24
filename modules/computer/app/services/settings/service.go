@@ -139,9 +139,10 @@ type Service struct {
 	authority peer.DocumentAuthority
 	// withdrawn says the approval is withdrawn and no publication used it.
 	withdrawn bool
-	// asked is the document that the writes since the last publication asked
-	// for and that may not be in the file: what is restored grants no more.
-	asked *document.Object
+	// asked are the documents that writes since the last publication asked for
+	// to take something away: until the owner writes, what is published gives no
+	// more than any of them.
+	asked []*document.Object
 	// unread says a write was submitted and the file was never read back: the
 	// document held is then only what is shown.
 	unread bool

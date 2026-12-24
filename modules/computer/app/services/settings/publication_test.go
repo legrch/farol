@@ -698,22 +698,28 @@ func TestARefusedNarrowingIsNotServedAgain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	routed := verified(t).With("nativeHosts.taskRoute", route(t, "1"))
 	for name, row := range map[string]struct {
 		saved  *document.Object
 		change func(*document.Object) (*document.Object, error)
+		// moved says the change moves what running Tasks were given.
+		moved bool
 	}{
 		"a folder gone": {verified(t), func(d *document.Object) (*document.Object, error) {
 			return d.With("revision", d.Count("revision")+1).With("computer.workspaces", []any{}).
 				With("setup.computer.verified", nil).With("setup.computer.reachable", "unknown"), nil
-		}},
-		"read for write":   {written, access("read")},
-		"a new exclusion":  {verified(t), folder("excludedPaths", []any{"/a/b"})},
-		"an unknown mark":  {verified(t), at("setup.computer.outcomeUnknown", true)},
-		"a changed folder": {verified(t), folder("accessCheck", nil)},
-		"commands off":     {verified(t), at("computer.commands", "none")},
+		}, false},
+		"read for write":   {written, access("read"), false},
+		"a new exclusion":  {verified(t), folder("excludedPaths", []any{"/a/b"}), false},
+		"an unknown mark":  {verified(t), at("setup.computer.outcomeUnknown", true), false},
+		"a changed folder": {verified(t), folder("accessCheck", nil), false},
+		"commands off":     {verified(t), at("computer.commands", "none"), false},
+		"Tasks off":        {routed, rules.ClearRoute, true},
+		"another route":    {routed, at("nativeHosts.taskRoute", route(t, "2")), true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, w := open(t, row.saved)
+			w.moved = row.moved
 			w.save = errPort
 			outcome(t, change(t, s, ChangeCommand{Edit: row.change}), Refused, "SETTINGS_WRITE_FAILED")
 			w.save, w.asked = nil, nil
@@ -730,7 +736,7 @@ func TestARefusedNarrowingIsNotServedAgain(t *testing.T) {
 			outcome(t, change(t, s, ChangeCommand{Edit: at("general.openAtLaunch", "computer")}), Refused, "SETTINGS_WRITE_FAILED")
 			w.moved = true
 			outcome(t, change(t, s, ChangeCommand{Edit: func(d *document.Object) (*document.Object, error) { return d, nil }}), Refused, "SETTINGS_WRITE_FAILED")
-			w.save, w.moved, w.asked = nil, false, nil
+			w.save, w.moved, w.asked = nil, row.moved, nil
 			outcome(t, restore(t, s, &holds{}), Done, "")
 			if w.order() != "" || w.served {
 				t.Fatal("served after a later refused change")
@@ -744,19 +750,86 @@ func TestARefusedNarrowingIsNotServedAgain(t *testing.T) {
 	}
 }
 
-// The publication that is asked for ends what was held back.
-func TestAnAskedPublicationServesAfterARefusedNarrowing(t *testing.T) {
+// A publication that is asked for, as before a Task is prepared, is no write of
+// the owner: it publishes nothing that is held back.
+func TestAnAskedPublicationKeepsARefusedNarrowingHeld(t *testing.T) {
 	s, w := open(t, verified(t))
 	w.save = errPort
 	outcome(t, change(t, s, ChangeCommand{Edit: narrow}), Refused, "SETTINGS_WRITE_FAILED")
-	if got, err := s.Publish(t.Context(), PublishCommand{}); err != nil || got.Status != Done || !w.served {
+	w.save, w.asked = nil, nil
+	if got, err := s.Publish(t.Context(), PublishCommand{}); err != nil || got.Status != Refused || w.order() != "" || w.served {
 		t.Fatal(got, err)
 	}
-	// And a refused widening after it is served again.
-	outcome(t, change(t, s, ChangeCommand{Edit: access("write")}), Refused, "SETTINGS_WRITE_FAILED")
-	w.save, w.asked = nil, nil
-	outcome(t, restore(t, s, &holds{}), Done, "")
-	if w.order() != "withdraw publish" || !w.served {
-		t.Fatal("not published")
+	owners(t, s, w)
+}
+
+// A write Farol makes itself is saved, and publishes nothing of what a refused
+// write was to take away.
+func TestFarolsOwnWriteKeepsARefusedNarrowingHeld(t *testing.T) {
+	removed := func(d *document.Object) (*document.Object, error) {
+		return d.With("revision", d.Count("revision")+1).With("computer.workspaces", []any{}).
+			With("setup.computer.verified", nil).With("setup.computer.reachable", "unknown"), nil
 	}
+	for name, row := range map[string]struct {
+		write func(*testing.T, *Service)
+		order string
+	}{
+		"a folder check": {func(t *testing.T, s *Service) {
+			outcome(t, change(t, s, ChangeCommand{Edit: func(d *document.Object) (*document.Object, error) {
+				held, _ := d.List("computer.workspaces")[0].(*document.Object)
+				return d.With("revision", d.Count("revision")+1).With("computer.workspaces", []any{held.With("accessCheck", nil)}), nil
+			}}), Done, "")
+		}, "withdraw save"},
+		"an edit delivery": {func(t *testing.T, s *Service) {
+			got := replace(t, s, ReplaceCommand{Expected: slot(t, s), Next: pending(), Invalidate: true})
+			if got.Publication != repo.DocumentCommitted {
+				t.Fatal(got.Publication)
+			}
+		}, "lease withdraw save"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, w := open(t, verified(t))
+			w.save = errPort
+			outcome(t, change(t, s, ChangeCommand{Edit: removed}), Refused, "SETTINGS_WRITE_FAILED")
+			w.save, w.asked = nil, nil
+			row.write(t, s)
+			if order := w.order(); order != row.order || w.served {
+				t.Fatal("served what the refused removal would have taken away", order, w.served)
+			}
+			got, err := s.Restore(t.Context(), RestoreCommand{})
+			if err != nil || !got.Owed || w.served {
+				t.Fatal("restored", got, err)
+			}
+			w.asked = nil
+			owners(t, s, w)
+		})
+	}
+}
+
+// owners is a write of the owner that changes nothing: it publishes what is held
+// back, also for a rule that would otherwise write nothing.
+func owners(t *testing.T, s *Service, w *world) {
+	t.Helper()
+	got, err := s.Change(ByOwner(t.Context()), ChangeCommand{SkipUnchanged: true,
+		Rule: func(d *document.Object) (*document.Object, error) { return d, nil }})
+	if err != nil || got.Status != Done {
+		t.Fatal(got, err)
+	}
+	if order := w.order(); order != "withdraw save publish" || !w.served {
+		t.Fatal("not published for the owner's write", order)
+	}
+}
+
+// route is a saved Task route of the checked folder.
+func route(t *testing.T, project string) *document.Object {
+	t.Helper()
+	value, err := document.Decode([]byte(`{"transport":"codex-shared-proxy/v1","socketPath":"/opt/codex.sock",
+		"expectedCodexHome":"/opt/home","workspaceId":"` + folderID + `","projectId":"00000000-0000-4000-8000-00000000000` + project + `",
+		"projectRoot":"/a","projectIdentity":{"device":"1","inode":"2"},"gitCommonDirectory":"/a/.git",
+		"execution":{"sandbox":"read-only","approvalPolicy":"on-request"},"harness":"codex","computerGeneration":1,
+		"hostGeneration":1,"approvedAt":"2026-10-04T09:00:00.000Z","expiresAt":1791104400000}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return value.(*document.Object)
 }

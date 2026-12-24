@@ -213,12 +213,17 @@ A write that withdrew the approval and published none, whether it was not read
 back, the file refused it or a check stopped it before it was sent, leaves the
 approval owed. It is published again from the first reading of the file that
 succeeds and says what that file says, unless the file would give back a right
-that the write was to take away: what the write asked for must grant at least as
-much as the file (`authority.Covers`). A folder removed or changed, read in place
-of write, a new excluded path, lost Shell evidence, Git history or commands
-turned off and another file mode all keep the approval withdrawn, also over
-later refused writes, until a write succeeds, `publish` is asked or the core
-starts anew.
+that a refused write was to take away: what each such write asked for must give
+at least as much as the file (`domain/settings.Covers`). A folder removed or
+changed, read in place of write, a new excluded path, lost Shell evidence, Git
+history or commands turned off and another file mode keep the approval
+withdrawn. So does a Task route turned off or replaced, and, while the file holds
+a route, a folder verification or read that the write was to withdraw. Held back,
+the approval stays withdrawn over later refused writes, over the writes Farol
+makes itself and over `publish`, which the desktop also asks on its own. It ends
+with a change the owner makes (`computer.authority.change`), also one that
+changes nothing served, since the file is then what they last confirmed, or when
+the core starts anew.
 
 No timer is added. The window's `next`, which it asks without pause, starts one
 restore beside itself and answers in its own time; what comes of it is a later

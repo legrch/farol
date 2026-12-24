@@ -101,7 +101,7 @@ func (s *Service) Publish(ctx context.Context, _ PublishCommand) (*PublishResult
 // serve is Publish over a readable document, for a caller that holds the turn.
 func (s *Service) serve(ctx context.Context) Outcome {
 	current := s.current()
-	if current == nil || s.lost() || s.authority == nil {
+	if current == nil || s.lost() || s.authority == nil || !s.covered(s.floored(current)) {
 		return s.refused(codeUnavailable)
 	}
 	publisher, err := s.withdraw(ctx)
@@ -150,7 +150,9 @@ func (s *Service) commit(ctx context.Context, w writing) Outcome {
 		if s.lost() {
 			return settings.WriteUnknown
 		}
-		if publisher == nil {
+		// What is held back stays withdrawn over the saved document, and owed,
+		// until the owner writes.
+		if publisher == nil || !byOwner(ctx) && !s.covered(saved) {
 			return nil
 		}
 		s.serving()
@@ -171,7 +173,7 @@ func (s *Service) commit(ctx context.Context, w writing) Outcome {
 		if err != nil {
 			return err
 		}
-		if changed && s.authority != nil {
+		if (changed || s.confirms(ctx)) && s.authority != nil {
 			if publisher, err = s.withdraw(ctx); err != nil {
 				attempted = true
 				if s.deps.Delivery {
