@@ -139,9 +139,10 @@ The Task route is the owner's choice and is used only while it is of the current
 host generation. A check whose handoff schema is refused, or that could not run,
 moves the generation and leaves the saved route where it is: nothing reads it as
 a grant, it holds back no connector resume, and the next check that proves a host
-takes it back as it was saved, within the time it was approved for. A proven host
-that replaces a proven one in use drops it, as do removing the host and clearing
-the route.
+of the same saved file takes it back as it was saved, within the time it was
+approved for. A check of another file drops it, so that the owner chooses the
+route again; so does a proven host that replaces a proven one in use, as do
+removing the host and clearing the route.
 
 Nothing checks by itself when the Codex binary changes: a check is the owner's
 command. The General page of Settings then names the version, and the support log
