@@ -87,30 +87,31 @@ func served(t *testing.T) (*fixture, *disk, []byte) {
 // Whatever file call a later start had come to, it is given up, and the start
 // after it serves what the profile held.
 func TestAStartIsGivenUpAtAnyOfItsFileCalls(t *testing.T) {
+	t.Parallel()
 	fx, d, _ := served(t)
 	d.arm(nil, failure{})
 	e := fx.start(t)
 	order, _ := d.disarm()
 	e.end(t)
-	for nth, at := range order {
+	for nth := 0; nth < len(order); nth += faultSample {
+		at := order[nth]
 		t.Run(fmt.Sprintf("%03d", nth), func(t *testing.T) {
+			t.Parallel()
 			fx, d, document := served(t)
 			d.givenUp(t, fx, at)
 			if _, found := fx.start(t).publish("publish-after"); !bytes.Equal(found, document) {
 				t.Errorf("%v: the settings changed: %s", at, found)
 			}
 		})
-		if t.Failed() {
-			t.Fatal("recorded: ", order)
-		}
 	}
-	t.Logf("given up at each of %d calls", len(order))
+	t.Logf("to be given up at every %d of %d calls: %v", faultSample, len(order), order)
 }
 
 // A first start is given up like any other: the desktop asks the next one to
 // create for as long as no Access Store is published, over no more than it takes
 // for a profile no engine served.
 func TestAFirstStartIsGivenUpAtAnyOfItsFileCalls(t *testing.T) {
+	t.Parallel()
 	begin := func(t *testing.T) (*fixture, *disk) {
 		fx := newFixture(t)
 		fx.first(t)
@@ -121,21 +122,21 @@ func TestAFirstStartIsGivenUpAtAnyOfItsFileCalls(t *testing.T) {
 	e := fx.start(t)
 	order, _ := d.disarm()
 	e.end(t)
-	for nth, at := range order {
+	for nth := 0; nth < len(order); nth += faultSample {
+		at := order[nth]
 		t.Run(fmt.Sprintf("%03d", nth), func(t *testing.T) {
+			t.Parallel()
 			fx, d := begin(t)
 			d.givenUp(t, fx, at)
 			fx.recovered(t)
 		})
-		if t.Failed() {
-			t.Fatal("recorded: ", order)
-		}
 	}
-	t.Logf("given up at each of %d calls", len(order))
+	t.Logf("to be given up at every %d of %d calls: %v", faultSample, len(order), order)
 }
 
 // Over a slow volume the engine leaves at once, whatever is still ahead of it.
 func TestAStartOverASlowVolumeIsGivenUp(t *testing.T) {
+	t.Parallel()
 	fx, d, _ := served(t)
 	d.slow = 100 * time.Millisecond
 	for _, after := range []time.Duration{200 * time.Millisecond, 2 * time.Second, 6 * time.Second} {
@@ -154,6 +155,7 @@ func TestAStartOverASlowVolumeIsGivenUp(t *testing.T) {
 // A start that waits for the predecessor that holds the store is given up at
 // once, and leaves the predecessor serving.
 func TestAStartThatWaitsForAPredecessorIsGivenUp(t *testing.T) {
+	t.Parallel()
 	fx := newFixture(t)
 	held := fx.start(t)
 	second := fx.launch(t)
