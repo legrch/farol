@@ -248,6 +248,3 @@ restarted | widen | open state/go-core/computer/computer-stop-prerequisite.prese
 restarted | widen | rename state/go-core/computer/computer-access.json | unknown SETTINGS_WRITE_FAILED
 restarted | widen | sync state/go-core/computer/.computer-access-*.tmp | unknown SETTINGS_WRITE_FAILED
 restarted | widen | write state/go-core/computer/.computer-access-*.tmp | unknown SETTINGS_WRITE_FAILED
-stuck | connector key | dirsync farol-private/secure-mcp-connector | unknown CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN
-stuck | connector key | open farol-private/secure-mcp-connector | unknown CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN
-stuck | connector key | rename farol-private/secure-mcp-connector/control-plane-api-key | unknown CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN

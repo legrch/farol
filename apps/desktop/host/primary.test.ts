@@ -76,7 +76,7 @@ function build(options: Options = {}) {
     instance: () => ({
       refuseDevReopen: () => void log.push("refuse-dev-reopen"),
       settleSecondInstance: () => void log.push("settle-second"),
-      isPrimaryReady: () => state.ready,
+      isStartupComplete: () => state.ready,
     }),
     initialize: () => {
       log.push("initialize");
