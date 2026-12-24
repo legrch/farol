@@ -374,6 +374,20 @@ it.each(
   },
 );
 
+it("shows the window while the selected task's page still loads", async () => {
+  const h = host({ stage: "selected" });
+  const creating = h.create();
+  await h.reached(creating);
+  expect(h.count("show")).toBe(1);
+  // Nothing that waits for the whole window goes on yet.
+  expect(h.context.windowPresentationReady).toBe(false);
+  expect(h.count("background-open")).toBe(0);
+  h.finish();
+  await creating;
+  expect(h.count("show")).toBe(1);
+  expect(h.context.windowPresentationReady).toBe(true);
+});
+
 it("presents a demo window without task views while still starting", async () => {
   const h = host();
   h.context.runtimeStopping = true;
@@ -517,7 +531,9 @@ it("rechecks before each background route dispatch", async () => {
   h.finish();
   await creating;
   expect(h.count("background-open")).toBe(1);
-  expect(h.count("show")).toBe(0);
+  // Shown before the update arrived, and not again after it.
+  expect(h.count("show")).toBe(1);
+  expect(h.count("show", true)).toBe(0);
   expect(h.context.windowPresentationReady).toBe(false);
 });
 

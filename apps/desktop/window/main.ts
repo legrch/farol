@@ -220,6 +220,10 @@ export function mainWindow(host: MainWindowPorts) {
     if (!startupIsCurrent()) return;
     await host.surfaces.createTaskViews();
     if (!startupIsCurrent()) return;
+    // The window is shown before the selected task's page: that page comes from
+    // the network and may take its whole deadline, and it fills the window when
+    // it arrives. What follows in startup still waits for it.
+    revealWindow();
     if (!host.demoMode && host.state.selectedTaskId) {
       await host.openLiveTaskSurface(host.state.selectedTaskId);
       if (!startupIsCurrent()) return;
@@ -237,7 +241,6 @@ export function mainWindow(host: MainWindowPorts) {
     }
     if (!startupIsCurrent()) return;
     host.state.windowPresentationReady = true;
-    revealWindow();
   }
 
   function bindWindowLifetime(taskViewHost: BrowserWindow): void {

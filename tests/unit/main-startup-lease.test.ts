@@ -24,6 +24,7 @@ type Fence = <T>(
     guard: Guard,
     verify: () => Promise<boolean>,
     lease: PromotionLeaseHandle,
+    observedInLease: boolean,
   ) => Promise<T>,
 ) => Promise<T>;
 
@@ -160,8 +161,9 @@ describe("main startup update ordering", () => {
           events.push("observe-and-adopt");
           return null;
         },
-        async (_guard, verify) => {
+        async (_guard, verify, _lease, observedInLease) => {
           events.push("startup");
+          expect(observedInLease).toBe(true);
           expect(await verify()).toBe(true);
           return 42;
         },
@@ -227,8 +229,9 @@ describe("main startup update ordering", () => {
             events.push("helper-exited");
             return null;
           },
-          async () => {
+          async (_guard, _verify, _lease, observedInLease) => {
             events.push("startup");
+            expect(observedInLease).toBe(false);
             return true;
           },
         );

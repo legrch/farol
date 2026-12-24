@@ -62,9 +62,12 @@ export function createStartup(ports: StartupPorts) {
     updateRelaunch: UpdateRelaunch,
     verify: () => Promise<boolean>,
     _lease: PromotionLeaseHandle,
+    observedInLease = false,
   ): Promise<boolean> {
     installedUpdates.resourcesOrigin = updateRelaunch?.resourcesOrigin;
-    await updateRelaunch?.recheck();
+    // An observation made in this lease has just measured the package, and
+    // nothing has happened since. Every effect below has its own recheck.
+    if (!observedInLease) await updateRelaunch?.recheck();
     startupStage("before-ready");
     await app.whenReady();
     startupStage("ready");
