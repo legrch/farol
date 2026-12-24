@@ -286,7 +286,7 @@ const activeGo = (source) =>
 const PUBLICATION_DECLARATION =
   /^\s*(?:const )?Name\s*=\s*"publish-installed-slot-binding"/m;
 const PUBLICATION_REGISTRATION =
-  /^\s*(?:slotcommand\.New\(|cli\.Defer\(slotcommand\.New, \w+\),\s*$)/m;
+  /^\s*(?:slotcommand\.New\(|(?:(?:cli|command)\.Defer|deferred)\(slotcommand\.New, \w+\),\s*$)/m;
 // The installed-update request service: the Release input package of newer
 // candidates, the helperinput package of older ones.
 const DESKTOP_ENVIRONMENT = "apps/desktop/host/settings.ts";

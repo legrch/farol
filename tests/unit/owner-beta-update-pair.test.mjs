@@ -565,12 +565,16 @@ describe("preflight has no native/allocation capability", () => {
     const result = await preflightWithoutEffects(f.selection, f);
     expect(result.status).toBe("checked");
   });
-  it("checks a target whose boot entry defers the registration", async () => {
+  it.each([
+    deferredEntry,
+    "command.Defer(slotcommand.New, slot),",
+    "deferred(slotcommand.New, slot),",
+  ])("checks a target whose boot entry has %s", async (entry) => {
     const f = await pairFixture();
     await writePublicationAdapter(
       f.target.root,
       adapterSource,
-      deferredEntry,
+      entry,
       "boot/boot.go",
     );
     await fs.rm(path.join(f.target.root, "boot/application.go"));
