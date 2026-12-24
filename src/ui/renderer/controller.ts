@@ -3,6 +3,7 @@ import {
   credentialRecoveryMatches,
   fencesNothing,
   answeredByRead,
+  outcomeUnconfirmed,
   supportExportAdmitted,
   takesAway,
 } from "./command-eligibility";

@@ -15,6 +15,7 @@ import {
   folderCheck,
   onlyFileMark,
   recoverableKeyFence,
+  STOP_INTENT,
   STOP_UNCONFIRMED,
   unconfirmedStop,
 } from "./command-eligibility";
@@ -148,6 +149,30 @@ const refusals: Record<string, string> = {
   AUTHORITY_STOP_UNFINISHED:
     "Not changed: an earlier change did not finish. Quit Farol, open it again and make the change. If this stays, export a diagnostic for support.",
 };
+// The sentences a page must show whatever step is open: each alone says what to
+// do, so it comes before older and general refusals. One with an id is said of
+// that command only.
+const SAID_ON_EVERY_STEP: readonly {
+  code: string;
+  id?: string;
+  said: string;
+}[] = [
+  {
+    code: "AUTHORITY_STOP_UNFINISHED",
+    id: STOP_INTENT,
+    said: "Not disconnected: an earlier change did not finish. Quit Farol and open it again. If this stays, export a diagnostic for support.",
+  },
+];
+export function everyStepRefusal(
+  result: Intent | null | undefined,
+): string | null {
+  if (result?.state !== "refused") return null;
+  return (
+    SAID_ON_EVERY_STEP.find(
+      (row) => row.code === result.code && (row.id ?? result.id) === result.id,
+    )?.said ?? null
+  );
+}
 // Why a folder change was not made, where the window knows.
 export function folderRefusal(
   result: Intent | null | undefined,
@@ -322,17 +347,18 @@ export function setupStepCheck(
           ),
         )
       : undefined;
-  const blockingRefusal =
-    rootRefusal ??
-    refusals.find(
-      (intent) =>
-        !confirmed ||
-        confirmingCommands[step].some((command) =>
-          intent.id.startsWith(`settings:${command}:`),
-        ),
+  const blocks = (intent: Intent) =>
+    !confirmed ||
+    confirmingCommands[step].some((command) =>
+      intent.id.startsWith(`settings:${command}:`),
     );
-  const refusal = blockingRefusal ?? refusals[0];
-  const refused = Boolean(blockingRefusal);
+  const refused = Boolean(rootRefusal) || refusals.some(blocks);
+  // Of several refusals the owner's newest answer is the one said. Where no
+  // order tells them apart, the one held first stays.
+  const order = (intent: Intent) => snapshot.setupCheckOrder?.[intent.id] ?? 0;
+  const refusal = [rootRefusal, ...refusals]
+    .filter((intent) => intent !== undefined)
+    .sort((one, other) => order(other) - order(one))[0];
   const state: SetupResultState = unknown
     ? "unknown"
     : pending
@@ -364,7 +390,10 @@ export function setupStepCheck(
       : null;
   const rootRemedy =
     step === "folders" ? workspaceRootChangeRemedy(refusal?.code) : null;
+  // Said also over a result that is still unknown.
+  const always = everyStepRefusal(refusal);
   const refusalCause =
+    always ??
     folderRefusal(refusal) ??
     NOT_SAVED[refusal?.code ?? ""] ??
     rootRemedy ??
@@ -378,7 +407,7 @@ export function setupStepCheck(
           ? KEY_NOT_SAVED
           : refusal?.code === "CONNECTOR_POLLING_EXPIRED"
             ? "The connection started, but its health check did not finish. The connection is not confirmed."
-            : confirmed && !blockingRefusal
+            : refusal && refusal !== rootRefusal && !blocks(refusal)
               ? "The action could not be completed. Check the setup guide before trying again."
               : step === "folders"
                 ? (workspaceCheckRefusalReason(refusal?.code) ??
@@ -428,7 +457,7 @@ export function setupStepCheck(
     // Sign-in has results of its own, which that command does not ask about.
     (step !== "signin" ||
       !dependencyFences(snapshot, "chat", local, false, false, true).unknown);
-  const cause = marked
+  const said = marked
     ? checking
       ? "Farol is checking folder access."
       : "Workspace access has not passed its check."
@@ -458,10 +487,11 @@ export function setupStepCheck(
     marked || state === "success" || state === "pending" || state === "refused"
       ? null
       : earlierClientSaid(intents, snapshot);
+  const cause = state === "success" ? said : (always ?? waited ?? said);
   return {
     state,
     allowed: state === "success",
-    cause: waited ?? cause,
+    cause,
     actionError:
       state === "success" && refusals.length > 0
         ? {

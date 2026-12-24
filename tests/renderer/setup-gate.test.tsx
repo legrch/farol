@@ -104,6 +104,50 @@ it.each([
     expect(result.actionError?.cause).toBe(cause);
   },
 );
+// The newest answer is the owner's: an older refusal held before it does not
+// speak for it, whichever of the two the window holds first.
+it.each([
+  [
+    "settings:connector.configure:",
+    "Not saved: Farol could not write its settings, and the saved ones are as they were. Try again.",
+  ],
+  [
+    "settings:connector.start:",
+    "The connection started, but its health check did not finish. The connection is not confirmed.",
+  ],
+])("says the newest of two refusals (%s)", async (newest, cause) => {
+  const h = await mount({ step: "connection" });
+  const configured = "settings:connector.configure:";
+  const started = "settings:connector.start:";
+  const snapshot = syntheticSnapshot(
+    h.c.getSnapshot(),
+    "connection",
+    "refused",
+  );
+  const result = setupStepCheck(
+    {
+      ...snapshot,
+      intents: {
+        [configured]: {
+          id: configured,
+          state: "refused",
+          code: "SETTINGS_NOT_SAVED",
+        },
+        [started]: {
+          id: started,
+          state: "refused",
+          code: "CONNECTOR_POLLING_EXPIRED",
+        },
+      },
+      setupCheckOrder: {
+        [configured]: newest === configured ? 1002 : 1001,
+        [started]: newest === started ? 1002 : 1001,
+      },
+    },
+    "connection",
+  );
+  expect(result.actionError?.cause ?? result.cause).toBe(cause);
+});
 const states = [
   "success-current",
   "success-stale",

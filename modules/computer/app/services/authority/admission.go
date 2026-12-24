@@ -132,6 +132,11 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 	// folders.
 	ledger, err := s.deps.Stops.Status(ctx)
 	if err != nil {
+		// A journal that cannot be read admits nothing. What it last knew
+		// words the refusal of a change which gives access.
+		if !reduces && ledger.Pending() {
+			return s.refused(ctx, codeStopUnfinished)
+		}
 		return s.unknown(ctx, codeUnconfirmed)
 	}
 	// An original stop that restricts holds no change which takes access away:
@@ -195,7 +200,8 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 // confirmed. Where an original stop restricts, neither waiting nor another Stop
 // ends that: only the next core does.
 func (s *Service) stopUnproven(ctx context.Context) Outcome {
-	if ledger, err := s.deps.Stops.Status(ctx); err == nil && ledger.Pending() {
+	// Also where the journal cannot be read, by what it last knew.
+	if ledger, _ := s.deps.Stops.Status(ctx); ledger.Pending() {
 		return s.refused(ctx, codeStopUnfinished)
 	}
 	return s.unknown(ctx, codeUnconfirmed)

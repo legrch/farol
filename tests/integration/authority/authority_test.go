@@ -2,7 +2,9 @@
 // did, as recorded in tests/fixtures/authority-change-cases.json: every
 // command must answer the same code, call the connector, the lifecycle, the
 // stop journal, the settings and the receipt in the same order, hand the journal
-// the same bytes and leave the same settings.
+// the same bytes and leave the same settings. Five rows were since edited for a
+// stop left unfinished: two have a new answer, three gained a read of the stop
+// journal.
 package authority_test
 
 import (
