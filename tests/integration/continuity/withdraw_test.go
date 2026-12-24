@@ -188,6 +188,30 @@ func TestAStartSendsNothing(t *testing.T) {
 	}
 }
 
+// A first compaction that ended before its session was ever stored leaves only
+// its admission: nothing was asked, so the next one runs and the task can go.
+func TestAFirstCompactionThatWasNeverStoredBlocksNothing(t *testing.T) {
+	for _, then := range []string{"compacts again", "is deleted"} {
+		t.Run(then, func(t *testing.T) {
+			c := faulty(t)
+			c.save = phase(session.Quiescing)
+			continuity := begun(t, c)
+			if replace(continuity, compaction) == nil {
+				t.Fatal("compacted")
+			}
+			if then == "compacts again" {
+				if err := replace(continuity, later("turn-2", "message-2")); err != nil {
+					t.Fatal(err)
+				}
+				marked(t, c.product, continuity)
+			}
+			if _, err := continuity.Delete(ctx, chat.DeleteCommand{TaskID: binding.TaskID, ModelID: binding.ModelID}); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
 // Quiescing comes before the ask is recorded: a start takes it back.
 func TestAStartTakesBackAQuiescingCompaction(t *testing.T) {
 	c := faulty(t)

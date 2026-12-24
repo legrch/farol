@@ -153,7 +153,9 @@ func (s *Store) operations(binding session.Binding) (map[string]bool, error) {
 	for _, checkpoint := range checkpoints {
 		ids[checkpoint.envelope.OperationID] = true
 	}
-	abandoned := func(admission session.Admission) bool { return stored && current.Abandoned(admission) }
+	abandoned := func(admission session.Admission) (bool, error) {
+		return s.abandoned(binding, current, stored, admission)
+	}
 	return ids, s.recorded(binding, ids, abandoned)
 }
 
@@ -188,7 +190,7 @@ func (s *Store) completed(binding session.Binding, ids map[string]bool) error {
 
 // recorded adds the operations named by summaries and admissions. An abandoned
 // admission is no operation: there is nothing of it to prove.
-func (s *Store) recorded(binding session.Binding, ids map[string]bool, abandoned func(session.Admission) bool) error {
+func (s *Store) recorded(binding session.Binding, ids map[string]bool, abandoned func(session.Admission) (bool, error)) error {
 	for _, directory := range []string{s.layout.Summaries(binding), s.layout.Epochs(binding), s.layout.Boundaries(binding)} {
 		entries, err := names(directory)
 		if err != nil {
@@ -216,7 +218,14 @@ func (s *Store) recorded(binding session.Binding, ids map[string]bool, abandoned
 			if found && admission.Binding != binding {
 				return refused(publicationBinding)
 			}
-			if found && !abandoned(admission) {
+			if !found {
+				continue
+			}
+			over, err := abandoned(admission)
+			if err != nil {
+				return err
+			}
+			if !over {
 				ids[admission.Request.OperationID] = true
 			}
 		}

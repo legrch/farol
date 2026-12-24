@@ -52,6 +52,8 @@ func TestFencesConcurrentCoordinators(t *testing.T) {
 func TestRejectsChangesAgainstADurableAdmission(t *testing.T) {
 	s := opened(t, root(t))
 	check(t, s.Release(ctx, granted(t, s)))
+	// The session holds the compaction: without one the admission is withdrawn.
+	check(t, s.Save(ctx, requestedSession(t, session.New(binding), asked), nil))
 	changed := asked
 	changed.OperationID = "automatic-atlantic-1"
 	foreign := binding
