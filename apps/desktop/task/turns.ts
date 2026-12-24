@@ -21,15 +21,22 @@ export type RouteTurnsPorts = Readonly<{
   desktop: RouteTurnDesktop;
   // The close of a thread's task that is under way, asked as a request arrives.
   closeUnderWay: CloseUnderWay;
+  // Whether a summary page that a Go core before the current one asked for
+  // still runs for the thread.
+  leftSummary: (thread: string) => boolean;
 }>;
 
 export type RouteTurns = Readonly<{
   // What the Route B runtime is given. It connects on the first call.
   owner: () => RouteTurnOwner;
-  turn: (threadId: string) => ReturnType<RemoteTurnOwner["turn"]>;
+  // `left`: a page of a core that is gone still runs for the thread. No core
+  // cancels it.
+  turn: (threadId: string) => ReturnType<RemoteTurnOwner["turn"]> | "left";
   // Changes as a turn of the thread is claimed, started or ended and again when
   // Go has answered: what a page showed at another mark says nothing of what Go
-  // wrote since.
+  // wrote since. Another core changes it for the threads of the turns before,
+  // and it does not stand still while a page is left: what that page shows
+  // would undo the unknown outcome the new core gave the task.
   mark: (threadId: string) => number;
   cancel: (threadId: string, epoch: number) => Promise<RouteCancellation>;
   // Another Go core took over: the owner already given goes on over that one.
@@ -167,7 +174,10 @@ export function createRouteTurns(ports: RouteTurnsPorts): RouteTurns {
   // no step of its own to the call, whose order with its publications stands.
   const bump = (turn: TurnRef): void => {
     const thread = threads.get(turn);
-    if (thread !== undefined) marks.set(thread, (marks.get(thread) ?? 0) + 1);
+    if (thread !== undefined) advance(thread);
+  };
+  const advance = (thread: string): void => {
+    marks.set(thread, (marks.get(thread) ?? 0) + 1);
   };
 
   const connected = (): Core => {
@@ -211,9 +221,11 @@ export function createRouteTurns(ports: RouteTurnsPorts): RouteTurns {
       ? answer
       : { ...answer, epoch: numbered(from, answer.epoch) };
 
-  // A page or a summary of a core that is gone still works on the thread.
+  // A page or a summary of a core that is gone still works on the thread. The
+  // compaction gives a summary up as its core ends; its page runs on.
   const left = (thread: string): boolean =>
     (summaries.get(thread) ?? core) !== core ||
+    ports.leftSummary(thread) ||
     [...unended].some((turn) => gone(turn) && threads.get(turn) === thread);
 
   // The current core's owner, under the numbers this process hands out.
@@ -345,10 +357,14 @@ export function createRouteTurns(ports: RouteTurnsPorts): RouteTurns {
       return (given ??= tracked(behindCloses(overCores, ports.closeUnderWay)));
     },
     turn: (threadId) => {
+      if (left(threadId)) return "left";
       const turn = core?.owner.turn(threadId) ?? "none";
       return typeof turn === "number" ? core!.base + turn : turn;
     },
-    mark: (threadId) => marks.get(threadId) ?? 0,
+    mark: (threadId) => {
+      if (left(threadId)) advance(threadId);
+      return marks.get(threadId) ?? 0;
+    },
     cancel: async (threadId, epoch) =>
       core && epoch > core.base
         ? core.owner.cancel(threadId, epoch - core.base)
@@ -360,6 +376,7 @@ export function createRouteTurns(ports: RouteTurnsPorts): RouteTurns {
       // Told while the numbers of its turns are still the current ones.
       core.owner.retire();
       core = next;
+      claimed.forEach(advance);
       claimed.clear();
       unconfirmed = false;
       if (!awaited()) allEnded();

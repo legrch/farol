@@ -23,6 +23,7 @@ function build(
   const turns = createRouteTurns({
     connect,
     closeUnderWay,
+    leftSummary: () => false,
     desktop: {
       stop: async () => "cancelled",
       tasksChanged: () => undefined,
@@ -49,6 +50,7 @@ describe("the desktop's side of Go's turns", () => {
     const turns = createRouteTurns({
       connect: () => null,
       closeUnderWay: () => null,
+      leftSummary: () => false,
       desktop: {
         stop: async () => "cancelled",
         tasksChanged: () => undefined,
@@ -410,16 +412,19 @@ describe("a Go core that replaced another", () => {
       current.connect(heard),
     );
     const stop = vi.fn(async () => "cancelled" as const);
+    // The threads whose summary page of the old core still runs.
+    const pages = new Set<string>();
     const turns = createRouteTurns({
       connect,
       closeUnderWay: () => null,
+      leftSummary: (thread) => pages.has(thread),
       desktop: { stop, tasksChanged: () => undefined },
     });
     const replace = () => {
       current = after;
       turns.replace();
     };
-    return { before, after, connect, stop, turns, replace };
+    return { before, after, connect, stop, pages, turns, replace };
   }
 
   const unknown = "FAROL_TURN_STATE_UNKNOWN";
@@ -596,6 +601,80 @@ describe("a Go core that replaced another", () => {
     await owner.summarized("thread");
     expect(owner.held("thread")).toBe(false);
     expect(h.after.sent).toEqual(["summarize", "summarized"]);
+  });
+
+  it("holds the thread of an old summary until its page ends, though the summary was given up before", async () => {
+    const h = twoCores();
+    const owner = h.turns.owner();
+    await owner.summarize("thread");
+    h.pages.add("thread");
+    // The old core ends: the compaction gives up and its end is never answered.
+    h.before.hold("summarized")(lost);
+    await expect(owner.summarized("thread")).rejects.toThrow(unknown);
+    h.replace();
+
+    expect(owner.held("thread")).toBe(true);
+    await expect(
+      owner.receive({
+        thread: "thread",
+        identity: "3".repeat(64),
+        key: "3".repeat(64),
+        binding: "b".repeat(64),
+        mentions: [],
+      }),
+    ).resolves.toEqual({ kind: "refused", code: "FAROL_PROVIDER_BUSY" });
+    await expect(owner.summarize("thread")).resolves.toEqual({
+      kind: "refused",
+      code: "FAROL_COMPACTION_TURN_ACTIVE",
+    });
+    expect(h.after.sent).toEqual([]);
+
+    h.pages.delete("thread");
+    expect(owner.held("thread")).toBe(false);
+    await started(owner, "thread");
+    expect(h.after.sent).toEqual(["receive", "admit", "begin", "start"]);
+  });
+
+  it("names an old page that still runs for its task's Cancel", async () => {
+    const h = twoCores();
+    const owner = h.turns.owner();
+    const old = await started(owner, "turn");
+    h.pages.add("summary");
+    h.replace();
+    expect(h.turns.turn("turn")).toBe("left");
+    expect(h.turns.turn("summary")).toBe("left");
+    await owner.settle(old, completed).catch(() => undefined);
+    h.pages.clear();
+    expect(h.turns.turn("turn")).toBe("none");
+    expect(h.turns.turn("summary")).toBe("none");
+  });
+
+  it("passes by what a page showed before the replacement", async () => {
+    const h = twoCores();
+    const owner = h.turns.owner();
+    await started(owner, "open");
+    const ended = await started(owner, "ended");
+    await owner.settle(ended, completed);
+    const [open, over, other] = ["open", "ended", "other"].map(h.turns.mark);
+    h.replace();
+    expect(h.turns.mark("open")).not.toBe(open);
+    expect(h.turns.mark("ended")).not.toBe(over);
+    // No turn ran there: what its page showed stands.
+    expect(h.turns.mark("other")).toBe(other);
+  });
+
+  it("passes by what an old page shows after the replacement", async () => {
+    const h = twoCores();
+    const owner = h.turns.owner();
+    const old = await started(owner, "thread");
+    h.replace();
+    const shown = h.turns.mark("thread");
+    expect(h.turns.mark("thread")).not.toBe(shown);
+    await owner.settle(old, completed).catch(() => undefined);
+    // The page ended: what the thread shows next counts again.
+    const next = h.turns.mark("thread");
+    expect(next).not.toBe(shown);
+    expect(h.turns.mark("thread")).toBe(next);
   });
 
   it("lets an old page press Send no more", async () => {

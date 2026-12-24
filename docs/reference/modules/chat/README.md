@@ -540,8 +540,13 @@ own numbers, which only grow, and knows the current core's from them. When
 another core replaces one (`contextHost.replaceRouteTurns`; nothing calls it
 yet), the runtime keeps its address and token. Each host of the old core's turns
 hears `FAROL_TURN_STATE_UNKNOWN`, and nothing about those turns is sent to
-either core. A thread whose old page or summary still runs takes no request and
-no summary until that ends. The context controller is read at each compaction.
+either core. A thread whose old page or summary page still runs takes no request,
+no summary and no close until that page ends, although the compaction was given up
+with its core: `task/context.ts` counts the pages, across controllers. What such a
+page shows is not written to its task, which stays unknown. A Cancel stops the
+page of an old turn at its own epoch and writes nothing either; like any summary
+on a Codex host thread's page, an old one is not ended by a Cancel. The context
+controller is read at each compaction and is replaced before the turns are.
 
 The task of a thread's turn is Go's to write, and `Begin` writes it, so the
 runtime runs a turn in this order (`apps/desktop/runtime/route.ts`,

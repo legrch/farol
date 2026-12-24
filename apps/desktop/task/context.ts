@@ -21,6 +21,7 @@ import type { ChatSessionRestored } from "../bridge/wire";
 import { createCell } from "../host/cell";
 import { failure } from "../../../src/pkg/kernel/domain/result";
 import type { CodexChatGptCompaction } from "../provider/chatgpt";
+import type { ContextSummaryRoute } from "../chat/summary";
 
 // The Route B and context-controller host: the page of a Codex host thread's
 // first turn, the private context controller, the Route B runtime and the
@@ -91,6 +92,52 @@ export function createContextHost(ports: ContextHostPorts) {
   const summaryFenceRecovery = createCell<SummaryFenceRecovery | null>(null);
   const routeBRuntime = createCell<RouteBRuntime | null>(null);
 
+  // The summary pages that still run, by task, each with the start of the
+  // controller that asked for it: a page runs on when the core it was asked by
+  // has ended.
+  const summaryPages = new Map<string, Set<Readonly<{ start: number }>>>();
+  let controllerStarts = 0;
+
+  async function whilePageRuns<T>(
+    taskId: string,
+    start: number,
+    page: Promise<T>,
+  ): Promise<T> {
+    const pages = summaryPages.get(taskId) ?? new Set();
+    const running = { start };
+    summaryPages.set(taskId, pages.add(running));
+    try {
+      return await page;
+    } finally {
+      pages.delete(running);
+      if (pages.size === 0) summaryPages.delete(taskId);
+    }
+  }
+
+  function summaryRoute(
+    taskId: string,
+    start: number,
+    route: ChatGptRoute,
+  ): ContextSummaryRoute {
+    return {
+      runReadonlyTask: (...input) =>
+        whilePageRuns(taskId, start, route.runReadonlyTask(...input)),
+      observeReadonlyTask: (input) =>
+        whilePageRuns(taskId, start, route.observeReadonlyTask(input)),
+      currentConversationUrl: () => route.currentConversationUrl(),
+      retainedConversationUrl: () => route.retainedConversationUrl(),
+      resetConversation: () => route.resetConversation(),
+      dispose: () => route.dispose(),
+    };
+  }
+
+  // Whether a summary page of a controller before the current one still runs
+  // for the task. One of the current controller is its own core's to hold.
+  const leftSummary = (taskId: string): boolean =>
+    [...(summaryPages.get(taskId) ?? [])].some(
+      ({ start }) => start < controllerStarts,
+    );
+
   // The claim of a Codex host thread's first turn admitted its task in Go; here
   // it gets what a new Browser task gets: a route and an opened surface.
   async function openRouteBTask(
@@ -154,6 +201,13 @@ export function createContextHost(ports: ContextHostPorts) {
     // the fence a previous run raised is never cleared here:
     // reconcileContextAfterRestart has Go bring it in line with its context
     // store before any work is admitted.
+    const start = (controllerStarts += 1);
+    const fallback = (task: Readonly<{ taskId: string }>, url?: string) =>
+      summaryRoute(
+        task.taskId,
+        start,
+        createContextSummaryFallbackRoute(task, url),
+      );
     contextController.set(
       await createCodexContextController({
         ownerId: contextOwnerId,
@@ -161,9 +215,12 @@ export function createContextHost(ports: ContextHostPorts) {
         connect: connectContextSession,
         liveTask: (taskId) => owner.ref(taskId) !== null,
         summaryRoutes: {
-          retained: (task) => liveTaskRoutes.get(task.taskId) ?? null,
-          createFallback: createContextSummaryFallbackRoute,
-          recoverFallback: createContextSummaryFallbackRoute,
+          retained: (task) => {
+            const route = liveTaskRoutes.get(task.taskId);
+            return route ? summaryRoute(task.taskId, start, route) : null;
+          },
+          createFallback: fallback,
+          recoverFallback: fallback,
           forget: async (task) => {
             const ref = owner.ref(task.taskId);
             // A task that is gone keeps no address.
@@ -255,6 +312,7 @@ export function createContextHost(ports: ContextHostPorts) {
     controller: contextController,
     recovery: summaryFenceRecovery,
     routeB: routeBRuntime,
+    leftSummary,
     openRouteBTask,
     initializeCodexContextController,
     reconcileContextAfterRestart,

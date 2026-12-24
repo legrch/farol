@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import { remoteOwner, TestRegistry } from "../../../tests/support/tasks";
+import type { CodexContextControllerOptions } from "../provider/context";
 import { createContextHost, type ContextHostPorts } from "./context";
 
 // The Route B and context host over scripted owners. Main's `let`s are fields
@@ -268,10 +269,14 @@ describe("context controller start", () => {
       providerProfileId: "profile-isolated-farol",
       connect: h.connectContextSession,
     });
-    expect(h.controllerOptions[0]?.summaryRoutes).toMatchObject({
-      createFallback: h.createContextSummaryFallbackRoute,
-      recoverFallback: h.createContextSummaryFallbackRoute,
-    });
+    const { summaryRoutes } = h
+      .controllerOptions[0] as unknown as CodexContextControllerOptions;
+    summaryRoutes.createFallback({ taskId: threadA });
+    summaryRoutes.recoverFallback!({ taskId: threadB }, "https://saved");
+    expect(h.fallbackRoutes).toEqual([
+      { task: { taskId: threadA }, url: undefined },
+      { task: { taskId: threadB }, url: "https://saved" },
+    ]);
   });
 
   it("keeps no controller where Go's context owner cannot be reached", async () => {
@@ -287,16 +292,52 @@ describe("context controller start", () => {
   it("reads retained routes and live tasks afresh", async () => {
     const h = build({});
     await h.host.initializeCodexContextController();
-    const given = h.controllerOptions[0] as unknown as {
-      liveTask(taskId: string): boolean;
-      summaryRoutes: { retained(task: { taskId: string }): unknown };
-    };
-    expect(given.liveTask(threadA)).toBe(false);
+    const given = h
+      .controllerOptions[0] as unknown as CodexContextControllerOptions;
+    expect(given.liveTask!(threadA)).toBe(false);
     h.registry.admit(task(threadA, "Task"));
-    expect(given.liveTask(threadA)).toBe(true);
+    expect(given.liveTask!(threadA)).toBe(true);
     expect(given.summaryRoutes.retained({ taskId: threadA })).toBeNull();
     h.liveTaskRoutes.set(threadA, h.surface as unknown as ChatGptRoute);
-    expect(given.summaryRoutes.retained({ taskId: threadA })).toBe(h.surface);
+    given.summaryRoutes.retained({ taskId: threadA })!.dispose();
+    expect(h.surface.dispose).toHaveBeenCalledOnce();
+  });
+
+  it("counts the summary pages of a controller that another replaced until each ended", async () => {
+    const h = build({});
+    await h.host.initializeCodexContextController();
+    const { summaryRoutes } = h
+      .controllerOptions[0] as unknown as CodexContextControllerOptions;
+    const ends: ((failed?: boolean) => void)[] = [];
+    const page = () =>
+      new Promise<never>((resolve, reject) =>
+        ends.push((failed) =>
+          failed ? reject(new Error("PAGE")) : resolve(undefined as never),
+        ),
+      );
+    h.liveTaskRoutes.set(
+      threadA,
+      fake<ChatGptRoute>({ runReadonlyTask: page, observeReadonlyTask: page }),
+    );
+    const route = summaryRoutes.retained({ taskId: threadA })!;
+    const run = route.runReadonlyTask("summary");
+    const observed = route.observeReadonlyTask!({
+      prompt: "summary",
+      turnUserId: "user",
+      turnAssistantId: null,
+    });
+    // Its own core holds the thread as long as it has to.
+    expect(h.host.leftSummary(threadA)).toBe(false);
+
+    await h.host.initializeCodexContextController();
+    expect(h.host.leftSummary(threadA)).toBe(true);
+    expect(h.host.leftSummary(threadB)).toBe(false);
+    ends[0]!();
+    await run;
+    expect(h.host.leftSummary(threadA)).toBe(true);
+    ends[1]!(true);
+    await expect(observed).rejects.toThrow("PAGE");
+    expect(h.host.leftSummary(threadA)).toBe(false);
   });
 
   it("calls a stored address cleared only once the owner wrote it", async () => {
