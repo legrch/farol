@@ -40,6 +40,9 @@ describe("the owner's commands over the authority", () => {
     ["refused", undefined, "SETTINGS_UNAVAILABLE"],
     // Go refused the write, so nothing was saved.
     ["refused", "SETTINGS_WRITE_FAILED", "SETTINGS_NOT_SAVED"],
+    // Done under that code wrote something first, as the check of a folder which
+    // had its identity saved does: "as they were" would not be true.
+    ["done", "SETTINGS_WRITE_FAILED", "SETTINGS_WRITE_FAILED"],
     ["unknown", "CONNECTOR_STOP_UNCONFIRMED", "CONNECTOR_STOP_UNCONFIRMED"],
     ["unknown", "SETTINGS_WRITE_FAILED", "SETTINGS_WRITE_FAILED"],
     ["unknown", undefined, "SETTINGS_WRITE_FAILED"],

@@ -54,7 +54,10 @@ export function authorityFailure(
 ): Refused {
   const known = codes.safeParse(reply.code).data;
   if (reply.status !== "unknown") {
-    const refused = notSaved(known ?? "SETTINGS_UNAVAILABLE");
+    const code = known ?? "SETTINGS_UNAVAILABLE";
+    // Only a refusal says that nothing was saved. One that is done under a code
+    // wrote something before it.
+    const refused = reply.status === "refused" ? notSaved(code) : code;
     // What the change stopped stays stopped, and the window has to say so.
     return refused === "SETTINGS_NOT_SAVED" &&
       (reply.answer?.stopped || reply.answer?.recorded)
