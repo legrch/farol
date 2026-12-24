@@ -3,13 +3,16 @@
 package tunnel
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -84,6 +87,228 @@ func TestStartGivesTheClientTheClosedCommand(t *testing.T) {
 		if !slices.Contains(closed, entry) && !slices.Contains([]string{"PWD", "OLDPWD", "SHLVL", "_"}, name) {
 			t.Errorf("inherited %q", entry)
 		}
+	}
+}
+
+// locked says whether another process holds the client's lock.
+func (h *harness) locked() bool {
+	h.t.Helper()
+	lock, err := tryLock(lockFile(h.root))
+	must(h.t, err)
+	if lock != nil {
+		must(h.t, lock.Close())
+	}
+	return lock == nil
+}
+
+// waiting closes at the supervisor's first wait.
+func (h *harness) waiting() <-chan struct{} {
+	entered := make(chan struct{})
+	after, once := h.supervisor.system.after, sync.OnceFunc(func() { close(entered) })
+	h.supervisor.system.after = func(d time.Duration) <-chan time.Time {
+		once()
+		return after(d)
+	}
+	return entered
+}
+
+// killOwner runs the tunnel in a backend of its own, kills that backend with
+// KILL and gives the client it leaves, whose anchor has not heard of it yet.
+func (h *harness) killOwner() int {
+	h.t.Helper()
+	self, err := os.Executable()
+	must(h.t, err)
+	owner := exec.Command(self, ownerMode, h.root, h.start.Executable.Path)
+	_, err = owner.StdinPipe()
+	must(h.t, err)
+	output, err := owner.StdoutPipe()
+	must(h.t, err)
+	must(h.t, owner.Start())
+	// Whatever is left of that backend's tunnel ends with the mode file.
+	h.t.Cleanup(func() { _ = os.Remove(filepath.Join(h.root, "mode")) })
+	line, err := bufio.NewReader(output).ReadString('\n')
+	_ = owner.Process.Kill()
+	_ = owner.Wait()
+	pid, ok := h.pid("client.pid")
+	if err != nil || line != "ready\n" || !ok {
+		h.t.Fatalf("owner: %q %v", line, err)
+	}
+	return pid
+}
+
+// Only the client holds the lock: the backend closes its own copy.
+func TestTheRunningClientAloneHoldsTheLock(t *testing.T) {
+	h := newHarness(t, "ready")
+	h.ready()
+	if !h.locked() {
+		t.Fatal("the client holds no lock")
+	}
+	must(t, h.supervisor.Stop())
+	if h.locked() {
+		t.Fatal("the lock outlived the client")
+	}
+}
+
+// A killed backend lets its own locks go at once, and its anchor ends the client
+// only after that. The next start waits that out.
+func TestStartWaitsForTheClientOfAKilledBackend(t *testing.T) {
+	h := newHarness(t, "ready")
+	left := h.killOwner()
+	if gone(left) || !h.locked() {
+		t.Fatal("the lock is not held by the client that is left")
+	}
+	waiting := h.waiting()
+	var result *client.TunnelStarted
+	var err error
+	started := later(func() error {
+		result, err = h.run()
+		return err
+	})
+	select {
+	case <-waiting:
+	case <-started:
+		t.Fatalf("the start did not wait: %+v %v", result, err)
+	}
+	if h.spawned() != 0 {
+		t.Fatal("a second client beside the first")
+	}
+	h.write("release", "")
+	expect(t, result, within(t, "start", started), client.TunnelReady, "")
+	if !eventually(func() bool { return gone(left) }) || h.spawned() != 1 {
+		t.Fatalf("first client remains, %d spawns", h.spawned())
+	}
+}
+
+// With its anchor lost too, nothing ends the client: it keeps the lock, and no
+// second client joins it.
+func TestStartNeverJoinsAClientThatDoesNotEnd(t *testing.T) {
+	h := newHarness(t, "ready")
+	left := h.killOwner()
+	anchor, err := syscall.Getpgid(left)
+	must(t, err)
+	must(t, syscall.Kill(anchor, syscall.SIGKILL))
+	h.supervisor.limits.held = 200 * time.Millisecond
+	result, err := h.run()
+	if result != nil || !errors.Is(err, errClientHeld) || failure.Of(err) != failure.Unknown {
+		t.Fatalf("start: %+v %v", result, err)
+	}
+	if h.spawned() != 0 || gone(left) || h.supervisor.State() != (client.TunnelState{}) {
+		t.Fatalf("state: %+v, %d spawns", h.supervisor.State(), h.spawned())
+	}
+	// No Stop is confirmed while that client lives, none signals it and none is
+	// final.
+	for range 2 {
+		if err := h.supervisor.Stop(); !errors.Is(err, errStopUnconfirmed) || failure.Of(err) != failure.Unknown {
+			t.Fatalf("stop beside the client: %v", err)
+		}
+		if gone(left) || h.supervisor.State() != (client.TunnelState{}) {
+			t.Fatalf("state: %+v", h.supervisor.State())
+		}
+	}
+	// The end of that client is what admits the next Stop and the next start.
+	must(t, os.Remove(filepath.Join(h.root, "mode")))
+	if !eventually(func() bool { return gone(left) && !h.locked() }) {
+		t.Fatal("the lock outlived the client")
+	}
+	must(t, h.supervisor.Stop())
+	if h.supervisor.State() != (client.TunnelState{}) {
+		t.Fatalf("state: %+v", h.supervisor.State())
+	}
+	h.write("mode", "ready")
+	h.ready()
+}
+
+// A start that waits for the lock is withdrawn like any other preparation.
+func TestAStartThatWaitsForTheLockIsWithdrawn(t *testing.T) {
+	for name, withdraw := range map[string]func(*harness, *atomic.Bool){
+		// The lock is still held: the start is withdrawn, the Stop unconfirmed.
+		"by a Stop": func(h *harness, _ *atomic.Bool) {
+			if err := h.supervisor.Stop(); !errors.Is(err, errStopUnconfirmed) {
+				h.t.Fatal(err)
+			}
+		},
+		"by the caller":             func(_ *harness, refused *atomic.Bool) { refused.Store(true) },
+		"by the start's withdrawal": func(_ *harness, refused *atomic.Bool) { refused.Store(true) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t, "ready")
+			must(t, ensureRoots(h.root))
+			held, err := tryLock(lockFile(h.root))
+			must(t, err)
+			defer held.Close()
+			var refused atomic.Bool
+			question := func(context.Context) error {
+				if refused.Load() {
+					return errors.New("no")
+				}
+				return nil
+			}
+			if name == "by the start's withdrawal" {
+				h.start.Wait = question
+			} else {
+				h.start.Check = question
+			}
+			h.supervisor.limits.held = 15 * time.Second
+			waiting := h.waiting()
+			started := later(func() error {
+				_, err := h.run()
+				return err
+			})
+			<-waiting
+			withdraw(h, &refused)
+			if err := within(t, "start", started); !errors.Is(err, errWithdrawn) || h.spawned() != 0 {
+				t.Fatalf("start: %v, %d spawns", err, h.spawned())
+			}
+		})
+	}
+}
+
+// What the client runs from is checked after the wait, right before the spawn,
+// and a start that hands the lock to no client lets it go.
+func TestTheResourcesAreCheckedAfterTheWaitForTheLock(t *testing.T) {
+	for name, change := range map[string]func(*harness) func(*client.TunnelStarted, error){
+		"a replaced executable": func(h *harness) func(*client.TunnelStarted, error) {
+			must(h.t, os.WriteFile(h.start.Executable.Path, []byte("#!/bin/sh\nexit 0\n"), 0o700))
+			return func(result *client.TunnelStarted, err error) {
+				if result != nil || !errors.Is(err, errSelectionStale) {
+					h.t.Fatalf("start: %+v %v", result, err)
+				}
+			}
+		},
+		"changed resources": func(h *harness) func(*client.TunnelStarted, error) {
+			h.changed.Store(true)
+			return func(result *client.TunnelStarted, err error) {
+				expect(h.t, result, err, client.TunnelUnreachable, client.TunnelStartFailed)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t, "ready")
+			must(t, ensureRoots(h.root))
+			held, err := tryLock(lockFile(h.root))
+			must(t, err)
+			defer held.Close()
+			h.supervisor.config.Recheck = func(context.Context) error {
+				if h.changed.Load() {
+					return errors.New("changed")
+				}
+				return nil
+			}
+			waiting := h.waiting()
+			var result *client.TunnelStarted
+			started := later(func() error {
+				result, err = h.run()
+				return nil
+			})
+			<-waiting
+			answered := change(h)
+			must(t, held.Close())
+			must(t, within(t, "start", started))
+			answered(result, err)
+			if h.spawned() != 0 || h.locked() {
+				t.Fatalf("%d spawns, locked %t", h.spawned(), h.locked())
+			}
+		})
 	}
 }
 

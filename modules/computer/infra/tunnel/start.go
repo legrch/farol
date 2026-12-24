@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -25,6 +26,9 @@ var (
 	errExecutableInvalid = failure.New(failure.Refused, "CONNECTOR_EXECUTABLE_INVALID")
 	errStartInput        = failure.New(failure.Refused, "CONNECTOR_START_INPUT_INVALID")
 	errAlreadyRunning    = failure.New(failure.Refused, "CONNECTOR_ALREADY_RUNNING")
+	// A client this process does not own holds the lock: nothing is run, and
+	// whether that client ever ends is not known.
+	errClientHeld = failure.New(failure.Unknown, "CONNECTOR_ALREADY_RUNNING")
 )
 
 var digestText = regexp.MustCompile(`^[a-f0-9]{64}$`)
@@ -52,12 +56,17 @@ func (s *Supervisor) launch(ctx context.Context, start client.TunnelStart) (*run
 	}
 	// The gate opens only after what this start came to is recorded.
 	defer s.release(held)
-	attempt, permitted, err := s.prepare(preparation, start)
+	attempt, lock, err := s.prepare(preparation, held, start)
+	// The spawned client has its own copy. Ours is closed, never unlocked, so
+	// that the lock ends with the last of the client's.
+	if lock != nil {
+		defer lock.Close()
+	}
 	// A start that Stop withdrew spawns nothing, whatever its preparation said.
 	if !s.dispatch(held) {
 		return nil, nil, errWithdrawn
 	}
-	if !permitted {
+	if lock == nil {
 		return nil, attempt, err
 	}
 	root := s.config.Root
@@ -67,7 +76,9 @@ func (s *Supervisor) launch(ctx context.Context, start client.TunnelStart) (*run
 		}
 	}
 	arguments := runArguments(profileRoot(root), healthURLFile(root), pidFile(root))
-	process, err := s.system.spawn(s.config.Anchor, s.command(start.Executable.Path, arguments, 0))
+	tunnel := s.command(start.Executable.Path, arguments, 0)
+	tunnel.lock = lock
+	process, err := s.system.spawn(s.config.Anchor, tunnel)
 	if err != nil {
 		if failure.Of(err) == failure.Unknown {
 			attempt.Outcome = client.TunnelUnknown
@@ -87,43 +98,83 @@ func (s *Supervisor) launch(ctx context.Context, start client.TunnelStart) (*run
 }
 
 // prepare is everything before the one attempt. It may take long and call out,
-// so it holds the claim and no lock, and it touches nothing a later start owns.
-// Unless permitted, its other two results are the start's answer.
-func (s *Supervisor) prepare(ctx context.Context, start client.TunnelStart) (attempt *client.TunnelStarted, permitted bool, err error) {
+// so it holds the claim and no mutex, and it touches nothing a later start owns.
+// It permits the attempt by handing over the client's taken lock; without one,
+// its other two results are the start's answer.
+func (s *Supervisor) prepare(ctx context.Context, held *claim, start client.TunnelStart) (attempt *client.TunnelStarted, lock *os.File, err error) {
 	if !admitted(ctx, start.Check) {
-		return nil, false, errWithdrawn
+		return nil, nil, errWithdrawn
 	}
 	if err := validateStart(start); err != nil {
-		return nil, false, err
+		return nil, nil, err
 	}
 	if s.State().Running {
-		return nil, false, errAlreadyRunning
+		return nil, nil, errAlreadyRunning
 	}
 	if err := ensureRoots(s.config.Root); err != nil {
-		return nil, false, err
+		return nil, nil, err
 	}
 	id, err := nonce()
 	if err != nil {
-		return nil, false, errNotStarted
+		return nil, nil, errNotStarted
 	}
 	attempt = &client.TunnelStarted{Outcome: client.TunnelUnreachable, RuntimeGeneration: deriveGeneration(id, start), Code: client.TunnelStartFailed}
 	if !admitted(ctx, start.Check) {
-		return nil, false, errWithdrawn
+		return nil, nil, errWithdrawn
 	}
+	taken, err := s.awaitLock(ctx, start.Check, start.Wait)
+	if err != nil {
+		return nil, nil, err
+	}
+	// Only a permitted attempt is handed the lock.
+	defer func() {
+		if lock == nil {
+			_ = taken.Close()
+		}
+	}()
+	if !s.keep(held, taken) {
+		return nil, nil, errWithdrawn
+	}
+	// What the client runs from is checked after that wait, right before the
+	// spawn.
 	if s.config.Recheck != nil && s.config.Recheck(ctx) != nil {
-		return attempt, false, nil
+		return attempt, nil, nil
 	}
 	if err := verifyExecutable(start.Executable); err != nil {
-		return nil, false, err
+		return nil, nil, err
 	}
 	if !admitted(ctx, start.Check) {
-		return attempt, false, nil
+		return attempt, nil, nil
 	}
 	// The last question to the caller before the one attempt.
 	if !admitted(ctx, start.Confirm) {
-		return nil, false, errWithdrawn
+		return nil, nil, errWithdrawn
 	}
-	return attempt, true, nil
+	return attempt, taken, nil
+}
+
+// awaitLock takes the lock the next client inherits. A backend that was killed
+// loses its own locks before its anchor has ended the group, so an earlier
+// client may still be at work: its end is waited for, a bounded time. Both
+// questions are asked after every wait.
+func (s *Supervisor) awaitLock(ctx context.Context, check, wait func(context.Context) error) (*os.File, error) {
+	deadline := s.system.now().Add(s.limits.held)
+	for {
+		lock, err := tryLock(lockFile(s.config.Root))
+		if lock != nil || err != nil {
+			return lock, err
+		}
+		if !s.system.now().Before(deadline) {
+			return nil, errClientHeld
+		}
+		select {
+		case <-ctx.Done():
+		case <-s.system.after(s.limits.poll):
+		}
+		if !admitted(ctx, check) || !admitted(ctx, wait) {
+			return nil, errWithdrawn
+		}
+	}
 }
 
 // await observes one run until it is ready, ended, superseded by a Stop or out

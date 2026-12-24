@@ -95,6 +95,16 @@ func TestEveryStateOfAResume(t *testing.T) {
 		}, true, false},
 		{"another build identity", func(l *Launch, _ *Restorable) { l.Environment = "dev" }, true, false},
 		{"unclean run", func(l *Launch, _ *Restorable) { l.PreviousRunClean = false }, true, false},
+		{"successor of a lost core", func(l *Launch, _ *Restorable) { l.PreviousRunClean, l.Successor = false, true }, true, true},
+		{"successor after the owner's Stop", func(l *Launch, s *Restorable) {
+			l.PreviousRunClean, l.Successor, s.Settings.Connector.Runtime = false, true, nil
+		}, false, false},
+		{"successor without a stored key", func(l *Launch, s *Restorable) {
+			l.PreviousRunClean, l.Successor, s.Settings.Connector.Credential = false, true, ""
+		}, false, false},
+		{"successor over an unknown process", func(l *Launch, s *Restorable) {
+			l.PreviousRunClean, l.Successor, s.Settings.Connector.Runtime.State = false, true, RuntimeUnknown
+		}, false, false},
 		{"unclean run, check without a stop", func(l *Launch, _ *Restorable) {
 			l.PreviousRunClean, l.Checked = false, keep
 		}, true, false},

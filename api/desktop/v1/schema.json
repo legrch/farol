@@ -8992,7 +8992,8 @@
         "environment": { "type": "text" },
         "buildEnvironment": { "type": "text" },
         "previousRunClean": { "type": "boolean" },
-        "settled": { "type": "boolean" }
+        "settled": { "type": "boolean" },
+        "successor": { "type": "boolean", "optional": true }
       }
     },
     "ComputerResumeSignal": {
