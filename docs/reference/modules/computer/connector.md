@@ -947,8 +947,9 @@ update that was called off.
   they may still name a connection to give back. The hold ends once a start of
   the owner's own was answered other than refused (`Started`), or a Stop of his is
   saved. A Connect that ends before its start, or whose start is refused, leaves
-  it. A Connect that an update's Stop ended ends the hold all the same: only a
-  later Stop of the owner leaves it. It is in memory alone, so the next engine
+  it. A Connect that an update's Stop ended once it had sent something ends the
+  hold all the same, and one withdrawn before that is refused and leaves it: a
+  later Stop of the owner leaves it always. It is in memory alone, so the next engine
   decides by what is saved. A folder check goes on under it.
 - The folder flow of the window gives a connection back only through this owner.
   Its Stop and its start carry `resume`; the owner's buttons never do. `Ended` is
