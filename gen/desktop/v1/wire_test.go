@@ -2,6 +2,7 @@ package desktop
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"strings"
 	"testing"
@@ -284,4 +285,97 @@ func TestHistoryWireClosedIdentityAndBounds(t *testing.T) {
 	if Validate("ChatHistoryResult", raw) == nil {
 		t.Fatal("historical data accepted live handle")
 	}
+}
+
+// One valid example of every handoff shape, read by both peers.
+func handoffFixture(t *testing.T) map[string]map[string]any {
+	t.Helper()
+	raw, err := os.ReadFile("../../../api/desktop/v1/fixtures/task-handoff.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fixture map[string]map[string]any
+	if err := json.Unmarshal(raw, &fixture); err != nil {
+		t.Fatal(err)
+	}
+	return fixture
+}
+
+func TestTaskHandoffShapesAreClosedAndTyped(t *testing.T) {
+	fixture := handoffFixture(t)
+	for name, value := range fixture {
+		raw, _ := json.Marshal(value)
+		if err := Validate(name, raw); err != nil {
+			t.Fatal(name, err)
+		}
+		// No shape takes an address of a Chat parent, of a route or of Codex.
+		for _, field := range []string{"parentThreadId", "parentTurnId", "handleId", "threadId", "turnId"} {
+			value[field] = "other"
+			raw, _ = json.Marshal(value)
+			if Validate(name, raw) == nil {
+				t.Fatal("unknown field accepted", name, field)
+			}
+			delete(value, field)
+		}
+	}
+	for _, name := range []string{"catalogue", "list", "status", "result", "operation"} {
+		if method := "task.handoff." + name; !KnownMethod(method) || RequiresOperationID(method) {
+			t.Fatal("wrong read classification", method)
+		}
+	}
+	for _, name := range []string{"create", "message", "continue", "stop"} {
+		if method := "task.handoff." + name; !KnownMethod(method) || !RequiresOperationID(method) {
+			t.Fatal("wrong effect classification", method)
+		}
+	}
+}
+
+func TestTaskHandoffShapeLimits(t *testing.T) {
+	fixture := handoffFixture(t)
+	check := func(name, field string, value any, admitted bool) {
+		t.Helper()
+		changed := maps.Clone(fixture[name])
+		if value == nil {
+			delete(changed, field)
+		} else {
+			changed[field] = value
+		}
+		raw, _ := json.Marshal(changed)
+		if (Validate(name, raw) == nil) != admitted {
+			t.Fatalf("%s.%s: admitted is not %v", name, field, admitted)
+		}
+	}
+	for _, name := range []string{"TaskHandoffCreate", "TaskHandoffFollow"} {
+		check(name, "message", strings.Repeat("x", 8192), true)
+		check(name, "message", strings.Repeat("x", 8193), false)
+		check(name, "message", "", false)
+	}
+	for _, name := range []string{"TaskHandoffCreate", "TaskHandoffFollow", "TaskHandoffStop"} {
+		check(name, "deadlineMillis", nil, false)
+	}
+	check("TaskHandoffFollow", "dispatchId", nil, false)
+	check("TaskHandoffStop", "dispatchId", nil, false)
+	check("TaskHandoffCreate", "expectedRevision", nil, false)
+	check("TaskHandoffCreate", "expectedRevision", strings.Repeat("a", 64), true)
+	check("TaskHandoffCreate", "expectedRevision", "HEAD", false)
+	check("TaskHandoffProject", "revision", nil, true)
+	check("TaskHandoffStatusRequest", "taskId", "t-0123456789abcdef0123456", false)
+	check("TaskHandoffStatusRequest", "taskId", "task", false)
+	check("TaskHandoffListRequest", "limit", nil, true)
+	check("TaskHandoffListRequest", "limit", 0, false)
+	check("TaskHandoffListRequest", "limit", 51, false)
+	check("TaskHandoffListRequest", "cursor", strings.Repeat("c", 129), false)
+	row := fixture["TaskHandoffRow"]
+	rows := make([]any, 51)
+	for i := range rows {
+		rows[i] = row
+	}
+	check("TaskHandoffList", "rows", rows[:50], true)
+	check("TaskHandoffList", "rows", rows, false)
+	check("TaskHandoffCatalogue", "projects", []any{fixture["TaskHandoffProject"]}, true)
+	check("TaskHandoffCatalogue", "projects", []any{fixture["TaskHandoffProject"], fixture["TaskHandoffProject"]}, false)
+	check("TaskHandoffRow", "lifecycle", "accepted", false)
+	check("TaskHandoffRow", "pending", "deliver", false)
+	check("TaskHandoffResult", "text", strings.Repeat("x", 65536), true)
+	check("TaskHandoffResult", "text", strings.Repeat("x", 65537), false)
 }
