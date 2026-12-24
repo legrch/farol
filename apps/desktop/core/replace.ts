@@ -95,8 +95,10 @@ type Held<Core> = {
   /** Of the engine in use the end is news; of another one a step waits for it. */
   used: boolean;
   lost: boolean;
-  /** Whether its exit was seen in time. */
-  readonly end: Promise<boolean>;
+  /** Whether its exit was seen by now. */
+  observed: boolean;
+  /** Its end was told, as one that was seen or not. */
+  readonly end: Promise<void>;
 };
 
 export function createReplacement<Core extends Engine>(
@@ -138,12 +140,13 @@ export function createReplacement<Core extends Engine>(
   }
 
   function follow(core: Core, used: boolean): Held<Core> {
-    let tell!: (observed: boolean) => void;
+    let tell!: () => void;
     let told = false;
     const held: Held<Core> = {
       core,
       used,
       lost: false,
+      observed: false,
       end: new Promise((resolve) => (tell = resolve)),
     };
     // In this order: both tell at once what came before.
@@ -156,10 +159,11 @@ export function createReplacement<Core extends Engine>(
     });
     core.onEnded(({ terminal }) => {
       const observed = terminal !== "unobserved";
+      held.observed = observed;
       // Told twice only where the exit came after it had been given up on.
       const news = told ? unseen && observed : held.used && held.lost;
       told = true;
-      tell(observed);
+      tell();
       // Under a Quit the engine is Quit's to end.
       if (news && !conditions.quitting())
         ended(observed, policy.lost(observed));
@@ -258,7 +262,8 @@ export function createReplacement<Core extends Engine>(
       if (conditions.quitting()) throw error;
       // One that fails to be released stops the next run at its first steps.
       await fresh.core.discard().catch(() => undefined);
-      const observed = await fresh.end;
+      await fresh.end;
+      const { observed } = fresh;
       then(() => ended(observed, policy.stepFailed(observed)));
       if (!observed) throw error;
     }

@@ -374,6 +374,24 @@ describe("a step that fails", () => {
     expect(h.sequence.confirmed()).toBe(true);
   });
 
+  it("goes on where the end of a new engine was seen after all in a step", async () => {
+    const h = build();
+    const first = h.up();
+    h.during.set("records", () => {
+      const next = h.engines[1]!;
+      next.lose();
+      next.end(false);
+      next.end();
+      throw new Error("STEP_FAILED");
+    });
+    first.lose();
+    first.end();
+    expect((await h.after(10_000)).at(-1)).toBe("resume:true");
+    expect(h.state()).toBe("restarted");
+    expect(h.starts()).toBe(2);
+    expect(h.sequence.confirmed()).toBe(true);
+  });
+
   it("starts nothing beside a new engine whose end was not seen", async () => {
     const h = build();
     const first = h.up();
