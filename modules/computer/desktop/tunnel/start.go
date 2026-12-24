@@ -135,9 +135,13 @@ func (c Client) Stop() error {
 	return nil
 }
 
-// Left proves that no client of an earlier owner runs. A host nobody named yet
-// proves nothing.
+// Left proves that no client of an earlier owner runs. Before the desktop named
+// the host there is no owner to ask, and Unowned asks the same lock: it refuses
+// whoever holds it, and signals nobody.
 func (c Client) Left(ctx context.Context) error {
+	if _, known := c.Host(); !known && c.Unowned != nil {
+		return c.Unowned()
+	}
 	owner, err := c.owner()
 	if err != nil {
 		return err
