@@ -182,6 +182,9 @@ type connectorProcessNativeDouble struct {
 	waitingOnce sync.Once
 	stdoutData  []byte
 	stderrData  []byte
+	// paged, when set, is the whole Read: a child that answers in windows and
+	// may be read while the root is busy.
+	paged func(processsvc.Window) (*processsvc.Observation, error)
 }
 
 func (n *connectorProcessNativeDouble) WaitForCompletion(ctx context.Context) error {
@@ -230,7 +233,9 @@ func (n *connectorProcessNativeDouble) unlocked() bool {
 }
 
 func (n *connectorProcessNativeDouble) ObserveWorkspace(context.Context) (*processsvc.ObservedWorkspace, error) {
-	if !n.unlocked() {
+	// A paging child is read while the root is busy, so a taken gate says
+	// nothing about who took it.
+	if n.paged == nil && !n.unlocked() {
 		return nil, errors.New("probe under owner lock")
 	}
 	n.probes++
@@ -241,6 +246,9 @@ func (n *connectorProcessNativeDouble) ObserveWorkspace(context.Context) (*proce
 }
 
 func (n *connectorProcessNativeDouble) Read(_ context.Context, window processsvc.Window) (*processsvc.Observation, error) {
+	if n.paged != nil {
+		return n.paged(window)
+	}
 	if !n.unlocked() {
 		return nil, errors.New("read under owner lock")
 	}
