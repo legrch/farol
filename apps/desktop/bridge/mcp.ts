@@ -244,7 +244,18 @@ export function createGoComputerMcpServer(
       // The original handler remains active through final outcome classification.
       // A returned wire reply can still become UNKNOWN at this adapter boundary.
       const finalStopping = await stopping();
-      if (signal.aborted || finalStopping)
+      // The engine ends what a Stop overtakes and says so itself: that answer
+      // is classified already and stays.
+      const refusedByEngine = () => {
+        const content = result.structuredContent as
+          { status?: unknown; code?: unknown } | undefined;
+        return (
+          dispatched &&
+          content?.status === "refused" &&
+          content.code === "COMPUTER_MCP_STOPPING"
+        );
+      };
+      if (signal.aborted || (finalStopping && !refusedByEngine()))
         result = failure(
           dispatched ? "unknown" : "refused",
           signal.aborted
