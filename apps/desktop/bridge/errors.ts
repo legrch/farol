@@ -34,6 +34,21 @@ export class RequestNotSentError extends BridgeError {
     super(code === "backpressure" ? "unavailable" : "refused", code);
   }
 }
+// A request to the connector that never left this process: refused before a
+// byte was written, or nothing to write to. Reads no getter of the error.
+export function neverWritten(error: unknown): boolean {
+  try {
+    if (error instanceof RequestNotSentError) return true;
+    if (!(error instanceof BridgeError)) return false;
+    const own = (name: string) =>
+      Object.getOwnPropertyDescriptor(error, name)?.value as unknown;
+    return (
+      own("code") === "connector_unavailable" && own("state") === "unavailable"
+    );
+  } catch {
+    return false;
+  }
+}
 // Nothing ran for a request that was refused here, or that no core was there to
 // take.
 export const notSent = (error: unknown): boolean =>

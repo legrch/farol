@@ -128,13 +128,21 @@ export function actionFeedback(result: Intent): string {
         ? " Farol's core was not running, so the report holds no log and no settings."
         : "")
     );
-  if (result.cancelled) return "Cancelled.";
+  // Closing the dialog of a support file is no failure.
+  if (result.cancelled || result.code === "SUPPORT_EXPORT_CANCELLED")
+    return "Cancelled.";
   // However an export's answer was lost, it may be saved again after a look.
   if (
     result.code === "SUPPORT_EXPORT_OUTCOME_UNKNOWN" ||
     (result.state === "unknown" && fencesNothing(result.id))
   )
     return "Farol could not confirm that the support file was saved. It may already be there: look in the folder you chose before saving again.";
+  // No other try or folder makes a report smaller.
+  if (result.code === "SUPPORT_EXPORT_TOO_LARGE")
+    return "Farol cannot save a support file: the report is too large.";
+  // Of a support file nothing else needs checking before the next try.
+  if (result.state === "refused" && fencesNothing(result.id))
+    return "The support file was not saved. Try again, or choose another folder.";
   if (unconfirmedStop(result)) return STOP_UNCONFIRMED;
   if (result.state === "unknown" || result.code === "SETTINGS_WRITE_FAILED")
     return "Farol could not confirm the last action. Refresh its saved result before continuing; do not repeat it.";

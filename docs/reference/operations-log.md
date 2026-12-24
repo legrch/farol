@@ -120,7 +120,10 @@ its real bytes and no records. An earlier TypeScript writer counted it as a full
 log and deleted every readable segment while it stayed; the core does not. A
 segment already at its size when the next record arrives is left, and a new one
 is begun. A segment that only fails to read is not such a segment: that retention
-pass deletes nothing and the next one reads it again. Whole-segment deletion can retain fewer than the maximum. Readers skip
+pass deletes nothing and the next one reads it again. A segment that is not
+private is left where it is, and a sidecar that cannot be written, as on a full
+disk, is reported after the pass: neither stops the deletion of other segments.
+Whole-segment deletion can retain fewer than the maximum. Readers skip
 and count invalid lines, unsafe files and oversized segments. Logging failures
 are counted and shown once as aggregate diagnostics in Activity and support export,
 without changing the original operation's result. No raw filesystem error text is
@@ -206,6 +209,11 @@ a row, with the lists generated from the TypeScript mapping into
 HTTP model adapter uses the same vocabulary before returning upstream refusal
 codes. Model SSE frames and action results remain
 unchanged outside the diagnostic projection.
+
+A code that an earlier build recorded and the vocabulary has since lost is not an
+invalid line. The core reads it as `OPERATION_CODE_UNMAPPED` and keeps the
+recorded outcome; `domain/audit/retired.go` holds those codes, and a code taken
+out of the vocabulary is added there. No new row takes one.
 
 | Stored field                            | Origin and recording rule                                                                                                                                                                                                          |
 | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
