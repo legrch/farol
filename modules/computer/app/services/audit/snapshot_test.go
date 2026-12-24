@@ -351,7 +351,18 @@ func TestADeltaHoldsWhatTheReaderLacks(t *testing.T) {
 	if got := window.read(t, s, false); !got.delta || window.revision != earlier || store.reads != before || len(window.rows) != 7 {
 		t.Fatal("back", got, window.revision, earlier, len(window.rows))
 	}
-	store.state = ""
+	// A held read answered in full is the newest as well.
+	store.state, store.entries = "b", append(store.entries, added)
+	window.read(t, s, false)
+	store.state, store.entries = "a", store.entries[:len(store.entries)-1]
+	fresh := &reader{}
+	fresh.read(t, s, false)
+	store.state, store.entries = "c", append(store.entries, added)
+	if got := fresh.read(t, s, false); !got.delta {
+		t.Fatal("after a held read in full", got)
+	}
+	store.state, store.entries = "", store.entries[:len(store.entries)-1]
+	window.read(t, s, false)
 	// And a log of which no row stands.
 	store.entries = store.entries[:0]
 	appended(t, s, entry(t, 8, nil))

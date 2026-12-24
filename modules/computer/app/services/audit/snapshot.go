@@ -275,6 +275,8 @@ func (s *Service) Snapshot(ctx context.Context, query SnapshotQuery) (*SnapshotR
 	}
 	last := s.newest()
 	read := s.take(query.Writer)
+	// What is answered now is the newest, also where an earlier read is it.
+	s.hold(read)
 	if query.Known == read.revision {
 		return &SnapshotResult{Revision: read.revision, Unchanged: true}, nil
 	}
