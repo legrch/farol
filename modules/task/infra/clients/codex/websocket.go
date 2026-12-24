@@ -17,8 +17,9 @@ import (
 
 var errProtocol = errors.New("CODEX_PROXY_PROTOCOL_INVALID")
 
-// errOversize is a message over the transport's bound, which was not read.
-var errOversize = fmt.Errorf("%w: message over the bound", errProtocol)
+// errOversize is a message over the transport's bound, which was not read. It
+// says what every broken frame says, and can still be told apart.
+var errOversize = fmt.Errorf("%w", errProtocol)
 
 // This is the existing RFC 6455 transport over proxy stdin/stdout, with the
 // vendor /rpc endpoint. It opens no listener/dial path and negotiates no compression.
