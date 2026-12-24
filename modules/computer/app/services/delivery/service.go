@@ -341,8 +341,12 @@ func (s *Service) freeze(ctx context.Context) error {
 
 // note keeps what a load shows of the folders of the uncertain attempts. Each is
 // remembered for itself: the check of one says nothing about another, and what a
-// later change makes of a check does not undo that it passed.
+// later change makes of a check does not undo that it passed. A load that names no
+// folders at all says nothing about them.
 func (s *Service) note(snapshot Snapshot) {
+	if snapshot.Folders == nil {
+		return
+	}
 	for _, a := range s.attempts {
 		if !a.uncertain || a.receipt == nil || !a.receipt.acknowledged {
 			continue
