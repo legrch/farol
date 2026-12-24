@@ -6,6 +6,7 @@ import { PhysicalCodexHandoffAuthority } from "../../modules/chat/infra/native/a
 import { SharedCodexProxyHost } from "../../modules/chat/infra/native/proxy";
 import { Sha256HandoffRequestDigester } from "../../modules/chat/infra/native/sha256-handoff-request-digester";
 import { PrivateWorkspaceMutationStore } from "../../modules/computer/infra/repo/private-workspace-mutation-store";
+import { COMPUTER_TASK_GRANT_LIFETIME_MS } from "../../modules/computer/infra/repo/settings";
 import type { ProductSettings } from "../../pkg/product-settings/contract";
 import { selectedCodexTaskRouteLaunch } from "../../../apps/desktop/connector/contract";
 
@@ -105,18 +106,26 @@ export async function drainInstalledComputer(
   const mutations = new PrivateWorkspaceMutationStore({ root: input.root });
   const hosts = input.settings.nativeHosts;
   // Farol's hold on a task it issued is the grant of the saved route. While it
-  // runs, the task is proven idle or the update waits. Once it is over, or no
-  // route is saved, no client of Farol serves the task and no window can give
-  // it one, so nothing is left to drain. The journal stays and nothing is sent.
-  const granted = (hosts.taskRoute?.expiresAt ?? 0) > Date.now();
+  // runs, the task is proven idle or the update waits. A route can be dropped
+  // before its grant is over: without one, the age of the task's newest record
+  // bounds the grant, and a younger task makes the update wait. Once the grant
+  // is over, no client of Farol serves the task and no window can give it one,
+  // so nothing is left to drain. The journal stays and nothing is sent.
+  const grantedTasks = async (): Promise<readonly string[]> => {
+    const now = Date.now();
+    if (!hosts.taskRoute)
+      return journal.youngTaskKeys(COMPUTER_TASK_GRANT_LIFETIME_MS, now);
+    return hosts.taskRoute.expiresAt > now ? journal.updateTaskKeys() : [];
+  };
   return drainInstalledComputerWork({
-    // A route set aside by an earlier host generation reads no task back.
+    // No task is read back without a route, or with one that an earlier host
+    // generation set aside.
     routeConfigured: hosts.taskRoute?.hostGeneration === hosts.generation,
     taskReaderAvailable: input.deadlineAt === undefined,
     exclusive: (work) => input.drained(work),
     desktopWorkSettled: input.desktopWorkSettled,
     mutationsSettled: () => mutations.settledForUpdate(),
-    taskKeys: async () => (granted ? journal.updateTaskKeys() : []),
+    taskKeys: grantedTasks,
     stillCurrent: input.stillCurrent,
     stopOwnedClients: input.stopOwnedClients,
     openTaskReader: async () => {

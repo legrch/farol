@@ -13,6 +13,7 @@ import {
   type ComputerUpdateDrainPorts,
 } from "../../src/apps/desktop/installed-computer-drain";
 import type { HandoffStatusResult } from "../../src/modules/chat/app/service/codex";
+import { COMPUTER_TASK_GRANT_LIFETIME_MS } from "../../src/modules/computer/infra/repo/settings";
 import type { ProductSettings } from "../../src/pkg/product-settings/contract";
 
 const settled: HandoffStatusResult = {
@@ -283,7 +284,8 @@ const mutation: StoredWorkspaceMutation = {
 };
 
 // A Codex task issued by an earlier release outlives every control for its route:
-// no window renews or clears it. The fence lasts as long as the route's grant.
+// no window renews or clears it. The fence lasts as long as the route's grant, or
+// without a route as long as a grant of the task's newest record could last.
 describe("a task an earlier release issued", () => {
   async function issued() {
     const directory = await root();
@@ -294,10 +296,25 @@ describe("a task an earlier release issued", () => {
     await journal.claimThread(key);
     return directory;
   }
-  const drain = async (taskRoute: object | null, generation = 1) => {
+  /** Sets when everything in the journal was last written. */
+  async function written(directory: string, at: number) {
+    const task = path.join(directory, "codex-task-journal", key);
+    for (const name of await fs.readdir(task))
+      await fs.utimes(path.join(task, name), at / 1_000, at / 1_000);
+    await fs.utimes(task, at / 1_000, at / 1_000);
+    return task;
+  }
+  const aged = () => Date.now() - COMPUTER_TASK_GRANT_LIFETIME_MS - 1_000;
+  const drain = async (
+    taskRoute: object | null,
+    generation = 1,
+    prepare: (directory: string) => Promise<unknown> = async () => undefined,
+  ) => {
+    const directory = await issued();
+    await prepare(directory);
     const stopOwnedClients = vi.fn(async () => undefined);
     const drained = await drainInstalledComputer({
-      root: await issued(),
+      root: directory,
       settings: {
         nativeHosts: { generation, codex: null, taskRoute },
       } as unknown as ProductSettings,
@@ -311,13 +328,68 @@ describe("a task an earlier release issued", () => {
   it.each([
     ["whose grant is over", { hostGeneration: 1, expiresAt: 1 }, 1],
     ["whose route was set aside", { hostGeneration: 1, expiresAt: 1 }, 2],
-    ["whose route is gone", null, 1],
   ])("does not hold up an update %s", async (_, route, generation) => {
     expect(await drain(route, generation)).toEqual({
       drained: { ok: true },
       stopped: 1,
     });
   });
+  it.each<[string, (directory: string) => Promise<unknown>]>([
+    ["is over", (directory) => written(directory, aged())],
+    [
+      "is over and whose record is damaged",
+      async (directory) => {
+        const task = path.join(directory, "codex-task-journal", key);
+        await fs.writeFile(path.join(task, "thread-intent.json"), "{");
+        await written(directory, aged());
+      },
+    ],
+  ])(
+    "does not hold up an update without a route once its grant %s",
+    async (_, prepare) => {
+      expect(await drain(null, 1, prepare)).toEqual({
+        drained: { ok: true },
+        stopped: 1,
+      });
+    },
+  );
+  it.each<[string, (directory: string) => Promise<unknown>]>([
+    ["was just written", async () => undefined],
+    [
+      "is almost as old as a grant",
+      (directory) => written(directory, aged() + 61_000),
+    ],
+    [
+      "alone is young",
+      async (directory) => {
+        const task = await written(directory, aged());
+        const now = Date.now() / 1_000;
+        await fs.utimes(path.join(task, "thread-intent.json"), now, now);
+      },
+    ],
+    [
+      "lies in the future",
+      (directory) =>
+        written(directory, Date.now() + 2 * COMPUTER_TASK_GRANT_LIFETIME_MS),
+    ],
+    [
+      "has no time that can be read",
+      async (directory) => {
+        const task = await written(directory, aged());
+        const moved = path.join(directory, "moved");
+        await fs.rename(task, moved);
+        await fs.symlink(moved, task);
+      },
+    ],
+  ])(
+    "asks for a drain without a route while the newest record %s",
+    async (_, prepare) => {
+      expect(await drain(null, 1, prepare)).toEqual({
+        drained: { ok: false, code: "UPDATE_TASK_ROUTE_NEEDS_DRAIN" },
+        stopped: 0,
+      });
+    },
+  );
 });
 
 describe("physical update admission (disposable roots, no live endpoint)", () => {

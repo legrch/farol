@@ -179,14 +179,19 @@ lease. The Computer fence then exclusively excludes file/shell handlers and Code
 dispatch. The existing durable Desktop obligation report runs under those
 reservations before any client is stopped; pending edit delivery and unreadable
 or changing Desktop journals leave the connector running. The runtime rechecks
-the same report after the drain. Pending or unknown mutation records, shell reservations, dispatch locks,
-unreadable journals block the update. The Codex task journal counts only while
-the grant of the saved route runs: then an incomplete task intent blocks the
-update, and issued handles use the existing exact-identity read-only status path,
-where only terminal turns and an observed idle thread qualify and an unavailable
-or set-aside route is not idle. Once the grant's lifetime is over, or no route is
-saved, no client of Farol serves those tasks and none can be given one, so the
-journal is not read; it stays on disk and nothing is sent again. These are bounded
+the same report after the drain. Pending or unknown mutation records, shell
+reservations, dispatch locks and unreadable Desktop or mutation journals block
+the update. An unreadable Codex task journal blocks only while the grant of the
+saved route runs. The records of that journal count for as long: an incomplete
+task intent blocks the update, and issued handles use the existing exact-identity
+read-only status path, where only terminal turns and an observed idle thread
+qualify and an unavailable or set-aside route is not idle. A route can be dropped
+before its grant is over. With no route saved, a task blocks the update while its
+newest record is younger than the lifetime of a grant, 12 hours; a record time
+that cannot be read or lies in the future counts as young, and what the records
+say is not read. After that no client of Farol serves those tasks and none can be
+given one, so they are skipped; the journal stays on disk and nothing is sent
+again. These are bounded
 thread snapshots, not a global lock over independent native clients.
 
 After those checks the normal NEW connector/MCP/proxy shutdown must confirm its
