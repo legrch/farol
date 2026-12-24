@@ -1117,11 +1117,6 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "src/modules/chat/domain/turn.ts",
-      "detail": "File with behavior has no co-located test: turn.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "src/modules/chat/infra/native/sha256-handoff-request-digester.ts",
       "detail": "File with behavior has no co-located test: sha256-handoff-request-digester.test.ts"
     },
