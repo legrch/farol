@@ -89,6 +89,13 @@ checks do not prove publisher identity. The existing correlated startup hint and
 operation journal remain in use. Historical private launch images are retained
 under their original operation owners; no background cleanup or replay is added.
 
+The reopened app waits for the helper that opened it and then measures the app
+itself, under separate bounds. A helper still running is polled for at most its
+own 600 seconds. Each observation has 180 seconds for reading and hashing, whole
+again after every poll, and the later recheck under the startup lease refuses a
+running helper. If either bound runs out the app does not start and says so in a
+native notice (`UPDATE_RELAUNCH_TIMEOUT`).
+
 The shared `/Applications` parent must be canonical, root-owned and not world
 writable. Group write is allowed only for the standard macOS administrator group
 (GID 80). Neither launcher nor helper changes permissions or elevates. This
