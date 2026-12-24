@@ -164,6 +164,16 @@ export function writtenRefusal(result: Intent): string | null {
       : null)
   );
 }
+/** A connection refused beside another change: it changes nothing itself. */
+export function connectRefusal(
+  result: Intent | null | undefined,
+): string | null {
+  return result?.state === "refused" &&
+    result.code === "AUTHORITY_CHANGE_IN_PROGRESS" &&
+    /^settings:connector\.(?:start|repair|save-and-connect):/u.test(result.id)
+    ? "Not connected: another change in Farol is not finished. Try again later; if this stays, export a diagnostic for support."
+    : null;
+}
 export function actionFeedback(result: Intent): string {
   if (result.state === "pending") return "Saving or checking…";
   if (result.supportFile)
@@ -202,7 +212,7 @@ export function actionFeedback(result: Intent): string {
       : "Farol could not confirm the last action, and reading the settings cannot show it. Do not repeat it.";
   if (result.state === "unknown")
     return "Farol could not confirm the last action. Refresh its saved result before continuing; do not repeat it.";
-  const kept = folderRefusal(result);
+  const kept = connectRefusal(result) ?? folderRefusal(result);
   if (kept) return kept;
   const own = writtenRefusal(result);
   if (own) return own;

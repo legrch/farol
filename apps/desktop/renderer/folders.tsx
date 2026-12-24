@@ -23,7 +23,7 @@ import type {
 } from "../../../src/ui/renderer/contract";
 import { STOPPED_BY_OWNER } from "../../../src/ui/renderer/cancel";
 import { STOP_INTENT } from "../../../src/ui/renderer/command-eligibility";
-import { intention, soleIntent } from "./intents";
+import { connectRefusal, intention, soleIntent } from "./intents";
 import type { PageProps } from "./page";
 
 type FolderSetup = {
@@ -425,6 +425,7 @@ export function Folders(props: PageProps) {
           <p>
             {folderFlow.connectRefused
               ? (everyStepRefusal(folderFlow.connectRefused) ??
+                connectRefusal(folderFlow.connectRefused) ??
                 folderRefusal(folderFlow.connectRefused) ??
                 "Farol could not connect. Check the folder's access, then Connect again.")
               : "The connection to this Mac was stopped for the folder check and is still stopped."}

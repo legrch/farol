@@ -1115,6 +1115,10 @@ describe("Setup Folders page after a failed check of a connected Mac", () => {
       "Not connected: an earlier change did not finish. Quit Farol, open it again and connect again.",
     ],
     [
+      "AUTHORITY_CHANGE_IN_PROGRESS",
+      "Not connected: another change in Farol is not finished. Try again later; if this stays, export a diagnostic for support.",
+    ],
+    [
       "CONNECTOR_START_FAILED",
       "Farol could not connect. Check the folder's access, then Connect again.",
     ],
