@@ -8917,6 +8917,7 @@
         "code": { "type": "text", "optional": true },
         "state": { "type": "SettingsDocumentState" },
         "attempt": { "type": "ComputerConnectorAttempt", "optional": true },
+        "clientGone": { "type": "boolean", "optional": true },
         "evidence": { "type": "ComputerConnectorEvidence", "optional": true }
       }
     },
@@ -8967,6 +8968,7 @@
         "state": { "type": "SettingsDocumentState" },
         "recovery": { "type": "ComputerCustodyRecovery", "optional": true },
         "attempt": { "type": "ComputerConnectorAttempt", "optional": true },
+        "clientGone": { "type": "boolean", "optional": true },
         "evidence": { "type": "ComputerConnectorEvidence", "optional": true }
       }
     },
@@ -9021,6 +9023,7 @@
           "values": ["closing", "open", "closed"],
           "optional": true
         },
+        "keepsStopping": { "type": "boolean" },
         "reports": { "type": "ComputerConnectorReport[]", "maxItems": 8 }
       }
     },

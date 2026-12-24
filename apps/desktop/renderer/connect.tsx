@@ -106,6 +106,7 @@ export function AddToChatGPT({
     connector.appVerificationPending === true ||
     snapshot.intents["settings:connector.verify-app:"]?.state === "unknown";
   const waitingForConfirmation =
+    !gate.waited &&
     !gate.allowed &&
     !checking &&
     (gate.state !== "pending" || refreshingConfirmation) &&
@@ -327,9 +328,11 @@ export function AddToChatGPT({
             setup.canVerifySeparateEmbeddedApp
           : actions.allowed("connector.verify-app") &&
             setup.canVerifyEmbeddedApp);
-  // A refused or unconfirmed result is never covered by the saved one.
+  // A refused or unconfirmed result is never covered by the saved one, and
+  // neither is a wait for an earlier connection's client.
   const showSavedSetup =
     savedSetup &&
+    !gate.waited &&
     !checking &&
     !freshTest.busy &&
     !unconfirmedTest &&
@@ -512,15 +515,17 @@ export function AddToChatGPT({
             <p role="status">{freshTest.message}</p>
           )}
           <p className="description" id="setup-test-blocked">
-            {showSavedSetup && tested
-              ? "A new connection test is optional. Current connection status is shown on Home."
-              : waitingForConfirmation
-                ? separateAvailable
-                  ? "Test in ChatGPT sends one new test message after confirmation. The earlier result stays in Activity and will not be repeated."
-                  : unconfirmedTest
-                    ? "An earlier test has no confirmed result. It will not be repeated. Refresh status to check its saved result."
-                    : "An earlier action has no confirmed result. Check its saved status before starting a test."
-                : "Farol opens a separate chat, selects Instant and sends one test message to your app. The reply confirms that ChatGPT can reach this Mac — without reading file contents."}
+            {gate.waited
+              ? "A connection test can run once this Mac is connected again."
+              : showSavedSetup && tested
+                ? "A new connection test is optional. Current connection status is shown on Home."
+                : waitingForConfirmation
+                  ? separateAvailable
+                    ? "Test in ChatGPT sends one new test message after confirmation. The earlier result stays in Activity and will not be repeated."
+                    : unconfirmedTest
+                      ? "An earlier test has no confirmed result. It will not be repeated. Refresh status to check its saved result."
+                      : "An earlier action has no confirmed result. Check its saved status before starting a test."
+                  : "Farol opens a separate chat, selects Instant and sends one test message to your app. The reply confirms that ChatGPT can reach this Mac — without reading file contents."}
           </p>
           <GateNotice
             facade={facade}
@@ -538,40 +543,44 @@ export function AddToChatGPT({
             awaiting={(!showSavedSetup && waitingForConfirmation) || undefined}
           >
             <strong>
-              {showSavedSetup
-                ? tested
-                  ? "App added and tested"
-                  : "App added"
-                : gate.allowed
-                  ? "ChatGPT is connected"
-                  : waitingForConfirmation
-                    ? refreshingConfirmation
-                      ? "Checking confirmation…"
-                      : "Waiting for confirmation"
-                    : gate.state === "pending"
-                      ? "Checking the connection…"
-                      : gate.state === "unknown"
-                        ? "Waiting for ChatGPT confirmation"
-                        : gate.state === "refused"
-                          ? "The check stopped"
-                          : "Ready when your app is added"}
+              {gate.waited
+                ? "Previous connection"
+                : showSavedSetup
+                  ? tested
+                    ? "App added and tested"
+                    : "App added"
+                  : gate.allowed
+                    ? "ChatGPT is connected"
+                    : waitingForConfirmation
+                      ? refreshingConfirmation
+                        ? "Checking confirmation…"
+                        : "Waiting for confirmation"
+                      : gate.state === "pending"
+                        ? "Checking the connection…"
+                        : gate.state === "unknown"
+                          ? "Waiting for ChatGPT confirmation"
+                          : gate.state === "refused"
+                            ? "The check stopped"
+                            : "Ready when your app is added"}
             </strong>
             <p>
-              {showSavedSetup
-                ? tested
-                  ? "Setup is saved. View Home for the current connection status, or run a new test below when you need one."
-                  : "Choose Test in ChatGPT to confirm that ChatGPT reaches this Mac."
-                : gate.state === "missing"
-                  ? earlierStep
-                    ? "The test has not run yet."
-                    : "Add the app above, then run the check once."
-                  : waitingForConfirmation
-                    ? unconfirmedTest
-                      ? "This Mac has not received confirmation. Check that the app in ChatGPT uses the tunnel ID shown above."
-                      : owner
-                        ? gate.cause
-                        : "An earlier action is not confirmed. Checking status will not repeat it or start a ChatGPT test."
-                    : gate.cause}
+              {gate.waited
+                ? gate.waited
+                : showSavedSetup
+                  ? tested
+                    ? "Setup is saved. View Home for the current connection status, or run a new test below when you need one."
+                    : "Choose Test in ChatGPT to confirm that ChatGPT reaches this Mac."
+                  : gate.state === "missing"
+                    ? earlierStep
+                      ? "The test has not run yet."
+                      : "Add the app above, then run the check once."
+                    : waitingForConfirmation
+                      ? unconfirmedTest
+                        ? "This Mac has not received confirmation. Check that the app in ChatGPT uses the tunnel ID shown above."
+                        : owner
+                          ? gate.cause
+                          : "An earlier action is not confirmed. Checking status will not repeat it or start a ChatGPT test."
+                      : gate.cause}
             </p>
             {gate.action && gate.state !== "missing" && !showSavedSetup && (
               <button

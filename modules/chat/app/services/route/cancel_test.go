@@ -46,7 +46,6 @@ func TestCancelAsksThePageBetweenTheTwoRegistryCalls(t *testing.T) {
 		turn.StopIdle:      {turn.StopIdle, ""},
 	} {
 		w := newWorld(t)
-		w.strict = false
 		r := w.sent("t", "a")
 		w.page.stop = func(context.Context, string, uint64) turn.Stop {
 			if seen := w.tasks.seen(); seen[len(seen)-1] != "start t 1" {
@@ -73,7 +72,6 @@ func TestCancelAsksThePageBetweenTheTwoRegistryCalls(t *testing.T) {
 func TestAClickThatMayHaveRunIsTheTurnsOnlyOne(t *testing.T) {
 	for name, waits := range map[string]bool{"unreadable": true, "lost": false} {
 		w := newWorld(t)
-		w.strict = false
 		r := w.sent("t", "a")
 		arrived, answer := w.page.held()
 		asking, give := context.WithCancel(ctx)
@@ -127,7 +125,6 @@ func (w *watched) Done() <-chan struct{} {
 // the one who asked gave up.
 func TestJoinedCancelsGetTheOneAnswer(t *testing.T) {
 	w := newWorld(t)
-	w.strict = false
 	r := w.sent("t", "a")
 	arrived, answer := w.page.held()
 	asking, give := context.WithCancel(ctx)
@@ -172,7 +169,6 @@ func TestJoinedCancelsGetTheOneAnswer(t *testing.T) {
 func TestCancelWithoutATicketClicksNothing(t *testing.T) {
 	for _, outcome := range []peer.TaskOutcome{peer.TaskRefused, peer.TaskUnreadable} {
 		w := newWorld(t)
-		w.strict = false
 		w.tasks.answers["start"] = peer.TaskAnswer{Outcome: outcome}
 		r := w.sent("t", "a")
 		if stop := w.cancel("t", r.epoch); stop != turn.StopChanged || w.page.asked() != 0 || w.tasks.wrote("t") != "" {
@@ -190,7 +186,6 @@ func TestCancelWithoutATicketClicksNothing(t *testing.T) {
 // successor's page is not this Cancel's to stop.
 func TestCancelDoesNotClickASuccessor(t *testing.T) {
 	w := newWorld(t)
-	w.strict = false
 	r := w.sent("t", "a")
 	taking, release := make(chan struct{}), make(chan struct{})
 	w.at["tasks.start"] = func() {

@@ -285,8 +285,9 @@ written:
   starts every core fresh; a start in the other mode settles nothing. A write
   that fails leaves the unknown for the next fresh start.
 - A confirmed [Stop](#one-owner-of-every-stop) of the owner or of an update, when
-  the start owner holds no effect without a known end. Quit records nothing, so
-  the next start settles.
+  the start owner holds no effect without a known end. Quit records only the
+  [owner's Stop that was still owed](#tunnel-client-process), so otherwise the
+  next start settles.
 
 It settles more than the client. A configuration of unknown outcome is a profile
 that may be partly written, which the next start writes anew; an open of unknown
@@ -486,13 +487,26 @@ slot](#the-task-slot-in-checks-and-verifications).
   revision and starts from the old binding. Sleep may pause it only between that
   record and the open. What the supervision saw decides up to the launch: once
   the client is started, an expiry ends nothing, and the successor is recorded
-  and challenged as any start is.
+  and challenged as any start is. At most three recoveries within ten minutes
+  start a connector. A later one still records the lost one stopped, then answers
+  `CONNECTOR_RECOVERY_UNAVAILABLE` and starts nothing; the owner's start tries
+  again. Until a start or a Stop is asked, `observe` says `keepsStopping`, and
+  Home and Setup tell the owner why nothing is started.
 - `Observe` and `Signal` are the supervision: the samples and their delays are a
   rule of `domain/connector`, the timer and the power events are the caller's.
 
 An answer is done, refused (nothing was sent or written) or unknown, which also
 covers a start that failed after it had an effect. Nothing is retried. The package
 comment states the lock order.
+
+A start whose client is proven gone, with `unreachable` recorded, also says
+`clientGone`: the doctor failed, the configuration was refused before the client
+was launched, or the client ended or never published its health. The answer stays
+unknown where something was written, and the desktop reads it as refused, so the
+owner is told why and may connect again. The session such a start opened is
+ended by the next start, before it opens its own. A client that ran `init` and failed, one
+that published its health and never became ready, and an end that is not proven
+say nothing of it.
 
 `tests/integration/start` replays `tests/fixtures/connector-start-cases.json`:
 each path of the removed desktop code with its answer, its calls in order and the
@@ -552,7 +566,8 @@ the tunnel is stopped and the session closed whatever the lifecycle said.
   unknown. It records nothing of the runtime and clears no receipt: the command
   that asks it does. Where only a left client's
   [lock](#tunnel-client-process) is not confirmed, it answers
-  `CONNECTOR_EARLIER_CLIENT_ENDING`.
+  `CONNECTOR_EARLIER_CLIENT_ENDING`, and the owner's `Stop` saves a runtime that
+  still reads as running as unknown; a recovery's halt does the same.
 - `Drain` is the halt a resume asks under its own holds.
 - `Halt` is the halt under an original stop. The journal records that stop under
   the turn of the halt, so that no other stop runs between the record and the
@@ -600,7 +615,9 @@ Open: the saved runtime is rewritten only once a Stop is confirmed, and nothing
 else on disk says that the owner asked. Where the core dies during a Stop that
 was not yet answered, or the Stop answered unknown, the saved runtime still reads
 as running, and a later launch may connect again. The owner stops it once more.
-Only the desktop holds such a Stop back from
+It is not so where only an earlier client kept the owner's Stop from being
+confirmed: that answer saves the runtime as unknown. For every other such Stop,
+only the desktop holds it back from
 [the successor of a lost core](#the-go-owner-of-the-automatic-resume), and only
 while that run of the app lasts.
 
@@ -1109,16 +1126,19 @@ signalled for a client the core does not own, and the next `Stop` asks again.
 
 Where only that held lock keeps an answer from being known, the answer is
 `CONNECTOR_EARLIER_CLIENT_ENDING`, and `app/services/connection` owes one
-ordinary Stop, also for a start of Farol's own. Every supervision period (30
-seconds) it asks only whether the lock is held, at most 20 times. Once it is
-free it runs that Stop, with Farol's resume held back until the record. It
-starts nothing. The Stop is recorded as the owner's where the owner's is owed,
-also with an update's in between, and otherwise settles the unknown runtime
-alone. A command of the owner or Quit cancels the debt, and so does a start
-begun after the answer that sent or wrote something; one still under way is
-asked about again. `observe` says `earlierClient`: `closing` while it asks,
-`open` after the last question, `closed` once the client ended and what was owed
-is recorded.
+ordinary Stop, also for a start or a recovery of Farol's own. Every supervision
+period (30 seconds) it asks only whether the lock is held, at most 20 times.
+Once it is free it runs that Stop, with Farol's resume held back until the
+record. It starts nothing. The Stop is recorded as the owner's where the owner's
+is owed, also with an update's in between or beside it, and otherwise settles the
+unknown runtime alone. An owner's Stop which joins one under way saves the
+unknown runtime as his own does. A command of the owner or Quit cancels the
+debt, and so does a start begun after the answer that sent or wrote something;
+one still under way is asked about again. Quit first records the owner's Stop that was owed where
+its own halt is confirmed, and waits for nothing more; where it is not, the next
+launch finds the saved unknown and does not give the connection back. `observe`
+says `earlierClient`: `closing` while it asks, `open` after the last question,
+`closed` once the client ended and what was owed is recorded.
 
 A Stop that Farol itself asks at an app start is the owner's to this rule: over
 a left client it answers `CONNECTOR_EARLIER_CLIENT_ENDING`, not
@@ -1130,6 +1150,36 @@ and the owed Stop.
 `tunnel-health.json` were recorded from the TypeScript functions this package
 replaced. They are frozen: the Go package replays them and nothing records them
 again.
+
+### Causes Farol cannot tell
+
+Of a failed server poll the client's health report gives a category and at most
+an HTTP status, no error text. 401, 403 and 404 ask the owner for the tunnel and
+the key; 429, 5xx, a timeout and a network error are retried. Any other 4xx reads
+as unavailable, of an unknown cause, never as connected.
+
+Open points, none guessed at meanwhile:
+
+- **Name resolution** is one `network_error` among the others. Telling it apart
+  takes a lookup of Farol's own, which is network behaviour it does not have
+  today. Recommended if the owner wants it: after a `network_error` only, one
+  lookup of the server's name by the system resolver, with no request to the
+  server.
+- **A clock that is far off** is not told. Go gets no answer from a remote server
+  while it connects, so it has no `Date` header to compare with, and a clock so
+  far off that certificates fail ends the handshake before any answer. Recommended:
+  leave it open.
+- **A proxy** does not reach the client. It gets a closed environment (`PATH`,
+  `HOME`, `TMPDIR`, its state directory, terminal and locale words), so no
+  `HTTP_PROXY`, `HTTPS_PROXY` or `NO_PROXY` of the owner's, and Farol passes no
+  proxy argument. The client of the pinned version would honour those variables,
+  `TUNNEL_CLIENT_HTTP_PROXY` and the per-target `CONTROL_PLANE_`, `MCP_` and
+  `HARPOON_HTTP_PROXY`, and the flags `--http-proxy`,
+  `--control-plane.http-proxy`, `--mcp.http-proxy` and `--harpoon.http-proxy`
+  (a URL or `env:NAME`); nothing was found that reads the macOS system proxy.
+  Behind a mandatory proxy the connection therefore fails as a network error.
+  Recommended: an owner setting of one proxy URL, refused when it carries a user
+  or a password, given to the client as `--control-plane.http-proxy`.
 
 ### The desktop calls
 

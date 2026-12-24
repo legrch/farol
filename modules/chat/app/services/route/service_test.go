@@ -6,9 +6,12 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -18,16 +21,51 @@ import (
 	"github.com/legrch/farol/modules/chat/domain/turn"
 )
 
-// The scripted ports of the tests. Every port call passes probe: it checks, in a
-// single-goroutine test, that the gate is free, and runs the event a test put at
-// that call.
+// The scripted ports of the tests. Every port call passes probe: it checks that
+// its caller does not hold the gate, and runs the event a test put at that call.
 
 func sum(value string) string {
 	digest := hashes.Sum256([]byte(value))
 	return hex.EncodeToString(digest[:])
 }
 
-type gate struct{ sync.Mutex }
+// gate is the Service's gate and knows which goroutine holds it: that another
+// one does says nothing of a caller.
+type gate struct {
+	mu     sync.Mutex
+	holder atomic.Uint64
+	// around runs a goroutine's take of the gate, where a test put it.
+	around func(goroutine uint64, take func())
+}
+
+func (g *gate) Lock() {
+	id := goroutine()
+	take := func() {
+		g.mu.Lock()
+		g.holder.Store(id)
+	}
+	if g.around != nil {
+		g.around(id, take)
+		return
+	}
+	take()
+}
+
+func (g *gate) Unlock() {
+	g.holder.Store(0)
+	g.mu.Unlock()
+}
+
+// goroutine is the number the runtime prints for the caller's.
+func goroutine() uint64 {
+	var trace [32]byte
+	header := strings.Fields(string(trace[:runtime.Stack(trace[:], false)]))
+	id, err := strconv.ParseUint(header[1], 10, 64)
+	if err != nil {
+		panic(err)
+	}
+	return id
+}
 
 type world struct {
 	t       testing.TB
@@ -35,8 +73,6 @@ type world struct {
 	service *Service
 
 	mu sync.Mutex
-	// strict: one goroutine only, so a held gate at a port call is a defect.
-	strict bool
 	// at runs inside the next call of the named port, once.
 	at map[string]func()
 
@@ -51,7 +87,7 @@ type world struct {
 
 func newWorld(t testing.TB) *world {
 	t.Helper()
-	w := &world{t: t, gate: &gate{}, strict: true, at: map[string]func(){}}
+	w := &world{t: t, gate: &gate{}, at: map[string]func(){}}
 	w.records = &memory{w: w, kept: map[string]string{}}
 	w.tasks = &registry{w: w, tasks: map[string]*task{}, writes: map[string][]string{}, answers: map[string]peer.TaskAnswer{},
 		busy: map[string]bool{}}
@@ -76,15 +112,12 @@ func (w *world) open(records repo.TurnAdmissionStore) *Service {
 
 func (w *world) probe(name string) {
 	w.mu.Lock()
-	strict, hook := w.strict, w.at[name]
+	hook := w.at[name]
 	delete(w.at, name)
 	w.mu.Unlock()
-	if strict {
-		if !w.gate.TryLock() {
-			w.t.Error("a port was called under the gate:", name)
-			return
-		}
-		w.gate.Unlock()
+	if w.gate.holder.Load() == goroutine() {
+		w.t.Error("a port was called under the gate:", name)
+		return
 	}
 	if hook != nil {
 		hook()
