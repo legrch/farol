@@ -205,6 +205,9 @@ const runCodexProbe: CodexProbeRunner = async (command) =>
         encoding: "utf8",
         maxBuffer: command.maxBufferBytes,
         timeout: command.timeoutMs,
+        // A probe past its time has nothing left to finish. A request to end
+        // can be ignored, and then the check would never return.
+        killSignal: "SIGKILL",
         windowsHide: true,
       },
       (error, stdout, stderr) => {

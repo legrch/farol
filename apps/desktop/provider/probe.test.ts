@@ -420,6 +420,26 @@ describe("Codex host probe", () => {
     await expect(fs.readdir(selected.scratchRoot)).resolves.toEqual([]);
   });
 
+  // A Codex, or a wrapper of one, that does not end on the request to end must
+  // not hold the check, and with it the owner's action, for as long as it runs.
+  it("ends a Codex that ignores the request to end", async () => {
+    const selected = await fixture();
+    const stubborn = path.join(selected.root, "bin", "stubborn");
+    await fs.writeFile(
+      stubborn,
+      "#!/bin/sh\ntrap '' TERM\ni=0\nwhile [ $i -lt 40 ]; do sleep 1; i=$((i+1)); done\n",
+      { mode: 0o700 },
+    );
+    const started = Date.now();
+    await expect(
+      probeCodexHost({
+        executablePath: stubborn,
+        scratchRoot: selected.scratchRoot,
+      }),
+    ).rejects.toThrow("CODEX_HOST_PROBE_FAILED");
+    expect(Date.now() - started).toBeLessThan(15_000);
+  }, 30_000);
+
   it("refuses a writable selected executable before starting it", async () => {
     const selected = await fixture();
     const target = await fs.realpath(selected.executablePath);
