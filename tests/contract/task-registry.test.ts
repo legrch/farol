@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { spawnCore, type Client } from "../../apps/desktop/bridge/client.ts";
 import {
   TaskRegistryBridge,
@@ -35,6 +35,8 @@ beforeAll(() => {
   );
 }, 300_000);
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
+
+const none = { tasks: new Set<string>(), unconfirmed: false };
 
 const launch = (stateDirectory: string): Promise<Client> =>
   spawnCore(executable, "profile", "task-registry-cpu", 15_000, {
@@ -209,6 +211,62 @@ describe("desktop task registry client over the Go service", () => {
     }
   }, 60_000);
 
+  it("is opened again under a second engine, keeping what the window holds", async () => {
+    const state = mkdtempSync(join(directory, "successor-"));
+    let client = await launch(state);
+    let bridge = new TaskRegistryBridge(client);
+    const sent: string[] = [];
+    const recorded = (of: Client) => {
+      const spied = vi.spyOn(of, "request");
+      return () => {
+        for (const [, , options] of spied.mock.calls)
+          if (options?.operationId) sent.push(options.operationId);
+      };
+    };
+    let record = recorded(client);
+    const routes = new Map<string, { dispose: () => void }>();
+    const selected: string[] = [];
+    const owner = createRemoteTaskOwner({
+      registry: () => bridge,
+      createLiveChatGptRoute: () => ({ dispose: () => undefined }),
+      liveTaskRoutes: routes,
+      chatGptHomeUrl: () => "https://chatgpt.com/",
+      selectedTaskId: () => selected.at(-1) ?? "",
+      setSelectedTaskId: (taskId) => selected.push(taskId),
+      selectionMoved: () => undefined,
+      publishTasksState: () => undefined,
+      turnMark: () => 0,
+      agentStartRolledBack: async () => undefined,
+    });
+    done(await owner.open());
+    const { taskId } = done(await owner.admit({ origin: "owner" }));
+    const page = { dispose: () => undefined };
+    routes.set(taskId, page);
+    done(await owner.observe(owner.ref(taskId)!, { activity: "running" }));
+    const shown = owner.state!.revision;
+    await client.close();
+    record();
+    expect(owner.writable()).toBe(false);
+    expect(owner.state?.tasks).toHaveLength(1);
+
+    client = await launch(state);
+    record = recorded(client);
+    bridge = new TaskRegistryBridge(client);
+    expect(owner.state?.tasks).toHaveLength(1);
+    done(await owner.open());
+    expect(routes.get(taskId)).toBe(page);
+    expect(selected).toEqual([]);
+    expect(owner.state?.tasks[0]?.lifecycle).toBe("outcome_unknown");
+    expect(owner.state!.revision).toBeGreaterThan(shown);
+    expect(owner.writable()).toBe(true);
+    done(await owner.edit(owner.ref(taskId)!, { label: "Kept" }));
+    await expect(owner.saved()).resolves.toBe(true);
+    await owner.seal(Date.now() + 5_000, Promise.resolve(none));
+    record();
+    expect(new Set(sent).size).toBe(sent.length);
+    await client.close();
+  });
+
   it("reads when another writer changed a task its command does not name", async () => {
     const client = await launch(join(directory, "shared"));
     const methods: string[] = [];
@@ -382,7 +440,9 @@ const overRegistry = (registry: TaskRegistryClient) =>
     createLiveChatGptRoute: () => ({ dispose: () => undefined }),
     liveTaskRoutes: new Map(),
     chatGptHomeUrl: () => "https://chatgpt.com/",
+    selectedTaskId: () => "",
     setSelectedTaskId: () => undefined,
+    selectionMoved: () => undefined,
     publishTasksState: () => undefined,
     turnMark: () => 0,
     agentStartRolledBack: async () => undefined,
