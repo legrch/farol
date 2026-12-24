@@ -316,3 +316,17 @@ func TestAnUpdatesStopKeepsWhatTheOwnersStopIsOwed(t *testing.T) {
 		}
 	})
 }
+
+// An attempt under way at the question may yet do nothing: the Stop stays owed.
+func TestAnAttemptUnderWayKeepsTheStopOwed(t *testing.T) {
+	w := held(func(w *world) {
+		w.earlier, w.again = false, capability.ConnectionAnswer{Status: Refused, Code: string(connector.RefusedRunning)}
+	})
+	s := serve(t, w)
+	stopBy(t, s, Owner)
+	from := len(w.noted())
+	once := []string{"lock", "stop again owner=true since=7"}
+	w.ticks(t, 2)
+	w.comes(t, from, append(once, once...)...)
+	says(t, s, connector.EarlierClosing)
+}

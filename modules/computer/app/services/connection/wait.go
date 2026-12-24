@@ -17,8 +17,8 @@ const maxAsks = 20
 type debt struct {
 	// owner says that it finishes the owner's Stop and records it.
 	owner bool
-	// since is the Begun of that answer: with a start begun after it nothing is
-	// owed any more.
+	// since is the Begun of that answer: once a start begun after it sent or
+	// wrote something, nothing is owed any more.
 	since uint64
 	asked int
 }
@@ -94,10 +94,11 @@ func (s *Service) askAgain() {
 		s.mu.unlock()
 		s.move()
 	}()
-	// The start owner refuses it where a start was begun since the answer.
+	// The start owner refuses it where a start did something since the answer.
 	halted := s.deps.Starts.Stop(s.ctx, capability.ConnectionStop{Owner: owed.owner, Since: &owed.since})
 	switch {
-	case halted.Code == client.TunnelEarlierClient:
+	// An attempt under way may yet do nothing: that is asked about again.
+	case halted.Code == client.TunnelEarlierClient, halted.Code == string(connector.RefusedRunning):
 		s.asked(owed)
 	case halted.Status != Done:
 		s.paid(owed, false)

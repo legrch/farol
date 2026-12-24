@@ -533,20 +533,24 @@ func TestTheSecondStopRunsOnlyWhereNothingWasBegunSince(t *testing.T) {
 	since := func(begun uint64) Outcome {
 		return stop(t, s, context.Background(), StopCommand{Owner: true, Since: &begun})
 	}
-	// A start that was begun since, though it did nothing but be refused.
+	// A start begun since that was refused and did nothing leaves the Stop owed.
 	refusedStart := run(t, s, StartCommand{})
 	if refusedStart.Begun != 1 || refusedStart.Status != Refused {
 		t.Fatal(refusedStart.Status, refusedStart.Code, refusedStart.Begun)
+	}
+	w.rows = nil
+	if outcome := since(first.Begun); outcome.Status != Done || outcome.Begun != 1 {
+		t.Fatal(outcome.Status, outcome.Code, w.calls())
+	}
+	w.wrote(t, opened(capability.LogFarol, capability.LogStop), closed(capability.LogStop, capability.ConnectorEnd{}))
+	// One that did something ends it: nothing is asked.
+	if started := run(t, s, StartCommand{}); started.Status != Done {
+		t.Fatal(started.Status, started.Code)
 	}
 	asked := len(w.calls())
 	if outcome := since(first.Begun); outcome.Status != Refused || len(w.calls()) != asked {
 		t.Fatal(outcome.Status, outcome.Code, w.calls()[asked:])
 	}
-	w.rows = nil
-	if outcome := since(refusedStart.Begun); outcome.Status != Done || outcome.Begun != 1 {
-		t.Fatal(outcome.Status, outcome.Code, w.calls())
-	}
-	w.wrote(t, opened(capability.LogFarol, capability.LogStop), closed(capability.LogStop, capability.ConnectorEnd{}))
 
 	// And not beside a start under way.
 	w, s = newWorld(t, "stopped")
@@ -559,7 +563,7 @@ func TestTheSecondStopRunsOnlyWhereNothingWasBegunSince(t *testing.T) {
 	}()
 	<-waiting
 	one := uint64(1)
-	if outcome := stop(t, s, context.Background(), StopCommand{Owner: true, Since: &one}); outcome.Status != Refused || w.called("tunnel-stop") {
+	if outcome := stop(t, s, context.Background(), StopCommand{Owner: true, Since: &one}); outcome.Code != string(connector.RefusedRunning) || w.called("tunnel-stop") {
 		t.Fatal(outcome.Status, outcome.Code, w.calls())
 	}
 	<-started

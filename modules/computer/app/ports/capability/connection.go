@@ -48,7 +48,8 @@ type ConnectionState struct {
 
 // ConnectionStop says who asks for a Stop: the owner, an installed update, or
 // Quit where neither is set. Since, where set, finishes an earlier answer: the
-// Stop is refused where a start was begun after that answer.
+// Stop is refused while a start or a Stop is under way, and for good where a
+// start begun after that answer sent or wrote something.
 type ConnectionStop struct {
 	Owner, Update bool
 	Since         *uint64

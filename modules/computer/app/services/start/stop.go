@@ -47,9 +47,18 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 	kept := context.WithoutCancel(ctx)
 	s.mu.lock()
 	// Looked at under the lock which admits a start: none comes between.
-	if since := command.Since; since != nil && (s.running != nil || s.stop != nil || s.begun != *since) {
-		s.mu.unlock()
-		return &StopResult{s.refused(kept, connector.RefusedAuthority)}, nil
+	if since := command.Since; since != nil {
+		var refusal connector.Refusal
+		switch {
+		case s.running != nil || s.stop != nil:
+			refusal = connector.RefusedRunning
+		case s.acted > *since:
+			refusal = connector.RefusedAuthority
+		}
+		if refusal != "" {
+			s.mu.unlock()
+			return &StopResult{s.refused(kept, refusal)}, nil
+		}
 	}
 	if other := s.stop; other != nil {
 		s.mu.unlock()

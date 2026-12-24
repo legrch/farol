@@ -125,11 +125,12 @@ type Service struct {
 	deps Dependencies
 	// mu guards the rest.
 	mu gate
-	// running is the start or recovery under way, stop the ordinary Stop, and
-	// begun counts the first of them.
-	running *underway
-	stop    *stopping
-	begun   uint64
+	// running is the start or recovery under way and stop the ordinary Stop.
+	// begun counts the attempts of the first; acted is the count of the latest
+	// that sent or wrote something.
+	running      *underway
+	stop         *stopping
+	begun, acted uint64
 	// lost says that an unknown runtime could not be recorded: no later start of
 	// this process may read the settings as clean.
 	lost bool
@@ -203,9 +204,13 @@ func (s *Service) begin(ctx context.Context) (*attempt, func(), bool) {
 	run := &underway{cancel: cancel, done: make(chan struct{})}
 	s.running = run
 	s.begun++
-	return &attempt{s: s, ctx: own, kept: context.WithoutCancel(ctx), nth: s.begun}, func() {
+	begun := &attempt{s: s, ctx: own, kept: context.WithoutCancel(ctx), nth: s.begun}
+	return begun, func() {
 		s.mu.lock()
 		s.running = nil
+		if begun.effected {
+			s.acted = begun.nth
+		}
 		s.mu.unlock()
 		cancel()
 		close(run.done)
