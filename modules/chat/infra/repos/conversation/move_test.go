@@ -104,6 +104,34 @@ func TestSetAsideStaysUntoldUntilTold(t *testing.T) {
 	}
 }
 
+// movesOnce moves an entry to a free name and never over one that is taken.
+func movesOnce(t *testing.T) {
+	t.Helper()
+	root := t.TempDir()
+	for _, name := range []string{"one", "two"} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(name), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	directory, err := os.Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer directory.Close()
+	at := int(directory.Fd())
+	if err := moveAside(at, "one", "two"); !errors.Is(err, unix.EEXIST) {
+		t.Fatal("over a taken name", err)
+	}
+	if err := moveAside(at, "one", "three"); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{"two": "two", "three": "one"} {
+		if raw, err := os.ReadFile(filepath.Join(root, name)); err != nil || string(raw) != want {
+			t.Error(name, string(raw), err)
+		}
+	}
+}
+
 // A file this user may not open is one that no run could use.
 func TestLoadNamesAFileThatCannotBeOpenedUnsafe(t *testing.T) {
 	if os.Geteuid() == 0 {
