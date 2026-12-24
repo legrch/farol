@@ -32,9 +32,9 @@ func closeFreshFiles(ctx context.Context, files []settledFile, closeFile func(*o
 
 // InspectFreshProcesses borrows this already-held writer lock and existing
 // record reader. It performs no recovery, PID lookup, write or state transition.
-// It streams the namespace twice, one record descriptor at a time, so neither
-// the number nor the size of retained records can refuse it; every record is
-// still decoded and bound to its group, and the final byte/root checks remain.
+// It streams the namespace, reading each record once, so neither the number nor
+// the size of retained records can refuse it; every record is still decoded and
+// bound to its group, and a last listing requires the same unchanged files.
 func (r *Repository) InspectFreshProcesses(ctx context.Context, selection SettledSelection) (bool, error) {
 	return r.inspectProcessHistoryStream(ctx, selection, nil)
 }
@@ -71,15 +71,22 @@ func (r *Repository) borrowDisk(ctx context.Context) (*disk, error) {
 	return &copy, nil
 }
 
-// inspectProcessHistoryStream qualifies the whole retained namespace without
-// holding more than one record descriptor or one record's bytes at a time.
+// inspectProcessHistoryStream qualifies the whole retained namespace, reading
+// every record once, without holding more than a batch of records' bytes.
 // qualified, when set, runs after qualification and before the final recheck.
-func (r *Repository) inspectProcessHistoryStream(ctx context.Context, selection SettledSelection, qualified func()) (unknown bool, err error) {
+func (r *Repository) inspectProcessHistoryStream(ctx context.Context, selection SettledSelection, qualified func()) (bool, error) {
 	if r == nil || ctx == nil {
 		return false, unavailable()
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	return r.qualifyHistoryLocked(ctx, selection, false, qualified)
+}
+
+// qualifyHistoryLocked is inspectProcessHistoryStream under the lock the caller
+// holds. named says that the caller has just listed every name under this lock
+// and each is a record's.
+func (r *Repository) qualifyHistoryLocked(ctx context.Context, selection SettledSelection, named bool, qualified func()) (unknown bool, err error) {
 	borrowed, err := r.borrowDisk(ctx)
 	if err != nil {
 		return false, err
@@ -87,17 +94,27 @@ func (r *Repository) inspectProcessHistoryStream(ctx context.Context, selection 
 	observation := &nativeSettledObservation{d: borrowed, ctx: ctx}
 	// Names are checked before the selection, as the hold-everything inspection
 	// did: a stage file refuses as not settled even for an invalid selection.
-	if err := observation.streamNames(); err != nil {
-		return false, err
+	if !named {
+		if err := observation.streamNames(); err != nil {
+			return false, err
+		}
 	}
 	q, selectionErr := newHistoryQualifier(ctx, selection)
-	visit := func(string, []byte) error { return nil }
+	read := func(string, []byte) recordStep { return nil }
 	if selectionErr == nil {
-		visit = q.add
+		read = q.read
 	}
-	witnesses, err := observation.streamRecords(visit, selectionErr)
+	stamps, err := observation.streamRecords(read, selectionErr)
 	if err != nil {
 		return false, err
+	}
+	// A record a later one asks for is read again, and must be the same file.
+	q.fetch = func(key string) ([]byte, error) {
+		raw, stat, err := observation.load(key)
+		if stamp, ok := stamps[key]; err != nil || !ok || !observation.unchanged(stamp, stat) {
+			return nil, unavailable()
+		}
+		return raw, nil
 	}
 	unknown, err = q.finish()
 	if err != nil {
@@ -106,7 +123,7 @@ func (r *Repository) inspectProcessHistoryStream(ctx context.Context, selection 
 	if qualified != nil {
 		qualified()
 	}
-	if observation.restream(witnesses) != nil || ctx.Err() != nil {
+	if observation.confirm(stamps) != nil || ctx.Err() != nil {
 		return unknown, unavailable()
 	}
 	return unknown, nil

@@ -225,26 +225,33 @@ func decodeStrict(raw []byte, value any) error {
 	}
 	return nil
 }
+
+// declared is the schema version and kind a record's line starts with, zero and
+// empty for any other start. It decodes nothing: the caller's decoder for that
+// kind requires the whole canonical line, so a line that says its kind any other
+// way is refused.
+func declared(raw []byte) (uint8, string) {
+	rest, ok := bytes.CutPrefix(raw, []byte(`{"schemaVersion":`))
+	number, rest, found := bytes.Cut(rest, []byte(`,"kind":"`))
+	name, _, closed := bytes.Cut(rest, []byte(`"`))
+	version, err := strconv.ParseUint(string(number), 10, 8)
+	if !ok || !found || !closed || err != nil {
+		return 0, ""
+	}
+	return uint8(version), string(name)
+}
 func decode(raw []byte) (*domain.State, error) {
 	corrupt := func() (*domain.State, error) { return nil, failure("WORKSPACE_MUTATION_STATE_CORRUPT") }
 	if len(raw) == 0 || len(raw) > maxRecordBytes || !utf8.Valid(raw) {
 		return corrupt()
 	}
-	var header struct {
-		Version uint8           `json:"schemaVersion"`
-		Kind    string          `json:"kind"`
-		Record  json.RawMessage `json:"record"`
-	}
-	if decodeStrict(raw, &header) != nil {
-		return corrupt()
-	}
 	var b domain.Binding
 	var phase domain.Phase
 	var result *outcome
-	switch {
-	case header.Version == scratchVersion && header.Kind == scratchKind:
+	switch version, kind := declared(raw); {
+	case version == scratchVersion && kind == scratchKind:
 		return decodeScratch(raw)
-	case header.Version == 1 && header.Kind == "workspace_mutation":
+	case version == 1 && kind == "workspace_mutation":
 		var e envelope
 		if decodeStrict(raw, &e) != nil {
 			return corrupt()
@@ -252,7 +259,7 @@ func decode(raw []byte) (*domain.State, error) {
 		r := e.Record
 		b = domain.Binding{Identity: r.Identity.domain(), WorkspaceID: r.WorkspaceID, RequestDigest: r.RequestDigest}
 		phase, result = r.Phase, r.Outcome
-	case header.Version == 2 && header.Kind == "workspace_owner_mutation":
+	case version == 2 && kind == "workspace_owner_mutation":
 		var e ownerEnvelope
 		if decodeStrict(raw, &e) != nil || e.Record.Identity.Scope != domain.ScopeOwnerSettings {
 			return corrupt()
@@ -260,7 +267,7 @@ func decode(raw []byte) (*domain.State, error) {
 		r, i := e.Record, e.Record.Identity
 		b = domain.Binding{Identity: domain.Identity{Scope: i.Scope, OperationID: i.OperationID, OwnerID: i.OwnerID, ProfileID: i.ProfileID, ComputerID: i.ComputerID}, ComputerGeneration: r.ComputerGeneration, WorkspaceID: r.WorkspaceID, RelativePath: r.RelativePath, RequestDigest: r.RequestDigest}
 		phase, result = r.Phase, r.Outcome
-	case header.Version == 3 && header.Kind == "workspace_connector_mutation":
+	case version == 3 && kind == "workspace_connector_mutation":
 		var e connectorEnvelope
 		if decodeStrict(raw, &e) != nil || e.Record.Identity.Scope != domain.ScopeConnector {
 			return corrupt()

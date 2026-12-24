@@ -41,31 +41,48 @@ func stagedKey(name string) string {
 // the writer lock: no write is under way, so every stage file is a dead one.
 // Its bytes are never read, published or merged: the published record stays the
 // only truth. What this cannot recognize it leaves for the inspection to
-// refuse; an error means a move was refused or is not confirmed.
-func (r *Repository) setAsideStages(ctx context.Context) error {
+// refuse; an error means a move was refused or is not confirmed. named says that
+// every name was listed and each is a record's, so that the inspection under the
+// same lock does not list them again for their names.
+func (r *Repository) setAsideStages(ctx context.Context) (named bool, err error) {
+	d, ok := r.disk.(*disk)
+	if !ok || r.ready(ctx) != nil {
+		return false, nil
+	}
+	found, named := d.leftovers(ctx)
+	if len(found) == 0 {
+		return named, nil
+	}
+	return false, d.setAside(found)
+}
+
+// freshHistory sets the stage files aside and qualifies what is left, under one
+// hold of the writer.
+func (r *Repository) freshHistory(ctx context.Context, selection SettledSelection) (bool, error) {
 	if r == nil || ctx == nil {
-		return nil
+		return false, errors.Join(errProcessSafetyUnconfirmed, unavailable())
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	d, ok := r.disk.(*disk)
-	if !ok || r.ready(ctx) != nil {
-		return nil
+	named, err := r.setAsideStages(ctx)
+	if err != nil {
+		return false, errors.Join(errProcessSafetyUnconfirmed, settledRefusal(), err)
 	}
-	found := d.leftovers(ctx)
-	if len(found) == 0 {
-		return nil
+	unknown, err := r.qualifyHistoryLocked(ctx, selection, named, nil)
+	if err != nil {
+		return false, errors.Join(errProcessSafetyUnconfirmed, err)
 	}
-	return d.setAside(found)
+	return unknown, nil
 }
 
 // leftovers lists the stage files of a journal that holds only private records
 // and recognizable stage files. Any other name or shape, and any doubt, gives
-// none, so that nothing is moved.
-func (d *disk) leftovers(ctx context.Context) []leftover {
+// none, so that nothing is moved. named is true only for a complete listing of
+// record names and nothing else.
+func (d *disk) leftovers(ctx context.Context) (found []leftover, named bool) {
 	fd, err := unix.Openat(d.dir, ".", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return nil
+		return nil, false
 	}
 	directory := os.NewFile(uintptr(fd), "mutation-leftovers")
 	defer directory.Close()
@@ -79,32 +96,32 @@ func (d *disk) leftovers(ctx context.Context) []leftover {
 			case stagedKey(name) != "":
 				stages = append(stages, name)
 			default:
-				return nil
+				return nil, false
 			}
 		}
 		if errors.Is(err, io.EOF) {
 			break
 		}
 		if err != nil || len(names) == 0 || ctx.Err() != nil {
-			return nil
+			return nil, false
 		}
 	}
 	if len(stages) == 0 {
-		return nil
+		return nil, d.check() == nil
 	}
-	found := make([]leftover, 0, len(stages))
+	found = make([]leftover, 0, len(stages))
 	// linked is the inode a record shares with its own stage file.
 	linked := make(map[string]uint64, len(stages))
 	for _, name := range stages {
 		s, ok := d.stageFile(name)
 		if !ok {
-			return nil
+			return nil, false
 		}
 		if s.Nlink == 2 {
 			key := stagedKey(name)
 			var record unix.Stat_t
 			if unix.Fstatat(d.dir, key, &record, unix.AT_SYMLINK_NOFOLLOW) != nil || !descriptor.Same(record, s) {
-				return nil
+				return nil, false
 			}
 			linked[key] = uint64(s.Ino)
 		}
@@ -114,13 +131,13 @@ func (d *disk) leftovers(ctx context.Context) []leftover {
 		var s unix.Stat_t
 		if ctx.Err() != nil || unix.Fstatat(d.dir, key, &s, unix.AT_SYMLINK_NOFOLLOW) != nil ||
 			uint32(s.Mode)&unix.S_IFMT != unix.S_IFREG || uint32(s.Mode)&07777 != 0600 || s.Uid != d.root.OwnerUID || s.Size < 1 || s.Size > maxRecordBytes {
-			return nil
+			return nil, false
 		}
 		if inode, two := linked[key]; s.Nlink != 1 && (!two || s.Nlink != 2 || inode != uint64(s.Ino)) {
-			return nil
+			return nil, false
 		}
 	}
-	return found
+	return found, false
 }
 
 // stageFile opens one stage file without following links and requires the shape
