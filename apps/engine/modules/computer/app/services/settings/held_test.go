@@ -1,9 +1,11 @@
 package settings
 
 import (
+	"context"
 	"slices"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -84,6 +86,30 @@ func TestARemovalThatIsNotSavedOutlivesARelaunch(t *testing.T) {
 			}
 			withheld(t, s, w, false)
 			withheld(t, relaunch(t, w), w, false)
+		})
+	}
+}
+
+// A save that was sent and left the old file ends no hold, whatever the
+// withdrawal before it came to.
+func TestASentSaveThatLeftTheOldFileKeepsTheHold(t *testing.T) {
+	for name, row := range map[string]struct {
+		withdraw error
+		asked    context.Context
+	}{
+		"a Stop refused the withdrawal": {errStop, context.WithValue(t.Context(), capability.NothingStopped{}, true)},
+		"the withdrawal failed":         {errPort, t.Context()},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, w := open(t, verified(t))
+			w.withdraw, w.submit, w.stays = row.withdraw, errPort, true
+			got, err := s.Change(ByOwner(row.asked), removal)
+			if err != nil {
+				t.Fatal(err)
+			}
+			outcome(t, got.Outcome, Unknown, codeWriteFailed)
+			withheld(t, s, w, true)
+			withheld(t, relaunch(t, w), w, true)
 		})
 	}
 }

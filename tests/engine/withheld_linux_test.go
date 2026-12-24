@@ -87,6 +87,47 @@ func TestAReplacedExclusionWhoseWithdrawalFailsStaysHeld(t *testing.T) {
 	}
 }
 
+// The withdrawal of a removal fails and then so does the rename of its settings,
+// which the writer counts as sent. The old file still grants the folder, and
+// neither this engine nor the next one serves it.
+func TestARemovalWhoseWithdrawalAndSaveFailStaysHeld(t *testing.T) {
+	t.Parallel()
+	both := 0
+	for nth, more := 1, true; more; nth++ {
+		more = t.Run("read "+strconv.Itoa(nth), func(t *testing.T) {
+			fx := newFixture(t)
+			faults := newDisk(t, fx)
+			e := fx.start(t)
+			e.approve(fx.workspace, "read")
+			saved, read := string(fx.saved(t)), false
+			first := ioError
+			// The next step to fail takes the place of the one that came.
+			first.then = func(int) { read, faults.fail, faults.how, faults.fired = true, &saving, ioError, false }
+			faults.arm(&step{"open", "state/go-core/computer/computer-access.json", nth}, first)
+			made := e.changed(e.ok("computer.authority.change", fx.takeAway(), "remove"))
+			_, fired := faults.disarm()
+			more = read
+			t.Logf("%s %s, serves %s", made.Status, value(made.Code), made.State.Served)
+			e.kill(t)
+			if !read || !fired {
+				return
+			}
+			if string(fx.saved(t)) != saved || made.Status == "done" || made.State.Withheld == nil || fx.marked(t) == "" {
+				t.Fatalf("%s %s, %+v, the mark %q", made.Status, value(made.Code), made.State, fx.marked(t))
+			}
+			if fx.stored(t)[fx.folder] != "" {
+				both++
+			}
+			next, answer := fx.relaunched(t)
+			closed(t, answer)
+			next.end(t)
+		}) && more
+	}
+	if both == 0 {
+		t.Fatal("no read was the withdrawal's")
+	}
+}
+
 // A publication that failed may serve, so the writer is lost and no later change
 // is compared with anything.
 func TestAFolderRemovedOverALostWriterStaysHeld(t *testing.T) {

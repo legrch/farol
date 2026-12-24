@@ -48,6 +48,8 @@ type world struct {
 	asked []string
 	// save fails before the replacement, submit after it.
 	save, submit, withdraw, publish, tasks error
+	// stays has a save that was sent leave the old document.
+	stays bool
 	// hold is the engine's own stop of serving.
 	hold error
 	// loads fails that many of the next readings.
@@ -146,7 +148,9 @@ func (w *world) Save(next *document.Object, fence repo.DocumentFence) (bool, err
 		return false, w.save
 	}
 	w.asked = append(w.asked, "save")
-	w.file = next
+	if !w.stays {
+		w.file = next
+	}
 	return true, w.submit
 }
 
