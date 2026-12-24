@@ -42,12 +42,15 @@ type SettleResult struct {
 	Stored *bool
 }
 
-// Settle records whether a key is saved. A key file that cannot be read, and
+// Settle first removes the copies of a key that an engine which died left, which
+// nobody was promised, so one that stays changes no answer. It then records
+// whether a key is saved. A key file that cannot be read, and
 // settings that are not shown, record nothing. It holds the gate so that no key
 // change falls between the look and the record.
 func (s *Service) Settle(ctx context.Context, _ SettleCommand) (*SettleResult, error) {
 	s.turn.lock()
 	defer s.turn.unlock()
+	_ = s.deps.Keys.Sweep()
 	stored, err := s.deps.Keys.Stored()
 	if err != nil {
 		return &SettleResult{Outcome: s.refused(ctx, codeStore)}, nil

@@ -50,6 +50,51 @@ describe("Farol Model runtime state", () => {
     expect(await state.currentToken()).toBe(rotated);
   });
 
+  it("removes the token that a dead process left before its rename", async () => {
+    const root = await stateRoot();
+    const state = new FarolModelRuntimeState(root);
+    const minted = await state.ensureToken();
+    const died = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    const outside = path.join(path.dirname(root), "outside");
+    await fs.writeFile(outside, "outside", { mode: 0o600 });
+    const link = `.model-endpoint-token.${died.replace("0f", "1f")}.tmp`;
+    await fs.symlink(outside, path.join(root, link));
+    const others = [
+      `.model-endpoint-token.${died}.tmp.bak`,
+      `.model-endpoint-token.${died.toUpperCase()}.tmp`,
+      ".model-endpoint-token.tmp",
+      `.model-endpoint-port.${died}.tmp`,
+    ];
+    for (const name of others)
+      await fs.writeFile(path.join(root, name), "other", { mode: 0o600 });
+
+    for (const look of [
+      () => new FarolModelRuntimeState(root).ensureToken(),
+      () => state.rotateToken(),
+      () => state.clearToken(),
+    ]) {
+      await fs.writeFile(
+        path.join(root, `.model-endpoint-token.${died}.tmp`),
+        minted,
+        { mode: 0o600 },
+      );
+      await look();
+      const names = (await fs.readdir(root)).filter(
+        (name) => name !== "model-endpoint-token",
+      );
+      expect(names.sort()).toEqual([...others, link].sort());
+    }
+    expect(await fs.readFile(outside, "utf8")).toBe("outside");
+  });
+
+  it("mints twice at once without taking the other's file away", async () => {
+    const state = new FarolModelRuntimeState(await stateRoot());
+    const minted = await Promise.all(
+      Array.from({ length: 8 }, () => state.rotateToken()),
+    );
+    expect(minted).toContain(await state.currentToken());
+  });
+
   it("treats an empty or unparsable token file as no token at all, and re-mints on demand", async () => {
     const root = await stateRoot();
     const state = new FarolModelRuntimeState(root);

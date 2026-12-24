@@ -17,8 +17,11 @@ type CredentialFile interface {
 	Stored() (bool, error)
 	// Digest identifies the saved key; it is false where none is saved.
 	Digest() (string, bool, error)
-	// Store replaces the key.
+	// Store replaces the key, and removes what an earlier one left beside it.
 	Store(connector.Secret) error
+	// Sweep removes the copies of a key that a store which never ended left. An
+	// error says that one may still be there.
+	Sweep() error
 	// Reference names the saved key to the tunnel client, which reads it
 	// itself. It fails where none is saved.
 	Reference() (string, error)

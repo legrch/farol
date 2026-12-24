@@ -557,7 +557,10 @@ identity and readback checks. A capacity estimate precedes copying; it reserves
 no disk space. The private `preservation.json` identifies the source build,
 closed lifetime and pair digests without an entry inventory or profile contents.
 Receipt presence alone proves neither completed capture nor permission to restore.
-Partial copies and uncertain writes stay retained. ACLs, extended attributes,
+Partial copies and uncertain writes stay retained. The copy holds the profile's
+connector key and model token on purpose, since a restored profile needs them:
+nothing changes it later, and a key replaced since then has to be revoked at
+OpenAI. ACLs, extended attributes,
 timestamps and real installed-profile recovery are not qualified by these tests.
 
 The existing updater imports the selected archive, retains its ready intent and

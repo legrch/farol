@@ -42,6 +42,55 @@ function stateError(code: string): never {
   throw new Error(code);
 }
 
+const UUID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
+// The temporaries this process is writing now: they are no leftovers.
+const writing = new Set<string>();
+
+/** A fresh name beside `target` for the bytes of one atomic write. */
+export function claimTemporary(target: string): string {
+  const temporary = path.join(
+    path.dirname(target),
+    `.${path.basename(target)}.${randomUUID()}.tmp`,
+  );
+  writing.add(temporary);
+  return temporary;
+}
+
+/** Removes such a file, if the write did not already rename it away. */
+export async function releaseTemporary(temporary: string): Promise<void> {
+  await fs.rm(temporary, { force: true }).catch(() => undefined);
+  writing.delete(temporary);
+}
+
+/**
+ * Removes the temporaries that writes of `target` left when their process died:
+ * they hold the secret `target` was to hold. Only regular files of this user
+ * under exactly the names above; a link is neither followed nor removed. Throws
+ * when one stays, so that nobody says the secret is gone.
+ */
+export async function sweepTemporaries(target: string): Promise<void> {
+  const directory = path.dirname(target);
+  const prefix = `.${path.basename(target)}.`;
+  const names = await fs.readdir(directory).catch((error: unknown) => {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw error;
+  });
+  for (const name of names) {
+    if (!name.startsWith(prefix) || !name.endsWith(".tmp")) continue;
+    if (!UUID.test(name.slice(prefix.length, -".tmp".length))) continue;
+    const temporary = path.join(directory, name);
+    if (writing.has(temporary)) continue;
+    const info = await fs.lstat(temporary).catch((error: unknown) => {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+      throw error;
+    });
+    if (!info?.isFile() || info.uid !== (process.geteuid?.() ?? info.uid))
+      continue;
+    await fs.rm(temporary, { force: true });
+  }
+}
+
 async function atomicWrite(
   root: string,
   fileName: string,
@@ -49,7 +98,7 @@ async function atomicWrite(
 ): Promise<void> {
   const target = path.join(root, fileName);
   await assertReplaceableTarget(target);
-  const temporary = path.join(root, `.${fileName}.${randomUUID()}.tmp`);
+  const temporary = claimTemporary(target);
   let handle;
   try {
     handle = await fs.open(
@@ -69,7 +118,7 @@ async function atomicWrite(
     await fs.chmod(target, 0o600);
   } finally {
     await handle?.close().catch(() => undefined);
-    await fs.rm(temporary, { force: true }).catch(() => undefined);
+    await releaseTemporary(temporary);
   }
 }
 
@@ -137,9 +186,11 @@ export class FarolModelRuntimeState {
 
   /**
    * Returns the current token, minting one on first use — and re-minting
-   * when the file on disk is empty or does not hold a well-formed token.
+   * when the file on disk is empty or does not hold a well-formed token. The
+   * endpoint asks at its start, so a token a dead process left goes here too.
    */
   async ensureToken(): Promise<string> {
+    await this.sweepToken();
     const existing = await this.currentToken();
     if (existing !== undefined) return existing;
     return this.rotateToken();
@@ -156,9 +207,18 @@ export class FarolModelRuntimeState {
   /** Rotates the token on demand; the previous token stops authenticating. */
   async rotateToken(): Promise<string> {
     await this.ensureRoot();
+    await this.sweepToken();
     const token = randomBytes(32).toString("base64url");
     await atomicWrite(this.root, TOKEN_FILE, token);
     return token;
+  }
+
+  // The endpoint reads the token file alone, so a copy that stays opens nothing
+  // and stops no step here. The next one tries again.
+  private async sweepToken(): Promise<void> {
+    await sweepTemporaries(path.join(this.root, TOKEN_FILE)).catch(
+      () => undefined,
+    );
   }
 
   /**
@@ -192,6 +252,7 @@ export class FarolModelRuntimeState {
   async clearToken(): Promise<void> {
     await this.ensureRoot();
     await fs.rm(path.join(this.root, TOKEN_FILE), { force: true });
+    await this.sweepToken();
   }
 
   async persistPort(port: number): Promise<void> {

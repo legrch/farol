@@ -60,6 +60,12 @@ func TestSettleRecordsWhatTheKeyFileHolds(t *testing.T) {
 	if out := settled(); out.Status != Unknown {
 		t.Fatal(out.Status, out.Code)
 	}
+	// Each look removes the copies of a store that died; one that stays changes
+	// no answer.
+	f.answers, f.sweepErr = nil, errors.New("busy")
+	if out := settled(); out.Status != Done || out.Stored == nil || !*out.Stored || f.swept != 4 {
+		t.Fatal(out.Status, out.Code, f.swept)
+	}
 }
 
 func TestSettleRecordsNothingOfAnUnreadableKeyFileOrDocument(t *testing.T) {

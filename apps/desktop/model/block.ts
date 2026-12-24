@@ -1,8 +1,12 @@
 import { constants as fsConstants } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { randomUUID } from "node:crypto";
 
+import {
+  claimTemporary,
+  releaseTemporary,
+  sweepTemporaries,
+} from "../../../src/apps/desktop/farol-model-runtime-state";
 import {
   buildProviderBlockBody,
   buildSelectionBody,
@@ -216,11 +220,7 @@ async function atomicWriteNoFollow(
   bytes: Bytes,
   mode: number,
 ): Promise<void> {
-  const directory = path.dirname(target);
-  const temporary = path.join(
-    directory,
-    `.${path.basename(target)}.${randomUUID()}.tmp`,
-  );
+  const temporary = claimTemporary(target);
   let handle;
   try {
     handle = await fs.open(
@@ -240,7 +240,36 @@ async function atomicWriteNoFollow(
     await fs.rename(temporary, target);
   } finally {
     await handle?.close().catch(() => undefined);
-    await fs.rm(temporary, { force: true }).catch(() => undefined);
+    await releaseTemporary(temporary);
+  }
+}
+
+// The files beside the config that may hold a copy of the token.
+const COPIES = ["", BLOCK_BACKUP_SUFFIX, SELECTION_BACKUP_SUFFIX];
+
+/** The same bytes with the token of Farol's own block withheld. */
+function withoutToken(bytes: Bytes): Bytes {
+  const located = locateRegion(bytes, BLOCK_BEGIN, BLOCK_END);
+  if (!located.ok || !located.region) return bytes;
+  const { start, end } = located.region;
+  const block = redactConfigText(bytes.slice(start, end)).text;
+  return `${bytes.slice(0, start)}${block}${bytes.slice(end)}`;
+}
+
+/**
+ * Removes every copy of the token that is no longer the config itself: what a
+ * dead write left, and the token in a backup that an earlier version made.
+ */
+async function removeTokenCopies(configPath: string): Promise<void> {
+  for (const suffix of COPIES) {
+    const target = `${configPath}${suffix}`;
+    await sweepTemporaries(target);
+    if (suffix === "") continue;
+    const backup = await readConfig(target);
+    if (backup.kind !== "file") continue;
+    const cleaned = withoutToken(backup.bytes);
+    if (cleaned !== backup.bytes)
+      await atomicWriteNoFollow(target, cleaned, 0o600);
   }
 }
 
@@ -444,8 +473,14 @@ async function executePlan(
   createdMode: number,
 ): Promise<void> {
   await fs.mkdir(path.dirname(configPath), { recursive: true });
-  // Secondary evidence only: the bytes as they stood before this write.
-  await atomicWriteNoFollow(`${configPath}${backupSuffix}`, plan.before, 0o600);
+  await removeTokenCopies(configPath).catch(() => undefined);
+  // Secondary evidence only: the bytes as they stood before this write, without
+  // the token, which the owner may rotate or remove later.
+  await atomicWriteNoFollow(
+    `${configPath}${backupSuffix}`,
+    withoutToken(plan.before),
+    0o600,
+  );
   const createdMarker = `${configPath}${CREATED_MARKER_SUFFIX}`;
   if (plan.mode === undefined) {
     await atomicWriteNoFollow(createdMarker, "", 0o600);
@@ -573,15 +608,19 @@ export async function applyFarolModelConfigBlock(
  * line terminator (see `removalSpan`) — and leaves
  * every other byte, including anything the owner added since, untouched.
  * A file Farol created that has nothing left in it is removed. Never
- * restores a backup: a torn or moved marker is refused as `malformed`.
+ * restores a backup: a torn or moved marker is refused as `malformed`. Throws
+ * when a copy of the token stays beside the config.
  */
 export async function rollbackFarolModelConfigBlock(
   configPath: string,
 ): Promise<FarolModelConfigRollbackResult> {
-  return removeManagedRegion(configPath, BLOCK_BEGIN, BLOCK_END, {
+  const result = await removeManagedRegion(configPath, BLOCK_BEGIN, BLOCK_END, {
     begin: SELECTION_BEGIN,
     end: SELECTION_END,
   });
+  if (result.status === "restored" || result.status === "not_present")
+    await removeTokenCopies(configPath);
+  return result;
 }
 
 /**
