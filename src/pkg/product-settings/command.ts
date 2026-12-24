@@ -55,6 +55,7 @@ export const ProductConfigurationCommandSchema = z.discriminatedUnion("kind", [
   // A completed network check may finish after the owner has opened a task
   // editor. Keep its background provenance separate from an explicit Return.
   z.strictObject({ kind: z.literal("chatgpt.verification-return") }),
+  z.strictObject({ kind: z.literal("chatgpt.reset-conversation") }),
   z.strictObject({ kind: z.literal("support.export") }),
   z.strictObject({ kind: z.literal("host.select-codex") }),
   z.strictObject({ kind: z.literal("host.discover-codex") }),

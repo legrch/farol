@@ -38,6 +38,12 @@ function scene(admission?: ReturnType<typeof openAdmission>) {
       base.events.push("route.reset");
     }),
   };
+  const retained = {
+    remove: vi.fn(async () => {
+      base.events.push("record.remove");
+      return { dismissed: null };
+    }),
+  };
   const ledger = ledgerBridge({
     acknowledge: async (_attempt, id) => {
       base.events.push(`ledger.ack:${id}`);
@@ -64,7 +70,7 @@ function scene(admission?: ReturnType<typeof openAdmission>) {
     setRecoverableChatGptObservationPersisted: (value) => {
       state.persisted = value;
     },
-    retainedConversation: steadyRecord(),
+    retainedConversation: steadyRecord(retained.remove),
     operationLedger: createOperationLedger(() => ledger),
     desktopAdmission: base.admission,
     configurationFailure: base.failure,
@@ -75,6 +81,7 @@ function scene(admission?: ReturnType<typeof openAdmission>) {
     ...base,
     state,
     route,
+    retained,
     ledger,
     handler: createChatgptConversation(ports),
   };
@@ -116,6 +123,40 @@ describe("conversation slice", () => {
       kind: "chatgpt.recover-task-result",
     });
     expect(failureOf(result)).toBe("CHATGPT_TASK_RESULT_NOT_FOUND");
+  });
+
+  it("refuses a reset while the chat lane is occupied or a preview is pending", async () => {
+    const s = scene();
+    const lane = s.admission.reserveAdmitted("chatgpt-task");
+    expect(
+      failureOf(
+        await s.handler.configureConversation({
+          kind: "chatgpt.reset-conversation",
+        }),
+      ),
+    ).toBe("CHATGPT_TASK_IN_PROGRESS");
+    lane.release();
+    s.state.pendingReadonly = { operationId };
+    expect(
+      failureOf(
+        await s.handler.configureConversation({
+          kind: "chatgpt.reset-conversation",
+        }),
+      ),
+    ).toBe("CHATGPT_TASK_PREVIEW_PENDING");
+    expect(s.retained.remove).not.toHaveBeenCalled();
+  });
+
+  it("removes the record, then leaves the page", async () => {
+    const s = scene();
+    const result = await s.handler.configureConversation({
+      kind: "chatgpt.reset-conversation",
+    });
+    expect(result).toMatchObject({
+      ok: true,
+      evidence: { kind: "chatgpt.conversation-reset", state: "new" },
+    });
+    expect(s.events).toEqual(["record.remove", "route.reset"]);
   });
 
   it("refuses an acknowledgement that the ledger refuses", async () => {

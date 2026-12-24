@@ -121,14 +121,19 @@ An intent that may be stored permits no Send and is given no result: the next
 start reads it. After such an answer, or a result that was not kept, neither Go
 nor the desktop begins another check in that process.
 
-## The result of an earlier run
+## Reset, and the result of an earlier run
 
-| operation                     | steps                                                                                  | owner   | a kill between them leaves        |
-| ----------------------------- | -------------------------------------------------------------------------------------- | ------- | --------------------------------- |
-| `chatgpt.recover-task-result` | show the result that the start read from the ledger                                    | desktop | nothing: it writes nothing        |
-| `chatgpt.ack-task-result`     | record what the result says of ChatGPT in the settings, then acknowledge in the ledger | desktop | the settings written, result kept |
+| operation                     | steps                                                                                       | owner   | a kill between them leaves                |
+| ----------------------------- | ------------------------------------------------------------------------------------------- | ------- | ----------------------------------------- |
+| `chatgpt.reset-conversation`  | remove the saved conversation and give its operation up in one command, then empty the page | Go      | the record gone; the page is empty anyhow |
+| `chatgpt.recover-task-result` | show the result that the start read from the ledger                                         | desktop | nothing: it writes nothing                |
+| `chatgpt.ack-task-result`     | record what the result says of ChatGPT in the settings, then acknowledge in the ledger      | desktop | the settings written, the result kept     |
 
-Both write the settings or nothing, and the settings' owner is not Chat's. Go also
-has the removal of the saved conversation (`chat.conversation.remove`) and the
-writing calls of the prepared task (`chat.task.prepare`, `submit`, `finish`,
-`cancel`); no command of the window reaches them.
+A reset is one Go command and the emptying of
+the page. The other two write the settings, whose owner is not Chat's.
+
+No control of the window sends the reset. It is kept because nothing else ends a
+stored `dispatch_intent` that has no result: the start leaves it and
+`chatgpt.ack-task-result` acknowledges a retained result only. Go also has the
+writing calls of the prepared attachment task (`chat.task.prepare`, `submit`,
+`finish`, `cancel`); no command of the window reaches them.

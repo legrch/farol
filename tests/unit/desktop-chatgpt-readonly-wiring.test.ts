@@ -19,10 +19,6 @@ const assemblySource = path.resolve(
   import.meta.dirname,
   "../../apps/desktop/chat/assembly.ts",
 );
-const verificationSource = path.resolve(
-  import.meta.dirname,
-  "../../src/apps/desktop/verification.ts",
-);
 
 function flat(text: string): string {
   return text.replace(/\s+/g, " ");
@@ -100,11 +96,8 @@ describe("ChatGPT read-only host wiring in main", () => {
     expect(source.match(/readonlyDiscardAttempts/g)).toHaveLength(2);
   });
 
-  it("keeps the authority construction in the desktop composition", async () => {
+  it("holds no authority port and builds no authority", async () => {
     const { source, owner } = await factoryBody();
-    // The host holds no authority port: the read-only verification authority is
-    // built by the desktop composition (verification.ts, wired in the tasks step),
-    // against the real authority types.
     for (const name of [
       "nativeWorkspace",
       "deriveTaskGrant",
@@ -114,18 +107,6 @@ describe("ChatGPT read-only host wiring in main", () => {
       "RunReadonlyComputerAction",
     ])
       expect(owner).not.toContain(name);
-    const authority = await readFile(verificationSource, "utf8");
-    expect(composition("tasks")).toContain(
-      "createVerificationWorkspaceAction(nativeWorkspace);",
-    );
-    expect(authority).toContain(
-      "const approvalCapabilities: AuthorityCapability[] = [",
-    );
-    expect(authority).toContain("const approval: ComputerApproval = {");
-    expect(authority).toContain("const admission: TaskAdmission = {");
-    expect(authority).toContain(
-      "const grant = deriveTaskGrant(approval, admission, Date.now());",
-    );
     expect(source).toContain(
       'import { assembleChatTasks } from "../chat/assembly";',
     );

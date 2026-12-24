@@ -839,7 +839,7 @@ prepared task's owner, and in the journal of a deep-test attempt by
   deadline, in one order (`boot/quit.ts`): the commands and task saves, then
   the saved conversation closes, then the ledger, then the core. A command that
   has not ended, an unproven write and a result the ledger refused leave the
-  quit unconfirmed. The two previews' own preparation is
+  quit unconfirmed. The preview's own preparation is
   not waited for: it holds a file picker open and sends nothing;
 - an installed update waits while a write of the run is unconfirmed or Go does
   not answer.

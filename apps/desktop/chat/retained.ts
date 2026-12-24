@@ -10,9 +10,15 @@ import { withinQuitDeadline } from "../quit/drain";
 // without asking again, and what an update and Quit must wait for. Nothing here
 // is sent twice.
 
-export type RetainedBridge = Pick<RetainedConversationBridge, "recover">;
+export type RetainedBridge = Pick<
+  RetainedConversationBridge,
+  "recover" | "remove"
+>;
 
 type Known = Readonly<Pick<ChatSaved, "view" | "refusal">>;
+
+/** A proven reset, with the shared operation it gave up, or null for none. */
+export type Removal = Readonly<{ dismissed: string | null }>;
 
 // What is shown before Go has answered, and after a change it did not answer as
 // done: nothing is known until the next start or a replaced engine answered.
@@ -57,6 +63,8 @@ export type RetainedConversation = Readonly<{
     outcome: ChatTaskFinish["state"],
     send: (keep: boolean) => Promise<RetainedAnswer | null>,
   ): Promise<ChatSaved["continuity"]>;
+  /** The owner's reset; null unless Go proved the record gone. */
+  remove(): Promise<Removal | null>;
   /**
    * For an installed update: every call was answered and none may have left a
    * write unproven.
@@ -128,6 +136,7 @@ export function createRetainedConversation(
   // A change keeps what Go answered. An unknown one leaves nothing known.
   async function change(
     send: () => Promise<RetainedAnswer | null>,
+    refusedKeeps: boolean,
   ): Promise<RetainedAnswer> {
     if (unconfirmed) return { status: "refused", code: FAILED };
     const answer = await call(send);
@@ -137,7 +146,7 @@ export function createRetainedConversation(
     } else if (answer.status === "unknown") {
       unconfirmed = true;
       keep(UNKNOWN);
-    } else keep(UNKNOWN);
+    } else if (!refusedKeeps) keep(UNKNOWN);
     return answer;
   }
 
@@ -163,7 +172,10 @@ export function createRetainedConversation(
     // is unconfirmed as that of any change.
     recover: async (fixtureOrigin) => {
       const go = bridge();
-      const answer = await change(ask((go) => go.recover(fixtureOrigin)));
+      const answer = await change(
+        ask((go) => go.recover(fixtureOrigin)),
+        false,
+      );
       if (answer.status !== "done") return null;
       if (answer.value.setAside) raise(go, fixtureOrigin);
       return answer.value.address ?? null;
@@ -211,8 +223,18 @@ export function createRetainedConversation(
         keep(UNKNOWN);
         return "unavailable";
       }
-      const answer = await change(() => send(true));
+      const answer = await change(() => send(true), false);
       return answer.status === "done" ? answer.value.continuity : "unavailable";
+    },
+    // A reset that certainly removed nothing leaves the view as it was.
+    remove: async () => {
+      const answer = await change(
+        ask((go) => go.remove()),
+        true,
+      );
+      return answer.status === "done"
+        ? { dismissed: answer.value.dismissed ?? null }
+        : null;
     },
     saved: async () => {
       await settled();

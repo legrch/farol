@@ -417,6 +417,7 @@ describe("configuration dispatch", () => {
       "chatgpt.ack-readonly-conversation",
       "chatgpt.follow-readonly-conversation",
       "chatgpt.recover-task-result",
+      "chatgpt.reset-conversation",
       "chatgpt.ack-task-result",
       "chatgpt.open-sign-in",
       "chatgpt.observe-sign-in",

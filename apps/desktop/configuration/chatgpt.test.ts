@@ -296,7 +296,14 @@ function scene() {
     recoverable: null as unknown,
     observationPersisted: false,
     connectorServing: false,
-    record: steadyRecord(),
+    removeRecord: vi.fn(
+      async (): Promise<{ dismissed: string | null } | null> => ({
+        dismissed: null,
+      }),
+    ),
+    record: steadyRecord((): Promise<{ dismissed: string | null } | null> =>
+      state.removeRecord(),
+    ) as ConfigurationChatgptPorts["retainedConversation"],
     conversation: "untouched" as unknown,
     ledger: ledgerFake(events) as ReturnType<typeof ledgerFake> | null,
     go: null as PreparedBridge | null,
@@ -490,6 +497,7 @@ function scene() {
       events.push(`setRecoverableChatGptObservationPersisted:${value}`);
     },
     retainedConversation: {
+      remove: () => state.record.remove(),
       refusal: () => state.record.refusal(),
       mark: () => state.record.mark(),
       holds: (mark) => state.record.holds(mark),
@@ -1175,6 +1183,128 @@ describe("chatgpt.recover-task-result", () => {
     });
     // Reading never consumes the retained result.
     expect(s.state.recoverable).not.toBeNull();
+  });
+});
+
+describe("chatgpt.reset-conversation", () => {
+  const reset = { kind: "chatgpt.reset-conversation" };
+
+  it("refuses an occupied chat lane before a pending preview", async () => {
+    const s = scene();
+    s.admission.reserveAdmitted("chatgpt-task");
+    s.state.pendingReadonly = {} as never;
+    expect(failureOf(await s.run(reset))).toBe("CHATGPT_TASK_IN_PROGRESS");
+  });
+
+  it.each([
+    ["readonly", (s: Scene) => (s.state.pendingReadonly = {} as never)],
+  ])("refuses a pending %s preview", async (_name, set) => {
+    const s = scene();
+    set(s);
+    expect(failureOf(await s.run(reset))).toBe("CHATGPT_TASK_PREVIEW_PENDING");
+  });
+
+  it("refuses an unknown ChatGPT outcome", async () => {
+    const s = scene();
+    s.state.snapshot = ready({ chatgpt: { outcomeUnknown: true } });
+    expect(failureOf(await s.run(reset))).toBe("CHATGPT_TASK_REQUIRES_REVIEW");
+  });
+
+  it.each([
+    [
+      "record Go did not prove gone",
+      (s: Scene) => void s.state.removeRecord.mockResolvedValue(null),
+    ],
+    ["route", (s: Scene) => void (s.state.route = null)],
+  ])("refuses a missing %s and keeps the page", async (_name, set) => {
+    const s = scene();
+    set(s);
+    expect(failureOf(await s.run(reset))).toBe(
+      "CHATGPT_CONVERSATION_STATE_FAILED",
+    );
+    expect(s.events).not.toContain("route.resetConversation");
+  });
+
+  it("proceeds past the review check when settings are unavailable", async () => {
+    const s = scene();
+    s.state.snapshot = unavailable;
+    expect(failureOf(await s.run(reset))).toBeNull();
+  });
+
+  it("removes the record, then leaves the page", async () => {
+    const s = scene();
+    s.state.removeRecord.mockImplementation(async () => {
+      s.events.push("record.remove");
+      return { dismissed: null };
+    });
+    expect(await s.run(reset)).toMatchObject({
+      ok: true,
+      evidence: { kind: "chatgpt.conversation-reset", state: "new" },
+    });
+    expect(s.events).toEqual(["record.remove", "route.resetConversation"]);
+  });
+
+  // A finished task nobody acknowledged, as the desktop holds it.
+  const waiting = () => ({
+    operationId,
+    kind: "readonly",
+    result: { state: "completed", code: null },
+  });
+  const inspect = { kind: "chatgpt.inspect-chat-account", operationId };
+  const recover = { kind: "chatgpt.recover-task-result" };
+
+  it("forgets the result the reset dismissed, before the page is reset", async () => {
+    const s = scene();
+    s.state.recoverable = waiting();
+    s.state.observationPersisted = true;
+    s.state.removeRecord.mockResolvedValue({ dismissed: operationId });
+    const deep = await deepFixture();
+    deep.state.recoverableTask = s.state.recoverable as never;
+    expect(await deep.run()).toMatchObject({
+      error: "CHATGPT_TASK_RESULT_UNREAD",
+    });
+    expect(failureOf(await s.run(inspect))).toBe("CHATGPT_TASK_IN_PROGRESS");
+
+    s.route.resetConversation.mockImplementation(() => {
+      expect(s.state.recoverable).toBeNull();
+      expect(s.state.observationPersisted).toBe(false);
+      s.events.push("route.resetConversation");
+    });
+    expect(failureOf(await s.run(reset))).toBeNull();
+    expect(s.events).toContain("route.resetConversation");
+
+    expect(failureOf(await s.run(recover))).toBe(
+      "CHATGPT_TASK_RESULT_NOT_FOUND",
+    );
+    expect(failureOf(await s.run(inspect))).toBeNull();
+    deep.state.recoverableTask = s.state.recoverable as never;
+    expect(await deep.run()).toMatchObject({ ok: true });
+  });
+
+  it.each([
+    ["the reset dismissed another", { dismissed: uuid(41) }],
+    ["the reset dismissed none", { dismissed: null }],
+    ["the reset was not proven", null],
+  ])("keeps a waiting result when %s", async (_name, removal) => {
+    const s = scene();
+    const held = waiting();
+    s.state.recoverable = held;
+    s.state.observationPersisted = true;
+    s.state.removeRecord.mockResolvedValue(removal);
+    await s.run(reset);
+    expect(s.state.recoverable).toBe(held);
+    expect(s.state.observationPersisted).toBe(true);
+  });
+
+  it("reports a failing route reset as a state failure after the record was removed", async () => {
+    const s = scene();
+    s.route.resetConversation.mockImplementation(() => {
+      throw new Error("route");
+    });
+    expect(failureOf(await s.run(reset))).toBe(
+      "CHATGPT_CONVERSATION_STATE_FAILED",
+    );
+    expect(s.state.removeRecord).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -2638,14 +2768,26 @@ describe("chatgpt command dispatch", () => {
   });
 });
 
-// A preview lasts only as long as the record it was begun over.
+// Reset, preparation and submit take one lane; a preview lasts only as long as
+// the record it was begun over.
 describe("the saved conversation between a preview and its Send", () => {
+  const reset = { kind: "chatgpt.reset-conversation" };
   const kept = { view: "retained", continuity: "retained" } as const;
+  const lost = {
+    status: "unknown",
+    code: "CHATGPT_CONVERSATION_STATE_FAILED",
+  } as const;
+  const removed = {
+    status: "done",
+    value: { view: "new", continuity: "not_observed" },
+  } as const;
+
   // The desktop's real owner of the record, over a scripted Go core.
-  async function realRecord(s: Scene) {
+  async function realRecord(s: Scene, remove: () => Promise<RetainedAnswer>) {
     const record = createRetainedConversation(() => ({
       recover: async () => ({ status: "done", value: kept }),
       retain: async () => ({ status: "done", value: kept }),
+      remove,
     }));
     await record.recover(null);
     s.state.record = record;
@@ -2689,10 +2831,48 @@ describe("the saved conversation between a preview and its Send", () => {
   ];
 
   it.each(flows)(
+    "publishes and sends no $name preview after a reset answered unknown under its picker",
+    async (flow) => {
+      const s = scene();
+      await realRecord(s, async () => lost);
+      const answer = flow.picker(s);
+      const preparing = s.run(flow.prepare);
+      await vi.waitFor(() => expect(flow.asked(s)).toHaveBeenCalled());
+      expect(failureOf(await s.run(reset))).toBe(
+        "CHATGPT_CONVERSATION_STATE_FAILED",
+      );
+      answer();
+      expect(failureOf(await preparing)).toBe(
+        "CHATGPT_CONVERSATION_STATE_FAILED",
+      );
+      expect(flow.previewed(s)).toBeNull();
+      expect(s.task.go.prepare).not.toHaveBeenCalled();
+      expect(failureOf(await s.run(flow.submit))).toBe(flow.notFound);
+      expect(sent(s)).toEqual([]);
+      expect(s.admission.occupied("chatgpt-task")).toBe(false);
+    },
+  );
+
+  it.each(flows)(
+    "publishes no $name preview picked for the record a reset removed",
+    async (flow) => {
+      const s = scene();
+      await realRecord(s, async () => removed);
+      const answer = flow.picker(s);
+      const preparing = s.run(flow.prepare);
+      await vi.waitFor(() => expect(flow.asked(s)).toHaveBeenCalled());
+      expect(failureOf(await s.run(reset))).toBeNull();
+      answer();
+      expect(failureOf(await preparing)).toBe(flow.expired);
+      expect(flow.previewed(s)).toBeNull();
+    },
+  );
+
+  it.each(flows)(
     "sends no $name preview made over a record that changed since",
     async (flow) => {
       const s = scene();
-      const record = await realRecord(s);
+      const record = await realRecord(s, async () => removed);
       // As Go: a preview made over another record is dropped, not sent.
       s.core.readonlyTask.submit.mockImplementation(async (body) =>
         (body as { saved: boolean }).saved
@@ -2713,6 +2893,31 @@ describe("the saved conversation between a preview and its Send", () => {
       expect(s.core.readonlyTask.submit).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({ saved: false }),
       );
+    },
+  );
+
+  it.each(flows)(
+    "admits no $name preparation or submit until a reset has reset the page",
+    async (flow) => {
+      const s = scene();
+      let answer!: (value: RetainedAnswer) => void;
+      await realRecord(s, () => new Promise((resolve) => (answer = resolve)));
+      const resetting = s.run(reset);
+      await vi.waitFor(() =>
+        expect(s.admission.occupied("chatgpt-task")).toBe(true),
+      );
+      expect(failureOf(await s.run(flow.prepare))).toBe(
+        "CHATGPT_TASK_IN_PROGRESS",
+      );
+      expect(failureOf(await s.run(flow.submit))).toBe(
+        "CHATGPT_TASK_IN_PROGRESS",
+      );
+      expect(flow.asked(s)).not.toHaveBeenCalled();
+      expect(s.route.resetConversation).not.toHaveBeenCalled();
+      answer(removed);
+      expect(failureOf(await resetting)).toBeNull();
+      expect(s.route.resetConversation).toHaveBeenCalledTimes(1);
+      expect(s.admission.occupied("chatgpt-task")).toBe(false);
     },
   );
 

@@ -80,6 +80,7 @@ export const openHoles: Record<string, string> = {
 // Commands nothing here sends: nothing is shown to be judged for them.
 export const unsent: string[] = [
   // No control of the window sends these.
+  "chatgpt.reset-conversation",
   "chatgpt.verification-return",
   "computer.apply-workspace-edit",
   "computer.cancel-workspace-edit",

@@ -35,6 +35,7 @@ no setting, command or environment variable changes.
 
 | Command                       | What holds it                                                                            |
 | ----------------------------- | ---------------------------------------------------------------------------------------- |
+| `chatgpt.reset-conversation`  | a stored `dispatch_intent` without a result: only its Dismiss opens the shared journal   |
 | `chatgpt.verification-return` | the policy test `tests/unit/shell-action-policy.test.ts`                                 |
 | `computer.search-workspace`   | the launch manifest `tooling/runtime-launch-manifest.mjs` pins its route to Go           |
 | `computer.list-workspace`     | the disclosure journey in `tests/e2e/go-core-startup.e2e.mjs`: Go lists no excluded name |
