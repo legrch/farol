@@ -69,6 +69,19 @@ describe("the keyboard keeps its place", () => {
     expect(document.activeElement).toBe(sidebar);
   });
 
+  it("stays on a dismissed version tooltip after Escape", async () => {
+    const h = await mount({ shell: true });
+    const version = h.host.querySelector<HTMLButtonElement>(".rail-version")!;
+    version.focus();
+    await act(async () => {
+      version.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+    });
+    expect(document.activeElement).toBe(version);
+    expect(version.getAttribute("data-dismissed")).toBe("true");
+  });
+
   it("returns from a sheet opened by a sheet to what opened the first", async () => {
     function Sheets() {
       const [sheet, setSheet] = useState(0);

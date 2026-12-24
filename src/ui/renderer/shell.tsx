@@ -460,7 +460,6 @@ export function Shell() {
                 if (event.key === "Escape") {
                   setVersionDetailsPinned(false);
                   setVersionDetailsDismissed(true);
-                  event.currentTarget.blur();
                 }
               }}
             >
