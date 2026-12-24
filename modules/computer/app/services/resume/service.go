@@ -119,10 +119,10 @@ type Service struct {
 	suspensions uint64
 	// shown is what the window says about the mark.
 	shown connector.FolderCheck
-	// restoring: Farol itself still means to give the saved connection back. It
-	// holds for the owner's Stops counted in restoringStops.
-	restoring      bool
-	restoringStops uint64
+	// givingBack: Farol itself still means to give the saved connection back. It
+	// holds for the owner's Stops counted in givingBackStops.
+	givingBack      bool
+	givingBackStops uint64
 
 	// The rest belongs to the service's goroutine.
 	mark *mark
@@ -270,7 +270,7 @@ func (s *Service) intend(stops uint64) {
 func (s *Service) restores(restoring bool, stops uint64) {
 	s.mu.lock()
 	defer s.mu.unlock()
-	s.restoring, s.restoringStops = restoring, stops
+	s.givingBack, s.givingBackStops = restoring, stops
 }
 
 // ViewQuery asks what the window says about the saved connection and about an
@@ -292,7 +292,7 @@ func (s *Service) View(ctx context.Context, _ ViewQuery) (*ViewResult, error) {
 	marked := held != nil && held.Flag("setup.computer.outcomeUnknown")
 	s.mu.lock()
 	defer s.mu.unlock()
-	seen := &ViewResult{Restoring: s.restoring && s.restoringStops == s.stops && s.stopping == 0 && !s.closed}
+	seen := &ViewResult{Restoring: s.givingBack && s.givingBackStops == s.stops && s.stopping == 0 && !s.closed}
 	switch {
 	case !marked:
 	case s.shown == "":

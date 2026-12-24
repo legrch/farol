@@ -245,7 +245,7 @@ export type WindowSnapshot = Readonly<{
   independentSession?: boolean;
   connectionStatus?: ConnectionStatusView;
   /** What this core observes of the connector; absent reads as not running. */
-  connectionRuntime?: ConnectionRuntime;
+  connectionRuntime?: ConnectionRuntime | undefined;
   /**
    * Main's in-memory statement that it can still settle the credential fence
    * of exactly this generation and revision. Advisory presentation only: it
