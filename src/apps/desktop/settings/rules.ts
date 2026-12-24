@@ -44,22 +44,6 @@ export function withoutRecovery(
   return rest;
 }
 
-export function pendingAgentReadiness(
-  previous: ProductSettings["setup"]["verify"],
-  needsAction: string,
-  configured: boolean,
-): ProductSettings["setup"]["verify"] {
-  return {
-    ...withoutRecovery(previous),
-    configured,
-    reachable: "unknown",
-    verified: null,
-    needsAction,
-    unavailable: null,
-    outcomeUnknown: false,
-  };
-}
-
 export function connectorConfigured(
   connector: ProductSettings["connectors"]["secureMcp"],
 ): boolean {
@@ -68,38 +52,6 @@ export function connectorConfigured(
     connector.tunnelId !== null &&
     connector.credential === "stored"
   );
-}
-
-// The readiness a connector change leaves behind. The outcome-unknown fence is
-// carried forward, never derived away: it stays set while the previous step held
-// it (a credential change in flight, a runtime of unknown outcome) or a pending
-// app check holds it. A change that does not own the fence therefore cannot
-// clear it; only the settlements that own it set it themselves.
-export function pendingConnectorReadiness(
-  previous: ProductSettings["setup"]["connect"],
-  connector: ProductSettings["connectors"]["secureMcp"],
-  needsAction?: string,
-): ProductSettings["setup"]["connect"] {
-  const configured = connectorConfigured(connector);
-  const nextAction =
-    needsAction ??
-    (connector.tunnelClient === null
-      ? "Choose the verified tunnel-client executable."
-      : connector.tunnelId === null
-        ? "Enter the OpenAI tunnel ID."
-        : connector.credential === "missing"
-          ? "Store the tunnel runtime key in the private connector store."
-          : "Start the connector and check readiness.");
-  return {
-    ...previous,
-    configured,
-    reachable: "unknown",
-    verified: null,
-    needsAction: nextAction,
-    unavailable: null,
-    outcomeUnknown:
-      previous.outcomeUnknown || connector.appVerificationPending === true,
-  };
 }
 
 // What the owner chose about this computer. A generation move that leaves it as

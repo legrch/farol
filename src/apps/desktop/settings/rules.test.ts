@@ -3,8 +3,6 @@ import type { ProductSettings } from "../../../pkg/product-settings/contract";
 import {
   connectorConfigured,
   defaultSettings,
-  pendingAgentReadiness,
-  pendingConnectorReadiness,
   readiness,
   settingsError,
   withoutRecovery,
@@ -107,25 +105,7 @@ describe("readiness helpers", () => {
     expect(stripped.needsAction).toBe("x");
   });
 
-  it("withdraws agent evidence and clears an unknown outcome", () => {
-    const previous = {
-      ...readiness("old"),
-      configured: true,
-      reachable: "reachable",
-      outcomeUnknown: true,
-    } as ProductSettings["setup"]["verify"];
-    expect(
-      pendingAgentReadiness(previous, "Run the check.", false),
-    ).toMatchObject({
-      configured: false,
-      reachable: "unknown",
-      verified: null,
-      needsAction: "Run the check.",
-      unavailable: null,
-      outcomeUnknown: false,
-    });
   });
-});
 
 describe("defaultSettings", () => {
   it("builds a valid first-run document from the supplied id", () => {
@@ -168,38 +148,5 @@ describe("connector rules", () => {
     ).toBe(false);
   });
 
-  it("names the next action in order", () => {
-    const previous = fresh().setup.connect;
-    expect(pendingConnectorReadiness(previous, secure({})).needsAction).toBe(
-      "Choose the verified tunnel-client executable.",
-    );
-    expect(
-      pendingConnectorReadiness(previous, secure({}), "Custom.").needsAction,
-    ).toBe("Custom.");
-  });
-
-  it("keeps a setup-level fence that no app check owns", () => {
-    const previous = { ...fresh().setup.connect, outcomeUnknown: true };
-    expect(pendingConnectorReadiness(previous, secure({})).outcomeUnknown).toBe(
-      true,
-    );
-    expect(
-      pendingConnectorReadiness(previous, secure({}), "Custom.").outcomeUnknown,
-    ).toBe(true);
-  });
-
-  it("derives the fence from the app check when nothing else holds it", () => {
-    const previous = fresh().setup.connect;
-    expect(pendingConnectorReadiness(previous, secure({})).outcomeUnknown).toBe(
-      false,
-    );
-    expect(
-      pendingConnectorReadiness(
-        previous,
-        secure({ appVerificationPending: true }),
-      ).outcomeUnknown,
-    ).toBe(true);
-  });
-
-      });
+            });
 
