@@ -14,11 +14,14 @@ function setup() {
     (kind) => kind.startsWith("computer."),
     () => core,
   );
-  const ask = (kind: string, result: ProductConfigurationResult) =>
-    stops.around({ kind }, async () => result);
+  const command = (value: string | object) =>
+    typeof value === "string" ? { kind: value } : value;
+  const ask = (value: string | object, result: ProductConfigurationResult) =>
+    stops.around(command(value), async () => result);
   /** The engine ends under the command, and another one takes its place. */
-  const lose = (kind: string) =>
-    stops.around({ kind }, async () => {
+  const lose = (value: string | object, when?: Promise<void>) =>
+    stops.around(command(value), async () => {
+      await when;
       core.backendAvailable = false;
       core = { backendAvailable: true };
       return LOST;
@@ -78,6 +81,33 @@ it("ends a change whose engine was lost with the same one done", async () => {
   await s.ask("computer.rename", done);
   expect(s.answered()).toBe(false);
 });
+
+it("ends a lost change of one folder with none of another", async () => {
+  const s = setup();
+  const remove = (workspaceId: string) => ({
+    kind: "computer.remove-workspace",
+    workspaceId,
+  });
+  await s.lose(remove("a"));
+  await s.ask(remove("b"), done);
+  expect(s.answered()).toBe(false);
+  await s.ask(remove("a"), done);
+  expect(s.answered()).toBe(true);
+});
+
+it.each(["connector.stop", "computer.rename"])(
+  "keeps %s that is lost after a later command was done",
+  async (kind) => {
+    const s = setup();
+    let lost!: () => void;
+    const asked = s.lose(kind, new Promise((r) => (lost = r)));
+    await s.ask("connector.stop", done);
+    expect(s.answered()).toBe(true);
+    lost();
+    await asked;
+    expect(s.answered()).toBe(false);
+  },
+);
 
 it("keeps a refused Stop, and forgets a refused change", async () => {
   const s = setup();

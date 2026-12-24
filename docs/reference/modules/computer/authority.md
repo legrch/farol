@@ -116,7 +116,8 @@ What the owner sees after the app crashed, once it runs again:
 Neither row needs another start of the app: a client that was left binds no start by
 anything but its lock. Until the owner connects or disconnects, a Quit after the
 second row is not confirmed, and the next start of the app asks for the Stop
-again.
+again. A saved runtime of unknown outcome is not taken back over an end that is
+unknown, so in the second row the window then offers Disconnect and not Connect.
 
 The saved settings say what holds then. The interrupted change is not applied
 for the owner; the publication of the saved settings restores the approval.

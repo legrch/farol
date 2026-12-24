@@ -523,7 +523,8 @@ is never sent again.
 Where Go differs from the desktop, on purpose:
 
 - A second Stop joins the first. The desktop runs both, and only the close is
-  joined.
+  joined. The owner's Stop that joins one of Farol's makes its row the owner's,
+  and has a row beside it where that one is open already.
 - After Quit's deadline the tunnel is still stopped and the session closed. The
   desktop leaves both to the retirement of the core.
 - A repair, a withdrawn challenge and an original stop write no
