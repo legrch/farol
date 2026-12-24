@@ -104,6 +104,7 @@ func question(yes func() bool) func(context.Context) error {
 }
 
 // end answers code: refused while nothing was sent or written, unknown after.
+// The package comment names the one record that does not count (withdrawSaved).
 func (a *attempt) end(code connector.Refusal) Outcome {
 	status := Refused
 	if a.effected {

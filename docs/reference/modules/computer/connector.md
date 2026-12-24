@@ -425,6 +425,11 @@ An answer is done, refused (nothing was sent or written) or unknown, which also
 covers a start that failed after it had an effect. Nothing is retried. The package
 comment states the lock order.
 
+One refusal writes. An automatic start, a resume or a recovery, which is refused
+with `CONNECTOR_STOP_UNCONFIRMED` over a released stop may first have saved the
+stop of the runtime that an earlier run left saved as ready: it does not run, and
+the window then offers Connect. Nothing is sent, and the answer stays `refused`.
+
 A start asks the session before it stops or writes anything whether the
 [limit of Opens](#bounded-external-computer-connector-owner) is reached, and then answers
 refused with `CONNECTOR_START_LIMIT`: nothing runs differently, no runtime is
