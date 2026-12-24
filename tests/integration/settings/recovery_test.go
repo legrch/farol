@@ -292,7 +292,7 @@ func compose(t *testing.T) *composed {
 	c.authority = authoritysvc.New(authoritysvc.Dependencies{Records: beside, Stops: beside, Continuity: beside,
 		Lifecycle: beside, Connector: beside, Desktop: beside, Now: time.Now, NewID: folderroute.NewID})
 	reservation = authorityroute.Reservation{Authority: c.authority}
-	c.window = &policy.Document{Owner: c.owner, Claim: policy.Lifetime()}
+	c.window = &policy.Document{Owner: c.owner, Claim: policy.Lifetime(), Hold: reservation.HoldPublication}
 	c.change = authorityroute.Calls{Authority: c.authority, Folders: c.folders, Settings: c.window.Applied, Desktop: beside,
 		Slot: c.slot, Commanded: func(context.Context, bool) {}, Holds: authorityroute.NewHolds(), NewID: folderroute.NewID,
 		State: c.window.Shown, Claim: c.window.Claim}

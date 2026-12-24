@@ -5,6 +5,7 @@ import { engineDown } from "../../pkg/ipc/runtime";
 import { connectorAppTested } from "../../pkg/product-settings/connector-app-selection";
 import { Settings, retainedSetupIntents, useSetupIntents } from "./settings";
 import { setupChecklist } from "./setup-navigation";
+import { signInPresentation } from "./sign-in-presentation";
 import { adjacentSetupSection, visibleSetupSection } from "./setup-checklist";
 import type { SetupSection } from "./setup-checklist";
 
@@ -105,6 +106,8 @@ export function Setup({ snapshot, facade, onInputsChanged }: Props) {
   );
   const local = useSetupIntents(facade, snapshot);
   const checklist = setupChecklist(snapshot, inputsChanged, local);
+  // A finished setup stays finished; its sign-in line says what the page is.
+  const signedOut = signInPresentation(snapshot, local).label === "Signed out";
   const finishPending =
     snapshot.intents["settings:setup.progress:"]?.state === "pending";
   const completedCount = checklist.entries.filter(
@@ -203,7 +206,9 @@ export function Setup({ snapshot, facade, onInputsChanged }: Props) {
                     >
                       {checklist.completed
                         ? {
-                            signin: "Sign-in completed during setup",
+                            signin: signedOut
+                              ? "ChatGPT is signed out. Open this step to sign in."
+                              : "Sign-in completed during setup",
                             folders: "Workspaces selected during setup",
                             connection: "Mac connected during setup",
                             attachment:
@@ -241,7 +246,9 @@ export function Setup({ snapshot, facade, onInputsChanged }: Props) {
                     id={`setup-overview-${entry.step}-state`}
                   >
                     {checklist.completed
-                      ? "Completed"
+                      ? signedOut && entry.step === "signin"
+                        ? "Sign in"
+                        : "Completed"
                       : entry.liveState === "verified"
                         ? "Ready"
                         : entry.liveState === "pending"
@@ -312,7 +319,7 @@ export function Setup({ snapshot, facade, onInputsChanged }: Props) {
             className="subtle"
             onClick={() => navigateToStep(previous ?? "overview")}
           >
-            Back
+            Previous step
           </button>
           {step === "attachment" &&
           (checklist.completed || (!checklist.ready && !finishPending)) ? (

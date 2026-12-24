@@ -40,6 +40,7 @@ import {
   folderSetupByWindow,
 } from "../../../apps/desktop/renderer/folders";
 import {
+  GateNotice,
   type Actions,
   type PageProps,
   type SettingsProps,
@@ -421,6 +422,15 @@ export function Settings({
           retainedSetupIntents(facade, snapshot),
         )
       : null;
+  // On the overview the step's panel is mounted and hidden.
+  const hidden = snapshot.destination.setupStep !== setupStep;
+  // The folder change whose reason nothing else on the page says.
+  const refusedChange =
+    folderReason &&
+    gate?.cause !== folderReason &&
+    gate?.actionError?.cause !== folderReason
+      ? pageFeedback?.result
+      : null;
   return (
     <div
       className="settings-page"
@@ -451,10 +461,15 @@ export function Settings({
             <Connection {...props} />
           )}
           {gate && setupStep !== "attachment" && (
-            <div
+            <GateNotice
+              key={snapshot.destination.setupStep}
+              facade={facade}
+              // A passing step's refusal, or why a change was refused, is
+              // another notice's to say: one action makes one alert.
+              failures={gate.actionError || refusedChange ? [] : gate.failures}
+              unseen={hidden}
               className="setup-gate-status setup-result"
-              role={gate.allowed ? "status" : "alert"}
-              data-result-state={gate.state}
+              state={gate.state}
             >
               <strong>
                 {gate.state === "success"
@@ -487,38 +502,52 @@ export function Settings({
                   {gate.action.label}
                 </button>
               )}
-            </div>
+            </GateNotice>
           )}
           {/* Over a result that is still unknown the gate cannot say why the
               owner's next change was refused. */}
-          {folderReason &&
-            gate?.cause !== folderReason &&
-            gate?.actionError?.cause !== folderReason && (
-              <p className="setup-result" role="alert">
-                {folderReason}
-              </p>
-            )}
-          {gate?.actionError && (
-            <div className="setup-result setup-action-error" role="alert">
-              <p>{gate.actionError.cause}</p>
-              <button
-                type="button"
-                className="text-button"
-                onClick={() => {
-                  if (gate.actionError?.action.kind === "chatgpt")
-                    openChatGpt();
-                  else
-                    void actions.run({
-                      kind: "onboarding.open-help",
-                      destination:
-                        gate.actionError?.action.destination ?? "setup-guide",
-                    });
-                }}
-              >
-                {gate.actionError.action.label}
-              </button>
-            </div>
-          )}
+          <GateNotice
+            key={`folder:${snapshot.destination.setupStep}`}
+            facade={facade}
+            failures={
+              refusedChange
+                ? [
+                    // Apart from the gate's own name for the same attempt.
+                    `folder:${refusedChange.id}#${snapshot.setupCheckOrder?.[refusedChange.id] ?? 0}`,
+                  ]
+                : []
+            }
+            unseen={hidden}
+            shown={Boolean(refusedChange)}
+            className="setup-result"
+          >
+            <p>{folderReason}</p>
+          </GateNotice>
+          <GateNotice
+            key={`error:${snapshot.destination.setupStep}`}
+            facade={facade}
+            failures={gate?.actionError ? gate.failures : []}
+            unseen={hidden}
+            shown={Boolean(gate?.actionError)}
+            className="setup-result setup-action-error"
+          >
+            <p>{gate?.actionError?.cause}</p>
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => {
+                if (gate?.actionError?.action.kind === "chatgpt") openChatGpt();
+                else
+                  void actions.run({
+                    kind: "onboarding.open-help",
+                    destination:
+                      gate?.actionError?.action.destination ?? "setup-guide",
+                  });
+              }}
+            >
+              {gate?.actionError?.action.label}
+            </button>
+          </GateNotice>
         </>
       ) : (
         <>

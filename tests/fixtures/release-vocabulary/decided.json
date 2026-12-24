@@ -472,6 +472,7 @@
     {
       "why": "Accepted: the release skips a row with a word it does not know, and says how many it skipped (docs/reference/operations-log.md, After going back to an earlier release).",
       "added": [
+        "AUTHORITY_STOP_UNFINISHED",
         "CHATGPT_CONVERSATION_BUSY",
         "CHATGPT_TASK_RESULT_UNREAD",
         "CHAT_ADMISSION_UNKNOWN",
@@ -682,6 +683,11 @@
         "SELF_TEST_PROCESS_NOT_RUNNING",
         "SELF_TEST_RESULT_MISMATCH",
         "SELF_TEST_SCAN_LIMITED",
+        "SETTINGS_CHANGE_NOT_SAVED",
+        "SETTINGS_NOT_SAVED",
+        "SETTINGS_NOT_SAVED_CONNECTION_STOPPED",
+        "SETTINGS_NOT_SAVED_FOLDER_SAVED",
+        "SETTINGS_NOT_SAVED_KEY_SAVED",
         "SETTINGS_POLICY_REQUEST_INVALID",
         "SHELL_LAUNCH_METADATA_INVALID",
         "SUMMARY_CHECKPOINT_REFUSED",
