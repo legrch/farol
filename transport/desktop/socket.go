@@ -163,9 +163,9 @@ func serveConnection(ctx context.Context, stream net.Conn, config listenerConfig
 		// Serve answers only after every call it started has returned.
 		defer ended()
 	}
-	server, err := New(Config{BuildID: config.endpoint.BuildID, ProfileID: config.endpoint.ProfileID, Generation: config.endpoint.Generation, Methods: methods})
+	framed, err := New(Config{BuildID: config.endpoint.BuildID, ProfileID: config.endpoint.ProfileID, Generation: config.endpoint.Generation, Methods: methods})
 	if err != nil {
 		return refused
 	}
-	return server.Serve(ctx, stream, stream)
+	return framed.Serve(ctx, stream, stream)
 }

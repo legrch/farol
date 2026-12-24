@@ -193,7 +193,7 @@ func TestTheSocketGreetsItsOwnBindingOnly(t *testing.T) {
 		socket.Unavailable != ErrUnavailable || ErrUnavailable.Error() != "COMPUTER_CONNECTOR_UNAVAILABLE" {
 		t.Fatal("the socket's names changed")
 	}
-	if !socket.Valid("/private/tmp/farol-mcp-1/computer.sock", token) || socket.Valid("relative.sock", token) || socket.Valid("/private/tmp/farol-mcp-1/computer.sock", "short") {
+	if !socket.Valid("/private/tmp/farol-mcp-1/computer.sock", token) || socket.Valid("", token) || socket.Valid("/private/tmp/farol-mcp-1/computer.sock", "short") {
 		t.Fatal("the endpoint's shape changed")
 	}
 	raw, err := json.Marshal(wire.ComputerConnectorHello{Binding: binding, Token: token})

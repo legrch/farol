@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	service "github.com/legrch/farol/modules/computer/app/services/authority"
 	folder "github.com/legrch/farol/modules/computer/app/services/folder"
+	domain "github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/infra/admission"
 	"github.com/legrch/farol/pkg/kernel/domain/fence"
 	"github.com/legrch/farol/transport/desktop"
@@ -185,5 +187,32 @@ func TestARepeatedOrFormlessRequestRunsNothing(t *testing.T) {
 	}
 	if r.held.Holder != "" || !strings.HasSuffix(codeRepeated, "repeated") {
 		t.Fatal(r.held)
+	}
+}
+
+// An authority failure whose code says the effect is unknown or unconfirmed is
+// never reported as a refusal by the shared mapper, in any wrapping.
+func TestUnknownEffectAuthorityFailuresStayUnknown(t *testing.T) {
+	refused := domain.Fail("WORKSPACE_PATH_REFUSED", "native-workspace")
+	for _, unknown := range []*domain.Failure{
+		domain.Fail("WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "native-workspace"),
+		domain.Fail("WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "operation-store"),
+		domain.Fail("COMPUTER_CONNECTOR_VERIFICATION_UNCONFIRMED", "connector-owner"),
+	} {
+		for name, err := range map[string]error{
+			"direct":        unknown,
+			"wrapped":       fmt.Errorf("x: %w", unknown),
+			"joined after":  errors.Join(refused, unknown),
+			"joined before": errors.Join(unknown, refused),
+		} {
+			out, got := desktop.Result(nil, err)
+			if out != nil || got != err {
+				t.Fatalf("%s from %s, %s: mapped to %+v, %v", unknown.Code, unknown.Source, name, out, got)
+			}
+		}
+	}
+	out, err := desktop.Result(nil, fmt.Errorf("x: %w", refused))
+	if err != nil || out == nil || out.Status != "refused" || out.Code != "WORKSPACE_PATH_REFUSED" {
+		t.Fatalf("ordinary refusal mapped to %+v, %v", out, err)
 	}
 }

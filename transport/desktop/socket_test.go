@@ -110,7 +110,7 @@ func testText(value string) *string { return &value }
 // OS peer credentials, native sockets, module authority or app/MCP composition.
 func connectorFixture(t *testing.T, readMethods ...string) (net.Conn, testConfig, *atomic.Int32, <-chan error) {
 	t.Helper()
-	client, server := net.Pipe()
+	client, host := net.Pipe()
 	binding := testBinding{BuildId: "build", ProfileId: "profile", BackendGeneration: "backend", RuntimeId: "connector-runtime", ConnectorGeneration: "9007199254740993"}
 	calls := &atomic.Int32{}
 	config := testConfig{Endpoint: testEndpoint{Binding: binding, SocketPath: "/private/tmp/fixture.sock", Token: strings.Repeat("a", 64)}, Methods: map[string]Method{"computer.workspace.list": {Handle: func(context.Context, Request) (*Outcome, error) {
@@ -122,7 +122,7 @@ func connectorFixture(t *testing.T, readMethods ...string) (net.Conn, testConfig
 	}
 	done := make(chan error, 1)
 	ctx, cancel := context.WithCancel(context.Background())
-	go func() { done <- serveConnection(ctx, server, config.listener()) }()
+	go func() { done <- serveConnection(ctx, host, config.listener()) }()
 	t.Cleanup(func() { cancel(); _ = client.Close() })
 	if err := client.SetDeadline(time.Now().Add(time.Second)); err != nil {
 		t.Fatal(err)
@@ -766,7 +766,7 @@ func TestConnectorCloseProofRejectsPartialReset(t *testing.T) {
 // A connection has its own methods, and what ends it waits for every call it
 // started, also for one whose peer is gone.
 func TestAConnectionEndsOnlyAfterItsCallsReturned(t *testing.T) {
-	client, server := net.Pipe()
+	client, host := net.Pipe()
 	t.Cleanup(func() { _ = client.Close() })
 	binding := testBinding{BuildId: "build", ProfileId: "profile", BackendGeneration: "backend", RuntimeId: "connector-runtime", ConnectorGeneration: "1"}
 	entered, release, ended := make(chan struct{}), make(chan struct{}), make(chan struct{})
@@ -782,7 +782,7 @@ func TestAConnectionEndsOnlyAfterItsCallsReturned(t *testing.T) {
 			return methods, func() { close(ended) }
 		}}
 	done := make(chan error, 1)
-	go func() { done <- serveConnection(context.Background(), server, config.listener()) }()
+	go func() { done <- serveConnection(context.Background(), host, config.listener()) }()
 	if err := client.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
 		t.Fatal(err)
 	}

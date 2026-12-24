@@ -714,6 +714,15 @@ func TestInFlightRequestSurvivesLaterSequences(t *testing.T) {
 const idleNonce = testNonce
 const idleHealthBody = `{"binding":{"buildId":"build","profileId":"test","backendGeneration":"generation","runtimeId":"runtime","connectorGeneration":"1"},"expectedInstanceId":"instance"}`
 
+// idleHealthRequest is what the played owner reads of that body.
+type idleHealthRequest struct {
+	Binding            json.RawMessage `json:"binding"`
+	ExpectedInstanceID string          `json:"expectedInstanceId"`
+	Snapshot           *struct {
+		SnapshotAtMillis string `json:"snapshotAtMillis"`
+	} `json:"snapshot"`
+}
+
 // In-memory framed server fixture only; no native process, socket or provider.
 func idleServer(t *testing.T) *Server {
 	t.Helper()
@@ -725,13 +734,13 @@ func idleServer(t *testing.T) *Server {
 			return &Outcome{Status: "ok", Data: json.RawMessage(`{"command":null}`)}, nil
 		}},
 		"computer.connector.health": {Lane: Lane{Name: "health", Body: "ComputerConnectorHealthRequest"}, Handle: func(_ context.Context, request Request) (*Outcome, error) {
-			var original wire.ComputerConnectorHealthRequest
+			var original idleHealthRequest
 			if err := json.Unmarshal(request.Body, &original); err != nil {
 				return nil, err
 			}
-			state := wire.ComputerConnectorHealthState{Binding: original.Binding, ExpectedInstanceId: original.ExpectedInstanceId, State: "unobserved", Reason: "missing_snapshot"}
+			state := map[string]any{"binding": original.Binding, "expectedInstanceId": original.ExpectedInstanceID, "state": "unobserved", "reason": "missing_snapshot", "localReady": false}
 			if original.Snapshot != nil {
-				state.SampleAtMillis = &original.Snapshot.SnapshotAtMillis
+				state["sampleAtMillis"] = original.Snapshot.SnapshotAtMillis
 			}
 			data, err := json.Marshal(state)
 			return &Outcome{Status: "ok", Data: data}, err
@@ -964,7 +973,9 @@ func TestHealthReadLifetimeRetainsBoundedHistoryAndRetirement(t *testing.T) {
 				t.Fatalf("invalid framed health response %d", count)
 			}
 			if count > 1 && count <= reads+1 {
-				var state wire.ComputerConnectorHealthState
+				var state struct {
+					SampleAtMillis *string `json:"sampleAtMillis"`
+				}
 				if err := json.Unmarshal(response.Result.Data, &state); err != nil {
 					t.Fatal(err)
 				}

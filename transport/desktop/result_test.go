@@ -7,8 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/pkg/kernel/domain/failure"
 )
 
@@ -33,14 +31,14 @@ func TestShapedResult(t *testing.T) {
 		}
 	})
 	t.Run("unknown shape is an error", func(t *testing.T) {
-		out, err := ShapedResult("NoSuchShape", wire.ChatArchiveListRequest{}, nil)
+		out, err := ShapedResult("NoSuchShape", cursorBody{}, nil)
 		if out != nil || err == nil {
 			t.Fatal("unknown shape admitted", out, err)
 		}
 	})
 	t.Run("ok carries the marshaled value", func(t *testing.T) {
 		cursor := strings.Repeat("a", 64)
-		out, err := ShapedResult("ChatArchiveListRequest", wire.ChatArchiveListRequest{After: cursor}, nil)
+		out, err := ShapedResult("ChatArchiveListRequest", cursorBody{After: cursor}, nil)
 		if err != nil || out == nil || out.Status != "ok" || out.Code != "" || string(out.Data) != `{"after":"`+cursor+`"}` {
 			t.Fatal("ok outcome changed", out, err)
 		}
@@ -111,7 +109,7 @@ func (e *storeWrapperTest) Kind() failure.Kind {
 }
 
 // replacedIngressOutcome is the algorithm that Result replaces, with
-// authority.Failure swapped for the test-local type of the same shape.
+// the module's failure swapped for the test-local type of the same shape.
 func replacedIngressOutcome(value any, err error) (*Outcome, error) {
 	if err != nil {
 		var f *codedTest
@@ -286,33 +284,6 @@ func TestResult(t *testing.T) {
 			t.Fatal("ok outcome changed", out, err)
 		}
 	})
-}
-
-// An authority failure whose code says the effect is unknown or unconfirmed is
-// never reported as a refusal by the shared mapper, in any wrapping.
-func TestUnknownEffectAuthorityFailuresStayUnknown(t *testing.T) {
-	refused := authority.Fail("WORKSPACE_PATH_REFUSED", "native-workspace")
-	for _, unknown := range []*authority.Failure{
-		authority.Fail("WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "native-workspace"),
-		authority.Fail("WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "operation-store"),
-		authority.Fail("COMPUTER_CONNECTOR_VERIFICATION_UNCONFIRMED", "connector-owner"),
-	} {
-		for name, err := range map[string]error{
-			"direct":        unknown,
-			"wrapped":       fmt.Errorf("x: %w", unknown),
-			"joined after":  errors.Join(refused, unknown),
-			"joined before": errors.Join(unknown, refused),
-		} {
-			out, got := Result(nil, err)
-			if out != nil || got != err {
-				t.Fatalf("%s from %s, %s: mapped to %+v, %v", unknown.Code, unknown.Source, name, out, got)
-			}
-		}
-	}
-	out, err := Result(nil, fmt.Errorf("x: %w", refused))
-	if err != nil || out == nil || out.Status != "refused" || out.Code != "WORKSPACE_PATH_REFUSED" {
-		t.Fatalf("ordinary refusal mapped to %+v, %v", out, err)
-	}
 }
 
 // describedTest is a coded failure that shows more than its code.
