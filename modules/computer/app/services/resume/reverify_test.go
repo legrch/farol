@@ -297,19 +297,51 @@ func TestAnUnknownCheckThatRecordedNothingIsMadeAgain(t *testing.T) {
 	}
 }
 
-// The ordinary count of attempts holds: after the second one that recorded
-// nothing, the folders lose their checks and nothing more is sent.
-func TestASecondUnknownCheckThatRecordedNothingEndsTheAttempts(t *testing.T) {
+// failed is a check that reached its end and did not pass.
+func failed(context.Context, capability.ResumeVerification) capability.ResumeAnswer {
+	return capability.ResumeAnswer{Status: capability.RecordDone, Code: "WORKSPACE_VERIFICATION_FAILED"}
+}
+
+// A check that did not end judged nothing. Farol makes it a second time by
+// itself; where that one does not end either, nothing is withdrawn and no third
+// is sent, whatever happens later.
+func TestTwoUnknownChecksWithdrawNothing(t *testing.T) {
+	for name, first := range map[string]func(context.Context, capability.ResumeVerification) capability.ResumeAnswer{
+		"both unknown": unanswered, "failed and then unknown": failed,
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := compose(t, marked(ready()))
+			w.verify = first
+			if got := w.launch(); got != CheckFailed || w.pending() != 1 {
+				t.Fatal(got, w.pending())
+			}
+			w.events()
+			w.set(func() { w.verify = unanswered })
+			w.fire()
+			w.expect("measure verify:other/own reread changed")
+			if w.view() != connector.FailedFolder || w.pending() != 0 {
+				t.Fatal(w.view(), w.pending())
+			}
+			w.answered()
+			w.write(revised)
+			w.answered()
+			w.expect("")
+		})
+	}
+}
+
+// A check that reached its end and failed is a judgement of the folder, and the
+// newest one: as the second attempt it takes the checks away.
+func TestAFailedCheckAfterAnUnknownOneKeepsTheOrdinaryRule(t *testing.T) {
 	w := compose(t, marked(ready()))
 	w.verify = unanswered
 	if got := w.launch(); got != CheckFailed {
 		t.Fatal(got)
 	}
 	w.events()
+	w.set(func() { w.verify = failed })
 	w.fire()
-	w.expect("measure verify:other/own reread withdraw:other withdraw:written changed")
-	w.answered()
-	w.expect("")
+	w.expect("measure verify:other/own withdraw:other withdraw:written changed")
 	if w.view() != connector.FailedFolder || w.pending() != 0 {
 		t.Fatal(w.view(), w.pending())
 	}

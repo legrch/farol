@@ -482,53 +482,73 @@ func TestARenewalThatWasNotReadBackIsUnknownToTheResume(t *testing.T) {
 }
 
 // An inspection that did not reach its end records nothing, and the file says
-// so: the next look makes the check, which settles the mark.
-func TestAnInspectionLostOnceIsMadeAgain(t *testing.T) {
-	ctx := context.Background()
-	_, a, _ := checking(t)
-	records := folder.Records{Settings: a.owner}
-	if marked := records.MarkUnknown(ctx, workspace); marked.Status != capability.RecordDone {
-		t.Fatal(marked.Status, marked.Code)
-	}
-	lost := true
-	folders, _ := foldersOver(a, func(deps *folderapp.Dependencies) {
-		deps.Browser = once{browser{a: a}, &lost}
-	})
-	check, timer := &counted{ResumeFolders: folders}, manual{make(chan time.Time)}
-	resume := resumeapp.New(resumeapp.Dependencies{Records: Records{Settings: a.owner, Now: time.Now}, Checks: records, Connector: idle{},
-		Folders: check, Desktop: a, Authority: idle{}, Slot: idle{}, Timers: timer, BuildID: strings.Repeat("a", 64)})
-	t.Cleanup(func() { _, _ = resume.Close(context.Background(), resumeapp.CloseCommand{}) })
-	launched, err := resume.Launch(ctx, resumeapp.LaunchCommand{Environment: "preview", BuildEnvironment: "preview",
-		PreviousRunClean: true, Settled: true})
-	if err != nil || launched.Outcome != resumeapp.CheckFailed || a.verified(t) {
-		t.Fatal(launched, err)
-	}
-	select {
-	case timer.fire <- time.Now():
-	case <-time.After(10 * time.Second):
-		t.Fatal("no look is waited for")
-	}
-	if _, err := resume.Idle(ctx, resumeapp.IdleQuery{}); err != nil {
-		t.Fatal(err)
-	}
-	if len(check.answers) != 2 || check.answers[1].Status != capability.RecordDone ||
-		a.Current(ctx).Flag("setup.computer.outcomeUnknown") || !a.verified(t) {
-		t.Fatal(check.answers)
+// so: the next look makes the check, which settles the mark. A second one that
+// does not end either withdraws nothing and is the last.
+func TestAnInspectionThatDoesNotEndWithdrawsNothing(t *testing.T) {
+	for name, losses := range map[string]int{"once": 1, "twice": 2} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			sound, a, _ := checking(t)
+			if answer := sound.Verify(ctx, capability.ResumeVerification{WorkspaceID: workspace}); answer.Status != capability.RecordDone || !a.verified(t) {
+				t.Fatal(answer)
+			}
+			records := folder.Records{Settings: a.owner}
+			if marked := records.MarkUnknown(ctx, workspace); marked.Status != capability.RecordDone || !a.verified(t) {
+				t.Fatal(marked.Status, marked.Code)
+			}
+			left := losses
+			folders, _ := foldersOver(a, func(deps *folderapp.Dependencies) {
+				deps.Browser = losing{browser{a: a}, &left}
+			})
+			check, timer := &counted{ResumeFolders: folders}, manual{make(chan time.Time)}
+			resume := resumeapp.New(resumeapp.Dependencies{Records: Records{Settings: a.owner, Now: time.Now}, Checks: records, Connector: idle{},
+				Folders: check, Desktop: a, Authority: idle{}, Slot: idle{}, Timers: timer, BuildID: strings.Repeat("a", 64)})
+			t.Cleanup(func() { _, _ = resume.Close(context.Background(), resumeapp.CloseCommand{}) })
+			launched, err := resume.Launch(ctx, resumeapp.LaunchCommand{Environment: "preview", BuildEnvironment: "preview",
+				PreviousRunClean: true, Settled: true})
+			if err != nil || launched.Outcome != resumeapp.CheckFailed || !a.verified(t) {
+				t.Fatal(launched, err)
+			}
+			select {
+			case timer.fire <- time.Now():
+			case <-time.After(10 * time.Second):
+				t.Fatal("no look is waited for")
+			}
+			if _, err := resume.Idle(ctx, resumeapp.IdleQuery{}); err != nil {
+				t.Fatal(err)
+			}
+			marked := a.Current(ctx).Flag("setup.computer.outcomeUnknown")
+			if len(check.answers) != 2 || !a.verified(t) || marked != (losses == 2) {
+				t.Fatal(check.answers, a.verified(t), marked)
+			}
+			if losses == 1 {
+				return
+			}
+			seen, err := resume.View(ctx, resumeapp.ViewQuery{})
+			if err != nil || seen.Check != connector.FailedFolder {
+				t.Fatal(seen, err)
+			}
+			select {
+			case timer.fire <- time.Now():
+				t.Fatal("a third look is waited for")
+			case <-time.After(20 * time.Millisecond):
+			}
+		})
 	}
 }
 
-// once is a browser whose first inspection does not reach its end.
-type once struct {
+// losing is a browser whose next inspections do not reach their end.
+type losing struct {
 	browser
-	lost *bool
+	left *int
 }
 
-func (o once) Inspect(ctx context.Context, scope capability.FolderScope) (*capability.FolderInspection, error) {
-	if *o.lost {
-		*o.lost = false
+func (l losing) Inspect(ctx context.Context, scope capability.FolderScope) (*capability.FolderInspection, error) {
+	if *l.left > 0 {
+		*l.left--
 		return nil, &rules.Failure{Code: rules.CodeReadFailed, Unknown: true}
 	}
-	return o.browser.Inspect(ctx, scope)
+	return l.browser.Inspect(ctx, scope)
 }
 
 // unchecked is the folders' owner whose check reads nothing in time.

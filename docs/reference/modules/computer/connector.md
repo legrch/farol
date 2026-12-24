@@ -704,9 +704,10 @@ Where Go differs, on purpose:
   the file mark stands: the window shows the failed check with its ordinary
   action. The desktop counts it as a failed attempt and sends it again.
 - A check of unknown outcome is settled by
-  [reading the file again](settings.md#unknown-outcome). It is counted as a
-  failed attempt only where the file is as before the check, and is not sent
-  again where the file does not settle it.
+  [reading the file again](settings.md#unknown-outcome). It is counted as an
+  attempt only where the file is as before the check and withdraws nothing,
+  also as the second one. It is not sent again where the file does not settle
+  it.
 - A connector that is gone with an effect still open is not recorded as drained.
   The desktop records it when the effect turns open during the run.
 - A drain that sent nothing, as over a pending original stop, is an ordinary wait

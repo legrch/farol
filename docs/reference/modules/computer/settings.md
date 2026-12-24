@@ -158,10 +158,13 @@ nothing and is a failed check for the owner.
 - A check of unknown outcome, such as one whose inspection timed out or whose
   record was not read back, is settled by reading the file again. Without the
   mark it was recorded and passed. Where the document is as before the check,
-  nothing was recorded and it was one of the two tries above, so a second one
-  takes the folders' access checks away. Where the file cannot be read, or
-  holds another document that still has the mark, the check is not sent again:
-  the window shows it failed with its ordinary action.
+  nothing was recorded or judged: it counts as one of the two tries above, so
+  that Farol checks once more by itself, and it withdraws nothing. Where the
+  second try ends so, no third is sent and the window shows the check failed
+  with its ordinary action; a second try that is answered as failed keeps the
+  rule above, being a judgement of the folder. Where the file cannot be read, or
+  holds another document that still has the mark, the check is not sent again
+  either.
 - A check that lost only to another write of the settings costs no attempt, three
   times. It binds no folder, and a device number that alone moved at a reboot is
   the same folder.
