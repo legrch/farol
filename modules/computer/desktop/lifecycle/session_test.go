@@ -325,6 +325,37 @@ func TestAStopIsNotConfirmedUnderAnEffectAndIsAfterIt(t *testing.T) {
 	}
 }
 
+// A search reads only, so a Stop does not wait for it: its context ends and
+// what it says is not given out.
+func TestAStopEndsASearchUnderWay(t *testing.T) {
+	p := compose(t)
+	p.prepare(t, a)
+	entered := make(chan struct{})
+	c := &connection{}
+	c.methods, c.end = Members{Lifetime: p.lifetime, Fence: p.fence}.Session(map[string]desktop.Method{
+		"computer.workspace.search": {Handle: func(call context.Context, _ desktop.Request) (*desktop.Outcome, error) {
+			close(entered)
+			<-call.Done()
+			return &desktop.Outcome{Status: "ok"}, nil
+		}},
+	})
+	expect(t, c.join(t, a), "ok")
+	answered := make(chan string, 1)
+	go func() { answered <- c.call(t, "computer.workspace.search", "", struct{}{}) }()
+	<-entered
+	p.stop(t)
+	select {
+	case got := <-answered:
+		expect(t, got, "refused COMPUTER_MCP_STOPPING")
+	case <-time.After(5 * time.Second):
+		t.Fatal("the search outlived the Stop")
+	}
+	expect(t, c.leave(t, false), "ok")
+	if err := p.confirm(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestAConnectionThatEndsWithoutLeavingKeepsItsMarker(t *testing.T) {
 	p := compose(t)
 	p.prepare(t, a)

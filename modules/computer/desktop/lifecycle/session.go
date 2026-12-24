@@ -89,9 +89,12 @@ func (m Members) Session(shared map[string]desktop.Method) (map[string]desktop.M
 	s := &session{owners: m}
 	methods := maps.Clone(shared)
 	for name, method := range methods {
-		if records(name) {
+		switch {
+		case records(name):
 			method.Handle = s.counted(method.Handle)
-		} else {
+		case name == "computer.workspace.search":
+			method.Handle = s.counted(s.withdrawn(s.fenced(method.Handle)))
+		default:
 			method.Handle = s.counted(s.fenced(method.Handle))
 		}
 		methods[name] = method
@@ -161,6 +164,35 @@ func (s *session) fenced(next handler) handler {
 			return answer(domain.ErrOvertaken)
 		}
 		return out, err
+	}
+}
+
+// withdrawn ends a search at a Stop of this owner. A search may wait for its
+// place and scans for seconds, holding the fence and the membership that a Stop
+// waits for. It reads only, so the Stop comes first: the search is refused and
+// nothing it found is disclosed.
+func (s *session) withdrawn(next handler) handler {
+	return func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
+		now, err := s.owners.Lifetime.Observe(ctx, app.ObserveQuery{})
+		if err != nil {
+			return answer(domain.ErrStopping)
+		}
+		ctx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		go func() {
+			select {
+			case <-now.Raised:
+				cancel()
+			case <-ctx.Done():
+			}
+		}()
+		out, err := next(ctx, r)
+		select {
+		case <-now.Raised:
+			return answer(domain.ErrStopping)
+		default:
+			return out, err
+		}
 	}
 }
 

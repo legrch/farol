@@ -839,9 +839,11 @@ still noticed after 18 seconds, and a deadline a caller names is kept as named.
   second join is refused. The core then holds the shared lifetime lock for it.
 - Every call runs inside the execution fence, asked once by the service that
   raises it. A standing Stop refuses the call; a Stop that arrives while it runs
-  leaves its outcome unknown. Only `operation.log.{append,labels,flush}`, which
-  record what the member did, need the join alone. A refused lookup in that log
-  reaches the tool answer with its class and code.
+  leaves its outcome unknown. A search is the exception: it reads only and may
+  wait for its place, so a Stop ends it at once and refuses it. Only
+  `operation.log.{append,labels,flush}`, which record what the member did, need
+  the join alone. A refused lookup in that log reaches the tool answer with its
+  class and code.
 - `computer.member.observe` is the one waiting read by which a Stop reaches the
   process. It is bounded and asked again; when it fails the process closes.
 - `computer.member.leave` ends the membership and is refused while calls are
