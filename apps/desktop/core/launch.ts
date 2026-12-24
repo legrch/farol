@@ -5,6 +5,17 @@ type Settings = Extract<
   { status: "ready" }
 >["settings"];
 
+/** The settings of the moment a core is started or asks for them. */
+export function launchSettings(
+  configuration: Pick<ProductConfigurationService, "snapshot">,
+): () => Settings {
+  return () => {
+    const snapshot = configuration.snapshot();
+    if (snapshot.status !== "ready") throw new Error("SETTINGS_UNAVAILABLE");
+    return snapshot.settings;
+  };
+}
+
 /**
  * Brings the Go core up at startup: the process, its audit and its settings
  * link, in that order, then the one settings record that waits for the core.
@@ -35,11 +46,7 @@ export async function launchGoCore(
     ports.configuration.snapshot().status !== "ready"
   )
     return;
-  await ports.start(() => {
-    const snapshot = ports.configuration.snapshot();
-    if (snapshot.status !== "ready") throw new Error("SETTINGS_UNAVAILABLE");
-    return snapshot.settings;
-  });
+  await ports.start(launchSettings(ports.configuration));
   ports.proceed();
   await ports.audit();
   ports.proceed();

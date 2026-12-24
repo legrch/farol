@@ -121,7 +121,7 @@ describe("the split of task ci:cloud", () => {
   it("covers both Go modules and reads the same split from any order", () => {
     expect(packages.map(packageDirectory)).toEqual(
       expect.arrayContaining([
-        "boot/container",
+        "apps/engine/boot/container",
         "resources/native/go/internal/releasearchive",
       ]),
     );
@@ -137,7 +137,7 @@ describe("the split of task ci:cloud", () => {
   });
 
   it("plans a package and a file that no weight names", () => {
-    const name = "github.com/legrch/farol/modules/new/domain/thing";
+    const name = "github.com/legrch/farol/apps/engine/modules/new/domain/thing";
     const file = "tests/unit/new-thing.test.mjs";
     const plan = planShards({
       packages: [...packages, name],
@@ -189,21 +189,23 @@ describe("one shard", () => {
       "--- FAIL: TestParent (0.01s)",
       "    --- FAIL: TestParent/child (0.01s)",
       "FAIL",
-      `FAIL\t${ROOT}/modules/a\t1.500s`,
-      `ok  \t${ROOT}/modules/b\t2.250s`,
-      `FAIL\t${ROOT}/modules/c [build failed]`,
-      `?   \t${ROOT}/modules/d\t[no test files]`,
+      `FAIL\t${ROOT}/apps/engine/modules/a\t1.500s`,
+      `ok  \t${ROOT}/apps/engine/modules/b\t2.250s`,
+      `FAIL\t${ROOT}/apps/engine/modules/c [build failed]`,
+      `?   \t${ROOT}/apps/engine/modules/d\t[no test files]`,
     ].join("\n");
-    const names = ["a", "b", "c", "d", "e"].map((n) => `${ROOT}/modules/${n}`);
+    const names = ["a", "b", "c", "d", "e"].map(
+      (n) => `${ROOT}/apps/engine/modules/${n}`,
+    );
     expect(goReport(output, names)).toEqual({
       failures: [
-        { where: "modules/a", test: "TestParent/child" },
-        { where: "modules/c", test: "[build failed]" },
-        { where: "modules/e", test: "(no result reported)" },
+        { where: "apps/engine/modules/a", test: "TestParent/child" },
+        { where: "apps/engine/modules/c", test: "[build failed]" },
+        { where: "apps/engine/modules/e", test: "(no result reported)" },
       ],
       timings: [
-        ["modules/a", 1.5],
-        ["modules/b", 2.25],
+        ["apps/engine/modules/a", 1.5],
+        ["apps/engine/modules/b", 2.25],
       ],
       passed: [names[1], names[3]],
       complete: false,
@@ -377,14 +379,17 @@ describe("one shard", () => {
     const assignment = {
       steps: ["typecheck", "lint"],
       go: {
-        "go-root": [`${ROOT}/modules/a`, `${ROOT}/modules/b`],
+        "go-root": [
+          `${ROOT}/apps/engine/modules/a`,
+          `${ROOT}/apps/engine/modules/b`,
+        ],
         "go-native": [],
       },
       files: ["tests/a.test.ts"],
     };
     const items = shardItems(assignment, "/e/files.json", []);
     expect(items.map((item) => item.id)).toEqual(assignedIds(assignment));
-    expect(items[2].command).toContain(`${ROOT}/modules/a`);
+    expect(items[2].command).toContain(`${ROOT}/apps/engine/modules/a`);
     expect(items[3].command).toContain("--only=/e/files.json");
     const saved = [];
     const evidence = await runShard({
@@ -399,7 +404,7 @@ describe("one shard", () => {
               exit: 0,
               output:
                 item.id === "go-root"
-                  ? `ok  \t${ROOT}/modules/a\t1s\nok  \t${ROOT}/modules/b\t1s\n`
+                  ? `ok  \t${ROOT}/apps/engine/modules/a\t1s\nok  \t${ROOT}/apps/engine/modules/b\t1s\n`
                   : "",
             },
     });
@@ -411,8 +416,8 @@ describe("one shard", () => {
     expect(evidence.results.map((one) => [one.id, one.status])).toEqual([
       ["typecheck", "FAIL"],
       ["lint", "PASS"],
-      [`${ROOT}/modules/a`, "PASS"],
-      [`${ROOT}/modules/b`, "PASS"],
+      [`${ROOT}/apps/engine/modules/a`, "PASS"],
+      [`${ROOT}/apps/engine/modules/b`, "PASS"],
       // Exit zero without the runner's own report is not a pass.
       ["tests/a.test.ts", "FAIL"],
     ]);
@@ -424,7 +429,7 @@ describe("one shard", () => {
     const items = shardItems(
       {
         steps: [],
-        go: { "go-root": [`${ROOT}/modules/a`], "go-native": [] },
+        go: { "go-root": [`${ROOT}/apps/engine/modules/a`], "go-native": [] },
         files: [],
       },
       "/e/files.json",
@@ -436,11 +441,11 @@ describe("one shard", () => {
       save: () => {},
       execute: async () => ({
         exit: 1,
-        output: `ok  \t${ROOT}/modules/a\t1s\n`,
+        output: `ok  \t${ROOT}/apps/engine/modules/a\t1s\n`,
       }),
     });
     expect(evidence.results).toEqual([
-      { id: `${ROOT}/modules/a`, status: "FAIL" },
+      { id: `${ROOT}/apps/engine/modules/a`, status: "FAIL" },
     ]);
     expect(evidence.failures).toEqual([{ where: "go-root", test: "(exit 1)" }]);
   });

@@ -7,7 +7,7 @@ import { readySettings } from "../chat/profile";
 import { holdStartup } from "../runtime/stage";
 import { menuBarAttached } from "../shell/attached";
 import { applyStartupEntry, startupEntry } from "../shell/entry";
-import { attachMenuBar } from "../shell/menubar";
+import { attachMenuBar, menuBarReading } from "../shell/menubar";
 import { followMainWindow, warmRetainedBrowser } from "../window/listen";
 import type { DesktopBase } from "./base";
 import type { DesktopSteps } from "./steps";
@@ -67,7 +67,14 @@ export async function presentDesktop(
       quit: () => {
         app.quit();
       },
-      connection: done.connectorHost.currentConnectionStatus,
+      connection: menuBarReading({
+        status: () => done.connectorHost.currentConnectionStatus(),
+        core: cells.desk.goCore.get,
+        startupChecking: cells.connector.startupChecking.get,
+        admission: () => done.connectorHost.connectionAdmissionInProgress(),
+        settings: () => readySettings(configuration),
+        buildId: buildIdentity.buildId,
+      }),
       attached: menuBarAttached({
         captureConnectionStatus: done.connectorHost.captureConnectionStatus,
         connectionStatusCurrent: done.connectorHost.connectionStatusCurrent,

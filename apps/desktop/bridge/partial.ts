@@ -43,6 +43,12 @@ function readWindow(
 
 const streams = ["stdout", "stderr"] as const;
 
+// What Git says of a .git file whose repository it cannot open, which is what
+// one outside the approved folders looks like to a command. A path in quotes is
+// one that the command itself named, with --git-dir or GIT_DIR.
+const repositoryElsewhere =
+  /^fatal: (?:gitfile does not point to a valid repository|not a git repository): (?!')/mu;
+
 function commandOutput(source: Fields): { data: Fields; notes: string[] } {
   const data: Fields = { ...source };
   const notes: string[] = [];
@@ -73,6 +79,18 @@ function commandOutput(source: Fields): { data: Fields; notes: string[] } {
     if (more)
       unread.push(`${total - offset - window.length} more bytes of ${stream}`);
   }
+  if (
+    streams.some((stream) =>
+      repositoryElsewhere.test(String(data[stream] ?? "")),
+    )
+  )
+    notes.push(
+      "Git could not open the repository that a .git file names. Farol reads only approved folders: if that repository is outside them, the .git file is not broken, so change nothing in it. The owner can add the repository's folder in Setup → Workspaces and check access to it; committing needs Read & write there.",
+    );
+  if (source.endedLeftRunning)
+    notes.push(
+      "The command ended with processes of its own still running, and Farol ended them: none of them runs now.",
+    );
   if (unread.length)
     notes.unshift(
       `Partial: ${unread.join(" and ")} are not here (64 KiB of each a call). Read on from stdoutNext and stderrNext before saying how the command went.`,
@@ -174,7 +192,7 @@ function limits(tool: string, data: Fields): (string | undefined)[] {
     const passed = leftOut(data);
     return [
       data.truncated
-        ? "Partial: the folder holds more than is listed here. List a subfolder or search it."
+        ? "Partial: the folder holds more than is listed here. List a subfolder, search it for text, or find a name with a command."
         : undefined,
       // A listing that stopped at its bound did not look at the rest.
       passed &&
@@ -220,7 +238,7 @@ function limits(tool: string, data: Fields): (string | undefined)[] {
 export function explainAnswer<T extends Answer>(
   tool: string,
   answer: T,
-  write = false,
+  { write = false, resent = false } = {},
 ): T | (T & { message?: string; data?: Fields }) {
   if (answer.message !== undefined) return answer;
   const data = answer.data as Fields | undefined;
@@ -235,6 +253,7 @@ export function explainAnswer<T extends Answer>(
     notes = [
       explainFailure(tool, answer.status, String(answer.code), {
         write,
+        resent,
         recorded: data !== undefined,
         reason: String(answer.nativeRefusalReason),
       }),

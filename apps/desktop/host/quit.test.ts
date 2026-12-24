@@ -13,9 +13,6 @@ import { chatGptTaskConversation } from "../runtime/route";
 import { createRouteTurns } from "../task/turns";
 import { admitted, scriptedLink } from "../../../tests/support/link";
 import { createCleanups } from "./cleanups";
-import { createOperationLedger } from "../chat/ledger";
-import { createPreparedTasks } from "../chat/prepared";
-import { done, preparedBridge } from "../../../tests/support/prepared";
 
 vi.mock("electron", () => ({ BrowserWindow: class {}, screen: {} }));
 // The window itself is not under test here: what it is told, and its button.
@@ -54,8 +51,6 @@ async function fixture(
   options: Readonly<{
     announce?: boolean;
     routeClose?: () => Promise<void>;
-    /** A staged attachment left for Quit to discard. */
-    attachment?: string;
     /** False for a previous run that left its marker behind. */
     previousRunClean?: boolean;
     compiledGoCore?: unknown;
@@ -138,15 +133,6 @@ async function fixture(
     compiledGoCore:
       options.compiledGoCore === undefined ? {} : options.compiledGoCore,
     stagingCleanups,
-    preparedTasks: createPreparedTasks(
-      () =>
-        preparedBridge({
-          cancel: async () =>
-            done({ removed: options.attachment !== "copies-that-stay" }),
-        }),
-      createOperationLedger(() => null),
-      stagingCleanups,
-    ),
     desktopAdmission: {
       beginQuit: () => {
         quitting = true;
@@ -166,12 +152,6 @@ async function fixture(
       quitPreparation: { prepare: async () => ({ status: "skipped" }) },
     },
     operationsLog: () => undefined,
-    takeAttachmentTask: () => {
-      take("attachment")();
-      return options.attachment === undefined
-        ? null
-        : { operationId: options.attachment };
-    },
     takeAgentCheck: take("agent-check"),
     takeProductAgent: take("product-agent"),
     takePersistedProductAgentExpiry: take("expiry"),
@@ -182,6 +162,8 @@ async function fixture(
     commandsEnded: async () => {},
     connectorStartInFlight: () => null,
     startupConnectionChecking: () => false,
+    settleConnectorStops: async () => {},
+    connectorStopsEnded: async () => {},
     takeModelLifecycle: take("model"),
     routeB,
     relay,
@@ -234,8 +216,8 @@ describe("quit assembly", () => {
     expect(f.relay.get()).toBeNull();
     const at = (entry: string) => f.log.indexOf(entry);
     expect(at("claim")).toBeGreaterThan(0);
-    expect(at("claim")).toBeLessThan(at("take:attachment"));
-    expect(at("take:attachment")).toBeLessThan(at("stop-runtime"));
+    expect(at("claim")).toBeLessThan(at("take:agent-check"));
+    expect(at("take:agent-check")).toBeLessThan(at("stop-runtime"));
     expect(at("dispose-menu")).toBeLessThan(at("announce"));
     expect(f.log).toEqual(
       expect.arrayContaining([
@@ -296,7 +278,7 @@ describe("quit assembly", () => {
     });
     expect(f.quit()).toBe(true);
     await new Promise((resolve) => setImmediate(resolve));
-    expect(f.log).not.toContain("take:attachment");
+    expect(f.log).not.toContain("take:agent-check");
     finish();
     await run;
     await ended(f.log);
@@ -325,21 +307,6 @@ describe("quit assembly", () => {
     });
     expect(await f.marked()).toBe(true);
     expect(f.log.at(-1)).toBe("exit:0");
-  });
-
-  it("leaves the drain unconfirmed when the attachment cleanup rejects", async () => {
-    const f = await fixture({ attachment: "copies-that-stay" });
-    assembleQuit(f.ports);
-    f.quit();
-    await ended(f.log);
-    expect(await f.receipt()).toMatchObject({
-      drained: false,
-      unconfirmed: ["attachment-staging"],
-    });
-    expect(await f.marked()).toBe(true);
-    expect(f.log).toEqual(
-      expect.arrayContaining(["close:route-b", "close:relay"]),
-    );
   });
 
   it("announces the update step only after the startup step settled", async () => {

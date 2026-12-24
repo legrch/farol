@@ -73,47 +73,22 @@ export const openHoles: Record<string, string> = {
     "* but SETTINGS_WRITE_FAILED",
   "success | setup/connection | chatgpt.present-browser":
     "* but SETTINGS_WRITE_FAILED",
-  "success | setup/connection | connector.save-and-connect":
-    "* but CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN CONNECTOR_EARLIER_CLIENT_ENDING CONNECTOR_RUNTIME_OUTCOME_UNKNOWN CONNECTOR_SETUP_STEP_UNCONFIRMED CONNECTOR_STOP_UNCONFIRMED SETTINGS_WRITE_FAILED",
-  "success | setup/connection | connector.stop":
-    "* but CONNECTION_CHECK_OUTCOME_UNKNOWN CONNECTION_CHECK_UNCONFIRMED CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN CONNECTOR_EARLIER_CLIENT_ENDING CONNECTOR_RUNTIME_OUTCOME_UNKNOWN CONNECTOR_SETUP_STEP_UNCONFIRMED CONNECTOR_STOP_UNCONFIRMED SETTINGS_WRITE_FAILED",
   "success | setup/folders | chatgpt.present-browser":
     "* but SETTINGS_WRITE_FAILED",
-  "success | setup/folders | computer.add-workspace":
-    "* but CONNECTOR_EARLIER_CLIENT_ENDING CONNECTOR_STOP_UNCONFIRMED SETTINGS_WRITE_FAILED WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
-  "success | setup/folders | computer.choose-workspace":
-    "* but CONNECTOR_EARLIER_CLIENT_ENDING CONNECTOR_STOP_UNCONFIRMED SETTINGS_WRITE_FAILED WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
-  "success | setup/folders | computer.remove-workspace":
-    "* but CONNECTOR_EARLIER_CLIENT_ENDING CONNECTOR_STOP_UNCONFIRMED SETTINGS_WRITE_FAILED WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
-  "success | setup/folders | computer.update-access":
-    "* but CONNECTOR_EARLIER_CLIENT_ENDING CONNECTOR_STOP_UNCONFIRMED SETTINGS_WRITE_FAILED WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
-  "success | setup/folders | computer.update-file-policy":
-    "* but CONNECTOR_EARLIER_CLIENT_ENDING CONNECTOR_STOP_UNCONFIRMED SETTINGS_WRITE_FAILED WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
-  "success | setup/folders | connector.stop":
-    "* but CONNECTION_CHECK_OUTCOME_UNKNOWN CONNECTION_CHECK_UNCONFIRMED CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN CONNECTOR_EARLIER_CLIENT_ENDING CONNECTOR_RUNTIME_OUTCOME_UNKNOWN CONNECTOR_SETUP_STEP_UNCONFIRMED CONNECTOR_STOP_UNCONFIRMED SETTINGS_WRITE_FAILED",
 };
 
 // Commands nothing here sends: nothing is shown to be judged for them.
 export const unsent: string[] = [
   // No control of the window sends these.
-  "chatgpt.cancel-attachment-task",
-  "chatgpt.prepare-attachment-task",
   "chatgpt.reset-conversation",
-  "chatgpt.submit-attachment-task",
-  "chatgpt.toggle-sidebar",
   "chatgpt.verification-return",
   "computer.apply-workspace-edit",
   "computer.cancel-workspace-edit",
   "computer.list-workspace",
   "computer.prepare-workspace-edit",
   "computer.rename",
-  "computer.run-git-head",
-  "computer.run-git-status",
   "computer.search-workspace",
   "computer.update-exclusions",
-  "connector.configure",
-  "connector.select-client",
-  "connector.select-discovered-client",
   "general.update",
   "host.clear-codex-tasks",
   "host.configure-codex-tasks",
@@ -133,7 +108,7 @@ export const unsent: string[] = [
   "model.status",
   // A control or a flow does, from a state these fixtures do not reach: the chat
   // conversations sheet, a sign-in observed by itself, a task's kept result, a
-  // delivered edit, and later steps of the folder and attachment flows.
+  // delivered edit, access that a lost change may have left, and later steps of the folder and attachment flows.
   "chatgpt.ack-readonly-conversation",
   "chatgpt.ack-task-result",
   "chatgpt.approve-readonly-account",
@@ -150,6 +125,7 @@ export const unsent: string[] = [
   "chatgpt.submit-readonly-task",
   "computer.ack-workspace-edit",
   "computer.check-folder",
+  "computer.keep-settings",
   "computer.update-commands",
   "computer.update-git-history",
   "connector.check-attachment",

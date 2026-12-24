@@ -3,12 +3,11 @@ import { done, preparedBridge, stands } from "../../../tests/support/prepared";
 import { createCleanups } from "../host/cleanups";
 import { readonlyAccountCurrent, type ReadonlyAccountPorts } from "./current";
 import { taskFacts } from "./facts";
-import { createOperationLedger } from "./ledger";
 import { createPreparedTasks } from "./prepared";
 
 // The pending read-only task's currency check: it holds only while the same
 // pending task, route and core are current and Go says the held task may still
-// be asked about. What Go compares is in modules/chat/domain/task.
+// be asked about. What Go compares is in apps/engine/modules/chat/domain/task.
 
 const pending = { operationId: "operation-1" } as never;
 const route = {} as never;
@@ -24,11 +23,7 @@ function check(
     pendingTask: () => pending,
     chatGptRoute: () => route,
     desktopGoCore: () => core,
-    preparedTasks: createPreparedTasks(
-      () => go,
-      createOperationLedger(() => null),
-      createCleanups(),
-    ),
+    preparedTasks: createPreparedTasks(() => go, createCleanups()),
     buildId: "build-1",
     ...overrides,
   })(pending, route, core);

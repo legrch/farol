@@ -201,14 +201,6 @@ export function createExecutableHost(ports: ExecutableHostPorts) {
       : "invalid";
   }
 
-  async function selectedTunnelClientExecutable(): Promise<
-    string | "cancelled" | "invalid"
-  > {
-    const testExecutable = e2eTunnelClientExecutable();
-    if (testExecutable !== undefined) return testExecutable;
-    return path.join(directory, TUNNEL_CLIENT.entry);
-  }
-
   async function verifyTunnelClientExecutable(
     executablePath: string,
     expectedDiscovery?: Readonly<{ canonicalPath: string; sha256: string }>,
@@ -268,7 +260,6 @@ export function createExecutableHost(ports: ExecutableHostPorts) {
     selectedCodexExecutable,
     verifyCodexExecutable,
     e2eTunnelClientExecutable,
-    selectedTunnelClientExecutable,
     verifyTunnelClientExecutable,
   };
 }

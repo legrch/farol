@@ -1,16 +1,18 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { explainFailure, toolKinds } from "./answers.ts";
+import { explainFailure, toolKinds, before } from "./answers.ts";
 
 const root = new URL("../../../", import.meta.url);
 const source = (path: string) => readFileSync(new URL(path, root), "utf8");
 
 // Where a code that a tool answers with can be written.
 const goFolders = [
-  "transport/desktop",
-  "modules/computer/desktop/connector",
+  "pkg/envelope",
+  "pkg/server",
+  "pkg/socket",
+  "apps/engine/modules/computer/desktop/connector",
   ...["workspace", "mutation", "process", "browse"].map(
-    (name) => `modules/computer/contracts/${name}`,
+    (name) => `apps/engine/modules/computer/contracts/${name}`,
   ),
   ...[
     "authority",
@@ -21,16 +23,16 @@ const goFolders = [
     "mutation",
     "process",
     "workspace",
-  ].map((name) => `modules/computer/app/services/${name}`),
+  ].map((name) => `apps/engine/modules/computer/app/services/${name}`),
   ...["authority", "connector", "fence", "folder", "mutation", "process"].map(
-    (name) => `modules/computer/domain/${name}`,
+    (name) => `apps/engine/modules/computer/domain/${name}`,
   ),
-  "modules/task/desktop/delegation",
-  "modules/task/domain/task",
-  "modules/task/app/services/handoff",
-  "modules/task/app/ports/capability",
-  "modules/task/contracts/control",
-  "modules/task/contracts/thread",
+  "apps/engine/modules/task/desktop/delegation",
+  "apps/engine/modules/task/domain/task",
+  "apps/engine/modules/task/app/services/handoff",
+  "apps/engine/modules/task/app/ports/capability",
+  "apps/engine/modules/task/contracts/control",
+  "apps/engine/modules/task/contracts/thread",
 ];
 const files = [
   ...goFolders.flatMap((folder) =>
@@ -108,7 +110,22 @@ const rows: readonly (readonly [string, string, string])[] = [
   [
     "computer_shell_start",
     "call computer_workspace_catalogue",
-    "PROCESS_PREPARATION_POLICY_MISMATCH PROCESS_PREPARATION_AUTHORIZATION_CHANGED PROCESS_PREPARATION_WORKSPACE_STALE",
+    "PROCESS_PREPARATION_POLICY_MISMATCH PROCESS_PREPARATION_AUTHORIZATION_CHANGED",
+  ],
+  [
+    "computer_shell_start",
+    "may no longer be approved (computer_workspace_catalogue",
+    "PROCESS_PREPARATION_SCOPE_REFUSED",
+  ],
+  [
+    "computer_shell_start",
+    "every folder of this connection",
+    "PROCESS_PREPARATION_WORKSPACE_STALE",
+  ],
+  [
+    "computer_shell_start",
+    "press Check access on each folder that has not passed",
+    "PROCESS_PREPARATION_WORKSPACE_STALE",
   ],
   [
     "computer_workspace_read",
@@ -292,7 +309,7 @@ const byStatus =
   "COMPUTER_CONNECTION_CHECK_OUTCOME_UNKNOWN COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN COMPUTER_CONNECTOR_VERIFICATION_UNCONFIRMED PROCESS_CANCEL_UNKNOWN PROCESS_OBSERVATION_UNKNOWN PROCESS_OUTCOME_UNKNOWN PROCESS_PREPARATION_UNKNOWN PROCESS_RESERVATION_UNKNOWN TASK_NOT_SENT TASK_OBSERVATION_UNKNOWN TASK_OUTCOME_NEVER_KNOWN TASK_OUTCOME_UNKNOWN TASK_PROVIDER_REPORTED TASK_RUNTIME_OUTCOME_UNKNOWN TASK_TURN_NOT_STARTED WORKSPACE_MUTATION_OUTCOME_UNKNOWN " +
   // Retention, the owner's folder commands, snapshots and the connector's life.
   "PROCESS_CANCEL_PENDING PROCESS_COMPLETION_PENDING PROCESS_COMPLETION_UNAVAILABLE PROCESS_PUBLICATION_PENDING PROCESS_RESULT_ATTEMPT_CONSUMED PROCESS_RESULT_NOT_TERMINAL PROCESS_RESULT_WINDOW_LIMIT " +
-  "CONNECTOR_ALREADY_RUNNING CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN CONNECTOR_APP_VERIFICATION_STATE_CHANGED CONNECTOR_CONFIGURE_FAILED CONNECTOR_CREDENTIAL_MISSING CONNECTOR_CREDENTIAL_REQUIRED CONNECTOR_CREDENTIAL_STORE_FAILED CONNECTOR_DOCTOR_FAILED CONNECTOR_RECOVERY_AUTHORITY_UNAVAILABLE CONNECTOR_RECOVERY_PENDING_OPERATION CONNECTOR_RECOVERY_UNAVAILABLE CONNECTOR_RUNTIME_OUTCOME_UNKNOWN CONNECTOR_RUNTIME_UNREACHABLE CONNECTOR_START_FAILED CONNECTOR_STOP_REQUIRED CONNECTOR_STOP_UNCONFIRMED CONNECTOR_UPDATE_DRAINED CONNECTOR_WORKSPACE_LIMIT CONNECTOR_WORKSPACE_REQUIRED SETTINGS_INPUT_INVALID SETTINGS_WRITE_FAILED " +
+  "CONNECTOR_ALREADY_RUNNING CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN CONNECTOR_APP_VERIFICATION_STATE_CHANGED CONNECTOR_CONFIGURE_FAILED CONNECTOR_CREDENTIAL_MISSING CONNECTOR_CREDENTIAL_REQUIRED CONNECTOR_CREDENTIAL_STORE_FAILED CONNECTOR_DOCTOR_FAILED CONNECTOR_RECOVERY_AUTHORITY_UNAVAILABLE CONNECTOR_RECOVERY_PENDING_OPERATION CONNECTOR_RECOVERY_UNAVAILABLE CONNECTOR_RUNTIME_OUTCOME_UNKNOWN CONNECTOR_RUNTIME_UNREACHABLE CONNECTOR_START_FAILED CONNECTOR_STOP_REQUIRED CONNECTOR_STOP_UNCONFIRMED CONNECTOR_UPDATE_DRAINED CONNECTOR_WORKSPACE_LIMIT CONNECTOR_WORKSPACE_REQUIRED SETTINGS_CHANGE_NOT_SAVED SETTINGS_INPUT_INVALID SETTINGS_WRITE_FAILED " +
   "WORKSPACE_CHANGED_DURING_SNAPSHOT WORKSPACE_COMMAND_APPROVAL_REQUIRED WORKSPACE_COMMAND_CANCELLED WORKSPACE_COMMAND_EXECUTABLE_UNTRUSTED WORKSPACE_COMMAND_FAILED WORKSPACE_COMMAND_OUTPUT_TOO_LARGE WORKSPACE_COMMAND_SANDBOX_UNAVAILABLE WORKSPACE_COMMAND_TIMEOUT WORKSPACE_COMMAND_UNAVAILABLE WORKSPACE_COMMAND_UNSUPPORTED WORKSPACE_FILE_PICKER_CANCELLED WORKSPACE_FILE_SELECTION_INVALID WORKSPACE_GIT_ALTERNATES_UNSUPPORTED WORKSPACE_GIT_HEAD_UNBORN WORKSPACE_GIT_METADATA_NOT_APPROVED WORKSPACE_INDEX_CHANGED_DURING_SNAPSHOT WORKSPACE_MUTATION_BINDING_MISMATCH WORKSPACE_MUTATION_FAILED WORKSPACE_MUTATION_IN_PROGRESS WORKSPACE_MUTATION_NOT_ADMITTED WORKSPACE_MUTATION_NOT_PENDING WORKSPACE_MUTATION_PREVIEW_EXPIRED WORKSPACE_MUTATION_PREVIEW_NOT_FOUND WORKSPACE_MUTATION_RESULT_PENDING WORKSPACE_MUTATION_STATE_INVALID WORKSPACE_MUTATION_TERMINAL_IMMUTABLE WORKSPACE_NOT_GIT_REPOSITORY WORKSPACE_PICKER_CANCELLED WORKSPACE_READ_FAILED WORKSPACE_SELECTION_INVALID WORKSPACE_SNAPSHOT_CLONE_UNSUPPORTED WORKSPACE_SNAPSHOT_CROSS_VOLUME WORKSPACE_SNAPSHOT_TOO_LARGE WORKSPACE_TRACKED_LIST_TOO_LARGE WORKSPACE_TRACKED_PATH_UNSUPPORTED WORKSPACE_VERIFICATION_FAILED WORKSPACE_VERIFICATION_REQUIRED WORKSPACE_WRITE_APPROVAL_REQUIRED " +
   "connector_close_unconfirmed connector_health_expired connector_host_unavailable connector_launch_unconfirmed connector_mutation_boundary connector_mutation_capabilities_invalid connector_mutation_unsettled connector_open_refused_before_publication connector_open_unconfirmed connector_operation_id_forbidden connector_operation_id_required connector_original_stop_absent connector_polling_expired connector_process_capabilities_invalid connector_recovery_unavailable connector_verification_unavailable duplicate_operation_id invalid_connector_endpoint invalid_connector_mutation_binding invalid_connector_open invalid_connector_process_binding owner_stop " +
   // Words of this shape that are no code.
@@ -433,7 +450,7 @@ it.each([
   [
     "computer_workspace_write",
     "refused",
-    "This call changed nothing; if this operationId was sent before, that change may have been made: read it with computer_mutation_read. A new attempt needs a new operationId.",
+    "This call changed nothing. A new attempt needs a new operationId.",
   ],
   [
     "computer_workspace_write",
@@ -458,7 +475,7 @@ it.each([
   [
     "coding_task_create",
     "unavailable",
-    "This call did not do what was asked; if this operationId was sent before, read what became of it with coding_task_operation_read. A new request needs a new operationId.",
+    "This call did not do what was asked. A new request needs a new operationId.",
   ],
   [
     "coding_task_create",
@@ -557,4 +574,6 @@ it("gives the caller's page the sentences the tools say", () => {
         sentence.replace(/ A new (?:attempt|request) needs.*$/u, ""),
       );
     }
+  for (const sentence of Object.values(before))
+    expect(page).toContain(sentence);
 });

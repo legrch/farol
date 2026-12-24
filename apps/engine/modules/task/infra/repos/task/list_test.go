@@ -1,0 +1,154 @@
+package task
+
+import (
+	"bytes"
+	"errors"
+	"strconv"
+	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+)
+
+func TestListNamesEveryTaskInOrderWithoutPublishing(t *testing.T) {
+	j, m := filesystemFixture(t)
+	if rows, err := j.List(filesystemCtx); err != nil || len(rows) != 0 {
+		t.Fatal(rows, err)
+	}
+	running := filesystemLaunch(t, j, task.Codex)
+	i, prepared := filesystemCreate(task.Codex)
+	i.OperationID, i.TaskID, i.Admission.TaskID, i.Parent = "another", "a-task", "a-task", task.Parent{}
+	i.Binding.Writer.Path = "/fixture/another"
+	prepared.Binding = i.Binding
+	prepared.ID, prepared.Admission.Binding, prepared.Parent = i.TaskID, i.Admission, i.Parent
+	if _, err := j.Admit(filesystemCtx, i, 0, prepared); err != nil {
+		t.Fatal(err)
+	}
+	stored, writes := bytes.Clone(m.data), m.writes
+	rows, err := j.List(filesystemCtx)
+	if err != nil || len(rows) != 2 {
+		t.Fatal(rows, err)
+	}
+	if first := rows[0]; first.Snapshot.Task != prepared || first.Snapshot.Pending != "another" || first.Pending != task.Create {
+		t.Fatal("pending task", first)
+	}
+	if second := rows[1]; second.Snapshot.Task != running || second.Pending != "" {
+		t.Fatal("running task", second)
+	}
+	if m.writes != writes || !bytes.Equal(m.data, stored) {
+		t.Fatal("a list changed the stored image")
+	}
+}
+
+func TestListOfAnUnreadableJournalIsUnknown(t *testing.T) {
+	j, m := filesystemFixture(t)
+	m.unreadable = true
+	if rows, err := j.List(filesystemCtx); rows != nil || !errors.Is(err, task.ErrUnknown) {
+		t.Fatal(rows, err)
+	}
+}
+
+// The publication failed, so nobody knows whether the image has the last task.
+func TestListOfAFencedJournalIsUnknown(t *testing.T) {
+	j, m := filesystemFixture(t)
+	filesystemLaunch(t, j, task.Codex)
+	m.failBefore = true
+	i, prepared := filesystemCreate(task.Codex)
+	i.OperationID, i.TaskID, i.Admission.TaskID = "second", "second", "second"
+	prepared.ID, prepared.Admission.Binding = i.TaskID, i.Admission
+	if _, err := j.Admit(filesystemCtx, i, 0, prepared); !errors.Is(err, task.ErrUnknown) {
+		t.Fatal(err)
+	}
+	if rows, err := j.List(filesystemCtx); rows != nil || !errors.Is(err, task.ErrUnknown) {
+		t.Fatal("a list without the task that may be missing", rows, err)
+	}
+}
+
+// A task of a Chat starts beside another as before.
+func TestATaskWithoutAParentIsStoredOnlyInAFreeFolder(t *testing.T) {
+	j, _ := filesystemFixture(t)
+	filesystemLaunch(t, j, task.Codex)
+	for _, parent := range []task.Parent{{}, {ThreadID: "parent", TurnID: "parent-turn"}} {
+		i, prepared := filesystemCreate(task.Codex)
+		i.OperationID, i.TaskID, i.Admission.TaskID, i.Parent = "second", "second", "second", parent
+		i.Binding.Writer.Device = "9"
+		prepared.ID, prepared.Admission.Binding, prepared.Parent, prepared.Binding = i.TaskID, i.Admission, parent, i.Binding
+		_, err := j.Admit(filesystemCtx, i, 0, prepared)
+		if parent == (task.Parent{}) && !errors.Is(err, task.ErrBusy) || parent != (task.Parent{}) && err != nil {
+			t.Fatal(parent, err)
+		}
+	}
+}
+
+// A task without a parent goes on only while no other one took its folder.
+func TestAContinueIsStoredOnlyInAFreeFolder(t *testing.T) {
+	for _, taken := range []bool{false, true} {
+		j, _ := filesystemFixture(t)
+		i, prepared := filesystemCreate(task.Codex)
+		i.Parent, prepared.Parent = task.Parent{}, task.Parent{}
+		if _, err := j.Admit(filesystemCtx, i, 0, prepared); err != nil {
+			t.Fatal(err)
+		}
+		ref := filesystemReference(task.Codex, i.OperationID)
+		ended := prepared
+		ended.Reference, ended.Lifecycle, ended.DispatchID, ended.Admission.State = ref, task.Completed, i.OperationID, task.AdmissionClosed
+		if err := j.Finish(filesystemCtx, i.OperationID, task.Receipt{State: task.Known, Reference: ref, Lifecycle: task.Completed}, ended); err != nil {
+			t.Fatal(err)
+		}
+		if taken {
+			chat, next := filesystemCreate(task.Codex)
+			chat.OperationID, chat.TaskID, chat.Admission.TaskID = "chat", "chat", "chat"
+			next.ID, next.Admission.Binding = chat.TaskID, chat.Admission
+			if _, err := j.Admit(filesystemCtx, chat, 0, next); err != nil {
+				t.Fatal(err)
+			}
+		}
+		before, err := j.Read(filesystemCtx, i.TaskID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		i.OperationID, i.Action, i.Expected = "next", task.Continue, ref
+		i.Admission.TaskEpoch, i.Admission.TurnID = 2, "next-turn"
+		ended.Admission = task.ExecutionAdmission{Binding: i.Admission, State: task.AdmissionActive}
+		if _, err := j.Admit(filesystemCtx, i, before.Revision, ended); taken != errors.Is(err, task.ErrBusy) || !taken && err != nil {
+			t.Fatal(taken, err)
+		}
+	}
+}
+
+// The times are those of the retained events: of the create for the start, and
+// the last of any operation for what was heard last. A task without one has none.
+func TestListTellsWhenTheProviderFirstAndLastReported(t *testing.T) {
+	j, _ := filesystemFixture(t)
+	running := filesystemLaunch(t, j, task.Codex)
+	if rows, err := j.List(filesystemCtx); err != nil || rows[0].Started != 0 || rows[0].Seen != 0 {
+		t.Fatal(rows, err)
+	}
+	for n, at := range []uint64{300, 500} {
+		event := retainedEvent(running, uint64(n+1))
+		event.EventID, event.TimestampMillis = "event-"+strconv.Itoa(n), at
+		if err := j.RecordEvent(filesystemCtx, event); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if rows, err := j.List(filesystemCtx); err != nil || rows[0].Started != 300 || rows[0].Seen != 500 {
+		t.Fatal(rows, err)
+	}
+}
+
+// The end Codex reported of a turn is told beside the task, which nobody looked
+// at since.
+func TestListTellsTheEndCodexReportedOfTheTurn(t *testing.T) {
+	j, _ := filesystemFixture(t)
+	running := filesystemLaunch(t, j, task.Codex)
+	if rows, err := j.List(filesystemCtx); err != nil || rows[0].Reported != "" {
+		t.Fatal(rows, err)
+	}
+	ended := retainedEvent(running, 1)
+	ended.Kind, ended.ReportedLifecycle, ended.ItemID = task.ProviderTerminal, task.Interrupted, ""
+	if err := j.RecordEvent(filesystemCtx, ended); err != nil {
+		t.Fatal(err)
+	}
+	if rows, err := j.List(filesystemCtx); err != nil || rows[0].Reported != task.Interrupted || rows[0].Snapshot.Task.Lifecycle != task.Running {
+		t.Fatal(rows, err)
+	}
+}

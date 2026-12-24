@@ -36,8 +36,8 @@ former route with its answer, the order of its calls, what the stop journal was
 handed and the digest of the settings; `tests/integration/authority` replays
 them, and kills a drain after every step over the real stop journal. They and the
 receipt rows of `authority-change-digests.json` are not recorded again: the code
-they were recorded from is deleted. Five rows were since edited by hand for a
-stop left unfinished: two have a new answer, three gained a read of the stop
+they were recorded from is deleted. Six rows were since edited by hand for a
+stop left unfinished: three have a new answer, three gained a read of the stop
 journal.
 
 Where Go differs, on purpose:
@@ -65,17 +65,25 @@ Where Go differs, on purpose:
 
 ## Taking access away
 
-Removing a folder, making one read only and turning commands off only take
-access away. The settings owner withdraws the approval before it writes, so such
-a change waits for no stop that cannot be confirmed: over an unconfirmed Stop,
-an effect without a known end or a saved outcome that is not known it is
-applied all the same. A connector that runs is stopped by the ordinary halt, as
-a Stop stops it, and not by a drain: no original stop is journaled, so nothing
-is left to finish where the halt is not confirmed, and the next such change is
-not held by this one. Where nothing confirmed the stop, the write is told so
-and keeps the connector on record as of unknown outcome, under the new
-generation, so that Disconnect stays offered and a confirmed Stop settles it; a
-change that gives access is refused over it.
+Removing a folder, making one read only, turning commands off and removing the
+chosen Codex only take access away. The settings owner withdraws the approval
+before it writes, so such a change waits for no stop that cannot be confirmed
+and for nothing that cannot be read: over an unconfirmed Stop, a Stop marker or
+a stop journal that cannot be read, an effect without a known end or a saved
+outcome that is not known it is applied all the same. A change that gives access
+is refused over each of these, as before.
+
+A connector that runs is stopped by the ordinary halt, as a Stop stops it, and
+not by a drain: no original stop is journaled, so nothing is left to finish
+where the halt is not confirmed, and the next such change is not held by this
+one. A confirmed halt settles what was not confirmed before it. Where nothing
+confirmed the stop, the success carries `CONNECTOR_STOP_UNCONFIRMED` and the
+window says that the change is saved and the stop is not confirmed; a code the
+settings owner gives its own success stays in its place, unless a connector that
+ran was not confirmed stopped. The write is told the same and keeps the
+connector on record as of unknown outcome, under the new generation, so that
+Disconnect stays offered and a confirmed Stop settles it; a change that gives
+access is refused over it.
 
 A [stop left unfinished](#a-stop-left-unfinished) does not hold it either. The
 authority store then refuses every read, so nothing is served: the narrower
@@ -95,9 +103,9 @@ afterwards. Whom it binds:
   with `AUTHORITY_CHANGE_IN_PROGRESS`, nothing is served and a change that
   would move the approval writes nothing, unless it only
   [takes access away](#taking-access-away). The desktop starts over such a
-  refusal. Any other change of the authority's own, and the owner's Disconnect,
-  are answered `AUTHORITY_STOP_UNFINISHED`, and the window asks for a restart of
-  Farol; only the key change is still answered `AUTHORITY_CHANGE_IN_PROGRESS`.
+  refusal. Any other change of the authority's own, the key change among them,
+  and the owner's Disconnect, Connect and repair are answered
+  `AUTHORITY_STOP_UNFINISHED`, and the window asks for a restart of Farol.
 - A later core is not bound once its
   [fresh start](connector.md#the-desktop-calls) holds the lifetime alone and
   finds no shell command unproven. The release is held in memory only: a fresh
@@ -109,7 +117,8 @@ afterwards. Whom it binds:
   what the stop left, and then drops the entry, so that the launches after it
   resume as before. An automatic start refused for it first takes back the
   runtime an earlier run saved as running, unless it is drained: nothing runs,
-  so the window offers Connect, and a later launch has nothing to resume.
+  so the window offers Connect, and a later launch has nothing to resume. After
+  a crash the desktop's Stop [comes before it](#after-a-crash).
 - The store of the run before is free once its tunnel client's end is confirmed,
   where that core closed in order. After a kill the anchor ends the client
   shortly afterwards, and a client that survives can join nothing, for its
@@ -121,6 +130,37 @@ afterwards. Whom it binds:
   ends whatever the command left, and delete those files from the
   `execution-fence` folder under the profile's
   `secure-mcp-connector/computer-authority`.
+
+### After a crash
+
+Two rules take back a runtime that a dead run saved as running, in this order:
+
+1. The desktop's. After an app that did not end cleanly, and after an engine that
+   was lost while the owner's Stop or a change that stops the connector had no
+   answer, it asks the new core for an owner's Stop of its own, before it tells
+   the launch ([how](connector.md#the-go-owner-of-the-automatic-resume)). It asks
+   without looking at the stop journal. That Stop runs over a released entry and
+   leaves it: it says nothing about the change that was cut short. Over an entry
+   that still binds, for a shell command that is not proven over, it is refused
+   as everything else is.
+2. The refusal above, for each automatic start that comes later over an entry
+   that is still released: a launch after a clean run, a resume after sleep or a
+   called-off update, a recovery. After the first rule it usually finds nothing
+   saved.
+
+What the owner sees after the app crashed, once it runs again:
+
+| The tunnel client of the dead run | The desktop's Stop                | The window                                                                                        | Connect                                                                                                                              |
+| --------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| has ended                         | done                              | not connected, offers Connect                                                                     | starts, and drops the entry                                                                                                          |
+| still holds its lock              | unknown, after up to five seconds | the same: nothing of this core runs, so the saved runtime is taken back though the end is unknown | waits up to five seconds for the lock and starts; else its outcome is unknown, and Disconnect settles that once the client has ended |
+
+Neither row needs another start of the app: a client that was left binds no start by
+anything but its lock. Farol itself finishes the Stop of the second row
+[once that client has ended](connector.md#tunnel-client-process), but does not
+tell the desktop: until the owner connects or disconnects, a Quit is not
+confirmed, and the next start of the app asks for the Stop again. A saved runtime of unknown outcome is not taken back over an end that is
+unknown, so in the second row the window then offers Disconnect and not Connect.
 
 The saved settings say what holds then. The interrupted change is not applied
 for the owner; the publication of the saved settings restores the approval.

@@ -148,39 +148,54 @@ Computer root is in
 Known limitation: the separately selected preserved-record inspection and its
 IPC contract remain limited to 128 records. Fresh-start history inspection does
 not change that recovery limit or grant permission to replay an unknown effect.
-The fresh inspection streams the namespace. Three limits are separate:
+The fresh inspection streams the namespace and reads each record once, and once
+more only one that had changed just before (below). Three limits are separate:
 
 - **Aggregate.** There is no limit on the number of retained files or on their
-  total size. Memory follows the count of records (a witness and a decoded
-  parent or child per record), never their bytes: a store of 24 MiB of output
-  records keeps under 1/32 of that live after a full collection.
+  total size. What stays in memory is, per record, its key and the stamp of its
+  file; a decoded record stays only while a later check asks for it (an
+  unfinished process, a scratch folder and its cleanups, a self-test, an output
+  chunk that has not met its terminal). An ordinary settled write leaves nothing
+  else. A store of 24 MiB of output records keeps under 1/32 of that live after a
+  full collection.
 - **Per record.** Each record is still capped at 64 KiB (`maxRecordBytes`),
   must be a private (mode 0600, owner, one link) regular file of at least one
-  byte, and is read once per pass under a stable stat. A larger or malformed
-  record refuses.
-- **Descriptors.** One record descriptor is open at a time, plus the directory
-  being listed, so it runs within a descriptor limit of 128. The earlier
-  inspection held one descriptor per record.
+  byte, and is read under a stable stat. A larger or malformed record refuses.
+- **Readers.** At most a batch of 256 records is in memory, read and decoded by
+  no more than eight readers, so no more than eight record descriptors are open
+  at once and the inspection runs within a descriptor limit of 128.
 
-It lists the directory in batches. A first listing only validates names, so a
-name that is not a record key (a leftover stage file, for example) refuses
-before any record is opened. A second listing opens one record at a time,
-decodes it, keeps no record bytes and closes it. Each record keeps a witness (its
-stat and the digest of its bytes), and every group check (a cleanup child with its
-scratch parent, an output chunk with the terminal that names it) runs after the
-last record, so the verdict does not depend on listing order. A record that
-cannot be observed outranks one that fails qualification, as before. A third
-listing reads every record again and requires the same names, stat and bytes,
-and a final stat of every name catches a record that changed after its own second
-read. Every refusal other than the two former aggregate limits is unchanged: a
-malformed record, a record that is not private or not a regular file, a foreign
-identity, an orphan or incomplete output publication and cancellation. Native
-qualification covers a store past 4,096 files and 64 MiB at a descriptor limit
-of 128, agreement with the earlier hold-everything inspection under those walls,
-and the refusal order under several faults. Cold-start time grows linearly:
-3,332 files took about 0.3 s, 33,332 files about 3.3 s on one Mac. The 15 s
-startup handshake still bounds how large a store can be inspected synchronously;
-a later retention executor and time budget address that.
+It lists the directory in batches. The names are checked first, so a name that is
+not a record key (a leftover stage file, for example) refuses before any record
+is opened; the listing that looks for stage files does that under the same hold
+of the writer lock. A second listing reads each record, decodes it once, keeps no
+record bytes and closes it. A record says its schema version and kind at the
+start of its canonical line, which chooses its decoder; every decoder requires
+the whole canonical line. Records are counted one at a time in the order of the
+listing, and every group check (a cleanup child with its scratch parent, an
+output chunk with the terminal that names it) holds in any order. A record that
+cannot be observed outranks one that fails qualification. The write that the
+cleanup of a scratch file undoes is the one record read a second time.
+
+A last listing requires the same names, each still the same unchanged file:
+device, inode, size, modification and change times. A file system stamps those by
+its clock tick, so a record that had changed within 100 ms before it was read, or
+is stamped ahead, is read once more and compared by its digest; for every other a
+writer that ignores the lock is seen by what it does to the file's stat.
+The state root and the journal directory must be unchanged, which is checked
+before and after each listing of the names and at the end. Every refusal other than the two former
+aggregate limits is unchanged: a malformed record, a record that is not private
+or not a regular file, a foreign identity, an orphan or incomplete output
+publication and cancellation. Native qualification covers a store past 4,096
+files and 64 MiB at a descriptor limit of 128, agreement with the earlier
+hold-everything inspection, one read per record, and the refusal order under
+several faults.
+
+A start grows linearly with the store. `TestFreshStartAtScale` in
+`inventory_test.go` times it over synthetic records when `-fresh-scale` names the
+counts. The size of the store does not bound a start: the inspection counts what
+it has listed and read, and the desktop waits for as long as the count grows (see
+[a start that still reads](../../../../../startup-recovery.md#a-start-that-still-reads)).
 The separate staging baseline still inspects at most 128 records; beyond that,
 the optional Deep test is unavailable. Historical writable processes without
 confirmed descendant cleanup can independently withhold that test. Supporting

@@ -47,7 +47,7 @@ async function chat() {
 const number = "([0-9]+(?: ?\\* ?[0-9]+)*)";
 function go(file: string, written: string): number {
   const found = fs
-    .readFileSync(`modules/computer/${file}.go`, "utf8")
+    .readFileSync(`apps/engine/modules/computer/${file}.go`, "utf8")
     .match(new RegExp(written.replace("N", number)))?.[1];
   expect(found, `${file}: ${written}`).toBeDefined();
   return found!.split("*").reduce((all, factor) => all * Number(factor), 1);
@@ -143,7 +143,7 @@ it("names as refused only patterns that Go's own test refuses", async () => {
     (tool) => tool.name === "computer_workspace_search",
   )!.description!;
   const refused = fs.readFileSync(
-    "modules/computer/infra/filesystem/input_test.go",
+    "apps/engine/modules/computer/infra/filesystem/input_test.go",
     "utf8",
   );
   for (const pattern of ["(a+)+", "(ab|cd)+", "https?|ftp", "a+b+"]) {

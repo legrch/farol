@@ -71,7 +71,6 @@ describe("the owner's Stop", () => {
       "connector.start",
       "connector.repair",
       "connector.save-and-connect",
-      "connector.configure",
       "connector.check-health",
       "computer.verify-workspace",
       "general.update",

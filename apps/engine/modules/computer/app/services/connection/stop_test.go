@@ -1,0 +1,117 @@
+package connection
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+)
+
+func TestEachStopRecordsWhatItsAskerOwes(t *testing.T) {
+	done := capability.ConnectionAnswer{Status: Done}
+	for name, row := range map[string]struct {
+		by     Stopper
+		world  *world
+		status Status
+		code   string
+		drain  bool
+		calls  []string
+	}{
+		"owner": {Owner, &world{stop: done, stopped: Done}, Done, "", false,
+			[]string{"resume stop", "stopping", "stop owner", "record stop", "receipt", "resume stopped"}},
+		"update": {Update, &world{stop: done, stopped: Done}, Done, "", true,
+			[]string{"resume stop", "stopping", "stop update", "record update", "resume stopped"}},
+		"quit": {Quit, &world{stop: done}, Done, "", false, []string{"resume close", "closed", "stop"}},
+		"unconfirmed": {Owner, &world{stop: capability.ConnectionAnswer{Status: Unknown, Code: "U"}}, Unknown, "U", false,
+			[]string{"resume stop", "stopping", "stop owner", "resume stopped"}},
+		"unconfirmed for a client that was left": {Owner,
+			&world{stop: capability.ConnectionAnswer{Status: Unknown, Code: "U"}, left: true, stopped: Done}, Unknown, "U", false,
+			[]string{"resume stop", "stopping", "stop owner", "record stop", "resume stopped"}},
+		"renewed": {Renewed, &world{stop: done, stopped: Done}, Done, "", false,
+			[]string{"resume stop", "stopping", "stop renewed", "record stop", "receipt", "resume stopped"}},
+		"renewed for a client that was left": {Renewed,
+			&world{stop: capability.ConnectionAnswer{Status: Unknown, Code: "U"}, left: true, stopped: Done}, Unknown, "U", false,
+			[]string{"resume stop", "stopping", "stop renewed", "record stop", "resume stopped"}},
+		"an update's for a client that was left": {Update,
+			&world{stop: capability.ConnectionAnswer{Status: Unknown, Code: "U"}, left: true}, Unknown, "U", false,
+			[]string{"resume stop", "stopping", "stop update", "resume stopped"}},
+		"not recorded": {Update, &world{stop: done, stopped: Refused}, Unknown, "CONNECTOR_STOP_UNCONFIRMED", false,
+			[]string{"resume stop", "stopping", "stop update", "record update", "resume stopped"}},
+		"over a runtime of unknown outcome, ended": {Owner, &world{stop: done, stopped: Done, document: unknownRuntime()}, Done, "", false,
+			[]string{"resume stop", "stopping", "stop owner", "settle", "receipt", "resume stopped"}},
+		"over a runtime of unknown outcome, ended by an update": {Update, &world{stop: done, stopped: Done, document: unknownRuntime()}, Done, "", true,
+			[]string{"resume stop", "stopping", "stop update", "settle", "resume stopped"}},
+		"over a runtime of unknown outcome, not settled": {Owner, &world{stop: done, stopped: Refused, document: unknownRuntime()},
+			Unknown, "CONNECTOR_STOP_UNCONFIRMED", false, []string{"resume stop", "stopping", "stop owner", "settle", "resume stopped"}},
+		"over an unconfirmed stop of a runtime of unknown outcome": {Owner,
+			&world{stop: capability.ConnectionAnswer{Status: Unknown, Code: "U"}, document: unknownRuntime()}, Unknown, "U", false,
+			[]string{"resume stop", "stopping", "stop owner", "resume stopped"}},
+		"over an effect without a known end": {Owner, &world{stop: done, stopped: Refused, unsaved: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
+			document: unknownRuntime(), state: capability.ConnectionState{Unresolved: true}},
+			Unknown, "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN", false, []string{"resume stop", "stopping", "stop owner", "record stop", "resume stopped"}},
+		"over an unknown outcome that no end settles": {Owner, &world{stop: done, stopped: Refused, unsaved: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN"},
+			Unknown, "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN", false, []string{"resume stop", "stopping", "stop owner", "record stop", "resume stopped"}},
+		"receipt kept": {Owner, &world{stop: done, stopped: Done, receipts: errors.New("disk")}, Unknown, codeReceipt, false,
+			[]string{"resume stop", "stopping", "stop owner", "record stop", "receipt", "resume stopped"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := row.world
+			s := serve(t, w)
+			got, err := s.Stop(context.Background(), StopCommand{By: row.by})
+			if err != nil || got.Status != row.status || got.Code != row.code || (got.Drain != "") != row.drain {
+				t.Fatal(got, err)
+			}
+			expect(t, w, row.calls...)
+		})
+	}
+}
+
+// unknownRuntime is the document of a start whose end is not known.
+func unknownRuntime() *document.Object {
+	return first().With("connectors.secureMcp.runtime",
+		document.New(document.Pair{Key: "state", Value: "outcome_unknown"}))
+}
+
+// Farol's own starts are held by an owner's Stop that the settings did not take,
+// so the resume is told of every one of them, however the Stop ended.
+func TestTheResumeIsToldWhatTheSettingsTookOfTheOwnersStop(t *testing.T) {
+	done, unknown := capability.ConnectionAnswer{Status: Done}, capability.ConnectionAnswer{Status: Unknown, Code: "U"}
+	for name, row := range map[string]struct {
+		by    Stopper
+		world *world
+		want  capability.StopRecord
+	}{
+		"saved":                                  {Owner, &world{stop: done, stopped: Done}, capability.StopSaved},
+		"saved, receipt kept":                    {Owner, &world{stop: done, stopped: Done, receipts: errors.New("disk")}, capability.StopSaved},
+		"not saved":                              {Owner, &world{stop: done, stopped: Refused}, capability.StopUnsaved},
+		"perhaps saved":                          {Owner, &world{stop: done, stopped: Unknown}, capability.StopUnsaved},
+		"renewed, not saved":                     {Renewed, &world{stop: done, stopped: Refused}, capability.StopUnsaved},
+		"not settled":                            {Owner, &world{stop: done, stopped: Refused, document: unknownRuntime()}, capability.StopUnsaved},
+		"unconfirmed":                            {Owner, &world{stop: unknown, stopped: Done}, capability.StopUnsaved},
+		"over a client that was left":            {Owner, &world{stop: unknown, left: true, stopped: Done}, capability.StopSaved},
+		"over a client that was left, not saved": {Owner, &world{stop: unknown, left: true, stopped: Refused}, capability.StopUnsaved},
+		"refused":                                {Owner, &world{stop: capability.ConnectionAnswer{Status: Refused, Code: "R"}}, 0},
+		"an update's":                            {Update, &world{stop: done, stopped: Done}, 0},
+		"an update's, unsaved":                   {Update, &world{stop: done, stopped: Refused}, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := serve(t, row.world)
+			if _, err := s.Stop(context.Background(), StopCommand{By: row.by}); err != nil {
+				t.Fatal(err)
+			}
+			row.world.told(t, row.want)
+		})
+	}
+}
+
+// told checks what the resume was told last of the owner's Stop.
+func (w *world) told(t *testing.T, want capability.StopRecord) {
+	t.Helper()
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.record != want {
+		t.Fatalf("the resume was told %d, want %d", w.record, want)
+	}
+}

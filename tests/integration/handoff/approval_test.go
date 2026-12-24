@@ -12,8 +12,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/domain/document"
 )
 
 // What the owner decides, made as the window makes it: every fact enters through

@@ -3,7 +3,7 @@
 The desktop selects the Go apply/recovery helpers (`run-closed-release-helper`
 and `run-live-release-helper`); there is no Python fallback. The Go process
 observer and wait service are called by those entries through the Release updater
-(`modules/release/app/services/updater`). The retained Python
+(`apps/engine/modules/release/app/services/updater`). The retained Python
 [`process_start` and `wait_exit`](../../../../resources/native/update_helper.py)
 are the behavioural reference and are no longer dispatched. The TypeScript
 [`installed-update-helper` adapter](../../../../src/modules/release/infra/native/helper.ts)
@@ -14,12 +14,12 @@ retirement or installed acceptance.
 ## Prepared ownership and call graph
 
 The owning helper composes Release
-[`wait`](../../../../modules/release/app/services/wait/service.go)
+[`wait`](../../../../apps/engine/modules/release/app/services/wait/service.go)
 with its consumer-owned ports
-[`ProcessProbe`](../../../../modules/release/app/ports/client/probe.go) and
-[`ProcessWaitClock`](../../../../modules/release/app/ports/client/clock.go).
+[`ProcessProbe`](../../../../apps/engine/modules/release/app/ports/client/probe.go) and
+[`ProcessWaitClock`](../../../../apps/engine/modules/release/app/ports/client/clock.go).
 The concrete Release
-[`probe`](../../../../modules/release/infra/native/probe/probe.go)
+[`probe`](../../../../apps/engine/modules/release/infra/native/probe/probe.go)
 binds one immutable PID. Root boot composition validates concrete dependencies
 and injects the native observer and clock. No Computer internals, generic shell
 port, parallel updater, new journal schema or fallback engine is introduced.
@@ -64,7 +64,7 @@ dependencies before exposure; the app does not inspect runtime object identity.
 
 Production `probe.New` accepts PID 2..MaxInt32 and supports Darwin only.
 Unsupported platforms refuse before native observation. Its
-[`native boundary`](../../../../modules/release/infra/native/probe/boundary.go)
+[`native boundary`](../../../../apps/engine/modules/release/infra/native/probe/boundary.go)
 runs only `/bin/ps -p <decimal> -o lstart=`, with cwd `/`, no stdin or shell, and
 exactly `LANG=C.UTF-8` plus `PATH=/usr/bin:/bin`. It inherits no timezone or other
 environment. The token preserves the exact trimmed opaque UTF-8 bytes, 1..128
@@ -105,13 +105,13 @@ an application effect. An absent snapshot accompanied by an error proves nothing
 
 Two seams were listed here as blockers before selection:
 
-- [`handoff.verifyClosed`](../../../../modules/release/infra/native/handoff/quit.go)
+- [`handoff.verifyClosed`](../../../../apps/engine/modules/release/infra/native/handoff/quit.go)
   still flattens observer errors to its process-unknown code (marked uncertain).
   Preserving uncertain startup, timeout and cleanup separately from a completed
   refusal remains an open refinement of the selected route; it must not bypass
   inherited lease, marker or quit checks.
 - The helper preserves Python's terminal distinction in the Release updater
-  (`terminal`, `modules/release/app/services/updater/terminal.go`): explicit `Refusal` exits 70, while startup
+  (`terminal`, `apps/engine/modules/release/app/services/updater/terminal.go`): explicit `Refusal` exits 70, while startup
   exceptions, subprocess timeouts and other internal failures emit
   `phase=unknown`, `error=internal` and exit 79. The Go uncertainty flag alone
   is not a complete terminal/protocol mapping.
@@ -124,7 +124,7 @@ while retaining the desktop adapter responsibilities and accepted public DTOs.
 
 ## Evidence and retirement criteria
 
-[`probe_test.go`](../../../../modules/release/infra/native/probe/probe_test.go)
+[`probe_test.go`](../../../../apps/engine/modules/release/infra/native/probe/probe_test.go)
 imports the real app service into the native package. Controlled private native
 fixtures cover completed refusal versus startup/timeout/EOF uncertainty through
 Capture, Confirm and Wait; valid birth, reused birth, late absence, sticky native

@@ -1,4 +1,17 @@
-import type { ConnectionStatusView } from "../renderer/status";
+import type {
+  ConnectionRuntime,
+  ConnectionStatusView,
+} from "../renderer/status";
+import { connectionChecking, connectionRuntime } from "../connector/projection";
+import {
+  connectionFacts,
+  connectionState,
+  connectionTone,
+  connectionWords,
+  type ConnectionTone,
+} from "../renderer/tone";
+import { onboardingFacts } from "../../../src/ui/onboarding";
+import type { ProductSettings } from "../../../src/pkg/product-settings/contract";
 import { menuBarIconState } from "./tray";
 
 // The native menu bar item at startup. Hidden tests own no visible status
@@ -10,6 +23,65 @@ import { menuBarIconState } from "./tray";
 
 type MenuBarState = ConnectionStatusView["state"];
 type Dispose = () => void;
+type MenuBarConnection = Readonly<{
+  state: MenuBarState;
+  tone: ConnectionTone;
+  label: string;
+}>;
+
+/** The window's reading of the connection, from main's own facts. */
+export function menuBarConnection(
+  view: Readonly<{ state: MenuBarState }>,
+  runtime: ConnectionRuntime,
+  settings: ProductSettings | null,
+  buildId: string,
+  // What the window hears of as its connection check.
+  looking: boolean,
+  limited: boolean,
+): MenuBarConnection {
+  const state = connectionState(
+    connectionFacts({
+      runtime,
+      saved: settings?.connectors.secureMcp.runtime?.state,
+      current: onboardingFacts(settings, buildId).runtimeCurrent,
+      limited,
+      checking: looking,
+      transport: view.state,
+    }),
+  );
+  return {
+    state: view.state,
+    tone: connectionTone(state),
+    label: connectionWords[state],
+  };
+}
+
+/** Main's facts, read from their owners each time the item is shown. */
+export function menuBarReading(
+  owners: Readonly<{
+    status: () => Readonly<{ state: MenuBarState }>;
+    core: () =>
+      | (NonNullable<Parameters<typeof connectionRuntime>[0]> &
+          Readonly<{ limitedSession: boolean }>)
+      | null;
+    startupChecking: () => boolean;
+    admission: () => boolean;
+    settings: () => ProductSettings | null;
+    buildId: string;
+  }>,
+): () => MenuBarConnection {
+  return () => {
+    const core = owners.core();
+    return menuBarConnection(
+      owners.status(),
+      connectionRuntime(core, owners.startupChecking()),
+      owners.settings(),
+      owners.buildId,
+      connectionChecking(owners.startupChecking, owners.admission),
+      core?.limitedSession === true,
+    );
+  };
+}
 
 export type MenuBarPorts = Readonly<{
   enabled: boolean;
@@ -32,7 +104,7 @@ export type MenuBarPorts = Readonly<{
   showTask: (taskId: string) => void;
   requestUpdates: () => void;
   quit: () => void;
-  connection: () => Readonly<{ state: MenuBarState; label: string }>;
+  connection: () => MenuBarConnection;
   attached: (state: MenuBarState) => boolean;
 }>;
 
@@ -63,7 +135,7 @@ export async function startMenuBar(
         const attached = ports.attached(status.state);
         return {
           label: "Farol · " + status.label,
-          icon: menuBarIconState(status.state, attached),
+          icon: menuBarIconState(status.tone, attached),
           current: ports.runningTask()?.label ?? null,
         };
       },

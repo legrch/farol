@@ -103,6 +103,9 @@ describe("after a fresh start", () => {
 });
 
 describe("after the engine was replaced", () => {
+  // Of a recovery that nobody gave up.
+  const live = () => undefined;
+
   // One owner over the core that is there, as boot builds it.
   function swapped(
     old: Partial<LedgerBridge>,
@@ -127,7 +130,7 @@ describe("after the engine was replaced", () => {
       () => "refused",
     );
     swap();
-    const reopened = owner.reopen(false);
+    const reopened = owner.reopen(false, live);
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(second.recover).not.toHaveBeenCalled();
     // Its result reaches a ledger that has recovered nothing yet, and Go
@@ -142,6 +145,43 @@ describe("after the engine was replaced", () => {
     await owner.seal(Date.now() + 1_000, Promise.resolve());
   });
 
+  // The recovery of an engine that was given up on meets the next one here.
+  it.each([
+    ["while a command still ran", 0],
+    ["between the two journals", 1],
+    ["while the last one was read", 2],
+  ])("ends without a word once it was given up on %s", async (_name, asked) => {
+    let given = false;
+    let end = () => {};
+    const ends = () => new Promise<void>((resolve) => (end = resolve));
+    const { second, owner, swap } = swapped(
+      { finish: async () => unknown },
+      {
+        recover: async () => {
+          if (second.recover.mock.calls.length === asked) await ends();
+          return { status: "done", value: [] };
+        },
+      },
+    );
+    await owner.finish(id, {} as never);
+    swap();
+    const command =
+      asked === 0
+        ? owner.operation(ends, () => undefined)
+        : Promise.resolve(undefined);
+    const reopened = owner.reopen(false, () => {
+      if (given) throw new Error("GIVEN_UP");
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    given = true;
+    end();
+    await expect(reopened).rejects.toThrow("GIVEN_UP");
+    await command;
+    expect(second.recover).toHaveBeenCalledTimes(asked);
+    // What the old engine left unproven stays so for the next recovery.
+    expect(await owner.saved()).toBe(false);
+  });
+
   it("counts nothing of a call the old engine answered late", async () => {
     let answer!: (value: typeof unknown) => void;
     const { second, owner, swap } = swapped({
@@ -149,7 +189,7 @@ describe("after the engine was replaced", () => {
     });
     const late = owner.finish(id, {} as never);
     swap();
-    const reopened = owner.reopen(false);
+    const reopened = owner.reopen(false, live);
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(second.recover).not.toHaveBeenCalled();
     answer(unknown);
@@ -181,7 +221,7 @@ describe("after the engine was replaced", () => {
       );
       await owner.finish(id, {} as never);
       swap();
-      const answers = await owner.reopen(false);
+      const answers = await owner.reopen(false, live);
       expect(answers[deep ? "deep" : "task"]).toEqual(failed);
       await expect(
         owner.seal(Date.now() + 1_000, Promise.resolve()),
@@ -198,7 +238,7 @@ describe("after the engine was replaced", () => {
     );
     await owner.finish(id, {} as never);
     swap();
-    await owner.reopen(true);
+    await owner.reopen(true, live);
     expect(second.recover.mock.calls).toEqual([
       [false, true],
       [true, true],
@@ -230,7 +270,7 @@ describe("after the engine was replaced", () => {
         },
       );
       swap();
-      const reopened = owner.reopen(false);
+      const reopened = owner.reopen(false, live);
       await new Promise((resolve) => setTimeout(resolve, 0));
       await (step === "finish"
         ? owner.finish(id, {} as never)
@@ -250,7 +290,7 @@ describe("after the engine was replaced", () => {
     const { second, owner, swap } = swapped({});
     owner.stop();
     swap();
-    await owner.reopen(false);
+    await owner.reopen(false, live);
     expect((await owner.permit(id)).status).toBe("refused");
     expect(second.intent).not.toHaveBeenCalled();
   });
@@ -454,37 +494,5 @@ describe("Quit", () => {
     await expect(
       owner.seal(Date.now() + 1_000, Promise.reject(new Error("tasks"))),
     ).rejects.toThrow("tasks");
-  });
-
-  it("fails Quit for a result that another owner of Go refused", async () => {
-    const { owner } = ledger();
-    const lost = { status: "refused", code: "X" } as const;
-    expect(await owner.kept(async () => lost)).toEqual(lost);
-    await expect(
-      owner.seal(Date.now() + 1_000, Promise.resolve()),
-    ).rejects.toThrow("CHATGPT_TASK_JOURNAL_FAILED");
-    const send = vi.fn(async () => lost);
-    expect((await owner.kept(send)).status).toBe("refused");
-    expect(send).not.toHaveBeenCalled();
-  });
-
-  it("counts a write of another owner as its own", async () => {
-    let answer!: (value: typeof unknown) => void;
-    const { go, owner } = ledger();
-    const owed = owner.owed(
-      () => new Promise<typeof unknown>((resolve) => (answer = resolve)),
-    );
-    const saved = owner.saved();
-    answer(unknown);
-    expect(await owed).toEqual(unknown);
-    // Its lost answer is this ledger's: no update and no clean Quit follow.
-    expect(await saved).toBe(false);
-    expect(go.read).toHaveBeenCalledTimes(1);
-    await expect(
-      owner.seal(Date.now() + 1_000, Promise.resolve()),
-    ).rejects.toThrow("CHATGPT_TASK_JOURNAL_FAILED");
-    const send = vi.fn(async () => unknown);
-    expect((await owner.owed(send)).status).toBe("refused");
-    expect(send).not.toHaveBeenCalled();
   });
 });

@@ -1,0 +1,196 @@
+package settings
+
+import (
+	"context"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+)
+
+func TestWhatAChangeIsRefusedFor(t *testing.T) {
+	s, w := open(t, verified(t))
+	stale := uint64(9)
+	ruling := func(err error) rules.Change {
+		return func(*document.Object) (*document.Object, error) { return nil, err }
+	}
+	same := func(d *document.Object) (*document.Object, error) { return d, nil }
+	for name, row := range map[string]struct {
+		command ChangeCommand
+		status  Status
+		code    string
+	}{
+		"revision moved":  {ChangeCommand{Revision: &stale, Edit: same}, Refused, "AUTHORITY_CHANGE_IN_PROGRESS"},
+		"not held":        {ChangeCommand{Require: func(*document.Object) bool { return false }, Edit: same}, Refused, "SETTINGS_INPUT_INVALID"},
+		"the rule":        {ChangeCommand{Rule: ruling(rules.FolderMissing)}, Refused, "WORKSPACE_NOT_FOUND"},
+		"no rule ruled":   {ChangeCommand{Rule: ruling(errPort)}, Refused, "SETTINGS_UNAVAILABLE"},
+		"quit":            {ChangeCommand{Rule: same, Admit: func() bool { return false }}, Refused, "AUTHORITY_CHANGE_IN_PROGRESS"},
+		"not the answer":  {ChangeCommand{Rule: same, Holds: func(_, _ *document.Object) bool { return false }}, Refused, "SETTINGS_UNAVAILABLE"},
+		"no proof":        {ChangeCommand{Edit: same, Finishing: true}, Refused, "SETUP_INCOMPLETE"},
+		"nothing to save": {ChangeCommand{Rule: same, SkipUnchanged: true}, Done, ""},
+	} {
+		got := change(t, s, row.command)
+		if got.Status != row.status || got.Code != row.code || w.order() != "" {
+			t.Error(name, got.Status, got.Code)
+		}
+	}
+	// A rule that changes nothing still writes, so that the invalidations run.
+	outcome(t, change(t, s, ChangeCommand{Rule: same}), Done, "")
+	if w.order() != "save" {
+		t.Fatal("not written")
+	}
+}
+
+func TestAHostCheckHoldsTheWithdrawnSourceUntilItIsSaved(t *testing.T) {
+	s, w := open(t, verified(t))
+	host := rules.Host{ExecutablePath: "/x/codex", ExecutableSHA256: hex("a"), Version: "1.2.3",
+		Protocol: "codex-app-server/v2", SchemaSHA256: hex("b"), BuildID: hex("c")}
+	got := change(t, s, ChangeCommand{Edit: rules.RecordHost(host, "2026-10-04T09:00:00.000Z"), Host: true})
+	outcome(t, got, Done, "")
+	if got.Document.Text("nativeHosts.codex.executablePath") != "/x/codex" || s.floor != 0 || w.order() != "save" {
+		t.Fatal("host")
+	}
+}
+
+func hex(c string) string {
+	out := ""
+	for range 64 {
+		out += c
+	}
+	return out
+}
+
+func TestRouteClearAndRelease(t *testing.T) {
+	s, w := open(t, verified(t))
+	ctx := context.Background()
+	routed, err := s.Route(ctx, RouteCommand{Route: document.New(), Now: "2026-10-04T09:00:00.000Z"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	outcome(t, routed.Outcome, Refused, "SETTINGS_INPUT_INVALID")
+	w.ready = true
+	if routed, err = s.Route(ctx, RouteCommand{Route: document.New(), Now: "2026-10-04T09:00:00.000Z"}); err != nil {
+		t.Fatal(err)
+	}
+	outcome(t, routed.Outcome, Refused, "SETTINGS_INPUT_INVALID")
+	cleared, err := s.Clear(ctx, ClearCommand{OperationID: "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	outcome(t, cleared.Outcome, Refused, "WORKSPACE_MUTATION_NOT_PENDING")
+	released, err := s.Release(ctx, ReleaseCommand{OperationID: "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	outcome(t, released.Outcome, Done, "")
+	if w.order() != "" {
+		t.Fatal("nothing to do")
+	}
+}
+
+func TestAHoldEndsAfterItsCallerHasGone(t *testing.T) {
+	s, w := open(t, verified(t))
+	s.leases["x"] = w
+	gone, cancel := context.WithCancel(context.Background())
+	cancel()
+	answer(t)(s.Release(gone, ReleaseCommand{OperationID: "x"}))
+	if w.order() != "release" {
+		t.Fatal("still held")
+	}
+}
+
+// A completed edit's release waits behind no other change: its caller would
+// read the answer as lost.
+func TestAHoldEndsWhileAnotherChangeHasTheTurn(t *testing.T) {
+	s, w := open(t, verified(t))
+	s.leases["x"] = w
+	s.turn.lock()
+	defer s.turn.unlock()
+	ended := make(chan struct{})
+	go func() {
+		defer close(ended)
+		bounded, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
+		defer cancel()
+		_, _ = s.Release(bounded, ReleaseCommand{OperationID: "x"})
+	}()
+	select {
+	case <-ended:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the release waits for the turn")
+	}
+	if w.order() != "release" {
+		t.Fatal("still held")
+	}
+}
+
+// What a change states beside the document is taken under its turn, before the
+// publication of the change, and taken back where the change is not done.
+func TestWhatAChangeStatesBesideIsKeptOnlyWhereItIsDone(t *testing.T) {
+	s, w := open(t, verified(t))
+	same := func(d *document.Object) (*document.Object, error) { return d, nil }
+	for name, row := range map[string]struct {
+		command ChangeCommand
+		kept    bool
+	}{
+		"done":    {ChangeCommand{Edit: same}, true},
+		"refused": {ChangeCommand{Edit: same, Require: func(*document.Object) bool { return false }}, false},
+	} {
+		order := []string{}
+		row.command.Beside = func() func() {
+			if len(s.turn) != 1 {
+				t.Error(name, "taken outside the turn")
+			}
+			order = append(order, "taken "+w.order())
+			return func() { order = append(order, "undone") }
+		}
+		change(t, s, row.command)
+		want := []string{"taken "}
+		if !row.kept {
+			want = append(want, "undone")
+		}
+		if !slices.Equal(order, want) {
+			t.Error(name, order)
+		}
+		w.order()
+	}
+}
+
+// Each check a command asks for is kept: one never takes another's place.
+func TestAdmissionKeepsTheDurableCheckOfASettlement(t *testing.T) {
+	s, w := open(t, verified(t))
+	w.file = w.file.With("revision", uint64(7))
+	got := change(t, s, ChangeCommand{Edit: func(d *document.Object) (*document.Object, error) { return d, nil },
+		Settle: true, Admit: func() bool { return true }})
+	outcome(t, got, Refused, "SETTINGS_WRITE_FAILED")
+	if !got.SourceChanged || w.order() != "" || w.file.Count("revision") != 7 {
+		t.Fatal("a newer file was written over", got.SourceChanged)
+	}
+}
+
+func TestProofKeepsTheAdmissionOfAFinish(t *testing.T) {
+	s, w := open(t, verified(t))
+	asked := 0
+	got := change(t, s, ChangeCommand{
+		Edit:      rules.Journey("verify", true),
+		Finishing: true, Proof: func(*document.Object) bool { return true },
+		// Admitted when the write began, revoked before the replacement.
+		Admit: func() bool { asked++; return asked < 2 },
+	})
+	outcome(t, got, Refused, "SETTINGS_WRITE_FAILED")
+	if w.order() != "" || got.Document.Flag("setup.journey.dismissed") {
+		t.Fatal("written after the admission was revoked", asked)
+	}
+}
+
+func TestAChangeIsOneRuleOrOneEdit(t *testing.T) {
+	s, w := open(t, verified(t))
+	same := func(d *document.Object) (*document.Object, error) { return d, nil }
+	for name, command := range map[string]ChangeCommand{"both": {Rule: same, Edit: same}, "neither": {}} {
+		got := change(t, s, command)
+		if got.Status != Refused || got.Code != "SETTINGS_INPUT_INVALID" || w.order() != "" {
+			t.Error(name, got.Status, got.Code)
+		}
+	}
+}

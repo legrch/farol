@@ -5,6 +5,7 @@ import { engineDown } from "../../pkg/ipc/runtime";
 import { connectorAppTested } from "../../pkg/product-settings/connector-app-selection";
 import { Settings, retainedSetupIntents, useSetupIntents } from "./settings";
 import { setupChecklist } from "./setup-navigation";
+import { connectionPresentation } from "../../../apps/desktop/renderer/connection-presentation";
 import { signInPresentation } from "./sign-in-presentation";
 import { adjacentSetupSection, visibleSetupSection } from "./setup-checklist";
 import type { SetupSection } from "./setup-checklist";
@@ -40,6 +41,33 @@ const context: Record<SetupSection, { title: string; description: string }> = {
       "Create the app in ChatGPT with your tunnel, then test it end to end.",
   },
 };
+/**
+ * The steps as they are shown. What the rest of the window says of the
+ * connection stands over the connection step: a transport lost since it passed,
+ * or a check under way. The gate itself is left as it is.
+ */
+function shownChecklist(
+  snapshot: WindowSnapshot,
+  inputsChanged: boolean,
+  local: ReturnType<typeof useSetupIntents>,
+) {
+  const checklist = setupChecklist(snapshot, inputsChanged, local);
+  if (checklist.completed) return checklist;
+  const connection = connectionPresentation(snapshot, local);
+  const said = connection.transportNeedsAttention
+    ? ("unavailable" as const)
+    : connection.checking
+      ? ("pending" as const)
+      : null;
+  return {
+    ...checklist,
+    entries: checklist.entries.map((entry) =>
+      said && entry.step === "connection"
+        ? { ...entry, state: said, liveState: said }
+        : entry,
+    ),
+  };
+}
 /** Inline, read-only progress. Navigation cannot bypass a step's check. */
 export function SetupNavigation({
   snapshot,
@@ -64,7 +92,7 @@ export function SetupNavigation({
           Overview
         </button>
       </li>
-      {setupChecklist(snapshot, inputsChanged, local).entries.map(
+      {shownChecklist(snapshot, inputsChanged, local).entries.map(
         (entry, index) => (
           <li key={entry.step} data-check-state={entry.state}>
             <button
@@ -134,7 +162,7 @@ export function Setup({ snapshot, facade, onInputsChanged }: Props) {
     null,
   );
   const local = useSetupIntents(facade, snapshot);
-  const checklist = setupChecklist(snapshot, inputsChanged, local);
+  const checklist = shownChecklist(snapshot, inputsChanged, local);
   // A finished setup stays finished; its sign-in line says what the page is.
   const signedOut = signInPresentation(snapshot, local).label === "Signed out";
   const finishPending =
@@ -205,7 +233,10 @@ export function Setup({ snapshot, facade, onInputsChanged }: Props) {
             <p className="description">
               {checklist.completed
                 ? "Your setup is saved. View Home for the current connection status."
-                : checklist.ready
+                : checklist.ready &&
+                    checklist.entries.every(
+                      (entry) => entry.state === "verified",
+                    )
                   ? "Everything is ready. You can review any step."
                   : checklist.entries
                         .slice(0, 3)
@@ -260,14 +291,16 @@ export function Setup({ snapshot, facade, onInputsChanged }: Props) {
                             ? "Checking…"
                             : entry.liveState === "unknown"
                               ? "Waiting for confirmation"
-                              : {
-                                  signin: "Sign in with your ChatGPT account",
-                                  folders: "Choose folders for ChatGPT",
-                                  connection:
-                                    "Connect this Mac with your tunnel",
-                                  attachment:
-                                    "Add your app and confirm the connection",
-                                }[entry.step]}
+                              : entry.liveState === "unavailable"
+                                ? "Connection needs attention"
+                                : {
+                                    signin: "Sign in with your ChatGPT account",
+                                    folders: "Choose folders for ChatGPT",
+                                    connection:
+                                      "Connect this Mac with your tunnel",
+                                    attachment:
+                                      "Add your app and confirm the connection",
+                                  }[entry.step]}
                     </span>
                   </span>
                   <span

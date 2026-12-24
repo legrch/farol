@@ -12,11 +12,11 @@ import (
 	"io"
 	"os"
 
-	"github.com/legrch/farol/modules/computer/app/ports/peer"
-	service "github.com/legrch/farol/modules/computer/app/services/settings"
-	"github.com/legrch/farol/modules/computer/desktop/policy"
-	"github.com/legrch/farol/modules/computer/domain/document"
-	store "github.com/legrch/farol/modules/computer/infra/repos/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 )
 
 // alone is every owner around the document in a process that has none.
@@ -27,6 +27,7 @@ func (alone) Publish(context.Context, *document.Object) error          { return 
 func (alone) Served() peer.Served                                      { return peer.Served{Kind: peer.ServedNone} }
 func (alone) Behind() bool                                             { return false }
 func (alone) Amend(context.Context, *document.Object) error            { return nil }
+func (alone) Hold(context.Context) error                               { return nil }
 func (alone) Changed(context.Context, *document.Object, *document.Object) (bool, error) {
 	return false, nil
 }

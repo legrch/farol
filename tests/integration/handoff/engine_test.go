@@ -47,8 +47,8 @@ const (
 // gives. Only these lines differ between the engine of the journeys and the
 // released one.
 var switched = []struct{ file, line, instead string }{
-	{"modules/task/desktop/delegation/launch.go", "import (\n", "import (\n\t\"os\"\n"},
-	{"modules/task/desktop/delegation/launch.go", "TrustedTemp: temp.Value}",
+	{"apps/engine/modules/task/desktop/delegation/launch.go", "import (\n", "import (\n\t\"os\"\n"},
+	{"apps/engine/modules/task/desktop/delegation/launch.go", "TrustedTemp: temp.Value}",
 		`TrustedTemp: temp.Value, Handoff: HandoffRights{See: os.Getenv("` + rightsName + `") != "", Control: os.Getenv("` + rightsName + `") == "control"}}`},
 }
 
@@ -118,7 +118,7 @@ func build() (err error) {
 		return err
 	}
 	b.path = filepath.Join(b.directory, "farol")
-	command := exec.Command("go", "build", "-trimpath", "-overlay", file, "-ldflags", "-X github.com/legrch/farol/boot.BuildID="+buildID, "-o", b.path, "./cmd/farol")
+	command := exec.Command("go", "build", "-trimpath", "-overlay", file, "-ldflags", "-X github.com/legrch/farol/apps/engine/boot.BuildID="+buildID, "-o", b.path, "./apps/engine/cmd/farol")
 	command.Dir = root
 	if out, err := command.CombinedOutput(); err != nil {
 		return fmt.Errorf("%w: %s", err, out)

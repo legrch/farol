@@ -29,6 +29,7 @@ function snapshot(
     ...initial,
     status: "current",
     runtime: "ready",
+    connectionRuntime: "running",
     buildId,
     configuration: {
       status: "ready",

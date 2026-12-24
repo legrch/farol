@@ -10,7 +10,7 @@ import { createConfigurationDispatch } from "./dispatch";
 import { createConfigurationRequest } from "./request";
 import { createOperationLedger } from "../chat/ledger";
 import { createPreparedTasks } from "../chat/prepared";
-import { done, preparedBridge } from "../../../tests/support/prepared";
+import { preparedBridge } from "../../../tests/support/prepared";
 import { openAdmission } from "../../../tests/support/desktop-admission";
 import {
   fixtureWorkspaceId,
@@ -37,10 +37,6 @@ vi.mock("./request", async (original) => {
 function fixture(
   options: Readonly<{
     settings?: boolean;
-    /** A staged attachment the owner has not sent yet. */
-    attachment?: string;
-    /** Go's prepared task; a removal that leaves a copy. */
-    copiesStay?: boolean;
     ports?: object;
   }> = {},
 ) {
@@ -49,11 +45,12 @@ function fixture(
   const desktopAdmission = openAdmission({
     chatGptReadonlyTask: () => false,
     directChatStart: () => false,
-    chatGptAttachmentTask: () => false,
     workspaceEdit: () => false,
     codexAgent: () => false,
     hostCheck: () => false,
     connectorStart: () => false,
+    engineRestart: () => false,
+    engineDown: () => false,
   });
   const configuration =
     options.settings === false
@@ -87,20 +84,8 @@ function fixture(
     operationsStore: () =>
       ({ begin: async () => null, finish: async () => {} }) as never,
     statePaths: unused,
-    preparedTasks: createPreparedTasks(
-      () =>
-        preparedBridge({
-          cancel: async () => done({ removed: !options.copiesStay }),
-        }),
-      createOperationLedger(() => null),
-      stagingCleanups,
-    ),
+    preparedTasks: createPreparedTasks(() => preparedBridge(), stagingCleanups),
     compiledGoCore: () => null,
-    pendingChatGptAttachmentTask: () =>
-      options.attachment === undefined
-        ? null
-        : { operationId: options.attachment },
-    setPendingChatGptAttachmentTask: () => {},
     configurationFailure: failure,
     codexAgentOperationActive: () => false,
     directChatStart: () => null,
@@ -175,20 +160,6 @@ describe("configuration assembly", () => {
     await made.host.configureProduct({ kind: "model.status" });
     expect(createConfigurationDispatch).toHaveBeenCalledTimes(1);
     expect(createConfigurationRequest).toHaveBeenCalledTimes(1);
-  });
-
-  it("tells Quit of a discard that fails after its slot is cleared", async () => {
-    const operationId = "00000000-0000-4000-8000-000000000001";
-    const made = fixture({ attachment: operationId, copiesStay: true });
-    expect(
-      await made.host.configureProduct({
-        kind: "chatgpt.cancel-attachment-task",
-        operationId,
-      }),
-    ).toMatchObject({ ok: false, error: "CHATGPT_ATTACHMENT_STAGING_FAILED" });
-    await expect(made.stagingCleanups.settled()).rejects.toThrow(
-      "quit_attachment_cleanup_unconfirmed",
-    );
   });
 
   it("refuses a command while the settings are not there", async () => {

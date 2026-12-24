@@ -215,7 +215,7 @@ kind or of another shape is refused and changes nothing. A desktop answers
 `refused` with a code and `recovery` only for a failure it knows had no effect,
 and `lost` for anything else. No answer is expired: only the service abandons an
 effect. A code outside the closed list of
-[the adapter](../../../../modules/release/desktop/update/refusal.go) is taken as
+[the adapter](../../../../apps/engine/modules/release/desktop/update/refusal.go) is taken as
 `lost`, whatever status carried it. The
 [shared fixture](../../../../tests/fixtures/release-update-codes.json) holds the
 same list: what the desktop's port files give, what the driver says itself, the
@@ -368,12 +368,12 @@ release_gopath="$(mktemp -d "${TMPDIR:-/tmp}/farol-release-tests.XXXXXX")"
 mkdir -p "$release_gopath/src/github.com/legrch"
 ln -s "$PWD" "$release_gopath/src/github.com/legrch/farol"
 GO111MODULE=off GOPATH="$release_gopath" GOCACHE="$release_gopath/cache" \
-  go test -race github.com/legrch/farol/modules/release/domain \
-  github.com/legrch/farol/modules/release/app/services/update
+  go test -race github.com/legrch/farol/apps/engine/modules/release/domain \
+  github.com/legrch/farol/apps/engine/modules/release/app/services/update
 ```
 
-The accepted K1 stage now uses `go test -race ./modules/release/...`,
-`go vet ./modules/release/...` and `task test:core`. Both root and
+The accepted K1 stage now uses `go test -race ./apps/engine/modules/release/...`,
+`go vet ./apps/engine/modules/release/...` and `task test:core`. Both root and
 `resources/native/go` suites remain explicit until old archive resource retirement.
 The existing `task ci:fast` remains required; its pre-K0 execution did not discover
 these new Go packages.
@@ -402,5 +402,5 @@ requirements, not a currently available command.
 
 Current-alpha native journal persistence and its evidence limits are described in
 [journal.md](journal.md). Its borrowed admission is the production writer `JournalAdmission`
-(`journalAdmission`, `modules/release/app/services/updater/execution.go`), composed in
+(`journalAdmission`, `apps/engine/modules/release/app/services/updater/execution.go`), composed in
 both selected Go helper entries.

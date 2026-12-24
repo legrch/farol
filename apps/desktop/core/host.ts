@@ -1,6 +1,7 @@
 import type { OperationsLink } from "../operations/store.ts";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
+import { unlessAbandoned } from "../bridge/abandon.ts";
 import { AttestedCore } from "../bridge/attested.ts";
 import {
   desktopCoreExpectation,
@@ -37,7 +38,7 @@ import {
   type ContextSessionCallbacks,
 } from "../bridge/session.ts";
 import type { TaskSelectionRequest } from "../../../src/pkg/owner-config/contract";
-import { SettingsDocuments, SettingsPolicyBridge } from "../bridge/settings.ts";
+import { SettingsDocuments } from "../bridge/settings.ts";
 import { TunnelBridge } from "../bridge/tunnel.ts";
 import { ConnectionBridge } from "../bridge/connection.ts";
 import { LifetimeBridge } from "../bridge/lifetime.ts";
@@ -51,6 +52,7 @@ import {
   type ComputerCheckClaimRequest,
   type ComputerCheckPrepareRequest,
   type ComputerCheckAdvanceRequest,
+  type SettingsDocumentChange,
 } from "../bridge/wire.ts";
 import { qualifyProfileLaunch } from "../bridge/profile.ts";
 import { openNativeProfileStorage } from "../bridge/storage.ts";
@@ -90,6 +92,8 @@ export type DesktopBrowserConnection = Readonly<{
   // Synchronously revoke the exact host assignments before closing the pipe.
   // Revocation does not claim provider cancellation or clean module retirement.
   withdraw: () => void;
+  // Destroys the views the connection opened, for a core that has ended.
+  dispose?: () => void;
 }>;
 
 export type DesktopCoreSelection = Readonly<{
@@ -112,6 +116,8 @@ export type DesktopCoreSelection = Readonly<{
   // host's confirmed drain can clear that marker; Go terminal bytes cannot.
   previousHostDrainConfirmed: boolean;
   startupPurpose?: "fresh";
+  /** Told while the engine's start still reads what it retains. */
+  onStartReading?: () => void;
   build: BuildIdentity;
   artifactRoot: string;
   stateRoot: string;
@@ -119,7 +125,13 @@ export type DesktopCoreSelection = Readonly<{
   settings: () => ProductSettings;
   browser: (context: Readonly<Context>) => DesktopBrowserConnection;
   onLifecycleObservation?: (observation: BackendLifecycleObservation) => void;
+  // Called in the tick of the spawn: what it throws starts no process.
+  beforeSpawn?: () => void;
+  /** The owner's changes that the lost core before this one left open. */
+  unanswered?: readonly SettingsDocumentChange[];
   onQualificationObservation?: QualificationObserver;
+  /** Fires when the start is no longer wanted; see StartAbandoned. */
+  abandon?: AbortSignal | undefined;
 }>;
 
 // The rejection a cleanup gives for an engine whose exit was observed and was
@@ -127,6 +139,10 @@ export type DesktopCoreSelection = Readonly<{
 const uncleanExit = (error: unknown): boolean =>
   error instanceof BridgeError &&
   error.code === "fresh_session_terminal_unconfirmed";
+
+/** The rejection of a cleanup that waited for the exit in vain. */
+const gaveUp = (error: unknown): boolean =>
+  error instanceof BridgeError && error.code === "backend_cleanup_unconfirmed";
 
 const unpublished = (status: "refused" | "unknown") =>
   new BridgeError(status, "computer_publication_failed");
@@ -151,7 +167,6 @@ export class DesktopGoCore {
   private readonly taskModelCatalogue: TaskModelCatalogueBridge;
   // Go's search for the local Codex executables.
   readonly codexDiscovery: CodexDiscoveryBridge;
-  private readonly settingsPolicy: SettingsPolicyBridge;
   // Go's settings document: the changes asked of it and the states it shows.
   readonly documents: SettingsDocuments;
   // The live tasks' owner; nothing is touched until it is asked to open.
@@ -213,7 +228,6 @@ export class DesktopGoCore {
       client.verifiedContext,
       "chat.retired",
     );
-    this.settingsPolicy = new SettingsPolicyBridge(client);
     this.taskModelPolicy = new TaskModelPolicyBridge(client);
     this.taskModelCatalogue = new TaskModelCatalogueBridge(client);
     this.codexDiscovery = new CodexDiscoveryBridge(client);
@@ -339,14 +353,17 @@ export class DesktopGoCore {
     throw unpublished(status);
   }
   // A settings fault only Go finds is shown by the settings and publishes
-  // nothing, and so does a Stop left unfinished; neither ends the app. An
-  // unknown answer and a failed request do.
-  async publishStarted(): Promise<void> {
-    const { status, code } = await this.documents.publish();
+  // nothing, and so do a Stop left unfinished and a change left open;
+  // none ends the app. An unknown answer and a failed request do.
+  async publishStarted(
+    unanswered?: readonly SettingsDocumentChange[],
+  ): Promise<void> {
+    const { status, code } = await this.documents.publish(unanswered);
     if (status === "done") return;
     if (
       status === "refused" &&
       (this.documents.fault !== undefined ||
+        this.documents.withheld ||
         code === "AUTHORITY_CHANGE_IN_PROGRESS")
     )
       return;
@@ -422,11 +439,6 @@ export class DesktopGoCore {
       catalogue,
     );
   }
-  ruleSettings(revision: number, facts: string, command: string) {
-    if (this.closeResult)
-      throw new BridgeError("unavailable", "host_settings_policy_unavailable");
-    return this.settingsPolicy.decide(revision, facts, command);
-  }
   currentComputerConnectorBinding() {
     return this.backendAvailable ? this.connector?.currentBinding : undefined;
   }
@@ -444,6 +456,10 @@ export class DesktopGoCore {
     } catch {
       return false;
     }
+  }
+  /** Tells at once that this backend was lost; `onEnded` tells how it ended. */
+  onLost(listener: () => void): () => void {
+    return this.client.onLost(listener);
   }
   /**
    * Tells how this backend ended, also after this core was closed. Only an exit
@@ -606,6 +622,28 @@ export class DesktopGoCore {
     if (!this.closeResult) this.closeResult = this.closeOnce(false);
     return this.closeResult;
   }
+  /** The engine is lost: no request of it that is still served acts on a page. */
+  withdrawBrowser(): void {
+    this.browser?.withdraw();
+  }
+  // Releases a core whose engine is gone: what a failed start releases, which
+  // asks the engine nothing, and the views its browser opened. An engine that
+  // crashed or was killed shows no clean exit, so that one rejection, which
+  // follows the cleanup, is expected. So is that of a cleanup that had given up
+  // before the exit came. Any other is passed on.
+  async discard(): Promise<void> {
+    const failures: unknown[] = [];
+    await this.abortStartup().catch((error: unknown) => {
+      if (!uncleanExit(error) && !(this.client.ended && gaveUp(error)))
+        failures.push(error);
+    });
+    try {
+      this.browser?.dispose?.();
+    } catch (error) {
+      failures.push(error);
+    }
+    if (failures.length > 0) throw failures[0];
+  }
   private async closeOnce(retire: boolean): Promise<void> {
     // Quit leaves the core a bounded time: each call below keeps its own limit.
     let retirementError: unknown;
@@ -761,21 +799,27 @@ export async function startDesktopGoCore(
     selection.compiledResources !== undefined &&
     selection.compiledResources !== null
   )
-    await verifyCoreResources(
-      selection.artifactRoot,
-      selection.compiledResources,
-      expected,
-      qualificationDeadline,
-      selection.onQualificationObservation,
+    await unlessAbandoned(
+      verifyCoreResources(
+        selection.artifactRoot,
+        selection.compiledResources,
+        expected,
+        qualificationDeadline,
+        selection.onQualificationObservation,
+      ),
+      selection.abandon,
     );
   let shellBundle: Awaited<ReturnType<typeof attestShellRuntime>> | undefined;
   if (shell) {
     const appRoot = shellAppRoot(selection.artifactRoot);
-    shellBundle = await attestShellRuntime(
-      appRoot,
-      shell.support,
-      qualificationDeadline,
-      selection.onQualificationObservation,
+    shellBundle = await unlessAbandoned(
+      attestShellRuntime(
+        appRoot,
+        shell.support,
+        qualificationDeadline,
+        selection.onQualificationObservation,
+      ),
+      selection.abandon,
     );
     if (shellBundle.path !== appRoot)
       throw new BridgeError("refused", "shell_host_layout_mismatch");
@@ -795,6 +839,7 @@ export async function startDesktopGoCore(
   let released = false;
   const profile = {
     beforeSpawn: () => {
+      selection.beforeSpawn?.();
       handedToClient = true;
       return qualified.profile.beforeSpawn();
     },
@@ -838,12 +883,16 @@ export async function startDesktopGoCore(
       hostLifetimeId,
       childLaunchId,
       ...(codexRead ? { codexRead } : {}),
+      ...(selection.onStartReading
+        ? { onStartReading: selection.onStartReading }
+        : {}),
       // Go owns the settings document and the live tasks of this directory.
       stateDirectory: selection.stateRoot,
       ...(shellMetadata ? { shellMetadata } : {}),
       ...(selection.onLifecycleObservation
         ? { onLifecycleObservation: selection.onLifecycleObservation }
         : {}),
+      ...(selection.abandon ? { abandon: selection.abandon } : {}),
     });
   } catch (error) {
     if (!handedToClient && !released) {
@@ -863,7 +912,7 @@ export async function startDesktopGoCore(
     fresh,
   );
   try {
-    await host.publishStarted();
+    await host.publishStarted(selection.unanswered);
     host.connectBrowser(selection.browser(client.verifiedContext));
     return host;
   } catch (error) {

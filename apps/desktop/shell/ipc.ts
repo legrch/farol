@@ -9,6 +9,7 @@ import { isTrustedIpcSender } from "../window/sender";
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import type { ProductConfigurationService } from "../configuration/product";
 import { channels } from "../../../src/pkg/ipc/channels";
+import { connectionChecking } from "../connector/projection";
 import {
   parseNavigationShortcuts,
   type NavigationShortcuts,
@@ -22,9 +23,7 @@ import type { DesktopAdmission } from "../host/admission";
 import type { readChatHistoryView } from "../chat/history";
 import type { DesktopGoCore } from "../core/host";
 import type { EnginePort } from "../runtime/status";
-import { revisions } from "../operations/revision";
 import type { OperationsStore } from "../operations/store";
-import type { OperationsSnapshot } from "../renderer/operations-contract";
 import { updatesChannels } from "../renderer/updates/contract";
 import type { readRetiredRepliesView } from "../chat/retired";
 import type { runSelfTestCommand } from "../window/diagnostic";
@@ -92,7 +91,7 @@ export type IpcPorts = Readonly<{
   > | null;
   operationsStore: () => Pick<
     OperationsStore,
-    "setWorkspaceLabels" | "snapshot"
+    "setWorkspaceLabels" | "snapshot" | "view"
   >;
   startupConnectionChecking: () => boolean;
   connectionAdmissionInProgress: () => boolean;
@@ -234,19 +233,22 @@ export function createIpc(ports: IpcPorts) {
       operationsStore().setWorkspaceLabels(
         settings.settings.computer.workspaces,
       );
-    const toldOperations = revisions<OperationsSnapshot>();
     ipcMain.handle(channels.operations, async (event, known: unknown) => {
       if (!isTrustedIpcSender(event, window()))
         return { entries: [], corruptLines: 0, writeFailures: 1 };
-      const snapshot = await operationsStore().snapshot();
-      return toldOperations(
-        {
-          ...snapshot,
-          connectionChecking:
-            startupConnectionChecking() || connectionAdmissionInProgress(),
-        },
-        known,
-      );
+      // The window names the revision it holds. A reader that names none, as
+      // the first-launch witness, is told the snapshot itself.
+      const told =
+        typeof known === "string"
+          ? await operationsStore().view(known)
+          : await operationsStore().snapshot();
+      return {
+        ...told,
+        connectionChecking: connectionChecking(
+          startupConnectionChecking,
+          connectionAdmissionInProgress,
+        ),
+      };
     });
     ipcMain.handle(channels.selfTest, (event, value: unknown) =>
       isTrustedIpcSender(event, window()) &&

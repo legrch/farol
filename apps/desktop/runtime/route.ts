@@ -334,9 +334,11 @@ export async function startRouteBRuntime(
   // A fresh token per start: only a host this process launched knows it.
   const token = randomBytes(32).toString("base64url");
   // A summary writes the thread's private context too, so while Farol's tasks
-  // are not open none is started.
-  const inner = options.compaction;
-  const compaction: CodexChatGptCompaction = {
+  // are not open none is started, nor asked of the turns' owner, who may be
+  // gone.
+  const whileReady = (
+    inner: CodexChatGptCompaction,
+  ): CodexChatGptCompaction => ({
     compact: async (input) =>
       options.ready()
         ? inner.compact(input)
@@ -344,7 +346,7 @@ export async function startRouteBRuntime(
     ...(inner.prepareTurn
       ? { prepareTurn: (input) => inner.prepareTurn!(input) }
       : {}),
-  };
+  });
   const { owner } = options;
   const provider = await startCodexChatGptProvider({
     model: ROUTE_B_MODEL,
@@ -352,7 +354,9 @@ export async function startRouteBRuntime(
     conversation: chatGptTaskConversation(options.surfaces, options.relay),
     owner,
     ready: options.ready,
-    compaction: admittedCompaction(compaction, owner),
+    compaction: whileReady(
+      admittedCompaction(whileReady(options.compaction), owner),
+    ),
   });
   return {
     endpoint: { baseUrl: `${provider.baseUrl}/v1`, token },

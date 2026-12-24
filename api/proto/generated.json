@@ -1,0 +1,5 @@
+{
+  "api/proto/computer/v1/workspace.proto": "d7f62a92daf536ddb9e5f849ec0041cc2af0c63df8e79bfa470199a74e91ff35",
+  "gen/computer/v1/computerv1connect/workspace.connect.go": "fa4ada4df93ab8e52f6c7e26d479212dad193f3cd486b1ab16c8b2288fc50329",
+  "gen/computer/v1/workspace.pb.go": "8387da54ebf8644a391740a130cd670b9679eb1c0efd4d02bbb2146d72e64e99"
+}

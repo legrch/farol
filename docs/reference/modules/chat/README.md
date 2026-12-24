@@ -308,28 +308,46 @@ The record is `retained` with an address, or `unresolved` when the page gave
 none. A task that never reached the account changes nothing; every other
 outcome, an unknown one included, is saved. An address the next start would not
 open is refused, held to the same fixture origin the start named, and the
-earlier file stays. A start reads once, and writes only for the missed task
-below: a record that is corrupt, unsafe or unreadable, or whose retained address
-is not canonical, leaves the conversation `unavailable` and the file as it is. `Save`
-and `Clear` answer `written`, `refused` (nothing changed) or `unproven` (the
-record may have changed). Only `written` is success, and after any other answer
-to a `Save`, or an unproven `Clear`, the profile knows nothing of the record
-until the next start, so the write is not repeated.
+earlier file stays.
+
+A start reads once. A file that no run could use as the record, because it is
+damaged, cut short, of another schema or too large, is not a private file of
+this user, or cannot be opened by this user, and a record whose retained address
+is not canonical, is set aside: the entry is renamed to
+`chatgpt-conversation.set-aside-<n>.untold.json` beside it, under a free number,
+never over another, never read, followed or removed. The start then goes on
+without a record, the answer says `setAside`, and the window says that the file
+was kept aside. Once the window has read that notice, or the owner dismissed it,
+the desktop asks to recover again, and that repeat renames the file to
+`chatgpt-conversation.set-aside-<n>.json`. An app that ends before that leaves
+the untold name, and the next start says it again. Told means that the window
+had the notice, not that the owner looked. A start that fails after it set the
+file aside is answered `refused` though the file has moved; that is logged, and
+a later start says it. What was set aside settles nothing: a missed task below
+is still kept for review. A failure that may pass, as of the disk, an unsafe
+record directory and a rename that was refused leave the conversation
+`unavailable` and the file as it is; an unproven rename is answered `unknown`.
+`Save` and `Clear` answer `written`, `refused` (nothing changed) or `unproven`
+(the record may have changed). Only `written` is success, and after any other
+answer to a `Save`, or an unproven `Clear`, the profile knows nothing of the
+record until the next start, so the write is not repeated.
 
 The desktop asks `chat.conversation.recover` once at start, after the core is
-attached and `chat.conversation.remove` for the owner's reset; what a finished
-task leaves goes with that task (`chat.task.finish`). Each is answered `ok`,
-`refused` (nothing written) or `unknown`. `apps/desktop/chat/retained.ts` keeps
-the last answer and shows it without asking again: the view, what a task reports
-and why a new task is not admitted. A task's own continuity is returned to that
-task and not kept: what lasts follows the view. Without a Go core, before an answer and
-after an unanswered change it shows `unavailable`, so nothing is sent over a
-record that is not proven. An unanswered change is final for the run: no further
-change leaves, no later answer replaces what is shown, and Quit and an update
-stay unconfirmed. Quit closes it only after every admitted command has ended,
-and waits for the calls under way; a finished task that still came too late
-leaves Quit and an update unconfirmed. A running conversation is still
-the desktop's own reason to refuse a new task.
+attached, and once more after the window had the notice of a file set aside, and
+`chat.conversation.remove` for the owner's reset; what a finished task leaves
+goes with that task (`chat.task.finish`). Each is answered `ok`, `refused`
+(nothing written, but for the start above) or `unknown`.
+`apps/desktop/chat/retained.ts` keeps the last answer and shows it without
+asking again: the view, what a task reports and why a new task is not admitted.
+A task's own continuity is returned to that task and not kept: what lasts
+follows the view. Without a Go core, before an answer and after an unanswered
+change it shows `unavailable`, so nothing is sent over a record that is not
+proven. An unanswered change is final for the run: no further change leaves, no
+later answer replaces what is shown, and Quit and an update stay unconfirmed.
+Quit closes it only after every admitted command has ended, and waits for the
+calls under way; a finished task that still came too late leaves Quit and an
+update unconfirmed. A running conversation is still the desktop's own reason to
+refuse a new task.
 
 Reset, preparation and submit take the one `chatgpt-task` lane
 (`host/admission.ts`): a reset until the page is reset, a submit until its task
@@ -624,7 +642,7 @@ answer announced: after the write of a Cancel, after an owed write, and after an
 task write that outlasted its bound. At most one is queued.
 
 The turn service lives over the live task service of the run, through
-`modules/task/contracts/turn` and `infra/peer/task`, which gives each registry
+`apps/engine/modules/task/contracts/turn` and `infra/peer/task`, which gives each registry
 call five seconds. A Begin still waiting when they pass is refused and never
 writes; one already writing is unproven and finishes on its own. The records are
 in `provider-turns` below the launch's state directory, where the desktop app's
@@ -715,6 +733,9 @@ Cancel name and the codes the wire takes.
 - Once the channel is lost no turn or summary is taken, a running page gets no
   grant, also not one Go answers afterwards, its response ends unknown and its
   thread stays held.
+  `tests/contract/engine-restart.test.ts` ends a real engine with work under way,
+  starts a second one over the same files, and reads from what each received that
+  nothing was sent twice.
 - Go's `Settle` takes only a started turn. One that no page was asked for ends
   with `lost`, one claimed and never started with `refuse`; both release the
   record.
@@ -808,9 +829,9 @@ prepared task's owner, and in the journal of a deep-test attempt by
 [one-shot operations](oneshot.md#deep-test-and-connection-test)).
 `apps/desktop/chat/ledger.ts` is the one caller of both in the app:
 
-- a Send follows only a granted answer to the call that stored its intent: a
-  deep test's `chat.check.intent`, an attachment task's `chat.task.submit`; any other answer
-  that is not a plain refusal drops the preview and is reported as unconfirmed;
+- a Send follows only a granted answer to the call that stored its intent, a deep
+  test's `chat.check.intent`; any other answer that is not a plain refusal drops
+  the preview and is reported as unconfirmed;
 - a done answer whose record is not in the phase its command ends in is unknown;
   a cancelled preview keeps refused and unknown apart up to the window;
 - recovery is asked once, at the start of the app, before anything can send;
@@ -821,7 +842,7 @@ prepared task's owner, and in the journal of a deep-test attempt by
   deadline, in one order (`boot/quit.ts`): the commands and task saves, then
   the saved conversation closes, then the ledger, then the core. A command that
   has not ended, an unproven write and a result the ledger refused leave the
-  quit unconfirmed. The two previews' own preparation is
+  quit unconfirmed. The preview's own preparation is
   not waited for: it holds a file picker open and sends nothing;
 - an installed update waits while a write of the run is unconfirmed or Go does
   not answer.
@@ -856,7 +877,9 @@ A read-only task has no record and no copy: its one Send is the Go read intent
 from the admission to the Send, and `desktop/read` serves them as
 `chat.readonly.*`; `app/services/dispatch` sends a queued turn once
 (`chat.conversation.dispatch`). [One-shot operations](oneshot.md) has the steps.
-An attachment task has both:
+An attachment task has both. `chat.task.prepare`, `submit`, `finish` and `cancel`
+serve it, and nothing in the desktop calls them: the app asks only `recover` and
+`current`.
 
 - `prepare` copies the picked files, then records the operation; a record that
   was not stored keeps no copy. Of two preparations one is held. `current` and
@@ -896,15 +919,12 @@ elsewhere nothing is staged. No failure names a file, and neither a prompt nor a
 file name reaches a log or a code. The path the picker answered crosses the wire
 once.
 
-`apps/desktop/chat/prepared.ts` is the desktop's side. It shows the preview,
-opens the picker and drives the page of an attachment task with the message Go
-wrote. It asks `current` before the picker, counts the calls that write the
-ledger with its own, keeps no preview and permits no click from the Quit claim on, and lets Quit
-wait for every removal of copies (`attachment-staging`): first for the admitted
-commands, which may still start one, then for the removals, so that a late
-failure is in the drain receipt. The core is closed all the same. The saved
-conversation is still asked at the same three points: after the picker, with the
-submit and directly before the click.
+`apps/desktop/chat/prepared.ts` is the desktop's side. It asks `recover` once for
+each engine, and Quit waits for that removal of copies (`attachment-staging`), so
+that a late failure is in the drain receipt; the core is closed all the same. It
+asks `current` for a read-only task: before the file picker opens, and when the
+account of a pending preview is asked about. Of a held preview it names the
+one on screen.
 
 ## Turn and five-slot scheduling
 
@@ -1081,8 +1101,8 @@ HTTP, native host or filesystem durability observation. It is not live acceptanc
 Use Core's root module and the installed toolchain; do not create a nested module:
 
 ```sh
-GOTOOLCHAIN=local GOPROXY=off go test -race -cover ./modules/chat/...
-GOTOOLCHAIN=local GOPROXY=off go vet ./modules/chat/...
+GOTOOLCHAIN=local GOPROXY=off go test -race -cover ./apps/engine/modules/chat/...
+GOTOOLCHAIN=local GOPROXY=off go vet ./apps/engine/modules/chat/...
 node tooling/check-go-architecture.mjs
 ```
 

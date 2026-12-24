@@ -33,7 +33,7 @@ import {
 
 /**
  * One call's answer. `refused` left nothing that is not proven. `lost` may have:
- * the call is never sent again, and modules/chat/desktop/route says what Go then
+ * the call is never sent again, and apps/engine/modules/chat/desktop/route says what Go then
  * still holds. A turn code can be either: it is `lost` when the turn is refused
  * and its record or task write is not proven. `reason` says why a continuation
  * was refused.

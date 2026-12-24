@@ -101,7 +101,7 @@ an activation fallback for `Create`/`Open`.
 
 Chat's recovery and inspection commands require an exact inventory of a closed
 profile's Computer root
-([`ComputerNames` and `ComputerExtra`](../../../../modules/chat/domain/recovery/namespace.go)).
+([`ComputerNames` and `ComputerExtra`](../../../../apps/engine/modules/chat/domain/recovery/namespace.go)).
 Always there: `computer-access.json`, the empty `computer-access.lock` and
 `.mutation-writer.lock`, and `mutations/`. There once used: the Stop ledger, the
 connection-check history and the predecessor's check journal, each with its
@@ -128,13 +128,16 @@ The Go methods below are privileged composition methods, not wire methods:
 | `Admit(ctx, revision, admission, participant)`    | Derive from the current stored approval through existing domain rules. An existing identical participant is observed without a write; rebinding its identity or policy is refused. |
 | `Delegate(ctx, revision, parentID, delegation)`   | Narrow the active parent's existing grant through the same domain rules.                                                                                                           |
 | `RevokeApproval(ctx, revision)`                   | Remove approval and retain its last generation. Cached approval at that generation cannot restore it.                                                                              |
-| `RevokeParticipant(ctx, revision, participantID)` | Revoke that lineage and retain its identities across restart.                                                                                                                      |
+| `RevokeParticipant(ctx, revision, participantID)` | Revoke that lineage. Its identities stay saved until a later write needs their room.                                                                                               |
 
 Revisions are optimistic concurrency checks inside native serialization. A stale
 revision cannot overwrite a newer revocation. They are not stable operation IDs
-or a second journal/claim engine. Tombstones prevent stale admission or startup
-restore from silently resurrecting consent. Reapproval requires a later owner
-approval generation; it is an explicit owner update, not renewal.
+or a second journal/claim engine. The approval generation is kept durably, so
+startup restore cannot silently resurrect consent. A participant's revocation
+lasts while the participant is saved; once it is removed to make room it is
+remembered for the current backend lifetime, and later lifetimes rely on freshly
+minted participant identities. Reapproval requires a later owner approval
+generation; it is an explicit owner update, not renewal.
 
 The existing `authority.Derive`, `Create`, `Delegate`, `Narrow` and authorization
 rules remain the policy mechanism. Raw participants cannot be put into this
@@ -148,6 +151,32 @@ admission identity and narrowing. The store validates their relationship; it
 does not manufacture UI consent, import a request-supplied launch document, or
 claim that UID checks alone prove which peer sent a command.
 
+## Who admits a participant
+
+Three services save one, and a shipped window reaches only the first:
+
+| Admits                      | Reached                                                                   | Saves         | Revokes                              |
+| --------------------------- | ------------------------------------------------------------------------- | ------------- | ------------------------------------ |
+| `app/services/session` open | ChatGPT, through the connector                                            | one an open   | the session's close or the next open |
+| `app/services/intent` admit | `chat.readonly.prepare`, sent only from the Chat sheet that nothing opens | one a preview | nobody                               |
+| `app/services/relay` bind   | tests alone compose it (`ChatComputer`)                                   | one a turn    | nobody                               |
+
+The connector keeps at most one participant that is not revoked. A close revokes
+it, or keeps it for the next open of the same connector generation and
+publication, which resumes it; an open that cannot resume it revokes it before
+it admits another. A conversation and a tool call of ChatGPT save nothing: a
+call derives its execution lease in memory. So a run saves one identity for its
+first connection and one more for each connection that follows a Stop or a
+change of the key, the tunnel or the approval, at most 32 in ten minutes. All but
+the last are revoked, and removed when room is needed: participants in use never
+reach the bound.
+
+The read intent and the relay revoke nothing when their preview or turn is over.
+Should a window reach either again, its owner has to revoke the participant
+then: the Chat read service once a preview is discarded or its turn has ended,
+the relay once its turn has ended. The Store cannot tell that from a saved
+entry.
+
 ## Native persistence and uncertainty
 
 `computer-access.json` and `computer-access.lock` live only in the directory
@@ -157,20 +186,35 @@ replaced by this adapter. The current-view format is a versioned canonical JSON
 document. Counters are decimal strings; expiry preserves the existing positive
 safe Unix-millisecond representation. Domain and public wire DTOs are unchanged.
 
-Writes are bounded to 1 MiB and 256 retained participant identities, the
-bounds of the 0.5.24 reader, so the retained predecessor opens every snapshot
-this build writes from one within them. After a rollback from a later release,
-a snapshot already above 256 may still be rewritten without growing, so
-revocation and approval renewal are never blocked; admission is refused while
-it is above. Reads have no participant count limit, only a 16 MiB
-corruption guard, so a later release's larger snapshot opens here. The write
-bound is lifted in the release after next, once the rollback predecessor reads
-larger snapshots. Revoked participants are kept. Connector reconnects within
-one backend lifetime and connector generation resume one participant, so the
-bound counts generations, backend lifetimes and other admissions, not
-reconnects. Workspace,
-exclusion and exact-path bounds retain the existing admission limits. Saturation
-fails closed before publication; identities or exclusions are never dropped.
+Writes are bounded to 1 MiB and 256 retained participant identities, the bounds
+of the 0.5.24 reader, so the retained predecessor opens every snapshot this
+build writes from one within them. After a rollback from a later release, a
+write that adds nothing to a snapshot already above either bound still passes:
+one that keeps a count above 256 without growing it, or that adds no
+participant and no byte beside the revision number. So revocation and approval
+renewal are never blocked; an admission first makes room as below, which brings
+the snapshot within the bounds. Reads have no participant count limit, only a
+16 MiB corruption guard, so a later release's larger snapshot opens here. The
+write bound is lifted in the release after next, once the rollback predecessor
+reads larger snapshots. Connector reconnects within one backend lifetime and
+connector generation resume one participant, so the bound counts generations,
+backend lifetimes and other admissions, not reconnects. Workspace, exclusion
+and exact-path bounds retain the existing admission limits.
+
+Participants are kept until an admission, a delegation or an approval would
+pass a write bound. A larger approval can do so by itself, and no connection
+admits anyone before it is saved. Only then are the ones that are provably gone
+removed, in the same commit: a revoked participant, and one that was already
+saved when this backend opened the Store. The Store's lock is held for the
+backend lifetime, and a backend keeps the participants it works with in memory
+only, so none saved by an earlier one can be used again. An unfinished effect
+loses nothing: its journal carries its whole binding, and every access check
+reads the current caller's participant, not the recorded one. The parents of a
+participant that stays, stay with it. Within the backend lifetime a removed
+participant answers as a revoked one: it reads as absent, its identity is not
+admitted again and a revocation of it succeeds. What the running backend
+admitted and did not revoke is never removed; where those alone fill a bound,
+the write fails closed before publication. Exclusions are never dropped.
 The internal encoding has exactly one form: unknown, duplicate, missing,
 differently cased keys, invalid enums/counters and trailing data are refused.
 
@@ -225,13 +269,13 @@ if err != nil {
 native := filesystem.New(trustedHome)
 service := workspacesvc.New(owner, native, clock)
 contract := workspacect.New(service)
-// Register the existing desktop.ReadMethod with Core's exact backend context.
+// Open the read of apps/engine/modules/computer/rpc/workspace with Core's exact backend context.
 // Root lifetime drains work and closes owner once.
 ```
 
 Proposed shared changes remain with their owners:
 
-- Core/Lead `boot/container/serve.go`: inject the repository/native/live clock into
+- Core/Lead `apps/engine/boot/container/serve.go`: inject the repository/native/live clock into
   existing constructors and existing method registration; own drain/teardown.
   No read wire, handwritten socket protocol, or default approval is required.
 - Desktop/Lead: transfer current owner approval updates and participant admission

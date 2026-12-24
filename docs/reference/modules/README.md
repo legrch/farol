@@ -1,7 +1,7 @@
 # Go module documentation
 
 Canonical module specifications live here; executable Go packages remain under
-`modules/`. Each module index retains its contracts, historical source pins and
+`apps/engine/modules/`. Each module index retains its contracts, historical source pins and
 acceptance limits.
 
 - [Computer](computer/README.md): access, admission, files and process execution.

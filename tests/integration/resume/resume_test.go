@@ -18,13 +18,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/computer/app/ports/capability"
-	service "github.com/legrch/farol/modules/computer/app/services/resume"
-	"github.com/legrch/farol/modules/computer/desktop/policy"
-	"github.com/legrch/farol/modules/computer/domain/authority"
-	connector "github.com/legrch/farol/modules/computer/domain/connector"
-	"github.com/legrch/farol/modules/computer/domain/document"
-	"github.com/legrch/farol/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/resume"
+	"github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 const (
@@ -747,7 +747,7 @@ func TestTheResumeAnswersAsTheDesktopDid(t *testing.T) {
 			t.Run(r.Name, func(t *testing.T) { update(t, r) })
 		case "own":
 			// The rule over two documents is replayed where it lives, in
-			// modules/computer/domain/settings.
+			// apps/engine/modules/computer/domain/settings.
 		default:
 			t.Fatalf("unknown row %q", r.Op)
 		}

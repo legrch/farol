@@ -86,7 +86,10 @@ describe("relay wiring in main", () => {
     );
     const source = await readFile(launchSource, "utf8");
     expect(source.replace(/\s+/g, " ")).toContain(
-      "await done.bridge.initializeCallerRelay(); proceed(); if (FAROL_MODEL_ENABLED) await done.contextHost.initializeRouteBRuntime(); }",
+      "await done.bridge.initializeCallerRelay(); proceed(); await startRouteRuntime(done); }",
+    );
+    expect(source.replace(/\s+/g, " ")).toContain(
+      "): Promise<void> { if (FAROL_MODEL_ENABLED) await done.contextHost.initializeRouteBRuntime(); }",
     );
     expect(source.match(/bridge\.initializeCallerRelay\(/g)).toHaveLength(1);
   });

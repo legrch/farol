@@ -79,8 +79,8 @@ func run(m *testing.M) int {
 			return 1
 		}
 	}
-	arguments := append([]string{"build", "-trimpath", "-ldflags", "-X github.com/legrch/farol/boot.BuildID=" + buildID, "-o", binary}, engineFlags...)
-	build := exec.Command("go", append(arguments, "./cmd/farol")...)
+	arguments := append([]string{"build", "-trimpath", "-ldflags", "-X github.com/legrch/farol/apps/engine/boot.BuildID=" + buildID, "-o", binary}, engineFlags...)
+	build := exec.Command("go", append(arguments, "./apps/engine/cmd/farol")...)
 	build.Dir = filepath.Join("..", "..")
 	if out, err := build.CombinedOutput(); err != nil {
 		fmt.Fprintf(os.Stderr, "build the engine: %v\n%s", err, out)
@@ -448,6 +448,13 @@ func (e *engine) stop(t *testing.T) {
 	handoff := "handoff-" + e.context.BackendGeneration
 	prepared := data[wire.CoreRetirementPrepared](t, "CoreRetirementPrepared",
 		e.ok("core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: handoff}, "retire-"+handoff))
+	e.leave(t, prepared)
+}
+
+// leave is the rest of that Quit, once the retirement was prepared.
+func (e *engine) leave(t *testing.T, prepared wire.CoreRetirementPrepared) {
+	t.Helper()
+	handoff := prepared.HandoffId
 	acknowledged := data[wire.CoreRetirementAcknowledged](t, "CoreRetirementAcknowledged",
 		e.ok("core.retirement.ack", wire.CoreRetirementACK{HandoffId: handoff, ReceiptDigest: prepared.ReceiptDigest}, "ack-"+handoff))
 	e.end(t)

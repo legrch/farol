@@ -43,7 +43,10 @@ import {
   freshChatNamespaces,
   selectFreshChatJournal,
   assertFreshReady,
+  assertPreservedAcrossStart,
   assertPreservedEntries,
+  custodyAfterStart,
+  journalSaysNothing,
 } from "./fixtures/fresh-startup-witness.ts";
 import { createRequire } from "node:module";
 
@@ -289,8 +292,12 @@ async function custody(stateRoot, workspace, retiredChat) {
       for (const name of (await fs.readdir(file)).sort())
         await walk(path.join(file, name), `${label}/${name}`);
     } else {
-      const { sha256, physical } = await regular(file);
+      const { bytes, sha256, physical } = await regular(file);
       result[label] = { sha256, physical };
+      const [, session] =
+        /^chat\/([^/]+)\/chat\/chat-lifecycle\.json$/u.exec(label) ?? [];
+      if (session)
+        result[label].saysNothing = journalSaysNothing(session, bytes);
     }
   }
   for (const name of ["profile.json", "chat", "computer/mutations"])
@@ -1150,13 +1157,14 @@ async function scenario({
           delete retained.setup[key];
         return retained;
       };
-      await configure({ kind: "connector.select-client" });
+      await configure({ kind: "connector.discover-client" });
       await configure({
-        kind: "connector.configure",
+        kind: "connector.save-and-connect",
+        operationId: randomUUID(),
+        buildId: build.identity.buildId,
         tunnelId: "connector_only_owned_fixture",
         runtimeKey: "synthetic-connector-only-runtime-key",
       });
-      await configure({ kind: "connector.start" });
       const record = await poll(
         tunnelRecord,
         (value) => value?.phase === "running",
@@ -1324,7 +1332,12 @@ async function scenario({
               path.join(stateRoot, "go-core", archives[0]),
             );
       row.afterReopen = await custody(stateRoot, workspace, archives[0]);
-      preserved(relocated, row.afterReopen, true);
+      // A start removes nothing from a Chat root that it put aside.
+      const reopened = archives.length
+        ? relocated
+        : custodyAfterStart(relocated).kept;
+      if (archives.length) preserved(relocated, row.afterReopen, true);
+      else assertPreservedAcrossStart(relocated, row.afterReopen);
       const reopenedSettings = await json(path.join(stateRoot, "config.json"));
       row.settingsAfterReopen = reopenedSettings;
       assert.deepEqual(
@@ -1441,7 +1454,7 @@ async function scenario({
         await quit();
       }
       const afterRestartQuit = await custody(stateRoot, workspace, archives[0]);
-      for (const [key, value] of Object.entries(relocated))
+      for (const [key, value] of Object.entries(reopened))
         if (
           (key === "chat" || key.startsWith("chat/")) &&
           key !== "chat/chat-lifecycle.json"
@@ -1483,7 +1496,7 @@ async function scenario({
         "GENERATION_REUSED",
       );
       row.afterReopen = await custody(stateRoot, workspace);
-      preserved(row.afterQuit, row.afterReopen);
+      assertPreservedAcrossStart(row.afterQuit, row.afterReopen);
       row.history = {
         status: "NOT_RUN-history-UI-unavailable",
         custody: "PASS-original-records-in-place",
@@ -1597,7 +1610,7 @@ async function scenario({
         child.pid,
       );
       row.afterRecovery = await custody(stateRoot, workspace);
-      preserved(row.beforeTransition, row.afterRecovery);
+      assertPreservedAcrossStart(row.beforeTransition, row.afterRecovery);
       assert.deepEqual(
         site.driver.snapshot(),
         row.ledger,
@@ -1627,7 +1640,9 @@ async function scenario({
       );
       await quit();
       row.afterRecoveryQuit = await custody(stateRoot, workspace);
-      for (const [key, value] of Object.entries(row.beforeTransition))
+      for (const [key, value] of Object.entries(
+        custodyAfterStart(row.beforeTransition).kept,
+      ))
         if (key === "chat" || key.startsWith("chat/"))
           assert.deepEqual(
             row.afterRecoveryQuit[key],

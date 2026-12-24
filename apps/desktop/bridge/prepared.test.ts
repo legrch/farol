@@ -4,7 +4,7 @@ import { PreparedTaskBridge } from "./prepared.ts";
 import type { ChatTaskFinish, Json, Outcome } from "./wire.ts";
 
 // The client over a scripted core. The real Go owner answers these methods in
-// modules/chat/desktop/task.
+// apps/engine/modules/chat/desktop/task.
 
 const context = { profileId: "profile", backendGeneration: "1" };
 const operationId = "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90";

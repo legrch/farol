@@ -138,6 +138,85 @@ Offline contract tests demonstrate diagnostic projection and refusal propagation
 through controlled ports. They do not establish original-child cleanup, native
 leases, arbitrary interrupted-effect recovery or any successful live handoff.
 
+## An engine lost while the app runs
+
+The Go core can end while the window stays: it crashes, is killed, or stops
+answering and is ended. Main starts another one in the same run of the app. The
+order of that is the function `replace` in `apps/desktop/core/replace.ts`, which
+is its only list; `apps/desktop/boot/restart.ts` says what each step is over the
+owners of the run, and `apps/desktop/core/restart.ts` whether and when one is
+started. It runs in the startup sequence, so Quit waits for it as for startup.
+
+- Admission closes in the tick of the loss. A command, a Route B request and a
+  Cancel are refused with a code that says so; none of them becomes unknown. The
+  bootstrap, layout, the support file, Quit and the owner's Try again still work.
+- Nothing starts before the end of the exact old process was seen. An end that
+  is not seen is shown as a stopped engine, and Try again starts nothing either.
+  This is what keeps two engines apart at `config.json` and the operations log,
+  which have no lock between processes; the profile has its own.
+- Nothing written to the old pipe is written to the new one. What was under way
+  is unknown and stays so. The exception is `operation.log.labels`, which is sent
+  to each engine: it only gives names to references and does nothing.
+- There are at most three starts in ten minutes. After that, or after a refusal,
+  the engine is shown as stopped until the owner presses Try again. A Quit ends
+  it between two steps; an update waits for a restart and a restart for an update.
+- The connector is given back where it ran under an engine of this run and no
+  Stop of the owner was done since, also while its client was being recovered, or
+  where the run of the app before this one ended cleanly and left it saved; and
+  only once every Stop of the owner, and every change that stops it, was answered
+  as done. Whichever of the two allows it, giving it back counts with the starts
+  of a connector that keeps being lost: at most three in ten minutes over all
+  engines of the run, then the owner starts it.
+- A Stop that was not done, and a change whose engine was lost before its answer,
+  is made anew as a Stop: before the new engine is told that it may resume, it is
+  asked for an owner's Stop of its own, with an operation of its own. Done, it
+  records that nothing is to be resumed. Not done, that engine resumes nothing,
+  and Quit asks for that Stop once more. Not done then either, the Quit is not
+  confirmed, so that the next start is an unclean one. An unclean start asks for
+  the same Stop, because the run before may have lost one: a clean Quit after it
+  leaves nothing to resume either. A Stop that waits for the client of an earlier
+  run is finished by the engine itself once that client is gone. A state that the
+  engine shows after its answer ends it here too.
+- An update that is called off gives no connection back while a Stop has no done
+  answer.
+- A change of the access whose engine was lost before the answer stays unknown
+  and is not made again. The new engine is told of it, and of one that the lost
+  engine withheld, with its first publication, and looks whether it is in the
+  saved settings. Where it is, nothing is withheld and nothing is said. Where the
+  settings still allow what it was to take away, nothing is served. A check of a
+  folder and a change of other settings count as none.
+- Until then Home and the setup steps say that the change may not have been saved
+  and, where that is one folder or the writing in one, what is still allowed. A
+  start of the connector is refused in the same words: its client would find
+  nothing served. The owner makes the change again or chooses Use these settings.
+  A relaunch of the app serves the saved settings; see
+  [settings](reference/modules/computer/settings.md).
+- The reading of the records is given up after 60 seconds, for the owner to
+  start again. What of it still waits then asks and writes nothing.
+- Work the window admitted before the loss is waited for, for 30 seconds. A
+  ChatGPT page that runs longer leaves the engine stopped, for the owner to start.
+  A Ping does not wait for its receipt any longer: only the lost engine could
+  have had it, so the Ping ends not confirmed and holds nothing up.
+
+The ChatGPT page and the window are not opened again, nor is a Route B runtime
+that is open; one that startup could not open over the lost engine is opened. A
+loss during startup is not repaired: a startup that fails over it fails as before,
+and one that finishes is followed by a restart.
+
+No update is offered while the engine is stopped. One could be looked for and
+downloaded without it, but not installed, by the owner or at Quit: both hold Go
+first, so that nothing is admitted while the app is replaced, and without an
+engine they are refused with `UPDATE_WORK_PENDING`.
+
+A Quit gives up the start of an engine at once, as at startup: see
+[Quit while the engine starts](desktop-core.md#quit-while-the-engine-starts).
+Without a successor it is still the lost engine that did not close in order, and
+the Quit is recorded as not confirmed. A Quit waits for any other step that runs
+within its own ten seconds.
+
+`tests/integration/engine-kills.test.ts` kills the built engine at each step of
+the owner's flows and checks what holds after the restart.
+
 ## Independent fresh admission
 
 Ordinary compiled-Go desktop startup selects fresh admission, including after a
@@ -172,10 +251,36 @@ It holds the existing fresh-session, lifecycle, handoff and result
 claims when present. The fresh-session claim is a retained flock resource, not a
 permanent restriction on future capabilities. Busy, partial or changed claims
 refuse. Each new `chat/fresh-<generation-hash>/chat` is created exclusively and
-never reopened. Earlier session directories are retained, so admission lists the
-root in bounded batches and sets no total entry ceiling on it. Original Chat,
-mutation and Task journals remain in place.
+never reopened. An earlier session directory that holds anything is retained, so
+admission lists the root in bounded batches and sets no total entry ceiling on
+it. Original Chat, mutation and Task journals remain in place.
 Historical UNKNOWN stays UNKNOWN. Every native request rechecks retained claims.
+
+### A start that still reads
+
+The handshake is answered only after composition, and a large journal takes
+longer to read than the desktop's 15 s for it. While the engine composes the
+journal's owners it writes, at most once a second and only when the count grew,
+
+    farol-reading <count>
+
+on its diagnostics (standard error). The count is of names listed and records
+read; it says nothing else. A short start writes no line. The line is no part of
+the framed protocol and needs no negotiation: an older desktop only counts the
+bytes of the diagnostics, and an older engine writes nothing, so that either pair
+behaves as before.
+
+The desktop starts the handshake's 15 s again for each higher count, so a start
+fails only when nothing moved for that long: a read that hangs on a volume that
+stopped answering stands still, because a record is counted after its file
+answered. A repeated or falling count, or any other text, moves nothing. This
+holds for the engine that takes the place of a lost one too: however long it
+reads, it is one start of the three and no failure. After
+3 s of a launch that reads, the splash shows one sentence that says so; a restart
+has no splash.
+`tests/engine/reading_linux_test.go` holds the built engine to this over a slow
+volume and over one that stops answering, and over a large journal when
+`-journal` names its size.
 
 ### Chat root lock
 
@@ -215,16 +320,17 @@ and Codex read selection. Their existing authority and confinement still apply.
 The existing mutation writer lock also protects a read-only process-history
 inspection before new mutable work is composed. All canonical records, output
 chunks and original owner/profile/computer bindings must qualify. The
-inspection streams the store one record at a time, so neither the number nor the
-total size of retained records is limited (each record keeps its 64 KiB cap);
-the 128-record bound now applies only to the optional staging baseline.
-Corruption, unsupported records, a name that is not a record key, changed roots
-or a record that changes during inspection refuse as
-`FRESH_SESSION_PROCESS_SAFETY_UNCONFIRMED`. A second pass re-reads every record
-and requires the same names, metadata and bytes; a final stat of every name then
-catches a metadata or size change after that record's own re-read. It does not
-detect a write that changes nothing the stat shows, or one made after the final
-stat; the writer lock excludes cooperating writers only.
+inspection streams the store a batch at a time and reads each record once (one
+that had changed within 100 ms before it was read, or is stamped ahead, is read
+again and compared by its digest), so
+neither the number nor the total size of retained records is limited (each record
+keeps its 64 KiB cap); the 128-record bound now applies only to the optional
+staging baseline. Corruption, unsupported records, a name that is not a record
+key, changed roots or a record that changes during inspection refuse as
+`FRESH_SESSION_PROCESS_SAFETY_UNCONFIRMED`. A last listing requires the same
+names, each still the unchanged file that was read. It does not detect a change
+of any other record that the stat does not show, or one made after that listing;
+the writer lock excludes cooperating writers only.
 
 After the existing core and MCP owner locks exclude the old owners, a canonical
 writable process reservation without a terminal, or a terminal without confirmed
@@ -268,6 +374,33 @@ collector tests qualify reap→Cancel→publication ordering. None of these prov
 one assembled writable Shell→Quit→Electron-reopen journey, live provider tools,
 actual owner-profile admission, package or installed acceptance. These remain
 separate gates. No live recovery is implied by these tests.
+
+### Former sessions that hold nothing
+
+Every fresh start leaves a session directory, also one in which nothing was said.
+Before it creates its own, a start removes the former ones that hold nothing,
+under its exclusive Chat root lock, so that no session is live. Nothing opens a
+former session: only the process that made one knows its path, and the names are
+read only by admission itself. "Nothing" is exactly what the three owners of a
+session write before the first message, or a part of it, where each file is there
+whole, empty or not at all:
+
+- an empty `chat-handoff.claim` and an empty `chat-lifecycle.claim`;
+- a `chat-lifecycle.json` that is byte for byte the first record of the backend
+  the directory is named after, with no write and no predecessor, as it began or
+  as a Quit retired it without a turn, and that names the directory it is in;
+- a `chat-results` directory that holds only the claim which binds an empty
+  store to the directories it is in.
+
+Any other name or byte, another mode or owner, a second link, a held lock or a
+failed call keeps the whole session. So does a file torn in its first write or a
+`.tmp` file of a replacement, which an interrupted start can leave, and a store
+that names other directories, as one put back from a backup does. Removal goes
+from the deepest file up, each journal before its claim, so an interrupted
+removal leaves a part of nothing that a later start removes. A start spends at
+most one second on this, stops only between two sessions, and leaves the rest to
+later starts. The root's claim stays, and with it the refusal of ordinary owners
+below.
 
 ### Watchdog group observation
 

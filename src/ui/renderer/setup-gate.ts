@@ -32,7 +32,7 @@ import { setupSections, type SetupCheckpoint } from "./setup-checklist";
 export type SetupResultState =
   "success" | "stale" | "unknown" | "pending" | "refused" | "missing";
 type SetupAction = Readonly<{
-  kind: "refresh" | "guide" | "chatgpt";
+  kind: "refresh" | "guide" | "chatgpt" | "keep";
   label: string;
   destination?: "setup-guide" | "tunnels";
 }>;
@@ -59,7 +59,6 @@ const commands: Record<SetupCheckpoint, readonly string[]> = {
   folders: ["computer.", "connector.stop"],
   connection: [
     "connector.discover-client",
-    "connector.configure",
     "connector.save-and-connect",
     "connector.start",
     "connector.stop",
@@ -207,15 +206,24 @@ const unconfirmedElsewhere = {
   connection: "A connection action",
 };
 
+// When the start limit opens again, by the clock the owner reads. A minute is
+// rounded up: the time named is one at which a start works.
+function reconnectFrom(retryAtMillis: string | undefined): string {
+  if (retryAtMillis === undefined)
+    return "Wait up to ten minutes, then connect again.";
+  const at = new Date(Math.ceil(Number(retryAtMillis) / 60_000) * 60_000);
+  return `Connect again at ${at.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })} or later.`;
+}
 // Go gave up starting the lost connection again: Connect is the way on.
 const KEEPS_STOPPING =
   "The connection keeps stopping. Farol tried three times in ten minutes; choose Connect to try again.";
 
 // What Go still refuses a change of the folders for, and what ends it.
 const folderChange =
-  /^settings:computer\.(?:choose-workspace|add-workspace|remove-workspace|update-access|update-commands|update-file-policy):/u;
+  /^settings:computer\.(?:choose-workspace|add-workspace|remove-workspace|update-access|update-commands|update-file-policy|keep-settings):/u;
 const connectionChange =
   /^settings:connector\.(?:save-and-connect|start|repair|stop):/u;
+const STOP_UNFINISHED = "AUTHORITY_STOP_UNFINISHED";
 /** A refused write, by what had already happened when it was refused. */
 export const NOT_SAVED: Readonly<Record<string, string>> = {
   SETTINGS_NOT_SAVED:
@@ -238,7 +246,7 @@ const refusals: Record<string, string> = {
 };
 // The sentences a page must show whatever step is open: each alone says what to
 // do, so it comes before older and general refusals. One with an id is said of
-// that command only.
+// that command only; the id of a key change goes on with its operation.
 const SAID_ON_EVERY_STEP: readonly {
   code: string;
   id?: string;
@@ -249,6 +257,16 @@ const SAID_ON_EVERY_STEP: readonly {
     id: STOP_INTENT,
     said: "Not disconnected: an earlier change did not finish. Quit Farol and open it again. If this stays, export a diagnostic for support.",
   },
+  {
+    code: "AUTHORITY_STOP_UNFINISHED",
+    id: "settings:connector.save-and-connect:",
+    said: "Not connected: an earlier change did not finish. Quit Farol, open it again and enter the key again. If this stays, export a diagnostic for support.",
+  },
+  ...["settings:connector.start:", "settings:connector.repair:"].map((id) => ({
+    code: "AUTHORITY_STOP_UNFINISHED",
+    id,
+    said: "Not connected: an earlier change did not finish. Quit Farol, open it again and connect again. If this stays, export a diagnostic for support.",
+  })),
   // Nothing says later that a refused narrowing or removal was not saved, and a
   // later core serves again what it was to take away: a confirmed step says it
   // too.
@@ -261,18 +279,73 @@ const SAID_ON_EVERY_STEP: readonly {
     said: NOT_SAVED.SETTINGS_NOT_SAVED_CONNECTION_STOPPED!,
   },
 ];
+// What a change that was saved still has to say: something after it was not
+// confirmed or not recorded. Told as the rows above are, over anything else the
+// step says.
+const SAID_AFTER_SAVING: Readonly<Record<string, string>> = {
+  CONNECTOR_STOP_UNCONFIRMED:
+    "Saved. Farol could not confirm that the connection stopped. Quit Farol and open it again.",
+  SETTINGS_SAVED_ACCESS_HELD:
+    "Saved. Farol stopped serving the earlier access but could not record that. Quit Farol and open it again. If this stays, export a diagnostic for support.",
+  SETTINGS_SAVED_ACCESS_UNPROVEN:
+    "Saved, but Farol cannot confirm that the earlier access has ended. Quit Farol and open it again.",
+};
+export function savedCaveat(result: Intent | null | undefined): string | null {
+  // Unproven access is no success; the others are told of one.
+  const state =
+    result?.code === "SETTINGS_SAVED_ACCESS_UNPROVEN" ? "unknown" : "applied";
+  if (result?.state !== state) return null;
+  return SAID_AFTER_SAVING[result.code ?? ""] ?? null;
+}
+const CHANGE_NOT_SAVED = "SETTINGS_CHANGE_NOT_SAVED";
+// A change that was refused, and one that a lost core never answered: whether the
+// second was saved is not known. What stays allowed is named where Farol knows.
+const heldChange = (stays: string) =>
+  `Farol stopped serving your files: your last change of access may not have been saved. ${stays} Make the change again, or use these settings as they are.`;
+const HELD_CHANGE = heldChange("Look at the folders and their access.");
+export const KEEP_SETTINGS = "Use these settings";
+/** Go serves nothing until the owner makes his change again or keeps what is saved. */
+export function changeHeld(snapshot: WindowSnapshot): boolean {
+  return (
+    snapshot.configuration?.status === "ready" &&
+    snapshot.configuration.accessHeld === CHANGE_NOT_SAVED
+  );
+}
+// The connection refused over such a change, which is not a change itself.
+const refusedOverChange = (result: Intent): boolean =>
+  result.code === CHANGE_NOT_SAVED &&
+  result.id.startsWith("settings:connector.");
+// Go holds access that it took away and could not record until it ends, so the
+// sentence stays with the snapshot, whatever the last press answered. So does
+// the one about a change that was not saved, until the owner's next change.
+export function heldSaid(snapshot: WindowSnapshot): string | null {
+  const configuration = snapshot.configuration;
+  const held =
+    configuration?.status === "ready" ? configuration.accessHeld : undefined;
+  if (!held) return null;
+  if (held !== CHANGE_NOT_SAVED) return SAID_AFTER_SAVING[held]!;
+  const stays =
+    configuration?.status === "ready" ? configuration.accessStays : undefined;
+  if (!stays) return HELD_CHANGE;
+  return heldChange(
+    stays.allowed === "folder"
+      ? `The folder ${stays.folder} is still allowed.`
+      : `Writing in the folder ${stays.folder} is still allowed.`,
+  );
+}
 export function everyStepRefusal(
   result: Intent | null | undefined,
 ): string | null {
   if (result?.state !== "refused") return null;
+  if (refusedOverChange(result)) return HELD_CHANGE;
   return (
     SAID_ON_EVERY_STEP.find(
-      (row) => row.code === result.code && (row.id ?? result.id) === result.id,
+      (row) => row.code === result.code && result.id.startsWith(row.id ?? ""),
     )?.said ?? null
   );
 }
 // Why a change of the folders or of the connection was not made, where the
-// window knows.
+// window knows. A command of the connection changes nothing and has its own words.
 export function folderRefusal(
   result: Intent | null | undefined,
 ): string | null {
@@ -281,9 +354,13 @@ export function folderRefusal(
   const told =
     folderChange.test(result.id) ||
     connectionChange.test(result.id) ||
-    (result.code === "AUTHORITY_STOP_UNFINISHED" &&
+    (result.code === STOP_UNFINISHED &&
       /^settings:(?:computer|host)\./u.test(result.id));
-  return (told && result.code && refusals[result.code]) || null;
+  if (!told || !result.code || !refusals[result.code]) return null;
+  return (
+    (connectionChange.test(result.id) ? everyStepRefusal(result) : null) ??
+    refusals[result.code]!
+  );
 }
 /** The sole Setup gate: only confirmed success for current inputs can advance. */
 export function setupStepCheck(
@@ -349,15 +426,31 @@ export function setupStepCheck(
       failures: [],
     };
   const connector = settings?.connectors.secureMcp;
-  const confirmed = setupCompletionChecks(settings, {
-    buildId: snapshot.buildId ?? "",
-    current:
-      snapshot.status === "current" &&
-      snapshot.runtime === "ready" &&
-      snapshot.update.phase !== "applying",
-    signInObservation: observation ?? null,
-    signInCheck: check ?? null,
-  })[step];
+  // The steps about the connection are confirmed only while this core observes
+  // the runtime running; a saved one that does not run is restored, or is not
+  // connected.
+  const live =
+    (step !== "connection" && step !== "attachment") ||
+    snapshot.connectionRuntime === "running";
+  const held = connector?.runtime != null;
+  // A limited session gives nothing back.
+  const restoring =
+    !live &&
+    !snapshot.independentSession &&
+    (snapshot.connectionRuntime === "resuming" ||
+      (held && snapshot.connectionRuntime === "restoring"));
+  const idle = !live && (held || restoring);
+  const confirmed =
+    live &&
+    setupCompletionChecks(settings, {
+      buildId: snapshot.buildId ?? "",
+      current:
+        snapshot.status === "current" &&
+        snapshot.runtime === "ready" &&
+        snapshot.update.phase !== "applying",
+      signInObservation: observation ?? null,
+      signInCheck: check ?? null,
+    })[step];
   const hasCheck =
     step === "signin"
       ? Boolean(check || saved?.verified)
@@ -400,6 +493,7 @@ export function setupStepCheck(
     connectorVerificationInFlight(snapshot, local);
   const pending =
     checking ||
+    restoring ||
     fence.pending ||
     (step === "signin" && observation?.pending === true) ||
     browserCheckRunning;
@@ -415,14 +509,57 @@ export function setupStepCheck(
       )
       .map((intent) => snapshot.setupCheckOrder?.[intent.id] ?? 0),
   );
-  const refusals = intents.filter(
+  // The owner's word that the saved settings stand ends what was said of a
+  // change that was not saved, and any change he made what the connection was
+  // refused for.
+  const lastApplied = (ids: RegExp) =>
+    Math.max(
+      0,
+      ...[...Object.values(snapshot.intents), ...local]
+        .filter((intent) => intent.state === "applied" && ids.test(intent.id))
+        .map((intent) => snapshot.setupCheckOrder?.[intent.id] ?? 0),
+    );
+  const keptAt = lastApplied(/^settings:computer\.keep-settings:/u);
+  const changedAt = lastApplied(folderChange);
+  const unsaved = changeHeld(snapshot);
+  const order = (intent: Intent) => snapshot.setupCheckOrder?.[intent.id] ?? 0;
+  // Go took a later command of the connection, so the change that had not
+  // finished before it refuses nothing any more.
+  const finishedAt = Math.max(
+    0,
+    ...[...Object.values(snapshot.intents), ...local]
+      .filter(
+        (intent) =>
+          connectionChange.test(intent.id) &&
+          !intent.cancelled &&
+          (intent.state === "applied" ||
+            (intent.state === "refused" && intent.code !== STOP_UNFINISHED)),
+      )
+      .map(order),
+  );
+  const outlived = (intent: Intent) =>
+    intent.code === STOP_UNFINISHED &&
+    intent.id.startsWith("settings:connector.") &&
+    // Without an order nothing is known to be later.
+    order(intent) > 0 &&
+    order(intent) < finishedAt;
+  const answered = intents.filter(
     (intent) =>
       intent.state === "refused" &&
       !intent.cancelled &&
+      !outlived(intent) &&
+      !(
+        intent.code === CHANGE_NOT_SAVED &&
+        (snapshot.setupCheckOrder?.[intent.id] ?? 0) <
+          (refusedOverChange(intent) ? changedAt : keptAt)
+      ) &&
       // Missing order cannot establish that a refusal predates this check.
       (!snapshot.setupCheckOrder?.[intent.id] ||
         snapshot.setupCheckOrder[intent.id]! >= latestConfirmation),
   );
+  // The newest answer speaks. Where no order tells them apart, the one held
+  // first does.
+  const refusals = answered.sort((one, other) => order(other) - order(one));
   // A known refusal cannot change the inputs of a confirmed check. Only a
   // refused confirming check withdraws that success; uncertain effects stay fenced.
   const rootRefusal =
@@ -496,7 +633,48 @@ export function setupStepCheck(
   const pageNotReady =
     step === "signin" && refusal?.code === "CHATGPT_ROUTE_UNAVAILABLE";
   // Before other refusals of this step and over a result that is still unknown.
-  const always = refusals.map(everyStepRefusal).find(Boolean) ?? null;
+  const always =
+    refusals
+      .map((intent) =>
+        refusedOverChange(intent)
+          ? ((unsaved ? heldSaid(snapshot) : null) ?? HELD_CHANGE)
+          : everyStepRefusal(intent),
+      )
+      .find(Boolean) ?? null;
+  // A Stop that was not confirmed is answered by a Stop, a start or a connect
+  // applied after it.
+  const ended = Math.max(
+    0,
+    ...[...Object.values(snapshot.intents), ...local]
+      .filter(
+        (intent) =>
+          intent.state === "applied" &&
+          /^settings:connector\.(?:stop|start|save-and-connect):/u.test(
+            intent.id,
+          ),
+      )
+      .map(order),
+  );
+  const caveated = intents.filter(
+    (intent) =>
+      savedCaveat(intent) &&
+      !(intent.code === "CONNECTOR_STOP_UNCONFIRMED" && ended > order(intent)),
+  );
+  const newest = caveated.reduce<Intent | undefined>(
+    (held, intent) => (held && order(held) >= order(intent) ? held : intent),
+    undefined,
+  );
+  // A refusal after the newest of them says the cause. What Go still holds is
+  // said until its core ends.
+  const withheld = heldSaid(snapshot);
+  const caveat =
+    // The refusal of that same change says it better.
+    (unsaved && refusals.some((intent) => intent.code === CHANGE_NOT_SAVED)
+      ? null
+      : withheld) ??
+    (newest && refusals.some((intent) => order(intent) > order(newest))
+      ? null
+      : savedCaveat(newest));
   const refusalCause =
     always ??
     (pageNotReady ? SIGN_IN_PAGE_NOT_READY : null) ??
@@ -510,22 +688,25 @@ export function setupStepCheck(
       ? "Farol could not verify its bundled connection helper. Reinstall Farol from a trusted release."
       : keyRejected
         ? "OpenAI did not accept this key. It may be revoked or belong to another tunnel."
-        : (connectorRefusal(refusal?.code) ??
-          (step === "folders"
-            ? workspaceCheckRefusalReason(refusal?.code)
-            : null) ??
-          (confirmed && !blockingRefusal
-            ? "The action could not be completed. Check the setup guide before trying again."
-            : step === "folders"
-              ? "Farol could not check this workspace. Make sure it still exists and this account can open it."
-              : step === "attachment"
-                ? "The ChatGPT check did not finish. Run it again; if it keeps failing, quit and reopen Farol."
-                : step === "signin"
-                  ? "Sign-in could not be checked. Try again; if it keeps failing, quit and reopen Farol."
-                  : `${label} could not be checked. Review this step before continuing.`)));
+        : refusal?.code === "CONNECTOR_START_LIMIT"
+          ? `Farol has started the connection too many times in ten minutes, so it did not try again. ${reconnectFrom(refusal.retryAtMillis)}`
+          : (connectorRefusal(refusal?.code) ??
+            (step === "folders"
+              ? workspaceCheckRefusalReason(refusal?.code)
+              : null) ??
+            (confirmed && !blockingRefusal
+              ? "The action could not be completed. Check the setup guide before trying again."
+              : step === "folders"
+                ? "Farol could not check this workspace. Make sure it still exists and this account can open it."
+                : step === "attachment"
+                  ? "The ChatGPT check did not finish. Run it again; if it keeps failing, quit and reopen Farol."
+                  : step === "signin"
+                    ? "Sign-in could not be checked. Try again; if it keeps failing, quit and reopen Farol."
+                    : `${label} could not be checked. Review this step before continuing.`)));
   // Signing in happens on the ChatGPT page: a guide is not the step.
-  const refusalAction: SetupAction =
-    turnedAway && !blockingRefusal
+  const refusalAction: SetupAction = unsaved
+    ? { kind: "keep", label: KEEP_SETTINGS }
+    : turnedAway && !blockingRefusal
       ? { kind: "guide", label: "Open OpenAI Tunnels", destination: "tunnels" }
       : refusal?.code === "CHATGPT_SIGN_IN_REQUIRED" || pageNotReady
         ? { kind: "chatgpt", label: "Open ChatGPT" }
@@ -583,33 +764,41 @@ export function setupStepCheck(
     ? checking
       ? "Farol is checking folder access."
       : "Workspace access has not passed its check."
-    : state === "success"
-      ? successCopy[step]
-      : keyLeft
-        ? step === "connection"
-          ? `${keyRefusal(keyRefused)}Enter the key again to connect this Mac.`
-          : "The last key change did not finish. Enter the key again in the Connection step."
-        : state === "unknown"
-          ? unknownCause
-          : state === "pending"
-            ? browserCheckRunning
-              ? "The connection test is using ChatGPT. Sign-in will be checked again automatically when it finishes."
-              : `${label} check is still in progress. Wait for its result.`
-            : state === "refused"
-              ? turnedAway && !blockingRefusal
-                ? "OpenAI refuses this connection. Check that the tunnel still exists and that this key may use it."
-                : refusalCause
-              : signedOut
-                ? "ChatGPT is signed out. Choose Sign in, then return here."
-                : step === "connection" &&
-                    snapshot.configuration?.status === "ready" &&
-                    snapshot.configuration.keepsStopping
-                  ? KEEPS_STOPPING
-                  : state === "stale"
-                    ? staleCopy[step]
-                    : step === "signin" && observation?.state === "unknown"
-                      ? "Farol could not read your ChatGPT sign-in status. Choose Check again to read the current session."
-                      : `${label} has no current confirmed check. Complete this step before continuing.`;
+    : restoring && state === "pending"
+      ? "Farol is connecting again."
+      : idle && (state === "stale" || state === "missing")
+        ? step === "connection" &&
+          snapshot.configuration?.status === "ready" &&
+          snapshot.configuration.keepsStopping
+          ? KEEPS_STOPPING
+          : "Not connected. Choose Connect."
+        : state === "success"
+          ? successCopy[step]
+          : keyLeft
+            ? step === "connection"
+              ? `${keyRefusal(keyRefused)}Enter the key again to connect this Mac.`
+              : "The last key change did not finish. Enter the key again in the Connection step."
+            : state === "unknown"
+              ? unknownCause
+              : state === "pending"
+                ? browserCheckRunning
+                  ? "The connection test is using ChatGPT. Sign-in will be checked again automatically when it finishes."
+                  : `${label} check is still in progress. Wait for its result.`
+                : state === "refused"
+                  ? turnedAway && !blockingRefusal
+                    ? "OpenAI refuses this connection. Check that the tunnel still exists and that this key may use it."
+                    : refusalCause
+                  : signedOut
+                    ? "ChatGPT is signed out. Choose Sign in, then return here."
+                    : step === "connection" &&
+                        snapshot.configuration?.status === "ready" &&
+                        snapshot.configuration.keepsStopping
+                      ? KEEPS_STOPPING
+                      : state === "stale"
+                        ? staleCopy[step]
+                        : step === "signin" && observation?.state === "unknown"
+                          ? "Farol could not read your ChatGPT sign-in status. Choose Check again to read the current session."
+                          : `${label} has no current confirmed check. Complete this step before continuing.`;
   // Any step past sign-in waits on a Stop or a start over that client, whichever
   // step asked for it. Once it closed, only the connection step still says so,
   // of its own results, until this Mac is connected again.
@@ -642,35 +831,38 @@ export function setupStepCheck(
       : state === "refused" || (state === "success" && refusals.length > 0)
         ? [...refusals, ...(blockingRefusal ? [blockingRefusal] : [])]
         : [];
-  const cause = state === "success" ? said : (always ?? waited ?? said);
+  const cause =
+    state === "success" ? said : (always ?? caveat ?? waited ?? said);
   return {
     state,
     allowed: state === "success",
-    failures: behind.map(
+    failures: [...behind, ...(state === "success" ? caveated : [])].map(
       (intent) => `${intent.id}#${snapshot.setupCheckOrder?.[intent.id] ?? 0}`,
     ),
     cause,
     waited,
     actionError:
-      state === "success" && refusals.length > 0
+      state === "success" && (caveat || refusals.length > 0)
         ? {
-            cause: refusalCause,
+            cause: caveat ?? refusalCause,
             action: refusalAction,
           }
         : null,
     action:
-      state === "success" || keyLeft
+      state === "success" || (keyLeft && !unsaved)
         ? null
-        : state === "unknown" || state === "pending"
-          ? { kind: "refresh", label: "Refresh status" }
-          : step === "signin" && observation?.state === "unknown"
-            ? { kind: "refresh", label: "Check again" }
-            : state === "refused"
-              ? refusalAction
-              : {
-                  kind: "guide",
-                  label: "Read the setup guide",
-                  destination: "setup-guide",
-                },
+        : unsaved && state !== "pending"
+          ? refusalAction
+          : state === "unknown" || state === "pending"
+            ? { kind: "refresh", label: "Refresh status" }
+            : step === "signin" && observation?.state === "unknown"
+              ? { kind: "refresh", label: "Check again" }
+              : state === "refused"
+                ? refusalAction
+                : {
+                    kind: "guide",
+                    label: "Read the setup guide",
+                    destination: "setup-guide",
+                  },
   };
 }

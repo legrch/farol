@@ -1,0 +1,42 @@
+package repo
+
+import (
+	"context"
+
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+)
+
+// ProfileOwner is the one journal owner of a Task ID. Implementations are
+// comparable handles of that exact owner.
+type ProfileOwner interface {
+	Select(task.CurrentBinding) (SelectedJournal, error)
+}
+
+// ProfileJournal is the already qualified Task journal of one lifetime.
+type ProfileJournal interface {
+	Owner(taskID string) (ProfileOwner, error)
+	// Unreadable is AdmissionJournal's: no new turn can ever work over it.
+	Unreadable() bool
+	// List, Lookup and Read answer for every task of the journal and change
+	// nothing. The caller decides which of them it may name to anyone.
+	List(context.Context) ([]ProfileTask, error)
+	Lookup(ctx context.Context, operationID string) (*Operation, error)
+	Read(ctx context.Context, taskID string) (*Snapshot, error)
+	Close() error
+}
+
+// ProfileTask is one retained task. Pending is the action of its pending
+// operation, empty without one.
+type ProfileTask struct {
+	Snapshot Snapshot
+	Pending  task.Action
+	// Started and Seen are what the retained events of its operations tell, in
+	// Unix milliseconds: when the provider first and last reported of it. The
+	// journal keeps no other time, so zero is unknown, and Started is also once
+	// the first report of the create is no longer retained.
+	Started, Seen uint64
+	// Reported is the end Codex reported of the turn the task names now, empty
+	// without such a report. An event says it: nobody has to have looked, so the
+	// task itself may still be running.
+	Reported task.Lifecycle
+}

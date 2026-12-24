@@ -89,6 +89,7 @@
         "RuntimeGeneration",
         "SECURE_MCP_WORKSPACE_LIMIT",
         "SECURE_MCP_WORKSPACE_REQUIRED",
+        "SETTINGS_CHANGE_NOT_SAVED",
         "SETTINGS_INPUT_INVALID",
         "SettingsRevision",
         "Slot",
@@ -236,6 +237,7 @@
         "waiting",
         "wasRunning",
         "withdrawn",
+        "withheld",
         "workspace_root_identity",
         "workspaces"
       ]
@@ -243,6 +245,10 @@
     {
       "why": "Answers of the process service, declared with its types and written into no record.",
       "gone": ["already_terminal", "existing", "requested"]
+    },
+    {
+      "why": "A fact of a live command's observation that no record holds: the stored result is written member by member (result.go, terminalMetadata).",
+      "added": ["EndedLeftRunning"]
     }
   ],
   "computer-access": [
@@ -330,6 +336,7 @@
         "RuntimeID",
         "SECURE_MCP_WORKSPACE_LIMIT",
         "SECURE_MCP_WORKSPACE_REQUIRED",
+        "SETTINGS_CHANGE_NOT_SAVED",
         "SETTINGS_INPUT_INVALID",
         "Slot",
         "SocketPath",
@@ -445,7 +452,8 @@
         "visited",
         "waiting",
         "wasRunning",
-        "withdrawn"
+        "withdrawn",
+        "withheld"
       ]
     },
     {
@@ -528,6 +536,7 @@
         "COMPUTER_SUMMARY_PHASE_ACTIVE",
         "COMPUTER_UPDATE_DRAIN_ACTIVE",
         "CONNECTOR_EARLIER_CLIENT_ENDING",
+        "CONNECTOR_START_LIMIT",
         "CONNECTOR_VERIFICATION_CLEANUP_INVALID",
         "CONNECTOR_VERIFICATION_CLEANUP_UNCONFIRMED",
         "CONNECTOR_VERIFICATION_RECEIPT_UNAVAILABLE",
@@ -693,6 +702,8 @@
         "SETTINGS_NOT_SAVED_FOLDER_SAVED",
         "SETTINGS_NOT_SAVED_KEY_SAVED",
         "SETTINGS_POLICY_REQUEST_INVALID",
+        "SETTINGS_SAVED_ACCESS_HELD",
+        "SETTINGS_SAVED_ACCESS_UNPROVEN",
         "SHELL_LAUNCH_METADATA_INVALID",
         "SUMMARY_CHECKPOINT_REFUSED",
         "SUMMARY_CHECK_REFUSED",
@@ -774,6 +785,7 @@
         "coding_task_operation_read",
         "coding_task_status",
         "coding_task_stop",
+        "computer.keep-settings",
         "confinement_policy",
         "context_session_job_failed",
         "context_upload_refused",
@@ -1793,6 +1805,10 @@
     {
       "why": "A method of the pipe, not a file.",
       "added": ["computer.custody.claim"]
+    },
+    {
+      "why": "The name of a saved conversation that was set aside and not yet told of. The release reads only the record's own name and leaves this file where it is.",
+      "added": [".untold.json"]
     }
   ],
   "computer-fence": [

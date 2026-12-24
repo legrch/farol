@@ -362,15 +362,25 @@ export function connectorWatch(
   }
 
   // From here the window hears of every change Go shows, the launch's own
-  // resume among them, and Go hears of sleep and wake. A core started in place
+  // resume among them, and Go hears of sleep and wake. `shown` is told of each
+  // too, also during Quit. A core started in place
   // of a lost one is followed in its stead.
-  function followConnection(): void {
-    const link = host.desktopGoCore()?.connection;
+  let unwatch = (): void => {};
+  function followConnection(shown: () => void = () => {}): void {
+    const core = host.desktopGoCore();
+    const link = core?.connection;
     const followed = connectorTransportWatch.current;
-    if (!link || followed?.link === link || host.quitInProgress()) return;
+    if (!core || !link || followed?.link === link || host.quitInProgress())
+      return;
+    unwatch();
+    // No watch of Go tells that its core ended, and it runs nothing any more.
+    unwatch = core.onEnded(() => changed());
     if (followed) void followed.link.unfollow();
     else tellPower();
-    link.follow(changed, reportConnectorTransport);
+    link.follow(() => {
+      shown();
+      changed();
+    }, reportConnectorTransport);
     connectorTransportWatch.current = {
       link,
       close: () => void link.resume({ kind: "close" }),

@@ -63,9 +63,9 @@ this handle once via `app/services/admission.New(handle)` and then
 published guard throughout one qualified Computer operation and final disclosure.
 This is membership evidence; Computer still owns permission and execution leases.
 
-`modules/chat/app/capabilities/consent` holds the account-only final Send guard
+`apps/engine/modules/chat/app/capabilities/consent` holds the account-only final Send guard
 for ordinary typed Chat. The start scenario and the conversation adapter name it
-only through `modules/chat/app/ports/capability`: `ModelConsent.Capture` records
+only through `apps/engine/modules/chat/app/ports/capability`: `ModelConsent.Capture` records
 the account-scoped model before admission and `ConversationConsent.Bind` builds
 the guard of one conversation. Trusted composition makes the one implementation
 with `consent.New`; it keeps no conversation, grant or capture.
@@ -118,8 +118,8 @@ confirmed leaves the owner unknown: no receipt, and no write is repeated.
 
 The compound `chat.conversation.start` wire effect now resolves the existing Go
 model policy, mints the private account approval and calls `CreateAuthorized`.
-`modules/chat/desktop/turn` serves it and owns the handle registry;
-`modules/chat/app/services/start` owns its order.
+`apps/engine/modules/chat/desktop/turn` serves it and owns the handle registry;
+`apps/engine/modules/chat/app/services/start` owns its order.
 It returns the original handle and immutable selection before Prepare or Send.
 The normal host's explicit inspect/confirm flow supplies the observed principal;
 it grants no Computer access. `chat.conversation.account.revoke` uses the same
@@ -140,12 +140,12 @@ The host must preserve one active PrepareNext consumer. The exact assembled
 typed-start path passed at `56ed3941` with the controlled provider; production
 account/profile qualification remains open.
 
-| Case subset                            | Executable source evidence                                                                                                                                                                                                                   | Layer and remaining witness                                                                               |
-| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| M03 account recheck/withdrawal         | `TestChatStartFinalAccountMismatchPreventsOriginalAndSuccessorSend`, `TestChatStartRevokeAnyHandleHasNoBrowserIOAndPreventsSend`, `TestChatStartOutlivesFormerLifetimeAdmissionBudget` in `modules/chat/desktop/turn/{start,revoke}_test.go` | Actual Go owners, injected journal/browser. Native/current provider account change remains separate.      |
-| M07 early output and exact second turn | `TestChatStartResolvesApprovesAndFollowsOnlyAfterACKAndSettlement` in `modules/chat/desktop/turn/start_test.go`                                                                                                                              | Actual Go resolver/approval/lifecycle; injected browser. Typed React/DOM witness is separate.             |
-| M09 lost admission/replay              | `TestChatStartDuplicateOperationIncludingLostJournalOutcomeNeverCreatesSecondOwner` in `modules/chat/desktop/turn/start_test.go`; authorized-start cases in `apps/desktop/bridge/conversation.test.ts`                                       | Go injected publication and TS injected transport; neither proves provider uncertainty recovery.          |
-| Explicit confirmation                  | `apps/desktop/chat/confirmation.test.ts` and `apps/desktop/chat/verification.test.ts`                                                                                                                                                        | Mechanical current-binding/principal comparison and retained attempts; no real browser account authority. |
+| Case subset                            | Executable source evidence                                                                                                                                                                                                                               | Layer and remaining witness                                                                               |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| M03 account recheck/withdrawal         | `TestChatStartFinalAccountMismatchPreventsOriginalAndSuccessorSend`, `TestChatStartRevokeAnyHandleHasNoBrowserIOAndPreventsSend`, `TestChatStartOutlivesFormerLifetimeAdmissionBudget` in `apps/engine/modules/chat/desktop/turn/{start,revoke}_test.go` | Actual Go owners, injected journal/browser. Native/current provider account change remains separate.      |
+| M07 early output and exact second turn | `TestChatStartResolvesApprovesAndFollowsOnlyAfterACKAndSettlement` in `apps/engine/modules/chat/desktop/turn/start_test.go`                                                                                                                              | Actual Go resolver/approval/lifecycle; injected browser. Typed React/DOM witness is separate.             |
+| M09 lost admission/replay              | `TestChatStartDuplicateOperationIncludingLostJournalOutcomeNeverCreatesSecondOwner` in `apps/engine/modules/chat/desktop/turn/start_test.go`; authorized-start cases in `apps/desktop/bridge/conversation.test.ts`                                       | Go injected publication and TS injected transport; neither proves provider uncertainty recovery.          |
+| Explicit confirmation                  | `apps/desktop/chat/confirmation.test.ts` and `apps/desktop/chat/verification.test.ts`                                                                                                                                                                    | Mechanical current-binding/principal comparison and retained attempts; no real browser account authority. |
 
 The assembled M07 and known-command-repeat M09 subsets use
 `go-core-startup.e2e.mjs --chat-two-turn --chat-typed --chat-history-reopen --run-native`
@@ -158,7 +158,7 @@ provider-unknown recovery or every transient native operation; those retain thei
 separate lower-layer and live qualification requirements.
 
 The injected `TestChatAccountAuthorization*` tests in
-`modules/chat/desktop/turn/consent_test.go` map the M03 account-recheck subset to
+`apps/engine/modules/chat/desktop/turn/consent_test.go` map the M03 account-recheck subset to
 actual private approval and final Send capabilities. They include requested
 account mismatch, revocation/replacement/expiry, crossed lineage, exact Follow
 after ACK/settlement, and an expired first-turn capability. The three-turn case
@@ -414,7 +414,7 @@ These methods reuse the existing archive application service, current history
 read authority, canonical result parser and read-only result claim. They never
 open the active Chat writer's result namespace. The recovery-only
 `chat.archive.list/read` methods remain absent from the normal owner. The
-desktop adapter `modules/chat/desktop/archive` maps both reads and their closed
+desktop adapter `apps/engine/modules/chat/desktop/archive` maps both reads and their closed
 outcomes; `boot` only registers it when the runtime composed the archive.
 
 Retired entries retain `stored_unconfirmed` provenance. Their opaque keys bind
@@ -454,7 +454,7 @@ The `app/services/preservation` service joins the existing Computer access lock,
 
 Separately admitted closed maintenance can preserve the original Chat by one exclusive sibling rename under the permanent pending intent, then create and actually retire a fresh empty maintenance generation. The original nonempty or unresolved history receives no manufactured retirement, ACK, terminal or replay permission. One real initiating host must acknowledge the fresh publication, observe its actual child and terminal recorder, and complete the existing marker handoff before normal startup. Lost or late ACK and every effect uncertainty retain the pending fence and original archive; a normal writer remains refused. Original profile metadata and previous archives remain physically unchanged. An unchanged directory/file snapshot is an observation under cooperating locks, not atomic confinement against hostile same-user mutation.
 
-The explicit `-preserved-profile-native` lane retains every disposable fixture. Actual Go/File edit/read/ACK, Chat lifecycle/results and filesystem claims run with controlled browser, Settings/consent and initiating-ACK doubles. Tests cover all claim locks, full namespace/physical custody, final changes, fixed deadline including lagging timers, original UNKNOWN preservation, prior archives, and a withheld normal writer after lost/late ACK. These are Go/filesystem witnesses; automatic desktop selection, Electron child/terminal custody, same-profile writable restart, provider behavior and installed acceptance remain separate unqualified work.
+The explicit `-preserved-profile-native` lane of `tests/integration/recovery` removes every disposable fixture. The actual File edit and ACK, Chat lifecycle/results, Settings file and filesystem claims run through the desktop methods with a controlled browser, picker answer and initiating ACK. Tests cover all claim locks, full namespace/physical custody, final changes, fixed deadline including lagging timers, original UNKNOWN preservation, prior archives, and a withheld normal writer after lost/late ACK. These are Go/filesystem witnesses; automatic desktop selection, Electron child/terminal custody, same-profile writable restart, provider behavior and installed acceptance remain separate unqualified work.
 
 The `command/recovery` adapter serves the three Dev-only commands below over
 that service; the native inventory, archive and namespace effects are

@@ -121,13 +121,6 @@ describe("shell workspace owners", () => {
       ok: false,
       error: "WORKSPACE_NOT_TEXT",
     });
-    expect(shell.workspaceCommandFailure("AUTHORITY_PATH_DENIED")).toEqual({
-      ok: false,
-      error: "WORKSPACE_COMMAND_APPROVAL_REQUIRED",
-    });
-    expect(shell.verifiedProductWorkspace("w")).toEqual({
-      status: "not_found",
-    });
     // No core: nothing says the folders were checked, so nothing resumes.
     vi.spyOn(console, "warn").mockImplementation(() => {});
     await expect(shell.withdrawDriftedWorkspaceChecksAtLaunch()).resolves.toBe(

@@ -117,9 +117,7 @@ describe("task commands wiring in main", () => {
         expect(passed).toContain(` ${name},`);
     }
     // The one task owner and its answer about the open file.
-    expect(passed).toContain(
-      " owner: taskOwner, writable: taskOwner.writable,",
-    );
+    expect(passed).toContain(" owner: taskOwner, writable,");
     // A Cancel names the epoch of the task's route at the call.
     expect(body).toContain(
       "turnEpoch: (taskId) => ports.liveTaskRoutes.get(taskId)?.pageTurnEpoch() ?? null,",

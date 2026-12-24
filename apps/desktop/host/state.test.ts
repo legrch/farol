@@ -95,7 +95,6 @@ describe("chat task cells", () => {
   it("starts with nothing pending", () => {
     const chatTask = chatTaskCells();
     expect(chatTask.readonlyTask.get()).toBeNull();
-    expect(chatTask.attachmentTask.take()).toBeNull();
   });
 });
 
@@ -125,6 +124,7 @@ describe("host cells", () => {
     expect(cells.view.openedAtStartup.get()).toBe(false);
     expect(cells.run.state.get()).toBe("starting");
     expect(cells.run.stopping.get()).toBe(false);
+    expect(cells.run.engine.get()).toBe("running");
     expect(cells.surface.section.get()).toBe("browser");
     expect(cells.surface.selectedTaskId.get()).toBe("task-1");
     expect(cells.surface.setupOpen.get()).toBe(true);

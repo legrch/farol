@@ -2,11 +2,11 @@
 // did, as recorded in tests/fixtures/authority-change-cases.json: every
 // command must answer the same code, call the connector, the lifecycle, the
 // stop journal, the settings and the receipt in the same order, hand the journal
-// the same bytes and leave the same settings. Six rows were since edited. Five
-// for a stop left unfinished: two have a new answer, three gained a read of the
-// stop journal. One for a drain over a continuity record that cannot be read:
-// the desktop said a change was in progress, and none is, so it is refused as
-// SETTINGS_UNAVAILABLE.
+// the same bytes and leave the same settings. Seven rows were since edited. Six
+// for a stop left unfinished: three have a new answer, three gained a read of
+// the stop journal. One for a drain over a continuity record that cannot be
+// read: the desktop said a change was in progress, and none is, so it is
+// refused as SETTINGS_UNAVAILABLE.
 package authority_test
 
 import (
@@ -26,22 +26,22 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
+	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
+	adapter "github.com/legrch/farol/apps/engine/modules/computer/desktop/authority"
+	launch "github.com/legrch/farol/apps/engine/modules/computer/desktop/lifecycle"
+	starting "github.com/legrch/farol/apps/engine/modules/computer/desktop/start"
+	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	receipts "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/receipt"
+	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/modules/computer/app/ports/client"
-	"github.com/legrch/farol/modules/computer/app/ports/repo"
-	service "github.com/legrch/farol/modules/computer/app/services/authority"
-	owner "github.com/legrch/farol/modules/computer/app/services/settings"
-	"github.com/legrch/farol/modules/computer/app/services/start"
-	adapter "github.com/legrch/farol/modules/computer/desktop/authority"
-	launch "github.com/legrch/farol/modules/computer/desktop/lifecycle"
-	starting "github.com/legrch/farol/modules/computer/desktop/start"
-	connector "github.com/legrch/farol/modules/computer/domain/connector"
-	"github.com/legrch/farol/modules/computer/domain/document"
-	journal "github.com/legrch/farol/modules/computer/domain/journal"
-	"github.com/legrch/farol/modules/computer/domain/settings"
-	receipts "github.com/legrch/farol/modules/computer/infra/repos/receipt"
-	store "github.com/legrch/farol/modules/computer/infra/repos/settings"
 )
 
 const fixtures = "../../fixtures/"
@@ -305,7 +305,8 @@ type session struct {
 	d *bench
 }
 
-func (s session) Binding() (connector.Binding, bool) { return s.d.Binding() }
+func (s session) Binding() (connector.Binding, bool)           { return s.d.Binding() }
+func (session) LimitReached(context.Context) (time.Time, bool) { return time.Time{}, false }
 func (s session) Last() connector.Session {
 	binding, open := s.Binding()
 	return connector.Session{Binding: binding, Open: open}

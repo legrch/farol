@@ -10,6 +10,7 @@ import {
   type NativeCoreLaunch,
   type BackendLifecycleObservation,
 } from "./client.ts";
+import { StartAbandoned } from "./abandon.ts";
 import { Decoder, frame } from "./frame.ts";
 import {
   answeredInOrder,
@@ -619,6 +620,45 @@ describe("a read that is not answered in time", () => {
   });
 });
 
+describe("the loss of the backend", () => {
+  it("is told in the tick it is noticed, long before the end of the child", async () => {
+    const f = await connected();
+    const order: string[] = [];
+    f.client.onLost(() => {
+      order.push("lost");
+      throw new Error("LISTENER");
+    });
+    f.client.onLost(() => order.push("lost too"));
+    f.client.onEnded(() => order.push("ended"));
+    const waited = f.client
+      .request("core.status", {})
+      .catch(() => order.push("rejected"));
+    f.child.stdout.emit("end");
+    expect(order).toEqual(["lost", "lost too"]);
+    await waited;
+    expect(order).toEqual(["lost", "lost too", "rejected"]);
+    // A later listener hears of it at once, and none hears of it twice.
+    f.client.onLost(() => order.push("late"));
+    f.child.emit("close", 1, null);
+    await vi.waitFor(() => expect(order.at(-1)).toBe("ended"));
+    expect(order).toEqual(["lost", "lost too", "rejected", "late", "ended"]);
+  });
+
+  it("is not a close that was asked for, nor told after its removal", async () => {
+    const closed = await connected();
+    const told = vi.fn();
+    closed.client.onLost(told);
+    const closing = closed.client.close();
+    closed.child.emit("close", 0, null);
+    await closing;
+    const lost = await connected();
+    lost.client.onLost(told)();
+    lost.child.stdout.emit("end");
+    lost.child.emit("close", 1, null);
+    expect(told).not.toHaveBeenCalled();
+  });
+});
+
 describe("the end of the child", () => {
   it("tells a crash once with its exit, after the launch was let go", async () => {
     const release = vi.fn();
@@ -891,6 +931,8 @@ describe("inherited Shell startup metadata", () => {
     const client = await pending;
     expect(f.handshake.mock.calls[0]?.[1]).toBeGreaterThan(0);
     expect(f.handshake.mock.calls[0]?.[1]).toBeLessThanOrEqual(75);
+    // What the delivery took is not taken from a start that says it reads.
+    expect(f.handshake.mock.calls[0]?.[2]).toBe(100);
     await client.close();
   });
 });
@@ -1524,6 +1566,174 @@ describe("retired recovery launch mode", () => {
   );
 });
 
+describe("a start that still reads", () => {
+  // A peer that keeps the handshake until told, and speaks on its diagnostics.
+  function peer() {
+    const child = Object.assign(new EventEmitter(), {
+      pid: 123,
+      exitCode: null,
+      signalCode: null,
+      stdin: new PassThrough(),
+      stdout: new PassThrough(),
+      stderr: new PassThrough(),
+      kill: vi.fn(() => true),
+    });
+    child.stdin.once("finish", () => child.emit("close", 0, null));
+    let asked: Request | undefined;
+    const decoder = new Decoder();
+    child.stdin.on("data", (bytes: Buffer) =>
+      decoder.push(bytes, (value) => {
+        asked = value as Request;
+      }),
+    );
+    const moved = vi.fn();
+    const client = new Client(
+      child as unknown as ChildProcessWithoutNullStreams,
+      true,
+      undefined,
+      undefined,
+      undefined,
+      moved,
+    );
+    let settled: string | undefined;
+    const connect = (firstMs = 15_000) =>
+      client
+        .handshake(
+          {
+            protocolMajor: 1,
+            protocolMinor: 0,
+            buildId: "build",
+            profileId: "profile",
+          },
+          firstMs,
+          15_000,
+        )
+        .then(
+          () => (settled = "connected"),
+          (error: { code: string }) => (settled = error.code),
+        );
+    const reads = (count: number) =>
+      child.stderr.emit("data", Buffer.from(`farol-reading ${count}\n`));
+    const answer = () =>
+      child.stdout.write(
+        frame({
+          jsonrpc: "2.0",
+          id: asked!.id,
+          result: {
+            status: "ok",
+            data: {
+              protocolMajor: 1,
+              protocolMinor: 0,
+              buildId: "build",
+              profileId: "profile",
+              backendGeneration: "backend",
+              capabilities: [],
+              maxFrameBytes: 1048576,
+            },
+            requestId: asked!.id,
+            context: { profileId: "profile", backendGeneration: "backend" },
+          },
+        }),
+      );
+    return {
+      child,
+      client,
+      moved,
+      connect,
+      reads,
+      answer,
+      settled: () => settled,
+    };
+  }
+
+  it("waits as long as the count grows and then answers", async () => {
+    vi.useFakeTimers();
+    const engine = peer();
+    const done = engine.connect();
+    for (let count = 1; count <= 10; count++) {
+      await vi.advanceTimersByTimeAsync(14_000);
+      engine.reads(count * 100);
+    }
+    expect(engine.settled()).toBeUndefined();
+    expect(engine.moved).toHaveBeenCalledTimes(10);
+    await vi.advanceTimersByTimeAsync(14_000);
+    engine.answer();
+    await done;
+    expect(engine.settled()).toBe("connected");
+    // Nothing the engine says later restarts or tells anything.
+    engine.reads(5000);
+    expect(engine.moved).toHaveBeenCalledTimes(10);
+    await engine.client.close();
+  });
+
+  it.each([
+    ["says nothing", () => {}, 15_000],
+    [
+      "repeats one count",
+      (reads: (count: number) => void) => reads(7),
+      // The one growth gives the time once more.
+      29_000,
+    ],
+  ])(
+    "gives up after the usual time without movement when it %s",
+    async (_name, speak, total) => {
+      vi.useFakeTimers();
+      const engine = peer();
+      const done = engine.connect();
+      await vi.advanceTimersByTimeAsync(14_000);
+      speak(engine.reads);
+      await vi.advanceTimersByTimeAsync(total - 14_000 - 1);
+      expect(engine.settled()).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(2);
+      await done;
+      expect(engine.settled()).toBe("response_timeout");
+    },
+  );
+
+  it("gives up after the usual time once the count stands", async () => {
+    vi.useFakeTimers();
+    const engine = peer();
+    const done = engine.connect();
+    await vi.advanceTimersByTimeAsync(10_000);
+    engine.reads(1);
+    await vi.advanceTimersByTimeAsync(10_000);
+    engine.reads(2);
+    await vi.advanceTimersByTimeAsync(14_999);
+    expect(engine.settled()).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(2);
+    await done;
+    expect(engine.settled()).toBe("response_timeout");
+  });
+
+  it("gives the whole time again after a first time cut short", async () => {
+    vi.useFakeTimers();
+    const engine = peer();
+    const done = engine.connect(1_000);
+    await vi.advanceTimersByTimeAsync(900);
+    engine.reads(1);
+    await vi.advanceTimersByTimeAsync(14_999);
+    expect(engine.settled()).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(2);
+    await done;
+    expect(engine.settled()).toBe("response_timeout");
+  });
+
+  it("hears what waited while its first time ran out", async () => {
+    vi.useFakeTimers();
+    const engine = peer();
+    const done = engine.connect();
+    // The time ends, and the line that came meanwhile is read right after.
+    vi.advanceTimersToNextTimer();
+    engine.reads(1);
+    await vi.advanceTimersByTimeAsync(14_000);
+    expect(engine.settled()).toBeUndefined();
+    engine.answer();
+    await done;
+    expect(engine.settled()).toBe("connected");
+    await engine.client.close();
+  });
+});
+
 describe("explicit fresh launch", () => {
   it("keeps current mutation and Codex-read selections without an old drain acknowledgement", async () => {
     const f = fixture();
@@ -1547,5 +1757,148 @@ describe("explicit fresh launch", () => {
     expect(args).not.toContain("--previous-host-drain-confirmed");
     expect(spawn).toHaveBeenCalledTimes(1);
     await client.close();
+  });
+});
+
+describe("a start that is given up", () => {
+  function setup() {
+    const f = fixture(false);
+    f.handshake.mockReturnValue(new Promise(() => {}));
+    const quit = new AbortController();
+    const start = spawnCore("/owned/backend", "profile", "test", 30000, {
+      ...f.native,
+      abandon: quit.signal,
+    });
+    const end = (code: number | null, signal: NodeJS.Signals | null) => {
+      Object.assign(f.child, { exitCode: code, signalCode: signal });
+      f.child.emit("close", code, signal);
+    };
+    return { ...f, quit, start, end };
+  }
+
+  it.each([
+    ["the signal ended it", null, "SIGTERM", true],
+    ["it had left cleanly", 0, null, true],
+    ["it had failed by itself", 1, null, false],
+    ["it had to be killed", null, "SIGKILL", false],
+  ] as const)(
+    "ends the starting engine, and tells that %s",
+    async (_name, code, signal, clean) => {
+      const f = setup();
+      const failure = f.start.catch((error: unknown) => error);
+      f.quit.abort();
+      await vi.waitFor(() => expect(f.child.stdin.writableEnded).toBe(true));
+      expect(f.child.kill).toHaveBeenCalledWith("SIGTERM");
+      expect(f.profile.close).not.toHaveBeenCalled();
+      f.end(code, signal);
+      await expect(failure).resolves.toMatchObject({
+        message: "backend_start_abandoned",
+        clean,
+      });
+      expect(f.profile.close).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("ends an engine that still reads at once", async () => {
+    vi.useFakeTimers();
+    const f = fixture(false);
+    f.handshake.mockRestore();
+    const quit = new AbortController();
+    const moved = vi.fn();
+    const failure = spawnCore("/owned/backend", "profile", "test", 15_000, {
+      ...f.native,
+      abandon: quit.signal,
+      onStartReading: moved,
+    }).catch((error: unknown) => error);
+    const reads = (count: number) =>
+      f.child.stderr.emit("data", Buffer.from(`farol-reading ${count}\n`));
+    for (const count of [1, 2]) {
+      await vi.advanceTimersByTimeAsync(14_000);
+      reads(count);
+    }
+    expect(f.child.kill).not.toHaveBeenCalled();
+    quit.abort();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(f.child.kill).toHaveBeenCalledExactlyOnceWith("SIGTERM");
+    // What it still says holds nothing up.
+    reads(3);
+    expect(moved).toHaveBeenCalledTimes(2);
+    Object.assign(f.child, { signalCode: "SIGTERM" });
+    f.child.emit("close", null, "SIGTERM");
+    await expect(failure).resolves.toEqual(new StartAbandoned(true));
+    expect(f.profile.close).toHaveBeenCalledTimes(1);
+  });
+
+  it("ends an engine that has not taken its Shell metadata", async () => {
+    const f = fixture(false);
+    // A pipe nobody reads: its write never completes.
+    const pipe = new Writable({ write: () => {} });
+    Object.assign(f.child, {
+      stdio: [f.child.stdin, f.child.stdout, f.child.stderr, pipe],
+    });
+    const quit = new AbortController();
+    const failure = spawnCore("/owned/backend", "profile", "test", 15_000, {
+      ...f.native,
+      settingsMutations: true,
+      hostLifetimeId: "host-one",
+      childLaunchId: "child-one",
+      shellMetadata: Buffer.from("synthetic startup metadata"),
+      abandon: quit.signal,
+    }).catch((error: unknown) => error);
+    quit.abort();
+    await vi.waitFor(() => expect(f.child.stdin.writableEnded).toBe(true));
+    expect(f.child.kill).toHaveBeenCalledExactlyOnceWith("SIGTERM");
+    Object.assign(f.child, { signalCode: "SIGTERM" });
+    f.child.emit("close", null, "SIGTERM");
+    await expect(failure).resolves.toEqual(new StartAbandoned(true));
+    expect(f.handshake).not.toHaveBeenCalled();
+    expect(pipe.destroyed).toBe(true);
+    expect(f.profile.close).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the engine's own failure when it did not end cleanly", async () => {
+    const f = fixture(false);
+    const quit = new AbortController();
+    const refused = new Error("engine refused");
+    f.handshake.mockImplementation(() => {
+      quit.abort();
+      throw refused;
+    });
+    const start = failure(
+      spawnCore("/owned/backend", "profile", "test", 1000, {
+        ...f.native,
+        abandon: quit.signal,
+      }),
+    );
+    await vi.waitFor(() => expect(f.child.stdin.writableEnded).toBe(true));
+    Object.assign(f.child, { exitCode: 1 });
+    f.child.emit("close", 1, null);
+    expect(await start).toBe(refused);
+  });
+
+  it("tells a cleanup that is not confirmed", async () => {
+    vi.useFakeTimers();
+    const f = setup();
+    const start = failure(f.start);
+    f.quit.abort();
+    await vi.advanceTimersByTimeAsync(6001);
+    expect(await start).toMatchObject({
+      state: "unknown",
+      code: "backend_cleanup_unconfirmed",
+    });
+    expect(f.profile.close).not.toHaveBeenCalled();
+  });
+
+  it("spawns nothing once it was given up", async () => {
+    const f = fixture();
+    vi.mocked(spawn).mockClear();
+    await expect(
+      spawnCore("/owned/backend", "profile", "test", 1000, {
+        ...f.native,
+        abandon: AbortSignal.abort(),
+      }),
+    ).rejects.toMatchObject({ clean: true });
+    expect(spawn).not.toHaveBeenCalled();
+    expect(f.profile.close).toHaveBeenCalledTimes(1);
   });
 });

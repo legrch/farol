@@ -14,10 +14,10 @@ import (
 	"strings"
 	"testing"
 
-	recoverydomain "github.com/legrch/farol/modules/chat/domain/recovery"
-	recoverynative "github.com/legrch/farol/modules/chat/infra/native/recovery"
-	check "github.com/legrch/farol/modules/computer/domain/connector"
-	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
+	recoverydomain "github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
+	recoverynative "github.com/legrch/farol/apps/engine/modules/chat/infra/native/recovery"
+	check "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/pkg/profile"
 )
 
@@ -102,7 +102,7 @@ func TestTheRecoveryInventoryKnowsEveryNameOfComputerStores(t *testing.T) {
 	}
 	found := map[string]bool{}
 	for _, directory := range []string{"access", "mutation"} {
-		sources, err := filepath.Glob(filepath.Join("..", "..", "modules", "computer", "infra", "repos", directory, "*.go"))
+		sources, err := filepath.Glob(filepath.Join("..", "..", "apps", "engine", "modules", "computer", "infra", "repos", directory, "*.go"))
 		must(t, err)
 		if len(sources) == 0 {
 			t.Fatal("no sources of", directory)

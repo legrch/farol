@@ -21,8 +21,6 @@ export function collectFromContext(
     quitCollect({
       startupConfirmed: () => true,
       installedUpdates: context.installedUpdates,
-      preparedTasks: { drop: () => undefined },
-      takeAttachmentTask: () => take(context, "pendingChatGptAttachmentTask"),
       stagingCleanups: createCleanups(),
       takeAgentCheck: () => take(context, "activeCodexAgentCheck"),
       takeProductAgent: () => take(context, "activeProductAgentSession"),
@@ -39,6 +37,8 @@ export function collectFromContext(
       connectorStartInFlight: () => context.connectorStartInFlight,
       startupConnectionChecking: () => context.startupConnectionChecking,
       connectorStartQuitBudgetMs: context.CONNECTOR_START_QUIT_BUDGET_MS,
+      settleConnectorStops: async () => undefined,
+      connectorStopsEnded: async () => undefined,
       flushOperationsLog: async () => context.flushOperationsLog?.(),
       takeModelLifecycle: () => take(context, "modelLifecycle"),
       takeRouteB: () => {

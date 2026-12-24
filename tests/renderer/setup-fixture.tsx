@@ -119,8 +119,11 @@ export async function mount({
   shell = false,
   signIn = "signed_out",
   connectionStatus,
+  connectionRuntime = "running",
   credentialRecovery,
   folderCheck,
+  accessHeld,
+  accessStays,
 }: {
   step?: SetupStep;
   page?: SettingsPage;
@@ -128,8 +131,15 @@ export async function mount({
   shell?: boolean;
   signIn?: "authenticated" | "signed_out" | "unknown";
   connectionStatus?: WindowSnapshot["connectionStatus"];
+  /** What this core observes of the connector. */
+  connectionRuntime?: WindowSnapshot["connectionRuntime"];
   credentialRecovery?: WindowSnapshot["credentialRecovery"];
   folderCheck?: "checking" | "waiting" | "failed" | "stop-unconfirmed";
+  accessHeld?:
+    | "SETTINGS_SAVED_ACCESS_HELD"
+    | "SETTINGS_SAVED_ACCESS_UNPROVEN"
+    | "SETTINGS_CHANGE_NOT_SAVED";
+  accessStays?: { allowed: "folder" | "writing"; folder: string };
 } = {}) {
   const f = fixture();
   let saved = value;
@@ -139,6 +149,8 @@ export async function mount({
     status: "ready" as const,
     settings: saved,
     ...(folderCheck ? { folderCheck } : {}),
+    ...(accessHeld ? { accessHeld } : {}),
+    ...(accessHeld && accessStays ? { accessStays } : {}),
   });
   const configure = async (command: ProductConfigurationCommand) => {
     if (command.kind === "setup.progress") {
@@ -171,6 +183,7 @@ export async function mount({
   };
   vi.mocked(f.api.bootstrap).mockImplementation(async (settle) => ({
     ...bootstrap(),
+    connectionRuntime,
     // Main says that it read behind every change, where it was asked to.
     ...(settle ? { settled: true } : {}),
     ...(connectionStatus ? { connectionStatus } : {}),

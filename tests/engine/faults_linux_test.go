@@ -448,18 +448,38 @@ func (c *checks) press(e *engine, operation string) string {
 }
 
 // asked is the owner's press of the button: pressed again for a moment while
-// another change is still under way.
+// another change is still under way. A re-check reads the folder under the
+// published approval, so before that is restored it is refused as unread, and it
+// is pressed again once the window shows the approval. Not sooner: a press that
+// holds the authority has the restoring refused until the window asks again.
 func (c *checks) asked(e *engine) string {
 	c.t.Helper()
 	deadline := time.Now().Add(2 * time.Second)
 	for {
 		e.asks++
 		said := c.press(e, "change-"+strconv.Itoa(e.asks))
-		if said != "refused AUTHORITY_CHANGE_IN_PROGRESS" || time.Now().After(deadline) {
+		unread := c.f.name == "re-check" && said == "refused WORKSPACE_READ_FAILED"
+		if !unread && said != "refused AUTHORITY_CHANGE_IN_PROGRESS" || time.Now().After(deadline) {
+			return said
+		}
+		if unread && !e.restored() {
 			return said
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
+}
+
+// restored waits for the approval that a refused write left unpublished: every
+// asking of the window has the engine publish it again, which takes as long as
+// the disk does. False where it shows a fault instead, or nothing in that time.
+func (e *engine) restored() bool {
+	e.t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		if served, fault := e.served(); served != "none" || fault != "" {
+			return served != "none"
+		}
+	}
+	return false
 }
 
 // settled reports that the engine shows the change made and served as a normal
@@ -545,6 +565,7 @@ func failed(t *testing.T, f flow, base reference, at step, how failure, gaps *li
 
 	here := c.again(e)
 	held := c.made()
+	went := t.Name() + ": " + c.said
 	e.kill(t)
 	next := fx.launch(t)
 	if !next.shake() {
@@ -572,9 +593,9 @@ func failed(t *testing.T, f flow, base reference, at step, how failure, gaps *li
 	}
 	if !here {
 		if c.again(next) {
-			gaps.add(gap("restarted", f.name, at, said))
+			gaps.add(gap("restarted", f.name, at, said), went)
 		} else {
-			gaps.add(gap("stuck", f.name, at, said))
+			gaps.add(gap("stuck", f.name, at, said), went)
 			served, fault = next.served()
 			t.Logf("no way on: served %s, a normal run serves %s, made %t (%s; %s)", served, base.served, c.made(), c.said, fault)
 		}
@@ -586,6 +607,8 @@ func failed(t *testing.T, f flow, base reference, at step, how failure, gaps *li
 type list struct {
 	mu    sync.Mutex
 	lines []string
+	// went is how the cases behind a line went, shown where it is not known.
+	went map[string][]string
 }
 
 // gap is one line of testdata/fault-gaps.txt. Which of the calls on the file
@@ -617,7 +640,7 @@ func onTheList(t *testing.T, got *list, firstStart, every bool) {
 	for _, line := range slices.Sorted(maps.Keys(seen)) {
 		if !known[line] {
 			wrong = true
-			t.Errorf("a gap that is not listed (%d cases): %s", seen[line], line)
+			t.Errorf("a gap that is not listed (%d cases): %s\n%s", seen[line], line, strings.Join(got.went[line], "\n"))
 		}
 	}
 	for _, line := range slices.Sorted(maps.Keys(known)) {
@@ -631,10 +654,14 @@ func onTheList(t *testing.T, got *list, firstStart, every bool) {
 	}
 }
 
-func (l *list) add(line string) {
+func (l *list) add(line string, went ...string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.lines = append(l.lines, line)
+	if l.went == nil {
+		l.went = map[string][]string{}
+	}
+	l.went[line] = append(l.went[line], went...)
 }
 
 const firstStartName = "first start"
@@ -868,5 +895,61 @@ func (e *engine) shake() bool {
 	case <-time.After(answerBound):
 		e.t.Fatal("no answer to the handshake and the engine stays")
 		return false
+	}
+}
+
+// published says whether the profile has its Access Store, which is what a first
+// start publishes of it that no later start makes again.
+func (fx *fixture) published(t *testing.T) bool {
+	t.Helper()
+	_, err := os.Lstat(filepath.Join(fx.profile, "computer", "computer-access.json"))
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	return err == nil
+}
+
+// desktop sets what the desktop would ask of the next engine of a profile whose
+// first start did not finish (neverServed, apps/desktop/bridge/storage.ts), in a
+// fresh session: create while no store is published and the profile holds no
+// more than is made on the way to one, and else open. It answers what else is
+// there.
+func (fx *fixture) desktop(t *testing.T) []string {
+	t.Helper()
+	fx.before, fx.mode = dirty, "open"
+	if fx.published(t) {
+		return nil
+	}
+	var other []string
+	for directory, allowed := range map[string]string{
+		".":                  "chat computer profile.json task",
+		"chat":               "",
+		"task":               "",
+		"computer":           "mutations computer-access.lock .computer-access-first.tmp",
+		"computer/mutations": "",
+	} {
+		entries, err := os.ReadDir(filepath.Join(fx.profile, directory))
+		if os.IsNotExist(err) {
+			continue
+		}
+		must(t, err)
+		for _, entry := range entries {
+			if !slices.Contains(strings.Fields(allowed), entry.Name()) {
+				other = append(other, directory+"/"+entry.Name())
+			}
+		}
+	}
+	if len(other) == 0 {
+		fx.mode = "create"
+	}
+	return other
+}
+
+// first is the command of a desktop whose engine never served. An interrupted
+// start that leaves what makes the desktop ask to open over no store fails.
+func (fx *fixture) first(t *testing.T) {
+	t.Helper()
+	if other := fx.desktop(t); len(other) != 0 {
+		t.Fatal("the desktop would ask to open over", other)
 	}
 }

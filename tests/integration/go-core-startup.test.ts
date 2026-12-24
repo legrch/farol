@@ -63,11 +63,12 @@ function folderCommands(
     desktopAdmission: openAdmission({
       chatGptReadonlyTask: idle,
       directChatStart: idle,
-      chatGptAttachmentTask: idle,
       workspaceEdit: idle,
       codexAgent: idle,
       hostCheck: idle,
       connectorStart: idle,
+      engineRestart: () => false,
+      engineDown: () => false,
     }),
     runtime: () => null,
     selectedWorkspace: async () => "cancelled",
@@ -120,10 +121,10 @@ beforeAll(() => {
     [
       "build",
       "-ldflags",
-      `-X github.com/legrch/farol/boot.BuildID=${build.buildId}`,
+      `-X github.com/legrch/farol/apps/engine/boot.BuildID=${build.buildId}`,
       "-o",
       executable,
-      "./cmd/farol",
+      "./apps/engine/cmd/farol",
     ],
     {
       timeout: 25000,

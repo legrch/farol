@@ -1,0 +1,18 @@
+package session
+
+import "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
+// SlotHandle names one slot by identity. A *Slot is a stable identity for the
+// slot's whole life, so an operation compares a handle with the current slot
+// by identity, never by the slot's binding or execution, which two slots can
+// share. The handle reads only what Open wrote before the slot was reachable.
+//
+// It is temporary: the handlers that carry it still call code that is bound to
+// the slot itself, and it goes when the mutation, process and self-test
+// families take their own operations (P8, P9).
+type SlotHandle interface {
+	Binding() connector.Binding
+	Execution() connector.Execution
+}
+
+var _ SlotHandle = (*Slot[struct{}])(nil)

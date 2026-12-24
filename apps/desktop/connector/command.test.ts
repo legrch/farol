@@ -49,11 +49,12 @@ function harness() {
     {
       chatGptReadonlyTask: busy,
       directChatStart: busy,
-      chatGptAttachmentTask: busy,
       workspaceEdit: busy,
       codexAgent: busy,
       hostCheck: busy,
       connectorStart: busy,
+      engineRestart: () => false,
+      engineDown: () => false,
     },
     undefined,
     () => {
@@ -155,6 +156,38 @@ describe("the owner's connector commands", () => {
     );
     held.release();
     expect(h.link.start).toHaveBeenCalledOnce();
+  });
+
+  it("tells the start limit by its own code, to Start, Repair and Save-and-connect", async () => {
+    const h = harness();
+    const limit = { status: "refused", code: "CONNECTOR_START_LIMIT" };
+    h.link.start.mockResolvedValue(limit);
+    expect(failure(await h.commands.start(false))).toBe(
+      "CONNECTOR_START_LIMIT",
+    );
+    expect(failure(await h.commands.start(true))).toBe("CONNECTOR_START_LIMIT");
+    // The time Go named for the next start reaches the window.
+    const named = { ...limit, retryAtMillis: "1900000600000" };
+    h.link.start.mockResolvedValue({ ...limit, answer: { ...named, state } });
+    expect(await h.commands.start(false)).toMatchObject({
+      error: "CONNECTOR_START_LIMIT",
+      retryAtMillis: "1900000600000",
+    });
+    h.link.connect.mockResolvedValue({
+      ...limit,
+      answer: { ...named, step: "connection", state },
+    });
+    const saved = await h.commands.saveAndConnect(save, () => {});
+    expect(failure(saved)).toBe("CONNECTOR_START_LIMIT");
+    expect(saved).toMatchObject({ retryAtMillis: "1900000600000" });
+    // A certain refusal: the key is saved and nothing was started.
+    expect(saved.connectorSetup).toMatchObject({
+      credentials: "saved",
+      connection: "refused",
+      stoppedAt: "connection",
+      state: "refused",
+      code: "CONNECTOR_START_LIMIT",
+    });
   });
 
   it("asks the owner's Stop at once, whatever this window runs", async () => {
@@ -412,6 +445,12 @@ describe("save and connect as one command of Go", () => {
       "refused",
       "credential-admission",
       "AUTHORITY_CHANGE_IN_PROGRESS",
+      ["not-started", "not-started"],
+    ],
+    [
+      "refused",
+      "credential-admission",
+      "AUTHORITY_STOP_UNFINISHED",
       ["not-started", "not-started"],
     ],
     [

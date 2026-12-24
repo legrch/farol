@@ -18,6 +18,7 @@ import type { ProductConfigurationResult } from "../../../src/pkg/product-settin
 import { signInOutcomeRecorder } from "../chat/outcome";
 import { readChatHistoryView } from "../chat/history";
 import { createCoreReporters } from "../core/report";
+import { connectionRuntime } from "../connector/projection";
 import { createContextFixture } from "../dev/fixture";
 import { createExecutableHost } from "../host/executable";
 import { createInstance } from "../host/instance";
@@ -78,11 +79,10 @@ export function composeStatus(
   } = base.environment;
   const { connectorHost } = done;
 
-  // Until the restart of the engine is wired, it is always running.
   const engine: EnginePort = {
-    state: () => "running",
-    restarts: () => 0,
-    retry: () => {},
+    state: cells.run.engine.get,
+    restarts: cells.run.engineRestarts.get,
+    retry: () => cells.run.retryEngine.get()(),
   };
 
   // The bootstrap's credentialRecovery read never constructs the connector owner:
@@ -116,6 +116,11 @@ export function composeStatus(
       e2eBudget,
       productTasksState: done.productTasksState,
       currentConnectionStatus: connectorHost.currentConnectionStatus,
+      connectionRuntime: () =>
+        connectionRuntime(
+          cells.desk.goCore.get(),
+          cells.connector.startupChecking.get(),
+        ),
       chatGptConversationState: done.chatGptConversationState,
       productAgentCapabilityAvailable: done.productAgentCapabilityAvailable,
       currentWindowState: done.currentWindowState,
@@ -200,12 +205,6 @@ export function composeStatus(
     return executableHost().e2eTunnelClientExecutable();
   }
 
-  function selectedTunnelClientExecutable(): Promise<
-    string | "cancelled" | "invalid"
-  > {
-    return executableHost().selectedTunnelClientExecutable();
-  }
-
   function verifyTunnelClientExecutable(
     executablePath: string,
     expectedDiscovery?: Readonly<{ canonicalPath: string; sha256: string }>,
@@ -275,6 +274,7 @@ export function composeStatus(
     applyLayout: () => done.applyLayout(),
     openExternal: (url) => shell.openExternal(url),
     again: () => cells.chat.route.get()?.reloadPage(),
+    conversationTold: () => done.retainedConversation.told(),
   });
 
   function installIpc(): void {
@@ -366,7 +366,6 @@ export function composeStatus(
     selectedCodexExecutable,
     verifyCodexExecutable,
     e2eTunnelClientExecutable,
-    selectedTunnelClientExecutable,
     verifyTunnelClientExecutable,
     reportQualificationObservation,
     reportOwnedBackendLifecycle,

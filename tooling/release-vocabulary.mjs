@@ -16,8 +16,16 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const releaseTable = "tests/fixtures/release-vocabulary/release.json";
 export const decisions = "tests/fixtures/release-vocabulary/decided.json";
 
-const computer = "modules/computer";
-const chat = "modules/chat";
+// The modules' folders in the last release and here. A table recorded from a
+// later release takes that release's folder in `was`.
+const folders = (modules) => ({
+  computer: `${modules}/computer`,
+  chat: `${modules}/chat`,
+  task: `${modules}/task`,
+  release: `${modules}/release`,
+});
+const was = folders("modules");
+const now = folders("apps/engine/modules");
 const desktop = "apps/desktop";
 const oldDesktop = "src/apps/desktop";
 // A store is read from the sources that write and decode it. A path is a file or
@@ -27,31 +35,37 @@ const oldDesktop = "src/apps/desktop";
 export const stores = {
   "computer-journal": {
     release: [
-      `${computer}/infra/repos/mutation`,
-      `${computer}/domain/mutation`,
+      `${was.computer}/infra/repos/mutation`,
+      `${was.computer}/domain/mutation`,
       // The process records were declared by their service.
-      `${computer}/app/services/process/port.go`,
+      `${was.computer}/app/services/process/port.go`,
     ],
     current: [
-      `${computer}/infra/repos/mutation`,
-      `${computer}/domain/mutation`,
+      `${now.computer}/infra/repos/mutation`,
+      `${now.computer}/domain/mutation`,
     ],
   },
   "computer-access": {
-    release: [`${computer}/infra/repos/access`, `${computer}/domain/authority`],
-    current: [`${computer}/infra/repos/access`, `${computer}/domain/authority`],
+    release: [
+      `${was.computer}/infra/repos/access`,
+      `${was.computer}/domain/authority`,
+    ],
+    current: [
+      `${now.computer}/infra/repos/access`,
+      `${now.computer}/domain/authority`,
+    ],
   },
   "computer-fence": {
     rewritten: true,
     release: ["src/modules/computer/infra/mcp/execution-fence.ts"],
-    current: [`${computer}/infra/repos/fence/codec.go`],
+    current: [`${now.computer}/infra/repos/fence/codec.go`],
   },
   "connector-receipt": {
     rewritten: true,
     release: [
       "src/modules/computer/infra/mcp/connector-verification-receipt.ts",
     ],
-    current: [`${computer}/domain/connector/receipt.go`],
+    current: [`${now.computer}/domain/connector/receipt.go`],
   },
   config: {
     rewritten: true,
@@ -60,7 +74,7 @@ export const stores = {
       "src/apps/desktop/workspace-continuity-writer.ts",
     ],
     current: ["document", "validator", "json"].map(
-      (name) => `${computer}/domain/document/${name}.go`,
+      (name) => `${now.computer}/domain/document/${name}.go`,
     ),
   },
   "operations-log": {
@@ -73,24 +87,24 @@ export const stores = {
         `${desktop}/renderer/operation-outcomes.ts`,
       ),
     current: [
-      `${computer}/domain/audit/inventory.go`,
-      `${computer}/domain/audit/codec.go`,
+      `${now.computer}/domain/audit/inventory.go`,
+      `${now.computer}/domain/audit/codec.go`,
     ],
   },
   "chat-conversation": {
     rewritten: true,
     release: [`${oldDesktop}/chatgpt-conversation-store.ts`],
     current: [
-      `${chat}/infra/repos/conversation/codec.go`,
-      `${chat}/domain/conversation/conversation.go`,
+      `${now.chat}/infra/repos/conversation/codec.go`,
+      `${now.chat}/domain/conversation/conversation.go`,
     ],
   },
   "chat-task-journal": {
     rewritten: true,
     release: [`${oldDesktop}/chatgpt-task-journal-record.ts`],
     current: [
-      `${chat}/infra/repos/operation/codec.go`,
-      `${chat}/domain/operation`,
+      `${now.chat}/infra/repos/operation/codec.go`,
+      `${now.chat}/domain/operation`,
     ],
   },
   "live-tasks": {
@@ -100,29 +114,32 @@ export const stores = {
       "src/modules/chat/contract/product-task.ts",
     ],
     current: [
-      "modules/task/infra/repos/registry/codec.go",
-      "modules/task/domain/registry/task.go",
+      `${now.task}/infra/repos/registry/codec.go`,
+      `${now.task}/domain/registry/task.go`,
     ],
   },
   "chat-lifecycle": {
     release: [
-      `${chat}/infra/repos/lifecycle`,
-      `${chat}/domain/recovery`,
+      `${was.chat}/infra/repos/lifecycle`,
+      `${was.chat}/domain/recovery`,
       ...["lifecycle", "turn", "result", "handoff"].map(
-        (name) => `${chat}/app/port/${name}.go`,
+        (name) => `${was.chat}/app/port/${name}.go`,
       ),
     ],
-    current: [`${chat}/infra/repos/lifecycle`, `${chat}/domain/recovery`],
+    current: [
+      `${now.chat}/infra/repos/lifecycle`,
+      `${now.chat}/domain/recovery`,
+    ],
   },
   "chat-handoff": {
     release: [
-      `${chat}/infra/repos/handoff`,
-      `${chat}/domain/handoff`,
+      `${was.chat}/infra/repos/handoff`,
+      `${was.chat}/domain/handoff`,
       ...["lifecycle", "turn", "result", "handoff"].map(
-        (name) => `${chat}/app/port/${name}.go`,
+        (name) => `${was.chat}/app/port/${name}.go`,
       ),
     ],
-    current: [`${chat}/infra/repos/handoff`, `${chat}/domain/handoff`],
+    current: [`${now.chat}/infra/repos/handoff`, `${now.chat}/domain/handoff`],
   },
   "chat-sessions": {
     rewritten: true,
@@ -130,18 +147,18 @@ export const stores = {
       "src/modules/chat/infra/repo",
       `${oldDesktop}/summary-fence-recovery.ts`,
     ],
-    current: [`${chat}/infra/repos/session`],
+    current: [`${now.chat}/infra/repos/session`],
   },
   "task-journal": {
-    release: ["modules/task/infra/repos/task", "modules/task/domain/task"],
-    current: ["modules/task/infra/repos/task", "modules/task/domain/task"],
+    release: [`${was.task}/infra/repos/task`, `${was.task}/domain/task`],
+    current: [`${now.task}/infra/repos/task`, `${now.task}/domain/task`],
   },
   "release-journal": {
     release: ["records", "journal", "rejection"].map(
-      (name) => `modules/release/infra/repos/${name}`,
+      (name) => `${was.release}/infra/repos/${name}`,
     ),
     current: ["codec", "journal", "rejection"].map(
-      (name) => `modules/release/infra/repos/${name}`,
+      (name) => `${now.release}/infra/repos/${name}`,
     ),
   },
   "update-records": {
@@ -170,7 +187,7 @@ export const stores = {
   "file-names": {
     rewritten: true,
     release: ["apps", "boot", "modules", "pkg", "src"],
-    current: ["apps/desktop", "boot", "modules", "pkg", "src"],
+    current: ["apps/desktop", "apps/engine", "pkg", "src"],
     names: true,
   },
 };
@@ -254,9 +271,11 @@ const identity = /(^|\.)farol$/iu;
 // because it is imported, not because the table above names it. A port is an
 // interface: a port file that declares a stored type is named in the table.
 const imported =
-  /"github\.com\/legrch\/farol\/((?:modules\/\w+\/domain|pkg\/kernel\/domain)[\w/]*)"/gu;
+  /"github\.com\/legrch\/farol\/((?:apps\/engine\/)?(?:modules\/\w+\/domain|(?:pkg\/)?kernel\/domain)[\w/]*)"/gu;
 // The settings document is its own store, read from the files that validate it.
-const settings = "modules/computer/domain/document";
+const settings = [was, now].map(
+  ({ computer }) => `${computer}/domain/document`,
+);
 
 // The files one store is read from: the listed ones and every package they reach.
 function sources(store, side, list, read) {
@@ -268,7 +287,7 @@ function sources(store, side, list, read) {
     files.add(file);
     if (store.names || !file.endsWith(".go")) continue;
     for (const [, directory] of read(file).matchAll(imported))
-      if (directory !== settings)
+      if (!settings.includes(directory))
         queue.push(
           ...list(directory).filter(
             (found) => path.posix.dirname(found) === directory,

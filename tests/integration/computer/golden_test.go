@@ -25,15 +25,15 @@ import (
 	"testing"
 	"time"
 
-	service "github.com/legrch/farol/modules/computer/app/services/fence"
-	lifetimes "github.com/legrch/farol/modules/computer/app/services/lifecycle"
-	domain "github.com/legrch/farol/modules/computer/domain/fence"
-	proven "github.com/legrch/farol/modules/computer/domain/receipt"
-	files "github.com/legrch/farol/modules/computer/infra/repos/fence"
-	markers "github.com/legrch/farol/modules/computer/infra/repos/lifecycle"
-	receiptfiles "github.com/legrch/farol/modules/computer/infra/repos/receipt"
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/fence"
+	lifetimes "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
+	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
+	proven "github.com/legrch/farol/apps/engine/modules/computer/domain/receipt"
+	files "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
+	markers "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
+	receiptfiles "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/receipt"
 	"github.com/legrch/farol/pkg/ipc"
-	"github.com/legrch/farol/pkg/kernel/domain/failure"
 )
 
 type node struct {

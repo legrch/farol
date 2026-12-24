@@ -7,7 +7,6 @@
 package engine
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -99,18 +98,7 @@ func TestAStartWithdrawnDuringTheDoctorIsNotToldAsAFailedDoctor(t *testing.T) {
 			if made.Status != "unknown" || value(made.Code) != "CONNECTOR_START_FAILED" {
 				t.Fatalf("the withdrawn start: %s %s", made.Status, value(made.Code))
 			}
-			_, document := next.publish("publish-after")
-			var recorded struct {
-				Connectors struct {
-					SecureMcp struct{ Runtime *struct{ State string } }
-				}
-			}
-			must(t, json.Unmarshal(document, &recorded))
-			state := ""
-			if runtime := recorded.Connectors.SecureMcp.Runtime; runtime != nil {
-				state = runtime.State
-			}
-			if state != moment.saved {
+			if state := next.savedRuntime("publish-after"); state != moment.saved {
 				t.Fatalf("the saved runtime is %q", state)
 			}
 			must(t, os.Remove(held))

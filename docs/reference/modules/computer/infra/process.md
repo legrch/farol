@@ -3,7 +3,7 @@
 ## Current product composition
 
 The packaged desktop host conditionally registers the root-scoped Shell producer
-through `modules/computer/infra/shell` and `boot/container/settings.go`. It requires compiled
+through `apps/engine/modules/computer/infra/shell` and `apps/engine/boot/container/settings.go`. It requires compiled
 support, resource/runtime qualification and mutation-capable profile storage.
 Version-1 profiles retain their readable Go route without Shell or migration;
 source Dev also retains the File route because it has no protected app bundle.
@@ -65,7 +65,7 @@ Platform record `macos-26A434-arm64-installed-runtime-v19` adds pinned `/usr/bin
 Platform record `macos-26A434-arm64-installed-runtime-v22` requalifies the 13
 compiler inputs changed by `8d97cf00` to carry classified native refusal reasons
 out of the native adapter. On 2026-11-12 at approximately 15:08 UTC, the Lead ran
-`go test -count=1 -v -tags farol_native_process -skip 'TestNativeSeatbeltCredentialAliases' ./modules/computer/infra/process/`
+`go test -count=1 -v -tags farol_native_process -skip 'TestNativeSeatbeltCredentialAliases' ./apps/engine/modules/computer/infra/process/`
 outside the sandbox against clean source `8130facf46a82e6ff0cf6427dac39b1db530cc1e`
 on macOS 27.0.1 build `26A434` arm64, using the module-cache Go 1.26.2 toolchain
 with `GOTOOLCHAIN=local` and `FAROL_TEST_WATCHDOG_NODE` pointing at approved Node
@@ -123,7 +123,7 @@ and the separate native, source and installed evidence.
 
 ## Linux: the fence
 
-On Linux the engine runs the same connector Shell behind `modules/computer/infra/fence`. Linux is a development and server platform for now, not a released product: there is no Linux package, and no line of `tooling/shell-platform.json` speaks for it. That record pins the macOS route and the exact list of files in `infra/process`, so the Linux route lives beside it and no pinned file knows about it.
+On Linux the engine runs the same connector Shell behind `apps/engine/modules/computer/infra/fence`. Linux is a development and server platform for now, not a released product: there is no Linux package, and no line of `tooling/shell-platform.json` speaks for it. That record pins the macOS route and the exact list of files in `infra/process`, so the Linux route lives beside it and no pinned file knows about it.
 
 `infra/confinement` takes the same command, approval snapshot and selection as the Seatbelt route and turns the approval into a `fence.Plan`. The plan names everything the command may reach. The pinned scope rules and the pinned child are not exported, so this package holds its own copy of both with the same refusals, states and answers; its tests hold them to that contract. There is no unfenced mode, no switch for one and no fallback.
 
@@ -178,7 +178,7 @@ Landlock governs opening, executing, creating, removing, linking and truncating 
 - A name under `/proc` is not readable, `/proc/self` included.
 - A hard link that already leads out of a root is followed, as on macOS. A command cannot make one.
 - Watching a directory (`inotify`) is denied; tools fall back to polling.
-- A background process ends with its command, even if it closed the output. On macOS it can stay when no output pipe is open.
+- A background process ends with its command, even if it closed the output. On macOS only one that leaves the watchdog's group can stay.
 - The engine refuses to run commands as root.
 - Another program of the same user that kills the supervisor with KILL ends the command itself, but a deeper descendant can stay. The fence still holds it, and the outcome is unknown.
 
@@ -194,9 +194,11 @@ The command gets the soft limit of open files that the engine was started with. 
 
 The supervisor is the reaper of the whole tree. A stop, the end of the engine, the end of the command and the time limit take the same path: TERM, half a second, then KILL to every direct child until none is left. No child left proves that no descendant is left, `setsid` and double forks included; the group cleanup is then `confirmed`. The public descendant fact stays `unverified`, because the process contract reports it so on every platform. While it kills it does not pause as long as it still finds a child that it has not signalled, so a tree that keeps forking does not outrun it.
 
+A command that ends by itself and leaves processes running is told apart from one that was stopped: a read of it carries `endedLeftRunning`, and the tool answer says that Farol ended them. It is said of a clean tree only and is not stored with the result, so its absence proves nothing. macOS does not say it: its pinned watchdog reports no such fact, and a process that leaves the watchdog's group can stay there.
+
 If a process will not go within five seconds, the supervisor says so once and the engine stops waiting: the supervisor fact and the operation are `unknown` and the group cleanup is `unverified`, although the command's own exit may be known. On macOS the operation is `exited` there. The supervisor stays and goes on until no child is left, also after the end of the engine.
 
-The command's exit is recorded before its private directory is removed. A stop, a deadline or a lost authority after it changes nothing about the command.
+The command's exit is recorded before its private directory is removed. A stop, a deadline or a lost authority after it changes nothing about the command, also while the processes it left are being ended.
 
 ### How Linux is qualified
 
@@ -323,7 +325,7 @@ At the historical GS1 base, `boot/nativeruntime.go` left `connector.processes`
 unset. The current normal producer above fills that seam for `RootScopedGit`,
 but does not select the closed GS1 views. `desktop/connector` still
 requires both process and mutation producers before admitting Shell;
-`modules/computer/app/services/process` owns retained Start/Read/Cancel. Catalogue refresh
+`apps/engine/modules/computer/app/services/process` owns retained Start/Read/Cancel. Catalogue refresh
 cannot select the separate GS1 producer.
 
 Lead can map only the three closed input views to `GitReadArguments`, build the
@@ -367,7 +369,7 @@ watchdog resource.
 
 The opt-in Darwin test `TestNativeSeatbeltCredentialAliases` is an explicit
 native policy gate (`go test -tags farol_native_process
-./modules/computer/infra/process -run '^TestNativeSeatbeltCredentialAliases$'
+./apps/engine/modules/computer/infra/process -run '^TestNativeSeatbeltCredentialAliases$'
 -count=1`). It runs one bounded `/bin/cat` child under the actual generated
 Seatbelt profile, using only disposable synthetic files. On October 6, 2026,
 the allowed baseline succeeded and direct credential, symlink and outside-root
@@ -704,10 +706,10 @@ stop; an unknown wait/drain/stop retains the exact disposable directory.
 CPU and compile-only checks:
 
 ```sh
-GOCACHE=/private/tmp/farol-shell-lifecycle-go-cache go test ./modules/computer/infra/process -count=1
-GOCACHE=/private/tmp/farol-shell-lifecycle-go-cache go test -race ./modules/computer/infra/process -count=1
-GOCACHE=/private/tmp/farol-shell-lifecycle-go-cache go vet ./modules/computer/infra/process
-GOCACHE=/private/tmp/farol-shell-lifecycle-go-cache go test -tags farol_native_process ./modules/computer/infra/process -run '^$' -count=1
+GOCACHE=/private/tmp/farol-shell-lifecycle-go-cache go test ./apps/engine/modules/computer/infra/process -count=1
+GOCACHE=/private/tmp/farol-shell-lifecycle-go-cache go test -race ./apps/engine/modules/computer/infra/process -count=1
+GOCACHE=/private/tmp/farol-shell-lifecycle-go-cache go vet ./apps/engine/modules/computer/infra/process
+GOCACHE=/private/tmp/farol-shell-lifecycle-go-cache go test -tags farol_native_process ./apps/engine/modules/computer/infra/process -run '^$' -count=1
 ```
 
 After Lead confirms exclusive serialized native-lane access, run the following
@@ -715,7 +717,7 @@ exact selector once with normal local tooling permissions. A denied/unknown
 operation stops this route; do not retry or reroute it:
 
 ```sh
-GOCACHE=/private/tmp/farol-shell-lifecycle-go-cache go test -tags farol_native_process ./modules/computer/infra/process -run '^TestNativeOwnedLeafDrain$' -count=1 -v
+GOCACHE=/private/tmp/farol-shell-lifecycle-go-cache go test -tags farol_native_process ./apps/engine/modules/computer/infra/process -run '^TestNativeOwnedLeafDrain$' -count=1 -v
 ```
 
 On 11 October 2026, the exact selector above passed once on source
@@ -751,3 +753,5 @@ The earlier preserved recovery/inspection predicates retain their original
 requirements. Disposable native watchdog tests cover exit 0, inherited background
 pipes, ordinary same-group child/grandchild cleanup and one Cancel; they are
 separate from package, installed and provider acceptance.
+
+Platform record `macos-26A434-arm64-installed-runtime-v29` pins the same sources under `apps/engine`: only their import paths, and the order of those imports, differ from `macos-26A434-arm64-installed-runtime-v28`. Its native qualification on macOS is NOT RUN and is owed before a release.

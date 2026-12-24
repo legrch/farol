@@ -119,8 +119,8 @@ package, OTA or Python retirement. Existing source/native evidence is unchanged.
 
 ## Closed-predecessor updater scope
 
-The Release updater (`modules/release/app/services/updater/closed.go`, with the
-native custody in `modules/release/infra/native/updater`) composes the existing
+The Release updater (`apps/engine/modules/release/app/services/updater/closed.go`, with the
+native custody in `apps/engine/modules/release/infra/native/updater`) composes the existing
 request parser, protocol and JSON codecs, byte-channel owners, physical routes, slot verifier, handoff verifier,
 bound native process observer and update lock. The scope itself has no CLI selection; the two entries described below wrap it. Only
 closed `apply` and `rollback` requests with explicit `legacy` or `shared`
@@ -201,21 +201,21 @@ failed fence is unknown, never success. The desktop launcher
 below when it transfers the promotion lease and the live `farol run-live-release-helper`
 entry otherwise; both call it through this scope, and Python is no longer an
 alternative. Both entries share one absolute process budget
-(`EntryBudget` in `modules/release/domain/updater/budget.go`, 600 seconds): the desktop's 300 second readiness ceiling,
+(`EntryBudget` in `apps/engine/modules/release/domain/updater/budget.go`, 600 seconds): the desktop's 300 second readiness ceiling,
 the request's 120 second maximum wait, and 180 seconds for the staged copy, promotion
 and relaunch. A 120 second budget from process start let a maximal wait spend the whole
 bound before execution began (the earlier bound, now replaced). It is captured before any request IO and never extended. The pure
-`terminal` (`modules/release/app/services/updater/terminal.go`) maps its outcome to the Python contract: success
+`terminal` (`apps/engine/modules/release/app/services/updater/terminal.go`) maps its outcome to the Python contract: success
 `{"phase","operationId"}` exit 0; a result code or a direct, clean application
 refusal `{"phase","error","operationId"}` exit 70; everything else
 (internal, uncertain, wrapped or non-Failure errors, malformed phase or code)
 `{"phase":"unknown","error":"internal","operationId"}` exit 79.
-`modules/release/command/updater` is the executable entry
+`apps/engine/modules/release/command/updater` is the executable entry
 `farol run-closed-release-helper`. It accepts no further argv (any extra argument
 exits 2 with no descriptor or stdout use) and fixes its original absolute
 bound at process start plus 600 s (`EntryBudget` in
-`modules/release/domain/updater`, shared with the live entry). The native custody
-(`modules/release/infra/native/updater/custody.go`) wraps fd3 request, fd4 ACK, fd5
+`apps/engine/modules/release/domain/updater`, shared with the live entry). The native custody
+(`apps/engine/modules/release/infra/native/updater/custody.go`) wraps fd3 request, fd4 ACK, fd5
 borrowed lease and fd6 continuation only there.
 The request's `waitSeconds` (at most 120 s) cannot be read before request work and
 never tightens it. It runs the callback's single `execute`
@@ -231,7 +231,7 @@ and before any handoff frame, a refusal emits ONE `refused` handoff frame
 `emit_handoff(request, "refused", code)`), then the terminal line
 `{"phase","error","operationId"}` and exit 70. The desktop settles that frame as
 `refused` with the code as the reason (`native/helper.ts`) and does not
-quit. `modules/release/app/services/updater/refusal.go` owns the rule for both entries. A refusal
+quit. `apps/engine/modules/release/app/services/updater/refusal.go` owns the rule for both entries. A refusal
 qualifies only when it is provably clean: a DIRECT, non-nil error of an owner
 whose own flags say neither internal nor uncertain (`executionapp.Failure`,
 `handoff.Failure`/`Code`, `slot.VerificationFailure`, `route.Error`,
@@ -253,7 +253,7 @@ the compiled entry under the same gate with real digest-matching trees: apply to
 changed staged trees send the refused frame and exit 70) and the relaunch and
 extra-argv refusals.
 
-`modules/release/app/services/updater/live.go` and the same command package add the
+`apps/engine/modules/release/app/services/updater/live.go` and the same command package add the
 live-predecessor sibling `farol run-live-release-helper` for apply and rollback, each
 with or without `relaunch` (Quit-and-install and "Install update now"), and for
 `recover` with `relaunch: true` (the desktop's Recover button): fd3 request and
@@ -357,7 +357,7 @@ The launch is exercised in `infra/native/execution`:
 deterministic Milestone relaunch tests (in `runtime_test.go`, which also holds the recovery ones) and, under
 `FAROL_RELAUNCH_NATIVE=1`, `TestNativeMilestoneRelaunchEndToEnd` over scratch bundles,
 which replaces `open` with a direct exec of a scratch executable and covers zero and nonzero open outcomes. Updater wiring
-tests (`live_test.go` and `execution_test.go` in `modules/release/app/services/updater`) cover which capabilities each helper carries.
+tests (`live_test.go` and `execution_test.go` in `apps/engine/modules/release/app/services/updater`) cover which capabilities each helper carries.
 Not covered: the real LaunchServices `/usr/bin/open`, a shared install end to end
 (it needs a root-owned Applications parent; the canonical-slot argument binding
 is covered by `launchBound` and the argument tests), and any packaged or installed
@@ -376,13 +376,13 @@ transfers the promotion lease. It is transport evidence only and grants no
 application effect by itself; execution still needs the continuation frame and
 the custody rechecks above.
 
-`modules/release/app/services/updater/closed_test.go` uses private symbolic native/transport seams with
+`apps/engine/modules/release/app/services/updater/closed_test.go` uses private symbolic native/transport seams with
 the real parser/codecs. It checks correlation, order, boundary refusal, original
 bounds, sticky uncertainty, copied/retained wrappers, joined return, panic and
 cause retention, and with a symbolic readiness seam: its order before the frame,
 refusal containment, the original bound, panic retention and the observation
 admission's nil/ended refusals. These deterministic tests prove no physical inherited role,
-lease, route or process. `modules/release/app/services/updater/updater_test.go` is a separately gated
+lease, route or process. `apps/engine/modules/release/app/services/updater/updater_test.go` is a separately gated
 Darwin fixture: Root alone allocates it with `FAROL_CLOSED_HELPER_NATIVE=1`. Each
 case creates a fresh disposable home, actual predecessor process, inherited
 fd3/fd4/fd5/fd6 helper child and physical slot/lease/routes. It retains directories,

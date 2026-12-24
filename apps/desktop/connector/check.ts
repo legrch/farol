@@ -295,6 +295,7 @@ export function createConnectorCheck(ports: ConnectorCheckPorts) {
           prepare: (input) => core.prepareConnectionCheck(input),
           advance: (input) => core.advanceConnectionCheck(input),
           observe: (id) => core.observeConnectionCheck(id),
+          lost: () => !core.backendAvailable,
         },
         async () => {
           // This callback is reached only after FIRST durable admission. A replay

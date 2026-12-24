@@ -89,6 +89,25 @@ export const ProductConfigurationSnapshotSchema = z.discriminatedUnion(
       // What became of an earlier connection's client that a Stop or a start
       // waited for, as Go says it now. It is never saved.
       earlierClient: z.enum(["closing", "open", "closed"]).optional(),
+      // Access was taken away and saved, and the earlier one could not be
+      // recorded as ended. Go says it until its core ends; it is never saved.
+      // A change that is not known as saved holds the access until the owner's
+      // next one.
+      accessHeld: z
+        .enum([
+          "SETTINGS_SAVED_ACCESS_HELD",
+          "SETTINGS_SAVED_ACCESS_UNPROVEN",
+          "SETTINGS_CHANGE_NOT_SAVED",
+        ])
+        .optional(),
+      // What the change that is not known as saved leaves allowed, where that
+      // is one thing: a folder, or the right to write in it. It is never saved.
+      accessStays: z
+        .strictObject({
+          allowed: z.enum(["folder", "writing"]),
+          folder: z.string().min(1).max(120),
+        })
+        .optional(),
       // Go no longer starts the lost connection again by itself. It is never
       // saved.
       keepsStopping: z.literal(true).optional(),

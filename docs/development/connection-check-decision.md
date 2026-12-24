@@ -73,7 +73,7 @@ implicit repair or separate-app verification fallback is included.
 ## Origin-bound status correlation to implement
 
 The baseline does not already provide exact status-call correlation. In its
-`boot/` verification handler, host registration stores an expected ID and a
+`apps/engine/boot/` verification handler, host registration stores an expected ID and a
 later socket observation receives that ID even when it did not originate from
 the diagnostic. The public `computer_connection_status` input currently accepts
 only `{}`. A delayed old or unrelated status call can therefore appear to confirm
@@ -143,7 +143,7 @@ B. Also cover unrelated passive reads, a retained historical attachment plus pla
 status, cached `{}` inputs, unknown keys, a second pending UUID, stale slot and
 post-intent uncertainty. Update the misleading direct-socket test; preserve
 ordinary status and bootstrap behavior. Relevant test seams include
-`boot/computerconnectionstatus_test.go`,
+`tests/integration/computerroot/computerconnectionstatus_test.go`,
 `tests/unit/go-computer-connection-status-mcp.test.ts`,
 `tests/unit/go-computer-connection-status-projection.test.ts`, and
 `tests/unit/desktop-connector-verification.test.ts`.

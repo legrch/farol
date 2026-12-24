@@ -3,6 +3,7 @@
 // need no native launch; the settings document needs one over its state
 // directory, as the desktop starts it. Both run on Linux too.
 import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import {
   existsSync,
   mkdtempSync,
@@ -16,19 +17,15 @@ import path from "node:path";
 import { afterAll, beforeAll } from "vitest";
 
 import { spawnCore, type Client } from "../../apps/desktop/bridge/client";
-import {
-  SettingsPolicyBridge,
-  type OwnerAnswer,
-  type SettingsReply,
+import type {
+  OwnerAnswer,
+  SettingsReply,
 } from "../../apps/desktop/bridge/settings";
+import type { ComputerSettingsPolicyResponse } from "../../apps/desktop/bridge/wire";
 import {
   askFolder,
   type FolderName,
 } from "../../apps/desktop/configuration/folder";
-import {
-  settingsFacts,
-  type SettingsRules,
-} from "../../apps/desktop/configuration/policy";
 import type { MutationResult } from "../../apps/desktop/configuration/input";
 import type {
   SettingsLink,
@@ -86,7 +83,7 @@ function scratch(prefix: string): string {
 function executable(): string {
   if (!binary) {
     binary = path.join(scratch("farol-rules-"), "farol");
-    execFileSync("go", ["build", "-o", binary, "./cmd/farol"], {
+    execFileSync("go", ["build", "-o", binary, "./apps/engine/cmd/farol"], {
       cwd: path.resolve(import.meta.dirname, "../.."),
     });
   }
@@ -125,19 +122,59 @@ afterAll(async () => {
     rmSync(directory, { recursive: true, force: true });
 }, 30_000);
 
-export const goSettingsRules: SettingsRules = async (
-  revision,
-  facts,
-  command,
-) =>
-  new SettingsPolicyBridge(
-    await (rules ??= spawnCore(
-      executable(),
-      "settings-rules",
-      "development",
-      15_000,
-    )),
-  ).decide(revision, facts, command);
+// The facts of one revision, under the names the file stores. A folder's
+// continuity and the pending edit have owners of their own.
+function settingsFacts(settings: ProductSettings): string {
+  const { computerId, generation, name, commands, filePolicy, workspaces } =
+    settings.computer;
+  return JSON.stringify({
+    revision: settings.revision,
+    computer: {
+      computerId,
+      generation,
+      name,
+      commands,
+      filePolicy,
+      workspaces: workspaces.map(
+        ({ continuity: _continuity, ...folder }) => folder,
+      ),
+    },
+    step: settings.setup.computer,
+    connector: settings.connectors.secureMcp,
+    connect: settings.setup.connect,
+  });
+}
+
+/**
+ * One rule of Go's, asked over the wire. The product asks none of them: its
+ * changes are commands that Go's owner of the document makes itself.
+ */
+export async function goSettingsRules(
+  revision: number,
+  facts: string,
+  command: string,
+): Promise<
+  | Readonly<{ status: "answered"; patch: string }>
+  | Readonly<{ status: "refused"; code: string }>
+> {
+  const client = await (rules ??= spawnCore(
+    executable(),
+    "settings-rules",
+    "development",
+    15_000,
+  ));
+  const outcome = await client.request(
+    "computer.settings.policy",
+    { revision: String(revision), facts, command },
+    { id: randomUUID() },
+  );
+  if (outcome.status === "refused" && outcome.code !== undefined)
+    return { status: "refused", code: outcome.code };
+  if (outcome.status !== "ok")
+    throw new Error(`the rules answered ${outcome.status}`);
+  const answer = outcome.data as unknown as ComputerSettingsPolicyResponse;
+  return { status: "answered", patch: answer.patch };
+}
 
 type Engine = Readonly<{ executable: string; buildId: string }>;
 
@@ -149,10 +186,10 @@ export function buildEngine(directory: string, buildId: string): Engine {
     [
       "build",
       "-ldflags",
-      `-X github.com/legrch/farol/boot.BuildID=${buildId}`,
+      `-X github.com/legrch/farol/apps/engine/boot.BuildID=${buildId}`,
       "-o",
       built,
-      "./cmd/farol",
+      "./apps/engine/cmd/farol",
     ],
     { cwd: path.resolve(import.meta.dirname, "../..") },
   );

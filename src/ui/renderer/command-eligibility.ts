@@ -25,7 +25,6 @@ const modelCommands = new Set<Kind>([
 const browserCommands = new Set<Kind>([
   "chatgpt.open-browser",
   "chatgpt.present-browser",
-  "chatgpt.toggle-sidebar",
 ]);
 
 /** An outcome nobody confirmed: lost, or a write that failed at an unknown point. */
@@ -50,14 +49,13 @@ const shownBySettings = new Set<Kind>([
   "computer.update-git-history",
   "computer.update-commands",
   "computer.update-file-policy",
+  "computer.keep-settings",
   "host.select-codex",
   "host.select-discovered-codex",
   "host.verify-codex",
   "host.remove-codex",
   "host.configure-codex-tasks",
   "host.clear-codex-tasks",
-  "connector.select-client",
-  "connector.select-discovered-client",
   "connector.select-chatgpt-app",
   "setup.progress",
 ]);
@@ -579,5 +577,9 @@ export function commandAllowed(
     // The access check settles that mark.
     kind === "computer.verify-workspace",
   );
-  return !fences.pending && !fences.unknown;
+  // The owner's word on the settings that are saved asks about no unconfirmed
+  // result, and Go serves nothing until he gives it or makes his change.
+  return (
+    !fences.pending && (!fences.unknown || kind === "computer.keep-settings")
+  );
 }

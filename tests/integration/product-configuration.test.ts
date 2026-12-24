@@ -470,6 +470,8 @@ function setupRendererSnapshot(
     activity: [],
     intents: {},
     update: { phase: "idle" },
+    // The saved setup is that of an app whose connector runs.
+    connectionRuntime: "running",
     signInObservation: context.signInObservation,
     setupSignInCheck: context.signInCheck,
   } as unknown as WindowSnapshot;
@@ -4330,53 +4332,6 @@ describe("Farol product configuration", () => {
         commands: "verification",
       }).success,
     ).toBe(true);
-    expect(
-      ProductConfigurationCommandSchema.safeParse({
-        kind: "computer.run-git-status",
-        workspaceId,
-      }).success,
-    ).toBe(true);
-    expect(
-      ProductConfigurationCommandSchema.safeParse({
-        kind: "computer.run-git-head",
-        workspaceId,
-      }).success,
-    ).toBe(true);
-    expect(
-      ProductConfigurationCommandSchema.safeParse({
-        kind: "computer.run-git-status",
-        workspaceId,
-        command: "sh -c whoami",
-      }).success,
-    ).toBe(false);
-    expect(
-      ProductConfigurationEvidenceSchema.safeParse({
-        kind: "computer.workspace-command",
-        workspaceId,
-        command: "git.status",
-        exitCode: 0,
-        stdout: "## main\n",
-        stderr: "",
-        outputBytes: 8,
-        network: "none",
-        coverage: "tracked-files-only",
-        layout: "primary",
-      }).success,
-    ).toBe(true);
-    expect(
-      ProductConfigurationEvidenceSchema.safeParse({
-        kind: "computer.workspace-command",
-        workspaceId,
-        command: "git.head",
-        exitCode: 0,
-        stdout: `${"a".repeat(40)}\n`,
-        stderr: "",
-        outputBytes: 41,
-        network: "none",
-        coverage: "head-commit",
-        layout: "linked-worktree",
-      }).success,
-    ).toBe(true);
   });
 
   it("admits a reviewed guarded edit and content-free mutation receipt", () => {
@@ -4611,18 +4566,16 @@ describe("Farol product configuration", () => {
   });
 
   it("admits connector setup commands and only content-free evidence", () => {
-    expect(
-      ProductConfigurationCommandSchema.safeParse({
-        kind: "connector.select-client",
-      }).success,
-    ).toBe(true);
-    expect(
-      ProductConfigurationCommandSchema.safeParse({
-        kind: "connector.configure",
-        tunnelId: "tunnel_farol",
-        runtimeKey: "sk-runtime-example-1234567890",
-      }).success,
-    ).toBe(true);
+    const save = {
+      kind: "connector.save-and-connect",
+      operationId: "11111111-1111-4111-8111-111111111111",
+      buildId: "a".repeat(64),
+      tunnelId: "tunnel_farol",
+      runtimeKey: "sk-runtime-example-1234567890",
+    };
+    expect(ProductConfigurationCommandSchema.safeParse(save).success).toBe(
+      true,
+    );
     expect(
       ProductConfigurationCommandSchema.safeParse({
         kind: "connector.start",
@@ -4645,9 +4598,8 @@ describe("Farol product configuration", () => {
     ).toBe(true);
     expect(
       ProductConfigurationCommandSchema.safeParse({
-        kind: "connector.configure",
+        ...save,
         tunnelId: "not valid whitespace",
-        runtimeKey: "sk-runtime-example-1234567890",
       }).success,
     ).toBe(false);
     expect(

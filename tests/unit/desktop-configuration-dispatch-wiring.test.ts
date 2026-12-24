@@ -100,7 +100,7 @@ describe("configuration dispatch wiring in main", () => {
     const { source } = await factoryBody();
     for (const wrapper of [
       // Go looks again after every command's reply.
-      "function configureProduct( value: unknown, ): Promise<ProductConfigurationResult> { return around(() => configurationDispatch().configureProduct(value)); }",
+      "function configureProduct( value: unknown, ): Promise<ProductConfigurationResult> { return around(() => connectorStops.around(value, () => configurationDispatch().configureProduct(value), ), ); }",
       "function deliverConfigurationReply( commandKind: string, result: ProductConfigurationResult, ): ProductConfigurationResult | Promise<ProductConfigurationResult> { return configurationDispatch().deliverConfigurationReply( commandKind, result, ); }",
       "async function configureAdmittedProduct( command: ProductConfigurationCommand, ): Promise<ProductConfigurationResult> { return configurationDispatch().configureAdmittedProduct(command); }",
     ])

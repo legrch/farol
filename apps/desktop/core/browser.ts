@@ -7,6 +7,7 @@ import {
   chatWorkerInitialUrl,
   type captureChatStartupProfile,
 } from "../chat/startup";
+import { disposeEach } from "../chat/dispose";
 import type { DesktopBrowserConnection } from "./host";
 import type { OperationsRecorder } from "../renderer/operations-contract";
 import type {
@@ -35,15 +36,18 @@ export type CoreBrowserPorts = Readonly<{
   e2eOrigin: () => string | null;
   createRoute: (
     options: ChatGptRouteOptions,
-  ) => Pick<ChatGptRoute, "open" | "chatPhysical">;
+  ) => Pick<ChatGptRoute, "open" | "chatPhysical" | "dispose">;
   displayProductName: string;
 }>;
 
 export function createCoreBrowser(
   ports: CoreBrowserPorts,
 ): (context: Readonly<Context>) => DesktopBrowserConnection {
-  return (context) =>
-    ports.createBrowser({
+  return (context) => {
+    // The hidden views this core's table opened. A slot gets a new one only
+    // after its last one was destroyed.
+    const opened = new Map<number, Pick<ChatGptRoute, "dispose">>();
+    const connection = ports.createBrowser({
       context,
       partition: ports.partition,
       driver: (lookup) => {
@@ -71,8 +75,9 @@ export function createCoreBrowser(
           windowPresentation: { mode: "hidden" },
           title: `ChatGPT · ${ports.displayProductName}`,
         });
-        const opened = await route.open();
-        if (opened.status !== "opened")
+        opened.set(input.lease.slotOrdinal, route);
+        const answer = await route.open();
+        if (answer.status !== "opened")
           throw new BridgeError(
             "unknown",
             "host_chat_browser_open_unconfirmed",
@@ -80,4 +85,13 @@ export function createCoreBrowser(
         return route.chatPhysical();
       },
     });
+    return {
+      ...connection,
+      dispose: () => {
+        const routes = [...opened.values()];
+        opened.clear();
+        disposeEach(routes);
+      },
+    };
+  };
 }

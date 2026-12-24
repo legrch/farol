@@ -447,7 +447,7 @@ After freezing the source, Lead runs only this target from the repository root,
 upfront in the host-native lane, with the local Go toolchain/dependencies:
 
 ```sh
-GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off FAROL_TASK_NATIVE_PROXY_QUALIFICATION=1 go test ./modules/task/infra/clients/codex -run '^TestNativeOriginalProxyLifetimeQualification$' -count=1 -timeout=60s -v
+GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off FAROL_TASK_NATIVE_PROXY_QUALIFICATION=1 go test ./apps/engine/modules/task/infra/clients/codex -run '^TestNativeOriginalProxyLifetimeQualification$' -count=1 -timeout=60s -v
 ```
 
 The cases cover selected original Close/Wait and exact child exit; changed
