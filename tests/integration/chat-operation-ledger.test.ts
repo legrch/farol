@@ -263,14 +263,20 @@ const submit = (host: DesktopGoCore, operationId: string) =>
   host.preparedTasks.submit({ operationId, facts, saved: true });
 
 // The page of a permitted Send ended: the desktop's one command over it.
-const ends = (host: DesktopGoCore, operationId: string, page?: ChatTaskPage) =>
-  host.preparedTasks.finish({
-    operationId,
-    state: "completed",
-    deltaCount: String(completed.deltaCount),
-    observedCharacters: String(completed.observedCharacters),
-    ...(page ? { page } : {}),
-  });
+const ends = async (
+  host: DesktopGoCore,
+  operationId: string,
+  page?: ChatTaskPage,
+) =>
+  done(
+    await host.preparedTasks.finish({
+      operationId,
+      state: "completed",
+      deltaCount: String(completed.deltaCount),
+      observedCharacters: String(completed.observedCharacters),
+      ...(page ? { page } : {}),
+    }),
+  );
 
 // A whole task that leaves its conversation at this address.
 async function converses(
