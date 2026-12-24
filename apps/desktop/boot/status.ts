@@ -313,6 +313,8 @@ export function composeStatus(
       writeInstanceAcknowledgement,
       waitForInstanceAcknowledgement,
       foreignAcknowledgementCount,
+      dialog,
+      env: process.env,
     }));
   }
   let instanceCache: ReturnType<typeof createInstance> | null = null;

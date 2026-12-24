@@ -1332,6 +1332,54 @@ describe("normal host Go Settings mutation route", () => {
   });
 });
 
+// A first publication that fails ends the start. The kill of an engine that
+// does not exit by itself must not turn its refusal into something else, and a
+// publication an engine that had died never got is no refusal.
+it.each([
+  [
+    "an engine that refused it",
+    false,
+    { state: "refused", code: "computer_publication_failed" },
+  ],
+  [
+    "an engine that had died",
+    true,
+    { state: "unknown", code: "fresh_session_terminal_unconfirmed" },
+  ],
+] as const)(
+  "says what ended a publication of %s",
+  async (_name, died, expected) => {
+    let gone = false;
+    const f = transport((method, outcome) => {
+      if (method !== methods[0]) return outcome;
+      gone = died;
+      throw died
+        ? new BridgeError("unavailable", "backend_unavailable")
+        : new BridgeError("refused", "publication_refused");
+    });
+    Object.defineProperty(f.client, "verifiedContext", {
+      get: () => {
+        if (gone) throw new BridgeError("unavailable", "backend_unavailable");
+        return context;
+      },
+    });
+    start.mockResolvedValueOnce(f.client);
+    f.closeAndObserve.mockResolvedValueOnce({
+      exitCode: null,
+      signal: "SIGKILL",
+      forced: true,
+    });
+    await expect(
+      startDesktopGoCore({
+        ...selection,
+        startupPurpose: "fresh",
+        previousHostDrainConfirmed: false,
+      }),
+    ).rejects.toMatchObject(expected);
+    expect(f.closeAndObserve).toHaveBeenCalledOnce();
+  },
+);
+
 // Fresh admission has its own current-session drain, never a previous ACK.
 it("starts a fresh session with the qualified mutation storage", async () => {
   const f = transport();

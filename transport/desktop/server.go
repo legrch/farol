@@ -103,10 +103,9 @@ func New(config Config) (*Server, error) {
 	return &Server{config: config, started: time.Now(), polls: make(map[string]uint64)}, nil
 }
 
-// sharedCalls bounds the Shared calls one connection runs at once. The largest
-// of them, a search, holds one file of at most 8 MiB at a time, so eight hold
-// no more than the 64 MiB one search may read in all; it is also how many
-// calls a reciprocal exchange keeps under way.
+// sharedCalls bounds the Shared calls one connection runs at once, as many as
+// a reciprocal exchange keeps under way. What a call holds is bounded for the
+// engine by its owner, as the filesystem bounds its searches.
 const sharedCalls = 8
 
 // Serve owns the supplied pipe endpoints for its lifetime. Cancellation closes

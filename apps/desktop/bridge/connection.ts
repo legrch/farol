@@ -205,16 +205,28 @@ export class ConnectionBridge {
 
   // Events of the host reach Go in the order they happened.
   signal(kind: ComputerConnectorSignal["kind"]): Promise<SettingsReply> {
-    const sent = this.signals.then(() =>
-      this.command(
+    const sent = this.signals.then(() => this.deliver(kind));
+    this.signals = sent;
+    return sent;
+  }
+
+  // An event that never left is sent again while its core lives: a lost wake
+  // would leave Go asleep until the next one.
+  private async deliver(
+    kind: ComputerConnectorSignal["kind"],
+  ): Promise<SettingsReply> {
+    for (;;) {
+      const reply = await this.command(
         "computer.connector.signal",
         { kind },
         "ComputerConnectorSignal",
         "ComputerConnectorSignalled",
-      ),
-    );
-    this.signals = sent;
-    return sent;
+      );
+      if (!reply.unrun || this.gone() || this.stopRequested) return reply;
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, pauseMillis).unref();
+      });
+    }
   }
 
   resume(

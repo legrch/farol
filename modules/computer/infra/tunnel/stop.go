@@ -3,7 +3,10 @@
 package tunnel
 
 import (
+	"context"
 	"errors"
+	"io/fs"
+	"os"
 	"syscall"
 	"time"
 
@@ -21,7 +24,8 @@ var errStartUnstopped = failure.New(failure.Refused, errStopUnconfirmed.Code())
 // does not wait for a preparation or a configuration. An unresolved start or
 // configuration refuses: there is no group whose end would settle it. A Stop
 // that ended unknown is final: every later one answers the same and signals
-// nothing.
+// nothing. A client this supervisor does not own is another matter: while one
+// holds the client's lock the answer is unknown, and a later Stop asks again.
 func (s *Supervisor) Stop() error {
 	s.stopping.Lock()
 	defer s.stopping.Unlock()
@@ -36,8 +40,31 @@ func (s *Supervisor) Stop() error {
 		s.mutex.Lock()
 		s.unstopped = true
 		s.mutex.Unlock()
+		return err
 	}
-	return err
+	return s.awaitLeft()
+}
+
+// awaitLeft answers for a client this supervisor does not own: one an earlier
+// backend left, or one that got out of its group. It holds the lock. Its end is
+// waited for as a start waits, it is never signalled, and nothing becomes final.
+// Where no start ever made the lock there is nothing to ask.
+func (s *Supervisor) awaitLeft() error {
+	if _, err := os.Lstat(lockFile(s.config.Root)); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	lock, err := s.awaitLock(context.Background(), nil, nil)
+	if err != nil {
+		return errStopUnconfirmed
+	}
+	_ = lock.Close()
+	return nil
+}
+
+// Unowned is the Stop of a backend that has built no supervisor yet: it asks the
+// lock under root as every Stop does.
+func Unowned(root string) error {
+	return supervisor(Config{Root: root}).Stop()
 }
 
 // Shutdown is the owner's own close: it tries the end however an earlier Stop

@@ -125,6 +125,15 @@ func (p *product) Observe(context.Context, session.SummaryAsk, session.Original)
 	return summary(), nil
 }
 
+// Known is what this provider knows without being asked: that nothing was.
+func (p *product) Known(ctx context.Context, ask session.SummaryAsk, original session.Original) (session.SummaryReceipt, bool, error) {
+	if slices.Contains(p.effects(), "request") {
+		return session.SummaryReceipt{}, false, nil
+	}
+	receipt, err := p.Observe(ctx, ask, original)
+	return receipt, true, err
+}
+
 func (p *product) Conclude(context.Context, session.SummaryAsk) error { return nil }
 
 func (p *product) Retire(context.Context, session.RetirementAsk, session.Original) (session.Receipt, error) {

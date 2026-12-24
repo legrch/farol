@@ -5,11 +5,14 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/ports/store"
+	"github.com/legrch/farol/modules/computer/domain/authority"
+	"golang.org/x/sys/unix"
 )
 
 // TestSearchPure* never opens a workspace, touches native storage or spawns a
@@ -26,21 +29,21 @@ func pureSearch(t *testing.T, pattern string) *searchScan {
 func TestSearchPureLinesUTF8AndExcerpt(t *testing.T) {
 	s := pureSearch(t, "hit")
 	text := "first\r\nhit\v🌊\u2028same\r\n" + strings.Repeat("🌊", 700) + "hit" + strings.Repeat("Ж", 50) + "\n"
-	if err := s.lines("Note with spaces 🌊.md", text); err != nil {
+	if err := s.lines("Note with spaces 🌊.md", []byte(text)); err != nil {
 		t.Fatal(err)
 	}
 	if len(s.result.Matches) != 2 || s.result.Matches[0].Line != 2 || s.result.Matches[0].Text != "hit�🌊\u2028same" || s.result.Matches[0].Truncated || s.result.Matches[1].Line != 3 || !s.result.Matches[1].Truncated || len([]rune(s.result.Matches[1].Text)) != 500 || !strings.Contains(s.result.Matches[1].Text, "hit") {
 		t.Fatalf("line/excerpt %+v", s.result)
 	}
 	s = pureSearch(t, "^")
-	if err := s.lines("empty.md", ""); err != nil || len(s.result.Matches) != 0 {
+	if err := s.lines("empty.md", nil); err != nil || len(s.result.Matches) != 0 {
 		t.Fatal("empty input had a line")
 	}
-	if err := s.lines("lines.md", "\n\n"); err != nil || len(s.result.Matches) != 2 {
+	if err := s.lines("lines.md", []byte("\n\n")); err != nil || len(s.result.Matches) != 2 {
 		t.Fatal("phantom final LF hit or lost empty lines")
 	}
 	s = pureSearch(t, "hit")
-	s.lines("long.md", strings.Repeat("a", 600)+"hit"+strings.Repeat("b", 100))
+	s.lines("long.md", []byte(strings.Repeat("a", 600)+"hit"+strings.Repeat("b", 100)))
 	if !strings.Contains(s.result.Matches[0].Text, "hit") {
 		t.Fatal("long line hid match")
 	}
@@ -48,28 +51,28 @@ func TestSearchPureLinesUTF8AndExcerpt(t *testing.T) {
 func TestSearchPureLimitsAreIndependent(t *testing.T) {
 	for _, n := range []int{100, 101} {
 		s := pureSearch(t, "hit")
-		s.lines("note.md", strings.Repeat("hit\n", n))
+		s.lines("note.md", []byte(strings.Repeat("hit\n", n)))
 		if len(s.result.Matches) != 100 || s.result.ResultLimited != (n > 100) || s.result.ScanLimited {
 			t.Fatalf("result limit n=%d %+v", n, s.result)
 		}
 	}
 	s := pureSearch(t, "hit")
 	s.output = searchOutputBytes - 1
-	s.lines("note.md", "hit")
+	s.lines("note.md", []byte("hit"))
 	if !s.result.ResultLimited || s.result.ScanLimited || len(s.result.Matches) != 0 {
 		t.Fatal("lost serialized-byte ceiling")
 	}
 	s = pureSearch(t, "hit")
+	s.lines("first.md", []byte("hit"))
 	s.deadline = time.Now().Add(-time.Second)
-	expectCode(t, s.lines("note.md", "hit"), "WORKSPACE_SEARCH_TIMEOUT")
-	if len(s.result.Matches) != 0 {
-		t.Fatal("deadline became absence")
+	if err := s.lines("note.md", []byte("hit")); err != nil || len(s.result.Matches) != 1 || !s.result.ScanLimited || s.result.ResultLimited || !s.stop {
+		t.Fatalf("deadline lost what was found or became absence: %+v %v", s.result, err)
 	}
 	s = pureSearch(t, "hit")
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	s.ctx = ctx
-	expectCode(t, s.lines("note.md", "hit"), "WORKSPACE_REQUEST_CANCELLED")
+	expectCode(t, s.lines("note.md", []byte("hit")), "WORKSPACE_REQUEST_CANCELLED")
 }
 
 type searchPureNames struct{ names []string }
@@ -95,6 +98,225 @@ func TestSearchPureGlobalEntryBudget(t *testing.T) {
 	names, limited, err = s.names(&searchPureNames{names: []string{"a", "b", "c"}})
 	if err != nil || !limited || len(names) != 0 || s.entries != searchEntries {
 		t.Fatal("overflow disclosed arbitrary subset")
+	}
+}
+
+// A file or directory that the account cannot open, such as a container's data
+// directory or a folder under macOS privacy protection, is one gap in the scan.
+// It is not a refusal of every search above it.
+func TestSearchNativeUnreadableEntriesAreSkipped(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("permission bits do not bind this account")
+	}
+	d := fixture(t)
+	w := New(d.Root + "-home")
+	for _, name := range []string{"closed", "listed", "open", "ignoring"} {
+		if err := os.Mkdir(filepath.Join(d.Root, name), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put(t, d, "closed/inside.md", []byte("hit"))
+	put(t, d, "listed/inside.md", []byte("hit"))
+	put(t, d, "ignoring/.gitignore", []byte("unrelated\n"))
+	put(t, d, "ignoring/kept.md", []byte("hit"))
+	put(t, d, "locked.md", []byte("hit"))
+	put(t, d, "open/visible.md", []byte("hit"))
+	// "listed" can be listed but not entered.
+	for name, mode := range map[string][2]os.FileMode{"closed": {0, 0700}, "listed": {0444, 0700}, "ignoring/.gitignore": {0, 0600}, "locked.md": {0, 0600}} {
+		path := filepath.Join(d.Root, name)
+		if err := os.Chmod(path, mode[0]); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(path, mode[1]) })
+	}
+	out, err := w.Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: ".", Pattern: "hit"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var found []string
+	for _, match := range out.Matches {
+		found = append(found, match.Path)
+	}
+	if strings.Join(found, ",") != "ignoring/kept.md,open/visible.md" || !out.ScanLimited || out.ResultLimited {
+		t.Fatalf("unreadable entries: %v %+v", found, out)
+	}
+	// What the request names itself is still refused.
+	for _, name := range []string{"closed", "listed", "locked.md"} {
+		_, err := w.Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: name, Pattern: "hit"})
+		expectCode(t, err, "WORKSPACE_PATH_REFUSED")
+	}
+}
+
+// found is the paths of the matches, in order.
+func found(out *store.SearchResponse) string {
+	var paths []string
+	for _, match := range out.Matches {
+		paths = append(paths, match.Path)
+	}
+	return strings.Join(paths, ",")
+}
+
+// age dates the files and directories of names long ago, so that a change made
+// during a search shows however coarse the filesystem's clock is.
+func age(t *testing.T, d store.Descriptor, names ...string) {
+	t.Helper()
+	long := time.Unix(946684800, 0)
+	for _, name := range names {
+		if err := os.Chtimes(filepath.Join(d.Root, name), long, long); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// onRead runs change once, while the search reads its n-th file.
+func onRead(w *Workspace, n int, change func()) {
+	reads := 0
+	w.afterRead = func() {
+		if reads++; reads == n {
+			change()
+		}
+	}
+}
+
+// A search over a tree that is being written to answers what did not change. A
+// changed file or directory below the selected path is a gap: nothing read from
+// it is returned.
+func TestSearchNativeChangedEntriesAreSkipped(t *testing.T) {
+	// The files are read in this order: a.md, logs/first.md, logs/second.md,
+	// z.md.
+	tree := func(t *testing.T) (store.Descriptor, *Workspace) {
+		d := fixture(t)
+		if err := os.Mkdir(filepath.Join(d.Root, "logs"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range []string{"a.md", "logs/first.md", "logs/second.md", "z.md"} {
+			put(t, d, name, []byte("hit"))
+		}
+		age(t, d, "logs", ".")
+		return d, New(d.Root + "-home")
+	}
+	for _, test := range []struct {
+		name   string
+		read   int
+		change func(*testing.T, store.Descriptor)
+		want   string
+	}{
+		{"file rewritten", 1, func(t *testing.T, d store.Descriptor) { put(t, d, "a.md", []byte("hit, rewritten")) }, "logs/first.md,logs/second.md,z.md"},
+		{"entry removed", 2, func(t *testing.T, d store.Descriptor) {
+			if err := os.Remove(filepath.Join(d.Root, "logs/second.md")); err != nil {
+				t.Fatal(err)
+			}
+		}, "a.md,z.md"},
+		{"entry added", 3, func(t *testing.T, d store.Descriptor) { put(t, d, "logs/new.md", []byte("hit")) }, "a.md,z.md"},
+		{"directory replaced", 2, func(t *testing.T, d store.Descriptor) {
+			if err := os.Rename(filepath.Join(d.Root, "logs"), filepath.Join(t.TempDir(), "old")); err != nil {
+				t.Skip("the temporary directories are not on one volume")
+			}
+		}, ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			d, w := tree(t)
+			onRead(w, test.read, func() { test.change(t, d) })
+			out, err := w.Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: ".", Pattern: "hit"})
+			if test.want == "" {
+				// Moving a directory out of the root changes the root itself.
+				if out != nil {
+					t.Fatal("moved subtree disclosed")
+				}
+				expectCode(t, err, "WORKSPACE_RACE_DETECTED")
+				return
+			}
+			if err != nil || found(out) != test.want || !out.ScanLimited || out.ResultLimited {
+				t.Fatalf("changed entry: %+v %v", out, err)
+			}
+		})
+	}
+	t.Run("the selected directory itself", func(t *testing.T) {
+		for _, selected := range []string{".", "logs"} {
+			d, w := tree(t)
+			onRead(w, 1, func() { put(t, d, filepath.Join(selected, "new.md"), []byte("hit")) })
+			out, err := w.Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: selected, Pattern: "hit"})
+			if out != nil {
+				t.Fatal("changed selection disclosed")
+			}
+			expectCode(t, err, "WORKSPACE_RACE_DETECTED")
+		}
+	})
+	// Matches that are dropped give their room back: what follows is searched.
+	t.Run("a dropped directory had filled the result", func(t *testing.T) {
+		d, w := tree(t)
+		put(t, d, "logs/first.md", []byte(strings.Repeat("hit\n", searchMatches+20)))
+		onRead(w, 2, func() { put(t, d, "logs/new.md", []byte("hit")) })
+		out, err := w.Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: ".", Pattern: "hit"})
+		if err != nil || found(out) != "a.md,z.md" || !out.ScanLimited || out.ResultLimited {
+			t.Fatalf("dropped matches: %+v %v", out, err)
+		}
+	})
+}
+
+// A walk that reaches its deadline keeps what it has proven.
+func TestSearchNativeDeadlineKeepsProvenMatches(t *testing.T) {
+	d := fixture(t)
+	if err := os.Mkdir(filepath.Join(d.Root, "sub"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"a.md", "sub/b.md", "z.md"} {
+		put(t, d, name, []byte("hit"))
+	}
+	w := New(d.Root + "-home")
+	p, err := w.parsePolicy(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, _, err := openedRoot(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unix.Close(root)
+	s := pureSearch(t, "hit")
+	s.workspace, s.root, s.policy = w, root, p
+	onRead(w, 2, func() { s.deadline = time.Now().Add(-time.Second) })
+	if err := s.directory(root, nil, nil, 0); err != nil || found(s.result) != "a.md" || !s.result.ScanLimited || s.result.ResultLimited {
+		t.Fatalf("deadline: %+v %v", s.result, err)
+	}
+}
+
+// The store of a repository sorts first by name. It is searched last, so that
+// it cannot fill the result before the sources are read.
+func TestSearchNativeGitIsSearchedLast(t *testing.T) {
+	d := fixture(t)
+	d.FilePolicy = authority.RootScopedFiles
+	w, err := NewWithFilePolicy(d.Root+"-home", authority.RootScopedFiles)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{".git", "repo", "repo/.GIT"} {
+		if err := os.Mkdir(filepath.Join(d.Root, name), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range []string{".git/notes", "repo/.GIT/notes", "repo/src.md", "z.md"} {
+		put(t, d, name, []byte("hit"))
+	}
+	search := func(selected, want string, limited, scanned bool) {
+		t.Helper()
+		out, err := w.Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: selected, Pattern: "hit"})
+		if err != nil || found(out) != want || out.ResultLimited != limited || out.ScanLimited != scanned {
+			t.Fatalf("search of %q: %+v %v", selected, out, err)
+		}
+	}
+	search(".", "repo/src.md,z.md,.git/notes,repo/.GIT/notes", false, false)
+	search("repo", "repo/src.md,repo/.GIT/notes", false, false)
+	search(".git", ".git/notes", false, false)
+	// A change in a store searched last drops that store's matches only.
+	age(t, d, ".git")
+	onRead(w, 3, func() { put(t, d, ".git/index.lock", []byte("x")) })
+	search(".", "repo/src.md,z.md,repo/.GIT/notes", false, true)
+	w.afterRead = nil
+	put(t, d, ".git/notes", []byte(strings.Repeat("hit\n", searchMatches+20)))
+	out, err := w.Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: ".", Pattern: "hit"})
+	if err != nil || len(out.Matches) != searchMatches || !out.ResultLimited || out.Matches[0].Path != "repo/src.md" || out.Matches[1].Path != "z.md" {
+		t.Fatalf("a repository's store filled the result: %+v %v", out, err)
 	}
 }
 
@@ -144,6 +366,24 @@ func TestSearchNativeMarkdownListReadSearchParity(t *testing.T) {
 	out, err = w.Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: "empty.md", Pattern: "^"})
 	if err != nil || out.Matches == nil || len(out.Matches) != 0 {
 		t.Fatalf("empty file: %+v %v", out, err)
+	}
+}
+
+// The engine's places are counted in files: a search holds the one it reads
+// once, however long its lines are, and copies only what it reports.
+func TestSearchNativeHoldsAFileOnce(t *testing.T) {
+	d := fixture(t)
+	w := New(d.Root + "-home")
+	put(t, d, "long.md", []byte(strings.Repeat("a", searchFileBytes-4)+"hit\n"))
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	out, err := w.Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: "long.md", Pattern: "hit"})
+	runtime.ReadMemStats(&after)
+	if err != nil || len(out.Matches) != 1 || !out.Matches[0].Truncated {
+		t.Fatalf("search: %+v %v", out, err)
+	}
+	if allocated := after.TotalAlloc - before.TotalAlloc; allocated > searchFileBytes*5/4 {
+		t.Fatalf("a search of a %d byte file allocated %d", searchFileBytes, allocated)
 	}
 }
 func TestSearchNativeFiltersAndExplicitRefusals(t *testing.T) {
@@ -392,5 +632,88 @@ func TestSearchPureFileAndTotalByteBounds(t *testing.T) {
 	}
 	if got := searchMatchBytes(store.SearchMatch{Path: "note.md", Line: 1, Text: "\u2028"}); got-ascii != 3 {
 		t.Fatal("U+2028 was charged twice")
+	}
+}
+
+// A .gitignore that changes or goes away while it is read never means "no
+// rules": what it may cover is not searched.
+func TestSearchNativeChangedIgnoreKeepsItsFilesOut(t *testing.T) {
+	changes := map[string]func(string) error{
+		"rewritten": func(path string) error { return os.WriteFile(path, []byte("secret.md\nother\n"), 0600) },
+		"removed":   os.Remove,
+	}
+	for _, place := range []struct {
+		name, ignore, secret string
+		// refused: the ignore file rules what the request names.
+		refused bool
+	}{
+		{"child", "app/sub/.gitignore", "app/sub/secret.md", false},
+		{"selected", "app/.gitignore", "app/secret.md", true},
+		{"ancestor", ".gitignore", "app/secret.md", true},
+	} {
+		for how, change := range changes {
+			t.Run(place.name+" "+how, func(t *testing.T) {
+				d := fixture(t)
+				for _, name := range []string{"app", "app/sub"} {
+					if err := os.Mkdir(filepath.Join(d.Root, name), 0700); err != nil {
+						t.Fatal(err)
+					}
+				}
+				put(t, d, place.ignore, []byte("secret.md\n"))
+				put(t, d, place.secret, []byte("hit ignored"))
+				put(t, d, "app/visible.md", []byte("hit"))
+				age(t, d, place.ignore, "app/sub", "app", ".")
+				w := New(d.Root + "-home")
+				onRead(w, 1, func() {
+					if err := change(filepath.Join(d.Root, place.ignore)); err != nil {
+						t.Fatal(err)
+					}
+				})
+				out, err := w.Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: "app", Pattern: "hit"})
+				if place.refused {
+					if out != nil {
+						t.Fatalf("searched without its rules: %s %+v", found(out), out)
+					}
+					expectCode(t, err, "WORKSPACE_RACE_DETECTED")
+					return
+				}
+				if err != nil || found(out) != "app/visible.md" || !out.ScanLimited {
+					t.Fatalf("searched without its rules: %+v %v", out, err)
+				}
+			})
+		}
+	}
+}
+
+// The walk reads an ignore file a second time, as a file like any other. A
+// change then leaves the rules already read in force and the file itself out.
+func TestSearchNativeIgnoreChangedAsContentKeepsItsRules(t *testing.T) {
+	d := fixture(t)
+	put(t, d, ".gitignore", []byte("secret.md\n"))
+	put(t, d, "secret.md", []byte("hit ignored"))
+	put(t, d, "visible.md", []byte("hit"))
+	age(t, d, ".gitignore", ".")
+	w := New(d.Root + "-home")
+	onRead(w, 2, func() {
+		if err := os.WriteFile(filepath.Join(d.Root, ".gitignore"), []byte("secret.md\nhit\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	})
+	out, err := w.Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: ".", Pattern: "hit"})
+	if err != nil || found(out) != "visible.md" || !out.ScanLimited {
+		t.Fatalf("searched without its rules: %+v %v", out, err)
+	}
+}
+
+// A file with a second name is left out, and the result says so.
+func TestSearchNativeHardLinkedFileIsAGap(t *testing.T) {
+	d := fixture(t)
+	put(t, d, "hard.md", []byte("hit"))
+	if err := os.Link(filepath.Join(d.Root, "hard.md"), filepath.Join(d.Root, "hard2.md")); err != nil {
+		t.Fatal(err)
+	}
+	out, err := New(d.Root+"-home").Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: ".", Pattern: "hit"})
+	if err != nil || len(out.Matches) != 0 || !out.ScanLimited {
+		t.Fatalf("a file left out reads as absent: %+v %v", out, err)
 	}
 }

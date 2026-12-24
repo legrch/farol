@@ -22,7 +22,6 @@ const maximumOutputBytes = 256 * 1024
 const configureUnknown = "CONNECTOR_CONFIGURE_OUTCOME_UNKNOWN"
 
 var (
-	errResources        = failure.New(failure.Refused, "CONNECTOR_EXECUTION_RESOURCES_UNCONFIRMED")
 	errConfigureFailed  = failure.New(failure.Refused, "CONNECTOR_CONFIGURE_FAILED")
 	errConfigureUnknown = failure.New(failure.Unknown, configureUnknown)
 	errDoctorFailed     = failure.New(failure.Failed, "CONNECTOR_DOCTOR_FAILED")
@@ -42,12 +41,6 @@ func (s *Supervisor) Configure(ctx context.Context, configuration client.TunnelC
 	defer s.release(held)
 	if s.State().Running {
 		return errAlreadyRunning
-	}
-	if !admitted(ctx, configuration.Check) {
-		return errWithdrawn
-	}
-	if s.config.Recheck != nil && s.config.Recheck(ctx) != nil {
-		return errResources
 	}
 	if !admitted(ctx, configuration.Check) {
 		return errWithdrawn

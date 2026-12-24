@@ -49,7 +49,9 @@ type Options = Readonly<{
   waited?: InstanceAcknowledgement | null | "throws";
   foreign?: number | "throws";
   requestIdentity?: LaunchIdentity;
+  launchIdentity?: LaunchIdentity;
   backgroundOnly?: boolean;
+  env?: NodeJS.ProcessEnv;
 }>;
 
 function build(options: Options = {}) {
@@ -163,7 +165,12 @@ function build(options: Options = {}) {
     options.requestIdentity ?? identity,
     options.backgroundOnly ?? false,
   );
+  const notify = vi.fn((title: string, _message: string) => {
+    log.push(`notify:${title}`);
+  });
   const ports: InstancePorts = {
+    dialog: { showErrorBox: notify },
+    env: options.env ?? {},
     app,
     stderr,
     desktopAdmission: {
@@ -174,7 +181,7 @@ function build(options: Options = {}) {
         return state.applying;
       },
     },
-    launchIdentity: identity,
+    launchIdentity: options.launchIdentity ?? identity,
     instanceRequest: request,
     primaryStartup: startup,
     runtimeStopping: () => state.stopping,
@@ -192,6 +199,7 @@ function build(options: Options = {}) {
   };
   return {
     instance: createInstance(ports),
+    notify,
     state,
     sync,
     request,
@@ -537,6 +545,49 @@ describe("a second launch waiting to be acknowledged", () => {
     const h = await settle({ waited: "throws" });
     expect(h.written).toEqual([`${secondInstanceResultPrefix}unverified\n`]);
     expect(h.foreign).not.toHaveBeenCalled();
+  });
+
+  it.each([{ waited: null }, { waited: "throws" as const }])(
+    "tells the owner when the running app does not answer ($waited)",
+    async (options) => {
+      const h = await settle(options);
+      expect(h.notify).toHaveBeenCalledExactlyOnceWith(
+        "Farol is already running",
+        "The running Farol has not answered. It may still be starting, or checking an update it just installed. Its window opens by itself; if none appears in a few minutes, quit that Farol and open it again.",
+      );
+      expect(h.log.indexOf("notify:Farol is already running")).toBeLessThan(
+        h.log.indexOf("quit"),
+      );
+    },
+  );
+
+  it("tells the owner that another version is running", async () => {
+    const h = await settle({
+      waited: acknowledgement("identity-mismatch", foreignIdentity),
+    });
+    expect(h.notify).toHaveBeenCalledExactlyOnceWith(
+      "A different version of Farol is running",
+      "Quit the running Farol first, then open this one again.",
+    );
+  });
+
+  it("shows no notice for an answered, background or unattended launch", async () => {
+    for (const options of [
+      { waited: acknowledgement("reopened") },
+      { waited: acknowledgement("reopen-failed") },
+      { waited: null, backgroundOnly: true },
+      { waited: acknowledgement("identity-mismatch"), backgroundOnly: true },
+      { waited: acknowledgement("identity-mismatch"), env: { CI: "true" } },
+      // `task dev` may run unattended, and its allowlist drops those variables.
+      {
+        waited: null,
+        launchIdentity: { ...identity, environment: "dev" as const },
+      },
+      { waited: null, env: { FAROL_E2E: "1" } },
+    ]) {
+      const h = await settle(options);
+      expect(h.notify).not.toHaveBeenCalled();
+    }
   });
 
   it("quits exactly once and never exits hard", async () => {

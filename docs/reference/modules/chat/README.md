@@ -83,23 +83,70 @@ memory only, so the first turn after a restart repeats the context once.
 `tests/integration/continuity` ends a process after each write and effect and
 finishes the compaction in another.
 
+A process that ends, or a step that fails, leaves a compaction where it stood.
+This is what its thread gets for what comes next. Before reading that state, a
+turn, a new compaction, a close and a start first settle it: one of which
+nothing was asked is taken back, and a kept summary is stored as its
+checkpoint. Settling reads the session again under its lease; it never asks,
+reads a page or hands off, and what it cannot read or prove it leaves. Proof
+that nothing left also takes back one whose answer was recorded without a
+result. A kept summary ends its send: the record of the send goes with its
+fence, and a start fences nothing for a result the session holds.
+
+| left as                                                            | a turn                                                     | a new compaction                              | the task closed             | a start                  |
+| ------------------------------------------------------------------ | ---------------------------------------------------------- | --------------------------------------------- | --------------------------- | ------------------------ |
+| no session stored                                                  | goes                                                       | runs                                          | deleted                     | the fence is reconciled  |
+| quiescing, or requested with nothing sent                          | taken back, goes                                           | taken back, runs                              | taken back, deleted         | taken back               |
+| requested with a kept summary                                      | stored, goes                                               | stored, given up, runs                        | stored, given up, deleted   | stored                   |
+| validated, or durably stored                                       | goes on the earlier checkpoint                             | given up, runs                                | given up, deleted           | kept                     |
+| offered                                                            | goes on the earlier checkpoint; its own marker finishes it | naming it, finished; otherwise given up; runs | given up, deleted           | kept                     |
+| confirmed, retired, or a retirement that failed                    | finished, goes                                             | finished, runs                                | counted as retired, deleted | kept                     |
+| requested with a send that may have left; blocked; outcome unknown | refused                                                    | refused                                       | refused, context kept       | kept, its attempt fenced |
+
+A compaction is given up with its summary and its checkpoint before the next one
+is begun, so no host sees two checkpoints of one epoch. A closed task's
+confirmed compaction counts as retired without the desktop's retirement: its
+stored conversation went with the task, and what was made for its summary, the
+page and the fence included, is concluded. The same request asked
+again takes its compaction up where it stands and is offered the same
+checkpoint; one left unsent is first answered `SUMMARY_NOT_SUBMITTED`. A stored
+checkpoint is never offered to another request, as both the replacement and the
+completion evidence are bound to the request that made it. A start meets the
+compaction of a closed task as its close does, and then sweeps the context. A
+retirement that fails again when it is finished stays failed, and refused.
+
+A page that says nothing was pressed, while the record of the send cannot be
+removed, is remembered by that process: the next event removes the record and
+takes the compaction back. A restart before that loses the proof, and the record
+reads as a send that may have left.
+`tests/integration/continuity/table_test.go` holds one row of runs for each
+reachable cell.
+
 `SummaryTurns`, in the same package, drives the pages of summaries through
-`ContextPages` and the connector's execution fence through `ContextFence`, which
-boot serves with [computer's fence owner](../computer/connector.md). A prompt
-leaves only after `possible_send` is stored, and a recorded request is only
-observed. The fence comes down only when the turn is known to be over. A page
-sends into the conversation the reference names and no other, and resets it
-only while it still shows that one. A note of a send is granted only for the
+`ContextPages` and the connector's execution fence through `ContextFence`,
+which boot serves with [computer's fence owner](../computer/connector.md). A
+prompt leaves only after `possible_send` is stored, and a recorded request is
+only observed. The fence comes down only when the turn is known to be over. A
+page sends into the conversation the reference names and no other, and resets
+it only while it still shows that one. A note of a send is granted only for the
 address the attempt was prepared from and the turn it already recorded, and the
 page is looked at once more right before the click. A record that cannot be
-read concludes nothing: the compaction is observed again. An ask the desktop
-never took, and any lost before the submit, leaves the summary unsent and the
-session open; a submit it took stays unknown. A completed turn with no usable
-output is stored blocked first, then its attempt goes, then its fence. Only a
-completed turn stores a code that says so: the desktop's check of a history sees
-no turn, and where it refuses with such a code `SUMMARY_CHECK_REFUSED` is stored
-in its place. A source is retired only once the desktop says the stored
-conversation address is cleared.
+read or removed concludes nothing: the compaction stays where it is and the
+same ask takes it up again. An ask the desktop
+never took, any lost before the submit, a page that cannot be had and a record
+that cannot be written before it leave the summary unsent and the session open.
+A submit that ends without a granted note is one of them, as the page presses
+Send only after one and none is granted once the ask has ended; after a granted
+note it stays unknown. Such a session holds no compaction, so the
+admission of that epoch holds nothing either: the next one the host asks for,
+under its new turn, withdraws the two records and the kept history and is
+admitted, and the task can be closed. The same holds for a first compaction that ended before its session
+was ever stored, as that write comes before anything is asked; a kept attempt or
+summary of it keeps the admission. A completed turn with no usable output is stored blocked first, then
+its attempt goes, then its fence. Only a completed turn stores a code that says
+so: the desktop's check of a history sees no turn, and where it refuses with
+such a code `SUMMARY_CHECK_REFUSED` is stored in its place. A source is retired
+only once the desktop says the stored conversation address is cleared.
 
 What a summary may claim is read from the original history the store holds
 (`domain/session/evidence.go`): the receipts, the calls with no result and what
@@ -117,7 +164,9 @@ too: `chat.session.open` answers them and the desktop's codec applies them.
 
 `Recover` is what a start makes of the store for the fence: every summary past
 `prepared` is fenced, a store that cannot be read keeps every fence, and a
-fence that cannot be reconciled is held by a sentinel record. An attempt whose
+fence that cannot be reconciled is held by a sentinel record. A context with no
+session record and no summary request is no unreadable store: its first
+compaction ended before the session was stored. An attempt whose
 session is stored blocked by its completed turn is removed instead of fenced,
 and only once every task, attempt and session was read. After the fence follows
 the store, the start writes what it concluded to `summary-fence-recovery.json`
@@ -169,8 +218,7 @@ Every `Admit` and `Release` holds an exclusive kernel lock (`flock`) on the
 opened directory, the sweep included, so that repositories in one process or in
 several cannot remove each other's new records. A call waits for it for at most
 two seconds, or until its context ends, and then answers `unavailable`; there is
-no lock file. The TypeScript provider does not take the lock, so only one of the
-two owners runs at a time. Darwin and Linux have the adapter; other systems admit
+no lock file. Darwin and Linux have the adapter; other systems admit
 nothing. As in the TypeScript journal, the entry of a newly created record
 directory in its parent is not synced. The tests inject faults and kill
 processes; they are no power-loss or installed evidence.
@@ -533,7 +581,7 @@ the one bridge of its Go core (`DesktopGoCore.connectRouteTurns`) and gives it
 to the Route B runtime. With no Go core every call of it is a lost answer; no
 request reaches one, since Farol's tasks are not open then.
 `apps/desktop/provider/remote.ts` is that `RouteTurnOwner` over the bridge, and
-the provider adapter serves it or the TypeScript one without asking which it has.
+the provider adapter knows it only by that port.
 
 A Go core counts its turns and epochs from 1, so `task/turns.ts` hands out its
 own numbers, which only grow, and knows the current core's from them. When
