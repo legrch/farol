@@ -208,10 +208,10 @@ func controls(selection wire.BrowserSelection) wire.BrowserSelectionFacts {
 func (p *page) turn(operation string, previous *string) string {
 	t := p.t
 	t.Helper()
-	selection := wire.BrowserSelection{Provider: "farol", Alias: "chatgpt", AccountId: "controlled-account", ModelId: "controlled-model", Effort: "low", Mode: "standard"}
+	selection := wire.BrowserSelection{Provider: "farol", Alias: "chatgpt", AccountId: "controlled-account", ModelId: "controlled-model", Effort: "low"}
 	created := role.Data[wire.ChatHandle](t, p.runtime.Call(t, "chat.conversation.create", operation, wire.ChatCreate{PreviousHandle: previous,
 		Required: wire.BrowserRequiredControls{Model: true}, SessionId: "session", Prompt: "Synthetic preservation qualification", Selection: selection,
-		Resolution: wire.BrowserResolution{RequestedAlias: "chatgpt", RequestedExecutor: "browser", RequestedEffort: "low", RequestedMode: "standard",
+		Resolution: wire.BrowserResolution{RequestedAlias: "chatgpt", RequestedExecutor: "browser", RequestedEffort: "low",
 			ConfigSHA256: boot.BuildID, TranslationId: "configured", Resolved: selection}}))
 	handle := created.HandleId
 	if !role.Data[wire.ChatDispatched](t, p.during("chat.conversation.dispatch", operation+"-send", wire.ChatDispatch{HandleId: handle}, "prepare", "verify-send", "send")).Sent {
