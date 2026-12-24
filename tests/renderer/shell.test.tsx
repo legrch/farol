@@ -125,14 +125,24 @@ function button(host: Element, label: string) {
   if (!found) throw new Error(`BUTTON_MISSING:${label}`);
   return found;
 }
-it.each(["applied", "unknown"] as const)(
-  "acknowledges only a delivered Deep-test send request: %s",
-  async (state) => {
+// An unacknowledged result holds back updates and waits for the owner. The
+// window has said what happened, so it settles the result itself.
+it.each([
+  ["applied", true],
+  ["refused", true],
+  ["unknown", true],
+  // Refused before anything was retained: there is nothing to acknowledge.
+  ["refused", false],
+  ["unknown", false],
+] as const)(
+  "acknowledges every delivered Full check result: %s, retained %s",
+  async (state, retained) => {
     const { c, host } = await mount();
     const configure = vi.spyOn(c, "configure").mockResolvedValue({
       id: "fixture",
       state,
       code: null,
+      ...(retained ? { deepTestRetained: true as const } : {}),
     });
     await act(async () => c.overlay("connection-tests"));
     await act(async () => button(host, "Full check").click());
@@ -143,8 +153,8 @@ it.each(["applied", "unknown"] as const)(
       ([command]) => command.kind === "chatgpt.ack-deep-test",
     );
     expect(requests).toHaveLength(1);
-    expect(acknowledgements).toHaveLength(state === "applied" ? 1 : 0);
-    if (state === "applied")
+    expect(acknowledgements).toHaveLength(retained ? 1 : 0);
+    if (retained)
       expect(acknowledgements[0]![0]).toEqual({
         kind: "chatgpt.ack-deep-test",
         operationId: (requests[0]![0] as { operationId: string }).operationId,
@@ -510,7 +520,7 @@ it("returns an unresolved Setup workspace action to its actual Setup step", asyn
   });
   await act(async () => c.navigate({ area: "setup", setupStep: "folders" }));
   vi.mocked(f.api.configure).mockRejectedValueOnce(new Error("lost reply"));
-  await act(async () => button(host, "Check access").click());
+  await act(async () => button(host, "Check access to project").click());
   expect(c.getSnapshot().intents).toHaveProperty(
     "settings:computer.verify-workspace:22222222-2222-4222-8222-222222222222",
   );
@@ -1105,6 +1115,15 @@ it.each([
     expect(dialog.textContent).not.toContain("Restart is blocked");
     expect(dialog.textContent).not.toContain(blockedBy);
     expect(dialog.querySelector(".update-block")).toBeNull();
+    // Install and Relaunch closes tabs and drafts itself, nothing else.
+    const held = {
+      UPDATE_BROWSER_BUSY: "Wait for the active ChatGPT response",
+      UPDATE_BROWSER_STATE_UNKNOWN: "could not confirm that ChatGPT is idle",
+    }[blockedBy];
+    expect(dialog.querySelector(".update-issue")?.textContent ?? "").toContain(
+      held ?? "",
+    );
+    expect(dialog.querySelector(".update-issue") === null).toBe(!held);
     const pending = deferred<unknown>();
     vi.mocked(f.api.installedUpdate).mockReturnValueOnce(pending.promise);
     const install = button(dialog, "Install and Relaunch");
@@ -3502,4 +3521,53 @@ it("keeps a live workspace chooser out of attention until its result is unknown"
     c.getSnapshot().intents["settings:computer.choose-workspace:"]?.inFlight,
   ).toBeUndefined();
   expect(host.querySelector(".notification-count")).toBeNull();
+});
+
+it("clears an unread earlier result from the toolbar that refused over it", async () => {
+  const data = completedBootstrap();
+  const { f, c, host } = await mount(data);
+  const operationId = "66666666-6666-4666-8666-666666666666";
+  vi.mocked(f.api.configure).mockImplementation(async (command) => {
+    const snapshot = data.configuration;
+    if (command.kind === "chatgpt.run-deep-test")
+      return { ok: false, error: "CHATGPT_TASK_RESULT_UNREAD", snapshot };
+    return command.kind === "chatgpt.recover-task-result"
+      ? {
+          ok: true,
+          snapshot,
+          evidence: {
+            kind: "chatgpt.task-recovery",
+            operationId,
+            taskKind: "readonly",
+            state: "outcome_unknown",
+            code: null,
+            deltaCount: 0,
+            observedCharacters: 0,
+            attachmentCount: 0,
+            totalBytes: 0,
+            stagingCleanup: null,
+            conversationContinuity: "not_observed",
+            redelivered: true,
+            deliveryAckRequired: true,
+          },
+        }
+      : { ok: true, snapshot };
+  });
+  await act(async () => c.navigate({ area: "chatgpt" }));
+  await act(async () => c.overlay("connection-tests"));
+  await act(async () => button(host, "Full check").click());
+  expect(host.textContent).toContain("was never read");
+  await act(async () => button(host, "Clear earlier result").click());
+  expect(
+    vi
+      .mocked(f.api.configure)
+      .mock.calls.slice(-2)
+      .map(([command]) => command),
+  ).toEqual([
+    { kind: "chatgpt.recover-task-result" },
+    { kind: "chatgpt.ack-task-result", operationId },
+  ]);
+  expect(host.textContent).toContain(
+    "The earlier result is cleared. Choose Full check again.",
+  );
 });

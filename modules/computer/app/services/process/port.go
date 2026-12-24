@@ -23,6 +23,7 @@ import (
 type (
 	Execution       = capability.Execution
 	Seal            = processdomain.Seal
+	OutputChunk     = processdomain.OutputChunk
 	SpawnRequest    = client.Spawn
 	Prepared        = client.Prepared
 	RootState       = processdomain.RootState

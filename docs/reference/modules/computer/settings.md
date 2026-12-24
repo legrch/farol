@@ -131,15 +131,18 @@ outcome [became known](connector.md#when-an-unknown-start-becomes-known), which
 
 A failed check is recorded only against the file that is saved: a check of
 another file, picked in its place and refused, answers with its refusal and
-changes nothing.
+changes nothing. So does another file whose handoff schema is not proven, where
+the saved one is proven and still there; where nothing proven is saved, or the
+saved file is gone, it takes its place.
 
 The Task route is the owner's choice and is used only while it is of the current
 host generation. A check whose handoff schema is refused, or that could not run,
 moves the generation and leaves the saved route where it is: nothing reads it as
 a grant, it holds back no connector resume, and the next check that proves a host
-takes it back as it was saved, within the time it was approved for. A proven host
-that replaces a proven one in use drops it, as do removing the host and clearing
-the route.
+of the same saved file takes it back as it was saved, within the time it was
+approved for. A check of another file drops it, so that the owner chooses the
+route again; so does a proven host that replaces a proven one in use, as do
+removing the host and clearing the route.
 
 Nothing checks by itself when the Codex binary changes: a check is the owner's
 command. The General page of Settings then names the version, and the support log
@@ -234,7 +237,11 @@ claim is refused before Chat is asked.
 
 `tests/fixtures/settings-document-cases.json` holds calls of the former
 TypeScript writer with their answers, the order of the serving calls and the
-digest of the file. It is frozen; `tests/integration/settings` replays it.
+digest of the file. It is frozen; `tests/integration/settings` replays it. Where
+Go differs on purpose, in a Task route set aside and in the sentence for an
+unsupported version, `settings-document-differs.json` beside it lists each such
+row with a digest of what Go does there; such a row must still be the recorded
+one once those two differences are undone.
 
 A write that was submitted and never read back leaves the document from before
 it shown, and nothing more. Nothing is judged, served or saved over that
@@ -243,8 +250,9 @@ once more first and is refused while it cannot. The change itself is never sent
 again.
 
 A write that withdrew the approval and published none, whether it was not read
-back, the file refused it or a check stopped it before it was sent, leaves the
-approval owed. It is published again from the first reading of the file that
+back, the file refused it, a check stopped it before it was sent or a pending
+original Stop refused the withdrawal or the publication, leaves the approval
+owed. It is published again from the first reading of the file that
 succeeds and says what that file says, unless the file would give back a right
 that a refused write was to take away: what each such write asked for must give
 at least as much as the file (`domain/settings.Covers`). A folder removed or
@@ -273,7 +281,8 @@ close stop the restores and join the one under way before the publication is
 closed.
 
 An approval stays withdrawn where the writer is lost or fenced, until a restart,
-and where a withdrawal or publication itself failed, which is not made again. A
+and where a withdrawal or publication itself failed, which is not made again; one
+that a pending original Stop refused is no such failure. A
 Task source that a host check saw move stays out of what is published.
 
 Kept as the desktop had it, though a reader of this page would not expect it:

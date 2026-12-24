@@ -62,6 +62,8 @@ export type ContextHostPorts = Readonly<{
   ) => ChatGptRoute;
   // The bridge to Go's context owner; null without a Go core.
   connectContextSession: CodexContextControllerOptions["connect"];
+  // Go's launch root as it stands; null without a Go core.
+  observeLaunch: () => Promise<Readonly<{ fenced: boolean }>> | null;
   createCodexContextController: typeof createCodexContextController;
   startRouteBRuntime: typeof startRouteBRuntime;
 }>;
@@ -83,6 +85,7 @@ export function createContextHost(ports: ContextHostPorts) {
     createLiveChatGptRoute,
     createContextSummaryFallbackRoute,
     connectContextSession,
+    observeLaunch,
     createCodexContextController,
     startRouteBRuntime,
   } = ports;
@@ -196,6 +199,39 @@ export function createContextHost(ports: ContextHostPorts) {
       // Route B stays unavailable; ordinary Browser tasks are unaffected.
       routeBRuntime.set(null);
     }
+  }
+
+  // A record may stand wherever Go does not say that none does.
+  async function fenceRecorded(): Promise<boolean> {
+    try {
+      return (await observeLaunch())?.fenced !== false;
+    } catch {
+      return true;
+    }
+  }
+
+  // With the model route off and no record in the fence there is nothing to
+  // reconcile, so the store is not opened: what an earlier run left in it is
+  // neither read nor changed.
+  let openedForClose: Promise<unknown> | null = null;
+  function leaveContextStore(): void {
+    contextController.set(null);
+    openedForClose = null;
+    summaryFenceRecovery.set({ status: "untouched" });
+  }
+
+  // The context owner a closed task is deleted through. A store this launch
+  // left alone is opened for it, once: what the task held there goes with it.
+  async function contextOfClosedTask(): Promise<CodexContextController | null> {
+    if (
+      !contextController.get() &&
+      summaryFenceRecovery.get()?.status === "untouched"
+    ) {
+      await (openedForClose ??= initializeCodexContextController().catch(
+        () => undefined,
+      ));
+    }
+    return contextController.get();
   }
 
   async function initializeCodexContextController(): Promise<void> {
@@ -332,6 +368,9 @@ export function createContextHost(ports: ContextHostPorts) {
     leftSummary,
     openRouteBTask,
     forgetController,
+    fenceRecorded,
+    leaveContextStore,
+    contextOfClosedTask,
     initializeCodexContextController,
     reconcileContextAfterRestart,
     initializeRouteBRuntime,

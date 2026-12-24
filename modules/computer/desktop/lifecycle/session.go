@@ -93,15 +93,15 @@ func (m Members) Session(shared map[string]desktop.Method) (map[string]desktop.M
 		case records(name):
 			method.Handle = s.counted(method.Handle)
 		case name == "computer.workspace.search":
-			method.Handle = s.counted(s.withdrawn(s.fenced(method.Handle)))
+			method.Handle = s.counted(s.withdrawn(method.Handle))
 		default:
-			method.Handle = s.counted(s.fenced(method.Handle))
+			method.Handle = s.counted(s.fenced(method.Handle, nil))
 		}
 		methods[name] = method
 	}
 	methods["computer.member.join"] = desktop.Method{Handle: s.join}
 	methods["computer.member.leave"] = desktop.Method{Handle: s.leave}
-	methods["computer.member.observe"] = desktop.Method{Concurrent: true, Handle: s.observe}
+	methods["computer.member.observe"] = desktop.Method{Ahead: true, Handle: s.observe}
 	return methods, s.end
 }
 
@@ -137,13 +137,13 @@ func (s *session) stopping(ctx context.Context) bool {
 
 // fenced runs one call inside the execution fence. A Stop that stands before
 // it is dispatched refuses it; one that arrives while it runs leaves its
-// outcome unknown.
-func (s *session) fenced(next handler) handler {
+// outcome unknown. giveWay is set for a call that only reads.
+func (s *session) fenced(next handler, giveWay func(error)) handler {
 	return func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 		if s.stopping(ctx) {
 			return answer(domain.ErrStopping)
 		}
-		held, err := s.owners.Fence.Acquire(ctx, fence.AcquireCommand{})
+		held, err := s.owners.Fence.Acquire(ctx, fence.AcquireCommand{GiveWay: giveWay})
 		if err != nil {
 			return answer(err)
 		}
@@ -167,20 +167,21 @@ func (s *session) fenced(next handler) handler {
 	}
 }
 
-// withdrawn ends a search at a Stop. A search may wait for its place and scans
-// for seconds, holding the fence and the membership that a Stop waits for. It
-// reads only, so the Stop comes first: the search is refused and nothing it
-// found is disclosed.
+// withdrawn runs a search inside the fence and ends it at a Stop, or for
+// whoever takes the fence alone. A search may wait for its place and scans for
+// seconds, holding the fence and the membership they wait for. It reads only, so
+// they come first: the search is refused with the reason and nothing it found
+// is disclosed.
 func (s *session) withdrawn(next handler) handler {
 	return func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 		now, err := s.owners.Lifetime.Observe(ctx, app.ObserveQuery{})
 		if err != nil {
 			return answer(domain.ErrStopping)
 		}
-		searching, end := context.WithCancel(ctx)
-		defer end()
-		go s.endAtStop(searching, now.Raised, end)
-		out, err := next(searching, r)
+		searching, end := context.WithCancelCause(ctx)
+		defer end(nil)
+		go s.endAtStop(searching, now.Raised, func() { end(domain.ErrStopping) })
+		out, err := s.fenced(next, end)(searching, r)
 		// An admission that was not given up is said whatever else happened; it
 		// carries nothing of the search.
 		if out != nil && out.Code == execution.ErrRelease.Code() {
@@ -189,13 +190,17 @@ func (s *session) withdrawn(next handler) handler {
 		if s.stopping(ctx) {
 			return answer(domain.ErrStopping)
 		}
+		var why *failure.Error
+		if errors.As(context.Cause(searching), &why) {
+			return answer(why)
+		}
 		return out, err
 	}
 }
 
 // endAtStop calls end once a Stop stands, and returns with ctx. Another owner's
 // Stop is only its marker, so that is looked at as well.
-func (s *session) endAtStop(ctx context.Context, raised <-chan struct{}, end context.CancelFunc) {
+func (s *session) endAtStop(ctx context.Context, raised <-chan struct{}, end func()) {
 	look := time.NewTicker(watch)
 	defer look.Stop()
 	for {
@@ -258,7 +263,8 @@ func (s *session) leave(ctx context.Context, r desktop.Request) (*desktop.Outcom
 	return desktop.ShapedResult("Empty", wire.Empty{}, nil)
 }
 
-// observe is the waiting read by which a Stop reaches the member.
+// observe is the waiting read by which a Stop reaches the member. It is served
+// Ahead, so a member hears a Stop whatever it has under way.
 func (s *session) observe(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 	if !desktop.DecodeRead(r, "Empty", &wire.Empty{}) {
 		return desktop.InvalidRequest()

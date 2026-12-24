@@ -187,6 +187,7 @@ export type ConfigurationAssemblyPorts = Readonly<
       configuration: () => ProductConfigurationService | null;
       desktopGoCore: () => DesktopGoCore | null;
       supportWithoutCore: Support["supportWithoutCore"];
+      supportHostFacts: Support["hostFacts"];
       window: () => BrowserWindow | null;
       chatGptRoute: () => ChatGptRoute | null;
       directChatStart: () => ReturnType<Chatgpt["directChatStart"]>;
@@ -417,6 +418,7 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       operationsStore,
       desktopGoCore,
       supportWithoutCore: ports.supportWithoutCore,
+      hostFacts: ports.supportHostFacts,
       buildIdentity: ports.buildIdentity,
       runtimeState: ports.runtimeState,
       runtime: ports.runtime,

@@ -35,6 +35,8 @@ export function composeNavigation(
     nativeViewVisibility: () => cells.views.nativeViewVisibility,
     liveTaskRoutes: done.liveTaskRoutes,
     signInSurfaceId: base.signInSurfaceId,
+    browserPageLost: () => cells.chat.route.get()?.pageLost() ?? false,
+    browserNotice: () => base.pageNotice.current() !== null,
     compactBrowser: () =>
       compactBrowserSelected({
         environment: runtimeEnvironment,

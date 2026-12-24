@@ -29,6 +29,8 @@ const defaults: ConfigurationSupportPorts = {
   runtimeState: fn("runtimeState"),
   runtime: fn("runtime"),
   productAgentCapabilityAvailable: fn("productAgentCapabilityAvailable"),
+  // It reaches no state: a report that knows of no fault.
+  hostFacts: () => ({}),
   routeBRuntime: fn("routeBRuntime"),
   taskSurfaceFailures: trap("taskSurfaceFailures"),
   chatGptRoute: fn("chatGptRoute"),

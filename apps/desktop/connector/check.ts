@@ -349,6 +349,12 @@ export function createConnectorCheck(ports: ConnectorCheckPorts) {
           workspace = connectorCheckWorkspace(settings);
           fallbackWorkspace =
             connectorWorkspaceSelection(settings) === undefined;
+          // What never clears by pinging again, whoever is still unsure of it.
+          const unconfirmed = () =>
+            settings.setup.connect.outcomeUnknown ||
+            connector.appVerificationPending === true ||
+            secureMcpConnectorRuntime()?.getTunnelObservation()?.state ===
+              "outcome_unknown";
           if (
             appName === null ||
             workspace === undefined ||
@@ -357,7 +363,8 @@ export function createConnectorCheck(ports: ConnectorCheckPorts) {
             runtime.buildId !== buildIdentity.buildId ||
             runtime.computerGeneration !== settings.computer.generation ||
             runtime.connectorGeneration !== connector.generation ||
-            !connectionCheckRuntimeReady(secureMcpConnectorRuntime())
+            !connectionCheckRuntimeReady(secureMcpConnectorRuntime()) ||
+            unconfirmed()
           ) {
             const live = secureMcpConnectorRuntime();
             return refusePrerequisites(
@@ -373,19 +380,11 @@ export function createConnectorCheck(ports: ConnectorCheckPorts) {
                     settings.computer.generation &&
                   runtime?.connectorGeneration === connector.generation,
                 running: live?.isRunning() ?? false,
-                unresolvedEffect: live?.hasUnresolvedEffect() ?? false,
-              }),
+                unresolvedEffect:
+                  (live?.hasUnresolvedEffect() ?? false) || unconfirmed(),
+              }) ?? undefined,
             );
           }
-          // A persistent Setup uncertainty, not a check that is still running:
-          // it never clears by pinging again, so it has its own code.
-          if (
-            settings.setup.connect.outcomeUnknown ||
-            connector.appVerificationPending
-          )
-            throw new ConnectionCheckRefusal(
-              "CONNECTION_CHECK_SETUP_UNRESOLVED",
-            );
           const observed = await core.observeComputerConnectorVerification();
           const proof = connectorVerificationProof(observed);
           if (proof && proof.workspaceId !== workspace)

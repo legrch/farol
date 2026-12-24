@@ -39,6 +39,7 @@ const mocks = vi.hoisted(() => ({
   captureExecution: vi.fn(),
   recheckExecution: vi.fn(),
   goAdapter: vi.fn(),
+  stagingParents: [] as string[],
 }));
 // Observe, never replace, the adapter that attests the Go executable: it is
 // the one seam both the slot publisher and the update helper are built from.
@@ -78,7 +79,8 @@ vi.mock("../../src/modules/release/infra/native/verifier", async () => {
   const { reclaimExtractions } =
     await import("../../src/modules/release/infra/native/reclaim");
   return {
-    createUpdatePackageVerifier: () => ({
+    createUpdatePackageVerifier: (options: { stagingParent: string }) => ({
+      ...(mocks.stagingParents.push(options.stagingParent), {}),
       discard: mocks.discardPackage,
       // The reclaim itself is real; only its process table is doubled.
       reclaimAbandoned: reclaimExtractions,
@@ -880,11 +882,11 @@ describe("supervised installed updater (native files/lease, mocked package/proce
         () =>
           mocks.verify.mockResolvedValue({
             ok: false,
-            kind: "interrupted",
+            kind: "stage_unavailable",
             reason: "stage_capacity",
             certainty: "known",
           }),
-        "UPDATE_INTERRUPTED",
+        "UPDATE_STAGE_UNAVAILABLE",
       ],
     ];
     it.each(knownFailures)(
@@ -937,6 +939,52 @@ describe("supervised installed updater (native files/lease, mocked package/proce
       expect(await stages()).toEqual([
         `download-${JSON.parse(original.toString()).downloadId}`,
       ]);
+      await controller!.close();
+    });
+    // The verifier refuses a parent that already holds two extractions. A
+    // download's parent is new, so what older work left cannot fail it.
+    it("verifies every download in a new directory of its own", async () => {
+      const input = await selected();
+      const updates = path.join(userData, "installed-updates");
+      await fs.mkdir(updates, { recursive: true, mode: 0o700 });
+      for (const name of [
+        "farol-update-verify-aaaaaa",
+        "farol-update-verify-bbbbbb",
+      ])
+        await fs.mkdir(path.join(updates, name), { mode: 0o700 });
+      let parent = "";
+      mocks.verify.mockImplementationOnce(async () => {
+        parent = mocks.stagingParents.at(-1)!;
+        expect(await fs.readdir(parent)).toEqual([]);
+        return { ok: false, kind: "network_failure", certainty: "known" };
+      });
+      const controller = await createSupervisedInstalledUpdateRuntime(input);
+      await controller!.initialize();
+      await controller!.prepareLocal();
+      expect(path.dirname(parent)).toBe(updates);
+      expect(path.basename(parent)).toMatch(/^download-[0-9a-f]{32}$/u);
+      await controller!.close();
+    });
+    it("says the disk is full when the Ready record finds it so", async () => {
+      const input = await selected();
+      const open = fs.open.bind(fs);
+      const spy = vi.spyOn(fs, "open").mockImplementation(async (...args) => {
+        if (String(args[0]).startsWith(`${ready}.`))
+          throw Object.assign(new Error("disk full"), { code: "ENOSPC" });
+        return open(...args);
+      });
+      const controller = await createSupervisedInstalledUpdateRuntime(input);
+      await controller!.initialize();
+      await controller!.prepareLocal();
+      spy.mockRestore();
+      expect(controller!.snapshot()).toMatchObject({
+        phase: "failed",
+        code: "UPDATE_DISK_FULL",
+        recoveryRequired: false,
+      });
+      await expect(fs.lstat(pendingFile())).rejects.toMatchObject({
+        code: "ENOENT",
+      });
       await controller!.close();
     });
     it("after a failed Ready write with confirmed absence, removes the stage and the intent", async () => {
@@ -1619,6 +1667,87 @@ describe("installed updater composition (disposable filesystem and mocked native
     expect(await fs.readFile(history.receiptFile)).toEqual(history.receipt);
     await reopened.close();
   });
+  it.each([
+    [
+      "a full disk",
+      "before the first request",
+      1,
+      "ENOSPC",
+      "UPDATE_DISK_FULL",
+    ],
+    [
+      "a full disk",
+      "while the download is allocated",
+      2,
+      "ENOSPC",
+      "UPDATE_DISK_FULL",
+    ],
+    ["a full disk", "before the verification", 3, "ENOSPC", "UPDATE_DISK_FULL"],
+    [
+      "a refused write",
+      "before the first request",
+      1,
+      "EIO",
+      "UPDATE_STAGE_UNAVAILABLE",
+    ],
+    [
+      "a refused write",
+      "before the verification",
+      3,
+      "EIO",
+      "UPDATE_STAGE_UNAVAILABLE",
+    ],
+  ])(
+    "keeps %s %s a known failed download",
+    async (_name, _when, refused, errno, code) => {
+      // The producer as the real one goes: request, then verification.
+      mocks.download.mockImplementation(async (_candidate, ports) => {
+        const archive = await ports.download("fixture", manifest.archiveSize);
+        const checked = await ports.verifyPackage(
+          archive.value.handle,
+          manifest,
+        );
+        return checked.ok
+          ? {
+              ok: true,
+              value: {
+                handle: archive.value.handle,
+                manifest,
+                ...checked.value,
+              },
+            }
+          : { ok: false, code: checked.kind };
+      });
+      const open = fs.open.bind(fs);
+      let writes = 0;
+      vi.spyOn(fs, "open").mockImplementation(async (...args) => {
+        if (
+          String(args[0]).includes("/download-pending.json.") &&
+          ++writes === refused
+        )
+          throw Object.assign(new Error(errno), { code: errno });
+        return open(...args);
+      });
+      const controller = (await createInstalledUpdateRuntime(options()))!;
+      await controller.initialize();
+      await controller.check();
+      await controller.download();
+      expect(controller.snapshot()).toMatchObject({
+        phase: "failed",
+        code,
+        recoveryRequired: false,
+      });
+      expect(mocks.verify).not.toHaveBeenCalled();
+      const left = await fs.readdir(path.join(userData, "installed-updates"));
+      expect(left.filter((name) => name.startsWith("download-"))).toEqual([]);
+      // The next check starts clean.
+      await controller.check(true);
+      await controller.download();
+      expect(controller.snapshot()).toMatchObject({ phase: "ready" });
+      await controller.close();
+    },
+  );
+
   it("retains bounded release notes with the verified archive across a new lifetime", async () => {
     mocks.discover.mockResolvedValue({
       ok: true,
@@ -4369,47 +4498,53 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
     expect(release).toHaveBeenCalledOnce();
     expect(quit).not.toHaveBeenCalled();
   });
-  it("classifies a storage-full staging copy as a retryable blocked prepare without a helper", async () => {
-    const controller = await prepared();
-    mocks.copyApp.mockRejectedValueOnce(
-      Object.assign(new Error("fixture staging ENOSPC"), { code: "ENOSPC" }),
-    );
-    await controller.restart();
-    expect(controller.snapshot()).toMatchObject({
-      phase: "ready",
-      version: manifest.version,
-      deferred: true,
-      blockedBy: "UPDATE_PREPARE_FAILED",
-    });
-    // The refused attempt dispatched no helper and reclaimed its staged copy;
-    // the retained archive stays bound for a later explicit attempt.
-    expect(mocks.helper).not.toHaveBeenCalled();
-    expect(quit).not.toHaveBeenCalled();
-    expect(release).toHaveBeenCalledOnce();
-    const retainedRecord = JSON.parse(await fs.readFile(ready, "utf8"));
-    expect(retainedRecord).toMatchObject({ operation: null });
-    expect(retainedRecord.preparation).toBeUndefined();
-    const operations = (
-      await fs.readdir(path.join(userData, "installed-updates"))
-    ).filter((name) => /^[0-9a-f]{32}$/.test(name));
-    expect(operations).toHaveLength(1);
-    expect(
-      await fs.readdir(
-        path.join(userData, "installed-updates", operations[0]!),
-      ),
-    ).toEqual(["slot-binding.json"]);
-    // The same lifetime stays fenced after a known prepare refusal; a fresh
-    // lifetime re-adopts the retained archive and may attempt installation.
-    await controller.restart();
-    expect(controller.snapshot()).toMatchObject({
-      phase: "ready",
-      blockedBy: "UPDATE_PREPARE_FAILED",
-    });
-    expect(mocks.copyApp).toHaveBeenCalledTimes(1);
-    expect(mocks.helper).not.toHaveBeenCalled();
-    expect(release).toHaveBeenCalledOnce();
-    expect(quit).not.toHaveBeenCalled();
-  });
+  it.each([
+    ["ENOSPC", "UPDATE_DISK_FULL"],
+    ["EIO", "UPDATE_PREPARE_FAILED"],
+  ])(
+    "classifies a staging copy refused with %s as a blocked prepare without a helper",
+    async (errno, code) => {
+      const controller = await prepared();
+      mocks.copyApp.mockRejectedValueOnce(
+        Object.assign(new Error(`fixture staging ${errno}`), { code: errno }),
+      );
+      await controller.restart();
+      expect(controller.snapshot()).toMatchObject({
+        phase: "ready",
+        version: manifest.version,
+        deferred: true,
+        blockedBy: code,
+      });
+      // The refused attempt dispatched no helper and reclaimed its staged copy;
+      // the retained archive stays bound for a later explicit attempt.
+      expect(mocks.helper).not.toHaveBeenCalled();
+      expect(quit).not.toHaveBeenCalled();
+      expect(release).toHaveBeenCalledOnce();
+      const retainedRecord = JSON.parse(await fs.readFile(ready, "utf8"));
+      expect(retainedRecord).toMatchObject({ operation: null });
+      expect(retainedRecord.preparation).toBeUndefined();
+      const operations = (
+        await fs.readdir(path.join(userData, "installed-updates"))
+      ).filter((name) => /^[0-9a-f]{32}$/.test(name));
+      expect(operations).toHaveLength(1);
+      expect(
+        await fs.readdir(
+          path.join(userData, "installed-updates", operations[0]!),
+        ),
+      ).toEqual(["slot-binding.json"]);
+      // The same lifetime stays fenced after a known prepare refusal; a fresh
+      // lifetime re-adopts the retained archive and may attempt installation.
+      await controller.restart();
+      expect(controller.snapshot()).toMatchObject({
+        phase: "ready",
+        blockedBy: code,
+      });
+      expect(mocks.copyApp).toHaveBeenCalledTimes(1);
+      expect(mocks.helper).not.toHaveBeenCalled();
+      expect(release).toHaveBeenCalledOnce();
+      expect(quit).not.toHaveBeenCalled();
+    },
+  );
   it("classifies an admission exception before helper dispatch and retains the refusal", async () => {
     const acquireAdmission = vi.fn(async () => {
       throw new Error("fixture admission release unconfirmed");
@@ -7527,9 +7662,15 @@ describe("normal Quit runtime (disposable files; helper and native ports doubled
     },
   );
 
-  it.each(["copy", "admission", "helper-ack"])(
-    "keeps a timed-out original %s pending without cleanup, retry or later dispatch",
-    async (boundary) => {
+  it.each([
+    ["copy", "reaches"],
+    ["admission", "reaches"],
+    ["helper-ack", "reaches"],
+    // A timer can end a millisecond before Date.now reaches the deadline.
+    ["copy", "is a millisecond short of"],
+  ])(
+    "keeps a timed-out original %s pending without cleanup, retry or later dispatch when the clock %s the deadline",
+    async (boundary, clock) => {
       const reached = deferred();
       const gate = deferred();
       const finished = deferred();
@@ -7575,9 +7716,19 @@ describe("normal Quit runtime (disposable files; helper and native ports doubled
           }),
         ]);
         expect(release).not.toHaveBeenCalled();
+        if (clock !== "reaches")
+          vi.spyOn(Date, "now").mockReturnValue(original.deadlineAt - 1);
         await vi.advanceTimersByTimeAsync(251);
         const receipt = await pending;
-        expect(receipt.status).toBe("unknown");
+        // The code of an expired quit, not the one an ordinary failure of the
+        // step would give.
+        expect(receipt).toMatchObject({
+          status: "unknown",
+          code:
+            boundary === "admission"
+              ? "UPDATE_QUIT_ADMISSION_UNKNOWN"
+              : "UPDATE_QUIT_OUTCOME_UNKNOWN",
+        });
         expect(
           controller.applyOnNormalQuit(request(Date.now() + 100_000)),
         ).toBe(pending);

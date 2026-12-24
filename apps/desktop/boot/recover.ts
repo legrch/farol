@@ -10,6 +10,7 @@ import {
   recoveredOperations,
 } from "../chat/recover";
 import { startupRouteOptions } from "../chat/route";
+import { startEngineContext, startModelRoute } from "../task/launch";
 import type { DesktopBase } from "./base";
 import type { DesktopSteps } from "./steps";
 import type { Admission } from "./steps";
@@ -93,10 +94,7 @@ export async function recoverEngineContext(
   done: DesktopSteps,
   proceed: () => void,
 ): Promise<void> {
-  await done.contextHost.initializeCodexContextController();
-  proceed();
-  await done.contextHost.reconcileContextAfterRestart();
-  proceed();
+  await startEngineContext(done, process.env, proceed);
 }
 
 // Once for an app run: the managed ChatGPT route, which keeps its page when the
@@ -128,6 +126,7 @@ function openChatRoute(
         recordSignInOutcome: done.recordChatGptSignInOutcome,
         blocked: done.chatGptSignInBlocked,
         applyLayout: done.applyLayout,
+        notice: base.pageNotice,
         writeError: (line) => console.error(line),
       }),
     ),
@@ -164,8 +163,6 @@ export async function recoverChat(
   await runDesktopStartupBoundary("context", async () => {
     await recoverEngineContext(done, proceed);
     // Once for the run: running Codex hosts hold what these two serve.
-    await done.bridge.initializeCallerRelay();
-    proceed();
-    await done.contextHost.initializeRouteBRuntime();
+    await startModelRoute(done, process.env, proceed);
   });
 }

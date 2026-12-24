@@ -129,6 +129,7 @@ function build(
     createLiveChatGptRoute,
     createContextSummaryFallbackRoute,
     connectContextSession,
+    observeLaunch: () => null,
     createCodexContextController,
     startRouteBRuntime:
       fake<ContextHostPorts["startRouteBRuntime"]>(startRouteBRuntime),

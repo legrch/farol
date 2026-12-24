@@ -30,6 +30,8 @@ import { OperationsStore } from "../../apps/desktop/operations/store";
 import { openAdmission } from "../support/desktop-admission";
 import { goCoreExecutable, RuledConfigurationService } from "../support/rules";
 import { scriptedSupportPorts } from "../support/support-configuration-ports";
+import { supportHostFacts } from "../../apps/desktop/configuration/facts";
+import { SecureMcpConnectorRuntime } from "../../apps/desktop/connector/remote";
 import { SYNTHETIC_ROOT_IDENTITY } from "../fixtures/root-identity";
 
 const roots: string[] = [];
@@ -111,6 +113,7 @@ type Core = "running" | "none" | "gone";
 async function scene(
   core: Core = "running",
   held: "read" | "unreadable" | "absent" = "read",
+  hostFacts: () => object = () => ({}),
 ) {
   const root = realpathSync(
     await fs.mkdtemp(path.join(os.tmpdir(), "farol-support-export-")),
@@ -168,6 +171,7 @@ async function scene(
       productAgentCapabilityAvailable: () => false,
       routeBRuntime: () => null,
       taskSurfaceFailures: new Map(),
+      hostFacts,
     }),
   );
   // The window's command through every guard main has on its way.
@@ -394,6 +398,78 @@ describe("content-free support export", () => {
       /OWNER-TOKEN-CANARY|WORKSPACE-CANARY|CODEX-CANARY|HOST-ROLE-CANARY/u,
     );
     expect(content.toString("utf8")).not.toContain(workspace.workspaceId);
+  });
+
+  // What ended, and on what, is in no log where the engine is gone.
+  it.each(["running", "none"] as const)(
+    "says what ended and what it runs on, with a core %s",
+    async (core) => {
+      const facts = {
+        osVersion: "15.1.0",
+        engineSha256: "d".repeat(64),
+        update: { phase: "failed", code: "UPDATE_NETWORK_FAILURE" },
+        tunnel: {
+          current: false,
+          wasRunning: true,
+          unresolved: true,
+          exited: true,
+          exitCode: 1,
+        },
+        ends: [
+          {
+            at: "2026-12-23T10:00:00.000Z",
+            source: "go-backend",
+            phase: "active",
+            event: "child-close",
+            code: "backend_child_closed",
+            state: "observed",
+            signal: "SIGKILL",
+            forced: false,
+          },
+        ],
+      };
+      const s = await scene(core, "read", () => facts);
+      expect(await s.run()).toMatchObject({ ok: true });
+      const { report } = await s.written();
+      expect(report).toMatchObject({
+        system: { osVersion: facts.osVersion },
+        engine: { sha256: facts.engineSha256 },
+        update: facts.update,
+        tunnel: facts.tunnel,
+        ends: facts.ends,
+      });
+    },
+  );
+
+  it("does not say running of the tunnel of a core that is gone", async () => {
+    // As the desktop keeps it: the dead core's last observation still stands.
+    const link = {
+      tunnel: {} as never,
+      connection: { seen: { running: true, unresolved: false } as never },
+      backendAvailable: false,
+    };
+    const tunnel = new SecureMcpConnectorRuntime(
+      { root: "/r", homePath: "/h", tempPath: "/t" },
+      { core: () => link },
+    );
+    const s = await scene("gone", "read", () =>
+      supportHostFacts({
+        systemVersion: () => undefined,
+        engine: () => {
+          throw new Error("undeclared");
+        },
+        update: () => ({ phase: "unavailable" }) as never,
+        tunnel: () => tunnel.lastKnown(),
+        ends: () => [],
+      }),
+    );
+    expect(await s.run()).toMatchObject({ ok: true });
+    const { report } = await s.written();
+    expect((report as { tunnel?: unknown }).tunnel).toEqual({
+      current: false,
+      wasRunning: true,
+      unresolved: false,
+    });
   });
 
   it("names a removed folder's operations as unknown, whatever the desktop queued", async () => {

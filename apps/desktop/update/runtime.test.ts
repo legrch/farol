@@ -1382,6 +1382,24 @@ describe("installed updater startup correlation (pure ports only)", () => {
     expect(await waitForInstalledUpdateRelaunch(f.options)).not.toBeNull();
   });
 
+  // What a helper leaves when it could not write a phase after the swap and
+  // opened the slot's build all the same.
+  it.each([
+    ["apply", "completed", "prepared"],
+    ["apply", "completed", "new_installed"],
+    ["apply", "completed", "verified"],
+    ["apply", "rollback_completed", "rollback_started"],
+    ["apply", "rollback_completed", "rolled_back"],
+    ["rollback", "rollback_completed", "rollback_started"],
+  ] as const)(
+    "admits the build of a %s opened as %s with the journal at %s",
+    async (action, phase, left) => {
+      const f = fixture(phase, action);
+      f.journal.phase = left;
+      expect(await waitForInstalledUpdateRelaunch(f.options)).not.toBeNull();
+    },
+  );
+
   it.each(["prepared", "verified", "rollback_completed"])(
     "settles known installed content independently of prior phase %s",
     async (phase) => {
@@ -1827,6 +1845,64 @@ describe("shared-slot first-launch adoption at startup (pure ports; GitHub doubl
       "UPDATE_INSTALLER_CUSTODY_UNCONFIRMED",
     );
     expect(adoptionMocks.find).not.toHaveBeenCalled();
+    noEffects(f);
+  });
+
+  // The installer stopped between placing the app and recording that it had.
+  function stoppedInstaller(holds = true) {
+    const f = adoptionFixture();
+    const pending = { ...installerRecord(f), phase: "pending" };
+    f.records.set(installerFile, pending);
+    const release = vi.fn(async () => undefined);
+    const hold = vi.fn(async () => (holds ? release : null));
+    const options = {
+      ...f.options,
+      observation: { ...f.options.observation, holdInstaller: hold },
+    } as InstalledUpdateRelaunchOptions;
+    return { ...f, options, pending, hold, release };
+  }
+
+  it("completes the pending record of a placement the slot proves", async () => {
+    const f = stoppedInstaller();
+    adoptionMocks.find.mockRejectedValue(new Error("offline"));
+    await waitForInstalledUpdateRelaunch(f.options);
+    expect(f.records.get(installerFile)).toEqual({
+      ...f.pending,
+      phase: "completed",
+    });
+    expect(f.records.has(adoptedFile)).toBe(true);
+    expect(f.release).toHaveBeenCalledOnce();
+    expect(adoptionMocks.find).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    "an installer still runs",
+    "the slot holds another tree",
+    "the slot cannot be measured",
+    "the record changed under the lock",
+  ])("leaves a pending record alone when %s", async (state) => {
+    const f = stoppedInstaller(state !== "an installer still runs");
+    if (state === "the slot holds another tree")
+      f.builds.set(sharedApp, {
+        ...(f.builds.get(sharedApp) as object),
+        digest: "f".repeat(64),
+      });
+    if (state === "the slot cannot be measured")
+      f.observation.readBuild.mockRejectedValue(new Error("EIO"));
+    let changed: unknown = f.pending;
+    if (state === "the record changed under the lock")
+      f.hold.mockImplementation(async () => {
+        changed = { ...f.pending, id: "c".repeat(32), digest: "f".repeat(64) };
+        f.records.set(installerFile, changed);
+        return f.release;
+      });
+    await expect(waitForInstalledUpdateRelaunch(f.options)).rejects.toThrow(
+      "UPDATE_INSTALLER_CUSTODY_UNCONFIRMED",
+    );
+    expect(f.records.get(installerFile)).toEqual(changed);
+    expect(f.release).toHaveBeenCalledTimes(
+      f.hold.mock.results.length && state !== "an installer still runs" ? 1 : 0,
+    );
     noEffects(f);
   });
 

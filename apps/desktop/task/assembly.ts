@@ -58,7 +58,7 @@ export type TaskAssemblyPorts = Pick<
     // there is none.
     desktopGoCore: () => Pick<
       DesktopGoCore,
-      "liveTasks" | "connectRouteTurns" | "connectContextSession"
+      "liveTasks" | "connectRouteTurns" | "connectContextSession" | "lifetime"
     > | null;
     agent: ReturnType<typeof agentCells>;
     env: Readonly<Record<string, string | undefined>>;
@@ -298,6 +298,7 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
       ports.desktopGoCore()?.connectRouteTurns(callbacks) ?? null,
     connectContextSession: (callbacks) =>
       ports.desktopGoCore()?.connectContextSession(callbacks) ?? null,
+    observeLaunch: () => ports.desktopGoCore()?.lifetime.observe() ?? null,
     tasksChanged: taskOwner.refresh,
     tasksLoaded: taskOwner.loaded,
     writable,

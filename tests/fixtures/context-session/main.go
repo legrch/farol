@@ -3,8 +3,9 @@
 // store, composed by the function boot composes them with, so that the desktop's
 // bridge can be held to them where `farol serve` cannot start: its native
 // profile is macOS only. With a state directory it also serves the launch root
-// under it, and admits this one connection as a member of it, whose only call
-// is a stand-in for a workspace read. The launch a member joins with is
+// under it, answers what the desktop observes of it, and admits this one
+// connection as a member of it, whose only call is a stand-in for a workspace
+// read. The launch a member joins with is
 // prepared as it joins, as a start in the core prepares it. No window, provider or installed profile
 // is opened.
 package main
@@ -36,10 +37,11 @@ const Entries = "fixture-entries"
 // member adds the launch root under a state directory to the methods, and
 // answers what runs once every call of the connection has returned.
 func member(directory string, methods map[string]desktop.Method) (func(), error) {
-	launch, members, err := container.LaunchRoot(directory)
+	launch, members, asked, err := container.LaunchRoot(directory)
 	if err != nil {
 		return nil, err
 	}
+	methods["computer.launch.observe"] = asked["computer.launch.observe"]
 	session, ended := members(map[string]desktop.Method{"computer.workspace.read": {Handle: func(context.Context, desktop.Request) (*desktop.Outcome, error) {
 		entries, err := os.OpenFile(filepath.Join(directory, Entries), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 		if err != nil {

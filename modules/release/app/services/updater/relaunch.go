@@ -18,13 +18,18 @@ type departure struct {
 	asked, held, lost bool
 }
 
-// reopenUntouched gives the owner the app back when the attempt ends with the
-// installation as it found it. It acts only on certainty: the old process is
-// gone, custody holds, and neither an exchange nor a launch was asked for. It
-// launches once and changes nothing about the attempt's outcome.
-func (d liveDependencies) reopenUntouched(ctx context.Context, until time.Time, borrow client.UpdaterFiles, request release.HelperRequest, launch *relaunch, admission client.UpdaterLiveAdmission, scoped *state, left departure) {
-	build, known := updaterdomain.Untouched(request)
-	if launch == nil || d.reopen == nil || !known || left.lost || left.asked && !left.held || scoped != nil && scoped.effectRecorded() {
+// reopenInstalled gives the owner the app back when the attempt ends with it
+// closed: as it was found, or with a swap whose next record could not be
+// written. It acts only on certainty: the old process is gone, custody holds
+// and state.opens names the build. It launches once and changes nothing about
+// the attempt's outcome.
+func (d liveDependencies) reopenInstalled(ctx context.Context, until time.Time, borrow client.UpdaterFiles, request release.HelperRequest, launch *relaunch, admission client.UpdaterLiveAdmission, scoped *state, left departure) {
+	// Without an execution nothing was exchanged.
+	build, known := updaterdomain.Slot(request, 0)
+	if scoped != nil {
+		build, known = scoped.opens(request)
+	}
+	if launch == nil || d.reopen == nil || !known || left.lost || left.asked && !left.held {
 		return
 	}
 	if !left.asked {
@@ -45,7 +50,7 @@ func (d liveDependencies) reopenUntouched(ctx context.Context, until time.Time, 
 		return
 	}
 	var unknown error
-	logTo(borrow, "reopening_untouched", "")
+	logTo(borrow, "reopening", "")
 	err := call(func() error {
 		return d.reopen(ctx, client.UpdaterConfig{
 			Request: requestCopy(request), Files: borrow, Until: until, Reverify: reverify,
@@ -59,5 +64,5 @@ func (d liveDependencies) reopenUntouched(ctx context.Context, until time.Time, 
 		logTo(borrow, "reopen_failed", logCode(err))
 		return
 	}
-	logTo(borrow, "reopened_untouched", "")
+	logTo(borrow, "reopened", "")
 }

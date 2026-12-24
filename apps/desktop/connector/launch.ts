@@ -99,6 +99,17 @@ export async function startConnectorResume(
   }
 }
 
+/** A snapshot with what Go says now about an earlier connection's client. */
+export function withEarlierClient(
+  snapshot: ProductConfigurationSnapshot,
+  link: ReturnType<Link>,
+): ProductConfigurationSnapshot {
+  const earlierClient = link?.seen?.earlierClient;
+  return snapshot.status === "ready" && earlierClient
+    ? { ...snapshot, earlierClient }
+    : snapshot;
+}
+
 /**
  * Every product command: once it was answered Go looks again, because it may
  * have left a file mark or ended one. Over a mark the reply says what Go does
@@ -114,16 +125,18 @@ export function answeredCommands(connection: Link) {
     } finally {
       void connection()?.resume({ kind: "answered" });
     }
-    const { snapshot } = reply;
-    return snapshot.status === "ready" &&
+    const snapshot = withEarlierClient(reply.snapshot, connection());
+    if (
+      snapshot.status === "ready" &&
       snapshot.settings.setup.computer.outcomeUnknown
-      ? {
-          ...reply,
-          snapshot: {
-            ...snapshot,
-            folderCheck: connection()?.seen?.folder ?? "checking",
-          },
-        }
-      : reply;
+    )
+      return {
+        ...reply,
+        snapshot: {
+          ...snapshot,
+          folderCheck: connection()?.seen?.folder ?? "checking",
+        },
+      };
+    return snapshot === reply.snapshot ? reply : { ...reply, snapshot };
   };
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/modules/computer/domain/settings"
 )
@@ -42,9 +43,16 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 	// It outlasts the record: until then the settings name a connector that a
 	// check could still be claimed for.
 	defer s.deps.Slot.Stop()()
+	// What a start of Farol's own left to settle, this Stop speaks for.
+	s.deps.Starts.Waited()
 	s.mu.lock()
 	s.stopping++
 	s.withdraw()
+	// This Stop speaks for itself, whatever an earlier answer still owed; only
+	// what the owner's Stop is owed stays his under an update's.
+	his := command.By == Owner || command.By == Renewed
+	owners := his || command.By == Update && s.owed != nil && s.owed.owner
+	s.owed = nil
 	s.mu.unlock()
 	s.move()
 	defer func() {
@@ -63,22 +71,32 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 		defer s.deps.Resume.Stopped()
 		s.deps.Starts.Signal(kept, capability.ConnectionStopping)
 	}
-	owners := command.By == Owner || command.By == Renewed
 	taken := capability.ConnectionDrain{WasRunning: s.deps.Starts.State().Running, Before: s.deps.Records.Current(kept)}
-	halted := s.deps.Starts.Stop(ctx, capability.ConnectionStop{Owner: owners, Update: command.By == Update,
+	halted := s.deps.Starts.Stop(ctx, capability.ConnectionStop{Owner: his, Update: command.By == Update,
 		Renewed: command.By == Renewed})
 	result := &StopResult{Outcome: answered(halted.ConnectionAnswer)}
-	if halted.Left && owners {
+	if halted.Left && his {
 		// What an earlier run saved as running is no connector of this one, which
 		// runs none, so his wish is recorded although a client of that run may
 		// live. The window then offers Connect, and a start waits for that client.
 		s.deps.Records.Stopped(kept, connector.Stop{Purpose: connector.StopRequested}, s.deps.Now())
 	}
+	if command.By != Quit {
+		s.mu.lock()
+		switch {
+		case halted.Code == client.TunnelEarlierClient, halted.Status != Done && command.By == Update && owners:
+			s.owe(owners, halted.Begun)
+		case halted.Status == Done:
+			// A confirmed halt asked the lock: a client waited for before is gone.
+			s.earlierClosed = s.waited
+		}
+		s.mu.unlock()
+	}
 	if halted.Status != Done || command.By == Quit {
 		return result, nil
 	}
 	purpose := connector.StopRequested
-	if command.By == Update {
+	if !owners {
 		purpose = connector.StopForUpdate
 	}
 	// The Stop is confirmed: a record that fails is no refusal any more.
@@ -102,9 +120,8 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 	if command.By == Update {
 		taken.Stopped = recorded.Document
 		result.Drain = s.keep(taken)
-		return result, nil
 	}
-	if s.deps.Receipts.Clear(kept) != nil {
+	if owners && s.deps.Receipts.Clear(kept) != nil {
 		result.Outcome = Outcome{Status: Unknown, Code: codeReceipt}
 	}
 	return result, nil

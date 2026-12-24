@@ -868,3 +868,29 @@ it("lets a classified send_unrecorded win over a receipt read that was already i
     "sent",
   ]);
 });
+
+// What the owner's page says before any Send keeps its own reason, so the
+// check ends with the one thing to do about it.
+it.each([
+  ["not_authenticated", "CHATGPT_SIGN_IN_REQUIRED", "CHATGPT_SIGN_IN_REQUIRED"],
+  [
+    "failed_before_submit",
+    "CHATGPT_PAGE_UNREACHABLE",
+    "CHATGPT_ROUTE_UNAVAILABLE",
+  ],
+  [
+    "failed_before_submit",
+    "CHATGPT_TASK_IN_PROGRESS",
+    "CHATGPT_TASK_IN_PROGRESS",
+  ],
+] as const)("a %s page (%s) refuses as %s", async (state, code, said) => {
+  const f = fixture();
+  vi.mocked(f.browser.send).mockResolvedValue({ state, code });
+  expect(await f.run()).toEqual({
+    state: "refused",
+    operationId: id,
+    code: said,
+  });
+  expect(f.sends()).toBe(0);
+  expect(f.go.advance.mock.calls.map(([x]) => x.stage)).toEqual(["refuse"]);
+});

@@ -234,6 +234,15 @@ describe("the owner's connector commands", () => {
       expect(failure(unsaved.start)).toBe("SETTINGS_WRITE_FAILED");
     });
 
+    it("settles a start that only waited for an earlier client", async () => {
+      const waited = {
+        status: "unknown",
+        code: "CONNECTOR_EARLIER_CLIENT_ENDING",
+      };
+      const { start } = await overtaken(waited, { status: "done" });
+      expect(failure(start)).toBe("CONNECTOR_START_FAILED");
+    });
+
     // Cancelled before the client was sent, after a record or the session.
     const written = { status: "unknown", code: "CONNECTOR_START_FAILED" };
 

@@ -183,3 +183,24 @@ func TestCustodyWriteFailures(t *testing.T) {
 		}
 	})
 }
+
+// The application's startup settles this record in TypeScript and this reader
+// takes it: adoption.test.ts produces exactly these bytes.
+func TestPreviousReadsTheRecordStartupSettles(t *testing.T) {
+	settled, err := os.ReadFile("testdata/installer-custody-record.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(t.TempDir(), "custody")
+	c := openCustody(t, dir)
+	if err := os.WriteFile(filepath.Join(dir, "current.json"), settled, 0600); err != nil {
+		t.Fatal(err)
+	}
+	record, present, err := c.Previous()
+	if err != nil || !present {
+		t.Fatalf("present=%t error=%v", present, err)
+	}
+	if err := installdomain.AdmitPrevious(record); err != nil {
+		t.Fatalf("settled record not admitted: %v", err)
+	}
+}

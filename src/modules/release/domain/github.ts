@@ -25,6 +25,7 @@ export const FAROL_BUNDLE_ID = "io.github.legrch.farol";
 // newer format than this client understands before it stops looking lower.
 export const MAX_NEWER_FORMAT_SKIPS = 4;
 
+// The last four are causes outside the release, each with its own thing to do.
 export type GithubReleaseErrorCode =
   | "invalid_installed_version"
   | "invalid_release_metadata"
@@ -39,11 +40,30 @@ export type GithubReleaseErrorCode =
   | "network_failure"
   | "interrupted"
   | "checksum_mismatch"
-  | "package_mismatch";
+  | "package_mismatch"
+  | "rate_limited"
+  | "release_withdrawn"
+  | "disk_full"
+  | "download_timed_out"
+  | "stage_unavailable";
+
+export type StoppedRequest = Extract<
+  GithubReleaseErrorCode,
+  | "rate_limited"
+  | "release_withdrawn"
+  | "disk_full"
+  | "download_timed_out"
+  | "stage_unavailable"
+>;
 
 export type Outcome<T> =
   | Readonly<{ ok: true; value: T }>
-  | Readonly<{ ok: false; code: GithubReleaseErrorCode }>;
+  | Readonly<{
+      ok: false;
+      code: GithubReleaseErrorCode;
+      // When GitHub's limit ends; nothing is asked of it before then.
+      retryAt?: number;
+    }>;
 
 export type ReleaseManifest = Readonly<{
   schema: "farol.github-release/1";
@@ -149,7 +169,13 @@ export type VerifiedGithubUpdate = Readonly<{
 
 export type PortFailure = Readonly<{
   ok: false;
-  kind: "network_failure" | "interrupted" | "oversize" | "package_mismatch";
+  kind:
+    | "network_failure"
+    | "interrupted"
+    | "oversize"
+    | "package_mismatch"
+    | StoppedRequest;
+  retryAt?: number;
 }>;
 
 export type GithubReleasePorts = Readonly<{

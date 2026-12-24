@@ -183,6 +183,33 @@ describe("hooks", () => {
     act(() => root!.render(createElement(Probe)));
     return { seen, store };
   }
+  it("asks no attention for a receipt once its earlier client closed", () => {
+    let phase = "closing";
+    const told = () =>
+      ({
+        intents: {},
+        configuration: {
+          status: "ready",
+          earlierClient: phase,
+          settings: { setup: { connect: { outcomeUnknown: false } } },
+        },
+      }) as unknown as WindowSnapshot;
+    const m = mount(facade(), told);
+    const waited = intent(
+      "settings:connector.start:",
+      "unknown",
+      "CONNECTOR_EARLIER_CLIENT_ENDING",
+    );
+    act(() => {
+      m.store.intents = { [waited.id]: waited };
+      m.store.changed();
+    });
+    expect(m.seen.at(-1)?.attention).toBe(true);
+    phase = "closed";
+    act(() => m.store.changed());
+    expect(m.seen.at(-1)?.attention).toBe(false);
+  });
+
   it("derives attention and intents, and re-renders on change", () => {
     const f = facade();
     const m = mount(f, () => snap({}));
