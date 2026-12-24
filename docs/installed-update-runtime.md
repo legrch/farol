@@ -137,26 +137,28 @@ running helper. If either bound runs out the app does not start and says so in a
 native notice (`UPDATE_RELAUNCH_TIMEOUT`).
 
 While this lasts, up to the helper's 600 seconds and then 180 for measuring and
-the recheck under the startup lease, the reopened app has no window. A click on
-its Dock icon raises `activate`, and that process then shows the "Farol is
-starting" splash. Opening the app again from Finder is expected to arrive the
-same way, but that has not been observed on a Mac. A second copy of the same
-build is told after 5 seconds that Farol is still starting, and exits without a
-notice; the window opens in the running one when it can. A copy that hears
-nothing for 10 seconds asks for the instance lock again and looks at the startup
-lease: it says that Farol is already running only if the lock is still taken and
-the lease is free. A copy of another build is answered at once: its notice says
+the recheck under the startup lease, the reopened app has no main window. The
+"Farol is starting" splash is its first window: it opens as soon as Electron is
+ready, before the startup lease is asked for, stays through admission and
+closes when the main window is shown. A second copy of the same build is told
+after 5 seconds that Farol is still starting, and exits without a notice; the
+window opens in the running one when it can. A copy that hears nothing for 10
+seconds asks for the instance lock again and looks at the startup lease: it
+says that Farol is already running only if the lock is still taken and the
+lease is free. A copy of another build is answered at once: its notice says
 that a different version of Farol is running and must be quit first, unless the
 running one is quitting or being updated. A launch that finds the startup lease
-held by an update or by maintenance is still refused without a notice, because it
-must leave at once. No notice is shown to a background-only, hidden or
+held by an update or by maintenance is still refused without a notice, because
+it must leave at once. No notice is shown to a background-only, hidden or
 non-interactive launch, or by Dev.
 
 Either second-copy notice is modal and keeps its process alive until it is
 dismissed. It does not stand in the way of an update: every launch a helper or
 the installer makes passes `-n`, so it starts a new process, and the copy showing
 the notice holds no instance lock. A startup refused beside an update is the
-first instance and holds that lock, which is why it shows nothing.
+first instance and holds that lock, which is why it shows no notice. It does show
+the splash, from its launch until it is refused, because whether it is refused is
+known only once the lease has been asked for.
 
 The shared `/Applications` parent must be canonical, root-owned and not world
 writable. Group write is allowed only for the standard macOS administrator group
@@ -326,10 +328,11 @@ manifest comes from the same account and channel that served the download.
 
 A recipient who drags Farol into `/Applications/Farol.app` has no promotion
 receipt, so the ordinary shared-slot startup (`observeSharedSlotStartup`, run
-before `app.whenReady()` and before any backend binary is spawned) used to find no
-accepted baseline and exit with `DESKTOP_STARTUP_FAILED`, showing the user nothing.
-AttestedCore's immutable-tree contract needs the baseline before the private
-resource image is captured, so this slot adopts at startup, not at the first check.
+in admission, after Electron is ready and before any backend binary is spawned)
+used to find no accepted baseline and exit with `DESKTOP_STARTUP_FAILED`,
+showing the user nothing. AttestedCore's immutable-tree contract needs the
+baseline before the private resource image is captured, so this slot adopts at
+startup, not at the first check.
 
 Ordinary startup enters adoption inside the final branch that reads
 `/Applications/Farol.app.receipt.json`, after the `ready.json`, `last-update.json`
@@ -389,10 +392,11 @@ failure is logged and does not change the independently verified OTA outcome.
    fails. A failed write is the closed failure `UPDATE_ADOPTION_RECORD_UNWRITTEN`.
 
 Any failure writes nothing. Every startup failure is shown natively with its
-code, since the process has no window yet, then the process exits 1; there is no
-retry loop. Before Electron is ready this is the modal error box; after it, a
-message box that does not hold the process, so that a second launch is still
-answered, and the exit follows its dismissal. These four (network, release not found, tree mismatch,
+code, since the process has no main window yet, then the process exits 1; there
+is no retry loop. Admission runs after Electron is ready, so its failure is a
+message box that does not hold the process: a second launch is still answered,
+and the exit follows its dismissal. On macOS the splash closes before the box
+opens. Only a failure before Electron is ready is the modal error box. These four (network, release not found, tree mismatch,
 release mismatch) and a few others have their own words; any other code gets a
 general text, and the developer's remedy stays on stderr. A window that fails to
 open after startup is said the same way, with its code, and Farol keeps running. A launch beside a running
@@ -627,7 +631,10 @@ identity and readback checks. A capacity estimate precedes copying; it reserves
 no disk space. The private `preservation.json` identifies the source build,
 closed lifetime and pair digests without an entry inventory or profile contents.
 Receipt presence alone proves neither completed capture nor permission to restore.
-Partial copies and uncertain writes stay retained. ACLs, extended attributes,
+Partial copies and uncertain writes stay retained. The copy holds the profile's
+connector key and model token on purpose, since a restored profile needs them:
+nothing changes it later, and a key replaced since then has to be revoked at
+OpenAI. ACLs, extended attributes,
 timestamps and real installed-profile recovery are not qualified by these tests.
 
 The existing updater imports the selected archive, retains its ready intent and

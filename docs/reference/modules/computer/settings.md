@@ -57,6 +57,13 @@ of the authority through `computer.authority.change`, the key and the check
 record through [custody](connector.md), a runtime through the connection. A new
 kind is refused until this list admits it.
 
+`publish` withdraws and publishes under the [reservation](authority.md) that a
+start of the connector takes. The core of a connector serves only the publication
+it began with, so while one runs or starts it is refused with
+`CONNECTOR_STOP_REQUIRED`, and beside another holder with
+`AUTHORITY_CHANGE_IN_PROGRESS`, having withdrawn nothing. The desktop asks it when
+its core starts and for the preview of a picked file.
+
 Every method but `next` consumes the request's operation ID before the effect,
 for the backend's lifetime. A repeated one reaches nothing and is answered
 `settings_document_repeated`, which the desktop reads as unknown.
@@ -82,6 +89,12 @@ stopped. A core that then leaves the client's own question unanswered too is
 [ended](../../../desktop-core.md#wire-and-generation). Without a core
 every change is refused and the last shown document stays readable. A retiring
 core ends the wait with `settings_document_quiet`.
+
+The window's snapshot may predate a write whose answer was lost, so a read
+answers such a write only where it is settled: `next` with `settled` answers the
+state once no change of the authority is under way, the writer's turn has been
+taken and a write never read back was read from the file. Otherwise it says
+`settings_document_unsettled` and the write stays held until a later Refresh.
 
 `replaceDocuments` takes the link of a core started in place of a lost one. It
 waits for the configuration's turn, so that a change under way ends, unknown, on
@@ -264,13 +277,23 @@ the core starts anew. A check of a folder (`computer.verify-workspace`) and the
 record of a failed Codex check are no such change: they write when they fail or
 before they have succeeded.
 
+The hold is in the core's memory alone. Nothing stored says that a change was
+refused, so a core started after it reads the file, which still grants what the
+owner asked to take away, and serves it. Nothing tells the owner then, and a core
+may be started anew without their doing anything. They are told when the change
+is refused and only then: a command of the authority that was refused for its
+write reads "This change was not saved. Make it again." on whatever page or setup
+step the owner is, or, where it had stopped the connection, says that it did and
+that the change is to be made again.
+
 No timer is added. The window's `next`, which it asks without pause, starts one
 restore beside itself and answers in its own time; what comes of it is a later
 state. The resume restores before it starts a connector and when it reads the
 file again. A restore reads the file and writes a test file as large as the
 publication's state before it takes the authority, as a key change does, so that
 no command of the owner is refused over a slow or full disk; nothing is published
-beside a change, a start, an unfinished original stop, Quit or an update. A
+beside a change, a start, an unfinished original stop, Quit or an update, and
+while an original stop is pending nothing is read or written for it either. A
 volume that took no test write is asked again after 30 seconds, because a
 publication that cannot be stored ends publishing until a restart. Retirement and
 close stop the restores and join the one under way before the publication is
@@ -278,7 +301,8 @@ closed.
 
 An approval stays withdrawn where the writer is lost or fenced, until a restart,
 and where a withdrawal or publication itself failed, which is not made again; one
-that a pending original Stop refused is no such failure. A
+that a pending original Stop refused, which its refusal names, is no such
+failure. A
 Task source that a host check saw move stays out of what is published.
 
 Kept as the desktop had it, though a reader of this page would not expect it:

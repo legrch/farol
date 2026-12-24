@@ -24,3 +24,8 @@ type SettingsRequest interface {
 	// current approval. It performs no native effect.
 	Open(ctx context.Context, generation uint64) (SettingsExecution, error)
 }
+
+// NothingStopped is the key of a context under which a change that takes access
+// away is written while no stop is confirmed: the settings keep what may still
+// run, as of unknown outcome. Any value marks it.
+type NothingStopped struct{}

@@ -223,6 +223,15 @@ const every = (reply: Reply) =>
   Object.fromEntries(everyName.map((name) => [name, reply]));
 
 describe("a folder command", () => {
+  it("reads a write Go refused as not saved", async () => {
+    const f = fixture(
+      every({ status: "refused", code: "SETTINGS_WRITE_FAILED" }),
+    );
+    await expect(
+      f.run({ kind: "computer.check-folder", workspaceId }),
+    ).resolves.toMatchObject({ ok: false, error: "SETTINGS_NOT_SAVED" });
+  });
+
   it.each(commands)(
     "%o is asked once when its answer is lost",
     async (command, code) => {

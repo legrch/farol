@@ -74,11 +74,13 @@ function harness(
     beginDirect: vi.fn(() => true),
     endDirect: vi.fn(),
   };
+  // As the store does: a row that has not changed is the same object.
+  const rows = [{ id: 1 }];
   const operations = {
     setWorkspaceLabels: vi.fn(() => {
       order.push("labels");
     }),
-    snapshot: vi.fn(async () => ({ entries: [{ id: 1 }], corruptLines: 2 })),
+    snapshot: vi.fn(async () => ({ entries: rows, corruptLines: 2 })),
   };
   const calls = {
     runSelfTestCommand: vi.fn(
@@ -151,7 +153,10 @@ function harness(
     configuration: () =>
       overrides.snapshot === undefined
         ? null
-        : fake({ snapshot: () => overrides.snapshot }),
+        : fake({
+            snapshot: () => overrides.snapshot,
+            settled: async () => true,
+          }),
     operationsStore: () => fake(operations),
     startupConnectionChecking: () => state.startupConnectionChecking,
     connectionAdmissionInProgress: calls.connectionAdmissionInProgress,
@@ -593,6 +598,27 @@ describe("product channels route to their ports for the owned window", () => {
     ).toMatchObject({ connectionChecking: true });
   });
 
+  it("operations answers from the revision the window names", async () => {
+    const h = harness();
+    const ask = (known: string) =>
+      h.invoke(channels.operations, h.trusted(), known) as Promise<{
+        revision: string;
+      }>;
+    const first = await ask("");
+    expect(first).toMatchObject({ entries: [{ id: 1 }] });
+    expect(await ask(first.revision)).toEqual({
+      unchanged: true,
+      revision: first.revision,
+    });
+    h.state.startupConnectionChecking = true;
+    const next = await ask(first.revision);
+    expect(next.revision).not.toBe(first.revision);
+    expect(next).toMatchObject({
+      entries: [{ id: 1 }],
+      connectionChecking: true,
+    });
+  });
+
   it("selfTest reads the core and the admission when the command runs", async () => {
     const h = harness();
     const main = { id: "m" };
@@ -678,6 +704,20 @@ describe("product channels route to their ports for the owned window", () => {
     expect(h.calls.configureProduct).toHaveBeenCalledWith({ a: 1 });
     expect(h.invoke(channels.task, h.trusted(), { b: 2 })).toBe("task-run");
     expect(h.calls.runProductTaskCommand).toHaveBeenCalledWith({ b: 2 });
+  });
+
+  it("reads behind every change before a settled bootstrap", async () => {
+    const h = harness();
+    h.calls.bootstrap.mockReturnValue({ schema: 3 } as never);
+    // Without a configuration nothing can have been read.
+    await expect(
+      h.invoke(channels.bootstrap, h.trusted(), true),
+    ).resolves.toEqual({ schema: 3, settled: false });
+    const attached = harness({ snapshot: {} });
+    attached.calls.bootstrap.mockReturnValue({ schema: 3 } as never);
+    await expect(
+      attached.invoke(channels.bootstrap, attached.trusted(), true),
+    ).resolves.toEqual({ schema: 3, settled: true });
   });
 
   it("chatHistory and retiredReplies read the core at the moment they run", async () => {

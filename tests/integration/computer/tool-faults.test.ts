@@ -176,6 +176,26 @@ it("says where a listing and a piece of a file stop", async () => {
   expect(await piece({ offset: "8" }, "ij")).toContain("starts at byte 8");
   expect(await piece({ offset: "20" }, "")).toContain("has 10 bytes");
 
+  // What Go left out comes through the wire's own check and is said.
+  answer = {
+    entries: ["a.ts"],
+    truncated: false,
+    unshown: {
+      links: 3,
+      hardLinks: 0,
+      special: 1,
+      unnamed: 0,
+      tooLarge: 0,
+      notText: 0,
+      stoppedEarly: false,
+    },
+  };
+  const counted = await model.call("computer_workspace_list", {
+    workspaceId: "workspace",
+    relativePath: ".",
+  });
+  expect(counted.message).toBe("3 links and 1 special file are not shown.");
+
   answer = { entries: ["a.ts"], truncated: true };
   const listed = await model.call("computer_workspace_list", {
     workspaceId: "workspace",

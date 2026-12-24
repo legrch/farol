@@ -361,17 +361,26 @@ export class CodexNativeAgentHost implements AgentHost {
       }
       let child: ThreadSnapshot;
       let parent: ThreadSnapshot;
+      // The reads are ended by the peer's timers, which can fire a millisecond
+      // before Date.now reaches the deadline. This one has the same length and
+      // is armed first, so it has fired when theirs end a read.
+      let spent = false;
+      const budget = setTimeout(() => {
+        spent = true;
+      }, remainingReadBudgetMs);
       try {
         [child, parent] = await Promise.all([
           this.readThread(correlation.childId, remainingReadBudgetMs),
           this.readThread(correlation.parentThreadId, remainingReadBudgetMs),
         ]);
       } catch {
-        if (Date.now() >= deadline) {
+        if (spent || Date.now() >= deadline) {
           return { status: "running", correlation };
         }
         // Not being able to read the threads says nothing about the child.
         return { status: "unobserved", correlation };
+      } finally {
+        clearTimeout(budget);
       }
       const observed = this.observeCompletion(correlation, child, parent);
       // Neutral-route recovery must validate durable route evidence before

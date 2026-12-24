@@ -8,4 +8,7 @@ package engine
 // engine's end would count.
 func init() {
 	engineFlags, engineEnvironment = []string{"-race"}, []string{"GORACE=atexit_sleep_ms=0"}
+	// An engine of this build takes many times as long, and every step is still
+	// failed by the run without the detector.
+	faultSample = 9
 }

@@ -1,0 +1,29 @@
+// The window sizes no text in pixels, which readies it for a text size setting
+// (none exists), and the connection dot says its state by shape as by colour.
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+
+const read = (file: string) =>
+  readFileSync(path.resolve(import.meta.dirname, "../..", file), "utf8");
+
+describe("the window's styles", () => {
+  it.each([
+    "src/ui/renderer/shell.css",
+    "src/ui/renderer/home.css",
+    "src/ui/renderer/setup.css",
+    "apps/desktop/renderer/recovery/view.css",
+  ])("sizes no text in pixels: %s", (file) => {
+    expect(read(file).match(/\bfont(-size)?:[^;{}]*\dpx/gu) ?? []).toEqual([]);
+  });
+
+  it("shapes the connection dot apart from its colour", () => {
+    const css = read("src/ui/renderer/shell.css");
+    expect(css).toMatch(
+      /\.rail-connection\[data-connected="false"\] \.connection-dot \{[^}]*border:/u,
+    );
+    expect(css).toMatch(
+      /\.rail-connection\[data-attention="true"\] \.connection-dot \{[^}]*border-radius: 1px/u,
+    );
+  });
+});

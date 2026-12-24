@@ -1108,12 +1108,15 @@ func TestServeTellsTheEndOfThePipe(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			gone := make(chan struct{})
 			var told atomic.Int32
-			method := Method{Concurrent: true, Handle: func(ctx context.Context, _ Request) (*Outcome, error) {
+			out := &sealedWriter{closed: make(chan struct{})}
+			method := Method{Concurrent: true, Handle: func(context.Context, Request) (*Outcome, error) {
 				if follows {
 					<-gone
-				} else {
-					<-ctx.Done()
 				}
+				// Serve ends ctx before it closes the pipe, and an answer in
+				// between is delivered. Only one held until the pipe is closed
+				// is sure to be undeliverable.
+				<-out.closed
 				return &Outcome{Status: "ok", Data: json.RawMessage(`{}`)}, nil
 			}}
 			if follows {
@@ -1130,24 +1133,26 @@ func TestServeTellsTheEndOfThePipe(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			err = s.Serve(context.Background(), io.NopCloser(&in), &sealedWriter{})
+			err = s.Serve(context.Background(), io.NopCloser(&in), out)
 			if follows && (err != nil || told.Load() != 1) {
 				t.Fatal(err, told.Load())
 			}
-			if !follows && err == nil {
-				t.Fatal("lost response marked success")
+			if !follows && !errors.Is(err, io.ErrClosedPipe) {
+				t.Fatal("lost response marked success", err)
 			}
 		})
 	}
 }
 
 // sealedWriter refuses writes once it was closed, as a pipe does.
-type sealedWriter struct{ closed atomic.Bool }
+type sealedWriter struct{ closed chan struct{} }
 
 func (w *sealedWriter) Write(data []byte) (int, error) {
-	if w.closed.Load() {
+	select {
+	case <-w.closed:
 		return 0, io.ErrClosedPipe
+	default:
+		return len(data), nil
 	}
-	return len(data), nil
 }
-func (w *sealedWriter) Close() error { w.closed.Store(true); return nil }
+func (w *sealedWriter) Close() error { close(w.closed); return nil }

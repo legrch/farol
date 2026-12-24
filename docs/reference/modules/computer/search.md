@@ -28,6 +28,11 @@ before activating this adapter.
 A `.git` directory below the selected path is searched after everything else, so
 that it cannot fill the result before the sources are read.
 
+A folder search leaves out what the `.gitignore` files exclude. A folder that the
+request names is searched although it, or a folder above it, is excluded, and so is
+everything in it that no rule excludes by its own name or path; a named file is
+searched whatever the rules say.
+
 Results use workspace-relative paths and one-based LF line numbers. Each excerpt
 contains at most 500 code points. The adapter bounds results to 100 matches,
 8 MiB per file, 64 MiB per scan, 100,000 entries, 10,000 directories and depth 64.
@@ -51,6 +56,19 @@ is returned. The same change of the selected path itself, or a replaced root,
 refuses the search, so no text is returned that was not proven current when it
 was read. A file with more than one name (a hard link) is left out and sets
 `ScanLimited`.
+
+The answer counts what the walk passed over in `unshown`: links, hard-linked
+and special files, names Farol does not take, files over the per-file bound and
+files that are not text, and `stoppedEarly` where the time or byte bound ended
+the walk before every file. It never counts what the exclusions or the file
+policy deny, what `.gitignore` excludes, or anything inside a `.git` directory
+met below the selected path. No name is given. A folder listing counts links,
+hard-linked and special files and unusable names the same way. What a
+directory that turned into a gap had counted is taken back with its matches.
+Where the walk may not have covered everything, the tool says the counts as "at
+least". The counts are an optional field of the two wire answers: an answer that
+passed over nothing does not carry it. The wire check refuses a field it does
+not know, so this relies on the core and its bridge coming from one build.
 
 A `.gitignore` that changes or goes away while it is read never means that there
 are no rules: below the selected path its directory is left out as a gap, and in

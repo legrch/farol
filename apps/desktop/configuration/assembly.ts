@@ -328,6 +328,15 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
     typeof createConfigurationConnector
   > | null = null;
 
+  const connectorRunning = () =>
+    secureMcpConnectorRuntime()?.isRunning() === true;
+  // From its start on a connector serves the publication it began with. A start
+  // of this window is in flight; one that Go runs by itself is seen.
+  const connectorServing = () =>
+    connectorRunning() ||
+    connectorStartInFlight() !== null ||
+    desktopGoCore()?.connection.seen?.starting === true;
+
   function configurationHost() {
     return (configurationHostCache ??= createConfigurationHost({
       configuration,
@@ -343,7 +352,7 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       desktopAdmission,
       authority: ports.desktopAuthority,
       authorityCommands: ports.authorityCommands,
-      connectorRunning: () => secureMcpConnectorRuntime()?.isRunning() === true,
+      connectorRunning,
       configurationFailure,
       codexAgentOperationActive: ports.codexAgentOperationActive,
       selectedCodexExecutable: ports.selectedCodexExecutable,
@@ -471,6 +480,7 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
     return (configurationChatgptCache ??= createConfigurationChatgpt({
       configuration,
       chatGptRoute: ports.chatGptRoute,
+      connectorServing,
       chatGptE2eOrigin: ports.chatGptE2eOrigin,
       desktopGoCore,
       goChatStartupProfile: ports.goChatStartupProfile,

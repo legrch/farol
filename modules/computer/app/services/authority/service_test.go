@@ -141,8 +141,11 @@ func (w *world) ConfirmedStop(context.Context, capability.StartRevision) (capabi
 }
 
 func (w *world) Running() bool { return w.running }
-func (w *world) Busy() bool    { return w.busy || w.claimed || w.checking }
-func (w *world) EndChecks()    { w.checking = false }
+func (w *world) Clear(context.Context) error {
+	return w.reached("clear")
+}
+func (w *world) Busy() bool { return w.busy || w.claimed || w.checking }
+func (w *world) EndChecks() { w.checking = false }
 
 // Starting is the last fact a look reads: what runs on "looked" comes between
 // that look and the reservation.
@@ -187,6 +190,10 @@ func (w *world) StopIdle(context.Context) (bool, error) {
 }
 
 func (w *world) Halt(ctx context.Context, halt capability.OriginalHalt) (capability.Halted, error) {
+	// The ordinary halt records no original stop.
+	if halt.Admit == nil {
+		return capability.Halted{}, w.reached("halt")
+	}
 	if !halt.Admit(ctx) {
 		return capability.Halted{}, errPort
 	}

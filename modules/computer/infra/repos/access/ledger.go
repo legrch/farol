@@ -130,41 +130,6 @@ func (d *disk) stopWitness() (present bool, err error) {
 	return true, nil
 }
 
-// markStopWitness MUST finish before first ledger file creation. A crash after
-// the witness but before the original admission leaves a restrictive orphan.
-// It is never converted to empty history or retried as a fresh Stop.
-func (d *disk) markStopWitness() error {
-	found, err := d.stopWitness()
-	if err != nil || found {
-		return refuse(err)
-	}
-	fd, err := unix.Openat(d.dir, stopWitnessName,
-		unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
-	if err != nil {
-		return refuse(err)
-	}
-	file := os.NewFile(uintptr(fd), stopWitnessName)
-	n, written := file.Write([]byte(stopWitnessPayload))
-	if written == nil && n != len(stopWitnessPayload) {
-		written = io.ErrShortWrite
-	}
-	if written == nil {
-		written = file.Sync()
-	}
-	closed := d.closeFile(file)
-	if written != nil || closed != nil {
-		return &CommitFailure{Unknown: true, cause: errors.Join(written, closed)}
-	}
-	if err = d.syncDirectory(d.dir); err != nil {
-		return &CommitFailure{Unknown: true, cause: err}
-	}
-	found, err = d.stopWitness()
-	if err != nil || !found {
-		return &CommitFailure{Unknown: true, cause: err}
-	}
-	return nil
-}
-
 func (d *disk) readStopLedger() (raw []byte, err error) {
 	if err = d.check(); err != nil {
 		return nil, err
@@ -251,38 +216,12 @@ func (d *disk) qualifyStopLedger(expected []byte) (err error) {
 	return nil
 }
 
+// beginStopLedger makes the first write of the ledger and of its witness.
 func (d *disk) beginStopLedger(raw []byte) error {
-	if err := d.check(); err != nil {
+	if err := d.begin(stopJournal, raw); err != nil {
 		return err
 	}
-	marked, err := d.stopWitness()
-	if err != nil || !marked {
-		return refuse(err)
-	}
-	if _, err = d.readStopLedger(); !errors.Is(err, os.ErrNotExist) {
-		return refuse(err)
-	}
-	fd, err := unix.Openat(d.dir, stopLedgerName,
-		unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
-	if err != nil {
-		return refuse(err)
-	}
-	file := os.NewFile(uintptr(fd), stopLedgerName)
-	n, written := file.Write(raw)
-	if written == nil && n != len(raw) {
-		written = io.ErrShortWrite
-	}
-	if written == nil {
-		written = file.Sync()
-	}
-	closed := d.closeFile(file)
-	if written != nil || closed != nil {
-		return &CommitFailure{Unknown: true, cause: errors.Join(written, closed)}
-	}
-	if err = d.syncDirectory(d.dir); err != nil {
-		return &CommitFailure{Unknown: true, cause: err}
-	}
-	if err = d.qualifyStopLedger(raw); err != nil {
+	if err := d.qualifyStopLedger(raw); err != nil {
 		return &CommitFailure{Unknown: true, cause: err}
 	}
 	return nil

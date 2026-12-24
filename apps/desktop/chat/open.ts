@@ -6,7 +6,7 @@
 // values it is handed. Nothing retries, and a timed-out open stays an unknown
 // outcome that is never reported as a failure of the page.
 
-import { raceDeadline } from "./deadline";
+import { raceDeadline } from "../../../src/pkg/deadline/deadline";
 
 // A whole open, or one navigation, may take this long on the wall clock.
 export const ROUTE_OPEN_DEADLINE_MS = 30_000;

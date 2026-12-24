@@ -169,8 +169,10 @@ export async function mount({
           }
         : { ok: true, snapshot: configuration() };
   };
-  vi.mocked(f.api.bootstrap).mockImplementation(async () => ({
+  vi.mocked(f.api.bootstrap).mockImplementation(async (settle) => ({
     ...bootstrap(),
+    // Main says that it read behind every change, where it was asked to.
+    ...(settle ? { settled: true } : {}),
     ...(connectionStatus ? { connectionStatus } : {}),
     ...(recovery !== undefined ? { credentialRecovery: recovery } : {}),
     configuration: configuration(),
@@ -206,10 +208,15 @@ export async function mount({
     );
   }
   await render();
-  cleanup.push(async () => {
+  let disposed = false;
+  const dispose = async () => {
+    if (disposed) return;
+    disposed = true;
     await act(async () => root.unmount());
     c.dispose();
-  });
+    host.remove();
+  };
+  cleanup.push(dispose);
   const visible = (element: Element) => !element.closest("[hidden]");
   const button = (label: string) =>
     [...host.querySelectorAll<HTMLButtonElement>("button")].find(
@@ -296,6 +303,7 @@ export async function mount({
     confirmSignIn,
     visible,
     configuration,
+    dispose,
   };
 }
 export async function change(

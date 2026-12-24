@@ -32,6 +32,7 @@ type SearchResult struct {
 	CallID, WorkspaceID, RelativePath string
 	Matches                           []SearchMatch
 	ResultLimited, ScanLimited        bool
+	Unshown                           store.Unshown
 }
 
 // Search uses the selected operation's existing execution lease for both native
@@ -82,7 +83,7 @@ func (s *Service) Search(ctx context.Context, request SearchQuery) (*SearchResul
 		for i, m := range result.Matches {
 			matches[i] = SearchMatch{Path: m.Path, Line: m.Line, Text: m.Text, Truncated: m.Truncated}
 		}
-		response = &SearchResult{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch, ParticipantID: request.ParticipantID, TurnID: request.TurnID, Generation: request.Generation, CallID: request.CallID, WorkspaceID: request.WorkspaceID, RelativePath: request.RelativePath, Matches: matches, ResultLimited: result.ResultLimited, ScanLimited: result.ScanLimited}
+		response = &SearchResult{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch, ParticipantID: request.ParticipantID, TurnID: request.TurnID, Generation: request.Generation, CallID: request.CallID, WorkspaceID: request.WorkspaceID, RelativePath: request.RelativePath, Matches: matches, ResultLimited: result.ResultLimited, ScanLimited: result.ScanLimited, Unshown: result.Unshown}
 	})
 	if err != nil {
 		return nil, err

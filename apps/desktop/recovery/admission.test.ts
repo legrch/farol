@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -106,5 +107,71 @@ describe("fresh host preservation before independent native admission", () => {
     expect(await fs.readFile(path.join(f.root, "running.json"), "utf8")).toBe(
       duplicate,
     );
+  });
+  it("keeps thirty days of old runs, however many unclean stops there were", async () => {
+    const f = await fixture();
+    const history = path.join(f.root, "run-history");
+    await fs.mkdir(history, { mode: 0o700 });
+    const seed = async (days: number, files: string[], name: string) => {
+      const run = path.join(history, name);
+      await fs.mkdir(run, { mode: 0o700 });
+      for (const file of files)
+        await fs.writeFile(path.join(run, file), f.run, { mode: 0o600 });
+      const at = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+      await fs.utimes(run, at, at);
+      return name;
+    };
+    const copies = ["running.json", "last-quit.json"];
+    // 300 old unclean stops, one a day, and what the copies never wrote.
+    for (let n = 0; n < 300; n++) await seed(31 + n, copies, randomUUID());
+    const kept = [
+      await seed(29, copies, randomUUID()),
+      await seed(90, [...copies, "note.txt"], randomUUID()),
+      await seed(90, copies, "by-hand"),
+    ];
+
+    await preserveFreshStartHistory(f.root, async () => {});
+
+    const left = await fs.readdir(history);
+    expect(left).toHaveLength(kept.length + 1);
+    expect(left).toEqual(expect.arrayContaining(kept));
+    expect(await fs.readFile(path.join(f.root, "running.json"))).toEqual(f.run);
+    expect(await fs.readFile(path.join(f.root, "last-quit.json"))).toEqual(
+      f.quit,
+    );
+  });
+  it("follows no link and starts when an old copy cannot be removed", async () => {
+    const f = await fixture();
+    const history = path.join(f.root, "run-history");
+    await fs.mkdir(history, { mode: 0o700 });
+    const at = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
+    const seed = async (run: string) => {
+      await fs.mkdir(run, { mode: 0o700 });
+      await fs.writeFile(path.join(run, "running.json"), f.run, {
+        mode: 0o600,
+      });
+      await fs.utimes(run, at, at);
+      return run;
+    };
+    const outside = await seed(path.join(f.root, "outside"));
+    const link = path.join(history, randomUUID());
+    await fs.symlink(outside, link);
+    await fs.lutimes(link, at, at);
+    const stuck = await seed(path.join(history, randomUUID()));
+    await fs.chmod(stuck, 0o500);
+    const removable = await seed(path.join(history, randomUUID()));
+
+    try {
+      await preserveFreshStartHistory(f.root, async () => {});
+    } finally {
+      await fs.chmod(stuck, 0o700);
+    }
+
+    expect(await fs.readFile(path.join(outside, "running.json"))).toEqual(
+      f.run,
+    );
+    expect((await fs.lstat(link)).isSymbolicLink()).toBe(true);
+    expect(await fs.readFile(path.join(stuck, "running.json"))).toEqual(f.run);
+    await expect(fs.lstat(removable)).rejects.toThrow("ENOENT");
   });
 });

@@ -63,8 +63,11 @@ func TestStopOriginalIntentBeforeEffectFencesCurrentAuthorityWithoutC4WAL(t *tes
 	approve(t, f)
 	r := admittedStop(t, f, 1)
 	ctx := context.Background()
-	if _, err := f.store.Status(ctx); err == nil {
-		t.Fatal("pending Stop without C4 WAL disclosed approval")
+	// The refusal names the Stop, so that who was refused need not ask again,
+	// when the Stop may be over.
+	if _, err := f.store.Status(ctx); !errors.Is(err, stop.ErrStopPending) || failure.Of(err) != failure.Refused ||
+		err.Error() != unavailable().Error() {
+		t.Fatal("pending Stop without C4 WAL disclosed approval, or did not name itself", err)
 	}
 	// A publication asked now is refused before any write, and says so.
 	if err := f.store.UpdateApproval(ctx, f.store.current.Revision, f.approval.Clone()); failure.Of(err) != failure.Refused || OutcomeUnknown(err) {
@@ -137,9 +140,20 @@ func TestStopFirstPresenceUnknownDoesNotPermitMissingLedgerAsFresh(t *testing.T)
 	if err := f.store.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if s, err := Open(f.root, testBinding, f.clock); err == nil {
-		s.Close()
-		t.Fatal("first witness without ledger restored as fresh profile")
+	// The witness may have its name, so the admission's bytes stayed: the next
+	// opening names them, and the Stop restricts. No ledger is taken as fresh.
+	reopened, err := Open(f.root, testBinding, f.clock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := reopened.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	s, err := reopened.StopStatus(ctx)
+	if err != nil || !s.Present || !s.Restricted || s.Ledger.Entries[0].Phase != stop.StopAdmissionIntent {
+		t.Fatal("first witness without ledger restored as fresh profile", err)
 	}
 }
 
@@ -182,6 +196,10 @@ func TestStopUpdateUnknownAfterRenameRemainsPendingThroughReopen(t *testing.T) {
 	}
 	if err := f.store.AdvanceStop(ctx, r.OperationID, e); err == nil {
 		t.Fatal("original unknown update retried")
+	}
+	// The poisoned store still says why it refuses.
+	if ledger, err := f.store.ObserveStopLedger(ctx); err == nil || !ledger.Pending() {
+		t.Fatal("what was last known of the pending Stop is gone", ledger, err)
 	}
 	reopened := restored(t, f)
 	s, err := reopened.StopStatus(ctx)

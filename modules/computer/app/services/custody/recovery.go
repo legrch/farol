@@ -14,8 +14,8 @@ import (
 // by the next key change; a restart forgets it. It is bound to the exact fenced
 // document (generation and the revision the begin step published): any other
 // write moves the revision, after which the owner can no longer prove it owns
-// the fence. An unknown key file outcome retains nothing and stays fenced,
-// since nothing in memory can prove what the disk holds. A new key that names the
+// the fence. A key file outcome that reading the file back did not settle
+// retains nothing and stays fenced. A new key that names the
 // fence takes it over, whether anybody retains it or not: see adopt.
 type retained struct {
 	generation, revision uint64
@@ -112,11 +112,8 @@ func (s *Service) standing(ctx context.Context) *retained {
 // change end before its owner lets go of the gate or of the profile. The fence
 // falls only over a file that is known to hold the new key.
 func (s *Service) adopt(ctx context.Context, left retained, tunnelID string, key connector.Secret) Outcome {
-	// A client an earlier core left would go on with the old key.
-	if !s.deps.Process.Absent(ctx) {
-		return s.refused(ctx, codeBusy)
-	}
-	// That question takes its time, and the settings may have moved on.
+	// The question for a client that was left takes its time, and the settings
+	// may have moved on.
 	if now := s.standing(ctx); now == nil || *now != left {
 		return s.refused(ctx, codeStale)
 	}

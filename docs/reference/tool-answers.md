@@ -11,6 +11,10 @@ that the sources can answer with, so a new code without an answer fails there.
 ID is never sent again. A read that got no result can be called again, and its
 message says so.
 
+An argument that a tool's schema refuses never reaches Farol. Such an answer has
+no status: it is the MCP SDK's error text, which names the argument and the rule
+it broke.
+
 ## What each status leaves open
 
 `refused`, `unavailable` and `unsupported` mean that this call did nothing.
@@ -53,6 +57,17 @@ may have been counted.
   its structured data, and some read refusals a `diagnosticBinding` digest. No
   tool needs them from ChatGPT; leaving them out is a change of the answer's
   schema.
+- `farol_connector_verify`, `farol_connector_verify_catalogue` and
+  `computer_connection_status` say `readOnlyHint: true`, although a check they
+  answer is recorded once in Farol's own state. None of them touches a file, a
+  command, a task or anything outside this Mac. OpenAI's
+  [developer-mode guide](https://developers.openai.com/api/docs/guides/custom-mcp-server)
+  (read 2026-12-24) says ChatGPT treats a tool without the hint as a write
+  action and that write actions ask for confirmation by default, so dropping it
+  would put a confirmation in front of each setup check. Its
+  [server guide](https://developers.openai.com/plugins/build/mcp-server) wants
+  the hint only where a tool cannot change state; a public app review could
+  hold that against these three.
 - The Read only message names the workspace by its label.
 - `retry: "never"` stands on a read that got no result too; only the message says
   that the read can be repeated.

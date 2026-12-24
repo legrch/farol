@@ -3,11 +3,11 @@ name: Linux development checks
 # Development feedback for any pushed branch, so that full suites do not run on
 # a developer Mac. It is not acceptance and not a pull request check: it has no
 # `required` job, and its job names differ from every job of pr.yml. The
-# `checks`, `portable` and `core` jobs run the same steps as `checks`,
-# `portable` and the `portable_core_*` parts there; the delivery policy compares
-# them. The
-# `electron` job runs the hidden Electron lanes of the Mac job under a virtual
-# display.
+# `checks`, `portable` and `core` jobs run the same steps as `checks`, the
+# `portable_tests_*` parts and the `portable_core_*` parts there; the delivery
+# policy compares them. The `portable` scope runs the `checks` job too, because
+# the static checks are only there. The `electron` job runs the hidden Electron
+# lanes of the Mac job under a virtual display.
 on:
   workflow_dispatch:
     inputs:
@@ -28,7 +28,7 @@ concurrency:
 jobs:
   linux_dev_checks:
     name: linux-dev checks
-    if: inputs.scope == 'all' || inputs.scope == 'checks'
+    if: inputs.scope == 'all' || inputs.scope == 'checks' || inputs.scope == 'portable'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -56,8 +56,8 @@ jobs:
           test -z "$status"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 
-  linux_dev_portable:
-    name: linux-dev portable
+  linux_dev_portable_1:
+    name: linux-dev portable 1
     if: inputs.scope == 'all' || inputs.scope == 'portable'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -69,8 +69,33 @@ jobs:
       - uses: ./.github/actions/setup-ci
       - name: Require the checked-out candidate
         run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-      - name: Run the portable source profile without the core gate
-        run: task ci:cloud:portable
+      - name: Run one part of the portable tests
+        run: task ci:portable:1
+      - name: Show the failed portable cases
+        if: failure()
+        run: node tooling/print-failed-scope.mjs _output/evidence/test-scopes
+      - name: Require unchanged source
+        run: |
+          git diff --check
+          status=$(git status --porcelain=v1)
+          test -z "$status"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+
+  linux_dev_portable_2:
+    name: linux-dev portable 2
+    if: inputs.scope == 'all' || inputs.scope == 'portable'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup-ci
+      - name: Require the checked-out candidate
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Run one part of the portable tests
+        run: task ci:portable:2
       - name: Show the failed portable cases
         if: failure()
         run: node tooling/print-failed-scope.mjs _output/evidence/test-scopes

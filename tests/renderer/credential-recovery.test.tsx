@@ -550,14 +550,21 @@ describe("Setup Connect this Mac page over a recoverable credential fence", () =
       "An earlier connection is still running on this Mac. Wait for it to close, or restart your Mac.",
     ],
     ["CONNECTOR_RECOVERY_STALE", "Farol did not take the last key."],
-  ])("says why a key over the fence was refused: %s", async (code, why) => {
+    // The app's own refusal beside its running Stop or check names no client.
+    [
+      "CONNECTOR_ALREADY_RUNNING",
+      "Farol did not take the last key.",
+      "credential-admission" as const,
+    ],
+  ])("says why a key over the fence was refused: %s, %s", async (...row) => {
+    const [code, why, step = "credentials"] = row;
     const h = await setup(fenced());
     let reply: "refused" | "unknown" = "refused";
     h.reply(async (command) =>
       command.kind === "connector.save-and-connect"
         ? setupReply(command, {
             status: reply,
-            step: "credentials",
+            step: reply === "refused" ? step : "credentials",
             code: reply === "refused" ? code : "SETTINGS_WRITE_FAILED",
             snapshot: ready(fenced()),
           })
@@ -568,6 +575,10 @@ describe("Setup Connect this Mac page over a recoverable credential fence", () =
     expect(h.gateText()).toBe(
       `Your next step${why} Enter the key again to connect this Mac.`,
     );
+    // The owner has not been told of this refusal before.
+    expect(
+      h.host.querySelector(".setup-gate-status")!.getAttribute("role"),
+    ).toBe("alert");
     // A later key of unknown outcome was not refused.
     reply = "unknown";
     await change(h.inputs()[1]!, key);
