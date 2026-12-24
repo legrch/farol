@@ -115,7 +115,9 @@ func (o Owners) cut(binding task.Binding, from time.Time) (codexclient.Authority
 		}
 	}
 	read.Selection.GrantedAt, read.Selection.ExpiresAt, read.Selection.StopOnly = from, from.Add(stopWindow), true
-	read.Followup, read.Message = codexclient.FollowupQualification{}, codexclient.MessageQualification{}
+	// The two are left out here, not found missing: of a lost message or turn
+	// this selection knows nothing, which is not that Codex has none.
+	read.Followup, read.Message, read.Measured = codexclient.FollowupQualification{}, codexclient.MessageQualification{}, false
 	read.Interrupt = codexclient.InterruptQualification{Selection: read.Selection, Witness: proof}
 	return read, nil
 }

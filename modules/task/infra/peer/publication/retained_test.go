@@ -37,6 +37,7 @@ func approved(t *testing.T, proven bool) *stopping {
 		x := carried.Codex.Selection
 		carried.Codex.Interrupt = codexclient.InterruptQualification{Selection: x, Witness: interrupt(x)}
 	}
+	carried.Codex.Measured = true
 	g, scratch, verifier := grants(source)
 	s := &stopping{source: source, carried: carried, scratch: scratch, verifier: verifier, at: time.Unix(1000, 0)}
 	g.See, g.Retained, g.Now = false, new(Retained), func() time.Time { return s.at }
@@ -77,7 +78,7 @@ func (s *stopping) only(t *testing.T, binding task.Binding) *capability.HandoffG
 	selected := codexclient.SelectedProfile(got.Selection)
 	x := s.carried.Codex.Selection
 	if got.Capabilities != (task.Capabilities{Cancel: true}) || !selected.Selection.StopOnly || selected.Follows() || !selected.Interrupts() ||
-		selected.Message != (codexclient.MessageQualification{}) || got.Selection.Binding() != binding || !got.See || !got.Control ||
+		selected.Message != (codexclient.MessageQualification{}) || selected.Measured || got.Selection.Binding() != binding || !got.See || !got.Control ||
 		selected.Selection.ExecutablePath != x.ExecutablePath || selected.Selection.ExecutableSHA256 != x.ExecutableSHA256 ||
 		selected.Selection.SocketPath != x.SocketPath || selected.Selection.ScratchRoot != "/private/scratch" ||
 		got.Origin != s.way.Grants.Publication.Origin() || !got.ExpiresAt.After(s.at) {
