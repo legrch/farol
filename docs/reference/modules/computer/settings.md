@@ -281,16 +281,51 @@ history or commands turned off and another file mode keep the approval
 withdrawn. So does a Task route turned off or replaced, and, while the file holds
 a route, a folder verification or read that the write was to withdraw. Held back,
 the approval stays withdrawn over later refused writes, over the writes Farol
-makes itself and over `publish`, which the desktop also asks on its own. It ends
-with a change the owner makes (`computer.authority.change`), also one that
-changes nothing served, since the file is then what they last confirmed, or when
-the app starts anew. A check of a folder (`computer.verify-workspace`) and the
-record of a failed Codex check are no such change: they write when they fail or
-before they have succeeded.
+makes itself and over `publish`, which the desktop also asks on its own. The state
+says it (`withheld`). Each refused reduction ends on its own, once the saved
+settings no longer grant what it was to take away, whoever saved them. All end
+when the owner says that the saved settings stand. Another change of the owner,
+such as a rename, another folder or the same right given again, is saved and ends
+none: what is held is held over the document it saved.
 
-The hold is in the core's memory alone, and the state says it (`withheld`).
-Nothing is stored about it: after a relaunch of the app the core serves the saved
-settings, also what the owner asked to take away, and says nothing of it.
+### The mark beside the settings
+
+What the owner takes away outlives the core and a relaunch of the app: the file
+`resume-held` beside `config.json` holds it (`ports/repo.HeldMark`,
+`infra/repos/settings/held.go`). It is private, written to a sibling, synced and
+renamed, and its folder is synced, as the settings are. Its text is
+`{"version":1,"unknown":false,"lowered":[...]}`: each entry is the settings
+document as the owner's change asked for it, and `unknown` says that something is
+held and nobody can say what.
+
+- The mark is raised before anything else of a change that takes access away:
+  before the connector is stopped for it (`Announce`), before the withdrawal and
+  before the write. It is removed once the change is known as saved, and
+  `Retract` takes it back where the change was refused before it was made. So a
+  kill at any step from there on leaves the mark or the saved change. One before
+  the mark is in place leaves everything as it was: nothing was stopped or
+  withdrawn yet.
+- A start reads the mark before the settings and compares: an entry that takes
+  nothing away from them was saved, goes, and nothing is said of it. Any other is
+  held as if this core had refused it, over any number of relaunches. The window
+  shows the card for it, and no connector starts.
+- A mark that is damaged, cut, newer, not private or not readable counts as
+  `unknown`: everything is held until the owner says that the saved settings
+  stand. It never gives access and never keeps the core from starting.
+- Only what the owner took away himself is marked. A record that Farol makes, and
+  a check that no longer stands after a rename or a wider approval, are held in
+  the core's memory alone.
+- A mark that cannot be written does not stop the change. Saved, it is an ordinary
+  success. Not saved, it is no success and says so in its own words: refused with
+  `SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART`, or unknown with
+  `SETTINGS_UNCONFIRMED_HELD_UNTIL_RESTART` where the save is not known. This core
+  serves nothing of it, a restart of Farol may give the access back, and the
+  owner is asked to make the change again.
+- A mark that cannot be removed or written is tried again with the next change,
+  and beside the window's `next` after 30 seconds. That is no failure of the
+  change: a start compares what is left of it with the saved settings.
+- An earlier release reads `config.json` by its name and leaves the mark where it
+  is: it serves the saved settings.
 
 A core that takes the place of a lost one in the same run of the app is told
 more. `publish` names the owner's changes that the lost one gave no answer to,
@@ -306,11 +341,12 @@ core.
 
 The owner ends a hold by making the change again or by using the settings as they
 are (`computer.keep-settings`, the change `keep`): a write of the unchanged
-document, which publishes it. They are told when the change
-is refused: a command of the authority that was refused for its
-write reads "This change was not saved. Make it again." on whatever page or setup
-step the owner is, or, where it had stopped the connection, says that it did and
-that the change is to be made again.
+document, which publishes it. Nothing else ends one that is `unknown`. They are
+told when the change is refused: a command of the authority that was refused for
+its write reads "This change was not saved. Make it again." on whatever page or
+setup step the owner is, or, where it had stopped the connection, says that it did
+and that the change is to be made again. Where the mark was not written either, it
+says instead that a restart of Farol would give the access back.
 
 No timer is added. The window's `next`, which it asks without pause, starts one
 restore beside itself and answers in its own time; what comes of it is a later
