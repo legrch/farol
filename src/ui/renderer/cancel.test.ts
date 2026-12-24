@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { initial } from "../../../apps/desktop/renderer/snapshot";
 import { settings } from "../../../tests/renderer/fixture";
 import type { ProductSettings } from "../../pkg/product-settings/contract";
-import { keySavePatch, overtakenStart, pendingStarts } from "./cancel";
+import { overtakenStart, pendingStarts } from "./cancel";
 import { commandAllowed } from "./command-eligibility";
 import type { Intent, WindowSnapshot } from "./contract";
 
@@ -21,7 +21,6 @@ const pending = (id: string): Intent => ({
 function snapshot(
   intents: Intent[] = [],
   change: (value: ProductSettings) => void = () => {},
-  keySaves?: Record<string, number>,
 ): WindowSnapshot {
   const value = settings();
   value.connectors.secureMcp.credential = "stored";
@@ -34,7 +33,6 @@ function snapshot(
     buildId: "3".repeat(64),
     configuration: { status: "ready", settings: value },
     intents: Object.fromEntries(intents.map((item) => [item.id, item])),
-    ...(keySaves ? { keySaves } : {}),
   };
 }
 const stoppable = (value: WindowSnapshot, local: Intent[] = []) =>
@@ -87,38 +85,6 @@ describe("the owner's Stop", () => {
     expect(stoppable(snapshot([{ ...pending(stop), state: "unknown" }]))).toBe(
       true,
     );
-  });
-
-  it("says what a save had to pass when it was sent", () => {
-    const command = {
-      kind: "connector.save-and-connect" as const,
-      operationId: "465a9d2b-2080-4324-8d68-190efb462e01",
-      buildId: "3".repeat(64),
-      tunnelId: "tunnel_fixture",
-      runtimeKey: "synthetic-private-key",
-    };
-    expect(keySavePatch(snapshot(), command, save)).toEqual({
-      keySaves: { [save]: 4 },
-    });
-    const fenced = snapshot([], (value) => {
-      value.setup.connect.outcomeUnknown = true;
-    });
-    const retry = (tunnelId: string | null) => ({
-      ...command,
-      recovery: { generation: 4, revision: 1, tunnelId },
-    });
-    // A retry that completes the saved key writes under the raised generation.
-    expect(keySavePatch(fenced, retry("tunnel_fixture"), save)).toEqual({
-      keySaves: { [save]: 3 },
-    });
-    // One that only releases the fence raises it again, as a plain save does.
-    for (const sent of [retry(null), command])
-      expect(keySavePatch(fenced, sent, save)).toEqual({
-        keySaves: { [save]: 4 },
-      });
-    expect(
-      keySavePatch(snapshot(), { kind: "connector.start" }, start),
-    ).toBeNull();
   });
 
   it("names the pending starts", () => {

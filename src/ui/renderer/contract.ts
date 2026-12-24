@@ -254,11 +254,6 @@ export type WindowSnapshot = Readonly<{
    * was sent, by intent id. Never persisted, never sent back as authority.
    */
   recoveryRetries?: Readonly<Record<string, CredentialRecovery>>;
-  /**
-   * Window-local: by intent id, the connector generation a save-and-connect
-   * had to pass, so that the window knows when its key is written.
-   */
-  keySaves?: Readonly<Record<string, number>>;
   route: "loading" | "loaded" | "failed";
   signInObservation: SignInObservation | null;
   /** Presentation context only; never evidence that sign-in succeeded. */

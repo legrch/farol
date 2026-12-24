@@ -55,7 +55,7 @@ import {
   keepsUnconfirmedCancel,
   settledOriginalPatch,
 } from "./latch";
-import { keySavePatch, overtakenStart, pendingStarts } from "./cancel";
+import { overtakenStart, pendingStarts } from "./cancel";
 import {
   commandOutcomeUnknown,
   displayable,
@@ -885,8 +885,6 @@ export class WindowController implements RendererFacade {
         // and never replaces an identity already recorded for the intention.
         const recorded = recoveryRetryPatch(this.state, command, intention);
         if (recorded) this.patch(recorded);
-        const saving = keySavePatch(this.state, command, intention);
-        if (saving) this.patch(saving);
         const before = this.state;
         const unbound = connectorSetupRefusal(
           command,
