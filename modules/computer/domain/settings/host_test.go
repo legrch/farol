@@ -189,10 +189,33 @@ func TestAnUnprovenVersionKeepsTheOwnersRouteUntilAProvenOne(t *testing.T) {
 	if source(back) != back {
 		t.Fatal("the proven source was withdrawn")
 	}
-	// Another version may be installed under another path.
-	other := made(t, RecordHost(proven(d, "/opt/codex-0.177.5/codex", "9"), docTime), saved)
-	if other.At("nativeHosts.taskRoute").Count("hostGeneration") != other.Count("nativeHosts.generation") {
-		t.Fatalf("%s", document.Compact(other.At("nativeHosts")))
+}
+
+// The owner chose the route for the file that was saved. With another one they
+// choose it again, proven or not, and going back to the first does not return it.
+func TestARouteSetAsideIsNotTakenToAnotherFile(t *testing.T) {
+	const elsewhere = "/opt/codex-0.177.5/codex"
+	d := rich(t)
+	for name, aside := range map[string]*document.Object{
+		"unproven": made(t, RecordHost(unproven(t, d, "/opt/codex"), docTime), d),
+		"failed":   made(t, HostFailed("unreachable", ""), d),
+	} {
+		for check, host := range map[string]Host{"proven": proven(d, elsewhere, "9"), "unproven": unproven(t, d, elsewhere)} {
+			other := made(t, RecordHost(host, docTime), aside)
+			if other.Get("nativeHosts.taskRoute") != nil {
+				t.Fatal(name, check, string(document.Compact(other.At("nativeHosts"))))
+			}
+			back := made(t, RecordHost(proven(d, "/opt/codex", "9"), docTime), other)
+			if back.Get("nativeHosts.taskRoute") != nil {
+				t.Fatal(name, check, "returned", string(document.Compact(back.At("nativeHosts"))))
+			}
+		}
+		same := made(t, RecordHost(proven(d, "/opt/codex", "9"), docTime), aside)
+		if route := same.At("nativeHosts.taskRoute"); route == nil ||
+			route.Count("hostGeneration") != same.Count("nativeHosts.generation") ||
+			route.Count("expiresAt") != d.At("nativeHosts.taskRoute").Count("expiresAt") {
+			t.Fatal(name, "the same file", string(document.Compact(same.At("nativeHosts"))))
+		}
 	}
 }
 

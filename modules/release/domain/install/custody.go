@@ -3,7 +3,8 @@ package install
 import "encoding/json"
 
 // The custody record phases. A pending record is the durable intent before the
-// one namespace effect; only completed and refused admit a later attempt.
+// one namespace effect; completed and refused admit a later attempt, and a
+// pending one only over an empty slot.
 const (
 	PhasePending   = "pending"
 	PhaseRefused   = "refused"
@@ -41,10 +42,17 @@ func Encode(r Record) ([]byte, error) {
 
 // AdmitPrevious admits a new attempt after a previous record only when that
 // record is a consistent completed or refused one. A pending or unreadable
-// record leaves the previous outcome unknown and blocks every new attempt.
-func AdmitPrevious(b []byte) error {
+// record leaves the previous outcome unknown and blocks a new attempt.
+func AdmitPrevious(b []byte) error { return admit(b, false) }
+
+// AdmitOverEmptySlot is AdmitPrevious for an attempt that holds the custody
+// lock and sees the slot empty. A consistent pending record admits it too: no
+// installer is left to make that move, and nothing it would have placed is there.
+func AdmitOverEmptySlot(b []byte) error { return admit(b, true) }
+
+func admit(b []byte, emptySlot bool) error {
 	var r Record
-	if json.Unmarshal(b, &r) != nil || (r.Schema != "farol.bootstrap-install/1" && r.Schema != Schema) || r.Phase != PhaseCompleted && r.Phase != PhaseRefused {
+	if json.Unmarshal(b, &r) != nil || (r.Schema != "farol.bootstrap-install/1" && r.Schema != Schema) || r.Phase != PhaseCompleted && r.Phase != PhaseRefused && !(emptySlot && r.Phase == PhasePending) {
 		return New(PreviousOutcomeUnknown)
 	}
 	if r.Schema == Schema {

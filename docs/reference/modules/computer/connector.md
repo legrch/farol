@@ -861,8 +861,10 @@ nothing, however late it runs, so a Stop is taken while a preparation waits for
 a member to leave.
 
 - An unreadable, foreign or half-written file refuses new work and is left
-  where it is. A start's fence reconciliation drops what the context store no
-  longer holds as running.
+  where it is. The fence reconciliation drops what the context store no longer
+  holds as running. A launch runs it when the
+  [context owner starts](../chat/README.md): with the model route off, only
+  where a record stands.
 - A lifetime marker is written under a name of its own and takes the marker's
   name by an exclusive rename, so a reader beside the writer finds no marker or
   a whole one. No rule reads a file that a crash left under the other name.
