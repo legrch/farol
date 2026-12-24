@@ -33,10 +33,12 @@ registered on the host pipe with every such launch, and are told under
   "What the grant offers" for where the proofs come from.
 - Codex gets the lease less two seconds: a change that would be sent later is
   refused, and a look that takes longer leaves the answer to the journal.
-- A Stop of the connector, the owner's or that of a change of the approval, ends
-  every wait for Codex over it, and a change's wait behind another call, so the
-  Stop does not wait for a slow Codex. A read answers nothing then. See "Lost
-  answers" for a change. The owner's own stop of a task goes on.
+- Once a Stop of the connector stands, nothing more is sent to Codex for a call
+  under way, also while the grant still stands: a change that takes access away
+  stops a running connector before it withdraws the approval, and waits for that
+  call. The Stop does not wait for a slow Codex: it ends every wait of the call
+  for Codex, and a change's wait behind another call. A read answers nothing
+  then; see "Lost answers" for a change. The owner's own stop of a task goes on.
 - The selected read and the handoff share one Task lifetime and one scratch
   directory, so the journal is opened once. It opens on the first call of either.
 - At the end of a run and before retirement the selected read takes no more
@@ -149,11 +151,11 @@ leave an empty Codex thread, which nothing names any more. From the first byte o
 an answer that does not come is unknown.
 
 A Stop of the connector ends the wait for such an answer, not the work: Codex
-runs on what it took. The change answers what is certain by then. Before its
-intent is stored it is `TASK_UNAVAILABLE`, stored but not sent it is refused with
-`TASK_NOT_SENT`, and after that it is unknown until a status over the next
-connector settles it. The client of the task goes with the wait, as with every
-lost answer.
+runs on what it took. A change whose intent is not stored yet answers
+`TASK_UNAVAILABLE`: nothing was sent. After that it answers unknown, and a status
+over the next connector tells what became of it; one that was stored and not sent
+is refused there with `TASK_NOT_SENT`. The client of the task goes with the wait,
+as with every lost answer.
 
 A pending operation is settled by reading Codex. Status, result and every new
 change do that first; a list and an operation read do not. The reading ends with

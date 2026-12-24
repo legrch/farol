@@ -71,7 +71,7 @@ func ListMethod(resolve ListFactory, peer wire.Context) Method {
 		if err != nil {
 			return nil, err
 		}
-		result := wire.ComputerListResponse{OwnerId: out.OwnerID, SessionId: out.SessionID, TaskId: out.TaskID, TaskEpoch: strconv.FormatUint(out.TaskEpoch, 10), ParticipantId: out.ParticipantID, TurnId: out.TurnID, Generation: strconv.FormatUint(out.Generation, 10), CallId: out.CallID, WorkspaceId: out.WorkspaceID, RelativePath: out.RelativePath, Entries: encodedEntries, Truncated: out.Truncated}
+		result := wire.ComputerListResponse{OwnerId: out.OwnerID, SessionId: out.SessionID, TaskId: out.TaskID, TaskEpoch: strconv.FormatUint(out.TaskEpoch, 10), ParticipantId: out.ParticipantID, TurnId: out.TurnID, Generation: strconv.FormatUint(out.Generation, 10), CallId: out.CallID, WorkspaceId: out.WorkspaceID, RelativePath: out.RelativePath, Entries: encodedEntries, Truncated: out.Truncated, Unshown: unshown(out.Unshown)}
 		data, err := json.Marshal(result)
 		if err != nil || wire.Validate("ComputerListResponse", data) != nil {
 			return nil, errors.New("invalid Computer list result")
@@ -85,6 +85,15 @@ func ListMethod(resolve ListFactory, peer wire.Context) Method {
 		}
 		return &Outcome{Status: "ok", Data: data}, nil
 	}}
+}
+
+// unshown is what a listing or a search passed over, and nothing where it passed
+// over nothing: such an answer is byte for byte what it was before the counts.
+func unshown(counts workspacect.Unshown) *wire.ComputerUnshown {
+	if counts == (workspacect.Unshown{}) {
+		return nil
+	}
+	return &wire.ComputerUnshown{Links: counts.Links, HardLinks: counts.HardLinks, Special: counts.Special, Unnamed: counts.Unnamed, TooLarge: counts.TooLarge, NotText: counts.NotText, StoppedEarly: counts.StoppedEarly}
 }
 
 func listFailure(request *wire.ComputerListRequest, err error) (*Outcome, error) {

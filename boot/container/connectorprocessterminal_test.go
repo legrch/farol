@@ -212,6 +212,13 @@ func connectorProcessStoreFixture(t *testing.T) (*computerConnector, *connectorP
 // awaitProcessReleased waits for the attempt to leave its output to the store.
 func awaitProcessReleased(t *testing.T, s *computerConnector, operation string) processsvc.Fixture {
 	t.Helper()
+	// The release waits for the audit details to be projected from the output,
+	// which takes as long as the machine needs: seconds under -race with other
+	// packages beside it. So the test waits for that event, and only what is
+	// left after it, the chunk digests and one turn at the ledger, has a bound.
+	if _, snapshot := processSnapshot(s, operation); snapshot.Service != nil && snapshot.AuditDone != nil {
+		<-snapshot.AuditDone
+	}
 	for deadline := time.Now().Add(2 * time.Second); ; time.Sleep(time.Millisecond) {
 		if _, snapshot := processSnapshot(s, operation); snapshot.Service == nil {
 			return snapshot
