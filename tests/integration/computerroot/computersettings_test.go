@@ -1,0 +1,758 @@
+package computerroot_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/computer/app/port"
+	computerstore "github.com/legrch/farol/modules/computer/app/ports/store"
+	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
+	"github.com/legrch/farol/modules/computer/domain/authority"
+	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
+	"github.com/legrch/farol/pkg/ipc"
+	"github.com/legrch/farol/transport/desktop"
+)
+
+// Real root/application/contract with controlled authority and native ports.
+// No Chat service, participants, native filesystem or provider is constructed.
+type settingsStoreFixture struct {
+	*chatComputerStore
+	after func()
+}
+
+func (s *settingsStoreFixture) WithOwnerApproval(ctx context.Context, inspect func(accessrepo.Status, *authority.Approval) error) error {
+	a := s.approval.Clone()
+	err := inspect(accessrepo.Status{Revision: s.revision, Generation: a.Generation, ApprovalPresent: true}, &a)
+	if s.after != nil {
+		s.after()
+	}
+	return err
+}
+
+type settingsNativeFixture struct {
+	calls    int
+	writable bool
+	after    func()
+}
+
+func (*settingsNativeFixture) Read(context.Context, computerstore.ReadRequest) (*computerstore.ReadResponse, error) {
+	return nil, errors.New("unexpected read")
+}
+
+func (n *settingsNativeFixture) List(_ context.Context, request computerstore.ListRequest) (*computerstore.ListResponse, error) {
+	n.calls++
+	if n.after != nil {
+		n.after()
+	}
+	return &computerstore.ListResponse{Binding: &computerstore.DirectoryBinding{Root: request.Workspace.Root, ApprovedRoot: request.Workspace.ApprovedRoot, RelativePath: request.RelativePath, Physical: testWitness, ApprovedPhysical: testWitness}, Entries: []string{"note.md", "folder/"}}, nil
+}
+
+// The inspection of a root also reads its Git layout; this folder has none.
+func (n *settingsNativeFixture) GitMetadata(context.Context, port.Root, bool) (*computerstore.GitMetadata, error) {
+	return nil, nil
+}
+
+func (n *settingsNativeFixture) Inspect(_ context.Context, request computerstore.ListRequest) (*computerstore.DirectoryBinding, error) {
+	n.calls++
+	if n.after != nil {
+		n.after()
+	}
+	return &computerstore.DirectoryBinding{Root: request.Workspace.Root, ApprovedRoot: request.Workspace.ApprovedRoot, RelativePath: request.RelativePath, Physical: testWitness, ApprovedPhysical: testWitness, WritableByOthers: n.writable}, nil
+}
+
+func settingsFixture(t *testing.T) (*ComputerIngress, *settingsStoreFixture, *settingsNativeFixture, wire.ComputerSettingsListRequest) {
+	t.Helper()
+	clock := &computerClockFixture{now: time.UnixMilli(1900000000000)}
+	a := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3,
+		Workspaces:   []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/disposable", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}},
+		Capabilities: []authority.Capability{authority.List}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: clock.Now().Add(time.Hour)}
+	store := &settingsStoreFixture{chatComputerStore: &chatComputerStore{Repository: accessrepo.New(), approval: a.Clone(), clock: clock, revision: 4}}
+	native := &settingsNativeFixture{}
+	publication := wire.ComputerAuthorityPublication{Fence: "1", StoreRevision: "4", SettingsRevision: "8", Generation: "3", ApprovalDigest: strings.Repeat("a", 64), PublishOperationId: "publication"}
+	root := withKnown(withClaims(&ComputerIngress{store: store, native: native, clock: clock, ownerID: "owner", computerID: "computer", peer: wire.Context{ProfileId: "profile", BackendGeneration: "backend"}}), publication, a.Clone())
+	if _, err := root.rootState().Withdraw(); err != nil {
+		t.Fatal(err)
+	}
+	return root, store, native, wire.ComputerSettingsListRequest{Publication: publication, WorkspaceId: "work", RelativePath: "."}
+}
+
+func TestSettingsListUsesPublishedOwnerWithoutChatAdmission(t *testing.T) {
+	root, store, native, request := settingsFixture(t)
+	// A real Chat admission may have advanced the same store before Settings.
+	// Its existence is neither required nor fabricated by this owner call.
+	store.revision++
+	root.rootState().SetActive(true)
+	body, _ := json.Marshal(request)
+	out, err := root.Methods()["computer.settings.list"].Handle(context.Background(), desktop.Request{RequestID: "request", Body: body})
+	if err != nil || out == nil || out.Status != "ok" || wire.Validate("ComputerSettingsListResponse", out.Data) != nil {
+		t.Fatalf("owner list: %+v %v", out, err)
+	}
+	var result wire.ComputerSettingsListResponse
+	if err := json.Unmarshal(out.Data, &result); err != nil {
+		t.Fatal(err)
+	}
+	if result.Publication != request.Publication || result.WorkspaceId != request.WorkspaceId || result.Root.Device != "1" || string(result.Entries) != `["note.md","folder/"]` || native.calls != 1 {
+		t.Fatalf("crossed list: %+v, calls=%d", result, native.calls)
+	}
+	if root.reads().Chat() != nil || store.admits != 0 || root.consumed() != 0 || store.revision != 5 || root.reads().Shared() {
+		t.Fatal("Settings fabricated Chat/Task membership or changed authority")
+	}
+}
+
+func TestSettingsListRejectsCrossedPublicationBeforeIO(t *testing.T) {
+	for _, field := range []string{"fence", "revision", "settings", "generation", "digest", "operation", "workspace"} {
+		t.Run(field, func(t *testing.T) {
+			root, _, native, request := settingsFixture(t)
+			switch field {
+			case "fence":
+				request.Publication.Fence = "2"
+			case "revision":
+				request.Publication.StoreRevision = "5"
+			case "settings":
+				request.Publication.SettingsRevision = "9"
+			case "generation":
+				request.Publication.Generation = "4"
+			case "digest":
+				request.Publication.ApprovalDigest = strings.Repeat("b", 64)
+			case "operation":
+				request.Publication.PublishOperationId = "other"
+			case "workspace":
+				request.WorkspaceId = "outside"
+			}
+			out, err := root.settingsReads().List(context.Background(), request)
+			if err == nil || out != nil || native.calls != 0 {
+				t.Fatalf("crossed %s reached IO: %+v %v calls=%d", field, out, err, native.calls)
+			}
+		})
+	}
+}
+
+func TestSettingsListRechecksOriginalOwnerAfterNativeIO(t *testing.T) {
+	for _, change := range []string{"withdraw", "revision", "root", "exclusion", "owner", "computer", "expiry", "unknown", "publication"} {
+		t.Run(change, func(t *testing.T) {
+			root, store, native, request := settingsFixture(t)
+			native.after = func() {
+				switch change {
+				case "withdraw":
+					_, _ = root.rootState().Withdraw()
+				case "revision":
+					store.revision++
+				case "root":
+					store.approval.Workspaces[0].RootIdentity.Inode = "other"
+				case "exclusion":
+					store.approval.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/disposable/note.md"}}
+				case "owner":
+					store.approval.OwnerID = "other"
+				case "computer":
+					store.approval.ComputerID = "other"
+				case "expiry":
+					store.approval.ExpiresAt = store.approval.ExpiresAt.Add(time.Minute)
+				case "unknown":
+					root.rootState().SetUnknown(true)
+				case "publication":
+					root.known().Publication.PublishOperationID = "new"
+				}
+			}
+			out, err := root.settingsReads().List(context.Background(), request)
+			if err == nil || out != nil || native.calls != 1 {
+				t.Fatalf("late %s disclosed: %+v %v calls=%d", change, out, err, native.calls)
+			}
+		})
+	}
+}
+
+func TestSettingsListRejectsWithdrawalBeforeIOAndMalformedWire(t *testing.T) {
+	root, _, native, request := settingsFixture(t)
+	_, _ = root.rootState().Withdraw()
+	if out, err := root.settingsReads().List(context.Background(), request); err == nil || out != nil || native.calls != 0 {
+		t.Fatal("withdrawn owner reached IO")
+	}
+	method := root.Methods()["computer.settings.list"]
+	for _, body := range []string{`{}`, `{"publication":null}`, `{"workspaceId":"work","workspaceId":"other"}`} {
+		out, err := method.Handle(context.Background(), desktop.Request{RequestID: "request", Body: json.RawMessage(body)})
+		if err != nil || out == nil || out.Status != "refused" || native.calls != 0 {
+			t.Fatalf("invalid boundary accepted: %+v %v", out, err)
+		}
+	}
+}
+
+func TestSettingsListWireWithdrawalWhileNativeWaits(t *testing.T) {
+	root, store, native, request := settingsFixture(t)
+	// This real Server fixture supplies a real cancellation deadline; align the
+	// injected clock with it, rather than comparing it with a synthetic future.
+	now := time.Now().Truncate(time.Millisecond)
+	root.clock.(*computerClockFixture).now = now
+	store.approval.ExpiresAt = now.Add(time.Hour)
+	root.known().Approval.ExpiresAt = store.approval.ExpiresAt
+	entered, release := make(chan struct{}), make(chan struct{})
+	defer func() {
+		select {
+		case <-release:
+		default:
+			close(release)
+		}
+	}()
+	native.after = func() { close(entered); <-release }
+	p := taskWireTestConnectMethods(t, root.Methods(), root.peer)
+	// Labels name the frames; each takes the connection's next sequence.
+	requestFrame := func(_, method, operation string, body any) []byte {
+		p.sequence++
+		id := wireTestID(p.sequence)
+		raw, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := json.Marshal(wire.Request{Jsonrpc: "2.0", Id: id, Method: method, Params: wire.Call{Context: &p.scope, OperationId: taskWireOptional(operation), Body: raw}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	if err := ipc.WriteFrame(p.in, requestFrame("held-settings", "computer.settings.list", "", request)); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-entered:
+	case <-time.After(time.Second):
+		t.Fatal("Settings never reached native List")
+	}
+	// The writer withdraws in process, past the Settings read still in native.
+	ack := make(chan error, 1)
+	go func() {
+		_, err := root.Deactivate(context.Background(), "withdraw-owner")
+		ack <- err
+	}()
+	select {
+	case err := <-ack:
+		if err != nil {
+			t.Fatal("withdrawal did not end while native waited", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("serial Settings handler blocked withdrawal")
+	}
+	close(release)
+	raw, err := ipc.ReadFrame(p.out)
+	var response wire.Response
+	if err != nil || json.Unmarshal(raw, &response) != nil || response.Result == nil || response.Result.Status != "refused" || len(response.Result.Data) != 0 || native.calls != 1 {
+		t.Fatalf("revoked native listing disclosed: %s %v", raw, err)
+	}
+}
+
+// P10b pin. A Settings authority read joins the root in one fixed order:
+// the approval projection (read), the owner approval Store read, the root
+// activation fence, the root state. With the root state lock held elsewhere
+// it waits holding the projection and the fence; with the fence held
+// elsewhere it waits holding the projection. Its callback runs with all
+// three root locks held. The renewal currentness check without a connector
+// takes the fence before the root state.
+func TestSettingsAuthorityJoinsTheRootLocksInOrder(t *testing.T) {
+	root, _, _, request := settingsFixture(t)
+	ctx := context.Background()
+	current, err := root.settingsAuthority(ctx, request.Publication)
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := func() (<-chan [3]bool, <-chan error) {
+		inside, done := make(chan [3]bool, 1), make(chan error, 1)
+		go func() {
+			done <- current.WithCurrent(ctx, func(*authority.Approval) error {
+				inside <- [3]bool{readHeld(&root.approvalProjection), mutexHeld(&root.guard.mu), mutexHeld(&root.mu)}
+				return nil
+			})
+		}()
+		return inside, done
+	}
+	root.mu.Lock()
+	inside, done := read()
+	heldEventually(t, "the projection and the fence before the root state", func() bool {
+		return readHeld(&root.approvalProjection) && mutexHeld(&root.guard.mu)
+	})
+	root.mu.Unlock()
+	if err := <-done; err != nil || <-inside != [3]bool{true, true, true} {
+		t.Fatal("Settings read under the joined locks", err)
+	}
+	root.guard.mu.Lock()
+	inside, done = read()
+	heldEventually(t, "the projection before the fence", func() bool { return readHeld(&root.approvalProjection) })
+	root.guard.mu.Unlock()
+	if err := <-done; err != nil || <-inside != [3]bool{true, true, true} {
+		t.Fatal("Settings read under the joined locks", err)
+	}
+	root.mu.Lock()
+	renewed := make(chan error, 1)
+	go func() { renewed <- root.withRenewalCurrent(ctx, nil, func() error { return nil }) }()
+	heldEventually(t, "the fence before the root state", func() bool { return mutexHeld(&root.guard.mu) })
+	root.mu.Unlock()
+	if err := <-renewed; err != nil {
+		t.Fatal(err)
+	}
+}
+
+// P10b pin. A Settings authority taken before the root became unknown
+// refuses its next read, and no new one is issued; a withdrawal alone moves
+// the fence, which refuses the held authority but still issues a new one for
+// the same receipt.
+func TestSettingsAuthorityRefusesAfterPoisonAndWithdrawal(t *testing.T) {
+	ctx := context.Background()
+	inspect := func(*authority.Approval) error { return nil }
+	t.Run("withdrawal", func(t *testing.T) {
+		root, _, _, request := settingsFixture(t)
+		held, err := root.settingsAuthority(ctx, request.Publication)
+		if err != nil || held.WithCurrent(ctx, inspect) != nil {
+			t.Fatal("current Settings authority", err)
+		}
+		if _, err := root.rootState().Withdraw(); err != nil {
+			t.Fatal(err)
+		}
+		if held.WithCurrent(ctx, inspect) == nil {
+			t.Fatal("a withdrawn fence kept the Settings authority")
+		}
+		if fresh, err := root.settingsAuthority(ctx, request.Publication); err != nil || fresh == nil {
+			t.Fatal("withdrawal refused issuing a Settings authority", err)
+		}
+	})
+	t.Run("poison", func(t *testing.T) {
+		root, _, _, request := settingsFixture(t)
+		held, err := root.settingsAuthority(ctx, request.Publication)
+		if err != nil {
+			t.Fatal(err)
+		}
+		root.poison()
+		if held.WithCurrent(ctx, inspect) == nil {
+			t.Fatal("an unknown root kept the Settings authority")
+		}
+		if fresh, err := root.settingsAuthority(ctx, request.Publication); fresh != nil || err == nil {
+			t.Fatal("an unknown root issued a Settings authority")
+		}
+	})
+}
+
+// leaseStoreFixture answers the owner approval read with exactly the status
+// and approval a test scripts, and counts the reads.
+type leaseStoreFixture struct {
+	*settingsStoreFixture
+	status   accessrepo.Status
+	approval *authority.Approval
+	entered  func()
+	reads    int
+}
+
+func (s *leaseStoreFixture) WithOwnerApproval(_ context.Context, inspect func(accessrepo.Status, *authority.Approval) error) error {
+	s.reads++
+	if s.entered != nil {
+		s.entered()
+	}
+	return inspect(s.status, s.approval)
+}
+
+func leaseFixture(t *testing.T) (*ComputerIngress, *leaseStoreFixture, wire.ComputerSettingsListRequest) {
+	t.Helper()
+	root, store, _, request := settingsFixture(t)
+	approval := store.approval.Clone()
+	lease := &leaseStoreFixture{settingsStoreFixture: store, approval: &approval,
+		status: accessrepo.Status{Revision: store.revision, Generation: approval.Generation, ApprovalPresent: true}}
+	root.store = lease
+	return root, lease, request
+}
+
+func settingsUnavailable(err error) bool {
+	var failure *workspacect.Failure
+	return errors.As(err, &failure) && *failure == workspacect.Failure{Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", Source: "authority-store", Retry: "never"}
+}
+
+// P10d pin. The owner approval Store read is entered holding the approval
+// projection for reading and neither the activation fence nor the root state.
+func TestSettingsAuthorityEntersTheStoreBetweenProjectionAndFence(t *testing.T) {
+	root, store, request := leaseFixture(t)
+	current, err := root.settingsAuthority(context.Background(), request.Publication)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var held [3]bool
+	store.entered = func() {
+		held = [3]bool{readHeld(&root.approvalProjection), mutexHeld(&root.guard.mu), mutexHeld(&root.mu)}
+	}
+	if err := current.WithCurrent(context.Background(), func(*authority.Approval) error { return nil }); err != nil || store.reads != 1 {
+		t.Fatal(err, store.reads)
+	}
+	if held != [3]bool{true, false, false} || readHeld(&root.approvalProjection) {
+		t.Fatalf("locks at the Store read: %v", held)
+	}
+}
+
+// P10d pin. inspect works on its own copy of the approval, and its error is
+// returned as it is.
+func TestSettingsAuthorityGivesInspectACloneAndReturnsItsError(t *testing.T) {
+	root, store, request := leaseFixture(t)
+	current, err := root.settingsAuthority(context.Background(), request.Publication)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused := errors.New("refused by inspect")
+	if got := current.WithCurrent(context.Background(), func(a *authority.Approval) error {
+		if a == store.approval {
+			t.Fatal("inspect received the Store's approval")
+		}
+		a.Workspaces[0].Root, a.Capabilities[0] = "/changed", authority.Write
+		return refused
+	}); got != refused {
+		t.Fatal("inspect error changed", got)
+	}
+	if store.approval.Workspaces[0].Root != "/disposable" || store.approval.Capabilities[0] != authority.List {
+		t.Fatal("inspect changed the Store's approval", store.approval)
+	}
+}
+
+// P10d pin. A lease accepts only acknowledged expiry-only renewals: the Store
+// revision minus the refresh count is fixed at its first use.
+func TestSettingsAuthorityAcceptsOnlyAcknowledgedExpiryRenewals(t *testing.T) {
+	ctx := context.Background()
+	inspect := func(*authority.Approval) error { return nil }
+	root, store, request := leaseFixture(t)
+	// An admission before the first use does not count against the lease.
+	store.status.Revision += 2
+	current, err := root.settingsAuthority(ctx, request.Publication)
+	if err != nil || current.WithCurrent(ctx, inspect) != nil {
+		t.Fatal("first use", err)
+	}
+	renew := func(revisions, refreshes uint64) {
+		store.status.Revision += revisions
+		root.known().RefreshCount += refreshes
+		renewed := store.approval.Clone()
+		renewed.ExpiresAt = renewed.ExpiresAt.Add(time.Minute)
+		store.approval = &renewed
+		acknowledged := renewed.Clone()
+		root.known().Current = &acknowledged
+	}
+	for range 2 {
+		renew(1, 1)
+		if err := current.WithCurrent(ctx, inspect); err != nil {
+			t.Fatal("acknowledged renewal refused", err)
+		}
+	}
+	for name, change := range map[string][2]uint64{"unacknowledged commit": {1, 0}, "refresh without commit": {0, 1}} {
+		before, count := store.status.Revision, root.known().RefreshCount
+		renew(change[0], change[1])
+		if err := current.WithCurrent(ctx, inspect); !settingsUnavailable(err) {
+			t.Fatal(name, "accepted", err)
+		}
+		store.status.Revision, root.known().RefreshCount = before, count
+	}
+	if err := current.WithCurrent(ctx, inspect); err != nil {
+		t.Fatal("restored revision refused", err)
+	}
+}
+
+// P10d pin. Each crossed fact alone refuses the read before inspect runs.
+func TestSettingsAuthorityRefusesEachCrossedFact(t *testing.T) {
+	changes := map[string]func(*ComputerIngress, *leaseStoreFixture){
+		"unknown":        func(r *ComputerIngress, _ *leaseStoreFixture) { r.rootState().SetUnknown(true) },
+		"exhausted":      func(r *ComputerIngress, _ *leaseStoreFixture) { r.rootState().SetExhausted(true) },
+		"fence":          func(r *ComputerIngress, _ *leaseStoreFixture) { r.rootState().SetRevision(2) },
+		"no record":      func(r *ComputerIngress, _ *leaseStoreFixture) { r.setKnown(nil) },
+		"republished":    func(r *ComputerIngress, _ *leaseStoreFixture) { r.known().Publication.SettingsRevision = "9" },
+		"absent":         func(_ *ComputerIngress, s *leaseStoreFixture) { s.status.ApprovalPresent = false },
+		"behind publish": func(_ *ComputerIngress, s *leaseStoreFixture) { s.status.Revision = 3 },
+		"nil approval":   func(_ *ComputerIngress, s *leaseStoreFixture) { s.approval = nil },
+		"owner":          func(_ *ComputerIngress, s *leaseStoreFixture) { s.approval.OwnerID = "other" },
+		"computer":       func(_ *ComputerIngress, s *leaseStoreFixture) { s.approval.ComputerID = "other" },
+		"root owner":     func(r *ComputerIngress, _ *leaseStoreFixture) { r.ownerID = "other" },
+		"root computer":  func(r *ComputerIngress, _ *leaseStoreFixture) { r.computerID = "other" },
+		"generation":     func(_ *ComputerIngress, s *leaseStoreFixture) { s.status.Generation = 4 },
+		"policy":         func(_ *ComputerIngress, s *leaseStoreFixture) { s.approval.Network = authority.ApprovedNetwork },
+		"expiry": func(_ *ComputerIngress, s *leaseStoreFixture) {
+			s.approval.ExpiresAt = s.approval.ExpiresAt.Add(time.Second)
+		},
+		"refresh overflow": func(r *ComputerIngress, _ *leaseStoreFixture) { r.known().RefreshCount = 5 },
+	}
+	for name, change := range changes {
+		t.Run(name, func(t *testing.T) {
+			root, store, request := leaseFixture(t)
+			current, err := root.settingsAuthority(context.Background(), request.Publication)
+			if err != nil {
+				t.Fatal(err)
+			}
+			change(root, store)
+			inspected := false
+			if err := current.WithCurrent(context.Background(), func(*authority.Approval) error { inspected = true; return nil }); !settingsUnavailable(err) || inspected {
+				t.Fatal("accepted", err, inspected)
+			}
+		})
+	}
+	// A publication whose own fence or revision is not a positive number is
+	// never read, whatever the root and the Store say.
+	for name, change := range map[string]func(*wire.ComputerAuthorityPublication){
+		"zero fence":    func(p *wire.ComputerAuthorityPublication) { p.Fence = "0" },
+		"bad fence":     func(p *wire.ComputerAuthorityPublication) { p.Fence = "x" },
+		"zero revision": func(p *wire.ComputerAuthorityPublication) { p.StoreRevision = "0" },
+		"bad revision":  func(p *wire.ComputerAuthorityPublication) { p.StoreRevision = "x" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			root, store, request := leaseFixture(t)
+			change(&request.Publication)
+			withKnown(root, request.Publication, store.approval.Clone())
+			if root.known().Publication.Fence == "0" {
+				root.rootState().SetRevision(0)
+			}
+			current, err := root.settingsAuthority(context.Background(), request.Publication)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := current.WithCurrent(context.Background(), func(*authority.Approval) error { t.Fatal("inspected"); return nil }); !settingsUnavailable(err) || store.reads != 0 {
+				t.Fatal("accepted", err, store.reads)
+			}
+		})
+	}
+}
+
+// P10d pin. A dead context or no inspection refuses before the Store read, a
+// context that ends during the read refuses before inspect.
+func TestSettingsAuthorityRefusesADeadContext(t *testing.T) {
+	root, store, request := leaseFixture(t)
+	current, err := root.settingsAuthority(context.Background(), request.Publication)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inspect := func(*authority.Approval) error { t.Fatal("inspected"); return nil }
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	for _, err := range []error{current.WithCurrent(nil, inspect), current.WithCurrent(ctx, inspect), current.WithCurrent(context.Background(), nil)} {
+		if !settingsUnavailable(err) || store.reads != 0 {
+			t.Fatal("dead call reached the Store", err, store.reads)
+		}
+	}
+	ctx, cancel = context.WithCancel(context.Background())
+	store.entered = cancel
+	if err := current.WithCurrent(ctx, inspect); !settingsUnavailable(err) || store.reads != 1 {
+		t.Fatal("ended context inspected", err)
+	}
+}
+
+// P10d pin. No Settings authority is issued for a dead context, without a
+// native workspace, for a Store without the owner approval read, without a
+// record or for another receipt.
+func TestSettingsAuthorityIssueRefusals(t *testing.T) {
+	dead, cancel := context.WithCancel(context.Background())
+	cancel()
+	for name, issue := range map[string]func(*ComputerIngress, *leaseStoreFixture, wire.ComputerAuthorityPublication) error{
+		"nil context": func(r *ComputerIngress, _ *leaseStoreFixture, p wire.ComputerAuthorityPublication) error {
+			_, err := r.settingsAuthority(nil, p)
+			return err
+		},
+		"dead context": func(r *ComputerIngress, _ *leaseStoreFixture, p wire.ComputerAuthorityPublication) error {
+			_, err := r.settingsAuthority(dead, p)
+			return err
+		},
+		"no native": func(r *ComputerIngress, _ *leaseStoreFixture, p wire.ComputerAuthorityPublication) error {
+			r.native = nil
+			_, err := r.settingsAuthority(context.Background(), p)
+			return err
+		},
+		"no owner read": func(r *ComputerIngress, s *leaseStoreFixture, p wire.ComputerAuthorityPublication) error {
+			r.store = s.chatComputerStore
+			_, err := r.settingsAuthority(context.Background(), p)
+			return err
+		},
+		"no record": func(r *ComputerIngress, _ *leaseStoreFixture, p wire.ComputerAuthorityPublication) error {
+			r.setKnown(nil)
+			_, err := r.settingsAuthority(context.Background(), p)
+			return err
+		},
+		"other receipt": func(r *ComputerIngress, _ *leaseStoreFixture, p wire.ComputerAuthorityPublication) error {
+			p.ApprovalDigest = strings.Repeat("b", 64)
+			_, err := r.settingsAuthority(context.Background(), p)
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root, store, request := leaseFixture(t)
+			if err := issue(root, store, request.Publication); !settingsUnavailable(err) || store.reads != 0 {
+				t.Fatal("issued", err, store.reads)
+			}
+		})
+	}
+}
+
+// settingsScriptedNative answers a listing with what a test scripts.
+type settingsScriptedNative struct {
+	settingsNativeFixture
+	entries []string
+	failure error
+}
+
+func (n *settingsScriptedNative) List(ctx context.Context, r computerstore.ListRequest) (*computerstore.ListResponse, error) {
+	out, err := n.settingsNativeFixture.List(ctx, r)
+	out.Entries = n.entries
+	if n.failure != nil {
+		return nil, n.failure
+	}
+	return out, err
+}
+
+func settingsRefused(out *desktop.Outcome, err error) bool {
+	return err == nil && out != nil && out.Status == "refused" && out.Code == "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" && out.Data == nil
+}
+
+// settingsReadCall builds a fixture and calls the Settings listing through its
+// registered method.
+func settingsReadCall(t *testing.T, native computerstore.Workspace) (*ComputerIngress, *leaseStoreFixture, func(context.Context) (*desktop.Outcome, error)) {
+	t.Helper()
+	root, store, request := leaseFixture(t)
+	root.native = native
+	return root, store, func(ctx context.Context) (*desktop.Outcome, error) {
+		body, err := json.Marshal(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return root.Methods()["computer.settings.list"].Handle(ctx, desktop.Request{RequestID: "read", Body: body})
+	}
+}
+
+const settingsReadReceipt = `"publication":{"fence":"1","storeRevision":"4","settingsRevision":"8","generation":"3","approvalDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","publishOperationId":"publication"},"workspaceId":"work"`
+
+// P10d pin. The listing answers these exact bytes; an empty listing is an empty
+// array.
+func TestSettingsReadsAnswerExactBytes(t *testing.T) {
+	const want = `,"relativePath":".","root":{"path":"/disposable","device":"1","inode":"2"},"entries":[],"truncated":false}`
+	_, _, call := settingsReadCall(t, &settingsScriptedNative{})
+	out, err := call(context.Background())
+	if err != nil || out == nil || out.Status != "ok" || string(out.Data) != "{"+settingsReadReceipt+want {
+		t.Fatalf("%+v %v %s", out, err, out.Data)
+	}
+}
+
+// P10d pin. A refusal of the read itself keeps its code as a refused outcome.
+func TestSettingsReadsRefuseWithTheReadsOwnCode(t *testing.T) {
+	_, _, call := settingsReadCall(t, &settingsScriptedNative{failure: authority.Fail("WORKSPACE_NOT_FOUND", "native-workspace")})
+	out, err := call(context.Background())
+	if err != nil || out == nil || out.Status != "refused" || out.Code != "WORKSPACE_NOT_FOUND" || out.Data != nil {
+		t.Fatalf("%+v %v", out, err)
+	}
+}
+
+// P10d pin. A read refreshes the approval before it takes the authority. It
+// refreshes neither without a native workspace nor on a dead context, and a
+// refusal that claimed nothing is a refused outcome.
+func TestSettingsReadsRefreshThenTakeTheAuthority(t *testing.T) {
+	// One read refreshes, then captures twice around its native call.
+	_, store, call := settingsReadCall(t, &settingsScriptedNative{})
+	if out, err := call(context.Background()); err != nil || out == nil || out.Status != "ok" || store.reads != 3 {
+		t.Fatal("reads", out, err, store.reads)
+	}
+	root, store, call := settingsReadCall(t, &settingsScriptedNative{})
+	root.native = nil
+	if out, err := call(context.Background()); !settingsRefused(out, err) || store.reads != 0 {
+		t.Fatal("without native", out, err, store.reads)
+	}
+	dead, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, store, call = settingsReadCall(t, &settingsScriptedNative{})
+	if out, err := call(dead); !settingsRefused(out, err) || store.reads != 0 {
+		t.Fatal("dead context", out, err, store.reads)
+	}
+	// A refused refresh ends the read before the authority.
+	_, store, call = settingsReadCall(t, &settingsScriptedNative{})
+	store.status.Generation = 9
+	if out, err := call(context.Background()); !settingsRefused(out, err) || store.reads != 1 {
+		t.Fatal("refused refresh", out, err, store.reads)
+	}
+}
+
+// What the approval allows, and when, decides whether a listing discloses
+// anything. It invents no Task or Chat authority.
+func TestOwnerSettingsListUsesPublishedGoAuthority(t *testing.T) {
+	for _, mode := range []string{"allowed", "no-list", "withdrawn", "late-policy", "expired", "effect-id"} {
+		t.Run(mode, func(t *testing.T) {
+			root, store, native, in := settingsFixture(t)
+			if mode == "no-list" {
+				store.approval.Capabilities = []authority.Capability{authority.Read}
+				root.known().Approval = store.approval.Clone()
+			}
+			switch mode {
+			case "withdrawn":
+				_, _ = root.rootState().Withdraw()
+			case "late-policy":
+				native.after = func() { store.approval.Capabilities = []authority.Capability{authority.Read} }
+			case "expired":
+				native.after = func() { store.clock.now = store.clock.now.Add(16 * time.Second) }
+			}
+			body, err := json.Marshal(in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r := desktop.Request{RequestID: "list", Body: body}
+			if mode == "effect-id" {
+				r.OperationID = "not-an-effect"
+			}
+			out, err := root.Methods()["computer.settings.list"].Handle(context.Background(), r)
+			if mode == "allowed" {
+				if err != nil || out == nil || out.Status != "ok" || native.calls != 1 {
+					t.Fatal("published listing unavailable", out, err)
+				}
+			} else if err == nil && out != nil && out.Status == "ok" {
+				t.Fatal("invalid authority disclosed output", mode)
+			}
+			if mode != "allowed" && mode != "late-policy" && mode != "expired" && native.calls != 0 {
+				t.Fatal("refused request dispatched the native listing")
+			}
+			if root.reads().Chat() != nil || root.consumed() != 0 {
+				t.Fatal("Settings listing invented Task/Chat authority")
+			}
+		})
+	}
+}
+
+// A read that starts just after a withdrawal claimed and wrote nothing, so the
+// desktop must receive a refusal, not the unknown outcome that blocks it. A
+// root that is already uncertain stays unknown.
+func TestSettingsReadsAfterWithdrawalAreRefused(t *testing.T) {
+	root, store, native, request := settingsFixture(t)
+	body, _ := json.Marshal(request)
+	method := root.Methods()["computer.settings.list"]
+	call := desktop.Request{RequestID: "request", Body: body}
+	_, _ = root.rootState().Withdraw()
+	out, err := method.Handle(context.Background(), call)
+	if err != nil || out == nil || out.Status != "refused" || out.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" || out.Data != nil {
+		t.Fatalf("withdrawn read: %+v %v", out, err)
+	}
+	root.rootState().SetUnknown(true)
+	if out, err := method.Handle(context.Background(), call); err == nil || out != nil {
+		t.Fatalf("uncertain root reported as known: %+v %v", out, err)
+	}
+	dead, cancel := context.WithCancel(context.Background())
+	cancel()
+	if out, err := method.Handle(dead, call); err == nil || out != nil {
+		t.Fatalf("ended read of an uncertain root reported as known: %+v %v", out, err)
+	}
+	root.store = &renewalApprovalObservationFixture{renewalStoreFixture: &renewalStoreFixture{settingsStoreFixture: store},
+		failure: authority.Fail("WORKSPACE_REQUEST_CANCELLED", "authority-store")}
+	if out, err := method.Handle(context.Background(), call); err == nil || out != nil {
+		t.Fatalf("classified failure made an uncertain root known: %+v %v", out, err)
+	}
+	if native.calls != 0 || store.revision != 4 {
+		t.Fatal("refused read reached IO", native.calls, store.revision)
+	}
+}
+
+// The routes are registered once. Each call reads the parts the root holds
+// then, not the ones it held at registration.
+func TestSettingsReadsUseThePartsHeldAtTheCall(t *testing.T) {
+	root, _, registered, request := settingsFixture(t)
+	root.rootState().SetActive(true)
+	method := root.Methods()["computer.settings.list"]
+	later := &settingsNativeFixture{}
+	root.native = later
+	body, err := json.Marshal(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := method.Handle(context.Background(), desktop.Request{RequestID: "request", Body: body})
+	if err != nil || out == nil || out.Status != "ok" || registered.calls != 0 || later.calls != 1 {
+		t.Fatal(out, err, registered.calls, later.calls)
+	}
+}

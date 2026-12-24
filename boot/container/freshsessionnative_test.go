@@ -7,9 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,23 +16,13 @@ import (
 	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	chathandoff "github.com/legrch/farol/modules/chat/app/services/handoff"
-	chatjournal "github.com/legrch/farol/modules/chat/domain/journal"
-	"github.com/legrch/farol/modules/chat/infra/native/fresh"
-	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
-	chatrepo "github.com/legrch/farol/modules/chat/infra/repos/lifecycle"
-	"github.com/legrch/farol/modules/chat/infra/result"
 	computerpeer "github.com/legrch/farol/modules/computer/app/ports/peer"
 	computerrepo "github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/app/services/delivery"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
 	"github.com/legrch/farol/modules/computer/domain/authority"
-	"github.com/legrch/farol/modules/computer/domain/document"
-	lifecyclerepo "github.com/legrch/farol/modules/computer/infra/repos/lifecycle"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
-	settingsrepo "github.com/legrch/farol/modules/computer/infra/repos/settings"
 	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
-	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/transport/desktop"
 	"golang.org/x/sys/unix"
 )
@@ -138,244 +126,10 @@ func testFreshSessionWritableReopen(t *testing.T, interruptedProcess bool) {
 	}
 }
 
-// A signed-out packaged host still waits for the next settings state. Fresh
-// drain must end that wait before the host closes the inherited pipe.
-func TestFreshSessionEndsTheDocumentWaitBeforeDrainReply(t *testing.T) {
-	launch, _, _ := recoveryNativeFixture(t)
-	launch.StartupMode, launch.SettingsMutations = "fresh", true
-	launch = statefulLaunch(t, launch)
-	// This profile already holds an approval, so its document must be there:
-	// none would be read as lost.
-	saved, err := document.Default(launch.ComputerID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	files, err := settingsrepo.Open(launch.StateDirectory)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := files.Save(saved, computerrepo.DocumentFence{}); err != nil {
-		t.Fatal(err)
-	}
-	r, err := NewNativeRuntime(context.Background(), launch, "fresh-idle-settings", BuildID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer r.Close()
-	type answer struct {
-		out *desktop.Outcome
-		err error
-	}
-	done := make(chan answer, 1)
-	go func() {
-		out, err := documentNext(context.Background(), r, 10*time.Second)
-		done <- answer{out, err}
-	}()
-	closed := nativeSettingsCall(t, r, "core.fresh.close", "close-idle-settings", wire.CoreFreshClose{})
-	if closed.Status != "ok" {
-		t.Fatal("current fresh drain failed", closed)
-	}
-	select {
-	case got := <-done:
-		if got.err != nil || got.out.Code != "settings_document_quiet" {
-			t.Fatal("poll lost instead of quiesced", got.out, got.err)
-		}
-	case <-time.After(time.Second):
-		t.Fatal("the drained reply left the settings wait running")
-	}
-	if !documentQuiesced(t, r) {
-		t.Fatal("a later wait was admitted")
-	}
-}
-
 // documentNext is one host wait for a settings state later than any.
 func documentNext(ctx context.Context, r *nativeRuntime, wait time.Duration) (*desktop.Outcome, error) {
 	body := json.RawMessage(fmt.Sprintf(`{"after":"18446744073709551615","deadlineMillis":"%d"}`, time.Now().Add(wait).UnixMilli()))
 	return r.document.Methods()["computer.settings.document.next"].Handle(ctx, desktop.Request{Body: body})
-}
-
-// Disposable native stores only, with no Electron, provider, Shell, process
-// cleanup or real-profile admission. Existing UNKNOWN bytes remain historical.
-func TestFreshSessionRetainsHistoryWithoutPreviousRetirement(t *testing.T) {
-	launch, _, _ := recoveryNativeFixture(t)
-	before := recoverySnapshot(t, launch.Profile.Root)
-	launch.StartupMode = "fresh"
-	for _, gen := range []string{"fresh-a", "fresh-b"} {
-		r, err := NewNativeRuntime(context.Background(), launch, gen, BuildID)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if r.retirement != nil || r.fresh == nil || r.mutations != nil || r.ingress.processes != nil {
-			t.Fatal("fresh run gained previous retirement or unqualified mutation/process authority")
-		}
-		claim := filepath.Join(launch.Profile.Root, "chat", "fresh-session.claim")
-		if claimUnlocked(t, claim) {
-			t.Fatal("running session holds no claim")
-		}
-		if entries, err := os.ReadDir(r.fresh.Root().Path); err != nil || len(entries) == 0 {
-			t.Fatal("Chat state was not opened under the new session root", err)
-		}
-		methods, err := r.Methods()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, ok := methods["core.retirement.prepare"]; ok {
-			t.Fatal("old retirement route exposed")
-		}
-		out, err := methods["core.fresh.close"].Handle(context.Background(), desktop.Request{OperationID: "close-current", Body: []byte(`{}`)})
-		if err != nil || out.Status != "ok" {
-			t.Fatal(out, err)
-		}
-		again, _ := r.Methods()
-		repeated, err := again["core.fresh.close"].Handle(context.Background(), desktop.Request{OperationID: "second-close", Body: []byte(`{}`)})
-		if err != nil || repeated.Status != "refused" {
-			t.Fatal("fresh drain was admitted twice", repeated, err)
-		}
-		if err = r.Close(); err != nil {
-			t.Fatal(err)
-		}
-		if !claimUnlocked(t, claim) {
-			t.Fatal("closed runtime retained the claim")
-		}
-		after := recoverySnapshot(t, launch.Profile.Root)
-		for key, value := range before {
-			if after[key] != value {
-				t.Fatalf("historical state changed: %s", key)
-			}
-		}
-	}
-	// The ordinary consumed-journal path still refuses missing previous drain.
-	launch.StartupMode = "normal"
-	if r, err := NewNativeRuntime(context.Background(), launch, "ordinary-unconfirmed", BuildID); r != nil || err == nil {
-		if r != nil {
-			_ = r.Close()
-		}
-		t.Fatal("previous retirement guard weakened")
-	}
-}
-
-// claimUnlocked reports whether an independent open file can take the flock.
-func claimUnlocked(t *testing.T, path string) bool {
-	t.Helper()
-	f, err := os.Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Close()
-	return unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB) == nil
-}
-
-// The fresh start of the launch root comes before this start creates anything: a
-// member that stays refuses it with the profile untouched, and one that is just
-// leaving is waited for.
-func TestFreshSessionTakesTheLaunchRootBeforeItCreatesAnything(t *testing.T) {
-	launch, _, _ := recoveryNativeFixture(t)
-	launch.StartupMode = "fresh"
-	state, err := filepath.EvalSymlinks(t.TempDir())
-	if err == nil {
-		err = errors.Join(os.Chmod(state, 0o700), os.MkdirAll(computerAuthority(state), 0o700))
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	launch.StateDirectory = state
-	markers, err := lifecyclerepo.New(computerAuthority(state))
-	if err != nil {
-		t.Fatal(err)
-	}
-	member, err := markers.Lock(context.Background(), false, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	before := recoverySnapshot(t, launch.Profile.Root)
-	if r, err := NewNativeRuntime(context.Background(), launch, "beside-a-member", BuildID); r != nil || err == nil {
-		t.Fatal("started beside a living member", err)
-	}
-	if after := recoverySnapshot(t, launch.Profile.Root); !maps.Equal(before, after) {
-		t.Fatal("a refused start created something")
-	}
-	released := make(chan error, 1)
-	time.AfterFunc(300*time.Millisecond, func() { released <- member.Release() })
-	r, err := NewNativeRuntime(context.Background(), launch, "after-a-member", BuildID)
-	if err != nil {
-		t.Fatal("a member that was leaving failed the start", err)
-	}
-	if err := errors.Join(<-released, r.Close()); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func TestFreshSessionAbandonedGenerationIsNeverReopened(t *testing.T) {
-	launch, _, _ := recoveryNativeFixture(t)
-	before := recoverySnapshot(t, launch.Profile.Root)
-	launch.StartupMode = "fresh"
-	first, err := NewNativeRuntime(context.Background(), launch, "abandoned-session", BuildID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = first.Close(); err != nil {
-		t.Fatal(err)
-	}
-	abandoned := recoverySnapshot(t, launch.Profile.Root)
-	if repeated, err := NewNativeRuntime(context.Background(), launch, "abandoned-session", BuildID); repeated != nil || err == nil {
-		if repeated != nil {
-			_ = repeated.Close()
-		}
-		t.Fatal("same generation was reopened")
-	}
-	if !maps.Equal(abandoned, recoverySnapshot(t, launch.Profile.Root)) {
-		t.Fatal("a refused start changed the abandoned generation")
-	}
-	next, err := NewNativeRuntime(context.Background(), launch, "independent-session", BuildID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = next.Close(); err != nil {
-		t.Fatal(err)
-	}
-	after := recoverySnapshot(t, launch.Profile.Root)
-	for key, value := range before {
-		if after[key] != value {
-			t.Fatal("original history changed", key)
-		}
-	}
-	// Nothing was said in the abandoned session: a later start removes it whole
-	// and changes nothing else.
-	session := "/chat/fresh-" + fmt.Sprintf("%x", sha256.Sum256([]byte("abandoned-session")))
-	if _, stood := abandoned[session+"/chat/chat-lifecycle.json"]; !stood {
-		t.Fatal("the abandoned generation left no journal")
-	}
-	for key, value := range abandoned {
-		now, stands := after[key]
-		if key == session || strings.HasPrefix(key, session+"/") {
-			if stands {
-				t.Fatal("a part of the abandoned generation stayed", key)
-			}
-		} else if now != value {
-			t.Fatal("the abandoned generation's start or its removal changed", key)
-		}
-	}
-}
-
-func TestFreshSessionRefusesCurrentOwner(t *testing.T) {
-	launch, old := retirementStorageFixture(t, true)
-	defer old.Close()
-	before := recoverySnapshot(t, launch.Profile.Root)
-	launch.StoreMode = "open"
-	launch.StartupMode = "fresh"
-	launch.SettingsMutations = false
-	if r, err := NewNativeRuntime(context.Background(), launch, "competing", BuildID); r != nil || err == nil {
-		if r != nil {
-			_ = r.Close()
-		}
-		t.Fatal("active owner admitted")
-	}
-	after := recoverySnapshot(t, launch.Profile.Root)
-	for key, value := range before {
-		if after[key] != value {
-			t.Fatal("conflict mutated historical state", key)
-		}
-	}
 }
 
 func TestFreshSessionRefusesIndependentChatOwnerAndLostClaim(t *testing.T) {
@@ -425,115 +179,6 @@ func TestFreshSessionRefusesIndependentChatOwnerAndLostClaim(t *testing.T) {
 	}
 	if err = r.Close(); err == nil {
 		t.Fatal("lost claim close reported clean")
-	}
-}
-
-func TestFreshSessionRefusesUnsafeOrPartialOriginalClaims(t *testing.T) {
-	for _, kind := range []string{"partial", "mode", "symlink", "root-mode"} {
-		t.Run(kind, func(t *testing.T) {
-			launch, _, _ := recoveryNativeFixture(t)
-			root := filepath.Join(launch.Profile.Root, "chat")
-			claim := filepath.Join(root, "chat-lifecycle.claim")
-			switch kind {
-			case "partial":
-				if err := os.Rename(claim, claim+".retained"); err != nil {
-					t.Fatal(err)
-				}
-			case "mode":
-				if err := os.Chmod(claim, 0644); err != nil {
-					t.Fatal(err)
-				}
-			case "symlink":
-				if err := os.Rename(claim, claim+".retained"); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.Symlink(claim+".retained", claim); err != nil {
-					t.Fatal(err)
-				}
-			case "root-mode":
-				if err := os.Chmod(root, 0755); err != nil {
-					t.Fatal(err)
-				}
-			}
-			var before map[string]string
-			if kind != "symlink" {
-				before = recoverySnapshot(t, launch.Profile.Root)
-			}
-			launch.StartupMode = "fresh"
-			if r, err := NewNativeRuntime(context.Background(), launch, "unsafe-original", BuildID); r != nil || err == nil {
-				if r != nil {
-					_ = r.Close()
-				}
-				t.Fatal("unsafe original claims admitted")
-			}
-			if kind == "symlink" {
-				if target, err := os.Readlink(claim); err != nil || target != claim+".retained" {
-					t.Fatal("symlink was repaired", target, err)
-				}
-			} else {
-				after := recoverySnapshot(t, launch.Profile.Root)
-				for key, value := range before {
-					if after[key] != value {
-						t.Fatal("unsafe historical bytes changed", key)
-					}
-				}
-			}
-			matches, err := filepath.Glob(filepath.Join(root, "fresh-*", "chat"))
-			if err != nil || len(matches) != 0 {
-				t.Fatal("unsafe claims allowed new Chat state", matches, err)
-			}
-		})
-	}
-}
-
-// The runtime holds the generation to the wire "id" rule before it reaches the
-// claim, which is stricter than the opaque identifier rule of the kernel.
-func TestFreshAdmissionRejectsNonWireGenerationBeforeClaim(t *testing.T) {
-	for _, generation := range []string{"", "a b", `a"b`, "-a", "é", strings.Repeat("a", 121)} {
-		launch, _, _ := recoveryNativeFixture(t)
-		launch.StartupMode = "fresh"
-		r, err := NewNativeRuntime(context.Background(), launch, generation, BuildID)
-		if r != nil || err == nil || err.Error() != profile.Fail(profile.Invalid).Error() {
-			if r != nil {
-				_ = r.Close()
-			}
-			t.Fatal("non-wire generation admitted", generation, err)
-		}
-		if _, err := os.Lstat(filepath.Join(launch.Profile.Root, "chat", "fresh-session.claim")); !os.IsNotExist(err) {
-			t.Fatal("non-wire generation reached the claim", err)
-		}
-	}
-}
-
-func TestFreshAdmissionRejectsContradictionsWithoutChangingHistory(t *testing.T) {
-	for name, change := range map[string]func(*NativeLaunch){
-		"previous-drain": func(l *NativeLaunch) { l.PreviousHostDrainConfirmed = true },
-		"missing-host":   func(l *NativeLaunch) { l.HostLifetimeID = "" },
-		"missing-child":  func(l *NativeLaunch) { l.ChildLaunchID = "" },
-		"codex-read":     func(l *NativeLaunch) { l.CodexRead = &NativeCodexReadSelection{} },
-	} {
-		t.Run(name, func(t *testing.T) {
-			launch, _, _ := recoveryNativeFixture(t)
-			before := recoverySnapshot(t, launch.Profile.Root)
-			launch.StartupMode = "fresh"
-			change(&launch)
-			r, err := NewNativeRuntime(context.Background(), launch, "contradictory-fresh", BuildID)
-			if r != nil || err == nil {
-				if r != nil {
-					_ = r.Close()
-				}
-				t.Fatal("contradictory fresh selection admitted")
-			}
-			after := recoverySnapshot(t, launch.Profile.Root)
-			for key, value := range before {
-				if after[key] != value {
-					t.Fatal("refused selection changed historical state", key)
-				}
-			}
-			if _, err := os.Lstat(filepath.Join(launch.Profile.Root, "chat", "fresh-session.claim")); !os.IsNotExist(err) {
-				t.Fatal("contradictory selection reached fresh claim creation", err)
-			}
-		})
 	}
 }
 
@@ -627,51 +272,5 @@ func TestFreshSessionRoutesRefuseFromTheStartOfClose(t *testing.T) {
 	release()
 	if err := <-closed; err != nil {
 		t.Fatal(err)
-	}
-}
-
-// The three ordinary Chat owners of one process share the root, and a fresh
-// session starts beside none of them and creates nothing.
-func TestFreshSessionRefusesBesideThreeOrdinaryOwnersOfOneProcess(t *testing.T) {
-	parent, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	chat := filepath.Join(parent, "chat")
-	if err = os.Chmod(parent, 0700); err != nil {
-		t.Fatal(err)
-	}
-	if err = os.Mkdir(chat, 0700); err != nil {
-		t.Fatal(err)
-	}
-	var up, st unix.Stat_t
-	if err = unix.Lstat(parent, &up); err != nil {
-		t.Fatal(err)
-	}
-	if err = unix.Lstat(chat, &st); err != nil {
-		t.Fatal(err)
-	}
-	root := profile.Root{Path: chat, ProfileID: "profile", Device: uint64(st.Dev), Inode: uint64(st.Ino), OwnerUID: st.Uid, Mode: uint32(st.Mode)}
-	ctx := context.Background()
-	handoffs, err := handoffrepo.New(ctx, handoffrepo.RootsOf(profile.Binding{ProfileID: "profile", Root: parent, Device: uint64(up.Dev), Inode: uint64(up.Ino)}, root, chathandoff.RecordValidator{}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer handoffs.Close()
-	journal, err := chatrepo.New(ctx, chatrepo.Root{Path: chat, ProfileID: "profile", Device: root.Device, Inode: root.Inode, OwnerUID: root.OwnerUID}, chatrepo.Limits{Bytes: 1048576, Records: 4096})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer journal.Close()
-	results, err := result.NewNative(ctx, ctx, result.Root{Path: chat, ProfileID: "profile", Identity: chatjournal.Root{Device: root.Device, Inode: root.Inode, OwnerUID: root.OwnerUID}}, chatjournal.Scope{ProfileID: "profile", BackendGeneration: "generation"}, result.TextLimits(), "create")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer results.Close()
-	if s, err := fresh.Acquire(ctx, root, "generation"); s != nil || err == nil {
-		t.Fatal("fresh session admitted beside ordinary owners", err)
-	}
-	if _, err = os.Lstat(filepath.Join(chat, "fresh-session.claim")); !os.IsNotExist(err) {
-		t.Fatal("refused session created its claim", err)
 	}
 }

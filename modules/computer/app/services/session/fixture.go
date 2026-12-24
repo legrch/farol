@@ -39,9 +39,9 @@ func (f Fixture[A]) Hold(ctx context.Context) (release func(), err error) {
 // Renewal is the current slot's renewal cancel and join, nil before it
 // started. It reads without the admission.
 //
-// Residual, owner P10. Its only caller is boot's
-// TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation
-// (computerrenewalnative_test.go), which stops the original slot's proactive
+// Residual, owner P10. Its only caller is
+// TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation in
+// tests/integration/computerroot, which stops the original slot's proactive
 // poll before it models hours of renewal: newComputerConnector hardcodes
 // systemclock.System{} as the session Timers, so that test cannot drive or
 // stop the ticker any other way. Remove it when boot injects the session

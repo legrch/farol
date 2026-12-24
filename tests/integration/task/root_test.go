@@ -155,11 +155,6 @@ func (s *ComputerIngress) publicationClock() computerport.Clock {
 	return cmp.Or(s.clock, computerport.Clock(accessrepo.Clock{}))
 }
 
-func (s *ComputerIngress) refreshCurrentApproval(ctx context.Context) error {
-	_, err := s.root.Refresh(ctx, publication.RefreshCommand{Attached: true})
-	return err
-}
-
 func (s *ComputerIngress) freezeForRetirement(ctx context.Context) error {
 	_, err := s.root.Freeze(ctx, publication.FreezeCommand{})
 	return err

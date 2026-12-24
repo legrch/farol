@@ -143,7 +143,7 @@ B. Also cover unrelated passive reads, a retained historical attachment plus pla
 status, cached `{}` inputs, unknown keys, a second pending UUID, stale slot and
 post-intent uncertainty. Update the misleading direct-socket test; preserve
 ordinary status and bootstrap behavior. Relevant test seams include
-`boot/computerconnectionstatus_test.go`,
+`tests/integration/computerroot/computerconnectionstatus_test.go`,
 `tests/unit/go-computer-connection-status-mcp.test.ts`,
 `tests/unit/go-computer-connection-status-projection.test.ts`, and
 `tests/unit/desktop-connector-verification.test.ts`.
