@@ -146,9 +146,16 @@ func TestAStopsSelectionIsOneUntilItsWindowRunsOut(t *testing.T) {
 // moved on, leaves a stop already under way its hour.
 func TestAStopAlreadyGrantedKeepsItsWindow(t *testing.T) {
 	ctx := context.Background()
-	s := approved(t, true).seen(t).withdrawn()
+	s := approved(t, true)
+	full, err := s.way.Owner(ctx, s.binding)
+	if err != nil {
+		t.Fatal(err)
+	}
 	from := s.at
-	s.only(t, s.binding)
+	// The clients of one lifetime tell the two apart.
+	if s.withdrawn().only(t, s.binding).Selection == full.Selection {
+		t.Fatal("a stop-only selection equals the full one")
+	}
 	s.at = from.Add(10*time.Hour + 59*time.Minute)
 	granted := s.only(t, s.binding)
 	s.at = from.Add(11*time.Hour + time.Minute)
