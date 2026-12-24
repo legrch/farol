@@ -905,6 +905,174 @@ func TestAnUpdateCalledOffGivesBackOnlyWhatRan(t *testing.T) {
 	e.end(t)
 }
 
+// outlives takes the tunnel's lock the moment the running client lets it go, as
+// a process that got out of the client's group keeps it. The answered function
+// waits for that.
+func (fx *fixture) outlives(t *testing.T) func() *os.File {
+	t.Helper()
+	held, err := os.OpenFile(filepath.Join(fx.state, "secure-mcp-connector", "client.lock"), os.O_RDWR, 0)
+	must(t, err)
+	t.Cleanup(func() { _ = held.Close() })
+	taken := make(chan error, 1)
+	go func() { taken <- syscall.Flock(int(held.Fd()), syscall.LOCK_EX) }()
+	time.Sleep(200 * time.Millisecond)
+	return func() *os.File {
+		t.Helper()
+		select {
+		case err := <-taken:
+			must(t, err)
+		case <-time.After(answerBound):
+			t.Fatal("the client kept its lock")
+		}
+		return held
+	}
+}
+
+// A recovery that meets a client which was left is settled like a start: Farol
+// asks by itself, and the owner's start then works.
+func TestARecoveryThatMetALeftClientIsSettled(t *testing.T) {
+	t.Parallel()
+	fx, e, _ := serving(t)
+	health, _ := e.reads(e.session(""))
+	pid, err := strconv.Atoi(strings.TrimPrefix(health.ExpectedInstanceId, standInPrefix))
+	must(t, err)
+	taken := fx.outlives(t)
+	must(t, syscall.Kill(pid, syscall.SIGKILL))
+	held := taken()
+	for end, number := time.Now().Add(answerBound), 0; value(e.connection().EarlierClient) != "closing"; number++ {
+		e.ok("computer.connector.signal", wire.ComputerConnectorSignal{Kind: "sample"}, "sample-"+strconv.Itoa(number))
+		if time.Now().After(end) {
+			t.Fatalf("the recovery: %+v", e.connection())
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	must(t, held.Close())
+	for end := time.Now().Add(45 * time.Second); value(e.connection().EarlierClient) != "closed"; time.Sleep(time.Second) {
+		if time.Now().After(end) {
+			t.Fatal("Farol did not settle it:", value(e.connection().EarlierClient))
+		}
+	}
+	if _, document := e.publish("publish-settled"); strings.Contains(string(document), "outcome_unknown") || len(fx.runs(t)) != 1 {
+		t.Fatalf("after the settling: %d runs", len(fx.runs(t)))
+	}
+	if got := e.starts("start", "again"); got != "done" {
+		t.Fatal("the owner's start after it:", got)
+	}
+	e.end(t)
+}
+
+// An owner's Stop that a left client held is never given back, also after the
+// app ended cleanly since. The runtime is saved as unknown at once. Quit records
+// the Stop where the client is gone by then; where it is not, the next start
+// finds the unknown.
+func TestAnOwnersStopOverALeftClientIsNotResumed(t *testing.T) {
+	t.Parallel()
+	for name, released := range map[string]bool{"closed by Quit": true, "open at Quit": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			fx := newFixture(t)
+			client := fx.standIn(t)
+			e := fx.start(t)
+			e.approve(fx.workspace, "write")
+			// Only a verified folder is given back without the owner.
+			e.authority("verify-folder", wire.ComputerAuthorityChange{Command: `{"kind":"computer.verify-workspace","workspaceId":"` + fx.folder + `"}`,
+				Verify: &wire.ComputerAuthorityVerify{WorkspaceId: fx.folder}})
+			e.push(client, false)
+			e.choose(client)
+			e.connects("connect")
+			taken := fx.outlives(t)
+			if got := e.stops("stop-held"); got != "unknown CONNECTOR_EARLIER_CLIENT_ENDING" {
+				t.Fatal("the stop beside the client:", got)
+			}
+			held := taken()
+			if _, document := e.publish("publish-held"); !strings.Contains(string(document), "outcome_unknown") {
+				t.Fatal("the held stop left the runtime as it was")
+			}
+			if released {
+				must(t, held.Close())
+			}
+			until := soon(30 * time.Second)
+			quit := data[wire.ComputerConnectorStopped](t, "ComputerConnectorStopped",
+				e.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "quit", DeadlineMillis: &until}, "quit"))
+			if (quit.Status == "done") != released {
+				t.Fatalf("the quit: %s %s", quit.Status, value(quit.Code))
+			}
+			e.end(t)
+
+			next := fx.start(t)
+			next.publish("publish-next")
+			next.push(client, false)
+			if got := next.resumes("launch", true); value(got.Outcome) != "skipped" || len(fx.runs(t)) != 1 {
+				t.Fatalf("the launch after it: %s %s, %d runs", got.Status, value(got.Outcome), len(fx.runs(t)))
+			}
+			if !released {
+				must(t, held.Close())
+				if got := next.stops("stop-after"); got != "done" {
+					t.Fatal("the stop after the client ended:", got)
+				}
+			}
+			if got := next.starts("start", "again"); got != "done" {
+				t.Fatal("the owner's start:", got)
+			}
+			next.end(t)
+		})
+	}
+}
+
+// lose kills the running stand-in and asks the supervision to look until it has
+// told of what it did about it.
+func (e *engine) lose(sequence int) string {
+	e.t.Helper()
+	health, _ := e.reads(e.session(""))
+	pid, err := strconv.Atoi(strings.TrimPrefix(health.ExpectedInstanceId, standInPrefix))
+	must(e.t, err)
+	must(e.t, syscall.Kill(pid, syscall.SIGKILL))
+	return e.recoveryCode(sequence)
+}
+
+// recoveryCode is the code of the recovery number sequence, once there is one.
+func (e *engine) recoveryCode(sequence int) string {
+	e.t.Helper()
+	for end, number := time.Now().Add(answerBound), 0; ; number++ {
+		for _, report := range e.connection().Reports {
+			if report.Sequence == strconv.Itoa(sequence) {
+				return report.Code
+			}
+		}
+		e.ok("computer.connector.signal", wire.ComputerConnectorSignal{Kind: "sample"},
+			"look-"+strconv.Itoa(sequence)+"-"+strconv.Itoa(number))
+		if time.Now().After(end) {
+			e.t.Fatalf("no recovery %d: %+v", sequence, e.connection())
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+}
+
+// A client that keeps ending is started again three times and then no more: the
+// connection stays stopped, and the owner's start is what tries again.
+func TestAClientThatKeepsEndingIsNotStartedWithoutEnd(t *testing.T) {
+	t.Parallel()
+	fx, e, _ := serving(t)
+	for number := 1; number <= 3; number++ {
+		if code := e.lose(number); code != "recovered_attachment_check_needed" {
+			t.Fatal("recovery", number, code)
+		}
+	}
+	if code := e.lose(4); code != "CONNECTOR_RECOVERY_UNAVAILABLE" || len(fx.runs(t)) != 4 {
+		t.Fatalf("the fourth loss: %s, %d runs", code, len(fx.runs(t)))
+	}
+	if seen := e.connection(); seen.Running || !seen.KeepsStopping {
+		t.Fatalf("after the last loss: %+v", seen)
+	}
+	if got := e.starts("start", "again"); got != "done" || len(fx.runs(t)) != 5 {
+		t.Fatal("the owner's start after it:", got)
+	}
+	if e.connection().KeepsStopping {
+		t.Fatal("still said over the owner's start")
+	}
+	e.end(t)
+}
+
 // The preview of a picked file publishes the approval again, and a connector
 // serves only the publication its session was opened with. From the start on that
 // is refused with nothing withdrawn, so the connector that comes up serves.
@@ -948,4 +1116,44 @@ func TestAPreviewPublishesNothingUnderAConnector(t *testing.T) {
 		t.Fatalf("a preview over a stopped connector: %+v", state)
 	}
 	e.end(t)
+}
+
+// A client whose check fails, or which ends before it is ready, is gone and
+// recorded so: Go says that beside its answer, and the next start works. The
+// window's test reads the same answers.
+func TestAFailedClientIsSaidToBeGone(t *testing.T) {
+	t.Parallel()
+	raw, err := os.ReadFile(filepath.Join("..", "fixtures", "connect-failed-client.json"))
+	must(t, err)
+	var answers map[string]struct {
+		Status, Step, Code string
+		ClientGone         bool
+	}
+	must(t, json.Unmarshal(raw, &answers))
+	for command, want := range answers {
+		t.Run(command, func(t *testing.T) {
+			t.Parallel()
+			fx := newFixture(t)
+			client := fx.standIn(t)
+			e := fx.start(t)
+			e.approve(fx.workspace, "read")
+			e.push(client, false)
+			e.choose(client)
+			fail := fx.write(t, filepath.Join("home", failName), command)
+			made := data[wire.ComputerConnectorConnected](t, "ComputerConnectorConnected",
+				e.ok("computer.connector.connect", saved, "connect"))
+			gone := made.ClientGone != nil && *made.ClientGone
+			if made.Status != want.Status || made.Step != want.Step || value(made.Code) != want.Code || gone != want.ClientGone {
+				t.Fatalf("connect: %s at %s: %s, gone %v", made.Status, made.Step, value(made.Code), gone)
+			}
+			if got := e.starts("start", "again"); got != want.Status+" "+want.Code {
+				t.Fatal("the start after it:", got)
+			}
+			must(t, os.Remove(fail))
+			if got := e.starts("start", "after"); got != "done" {
+				t.Fatal("the start once the client works:", got)
+			}
+			e.end(t)
+		})
+	}
 }

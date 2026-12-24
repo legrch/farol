@@ -209,7 +209,11 @@ export function Home({ snapshot, facade }: Props) {
         !(
           checklist.completed &&
           computer.localConnectionCurrent &&
-          item.step === "attachment"
+          (item.step === "attachment" ||
+            // The connection's own card says what the server answers it.
+            (item.step === "connection" &&
+              item.liveState === "needed" &&
+              connection.transportNeedsAttention))
         ),
     );
   const working =

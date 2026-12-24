@@ -72,7 +72,7 @@ export function connectionStatusView(
       : "No successful server poll observed.";
   const reason =
     value.reason === "authorization_required"
-      ? "Check connection credentials and permissions."
+      ? "Check the tunnel, the key and its permissions."
       : value.reason === "http_unavailable"
         ? "The server returned an unavailable response."
         : value.reason === "transport_unavailable"

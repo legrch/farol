@@ -439,7 +439,7 @@ describe("Setup Connect this Mac page", () => {
       "This step needs attention",
     );
     expect(status.querySelector("p")?.textContent).toBe(
-      "Connection could not be checked. Review this step before continuing.",
+      "The connection helper stopped or did not become ready. Try Connect again; if it keeps failing, restart Farol.",
     );
     expect(texts(status, "button")).toEqual(["Read the setup guide"]);
     expect(hint(h.host)).toBeUndefined();
