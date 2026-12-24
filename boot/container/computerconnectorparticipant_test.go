@@ -626,9 +626,10 @@ func TestComputerConnectorRetainedParticipantDecisionCallsTheJournalExactly(t *t
 				later, err := s.Open(context.Background(), "later", in)
 				log = probe.take()
 				if mode == "revocation unknown" {
-					// Refused before the claim, whatever the generation; never retried.
-					if later != nil || err == nil || len(log) != 0 || s.root.claims().State("later") != fence.Absent {
-						t.Fatal("an unacknowledged revocation admitted, retried or claimed a later Open", later, err, log)
+					// A later Open reads the journal again, whatever the
+					// generation, and asks no second revocation.
+					if later != nil || err == nil || !slices.Equal(log, []string{"snapshot"}) {
+						t.Fatal("an unacknowledged revocation admitted or retried a later Open", later, err, log)
 					}
 					if err := s.Shutdown(); !errors.Is(err, sentinel) || len(probe.take()) != 0 || !slices.Equal(probe.withdrawn, []string{retained}) {
 						t.Fatal("shutdown retried an unacknowledged revocation", err)
