@@ -461,8 +461,8 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       operationLedger: ports.operationLedger,
       buildIdentity: ports.buildIdentity,
       configurationFailure,
-      directChatStart: ports.directChatStart,
-      goReadonlyConversation: ports.goReadonlyConversation,
+      chatGptConversationAdmissionFailure:
+        ports.chatGptConversationAdmissionFailure,
       currentSurfaceLayout: ports.currentSurfaceLayout,
       connectorRuntimeUncertain,
       computerConnectorAdmission,
