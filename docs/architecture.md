@@ -194,7 +194,7 @@ holds no logic.
 The table holds each command's name, taken from its module, and a root; the
 root builds the command's dependencies only when that command runs. Every
 composition is in `boot/container`, one area per file
-([ADR-0005](decisions/0005-assembly-container.md), proposed): a typed getter per
+([ADR-0005](decisions/0005-assembly-container.md)): a typed getter per
 wired component, kept by `pkg/assembly`, which only `boot` may import. The start
 of `serve` is one sequence in `serve.go` over the storage, Chat, Computer,
 Settings and Task areas; it records each owner in the runtime, which keeps no

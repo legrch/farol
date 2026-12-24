@@ -2,9 +2,8 @@ package container
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -16,14 +15,13 @@ import (
 	chatct "github.com/legrch/farol/modules/chat/contracts/admission"
 	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/computer/app/port"
-	computerpeer "github.com/legrch/farol/modules/computer/app/ports/peer"
 	computerstore "github.com/legrch/farol/modules/computer/app/ports/store"
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
 	executionsvc "github.com/legrch/farol/modules/computer/app/services/execution"
+	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
 	"github.com/legrch/farol/modules/computer/app/services/publication"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
-	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/infra/filesystem"
 	admissionpeer "github.com/legrch/farol/modules/computer/infra/peer/admission"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
@@ -33,11 +31,8 @@ import (
 	taskct "github.com/legrch/farol/modules/task/contracts/admission"
 	"github.com/legrch/farol/modules/task/desktop/delegation"
 	"github.com/legrch/farol/pkg/profile"
-	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/tests/support/composed"
 )
-
-// ComputerRoute names the selected route as these tests hold it.
-type ComputerRoute = connectordesktop.Route
 
 // ComputerForChat takes the actual admitted handle's published facade and the
 // already qualified native state owner. The immutable seal comes from its
@@ -72,16 +67,6 @@ type computerClockFixture struct{ now time.Time }
 
 func (c *computerClockFixture) Now() time.Time { return c.now }
 
-type computerCurrentFixture struct {
-	binding *computerpeer.TaskBinding
-	calls   int
-}
-
-func (c *computerCurrentFixture) WithCurrent(ctx context.Context, inspect func(*computerpeer.TaskBinding) error) error {
-	c.calls++
-	return inspect(c.binding)
-}
-
 type computerWorkspaceFixture struct {
 	calls int
 	after func()
@@ -94,6 +79,7 @@ func (w *computerWorkspaceFixture) Read(context.Context, computerstore.ReadReque
 	}
 	return &computerstore.ReadResponse{Text: "test", Bytes: 4, SHA256: strings.Repeat("a", 64), Physical: testWitness, ApprovedPhysical: testWitness}, nil
 }
+
 func (w *computerWorkspaceFixture) List(_ context.Context, in computerstore.ListRequest) (*computerstore.ListResponse, error) {
 	w.calls++
 	if w.after != nil {
@@ -111,92 +97,6 @@ func (w *computerWorkspaceFixture) Inspect(ctx context.Context, r computerstore.
 	return out.Binding, nil
 }
 
-func TestComputerRootListUsesCurrentSelectedOwner(t *testing.T) {
-	for _, mode := range []string{"allowed", "wrong-turn", "revoked", "late-revoke", "expired", "no-list"} {
-		t.Run(mode, func(t *testing.T) {
-			capability := authority.List
-			if mode == "no-list" {
-				capability = authority.Read
-			}
-			route, access, current, native, clock, read := computerFixture(t, capability)
-			body := wire.ComputerListRequest{OwnerId: read.OwnerId, SessionId: read.SessionId, TaskId: read.TaskId, TaskEpoch: read.TaskEpoch, ParticipantId: read.ParticipantId, TurnId: read.TurnId, Generation: read.Generation, CallId: read.CallId, WorkspaceId: read.WorkspaceId, RelativePath: "."}
-			switch mode {
-			case "wrong-turn":
-				body.TurnId = "other"
-			case "revoked":
-				current.binding = nil
-			case "late-revoke":
-				native.after = func() { access.RevokeParticipant("participant") }
-			case "expired":
-				native.after = func() { clock.now = clock.now.Add(16 * time.Second) }
-			}
-			method := route.Methods(wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, typedCalls())["computer.workspace.list"]
-			out := computerInvoke(t, method, body)
-			if mode == "allowed" {
-				if out.Status != "ok" || native.calls != 1 {
-					t.Fatalf("list unavailable: %+v", out)
-				}
-			} else {
-				if out.Status != "refused" {
-					t.Fatalf("invalid authority disclosed listing: %+v", out)
-				}
-				if mode != "late-revoke" && mode != "expired" && native.calls != 0 {
-					t.Fatal("invalid selected owner reached native listing")
-				}
-			}
-		})
-	}
-}
-func computerFixture(t *testing.T, capabilities ...authority.Capability) (*ComputerRoute, *accessrepo.Repository, *computerCurrentFixture, *computerWorkspaceFixture, *computerClockFixture, wire.ComputerReadRequest) {
-	t.Helper()
-	return computerFixtureWithScopes(t, false, capabilities...)
-}
-func computerFixtureWithScopes(t *testing.T, empty bool, capabilities ...authority.Capability) (*ComputerRoute, *accessrepo.Repository, *computerCurrentFixture, *computerWorkspaceFixture, *computerClockFixture, wire.ComputerReadRequest) {
-	t.Helper()
-	clock := &computerClockFixture{now: time.UnixMilli(1700000000000)}
-	binding := computerpeer.TaskBinding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 9007199254740993}, ParticipantID: "participant", TurnID: "turn"}
-	approval := authority.Approval{OwnerID: binding.OwnerID, ComputerID: "computer", Generation: 3, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/disposable", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}, Capabilities: capabilities, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: clock.Now().Add(time.Hour)}
-	scopes := []authority.Scope{{WorkspaceID: "work", Root: "/disposable", Mode: authority.Subtree, Access: authority.ReadAccess}}
-	if empty {
-		approval.Workspaces = nil
-		scopes = nil
-	}
-	grant, err := authority.Derive(approval, authority.Admission{Identity: binding.Identity, AuthorityID: "authority", ComputerID: approval.ComputerID, ComputerGeneration: approval.Generation, Policy: authority.Policy{Workspaces: scopes, Capabilities: capabilities, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: clock.Now().Add(time.Hour)}}, clock.Now())
-	if err != nil {
-		t.Fatal(err)
-	}
-	participant, err := authority.Create(*grant, authority.ParticipantAdmission{ParticipantID: binding.ParticipantID, Role: authority.Main, MutationOwnership: authority.NoOwnership})
-	if err != nil {
-		t.Fatal(err)
-	}
-	access := accessrepo.New()
-	access.PutApproval(approval)
-	access.PutParticipant(*participant)
-	current := &computerCurrentFixture{binding: &binding}
-	native := &computerWorkspaceFixture{}
-	route, err := connectordesktop.NewRoute(access, current, executionsvc.Ceiling{Participant: *participant, Approval: approval}, native, clock)
-	if err != nil {
-		t.Fatal(err)
-	}
-	body := wire.ComputerReadRequest{OwnerId: binding.OwnerID, SessionId: binding.SessionID, TaskId: binding.TaskID, TaskEpoch: "9007199254740993", ParticipantId: binding.ParticipantID, TurnId: binding.TurnID, Generation: "18446744073709551615", CallId: "call", WorkspaceId: "work", RelativePath: "note.md"}
-	return route, access, current, native, clock, body
-}
-func computerInvoke(t *testing.T, method desktop.Method, body any) *desktop.Outcome {
-	t.Helper()
-	data, err := json.Marshal(body)
-	if err != nil {
-		t.Fatal(err)
-	}
-	out, err := method.Handle(context.Background(), desktop.Request{RequestID: "request", Body: data})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if out == nil {
-		t.Fatal("missing outcome")
-	}
-	return out
-}
-
 // typedCalls are the calls a composed root opens on the typed contract.
 func typedCalls() connectordesktop.Typed {
 	typed, err := openTypedCalls()
@@ -204,84 +104,6 @@ func typedCalls() connectordesktop.Typed {
 		panic(err)
 	}
 	return typed
-}
-func readComputerMethod(route *ComputerRoute) desktop.Method {
-	return route.Methods(wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, typedCalls())["computer.workspace.read"]
-}
-func TestComputerRootRequiresConcreteNativeAndSelectedOwners(t *testing.T) {
-	if _, err := ComputerForChat(nil, nil, executionsvc.Ceiling{}, nil); err == nil {
-		t.Fatal("missing Chat owner admitted")
-	}
-	if _, err := ComputerForTask(nil, nil, executionsvc.Ceiling{}, nil); err == nil {
-		t.Fatal("missing Task owner admitted")
-	}
-	_, _, _, _, _, body := computerFixture(t, authority.Read)
-	var missing *ComputerRoute
-	if out := computerInvoke(t, readComputerMethod(missing), body); out.Status != "refused" || out.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" {
-		t.Fatalf("missing route: %+v", out)
-	}
-}
-func TestComputerRootOperationLeaseAndExactSelectedOwner(t *testing.T) {
-	route, _, current, native, _, body := computerFixture(t, authority.Read)
-	for i := 0; i < 2; i++ {
-		out := computerInvoke(t, readComputerMethod(route), body)
-		if out.Status != "ok" {
-			t.Fatalf("read: %+v", out)
-		}
-	}
-	if native.calls != 2 || current.calls < 6 {
-		t.Fatal("whole operation current-owner checks missing")
-	}
-	body.TurnId = "foreign-turn"
-	out := computerInvoke(t, readComputerMethod(route), body)
-	if out.Status != "refused" || out.Code != "AUTHORITY_TASK_MISMATCH" || native.calls != 2 {
-		t.Fatal("body selected another owner")
-	}
-	current.binding = nil
-	body.TurnId = "turn"
-	out = computerInvoke(t, readComputerMethod(route), body)
-	if out.Status != "refused" || native.calls != 2 {
-		t.Fatal("missing current owner reactivated")
-	}
-}
-func TestComputerRootRefusesMalformedBeforeOwnerGate(t *testing.T) {
-	route, _, current, native, _, body := computerFixture(t, authority.Read)
-	body.TaskEpoch = "01"
-	out := computerInvoke(t, readComputerMethod(route), body)
-	if out.Status != "refused" || current.calls != 0 || native.calls != 0 {
-		t.Fatal("malformed request reached owning gate")
-	}
-}
-func TestComputerRootRevocationAndFixedDeadlineWinDisclosure(t *testing.T) {
-	for _, reason := range []string{"revoked", "deadline"} {
-		t.Run(reason, func(t *testing.T) {
-			route, access, _, native, clock, body := computerFixture(t, authority.Read)
-			native.after = func() {
-				if reason == "revoked" {
-					access.RevokeParticipant("participant")
-				} else {
-					clock.now = clock.now.Add(authority.OrdinaryExecutionLifetime)
-				}
-			}
-			out := computerInvoke(t, readComputerMethod(route), body)
-			if out.Status != "refused" || len(out.Data) == 0 || native.calls != 1 {
-				t.Fatalf("late admission disclosed: %+v", out)
-			}
-		})
-	}
-}
-func TestComputerRootCatalogueUsesListWithoutInventingRead(t *testing.T) {
-	route, _, _, native, _, read := computerFixture(t, authority.List)
-	body := wire.ComputerCatalogueRequest{OwnerId: read.OwnerId, SessionId: read.SessionId, TaskId: read.TaskId, TaskEpoch: read.TaskEpoch, ParticipantId: read.ParticipantId, TurnId: read.TurnId, Generation: read.Generation, CallId: read.CallId}
-	method := route.Methods(wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, typedCalls())["computer.workspace.catalogue"]
-	out := computerInvoke(t, method, body)
-	if out.Status != "ok" || native.calls != 2 {
-		t.Fatalf("list-only catalogue unavailable: %+v", out)
-	}
-	out = computerInvoke(t, readComputerMethod(route), read)
-	if out.Status != "refused" || out.Code != "AUTHORITY_CAPABILITY_DENIED" || native.calls != 2 {
-		t.Fatal("catalogue widened read permission")
-	}
 }
 
 // testWitness is the live root identity a port double reports for every
@@ -363,80 +185,6 @@ func TestComputerCompositionRefusesMissingOwnersExactly(t *testing.T) {
 	}
 }
 
-// Without a native workspace or the Store's owner read the Settings authority
-// is unavailable before the publication is judged, so it is no publication
-// refusal; a crossed receipt is one.
-func TestSettingsAuthorityNeedsOwnerApprovalsAndNative(t *testing.T) {
-	for _, missing := range []string{"owner approvals", "native", "receipt"} {
-		t.Run(missing, func(t *testing.T) {
-			root, store, _, request := settingsFixture(t)
-			switch missing {
-			case "owner approvals":
-				root.store = store.chatComputerStore
-			case "native":
-				root.native = nil
-			case "receipt":
-				request.Publication.Fence = "2"
-			}
-			lease, err := root.settingsAuthority(context.Background(), request.Publication)
-			var refusal *publication.Refusal
-			if lease != nil || err == nil || errors.As(err, &refusal) != (missing == "receipt") {
-				t.Fatal(lease, err)
-			}
-			if missing != "receipt" && !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
-				t.Fatal(err)
-			}
-		})
-	}
-}
-
-// A route is served only while the root is known and an admission installed
-// one.
-func TestComputerRootSelectsOnlyAKnownInstalledRoute(t *testing.T) {
-	route, _, _, _, _, _ := computerFixture(t, authority.Read)
-	root := withClaims(&ComputerIngress{})
-	refused := func(step string) {
-		t.Helper()
-		if out, err := root.route.Selected(); out != nil || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
-			t.Fatal(step, out, err)
-		}
-	}
-	refused("no route")
-	root.route.Install(route)
-	if out, err := root.route.Selected(); out != route || err != nil {
-		t.Fatal(out, err)
-	}
-	root.poison()
-	refused("unknown root")
-}
-
-// A route is selected under the root state lock, the one its admission installs
-// it under, so a selection waits for a commit in progress.
-func TestComputerRootSelectsItsRouteUnderTheStateLock(t *testing.T) {
-	root := withClaims(&ComputerIngress{})
-	root.mu.Lock()
-	selected := make(chan struct{})
-	go func() {
-		_, _ = root.route.Selected()
-		close(selected)
-	}()
-	select {
-	case <-selected:
-		t.Fatal("selected without the state lock")
-	case <-time.After(50 * time.Millisecond):
-	}
-	root.mu.Unlock()
-	<-selected
-}
-
-// A runtime without a root has no publication to close and says so.
-func TestAbsentComputerRootRefusesItsRetirementFreeze(t *testing.T) {
-	var root *ComputerIngress
-	if err := root.freezeForRetirement(context.Background()); !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
-		t.Fatal(err)
-	}
-}
-
 // keptOnce requires a getter to build its component once and hand the same one
 // out again.
 func keptOnce[T comparable](t *testing.T, name string, get func() (T, error)) T {
@@ -479,4 +227,76 @@ func TestServeAreaGettersKeepOneComponent(t *testing.T) {
 	keptOnce(t, "codex read", func() (*selection.Service, error) { return tasks.codexRead(), nil })
 	releases := new(releaseArea)
 	keptOnce(t, "updates", func() (*updatedesktop.Adapter, error) { return releases.updates(), nil })
+}
+
+// bindings names what each field of a composed value holds: the type behind an
+// interface, the name of a function, and "" where nothing is bound. A function
+// that a composition declares itself is only "its own".
+func bindings(value any) map[string]string {
+	out := map[string]string{}
+	var visit func(prefix string, v reflect.Value)
+	visit = func(prefix string, v reflect.Value) {
+		for i := range v.NumField() {
+			field, name := v.Field(i), prefix+v.Type().Field(i).Name
+			switch field.Kind() {
+			case reflect.Struct:
+				visit(name+".", field)
+				continue
+			case reflect.Interface, reflect.Func, reflect.Pointer:
+				if field.IsNil() {
+					out[name] = ""
+					continue
+				}
+			}
+			switch field.Kind() {
+			case reflect.Interface:
+				out[name] = field.Elem().Type().String()
+			case reflect.Func:
+				out[name] = runtime.FuncForPC(field.Pointer()).Name()
+				if strings.Contains(out[name], "/boot/container.") || strings.Contains(out[name], "/support/composed.") {
+					out[name] = "its own"
+				}
+			default:
+				out[name] = field.Type().String()
+			}
+		}
+	}
+	visit("", reflect.Indirect(reflect.ValueOf(value)))
+	return out
+}
+
+// The tests that compose a Computer root themselves do it with
+// tests/support/composed. It opens the typed calls, publishes the methods and
+// binds the owners of the publication that this package does, and no others.
+func TestTheRootThatTestsComposeBindsWhatBootBinds(t *testing.T) {
+	root := withClaims(&ComputerIngress{})
+	shared := composed.Root{Effects: &root.effects, Fence: &root.guard.mu, State: &root.mu, Projection: &root.approvalProjection,
+		Store: func() accessrepo.Held { return root.store }, Clock: func() port.Clock { return root.clock }, Identity: root.publicationIdentity, Claim: root.claim}
+	publications, err := publication.New(shared.Publication(func(*operationsvc.Service) {}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	intents, err := shared.Intents(publications)
+	if err != nil {
+		t.Fatal(err)
+	}
+	typed, err := composed.TypedCalls()
+	if err != nil {
+		t.Fatal(err)
+	}
+	published, err := publishedMethods()
+	if err != nil {
+		t.Fatal(err)
+	}
+	copied, err := composed.Published()
+	if err != nil || !reflect.DeepEqual(copied, published) {
+		t.Errorf("published methods: boot %v, the tests %v, %v", published, copied, err)
+	}
+	for name, pair := range map[string][2]any{
+		"typed calls": {root.typed, typed}, "publication": {root.root, publications}, "read intents": {root.intents, intents},
+	} {
+		if boot, tests := bindings(pair[0]), bindings(pair[1]); !reflect.DeepEqual(boot, tests) {
+			t.Errorf("%s: boot binds %v, the tests %v", name, boot, tests)
+		}
+	}
 }

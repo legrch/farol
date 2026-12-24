@@ -448,6 +448,13 @@ func (e *engine) stop(t *testing.T) {
 	handoff := "handoff-" + e.context.BackendGeneration
 	prepared := data[wire.CoreRetirementPrepared](t, "CoreRetirementPrepared",
 		e.ok("core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: handoff}, "retire-"+handoff))
+	e.leave(t, prepared)
+}
+
+// leave is the rest of that Quit, once the retirement was prepared.
+func (e *engine) leave(t *testing.T, prepared wire.CoreRetirementPrepared) {
+	t.Helper()
+	handoff := prepared.HandoffId
 	acknowledged := data[wire.CoreRetirementAcknowledged](t, "CoreRetirementAcknowledged",
 		e.ok("core.retirement.ack", wire.CoreRetirementACK{HandoffId: handoff, ReceiptDigest: prepared.ReceiptDigest}, "ack-"+handoff))
 	e.end(t)

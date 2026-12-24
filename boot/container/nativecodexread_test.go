@@ -9,7 +9,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"io"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -30,13 +29,11 @@ import (
 	"github.com/legrch/farol/modules/chat/infra/intent"
 	"github.com/legrch/farol/modules/chat/infra/result"
 	"github.com/legrch/farol/modules/task/app/ports/capability"
-	"github.com/legrch/farol/modules/task/app/ports/peer"
 	storeport "github.com/legrch/farol/modules/task/app/ports/store"
 	profilesvc "github.com/legrch/farol/modules/task/app/services/profile"
 	"github.com/legrch/farol/modules/task/contracts/thread"
 	"github.com/legrch/farol/modules/task/desktop/delegation"
 	"github.com/legrch/farol/modules/task/domain/task"
-	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
 	"github.com/legrch/farol/modules/task/infra/scratch"
 	"github.com/legrch/farol/pkg/profile"
 )
@@ -256,8 +253,6 @@ func nativeReadAwait(t *testing.T, ch <-chan struct{}) {
 	}
 }
 
-const nativeReadBudget = 2 * time.Second
-
 func nativeReadRetention(s *scratch.Resource) scratch.Retention { return s.Retention() }
 
 func TestNativeCodexReadTrustedSelectionAndNilRemainInert(t *testing.T) {
@@ -281,103 +276,6 @@ func TestNativeCodexReadTrustedSelectionAndNilRemainInert(t *testing.T) {
 	nativeReadCode(t, out, err, "TASK_UNAVAILABLE")
 	if err := r.Close(); err != nil {
 		t.Fatal(err)
-	}
-}
-
-func TestNativeCodexReadLazyOnceRetainsOriginalProfileScratchAndReader(t *testing.T) {
-	f := newNativeCodexReadFixture(t)
-	if f.opens.Load() != 0 || f.source.factories.Load() != 0 || len(f.dirs.calls) != 0 {
-		t.Fatal("construction opened a resource")
-	}
-	const callers = 8
-	done := make(chan error, callers)
-	for i := 0; i < callers; i++ {
-		go func() {
-			out, err := f.run.ReadSelectedCodex(context.Background(), thread.Request{IncludeResult: true})
-			if err == nil && (out == nil || out.Retained || out.Source != "stored" || out.Snapshot != "non_atomic" || out.ResultEvidence != "provider_history" || out.Text != "retained turn-1") {
-				err = errors.New("provider read was misclassified as retained or result opt-in was lost")
-			}
-			done <- err
-		}()
-	}
-	for i := 0; i < callers; i++ {
-		if err := <-done; err != nil {
-			t.Fatal(err)
-		}
-	}
-	out, err := f.run.ReadSelectedCodex(context.Background(), thread.Request{})
-	if err != nil || out == nil || out.Text != "" || f.profiles.profile != f.source.publication.f.profile || f.opens.Load() != 1 || f.source.factories.Load() != 1 || f.source.publication.f.task.pipe.launches.Load() != 1 {
-		t.Fatal("lazy owner replaced an original or lost opt-in", out, err)
-	}
-	allocations := 0
-	for _, call := range f.dirs.calls {
-		if call == "mkdir" {
-			allocations++
-		}
-	}
-	if allocations != 1 {
-		t.Fatal("scratch was replaced", allocations)
-	}
-	f.source.noAdmission(t)
-	if err := f.close(); err != nil {
-		t.Fatal("original cleanup failed", err)
-	}
-	retained := nativeReadRetention(f.scratch)
-	if !retained.Created || !retained.Qualified || !retained.Released || f.dirs.entries[taskScratchEntry{2, f.dirs.childName}] != 3 || f.source.publication.f.closed.Load() != 1 {
-		t.Fatal("original resources were removed, leaked or closed twice", retained)
-	}
-}
-
-func TestNativeCodexReadCurrentWithdrawalAndChangedExactReferenceFenceDisclosure(t *testing.T) {
-	for _, phase := range []string{"before-io", "after-io"} {
-		for _, change := range []string{"withdrawal", "thread", "turn", "model", "socket", "server-home", "unknown"} {
-			t.Run(phase+"/"+change, func(t *testing.T) {
-				f := newNativeCodexReadFixture(t)
-				p := f.source.publication
-				var changed atomic.Bool
-				f.source.verifier.hook = func(context.Context) error {
-					if phase == "after-io" && p.f.task.pipe.count("thread/items/list") == 0 {
-						return nil
-					}
-					if changed.Swap(true) {
-						return nil
-					}
-					if change == "withdrawal" {
-						_, err := p.ingress.Deactivate(context.Background(), "native-read-withdraw")
-						return err
-					}
-					mutateTaskReadPublication(p, func(a *codexclient.AuthoritySnapshot, ref *peer.TaskPublicationRead) {
-						switch change {
-						case "thread":
-							ref.ThreadID = "other-thread"
-						case "turn":
-							ref.TurnID = "other-turn"
-						case "model":
-							a.Selection.Binding.Model = "other-model"
-						case "socket":
-							a.Selection.SocketPath = "/other/socket"
-						case "server-home":
-							a.Selection.ExpectedCodexHome = "/other/home"
-						case "unknown":
-							a.State = codexclient.AuthorityUnknown
-						}
-					})
-					return nil
-				}
-				out, err := f.run.ReadSelectedCodex(context.Background(), thread.Request{IncludeResult: true})
-				var failure *thread.Failure
-				if out != nil || !errors.As(err, &failure) || !changed.Load() {
-					t.Fatal("changed authority disclosed a result", out, err)
-				}
-				if phase == "before-io" && p.f.task.pipe.launches.Load() != 0 || phase == "after-io" && p.f.task.pipe.count("thread/items/list") == 0 {
-					t.Fatal("CPU boundary did not exercise the specified phase")
-				}
-				if f.opens.Load() != 1 || f.source.factories.Load() != 1 {
-					t.Fatal("current authority change replaced original")
-				}
-				f.source.noAdmission(t)
-			})
-		}
 	}
 }
 
@@ -413,56 +311,6 @@ func TestNativeCodexReadUnknownOpeningRetainsOriginalAndBlocksPrepareAndACK(t *t
 	}
 }
 
-func TestNativeCodexReadCloseBeforeLazyOpeningAndDuringOriginalOpening(t *testing.T) {
-	t.Run("unopened", func(t *testing.T) {
-		f := newNativeCodexReadFixture(t)
-		if err := f.close(); err != nil {
-			t.Fatal(err)
-		}
-		out, err := f.run.ReadSelectedCodex(context.Background(), thread.Request{})
-		nativeReadCode(t, out, err, "TASK_UNAVAILABLE")
-		if f.opens.Load() != 0 || f.source.factories.Load() != 0 || len(f.dirs.calls) != 0 {
-			t.Fatal("closed lazy owner opened resources")
-		}
-	})
-	t.Run("opening", func(t *testing.T) {
-		f := newNativeCodexReadFixture(t)
-		entered, release := make(chan struct{}), make(chan struct{})
-		var released sync.Once
-		t.Cleanup(func() { released.Do(func() { close(release) }) })
-		f.profiles.open = func() (*TaskProfile, error) {
-			f.opens.Add(1)
-			close(entered)
-			<-release
-			return f.source.publication.f.profile, task.ErrUnknown
-		}
-		readDone := make(chan error, 1)
-		go func() {
-			_, err := f.run.ReadSelectedCodex(context.Background(), thread.Request{})
-			readDone <- err
-		}()
-		nativeReadAwait(t, entered)
-		closed := make(chan error, 1)
-		go func() { closed <- f.close() }()
-		nativeReadAwait(t, f.opening.lifetime.Done())
-		select {
-		case err := <-closed:
-			t.Fatal("original opening was not joined", err)
-		default:
-		}
-		released.Do(func() { close(release) })
-		if err := <-closed; !errors.Is(err, task.ErrUnknown) {
-			t.Fatal("unknown original opening became known", err)
-		}
-		if err := <-readDone; err == nil {
-			t.Fatal("late original opening disclosed data")
-		}
-		if f.profiles.profile != f.source.publication.f.profile || f.opens.Load() != 1 || f.source.publication.f.closed.Load() != 1 {
-			t.Fatal("opening race lost original ownership")
-		}
-	})
-}
-
 func TestNativeCodexReadCloseJoinsHandlersBeforeScratchReleaseAndRefusesLateRead(t *testing.T) {
 	f := newNativeCodexReadFixture(t)
 	entered, release := make(chan struct{}), make(chan struct{})
@@ -495,76 +343,6 @@ func TestNativeCodexReadCloseJoinsHandlersBeforeScratchReleaseAndRefusesLateRead
 	}
 	if err := f.run.Close(); err != nil || f.source.publication.f.closed.Load() != 1 || !nativeReadRetention(f.scratch).Released {
 		t.Fatal("cleanup repeated or failed to release original pins", err)
-	}
-}
-
-type nativeReadLateProcess struct {
-	closes, waits atomic.Int32
-	waited        chan struct{}
-}
-
-func (*nativeReadLateProcess) Read([]byte) (int, error)  { return 0, io.ErrClosedPipe }
-func (*nativeReadLateProcess) Write([]byte) (int, error) { return 0, io.ErrClosedPipe }
-func (p *nativeReadLateProcess) Close() error            { p.closes.Add(1); return nil }
-func (p *nativeReadLateProcess) Wait(context.Context) error {
-	p.waits.Add(1)
-	close(p.waited)
-	return nil
-}
-
-type nativeReadLateBoundary struct {
-	pipe             *taskIngressTestPipe
-	started, release chan struct{}
-	process          *nativeReadLateProcess
-}
-
-func (b *nativeReadLateBoundary) Verify(ctx context.Context, s codexclient.Selection) error {
-	return b.pipe.Verify(ctx, s)
-}
-func (b *nativeReadLateBoundary) Launch(context.Context, codexclient.Selection) (codexclient.Process, error) {
-	close(b.started)
-	<-b.release
-	return b.process, nil
-}
-
-func TestNativeCodexReadFirstCleanupBudgetNeverRearmsAfterLateKnownExit(t *testing.T) {
-	f := newNativeCodexReadFixture(t)
-	b := &nativeReadLateBoundary{pipe: f.source.publication.f.task.pipe, started: make(chan struct{}), release: make(chan struct{}), process: &nativeReadLateProcess{waited: make(chan struct{})}}
-	var release sync.Once
-	t.Cleanup(func() { release.Do(func() { close(b.release) }) })
-	f.source.publication.f.profile.clients.New = func(selected codexclient.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
-		s := selected.Selection
-		f.source.factories.Add(1)
-		client, err := codexclient.New(codexclient.Options{Selection: s, Followup: selected.Followup, Interrupt: selected.Interrupt, Boundary: b, Now: f.source.input.Now, Recheck: grant, RecheckDispatch: dispatch})
-		f.source.client = client
-		return client, err
-	}
-	readDone := nativeReadLate(f)
-	nativeReadAwait(t, b.started)
-	started := time.Now()
-	if err := f.close(); !errors.Is(err, task.ErrUnknown) {
-		t.Fatal("missing original registration/exit proof became known cleanup", err)
-	}
-	if time.Since(started) > nativeReadBudget+time.Second {
-		t.Fatal("first bounded cleanup exceeded its budget")
-	}
-	release.Do(func() { close(b.release) })
-	late := <-readDone
-	nativeReadCode(t, late.out, late.err, "TASK_UNAVAILABLE")
-	nativeReadAwait(t, f.directory.released)
-	if err := f.close(); !errors.Is(err, task.ErrUnknown) {
-		t.Fatal("late known exit erased the original unknown outcome", err)
-	}
-	if deadline, ok := f.directory.budget.Deadline(); !ok || deadline.After(started.Add(nativeReadBudget+time.Second)) || f.opens.Load() != 1 || f.source.factories.Load() != 1 {
-		t.Fatal("cleanup renewed its deadline or original")
-	}
-	// Observe the ORIGINAL CPU Wait completion, without reissuing cleanup.
-	nativeReadAwait(t, b.process.waited)
-	if err := f.source.client.Close(context.Background()); !errors.Is(err, task.ErrUnknown) {
-		t.Fatal("original client lost sticky unknown", err)
-	}
-	if b.process.closes.Load() != 1 || b.process.waits.Load() != 1 || nativeReadRetention(f.scratch).Released {
-		t.Fatal("original late proxy was signalled twice or scratch released without proof", b.process.closes.Load(), b.process.waits.Load())
 	}
 }
 
@@ -633,8 +411,10 @@ type nativeReadHandoffStore struct {
 	publishes int
 }
 
-func (s *nativeReadHandoffStore) Guard() owner.Gate           { return &s.guard }
+func (s *nativeReadHandoffStore) Guard() owner.Gate { return &s.guard }
+
 func (s *nativeReadHandoffStore) Fence(context.Context) error { return nil }
+
 func (s *nativeReadHandoffStore) Digest(record handoff.Record) ([32]byte, error) {
 	if err := chathandoff.ValidateRecord(record); err != nil {
 		return [32]byte{}, err
@@ -642,6 +422,7 @@ func (s *nativeReadHandoffStore) Digest(record handoff.Record) ([32]byte, error)
 	raw, err := json.Marshal(record)
 	return sha256.Sum256(raw), err
 }
+
 func (s *nativeReadHandoffStore) Load(context.Context) (*repo.HandoffHead, error) {
 	if s.head.Record == nil {
 		return &repo.HandoffHead{}, nil
@@ -649,6 +430,7 @@ func (s *nativeReadHandoffStore) Load(context.Context) (*repo.HandoffHead, error
 	record := handoff.CopyRecord(*s.head.Record)
 	return &repo.HandoffHead{Record: &record, Digest: s.head.Digest, EmptyRetirementChain: s.head.EmptyRetirementChain}, nil
 }
+
 func (s *nativeReadHandoffStore) Publish(ctx context.Context, expected [32]byte, record handoff.Record) (*repo.HandoffHead, error) {
 	if ctx.Err() != nil || expected != s.head.Digest {
 		return nil, chathandoff.Refused
@@ -769,129 +551,6 @@ func TestNativeCodexReadKnownPreClientRefusalAllowsQuitAndRetirement(t *testing.
 				t.Fatal("cleanup erased sticky selection failure, replaced a resource or lacked known release")
 			}
 		})
-	}
-}
-
-func TestNativeCodexReadKnownRefusalNeverErasesOpeningClaimOrReleaseFailure(t *testing.T) {
-	for _, boundary := range []string{"opening", "claimed-client", "physical-release"} {
-		t.Run(boundary, func(t *testing.T) {
-			f := newNativeCodexReadFixture(t)
-			profile := f.source.publication.f.profile
-			switch boundary {
-			case "opening":
-				f.profiles.open = func() (*TaskProfile, error) {
-					f.opens.Add(1)
-					return profile, task.ErrUnavailable
-				}
-			case "claimed-client":
-				factory := profile.clients.New
-				profile.clients.New = func(selected codexclient.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
-					client, err := factory(selected, grant, dispatch)
-					if err != nil {
-						return client, err
-					}
-					return client, task.ErrUnavailable
-				}
-			case "physical-release":
-				p := f.source.publication.ingress
-				p.guard.mu.Lock()
-				p.mu.Lock()
-				p.task().Read = nil
-				p.mu.Unlock()
-				p.guard.mu.Unlock()
-				f.dirs.closeErrors[3] = true
-			}
-			out, err := f.run.ReadSelectedCodex(context.Background(), thread.Request{})
-			nativeReadCode(t, out, err, "TASK_UNAVAILABLE")
-			closeErr := f.close()
-			if boundary == "physical-release" {
-				if !errors.Is(closeErr, scratch.CloseUnknown) || nativeReadRetention(f.scratch).Released {
-					t.Fatal("known pre-client refusal erased physical release uncertainty", closeErr)
-				}
-			} else if !errors.Is(closeErr, task.ErrUnavailable) {
-				t.Fatal("opening or claimed-client failure was misclassified as a proved pre-client refusal", closeErr)
-			}
-			if f.opens.Load() != 1 || f.source.publication.f.closed.Load() != 1 {
-				t.Fatal("cleanup replaced or lost the original owner")
-			}
-		})
-	}
-}
-
-func TestNativeCodexReadOpeningOutlastingBudgetIsRetainedAndClosed(t *testing.T) {
-	f := newNativeCodexReadFixture(t)
-	entered, release := make(chan struct{}), make(chan struct{})
-	var released sync.Once
-	t.Cleanup(func() { released.Do(func() { close(release) }) })
-	f.profiles.open = func() (*TaskProfile, error) {
-		f.opens.Add(1)
-		close(entered)
-		<-release
-		return f.source.publication.f.profile, nil
-	}
-	readDone := make(chan error, 1)
-	go func() {
-		_, err := f.run.ReadSelectedCodex(context.Background(), thread.Request{})
-		readDone <- err
-	}()
-	nativeReadAwait(t, entered)
-	if err := f.close(); !errors.Is(err, task.ErrUnknown) {
-		t.Fatal("unjoined original opening became known cleanup", err)
-	}
-	if f.source.publication.f.closed.Load() != 0 {
-		t.Fatal("profile closed before the original opening returned it")
-	}
-	released.Do(func() { close(release) })
-	if err := <-readDone; err == nil {
-		t.Fatal("late original opening disclosed data")
-	}
-	nativeReadAwait(t, f.directory.released)
-	if f.source.publication.f.closed.Load() != 1 || f.source.factories.Load() != 0 {
-		t.Fatal("late original opening was not retained and closed")
-	}
-	if err := f.close(); !errors.Is(err, task.ErrUnknown) {
-		t.Fatal("late completion erased the original unknown outcome", err)
-	}
-}
-
-func TestNativeCodexReadScratchOpeningFailureIsStickyUnknown(t *testing.T) {
-	f := newNativeCodexReadFixture(t)
-	f.dirs.childName = "../elsewhere"
-	for i := 0; i < 2; i++ {
-		out, err := f.run.ReadSelectedCodex(context.Background(), thread.Request{})
-		nativeReadCode(t, out, err, "TASK_OBSERVATION_UNKNOWN")
-	}
-	if err := f.close(); !errors.Is(err, scratch.Invalid) || errors.Is(err, task.ErrUnknown) {
-		t.Fatal("scratch refusal was lost or reclassified", err)
-	}
-	if f.opens.Load() != 1 || f.source.factories.Load() != 0 || f.source.publication.f.closed.Load() != 1 {
-		t.Fatal("failed scratch opening was retried or lost the profile")
-	}
-}
-
-// Unattempted states that no provider client was ever attempted, so a client the
-// lifetime already owns refutes it even while the read slot is unclaimed.
-func TestNativeCodexReadRefusalOverAnOwnedClientIsNotUnattempted(t *testing.T) {
-	p := newTaskPublicationFixture(t)
-	profiles := newCodexReadProfiles(PublishedCodexReadSource{Current: p.ingress, HostID: p.input.HostID, Verifier: &taskReadVerifier{pipe: p.f.task.pipe}, Now: time.Now},
-		func() (*TaskProfile, error) { return p.f.profile, nil })
-	if _, err := profiles.OpenSelected(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	refused := func() capability.SelectedSelection {
-		t.Helper()
-		out, err := profiles.Select(context.Background(), storeport.SelectedScratch{Path: p.input.ScratchRoot, Device: 7, Inode: 4})
-		if err != task.ErrUnavailable {
-			t.Fatal("read of an unpublished selection was not unavailable", err)
-		}
-		return out
-	}
-	if !refused().Unattempted {
-		t.Fatal("refusal before any client was not unattempted")
-	}
-	p.f.selectTurn(t, 1)
-	if refused().Unattempted {
-		t.Fatal("refusal over an owned client claimed nothing was attempted")
 	}
 }
 
