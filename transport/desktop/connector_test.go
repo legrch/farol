@@ -64,11 +64,27 @@ func TestConnectorConfigAcceptsCompleteSelectedCapabilitiesOnly(t *testing.T) {
 		"computer.workspace.edit", "computer.workspace.remove", "computer.workspace.mutation.read",
 		"computer.process.start", "computer.process.read", "computer.process.cancel", "task.codex.selected.read",
 		"operation.log.append", "operation.log.labels", "operation.log.lookup", "operation.log.flush",
+		"task.handoff.catalogue", "task.handoff.list", "task.handoff.status", "task.handoff.result", "task.handoff.operation",
+		"task.handoff.create", "task.handoff.message", "task.handoff.continue", "task.handoff.stop",
 	} {
 		config.Methods[name] = handler
 	}
-	if len(config.Methods) != 20 || validateConnectorConfig(config) != nil {
+	if len(config.Methods) != 29 || validateConnectorConfig(config) != nil {
 		t.Fatal("complete selected capability set rejected")
+	}
+	// The wire knows every offered name, and every other wire name is refused.
+	for _, name := range wire.MethodNames() {
+		if _, offered := config.Methods[name]; offered {
+			continue
+		}
+		if validateConnectorConfig(ConnectorConfig{Endpoint: config.Endpoint, Methods: map[string]Method{name: handler}}) == nil {
+			t.Fatal("unselected method accepted", name)
+		}
+	}
+	for name := range config.Methods {
+		if !wire.KnownMethod(name) {
+			t.Fatal("offered method is not on the wire", name)
+		}
 	}
 	delete(config.Methods, "computer.process.cancel")
 	if validateConnectorConfig(config) == nil {
@@ -312,6 +328,46 @@ func TestConnectorProcessSliceHandshake(t *testing.T) {
 	_ = client.Close()
 	if err := <-done; err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestConnectorHandoffEffectsNeedEveryHandoffRead(t *testing.T) {
+	handler := Method{Handle: func(context.Context, Request) (*Outcome, error) {
+		return &Outcome{Status: "ok", Data: json.RawMessage(`{}`)}, nil
+	}}
+	endpoint := wire.ComputerConnectorEndpoint{
+		Binding:    wire.ComputerConnectorBinding{BuildId: "build", ProfileId: "profile", BackendGeneration: "backend", RuntimeId: "runtime", ConnectorGeneration: "1"},
+		SocketPath: "/private/tmp/fixture.sock", Token: strings.Repeat("a", 64),
+	}
+	reads := []string{"task.handoff.catalogue", "task.handoff.list", "task.handoff.status", "task.handoff.result", "task.handoff.operation"}
+	methods := map[string]Method{}
+	for _, name := range reads {
+		methods[name] = handler
+		config := ConnectorConfig{Endpoint: endpoint, Methods: map[string]Method{name: handler}}
+		if wire.RequiresOperationID(name) || validateConnectorConfig(config) != nil {
+			t.Fatal("a read is not served alone", name)
+		}
+	}
+	for _, effect := range []string{"task.handoff.create", "task.handoff.message", "task.handoff.continue", "task.handoff.stop"} {
+		if !wire.RequiresOperationID(effect) {
+			t.Fatal("effect without an operation identity", effect)
+		}
+		config := ConnectorConfig{Endpoint: endpoint, Methods: maps.Clone(methods)}
+		config.Methods[effect] = handler
+		if validateConnectorConfig(config) != nil {
+			t.Fatal("effect with its reads refused", effect)
+		}
+		for _, read := range reads {
+			delete(config.Methods, read)
+			if validateConnectorConfig(config) != ErrConnectorUnavailable {
+				t.Fatal("effect accepted without a read", effect, read)
+			}
+			config.Methods[read] = Method{}
+			if validateConnectorConfig(config) != ErrConnectorUnavailable {
+				t.Fatal("effect accepted with an empty read", effect, read)
+			}
+			config.Methods[read] = handler
+		}
 	}
 }
 

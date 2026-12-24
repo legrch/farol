@@ -35,6 +35,14 @@ chatgpt.toggle-sidebar
 chatgpt.verification-return
 chatgpt.verify
 codex_selected_thread_read
+coding_project_list
+coding_task_continue
+coding_task_create
+coding_task_list
+coding_task_message
+coding_task_operation_read
+coding_task_status
+coding_task_stop
 computer.ack-workspace-edit
 computer.add-workspace
 computer.apply-workspace-edit

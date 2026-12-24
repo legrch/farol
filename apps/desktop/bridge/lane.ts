@@ -29,6 +29,17 @@ export function wireRequestId(
     : `desktop-poll-${lane}:${nonce}:${sequence}`;
 }
 
+// How long the connector's stream waits for a call that Go answers within its
+// 15 s execution lease: the lease and a margin for delivery. A call that expires
+// there ends the whole stream, so it is not given up while Go may still answer.
+// The lease starts when Go reaches the call, so for a call that names no
+// deadline this is how long the engine may be silent: an answer to a call sent
+// before it starts the wait anew.
+export const leaseAnswerMillis = 18_000;
+// What such a call may wait in all, however busy the engine stays: the longest
+// deadline a caller may name.
+export const queuedAnswerMillis = 30_000;
+
 // Trusted host budget only; never sent as transport or provider authority.
 export function validCallDeadline(
   timeoutMs: number,
