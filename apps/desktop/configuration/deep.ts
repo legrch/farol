@@ -76,6 +76,8 @@ export type ConfigurationDeepPorts = Readonly<{
   pendingChatGptAttachmentTask: () => object | null;
   recoverableChatGptTask: () => object | null;
   connectorStartInFlight: () => Promise<void> | null;
+  directChatStart: () => object | null;
+  goReadonlyConversation: () => object | null;
   summaryFenceRecovery: () => SummaryFenceRecovery | null;
   desktopAdmission: Pick<
     DesktopAdmission,
@@ -90,7 +92,6 @@ export type ConfigurationDeepPorts = Readonly<{
   configurationFailure: (
     code: Extract<ProductConfigurationResult, { ok: false }>["error"],
   ) => ProductConfigurationResult;
-  chatGptConversationAdmissionFailure: () => ProductConfigurationResult | null;
   currentSurfaceLayout: () => Readonly<{ pageVisible: boolean }> | null;
   connectorRuntimeUncertain: typeof connectorRuntimeUncertain;
   computerConnectorAdmission: typeof computerConnectorAdmission;
@@ -125,12 +126,13 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
     pendingChatGptAttachmentTask,
     recoverableChatGptTask,
     connectorStartInFlight,
+    directChatStart,
+    goReadonlyConversation,
     summaryFenceRecovery,
     desktopAdmission,
     operationLedger,
     buildIdentity,
     configurationFailure,
-    chatGptConversationAdmissionFailure,
     currentSurfaceLayout,
     connectorRuntimeUncertain,
     computerConnectorAdmission,
@@ -139,6 +141,11 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
     connectorWorkspaceSelection,
     connectorAppBindingCurrent,
   } = ports;
+
+  // The check types into the page on screen and reads no reply, so what is
+  // saved of a conversation does not refuse it; a conversation under way does.
+  const conversationRunning = () =>
+    directChatStart() !== null || goReadonlyConversation() !== null;
 
   async function runManualDeepTest(
     operationId: string,
@@ -192,6 +199,7 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
       desktopAdmission.occupied("connector-task") ||
       pendingChatGptReadonlyTask() !== null ||
       pendingChatGptAttachmentTask() !== null ||
+      conversationRunning() ||
       connectorStartInFlight() !== null
     )
       return refuse("CHATGPT_TASK_IN_PROGRESS");
@@ -246,8 +254,6 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
       (routeTaskId === "" && !browserHomeSurfaceOpen())
     )
       return refuse("CHATGPT_ROUTE_UNAVAILABLE");
-    const conversationFailure = chatGptConversationAdmissionFailure();
-    if (conversationFailure) return conversationFailure;
     const selected = settings.connectors.secureMcp;
     const attachment = currentConnectorAttachment(
       settings,
@@ -346,15 +352,14 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
         connectorAppBindingCurrent(latest.settings, expected, workspaceOf)
       );
     };
-    // The challenge above may have been awaited: ask for the lane and for the
-    // saved conversation again.
+    // The challenge above may have been awaited: ask for the lanes and for a
+    // conversation again.
     if (
       desktopAdmission.occupied("chatgpt-task") ||
-      desktopAdmission.occupied("connector-task")
+      desktopAdmission.occupied("connector-task") ||
+      conversationRunning()
     )
       return configurationFailure("CHATGPT_TASK_IN_PROGRESS");
-    const changed = chatGptConversationAdmissionFailure();
-    if (changed) return changed;
     const chatAdmission = desktopAdmission.reserveAdmitted("chatgpt-task");
     const connectorAdmission = desktopAdmission.reserveAdmitted(
       "connector-task",
