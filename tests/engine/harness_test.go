@@ -90,6 +90,9 @@ type fixture struct {
 	client *tunnel
 	// folder is the approved folder's name, which the engine gave it.
 	folder string
+	// starter, where set, starts an engine's process in the stead of watched and
+	// closes its exited once the process left.
+	starter func(*testing.T, *engine)
 }
 
 type ending int
@@ -360,10 +363,13 @@ func (fx *fixture) launch(t *testing.T) *engine {
 	receive, send, err := os.Pipe()
 	must(t, err)
 	e.command.Stdout = send
-	must(t, e.command.Start())
+	starter := fx.starter
+	if starter == nil {
+		starter = watched
+	}
+	starter(t, e)
 	must(t, send.Close())
 	e.input = input
-	go func() { e.exit = e.command.Wait(); close(e.exited) }()
 	e.peer, e.output = newPeer(t, input, receive), receive
 	t.Cleanup(func() {
 		// Also when ending it fails: why an engine left is in its standard error.
@@ -382,6 +388,13 @@ func (fx *fixture) launch(t *testing.T) *engine {
 		}
 	})
 	return e
+}
+
+// watched starts an engine's process and waits for it to leave.
+func watched(t *testing.T, e *engine) {
+	t.Helper()
+	must(t, e.command.Start())
+	go func() { e.exit = e.command.Wait(); close(e.exited) }()
 }
 
 func greeting() wire.Handshake {
