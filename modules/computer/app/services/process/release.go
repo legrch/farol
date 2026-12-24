@@ -11,7 +11,7 @@ import (
 // released is what an attempt keeps of a published result whose output it no
 // longer holds. It does not change once set.
 type released struct {
-	stdout, stderr [sha256.Size]byte
+	stdout, stderr [32]byte
 	audit          TerminalAudit
 	observed       bool
 }
