@@ -261,6 +261,32 @@ const SAID_ON_EVERY_STEP: readonly {
     said: NOT_SAVED.SETTINGS_NOT_SAVED_CONNECTION_STOPPED!,
   },
 ];
+// What a change that was saved still has to say: something after it was not
+// confirmed or not recorded. Told as the rows above are, over anything else the
+// step says.
+const SAID_AFTER_SAVING: Readonly<Record<string, string>> = {
+  CONNECTOR_STOP_UNCONFIRMED:
+    "Saved. Farol could not confirm that the connection stopped. Quit Farol and open it again.",
+  SETTINGS_SAVED_ACCESS_HELD:
+    "Saved. Farol stopped serving the earlier access but could not record that. Quit Farol and open it again. If this stays, export a diagnostic for support.",
+  SETTINGS_SAVED_ACCESS_UNPROVEN:
+    "Saved, but Farol cannot confirm that the earlier access has ended. Quit Farol and open it again.",
+};
+export function savedCaveat(result: Intent | null | undefined): string | null {
+  // Unproven access is no success; the others are told of one.
+  const state =
+    result?.code === "SETTINGS_SAVED_ACCESS_UNPROVEN" ? "unknown" : "applied";
+  if (result?.state !== state) return null;
+  return SAID_AFTER_SAVING[result.code ?? ""] ?? null;
+}
+// Go holds access that it took away and could not record until it ends, so the
+// sentence stays with the snapshot, whatever the last press answered.
+export function heldSaid(snapshot: WindowSnapshot): string | null {
+  const configuration = snapshot.configuration;
+  const held =
+    configuration?.status === "ready" ? configuration.accessHeld : undefined;
+  return held ? SAID_AFTER_SAVING[held]! : null;
+}
 export function everyStepRefusal(
   result: Intent | null | undefined,
 ): string | null {
@@ -497,6 +523,37 @@ export function setupStepCheck(
     step === "signin" && refusal?.code === "CHATGPT_ROUTE_UNAVAILABLE";
   // Before other refusals of this step and over a result that is still unknown.
   const always = refusals.map(everyStepRefusal).find(Boolean) ?? null;
+  // A Stop that was not confirmed is answered by a Stop, a start or a connect
+  // applied after it.
+  const order = (intent: Intent) => snapshot.setupCheckOrder?.[intent.id] ?? 0;
+  const ended = Math.max(
+    0,
+    ...[...Object.values(snapshot.intents), ...local]
+      .filter(
+        (intent) =>
+          intent.state === "applied" &&
+          /^settings:connector\.(?:stop|start|save-and-connect):/u.test(
+            intent.id,
+          ),
+      )
+      .map(order),
+  );
+  const caveated = intents.filter(
+    (intent) =>
+      savedCaveat(intent) &&
+      !(intent.code === "CONNECTOR_STOP_UNCONFIRMED" && ended > order(intent)),
+  );
+  const newest = caveated.reduce<Intent | undefined>(
+    (held, intent) => (held && order(held) >= order(intent) ? held : intent),
+    undefined,
+  );
+  // A refusal after the newest of them says the cause. What Go still holds is
+  // said until its core ends.
+  const caveat =
+    heldSaid(snapshot) ??
+    (newest && refusals.some((intent) => order(intent) > order(newest))
+      ? null
+      : savedCaveat(newest));
   const refusalCause =
     always ??
     (pageNotReady ? SIGN_IN_PAGE_NOT_READY : null) ??
@@ -642,19 +699,20 @@ export function setupStepCheck(
       : state === "refused" || (state === "success" && refusals.length > 0)
         ? [...refusals, ...(blockingRefusal ? [blockingRefusal] : [])]
         : [];
-  const cause = state === "success" ? said : (always ?? waited ?? said);
+  const cause =
+    state === "success" ? said : (always ?? caveat ?? waited ?? said);
   return {
     state,
     allowed: state === "success",
-    failures: behind.map(
+    failures: [...behind, ...(state === "success" ? caveated : [])].map(
       (intent) => `${intent.id}#${snapshot.setupCheckOrder?.[intent.id] ?? 0}`,
     ),
     cause,
     waited,
     actionError:
-      state === "success" && refusals.length > 0
+      state === "success" && (caveat || refusals.length > 0)
         ? {
-            cause: refusalCause,
+            cause: caveat ?? refusalCause,
             action: refusalAction,
           }
         : null,

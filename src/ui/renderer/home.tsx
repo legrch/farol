@@ -16,6 +16,7 @@ import {
   connectorVerificationInFlight,
   everyStepRefusal,
   setupStepCheck,
+  heldSaid,
   setupProves,
   unknownOwner,
 } from "./setup-gate";
@@ -411,9 +412,22 @@ export function Home({ snapshot, facade }: Props) {
       setChecking(false);
     }
   }
+  const held = heldSaid(snapshot);
   return (
     <div className="home-candidate" data-home-view="overview">
       <h1>Home</h1>
+      {held ? (
+        <section
+          className="home-status-card home-health-warning"
+          role="status"
+          aria-label="Access change not recorded"
+        >
+          <div>
+            <h2>Restart Farol</h2>
+            <p>{held}</p>
+          </div>
+        </section>
+      ) : null}
       {snapshot.independentSession ? (
         <section
           className="home-status-card home-health-warning"

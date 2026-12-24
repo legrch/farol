@@ -677,6 +677,84 @@ describe("Setup Folders page", () => {
     },
   );
 
+  // Saved, with something after it that was not confirmed: the folder page says
+  // it, whatever its step shows.
+  it.each(
+    (["read only", "removal"] as const).flatMap((change_) =>
+      (["confirmed", "unconfirmed"] as const).flatMap((step) =>
+        (
+          [
+            [
+              "CONNECTOR_STOP_UNCONFIRMED",
+              "Saved. Farol could not confirm that the connection stopped. Quit Farol and open it again.",
+            ],
+            [
+              "SETTINGS_SAVED_ACCESS_HELD",
+              "Saved. Farol stopped serving the earlier access but could not record that.",
+            ],
+          ] as const
+        ).map(([code, said]) => [change_, step, code, said] as const),
+      ),
+    ),
+  )(
+    "says what a saved %s on a %s folder step left open (%s)",
+    async (change_, step, code, said) => {
+      const value = reducible();
+      if (step === "unconfirmed")
+        value.computer.workspaces[0]!.accessCheck = null;
+      const h = await folders(value);
+      h.reply(async () => ({
+        ok: true,
+        caveat: code,
+        snapshot: h.configuration(),
+      }));
+      if (change_ === "read only") await change(controls(h).readOnly, "read");
+      else await h.click("Remove scratch");
+      await vi.waitFor(() =>
+        expect(h.host.textContent!.split(said)).toHaveLength(2),
+      );
+    },
+  );
+
+  // Go says it with its state until its core ends, so no later answer takes the
+  // sentence away: not a check that fails and withdraws what it had.
+  it.each([
+    [
+      "SETTINGS_SAVED_ACCESS_HELD",
+      "Saved. Farol stopped serving the earlier access but could not record that.",
+    ],
+    [
+      "SETTINGS_SAVED_ACCESS_UNPROVEN",
+      "Saved, but Farol cannot confirm that the earlier access has ended.",
+    ],
+  ] as const)("keeps saying %s until the next core", async (held, said) => {
+    const home = await mount({
+      shell: true,
+      value: reducible(),
+      accessHeld: held,
+    });
+    await act(async () => home.c.navigate({ area: "home" }));
+    expect(home.host.textContent!.split(said)).toHaveLength(2);
+    await home.dispose();
+    const value = reducible();
+    value.computer.workspaces[1]!.accessCheck = null;
+    const h = await mount({ step: "folders", value, accessHeld: held });
+    const once = () => expect(h.host.textContent!.split(said)).toHaveLength(2);
+    once();
+    h.reply(async () => ({
+      ok: false,
+      error: "WORKSPACE_VERIFICATION_FAILED",
+      snapshot: h.configuration(),
+    }));
+    await h.click("Check access");
+    await vi.waitFor(() =>
+      expect(h.f.api.configure).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: "computer.verify-workspace" }),
+      ),
+    );
+    once();
+  });
+
   it("does not call a refusal the last action once a later change was applied", async () => {
     const h = await folders(reducible());
     h.reply(async () => ({

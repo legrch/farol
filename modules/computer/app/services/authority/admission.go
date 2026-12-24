@@ -103,9 +103,9 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 	if code := rule.Refusal(s.facts()); code != "" {
 		return s.refused(ctx, code)
 	}
-	// Taking access away waits for no stop that cannot be had: the settings
-	// owner withdraws the approval before it writes, so what may still run gets
-	// nothing it had.
+	// Taking access away waits for no stop that cannot be had, and for nothing
+	// that cannot be read: the settings owner withdraws the approval before it
+	// writes, so what may still run gets nothing it had.
 	reduces := admission.Reduces(kind, command.Command.Text("access"), command.Command.Text("commands"))
 	var unconfirmed bool
 	var failed error
@@ -130,11 +130,12 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 	// native holds cannot be made again, and no start and no running core
 	// finishes it. Refusing here too would leave the owner no way to change the
 	// folders.
-	ledger, err := s.deps.Stops.Status(ctx)
-	if err != nil {
-		// A journal that cannot be read admits nothing. What it last knew
-		// words the refusal of a change which gives access.
-		if !reduces && ledger.Pending() {
+	ledger, unread := s.deps.Stops.Status(ctx)
+	// A journal that cannot be read admits no change which gives access; what it
+	// last knew words that refusal. It refuses nothing that takes access away,
+	// and counts there as a Stop that was not confirmed.
+	if unread != nil && !reduces {
+		if ledger.Pending() {
 			return s.refused(ctx, codeStopUnfinished)
 		}
 		return s.unknown(ctx, codeUnconfirmed)
@@ -161,7 +162,9 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 		// A connector that runs is stopped as any Stop stops it, with no
 		// original stop that would have to be finished, and the change is made
 		// whether or not the stop is confirmed.
-		unstopped = failed != nil || unconfirmed || restricted || s.unsettled(ctx)
+		unstopped = failed != nil || unconfirmed || unread != nil || restricted || s.unsettled(ctx)
+		// running says a connector ran that nothing confirmed stopped.
+		var running bool
 		switch {
 		case s.deps.Connector.Running():
 			if s.unsaved(ctx, command.Command) {
@@ -170,14 +173,18 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 			_, err := s.deps.Connector.Halt(ctx, capability.OriginalHalt{})
 			result.ConnectorStopped = err == nil
 			unstopped = err != nil || s.deps.Connector.Unresolved()
+			running = unstopped
 		case !unstopped:
+			// Nothing asked, for whatever reason, is nothing confirmed.
 			asked, err := s.deps.Connector.StopIdle(ctx)
-			if err == nil && !asked {
-				return s.refused(ctx, codeTransition)
-			}
-			unstopped = err != nil
+			unstopped = err != nil || !asked
 		}
 		outcome := apply()
+		// The success says that nothing confirmed the stop. What the writer
+		// says of it itself stays, unless a connector ran.
+		if unstopped && outcome.Status == Done && (running || outcome.Code == "") {
+			outcome.Code = codeUnconfirmed
+		}
 		if result.ConnectorStopped {
 			// The proof of a connection that ended says nothing more: as after
 			// a Stop, and nothing reads one that stays.

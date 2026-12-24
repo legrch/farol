@@ -16,6 +16,7 @@ import {
 } from "../../../src/ui/renderer/setup-checklist";
 import {
   everyStepRefusal,
+  savedCaveat,
   folderRefusal,
   NOT_SAVED,
 } from "../../../src/ui/renderer/setup-gate";
@@ -187,7 +188,7 @@ export function actionFeedback(result: Intent): string {
   if (result.state === "refused" && fencesNothing(result.id))
     return "The support file was not saved. Try again, or choose another folder.";
   if (unconfirmedStop(result)) return STOP_UNCONFIRMED;
-  const always = everyStepRefusal(result);
+  const always = savedCaveat(result) ?? everyStepRefusal(result);
   if (always) return always;
   const unsaved = NOT_SAVED[result.code ?? ""];
   if (unsaved) return unsaved;

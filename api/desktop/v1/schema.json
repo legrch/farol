@@ -3993,6 +3993,14 @@
         "sequence": { "type": "decimal" },
         "document": { "type": "string", "maxBytes": 524288, "optional": true },
         "error": { "type": "text", "optional": true },
+        "held": {
+          "type": "text",
+          "values": [
+            "SETTINGS_SAVED_ACCESS_HELD",
+            "SETTINGS_SAVED_ACCESS_UNPROVEN"
+          ],
+          "optional": true
+        },
         "served": { "type": "text", "values": ["none", "empty", "granted"] },
         "publication": {
           "type": "ComputerAuthorityPublication",

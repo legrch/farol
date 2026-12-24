@@ -553,11 +553,15 @@ the revision of that Stop. A step that fails ends the confirmation, not the halt
 the tunnel is stopped and the session closed whatever the lifecycle said.
 
 - `Stop` is the ordinary Stop, the owner's or Quit's. It is refused, with
-  nothing withdrawn or sent, while an original stop restricts. The owner's is
-  answered `AUTHORITY_STOP_UNFINISHED` where no holder has the reservation: only
-  a restart of Farol gets past it. Quit's and an update's, a Stop beside a change
-  under way and one over a journal that cannot be read and holds no such stop are
-  answered `CONNECTOR_STOP_UNCONFIRMED`. Otherwise it withdraws the start under way, waits for its end
+  nothing withdrawn or sent, while the journal reads that an original stop
+  restricts. The owner's is answered `AUTHORITY_STOP_UNFINISHED` where no holder
+  has the reservation: only a restart of Farol gets past it. Quit's and an
+  update's and a Stop beside a change under way are answered
+  `CONNECTOR_STOP_UNCONFIRMED`. A journal that cannot be read holds no Stop
+  back, also where it last knew of such a stop: nobody can finish what is pending
+  in it, and stopping only takes away. The halt runs, the tunnel is stopped and
+  the session closed; what the dead store does not record leaves the Stop
+  unconfirmed. Otherwise it withdraws the start under way, waits for its end
   inside the halt until the caller's deadline, and admits no start until it ends.
   A second `Stop` joins the one under way. A fresh session with no start under
   way, no tunnel running and no Stop left unconfirmed asks the tunnel's owner

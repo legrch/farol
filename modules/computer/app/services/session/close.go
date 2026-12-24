@@ -37,7 +37,7 @@ type CloseResult struct {
 
 // Close closes the current slot of exactly the given binding. An original
 // Stop Close is admitted only for the connector its parent recorded; an
-// ordinary Close only while no original Stop is pending. The operation ID is
+// ordinary Close unless an original Stop reads as pending. The operation ID is
 // claimed before any close IO; a failed close keeps the slot and its memoized
 // error, and every later Close returns that error without new IO.
 func (s *Service[A]) Close(ctx context.Context, cmd CloseCommand) (*CloseResult, error) {
@@ -59,8 +59,9 @@ func (s *Service[A]) Close(ctx context.Context, cmd CloseCommand) (*CloseResult,
 		if s.restriction == nil {
 			return nil, s.unavailable()
 		}
-		restricted, err := s.restriction.StopRestricted(ctx)
-		if err != nil || restricted {
+		// A journal that cannot be read holds no Close: it only takes away, and
+		// what the dead store then does not record is the Close's own failure.
+		if restricted, err := s.restriction.StopRestricted(ctx); err == nil && restricted {
 			return nil, s.unavailable()
 		}
 	}

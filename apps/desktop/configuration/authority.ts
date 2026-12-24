@@ -39,6 +39,12 @@ export type AuthorityCommand = Extract<
 type Refused = Extract<ProductConfigurationResult, { ok: false }>["error"];
 
 const codes = ProductConfigurationResultSchema.options[1].shape.error;
+const caveats = ProductConfigurationResultSchema.options[0].shape.caveat;
+
+/** What a done answer says was saved without being confirmed or recorded. */
+export function caveatOf(code: string | undefined) {
+  return caveats.safeParse(code).data;
+}
 
 /**
  * The code of an answer that is not plainly done, as the window knows it. One
@@ -96,12 +102,14 @@ export function createAuthorityCommands(ports: AuthorityCommandPorts) {
       },
     };
     const reply = await ports.authority.change(command, effect);
-    return reply.status === "done"
-      ? ProductConfigurationResultSchema.parse({
-          ok: true,
-          snapshot: ports.configuration()!.snapshot(),
-        })
-      : ports.configurationFailure(authorityFailure(reply));
+    if (reply.status !== "done")
+      return ports.configurationFailure(authorityFailure(reply));
+    const caveat = caveatOf(reply.code);
+    return ProductConfigurationResultSchema.parse({
+      ok: true,
+      snapshot: ports.configuration()!.snapshot(),
+      ...(caveat ? { caveat } : {}),
+    });
   }
 
   return Object.freeze({ change });
