@@ -99,24 +99,22 @@ export function Settings({
     !feedback.unretained && onlyFileMark(snapshot, retained(snapshot));
   // An engine that is down says so itself; no page asks for a refresh then.
   const down = engineDown(snapshot.engine);
-  const computerPauseReason = down
-    ? ""
-    : fileMarkOnly
-      ? folderCheck(snapshot) === "checking"
-        ? "Farol is checking folder access."
-        : folderCheck(snapshot) === "stop-unconfirmed"
-          ? "The connection stop is not confirmed, so folder access is not checked."
-          : null
-      : feedback.unretained || computerFences.unknown
-        ? "The last action could not be confirmed. Refresh its saved result before continuing; do not repeat it."
-        : computerFences.pending
-          ? "Wait for the current check to finish."
-          : snapshot.status !== "current" ||
-              snapshot.runtime !== "ready" ||
-              !snapshot.buildId ||
-              configuration?.status !== "ready"
-            ? "Farol could not read the current status. Refresh it before continuing."
-            : null;
+  const computerPauseReason = fileMarkOnly
+    ? folderCheck(snapshot) === "checking"
+      ? "Farol is checking folder access."
+      : folderCheck(snapshot) === "stop-unconfirmed"
+        ? "The connection stop is not confirmed, so folder access is not checked."
+        : null
+    : feedback.unretained || computerFences.unknown
+      ? "The last action could not be confirmed. Refresh its saved result before continuing; do not repeat it."
+      : computerFences.pending
+        ? "Wait for the current check to finish."
+        : snapshot.status !== "current" ||
+            snapshot.runtime !== "ready" ||
+            !snapshot.buildId ||
+            configuration?.status !== "ready"
+          ? "Farol could not read the current status. Refresh it before continuing."
+          : null;
   const actions: Actions = {
     async refresh() {
       const owner = refreshOwner.current;

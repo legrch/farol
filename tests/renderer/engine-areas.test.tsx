@@ -15,6 +15,14 @@ import { readySettings } from "./setup-fixture";
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
+// jsdom has no modal dialogs.
+HTMLDialogElement.prototype.showModal = function () {
+  this.open = true;
+};
+HTMLDialogElement.prototype.close = function () {
+  this.open = false;
+};
+
 const cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0)) await cleanup();
@@ -36,14 +44,23 @@ const places = [
   { area: "settings", page: "appearance" },
   { area: "settings", page: "shortcuts" },
 ] as const;
-const sheets = ["update", "update-recovery", "unresolved-actions"] as const;
+// The sheets that can be left open when the engine goes, and where.
+const sheets = [
+  ["activity", "update"],
+  ["activity", "update-recovery"],
+  ["activity", "unresolved-actions"],
+  ["activity", "search"],
+  ["activity", "connection-tests"],
+  ["activity", "deep-test"],
+  ["chatgpt", "task"],
+] as const;
 
 // Words of a window that judges a connection or a check, or that asks for one.
 const untrue =
-  /Refresh|Not connected yet|Connection available|Checking|needs attention ·|connection needs|could not be opened|has not been confirmed|has not passed|could not read|Settings are unavailable|Finish setup|Continue setup|Start setup|Enter your tunnel|Sign in to your|Test in ChatGPT|steps ready|connection checks are shown/u;
+  /Refresh|Not connected yet|Connection available|Checking|needs attention ·|connection needs|could not be opened|has not been confirmed|has not passed|could not read|Settings are unavailable|Finish setup|Continue setup|Start setup|Enter your tunnel|Sign in to your|steps ready|connection checks are shown/u;
 // Actions that need the engine.
 const needsEngine =
-  /^(Refresh|Ping|Test in ChatGPT|Check |Re-check|Connect$|Save and connect|Disconnect|\+ Add workspace|Remove |Sign in|Open ChatGPT|Open OpenAI|Read the setup guide|Start setup|Continue setup|Review test results|View chat|Prepare|Save shortcuts|Restore|Chat options|More checks|Save app name)/u;
+  /^(Refresh|Ping|Test in ChatGPT|Check |Re-check|Connect$|Save and connect|Disconnect|\+ Add workspace|Remove |Sign in |Open ChatGPT|Open OpenAI|Read the setup guide|Start setup|Continue setup|Review test results|View chat|Prepare|Save shortcuts|Restore|Chat options|More checks|Full check|Previous |Save app name)/u;
 
 async function window_(dismissed: boolean) {
   const f = fixture();
@@ -134,8 +151,10 @@ describe.each(["restarting", "stopped"] as const)(
           look(`${name}, toolbar`, w.host.querySelector("header")!);
         }
         look("rail", w.host.querySelector("nav")!);
-        await w.go({ area: "activity" });
-        for (const sheet of sheets) {
+        for (const [area, sheet] of sheets) {
+          await w.go(
+            area === "chatgpt" ? { area, taskId: "task-1" } : { area },
+          );
           await act(async () => w.c.overlay(sheet));
           look(sheet, w.host.querySelector("dialog")!);
           await act(async () => w.c.overlay("none"));
@@ -154,7 +173,9 @@ describe.each(["restarting", "stopped"] as const)(
       await w.go({ area: "home" });
       expect(words(w.host.querySelector("main")!)).toContain("Task 1");
       await w.go({ area: "setup", setupStep: "folders" });
-      expect(words(w.host.querySelector("main")!)).toContain("Project");
+      expect(words(w.host.querySelector("main")!)).toContain(
+        "/approved/project",
+      );
     });
   },
 );
