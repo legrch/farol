@@ -110,10 +110,16 @@ func Closes(name string) bool { return name == Stopping || strings.HasPrefix(nam
 //     member holds the shared lifetime lock before it writes its marker and for
 //     as long as it lives, and member markers are read only under the exclusive
 //     lock.
-//   - A cut preparation admits nobody and is refused.
+//   - A cut preparation admits nobody and stands for none. It can only be
+//     revoked (Revocable).
 func Stands(name, content string) bool {
 	return content == Content || (Closes(name) || instance.MatchString(name)) && strings.HasPrefix(Content, content)
 }
+
+// Revocable reports whether a preparation's marker holding content can be
+// revoked: a whole one, or the beginning that a cut write of an older version
+// left, which would otherwise refuse every later start.
+func Revocable(content string) bool { return strings.HasPrefix(Content, content) }
 
 // Digest reports whether s names one launch contract.
 func Digest(s string) bool { return digest.MatchString(s) }

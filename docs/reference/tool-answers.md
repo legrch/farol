@@ -47,9 +47,25 @@ may have been counted.
 | Access changed since the connection started    | `computer_workspace_catalogue`, then the owner reconnects   |
 | The access does not allow it                   | The owner decides, in Setup → Workspaces (Access, Commands) |
 | Arguments, text or path of a file              | Correct them; read or list first                            |
+| A command's folder cannot be used, or is gone  | See with `computer_workspace_list`; then ask the owner      |
 | An operation ID already stands for something   | Read that record before anything else                       |
 | A task is busy, moved on or in another state   | Read the list, project or status named                      |
 | Farol's own records, helper or lock fail       | Tell the owner                                              |
+
+## What an answer leaves out, and what a read waits for
+
+A workspace, command or mutation record answer does not repeat who asked: owner,
+session, task, participant, turn, generation, call ID, computer generation and
+origin stay in the bridge, which has matched the answer by them. No tool takes
+any of them, and the operations log still records the whole answer.
+
+`computer_shell_read` of a running command waits up to 8 seconds. It answers
+when the command ends, when a 64 KiB page is waiting, or when output that is
+waiting has been quiet for a second.
+
+A `computer_shell_start` sent again on the same connection, with the same
+operation ID and the same request, still answers `unknown`, and gives back the
+handle of the command it started.
 
 ## Known
 
