@@ -8025,6 +8025,7 @@
       "fields": {
         "revision": { "type": "string" },
         "unchanged": { "type": "boolean" },
+        "since": { "type": "string", "optional": true },
         "entries": { "type": "json" },
         "next": { "type": "string", "optional": true },
         "diagnostics": { "type": "json", "optional": true },

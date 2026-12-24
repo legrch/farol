@@ -54,9 +54,11 @@ type Service struct {
 	own    audit.Counters
 	// unsaved says that own holds counts the disk has not taken. They stay owed
 	// until a save succeeds.
-	unsaved  bool
-	pruned   time.Time
-	held     []held
+	unsaved bool
+	pruned  time.Time
+	held    []held
+	// reads counts the revisions this backend has named.
+	reads    int
 	unknown  map[audit.Process]bool
 	observer *audit.Observer
 	// stopping is the start of the core's own stop, stopped that its end was

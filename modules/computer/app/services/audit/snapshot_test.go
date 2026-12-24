@@ -4,8 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math/rand/v2"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -229,5 +232,240 @@ func TestAReadOfAChangingLogStandsForNoState(t *testing.T) {
 	ask()
 	if store.reads != before+1 {
 		t.Fatal(store.reads - before)
+	}
+}
+
+// reader holds the rows as the desktop does: it names its revision and applies
+// what it is answered.
+type reader struct {
+	revision string
+	rows     [][]byte
+}
+
+// answered is how one read of a reader went.
+type answered struct {
+	unchanged, delta bool
+	pages            int
+}
+
+// read asks for what the reader lacks and takes every page of it. An answer
+// that is lost leaves the reader as it was.
+func (r *reader) read(t *testing.T, s *Service, lost bool) answered {
+	t.Helper()
+	ctx := context.Background()
+	page, err := s.Snapshot(ctx, SnapshotQuery{Writer: writer, Known: r.revision})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page.Unchanged {
+		return answered{unchanged: true}
+	}
+	out := answered{delta: page.Since != "", pages: 1}
+	if out.delta && page.Since != r.revision {
+		t.Fatal("built on rows not held", page.Since, r.revision)
+	}
+	parts := slices.Clone(page.Entries)
+	for page.Next != "" {
+		since := page.Since
+		if page, err = s.Snapshot(ctx, SnapshotQuery{Writer: writer, Cursor: page.Next}); err != nil || page.Since != since {
+			t.Fatal(err)
+		}
+		parts, out.pages = append(parts, page.Entries...), out.pages+1
+	}
+	if lost {
+		return out
+	}
+	rows := parts
+	if out.delta {
+		rows = nil
+		for _, part := range parts {
+			var run []int
+			if part[0] != '[' {
+				rows = append(rows, part)
+			} else if json.Unmarshal(part, &run) != nil || len(run) != 2 {
+				t.Fatal(string(part))
+			} else {
+				rows = append(rows, r.rows[run[0]:run[0]+run[1]]...)
+			}
+		}
+	}
+	r.revision, r.rows = page.Revision, rows
+	return out
+}
+
+// retained is every row of the log as it reads now, past all that is held.
+func retained(s *Service) []string {
+	var out []string
+	for _, entry := range s.read(s.current(), writer).Entries {
+		out = append(out, string(audit.Marshal(entry)))
+	}
+	return out
+}
+
+func texts(rows [][]byte) []string {
+	var out []string
+	for _, row := range rows {
+		out = append(out, string(row))
+	}
+	return out
+}
+
+func TestADeltaHoldsWhatTheReaderLacks(t *testing.T) {
+	s, store, _ := composed(t)
+	for n := range 5 {
+		appended(t, s, entry(t, n+1, nil))
+	}
+	window := &reader{}
+	window.read(t, s, false)
+	appended(t, s, entry(t, 6, nil))
+	ctx := context.Background()
+	next, err := s.Snapshot(ctx, SnapshotQuery{Writer: writer, Known: window.revision})
+	if err != nil || next.Since != window.revision || len(next.Entries) != 2 || string(next.Entries[0]) != "[0,5]" {
+		t.Fatal(err, next.Since, texts(next.Entries))
+	}
+	// An older revision than the one answered last is answered in full.
+	appended(t, s, entry(t, 7, nil))
+	if old, _ := s.Snapshot(ctx, SnapshotQuery{Writer: writer, Known: window.revision}); old.Since != "" || len(old.Entries) != 7 {
+		t.Fatal("older", old.Since, len(old.Entries))
+	}
+	// So is a revision of another backend over the same log.
+	window.read(t, s, false)
+	other := New(Dependencies{Repository: store, Clock: &clock{start}, Limits: audit.Kept, Generation: "other", Gate: &sync.Mutex{}})
+	got, _ := other.Snapshot(ctx, SnapshotQuery{Writer: writer, Known: window.revision})
+	if got.Unchanged || got.Since != "" || len(got.Entries) != 7 || got.Revision == window.revision {
+		t.Fatal("another backend", got.Unchanged, got.Since)
+	}
+	// A read held from an earlier state of the files is built on the newest.
+	store.state = "a"
+	window.read(t, s, false)
+	earlier := window.revision
+	// Another file, not another append through this service, which would end
+	// what the held reads say of the log.
+	store.state = "b"
+	added := store.entries[0]
+	added.ID = "88888888-0000-4000-8000-000000000001"
+	store.entries = append(store.entries, added)
+	window.read(t, s, false)
+	store.state, store.entries = "a", store.entries[:len(store.entries)-1]
+	before := store.reads
+	if got := window.read(t, s, false); !got.delta || window.revision != earlier || store.reads != before || len(window.rows) != 7 {
+		t.Fatal("back", got, window.revision, earlier, len(window.rows))
+	}
+	store.state = ""
+	// And a log of which no row stands.
+	store.entries = store.entries[:0]
+	appended(t, s, entry(t, 8, nil))
+	if all, _ := s.Snapshot(ctx, SnapshotQuery{Writer: writer, Known: window.revision}); all.Since != "" || len(all.Entries) != 1 {
+		t.Fatal("no row stands", all.Since)
+	}
+}
+
+// Whatever is written, dropped, rewritten or renamed, over lost answers, more
+// pages than one and a backend that starts again, a reader that applies what it
+// is answered holds the log as a full read does.
+func TestAReaderOfDeltasHoldsTheLog(t *testing.T) {
+	for seed := range uint64(4) {
+		pick := rand.New(rand.NewPCG(seed, 7)).IntN
+		s, store, now := composed(t)
+		window, rows, backend := &reader{}, 0, 0
+		// Long paths, so that the log and a large delta take several pages.
+		long := strings.Repeat("a&<> ", 800)
+		add := func(at int) {
+			rows++
+			appended(t, s, entry(t, rows, map[string]any{"at": start.UnixMilli() + int64(at)}))
+			if pick(3) == 0 {
+				store.entries[len(store.entries)-1].Target.RelativePath = &long
+			}
+		}
+		for range 150 {
+			add(rows)
+		}
+		rewrite := func(at int) {
+			duration := int64(pick(1000))
+			store.entries[at].DurationMs = &duration
+		}
+		writes := []func(){
+			func() { add(rows) },
+			func() { add(pick(rows)) },
+			func() { rewrite(pick(len(store.entries))) },
+			func() {
+				at := pick(len(store.entries))
+				store.entries = slices.Delete(store.entries, at, at+1)
+			},
+			func() {
+				store.entries = store.entries[1+pick(3):]
+				add(rows)
+			},
+			func() {
+				for at := range store.entries {
+					if pick(2) == 0 {
+						rewrite(at)
+					}
+				}
+			},
+			func() {
+				if pick(4) == 0 {
+					for at := range store.entries {
+						rewrite(at)
+					}
+				}
+			},
+			func() {
+				if _, err := s.Label(context.Background(), LabelCommand{Set: true, Workspaces: []Workspace{{ID: "w", Label: strconv.Itoa(pick(3))}}}); err != nil {
+					t.Fatal(err)
+				}
+			},
+			func() { store.counters = map[string]audit.Counters{"other": {WriteFailures: int64(pick(3))}} },
+			// The files can be told or not.
+			func() { store.state = []string{"", "told"}[pick(2)] },
+			func() { now.now = start.Add(time.Duration(pick(3)) * time.Second) },
+			func() {},
+		}
+		var seen struct{ unchanged, delta, full, paged, pagedDelta, lost, restarted int }
+		for step := range 300 {
+			for range 1 + pick(3) {
+				writes[pick(len(writes))]()
+				if len(store.entries) < 20 {
+					for range 100 {
+						add(rows)
+					}
+				}
+			}
+			if pick(30) == 0 {
+				backend++
+				seen.restarted++
+				s = New(Dependencies{Repository: store, Clock: now, Limits: audit.Kept, Generation: "backend" + strconv.Itoa(backend), Gate: &sync.Mutex{}})
+			}
+			// Where the state is told it must move with the rows, which this
+			// log in memory does not do by itself.
+			if store.state != "" {
+				store.state = strconv.Itoa(step)
+			}
+			lost := pick(10) == 0
+			got := window.read(t, s, lost)
+			switch {
+			case lost:
+				seen.lost++
+				continue
+			case got.unchanged:
+				seen.unchanged++
+			case got.delta:
+				seen.delta++
+				if got.pages > 1 {
+					seen.pagedDelta++
+				}
+			default:
+				seen.full++
+				if got.pages > 1 {
+					seen.paged++
+				}
+			}
+			if want := retained(s); !slices.Equal(texts(window.rows), want) {
+				t.Fatal(seed, step, len(window.rows), len(want))
+			}
+		}
+		if seen.unchanged == 0 || seen.delta < 100 || seen.full == 0 || seen.paged == 0 || seen.pagedDelta == 0 || seen.lost == 0 || seen.restarted == 0 {
+			t.Fatalf("seed %d took not every way: %+v", seed, seen)
+		}
 	}
 }

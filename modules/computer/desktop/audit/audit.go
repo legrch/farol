@@ -180,6 +180,9 @@ func (l Log) snapshot(ctx context.Context, _ desktop.Request, value wire.Operati
 	if result.Next != "" {
 		response.Next = &result.Next
 	}
+	if result.Since != "" {
+		response.Since = &result.Since
+	}
 	return desktop.Result(response, nil)
 }
 
