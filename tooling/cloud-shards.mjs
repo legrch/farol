@@ -142,6 +142,7 @@ export const goSeconds = Object.freeze({
   "modules/task/infra/workflow": 4,
   "pkg/kernel/domain/fence": 3,
   "tests/integration/command": 8,
+  "tests/integration/computerroot": 8,
   "tests/native/computer": 4,
   "transport/desktop": 26,
 });
