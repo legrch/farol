@@ -602,6 +602,7 @@ func TestAHandedOffStartThatWasKeptBackIsRefused(t *testing.T) {
 						}
 						return nil
 					})
+					c.message = messageQualification(c.selection)
 					respond := f.handle
 					if respond == nil {
 						respond = f.response
