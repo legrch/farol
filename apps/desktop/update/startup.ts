@@ -618,7 +618,11 @@ export function createStartup(ports: StartupPorts) {
           let manifest = installedManifest;
           if (!manifest) {
             const resolved = await ports.adoptionManifest({ build, root });
-            if (!resolved.ok) throw new Error(resolved.code);
+            // The notice names the time GitHub's limit ends.
+            if (!resolved.ok)
+              throw Object.assign(new Error(resolved.code), {
+                retryAt: resolved.retryAt,
+              });
             manifest = resolved.value;
           }
           let measured: string;
