@@ -14,7 +14,6 @@ import (
 // Each of the three ways a write to the task registry can still be to come.
 func TestDrainSaysThatAWriteIsStillOwed(t *testing.T) {
 	w := newWorld(t)
-	w.strict = false
 	owing := func(want bool) {
 		t.Helper()
 		if result, err := w.service.Drain(ctx, DrainCommand{}); err != nil || result.Owing != want {
@@ -82,7 +81,6 @@ func TestDrainRefusesWhatIsNewAndLetsATurnEnd(t *testing.T) {
 func TestCloseEndsEverythingOnce(t *testing.T) {
 	before := runtime.NumGoroutine()
 	w := newWorld(t)
-	w.strict = false
 	r := w.sent("t", "a")
 	waiting := w.admitted("u", "a")
 	held := w.receive("v", "a")
@@ -144,7 +142,6 @@ func TestCancelAfterCloseRunsOnItsCaller(t *testing.T) {
 // An alarm that already rings when Close comes is waited for.
 func TestCloseWaitsForARingingAlarm(t *testing.T) {
 	w := newWorld(t)
-	w.strict = false
 	w.admitted("t", "a")
 	ringing, release := make(chan struct{}), make(chan struct{})
 	w.at["host.ended"] = func() {
@@ -190,7 +187,6 @@ func TestCloseEndsWithItsContextWhileTheRegistryHangs(t *testing.T) {
 	for _, hung := range []string{"tasks.start", "tasks.finish"} {
 		before := runtime.NumGoroutine()
 		w := newWorld(t)
-		w.strict = false
 		w.page.stop = func(context.Context, string, uint64) turn.Stop { return turn.StopUnknown }
 		r := w.sent("t", "a")
 		blocked, release := make(chan struct{}), make(chan struct{})
