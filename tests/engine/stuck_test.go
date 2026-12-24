@@ -5,6 +5,7 @@ package engine
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -122,6 +123,19 @@ func (fx *fixture) unfinished(t *testing.T) string {
 	return phase
 }
 
+// another is the owner's consent to a second folder: a change of the folders
+// that drains a running connector under an original Stop. A change which only
+// takes access away records none.
+func (fx *fixture) another(t *testing.T) wire.ComputerAuthorityChange {
+	t.Helper()
+	root, label, access := filepath.Join(filepath.Dir(fx.workspace), "another"), "Another", "read"
+	must(t, os.MkdirAll(root, 0700))
+	device, inode := identity(t, root)
+	return wire.ComputerAuthorityChange{Command: `{"kind":"computer.add-workspace"}`,
+		Add: &wire.ComputerAuthorityAdd{Access: &access, Picked: &wire.FolderPicked{Answer: "chosen", Root: &root, Label: &label,
+			Identity: &wire.FolderRootIdentity{Device: strconv.FormatUint(device, 10), Inode: strconv.FormatUint(inode, 10)}}}}
+}
+
 // changing serves and starts a change of the folders that cannot end soon: the
 // client ignores its end, or a member never leaves.
 func changing(t *testing.T, member bool) (*fixture, *engine, tunnel) {
@@ -178,7 +192,7 @@ func TestTheNextCoreIsNotBoundByAStopItsPredecessorLeft(t *testing.T) {
 				t.Parallel()
 				fx, e, client := changing(t, member)
 				address := fx.runs(t)[0]
-				e.start("computer.authority.change", fx.takeAway(), "take-away")
+				e.start("computer.authority.change", fx.another(t), "add")
 				time.Sleep(into)
 				e.kill(t)
 				gone(t, address)
@@ -200,11 +214,11 @@ func TestAStopWhoseMemberNeverLeftBindsItsOwnCoreAlone(t *testing.T) {
 	t.Parallel()
 	fx, e, client := changing(t, true)
 	address := fx.runs(t)[0]
-	made := e.changed(e.ok("computer.authority.change", fx.takeAway(), "take-away"))
+	made := e.changed(e.ok("computer.authority.change", fx.another(t), "add"))
 	if made.Status != "unknown" || fx.unfinished(t) == "" {
 		t.Fatalf("the change: %s %s", made.Status, value(made.Code))
 	}
-	again := e.changed(e.ok("computer.authority.change", fx.takeAway(), "take-away-same-core"))
+	again := e.changed(e.ok("computer.authority.change", fx.another(t), "add-same-core"))
 	if again.Status == "done" {
 		t.Fatal("the core that wrote the Stop ran another change")
 	}
@@ -221,6 +235,61 @@ func TestAStopWhoseMemberNeverLeftBindsItsOwnCoreAlone(t *testing.T) {
 	next.end(t)
 }
 
+// A change which only takes access away passes a Stop that restricts its own
+// core: it is saved, nothing is published over the Stop, and neither that core
+// nor the next one serves more than it left.
+func TestAReductionPassesTheStopThatRestrictsItsCore(t *testing.T) {
+	t.Parallel()
+	fx, e, client := changing(t, true)
+	address := fx.runs(t)[0]
+	made := e.changed(e.ok("computer.authority.change", fx.another(t), "add"))
+	if made.Status != "unknown" || fx.unfinished(t) == "" {
+		t.Fatalf("the change that left the Stop: %s %s", made.Status, value(made.Code))
+	}
+	left := fx.unfinished(t)
+	removed := e.changed(e.ok("computer.authority.change", fx.takeAway(), "take-away"))
+	saved, err := base64.StdEncoding.DecodeString(value(removed.State.Document))
+	must(t, err)
+	if removed.Status != "done" || removed.State.Served != "none" || len(saved) == 0 ||
+		strings.Contains(string(saved), fx.workspace) || fx.unfinished(t) != left {
+		t.Fatalf("the reduction: %s %s served %s, saved %s",
+			removed.Status, value(removed.Code), removed.State.Served, saved)
+	}
+	// What gives access, and the owner's own Disconnect, say what ends it.
+	if again := e.changed(e.ok("computer.authority.change", fx.another(t), "add-again")); again.Status != "refused" ||
+		value(again.Code) != "AUTHORITY_STOP_UNFINISHED" {
+		t.Errorf("a change which gives access: %s %s", again.Status, value(again.Code))
+	}
+	bound := data[wire.ComputerConnectorStopped](t, "ComputerConnectorStopped",
+		e.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "owner"}, "stop-same-core"))
+	if bound.Status != "refused" || value(bound.Code) != "AUTHORITY_STOP_UNFINISHED" {
+		t.Errorf("Disconnect in the core the Stop binds: %s %s", bound.Status, value(bound.Code))
+	}
+	e.readable("publish-same-core")
+	e.kill(t)
+	gone(t, address)
+	next := fx.start(t)
+	narrow := func(operation string) {
+		t.Helper()
+		state, served := next.publish(operation)
+		if state.Served != "empty" || strings.Contains(string(served), fx.workspace) {
+			t.Fatalf("%s: the next core serves %s: %s", operation, state.Served, served)
+		}
+	}
+	narrow("publish-next")
+	next.push(client, false)
+	stopped := data[wire.ComputerConnectorStopped](t, "ComputerConnectorStopped",
+		next.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "owner"}, "stop"))
+	if stopped.Status != "done" {
+		t.Fatalf("Disconnect: %s %s", stopped.Status, value(stopped.Code))
+	}
+	if got := next.starts("start", "again"); got != "done" {
+		t.Fatal("a start of the next core:", got)
+	}
+	narrow("publish-started")
+	next.end(t)
+}
+
 // A shell command that is not proven over keeps the Stop: no later start takes
 // the profile over, whether its marker was already set aside as history or not.
 func TestAStopStaysWhileAShellCommandIsUnproven(t *testing.T) {
@@ -230,7 +299,7 @@ func TestAStopStaysWhileAShellCommandIsUnproven(t *testing.T) {
 			t.Parallel()
 			fx, e, client := changing(t, false)
 			address := fx.runs(t)[0]
-			e.start("computer.authority.change", fx.takeAway(), "take-away")
+			e.start("computer.authority.change", fx.another(t), "add")
 			e.killOnce(func() bool { return fx.unfinished(t) != "" })
 			gone(t, address)
 			left := fx.unfinished(t)
@@ -286,7 +355,7 @@ func TestNoLaunchResumesOverAStopNobodyFinished(t *testing.T) {
 	e.choose(client)
 	e.connects("connect")
 	address := fx.runs(t)[0]
-	e.start("computer.authority.change", fx.takeAway(), "take-away")
+	e.start("computer.authority.change", fx.another(t), "add")
 	e.killOnce(func() bool { return fx.unfinished(t) != "" })
 	gone(t, address)
 	if fx.unfinished(t) == "" {
@@ -353,7 +422,7 @@ func TestAReleaseForgetsNoCommandWithoutAProvenEnd(t *testing.T) {
 	}
 	data[wire.ComputerConnectorProcessStarted](t, "ComputerConnectorProcessStarted", first)
 	address := fx.runs(t)[0]
-	e.start("computer.authority.change", fx.takeAway(), "take-away")
+	e.start("computer.authority.change", fx.another(t), "add")
 	e.killOnce(func() bool { return fx.unfinished(t) != "" })
 	gone(t, address)
 	if fx.unfinished(t) == "" {
@@ -391,25 +460,25 @@ func TestMoreChangesOfTheFoldersThanTheStopJournalHolds(t *testing.T) {
 	e.push(client, false)
 	e.choose(client)
 	e.connects("connect")
-	device, inode := identity(t, fx.workspace)
-	root, label, access := fx.workspace, "Project", "write"
+	starts := func(operation string) {
+		t.Helper()
+		if got := e.starts("start", operation); got != "done" {
+			t.Fatal(operation, got)
+		}
+	}
 	for n := 1; n <= journalled+2; n++ {
 		step := strconv.Itoa(n)
-		e.authority("take-"+step, fx.takeAway())
-		made := e.authority("give-"+step, wire.ComputerAuthorityChange{Command: `{"kind":"computer.add-workspace"}`,
-			Add: &wire.ComputerAuthorityAdd{Access: &access, Picked: &wire.FolderPicked{Answer: "chosen", Root: &root, Label: &label,
-				Identity: &wire.FolderRootIdentity{Device: strconv.FormatUint(device, 10), Inode: strconv.FormatUint(inode, 10)}}}})
-		fx.folder = value(made.WorkspaceId)
+		made := e.authority("add-"+step, fx.another(t))
+		starts("start-added-" + step)
 		// One core opens a bounded number of sessions in ten minutes.
-		if n == journalled/2 {
+		if n%(journalled/4) == 0 {
 			e.end(t)
 			e = fx.start(t)
-			e.publish("publish-later")
+			e.publish("publish-later-" + step)
 			e.push(client, false)
 		}
-		if got := e.starts("start", "start-"+step); got != "done" {
-			t.Fatal("the start after change", n, got)
-		}
+		e.authority("take-"+step, (&fixture{folder: value(made.WorkspaceId)}).takeAway())
+		starts("start-taken-" + step)
 	}
 	e.end(t)
 }

@@ -3007,7 +3007,7 @@ describe("Farol product configuration", () => {
       sidebarDefault: "full",
       activityDetail: "summary",
     });
-    expect(result).toMatchObject({ ok: false, error: "SETTINGS_WRITE_FAILED" });
+    expect(result).toMatchObject({ ok: false, error: "SETTINGS_NOT_SAVED" });
     expect(result.snapshot).toEqual(before);
 
     const readBack = new ProductConfigurationService(

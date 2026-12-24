@@ -77,8 +77,13 @@ export function WorkspaceEditResults({
           settings.computer.pendingEdit?.operationId === operationId && (
             <>
               <p className="description">
-                Observe this existing edit to retrieve its result without
-                repeating the edit.
+                {settings.computer.workspaces.some(
+                  (workspace) =>
+                    workspace.workspaceId ===
+                    settings.computer.pendingEdit!.workspaceId,
+                )
+                  ? "Observe this existing edit to retrieve its result without repeating the edit."
+                  : "The folder of this edit was removed. Observe the edit to see what Farol recorded."}
               </p>
               <button
                 type="button"

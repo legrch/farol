@@ -77,6 +77,7 @@ export const BootstrapProjectionSchema = z.object({
   tasks: ProductTasksStateSchema.shape.tasks,
   windowState: WindowStateSchema,
   chatHistoryContext: ChatHistoryContextSchema.nullable().optional(),
+  settled: z.boolean().optional(),
 });
 export const home: Destination = { area: "home", page: "general", taskId: "" };
 export const initial: WindowSnapshot = {

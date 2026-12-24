@@ -94,6 +94,9 @@ func (s *Service) configure(ctx context.Context, command ConfigureCommand) Outco
 		return s.refused(ctx, codeRuntime)
 	case s.deps.Process.Running(ctx):
 		return s.refused(ctx, codeRunning)
+	case command.Key != nil && !s.deps.Process.Absent(ctx):
+		// A client an earlier core left would go on with the old key.
+		return s.refused(ctx, codeBusy)
 	}
 	if left != nil {
 		return s.adopt(ctx, *left, command.TunnelID, *command.Key)
