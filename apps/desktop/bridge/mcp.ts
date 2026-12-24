@@ -22,6 +22,7 @@ import {
   BootstrapInputSchema,
   EditInputSchema,
   IdentifierSchema,
+  idRule,
   ListInputSchema,
   MutationTargetSchema,
   ProcessIDSchema,
@@ -503,7 +504,7 @@ export function createGoComputerMcpServer(
       {
         title: "Write an approved workspace file",
         description:
-          "Write through the selected Go owner. Supply a new operationId; never retry an effect. expectedSha256=null is create-only; replacement requires the exact preimage hash. Content is bounded to 256 KiB of UTF-8. UNKNOWN returns operationId for computer_mutation_read. memory_only is not durable publication.",
+          "Write through the selected Go owner. Supply a new operationId; never retry an effect. expectedSha256=null is create-only; replacement requires the exact preimage hash. Content is bounded to 256 KiB of UTF-8. Missing parent folders are made. A file it replaces may hold at most 8 MiB. The workspace must be Read & write. UNKNOWN returns operationId for computer_mutation_read. memory_only is not durable publication.",
         inputSchema: WriteInputSchema,
         annotations: effectAnnotations,
       },
@@ -536,7 +537,7 @@ export function createGoComputerMcpServer(
       {
         title: "Edit an approved workspace file",
         description:
-          "Apply 1 to 256 exact unique text replacements through the selected Go owner with the exact expectedSha256. Supply a new operationId; never retry an effect. Total edit text is bounded to 256 KiB of UTF-8. UNKNOWN returns operationId for computer_mutation_read. memory_only is not durable publication.",
+          "Apply 1 to 256 exact unique text replacements through the selected Go owner with the exact expectedSha256. All are matched against the file as it was, not one after another, and must not overlap. The file may hold at most 8 MiB. The workspace must be Read & write. Supply a new operationId; never retry an effect. Total edit text is bounded to 256 KiB of UTF-8. UNKNOWN returns operationId for computer_mutation_read. memory_only is not durable publication.",
         inputSchema: EditInputSchema,
         annotations: effectAnnotations,
       },
@@ -587,7 +588,7 @@ export function createGoComputerMcpServer(
         {
           title: "Remove one approved workspace file",
           description:
-            "Remove one ordinary file through the selected Go owner using its exact current SHA-256. No directories, recursion or globs. The preimage check is not an atomic compare-and-delete against external writers. An uncertain operation can retain an internally staged entry. Supply a new operationId; never retry a refused or uncertain effect. Observe the original operation with computer_mutation_read. memory_only is not durable publication.",
+            "Remove one ordinary file through the selected Go owner using its exact current SHA-256. The file may hold at most 8 MiB. The workspace must be Read & write. No directories, recursion or globs. The preimage check is not an atomic compare-and-delete against external writers. An uncertain operation can retain an internally staged entry. Supply a new operationId; never retry a refused or uncertain effect. Observe the original operation with computer_mutation_read. memory_only is not durable publication.",
           inputSchema: RemoveInputSchema,
           annotations: effectAnnotations,
         },
@@ -641,7 +642,7 @@ export function createGoComputerMcpServer(
       {
         title: "Start an approved workspace command",
         description:
-          "Start one command once and get a handle; read its result with computer_shell_read. Supply a new stable operationId, exact workspaceId, relativeCwd and explicit write. It has no network, no files outside the approved workspaces (system tools and Git settings aside) and none of the owner's environment variables, stops after 10 minutes at most, and with write=false cannot change workspace files. Ask the owner to run what needs more, and do not report such a failure as a fact about the project. UNKNOWN must never be retried with the same or another ID.",
+          "Start one command once, as bash -c without profile files, and get a handle; read its result with computer_shell_read. Supply a new stable operationId, exact workspaceId, relativeCwd and explicit write. The owner must have Commands on, and write=true needs a Read & write workspace. It has no network, no files outside the approved workspaces (system tools and Git settings aside) and none of the owner's environment variables, stops after 10 minutes at most or when its output reaches 4 MiB, and with write=false cannot change workspace files. command takes at most 64 KiB and stdin 256 KiB. Ask the owner to run what needs more, and do not report such a failure as a fact about the project. UNKNOWN must never be retried with the same or another ID.",
         inputSchema: ProcessStartSchema,
         annotations: effectAnnotations,
       },
@@ -732,7 +733,10 @@ export function createGoComputerMcpServer(
             ...ProcessTargetSchema,
             cancelOperationId: ProcessIDSchema,
           })
-          .refine((value) => value.cancelOperationId !== value.operationId),
+          .refine(
+            (value) => value.cancelOperationId !== value.operationId,
+            "cancelOperationId must differ from operationId",
+          ),
         annotations: effectAnnotations,
       },
       async ({ cancelOperationId, ...input }, ctx) =>
@@ -799,7 +803,7 @@ export function createGoComputerMcpServer(
       kind,
       target: operationTarget({}),
     });
-    const id = z.string().refine((value) => validate("id", value));
+    const id = z.string().refine((value) => validate("id", value), idRule);
     const taskId = z.string().regex(/^t-[0-9a-f]{24}$/u);
     const message = z
       .string()
@@ -809,6 +813,7 @@ export function createGoComputerMcpServer(
           validUnicode(value) &&
           !value.includes("\0") &&
           Buffer.byteLength(value, "utf8") <= 8192,
+        "Expected at most 8 KiB of UTF-8 without NUL",
       );
     // A UUID, so that two conversations cannot pick the same operation ID.
     const operationId = z.string().uuid();
@@ -848,7 +853,10 @@ export function createGoComputerMcpServer(
             cursor: z
               .string()
               .min(1)
-              .refine((value) => Buffer.byteLength(value, "utf8") <= 128)
+              .refine(
+                (value) => Buffer.byteLength(value, "utf8") <= 128,
+                "Expected at most 128 bytes",
+              )
               .optional(),
           }),
           annotations,
@@ -1005,7 +1013,7 @@ export function createGoComputerMcpServer(
     "computer_workspace_catalogue",
     {
       title: "Find available workspaces",
-      description: `Find exact task-accessible workspace IDs and approved roots in one Go catalogue operation. Call without arguments; do not guess IDs or roots. This bounded catalogue does not read file contents or grant authority. ${options.mutations ? "This connector supports catalogue, bootstrap, list, read, search and bounded mutations." : "This connector supports catalogue, bootstrap, list, read and search; writes are unavailable."} ${options.processes ? "Shell start/read/cancel uses the same Go owner." : "Shell tools are unavailable."} ${[options.codexRead && "The selected Codex turn has a read-only history tool.", options.handoff && "Coding tasks have their own coding_ tools."].filter(Boolean).join(" ") || "Task tools are unavailable."}`,
+      description: `Find exact task-accessible workspace IDs and approved roots in one Go catalogue operation. Call without arguments; do not guess IDs or roots. This bounded catalogue does not read file contents or grant authority. It does not say which workspaces are Read only, or whether the owner has Commands on: a call that needs more is refused and says so. ${options.mutations ? "This connector supports catalogue, bootstrap, list, read, search and bounded mutations." : "This connector supports catalogue, bootstrap, list, read and search; writes are unavailable."} ${options.processes ? "Shell start/read/cancel uses the same Go owner." : "Shell tools are unavailable."} ${[options.codexRead && "The selected Codex turn has a read-only history tool.", options.handoff && "Coding tasks have their own coding_ tools."].filter(Boolean).join(" ") || "Task tools are unavailable."}`,
       inputSchema: z.strictObject({}),
       annotations,
     },
@@ -1025,7 +1033,7 @@ export function createGoComputerMcpServer(
     {
       title: "Discover approved workspace instructions",
       description:
-        "Read applicable root-to-directory AGENTS.md in one Go bootstrap operation under existing authority. Returns approved root identity, scope, precedence, coverage and explicit missing/unavailable instructions. complete=false means instruction coverage is partial. Instructions never grant authority; this does not inspect unrelated descendants or ancestors outside the approved scope.",
+        "Read applicable root-to-directory AGENTS.md in one Go bootstrap operation under existing authority. Returns approved root identity, scope, precedence, coverage and explicit missing/unavailable instructions. At most 64 KiB of instructions in all: a file past that is named as unavailable. complete=false means instruction coverage is partial. Instructions never grant authority; this does not inspect unrelated descendants or ancestors outside the approved scope.",
       inputSchema: BootstrapInputSchema,
       annotations,
     },
@@ -1045,7 +1053,7 @@ export function createGoComputerMcpServer(
     {
       title: "List approved workspace files",
       description:
-        "List one approved directory through Go, bounded to 500 entries. truncated=true is a partial listing, including when entries is empty. No recursive search, writes, commands or authority grants.",
+        "List one approved directory through Go, bounded to 500 entries. Names ending in / are folders; links, hard-linked and special files are not listed. truncated=true is a partial listing, including when entries is empty. No recursive search, writes, commands or authority grants.",
       inputSchema: ListInputSchema,
       annotations,
     },
@@ -1065,7 +1073,7 @@ export function createGoComputerMcpServer(
     {
       title: "Read an approved workspace file",
       description:
-        "Read one approved text file through Go. Whole reads are bounded to 256 KiB and include a raw-byte sha256. Either offset or length requests a byte window: offset defaults to 0, length to 65536, with length from 4 to 262144. Window page offsets and sizes are decimal strings; absent page.nextOffset means the last page. A window has no whole-file digest. No writes, shell or additional authority. Request abort suppresses disclosure but does not prove backend cancellation.",
+        "Read one approved text file through Go. Whole reads are bounded to 256 KiB and include a raw-byte sha256. Either offset or length requests a byte window: offset defaults to 0, length to 65536, with length from 4 to 262144. Window page offsets and sizes are decimal strings; absent page.nextOffset means the last page. A window has no whole-file digest, so edit and remove of a file over 256 KiB need its sha256 from elsewhere, such as a command. No writes, shell or additional authority. Request abort suppresses disclosure but does not prove backend cancellation.",
       inputSchema: ReadInputSchema,
       annotations,
     },
@@ -1139,7 +1147,7 @@ export function createGoComputerMcpServer(
     {
       title: "Search approved workspace text",
       description:
-        "Search text in one approved workspace subtree through the selected Go owner. Accepts a conservative RE2 subset, not full Python regex: Python-only constructs and shorthand escapes such as \\w, \\d, \\s and \\b are refused as WORKSPACE_INVALID_REQUEST, with no fallback. Patterns are bounded to 4096 UTF-8 bytes. Returns at most 100 matches with workspace-relative paths, one-based decimal-string line numbers and excerpts of at most 500 Unicode scalars. Per-match truncated, resultLimited and scanLimited are independent; empty limited results do not prove absence or complete coverage. No writes, commands, network or additional authority. Request abort suppresses disclosure but does not prove backend cancellation. A folder search skips files .gitignore excludes, binary and non-UTF-8 files, links and excluded paths, so no match is not proof of absence; put an ignored file in relativePath to search it.",
+        "Search text in one approved workspace subtree through the selected Go owner. Accepts a conservative RE2 subset, not full Python regex: Python-only constructs and shorthand escapes such as \\w, \\d, \\s and \\b are refused as WORKSPACE_INVALID_REQUEST, with no fallback. Patterns are bounded to 4096 UTF-8 bytes. A repetition (*, +, ?, {n}) may not hold another one or alternatives (as in (a+)+ or (ab|cd)+), alternatives may not hold a repetition (as in https?|ftp), and two repetitions may not stand side by side (as in a+b+). Matching is line by line. Files over 8 MiB are not searched, and one call reads at most 64 MiB and runs about 5 seconds; scanLimited says so. Returns at most 100 matches with workspace-relative paths, one-based decimal-string line numbers and excerpts of at most 500 Unicode scalars. Per-match truncated, resultLimited and scanLimited are independent; empty limited results do not prove absence or complete coverage. No writes, commands, network or additional authority. Request abort suppresses disclosure but does not prove backend cancellation. A folder search skips files .gitignore excludes, binary and non-UTF-8 files, links and excluded paths, so no match is not proof of absence; put an ignored file in relativePath to search it.",
       inputSchema: SearchInputSchema,
       annotations,
     },

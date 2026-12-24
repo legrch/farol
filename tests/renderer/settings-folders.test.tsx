@@ -704,6 +704,18 @@ describe("Setup Folders page", () => {
       ]?.state,
     ).toBe("unknown");
     expect(disabled(h)).toEqual(takingOnly);
+    // It is an alert when it happens, and a status when the owner comes back.
+    const role = () =>
+      [...h.host.querySelectorAll(".setup-result")]
+        .find((e) => e.textContent?.startsWith("Not changed: an agent task"))
+        ?.getAttribute("role");
+    expect(role()).toBe("alert");
+    expect(
+      h.host.querySelector(".setup-gate-status")?.getAttribute("role"),
+    ).toBe("status");
+    await h.navigate("connection");
+    await h.navigate("folders");
+    expect(role()).toBe("status");
   });
 
   it("ends the hold of an undelivered edit with its folder", async () => {

@@ -49,6 +49,10 @@ var binary string
 // environment the engine starts with.
 var engineFlags, engineEnvironment []string
 
+// prepared adds to both, once the run's flags are read and with a directory of
+// its own to write in. Nil where a run adds nothing.
+var prepared func(directory string) error
+
 func TestMain(m *testing.M) {
 	// Run as a copy under the client's name, this binary is the stand-in.
 	if filepath.Base(os.Args[0]) == standInName {
@@ -66,6 +70,12 @@ func run(m *testing.M) int {
 	}
 	defer os.RemoveAll(directory)
 	binary = filepath.Join(directory, "farol")
+	if prepared != nil {
+		if err := prepared(directory); err != nil {
+			fmt.Fprintln(os.Stderr, "prepare the engine:", err)
+			return 1
+		}
+	}
 	arguments := append([]string{"build", "-trimpath", "-ldflags", "-X github.com/legrch/farol/boot.BuildID=" + buildID, "-o", binary}, engineFlags...)
 	build := exec.Command("go", append(arguments, "./cmd/farol")...)
 	build.Dir = filepath.Join("..", "..")
