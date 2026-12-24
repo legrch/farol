@@ -48,7 +48,7 @@ export function chatGptPreSubmitRemedy(code: string | null): string | null {
     return "The app chosen in Setup disappeared from the composer before send. Nothing was sent. Check the selection before trying again.";
   }
   if (code === "CHATGPT_COMPOSER_UNAVAILABLE") {
-    return "Could not send: Farol found no ChatGPT composer to type the ping into. Nothing was sent. Open a chat in the ChatGPT page, then try again.";
+    return "Could not send: Farol found no ChatGPT composer to type the message into. Nothing was sent. Open a chat in the ChatGPT page, then try again.";
   }
   if (code === "CHATGPT_UI_UNRECOGNIZED") {
     return "Could not send: Farol did not recognize ChatGPT's composer or Send button. Nothing was sent. Try again; if this keeps happening, ChatGPT's page may have changed.";

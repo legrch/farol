@@ -225,7 +225,7 @@ it.each([
 it.each([
   [
     "CHATGPT_COMPOSER_UNAVAILABLE",
-    "Could not send: Farol found no ChatGPT composer to type the ping into. Nothing was sent. Open a chat in the ChatGPT page, then try again.",
+    "Could not send: Farol found no ChatGPT composer to type the message into. Nothing was sent. Open a chat in the ChatGPT page, then try again.",
   ],
   [
     "CHATGPT_UI_UNRECOGNIZED",
