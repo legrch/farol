@@ -1,0 +1,129 @@
+{
+  "TaskHandoffProject": {
+    "projectId": "project",
+    "workspaceId": "workspace",
+    "folder": "/work/project",
+    "revision": "0123456789abcdef0123456789abcdef01234567",
+    "provider": "codex",
+    "model": "model",
+    "sandbox": "workspace-write",
+    "approvalPolicy": "on-request",
+    "expiresAt": "2026-12-25T10:00:00Z",
+    "see": true,
+    "control": true,
+    "capabilities": {
+      "create": true,
+      "continue": true,
+      "resume": false,
+      "message": true,
+      "cancel": false
+    }
+  },
+  "TaskHandoffCatalogue": { "projects": [] },
+  "TaskHandoffListRequest": { "limit": 50, "cursor": "next-page" },
+  "TaskHandoffRow": {
+    "taskId": "t-0123456789abcdef01234567",
+    "lifecycle": "outcome_unknown",
+    "pending": "create",
+    "cancelRequested": false,
+    "revision": "1"
+  },
+  "TaskHandoffList": {
+    "rows": [
+      {
+        "taskId": "t-0123456789abcdef01234567",
+        "dispatchId": "operation-create",
+        "lifecycle": "running",
+        "cancelRequested": false,
+        "revision": "9007199254740993"
+      }
+    ]
+  },
+  "TaskHandoffStatusRequest": { "taskId": "t-0123456789abcdef01234567" },
+  "TaskHandoffStatus": {
+    "row": {
+      "taskId": "t-0123456789abcdef01234567",
+      "dispatchId": "operation-create",
+      "lifecycle": "running",
+      "cancelRequested": false,
+      "revision": "2"
+    },
+    "reference": { "threadId": "thread", "turnId": "turn" },
+    "capabilities": {
+      "create": false,
+      "continue": false,
+      "resume": false,
+      "message": true,
+      "cancel": false
+    },
+    "mayNeedApproval": true
+  },
+  "TaskHandoffResultRequest": {
+    "taskId": "t-0123456789abcdef01234567",
+    "dispatchId": "operation-create"
+  },
+  "TaskHandoffResult": {
+    "taskId": "t-0123456789abcdef01234567",
+    "dispatchId": "operation-create",
+    "lifecycle": "completed",
+    "retained": true,
+    "text": "done"
+  },
+  "TaskHandoffOperationRequest": { "operationId": "operation-create" },
+  "TaskHandoffOperation": {
+    "operationId": "operation-create",
+    "action": "create",
+    "taskId": "t-0123456789abcdef01234567",
+    "accepted": true,
+    "receipt": {
+      "state": "outcome_unknown",
+      "code": "",
+      "reference": {},
+      "result": "",
+      "cancelRequested": false
+    }
+  },
+  "TaskHandoffCreate": {
+    "deadlineMillis": "1800000000000",
+    "projectId": "project",
+    "expectedRevision": "0123456789abcdef0123456789abcdef01234567",
+    "message": "goal, allowed paths, checks and report"
+  },
+  "TaskHandoffFollow": {
+    "deadlineMillis": "1800000000000",
+    "taskId": "t-0123456789abcdef01234567",
+    "dispatchId": "operation-create",
+    "message": "also run the tests"
+  },
+  "TaskHandoffStop": {
+    "deadlineMillis": "1800000000000",
+    "taskId": "t-0123456789abcdef01234567",
+    "dispatchId": "operation-create"
+  },
+  "TaskHandoffMutation": {
+    "taskId": "t-0123456789abcdef01234567",
+    "dispatchId": "operation-create",
+    "accepted": true,
+    "receipt": {
+      "state": "known",
+      "code": "",
+      "reference": { "threadId": "thread", "turnId": "turn" },
+      "lifecycle": "running",
+      "result": "",
+      "cancelRequested": false
+    }
+  },
+  "TaskHandoffStopped": {
+    "taskId": "t-0123456789abcdef01234567",
+    "receipt": {
+      "state": "known",
+      "code": "",
+      "reference": { "threadId": "thread", "turnId": "turn" },
+      "lifecycle": "running",
+      "result": "",
+      "cancelRequested": true
+    },
+    "requested": true,
+    "ended": false
+  }
+}
