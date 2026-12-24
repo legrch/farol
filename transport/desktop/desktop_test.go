@@ -595,14 +595,21 @@ func TestResponseDeliveryOwnerOutcome(t *testing.T) {
 	}
 }
 
-func TestAMethodAnsweredInOrderCannotBeConcurrent(t *testing.T) {
-	handle := func(context.Context, Request) (*Outcome, error) { return &Outcome{Status: "ok"}, nil }
+func TestAMethodAnsweredInOrderCannotRunBesideOthers(t *testing.T) {
+	for how, method := range map[string]Method{"concurrent": {Concurrent: true}, "shared": {Shared: true}} {
+		t.Run(how, func(t *testing.T) { refusesInOrder(t, method) })
+	}
+}
+
+func refusesInOrder(t *testing.T, method Method) {
+	t.Helper()
+	method.Handle = func(context.Context, Request) (*Outcome, error) { return &Outcome{Status: "ok"}, nil }
 	ordered := 0
 	for _, name := range wire.MethodNames() {
 		if name == "core.handshake" || name == "core.status" {
 			continue
 		}
-		_, err := New(Config{BuildID: "build", ProfileID: "test", Generation: "generation", Methods: map[string]Method{name: {Concurrent: true, Handle: handle}}})
+		_, err := New(Config{BuildID: "build", ProfileID: "test", Generation: "generation", Methods: map[string]Method{name: method}})
 		if (err != nil) != wire.AnsweredInOrder(name) {
 			t.Fatal(name, err)
 		}
