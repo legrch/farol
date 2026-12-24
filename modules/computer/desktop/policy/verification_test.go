@@ -222,7 +222,7 @@ func TestAMeasurementCountsOnlyWithItsWrittenRecord(t *testing.T) {
 // chosen is a saved document with a task route over one checked Codex.
 func chosen(t *testing.T, digest, route, verification string) *document.Object {
 	t.Helper()
-	saved, err := document.Decode([]byte(`{"nativeHosts":{"taskRoute":` + route + `,"codex":{"executablePath":"/bin/codex","executableSha256":"` + digest + `","localVerification":` + verification + `}}}`))
+	saved, err := document.Decode([]byte(`{"nativeHosts":{"taskRoute":` + route + `,"codex":{"executablePath":"/bin/codex","executableSha256":"` + digest + `","version":"1.2.3","protocol":"codex-app-server/v2","schemaSha256":"` + digest + `","localVerification":` + verification + `}}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -293,10 +293,12 @@ func TestRecheckTakesOnlyTheChosenFile(t *testing.T) {
 	m := new(Measured)
 	m.Enable(true)
 	for name, asked := range map[string]Asked{
-		"another path":   checked("/bin/other", digest),
-		"another digest": checked("/bin/codex", other),
-		"not a check":    {Kind: hostKind, Input: []byte(`{}`)},
-		"not JSON":       {Kind: hostKind, Input: []byte(`{`)},
+		"another path":    checked("/bin/other", digest),
+		"another digest":  checked("/bin/codex", other),
+		"another version": {Kind: hostKind, Input: []byte(strings.Replace(string(checked("/bin/codex", digest).Input), "1.2.3", "1.2.4", 1))},
+		"another schema":  {Kind: hostKind, Input: []byte(strings.Replace(string(checked("/bin/codex", digest).Input), `"schemaSha256":"`+digest, `"schemaSha256":"`+other, 1))},
+		"not a check":     {Kind: hostKind, Input: []byte(`{}`)},
+		"not JSON":        {Kind: hostKind, Input: []byte(`{`)},
 	} {
 		if m.recheck(saved, asked) || m.Held() != nil {
 			t.Fatal(name, m.Held())

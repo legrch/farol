@@ -47,7 +47,9 @@ func (m *Measured) Owe(unfinished func() bool) {
 	m.owed = sync.OnceValue(unfinished)
 }
 
-// wanted reports that something would use a measurement.
+// wanted reports that something would use a measurement: a launch that may
+// control tasks publishes it, and one that may not still has the owner's stop of
+// an unfinished handoff task, its only reader there.
 func (m *Measured) wanted() bool {
 	m.mu.Lock()
 	enabled, owed := m.enabled, m.owed
@@ -70,7 +72,9 @@ func (m *Measured) unproven(saved *document.Object) *wire.SettingsDocumentUnprov
 
 // recheck takes the measurement of a check nobody asked for, only of the file the
 // saved document chose and only where none of it is held: one an owner's check
-// took meanwhile stands. The caller holds the owner's turn.
+// took meanwhile stands. The version, protocol and schema have to be the saved
+// ones too, as for the owner's check: a launcher script keeps its bytes while
+// the program behind it becomes another one. The caller holds the owner's turn.
 func (m *Measured) recheck(saved *document.Object, asked Asked) bool {
 	chosen := m.unproven(saved)
 	if chosen == nil {
@@ -83,6 +87,11 @@ func (m *Measured) recheck(saved *document.Object, asked Asked) bool {
 	input, err := document.Input(asked.Kind, value)
 	if err != nil || input.Text("executablePath") != chosen.ExecutablePath || input.Text("executableSha256") != chosen.ExecutableSha256 {
 		return false
+	}
+	for _, key := range []string{"version", "protocol", "schemaSha256"} {
+		if input.Text(key) != saved.Text("nativeHosts.codex."+key) {
+			return false
+		}
 	}
 	m.read(asked)
 	held := m.Held()
