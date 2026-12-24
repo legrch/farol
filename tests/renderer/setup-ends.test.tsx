@@ -1,3 +1,4 @@
+import { act } from "react";
 import { describe, expect, it } from "vitest";
 import type { ProductSettings } from "../../src/pkg/product-settings/contract";
 import type {
@@ -299,6 +300,64 @@ const scenes: readonly Scene[] = [
     offers: "Test in ChatGPT",
   },
   {
+    name: "a test blocked by sign-in",
+    step: "attachment",
+    owner: "new",
+    settings: (settings) => {
+      untested(settings);
+      signInNotDone(settings);
+    },
+    unchecked: true,
+    offers: "Open Sign in",
+    says: /Finish Sign in first/u,
+    never: /run the check once/u,
+  },
+  {
+    name: "a test blocked by a missing connection",
+    step: "attachment",
+    owner: "new",
+    settings: (settings) => {
+      untested(settings);
+      disconnected(settings);
+    },
+    offers: "Open Connect this Mac",
+    says: /Finish Connect this Mac first/u,
+    never: /run the check once/u,
+  },
+  {
+    name: "a test behind a connection of unknown outcome",
+    step: "attachment",
+    owner: "new",
+    settings: (settings) => {
+      untested(settings);
+      unknownRuntime(settings);
+    },
+    offers: "Open Connect this Mac",
+    says: /Finish Connect this Mac first/u,
+  },
+  {
+    name: "a test blocked by both sign-in and workspaces",
+    step: "attachment",
+    owner: "new",
+    settings: (settings) => {
+      untested(settings);
+      signInNotDone(settings);
+      noFolder(settings);
+    },
+    unchecked: true,
+    offers: "Open Sign in",
+    says: /Finish Sign in first/u,
+  },
+  {
+    name: "a passed test behind an unchecked workspace",
+    step: "attachment",
+    owner: "new",
+    settings: uncheckedFolder,
+    repeats: "Test in ChatGPT",
+    offers: "Open Workspaces",
+    says: /Finish Workspaces/u,
+  },
+  {
     name: "everything passed",
     step: "attachment",
     owner: "new",
@@ -416,5 +475,21 @@ describe("every end of Setup leads on", () => {
     expect(offered).toContain(entry.offers);
     if (entry.says) expect(said).toMatch(entry.says);
     if (entry.never) expect(said).not.toMatch(entry.never);
+  });
+
+  it.each([
+    ["a test blocked by sign-in", "signin"],
+    ["a test blocked by a missing connection", "connection"],
+    ["a passed test behind an unchecked workspace", "folders"],
+  ] as const)("%s opens that step", async (name, step) => {
+    const entry = scenes.find((item) => item.name === name)!;
+    const { h } = await show(entry);
+    const open = h.button(entry.offers);
+    expect(open, entry.offers).toBeTruthy();
+    await act(async () => open!.click());
+    expect(h.c.getSnapshot().destination).toMatchObject({
+      area: "setup",
+      setupStep: step,
+    });
   });
 });

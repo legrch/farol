@@ -19,6 +19,7 @@ import type {
   RendererFacade,
   WindowSnapshot,
 } from "../../../src/ui/renderer/contract";
+import { setupSections } from "../../../src/ui/renderer/setup-checklist";
 import { setupStepCheck } from "../../../src/ui/renderer/setup-gate";
 import { ConnectionTestButton, useConnectionTest } from "./probe";
 import {
@@ -335,6 +336,34 @@ export function AddToChatGPT({
     gate.state !== "unknown";
   // The earlier step that keeps a new owner from the test, or from finishing
   // after it passed. A test that still has to be prepared says so itself.
+  // A connection of unknown outcome holds every step; only its own ends it.
+  const earlierSteps =
+    connector.runtime?.state === "outcome_unknown"
+      ? (["connection"] as const)
+      : (["signin", "folders", "connection"] as const);
+  const earlierStep =
+    !settings.setup.journey.dismissed &&
+    // A window that is not current cannot tell which step is unfinished.
+    snapshot.status === "current" &&
+    snapshot.runtime === "ready" &&
+    snapshot.update.phase !== "applying" &&
+    !checking &&
+    // An unconfirmed test is its own end; anything else unconfirmed belongs
+    // to the step that holds it.
+    !(waitingForConfirmation && unconfirmedTest) &&
+    gate.state !== "pending" &&
+    (gate.allowed || (testDisabled && !needsNewTest))
+      ? earlierSteps.find(
+          (step) =>
+            !setupStepCheck(
+              snapshot,
+              step,
+              false,
+              retainedSetupIntents(facade, snapshot),
+            ).allowed,
+        )
+      : undefined;
+  const earlierName = setupSections.find(([step]) => step === earlierStep)?.[1];
   const testAction = (
     <button
       type="button"
@@ -343,7 +372,9 @@ export function AddToChatGPT({
       aria-describedby={
         waitingForConfirmation && !showSavedSetup
           ? "setup-test-blocked"
-          : undefined
+          : earlierStep && testDisabled
+            ? "setup-test-earlier"
+            : undefined
       }
       title={
         waitingForConfirmation && !showSavedSetup
@@ -512,7 +543,9 @@ export function AddToChatGPT({
                   ? "Setup is saved. View Home for the current connection status, or run a new test below when you need one."
                   : "Choose Test in ChatGPT to confirm that ChatGPT reaches this Mac."
                 : gate.state === "missing"
-                  ? "Add the app above, then run the check once."
+                  ? earlierStep
+                    ? "The test has not run yet."
+                    : "Add the app above, then run the check once."
                   : waitingForConfirmation
                     ? unconfirmedTest
                       ? "This Mac has not received confirmation. Check that the app in ChatGPT uses the tunnel ID shown above."
@@ -561,9 +594,29 @@ export function AddToChatGPT({
               disabled={nameChanged || !nameValid}
             />
           ) : null}
+          {earlierStep && (
+            <>
+              <p className="description" id="setup-test-earlier">
+                {gate.allowed
+                  ? `Finish ${earlierName} to start using Farol.`
+                  : `Finish ${earlierName} first. The test cannot run before it.`}
+              </p>
+              <button
+                type="button"
+                className="text-button"
+                onClick={() =>
+                  facade.navigate({ area: "setup", setupStep: earlierStep })
+                }
+              >
+                Open {earlierName}
+              </button>
+            </>
+          )}
           {gate.allowed ? (
             <div className="setup-success" role="status">
-              <strong>✓ Everything works</strong>
+              <strong>
+                {earlierStep ? "✓ The test passed" : "✓ Everything works"}
+              </strong>
               <p>
                 ChatGPT used Farol, reached this Mac and verified{" "}
                 {setup.facts.hasFolder
@@ -605,7 +658,7 @@ export function AddToChatGPT({
             </>
           ) : (
             <>
-              {!failed && gate.state !== "unknown" && (
+              {!failed && !earlierStep && gate.state !== "unknown" && (
                 <p className="description">
                   {nameChanged
                     ? "Save the app name above before preparing a new test."
