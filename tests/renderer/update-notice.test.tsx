@@ -195,6 +195,9 @@ it.each(["available", "ready"] as const)(
     expect(host.querySelector("dialog")?.textContent).toContain(
       "Do not repeat this change",
     );
+    expect(host.querySelector("dialog")?.textContent).not.toContain(
+      "Diagnostics",
+    );
     expect(c.getSnapshot().intents["update-automatic-downloads"]).toBe(
       original,
     );
