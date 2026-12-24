@@ -141,10 +141,11 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
   }
 
   // Go answers a withdrawn start as unknown: a runtime of unknown outcome where
-  // the client was sent, and a failed start where only records or the session
-  // were written. A confirmed Stop settled either: nothing runs, so the start
-  // did not succeed. Every other unknown stays one.
+  // the client was sent, a failed start where only records or the session were
+  // written, or a wait for an earlier client. A confirmed Stop settled any of
+  // them: nothing runs, so the start did not succeed. Every other stays unknown.
   const withdrawn = [
+    "CONNECTOR_EARLIER_CLIENT_ENDING",
     "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
     "CONNECTOR_START_FAILED",
   ];

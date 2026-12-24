@@ -34,7 +34,8 @@ describe("step four primary action", () => {
     const footer = h.host.querySelector(".setup-wizard-footer")!;
     expect(footer.contains(h.button("Test in ChatGPT")!)).toBe(true);
     expect(h.button("Back to Home")).toBeUndefined();
-    expect(h.host.textContent).toContain("App added and tested");
+    expect(h.host.textContent).toContain("App added");
+    expect(h.host.textContent).not.toContain("App added and tested");
   });
   it("keeps one admitted request per mounted binding even on pre-submit refusal", async () => {
     const h = await mount({

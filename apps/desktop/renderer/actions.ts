@@ -1,5 +1,8 @@
 import { pendingStarts } from "../../../src/ui/renderer/cancel";
 import {
+  earlierClientClosed,
+  earlierClientSaid,
+  earlierClientSentence,
   fencesNothing,
   STOP_INTENT,
   STOP_UNCONFIRMED,
@@ -34,12 +37,7 @@ export function stopRowCause(
   down = false,
 ): string {
   if (down) return "This Stop was not confirmed.";
-  const later = snapshot.activity.some(
-    (entry) =>
-      entry.at > row.at &&
-      /^connection\.(?:stop|start|repair)$/u.test(entry.kind),
-  );
-  if (later)
+  if (superseded(snapshot.activity, row))
     return "This earlier Stop was not confirmed. Check the current connection status.";
   if (
     snapshot.configuration?.status !== "ready" ||
@@ -52,6 +50,29 @@ export function stopRowCause(
   return snapshot.connectionStatus?.state === "stopped"
     ? "This Stop was not confirmed. Nothing is connected now."
     : "This Stop was not confirmed. Check the current connection status.";
+}
+
+const superseded = (
+  activity: WindowSnapshot["activity"],
+  row: Readonly<{ at: number }>,
+) =>
+  activity.some(
+    (entry) =>
+      entry.at > row.at &&
+      /^connection\.(?:stop|start|repair)$/u.test(entry.kind),
+  );
+
+/**
+ * What Go says now of an earlier connection's client, for the newest row of a
+ * stop, start or repair that only waited for it; null for every other row.
+ */
+export function earlierClientRowCause(
+  snapshot: WindowSnapshot,
+  row: Readonly<{ at: number; kind: string; code: string | null }>,
+): string | null {
+  return engineDown(snapshot.engine) || superseded(snapshot.activity, row)
+    ? null
+    : earlierClientSentence(row.code, row.kind === "connection.stop", snapshot);
 }
 
 /** Current window receipts and saved unresolved operations; never invent a retry. */
@@ -71,6 +92,7 @@ export function unresolvedActions(
         unresolved(intent) &&
         !intent.savedValueRead &&
         !fencesNothing(intent.id) &&
+        !earlierClientClosed(intent, snapshot) &&
         !(
           intent.state === "pending" &&
           intent.inFlight === true &&
@@ -92,11 +114,12 @@ export function unresolvedActions(
       cause:
         intent.state === "pending"
           ? "This action is still waiting for its result. Wait for it to finish."
-          : unconfirmedStop(intent)
-            ? down
-              ? "This Stop was not confirmed."
-              : STOP_UNCONFIRMED
-            : "Farol could not confirm the result. The action may have taken effect; do not repeat it.",
+          : (earlierClientSaid([intent], snapshot) ??
+            (unconfirmedStop(intent)
+              ? down
+                ? "This Stop was not confirmed."
+                : STOP_UNCONFIRMED
+              : "Farol could not confirm the result. The action may have taken effect; do not repeat it.")),
       code: intent.code,
     }));
   for (const entry of snapshot.activity) {
@@ -115,6 +138,7 @@ export function unresolvedActions(
     )
       continue;
     if (entry.outcome !== "unknown" && entry.outcome !== "pending") continue;
+    if (earlierClientClosed(entry, snapshot)) continue;
     // Old readers classified an observed running snapshot / cancellation ACK
     // as pending. Preserve those rows in Activity without treating a completed
     // observation as an unresolved effect. Actual UNKNOWN stays inspectable.
@@ -149,9 +173,10 @@ export function unresolvedActions(
           ? "An earlier command was interrupted. Its outcome is unknown. New work is available; do not repeat the original command."
           : entry.inFlight === true && entry.outcome === "pending"
             ? "This action is still running. Wait for its result."
-            : entry.kind === "connection.stop"
-              ? stopRowCause(snapshot, entry, down)
-              : "This is the recorded outcome of an earlier operation. Inspect its original result; do not submit it again.",
+            : (earlierClientRowCause(snapshot, entry) ??
+              (entry.kind === "connection.stop"
+                ? stopRowCause(snapshot, entry, down)
+                : "This is the recorded outcome of an earlier operation. Inspect its original result; do not submit it again.")),
     });
   }
   const settings =

@@ -7,6 +7,7 @@ import (
 	"testing/synctest"
 
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
 )
 
@@ -492,6 +493,103 @@ func TestTheStopOfAFreshSessionIsUnknownWhileAClientIsLeft(t *testing.T) {
 	if outcome := stop(t, s, context.Background(), StopCommand{Owner: true}); outcome.Status != Done {
 		t.Fatal(outcome.Status, outcome.Code, w.calls())
 	}
+}
+
+// Where only an earlier client keeps a halt from being confirmed, its answer and
+// its row say so; anything else that failed beside it is a plain unconfirmed
+// stop.
+func TestAHaltThatAnEarlierClientHoldsSaysSo(t *testing.T) {
+	const earlier = client.TunnelEarlierClient
+	row := func(source string) []string {
+		return []string{
+			opened(source, capability.LogStop), closed(capability.LogStop, capability.ConnectorEnd{Code: earlier, Lost: true}),
+		}
+	}
+	for name, fresh := range map[string]bool{"the whole way": false, "a fresh session": true} {
+		w, s := newWorld(t, "stopped")
+		w.fresh, w.answers["tunnel-stop"] = fresh, "held"
+		if outcome := stop(t, s, context.Background(), StopCommand{Owner: true}); outcome.Status != Unknown || outcome.Code != earlier {
+			t.Fatal(name, outcome.Status, outcome.Code, w.calls())
+		}
+		w.wrote(t, row(capability.LogOwner)...)
+		// The next Stop runs the whole way, and is done once the client is gone.
+		clear(w.answers)
+		if outcome := stop(t, s, context.Background(), StopCommand{Owner: true}); outcome.Status != Done {
+			t.Fatal(name, outcome.Status, outcome.Code, w.calls())
+		}
+
+		w, s = newWorld(t, "stopped")
+		w.fresh, w.answers["tunnel-stop"], w.answers["close-session"] = fresh, "held", "fail"
+		unconfirmedStop(t, name, stop(t, s, context.Background(), StopCommand{Owner: true}))
+	}
+
+	w, s := newWorld(t, "stopped")
+	w.reserved, w.claimed, w.answers["tunnel-stop"] = true, true, "held"
+	drained, err := s.Drain(context.Background(), DrainCommand{})
+	if err != nil || drained.Status != Unknown || drained.Code != earlier {
+		t.Fatal(drained, err)
+	}
+
+	w, s = newWorld(t, "ready")
+	w.running, w.answers["tunnel-stop"] = true, "held"
+	if outcome := run(t, s, StartCommand{Repair: true}); outcome.Status != Unknown || outcome.Code != earlier {
+		t.Fatal("a repair", outcome.Status, outcome.Code, w.calls())
+	}
+
+	w, s = newWorld(t, "stopped")
+	w.answers["start"] = "held"
+	if outcome := run(t, s, StartCommand{}); outcome.Status != Unknown || outcome.Code != earlier {
+		t.Fatal("a start", outcome.Status, outcome.Code, w.calls())
+	}
+}
+
+// The Stop Farol asks by itself runs only where nothing was begun since the
+// answer it finishes, and nothing is under way; it is Farol's in the log.
+func TestTheSecondStopRunsOnlyWhereNothingWasBegunSince(t *testing.T) {
+	w, s := newWorld(t, "stopped")
+	w.answers["tunnel-stop"] = "held"
+	first := stop(t, s, context.Background(), StopCommand{Owner: true})
+	if first.Code != client.TunnelEarlierClient || first.Begun != 0 {
+		t.Fatal(first.Code, first.Begun)
+	}
+	clear(w.answers)
+	since := func(begun uint64) Outcome {
+		return stop(t, s, context.Background(), StopCommand{Owner: true, Since: &begun})
+	}
+	// A start begun since that was refused and did nothing leaves the Stop owed.
+	refusedStart := run(t, s, StartCommand{})
+	if refusedStart.Begun != 1 || refusedStart.Status != Refused {
+		t.Fatal(refusedStart.Status, refusedStart.Code, refusedStart.Begun)
+	}
+	w.rows = nil
+	if outcome := since(first.Begun); outcome.Status != Done || outcome.Begun != 1 {
+		t.Fatal(outcome.Status, outcome.Code, w.calls())
+	}
+	w.wrote(t, opened(capability.LogFarol, capability.LogStop), closed(capability.LogStop, capability.ConnectorEnd{}))
+	// One that did something ends it: nothing is asked.
+	if started := run(t, s, StartCommand{}); started.Status != Done {
+		t.Fatal(started.Status, started.Code)
+	}
+	asked := len(w.calls())
+	if outcome := since(first.Begun); outcome.Status != Refused || len(w.calls()) != asked {
+		t.Fatal(outcome.Status, outcome.Code, w.calls()[asked:])
+	}
+
+	// And not beside a start under way.
+	w, s = newWorld(t, "stopped")
+	waiting := make(chan struct{})
+	w.hooks["lock-held"] = func() { close(waiting) }
+	started := make(chan struct{})
+	go func() {
+		defer close(started)
+		_, _ = s.Start(context.Background(), StartCommand{})
+	}()
+	<-waiting
+	one := uint64(1)
+	if outcome := stop(t, s, context.Background(), StopCommand{Owner: true, Since: &one}); outcome.Code != string(connector.RefusedRunning) || w.called("tunnel-stop") {
+		t.Fatal(outcome.Status, outcome.Code, w.calls())
+	}
+	<-started
 }
 
 // A start that waits for an earlier client's lock is woken by the Stop, which

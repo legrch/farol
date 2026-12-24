@@ -266,6 +266,7 @@ export function Activity({
   heading: RefObject<HTMLHeadingElement | null>;
 }) {
   const previousOverlay = useRef(snapshot.overlay);
+  const previousSidebar = useRef(snapshot.sidebar);
   const { items, selected, missing, filtered } = activitySelection(
     snapshot,
     filter,
@@ -273,6 +274,10 @@ export function Activity({
   useLayoutEffect(() => {
     const returningFrom = previousOverlay.current;
     previousOverlay.current = snapshot.overlay;
+    const before = previousSidebar.current;
+    previousSidebar.current = snapshot.sidebar;
+    // Widening or narrowing the sidebar leaves the focus on what did it.
+    if (before !== snapshot.sidebar && before !== "overlay") return;
     if (
       snapshot.sidebar !== "overlay" &&
       snapshot.overlay === "none" &&

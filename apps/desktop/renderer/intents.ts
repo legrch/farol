@@ -5,6 +5,7 @@ import {
 } from "../../../src/ui/renderer/setup-checklist";
 import { folderRefusal, NOT_SAVED } from "../../../src/ui/renderer/setup-gate";
 import {
+  earlierClientClosed,
   fencesNothing,
   shownByRead,
   STOP_INTENT,
@@ -118,6 +119,7 @@ export function useSettingsAttention(
       (intent) =>
         intent.state === "unknown" &&
         !fencesNothing(intent.id) &&
+        !earlierClientClosed(intent, snapshot) &&
         !settledEdit(intent, snapshot),
     ),
   );

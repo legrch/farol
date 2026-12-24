@@ -36,11 +36,6 @@ export type AuthorityCommand = Extract<
   { kind: (typeof kinds)[number] }
 >;
 
-/** What the command is to Go is Go's to say; this only names its route. */
-export function changesComputerAuthority(kind: string): boolean {
-  return (kinds as readonly string[]).includes(kind);
-}
-
 type Refused = Extract<ProductConfigurationResult, { ok: false }>["error"];
 
 const codes = ProductConfigurationResultSchema.options[1].shape.error;

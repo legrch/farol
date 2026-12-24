@@ -147,11 +147,19 @@ func (w *world) call(event string) string {
 	return answer
 }
 
+// held is the tunnel owner's word for a client it does not own.
+func held() error {
+	return failure.New(failure.Unknown, client.TunnelEarlierClient)
+}
+
 func (w *world) port(event string) error {
-	if w.call(event) != "" {
-		return errors.New("synthetic")
+	switch w.call(event) {
+	case "":
+		return nil
+	case "held":
+		return held()
 	}
-	return nil
+	return errors.New("synthetic")
 }
 
 func (w *world) calls() []string {
@@ -436,7 +444,7 @@ func (c tunnels) Start(ctx context.Context, start client.TunnelStart) (*client.T
 			select {
 			case <-bound:
 				c.w.call("waited-out")
-				return nil, failure.New(failure.Unknown, "CONNECTOR_ALREADY_RUNNING")
+				return nil, held()
 			case <-time.After(time.Millisecond):
 			}
 		}
@@ -457,6 +465,9 @@ func (c tunnels) Start(ctx context.Context, start client.TunnelStart) (*client.T
 	switch answer {
 	case "lost":
 		return nil, errors.New("no answer")
+	case "held":
+		c.w.running = false
+		return nil, held()
 	case "unknown":
 		return &client.TunnelStarted{Outcome: client.TunnelUnknown, RuntimeGeneration: strings.Repeat("f", 64)}, nil
 	}

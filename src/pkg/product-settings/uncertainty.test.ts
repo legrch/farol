@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { ProductSettings } from "./contract";
-import { connectorRuntimeUncertain } from "./uncertainty";
+import { connectorRuntimeUncertain, credentialFenced } from "./uncertainty";
 
 const settings = (
   state: string | undefined,
@@ -31,3 +31,31 @@ it.each([
     );
   },
 );
+
+it("knows the fence of a key change from anything else that is unknown", () => {
+  const document = (held: object, outcomeUnknown = true) =>
+    ({
+      connectors: {
+        secureMcp: {
+          runtime: null,
+          challenge: null,
+          attachment: null,
+          ...held,
+        },
+      },
+      setup: { connect: { outcomeUnknown } },
+    }) as unknown as ProductSettings;
+  expect(credentialFenced(document({}))).toBe(true);
+  expect(credentialFenced(document({ appVerificationPending: false }))).toBe(
+    true,
+  );
+  expect(credentialFenced(document({}, false))).toBe(false);
+  for (const held of [
+    { appVerificationPending: true },
+    { runtime: { state: "ready" } },
+    { runtime: { state: "outcome_unknown" } },
+    { challenge: {} },
+    { attachment: {} },
+  ])
+    expect(credentialFenced(document(held)), JSON.stringify(held)).toBe(false);
+});

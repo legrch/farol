@@ -519,9 +519,16 @@ async function executeScope(args, stopSignal) {
         else if (result.status === "BLOCKED") report.blocked++;
         else report.failed++;
         save();
-        // Never retry an issued suite. A cloud shard runs the rest, so that one
-        // run names everything that is red.
-        if (stopsScope(result.status, only !== undefined)) break;
+        // Never retry an issued suite. The portable profile and a cloud shard
+        // run the rest, so that one run names everything that is red.
+        if (
+          stopsScope(result.status, {
+            portable: scope === "cloud",
+            shard: only !== undefined,
+            killed: result.terminal.timedOut,
+          })
+        )
+          break;
       }
       if (selectionDigest(discoverTests()) !== before)
         report.scopeErrors.push("TEST_SELECTION_CHANGED_DURING_RUN");
@@ -549,8 +556,12 @@ async function executeScope(args, stopSignal) {
   return report.status === "PASS" ? 0 : 1;
 }
 
-export function stopsScope(status, shard) {
-  return status !== "PASS" && !(shard && status === "FAIL");
+// Only a suite that ran to a red end lets the run go on: never one whose end is
+// not known. Outside a shard it also stops at a suite killed for its time,
+// because a few of those would outlast the job, which would then show nothing.
+export function stopsScope(status, { portable, shard, killed } = {}) {
+  if (status === "PASS") return false;
+  return status !== "FAIL" || !(shard || (portable && !killed));
 }
 
 export function scopeStatus(report) {

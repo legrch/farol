@@ -3209,6 +3209,30 @@ it("R35 native sidebar actions use the single renderer owner and collapse withou
     c.dispose();
   }
 });
+it("keeps the sidebar a menu asked to show, over the saved default", async () => {
+  const f = fixture();
+  const reply = deferred<unknown>();
+  vi.mocked(f.api.bootstrap).mockReturnValue(reply.promise);
+  const c = new WindowController(f.api);
+  const started = c.start();
+  const show = (eventId: string) =>
+    f.emit("action", {
+      action: "show-sidebar",
+      eventId,
+      source: "sidebar-command",
+      authWindowGeneration: null,
+    });
+  show("11111111-1111-4111-8111-111111111111");
+  const data = bootstrap();
+  data.configuration.settings.general.sidebarDefault = "rail";
+  reply.resolve(data);
+  await started;
+  expect(c.getSnapshot().sidebar).toBe("full");
+  c.toggleSidebar(false);
+  show("22222222-2222-4222-8222-222222222222");
+  expect(c.getSnapshot().sidebar).toBe("full");
+  c.dispose();
+});
 it("R17 unknown connector intention retains only a digest rather than the runtime key", async () => {
   const f = fixture();
   const c = new WindowController(f.api);

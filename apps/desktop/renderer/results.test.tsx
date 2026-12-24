@@ -63,6 +63,16 @@ function render(
 }
 
 describe("WorkspaceEditResults", () => {
+  it("says why an edit that would lose metadata was refused", () => {
+    const id = `settings:computer.apply-workspace-edit:${operationId}`;
+    const r = render({
+      delivery: true,
+      intents: {
+        [id]: intent(id, "refused", "WORKSPACE_METADATA_NOT_KEPT"),
+      },
+    });
+    expect(r.host.textContent).toContain("Edit not applied");
+  });
   it("renders nothing without an operation", () => {
     expect(render().host.textContent).toBe("");
   });

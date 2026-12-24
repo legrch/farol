@@ -31,7 +31,8 @@ export type BrowserPorts = Pick<
   | "configurationFailure"
   | "embeddedBrowserEnabled"
   | "applyLayout"
->;
+> &
+  Readonly<{ SIGN_IN_WINDOW_TITLE: string }>;
 
 export function createChatgptBrowser(ports: BrowserPorts) {
   const {
@@ -46,6 +47,7 @@ export function createChatgptBrowser(ports: BrowserPorts) {
     configurationFailure,
     embeddedBrowserEnabled,
     applyLayout,
+    SIGN_IN_WINDOW_TITLE,
   } = ports;
 
   async function configureBrowser(
@@ -87,7 +89,10 @@ export function createChatgptBrowser(ports: BrowserPorts) {
         if (!embeddedBrowserEnabled() || !chatGptRoute()) {
           return configurationFailure("CHATGPT_ROUTE_UNAVAILABLE");
         }
-        if (chatGptSignInOpenGeneration() !== null) {
+        // An open sign-in holds its page, unless that page is lost: it is then
+        // loaded anew within the same sign-in.
+        const signingIn = chatGptSignInOpenGeneration() !== null;
+        if (signingIn && !chatGptRoute()!.pageLost()) {
           return configurationFailure("CHATGPT_SIGN_IN_IN_PROGRESS");
         }
         if (
@@ -100,7 +105,9 @@ export function createChatgptBrowser(ports: BrowserPorts) {
         applyLayout();
         let opened: Awaited<ReturnType<ChatGptRoute["open"]>>;
         try {
-          opened = await chatGptRoute()!.retryFailedOpen();
+          opened = signingIn
+            ? await chatGptRoute()!.openForSignIn(SIGN_IN_WINDOW_TITLE)
+            : await chatGptRoute()!.retryFailedOpen();
         } catch {
           opened = { status: "unreachable" };
         }

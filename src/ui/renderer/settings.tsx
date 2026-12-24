@@ -8,6 +8,7 @@ import {
 import {
   commandAllowed,
   dependencyFences,
+  earlierClientSaid,
   fencesNothing,
   folderCheck,
   onlyFileMark,
@@ -118,11 +119,15 @@ export function Settings({
         ? "The connection stop is not confirmed, so folder access is not checked."
         : null
     : feedback.unretained || computerFences.unknown
-      ? [snapshot.intents[STOP_INTENT], feedback.intents[STOP_INTENT]].some(
+      ? (earlierClientSaid(
+          [...Object.values(snapshot.intents), ...retained(snapshot)],
+          snapshot,
+        ) ??
+        ([snapshot.intents[STOP_INTENT], feedback.intents[STOP_INTENT]].some(
           unconfirmedStop,
         )
-        ? STOP_UNCONFIRMED
-        : "The last action could not be confirmed. Refresh its saved result before continuing; do not repeat it."
+          ? STOP_UNCONFIRMED
+          : "The last action could not be confirmed. Refresh its saved result before continuing; do not repeat it."))
       : computerFences.pending
         ? "Wait for the current check to finish."
         : snapshot.status !== "current" ||
@@ -190,8 +195,8 @@ export function Settings({
           : undefined,
       );
       const resolved = facade.reconcileWorkspaceReadback(receipt, id, pending);
-      if (!resolved) return null;
       if (
+        resolved &&
         flow.access.reconcileReadback(
           receipt.configuration.settings,
           receipt.buildId,
@@ -206,6 +211,15 @@ export function Settings({
               text: actionFeedback(resolved),
             };
         }
+        feedback.changed();
+      } else if (flow.access.lapseCheck()) {
+        // The saved settings were read, so the check holds nothing more.
+        facade.lapseFolderCheck?.(id);
+        const answered = facade.getSnapshot().intents[id];
+        if (answered) feedback.intents[id] = answered;
+        for (const [page, entry] of Object.entries(feedback.pages))
+          if (entry?.result?.id === id)
+            delete feedback.pages[page as FeedbackPage];
         feedback.changed();
       }
       return resolved;
@@ -357,7 +371,11 @@ export function Settings({
         {!setupStep && <h2>Settings</h2>}
         {!down && (
           <>
-            <p className="notice">
+            {/* In Setup this is why Continue is dimmed. */}
+            <p
+              className="notice"
+              id={setupStep ? "setup-gate-cause" : undefined}
+            >
               Settings are unavailable. Refresh the current state before making
               changes.
             </p>
@@ -374,6 +392,12 @@ export function Settings({
         )}
       </div>
     );
+  const openChatGpt = () =>
+    facade.navigate({
+      area: "chatgpt",
+      taskId: "",
+      connectionCheckReturn: true,
+    });
   const props: PageProps = {
     snapshot,
     facade,
@@ -439,19 +463,20 @@ export function Settings({
                     : "Ready to continue"
                   : gate.state === "pending"
                     ? "Checking…"
-                    : gate.state === "unknown"
+                    : gate.state === "unknown" && gate.action
                       ? "Check the last result"
                       : gate.state === "refused"
                         ? "This step needs attention"
                         : "Your next step"}
               </strong>
-              <p>{gate.cause}</p>
+              <p id="setup-gate-cause">{gate.cause}</p>
               {gate.action && (
                 <button
                   type="button"
                   className="text-button"
                   onClick={() => {
                     if (gate.action?.kind === "refresh") void actions.refresh();
+                    else if (gate.action?.kind === "chatgpt") openChatGpt();
                     else
                       void actions.run({
                         kind: "onboarding.open-help",
@@ -479,13 +504,16 @@ export function Settings({
               <button
                 type="button"
                 className="text-button"
-                onClick={() =>
-                  void actions.run({
-                    kind: "onboarding.open-help",
-                    destination:
-                      gate.actionError?.action.destination ?? "setup-guide",
-                  })
-                }
+                onClick={() => {
+                  if (gate.actionError?.action.kind === "chatgpt")
+                    openChatGpt();
+                  else
+                    void actions.run({
+                      kind: "onboarding.open-help",
+                      destination:
+                        gate.actionError?.action.destination ?? "setup-guide",
+                    });
+                }}
               >
                 {gate.actionError.action.label}
               </button>

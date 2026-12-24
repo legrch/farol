@@ -8,6 +8,7 @@ import {
 } from "../../../src/pkg/product-settings/contract";
 import { ConnectorSetupReplies } from "../connector/setup";
 import type { ReadAccountCommands } from "../chat/commands";
+import type { LostChat } from "../chat/lost";
 
 export type DirectChatStart = Readonly<{
   operationId: string;
@@ -65,6 +66,7 @@ export type ConfigurationObservedPorts = Readonly<{
   goReadonlyConversation: () => GoReadonlyConversation | null;
   pendingChatGptReadonlyTask: () => Readonly<{ operationId: string }> | null;
   readonlyAccountCommands: Pick<ReadAccountCommands, "run">;
+  lostChat: Pick<LostChat, "answer">;
 }>;
 
 export function createConfigurationObserved(
@@ -87,6 +89,7 @@ export function createConfigurationObserved(
     goReadonlyConversation,
     pendingChatGptReadonlyTask,
     readonlyAccountCommands,
+    lostChat,
   } = ports;
 
   // What each click on a preview was answered with, kept as long as the preview
@@ -196,6 +199,8 @@ export function createConfigurationObserved(
         (code) => connectorSetupRefusal(command, code),
       );
     }
+    const lost = parsed.success ? lostChat.answer(parsed.data) : null;
+    if (lost) return lost;
     if (parsed.success && directChatStart()) {
       const start = directChatStart()!;
       const command = parsed.data;

@@ -1,4 +1,8 @@
 import { createPortal } from "react-dom";
+import {
+  connectorAppTested,
+  selectedConnectorApp,
+} from "../../../src/pkg/product-settings/connector-app-selection";
 import { engineDown } from "../../../src/pkg/ipc/runtime";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -56,7 +60,15 @@ export function AddToChatGPT({
     previousName.current = selectedName;
   }, [appName, selectedName]);
   const nameChanged = appName !== selectedName;
-  const savedSetup = settings.setup.journey.dismissed && !nameChanged;
+  // A finished Setup is about the tunnel it used. A proof or an app choice of
+  // another tunnel says nothing about this one.
+  const replaced = [
+    connector.attachment ?? connector.lastVerifiedAttachment,
+    connector.chatgptApp,
+  ].some((made) => made != null && made.tunnelId !== connector.tunnelId);
+  const savedSetup =
+    settings.setup.journey.dismissed && !nameChanged && !replaced;
+  const tested = connectorAppTested(connector);
   useEffect(() => {
     onSetupInputsChange?.(nameChanged);
   }, [nameChanged, onSetupInputsChange]);
@@ -327,7 +339,7 @@ export function AddToChatGPT({
       }
       title={
         waitingForConfirmation && !showSavedSetup
-          ? "Check the saved result first. The earlier test has no confirmed outcome."
+          ? "The earlier test has no confirmed outcome yet."
           : undefined
       }
       onClick={() => void test()}
@@ -349,7 +361,9 @@ export function AddToChatGPT({
 
         <p className="description">
           {savedSetup
-            ? "Your app was added and tested during setup."
+            ? tested
+              ? "Your app was added and tested during setup."
+              : "Your app was added during setup."
             : "Create a new app, or use the one already connected to this tunnel."}
         </p>
         <SetupWalkthrough
@@ -380,7 +394,12 @@ export function AddToChatGPT({
               <input
                 className="field"
                 aria-label="ChatGPT app name"
-                aria-describedby="chatgpt-app-name-hint"
+                aria-invalid={!nameValid || undefined}
+                aria-describedby={
+                  nameValid
+                    ? "chatgpt-app-name-hint"
+                    : "chatgpt-app-name-hint chatgpt-app-name-error"
+                }
                 value={appName}
                 maxLength={64}
                 disabled={
@@ -392,7 +411,10 @@ export function AddToChatGPT({
                 Use the exact name shown in ChatGPT. For a separate test app,
                 use Farol Dev.
               </p>
-              {nameChanged && (
+              {/* A prefilled name is not a saved choice. */}
+              {(nameChanged ||
+                (selectedConnectorApp(connector) === null &&
+                  connector.tunnelId !== null)) && (
                 <button
                   type="button"
                   className="subtle"
@@ -406,7 +428,11 @@ export function AddToChatGPT({
                 </button>
               )}
               {!nameValid && (
-                <p className="description" role="status">
+                <p
+                  className="description"
+                  id="chatgpt-app-name-error"
+                  role="status"
+                >
                   Enter 1–64 letters, numbers, spaces, periods, underscores or
                   hyphens. Start with a letter or number.
                 </p>
@@ -436,7 +462,7 @@ export function AddToChatGPT({
             <p role="status">{freshTest.message}</p>
           )}
           <p className="description" id="setup-test-blocked">
-            {showSavedSetup
+            {showSavedSetup && tested
               ? "A new connection test is optional. Current connection status is shown on Home."
               : waitingForConfirmation
                 ? separateAvailable
@@ -455,14 +481,18 @@ export function AddToChatGPT({
                 ? "alert"
                 : "status"
             }
-            data-result-state={showSavedSetup ? "success" : gate.state}
+            data-result-state={
+              showSavedSetup ? (tested ? "success" : "missing") : gate.state
+            }
             data-confirmation-pending={
               (!showSavedSetup && waitingForConfirmation) || undefined
             }
           >
             <strong>
               {showSavedSetup
-                ? "App added and tested"
+                ? tested
+                  ? "App added and tested"
+                  : "App added"
                 : gate.allowed
                   ? "ChatGPT is connected"
                   : waitingForConfirmation
@@ -479,12 +509,14 @@ export function AddToChatGPT({
             </strong>
             <p>
               {showSavedSetup
-                ? "Setup is saved. View Home for the current connection status, or run a new test below when you need one."
+                ? tested
+                  ? "Setup is saved. View Home for the current connection status, or run a new test below when you need one."
+                  : "Choose Test in ChatGPT to confirm that ChatGPT reaches this Mac."
                 : gate.state === "missing"
                   ? "Add the app above, then run the check once."
                   : waitingForConfirmation
                     ? unconfirmedTest
-                      ? "This Mac has not received confirmation. Check the saved result, or compare the app’s tunnel ID with the connection shown above."
+                      ? "This Mac has not received confirmation. Check that the app in ChatGPT uses the tunnel ID shown above."
                       : "An earlier action is not confirmed. Checking status will not repeat it or start a ChatGPT test."
                     : gate.cause}
             </p>
@@ -497,6 +529,12 @@ export function AddToChatGPT({
                   if (waitingForConfirmation) void checkConfirmation();
                   else if (gate.action?.kind === "refresh")
                     void actions.refresh();
+                  else if (gate.action?.kind === "chatgpt")
+                    facade.navigate({
+                      area: "chatgpt",
+                      taskId: "",
+                      connectionCheckReturn: true,
+                    });
                   else
                     void actions.run({
                       kind: "onboarding.open-help",
@@ -572,7 +610,7 @@ export function AddToChatGPT({
                 <p className="description">
                   {nameChanged
                     ? "Save the app name above before preparing a new test."
-                    : settings.setup.journey.dismissed
+                    : savedSetup
                       ? "This test is optional. It does not change the connection status."
                       : setup.canVerifyEmbeddedApp
                         ? "Create the app above, then run the check once."

@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/modules/computer/app/ports/client"
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/modules/computer/domain/settings"
 )
@@ -39,9 +40,15 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 	// It outlasts the record: until then the settings name a connector that a
 	// check could still be claimed for.
 	defer s.deps.Slot.Stop()()
+	// What a start of Farol's own left to settle, this Stop speaks for.
+	s.deps.Starts.Waited()
 	s.mu.lock()
 	s.stopping++
 	s.withdraw()
+	// This Stop speaks for itself, whatever an earlier answer still owed; only
+	// what the owner's Stop is owed stays his under an update's.
+	owners := command.By == Owner || command.By == Update && s.owed != nil && s.owed.owner
+	s.owed = nil
 	s.mu.unlock()
 	s.move()
 	defer func() {
@@ -63,11 +70,22 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 	taken := capability.ConnectionDrain{WasRunning: s.deps.Starts.State().Running, Before: s.deps.Records.Current(kept)}
 	halted := s.deps.Starts.Stop(ctx, capability.ConnectionStop{Owner: command.By == Owner, Update: command.By == Update})
 	result := &StopResult{Outcome: answered(halted)}
+	if command.By != Quit {
+		s.mu.lock()
+		switch {
+		case halted.Code == client.TunnelEarlierClient, halted.Status != Done && command.By == Update && owners:
+			s.owe(owners, halted.Begun)
+		case halted.Status == Done:
+			// A confirmed halt asked the lock: a client waited for before is gone.
+			s.earlierClosed = s.waited
+		}
+		s.mu.unlock()
+	}
 	if halted.Status != Done || command.By == Quit {
 		return result, nil
 	}
 	purpose := connector.StopRequested
-	if command.By == Update {
+	if !owners {
 		purpose = connector.StopForUpdate
 	}
 	// The Stop is confirmed: a record that fails is no refusal any more.
@@ -91,9 +109,8 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 	if command.By == Update {
 		taken.Stopped = recorded.Document
 		result.Drain = s.keep(taken)
-		return result, nil
 	}
-	if s.deps.Receipts.Clear(kept) != nil {
+	if owners && s.deps.Receipts.Clear(kept) != nil {
 		result.Outcome = Outcome{Status: Unknown, Code: codeReceipt}
 	}
 	return result, nil

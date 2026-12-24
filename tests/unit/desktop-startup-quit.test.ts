@@ -66,6 +66,7 @@ const host = vi.hoisted(() => {
     },
     exit: (code: number) => void state.log.push(`exit:${code}`),
     whenReady: () => state.readying,
+    isReady: () => false,
     hasSingleInstanceLock: () => true,
     getPath: () => state.userData,
     dock: undefined,
@@ -414,7 +415,7 @@ function fixture(
         } as NodeJS.Process["stderr"],
       },
       app: host.app,
-      dialog: { showErrorBox: dialog },
+      dialog: { showErrorBox: dialog, showMessageBox: vi.fn() },
       startupStage: (stage) => void log.push(`stage:${stage}`),
       traceStartupFailure: (code) =>
         cells.quit.trace.get()?.record({ stage: "startup-failed", code }),

@@ -52,6 +52,10 @@ type Options = Readonly<{
   launchIdentity?: LaunchIdentity;
   backgroundOnly?: boolean;
   env?: NodeJS.ProcessEnv;
+  argv?: string[];
+  /** The primary has gone: asking for the lock again is granted. */
+  lockGranted?: boolean;
+  leaseHeld?: boolean;
 }>;
 
 function build(options: Options = {}) {
@@ -98,6 +102,7 @@ function build(options: Options = {}) {
         listeners.push(listener);
       },
     ),
+    requestSingleInstanceLock: vi.fn(() => options.lockGranted ?? false),
     releaseSingleInstanceLock: vi.fn(() => {
       log.push("release-lock");
     }),
@@ -171,6 +176,8 @@ function build(options: Options = {}) {
   const ports: InstancePorts = {
     dialog: { showErrorBox: notify },
     env: options.env ?? {},
+    argv: options.argv ?? ["Farol"],
+    promotionLeaseHeld: () => options.leaseHeld ?? false,
     app,
     stderr,
     desktopAdmission: {
@@ -335,10 +342,16 @@ describe("second launch reaching the primary", () => {
       },
     );
 
-    it("keeps an identity mismatch distinct even while an update owns admission", async () => {
-      const h = build({ applying: true, requestIdentity: foreignIdentity });
+    // "Quit the running Farol" would be said to a launch of the new version,
+    // and would stay open while this one leaves for it.
+    it.each([
+      ["a Quit", { quitting: true }],
+      ["an installed update", { applying: true }],
+      ["a runtime stop", { stopping: true }],
+    ])("answers another build reopen-failed during %s", async (_n, options) => {
+      const h = build({ ...options, requestIdentity: foreignIdentity });
       await h.instance.handleSecondInstance(h.request);
-      expect(acknowledged(h)).toEqual(["ack:identity-mismatch"]);
+      expect(acknowledged(h)).toEqual(["ack:reopen-failed"]);
       expect(h.whenReady).not.toHaveBeenCalled();
     });
 
@@ -402,6 +415,26 @@ describe("second launch reaching the primary", () => {
       await h.instance.handleSecondInstance(h.request);
       expect(h.recoverWindowOpenFailure).toHaveBeenCalledTimes(1);
       expect(acknowledged(h)).toEqual(["ack:reopen-failed"]);
+    });
+  });
+
+  describe("a startup that outlasts the second launch's wait", () => {
+    it("says so early, opens the window when ready and answers once", async () => {
+      vi.useFakeTimers();
+      try {
+        const h = build({ holdReady: true });
+        const handling = h.instance.handleSecondInstance(h.request);
+        await vi.advanceTimersByTimeAsync(4_999);
+        expect(acknowledged(h)).toEqual([]);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(acknowledged(h)).toEqual(["ack:starting"]);
+        h.finishReady();
+        await handling;
+        expect(h.ensureWindow).toHaveBeenCalledTimes(1);
+        expect(acknowledged(h)).toEqual(["ack:starting"]);
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 
@@ -543,33 +576,65 @@ describe("a second launch waiting to be acknowledged", () => {
 
   it("reports unverified and quits when the wait itself fails", async () => {
     const h = await settle({ waited: "throws" });
-    expect(h.written).toEqual([`${secondInstanceResultPrefix}unverified\n`]);
+    expect(h.written[0]).toBe(`${secondInstanceResultPrefix}unverified\n`);
     expect(h.foreign).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [
+      null,
+      "The running Farol has not answered. It may still be starting, or checking an update it just installed. Its window opens by itself; if none appears in a few minutes, quit that Farol and open it again.",
+    ],
+    [
+      "throws" as const,
+      "Farol could not read the running Farol's answer, so this launch closed. If no Farol window appears, quit that Farol and open it again.\n\nCode: INSTANCE_ANSWER_UNREADABLE",
+    ],
+  ])("tells the owner what happened to the wait (%s)", async (waited, text) => {
+    const h = await settle({ waited });
+    expect(h.notify).toHaveBeenCalledExactlyOnceWith(
+      "Farol is already running",
+      text,
+    );
+    expect(h.log.indexOf("notify:Farol is already running")).toBeLessThan(
+      h.log.indexOf("quit"),
+    );
+  });
+
   it.each([{ waited: null }, { waited: "throws" as const }])(
-    "tells the owner when the running app does not answer ($waited)",
+    "leaves silently when the running app has gone meanwhile ($waited)",
     async (options) => {
-      const h = await settle(options);
-      expect(h.notify).toHaveBeenCalledExactlyOnceWith(
-        "Farol is already running",
-        "The running Farol has not answered. It may still be starting, or checking an update it just installed. Its window opens by itself; if none appears in a few minutes, quit that Farol and open it again.",
-      );
-      expect(h.log.indexOf("notify:Farol is already running")).toBeLessThan(
-        h.log.indexOf("quit"),
-      );
+      const h = await settle({ ...options, lockGranted: true });
+      expect(h.app.releaseSingleInstanceLock).toHaveBeenCalledTimes(1);
+      expect(h.notify).not.toHaveBeenCalled();
     },
   );
 
-  it("tells the owner that another version is running", async () => {
-    const h = await settle({
-      waited: acknowledgement("identity-mismatch", foreignIdentity),
-    });
-    expect(h.notify).toHaveBeenCalledExactlyOnceWith(
-      "A different version of Farol is running",
-      "Quit the running Farol first, then open this one again.",
-    );
+  it.each([{ waited: null }, { waited: "throws" as const }])(
+    "leaves silently while the running app is being updated ($waited)",
+    async (options) => {
+      const h = await settle({ ...options, leaseHeld: true });
+      expect(h.notify).not.toHaveBeenCalled();
+    },
+  );
+
+  it("leaves silently when the running app says it is still starting", async () => {
+    const h = await settle({ waited: acknowledgement("starting" as never) });
+    expect(h.written).toContain(`${secondInstanceResultPrefix}unverified\n`);
+    expect(h.notify).not.toHaveBeenCalled();
   });
+
+  it.each(["identity-mismatch", "reopened"] as const)(
+    "tells the owner that another version is running (%s)",
+    async (status) => {
+      const h = await settle({
+        waited: acknowledgement(status, foreignIdentity),
+      });
+      expect(h.notify).toHaveBeenCalledExactlyOnceWith(
+        "A different version of Farol is running",
+        "Quit the running Farol first, then open this one again.",
+      );
+    },
+  );
 
   it("shows no notice for an answered, background or unattended launch", async () => {
     for (const options of [
@@ -584,6 +649,7 @@ describe("a second launch waiting to be acknowledged", () => {
         launchIdentity: { ...identity, environment: "dev" as const },
       },
       { waited: null, env: { FAROL_E2E: "1" } },
+      { waited: null, argv: ["Farol", "--preview-window-mode=hidden"] },
     ]) {
       const h = await settle(options);
       expect(h.notify).not.toHaveBeenCalled();

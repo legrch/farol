@@ -8,6 +8,24 @@ const tail = (file, lines = 80) =>
   fs.existsSync(file)
     ? fs.readFileSync(file, "utf8").split("\n").slice(-lines).join("\n")
     : "(no output)";
+// The red tests of a Vitest report: each failed case, and a file that failed
+// without one, as when it cannot be loaded.
+function redTests(file) {
+  let results;
+  try {
+    results = JSON.parse(fs.readFileSync(file, "utf8")).testResults ?? [];
+  } catch {
+    return [];
+  }
+  return results.flatMap((entry) => {
+    const name = path.relative(process.cwd(), entry.name);
+    const cases = (entry.assertionResults ?? [])
+      .filter((assertion) => assertion.status === "failed")
+      .map((assertion) => `${name} > ${assertion.fullName}`);
+    return !cases.length && entry.status === "failed" ? [name] : cases;
+  });
+}
+
 for (const run of fs.existsSync(root) ? fs.readdirSync(root) : []) {
   const directory = path.join(root, run);
   const reportPath = path.join(directory, "report.json");
@@ -35,4 +53,15 @@ for (const run of fs.existsSync(root) ? fs.readdirSync(root) : []) {
       );
     console.log("::endgroup::");
   }
+  // The whole list again in one place, outside the folded groups.
+  for (const result of report.results ?? []) {
+    if (result.status === "PASS") continue;
+    console.log(`RED ${result.id} ${result.status}`);
+    for (const line of redTests(path.join(directory, `${result.id}.json`)))
+      console.log(`  ${line}`);
+  }
+  const ran = new Set((report.results ?? []).map((result) => result.id));
+  const left = (report.suites ?? []).filter((suite) => !ran.has(suite.id));
+  if (left.length)
+    console.log(`NOT RUN ${left.map((suite) => suite.id).join(" ")}`);
 }

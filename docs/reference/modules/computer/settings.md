@@ -137,7 +137,9 @@ outcome [became known](connector.md#when-an-unknown-start-becomes-known), which
 
 A failed check is recorded only against the file that is saved: a check of
 another file, picked in its place and refused, answers with its refusal and
-changes nothing.
+changes nothing. So does another file whose handoff schema is not proven, where
+the saved one is proven and still there; where nothing proven is saved, or the
+saved file is gone, it takes its place.
 
 The Task route is the owner's choice and is used only while it is of the current
 host generation. A check whose handoff schema is refused, or that could not run,
