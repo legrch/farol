@@ -500,6 +500,10 @@ export function configurationIntent(
         ? result.evidence.code
         : null
       : result.error,
+    // The owner closed the save dialog: nothing failed, and nothing to repair.
+    ...(!result.ok && result.error === "SUPPORT_EXPORT_CANCELLED"
+      ? { cancelled: true as const }
+      : {}),
     ...(result.connectorSetup ? { connectorSetup: result.connectorSetup } : {}),
     ...(command.kind === "chatgpt.verify" &&
     result.ok &&
