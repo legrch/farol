@@ -12,7 +12,12 @@ import {
 import { engineDown } from "../../../src/pkg/ipc/runtime";
 import { GuidedWorkspaceAccess } from "../../../src/ui/workspace";
 import { onboardingFacts } from "../../../src/ui/onboarding";
+import {
+  everyStepRefusal,
+  folderRefusal,
+} from "../../../src/ui/renderer/setup-gate";
 import type {
+  Intent,
   RendererFacade,
   WindowSnapshot,
 } from "../../../src/ui/renderer/contract";
@@ -24,7 +29,8 @@ type FolderSetup = {
   busy: boolean;
   // A folder check stopped the connection and did not put it back.
   stopped?: boolean;
-  connectFailed?: boolean;
+  // The refused start of the Connect beside that word.
+  connectRefused?: Intent | null;
   // A flow outlives the page that started it, and the window's snapshot need
   // not change when it ends: a page hears of these fields here.
   subscribe(listener: () => void): () => void;
@@ -345,13 +351,13 @@ export function Folders(props: PageProps) {
   // check that passed: a connection still down after it stays owed.
   function noteStopped(wasRunning: boolean) {
     folderFlow.stopped = wasRunning && !connected(facade);
-    folderFlow.connectFailed = false;
+    folderFlow.connectRefused = null;
   }
   async function connect() {
-    folderFlow.connectFailed = false;
+    folderFlow.connectRefused = null;
     const result = await actions.run({ kind: "connector.start" });
     // An unknown start says so itself, and is not called a failure here.
-    folderFlow.connectFailed = result?.state === "refused";
+    folderFlow.connectRefused = result?.state === "refused" ? result : null;
     folderFlow.changed();
   }
   // A check whose record never came is read again once its bound has passed.
@@ -411,8 +417,10 @@ export function Folders(props: PageProps) {
       {leftStopped && (
         <div className="setup-result" role="alert">
           <p>
-            {folderFlow.connectFailed
-              ? "Farol could not connect. Check the folder's access, then Connect again."
+            {folderFlow.connectRefused
+              ? (everyStepRefusal(folderFlow.connectRefused) ??
+                folderRefusal(folderFlow.connectRefused) ??
+                "Farol could not connect. Check the folder's access, then Connect again.")
               : "The connection to this Mac was stopped for the folder check and is still stopped."}
           </p>
           <button
