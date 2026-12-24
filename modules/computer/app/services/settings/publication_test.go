@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/document"
 	"github.com/legrch/farol/modules/computer/domain/journal"
@@ -352,5 +353,35 @@ func TestTheNarrowingSurvivesAPublicationAndAnotherChange(t *testing.T) {
 	outcome(t, got, Done, "")
 	if !excludes(w.file) || w.file.Text("general.openAtLaunch") != "computer" {
 		t.Fatal("the narrowing was written over")
+	}
+}
+
+// A Stop left unfinished refuses every withdrawal. That is no doubt about the
+// document: a delivering writer keeps it, serves nothing, writes nothing that
+// would move the approval, and serves it again once the Stop is released.
+func TestAWithdrawalRefusedByAStopLeavesTheSettingsReadable(t *testing.T) {
+	saved := verified(t)
+	s, w := open(t, saved)
+	w.withdraw, w.restricted = errPort, true
+	refusedPublication := func() {
+		t.Helper()
+		got, err := s.Publish(t.Context(), PublishCommand{})
+		if err != nil || got.Status != Refused || got.Code != codeAuthority || got.Document == nil || got.Served.Kind != peer.ServedNone {
+			t.Fatalf("%+v %v", got, err)
+		}
+	}
+	refusedPublication()
+	outcome(t, change(t, s, ChangeCommand{Edit: narrow}), Refused, "SETTINGS_WRITE_FAILED")
+	got := replace(t, s, ReplaceCommand{Expected: slot(t, s), Next: pending(), Invalidate: true})
+	if got.Publication != repo.DocumentNotWritten {
+		t.Fatal(got.Publication)
+	}
+	refusedPublication()
+	if w.fenced.Load() || !document.Same(w.file, saved) {
+		t.Fatal("a refusal fenced the writer or wrote")
+	}
+	w.withdraw, w.restricted = nil, false
+	if got, err := s.Publish(t.Context(), PublishCommand{}); err != nil || got.Status != Done || got.Served.Kind != peer.ServedGranted {
+		t.Fatalf("%+v %v", got, err)
 	}
 }

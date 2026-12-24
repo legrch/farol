@@ -60,7 +60,10 @@ journal as it was: it is history, never completed, repeated or acknowledged
 afterwards. Whom it binds:
 
 - While the core that wrote it lives, the authority store refuses every read,
-  stop, start and change.
+  stop, start and change. The settings stay readable: a publication is refused
+  with `AUTHORITY_CHANGE_IN_PROGRESS`, nothing is served and a change that
+  would move the approval writes nothing. The desktop starts over such a
+  refusal.
 - A later core is not bound once its
   [fresh start](connector.md#the-desktop-calls) holds the lifetime alone and
   finds no shell command unproven. The client of the run before held the store's

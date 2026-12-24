@@ -65,6 +65,17 @@ func (s *Service) withdraw(ctx context.Context) (peer.DocumentPublisher, error) 
 	return publisher, err
 }
 
+// restricted says a pending original Stop is what refused a withdrawal. The
+// serving authority answers nothing then: nothing is served, nothing is in
+// doubt and the document stays as readable as it was.
+func (s *Service) restricted(ctx context.Context) bool {
+	if s.deps.Stops == nil {
+		return false
+	}
+	restricted, err := s.deps.Stops.StopRestricted(ctx)
+	return err == nil && restricted
+}
+
 // distrust keeps the failure of a serving call: it may have completed, so it
 // is not made again.
 func (s *Service) distrust(err error) {
@@ -91,6 +102,9 @@ func (s *Service) Publish(ctx context.Context, _ PublishCommand) (*PublishResult
 		return &PublishResult{s.refused(codeUnavailable)}, nil
 	}
 	publisher, err := s.withdraw(ctx)
+	if err != nil && s.restricted(ctx) {
+		return &PublishResult{s.refused(codeAuthority)}, nil
+	}
 	if err == nil {
 		s.withdrawn = false
 		err = publisher.Publish(ctx, s.floored(current))
@@ -158,6 +172,9 @@ func (s *Service) commit(ctx context.Context, w writing) Outcome {
 		}
 		if changed && s.authority != nil {
 			if publisher, err = s.withdraw(ctx); err != nil {
+				if s.restricted(ctx) {
+					return err
+				}
 				attempted = true
 				if s.deps.Delivery {
 					s.distrust(err)

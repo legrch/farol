@@ -123,6 +123,18 @@ func changing(t *testing.T, member bool) (*fixture, *engine, tunnel) {
 	return fx, e, client
 }
 
+// readable publishes the settings of a core a Stop restricts: the publication
+// is refused, nothing is served and the document is shown all the same.
+func (e *engine) readable(operation string) {
+	e.t.Helper()
+	answer := data[wire.SettingsDocumentAnswer](e.t, "SettingsDocumentAnswer",
+		e.call("computer.settings.document.publish", wire.Empty{}, operation))
+	if answer.Status != "refused" || value(answer.Code) != "AUTHORITY_CHANGE_IN_PROGRESS" ||
+		answer.State.Document == nil || answer.State.Served != "none" {
+		e.t.Fatalf("%s: %s %s served %s, document %v", operation, answer.Status, value(answer.Code), answer.State.Served, answer.State.Document != nil)
+	}
+}
+
 // takes is what a later core does after a Stop its predecessor left: it reads
 // the settings, serves them, starts the connector and takes the change again.
 func (e *engine) takes(client tunnel) {
@@ -177,6 +189,7 @@ func TestAStopWhoseMemberNeverLeftBindsItsOwnCoreAlone(t *testing.T) {
 	if again.Status == "done" {
 		t.Fatal("the core that wrote the Stop ran another change")
 	}
+	e.readable("publish-same-core")
 	before := fx.tree(t)
 	fx.refusedBeside(t)
 	if !maps.Equal(before, fx.tree(t)) {
@@ -209,11 +222,10 @@ func TestAStopStaysWhileAShellCommandIsUnproven(t *testing.T) {
 	must(t, os.WriteFile(marker, []byte("{}"), 0600))
 	for _, start := range []string{"first", "second"} {
 		next := fx.start(t)
-		answer := data[wire.SettingsDocumentAnswer](t, "SettingsDocumentAnswer",
-			next.call("computer.settings.document.publish", wire.Empty{}, "publish-"+start))
+		next.readable("publish-" + start)
 		next.push(client, false)
-		if got := next.starts("start", start); got == "done" || answer.State.Served == "granted" {
-			t.Fatalf("the %s start passed an unproven command: %s, served %s", start, got, answer.State.Served)
+		if got := next.starts("start", start); got == "done" {
+			t.Fatalf("the %s start passed an unproven command", start)
 		}
 		if _, err := os.Lstat(marker); err != nil || fx.unfinished(t) != left {
 			t.Fatal("the marker or the entry went", err)

@@ -667,6 +667,21 @@ describe("normal Go host startup", () => {
     await host.close();
   });
 
+  // The document is shown as it stands: the Stop refuses the publication alone.
+  it("keeps the host over a publication that a Stop left unfinished refuses", async () => {
+    const f = transport();
+    publishing(f, () => ({
+      data: {
+        status: "refused",
+        code: "AUTHORITY_CHANGE_IN_PROGRESS",
+        state: { sequence: "1", served: "none" },
+      },
+    }));
+    const host = await startDesktopGoCore(selection);
+    expect(selection.browser).toHaveBeenCalledTimes(1);
+    await host.close();
+  });
+
   it.each([
     [
       "an unknown publication",
