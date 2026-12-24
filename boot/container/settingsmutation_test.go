@@ -22,7 +22,6 @@ import (
 	mutationct "github.com/legrch/farol/modules/computer/contracts/mutation"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
-	selftestdesktop "github.com/legrch/farol/modules/computer/desktop/selftest"
 	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	state "github.com/legrch/farol/modules/computer/domain/mutation"
@@ -82,10 +81,6 @@ func (s *SettingsMutationIngress) observe(ctx context.Context, in wire.ComputerS
 func (s *SettingsMutationIngress) freezeForRetirement() error { return s.owned().Retire() }
 
 func (s *SettingsMutationIngress) mutation() settingsdesktop.Mutation { return s.owned().Mutation() }
-
-func (s *SettingsMutationIngress) selfTestOwner() selftestdesktop.Owner {
-	return selftestdesktop.Owner(s.owned().Scratch())
-}
 
 func newSettingsDelivery(mutations *SettingsMutationIngress, store delivery.Store) (*delivery.Delivery, error) {
 	return mutations.owned().Delivery(store)
@@ -516,12 +511,6 @@ func fillSettledLedger(t *testing.T, s *SettingsMutationIngress, n int) {
 	}
 }
 
-func dropLedgerRecord(s *SettingsMutationIngress, operation string) {
-	s.fixture().Gate().Lock()
-	defer s.fixture().Gate().Unlock()
-	s.fixture().Delete(operation)
-}
-
 func operationClaimed(root *ComputerIngress, operation string) bool {
 	root.mu.Lock()
 	defer root.mu.Unlock()
@@ -636,10 +625,6 @@ func withStagingLedger(baseline bool, owner *stageinfra.Owner, lifetime context.
 func (s *SettingsMutationIngress) staging() selftestsvc.StateFixture {
 	return selftestsvc.FixtureOf(s.selftest)
 }
-
-// runState reads a run's guarded state without the ledger lock; editRun
-// changes it.
-func runState(run *selfTestRunLease) selftestsvc.RunFixture { return selftestsvc.RunFixtureOf(run) }
 
 func editRun(run *selfTestRunLease, edit func(*selftestsvc.RunFixture)) {
 	selftestsvc.EditRun(run, edit)

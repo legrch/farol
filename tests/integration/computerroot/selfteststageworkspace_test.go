@@ -1,19 +1,18 @@
-package container
+package computerroot_test
 
 import (
 	"context"
 	"errors"
 	"testing"
 
-	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
-	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
-
 	"github.com/legrch/farol/modules/computer/app/port"
 	computerstore "github.com/legrch/farol/modules/computer/app/ports/store"
+	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 	"github.com/legrch/farol/modules/computer/infra/filesystem"
+	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
 )
 
 type stagedScratchMissingCustody struct{}
@@ -21,6 +20,7 @@ type stagedScratchMissingCustody struct{}
 func (stagedScratchMissingCustody) Mutate(context.Context, computerstore.MutationRequest) (*computerstore.MutationReceipt, error) {
 	return nil, errors.New("unexpected ordinary mutation")
 }
+
 func (stagedScratchMissingCustody) CreateStagedScratch(_ context.Context, r computerstore.MutationRequest, _ int, _ port.Root) (*computerstore.MutationReceipt, error) {
 	if !r.HoldScratchDirectory {
 		return nil, errors.New("custody not requested")

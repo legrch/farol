@@ -3,6 +3,7 @@ package computerroot_test
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -13,9 +14,11 @@ import (
 	"github.com/legrch/farol/modules/computer/app/services/publication"
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
+	selftestdesktop "github.com/legrch/farol/modules/computer/desktop/selftest"
 	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
+	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
 	publicationpeer "github.com/legrch/farol/modules/task/infra/peer/publication"
 	"github.com/legrch/farol/pkg/kernel/domain/fence"
 )
@@ -67,6 +70,26 @@ func (s *SettingsMutationIngress) observe(ctx context.Context, in wire.ComputerS
 }
 
 func (s *SettingsMutationIngress) freezeForRetirement() error { return s.owned().Retire() }
+
+func (s *SettingsMutationIngress) selfTestOwner() selftestdesktop.Owner {
+	return selftestdesktop.Owner(s.owned().Scratch())
+}
+
+// Real root/app/contract and framed Server with injected journal and native
+// adapter. No profile/disk/process/Electron/provider effects occur here.
+func settingsEditFixture(t *testing.T) (*SettingsMutationIngress, *settingsStoreFixture, *chatMutationJournal, *chatMutationNative, wire.ComputerSettingsEditRequest) {
+	t.Helper()
+	root, store, _, list := settingsFixture(t)
+	store.approval.Capabilities = []authority.Capability{authority.Write}
+	store.approval.Workspaces[0].Access = authority.WriteAccess
+	root.known().Approval = store.approval.Clone()
+	deps, journal, native := chatMutationDependencies()
+	joined, err := settingsMutationIngress(root, deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return joined, store, journal, native, wire.ComputerSettingsEditRequest{Publication: list.Publication, WorkspaceId: "work", RelativePath: "note.md", ExpectedSHA256: strings.Repeat("b", 64), Edits: []wire.ComputerTextEdit{{OldText: "old", NewText: "new"}}}
+}
 
 func settingsRead(operation string, in wire.ComputerSettingsEditRequest) wire.ComputerSettingsMutationRead {
 	return wire.ComputerSettingsMutationRead{OperationId: operation, WorkspaceId: in.WorkspaceId, RelativePath: in.RelativePath, ComputerGeneration: in.Publication.Generation}
@@ -206,4 +229,34 @@ func operationClaims(root *ComputerIngress) int {
 	root.mu.Lock()
 	defer root.mu.Unlock()
 	return root.claims().Len()
+}
+
+// withStaging configures s's stage owner as its runtime does: the staging
+// baseline, the owner when there is one, and the stage lifetime.
+func withStaging(s *SettingsMutationIngress, baseline bool, owner *stageinfra.Owner, lifetime context.Context) *SettingsMutationIngress {
+	var o selftestsvc.StageOwner
+	if owner != nil {
+		o = owner
+	}
+	_, _ = s.selftest.Configure(context.Background(), selftestsvc.ConfigureCommand{Baseline: baseline, Owner: o, Lifetime: lifetime})
+	return s
+}
+
+// withStagingLedger is a literal ledger owner holding records whose stage
+// owner is configured.
+func withStagingLedger(baseline bool, owner *stageinfra.Owner, lifetime context.Context, records map[string]*settingsMutationOperation) *SettingsMutationIngress {
+	return withStaging(withLedger(&SettingsMutationIngress{}, records), baseline, owner, lifetime)
+}
+
+// staging reads and sets the self-test state without the ledger lock.
+func (s *SettingsMutationIngress) staging() selftestsvc.StateFixture {
+	return selftestsvc.FixtureOf(s.selftest)
+}
+
+// runState reads a run's guarded state without the ledger lock; editRun
+// changes it.
+func runState(run *selfTestRunLease) selftestsvc.RunFixture { return selftestsvc.RunFixtureOf(run) }
+
+func editRun(run *selfTestRunLease, edit func(*selftestsvc.RunFixture)) {
+	selftestsvc.EditRun(run, edit)
 }

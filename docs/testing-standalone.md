@@ -88,7 +88,7 @@ Connector mutations have separate lower-layer evidence:
   use injected authority, journal and native ports to check one-effect execution,
   expiry, current read guards and retained uncertainty.
 - `TestConnectorContract*` checks explicit DTO mapping and original result copies.
-- `TestConnectorMutationRead*` in `boot/container/` joins the real connector/execution read
+- `TestConnectorMutationRead*` in `tests/integration/computerroot` joins the real connector/execution read
   policy with injected storage and endpoint, including final withdrawal.
 - `TestConnectorMutationRoot*` joins the same mutation owner, Settings operation
   ledger and retirement gate. It checks concurrent duplicates, current-authorized

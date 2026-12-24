@@ -32,19 +32,6 @@ func connectorWriteFixture() mutationct.ConnectorRequest {
 	return mutationct.ConnectorRequest{WorkspaceID: "work", Operation: mutationct.Write{RelativePath: "note.md", Content: "new"}}
 }
 
-// reconnectMutationFixture closes the endpoint's current slot and opens the
-// next one, returning the reopen's wire result.
-func reconnectMutationFixture(t *testing.T, s *computerConnector, in wire.ComputerConnectorOpen) *wire.ComputerConnectorOpened {
-	t.Helper()
-	endpoint := connectorEndpointOf(t, s)
-	if _, err := s.Close(context.Background(), "close", wire.ComputerConnectorClose{Binding: endpoint.current(t).Endpoint.Binding}); err != nil {
-		t.Fatal(err)
-	}
-	in.RuntimeId = "next-runtime"
-	in.ConnectorGeneration = "9007199254740994"
-	return endpoint.open(t, s, "reopen", in)
-}
-
 // mutate and observeMutation drive one connector mutation through the
 // mutation service, as the desktop methods and the self-test steps do.
 func (s *computerConnector) mutate(ctx context.Context, slot *connectordesktop.Slot, operation, call string, request mutationct.ConnectorRequest) (*mutationct.ConnectorResponse, error) {
@@ -52,8 +39,4 @@ func (s *computerConnector) mutate(ctx context.Context, slot *connectordesktop.S
 	mutationct.FillConnectorCommand(&command, request)
 	return mutationct.ConnectorMutate(s.MutationConnector().Mutate(ctx, mutationsvc.MutateCommand{Slot: s.SlotPort(slot), OperationID: operation, CallID: call,
 		Request: command}))
-}
-
-func (s *computerConnector) observeMutation(ctx context.Context, slot *connectordesktop.Slot, operation string, request mutationct.ConnectorObservation) (*mutationct.ConnectorResponse, error) {
-	return mutationct.ConnectorObserve(s.MutationConnector().Observe(ctx, mutationsvc.ObserveQuery{Slot: s.SlotPort(slot), OperationID: operation, Request: mutationsvc.ConnectorObservation(request)}))
 }

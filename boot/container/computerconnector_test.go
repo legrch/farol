@@ -21,7 +21,6 @@ import (
 	computerrepo "github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/app/services/publication"
 	"github.com/legrch/farol/modules/computer/app/services/session"
-	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/transport/desktop"
@@ -188,45 +187,6 @@ type connectorEndpointFixture struct {
 type connectorKeptGuardOf struct {
 	guard *publication.Guard
 	start int64
-}
-
-// connectorKeptGuard is the host guard of s's last slot opened through the
-// fixtures, or nil when there is none. A guard kept from an earlier start
-// than the endpoint's latest fails the test and reads nil.
-func connectorKeptGuard(s *computerConnector) *publication.Guard {
-	v, ok := connectorEndpoints.Load(s)
-	if !ok {
-		return nil
-	}
-	e := v.(*connectorEndpointFixture)
-	kept := e.guard.Load()
-	if kept == nil {
-		return nil
-	}
-	if kept.start != e.starts.Load() {
-		e.t.Error("the kept host guard is from an earlier start than the endpoint's latest")
-		return nil
-	}
-	return kept.guard
-}
-
-// connectorGuardFree reports whether s's kept host guard, if any, is not held.
-func connectorGuardFree(s *computerConnector) bool {
-	guard := connectorKeptGuard(s)
-	if guard == nil {
-		return true
-	}
-	gate := connectorGuardGate(s, guard)
-	if !gate.TryLock() {
-		return false
-	}
-	gate.Unlock()
-	return true
-}
-
-// connectorGuardGate is the slot's own gate of guard.
-func connectorGuardGate(s *computerConnector, guard *publication.Guard) *sync.Mutex {
-	return s.root.rootState().GuardGate(guard).(*sync.Mutex)
 }
 
 // connectorEndpoints maps each fixture connector to its endpoint double, so
@@ -558,43 +518,6 @@ func connectorGateResultOf(t *testing.T, name string, done <-chan connectorGateR
 	return connectorGateResult{}
 }
 
-// connectorGateExercise holds the admission, starts call, and requires it to
-// wait. A call cancelled while it waits must answer wantCancelled and leave
-// state() unchanged; the same call with a live context, started again under
-// the held gate, must complete as wantOK after release.
-func connectorGateExercise(t *testing.T, s *computerConnector, name string, state func() string, call func(context.Context) connectorGateResult, wantCancelled, wantOK string) {
-	t.Helper()
-	run := func(ctx context.Context) <-chan connectorGateResult {
-		done := make(chan connectorGateResult, 1)
-		go func() { done <- call(ctx) }()
-		return done
-	}
-	before := state()
-	release, err := s.sessionFixture().Hold(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	done := connectorGateQueue(t, name, func() <-chan connectorGateResult { return run(ctx) })
-	cancel()
-	got := connectorGateResultOf(t, name, done)
-	release()
-	if class := connectorGateClass(got); class != wantCancelled {
-		t.Fatalf("%s cancelled while waiting: %s, want %s", name, class, wantCancelled)
-	}
-	if after := state(); after != before {
-		t.Fatalf("%s changed state while refused:\n%s\n%s", name, before, after)
-	}
-	if release, err = s.sessionFixture().Hold(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	done = connectorGateQueue(t, name, func() <-chan connectorGateResult { return run(context.Background()) })
-	release()
-	if class := connectorGateClass(connectorGateResultOf(t, name, done)); class != wantOK {
-		t.Fatalf("%s after release: %s, want %s", name, class, wantOK)
-	}
-}
-
 // connectorGateCount reports how many goroutines are blocked in select inside
 // the connector's one admission (the Semaphore's Enter). It reads goroutine
 // stacks, so it observes the blocking itself instead of assuming it after a
@@ -631,15 +554,4 @@ func connectorAdmissionHeld(s *computerConnector) int {
 	}
 	release()
 	return 0
-}
-
-func connectorGateClass(r connectorGateResult) string {
-	var failure *workspacect.Failure
-	switch {
-	case r.out == nil && errors.As(r.err, &failure):
-		return "failure " + failure.Code
-	case r.out != nil && r.err == nil:
-		return "outcome " + r.out.Status + " " + r.out.Code
-	}
-	return fmt.Sprintf("other %+v %v", r.out, r.err)
 }

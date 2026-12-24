@@ -7,6 +7,7 @@ import { goCounts } from "./test-scopes.mjs";
 
 export const ingressNativePackages = Object.freeze([
   "github.com/legrch/farol/boot/container",
+  "github.com/legrch/farol/tests/integration/computerroot",
   "github.com/legrch/farol/tests/integration/retirement",
   "github.com/legrch/farol/tests/integration/startup",
 ]);

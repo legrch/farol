@@ -1,4 +1,4 @@
-package container
+package computerroot_test
 
 import (
 	"context"
@@ -26,6 +26,7 @@ func (h *fileWorkspaceHold) Check(state.DirectoryIdentity) error {
 	}
 	return nil
 }
+
 func (h *fileWorkspaceHold) Close() error { h.closed++; return h.closeErr }
 
 type selfTestFileNative struct {
@@ -158,7 +159,6 @@ func TestSelfTestFileRefusesWithoutContinuousCustody(t *testing.T) {
 	}
 }
 
-const selfTestFileBefore = selftestsvc.FileBefore
 const selfTestFileAfter = selftestsvc.FileAfter
 
 func selfTestFileHash(value string) string { return selftestsvc.FileHash(value) }

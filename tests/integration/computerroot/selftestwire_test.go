@@ -1,4 +1,4 @@
-package container
+package computerroot_test
 
 import (
 	"context"
@@ -270,26 +270,32 @@ func (p *selfTestAdmissionProbeStore) hit() {
 		p.probe()
 	}
 }
+
 func (p *selfTestAdmissionProbeStore) AdmitSelfTestMarker(ctx context.Context, marker *state.SelfTestMarker) (computerrepo.SelfTestMarkerAdmission, error) {
 	p.hit()
 	return p.observationHistoryJournal.AdmitSelfTestMarker(ctx, marker)
 }
+
 func (p *selfTestAdmissionProbeStore) AdmitSelfTest(ctx context.Context, v *state.SelfTestState) (computerrepo.SelfTestAdmission, error) {
 	p.hit()
 	return p.observationHistoryJournal.AdmitSelfTest(ctx, v)
 }
+
 func (p *selfTestAdmissionProbeStore) LoadSelfTest(ctx context.Context, b state.SelfTestBinding) (*state.SelfTestState, error) {
 	p.hit()
 	return p.observationHistoryJournal.LoadSelfTest(ctx, b)
 }
+
 func (p *selfTestAdmissionProbeStore) SaveSelfTest(ctx context.Context, v *state.SelfTestState) error {
 	p.hit()
 	return p.observationHistoryJournal.SaveSelfTest(ctx, v)
 }
+
 func (p *selfTestAdmissionProbeStore) ListSelfTestMarkers(ctx context.Context, a, b, c string) ([]computerrepo.SelfTestMarkerHistoryEntry, error) {
 	p.hit()
 	return p.observationHistoryJournal.ListSelfTestMarkers(ctx, a, b, c)
 }
+
 func (p *selfTestAdmissionProbeStore) ListSelfTests(ctx context.Context, a, b, c string) ([]computerrepo.SelfTestHistoryEntry, error) {
 	p.hit()
 	return p.observationHistoryJournal.ListSelfTests(ctx, a, b, c)
@@ -500,9 +506,11 @@ type selfTestOnlyStore struct {
 func (s *selfTestOnlyStore) AdmitSelfTest(ctx context.Context, v *state.SelfTestState) (computerrepo.SelfTestAdmission, error) {
 	return s.plan.AdmitSelfTest(ctx, v)
 }
+
 func (s *selfTestOnlyStore) LoadSelfTest(ctx context.Context, b state.SelfTestBinding) (*state.SelfTestState, error) {
 	return s.plan.LoadSelfTest(ctx, b)
 }
+
 func (s *selfTestOnlyStore) SaveSelfTest(ctx context.Context, v *state.SelfTestState) error {
 	return s.plan.SaveSelfTest(ctx, v)
 }

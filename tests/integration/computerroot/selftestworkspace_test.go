@@ -1,4 +1,4 @@
-package container
+package computerroot_test
 
 import (
 	"context"
@@ -95,18 +95,22 @@ func TestSelfTestDirectorySearchThroughConnectorOnDisposableFilesystem(t *testin
 func (n *selfTestWorkspaceNative) Read(context.Context, computerstore.ReadRequest) (*computerstore.ReadResponse, error) {
 	return nil, authority.Fail("WORKSPACE_NOT_FOUND", "native-workspace")
 }
+
 func (n *selfTestWorkspaceNative) Inspect(ctx context.Context, in computerstore.ListRequest) (*computerstore.DirectoryBinding, error) {
 	if n.refuseRoot {
 		return nil, authority.Fail("WORKSPACE_PATH_REFUSED", "native-workspace")
 	}
 	return n.Workspace.(computerstore.DirectoryInspector).Inspect(ctx, in)
 }
+
 func (n *selfTestWorkspaceNative) List(_ context.Context, in computerstore.ListRequest) (*computerstore.ListResponse, error) {
 	return &computerstore.ListResponse{Binding: &computerstore.DirectoryBinding{RelativePath: in.RelativePath, Root: in.Workspace.Root, ApprovedRoot: in.Workspace.ApprovedRoot, Physical: testWitness, ApprovedPhysical: testWitness}, Entries: []string{"check.txt"}}, nil
 }
+
 func (n *selfTestWorkspaceNative) ListScratch(ctx context.Context, in computerstore.ListRequest, _ computerstore.ScratchReadBinding) (*computerstore.ListResponse, error) {
 	return n.List(ctx, in)
 }
+
 func (n *selfTestWorkspaceNative) Search(_ context.Context, in computerstore.SearchRequest) (*computerstore.SearchResponse, error) {
 	if n.afterSearch != nil {
 		n.afterSearch()
@@ -117,6 +121,7 @@ func (n *selfTestWorkspaceNative) Search(_ context.Context, in computerstore.Sea
 	}
 	return &computerstore.SearchResponse{Binding: &computerstore.DirectoryBinding{RelativePath: in.RelativePath, Root: in.Workspace.Root, ApprovedRoot: in.Workspace.ApprovedRoot}, Matches: []computerstore.SearchMatch{{Path: path, Line: 1, Text: "Farol self-test verified"}}, ScanLimited: n.scanLimited}, nil
 }
+
 func (n *selfTestWorkspaceNative) SearchScratch(ctx context.Context, in computerstore.SearchRequest, _ computerstore.ScratchReadBinding) (*computerstore.SearchResponse, error) {
 	return n.Search(ctx, in)
 }

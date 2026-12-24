@@ -1,4 +1,4 @@
-package container
+package computerroot_test
 
 import (
 	"context"
@@ -127,13 +127,16 @@ type observedDeadlineContext struct {
 }
 
 func (c *observedDeadlineContext) Deadline() (time.Time, bool) { return c.until, true }
-func (c *observedDeadlineContext) Done() <-chan struct{}       { return c.done }
+
+func (c *observedDeadlineContext) Done() <-chan struct{} { return c.done }
+
 func (c *observedDeadlineContext) Err() error {
 	if c.expired.Load() {
 		return context.DeadlineExceeded
 	}
 	return nil
 }
+
 func (c *observedDeadlineContext) expire() {
 	c.expired.Store(true)
 	close(c.done)

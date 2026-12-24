@@ -1,4 +1,4 @@
-package container
+package computerroot_test
 
 import (
 	"context"
@@ -7,11 +7,9 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/port"
-
 	selftestsvc "github.com/legrch/farol/modules/computer/app/services/selftest"
-	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
-
 	"github.com/legrch/farol/modules/computer/domain/mutation"
+	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
 )
 
 // Controlled native callback and in-memory ledger only; not a filesystem,
