@@ -383,7 +383,8 @@ type tunnels struct{ w *world }
 func (c tunnels) Probe(ctx context.Context, selection client.TunnelSelection) (*client.TunnelProbed, error) {
 	err := c.w.port("probe")
 	c.w.probeEnded = ctx.Err()
-	if err != nil {
+	// An ended command fails, as the real one does.
+	if err = errors.Join(err, ctx.Err()); err != nil {
 		return nil, err
 	}
 	return &client.TunnelProbed{Executable: *selection.Expected, Version: "1.2.3"}, nil

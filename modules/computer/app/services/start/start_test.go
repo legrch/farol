@@ -5,6 +5,7 @@ import (
 	"errors"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
@@ -100,35 +101,20 @@ func TestAWithdrawalEndsTheReadOfTheResources(t *testing.T) {
 	}
 }
 
-// The client's probe and doctor only read and may take long: a withdrawal ends
-// them too.
-func TestAWithdrawalEndsTheCommandsThatOnlyRead(t *testing.T) {
-	for _, step := range []string{"probe", "doctor"} {
-		w, s := newWorld(t, "stopped")
-		if step == "probe" {
-			// A shipped client that is not the saved one is probed first.
-			s.deps.Shipped = func() *client.TunnelExecutable {
-				return &client.TunnelExecutable{Path: "/shipped", SHA256: build}
-			}
-		}
-		w.hooks[step] = func() { withdraw(t, w, s) }
-		outcome := run(t, s, StartCommand{})
-		ended := w.doctorEnded
-		if step == "probe" {
-			ended = w.probeEnded
-		}
-		if !errors.Is(ended, context.Canceled) || outcome.Status == Done || w.called("start") {
-			t.Fatal(step, ended, outcome.Status, w.calls())
-		}
-	}
-}
-
-// A withdrawn read fails, and nothing was found wrong: the start answers as any
-// withdrawn one does, never with the step's own refusal, and records no fault.
-func TestAWithdrawnReadIsToldAsAWithdrawalAndRecordsNoFault(t *testing.T) {
-	for _, step := range []string{"resources", "doctor"} {
+// The reads of what the client runs and is, and its doctor, may take long: a
+// withdrawal ends them. One that failed so found nothing wrong: the start answers
+// as any withdrawn one does, never with the step's own refusal, and records
+// nothing. Before the open nothing was written, so the answer is refused.
+func TestAWithdrawnReadIsToldAsAWithdrawalAndRecordsNothing(t *testing.T) {
+	for step, status := range map[string]Status{"probe": Refused, "resources": Unknown, "doctor": Unknown} {
 		for _, by := range []string{"cancel", "quit"} {
 			w, s := newWorld(t, "stopped")
+			if step == "probe" {
+				// A shipped client that is not the saved one is probed first.
+				s.deps.Shipped = func() *client.TunnelExecutable {
+					return &client.TunnelExecutable{Path: "/shipped", SHA256: build}
+				}
+			}
 			w.hooks[step] = func() {
 				// Quit closes the desktop's admission, then stops.
 				if by == "quit" {
@@ -139,11 +125,18 @@ func TestAWithdrawnReadIsToldAsAWithdrawalAndRecordsNoFault(t *testing.T) {
 				withdraw(t, w, s)
 			}
 			outcome := run(t, s, StartCommand{})
-			if outcome.Status != Unknown || outcome.Code != string(connector.RefusedStart) {
+			ended := map[string]error{"probe": w.probeEnded, "resources": w.resourcesEnded, "doctor": w.doctorEnded}[step]
+			if !errors.Is(ended, context.Canceled) {
+				t.Fatal(step, by, "was not ended", ended, w.calls())
+			}
+			if outcome.Status != status || outcome.Code != string(connector.RefusedStart) {
 				t.Fatal(step, by, outcome.Status, outcome.Code, w.calls())
 			}
-			if runtime := w.runtime(t); w.called("runtime:unreachable") || runtime != nil && runtime.State == connector.RuntimeUnreachable {
-				t.Fatal(step, by, "recorded a fault", w.calls())
+			recorded := slices.ContainsFunc(w.calls(), func(event string) bool {
+				return event == "client" || event == "challenge" || event == "start" || strings.HasPrefix(event, "runtime")
+			})
+			if recorded {
+				t.Fatal(step, by, "recorded", w.calls())
 			}
 		}
 	}

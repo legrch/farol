@@ -178,7 +178,8 @@ func TestAPipeClosedWhileTheOwnerIsAskedAboutAFileEndsTheEngine(t *testing.T) {
 }
 
 // A start waits for its client to be ready, or for a command of it that only
-// reads. The pipe's end ends the wait: the client is stopped and the next engine
+// reads: what it is, asked of a shipped client that differs from the saved one,
+// or its doctor. The pipe's end ends the wait: the client is stopped and the next engine
 // starts nothing by itself.
 func TestAPipeClosedDuringAStartDoesNotWaitForTheClient(t *testing.T) {
 	t.Parallel()
@@ -189,6 +190,7 @@ func TestAPipeClosedDuringAStartDoesNotWaitForTheClient(t *testing.T) {
 		"before the client reports":         {file: holdName, runs: 1},
 		"reported and not ready":            {file: unreadyName, runs: 1},
 		"while the client checks a profile": {file: commandName, holds: "doctor"},
+		"while a shipped client is asked":   {file: commandName, holds: "--version"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -198,10 +200,23 @@ func TestAPipeClosedDuringAStartDoesNotWaitForTheClient(t *testing.T) {
 			e.approve(fx.workspace, "read")
 			e.push(client, false)
 			e.choose(client)
-			held := fx.write(t, filepath.Join("home", moment.file), moment.holds)
+			// The client is asked what it is without a HOME: it notes and is
+			// held in its own directory.
+			at, shipped := "home", moment.holds == "--version"
+			if shipped {
+				other := fx.copies(t, "shipped")
+				e.push(other, false)
+				at = "shipped"
+			}
+			held := fx.write(t, filepath.Join(at, moment.file), moment.holds)
 			e.start("computer.connector.connect", saved, "connect")
 			address := ""
 			switch {
+			case shipped:
+				until(t, "the question to the shipped client", func() bool {
+					raw, _ := os.ReadFile(filepath.Join(fx.root, at, "tunnel-client.log"))
+					return strings.HasPrefix(string(raw), "--version")
+				})
 			case moment.holds != "":
 				fx.asks(t, moment.holds, 1)
 			case moment.file == holdName:

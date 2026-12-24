@@ -128,7 +128,8 @@ type Service struct {
 	// lost says that an unknown runtime could not be recorded: no later start of
 	// this process may read the settings as clean.
 	lost bool
-	// abandoned says that the desktop is gone without a Quit of its own.
+	// abandoned says that the pipe to the desktop ended, with or without a Quit
+	// before it.
 	abandoned bool
 	// left ends the rows of withdrawn starts that await a halt, and closes counts
 	// the signals which closed this service.
