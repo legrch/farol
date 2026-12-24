@@ -228,7 +228,7 @@ func TestStagedTreeReachesTheDiskBeforeTheMove(t *testing.T) {
 		return err
 	}
 	// The command writes the tree out before the swap's limit starts.
-	if err := files.WriteAhead(staged); err != nil {
+	if err := files.WriteAhead(staged, time.Now().Add(time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	for _, path := range []string{staged, filepath.Join(staged, "Contents"), deep, binary} {
@@ -262,11 +262,20 @@ func TestStagedTreeReachesTheDiskBeforeTheMove(t *testing.T) {
 		once = nil
 		return err
 	}
-	if err := files.WriteAhead(staged); err == nil || err.Error() != "told once" {
+	if err := files.WriteAhead(staged, time.Now().Add(time.Minute)); err == nil || err.Error() != "told once" {
 		t.Fatalf("write ahead = %v", err)
 	}
+	// A disk too slow for the limit of its own ends between two files.
+	clear(flushed)
+	files.flush = func(file *os.File) error {
+		flushed[file.Name()] = true
+		return nil
+	}
+	if err := files.WriteAhead(staged, time.Now()); !errors.Is(err, context.DeadlineExceeded) || len(flushed) != 0 {
+		t.Fatalf("write ahead past its limit = %v, flushed %v", err, flushed)
+	}
 	// Nothing to write is the swap's to refuse, under its own code.
-	if err := files.WriteAhead(filepath.Join(evidence, "absent")); err != nil {
+	if err := files.WriteAhead(filepath.Join(evidence, "absent"), time.Now().Add(time.Minute)); err != nil {
 		t.Fatalf("absent stage: %v", err)
 	}
 }

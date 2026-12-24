@@ -81,7 +81,9 @@ unreadable or inconsistent record is never written over.
 Before the move the installer writes the staged tree to the disk, so a power loss
 after it cannot leave the slot with empty files. It writes the tree once before
 the swap's 45 second limit starts, since a copy just made can take most of it,
-and flushes again before the move. A profile that a launch created
+and flushes again before the move. That first write has a limit of ten minutes,
+checked between files, and either it or a failed write ends the installation with
+`INSTALL_SWAP_UNAVAILABLE` before anything has moved or been recorded. A profile that a launch created
 is admitted over the empty slot when its `installed-updates` exists and is empty:
 every update, repair and adoption writes there, so none ever ran. That also
 admits a profile with no `farol-state` and so no promotion lease. One entry is

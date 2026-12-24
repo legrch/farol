@@ -88,13 +88,23 @@ func writeTree(root string, visit func(path string) error) error {
 // Its failure ends the installation: a failed write may be told only once, so
 // the placement's flush before the move can succeed over data that never
 // reached the disk. An absent tree has nothing to write and is left to the
-// swap, which refuses it under its own code.
-func (f Files) WriteAhead(staged string) error {
+// swap, which refuses it under its own code. The limit is checked between
+// files; one fsync blocked in the kernel cannot be interrupted.
+func (f Files) WriteAhead(staged string, until time.Time) error {
 	if _, err := os.Lstat(staged); errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
-	flush := f.fileFlush()
-	return writeTree(staged, func(path string) error { return writeOut(path, flush) })
+	return writeTree(staged, writeBefore(until, f.fileFlush()))
+}
+
+// writeBefore writes one path out while until has not passed.
+func writeBefore(until time.Time, flush func(*os.File) error) func(string) error {
+	return func(path string) error {
+		if !time.Now().Before(until) {
+			return context.DeadlineExceeded
+		}
+		return writeOut(path, flush)
+	}
 }
 
 func (f Files) fileFlush() func(*os.File) error {
@@ -109,12 +119,7 @@ func (f Files) fileFlush() func(*os.File) error {
 // of empty files that no later start accepts. After WriteAhead there is little
 // left to write.
 func (p *placement) durable(until time.Time) error {
-	flush := func(path string) error {
-		if !time.Now().Before(until) {
-			return context.DeadlineExceeded
-		}
-		return writeOut(path, p.flush)
-	}
+	flush := writeBefore(until, p.flush)
 	if err := writeTree(p.stage.Name(), flush); err != nil {
 		return err
 	}

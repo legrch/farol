@@ -26,10 +26,11 @@ type swapSpy struct {
 	ahead    string
 	aheadEnd time.Time
 	aheadErr error
+	until    time.Time
 }
 
-func (s *swapSpy) writeAhead(staged string) error {
-	s.ahead = staged
+func (s *swapSpy) writeAhead(staged string, until time.Time) error {
+	s.ahead, s.until = staged, until
 	time.Sleep(10 * time.Millisecond)
 	s.aheadEnd = time.Now()
 	return s.aheadErr
@@ -159,6 +160,10 @@ func TestRunCompletes(t *testing.T) {
 	// Writing the staged tree out can take most of the limit: it comes first.
 	if !strings.HasSuffix(spy.ahead, "/staged.app") || spy.deadline.Add(-installapp.Timeout).Before(spy.aheadEnd) {
 		t.Fatalf("written ahead %q until %v, limit started %v", spy.ahead, spy.aheadEnd, spy.deadline.Add(-installapp.Timeout))
+	}
+	// The write has a limit of its own, far longer than the swap's.
+	if installapp.WriteAheadTimeout != 10*time.Minute || spy.until.Before(start.Add(installapp.WriteAheadTimeout)) || spy.until.After(spy.aheadEnd.Add(installapp.WriteAheadTimeout)) {
+		t.Fatalf("write-ahead limit = %v, want start+%v", spy.until, installapp.WriteAheadTimeout)
 	}
 }
 
