@@ -813,7 +813,8 @@ describe("Task source witnesses from the original generated schema run", () => {
     async (_name, content, refused) => {
       const { result } = await taskProbe(async (root) => {
         await writeTaskSchema(root, true);
-        const file = path.join(root, "v2/TurnSteerParams.json");
+        // Only the message proof reads it: the handoff stands without it.
+        const file = path.join(root, "v2/ThreadItemsListResponse.json");
         if (content === null) await fs.rm(file);
         else await fs.writeFile(file, content);
       });
@@ -827,13 +828,13 @@ describe("Task source witnesses from the original generated schema run", () => {
     const read = schemaReader.readSchemaFile;
     const { result } = await taskProbe(async (root) => {
       await writeTaskSchema(root, true);
-      const file = path.join(root, "v2/TurnSteerParams.json");
-      // Without the ID, so the proof is not there either.
-      await fs.writeFile(file, JSON.stringify({ properties: {} }));
+      const lacking = "v2/ThreadItemsListResponse.json";
+      // It gives no ID back, so the proof is not there either.
+      await fs.writeFile(path.join(root, lacking), JSON.stringify({}));
       vi.spyOn(schemaReader, "readSchemaFile").mockImplementation(
         async (from, relative) => {
           const value = await read(from, relative);
-          if (relative === "v2/TurnSteerParams.json")
+          if (relative === lacking)
             await fs.appendFile(
               path.join(from, "v2/ProjectListParams.json"),
               "\n",
