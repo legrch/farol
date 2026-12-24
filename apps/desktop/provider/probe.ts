@@ -8,9 +8,11 @@ import {
   inspectCodexHostContract,
   inspectCodexHandoffHostContract,
   inspectCodexFollowupHostContract,
+  inspectCodexMessageHostContract,
   type CodexHostContract,
   type CodexHandoffHostContract,
   type CodexFollowupSchemaWitness,
+  type CodexMessageSchemaWitness,
 } from "./contract";
 
 const NO_FOLLOW = fsConstants.O_NOFOLLOW ?? 0;
@@ -74,6 +76,9 @@ export type CodexHostProbe = CodexHostContract &
       handoff: CodexTaskSourceWitness<CodexHandoffHostContract>;
       followup: CodexTaskSourceWitness<CodexFollowupSchemaWitness>;
     }>;
+    // Null leaves create and follow-up of a handed off task unproven. It is held
+    // in memory only: no saved form has a place for it.
+    handoffMessage: CodexMessageSchemaWitness | null;
   }>;
 
 type ProbeDependencies = Readonly<{ run?: CodexProbeRunner }>;
@@ -299,6 +304,10 @@ export async function probeCodexHost(
     let followup = await inspectTaskSource(binding, () =>
       inspectCodexFollowupHostContract(schemaRoot, versionOutput),
     );
+    let handoffMessage = await inspectCodexMessageHostContract(
+      schemaRoot,
+      versionOutput,
+    ).catch(() => null);
     // All parsers consume this one generated directory before cleanup. Retain
     // the original base result even when additional evidence is unsupported.
     // A second source read/hash is not another executable/schema invocation.
@@ -342,11 +351,17 @@ export async function probeCodexHost(
       };
       followup = { ...handoff };
     }
+    if (
+      handoff.status !== "supported" ||
+      handoffMessage?.baseSchemaSha256 !== handoff.contract.schemaSha256
+    )
+      handoffMessage = null;
     return {
       executablePath: pinned.canonicalPath,
       executableSha256: pinned.sha256,
       ...contract,
       taskSource: { handoff, followup },
+      handoffMessage,
     };
   } finally {
     await fs.rm(work, { recursive: true, force: true }).catch(() => undefined);

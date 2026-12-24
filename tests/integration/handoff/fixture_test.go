@@ -98,6 +98,7 @@ type fixture struct {
 	selection codex.Selection
 	followup  codex.FollowupQualification
 	interrupt codex.InterruptQualification
+	message   codex.MessageQualification
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -150,7 +151,9 @@ func newFixture(t *testing.T) *fixture {
 	return &fixture{server: server, selection: selection,
 		followup: codex.FollowupQualification{Selection: selection, Witness: witness(codex.FollowupSchemaKind, "e")},
 		interrupt: codex.InterruptQualification{Selection: selection,
-			Witness: codex.InterruptSchemaWitness(witness(codex.InterruptSchemaKind, "f"))}}
+			Witness: codex.InterruptSchemaWitness(witness(codex.InterruptSchemaKind, "f"))},
+		message: codex.MessageQualification{Selection: selection,
+			Witness: codex.MessageSchemaWitness(witness(codex.MessageSchemaKind, "9"))}}
 }
 
 // install gives the fixture its own executable, a copy of the stand-in proxy, and
@@ -166,7 +169,7 @@ func (f *fixture) install(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.selection.ExecutablePath = path
-	f.followup.Selection, f.interrupt.Selection = f.selection, f.selection
+	f.followup.Selection, f.interrupt.Selection, f.message.Selection = f.selection, f.selection, f.selection
 	time.Sleep(2500 * time.Millisecond)
 }
 
@@ -181,7 +184,7 @@ func (f *fixture) client(t *testing.T) (*codex.Client, *codex.Native) {
 	read, native := container.SelectedCodex(s.Binding.HostID)
 	published := codex.AuthoritySnapshot{State: codex.AuthorityReady, Selection: s, Approved: true, Access: codex.WorkspaceWrite,
 		HostGeneration: 1, ComputerGeneration: 1, GrantHostGeneration: 1, GrantComputerGeneration: 1,
-		VerifiedWorkspaceID: s.Binding.WorkspaceID, VerifiedComputerGeneration: 1, Followup: f.followup, Interrupt: f.interrupt,
+		VerifiedWorkspaceID: s.Binding.WorkspaceID, VerifiedComputerGeneration: 1, Followup: f.followup, Interrupt: f.interrupt, Message: f.message,
 		Handoff: codex.HandoffQualification{ExecutablePath: s.ExecutablePath, ExecutableSHA256: s.ExecutableSHA256,
 			Protocol: s.Protocol, SchemaSHA256: s.SchemaSHA256, HostGeneration: 1, ProjectBoundCreateStatus: true}}
 	authority, err := codex.NewSelectionAuthority(codex.SelectionAuthorityOptions{Selected: published, Verifier: read.Verifier, Now: read.Now,
@@ -189,7 +192,7 @@ func (f *fixture) client(t *testing.T) (*codex.Client, *codex.Native) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handle, err := native.Clients.Open(codex.ProfileSelection{Selection: s, Followup: f.followup, Interrupt: f.interrupt}, authority.Recheck,
+	handle, err := native.Clients.Open(codex.ProfileSelection{Selection: s, Followup: f.followup, Interrupt: f.interrupt, Message: f.message}, authority.Recheck,
 		func(ctx context.Context, intent task.Intent) error { return authority.Recheck(ctx, intent.Binding) })
 	if err != nil {
 		t.Fatal(err)

@@ -229,6 +229,8 @@ func TestSourceOnlyFullLocalOperationFenceHasNoEffect(t *testing.T) {
 // of each new turn over it.
 func journaledTask(t *testing.T, c *Client) func(epoch uint64, turn string) (*tasksvc.Service, *taskrepo.Route) {
 	t.Helper()
+	// Its tasks have no Chat parent: they are handed off ones.
+	c.message = messageQualification(c.selection)
 	directory, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
