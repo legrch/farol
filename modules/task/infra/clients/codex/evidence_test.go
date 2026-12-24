@@ -53,7 +53,7 @@ func exited(code int) clientport.ReportedCommand {
 	return clientport.ReportedCommand{ReportedExitCode: code, HasExitCode: true}
 }
 
-func unprovenGaps(more ...Gap) []clientport.EvidenceGap {
+func unprovenGaps(more ...clientport.EvidenceGap) []clientport.EvidenceGap {
 	return append([]clientport.EvidenceGap{clientport.GapChangedPaths, clientport.GapCommandLines, clientport.GapHistory}, more...)
 }
 
