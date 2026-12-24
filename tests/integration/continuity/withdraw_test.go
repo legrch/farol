@@ -5,6 +5,7 @@ package continuity_test
 import (
 	"context"
 	"errors"
+	"strconv"
 	"sync"
 	"testing"
 
@@ -27,6 +28,34 @@ type flaky struct {
 	unread int
 	// overtaken runs before the next admission.
 	overtaken func()
+	// unwritten and unbuilt: the next checkpoint is not written, and the codec
+	// does not answer for the next replacement.
+	unwritten, unbuilt bool
+	ids                counted
+}
+
+// counted names each checkpoint after the last.
+type counted struct{ last int }
+
+func (c *counted) Checkpoint() (string, error) {
+	c.last++
+	return "checkpoint-" + strconv.Itoa(c.last), nil
+}
+
+func (c *flaky) PutCheckpoint(ctx context.Context, checkpoint session.Envelope) error {
+	if c.unwritten {
+		c.unwritten = false
+		return errDisk
+	}
+	return c.chatgpt.PutCheckpoint(ctx, checkpoint)
+}
+
+func (c *flaky) Build(asked session.HostCompaction, checkpoint session.Envelope, limits session.HandoffLimits) (any, string, error) {
+	if c.unbuilt {
+		c.unbuilt = false
+		return nil, "", errDisk
+	}
+	return c.chatgpt.Build(asked, checkpoint, limits)
 }
 
 func (c *flaky) Save(ctx context.Context, next session.Session, grant *session.Grant) error {
@@ -82,7 +111,7 @@ func begun(t *testing.T, c *flaky) *chat.Continuity {
 	turns := chat.NewSummaryTurns(chat.SummaryDependencies{Traces: c, Checkpoints: c, Pages: c, Fence: c, Gate: &sync.Mutex{}})
 	continuity, err := chat.NewContinuity(chat.ContinuityDependencies{
 		Owner: "owner-1", Profile: "profile-1", Store: c, Tasks: c.product.Store, Fences: fences{c.chatgpt}, Engine: turns,
-		Codec: c, Clock: c, IDs: names{}, Gate: &sync.Mutex{},
+		Codec: c, Clock: c, IDs: &c.ids, Gate: &sync.Mutex{},
 	})
 	if err != nil {
 		t.Fatal(err)

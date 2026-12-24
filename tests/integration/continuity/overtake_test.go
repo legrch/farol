@@ -1,0 +1,94 @@
+//go:build darwin || linux
+
+package continuity_test
+
+import (
+	"encoding/base64"
+	"testing"
+
+	chat "github.com/legrch/farol/modules/chat/app/services/session"
+	"github.com/legrch/farol/modules/chat/domain/session"
+)
+
+// takes sends the turn by which a host shows that it took a checkpoint.
+func (c *flaky) takes(t *testing.T, continuity *chat.Continuity, id string) {
+	t.Helper()
+	checkpoint, found, err := c.Checkpoint(ctx, binding, id)
+	if err != nil || !found {
+		t.Fatal(found, err)
+	}
+	if _, err := continuity.Prepare(ctx, chat.PrepareCommand{
+		ThreadID: "thread-1", TurnID: "turn-9", ModelID: binding.ModelID,
+		Replay: session.Replay{Origin: session.CompactionItem, Checkpoint: checkpoint},
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (c *flaky) stands(t *testing.T, phase session.Phase, epoch int64) {
+	t.Helper()
+	current, _, err := c.Load(ctx, binding)
+	if err != nil || current.Phase != phase || current.Epoch != epoch {
+		t.Fatalf("session %s %d %v, want %s %d", current.Phase, current.Epoch, err, phase, epoch)
+	}
+}
+
+// A checkpoint the host was never heard to take does not stop the thread: turns
+// go on as before, and the next compaction gives it up and runs.
+func TestACompactionTheHostNeverTookGivesWay(t *testing.T) {
+	for name, left := range map[string]struct {
+		arrange func(*flaky)
+		phase   session.Phase
+	}{
+		"the codec did not answer":       {func(c *flaky) { c.unbuilt = true }, session.DurablyStored},
+		"the checkpoint was not written": {func(c *flaky) { c.unwritten = true }, session.Validated},
+		"the offer was not taken":        {func(*flaky) {}, session.HandoffOffered},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := faulty(t)
+			continuity := begun(t, c)
+			left.arrange(c)
+			// Only the last of these answers its request.
+			_ = replace(continuity, compaction)
+			c.stands(t, left.phase, 1)
+			if err := ordinary(continuity); err != nil {
+				t.Fatal(err)
+			}
+			if err := replace(continuity, later("turn-3", "message-3")); err != nil || c.sends() != 2 {
+				t.Fatal(err, c.effects())
+			}
+			if _, found, err := c.Checkpoint(ctx, binding, "checkpoint-1"); found || err != nil {
+				t.Fatal("the checkpoint given up is still there", err)
+			}
+			c.takes(t, continuity, "checkpoint-2")
+			c.stands(t, session.Active, 2)
+			if _, err := continuity.Delete(ctx, chat.DeleteCommand{TaskID: binding.TaskID, ModelID: binding.ModelID}); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+// A history that names the offered checkpoint shows that the host took it: that
+// compaction is finished before the next one, so each epoch has one checkpoint.
+func TestACompactionTheHostTookIsFinishedByTheNextOne(t *testing.T) {
+	c := faulty(t)
+	continuity := begun(t, c)
+	if err := replace(continuity, compaction); err != nil {
+		t.Fatal(err)
+	}
+	marker := "farol-checkpoint-v1:" + base64.RawURLEncoding.EncodeToString(
+		session.Encode(session.Object{{Name: "checkpointId", Value: "checkpoint-1"}}))
+	asked := later("turn-3", "message-3")
+	asked.History = []any{session.Object{{Name: "type", Value: "compaction"}, {Name: "encrypted_content", Value: marker}}}
+	if err := replace(continuity, asked); err != nil || c.sends() != 2 {
+		t.Fatal(err, c.effects())
+	}
+	c.stands(t, session.HandoffOffered, 2)
+	next, found, err := c.Checkpoint(ctx, binding, "checkpoint-2")
+	if err != nil || !found || next.Epoch != 2 || next.ParentCheckpointID == nil || *next.ParentCheckpointID != "checkpoint-1" {
+		t.Fatalf("%+v %v %v", next, found, err)
+	}
+	c.takes(t, continuity, "checkpoint-2")
+	c.stands(t, session.Active, 3)
+}
