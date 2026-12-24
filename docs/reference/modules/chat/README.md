@@ -311,39 +311,43 @@ open is refused, held to the same fixture origin the start named, and the
 earlier file stays.
 
 A start reads once. A file that no run could use as the record, because it is
-damaged, cut short, of another schema or too large, is not a private file of this
-user, or cannot be opened by this user, and a record whose retained address is not
-canonical, is set aside: the entry is renamed to
+damaged, cut short, of another schema or too large, is not a private file of
+this user, or cannot be opened by this user, and a record whose retained address
+is not canonical, is set aside: the entry is renamed to
 `chatgpt-conversation.set-aside-<n>.untold.json` beside it, under a free number,
 never over another, never read, followed or removed. The start then goes on
 without a record, the answer says `setAside`, and the window says that the file
-was kept aside. Once it does, the desktop asks to recover again, and that repeat
-renames the file to `chatgpt-conversation.set-aside-<n>.json`. A run that ended
-before that leaves the untold name, and the next one says it again. Told means
-that the window's notice was raised: an app that dies after that and before the
-owner looked does not say it again. What was set aside settles nothing: a missed task below is still kept for review. A
-failure that may pass, as of the disk, an unsafe record directory and a rename
-that was refused leave the conversation `unavailable` and the file as it is; an
-unproven rename is answered `unknown`. `Save`
-and `Clear` answer `written`, `refused` (nothing changed) or `unproven` (the
-record may have changed). Only `written` is success, and after any other answer
-to a `Save`, or an unproven `Clear`, the profile knows nothing of the record
-until the next start, so the write is not repeated.
+was kept aside. Once the window has read that notice, or the owner dismissed it,
+the desktop asks to recover again, and that repeat renames the file to
+`chatgpt-conversation.set-aside-<n>.json`. An app that ends before that leaves
+the untold name, and the next start says it again. Told means that the window
+had the notice, not that the owner looked. A start that fails after it set the
+file aside is answered `refused` though the file has moved; that is logged, and
+a later start says it. What was set aside settles nothing: a missed task below
+is still kept for review. A failure that may pass, as of the disk, an unsafe
+record directory and a rename that was refused leave the conversation
+`unavailable` and the file as it is; an unproven rename is answered `unknown`.
+`Save` and `Clear` answer `written`, `refused` (nothing changed) or `unproven`
+(the record may have changed). Only `written` is success, and after any other
+answer to a `Save`, or an unproven `Clear`, the profile knows nothing of the
+record until the next start, so the write is not repeated.
 
 The desktop asks `chat.conversation.recover` once at start, after the core is
-attached and `chat.conversation.remove` for the owner's reset; what a finished
-task leaves goes with that task (`chat.task.finish`). Each is answered `ok`,
-`refused` (nothing written) or `unknown`. `apps/desktop/chat/retained.ts` keeps
-the last answer and shows it without asking again: the view, what a task reports
-and why a new task is not admitted. A task's own continuity is returned to that
-task and not kept: what lasts follows the view. Without a Go core, before an answer and
-after an unanswered change it shows `unavailable`, so nothing is sent over a
-record that is not proven. An unanswered change is final for the run: no further
-change leaves, no later answer replaces what is shown, and Quit and an update
-stay unconfirmed. Quit closes it only after every admitted command has ended,
-and waits for the calls under way; a finished task that still came too late
-leaves Quit and an update unconfirmed. A running conversation is still
-the desktop's own reason to refuse a new task.
+attached, and once more after the window had the notice of a file set aside, and
+`chat.conversation.remove` for the owner's reset; what a finished task leaves
+goes with that task (`chat.task.finish`). Each is answered `ok`, `refused`
+(nothing written, but for the start above) or `unknown`.
+`apps/desktop/chat/retained.ts` keeps the last answer and shows it without
+asking again: the view, what a task reports and why a new task is not admitted.
+A task's own continuity is returned to that task and not kept: what lasts
+follows the view. Without a Go core, before an answer and after an unanswered
+change it shows `unavailable`, so nothing is sent over a record that is not
+proven. An unanswered change is final for the run: no further change leaves, no
+later answer replaces what is shown, and Quit and an update stay unconfirmed.
+Quit closes it only after every admitted command has ended, and waits for the
+calls under way; a finished task that still came too late leaves Quit and an
+update unconfirmed. A running conversation is still the desktop's own reason to
+refuse a new task.
 
 Reset, preparation and submit take the one `chatgpt-task` lane
 (`host/admission.ts`): a reset until the page is reset, a submit until its task

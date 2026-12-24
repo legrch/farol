@@ -97,6 +97,27 @@ func TestRecoverSaysWhatNobodyWasTold(t *testing.T) {
 	}
 }
 
+// A start that fails after it set the record aside has moved the file, and no
+// answer has said so: the first repeat says it, and only one after that keeps it
+// as told.
+func TestRecoverThatFailsAfterSettingAside(t *testing.T) {
+	ctx := context.Background()
+	d := written(stored())
+	d.failure = repo.ErrSavedConversationCorrupt
+	d.shared.unread = errors.New("input/output error")
+	service := started(t, d)
+	if got, err := service.Recover(ctx, RecoverCommand{}); got != nil || !errors.Is(err, ErrUnavailable) || d.asides != 1 {
+		t.Fatal(got, err, d.asides)
+	}
+	again, err := service.Recover(ctx, RecoverCommand{})
+	if err != nil || !again.SetAside || d.tellings != 0 || !d.untold {
+		t.Fatal(again, err, d.tellings)
+	}
+	if _, err := service.Recover(ctx, RecoverCommand{}); err != nil || d.tellings != 1 || d.untold {
+		t.Fatal(err, d.tellings)
+	}
+}
+
 // What was set aside settles nothing: a message that may have left stays one to
 // review.
 func TestRecoverKeepsForReviewWhatASetAsideRecordHid(t *testing.T) {

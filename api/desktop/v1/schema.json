@@ -8138,7 +8138,7 @@
         "setAside": {
           "type": "boolean",
           "optional": true,
-          "description": "The start found a record it could never use, set it aside and started without one; absent otherwise."
+          "description": "A record that could never be used was set aside, by this start or one that ended before the owner was told; absent otherwise."
         },
         "dismissed": {
           "type": "string",

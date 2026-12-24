@@ -14,7 +14,8 @@ import (
 // app shows the last one and sends nothing over an unknown one.
 //
 // An "ok" answer is done, a "refused" one wrote nothing and an "unknown" one may
-// have written. No request names where the record is kept.
+// have written; a start that fails after it set its record aside is the one
+// exception (the service's doc). No request names where the record is kept.
 func Saved(service *saved.Service) map[string]desktop.Method {
 	return map[string]desktop.Method{
 		"chat.conversation.recover": recovery(service),
@@ -22,8 +23,8 @@ func Saved(service *saved.Service) map[string]desktop.Method {
 	}
 }
 
-// recovery is asked at the start of the app, and once more after the app has
-// shown that a record was set aside.
+// recovery is asked at the start of the app, and once more after the window has
+// the notice that a record was set aside.
 func recovery(service *saved.Service) desktop.Method {
 	return effect("ChatSavedRecover", func(ctx context.Context, body wire.ChatSavedRecover) (*desktop.Outcome, error) {
 		var command saved.RecoverCommand

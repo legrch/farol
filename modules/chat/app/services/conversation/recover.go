@@ -25,40 +25,56 @@ type RecoverResult struct {
 }
 
 // Recover reads the record, once for this run; a repeat answers what is known
-// by then. Where the first answer says that a record was set aside, the desktop
-// asks again once it has shown that, and the repeat keeps that the owner was
-// told: until then the next run says it again. It is asked after the ledger recovered. A record that no run could
-// use is set aside and the run starts without one. It writes only when the
-// shared operation is unsettled and the record does not name it: the app ended
-// between that task and its record, so the older conversation is not the current
-// one and the record is saved unresolved. A record that could not be read just
-// now or set aside, or a ledger that cannot be read, fails with why and leaves
-// the profile knowing nothing.
+// by then. It is asked after the ledger recovered. It writes in two cases: a
+// record that no run could use is set aside, and where the shared operation is
+// unsettled and the record does not name it, the app ended between that task and
+// its record, so the older conversation is not the current one and the record is
+// saved unresolved. A record that could not be read just now or set aside, or a
+// ledger that cannot be read, fails with why and leaves the profile knowing
+// nothing. A start that fails after it set the record aside has written that
+// much, whatever the kind of its failure says; the file keeps its untold name.
+//
+// Once an answer has said that a record was set aside, the desktop asks again
+// when the window has it, and that repeat keeps that the owner was told. Until
+// then the next run says it again.
 func (s *Service) Recover(ctx context.Context, command RecoverCommand) (*RecoverResult, error) {
 	s.parts.Gate.Lock()
 	defer s.parts.Gate.Unlock()
 	if !s.recovered {
 		s.recovered, s.fixtureOrigin = true, command.FixtureOrigin
-		record, err := s.record(ctx)
-		if err != nil {
-			return nil, err
-		}
-		s.saved = conversation.Recover(record, command.FixtureOrigin)
-		if err := s.caughtUp(ctx); err != nil {
-			return nil, err
-		}
-		if !s.setAside {
-			// Not knowing is not worth the start: the file stays either way.
-			untold, err := s.parts.Records.Untold(ctx)
-			if err != nil {
-				s.parts.Log.Println("saved conversation: what was set aside was not listed:", err)
+		if err := s.start(ctx); err != nil {
+			if s.setAside {
+				s.parts.Log.Println("saved conversation: the start failed after the record was set aside:", err)
 			}
-			s.setAside = untold
+			return nil, err
 		}
-	} else if s.setAside && !s.told {
+	} else if s.said && !s.told {
 		s.told = s.parts.Records.Told(ctx) == repo.SavedConversationWritten
 	}
+	s.said = s.setAside
 	return &RecoverResult{Known: s.known(), Address: s.saved.Address(), SetAside: s.setAside}, nil
+}
+
+// start takes in the record, what a task left beside it and what an earlier run
+// set aside and told nobody. The gate is held.
+func (s *Service) start(ctx context.Context) error {
+	record, err := s.record(ctx)
+	if err != nil {
+		return err
+	}
+	s.saved = conversation.Recover(record, s.fixtureOrigin)
+	if err := s.caughtUp(ctx); err != nil {
+		return err
+	}
+	if !s.setAside {
+		// Not knowing is not worth the start: the file stays either way.
+		untold, err := s.parts.Records.Untold(ctx)
+		if err != nil {
+			s.parts.Log.Println("saved conversation: what was set aside was not listed:", err)
+		}
+		s.setAside = untold
+	}
+	return nil
 }
 
 // record is the saved record a start goes by, nil for none. What is at the

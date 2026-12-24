@@ -4,7 +4,9 @@
 //
 // A change has three answers. A result is done: what it says is durable. A
 // failure of kind failure.Refused wrote nothing. One of kind failure.Unknown
-// may have written. After a record that could not be read or saved the profile
+// may have written. The one exception is a start that fails after it set the
+// record aside: the file has another name then, which a later answer or the next
+// start says. After a record that could not be read or saved the profile
 // knows nothing of its conversation until the next start, so nothing is read
 // again and no write is repeated.
 package conversation
@@ -37,8 +39,9 @@ type Service struct {
 	fixtureOrigin string
 	saved         conversation.Saved
 	// setAside is set where this run has to say that a record was set aside,
-	// told once it is kept that the owner was told.
-	setAside, told bool
+	// said once an answer carried that and told once it is kept that the owner
+	// was told.
+	setAside, said, told bool
 }
 
 func (s *Service) known() client.Known {

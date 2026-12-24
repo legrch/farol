@@ -275,6 +275,7 @@ export function composeStatus(
     applyLayout: () => done.applyLayout(),
     openExternal: (url) => shell.openExternal(url),
     again: () => cells.chat.route.get()?.reloadPage(),
+    conversationTold: () => done.retainedConversation.told(),
   });
 
   function installIpc(): void {
