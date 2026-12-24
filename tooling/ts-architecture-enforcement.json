@@ -562,11 +562,6 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "src/apps/desktop/saved-chat-page-scripts.ts",
-      "detail": "File name is not one lowercase word: saved-chat-page-scripts"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "src/apps/desktop/surface-layout.ts",
       "detail": "File name is not one lowercase word: surface-layout"
     },
@@ -1064,11 +1059,6 @@
       "code": "TS_TEST_MISSING",
       "file": "src/apps/desktop/run-marker.ts",
       "detail": "File with behavior has no co-located test: run-marker.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/saved-chat-page-scripts.ts",
-      "detail": "File with behavior has no co-located test: saved-chat-page-scripts.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
