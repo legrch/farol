@@ -195,6 +195,35 @@ retry. Steering preserves the original execution dispatch's event sink, includin
 when called through `DispatchObserved`; its ACK does not reassign terminal facts
 to the Message operation.
 
+A start whose reply was lost is settled by reading, never by sending again.
+`NewTurn` (port `client.TurnFinder`) takes the thread, the last turn known
+before the send (or the thread alone when it had none) and the client message ID
+of the lost start, and reads only `thread/read`,
+`thread/turns/list` and `thread/items/list`. It answers `one` with that turn's ID
+when all of this holds: the exact project/writer/model-bound thread has exactly
+one newer turn; the same page reaches the known, ended turn, or with no known
+turn the thread has one turn and no more; and the `clientId` of the first user
+message of that turn is that ID. A known turn also needs the follow-up witness,
+which covers the newest-first order.
+
+A create or follow-up of a task with an admission and no Chat parent, which is a
+handed off task, sends `clientUserMessageId` on its `turn/start`: the operation
+ID, which the journal stores with the intent before the send, is used for one
+send only and becomes the dispatch ID of the turn. What a Chat delegation sends
+does not change. Message text is compared nowhere, so a turn typed by hand in
+Codex does not settle the operation, whatever it says. A turn with another
+`clientId`, none, or from a Codex that keeps none is `unknown`, never a guess.
+The handoff schema witness requires `TurnStartParams.clientUserMessageId` and the
+user message's `clientId`, so a Codex whose schema lacks either has no handoff
+qualification. That an installed Codex gives the ID back is established by its
+schema only, not by a recorded run.
+
+`none` is proven at no moment, so this client never answers it. A server that
+accepted a start may run it later, after the sending client and its connection
+are gone, and no method read here names a queued request or bounds that delay. A
+thread that shows no newer turn is `unknown`, as is a second newer turn, a
+changed thread, an unreachable known turn or a malformed reply.
+
 Cancel interrupts one exact active turn. It is unsupported unless trusted
 composition supplies `Options.Interrupt`: a `codex-interrupt-schema/v1` witness
 with its own digest, bound to the whole immutable selection like the follow-up

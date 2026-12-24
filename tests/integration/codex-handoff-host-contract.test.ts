@@ -175,6 +175,7 @@ async function schemaRoot(
         effort: nullableRef("ReasoningEffort"),
         sandboxPolicy: nullableRef("SandboxPolicy"),
         approvalPolicy: nullableRef("AskForApproval"),
+        clientUserMessageId: optional("string"),
       },
     },
     "v2/TurnStartResponse.json": {
@@ -268,6 +269,14 @@ async function schemaRoot(
                 text: typed("string"),
                 type: { type: "string", enum: ["agentMessage"] },
                 phase: nullableRef("MessagePhase"),
+              },
+            },
+            {
+              required: ["id", "type"],
+              properties: {
+                id: typed("string"),
+                type: { type: "string", enum: ["userMessage"] },
+                clientId: optional("string"),
               },
             },
           ],
@@ -725,6 +734,31 @@ describe("installed Codex saved-project handoff schema", () => {
     await changeSchema(root, "v2/ThreadItemsListResponse.json", (schema) => {
       schema.definitions.MessagePhase.oneOf[0].enum = ["commentary"];
     });
+    await expect(
+      inspectCodexHandoffHostContract(root, "codex-cli 0.153.4"),
+    ).rejects.toThrow("CODEX_HOST_HANDOFF_UNAVAILABLE");
+  });
+
+  it.each([
+    [
+      "a turn start that takes no client message ID",
+      "v2/TurnStartParams.json",
+      (schema: any) => delete schema.properties.clientUserMessageId,
+    ],
+    [
+      "a user message that gives none back",
+      "v2/ThreadItemsListResponse.json",
+      (schema: any) => {
+        for (const variant of schema.definitions.ThreadItem.oneOf)
+          delete variant.properties.clientId;
+      },
+    ],
+  ])("refuses a host with %s", async (_name, file, without) => {
+    const root = await schemaRoot();
+    const target = path.join(root, file);
+    const schema = JSON.parse(await fs.readFile(target, "utf8"));
+    without(schema);
+    await fs.writeFile(target, JSON.stringify(schema));
     await expect(
       inspectCodexHandoffHostContract(root, "codex-cli 0.153.4"),
     ).rejects.toThrow("CODEX_HOST_HANDOFF_UNAVAILABLE");
