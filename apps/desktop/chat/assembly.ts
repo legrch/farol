@@ -1,9 +1,6 @@
 import type { ChatGptTaskJournalResult } from "../../../src/apps/desktop/chatgpt/record";
 import type { ProductConfigurationResult } from "../../../src/pkg/product-settings/contract";
-import type {
-  PendingChatGptAttachmentTask,
-  PendingChatGptReadonlyTask,
-} from "../configuration/chatgpt";
+import type { PendingChatGptReadonlyTask } from "../configuration/chatgpt";
 import type { chatTaskCells } from "../host/state";
 import {
   createReadonlyHost,
@@ -23,12 +20,9 @@ export type ChatAssemblyPorts = Pick<
   | "chatGptRoute"
   | "goReadonlyConversation"
   | "directChatStart"
-  | "window"
   | "activeDesktopIdentity"
   | "buildIdentity"
   | "configurationFailure"
-  | "showOpenDialog"
-  | "env"
 > &
   Pick<
     ReadonlyHostPorts,
@@ -52,12 +46,9 @@ export function assembleChatTasks(ports: ChatAssemblyPorts) {
         chatGptRoute: ports.chatGptRoute,
         goReadonlyConversation: ports.goReadonlyConversation,
         directChatStart: ports.directChatStart,
-        window: ports.window,
         activeDesktopIdentity: ports.activeDesktopIdentity,
         buildIdentity: ports.buildIdentity,
         configurationFailure: ports.configurationFailure,
-        showOpenDialog: ports.showOpenDialog,
-        env: ports.env,
       }));
   }
   let chatGptSessionCache: ReturnType<
@@ -88,9 +79,6 @@ export function assembleChatTasks(ports: ChatAssemblyPorts) {
       "retained" | "not_observed" | "review_required" | "unavailable" {
       return chatGptSession().continuity();
     },
-    chatGptAppPreSubmitObservation(code: string | null) {
-      return chatGptSession().preSubmitObservation(code);
-    },
     retainChatGptConversation(
       ...task: Parameters<ReturnType<typeof chatGptSession>["retain"]>
     ): ReturnType<ReturnType<typeof chatGptSession>["retain"]> {
@@ -108,16 +96,6 @@ export function assembleChatTasks(ports: ChatAssemblyPorts) {
       pending: PendingChatGptReadonlyTask,
     ): Readonly<Record<string, unknown>> {
       return readonlyHost().chatGptReadonlyTaskPreview(pending);
-    },
-    chatGptAttachmentTaskPreview(
-      pending: PendingChatGptAttachmentTask,
-    ): Readonly<Record<string, unknown>> {
-      return readonlyHost().chatGptAttachmentTaskPreview(pending);
-    },
-    selectedChatGptAttachmentPaths(): Promise<
-      readonly string[] | "cancelled" | "invalid"
-    > {
-      return chatGptSession().selectedAttachmentPaths();
     },
   };
 }

@@ -29,7 +29,6 @@ function fixture() {
     conversation: chat.readonlyConversation,
     directStart: chat.directStart,
     readonlyTask: chatTask.readonlyTask,
-    attachmentTask: chatTask.attachmentTask,
     configurationFailure: failure,
     snapshot: () => snapshot,
   });
@@ -191,22 +190,5 @@ describe("the Chat of an engine that is gone", () => {
     await expect(f.ask(submit)).resolves.toMatchObject({
       error: "CHATGPT_CONVERSATION_REFUSED",
     });
-  });
-
-  it("gives an unsent attachment preview up", async () => {
-    const f = fixture();
-    f.chatTask.attachmentTask.set({ operationId } as never);
-    f.lostChat.engineReplaced();
-    expect(f.chatTask.attachmentTask.get()).toBeNull();
-    const attachment = { kind: "chatgpt.cancel-attachment-task" } as const;
-    await expect(f.ask({ ...attachment, operationId })).resolves.toEqual({
-      ok: true,
-      snapshot,
-    });
-    expect(f.passed).not.toHaveBeenCalled();
-    // One it does not know, and a Send of the lost one, are their owner's.
-    await f.ask({ ...attachment, operationId: other });
-    await f.ask({ kind: "chatgpt.submit-attachment-task", operationId });
-    expect(f.passed).toHaveBeenCalledTimes(2);
   });
 });

@@ -46,7 +46,6 @@ function fixture(startupAdmission = false) {
         relay: createCell<unknown>(null),
       },
       installedUpdates: { close: async () => {} },
-      pendingChatGptAttachmentTask: null,
       activeCodexAgentCheck: null,
       activeProductAgentSession: null,
       persistedProductAgentExpiry: null,

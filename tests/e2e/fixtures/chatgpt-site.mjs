@@ -170,7 +170,6 @@ export async function startChatGptFixture(options = {}) {
           const messageSequenceStorageKey = 'farol-e2e-message-sequence:' + conversationPath;
           window.__farolTaskProgress = [];
           window.__farolSubmitCount = 0;
-          window.__farolAttachmentProof = [];
           let attachmentLoading = false;
           let responseGeneration = 0;
           // Delay hydration of an already signed-in document, not the initial
@@ -224,19 +223,9 @@ export async function startChatGptFixture(options = {}) {
             attachmentLoading = true;
             attachmentError.hidden = true;
             attachmentChips.replaceChildren();
-            window.__farolAttachmentProof = [];
             updateSend();
             const files = [...(attachmentInput.files || [])];
             for (const file of files) {
-              const bytes = new Uint8Array(await file.arrayBuffer());
-              let binary = '';
-              for (const byte of bytes) binary += String.fromCharCode(byte);
-              window.__farolAttachmentProof.push({
-                name: file.name,
-                type: file.type,
-                size: file.size,
-                base64: btoa(binary)
-              });
               const chip = document.createElement('span');
               chip.className = 'attachment-chip';
               chip.dataset.testid = 'attachment-chip';

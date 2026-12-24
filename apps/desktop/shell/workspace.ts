@@ -80,9 +80,6 @@ export function createShellWorkspace(ports: ShellWorkspacePorts) {
     reverifyDiscoveredCandidate: (
       ...args: Parameters<Host["reverifyDiscoveredCandidate"]>
     ) => host().reverifyDiscoveredCandidate(...args),
-    verifiedProductWorkspace: (
-      ...args: Parameters<Commands["verifiedProductWorkspace"]>
-    ) => commands().verifiedProductWorkspace(...args),
     pickedWorkspaceFile: (
       ...args: Parameters<Commands["pickedWorkspaceFile"]>
     ) => commands().pickedWorkspaceFile(...args),
@@ -95,9 +92,6 @@ export function createShellWorkspace(ports: ShellWorkspacePorts) {
     codexAgentCheckWorkspace: (
       ...args: Parameters<Commands["codexAgentCheckWorkspace"]>
     ) => commands().codexAgentCheckWorkspace(...args),
-    workspaceCommandFailure: (
-      ...args: Parameters<Commands["workspaceCommandFailure"]>
-    ) => commands().workspaceCommandFailure(...args),
     operationsStore: (): OperationsStore =>
       (log ??= new OperationsStore(() => desktopGoCore()?.operationsLink)),
     openedOperationsStore: (): OperationsStore | undefined => log,

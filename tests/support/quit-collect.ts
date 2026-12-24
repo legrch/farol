@@ -21,8 +21,6 @@ export function collectFromContext(
     quitCollect({
       startupConfirmed: () => true,
       installedUpdates: context.installedUpdates,
-      preparedTasks: { drop: () => undefined },
-      takeAttachmentTask: () => take(context, "pendingChatGptAttachmentTask"),
       stagingCleanups: createCleanups(),
       takeAgentCheck: () => take(context, "activeCodexAgentCheck"),
       takeProductAgent: () => take(context, "activeProductAgentSession"),

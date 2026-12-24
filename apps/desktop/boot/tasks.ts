@@ -1,7 +1,6 @@
 import { app, dialog } from "electron";
 import path from "node:path";
 import { discoverExecutables } from "../host/discovery";
-import { createVerificationWorkspaceAction } from "../../../src/apps/desktop/verification";
 import type { DesktopAdmission } from "../host/admission";
 import { createShellWorkspace } from "../shell/workspace";
 import { assembleTasks, type TaskAssemblyPorts } from "../task/assembly";
@@ -49,8 +48,6 @@ export function composeTasks(
   const nativeWorkspace = parts.createNativeWorkspace(() =>
     path.join(later.resourceDirectory(), "computer-safe-open.py"),
   );
-  const verificationWorkspaceAction =
-    createVerificationWorkspaceAction(nativeWorkspace);
   // The task state and its hosts; see apps/desktop/task/assembly.ts.
   const tasks = assembleTasks({
     desktopGoCore: cells.desk.goCore.get,
@@ -116,7 +113,6 @@ export function composeTasks(
 
   return {
     nativeWorkspace,
-    verificationWorkspaceAction,
     ...tasks,
     ...workspaces,
   };

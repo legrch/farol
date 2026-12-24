@@ -59,7 +59,6 @@ const commands: Record<SetupCheckpoint, readonly string[]> = {
   folders: ["computer.", "connector.stop"],
   connection: [
     "connector.discover-client",
-    "connector.configure",
     "connector.save-and-connect",
     "connector.start",
     "connector.stop",

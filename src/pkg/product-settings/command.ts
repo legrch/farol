@@ -38,7 +38,6 @@ export const ProductConfigurationCommandSchema = z.discriminatedUnion("kind", [
     observationId: IdentifierSchema,
     buildId: Sha256Schema,
   }),
-  z.strictObject({ kind: z.literal("chatgpt.toggle-sidebar") }),
 
   // Fixed public destinations only; the renderer cannot supply a URL.
   z.strictObject({
@@ -85,17 +84,7 @@ export const ProductConfigurationCommandSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("host.run-codex-smoke") }),
   z.strictObject({ kind: z.literal("host.run-codex-agent-check") }),
   z.strictObject({ kind: z.literal("host.run-route-b-check") }),
-  z.strictObject({ kind: z.literal("connector.select-client") }),
   z.strictObject({ kind: z.literal("connector.discover-client") }),
-  z.strictObject({
-    kind: z.literal("connector.select-discovered-client"),
-    path: CanonicalAbsolutePathSchema,
-  }),
-  z.strictObject({
-    kind: z.literal("connector.configure"),
-    tunnelId: ConnectorTunnelIdSchema,
-    runtimeKey: ConnectorRuntimeKeySchema.nullable(),
-  }),
   z.strictObject({
     kind: z.literal("connector.save-and-connect"),
     operationId: IdentifierSchema,
@@ -133,7 +122,6 @@ export const ProductConfigurationCommandSchema = z.discriminatedUnion("kind", [
   SecureMcpAppSelectionSchema.extend({
     kind: z.literal("connector.select-chatgpt-app"),
   }),
-  z.strictObject({ kind: z.literal("chatgpt.prepare-attachment-task") }),
   z.strictObject({ kind: z.literal("chatgpt.recover-task-result") }),
   z.strictObject({
     kind: z.literal("chatgpt.run-deep-test"),
@@ -158,14 +146,6 @@ export const ProductConfigurationCommandSchema = z.discriminatedUnion("kind", [
   }),
   z.strictObject({
     kind: z.literal("chatgpt.ack-task-result"),
-    operationId: IdentifierSchema,
-  }),
-  z.strictObject({
-    kind: z.literal("chatgpt.submit-attachment-task"),
-    operationId: IdentifierSchema,
-  }),
-  z.strictObject({
-    kind: z.literal("chatgpt.cancel-attachment-task"),
     operationId: IdentifierSchema,
   }),
   z.strictObject({
@@ -279,14 +259,6 @@ export const ProductConfigurationCommandSchema = z.discriminatedUnion("kind", [
     workspaceId: IdentifierSchema,
     relativePath: ProductScopeRelativePathSchema,
     pattern: ProductSearchPatternSchema,
-  }),
-  z.strictObject({
-    kind: z.literal("computer.run-git-status"),
-    workspaceId: IdentifierSchema,
-  }),
-  z.strictObject({
-    kind: z.literal("computer.run-git-head"),
-    workspaceId: IdentifierSchema,
   }),
   z.strictObject({
     kind: z.literal("computer.prepare-workspace-edit"),
