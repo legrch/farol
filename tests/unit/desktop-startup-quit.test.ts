@@ -489,6 +489,7 @@ function fixture(
   };
   return {
     cells,
+    lostChat: done.lostChat,
     trace,
     core,
     resumes,
@@ -919,6 +920,7 @@ describe("a core that is lost", () => {
     f.cells.chatTask.readonlyTask.set({} as never);
     f.cells.work.edit.set({} as never);
     f.cells.chat.directStart.set({} as never);
+    f.cells.chat.readonlyConversation.set({ operationId: "sent" } as never);
     f.lose();
     expect(f.cells.run.engine.get()).toBe("restarting");
     await until(settled);
@@ -950,6 +952,14 @@ describe("a core that is lost", () => {
     expect(f.cells.chatTask.readonlyTask.get()).toBeNull();
     expect(f.cells.work.edit.get()).toBeNull();
     expect(f.cells.chat.directStart.get()).toBeNull();
+    expect(f.cells.chat.readonlyConversation.get()).toBeNull();
+    // It may have been sent: its commands are answered as unknown, not refused.
+    expect(
+      f.lostChat.answer({
+        kind: "chatgpt.ack-readonly-conversation",
+        operationId: "sent",
+      } as never),
+    ).not.toBeNull();
     // Only this engine is told that it takes the place of a lost one.
     expect(f.resumes).toHaveLength(2);
     expect(f.resumes[0]).not.toHaveProperty("launch.successor");
