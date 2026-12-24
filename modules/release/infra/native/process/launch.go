@@ -81,6 +81,9 @@ func ValidOpenArguments(arguments []string) bool {
 // openLimit is the reference's cap on the /usr/bin/open child.
 const openLimit = 10 * time.Second
 
+// command builds that child; a test reads its bound here without opening an app.
+var command = exec.CommandContext
+
 // Open receives only arguments built by the existing helper protocol owner.
 // A failed launch is never retried or compensated. The fences measure the whole
 // installed app, so they keep the original bound; the child alone has its own
@@ -115,7 +118,7 @@ func Open(ctx context.Context, until time.Time, arguments []string, fence func(c
 	}
 	opening, stop := context.WithTimeout(bounded, openLimit)
 	defer stop()
-	cmd := exec.CommandContext(opening, "/usr/bin/open", append([]string(nil), arguments[1:]...)...)
+	cmd := command(opening, "/usr/bin/open", append([]string(nil), arguments[1:]...)...)
 	cmd.Dir, cmd.Env = "/", []string{"LANG=C.UTF-8", "PATH=/usr/bin:/bin"}
 	stdout, stderr := &drain{}, &drain{}
 	cmd.Stdout, cmd.Stderr = stdout, stderr

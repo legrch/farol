@@ -5,6 +5,7 @@ import (
 	"errors"
 	release "github.com/legrch/farol/modules/release/domain"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -64,6 +65,43 @@ func TestRelaunchChecksKeepTheHelpersBound(t *testing.T) {
 	})
 	if !errors.Is(err, stop) || !deadline.Equal(until) {
 		t.Fatalf("launch check ran under another bound: left=%s err=%v", time.Until(deadline), err)
+	}
+}
+
+// The child alone has the ten seconds, inside the helper's bound, and both
+// checks get exactly that bound. A test binary that runs nothing stands in for
+// the child, so no app is ever opened.
+func TestRelaunchChildAloneHasTenSeconds(t *testing.T) {
+	args := []string{"/usr/bin/open", "-a", "/never-opened.app", "--args", "--farol-installed-update-relaunch={}"}
+	var child time.Time
+	previous := command
+	t.Cleanup(func() { command = previous })
+	command = func(ctx context.Context, _ string, _ ...string) *exec.Cmd {
+		child, _ = ctx.Deadline()
+		return exec.CommandContext(ctx, os.Args[0], "-test.run=^$")
+	}
+	for _, left := range []time.Duration{time.Minute, 5 * time.Second} {
+		before := time.Now()
+		until := before.Add(left)
+		var checks []time.Time
+		err := Open(context.Background(), until, args, func(ctx context.Context) error {
+			deadline, _ := ctx.Deadline()
+			checks = append(checks, deadline)
+			return nil
+		})
+		after := time.Now()
+		if err != nil {
+			t.Fatal("stand-in child was not accepted", err)
+		}
+		if len(checks) != 2 || !checks[0].Equal(until) || !checks[1].Equal(until) {
+			t.Fatalf("launch checks ran under another bound than %s: %s", until, checks)
+		}
+		if left > 10*time.Second && (child.Before(before.Add(10*time.Second)) || child.After(after.Add(10*time.Second))) {
+			t.Fatalf("open child had %s, not ten seconds", child.Sub(before))
+		}
+		if left <= 10*time.Second && !child.Equal(until) {
+			t.Fatalf("open child outlived the helper's bound: %s past", child.Sub(until))
+		}
 	}
 }
 
