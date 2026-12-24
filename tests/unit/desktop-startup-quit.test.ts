@@ -882,12 +882,14 @@ describe("a Quit during the desktop's own check of Codex", () => {
     await writeFile(codex, script, { mode: 0o700 });
     const f = fixture();
     const prove = vi.fn();
-    Object.assign(f.core.documents, {
-      unproven: {
-        executablePath: codex,
-        executableSha256: createHash("sha256").update(script).digest("hex"),
+    Object.assign(f.core, {
+      documents: {
+        unproven: {
+          executablePath: codex,
+          executableSha256: createHash("sha256").update(script).digest("hex"),
+        },
+        prove,
       },
-      prove,
     });
     // Startup ends while the schema command still runs.
     await f.start();
@@ -910,6 +912,58 @@ describe("a Quit during the desktop's own check of Codex", () => {
       timeout: 5_000,
     });
     expect(await readdir(path.join(root, "codexHostProbe"))).toEqual([]);
+  }, 30_000);
+
+  it("is given up with a lost engine and made again for the next one", async () => {
+    const home = await realpath(
+      await mkdtemp(path.join(os.tmpdir(), "farol-recheck-")),
+    );
+    onTestFinished(() => rm(home, { recursive: true, force: true }));
+    const codex = path.join(home, "codex");
+    const noted = path.join(home, "checks");
+    const script = [
+      "#!/bin/sh",
+      '[ "$1" = --version ] && { echo codex-cli 1.2.3; exit 0; }',
+      `echo $$ >> '${noted}'`,
+      "exec sleep 40",
+      "",
+    ].join("\n");
+    await writeFile(codex, script, { mode: 0o700 });
+    const f = fixture();
+    const prove = vi.fn();
+    Object.assign(f.core, {
+      documents: {
+        unproven: {
+          executablePath: codex,
+          executableSha256: createHash("sha256").update(script).digest("hex"),
+        },
+        prove,
+      },
+    });
+    const checks = (count: number) =>
+      vi.waitFor(
+        async () => {
+          const pids = (await readFile(noted, "utf8")).trim().split("\n");
+          expect(pids).toHaveLength(count);
+          return pids.map(Number);
+        },
+        { timeout: 10_000 },
+      );
+    await f.start();
+    const [first] = await checks(1);
+    const lostAt = Date.now();
+    f.lose();
+    await vi.waitFor(() => expect(f.cells.run.engineRestarts.get()).toBe(1), {
+      timeout: 10_000,
+    });
+    // The restart did not wait for the time limit of the lost engine's check.
+    expect(Date.now() - lostAt).toBeLessThan(10_000);
+    expect(() => process.kill(first!, 0)).toThrow();
+    await checks(2);
+    host.app.quit();
+    await vi.advanceTimersByTimeAsync(1_000);
+    await cleanQuit(f);
+    expect(prove).not.toHaveBeenCalled();
   }, 30_000);
 });
 

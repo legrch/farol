@@ -49,6 +49,15 @@ func TestAWritePublishesWhatTheAuthorityHasMeasuredSince(t *testing.T) {
 	if order := w.order(); order != "withdraw save publish" {
 		t.Fatal(order)
 	}
+	// While a Stop refuses every serving call the measurement waits: the write
+	// that moves nothing else is still saved.
+	w.withdraw, w.restricted = errStop, true
+	outcome(t, change(t, s, ChangeCommand{Edit: func(d *document.Object) (*document.Object, error) {
+		return d.With("general.openAtLaunch", "home"), nil
+	}}), Done, "")
+	if order := w.order(); order != "save" {
+		t.Fatal("a measurement alone asked for a withdrawal under a Stop", order)
+	}
 }
 
 // Only a write that provably did not happen is refused. Anything after the

@@ -110,7 +110,7 @@ func TestOwnerListAnswersTheSharedExample(t *testing.T) {
 			StartedAt: millis("2026-12-24T01:00:00Z"), SeenAt: millis("2026-12-24T01:05:00Z"), Reported: task.Completed},
 		{Row: handoffsvc.Row{TaskID: "t-000000000000000000000002", Lifecycle: task.Unknown, Pending: task.Create}, Folder: "/fixture/other"},
 	}
-	raw, err := os.ReadFile("../../../../api/desktop/v1/fixtures/task-handoff.json")
+	raw, err := os.ReadFile("../../../../../../api/desktop/v1/fixtures/task-handoff.json")
 	if err != nil {
 		t.Fatal(err)
 	}

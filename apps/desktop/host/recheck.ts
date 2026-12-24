@@ -92,3 +92,8 @@ export function startCodexRecheck(
   running.add(check);
   void done.finally(() => running.delete(check));
 }
+
+/** Gives up the desktop's own check, whose engine is gone; no other one. */
+export function endCodexRecheck(running: Iterable<HostCheck>): void {
+  for (const check of running) if ("yields" in check) void check.close();
+}

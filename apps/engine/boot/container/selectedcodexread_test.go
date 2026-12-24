@@ -643,7 +643,7 @@ func composeHandoff(t *testing.T, prepare func(*handoffRun)) *handoffRun {
 		area := &taskArea{lifetime: context.Background(), owned: &h.run.owners}
 		area.codex.Get(func() taskCodex {
 			return taskCodex{codexclient.ProfileRead{HostID: "codex", Verifier: f.verifier, Now: f.input.Now},
-				&codexclient.Native{Verifier: f.verifier, Clients: profile.clients}}
+				&codexclient.Native{Verifier: f.verifier, Clients: f.publication.f.clients}}
 		})
 		area.shared.Get(func() *handoffdesktop.Shared[*TaskProfile] {
 			return handoffdesktop.NewShared(h.directory, func() (*TaskProfile, error) {
@@ -723,6 +723,24 @@ func TestTaskHandoffCreateNeedsTheWriteCapabilityOfTheSlot(t *testing.T) {
 	}
 }
 
+// taskProfileUnclosedBoundary launches a client whose end is not known.
+type taskProfileUnclosedBoundary struct{ codexclient.Boundary }
+
+type taskProfileUnclosedProcess struct{ codexclient.Process }
+
+func (p taskProfileUnclosedProcess) Close() error {
+	_ = p.Process.Close()
+	return task.ErrUnknown // Controlled missing termination proof.
+}
+
+func (b taskProfileUnclosedBoundary) Launch(ctx context.Context, s codexclient.Selection) (codexclient.Process, error) {
+	process, err := b.Boundary.Launch(ctx, s)
+	if err != nil {
+		return nil, err
+	}
+	return taskProfileUnclosedProcess{process}, nil
+}
+
 // The read and the handoff use one lifetime and one scratch. Ending the run ends
 // the lifetime under a read that is still in flight, joins it, and only then
 // releases the scratch, once.
@@ -733,9 +751,8 @@ func TestTaskHandoffAndSelectedReadEndTogether(t *testing.T) {
 				if !clientFails {
 					return
 				}
-				profile := h.source.publication.f.profile
 				pipe := h.source.publication.f.task.pipe
-				profile.clients.New = func(selected codexclient.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
+				h.source.publication.f.clients.New = func(selected codexclient.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
 					x := selected.Selection
 					return codexclient.New(codexclient.Options{Selection: x, Followup: selected.Followup, Interrupt: selected.Interrupt, Boundary: taskProfileUnclosedBoundary{pipe},
 						Now: func() time.Time { return x.GrantedAt.Add(time.Minute) }, Recheck: grant, RecheckDispatch: dispatch})

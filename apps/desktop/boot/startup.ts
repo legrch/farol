@@ -9,16 +9,13 @@ import { createStartup } from "../host/startup";
 import { traceStartupQuit } from "../quit/listen";
 import { admitBehindSplash, presentLaunch } from "../shell/present";
 import { quitOnLastWindow } from "../window/listen";
-import { startCodexRecheck } from "../host/recheck";
-import { recordedCodexProbe } from "../operations/codex";
-import { probeCodexHost } from "../provider/probe";
 import { withInstalledStartupFence } from "../update/host";
 import { createUpdateRelaunchObserver } from "../update/relaunch";
 import type { DesktopBase } from "./base";
 import type { Admission, DesktopSteps } from "./steps";
 import { startOwners } from "./owners";
 import { presentDesktop, warmBrowser } from "./present";
-import { recoverChat } from "./recover";
+import { recheckCodex, recoverChat } from "./recover";
 import { composeRestart } from "./restart";
 import { armQuit, armSignals, resumeConnector } from "./quit";
 
@@ -166,16 +163,7 @@ export async function startDesktop(
     proceed();
     resumeConnector(base, done, admission, driftSettled);
     // Beside the start: only Quit waits for it.
-    startCodexRecheck(
-      {
-        documents: () => cells.desk.goCore.get()?.documents,
-        admission: done.desktopAdmission,
-        probe: recordedCodexProbe(done.operationsStore, probeCodexHost),
-        scratchRoot: () => statePaths().codexHostProbe,
-        buildId: base.environment.buildIdentity.buildId,
-      },
-      cells.work.hostCheckClients,
-    );
+    recheckCodex(base, done);
   });
   engine.startupFinished();
 }

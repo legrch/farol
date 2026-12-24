@@ -303,7 +303,9 @@ turn is not read. A turn lost to a start or a continue is looked for all the sam
 The desktop makes that check by itself, once per start of the engine and beside
 it. It is a task of the Codex host like the owner's check: none begins beside one
 or once Farol is closing, and Quit gives it up, ends its command with everything
-that command started and waits for it. The engine asks for it in the state of the settings (`unproven`, the path and
+that command started and waits for it. A lost engine's check is given up, so that
+its restart does not wait for it, and the engine started in its place gets one of
+its own. The engine asks for it in the state of the settings (`unproven`, the path and
 digest of the saved executable) where the saved settings have a task route, no
 measurement of that file is held, and either the launch may control tasks or the
 journal holds a task no Chat turn started that is not seen at its end. In a

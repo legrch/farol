@@ -4,6 +4,7 @@ import type { probeCodexHost } from "../provider/probe";
 import { openAdmission } from "../../../tests/support/desktop-admission";
 import {
   askedCheckRunning,
+  endCodexRecheck,
   recheckCodexHost,
   startCodexRecheck,
 } from "./recheck";
@@ -151,11 +152,12 @@ describe("the check of Codex nobody asked for", () => {
     const admission = openAdmission({
       chatGptReadonlyTask: () => false,
       directChatStart: () => false,
-      chatGptAttachmentTask: () => false,
       workspaceEdit: () => false,
       codexAgent: () => false,
       hostCheck: () => askedCheckRunning(running),
       connectorStart: () => false,
+      engineRestart: () => false,
+      engineDown: () => false,
     });
     startCodexRecheck({ ...ports, admission }, running);
     await vi.waitFor(() => expect(probe).toHaveBeenCalledOnce());
@@ -187,5 +189,26 @@ describe("the check of Codex nobody asked for", () => {
     expect(release).toHaveBeenCalledOnce();
     expect(prove).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(running.size).toBe(0));
+  });
+
+  it("alone is given up with a lost engine", async () => {
+    const { prove, probe, ports, release } = engine(chosen);
+    probe.mockImplementation(
+      (input) =>
+        new Promise((_resolve, reject) =>
+          input.signal!.addEventListener("abort", () =>
+            reject(new Error("CODEX_HOST_PROBE_FAILED")),
+          ),
+        ),
+    );
+    const asked = { close: vi.fn(async () => undefined) };
+    const running = new Set<Readonly<{ close: () => Promise<void> }>>([asked]);
+    startCodexRecheck(ports, running);
+    await vi.waitFor(() => expect(probe).toHaveBeenCalledOnce());
+    endCodexRecheck(running);
+    await vi.waitFor(() => expect([...running]).toEqual([asked]));
+    expect(release).toHaveBeenCalledOnce();
+    expect(prove).not.toHaveBeenCalled();
+    expect(asked.close).not.toHaveBeenCalled();
   });
 });
