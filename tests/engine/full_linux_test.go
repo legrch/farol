@@ -62,3 +62,31 @@ func TestAStopCutShortByAFullDiskEnds(t *testing.T) {
 		})
 	}
 }
+
+// A full disk at a member's join publishes no marker of it: the next core starts
+// the connector as ever.
+func TestAJoinOnAFullDiskClosesNothing(t *testing.T) {
+	t.Parallel()
+	fx, e, client := serving(t)
+	c, member := e.attaches()
+	e.fills(t, 0)
+	if code := c.refused("computer.member.join", wire.ComputerMemberJoin{Digest: member}, ""); code == "" {
+		t.Fatal("the join on a full disk gave no code")
+	}
+	directory := filepath.Join(fx.state, "secure-mcp-connector", "computer-authority", "mcp-lifecycle")
+	for _, pattern := range []string{"active-*", ".writing-*"} {
+		if found, err := filepath.Glob(filepath.Join(directory, pattern)); err != nil || len(found) != 0 {
+			t.Fatal("left of a join that failed:", found, err)
+		}
+	}
+	e.kill(t)
+
+	next := fx.start(t)
+	next.publish("publish-next")
+	next.push(client, false)
+	if got := next.starts("start", "again"); got != "done" {
+		t.Fatal("the start after the join on a full disk:", got)
+	}
+	next.joins()
+	next.end(t)
+}

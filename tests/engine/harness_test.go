@@ -621,6 +621,15 @@ func (e *engine) reconnect() *connector {
 // file its client was given names the socket, and its digest is the member's.
 func (e *engine) joins() *connector {
 	e.t.Helper()
+	c, member := e.attaches()
+	c.ok("computer.member.join", wire.ComputerMemberJoin{Digest: member}, "")
+	return c
+}
+
+// attaches is a connection that has shaken hands and not joined, with the digest
+// it joins under.
+func (e *engine) attaches() (*connector, string) {
+	e.t.Helper()
 	contracts := e.fx.contracts(e.t)
 	if len(contracts) == 0 {
 		e.t.Fatal("the client was given no launch file")
@@ -659,8 +668,7 @@ func (e *engine) joins() *connector {
 	if code := c.refused("computer.workspace.catalogue", c.target(nil), ""); code != "COMPUTER_MCP_MEMBER_UNJOINED" {
 		e.t.Fatalf("a call before the join: %q", code)
 	}
-	c.ok("computer.member.join", wire.ComputerMemberJoin{Digest: digest(string(raw))}, "")
-	return c
+	return c, digest(string(raw))
 }
 
 // callID names the next tool call.

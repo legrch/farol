@@ -5,6 +5,10 @@
 // Who is alive is never asked by process identifier: none is recorded. A member
 // holds a shared kernel lock for as long as it lives, and only the exclusive
 // lock proves that none is left. A marker that stays behind is history.
+//
+// A marker counts whole. What a write that was cut short left counts only where
+// it can admit nobody and hide no living member (Stands); an older version
+// refuses every such marker.
 package lifecycle
 
 import (
@@ -91,12 +95,24 @@ var (
 	instance = regexp.MustCompile(`^active-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$`)
 )
 
+// Closes reports whether the marker of that name only closes admission: the
+// Stop, or the revocation of one launch contract.
+func Closes(name string) bool { return name == Stopping || strings.HasPrefix(name, "revoked-") }
+
 // Stands reports whether a marker file of that name holding content stands. A
-// Stop whose write was cut short, as by a full disk, left a beginning of its
-// content, the empty one included: it was on its way to closing admission and
-// stands as a whole one does. Every other marker counts only whole.
+// write that was cut short, as by a full disk or a kill, left a beginning of the
+// content, the empty one included.
+//
+//   - A cut Stop or revocation was on its way to closing admission and stands as
+//     a whole one does.
+//   - A cut member marker, which only an older version published, stands as the
+//     history a whole one is. Whether a member lives is never read from it: a
+//     member holds the shared lifetime lock before it writes its marker and for
+//     as long as it lives, and member markers are read only under the exclusive
+//     lock.
+//   - A cut preparation admits nobody and is refused.
 func Stands(name, content string) bool {
-	return content == Content || name == Stopping && strings.HasPrefix(Content, content)
+	return content == Content || (Closes(name) || instance.MatchString(name)) && strings.HasPrefix(Content, content)
 }
 
 // Digest reports whether s names one launch contract.

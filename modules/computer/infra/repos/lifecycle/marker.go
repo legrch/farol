@@ -65,9 +65,9 @@ func (r *Repo) judge(dir int, name string) (bool, error) {
 
 // Mark makes a marker that is not there yet. It is written under a name of its
 // own, which no rule of the directory reads, and takes the marker's name only
-// then, so that a reader beside the writer never finds half of it. Whatever a
-// failed write left takes the name all the same: a Stop's stands as a Stop, any
-// other refuses there.
+// then, so that a reader beside the writer never finds half of it. What a failed
+// write left takes the name only where it closes admission: a Stop or a
+// revocation cut short stands as a whole one does. Any other is taken back.
 func (r *Repo) Mark(name string) (created bool, err error) {
 	id, err := r.Identity()
 	if err != nil {
@@ -83,6 +83,9 @@ func (r *Repo) Mark(name string) (created bool, err error) {
 			return false, err
 		}
 		written := r.write(fd, temporary)
+		if written != nil && !domain.Closes(name) {
+			return false, errors.Join(written, unix.Unlinkat(dir, temporary, 0))
+		}
 		if err := publish(dir, temporary, name); err != nil {
 			// Another writer may have taken the name in between.
 			if errors.Is(err, unix.EEXIST) {

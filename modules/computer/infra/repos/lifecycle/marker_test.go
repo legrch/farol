@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"golang.org/x/sys/unix"
@@ -110,12 +111,19 @@ func TestMarkIsDurableOnceAndUnknownWhenItMayBeThere(t *testing.T) {
 	if created, err := repo.Mark("m"); created || err != nil {
 		t.Fatal(created, err)
 	}
-	refused := errors.New("sync refused")
-	repo.sync = func(int) error { return refused }
+	refused, durable, syncs := errors.New("sync refused"), repo.sync, 0
+	// The content is durable and the name is not: it may be there.
+	repo.sync = func(fd int) error {
+		if syncs++; syncs == 2 {
+			return refused
+		}
+		return durable(fd)
+	}
 	created, err := repo.Mark("n")
 	if created || !errors.Is(err, refused) || failure.Of(err) != failure.Unknown {
 		t.Fatal(created, err)
 	}
+	repo.sync = func(int) error { return refused }
 	if err := repo.Sync(); !errors.Is(err, refused) || failure.Of(err) != failure.Unknown {
 		t.Fatal(err)
 	}
@@ -124,6 +132,46 @@ func TestMarkIsDurableOnceAndUnknownWhenItMayBeThere(t *testing.T) {
 	}
 	if err := repo.Unmark("m"); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatal(err)
+	}
+}
+
+// A marker whose write failed takes its name only where it closes admission.
+// Nobody is admitted by one that was taken back, and nothing is left of it.
+func TestAMarkerThatFailedItsWriteOnlyEverClosesAdmission(t *testing.T) {
+	digest := strings.Repeat("a", 64)
+	for name, published := range map[string]bool{
+		domain.Stopping:         true,
+		domain.Revoked(digest):  true,
+		domain.Prepared(digest): false,
+		domain.Instance("00000000-0000-4000-8000-000000000001"): false,
+	} {
+		repo := fixture(t)
+		if err := repo.Ensure(); err != nil {
+			t.Fatal(err)
+		}
+		refused := errors.New("sync refused")
+		durable, syncs := repo.sync, 0
+		repo.sync = func(fd int) error {
+			if syncs++; syncs == 1 {
+				return refused
+			}
+			return durable(fd)
+		}
+		created, err := repo.Mark(name)
+		want := failure.Unknown
+		if !published {
+			want = failure.Of(refused)
+		}
+		if created || !errors.Is(err, refused) || failure.Of(err) != want {
+			t.Fatal(name, created, err)
+		}
+		entries, err := repo.Entries()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if published && !slices.Equal(entries, []string{name}) || !published && len(entries) != 0 {
+			t.Fatal(name, "left", entries)
+		}
 	}
 }
 
