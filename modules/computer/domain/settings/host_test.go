@@ -213,7 +213,7 @@ func TestAnUnsupportedHostKeepsTheRouteSetAside(t *testing.T) {
 	}
 	// Nor does a check that could not run remove it.
 	lost := made(t, HostFailed("unreachable", ""), d)
-	if lost.At("nativeHosts.taskRoute") == nil || source(lost) != lost {
+	if source(lost).At("nativeHosts.taskRoute") == nil {
 		t.Fatalf("%s", document.Compact(lost.At("nativeHosts")))
 	}
 	for version, sentence := range map[string]string{

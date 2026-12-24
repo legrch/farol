@@ -58,7 +58,12 @@ func bumped(d *document.Object) *document.Object { return d.With("revision", d.C
 // and nothing is granted by it until a proven host takes it back.
 func relying(d *document.Object) bool {
 	route := d.At("nativeHosts.taskRoute")
-	return route != nil && route.Count("hostGeneration") == d.Count("nativeHosts.generation")
+	if route == nil {
+		return false
+	}
+	// A route that names no generation is taken to be in use.
+	at := route.Count("hostGeneration")
+	return at == 0 || at >= d.Count("nativeHosts.generation")
 }
 
 func verification(profile string, revision uint64, workspaceID any, runtime, build, protocol, at string) *document.Object {
