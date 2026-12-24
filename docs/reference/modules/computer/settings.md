@@ -129,6 +129,10 @@ outcome [became known](connector.md#when-an-unknown-start-becomes-known), which
 
 ## A Codex version that is not proven
 
+A failed check is recorded only against the file that is saved: a check of
+another file, picked in its place and refused, answers with its refusal and
+changes nothing.
+
 The Task route is the owner's choice and is used only while it is of the current
 host generation. A check whose handoff schema is refused, or that could not run,
 moves the generation and leaves the saved route where it is: nothing reads it as

@@ -1,4 +1,11 @@
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -72,6 +79,8 @@ async function fixture() {
     running: false as boolean | null,
     window: { id: "window" } as { id: string } | null,
     env: {} as Record<string, string | undefined>,
+    // The Codex the settings hold, where they hold one.
+    saved: undefined as string | undefined,
     dialog: { canceled: false, filePaths: [] as string[] },
     codexProbe: vi.fn(
       async (..._arguments: unknown[]) => codexProbe as unknown,
@@ -103,6 +112,15 @@ async function fixture() {
     },
   };
   const configuration = {
+    snapshot: () =>
+      state.saved === undefined
+        ? snapshot
+        : {
+            status: "ready",
+            settings: {
+              nativeHosts: { codex: { executablePath: state.saved } },
+            },
+          },
     recordSecureMcpTunnelClient: async (input: unknown) => {
       const result = await state.recordTunnel(input);
       return result.ok ? { ok: true, snapshot } : { ...result, snapshot };
@@ -307,6 +325,38 @@ describe("verifyCodexExecutable", () => {
       await s.subject.verifyCodexExecutable(command, "/fixture/codex"),
     ).toEqual(failed("SETTINGS_WRITE_FAILED"));
     expect(s.state.recordCodexHostFailure).not.toHaveBeenCalled();
+  });
+
+  it.each(["CODEX_HOST_INCOMPATIBLE", "CODEX_HOST_PROBE_FAILED"])(
+    "keeps the saved Codex as it is when another file is refused with %s",
+    async (thrown) => {
+      const s = await fixture();
+      s.state.saved = await file(s.directory, "kept", "codex");
+      const picked = await file(s.directory, "picked", "codex");
+      s.state.codexProbe.mockRejectedValue(new Error(thrown));
+      expect(await s.subject.verifyCodexExecutable(command, picked)).toEqual(
+        failed(thrown),
+      );
+      expect(s.state.recordCodexHostFailure).not.toHaveBeenCalled();
+    },
+  );
+
+  it("records a failed check of the saved Codex, also through a link to it", async () => {
+    const s = await fixture();
+    s.state.saved = await file(s.directory, "kept", "codex");
+    const link = path.join(s.directory, "codex-link");
+    await symlink(s.state.saved, link);
+    s.state.codexProbe.mockRejectedValue(new Error("CODEX_HOST_PROBE_FAILED"));
+    for (const checked of [s.state.saved, link]) {
+      await s.subject.verifyCodexExecutable(command, checked);
+    }
+    await rm(s.state.saved);
+    await s.subject.verifyCodexExecutable(command, s.state.saved);
+    expect(s.state.recordCodexHostFailure.mock.calls).toEqual([
+      ["unreachable"],
+      ["unreachable"],
+      ["unreachable"],
+    ]);
   });
 
   it("refuses a stale discovery candidate without recording a failure", async () => {
