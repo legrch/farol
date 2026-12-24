@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io/fs"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"reflect"
 	"runtime"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -159,36 +161,86 @@ func TestIdentityEqualityMatchesWire(t *testing.T) {
 	}
 }
 
-func TestListenerClosesAFailedStartLikeTheListener(t *testing.T) {
-	if err := NewListener(nil).Close(t.Context()); err == nil {
-		t.Fatal("closing the endpoint of a failed start must report unavailable, as the bare listener did")
+func TestAFailedStartIsUnavailable(t *testing.T) {
+	if err := (Listener{}).Close(t.Context()); err != ErrUnavailable {
+		t.Fatal("closing the endpoint of a failed start", err)
+	}
+	if file, digest, err := (Listener{}).PublishLaunch(t.Context(), []byte("{}")); err != ErrUnavailable || file != "" || digest != "" {
+		t.Fatal("a failed start must refuse launch publication", err)
+	}
+	(Listener{}).Retire()
+	// Nothing published serves nothing, whatever methods are offered.
+	offered := map[string]desktop.Method{"computer.workspace.list": {Handle: func(context.Context, desktop.Request) (*desktop.Outcome, error) {
+		return &desktop.Outcome{Status: "ok"}, nil
+	}}}
+	listener, err := Listen(nil, nil)(t.Context(), nativeBinding(), offered)
+	if err != ErrUnavailable || listener.Close(t.Context()) != ErrUnavailable {
+		t.Fatal("a listener without a published list", err)
 	}
 }
 
-func TestListenerPublishesNothingWithoutAListener(t *testing.T) {
-	file, digest, err := NewListener(nil).PublishLaunch(t.Context(), []byte("{}"))
-	if err == nil || file != "" || digest != "" {
-		t.Fatal("a failed start must refuse launch publication")
+func nativeBinding() wire.ComputerConnectorBinding {
+	return wire.ComputerConnectorBinding{BuildId: "native-build", ProfileId: "native-profile", BackendGeneration: "native-backend", RuntimeId: "native-connector", ConnectorGeneration: "9007199254740993"}
+}
+
+// The socket greets the hello of exactly its own binding, and compares the token
+// itself.
+func TestTheSocketGreetsItsOwnBindingOnly(t *testing.T) {
+	binding, token := nativeBinding(), strings.Repeat("a", 64)
+	socket := socketOf(binding)
+	if socket.BuildID != binding.BuildId || socket.ProfileID != binding.ProfileId || socket.Generation != binding.BackendGeneration ||
+		socket.Root != "farol-mcp-" || socket.Socket != "computer.sock" || socket.Launch != "computer-go-launch.json" ||
+		socket.Unavailable != ErrUnavailable || ErrUnavailable.Error() != "COMPUTER_CONNECTOR_UNAVAILABLE" {
+		t.Fatal("the socket's names changed")
+	}
+	if !socket.Valid("/private/tmp/farol-mcp-1/computer.sock", token) || socket.Valid("", token) || socket.Valid("/private/tmp/farol-mcp-1/computer.sock", "short") {
+		t.Fatal("the endpoint's shape changed")
+	}
+	raw, err := json.Marshal(wire.ComputerConnectorHello{Binding: binding, Token: token})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, reply, ok := socket.Greet(raw)
+	var bound wire.ComputerConnectorBinding
+	if !ok || got != token || json.Unmarshal(reply, &bound) != nil || bound != binding {
+		t.Fatal("its own hello was refused")
+	}
+	for i := range reflect.TypeFor[wire.ComputerConnectorBinding]().NumField() {
+		other := binding
+		field := reflect.ValueOf(&other).Elem().Field(i)
+		field.SetString("7")
+		raw, err := json.Marshal(wire.ComputerConnectorHello{Binding: other, Token: token})
+		if err != nil || wire.Validate("ComputerConnectorHello", raw) != nil {
+			t.Fatal("the fixture is malformed rather than mismatched", i)
+		}
+		if _, _, ok := socket.Greet(raw); ok {
+			t.Error("greeted another binding", reflect.TypeFor[wire.ComputerConnectorBinding]().Field(i).Name)
+		}
+	}
+	for _, raw := range []string{`{}`, `null`, strings.Replace(string(raw), `{`, `{"extra":true,`, 1), strings.Replace(string(raw), token, "short", 1)} {
+		if _, _, ok := socket.Greet([]byte(raw)); ok {
+			t.Error("greeted an invalid hello")
+		}
 	}
 }
 
 // startNative starts one real private listener and settles it at test end. The
 // listener leaves its socket and launch file as evidence, so cleanup removes
 // exactly those two paths and their root, and nothing else.
-func startNative(t *testing.T) *desktop.ConnectorListener {
+func startNative(t *testing.T) Listener {
 	t.Helper()
 	if runtime.GOOS != "darwin" {
 		t.Skip("the real connector listener exists only on darwin")
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	binding := wire.ComputerConnectorBinding{BuildId: "native-build", ProfileId: "native-profile", BackendGeneration: "native-backend", RuntimeId: "native-connector", ConnectorGeneration: "9007199254740993"}
-	listener, err := desktop.StartConnector(ctx, binding, map[string]desktop.Method{"computer.workspace.list": {Handle: func(context.Context, desktop.Request) (*desktop.Outcome, error) {
+	started, err := Listen(Published(), nil)(ctx, nativeBinding(), map[string]desktop.Method{"computer.workspace.list": {Handle: func(context.Context, desktop.Request) (*desktop.Outcome, error) {
 		return &desktop.Outcome{Status: "ok"}, nil
-	}}}, nil)
+	}}})
 	if err != nil {
 		cancel()
 		t.Fatal("connector start failed; any partial endpoint is preserved", err)
 	}
+	listener := started.(Listener)
 	root := filepath.Dir(listener.Endpoint().SocketPath)
 	t.Cleanup(func() {
 		cancel()
@@ -212,25 +264,21 @@ func startNative(t *testing.T) *desktop.ConnectorListener {
 }
 
 func TestListenerWrapsARealConnectorListener(t *testing.T) {
-	bare, wrapped := startNative(t), startNative(t)
-	listener := NewListener(wrapped)
-	if got, want := listener.Endpoint(), EndpointFromWire(wrapped.Endpoint()); got != want {
+	listener := startNative(t)
+	path, token := listener.listener.Address()
+	if got, want := listener.Endpoint(), (domain.Endpoint{Binding: BindingFromWire(nativeBinding()), SocketPath: path, Token: token}); got != want {
 		t.Fatal("endpoint changed by the wrapper")
 	}
 	data := []byte(`{"schema":"farol-go-connector/1"}` + "\n")
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	bareFile, bareDigest, err := bare.PublishLaunch(ctx, data)
-	if err != nil {
-		t.Fatal(err)
-	}
 	file, digest, err := listener.PublishLaunch(ctx, data)
 	if err != nil {
 		t.Fatal(err)
 	}
 	sum := sha256.Sum256(data)
-	if digest != hex.EncodeToString(sum[:]) || digest != bareDigest || filepath.Base(file) != filepath.Base(bareFile) || filepath.Dir(file) != filepath.Dir(wrapped.Endpoint().SocketPath) {
-		t.Fatal("wrapped publication differs from the bare listener")
+	if digest != hex.EncodeToString(sum[:]) || filepath.Base(file) != "computer-go-launch.json" || filepath.Dir(file) != filepath.Dir(path) {
+		t.Fatal("the publication is not beside the socket, or has another digest")
 	}
 	if written, err := os.ReadFile(file); err != nil || !bytes.Equal(written, data) {
 		t.Fatal("published bytes differ from the request", reason(err))

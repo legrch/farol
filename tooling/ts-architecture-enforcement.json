@@ -381,26 +381,6 @@
       "detail": "Imports module internals: src/modules/computer/infra/repo/in-memory-authorities.ts"
     },
     {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/verification.ts",
-      "detail": "Imports module internals: src/modules/computer/app/service/readonly.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/verification.ts",
-      "detail": "Imports module internals: src/modules/computer/domain/authority.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/verification.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/repo/approvals.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/verification.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/repo/in-memory-authorities.ts"
-    },
-    {
       "code": "TS_FILE_WORD",
       "file": "apps/desktop/bridge/connector-host.ts",
       "detail": "File name is not one lowercase word: connector-host"

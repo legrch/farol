@@ -17,7 +17,7 @@ import (
 	"github.com/legrch/farol/modules/chat/app/ports/store"
 	"github.com/legrch/farol/modules/chat/app/services/inspection"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
-	"github.com/legrch/farol/transport/cli"
+	"github.com/legrch/farol/pkg/pipe"
 )
 
 // streams records what the terminal recorder does with its streams.
@@ -310,7 +310,7 @@ func TestTerminalConfirmationOverARealPipe(t *testing.T) {
 			answered := make(chan struct{})
 			out := &writer{}
 			d := dependencies()
-			d.Confirmation = func() (Confirmation, error) { return cli.Claim(ends[0], "synthetic-confirmation") }
+			d.Confirmation = func() (Confirmation, error) { return pipe.Claim(ends[0], "synthetic-confirmation") }
 			// The command's deadline is budget from its start.
 			d.Now = func() time.Time { return time.Now().Add(budget - TerminalTimeout) }
 			d.Record = func(_ context.Context, c inspection.RecordCommand) (*inspection.RecordResult, error) {

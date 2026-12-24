@@ -4,8 +4,8 @@
 // creates, chmods, repairs or restores nothing.
 //
 // Testable qualification logic lives here so boot stays thin (owner decision of
-// 2026-11-29). Its consumers are boot, transport/cli.Binding and Chat's
-// infra/native/recovery.
+// 2026-11-29). Its consumers are boot, and Chat's command adapters
+// and infra/native/recovery.
 package profile
 
 import (

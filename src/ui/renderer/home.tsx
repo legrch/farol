@@ -156,7 +156,6 @@ const actionNames: Readonly<Record<string, string>> = {
   "computer.verify-workspace": "Checking a workspace",
   "connector.check-attachment": "Checking the ChatGPT app",
   "connector.check-health": "Checking the connection",
-  "connector.configure": "Saving the connection",
   "connector.discover-client": "Finding the connection helper",
   "connector.repair": "Repairing the connection",
   "connector.save-and-connect": "Saving and connecting",

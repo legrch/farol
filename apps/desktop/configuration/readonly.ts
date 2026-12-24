@@ -42,7 +42,6 @@ export type ReadonlyPorts = Pick<
   | "setGoReadonlyConversation"
   | "pendingChatGptReadonlyTask"
   | "setPendingChatGptReadonlyTask"
-  | "pendingChatGptAttachmentTask"
   | "operationLedger"
   | "retainedConversation"
   | "desktopAdmission"
@@ -74,7 +73,6 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
     setGoReadonlyConversation,
     pendingChatGptReadonlyTask,
     setPendingChatGptReadonlyTask,
-    pendingChatGptAttachmentTask,
     operationLedger,
     retainedConversation,
     desktopAdmission,
@@ -137,9 +135,6 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
         }
         const conversationFailure = chatGptConversationAdmissionFailure();
         if (conversationFailure) return conversationFailure;
-        if (pendingChatGptAttachmentTask()) {
-          return configurationFailure("CHATGPT_TASK_PREVIEW_PENDING");
-        }
         const conversationMark = retainedConversation.mark();
         let chatAdmission = desktopAdmission.reserveAdmitted("chatgpt-task");
         try {
@@ -216,10 +211,7 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
           const started = chatGptConversationAdmissionFailure();
           if (started) return started;
           // Another preparation published while this picker was open.
-          if (
-            pendingChatGptReadonlyTask() !== replaced ||
-            pendingChatGptAttachmentTask()
-          ) {
+          if (pendingChatGptReadonlyTask() !== replaced) {
             return configurationFailure("CHATGPT_TASK_PREVIEW_PENDING");
           }
           // A connector may have begun under the open picker too.

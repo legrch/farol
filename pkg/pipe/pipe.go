@@ -1,9 +1,8 @@
-// Package cli holds the inbound descriptor handling of the command-line
-// transport: claiming and reading one bounded message from an inherited pipe
-// or socket and owning pollable copies of the inherited standard streams. It imports only
-// the standard library and kits, and each caller classifies the returned
+// Package pipe holds the inherited streams of a one-shot command: claiming and
+// reading one bounded message from a pipe or socket, pollable copies of the
+// standard streams, and one written line. Each caller classifies the returned
 // errors into its own refusal.
-package cli
+package pipe
 
 import (
 	"io"

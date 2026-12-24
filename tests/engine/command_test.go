@@ -20,14 +20,20 @@ import (
 // ended runs one command and reads both of its streams to their ends.
 func ended(t *testing.T, c *connector, operation, line string) (result wire.ComputerConnectorProcessResult, stdout, stderr string) {
 	t.Helper()
-	var started wire.ComputerConnectorProcessStarted
-	must(t, json.Unmarshal(c.ok("computer.process.start", wire.ComputerConnectorProcessStart{Execution: c.opened.Execution, CallId: c.callID(),
-		WorkspaceId: c.folder, RelativeCwd: ".", Command: line}, operation).Data, &started))
+	return followed(t, c, operation, c.ok("computer.process.start", wire.ComputerConnectorProcessStart{Execution: c.opened.Execution, CallId: c.callID(),
+		WorkspaceId: c.folder, RelativeCwd: ".", Command: line}, operation))
+}
+
+// followed reads a command that start answered for to the ends of its streams.
+func followed(t *testing.T, c *connector, operation string, start wire.Outcome) (result wire.ComputerConnectorProcessResult, stdout, stderr string) {
+	t.Helper()
+	var command wire.ComputerConnectorProcessStarted
+	must(t, json.Unmarshal(start.Data, &command))
 	var out, errs strings.Builder
 	offsets := [2]string{"0", "0"}
 	for deadline := time.Now().Add(answerBound); time.Now().Before(deadline); {
 		outcome := c.ok("computer.process.read", wire.ComputerConnectorProcessRead{Execution: c.opened.Execution, CallId: c.callID(),
-			OperationId: operation, Handle: started.Handle, StdoutOffset: offsets[0], StderrOffset: offsets[1]}, "")
+			OperationId: operation, Handle: command.Handle, StdoutOffset: offsets[0], StderrOffset: offsets[1]}, "")
 		result = wire.ComputerConnectorProcessResult{}
 		must(t, json.Unmarshal(outcome.Data, &result))
 		for i, part := range []struct {
@@ -44,7 +50,7 @@ func ended(t *testing.T, c *connector, operation, line string) (result wire.Comp
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	t.Fatalf("%q did not end: %+v", line, result)
+	t.Fatalf("%s did not end: %+v", operation, result)
 	return
 }
 

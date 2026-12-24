@@ -56,7 +56,6 @@ export async function deepFixture() {
     recoveryReady: true,
     recoverable: [] as readonly OperationRecord[],
     pendingReadonly: null as object | null,
-    pendingAttachment: null as object | null,
     recoverableTask: null as object | null,
     connectorStart: null as Promise<void> | null,
     fenceAdmissible: true,
@@ -128,7 +127,6 @@ export async function deepFixture() {
   const admission = openAdmission({
     chatGptReadonlyTask: () => false,
     directChatStart: () => false,
-    chatGptAttachmentTask: () => false,
     workspaceEdit: () => false,
     codexAgent: () => false,
     hostCheck: () => false,
@@ -163,7 +161,6 @@ export async function deepFixture() {
       state.recoverable = value;
     },
     pendingChatGptReadonlyTask: () => state.pendingReadonly,
-    pendingChatGptAttachmentTask: () => state.pendingAttachment,
     recoverableChatGptTask: () => state.recoverableTask,
     connectorStartInFlight: () => state.connectorStart,
     summaryFenceRecovery: () => null,

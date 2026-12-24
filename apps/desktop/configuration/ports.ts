@@ -4,7 +4,6 @@ import type {
   ApprovedProductWorkspace,
 } from "../../../src/pkg/product-settings/contract";
 import type { SetupCompletionContext } from "../../../src/ui/setup-completion";
-import type { StagedChatGptAttachments } from "../../../src/apps/desktop/chatgpt/staging";
 import type {
   ChatGptRoute,
   ChatGptSignInBlockLedger,
@@ -51,14 +50,6 @@ export type PendingChatGptReadonlyTask = Readonly<{
   contextCharacters: number;
   excludedPaths: readonly string[];
   /** As Go said it, for the preview only. */
-  expiresAt: string;
-  /** The saved conversation as the preview was begun over it. */
-  conversationMark: number;
-}>;
-
-export type PendingChatGptAttachmentTask = Readonly<{
-  operationId: string;
-  attachments: StagedChatGptAttachments;
   expiresAt: string;
   /** The saved conversation as the preview was begun over it. */
   conversationMark: number;
@@ -131,10 +122,6 @@ export type ConfigurationChatgptPorts = Readonly<{
   setPendingChatGptReadonlyTask: (
     value: PendingChatGptReadonlyTask | null,
   ) => void;
-  pendingChatGptAttachmentTask: () => PendingChatGptAttachmentTask | null;
-  setPendingChatGptAttachmentTask: (
-    value: PendingChatGptAttachmentTask | null,
-  ) => void;
   recoverableChatGptTask: () => ChatGptTaskJournalRecord | null;
   setRecoverableChatGptTask: (value: ChatGptTaskJournalRecord | null) => void;
   recoverableChatGptObservationPersisted: () => boolean;
@@ -188,10 +175,6 @@ export type ConfigurationChatgptPorts = Readonly<{
     finish: (page: ChatTaskPage | null) => Promise<RetainedAnswer | null>,
   ) => Promise<ConversationContinuity>;
   chatGptJournalObservation: (result: ChatGptTaskJournalResult) => unknown;
-  chatGptAppPreSubmitObservation: (code: string | null) => unknown;
-  chatGptAttachmentTaskPreview: (
-    pending: PendingChatGptAttachmentTask,
-  ) => Readonly<Record<string, unknown>>;
   chatGptReadonlyTaskPreview: (
     pending: PendingChatGptReadonlyTask,
   ) => Readonly<Record<string, unknown>>;
@@ -203,9 +186,6 @@ export type ConfigurationChatgptPorts = Readonly<{
     route: ChatGptRoute,
     core: DesktopGoCore,
   ) => Promise<boolean>;
-  selectedChatGptAttachmentPaths: () => Promise<
-    readonly string[] | "cancelled" | "invalid"
-  >;
   selectedWorkspaceFile: (
     workspace: ApprovedProductWorkspace,
     labels: Readonly<{ title: string; buttonLabel: string }>,

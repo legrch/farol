@@ -6,27 +6,26 @@ import (
 	"context"
 	"errors"
 	"testing"
-
-	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
-// The connector needs kernel peer credentials, so every portable entry point
-// refuses and none hands out an endpoint or a published path.
-func TestUnsupportedConnectorRefuses(t *testing.T) {
+// A listener needs kernel peer credentials, so every portable entry point
+// refuses and none hands out an address or a published path.
+func TestUnsupportedListenerRefuses(t *testing.T) {
 	ctx := context.Background()
-	listener, err := StartConnector(ctx, wire.ComputerConnectorBinding{}, nil, nil)
-	if listener != nil || !errors.Is(err, ErrConnectorUnavailable) {
-		t.Fatalf("start = %v, %v", listener, err)
+	refusal := errors.New("refused by its owner")
+	listener, err := Listen(ctx, Endpoint{Unavailable: refusal}, nil, nil, nil)
+	if listener != nil || err != refusal {
+		t.Fatalf("listen = %v, %v", listener, err)
 	}
-	var zero ConnectorListener
+	var zero Listener
 	path, digest, err := zero.PublishLaunch(ctx, []byte("{}"))
-	if path != "" || digest != "" || !errors.Is(err, ErrConnectorUnavailable) {
+	if path != "" || digest != "" || err == nil {
 		t.Fatalf("publish = %q, %q, %v", path, digest, err)
 	}
-	if err := zero.Close(ctx); !errors.Is(err, ErrConnectorUnavailable) {
-		t.Fatalf("close = %v", err)
+	if err := zero.Close(ctx); err == nil {
+		t.Fatal("close succeeded")
 	}
-	if endpoint := zero.Endpoint(); endpoint != (wire.ComputerConnectorEndpoint{}) {
-		t.Fatalf("endpoint = %+v", endpoint)
+	if path, token := zero.Address(); path != "" || token != "" {
+		t.Fatalf("address = %q, %q", path, token)
 	}
 }

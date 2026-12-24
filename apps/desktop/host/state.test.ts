@@ -95,7 +95,6 @@ describe("chat task cells", () => {
   it("starts with nothing pending", () => {
     const chatTask = chatTaskCells();
     expect(chatTask.readonlyTask.get()).toBeNull();
-    expect(chatTask.attachmentTask.take()).toBeNull();
   });
 });
 

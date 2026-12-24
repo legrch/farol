@@ -29,7 +29,6 @@ function fixture() {
   const desktopAdmission = openAdmission({
     chatGptReadonlyTask: () => false,
     directChatStart: () => false,
-    chatGptAttachmentTask: () => false,
     workspaceEdit: () => false,
     codexAgent: () => false,
     hostCheck: () => false,

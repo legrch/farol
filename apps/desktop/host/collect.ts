@@ -1,4 +1,3 @@
-import type { PreparedTasks } from "../chat/prepared";
 import { withinQuitDeadline, type OwnedCloser } from "../quit/drain";
 import { goCoreQuitClosers } from "../go-core-quit-closers";
 import type { DesktopGoCore } from "../core/host";
@@ -20,8 +19,6 @@ export type CollectPorts = Readonly<{
   /** False when a startup step is still in flight or failed; see Sequence. */
   startupConfirmed: () => boolean;
   installedUpdates: Readonly<{ close: () => Promise<void> }>;
-  preparedTasks: Pick<PreparedTasks, "drop">;
-  takeAttachmentTask: () => Readonly<{ operationId: string }> | null;
   /** Every discard of staged attachments this process started. */
   stagingCleanups: Cleanups;
   takeAgentCheck: () => Readonly<{
@@ -95,10 +92,6 @@ export function quitCollect(
         closers.push({ name, close: () => Promise.reject(failure) });
       }
     };
-    const attachmentTask = ports.takeAttachmentTask();
-    // Its copies are asked away while the core is there to remove them; the
-    // record is left to the next start.
-    if (attachmentTask) ports.preparedTasks.drop(attachmentTask.operationId);
     // Also covers a discard whose slot was already cleared, one that failed
     // earlier in this process and one that a command admitted before Quit
     // still starts: the commands end first, then the removals are read.

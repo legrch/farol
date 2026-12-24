@@ -38,13 +38,6 @@ export type OperationLedger = Readonly<
      */
     operation<T>(run: () => Promise<T>, refused: () => T): Promise<T>;
     /**
-     * A call of another owner of Go that writes this ledger, counted and waited
-     * for as one of its own. Refused unsent once nothing more is taken.
-     */
-    owed<T>(send: () => Promise<LedgerAnswer<T>>): Promise<LedgerAnswer<T>>;
-    /** An owed call that keeps a known result: a refusal of it is lost. */
-    kept<T>(send: () => Promise<LedgerAnswer<T>>): Promise<LedgerAnswer<T>>;
-    /**
      * Quit claimed: no command is admitted, no preview taken and no Send
      * permitted from here. What was admitted still writes its result.
      */
@@ -217,8 +210,6 @@ export function createOperationLedger(
     },
     acknowledge: (attempt, operationId) =>
       call((go) => go.acknowledge(attempt, operationId)),
-    owed: (send) => count(send, true),
-    kept,
     recover,
     reopen: async (fresh, current) => {
       await idle();

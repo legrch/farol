@@ -61,7 +61,6 @@ function scene(admission?: ReturnType<typeof openAdmission>) {
       state.active = value;
     },
     pendingChatGptReadonlyTask: () => state.pendingReadonly as never,
-    pendingChatGptAttachmentTask: () => null,
     recoverableChatGptTask: () => state.recoverable as never,
     setRecoverableChatGptTask: (value) => {
       state.recoverable = value as never;
@@ -198,7 +197,6 @@ describe("conversation slice", () => {
     const idle = {
       chatGptReadonlyTask: () => false,
       directChatStart: () => false,
-      chatGptAttachmentTask: () => false,
       workspaceEdit: () => false,
       codexAgent: () => false,
       hostCheck: () => false,

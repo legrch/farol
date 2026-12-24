@@ -26,7 +26,6 @@ function scene() {
       base.events.push("retryFailedOpen");
       return { status: "opened" };
     }),
-    toggleSidebar: vi.fn(async () => true),
     pageLost: vi.fn(() => false),
     openForSignIn: vi.fn(async (): Promise<{ status: string }> => {
       base.events.push("openForSignIn");
@@ -117,27 +116,5 @@ describe("browser slice", () => {
     const s = scene();
     await s.handler.configureBrowser({ kind: "chatgpt.open-browser" });
     expect(s.events).toEqual(["home:true", "applyLayout", "retryFailedOpen"]);
-  });
-
-  it("toggles the live route of the selected task", async () => {
-    const s = scene();
-    const live = { toggleSidebar: vi.fn(async () => false) };
-    s.state.taskId = "task-1";
-    s.state.liveRoutes.set("task-1", live);
-    const result = await s.handler.configureBrowser({
-      kind: "chatgpt.toggle-sidebar",
-    });
-    expect(failureOf(result)).toBe("CHATGPT_PAGE_UNREACHABLE");
-    expect(s.route.toggleSidebar).not.toHaveBeenCalled();
-  });
-
-  it("toggles the home route while the home surface is open without a task", async () => {
-    const s = scene();
-    s.state.homeOpen = true;
-    const result = await s.handler.configureBrowser({
-      kind: "chatgpt.toggle-sidebar",
-    });
-    expect(result).toMatchObject({ ok: true });
-    expect(s.route.toggleSidebar).toHaveBeenCalledTimes(1);
   });
 });

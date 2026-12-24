@@ -95,6 +95,56 @@ func TestAStopAfterTheEndReportsTheEnd(t *testing.T) {
 	complete(t, result)
 }
 
+// A command that has ended is finished, also while what it left is being ended.
+func TestAStopOfWhatACommandLeftStopsNoCommand(t *testing.T) {
+	f := fenced(t)
+	marker := fmt.Sprintf("8%06d", os.Getpid())
+	t.Cleanup(func() {
+		for _, pid := range alive(marker) {
+			_ = unix.Kill(pid, unix.SIGKILL)
+		}
+	})
+	// The leftovers stay for two seconds, or longer than the engine waits.
+	for _, row := range []struct {
+		sweep string
+		want  error
+	}{{slowSweep, os.ErrProcessDone}, {lateSweep, ErrUnknown}} {
+		p, stdout, _, err := f.start(t, `trap "" TERM; sleep `+marker+` & echo $$; exit 0`, row.sweep)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// A number that is gone was reaped.
+		eventually(t, "the command did not end", func() bool {
+			var pid int
+			_, err := fmt.Sscan(stdout.String(), &pid)
+			return err == nil && unix.Kill(pid, 0) == unix.ESRCH
+		})
+		if len(alive(marker)) == 0 {
+			t.Fatal(row.sweep, "nothing was left when the stop came")
+		}
+		if err := p.Kill(); !errors.Is(err, row.want) {
+			t.Fatal(row.sweep, err)
+		}
+		result, err := p.Wait()
+		if err != nil || !result.Exited || code(result) != 0 || result.Clean != (row.sweep == slowSweep) || result.Left != result.Clean {
+			t.Fatalf("%s: %+v %v", row.sweep, result, err)
+		}
+		eventually(t, "a leftover outlived its command", func() bool { return len(alive(marker)) == 0 })
+	}
+}
+
+// The supervisor's own time limit that runs out then is no stop either.
+func TestTheBudgetOfAFinishedCommandChangesNothing(t *testing.T) {
+	f := fenced(t)
+	f.plan.Budget = 1500 * time.Millisecond
+	marker := fmt.Sprintf("9%06d", os.Getpid())
+	result, _, _ := f.run(t, `trap "" TERM; sleep `+marker+` & exit 0`, slowSweep)
+	complete(t, result)
+	if code(result) != 0 || !result.Left || len(alive(marker)) != 0 {
+		t.Fatalf("%+v", result)
+	}
+}
+
 func TestTheHiddenModeNeedsTheEngine(t *testing.T) {
 	image, err := os.Readlink("/proc/self/exe")
 	if err != nil {

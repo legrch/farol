@@ -413,3 +413,16 @@ func TestASettledReadWaitsForWhatIsUnderWay(t *testing.T) {
 		}
 	}
 }
+
+// The state is the one read of this document that waits in a lane of its own.
+func TestOnlyTheNextStateHasALane(t *testing.T) {
+	for name, method := range (Document{}).Methods() {
+		want := desktop.Lane{}
+		if name == "computer.settings.document.next" {
+			want = desktop.Lane{Name: "settings", Body: "SettingsDocumentNext"}
+		}
+		if method.Lane != want {
+			t.Error(name, method.Lane)
+		}
+	}
+}

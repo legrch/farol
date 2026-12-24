@@ -1115,6 +1115,14 @@ connection to the core. That connection is the member.
 [`desktop/lifecycle`](../../../../modules/computer/desktop/lifecycle/session.go)
 states what it may call:
 
+Of the methods that all connections share, the core serves on this socket only
+those that a module publishes for it. `Published` of the module's desktop package
+names them, `boot` joins the lists, and a shared method on none of them opens no
+socket. Each connection also serves three methods of its own, which the lists do
+not check: `computer.member.join`, `computer.member.leave` and
+`computer.member.observe`. The names of the socket's folder
+and files, its greeting and its refusals belong to the connector package.
+
 The five workspace reads (`computer.workspace.{catalogue,bootstrap,read,list,search}`)
 of one connection run beside each other, eight at a time. A ninth waits its turn,
 and nothing sent after it but the member's waiting read starts before. Each still
@@ -1131,7 +1139,7 @@ the member's log calls. The host pipe serves the five reads one at a time.
 The member's waiting read waits for none of these. The core reads the connection
 beside its calls, up to 32 that wait for their turn, which is as many as the
 process leaves unanswered, and starts that read as soon as it arrives
-(`Method.Ahead` in `transport/desktop/server.go`). What waits keeps its order.
+(`Method.Ahead` in `transport/desktop/envelope.go`). What waits keeps its order.
 
 A search holds one file of at most 8 MiB at a time and scans it where it was
 read, so the searches of the whole engine, the owner's folder search included,

@@ -202,49 +202,6 @@ describe("failure mappers", () => {
     },
   );
 
-  const command: [string, string][] = [
-    ["AUTHORITY_CAPABILITY_DENIED", "WORKSPACE_COMMAND_APPROVAL_REQUIRED"],
-    ["AUTHORITY_COMMAND_DENIED", "WORKSPACE_COMMAND_APPROVAL_REQUIRED"],
-    ["AUTHORITY_PATH_DENIED", "WORKSPACE_COMMAND_APPROVAL_REQUIRED"],
-    ["WORKSPACE_COMMAND_UNSUPPORTED", "WORKSPACE_COMMAND_UNAVAILABLE"],
-    ["WORKSPACE_COMMAND_SANDBOX_UNAVAILABLE", "WORKSPACE_COMMAND_UNAVAILABLE"],
-    ["WORKSPACE_COMMAND_EXECUTABLE_UNTRUSTED", "WORKSPACE_COMMAND_UNAVAILABLE"],
-    ["WORKSPACE_COMMAND_CANCELLED", "WORKSPACE_COMMAND_CANCELLED"],
-    ["WORKSPACE_COMMAND_TIMEOUT", "WORKSPACE_COMMAND_TIMEOUT"],
-    [
-      "WORKSPACE_COMMAND_OUTPUT_TOO_LARGE",
-      "WORKSPACE_COMMAND_OUTPUT_TOO_LARGE",
-    ],
-    ["WORKSPACE_NOT_GIT_REPOSITORY", "WORKSPACE_NOT_GIT_REPOSITORY"],
-    ["WORKSPACE_GIT_HEAD_UNBORN", "WORKSPACE_GIT_HEAD_UNBORN"],
-    ["WORKSPACE_ROOT_CHANGED", "WORKSPACE_ROOT_CHANGED"],
-    [
-      "WORKSPACE_GIT_METADATA_NOT_APPROVED",
-      "WORKSPACE_GIT_METADATA_NOT_APPROVED",
-    ],
-    ...[
-      "WORKSPACE_GIT_ALTERNATES_UNSUPPORTED",
-      "WORKSPACE_INDEX_CHANGED_DURING_SNAPSHOT",
-      "WORKSPACE_CHANGED_DURING_SNAPSHOT",
-      "WORKSPACE_TRACKED_LIST_TOO_LARGE",
-      "WORKSPACE_TRACKED_PATH_UNSUPPORTED",
-      "WORKSPACE_SNAPSHOT_TOO_LARGE",
-      "WORKSPACE_SNAPSHOT_CROSS_VOLUME",
-      "WORKSPACE_SNAPSHOT_CLONE_UNSUPPORTED",
-      "WORKSPACE_PATH_REFUSED",
-      "WORKSPACE_NOT_FOUND",
-    ].map((code): [string, string] => [code, code]),
-    ["", "WORKSPACE_COMMAND_FAILED"],
-    ["SOMETHING_ELSE", "WORKSPACE_COMMAND_FAILED"],
-  ];
-  it.each(command)("a command maps %j to %s", (code, expected) => {
-    const { commands } = build();
-    expect(commands.workspaceCommandFailure(code)).toEqual({
-      ok: false,
-      error: expected,
-    });
-  });
-
   // The stub above only records the code. In main, configurationFailure parses
   // it through the real result schema, which throws on a code outside its
   // closed enum, so every code a mapper can emit must be one it accepts.
@@ -262,7 +219,6 @@ describe("failure mappers", () => {
       ...["", "WORKSPACE_MUTATION_CONFLICT", "anything"].map((code) =>
         commands.workspaceReadFailure(code),
       ),
-      ...command.map(([code]) => commands.workspaceCommandFailure(code)),
     ];
     for (const result of emitted) {
       expect(result.ok).toBe(false);
@@ -419,101 +375,6 @@ describe("picked file", () => {
         dialog: { canceled: false, filePaths: ["relative.txt"] },
       }).commands.pickedWorkspaceFile(root, labels),
     ).resolves.toBe("invalid");
-  });
-});
-
-describe("verified workspace", () => {
-  it("is not found with no configuration or an unknown id", async () => {
-    const { commands } = build();
-    expect(commands.verifiedProductWorkspace(workspaceId)).toEqual({
-      status: "not_found",
-    });
-    const root = await scratch();
-    const fixture = build({
-      settings: settingsOf({
-        root,
-        generation: 3,
-        verifiedRevision: 3,
-        identity: true,
-      }),
-    });
-    expect(
-      fixture.commands.verifiedProductWorkspace(
-        "00000000-0000-4000-8000-0000000000ff",
-      ),
-    ).toEqual({ status: "not_found" });
-  });
-
-  it("is verified only at the generation the verification names", async () => {
-    const root = await scratch();
-    const current = build({
-      settings: settingsOf({
-        root,
-        generation: 3,
-        verifiedRevision: 3,
-        identity: true,
-      }),
-    });
-    expect(
-      current.commands.verifiedProductWorkspace(workspaceId),
-    ).toMatchObject({ status: "verified", workspace: { workspaceId, root } });
-    const stale = build({
-      settings: settingsOf({
-        root,
-        generation: 4,
-        verifiedRevision: 3,
-        identity: true,
-      }),
-    });
-    expect(stale.commands.verifiedProductWorkspace(workspaceId)).toEqual({
-      status: "not_verified",
-    });
-  });
-
-  it("refuses a workspace with no bound identity or no verification", async () => {
-    const root = await scratch();
-    for (const settings of [
-      settingsOf({ root, generation: 3, verifiedRevision: 3, identity: false }),
-      settingsOf({
-        root,
-        generation: 3,
-        verifiedRevision: null,
-        identity: true,
-      }),
-    ]) {
-      const { commands } = build({ settings });
-      expect(commands.verifiedProductWorkspace(workspaceId)).toEqual({
-        status: "not_verified",
-      });
-    }
-  });
-
-  it("reads the current snapshot at each call", async () => {
-    const root = await scratch();
-    const fixture = build({
-      settings: settingsOf({
-        root,
-        generation: 3,
-        verifiedRevision: 3,
-        identity: true,
-      }),
-    });
-    expect(fixture.commands.verifiedProductWorkspace(workspaceId).status).toBe(
-      "verified",
-    );
-    fixture.state.settings = settingsOf({
-      root,
-      generation: 4,
-      verifiedRevision: 3,
-      identity: true,
-    });
-    expect(fixture.commands.verifiedProductWorkspace(workspaceId).status).toBe(
-      "not_verified",
-    );
-    fixture.state.settings = null;
-    expect(fixture.commands.verifiedProductWorkspace(workspaceId).status).toBe(
-      "not_found",
-    );
   });
 });
 

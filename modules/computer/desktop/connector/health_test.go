@@ -103,6 +103,9 @@ func TestHealthValidatesTheWireAndMapsTheObservation(t *testing.T) {
 		got = append(got, q)
 		return observed, refuse
 	}}.Methods()["computer.connector.health"]
+	if method.Lane != (desktop.Lane{Name: "health", Body: "ComputerConnectorHealthRequest"}) {
+		t.Fatal("health lane", method.Lane)
+	}
 	overflow := query
 	snapshot := *query.Snapshot
 	snapshot.SnapshotAtMillis = "18446744073709551616"

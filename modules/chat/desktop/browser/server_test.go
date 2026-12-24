@@ -23,6 +23,9 @@ func TestBrowserExchangeMethods(t *testing.T) {
 		if len(methods) != 2 || !next.Concurrent || reply.Concurrent || next.AfterReply != nil || reply.AfterReply != nil {
 			t.Fatal("method table changed")
 		}
+		if next.Lane != (desktop.Lane{Name: "browser", Body: "BrowserNext"}) || reply.Lane != (desktop.Lane{}) {
+			t.Fatal("read lane changed", next.Lane, reply.Lane)
+		}
 		call := func(method desktop.Method, ctx context.Context, operation, body, status, code, data string) {
 			t.Helper()
 			out, err := method.Handle(ctx, desktop.Request{OperationID: operation, Body: json.RawMessage(body)})

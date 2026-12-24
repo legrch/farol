@@ -534,24 +534,6 @@ describe("e2eTunnelClientExecutable", () => {
   });
 });
 
-describe("selectedTunnelClientExecutable", () => {
-  it("is the bundled client, with no dialog", async () => {
-    const s = await fixture();
-    expect(await s.subject.selectedTunnelClientExecutable()).toBe(s.bundled);
-    expect(s.showOpenDialog).not.toHaveBeenCalled();
-  });
-
-  it("is the E2E fixture while one is named, and invalid for a bad one", async () => {
-    const s = await fixture();
-    const target = await file(s.directory, "fixture-tunnel");
-    s.state.env.FAROL_E2E = "1";
-    s.state.env.FAROL_E2E_TUNNEL_CLIENT = target;
-    expect(await s.subject.selectedTunnelClientExecutable()).toBe(target);
-    s.state.env.FAROL_E2E_TUNNEL_CLIENT = "relative";
-    expect(await s.subject.selectedTunnelClientExecutable()).toBe("invalid");
-  });
-});
-
 describe("verifyTunnelClientExecutable", () => {
   it("refuses without a settings service before probing", async () => {
     const s = await fixture();

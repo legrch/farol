@@ -262,8 +262,6 @@ export function assembleQuit(ports: QuitPorts): void {
           ports.desktopGoCore() !== null ||
           ports.compiledGoCore === null),
       installedUpdates: ports.installedUpdates,
-      preparedTasks: ports.preparedTasks,
-      takeAttachmentTask: ports.takeAttachmentTask,
       stagingCleanups: ports.stagingCleanups,
       takeAgentCheck: ports.takeAgentCheck,
       takeProductAgent: ports.takeProductAgent,

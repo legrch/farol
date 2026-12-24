@@ -4,11 +4,11 @@ package desktop
 
 import "golang.org/x/sys/unix"
 
-// connectorParent holds every connector's private root.
-const connectorParent = "/private/tmp"
+// socketParent holds every listener's private root.
+const socketParent = "/private/tmp"
 
-// macOS protects /private/tmp itself; the connector qualifies its own root below.
-func qualifiedConnectorParent() bool { return true }
+// macOS protects /private/tmp itself; the listener qualifies its own root below.
+func qualifiedSocketParent() bool { return true }
 
 func systemPeer(fd int) (uint32, bool) { return peerUser(fd, unix.GetsockoptXucred) }
 

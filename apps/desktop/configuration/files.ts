@@ -9,10 +9,6 @@ import {
 import { GoSettingsListWorkspace } from "./directory";
 import type { ProductConfigurationService } from "./product";
 import {
-  verifiedProductWorkspace as verifiedWorkspaceOf,
-  type VerifiedProductWorkspaceResult,
-} from "../../../src/apps/desktop/workspace-descriptor";
-import {
   type ApprovedProductWorkspace,
   type ProductConfigurationResult,
   type ProductSettings,
@@ -56,19 +52,6 @@ export function createWorkspaceCommands(ports: WorkspaceCommandPorts) {
     showOpenDialog,
     env,
   } = ports;
-
-  // S35-TA-4: the composition itself lives in `workspace-descriptor.ts`, so the
-  // denied list, the bound identity and the verification rule are exercised by
-  // tests rather than restated in them. What stays here is reading the current
-  // snapshot.
-  function verifiedProductWorkspace(
-    workspaceId: string,
-  ): VerifiedProductWorkspaceResult {
-    const snapshot = configuration()?.snapshot();
-    if (!snapshot || snapshot.status !== "ready")
-      return { status: "not_found" };
-    return verifiedWorkspaceOf(snapshot.settings, workspaceId);
-  }
 
   // The file the owner picks inside a folder, as the absolute path chosen.
   async function pickedWorkspaceFile(
@@ -202,54 +185,11 @@ export function createWorkspaceCommands(ports: WorkspaceCommandPorts) {
     }
   }
 
-  function workspaceCommandFailure(code: string): ProductConfigurationResult {
-    switch (code) {
-      case "AUTHORITY_CAPABILITY_DENIED":
-      case "AUTHORITY_COMMAND_DENIED":
-      case "AUTHORITY_PATH_DENIED":
-        return configurationFailure("WORKSPACE_COMMAND_APPROVAL_REQUIRED");
-      case "WORKSPACE_COMMAND_UNSUPPORTED":
-      case "WORKSPACE_COMMAND_SANDBOX_UNAVAILABLE":
-      case "WORKSPACE_COMMAND_EXECUTABLE_UNTRUSTED":
-        return configurationFailure("WORKSPACE_COMMAND_UNAVAILABLE");
-      case "WORKSPACE_COMMAND_CANCELLED":
-        return configurationFailure("WORKSPACE_COMMAND_CANCELLED");
-      case "WORKSPACE_COMMAND_TIMEOUT":
-        return configurationFailure("WORKSPACE_COMMAND_TIMEOUT");
-      case "WORKSPACE_COMMAND_OUTPUT_TOO_LARGE":
-        return configurationFailure("WORKSPACE_COMMAND_OUTPUT_TOO_LARGE");
-      case "WORKSPACE_NOT_GIT_REPOSITORY":
-        return configurationFailure("WORKSPACE_NOT_GIT_REPOSITORY");
-      case "WORKSPACE_GIT_HEAD_UNBORN":
-        return configurationFailure("WORKSPACE_GIT_HEAD_UNBORN");
-      case "WORKSPACE_ROOT_CHANGED":
-        return configurationFailure("WORKSPACE_ROOT_CHANGED");
-      case "WORKSPACE_GIT_METADATA_NOT_APPROVED":
-        return configurationFailure("WORKSPACE_GIT_METADATA_NOT_APPROVED");
-      // N02: the snapshot route's own closed refusals, surfaced one for one.
-      case "WORKSPACE_GIT_ALTERNATES_UNSUPPORTED":
-      case "WORKSPACE_INDEX_CHANGED_DURING_SNAPSHOT":
-      case "WORKSPACE_CHANGED_DURING_SNAPSHOT":
-      case "WORKSPACE_TRACKED_LIST_TOO_LARGE":
-      case "WORKSPACE_TRACKED_PATH_UNSUPPORTED":
-      case "WORKSPACE_SNAPSHOT_TOO_LARGE":
-      case "WORKSPACE_SNAPSHOT_CROSS_VOLUME":
-      case "WORKSPACE_SNAPSHOT_CLONE_UNSUPPORTED":
-      case "WORKSPACE_PATH_REFUSED":
-      case "WORKSPACE_NOT_FOUND":
-        return configurationFailure(code);
-      default:
-        return configurationFailure("WORKSPACE_COMMAND_FAILED");
-    }
-  }
-
   return {
-    verifiedProductWorkspace,
     pickedWorkspaceFile,
     selectedWorkspaceFile,
     workspaceReadFailure,
     codexAgentCheckWorkspace,
     listOwnerWorkspace,
-    workspaceCommandFailure,
   };
 }

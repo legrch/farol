@@ -11,10 +11,11 @@ import (
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	service "github.com/legrch/farol/modules/computer/app/services/evidence"
+	"github.com/legrch/farol/pkg/command"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/pkg/kernel/domain/failure"
 	"github.com/legrch/farol/pkg/limit"
-	"github.com/legrch/farol/transport/cli"
+	"github.com/legrch/farol/pkg/pipe"
 )
 
 // Name is the exact first argument of the command.
@@ -42,18 +43,18 @@ type refusal struct {
 
 // New returns the export-support command. It takes no argument and, with one,
 // exits 2 before it touches a stream.
-func New(d Dependencies) cli.Command {
-	return cli.Command{Name: Name, Run: func(args []string, in io.ReadCloser, out io.WriteCloser, _ io.Writer) int {
+func New(d Dependencies) command.Command {
+	return command.Command{Name: Name, Run: func(args []string, in io.ReadCloser, out io.WriteCloser, _ io.Writer) int {
 		if len(args) != 0 {
 			return 2
 		}
 		receipt, code := publish(d, in)
 		if code != "" {
-			_ = cli.Line(out, refusal{Code: code})
+			_ = pipe.Line(out, refusal{Code: code})
 			return 1
 		}
 		// The file is there: a receipt that cannot be delivered is no refusal.
-		if cli.Line(out, receipt) != nil {
+		if pipe.Line(out, receipt) != nil {
 			return 3
 		}
 		return 0

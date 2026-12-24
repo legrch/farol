@@ -417,7 +417,8 @@ function cause(
 
 /** The words for an answer of `tool` that is not ok. `write` is what a command
  * start asked for; `recorded` says that the answer carries what Farol holds;
- * `resent` that the operation ID may already have had its effect. */
+ * `resent` that the operation ID may already have had its effect; `reason` is
+ * why the system refused a command. */
 export function explainFailure(
   tool: string,
   status: string,

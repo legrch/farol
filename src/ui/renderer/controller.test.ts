@@ -3240,7 +3240,9 @@ it("R17 unknown connector intention retains only a digest rather than the runtim
   vi.mocked(f.api.configure).mockRejectedValue(new Error("reply lost"));
   const runtimeKey = "explicit-test-runtime-key-000000000000";
   const command = {
-    kind: "connector.configure" as const,
+    kind: "connector.save-and-connect" as const,
+    operationId: "11111111-1111-4111-8111-111111111111",
+    buildId: bootstrap().build.buildId,
     tunnelId: "owner-tunnel",
     runtimeKey,
   };

@@ -19,7 +19,6 @@ export type ConnectorPurpose = "manual-diagnostic" | null;
 export type DesktopPendingWork = Readonly<{
   chatGptReadonlyTask(): boolean;
   directChatStart(): boolean;
-  chatGptAttachmentTask(): boolean;
   workspaceEdit(): boolean;
   codexAgent(): boolean;
   hostCheck(): boolean;
@@ -184,7 +183,6 @@ export class DesktopAdmission {
       this.occupied("chatgpt-task") ||
       this.pending.chatGptReadonlyTask() ||
       this.pending.directChatStart() ||
-      this.pending.chatGptAttachmentTask() ||
       this.pending.workspaceEdit() ||
       this.occupied("workspace-mutation") ||
       this.occupied("codex-host-task") ||

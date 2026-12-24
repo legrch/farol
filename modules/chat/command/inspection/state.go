@@ -9,7 +9,9 @@ import (
 
 	"github.com/legrch/farol/modules/chat/app/services/inspection"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
-	"github.com/legrch/farol/transport/cli"
+	"github.com/legrch/farol/pkg/command"
+	"github.com/legrch/farol/pkg/pipe"
+	"github.com/legrch/farol/pkg/profile"
 )
 
 // StateName is the exact first argument of the native state inspection.
@@ -20,8 +22,8 @@ const StateTimeout = 2 * time.Second
 
 // NewState returns the inspect-native-state command; see RunState. Standard
 // input is never read.
-func NewState(d Dependencies) cli.Command {
-	return cli.Command{Name: StateName, Run: func(args []string, _ io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+func NewState(d Dependencies) command.Command {
+	return command.Command{Name: StateName, Run: func(args []string, _ io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
 		return RunState(d, args, out, diagnostics)
 	}}
 }
@@ -68,7 +70,7 @@ func projectState(buildID string, binding recovery.RecoveryProfile, v *inspectio
 // silently; a failed or short write, or one that returns at or after the
 // deadline, exits 1 with NATIVE_STATE_INSPECTION_OUTPUT_UNCONFIRMED.
 func RunState(d Dependencies, args []string, out, diagnostics io.Writer) int {
-	binding, ok := cli.Binding(args, d.BuildID)
+	binding, ok := profile.ParseBinding(args, d.BuildID)
 	if !ok || d.State == nil {
 		fmt.Fprintln(diagnostics, "NATIVE_STATE_INSPECTION_INPUT_INVALID")
 		return 2
@@ -86,7 +88,7 @@ func RunState(d Dependencies, args []string, out, diagnostics io.Writer) int {
 	if err != nil {
 		return 1
 	}
-	if cli.RawLine(out, encoded) != nil || late(ctx, d.Now) {
+	if pipe.RawLine(out, encoded) != nil || late(ctx, d.Now) {
 		fmt.Fprintln(diagnostics, "NATIVE_STATE_INSPECTION_OUTPUT_UNCONFIRMED")
 		return 1
 	}

@@ -10,7 +10,7 @@ import (
 
 	updaterapp "github.com/legrch/farol/modules/release/app/services/updater"
 	updaterdomain "github.com/legrch/farol/modules/release/domain/updater"
-	"github.com/legrch/farol/transport/cli"
+	"github.com/legrch/farol/pkg/command"
 )
 
 // These tests pin the behavior carried over from the former boot entries
@@ -67,9 +67,9 @@ func (a *attempts) live(ctx context.Context, cmd updaterapp.LiveCommand) (*updat
 
 var epoch = time.Unix(1_800_000_000, 0)
 
-func commands(a *attempts) map[string]cli.Command {
+func commands(a *attempts) map[string]command.Command {
 	deps := Dependencies{Closed: a.closed, Live: a.live, Now: func() time.Time { return epoch }}
-	return map[string]cli.Command{ClosedName: NewClosed(deps), LiveName: NewLive(deps)}
+	return map[string]command.Command{ClosedName: NewClosed(deps), LiveName: NewLive(deps)}
 }
 
 func TestCommandNames(t *testing.T) {
@@ -159,7 +159,7 @@ func TestCommandUnknownWithoutAnOutcome(t *testing.T) {
 func TestCommandRefusalNeverWaitsOnTheBudget(t *testing.T) {
 	before := time.Now()
 	deps := Dependencies{Now: time.Now}
-	for _, c := range []cli.Command{NewClosed(deps), NewLive(deps)} {
+	for _, c := range []command.Command{NewClosed(deps), NewLive(deps)} {
 		if code := c.Run([]string{"x"}, untouched{t}, &output{}, &bytes.Buffer{}); code != 2 {
 			t.Fatal("extra argv accepted", code)
 		}
