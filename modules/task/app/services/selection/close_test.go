@@ -56,8 +56,14 @@ func TestCloseJoinsTheOriginalOpening(t *testing.T) {
 
 // A shut read takes no first call, and one already opening is waited for.
 func TestShutTakesNoMoreReadsAndJoinsTheOpeningUnderWay(t *testing.T) {
+	shutting := func(s *Service) error {
+		_, err := s.Shut(context.Background(), ShutCommand{})
+		return err
+	}
 	untouched := newFixture(t)
-	untouched.service.Shut()
+	if err := shutting(untouched.service); err != nil {
+		t.Fatal(err)
+	}
 	out, err := untouched.read(context.Background())
 	refused(t, out, err, task.ErrUnavailable)
 	if _, err := untouched.close(); err != nil || untouched.profiles.opens.Load() != 0 || !untouched.directory.joins.OriginalClientExit {
@@ -69,7 +75,8 @@ func TestShutTakesNoMoreReadsAndJoinsTheOpeningUnderWay(t *testing.T) {
 	go func() { _, err := f.read(context.Background()); read <- err }()
 	await(t, f.profiles.entered)
 	shut := make(chan struct{})
-	go func() { f.service.Shut(); close(shut) }()
+	var unjoined error
+	go func() { unjoined = shutting(f.service); close(shut) }()
 	select {
 	case <-shut:
 		t.Fatal("the opening under way was not waited for")
@@ -77,6 +84,9 @@ func TestShutTakesNoMoreReadsAndJoinsTheOpeningUnderWay(t *testing.T) {
 	}
 	f.release()
 	await(t, shut)
+	if unjoined != nil {
+		t.Fatal(unjoined)
+	}
 	if err := <-read; err != nil {
 		t.Fatal("the read that was under way was cut", err)
 	}
@@ -86,7 +96,9 @@ func TestShutTakesNoMoreReadsAndJoinsTheOpeningUnderWay(t *testing.T) {
 		t.Fatal(err)
 	}
 	var unselected *Service
-	unselected.Shut()
+	if err := shutting(unselected); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestCloseRetainsAnOpeningThatOutlastsTheBudget(t *testing.T) {

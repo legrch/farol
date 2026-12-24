@@ -133,10 +133,10 @@ func (a *taskArea) handoff() *handoffdesktop.Ingress {
 // ends the handoff, which joins its calls, and then ends the read, which lets go
 // of the scratch.
 func (r *nativeRuntime) closeCodexRead() error {
-	r.codexRead.Shut()
+	_, shut := r.codexRead.Shut(context.Background(), selection.ShutCommand{})
 	retired := r.handoff.Retire(context.Background())
 	_, err := r.codexRead.Close(context.Background(), selection.CloseCommand{})
-	return cmp.Or(retired, err)
+	return cmp.Or(shut, retired, err)
 }
 
 // closeOwnWork ends the selected Codex read and then what Farol does by itself
