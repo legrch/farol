@@ -4,11 +4,14 @@ package engine
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -29,12 +32,30 @@ func (fx *fixture) published(t *testing.T) bool {
 }
 
 // first is the command of a desktop whose engine never served: it creates what
-// is not published, in a fresh session.
+// is not published, in a fresh session. The desktop asks to create only where
+// the profile holds no more than this (neverServed, apps/desktop/bridge/
+// storage.ts), so an interrupted start that leaves anything else there fails.
 func (fx *fixture) first(t *testing.T) {
 	t.Helper()
 	fx.before, fx.mode = dirty, "create"
 	if fx.published(t) {
 		fx.mode = "open"
+		return
+	}
+	for directory, allowed := range map[string]string{
+		".":                  "chat computer profile.json task",
+		"chat":               "",
+		"task":               "",
+		"computer":           "mutations computer-access.lock .computer-access-first.tmp",
+		"computer/mutations": "",
+	} {
+		entries, err := os.ReadDir(filepath.Join(fx.profile, directory))
+		must(t, err)
+		for _, entry := range entries {
+			if !slices.Contains(strings.Fields(allowed), entry.Name()) {
+				t.Fatalf("the desktop would ask to open over %s/%s", directory, entry.Name())
+			}
+		}
 	}
 }
 
@@ -77,22 +98,36 @@ func TestAFirstStartKilledAtAnyChangeStartsAgain(t *testing.T) {
 	}
 }
 
-// The same on a disk that takes no more than a little of each file: the start
-// is refused, and the next one with space serves.
-func TestAFirstStartOnAFullDiskStartsAgain(t *testing.T) {
+// Under a file size limit a start leaves a profile that the next one, without
+// it, serves. Where no file may grow at all the start is refused with nothing
+// published. A write over the limit fails EFBIG, where a full disk would say
+// ENOSPC; the engine reads neither apart.
+func TestAFirstStartOverAFileSizeLimitStartsAgain(t *testing.T) {
 	// The blocks of 512 bytes a file may still grow to.
 	for _, blocks := range []int{0, 1, 4} {
 		t.Run(fmt.Sprint(blocks), func(t *testing.T) {
 			fx := newFixture(t)
 			fx.first(t)
 			serve := fx.serve("host-full")
-			full := exec.Command("/bin/sh", append([]string{"-c", fmt.Sprintf(`ulimit -f %d; exec "$0" "$@"`, blocks)}, serve.Args...)...)
+			ctx, cancel := context.WithTimeout(context.Background(), answerBound)
+			defer cancel()
+			full := exec.CommandContext(ctx, "/bin/sh", append([]string{"-c", fmt.Sprintf(`ulimit -f %d; exec "$0" "$@"`, blocks)}, serve.Args...)...)
 			full.Env, full.Dir = serve.Env, serve.Dir
 			said := &bytes.Buffer{}
 			full.Stderr = said
-			// The end of its input ends an engine that did start.
+			// Where it must be refused its input stays open, so only a refusal ends
+			// it. Elsewhere the end of its input ends an engine that did start.
+			if blocks == 0 {
+				input, err := full.StdinPipe()
+				must(t, err)
+				defer func() { _ = input.Close() }()
+			}
 			err := full.Run()
 			t.Logf("with %d blocks: %v %s", blocks, err, said)
+			var exit *exec.ExitError
+			if blocks == 0 && (ctx.Err() != nil || !errors.As(err, &exit) || fx.published(t)) {
+				t.Fatalf("the start was not refused with nothing published: %v %v", err, ctx.Err())
+			}
 			fx.recovered(t)
 		})
 	}
