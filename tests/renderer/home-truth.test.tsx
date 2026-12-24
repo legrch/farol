@@ -11,7 +11,10 @@ import type {
   RendererFacade,
   WindowSnapshot,
 } from "../../src/ui/renderer/contract";
-import type { ProductSettings } from "../../src/pkg/product-settings/contract";
+import type {
+  ProductConfigurationCommand,
+  ProductSettings,
+} from "../../src/pkg/product-settings/contract";
 import { unavailableConnectionStatus } from "../../apps/desktop/renderer/status";
 import { bootstrap, fixture, signInReply, task } from "./fixture";
 import { buildId, readySettings, workspaceId } from "./setup-fixture";
@@ -642,6 +645,109 @@ describe("Home says what is so and leads on", () => {
     if (row.says) expect(said).toMatch(row.says);
     if (row.never) expect(said).not.toMatch(row.never);
   });
+});
+
+describe("a check and the sign-in page", () => {
+  const operationId = "00000000-0000-4000-8000-000000000001";
+  // The proof an applied Ping or Full check answers with.
+  function passing(command: ProductConfigurationCommand) {
+    if (command.kind === "chatgpt.run-deep-test")
+      return {
+        kind: "chatgpt.deep-test-result" as const,
+        operationId: command.operationId,
+        state: "completed" as const,
+        code: null,
+      };
+    if (command.kind !== "connector.test-connection") return undefined;
+    return {
+      kind: "connector.connection-check" as const,
+      operationId: command.operationId,
+      receiptSha256: "a".repeat(64),
+      retained: false,
+    };
+  }
+  // A finished setup whose page was read: an action refused for sign-in first.
+  async function read() {
+    const settings = readySettings(true);
+    settings.setup.journey = { currentStep: "connect", dismissed: true };
+    const configuration = { status: "ready" as const, settings };
+    const h = await start(settings);
+    const page = { state: "authenticated" as "signed_out" | "authenticated" };
+    const check = { passes: false };
+    vi.mocked(h.f.api.configure).mockImplementation(async (command) =>
+      command.kind === "chatgpt.observe-sign-in"
+        ? signInReply(command, page.state, configuration)
+        : check.passes
+          ? {
+              ok: true,
+              snapshot: configuration,
+              evidence: passing(command),
+            }
+          : {
+              ok: false,
+              error: "CHATGPT_SIGN_IN_REQUIRED",
+              snapshot: configuration,
+            },
+    );
+    await act(async () => h.f.emit("route", { state: "loaded" }));
+    h.c.navigate({ area: "home" });
+    const seen = () => h.c.getSnapshot().signInObservation?.state;
+    return { ...h, page, check, seen };
+  }
+  const commands = [
+    [
+      "Ping",
+      { kind: "connector.test-connection", operationId, taskId: "" },
+      `connection-test:run:${operationId}`,
+    ],
+    [
+      "Full check",
+      { kind: "chatgpt.run-deep-test", operationId, taskId: "" },
+      `deep-test:run:${operationId}`,
+    ],
+  ] as const;
+
+  it.each(commands)(
+    "makes the window look again when %s is refused for sign-in",
+    async (_, command, key) => {
+      const h = await read();
+      await act(async () => {
+        await h.c.configure(
+          { kind: "connector.verify-app" },
+          "settings:connector.verify-app:",
+        );
+      });
+      await vi.waitFor(() => expect(h.seen()).toBe("authenticated"));
+      h.page.state = "signed_out";
+      await act(async () => {
+        await h.c.configure(command, key);
+      });
+      await vi.waitFor(() => expect(h.seen()).toBe("signed_out"));
+    },
+  );
+
+  it.each(commands)(
+    "drops what was read of a signed-out page once %s goes through",
+    async (_, command, key) => {
+      const h = await read();
+      h.page.state = "signed_out";
+      await act(async () => {
+        await h.c.configure(command, key);
+      });
+      await vi.waitFor(() => expect(h.seen()).toBe("signed_out"));
+      h.check.passes = true;
+      h.page.state = "authenticated";
+      const next = operationId.replace(/1$/u, "2");
+      await act(async () => {
+        const result = await h.c.configure(
+          { ...command, operationId: next },
+          key.replace(operationId, next),
+        );
+        expect(result).toMatchObject({ state: "applied", code: null });
+      });
+      expect(h.seen()).not.toBe("signed_out");
+    },
+  );
 });
 
 describe("a page signed out after setup", () => {
