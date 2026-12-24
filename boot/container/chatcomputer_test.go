@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -27,15 +26,12 @@ import (
 	"github.com/legrch/farol/modules/chat/infra/result"
 	computercapability "github.com/legrch/farol/modules/computer/app/ports/capability"
 	computerpeer "github.com/legrch/farol/modules/computer/app/ports/peer"
-	computerstore "github.com/legrch/farol/modules/computer/app/ports/store"
-	intentsvc "github.com/legrch/farol/modules/computer/app/services/intent"
 	relaysvc "github.com/legrch/farol/modules/computer/app/services/relay"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	relaydesktop "github.com/legrch/farol/modules/computer/desktop/relay"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	relaypeer "github.com/legrch/farol/modules/computer/infra/peer/relay"
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
-	"github.com/legrch/farol/transport/desktop"
 )
 
 // ChatComputerIngress is the composed Chat/Computer join as these tests hold it.
@@ -52,6 +48,7 @@ type chatComputerJournal struct {
 func (j *chatComputerJournal) OpenFresh(_ context.Context, s journal.Scope) (*repo.JournalHead, error) {
 	return &repo.JournalHead{Scope: s}, nil
 }
+
 func (j *chatComputerJournal) Commit(_ context.Context, w repo.JournalWrite) (*repo.JournalReceipt, error) {
 	if w.PreviousRevision != j.revision {
 		return nil, errors.New("controlled revision conflict")
@@ -169,6 +166,7 @@ func newChatComputerFixture(t *testing.T) *chatComputerFixture {
 	}
 	return &chatComputerFixture{ingress: ingress, service: service, journal: journal, physical: physical}
 }
+
 func chatComputerInput(tools bool) wire.ChatCreate {
 	selection := wire.BrowserSelection{Provider: "farol", Alias: "chatgpt", AccountId: "controlled-account", ModelId: "controlled-model", Effort: "low", Mode: "standard", ToolsEnabled: tools}
 	if tools {
@@ -177,6 +175,7 @@ func chatComputerInput(tools bool) wire.ChatCreate {
 	}
 	return wire.ChatCreate{Required: wire.BrowserRequiredControls{Model: true, Effort: true, Mode: true, Connector: tools}, SessionId: "session", Prompt: "Controlled useful conversation", Selection: selection, Resolution: wire.BrowserResolution{RequestedAlias: "chatgpt", RequestedExecutor: "browser", RequestedEffort: "low", RequestedMode: "standard", ConfigSHA256: strings.Repeat("a", 64), TranslationId: "configured", Resolved: selection}}
 }
+
 func (f *chatComputerFixture) start(t *testing.T, operation string, input wire.ChatCreate) turndesktop.Handle {
 	t.Helper()
 	ctx := context.Background()
@@ -218,6 +217,7 @@ func (f *chatComputerFixture) start(t *testing.T, operation string, input wire.C
 	}
 	return actual
 }
+
 func (f *chatComputerFixture) finish(t *testing.T, h turndesktop.Handle) *conversation.Result {
 	t.Helper()
 	ctx := context.Background()
@@ -275,9 +275,11 @@ func (s *chatComputerStore) Status(context.Context) (accessrepo.Status, error) {
 	}
 	return accessrepo.Status{Revision: s.revision, Generation: s.approval.Generation, ApprovalPresent: true}, nil
 }
+
 func (*chatComputerStore) UpdateApproval(context.Context, uint64, authority.Approval) error {
 	return errors.New("unexpected publication")
 }
+
 func (s *chatComputerStore) Admit(ctx context.Context, revision uint64, in authority.Admission, who authority.ParticipantAdmission) (*authority.Participant, error) {
 	s.admits++
 	if ctx.Err() != nil || revision != s.revision {
@@ -314,6 +316,7 @@ func (s *chatComputerStore) Admit(ctx context.Context, revision uint64, in autho
 	}
 	return participant, nil
 }
+
 func (f *chatComputerFixture) computer(t *testing.T) (*ComputerIngress, *chatComputerStore, *computerWorkspaceFixture, *computerClockFixture) {
 	t.Helper()
 	clock := &computerClockFixture{now: time.UnixMilli(1900000000000)}
@@ -328,6 +331,7 @@ func (f *chatComputerFixture) computer(t *testing.T) (*ComputerIngress, *chatCom
 	}
 	return ingress, store, native, clock
 }
+
 func (f *chatComputerFixture) count(kind string) int {
 	n := 0
 	for _, e := range f.journal.entries {
@@ -336,348 +340,6 @@ func (f *chatComputerFixture) count(kind string) int {
 		}
 	}
 	return n
-}
-func TestChatComputerRunningTurnReadThenExactReturnAndObservedContinuation(t *testing.T) {
-	f := newChatComputerFixture(t)
-	h := f.start(t, "chat-read", chatComputerInput(true))
-	ingress, store, native, _ := f.computer(t)
-	ctx := context.Background()
-	correlation, err := h.Conversation.ComputerContext(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	native.after = func() {
-		if f.count("request-computer") != 1 || store.admits != 1 {
-			t.Error("read preceded durable request/membership")
-		}
-	}
-	result, call, err := ingress.readConversation(ctx, h.Conversation, *correlation, "attach-read", "relay-call", "work", "note.md")
-	if err != nil || result == nil || call == nil || result.Text != "test" {
-		t.Fatal("joined read", result, err)
-	}
-	if result.CallID != "relay-call" || result.TaskID != h.Binding.TaskID || result.ParticipantID != h.Binding.ParticipantID || result.TurnID != h.Binding.TurnID || f.count("admit") != 1 || f.count("request-computer") != 1 || f.count("resolve-computer") != 0 || store.admits != 1 || native.calls != 1 || f.physical.sends != 1 {
-		t.Fatal("correlation or effect counts changed", result)
-	}
-	if _, _, err = ingress.readConversation(ctx, h.Conversation, *correlation, "attach-again", "relay-call", "work", "note.md"); err == nil || native.calls != 1 || store.admits != 1 {
-		t.Fatal("duplicate dispatched", err)
-	}
-	ack := &conversation.ComputerReturn{Context: *correlation, CallID: "relay-call", Returned: true}
-	if err = call.AcknowledgeReturn(ctx, ack); err != nil {
-		t.Fatal("exact host return ACK", err)
-	}
-	if f.count("resolve-computer") != 1 {
-		t.Fatal("missing committed resolve")
-	}
-	retained := f.finish(t, h)
-	if retained.Text != "Useful before tool. Continued after read." || native.calls != 1 || f.physical.sends != 1 {
-		t.Fatal("continuation", retained)
-	}
-	current, err := h.Conversation.Admission()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = current.WithCurrent(ctx, func(b *chatct.TaskBinding) error {
-		if b != nil {
-			t.Error("terminal conversation retained admission")
-		}
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-}
-func TestChatComputerLostReturnACKKeepsCallOutstandingWithoutRepeat(t *testing.T) {
-	f := newChatComputerFixture(t)
-	h := f.start(t, "chat-lost", chatComputerInput(true))
-	ingress, store, native, _ := f.computer(t)
-	ctx := context.Background()
-	correlation, err := h.Conversation.ComputerContext(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, call, err := ingress.readConversation(ctx, h.Conversation, *correlation, "attach-lost", "relay-lost", "work", "note.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = call.AcknowledgeReturn(ctx, nil); err == nil {
-		t.Fatal("lost ACK settled")
-	}
-	changed := *correlation
-	changed.Physical.DocumentGeneration++
-	if err = call.AcknowledgeReturn(ctx, &conversation.ComputerReturn{Context: changed, CallID: "relay-lost", Returned: true}); err == nil {
-		t.Fatal("foreign physical ACK settled")
-	}
-	for _, id := range []string{"relay-lost", "fresh-key"} {
-		if _, _, err = ingress.readConversation(ctx, h.Conversation, *correlation, "attach-"+id, id, "work", "note.md"); err == nil {
-			t.Fatal("unsettled read repeated")
-		}
-	}
-	if err = h.Conversation.Send(ctx, 10000); err == nil {
-		t.Fatal("second Send permitted")
-	}
-	if f.count("resolve-computer") != 0 || f.count("request-computer") != 1 || store.admits != 1 || native.calls != 1 || f.physical.sends != 1 {
-		t.Fatal("unknown return changed effects")
-	}
-}
-func TestChatComputerForeignContextAndDisabledToolsReachNoComputer(t *testing.T) {
-	for _, reason := range []string{"disabled", "task", "participant", "document", "call"} {
-		t.Run(reason, func(t *testing.T) {
-			f := newChatComputerFixture(t)
-			h := f.start(t, "chat-foreign", chatComputerInput(reason != "disabled"))
-			ingress, store, native, _ := f.computer(t)
-			ctx := context.Background()
-			correlation, err := h.Conversation.ComputerContext(ctx)
-			if reason == "disabled" {
-				if err == nil {
-					t.Fatal("tool-disabled owner exposed context")
-				}
-				return
-			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			callID := "call"
-			switch reason {
-			case "task":
-				correlation.Binding.TaskID = "foreign"
-			case "participant":
-				correlation.Binding.ParticipantID = "foreign"
-			case "document":
-				correlation.Physical.DocumentGeneration++
-			case "call":
-				callID = ""
-			}
-			if _, _, err = ingress.readConversation(ctx, h.Conversation, *correlation, "attach", callID, "work", "note.md"); err == nil || store.admits != 0 || native.calls != 0 || f.count("request-computer") != 0 {
-				t.Fatal("foreign input reached Computer", err)
-			}
-		})
-	}
-}
-func TestChatComputerAdmissionUncertaintyNeverReadsOrReattaches(t *testing.T) {
-	for _, reason := range []string{"unknown", "nil", "crossed", "unchanged-revision", "status-after", "cancel-after", "fence-after", "journal-unknown"} {
-		t.Run(reason, func(t *testing.T) {
-			f := newChatComputerFixture(t)
-			h := f.start(t, "chat-uncertain", chatComputerInput(true))
-			ingress, store, native, _ := f.computer(t)
-			ctx := context.Background()
-			correlation, err := h.Conversation.ComputerContext(ctx)
-			if err != nil {
-				t.Fatal(err)
-			}
-			store.fault = reason
-			switch reason {
-			case "cancel-after":
-				store.afterAdmit = func() {
-					if e := h.Conversation.Cancel(ctx); e != nil {
-						t.Error(e)
-					}
-				}
-			case "fence-after":
-				store.afterAdmit = func() { _, _ = ingress.rootState().Withdraw() }
-			case "journal-unknown":
-				f.journal.fail = "request-computer"
-			}
-			if _, _, err = ingress.readConversation(ctx, h.Conversation, *correlation, "attach-uncertain", "call", "work", "note.md"); err == nil || native.calls != 0 {
-				t.Fatal("unknown admission read", err)
-			}
-			expected := 1
-			if reason == "journal-unknown" {
-				expected = 0
-			}
-			for _, id := range []string{"call", "replacement"} {
-				if _, _, err = ingress.readConversation(ctx, h.Conversation, *correlation, "attach-"+id, id, "work", "note.md"); err == nil {
-					t.Fatal("unknown reattachment")
-				}
-			}
-			if store.admits != expected || native.calls != 0 || f.count("admit") != 1 || f.physical.sends != 1 {
-				t.Fatal("unknown repeated effects")
-			}
-			// Every failure after the claim leaves the root unknown; a lost Chat
-			// request never reaches the claim.
-			if ingress.rootState().Unknown() != (expected == 1) || operationClaimed(ingress, "attach-uncertain") != (expected == 1) {
-				t.Fatal("uncertain attachment left the root or its claim wrong", ingress.rootState().Unknown())
-			}
-		})
-	}
-}
-func TestChatComputerLeaseRechecksCancellationRevocationAndOriginalDeadline(t *testing.T) {
-	for _, reason := range []string{"cancel", "revoke", "deadline", "fence"} {
-		t.Run(reason, func(t *testing.T) {
-			f := newChatComputerFixture(t)
-			h := f.start(t, "chat-disclosure", chatComputerInput(true))
-			ingress, store, native, clock := f.computer(t)
-			ctx := context.Background()
-			correlation, err := h.Conversation.ComputerContext(ctx)
-			if err != nil {
-				t.Fatal(err)
-			}
-			native.after = func() {
-				switch reason {
-				case "cancel":
-					if e := h.Conversation.Cancel(ctx); e != nil {
-						t.Error(e)
-					}
-				case "revoke":
-					store.RevokeParticipant(h.Binding.ParticipantID)
-				case "deadline":
-					clock.now = clock.now.Add(authority.OrdinaryExecutionLifetime)
-				case "fence":
-					_, _ = ingress.rootState().Withdraw()
-				}
-			}
-			result, _, err := ingress.readConversation(ctx, h.Conversation, *correlation, "attach-disclosure", "call", "work", "note.md")
-			if err == nil || result != nil || native.calls != 1 || store.admits != 1 || f.count("resolve-computer") != 0 {
-				t.Fatal("late data disclosed or lease reminted", result, err)
-			}
-		})
-	}
-}
-
-// A Store refusal whose outcome is known is returned as it is: the claim is
-// consumed, the root stays usable and nothing is activated.
-func TestChatComputerKnownStoreRefusalDoesNotPoisonTheRoot(t *testing.T) {
-	f := newChatComputerFixture(t)
-	h := f.start(t, "chat-refused", chatComputerInput(true))
-	ingress, store, native, _ := f.computer(t)
-	ctx := context.Background()
-	correlation, err := h.Conversation.ComputerContext(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	store.fault = "refused"
-	_, _, err = ingress.readConversation(ctx, h.Conversation, *correlation, "attach-refused", "call", "work", "note.md")
-	var failure *authority.Failure
-	if !errors.As(err, &failure) || failure.Code != "AUTHORITY_CAPABILITY_DENIED" || failure.Source != "task-grant" {
-		t.Fatal("the Store refusal was replaced", err)
-	}
-	if store.admits != 1 || native.calls != 0 || ingress.rootState().Unknown() || ingress.rootState().Active() || !operationClaimed(ingress, "attach-refused") {
-		t.Fatal("known refusal poisoned, activated or did not claim", store.admits, native.calls)
-	}
-}
-
-// The claim precedes the Store admission, so a consumed operation reaches
-// neither the Store nor the workspace and leaves the root known.
-func TestChatComputerConsumedOperationNeverReachesTheStore(t *testing.T) {
-	f := newChatComputerFixture(t)
-	h := f.start(t, "chat-consumed", chatComputerInput(true))
-	ingress, store, native, _ := f.computer(t)
-	ctx := context.Background()
-	correlation, err := h.Conversation.ComputerContext(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = ingress.claim("consumed"); err != nil {
-		t.Fatal(err)
-	}
-	_, _, err = ingress.readConversation(ctx, h.Conversation, *correlation, "consumed", "call", "work", "note.md")
-	if err == nil || store.admits != 0 || native.calls != 0 || ingress.rootState().Unknown() || ingress.rootState().Active() {
-		t.Fatal("a consumed operation reached the Store", err, store.admits, native.calls)
-	}
-}
-
-// The current turn and the inactive fence are checked again after the Store
-// status read, so a change during it claims nothing and reaches no admission.
-func TestChatComputerChangeDuringStatusReadStopsBeforeTheClaim(t *testing.T) {
-	for _, reason := range []string{"cancelled-turn", "moved-fence"} {
-		t.Run(reason, func(t *testing.T) {
-			f := newChatComputerFixture(t)
-			h := f.start(t, "chat-crossed", chatComputerInput(true))
-			ingress, store, native, _ := f.computer(t)
-			ctx := context.Background()
-			correlation, err := h.Conversation.ComputerContext(ctx)
-			if err != nil {
-				t.Fatal(err)
-			}
-			store.onStatus = func() {
-				if reason == "moved-fence" {
-					_, _ = ingress.rootState().Withdraw()
-				} else if e := h.Conversation.Cancel(ctx); e != nil {
-					t.Error(e)
-				}
-			}
-			if _, _, err = ingress.readConversation(ctx, h.Conversation, *correlation, "attach-crossed", "call", "work", "note.md"); err == nil {
-				t.Fatal("changed owner was admitted")
-			}
-			if store.admits != 0 || native.calls != 0 || operationClaimed(ingress, "attach-crossed") || ingress.rootState().Unknown() {
-				t.Fatal("changed owner reached the claim or the Store", store.admits)
-			}
-		})
-	}
-}
-
-// The relay reads the root's clock at the attachment, not at construction.
-func TestChatComputerWireAttachmentReadsTheCurrentClock(t *testing.T) {
-	f := newChatComputerFixture(t)
-	h := f.start(t, "late-clock", chatComputerInput(true))
-	ingress, store, native, clock := f.computer(t)
-	relay, err := NewChatComputerIngress(f.ingress, ingress)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ingress.clock = &computerClockFixture{now: clock.Now().Add(2 * time.Hour)}
-	out, err := relay.Read(context.Background(), "late-read", chatComputerWireInput(h))
-	if out != nil || err == nil || store.admits != 0 || native.calls != 0 || operationClaimed(ingress, "late-read") {
-		t.Fatal("the clock of construction was used", err, store.admits)
-	}
-}
-
-// Large text is bounded twice before the transport writes: the nested output by
-// itself, then the whole frame with its second escaping. An oversized output has
-// no receipt. An oversized frame follows the seal: its receipt is kept though
-// nothing disclosed it, so the call stays unsettled and its chain closed.
-func TestChatComputerWireReadOutputAndFrameBounds(t *testing.T) {
-	for _, bound := range []struct {
-		name  string
-		quote int
-		code  string
-		kept  bool
-	}{{"output", 262144, "chat_computer_output_invalid", false}, {"frame", 261900, "chat_computer_frame_bound", true}} {
-		t.Run(bound.name, func(t *testing.T) {
-			f := newChatComputerFixture(t)
-			h := f.start(t, "chat-bound", chatComputerInput(true))
-			ingress, _, _, _ := f.computer(t)
-			ingress.native = &quotedWorkspaceFixture{size: bound.quote}
-			relay, err := NewChatComputerIngress(f.ingress, ingress)
-			if err != nil {
-				t.Fatal(err)
-			}
-			body := []byte(chatComputerWireJSON(t, chatComputerWireInput(h)))
-			out, err := relay.Methods()["chat.computer.read"].Handle(context.Background(), desktop.Request{OperationID: "bounded-read", RequestID: "request", Body: body})
-			if out != nil || err == nil || err.Error() != bound.code {
-				t.Fatal("bound not applied", out != nil, err)
-			}
-			entry, ok := relayFixture(relay).Entry(h.ID, "relay-call")
-			if !ok || entry.Attempted || entry.Settled || (entry.Receipt != computercapability.RelayReceipt{}) != bound.kept || (entry.Call != nil) != bound.kept {
-				t.Fatal("record after the bound", ok, entry)
-			}
-		})
-	}
-}
-
-// quotedWorkspaceFixture reads a file of quotes, the text that grows most with
-// each JSON encoding.
-type quotedWorkspaceFixture struct {
-	computerWorkspaceFixture
-	size int
-}
-
-func (w *quotedWorkspaceFixture) Read(ctx context.Context, in computerstore.ReadRequest) (*computerstore.ReadResponse, error) {
-	out, err := w.computerWorkspaceFixture.Read(ctx, in)
-	if err != nil {
-		return nil, err
-	}
-	out.Text, out.Bytes = strings.Repeat(`"`, w.size), uint64(w.size)
-	return out, nil
-}
-
-// The relay joins moved to the computer module. These keep the composition
-// tests' calls over the same root.
-func readIntentPolicy(a authority.Approval, ids []string) (authority.Policy, error) {
-	return intentsvc.Policy(a, ids, desktop.ValidID, workspacect.StoreUnavailable)
-}
-
-// relayFixture is the owner behind one relay ingress.
-func relayFixture(relay *ChatComputerIngress) relaysvc.Fixture {
-	return relaysvc.FixtureOf(relay.Owner().(*relaysvc.Service))
 }
 
 // joins builds a relay owner of this root for its joins alone, without a call
@@ -697,48 +359,4 @@ func relayBinding(binding conversation.Binding) computerpeer.IntentBinding {
 
 func (s *ComputerIngress) bindConversation(ctx context.Context, operation string, binding conversation.Binding, current *chatct.Current, workspaces []string) (computercapability.RelayRoute, error) {
 	return s.joins(computerMutationDependencies{}).Bind(ctx, operation, relayBinding(binding), relaypeer.NewAdmission(current, workspacect.StoreUnavailable), workspaces, false)
-}
-
-func (s *ComputerIngress) readConversation(ctx context.Context, h *conversation.Handle, correlation conversation.ComputerContext, operation, callID, workspaceID, relativePath string) (*computercapability.RelayContent, *conversation.ComputerCall, error) {
-	response, call, _, err := s.readConversationOnRoute(ctx, h, correlation, operation, callID, workspaceID, relativePath, nil)
-	return response, call, err
-}
-
-func (s *ComputerIngress) readConversationOnRoute(ctx context.Context, h *conversation.Handle, correlation conversation.ComputerContext, operation, callID, workspaceID, relativePath string, route computercapability.RelayRoute) (*computercapability.RelayContent, *conversation.ComputerCall, computercapability.RelayRoute, error) {
-	turn := relaypeer.NewTurn(correlation.Binding, h, workspacect.StoreUnavailable)
-	request := computercapability.RelayInvocation{OperationID: operation, Binding: turn.Binding(), CallID: callID, WorkspaceID: workspaceID}
-	response, call, route, err := s.joins(computerMutationDependencies{}).Consult(ctx, turn, relaypeer.NewCorrelation(correlation), request, relativePath, route)
-	return response, relaypeer.CallOf(call), route, err
-}
-
-func TestChatIngressMethodSetAndConcurrency(t *testing.T) {
-	f := newChatComputerFixture(t)
-	var got []string
-	for name, method := range f.ingress.Methods() {
-		if method.Handle == nil || method.AfterReply != nil {
-			t.Fatal("method shape changed", name)
-		}
-		got = append(got, fmt.Sprintf("%s %t", name, method.Concurrent))
-	}
-	slices.Sort(got)
-	want := []string{
-		"chat.conversation.account.revoke false", "chat.conversation.cancel true", "chat.conversation.create false", "chat.conversation.dispatch true", "chat.conversation.events false",
-		"chat.conversation.frame.ack false", "chat.conversation.observe true", "chat.conversation.result false",
-		"chat.conversation.result.ack false", "chat.conversation.resume true", "chat.conversation.start false",
-		"chat.conversation.state false", "chat.conversation.submission false",
-	}
-	if !slices.Equal(got, want) {
-		t.Fatal(got)
-	}
-}
-
-func TestCompositionRefusesAnUninitializedChatIngress(t *testing.T) {
-	f := newChatComputerFixture(t)
-	empty := &ChatIngress{}
-	if out, err := NewChatComputerIngress(empty, &ComputerIngress{peer: f.ingress.Peer(), ownerID: f.ingress.Owner()}); out != nil || err == nil {
-		t.Fatal("empty Chat ingress accepted", out, err)
-	}
-	if taskProfileIdentity(f.ingress.Peer(), f.ingress.Owner(), empty) {
-		t.Fatal("empty Chat ingress named the profile identity")
-	}
 }

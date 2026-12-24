@@ -112,12 +112,12 @@ retirement, cross-build recovery and result-body persistence remain open.
 
 The current regression map keeps lower and higher boundaries separate:
 
-| Case                         | Executable evidence                                                                                                                                                                                                 | Layer and scope                                                                                                      | Remaining boundary                                                                      |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| C06 useful output            | `TestReadIntentPromotionRetainsActualOwnerThroughUsefulResultAndFollow` in `modules/chat/app/services/lifecycle/intent_test.go`; `TestReadIntentSameOwnerPromotionAndFollow` in `boot/container/readintent_test.go` | Real Go owners with controlled ports; useful output, retained result and same-conversation follow-up                 | Normal provider browser and selected Responses client                                   |
-| C07 independent expectations | `tests/e2e/fixtures/go-read-discard-witness.mjs` self-tests plus the pinned packaged harness above                                                                                                                  | Independently observed journals, preview metadata and physical Send ledger                                           | Duplicate actual Send/browser-generation sensitivity belongs to the Send journey        |
-| C08 policy ownership         | `TestAReadOnlyTaskIsSentOnceOverTheRealOwners` in `boot/container/readintent_test.go`; packaged read/Discard above                                                                                                  | Framed Go composition and actual normal host/Go lifecycle                                                            | Full browser-used queue/cancel/release journey                                          |
-| C12 one active owner         | `TestReadIntentRevokedDuringVerifyNeverPhysicallySends` in `boot/container/readintent_test.go`; no-fallback branch in normal preview and packaged Go journal witness                                                | Ingress/direct-handle revocation test; final guard removal fails owning regressions; normal read succeeds through Go | Other Computer mutations and explicit legacy-build implementation have not been retired |
+| Case                         | Executable evidence                                                                                                                                                                                                         | Layer and scope                                                                                                      | Remaining boundary                                                                      |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| C06 useful output            | `TestReadIntentPromotionRetainsActualOwnerThroughUsefulResultAndFollow` in `modules/chat/app/services/lifecycle/intent_test.go`; `TestReadIntentSameOwnerPromotionAndFollow` in `tests/integration/task/readintent_test.go` | Real Go owners with controlled ports; useful output, retained result and same-conversation follow-up                 | Normal provider browser and selected Responses client                                   |
+| C07 independent expectations | `tests/e2e/fixtures/go-read-discard-witness.mjs` self-tests plus the pinned packaged harness above                                                                                                                          | Independently observed journals, preview metadata and physical Send ledger                                           | Duplicate actual Send/browser-generation sensitivity belongs to the Send journey        |
+| C08 policy ownership         | `TestAReadOnlyTaskIsSentOnceOverTheRealOwners` in `boot/container/readintent_test.go`; packaged read/Discard above                                                                                                          | Framed Go composition and actual normal host/Go lifecycle                                                            | Full browser-used queue/cancel/release journey                                          |
+| C12 one active owner         | `TestReadIntentRevokedDuringVerifyNeverPhysicallySends` in `tests/integration/task/readintent_test.go`; no-fallback branch in normal preview and packaged Go journal witness                                                | Ingress/direct-handle revocation test; final guard removal fails owning regressions; normal read succeeds through Go | Other Computer mutations and explicit legacy-build implementation have not been retired |
 
 These rows map only the current slice. They do not mark the complete C01–C12,
 M01–M12 or React R01–R45 obligations accepted. Local native execution also does
@@ -471,12 +471,12 @@ or a Chat Send. Normal Go Send still refuses until that composition is qualified
 Window receipts survive component remounts, not host restarts. Provider-used turn
 retirement, persisted result bodies and cross-build recovery remain open.
 
-| Obligation                                   | Executable evidence                                                                                                                                                                                                                                            | Boundary and remaining witness                                                                                                                               |
-| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| M03 current account approval                 | `separates inspection, explicit confirmation, fresh observation and Go approval` in `apps/desktop/chat/verification.test.ts`; `TestReadIntentAccountExplicitApprovalIsRequiredAndRetained` in `boot/container/readintentaccount_test.go`; pinned package above | Injected host/Go policy plus real packaged confirmation. Live account change at actual Send remains unqualified.                                             |
-| M09 retained outcome, account-command subset | `retains an unknown approval before fresh current checks after expiry/retirement` in `apps/desktop/chat/commands.test.ts`; known duplicate commands in `--read-account`                                                                                        | Exact IPC outcome retention and zero extra physical account reads. This does not qualify Responses replay or unknown provider Send recovery.                 |
-| M11 truthful confirmation                    | `never upgrades inspection to approval without explicit confirmation` and `does not display approval until its evidence intention is settled applied` in `src/ui/renderer/readonly.test.tsx`; pinned React confirmation/remount witness                        | Component guards have pre-fix failure evidence; actual package displays only the correlated confirmation. This is not model or entitlement attestation.      |
-| C07 independent expectations                 | `accountLedgerWitness` / `accountUiWitness` in `tests/e2e/lib/read-account-ui-witness.mjs`, exercised by the pinned packaged harness                                                                                                                           | Separate fixture ledger, UI metadata and journal observations; no production expected-answer injection. Zero Sends does not test duplicate-Send sensitivity. |
+| Obligation                                   | Executable evidence                                                                                                                                                                                                                                                    | Boundary and remaining witness                                                                                                                               |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| M03 current account approval                 | `separates inspection, explicit confirmation, fresh observation and Go approval` in `apps/desktop/chat/verification.test.ts`; `TestReadIntentAccountExplicitApprovalIsRequiredAndRetained` in `tests/integration/task/readintentaccount_test.go`; pinned package above | Injected host/Go policy plus real packaged confirmation. Live account change at actual Send remains unqualified.                                             |
+| M09 retained outcome, account-command subset | `retains an unknown approval before fresh current checks after expiry/retirement` in `apps/desktop/chat/commands.test.ts`; known duplicate commands in `--read-account`                                                                                                | Exact IPC outcome retention and zero extra physical account reads. This does not qualify Responses replay or unknown provider Send recovery.                 |
+| M11 truthful confirmation                    | `never upgrades inspection to approval without explicit confirmation` and `does not display approval until its evidence intention is settled applied` in `src/ui/renderer/readonly.test.tsx`; pinned React confirmation/remount witness                                | Component guards have pre-fix failure evidence; actual package displays only the correlated confirmation. This is not model or entitlement attestation.      |
+| C07 independent expectations                 | `accountLedgerWitness` / `accountUiWitness` in `tests/e2e/lib/read-account-ui-witness.mjs`, exercised by the pinned packaged harness                                                                                                                                   | Separate fixture ledger, UI metadata and journal observations; no production expected-answer injection. Zero Sends does not test duplicate-Send sensitivity. |
 
 ## Wire and generation
 
@@ -758,7 +758,7 @@ text. Cursors use decimal uint64 strings. A page contains at most 32 events; the
 owning module reports missing history explicitly. A retained unknown receipt is
 an observation, not permission to send again.
 
-`boot/container/taskwire_test.go` composes the real framed server, facade, Task
+`tests/integration/task/taskwire_test.go` composes the real framed server, facade, Task
 Service, Owner and concrete Codex client against an in-memory storage boundary
 and strict RPC peer. `tests/unit/task-wire.test.ts` covers the generated
 TypeScript boundary. They qualify source composition only. Native
@@ -791,16 +791,16 @@ profile without this child fails instead of repairing or migrating it. Its
 physical metadata creates no task, active admission or process permission.
 Existing profile update/recovery must be qualified separately before deployment.
 
-`boot/container/taskclaude_test.go` exercises that complete Go composition with
+`tests/integration/task/taskclaude_test.go` exercises that complete Go composition with
 controlled native boundaries: useful text precedes terminal output, the result
 is retained, and later result reads neither renew an expired lease nor start
-another child. `boot/container/taskprogress_test.go` checks Codex metadata
+another child. `tests/integration/task/taskprogress_test.go` checks Codex metadata
 before completion and across same-thread follow-up, including notifications
 arriving before the new turn ACK. Failed event publication stays uncertain
 without another Send. These CPU scenarios preserve the separate native/provider
 and installed-product gates.
 
-`boot/container/taskclauderesume_test.go` extends the controlled chain through
+`tests/integration/task/taskclauderesume_test.go` extends the controlled chain through
 `ResumeExact` and the framed `task.resume` method. The parent dispatch is
 checked in the same Task snapshot/journal CAS; the request cannot supply a
 provider session or choose latest state. A fresh trusted Root turn composes the
@@ -919,7 +919,7 @@ and selects one bounded execution lease for the actual read. Independent new
 conversations receive distinct participants at their original admission; a
 same-conversation follow-up preserves its task and participant identity.
 
-`boot/container/chatcomputer_test.go` composes the real Chat owner, browser
+`tests/integration/task/chatcomputer_test.go` composes the real Chat owner, browser
 adapter, result retainer, admission facade, Computer policy, snapshot
 repository, execution lease and workspace service against controlled physical
 browser, native persistence and filesystem boundaries. Useful text precedes the

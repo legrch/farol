@@ -1,4 +1,4 @@
-package container
+package task_test
 
 // Real selected Chat peer, Task owner/journal service and concrete Codex Client.
 // Storage and the framed provider remain controlled; no native/live authority.

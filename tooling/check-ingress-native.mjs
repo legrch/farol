@@ -7,9 +7,11 @@ import { goCounts } from "./test-scopes.mjs";
 
 export const ingressNativePackages = Object.freeze([
   "github.com/legrch/farol/boot/container",
+  "github.com/legrch/farol/tests/integration/chat",
   "github.com/legrch/farol/tests/integration/recovery",
   "github.com/legrch/farol/tests/integration/retirement",
   "github.com/legrch/farol/tests/integration/startup",
+  "github.com/legrch/farol/tests/integration/task",
 ]);
 
 // Whole packages, so that no name filter can miss a new gated test. No `-race`:

@@ -145,6 +145,7 @@ export const goSeconds = Object.freeze({
   // As measured on a hosted Linux machine.
   "tests/engine": 680,
   "tests/integration/command": 8,
+  "tests/integration/task": 20,
   "tests/native/computer": 4,
   "transport/desktop": 26,
 });

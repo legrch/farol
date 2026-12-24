@@ -1,4 +1,4 @@
-package container
+package task_test
 
 // Real admitted Chat facade -> Task's published-contract peer. The external
 // Parent association is explicitly supplied by trusted test composition, not
@@ -18,6 +18,7 @@ func selectedTaskParent(h turndesktop.Handle) parentpeer.Selection {
 	b := h.Binding
 	return parentpeer.Selection{Parent: task.Parent{ThreadID: "actual-external-parent-thread", TurnID: "actual-external-parent-turn"}, Binding: parentpeer.Binding{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID}}
 }
+
 func actualTaskParentPeer(t *testing.T, h turndesktop.Handle, s parentpeer.Selection) *parentpeer.Peer {
 	t.Helper()
 	current, err := h.Conversation.Admission()
@@ -30,6 +31,7 @@ func actualTaskParentPeer(t *testing.T, h turndesktop.Handle, s parentpeer.Selec
 	}
 	return peer
 }
+
 func TestTaskParentChatActualOwnerCompletionAndCancellationInvalidate(t *testing.T) {
 	for _, cancelOwner := range []bool{false, true} {
 		t.Run(map[bool]string{false: "completed", true: "cancelled"}[cancelOwner], func(t *testing.T) {
@@ -65,6 +67,7 @@ func TestTaskParentChatActualOwnerCompletionAndCancellationInvalidate(t *testing
 		})
 	}
 }
+
 func TestTaskParentChatOtherHandleCannotSatisfyOriginalAssociation(t *testing.T) {
 	f := newChatComputerFixture(t)
 	h := f.start(t, "selected-parent-chat", chatComputerInput(true))

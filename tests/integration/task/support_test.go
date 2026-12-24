@@ -1,0 +1,159 @@
+package task_test
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/computer/app/port"
+	computerstore "github.com/legrch/farol/modules/computer/app/ports/store"
+	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
+	"github.com/legrch/farol/modules/computer/app/services/publication"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
+	"github.com/legrch/farol/modules/computer/domain/authority"
+	publicationpeer "github.com/legrch/farol/modules/task/infra/peer/publication"
+	"github.com/legrch/farol/pkg/kernel/domain/fence"
+	"github.com/legrch/farol/transport/desktop"
+)
+
+// Aggregate port doubles only: real Computer policy/leases and transport run,
+// but no native Store, filesystem, Task/Chat journal or normal app is qualified.
+type computerClockFixture struct{ now time.Time }
+
+func (c *computerClockFixture) Now() time.Time { return c.now }
+
+type computerWorkspaceFixture struct {
+	calls int
+	after func()
+}
+
+func (w *computerWorkspaceFixture) Read(context.Context, computerstore.ReadRequest) (*computerstore.ReadResponse, error) {
+	w.calls++
+	if w.after != nil {
+		w.after()
+	}
+	return &computerstore.ReadResponse{Text: "test", Bytes: 4, SHA256: strings.Repeat("a", 64), Physical: testWitness, ApprovedPhysical: testWitness}, nil
+}
+
+func (w *computerWorkspaceFixture) List(_ context.Context, in computerstore.ListRequest) (*computerstore.ListResponse, error) {
+	w.calls++
+	if w.after != nil {
+		w.after()
+	}
+	return &computerstore.ListResponse{Binding: &computerstore.DirectoryBinding{RelativePath: in.RelativePath, Root: in.Workspace.Root, ApprovedRoot: in.Workspace.ApprovedRoot, Physical: testWitness, ApprovedPhysical: testWitness}}, nil
+}
+
+// Preserve the same injected authority-change hook for discovery inspection.
+func (w *computerWorkspaceFixture) Inspect(ctx context.Context, r computerstore.ListRequest) (*computerstore.DirectoryBinding, error) {
+	out, err := w.List(ctx, r)
+	if err != nil {
+		return nil, err
+	}
+	return out.Binding, nil
+}
+
+func computerInvoke(t *testing.T, method desktop.Method, body any) *desktop.Outcome {
+	t.Helper()
+	data, err := json.Marshal(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := method.Handle(context.Background(), desktop.Request{RequestID: "request", Body: data})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out == nil {
+		t.Fatal("missing outcome")
+	}
+	return out
+}
+
+// testWitness is the live root identity a port double reports for every
+// open, so one operation's phases agree on a single physical tree.
+var testWitness = port.Root{Path: "/work", Device: "1", Inode: "2"}
+
+// mutexHeld reports a hold. A probe that wins a lock releases it at once; it
+// never holds a lock the code under test waits for.
+func mutexHeld(m *sync.Mutex) bool {
+	if m.TryLock() {
+		m.Unlock()
+		return false
+	}
+	return true
+}
+
+// writeHeld reports a write hold.
+func writeHeld(m *sync.RWMutex) bool {
+	if m.TryRLock() {
+		m.RUnlock()
+		return false
+	}
+	return true
+}
+
+func (w *computerWorkspaceFixture) Search(_ context.Context, in computerstore.SearchRequest) (*computerstore.SearchResponse, error) {
+	w.calls++
+	if w.after != nil {
+		w.after()
+	}
+	return &computerstore.SearchResponse{Binding: &computerstore.DirectoryBinding{Root: in.Workspace.Root, RelativePath: in.RelativePath, ApprovedRoot: in.Workspace.ApprovedRoot}, Matches: []computerstore.SearchMatch{{Path: "note.md", Line: 1, Text: "match"}}}, nil
+}
+
+// taskSelection is the Task selection a publication record carries.
+type taskSelection = publicationpeer.Selection
+
+// claims reads the root's claim set without its lock.
+func (s *ComputerIngress) claims() operationsvc.Fixture { return operationsvc.FixtureOf(s.operations) }
+
+// rootState reads and sets the root publication state without its locks.
+func (s *ComputerIngress) rootState() publication.Fixture { return publication.FixtureOf(s.root) }
+
+// withRenewalCurrent runs inspect while scope is current, as a refresh does.
+func (s *ComputerIngress) withRenewalCurrent(ctx context.Context, scope *publication.Renewal, inspect func() error) error {
+	return s.rootState().WithRenewalCurrent(ctx, scope, inspect)
+}
+
+// poison marks the root unknown, as a Store effect of unknown outcome does.
+func (s *ComputerIngress) poison() {
+	_, _ = s.root.Poison(context.Background(), publication.PoisonCommand{})
+}
+
+// revoked reads the root's revocation as its claim set does.
+func (s *ComputerIngress) revoked() bool { return s.rootState().Revoked() }
+
+// known is the root's live publication record, nil without one.
+func (s *ComputerIngress) known() *publication.Known { return s.rootState().Known() }
+
+// setKnown replaces the root's publication record.
+func (s *ComputerIngress) setKnown(known *publication.Known) { s.rootState().SetKnown(known) }
+
+// receipt is the live record's wire receipt.
+func (s *ComputerIngress) receipt() wire.ComputerAuthorityPublication {
+	return connectordesktop.PublicationToWire(s.known().Publication)
+}
+
+// task is the live record's Task selection, which tests may mutate.
+func (s *ComputerIngress) task() *taskSelection { return s.known().Task.(*taskSelection) }
+
+// withKnown installs a publication record on a literal root, as Publish
+// does.
+func withKnown(root *ComputerIngress, receipt wire.ComputerAuthorityPublication, approval authority.Approval) *ComputerIngress {
+	root.setKnown(&publication.Known{Publication: connectordesktop.PublicationFromWire(receipt), Approval: approval, Task: &taskSelection{}})
+	return root
+}
+
+func operationClaimed(root *ComputerIngress, operation string) bool {
+	root.mu.Lock()
+	defer root.mu.Unlock()
+	return root.claims().State(operation) != fence.Absent
+}
+
+func operationClaims(root *ComputerIngress) int {
+	root.mu.Lock()
+	defer root.mu.Unlock()
+	return root.claims().Len()
+}
