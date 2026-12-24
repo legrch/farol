@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -365,44 +366,116 @@ func TestAChangeTakesAWriteLeaseUnlessTheRouteOnlyReads(t *testing.T) {
 	}
 }
 
-func TestRetireJoinsTheCallsUnderWayAndTakesNoMore(t *testing.T) {
-	r := composed(Rights{See: true})
-	inside, release := make(chan struct{}), make(chan struct{})
-	r.tasks.during = func(capability.HandoffCaller) { close(inside); <-release }
+// held is a run whose next operation waits until the test lets it go.
+func held(t *testing.T, r *run, name, operation string, body any) (release func(), answered <-chan string) {
+	t.Helper()
+	inside, resume := make(chan struct{}), make(chan struct{})
+	r.tasks.during = func(capability.HandoffCaller) { close(inside); <-resume }
 	methods := r.methods()
-	answered := make(chan string, 1)
+	raw, err := json.Marshal(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := make(chan string, 1)
 	go func() {
-		out, _ := methods["task.handoff.catalogue"].Handle(context.Background(), desktop.Request{Body: []byte(`{}`)})
-		answered <- out.Status
+		got, _ := methods[name].Handle(context.Background(), desktop.Request{OperationID: operation, Body: raw})
+		out <- got.Status
 	}()
 	<-inside
-	retired := make(chan error, 1)
-	go func() { retired <- r.ingress.Retire(context.Background()) }()
-	// Closing is seen by the next call before the call under way ends.
+	var once sync.Once
+	release = func() { once.Do(func() { close(resume) }) }
+	t.Cleanup(release)
+	return release, out
+}
+
+// retiring runs Retire aside and waits until it takes no more calls.
+func retiring(t *testing.T, ingress *Ingress) <-chan error {
+	t.Helper()
+	done := make(chan error, 1)
+	go func() { done <- ingress.Retire(context.Background()) }()
 	for deadline := time.Now().Add(5 * time.Second); ; {
-		r.ingress.mu.Lock()
-		closed := r.ingress.closed
-		r.ingress.mu.Unlock()
+		ingress.mu.Lock()
+		closed := ingress.closed
+		ingress.mu.Unlock()
 		if closed {
-			break
+			return done
 		}
 		if time.Now().After(deadline) {
 			t.Fatal("never closed")
 		}
 		time.Sleep(time.Millisecond)
 	}
-	said(t, call(t, methods, "task.handoff.list", "", struct{}{}, nil), "unavailable", "TASK_UNAVAILABLE")
+}
+
+func pending(t *testing.T, what string, done <-chan error) {
+	t.Helper()
 	select {
-	case err := <-retired:
-		t.Fatal("retired over a call under way", err)
+	case err := <-done:
+		t.Fatal(what, err)
 	case <-time.After(20 * time.Millisecond):
 	}
+}
+
+func TestRetireWaitsForAChangeUnderWayAndTakesNoMore(t *testing.T) {
+	r := composed(Rights{See: true, Control: true})
+	release, answered := held(t, r, "task.handoff.create", "operation", creation())
+	retired := retiring(t, r.ingress)
+	said(t, call(t, r.methods(), "task.handoff.list", "", struct{}{}, nil), "unavailable", "TASK_UNAVAILABLE")
+	pending(t, "retired over a change under way", retired)
 	if r.retired.Load() != 0 {
-		t.Fatal("the lifetime ended under a call")
+		t.Fatal("the lifetime ended under a change")
 	}
-	close(release)
+	release()
 	if err := <-retired; err != nil || r.retired.Load() != 1 || <-answered != "ok" {
 		t.Fatal(err, r.retired.Load())
+	}
+	if err := r.ingress.Retire(context.Background()); err != nil || r.retired.Load() != 1 {
+		t.Fatal("the lifetime was ended twice", err, r.retired.Load())
+	}
+}
+
+// A read is not waited for: the end of the lifetime cuts it, and it is joined.
+func TestRetireEndsTheLifetimeUnderAReadAndThenJoinsIt(t *testing.T) {
+	r := composed(Rights{See: true})
+	ending := make(chan struct{})
+	r.ingress.retire = func(ctx context.Context, join func(context.Context) bool) error {
+		close(ending)
+		if !join(ctx) {
+			return task.ErrState
+		}
+		return nil
+	}
+	release, answered := held(t, r, "task.handoff.catalogue", "", struct{}{})
+	retired := retiring(t, r.ingress)
+	select {
+	case <-ending:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the end of the lifetime waited for a read")
+	}
+	pending(t, "retired without joining the read", retired)
+	release()
+	if err := <-retired; err != nil || <-answered != "ok" {
+		t.Fatal(err)
+	}
+}
+
+// A change that outlasts its wait leaves the end unknown, also when it returns
+// after the lifetime ended, and every later Retire says the same.
+func TestRetireThatOutlastsAChangeStaysUnknown(t *testing.T) {
+	r := composed(Rights{See: true, Control: true})
+	r.ingress.patience = 20 * time.Millisecond
+	release, _ := held(t, r, "task.handoff.create", "operation", creation())
+	r.ingress.retire = func(ctx context.Context, join func(context.Context) bool) error {
+		release()
+		if !join(ctx) {
+			return task.ErrState
+		}
+		return nil
+	}
+	for range 2 {
+		if err := r.ingress.Retire(context.Background()); !errors.Is(err, task.ErrUnknown) || errors.Is(err, task.ErrState) {
+			t.Fatal(err)
+		}
 	}
 }
 
@@ -411,6 +484,7 @@ func TestRetireThatCannotJoinSaysSoAndStillEndsTheLifetime(t *testing.T) {
 	inside, release := make(chan struct{}), make(chan struct{})
 	defer close(release)
 	r.tasks.during = func(capability.HandoffCaller) { close(inside); <-release }
+	r.ingress.total = 20 * time.Millisecond
 	methods := r.methods()
 	go func() {
 		_, _ = methods["task.handoff.catalogue"].Handle(context.Background(), desktop.Request{Body: []byte(`{}`)})
@@ -439,6 +513,7 @@ func TestTheScratchOfACallThatWasNotJoinedIsNotCalledJoined(t *testing.T) {
 	tasks := &scripted{during: func(capability.HandoffCaller) { close(held); <-release }}
 	ingress := New(Config{Rights: Rights{See: true}, Grants: &granting{}, Budget: deadlines(), Retire: shared.Retire,
 		Tasks: func() (Tasks, error) { _, err := shared.Open(); return tasks, err }})
+	ingress.total = 50 * time.Millisecond
 	methods := ingress.Methods(nil, (&connector{}).slot())
 	go func() {
 		_, _ = methods["task.handoff.catalogue"].Handle(context.Background(), desktop.Request{Body: []byte(`{}`)})

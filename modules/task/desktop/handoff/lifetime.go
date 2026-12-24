@@ -87,7 +87,7 @@ func (s *Shared[L]) original(opening chan struct{}) {
 	s.mu.Unlock()
 	var none L
 	if abandoned && lifetime != none {
-		ctx, cancel := context.WithTimeout(context.Background(), joinBudget)
+		ctx, cancel := context.WithTimeout(context.Background(), retireBudget)
 		defer cancel()
 		_ = lifetime.Close(ctx) // Retire already told that it may run on.
 	}

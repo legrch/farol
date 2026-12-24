@@ -20,8 +20,14 @@ import (
 	"github.com/legrch/farol/transport/desktop"
 )
 
-// joinBudget is past the longest deadline of one effect.
-const joinBudget = 30 * time.Second
+const (
+	// retireBudget is all that the end of the handoff takes. The run has two
+	// seconds before it to shut the selected read and two after it to close the
+	// read, and the desktop gives the whole of a retirement 16 s.
+	retireBudget = 9 * time.Second
+	// changeBudget is how long of that a change under way is waited for.
+	changeBudget = 5 * time.Second
+)
 
 // Tasks are the handoff operations of one lifetime.
 type Tasks interface {
@@ -64,9 +70,15 @@ type Ingress struct {
 	budget *budget.Budget
 	retire func(context.Context, func(context.Context) bool) error
 
+	total, patience time.Duration
+
 	mu     sync.Mutex
 	closed bool
-	calls  sync.WaitGroup
+	// calls are all under way, changes those of them that may change something.
+	calls, changes sync.WaitGroup
+
+	once sync.Once
+	told error // what the one end of the handoff told
 }
 
 // New is nil without the right to see.
@@ -74,47 +86,68 @@ func New(c Config) *Ingress {
 	if !c.Rights.See || c.Grants == nil || c.Tasks == nil || c.Budget == nil || c.Retire == nil {
 		return nil
 	}
-	return &Ingress{rights: c.Rights, grants: c.Grants, tasks: sync.OnceValues(c.Tasks), budget: c.Budget, retire: c.Retire}
+	return &Ingress{rights: c.Rights, grants: c.Grants, tasks: sync.OnceValues(c.Tasks), budget: c.Budget, retire: c.Retire,
+		total: retireBudget, patience: changeBudget}
 }
 
-// Retire takes no call any more, waits for those under way and ends the
-// lifetime. A call that outlasts the wait leaves the outcome unknown; the
-// lifetime ends all the same, and its end fences what that call can still write.
+// Retire takes no call any more, waits for the changes under way, ends the
+// lifetime, which cuts the reads, and joins them, all within one budget. A change
+// or a call that outlasts its wait leaves the outcome unknown; the lifetime ends
+// all the same, and its end fences what that call can still write. The handoff is
+// ended once: every later Retire tells what the first did.
 func (g *Ingress) Retire(ctx context.Context) error {
 	if g == nil {
 		return nil
 	}
+	g.once.Do(func() { g.told = g.end(ctx) })
+	return g.told
+}
+
+func (g *Ingress) end(ctx context.Context) error {
 	g.mu.Lock()
 	g.closed = true
 	g.mu.Unlock()
-	done := make(chan struct{})
-	go func() {
-		g.calls.Wait()
-		close(done)
-	}()
-	wait, cancel := context.WithTimeout(ctx, joinBudget)
-	defer cancel()
-	var joined error
-	select {
-	case <-done:
-	case <-wait.Done():
-		joined = task.ErrUnknown
-	}
-	// The end of the lifetime is not cut short by the wait for the calls.
-	bounded, stop := context.WithTimeout(context.WithoutCancel(ctx), joinBudget)
+	// The end of the lifetime is not cut short by the wait for the changes.
+	bounded, stop := context.WithTimeout(context.WithoutCancel(ctx), g.total)
 	defer stop()
-	returned := joined == nil
-	return errors.Join(joined, g.retire(bounded, func(context.Context) bool { return returned }))
+	wait, cancel := context.WithTimeout(ctx, g.patience)
+	defer cancel()
+	var unfinished error
+	if !await(wait, drained(&g.changes)) {
+		unfinished = task.ErrUnknown
+	}
+	calls := drained(&g.calls)
+	return errors.Join(unfinished, g.retire(bounded, func(ctx context.Context) bool { return await(ctx, calls) }))
 }
 
-func (g *Ingress) enter() bool {
+// drained is closed once group is empty.
+func drained(group *sync.WaitGroup) <-chan struct{} {
+	done := make(chan struct{})
+	go func() {
+		group.Wait()
+		close(done)
+	}()
+	return done
+}
+
+func (g *Ingress) enter(effect bool) bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if g.closed {
 		return false
 	}
 	g.calls.Add(1)
+	if effect {
+		g.changes.Add(1)
+	}
 	return true
+}
+
+func (g *Ingress) leave(effect bool) {
+	if effect {
+		g.changes.Done()
+	}
+	g.calls.Done()
 }
 
 // operation asks one handoff operation and shapes what it answered.
@@ -149,10 +182,10 @@ func (g *Ingress) handle(name, shape string, effect bool, slot Slot, run operati
 		if ctx == nil || wire.RequiresOperationID(name) != (r.OperationID != "") || ipc.ValidateJSON(r.Body) != nil || wire.Validate(shape, r.Body) != nil {
 			return desktop.InvalidRequest()
 		}
-		if !g.enter() {
+		if !g.enter(effect) {
 			return failure(task.ErrUnavailable)
 		}
-		defer g.calls.Done()
+		defer g.leave(effect)
 		admit := slot.Read
 		if effect {
 			var in struct {
