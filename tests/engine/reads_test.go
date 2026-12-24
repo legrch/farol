@@ -153,3 +153,46 @@ func TestAStopComesBeforeASearchThatWaitsForAPlace(t *testing.T) {
 		t.Errorf("the Stop: %s %s", stopped.Status, value(stopped.Code))
 	}
 }
+
+// An update takes the fence alone and waits for nobody. A search reads only, so
+// it does not hold the update off: neither one under way nor one that waits.
+func TestAnUpdateDrainsPastSearches(t *testing.T) {
+	t.Parallel()
+	fx := newFixture(t)
+	fx.write(t, "workspace/slow.txt", strings.Repeat(strings.Repeat("a", 1000)+"\n", 4000))
+	fx.write(t, "workspace/status.txt", before)
+	e := fx.start(t)
+	e.approve(fx.workspace, "write")
+	c := e.connect()
+	c.discover()
+	other := e.joins()
+	other.calls = 1000
+	other.discover()
+
+	search := func(from *connector) string {
+		return from.start("computer.workspace.search",
+			from.target(map[string]any{"workspaceId": fx.folder, "relativePath": "slow.txt", "pattern": "a.{0,1000}z"}), "")
+	}
+	var held []string
+	for range 8 {
+		held = append(held, search(c))
+	}
+	time.Sleep(time.Second)
+	ninth := search(other)
+	time.Sleep(time.Second)
+
+	e.ok("computer.launch.drain", wire.Empty{}, "drain")
+	for _, id := range held {
+		if got := c.outcome(id); got.Status != "refused" || value(got.Code) != "COMPUTER_UPDATE_DRAIN_ACTIVE" {
+			t.Errorf("a search under way: %s %s", got.Status, value(got.Code))
+		}
+	}
+	if got := other.outcome(ninth); got.Status != "refused" || value(got.Code) != "COMPUTER_UPDATE_DRAIN_ACTIVE" {
+		t.Errorf("the waiting search: %s %s", got.Status, value(got.Code))
+	}
+	e.ok("computer.launch.release", wire.Empty{}, "release")
+	// The connector goes on once the update lets the fence go.
+	if got := c.read("status.txt"); got.Text != before {
+		t.Errorf("read after the drain: %q", got.Text)
+	}
+}

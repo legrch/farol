@@ -84,7 +84,7 @@ func (s *Service) Archive(ctx context.Context, _ ArchiveCommand) (*ArchiveResult
 	if !present && !held {
 		return &ArchiveResult{}, nil
 	}
-	lock, err := s.exclusive(ctx)
+	lock, err := s.exclusive(ctx, domain.ErrBusy)
 	if err != nil {
 		return nil, err
 	}
@@ -155,13 +155,14 @@ type Hold struct{ release func() error }
 func (h *Hold) Release() error { return h.release() }
 
 // Drain takes the fence alone for work that replaces the product. It waits for
-// nobody: busy or unreadable is refused, never cancelled.
+// no effect: busy or unreadable is refused, and only a call that reads is ended
+// for it.
 func (s *Service) Drain(ctx context.Context, _ DrainCommand) (*DrainResult, error) {
 	mutation, err := s.files.Mutation(ctx, 0)
 	if err != nil {
 		return nil, domain.Refused(err)
 	}
-	lock, err := s.exclusive(ctx)
+	lock, err := s.exclusive(ctx, domain.ErrDraining)
 	if err != nil {
 		return nil, errors.Join(err, mutation.Release())
 	}
