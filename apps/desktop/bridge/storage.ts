@@ -128,7 +128,9 @@ function names(directory: string): string[] {
   try {
     return fs.readdirSync(directory);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ENOENT") return [];
+    if (code === "ENOTDIR") refused();
     throw error;
   }
 }
@@ -137,20 +139,31 @@ function names(directory: string): string[] {
 // its name.
 const ACCESS_LOCK = "computer-access.lock";
 const ACCESS_UNPUBLISHED = ".computer-access-first.tmp";
+// The marker before it has its name.
+const MARKER_UNPUBLISHED = /^\.profile-[A-Za-z0-9-]{1,36}\.tmp$/u;
 
-// Whether no core ever served this profile, proven from what is on disk. The
+// Whether no core ever served this profile, judged from what is on disk. The
 // core publishes its Access Store (computer/computer-access.json) before it
 // keeps anything else here, and removes nothing it kept. So a profile without
-// one, holding no more than what is made on the way to it, has no former life
-// and no authority to lose. Every other name, known or not, is a former life:
-// then a missing store stays missing and is refused. The run marker and the
-// settings document prove nothing, as both can be older than the first start.
+// one, holding no more than what is made on the way to it, reads as never
+// served. Every other name, known or not, is a former life: then a missing
+// store stays missing and is refused.
+//
+// A served profile stripped back to exactly this cannot be told from it:
+// nothing beside go-core helps, as releases before the core wrote the settings
+// document and the launch root's lock. Its new store holds nothing. What is
+// served from then on is what the settings document says, and what only the
+// lost files restricted is gone with them.
 function neverServed(root: string): boolean {
   const only = (directory: string, ...allowed: string[]): boolean =>
     names(directory).every((name) => allowed.includes(name));
   const computer = path.join(root, "computer");
   return (
-    only(root, "chat", "computer", "profile.json", "task") &&
+    names(root).every(
+      (name) =>
+        ["chat", "computer", "profile.json", "task"].includes(name) ||
+        MARKER_UNPUBLISHED.test(name),
+    ) &&
     only(path.join(root, "chat")) &&
     only(path.join(root, "task")) &&
     only(computer, "mutations", ACCESS_LOCK, ACCESS_UNPUBLISHED) &&
@@ -158,9 +171,37 @@ function neverServed(root: string): boolean {
   );
 }
 
-// The marker as an interrupted first run may have left it: absent, or cut short
-// so that it says nothing. Anything else is for the full check.
-function unwritten(marker: string): boolean {
+// Everything such a profile holds is this user's own and private. A link, or an
+// entry of another mode or owner, is neither repaired nor written through.
+function ownSkeleton(root: string): void {
+  const computer = path.join(root, "computer");
+  for (const holder of [
+    root,
+    path.join(root, "chat"),
+    computer,
+    path.join(computer, "mutations"),
+    path.join(root, "task"),
+  ])
+    for (const name of names(holder)) {
+      const entry = path.join(holder, name);
+      if (["chat", "computer", "mutations", "task"].includes(name)) {
+        privateDirectory(entry);
+        continue;
+      }
+      const stat = fs.lstatSync(entry, { bigint: true });
+      if (
+        !stat.isFile() ||
+        stat.uid !== BigInt(process.getuid!()) ||
+        (stat.mode & 0o777n) !== 0o600n
+      )
+        refused();
+    }
+}
+
+// The marker as it stands: absent, cut short so that it says nothing, as an
+// interrupted first run of an earlier release left it, or written. A written one
+// is for the full check.
+function marked(marker: string): "absent" | "partial" | "written" {
   let fd: number;
   try {
     fd = fs.openSync(
@@ -168,53 +209,39 @@ function unwritten(marker: string): boolean {
       fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK,
     );
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return true;
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return "absent";
     throw error;
   }
   try {
-    if (!fs.fstatSync(fd, { bigint: true }).isFile()) return false;
+    if (!fs.fstatSync(fd, { bigint: true }).isFile()) return "written";
     const bytes = Buffer.alloc(PROFILE_MARKER_MAX + 1);
     const count = fs.readSync(fd, bytes, 0, bytes.length, 0);
-    if (count > PROFILE_MARKER_MAX) return false;
+    if (count > PROFILE_MARKER_MAX) return "written";
     try {
       JSON.parse(bytes.subarray(0, count).toString("utf8"));
-      return false;
+      return "written";
     } catch {
-      return true;
+      return "partial";
     }
   } finally {
     fs.closeSync(fd);
   }
 }
 
-// Makes what a profile no core has served still lacks: its directories and its
-// marker, durable before the core is started over them.
-function provision(
-  stateRoot: string,
-  parent: fs.BigIntStats,
-  root: string,
-  directory: fs.BigIntStats,
-  computerId: string,
-): void {
-  const computerPath = path.join(root, "computer");
-  for (const child of [
-    computerPath,
-    path.join(computerPath, "mutations"),
-    path.join(root, "chat"),
-    path.join(root, "task"),
-  ]) {
-    try {
-      fs.mkdirSync(child, { mode: 0o700 });
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-    }
-    privateDirectory(child);
-  }
+// Gives the profile its identity where it has none. The marker is written and
+// synced under a name of its own and then linked to the marker's, which never
+// replaces one: of two provisioners, one names the profile and both read that.
+function publishMarker(root: string, computerId: string): void {
   const marker = path.join(root, "profile.json");
-  if (unwritten(marker)) {
-    fs.rmSync(marker, { force: true });
+  for (const name of names(root))
+    if (MARKER_UNPUBLISHED.test(name))
+      fs.rmSync(path.join(root, name), { force: true });
+  const found = marked(marker);
+  if (found === "partial") fs.rmSync(marker, { force: true });
+  if (found !== "written") {
+    const temporary = path.join(root, `.profile-${randomUUID()}.tmp`);
     const fd = fs.openSync(
-      marker,
+      temporary,
       fs.constants.O_WRONLY |
         fs.constants.O_CREAT |
         fs.constants.O_EXCL |
@@ -234,7 +261,52 @@ function provision(
     } finally {
       fs.closeSync(fd);
     }
+    try {
+      fs.linkSync(temporary, marker);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    } finally {
+      fs.rmSync(temporary, { force: true });
+    }
   }
+  // Also one that was here before, perhaps never synced, is durable before the
+  // core is started.
+  const fd = fs.openSync(
+    marker,
+    fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW,
+  );
+  try {
+    fs.fsyncSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+// Makes what a profile no core has served still lacks: its directories and its
+// marker, durable before the core is started over them.
+function provision(
+  stateRoot: string,
+  parent: fs.BigIntStats,
+  root: string,
+  directory: fs.BigIntStats,
+  computerId: string,
+): void {
+  ownSkeleton(root);
+  const computerPath = path.join(root, "computer");
+  for (const child of [
+    computerPath,
+    path.join(computerPath, "mutations"),
+    path.join(root, "chat"),
+    path.join(root, "task"),
+  ]) {
+    try {
+      fs.mkdirSync(child, { mode: 0o700 });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    }
+    privateDirectory(child);
+  }
+  publishMarker(root, computerId);
   for (const [held, before] of [
     [computerPath, privateDirectory(computerPath)],
     [root, directory],

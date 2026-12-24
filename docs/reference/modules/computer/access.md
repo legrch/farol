@@ -29,10 +29,20 @@ while the next desktop was choosing to create.
 replacing, so no part of a store is ever at the store's name: a creation that was
 killed or met a full disk published nothing and can be run again.
 
-The desktop asks its core to create
-until the store is published, and only over a profile holding no more than what
-is made before that. Anything else there is a former life, and a missing store
-stays refused (`apps/desktop/bridge/storage.ts`).
+The desktop asks its core to create until the store is published, and only over a
+profile holding no more than what is made before that, all of it the user's own
+and private (`apps/desktop/bridge/storage.ts`). Anything else there is a former
+life, and a missing store stays refused. That is judged from what is on disk, so
+a served profile stripped back to exactly the first files (an interrupted
+restore, a cleaner) is taken for a new one and gets an empty store under the same
+`profileId`. Nothing stored beside `go-core` tells the two apart: releases before
+the core wrote the settings document and the launch root's lifecycle markers. The
+new store holds nothing; what is served from then on is what the settings
+document says, and what only the lost files restricted is gone with them.
+
+A profile an earlier release already left broken is not repaired: a store cut
+short at its own name, or anything the desktop does not know beside a missing
+store (a Finder `.DS_Store` included), stays refused.
 
 The owner holds an exclusive native `flock` on its private lock file until
 `Close`. A second owner, including another process, cannot acquire this state.

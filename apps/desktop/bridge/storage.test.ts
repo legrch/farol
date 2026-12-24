@@ -30,6 +30,7 @@ const fixture = vi.hoisted(() => {
   const closed: number[] = [];
   const writes: string[] = [];
   const faults = new Map<string, string>();
+  const synced: Node[] = [];
   let nextInode = 20n;
   let nextFd = 10;
   const error = (code: string): Error =>
@@ -131,7 +132,24 @@ const fixture = vi.hoisted(() => {
       );
     },
     fsyncSync: (fd: number): void => {
-      if (!held.has(fd)) throw error("EBADF");
+      const n = held.get(fd);
+      if (!n) throw error("EBADF");
+      synced.push(n);
+    },
+    linkSync: (from: string, to: string): void => {
+      if (faults.get(to) === "RACE") {
+        // Another provisioner names the profile first.
+        file(
+          to,
+          JSON.stringify({
+            schema: "farol-native-profile/2",
+            profileId: "other-profile",
+            computerId: "computer",
+          }) + "\n",
+        );
+      }
+      if (nodes.has(to)) throw error("EEXIST");
+      nodes.set(to, node(from));
     },
     closeSync: (fd: number): void => {
       closed.push(fd);
@@ -163,6 +181,7 @@ const fixture = vi.hoisted(() => {
     nodes.clear();
     held.clear();
     faults.clear();
+    synced.length = 0;
     mkdirs.length = 0;
     opened.length = 0;
     closed.length = 0;
@@ -204,6 +223,7 @@ const fixture = vi.hoisted(() => {
     closed,
     writes,
     faults,
+    synced,
     reset,
     existing,
     file,
@@ -519,6 +539,71 @@ it.each(["", '{"schema":"farol-native-profile/2","prof'])(
       openNativeProfileStorage("/fixture/state", "computer").storeMode,
     ).toBe("create");
     expect(fixture.writes).toHaveLength(1);
+  },
+);
+
+it("syncs the marker again that an earlier run wrote", () => {
+  openNativeProfileStorage("/fixture/state", "computer");
+  fixture.synced.length = 0;
+  openNativeProfileStorage("/fixture/state", "computer");
+  expect(fixture.synced).toContain(
+    fixture.node("/fixture/state/go-core/profile.json"),
+  );
+});
+
+it("reads the identity another provisioner published first", () => {
+  fixture.faults.set("/fixture/state/go-core/profile.json", "RACE");
+  expect(openNativeProfileStorage("/fixture/state", "computer")).toEqual({
+    profileId: "other-profile",
+    root: "/fixture/state/go-core",
+    storeMode: "create",
+    settingsMutations: true,
+  });
+  expect(
+    [...fixture.nodes.keys()].filter((name) => name.endsWith(".tmp")),
+  ).toEqual([]);
+  expect(fixture.closed).toEqual(fixture.opened);
+});
+
+it("clears a marker a killed run had not yet named", () => {
+  openNativeProfileStorage("/fixture/state", "computer");
+  fixture.nodes.delete("/fixture/state/go-core/profile.json");
+  fixture.file("/fixture/state/go-core/.profile-left.tmp", "{");
+  expect(openNativeProfileStorage("/fixture/state", "computer").storeMode).toBe(
+    "create",
+  );
+  expect(fixture.nodes.has("/fixture/state/go-core/.profile-left.tmp")).toBe(
+    false,
+  );
+});
+
+it.each([
+  ["profile.json", "symlink"],
+  ["profile.json", "mode"],
+  ["profile.json", "owner"],
+  ["computer/computer-access.lock", "symlink"],
+  ["computer/computer-access.lock", "mode"],
+  ["computer/.computer-access-first.tmp", "owner"],
+  ["computer/mutations", "symlink"],
+  ["chat", "mode"],
+])(
+  "refuses a never-served profile with a foreign %s (%s), untouched",
+  (name, kind) => {
+    openNativeProfileStorage("/fixture/state", "computer");
+    const target = "/fixture/state/go-core/" + name;
+    if (!fixture.nodes.has(target)) fixture.file(target);
+    const node = fixture.node(target);
+    if (kind === "symlink") node.kind = "symlink";
+    else if (kind === "owner") node.uid = 502n;
+    else node.mode = node.kind === "directory" ? 0o40750n : 0o100640n;
+    fixture.mkdirs.length = 0;
+    fixture.writes.length = 0;
+    expect(() =>
+      openNativeProfileStorage("/fixture/state", "computer"),
+    ).toThrow("native_profile_storage_invalid");
+    expect(fixture.mkdirs).toEqual(["/fixture/state/go-core"]);
+    expect(fixture.writes).toEqual([]);
+    expect(fixture.node(target)).toBe(node);
   },
 );
 
