@@ -289,7 +289,7 @@ const failures = (body: string) =>
   body.match(/^event: response\.failed$/gmu)?.length ?? 0;
 
 async function failedWith(response: Response): Promise<string | undefined> {
-  return /"status":"failed","error":\{"code":"([A-Z_]+)"\}/u.exec(
+  return /"status":"failed","error":\{"code":"([A-Z_]+)","message":"\1"\}/u.exec(
     await response.text(),
   )?.[1];
 }

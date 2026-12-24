@@ -5,7 +5,7 @@ import { parse } from "@babel/parser";
 import { afterEach, expect, it, vi } from "vitest";
 import { createCoreReporters } from "../../apps/desktop/core/report";
 import { createTotalOperationsRecorder } from "../../apps/desktop/operations/recorder";
-import { desktopCoreArtifactRoot } from "../../apps/desktop/dev-core-layout";
+import { desktopCoreArtifactRoot } from "../../apps/desktop/core/layout";
 import type {
   DesktopCoreSelection,
   DesktopGoCore,

@@ -1,6 +1,8 @@
 package repo
 
 import (
+	"context"
+
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -15,5 +17,17 @@ type ProfileJournal interface {
 	Owner(taskID string) (ProfileOwner, error)
 	// Unreadable is AdmissionJournal's: no new turn can ever work over it.
 	Unreadable() bool
+	// List, Lookup and Read answer for every task of the journal and change
+	// nothing. The caller decides which of them it may name to anyone.
+	List(context.Context) ([]ProfileTask, error)
+	Lookup(ctx context.Context, operationID string) (*Operation, error)
+	Read(ctx context.Context, taskID string) (*Snapshot, error)
 	Close() error
+}
+
+// ProfileTask is one retained task. Pending is the action of its pending
+// operation, empty without one.
+type ProfileTask struct {
+	Snapshot Snapshot
+	Pending  task.Action
 }

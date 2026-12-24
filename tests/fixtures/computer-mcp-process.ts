@@ -19,7 +19,7 @@ export async function bundleComputerMcp() {
   const built = fs.mkdtempSync(path.join(os.tmpdir(), "farol-computer-mcp-"));
   const bundle = path.join(built, "computer-mcp.cjs");
   await build({
-    entryPoints: [path.resolve("apps/desktop/computer-mcp/main.ts")],
+    entryPoints: [path.resolve("apps/desktop/mcp/main.ts")],
     outfile: bundle,
     bundle: true,
     platform: "node",

@@ -88,7 +88,7 @@ describe("relay wiring in main", () => {
     expect(composition("tasks")).toContain("callerRelay: later.callerRelay,");
     const context = await readFile(contextSource, "utf8");
     expect(context.replace(/\s+/g, " ")).toContain(
-      "if (!controller || routeBRuntime.get()) return; const relay = callerRelay(); try { routeBRuntime.set( await startRouteBRuntime({ owner: routeTurnOwner(), surfaces: routeBTaskSurfaces, ready: writable, compaction: controller.continuity, ...(relay ? { relay } : {}), }), );",
+      "if (!contextController.get() || routeBRuntime.get()) return; const relay = callerRelay(); try { routeBRuntime.set( await startRouteBRuntime({ owner: routeTurnOwner(), surfaces: routeBTaskSurfaces, ready: writable, compaction, ...(relay ? { relay } : {}), }), );",
     );
   });
 

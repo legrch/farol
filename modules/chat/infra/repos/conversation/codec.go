@@ -2,9 +2,9 @@ package conversation
 
 import (
 	"encoding/json"
-	"strings"
 
 	"github.com/legrch/farol/modules/chat/domain/conversation"
+	"github.com/legrch/farol/pkg/kernel/domain/codec"
 )
 
 const (
@@ -29,40 +29,8 @@ func encode(record conversation.Record) []byte {
 		",\n  \"updatedAt\": " + quote(record.UpdatedAt) + "\n}\n")
 }
 
-// quote is JSON.stringify of a string. encoding/json escapes U+2028 and U+2029,
-// which JavaScript writes as they are.
-func quote(text string) string {
-	const digits = "0123456789abcdef"
-	var out strings.Builder
-	out.WriteByte('"')
-	for _, r := range text {
-		switch r {
-		case '"', '\\':
-			out.WriteByte('\\')
-			out.WriteRune(r)
-		case '\b':
-			out.WriteString(`\b`)
-		case '\f':
-			out.WriteString(`\f`)
-		case '\n':
-			out.WriteString(`\n`)
-		case '\r':
-			out.WriteString(`\r`)
-		case '\t':
-			out.WriteString(`\t`)
-		default:
-			if r < 32 {
-				out.WriteString(`\u00`)
-				out.WriteByte(digits[r>>4])
-				out.WriteByte(digits[r&15])
-			} else {
-				out.WriteRune(r)
-			}
-		}
-	}
-	out.WriteByte('"')
-	return out.String()
-}
+// quote is JSON.stringify of a string.
+func quote(text string) string { return string(codec.Quote(nil, text)) }
 
 // decode reads a file as the TypeScript store does: exactly the six keys, in
 // their own case, the last of repeated ones, and the address as it would have

@@ -431,6 +431,60 @@ it.each([
     await act(async () => root.unmount());
   },
 );
+it.each([
+  [{ ...ready, blockedBy: "UPDATE_BROWSER_OPEN" }, null],
+  [{ ...ready, blockedBy: "UPDATE_BROWSER_DRAFT" }, null],
+  [
+    { ...ready, blockedBy: "UPDATE_BROWSER_BUSY" },
+    "Wait for the active ChatGPT response",
+  ],
+  [
+    { ...ready, blockedBy: "UPDATE_BROWSER_STATE_UNKNOWN" },
+    "could not confirm that ChatGPT is idle",
+  ],
+  [
+    { phase: "recovery", version: "0.4.1", blockedBy: "UPDATE_BROWSER_DRAFT" },
+    "unsent ChatGPT draft",
+  ],
+  [
+    { ...ready, blockedBy: "UPDATE_CONNECTOR_ACTIVE" },
+    "Wait for the connection action in progress to finish before restarting.",
+  ],
+] as const)(
+  "shows the restart hold Install does not clear: %j",
+  async (view, message) => {
+    const f = await owner(view);
+    let emit!: (state: unknown) => void;
+    const api: UpdatesAPI = {
+      state: async () => ({ status: "unavailable" }),
+      onState: (listener) => {
+        emit = listener;
+        return vi.fn();
+      },
+      intent: vi.fn(),
+      close: vi.fn(),
+    };
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    await act(async () => root.render(<UpdatesWindow api={api} />));
+    await act(async () =>
+      emit({
+        status: "ready",
+        projection: projectUpdates(f.c.getSnapshot()),
+        pending: false,
+      }),
+    );
+    if (message) expect(host.textContent).toContain(message);
+    else {
+      // Install and Relaunch closes these itself, and the window says so.
+      expect(host.textContent).toContain("Farol will close open ChatGPT");
+      expect(host.textContent).not.toContain("before restarting so");
+      expect(host.textContent).not.toContain("Send or clear");
+    }
+    await act(async () => root.unmount());
+  },
+);
 it("does not treat a plain failure as an unknown outcome", async () => {
   const f = await owner({
     phase: "failed",

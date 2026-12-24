@@ -417,14 +417,17 @@ in the diff.
 ### TypeScript enforcement
 
 [`tooling/check-architecture.mjs`](../../tooling/check-architecture.mjs) keeps
-its blocking `ARCH_*` import rules and adds decision 7 in report mode, through
+its blocking `ARCH_*` import rules and adds decision 7 through
 the same enforcement switch as the Go checker
 ([`tooling/architecture-enforcement.mjs`](../../tooling/architecture-enforcement.mjs))
 and its own file,
 [`tooling/ts-architecture-enforcement.json`](../../tooling/ts-architecture-enforcement.json)
 (`migrated`, exact `baseline` rows, `exceptions`; `--write-baseline` only
 shrinks, `--admit-new` adds reviewed rows; `TS_REPORT_NEW`,
-`TS_BASELINE_STALE` and `TS_EXCEPTION_STALE` block). It scans `src/` and
+`TS_BASELINE_STALE` and `TS_EXCEPTION_STALE` block). A rule blocks in every
+scope listed for it under `migrated` and reports against the baseline rows
+elsewhere; `migratedFloor` in `tests/architecture/ts-architecture.test.ts` keeps
+a scope from leaving that list. The checker scans `src/` and
 `apps/desktop/`. A scope is the module under `src/modules`, otherwise the
 second path segment (`apps`, `boot`, `pkg`, `ui` under `src/`; `desktop` for
 `apps/desktop`).

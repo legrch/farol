@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { changeAuthority, holdAuthority } from "./authority.ts";
+import { changeAuthority, holdAuthority, type Held } from "./authority.ts";
 import {
   BridgeError,
   ReadExpiredError,
@@ -58,6 +58,10 @@ const crowded = (options: Asked) =>
   outcome(options, { status: "unavailable", code: "handler_backpressure" });
 const fails = (error: unknown) => () => {
   throw error;
+};
+// No hold of these tests is granted too late.
+const lapsed = () => {
+  throw new Error("lapsed");
 };
 const changed = (rest: object = {}) => ({
   status: "done",
@@ -146,7 +150,7 @@ describe("a hold of the authority on the pipe", () => {
 
   it("is released once, with what the caller says of the Agent", async () => {
     const h = harness(answers(granted), freed);
-    const held = await holdAuthority(h.link, "agent");
+    const held = await holdAuthority(h.link, "agent", lapsed);
     if (!held.held) throw new Error("not held");
     await Promise.all([held.release(true), held.release(false)]);
     expect(h.calls).toEqual([
@@ -168,7 +172,7 @@ describe("a hold of the authority on the pipe", () => {
         state: state("4"),
       }),
     );
-    await expect(holdAuthority(h.link, "agent")).resolves.toEqual({
+    await expect(holdAuthority(h.link, "agent", lapsed)).resolves.toEqual({
       held: false,
       status: "refused",
       code: "AUTHORITY_CHANGE_IN_PROGRESS",
@@ -179,21 +183,47 @@ describe("a hold of the authority on the pipe", () => {
 
   it("is not held after a lost answer or without a core", async () => {
     const h = harness(fails(new BridgeError("unknown", "backend_exited")));
-    await expect(holdAuthority(h.link, "update")).resolves.toMatchObject({
+    await expect(
+      holdAuthority(h.link, "update", lapsed),
+    ).resolves.toMatchObject({
       held: false,
       status: "unknown",
     });
     expect(h.calls).toHaveLength(1);
-    await expect(holdAuthority(null, "update")).resolves.toMatchObject({
+    await expect(holdAuthority(null, "update", lapsed)).resolves.toMatchObject({
       held: false,
       status: "refused",
     });
   });
 
+  // The caller was told it holds nothing, so only what it gave for this ends
+  // the hold.
+  it("hands a hold granted too late to its caller to end", async () => {
+    let late: ((value: Outcome) => void) | undefined;
+    let asked: Asked | undefined;
+    const h = harness((options) => {
+      asked = options;
+      late = options.late;
+      throw new ReadExpiredError();
+    }, freed);
+    const lapsed = vi.fn((release: Held["release"]) => void release(true));
+    await expect(holdAuthority(h.link, "agent", lapsed)).resolves.toMatchObject(
+      { held: false, status: "unknown" },
+    );
+    expect(lapsed).not.toHaveBeenCalled();
+    late!(outcome(asked!, { data: granted as unknown as Json }));
+    await Promise.resolve();
+    expect(h.calls.at(-1)).toEqual({
+      method: "computer.authority.release",
+      body: { id: "hold-1", agentRunning: true },
+    });
+    expect(h.calls).toHaveLength(2);
+  });
+
   it("asks a release again only while it provably never ran", async () => {
     vi.useFakeTimers();
     const h = harness(answers(granted), crowded, freed);
-    const held = await holdAuthority(h.link, "update");
+    const held = await holdAuthority(h.link, "update", lapsed);
     if (!held.held) throw new Error("not held");
     const ended = held.release();
     await vi.runAllTimersAsync();
@@ -204,7 +234,7 @@ describe("a hold of the authority on the pipe", () => {
       answers(granted),
       fails(new BridgeError("unknown", "timed_out")),
     );
-    const other = await holdAuthority(lost.link, "update");
+    const other = await holdAuthority(lost.link, "update", lapsed);
     if (!other.held) throw new Error("not held");
     await other.release();
     expect(lost.calls).toHaveLength(2);

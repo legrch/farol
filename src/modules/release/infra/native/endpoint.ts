@@ -1,5 +1,5 @@
 import {
-  GITHUB_RELEASES_API,
+  GITHUB_RELEASE_PAGES,
   GITHUB_RELEASE_REPOSITORY,
 } from "../../domain/github";
 
@@ -21,7 +21,7 @@ export function httpsUrl(value: string): URL | null {
 }
 
 export function initialKind(value: string): "api" | "asset" | null {
-  if (value === GITHUB_RELEASES_API) return "api";
+  if (GITHUB_RELEASE_PAGES.includes(value)) return "api";
   const url = httpsUrl(value);
   if (!url || url.href !== value || url.hostname !== "github.com" || url.search)
     return null;

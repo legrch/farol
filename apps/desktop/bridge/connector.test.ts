@@ -2376,14 +2376,15 @@ it.each([
       for (let n = 0; n < 32; n++) {
         outcomes.push(
           f.client
-            .request(methods[0]!, {}, { id: `ordinary-${n}` })
+            // Two of them, since one alone may have sixteen calls out.
+            .request(methods[n % 2]!, {}, { id: `ordinary-${n}` })
             .catch((error: unknown) => error),
         );
         ordinary.push(f.calls.at(-1)!);
       }
-      expect(ordinary.every((request) => request.method === methods[0])).toBe(
-        true,
-      );
+      expect(
+        ordinary.every((request, n) => request.method === methods[n % 2]),
+      ).toBe(true);
       expect(new Set(ordinary.map((request) => request.id)).size).toBe(32);
     };
     try {
@@ -2399,7 +2400,7 @@ it.each([
       }
       const sent = f.calls.length;
       await expect(
-        f.client.request(methods[0]!, {}, { id: "ordinary-overflow" }),
+        f.client.request(methods[2]!, {}, { id: "ordinary-overflow" }),
       ).rejects.toBeInstanceOf(RequestNotSentError);
       for (const selected of ["health", "polling"] as const)
         await expect(

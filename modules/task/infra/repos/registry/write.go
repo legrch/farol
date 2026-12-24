@@ -11,6 +11,7 @@ import (
 
 	"github.com/legrch/farol/modules/task/app/ports/repo"
 	"github.com/legrch/farol/modules/task/domain/registry"
+	"github.com/legrch/farol/pkg/durable"
 )
 
 // Save writes a temporary file beside the target and renames it over the target.
@@ -88,14 +89,7 @@ func (o *owned) Save(ctx context.Context, state registry.Stored, at time.Time, h
 
 // fill writes the whole temporary file, makes it durable and closes it.
 func fill(held folder, created file, name string, data []byte) (entry, error) {
-	_, err := created.Write(data)
-	if err == nil {
-		err = created.Sync()
-	}
-	if closed := created.Close(); err == nil {
-		err = closed
-	}
-	if err != nil {
+	if err := durable.Write(created, data, created.Sync); err != nil {
 		return entry{}, err
 	}
 	return held.stat(name)

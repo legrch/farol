@@ -58,16 +58,19 @@ async function service(
 // A core that records each request and answers as told.
 function core(answer: () => SettingsReply | Promise<SettingsReply>) {
   let show: (state: SettingsDocumentState) => void = () => {};
+  let announce = () => {};
   let sequence = 0;
   const link = {
     change: vi.fn<SettingsLink["change"]>(async () => answer()),
     custody: vi.fn(async (): Promise<CustodyReply> => answer()),
-    follow: ((follower: typeof show) => {
+    follow: ((follower: typeof show, told = () => {}) => {
       show = follower;
+      announce = told;
     }) as SettingsLink["follow"],
   };
   return {
     link,
+    announce: () => announce(),
     // Go shows the document as its own text.
     show: ({ document, error }: { document?: object; error?: string }) =>
       show({
@@ -262,6 +265,55 @@ describe("what Go answers", () => {
       { failure: "a" },
       { failure: "b" },
     ]);
+  });
+});
+
+describe("the link of a core started in place of a lost one", () => {
+  const revised = (revision: number) => ({
+    ...guidedSettingsFixture(),
+    revision,
+  });
+
+  it("is asked and shown from then on, and the old one no more", async () => {
+    const h = await service();
+    const old = core(() => done);
+    const announced = vi.fn();
+    h.view.attachDocuments(old.link, announced);
+    old.show({ document: revised(3) });
+    const next = core(() => done);
+    const told = vi.fn();
+    await h.view.replaceDocuments(next.link, told);
+    // Until the new core shows its own, the last document stays.
+    expect(shown(h.view).revision).toBe(3);
+    next.show({ document: revised(5) });
+    next.announce();
+    old.show({ document: revised(9) });
+    old.announce();
+    expect(shown(h.view).revision).toBe(5);
+    expect(announced).not.toHaveBeenCalled();
+    expect(told).toHaveBeenCalledOnce();
+    await h.view.updateGeneral({});
+    expect(old.link.change).not.toHaveBeenCalled();
+    expect(next.link.change).toHaveBeenCalledOnce();
+  });
+
+  it("leaves a change under way unknown and never sends it again", async () => {
+    let answer!: (reply: SettingsReply) => void;
+    const h = await attached(
+      () => new Promise<SettingsReply>((resolve) => (answer = resolve)),
+    );
+    const change = h.view.updateGeneral({});
+    await vi.waitFor(() => expect(h.link.change).toHaveBeenCalled());
+    const next = core(() => done);
+    const replaced = h.view.replaceDocuments(next.link);
+    answer({ status: "unknown" });
+    await expect(change).resolves.toMatchObject({
+      ok: false,
+      error: "SETTINGS_WRITE_FAILED",
+    });
+    await replaced;
+    expect(next.link.change).not.toHaveBeenCalled();
+    expect(h.link.change).toHaveBeenCalledOnce();
   });
 });
 

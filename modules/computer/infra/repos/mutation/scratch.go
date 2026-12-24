@@ -2,7 +2,6 @@ package mutation
 
 import (
 	"bytes"
-	"encoding/json"
 	domain "github.com/legrch/farol/modules/computer/domain/mutation"
 )
 
@@ -70,13 +69,7 @@ func encodeScratch(state *domain.State) ([]byte, error) {
 			r.Outcome.Directory = &d
 		}
 	}
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetEscapeHTML(false)
-	if enc.Encode(scratchEnvelope{Version: scratchVersion, Kind: scratchKind, Record: r}) != nil {
-		return nil, failure("WORKSPACE_MUTATION_STATE_INVALID")
-	}
-	raw, err := jsSeparators(buf.Bytes())
+	raw, err := spell(scratchEnvelope{Version: scratchVersion, Kind: scratchKind, Record: r})
 	if err != nil {
 		return nil, err
 	}
