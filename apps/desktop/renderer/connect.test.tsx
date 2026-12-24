@@ -224,6 +224,22 @@ describe("AddToChatGPT", () => {
     expect(host.textContent).not.toContain("App added and tested");
     expect(host.textContent).not.toContain("was added and tested");
   });
+
+  // Go drops the proof when the app is renamed: no mismatch is left to see.
+  it("says an app without a proof is added, with the test as the step", () => {
+    const { host } = setup({
+      dismissed: true,
+      appName: "Farol Next",
+      testedTunnel: null,
+    });
+    expect(host.textContent).not.toContain("tested during setup");
+    expect(host.textContent).not.toContain("App added and tested");
+    expect(host.textContent).toContain("App added");
+    expect(host.textContent).toContain(
+      "Choose Test in ChatGPT to confirm that ChatGPT reaches this Mac.",
+    );
+  });
+
   it("shows the saved-setup headings once Setup is completed", () => {
     const { host } = setup({ dismissed: true, appName: "Farol" });
     expect([...host.querySelectorAll("h3")].map((h) => h.textContent)).toEqual([

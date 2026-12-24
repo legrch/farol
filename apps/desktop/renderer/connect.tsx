@@ -1,4 +1,5 @@
 import { createPortal } from "react-dom";
+import { connectorAppTested } from "../../../src/pkg/product-settings/connector-app-selection";
 import { engineDown } from "../../../src/pkg/ipc/runtime";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -56,7 +57,7 @@ export function AddToChatGPT({
     previousName.current = selectedName;
   }, [appName, selectedName]);
   const nameChanged = appName !== selectedName;
-  // Setup's success is about the tunnel it used. A proof or an app choice of
+  // A finished Setup is about the tunnel it used. A proof or an app choice of
   // another tunnel says nothing about this one.
   const replaced = [
     connector.attachment ?? connector.lastVerifiedAttachment,
@@ -64,6 +65,7 @@ export function AddToChatGPT({
   ].some((made) => made != null && made.tunnelId !== connector.tunnelId);
   const savedSetup =
     settings.setup.journey.dismissed && !nameChanged && !replaced;
+  const tested = connectorAppTested(connector);
   useEffect(() => {
     onSetupInputsChange?.(nameChanged);
   }, [nameChanged, onSetupInputsChange]);
@@ -356,7 +358,9 @@ export function AddToChatGPT({
 
         <p className="description">
           {savedSetup
-            ? "Your app was added and tested during setup."
+            ? tested
+              ? "Your app was added and tested during setup."
+              : "Your app was added during setup."
             : "Create a new app, or use the one already connected to this tunnel."}
         </p>
         <SetupWalkthrough
@@ -443,7 +447,7 @@ export function AddToChatGPT({
             <p role="status">{freshTest.message}</p>
           )}
           <p className="description" id="setup-test-blocked">
-            {showSavedSetup
+            {showSavedSetup && tested
               ? "A new connection test is optional. Current connection status is shown on Home."
               : waitingForConfirmation
                 ? separateAvailable
@@ -462,14 +466,18 @@ export function AddToChatGPT({
                 ? "alert"
                 : "status"
             }
-            data-result-state={showSavedSetup ? "success" : gate.state}
+            data-result-state={
+              showSavedSetup ? (tested ? "success" : "missing") : gate.state
+            }
             data-confirmation-pending={
               (!showSavedSetup && waitingForConfirmation) || undefined
             }
           >
             <strong>
               {showSavedSetup
-                ? "App added and tested"
+                ? tested
+                  ? "App added and tested"
+                  : "App added"
                 : gate.allowed
                   ? "ChatGPT is connected"
                   : waitingForConfirmation
@@ -486,7 +494,9 @@ export function AddToChatGPT({
             </strong>
             <p>
               {showSavedSetup
-                ? "Setup is saved. View Home for the current connection status, or run a new test below when you need one."
+                ? tested
+                  ? "Setup is saved. View Home for the current connection status, or run a new test below when you need one."
+                  : "Choose Test in ChatGPT to confirm that ChatGPT reaches this Mac."
                 : gate.state === "missing"
                   ? "Add the app above, then run the check once."
                   : waitingForConfirmation

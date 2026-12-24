@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { setupStepCheck } from "./setup-gate";
 import type { RendererFacade, WindowSnapshot } from "./contract";
 import { engineDown } from "../../pkg/ipc/runtime";
+import { connectorAppTested } from "../../pkg/product-settings/connector-app-selection";
 import { Settings, retainedSetupIntents, useSetupIntents } from "./settings";
 import { setupChecklist } from "./setup-navigation";
 import { adjacentSetupSection, visibleSetupSection } from "./setup-checklist";
@@ -194,7 +195,14 @@ export function Setup({ snapshot, facade, onInputsChanged }: Props) {
                             signin: "Sign-in completed during setup",
                             folders: "Workspaces selected during setup",
                             connection: "Mac connected during setup",
-                            attachment: "App added and tested in ChatGPT",
+                            attachment:
+                              snapshot.configuration?.status === "ready" &&
+                              connectorAppTested(
+                                snapshot.configuration.settings.connectors
+                                  .secureMcp,
+                              )
+                                ? "App added and tested in ChatGPT"
+                                : "App added in ChatGPT",
                           }[entry.step]
                         : entry.liveState === "verified"
                           ? {
