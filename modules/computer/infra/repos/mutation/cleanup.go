@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"unicode/utf8"
 
@@ -225,13 +224,7 @@ func encodeScratchCleanup(state *domain.ScratchCleanupState) ([]byte, error) {
 	if f := state.Failure(); f != nil {
 		r.Failure = &scratchOutcome{Code: f.Code, Source: f.Source}
 	}
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetEscapeHTML(false)
-	if enc.Encode(scratchCleanupEnvelope{Version: scratchCleanupVersion, Kind: scratchCleanupKind, Record: r}) != nil {
-		return nil, failure("WORKSPACE_MUTATION_STATE_INVALID")
-	}
-	raw, err := jsSeparators(buf.Bytes())
+	raw, err := spell(scratchCleanupEnvelope{Version: scratchCleanupVersion, Kind: scratchCleanupKind, Record: r})
 	if err != nil {
 		return nil, err
 	}

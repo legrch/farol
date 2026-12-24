@@ -11,6 +11,9 @@ import {
   fencesNothing,
   folderCheck,
   onlyFileMark,
+  STOP_INTENT,
+  STOP_UNCONFIRMED,
+  unconfirmedStop,
 } from "./command-eligibility";
 import {
   actionFeedback,
@@ -77,13 +80,15 @@ export function Settings({
     Object.values(feedback.intents).map(
       (intent) => settledEdit(intent, current) ?? intent,
     );
-  // A lost receipt holds everything but the support export, which holds and is
-  // held by nothing besides its own pending run.
+  // A lost receipt holds everything but the owner's Stop and the support export,
+  // which holds and is held by nothing besides its own pending run.
   const permitted = (
     current: WindowSnapshot,
     ...[kind, workspaceId]: Parameters<Actions["allowed"]>
   ) =>
-    (kind === "support.export" || !feedback.unretained) &&
+    (kind === "support.export" ||
+      kind === "connector.stop" ||
+      !feedback.unretained) &&
     commandAllowed(current, kind, workspaceId, retained(current));
   const allowed: Actions["allowed"] = (kind, workspaceId) =>
     permitted(snapshot, kind, workspaceId);
@@ -106,7 +111,11 @@ export function Settings({
         ? "The connection stop is not confirmed, so folder access is not checked."
         : null
     : feedback.unretained || computerFences.unknown
-      ? "The last action could not be confirmed. Refresh its saved result before continuing; do not repeat it."
+      ? [snapshot.intents[STOP_INTENT], feedback.intents[STOP_INTENT]].some(
+          unconfirmedStop,
+        )
+        ? STOP_UNCONFIRMED
+        : "The last action could not be confirmed. Refresh its saved result before continuing; do not repeat it."
       : computerFences.pending
         ? "Wait for the current check to finish."
         : snapshot.status !== "current" ||
@@ -269,6 +278,9 @@ export function Settings({
         // Keep every unresolved dependency, even when a newer independent
         // request owns the page message. Refresh/remount cannot settle it.
         feedback.intents[id] = result;
+        // A folder change keeps its own lost Stop, which this one settles.
+        if (command.kind === "connector.stop" && result.state === "applied")
+          folderSetupByWindow.get(facade)?.access.stopConfirmed();
         report(
           command.kind === "onboarding.open-help" && result.state === "applied"
             ? "Opened in your default browser. Return to Farol to continue setup."
@@ -278,9 +290,10 @@ export function Settings({
         return { state: "attempted", result };
       } catch {
         // Keep a local fence too if an adapter throws before retaining its
-        // intent; an export fences nothing even then.
+        // intent; an export fences nothing even then. A lost Stop is held by
+        // its own receipt alone, which a confirmed second Stop replaces.
         const lost: Intent = { id, state: "unknown", code: null };
-        const holds = !fencesNothing(id);
+        const holds = !fencesNothing(id) && id !== STOP_INTENT;
         feedback.unretained ||= holds;
         feedback.intents[id] = lost;
         report(
@@ -310,7 +323,8 @@ export function Settings({
     ? said?.text
     : !said?.result
       ? undefined
-      : said.result.state === "unknown" && !fencesNothing(said.result.id)
+      : unconfirmedStop(said.result) ||
+          (said.result.state === "unknown" && !fencesNothing(said.result.id))
         ? "Farol could not confirm the last action; do not repeat it."
         : said.text;
   if (!displayedSettings)

@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/modules/chat/domain/operation"
 	"github.com/legrch/farol/pkg/descriptor"
+	"github.com/legrch/farol/pkg/durable"
 )
 
 // Save writes a temporary file beside the target, makes it durable, renames it
@@ -86,14 +87,7 @@ func (r *Repository) Save(ctx context.Context, journal operation.Journal, next o
 
 // fill writes the whole temporary file, makes it durable and closes it.
 func fill(held folder, created file, name string, data []byte) (entry, error) {
-	_, err := created.Write(data)
-	if err == nil {
-		err = created.Sync()
-	}
-	if closed := created.Close(); err == nil {
-		err = closed
-	}
-	if err != nil {
+	if err := durable.Write(created, data, created.Sync); err != nil {
 		return entry{}, err
 	}
 	return held.stat(name)

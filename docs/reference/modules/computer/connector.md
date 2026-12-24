@@ -533,11 +533,17 @@ yet told, and keeps what Go last showed once the core is gone.
   save-and-connect, and builds the window's receipt from the one step the answer
   names. It keeps the window's one connector command at a time.
 - `connector/launch.ts` tells Go that the launch is done and that a command was
-  answered.
-- `connector/supervisor.ts` passes sleep and wake on and projects what Go shows.
-  `check-health` records nothing: over an ended or unhealthy tunnel it asks Go to
-  sample.
+  answered. Where the owner took the connector over before that, it still tells
+  the launch, as one that is not settled: Go then looks after a file mark, which
+  it does only from the launch on, and makes no plain start. After Quit or an
+  installed update began it tells no launch.
+- `connector/supervisor.ts` passes sleep and wake on, from the moment it follows
+  the connection, so also during the launch resume, and projects what Go shows.
+  It follows one connection: that of a core started in place of a lost one
+  instead of the old one. `check-health` records nothing: over an ended or
+  unhealthy tunnel it asks Go to sample.
 - `connector/remote.ts` reads the tunnel Go owns. It configures and starts none.
+  `reset` forgets what an ended core showed; nothing composed calls it yet.
 - `host/collect.ts` asks `stop` of kind `quit` once, whenever a core runs, with the
   deadline of the Quit; over a start under way it is eight seconds at most, so that
   the core can close behind it. Only `done` confirms it.
