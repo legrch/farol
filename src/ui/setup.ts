@@ -42,16 +42,6 @@ export function routeReadiness(
   return "not-configured";
 }
 
-type LocalHostContract = Pick<
-  NonNullable<ProductSettings["nativeHosts"]["codex"]>,
-  "localVerification"
->;
-
-type LocalHostSummary = Pick<
-  NonNullable<ProductSettings["nativeHosts"]["codex"]>,
-  "localVerification" | "protocol" | "version"
->;
-
 // Whether the Computer verification on record still describes the workspace
 // and config generation in front of the owner.
 //
@@ -89,4 +79,3 @@ export function setupStepStale(
       )
     : false;
 }
-

@@ -1,10 +1,6 @@
 import { connectorWorkspaceSelection } from "../pkg/product-settings/choice";
 import { selectedConnectorApp } from "../pkg/product-settings/connector-app-selection";
-import {
-  ProductConfigurationCommandSchema,
-  type ProductConfigurationCommand,
-  type ProductSettings,
-} from "../pkg/product-settings/contract";
+import { type ProductSettings } from "../pkg/product-settings/contract";
 import {
   routeReadiness,
   setupStepStale,
@@ -137,4 +133,3 @@ export function externalConnectorChallengeAllowed(
     !facts.outcomeUnknown
   );
 }
-

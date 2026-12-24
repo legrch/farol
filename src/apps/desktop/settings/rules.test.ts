@@ -7,56 +7,10 @@ import {
   settingsError,
   withoutRecovery,
 } from "./rules";
-import { ownerSettingsComputerApproval } from "../../../../tests/support/approval";
-
 const COMPUTER_ID = "5f7c2b0e-3a1d-4e8b-9c6a-0d4f1e2b3a45";
 const sha = (digit: string): string => digit.repeat(64);
 
 const fresh = (): ProductSettings => defaultSettings(() => COMPUTER_ID);
-
-const withWorkspace = (
-  settings: ProductSettings,
-  rootIdentity?: { device: string; inode: string },
-): ProductSettings => ({
-  ...settings,
-  computer: {
-    ...settings.computer,
-    workspaces: [
-      {
-        workspaceId: "workspace-1",
-        root: "/Users/example/project",
-        label: "Project",
-        access: "read",
-        excludedPaths: [],
-        ...(rootIdentity ? { rootIdentity } : {}),
-      },
-    ],
-  },
-});
-
-const withComputerVerification = (
-  settings: ProductSettings,
-): ProductSettings => ({
-  ...settings,
-  setup: {
-    ...settings.setup,
-    computer: {
-      ...settings.setup.computer,
-      configured: true,
-      reachable: "reachable",
-      needsAction: null,
-      verified: {
-        profile: "computer.local.read/1",
-        runtimeGeneration: "runtime-1",
-        buildId: sha("c"),
-        protocol: "readonly-workspace/1",
-        configRevision: settings.computer.generation,
-        workspaceId: "workspace-1",
-        verifiedAt: "2026-09-01T00:00:00.000Z",
-      },
-    },
-  },
-});
 
 describe("settingsError", () => {
   it.each(["CONFIG_RENAME_REQUIRED", "SETTINGS_CORRUPT", "SETTINGS_UNSAFE"])(
@@ -104,8 +58,7 @@ describe("readiness helpers", () => {
     expect("recovery" in stripped).toBe(false);
     expect(stripped.needsAction).toBe("x");
   });
-
-  });
+});
 
 describe("defaultSettings", () => {
   it("builds a valid first-run document from the supplied id", () => {
@@ -147,6 +100,4 @@ describe("connector rules", () => {
       ),
     ).toBe(false);
   });
-
-            });
-
+});

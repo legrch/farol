@@ -1,4 +1,4 @@
-import type { ProductSettings, SecureMcpConnector } from "./contract";
+import type { SecureMcpConnector } from "./contract";
 
 // An app label is a routing choice, not proof of attachment. The local MCP
 // challenge receipt still has to match the current build/runtime/workspace.

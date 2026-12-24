@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   externalConnectorChallengeAllowed,
   onboardingFacts,
@@ -7,7 +7,6 @@ import {
 
 import {
   fixtureBuildId,
-  fixtureWorkspaceId,
   guidedSettingsFixture,
 } from "../../tests/fixtures/guided-onboarding";
 
@@ -35,7 +34,7 @@ const prepared: OnboardingFacts = {
 };
 
 describe("onboarding snapshot projection", () => {
-                it("does not trust ready runtime evidence after a connector or build changes", () => {
+  it("does not trust ready runtime evidence after a connector or build changes", () => {
     const settings = guidedSettingsFixture();
     expect(onboardingFacts(settings, "f".repeat(64)).runtimeCurrent).toBe(
       false,

@@ -3,32 +3,17 @@ import { ProductConfigurationCommandSchema } from "../../src/pkg/product-setting
 import {
   AGENT_AUTHORITY_CHANGED,
   agentAuthorityUnchanged,
-  type ShellActionContext,
-  type ShellActionProvenance,
 } from "../../src/ui/shell-action-policy";
 
-const noProvenance: ShellActionProvenance = {
-  eventId: null,
-  source: null,
-  authWindowGeneration: null,
-};
-
-const writing: ShellActionContext = {
-  draftHeld: true,
-  currentAuthWindowGeneration: null,
-  handledEventIds: new Set(),
-};
-
-describe("what a shell action may do to an assignment being written", () => {
-    it("uses a separate command for a completed background app check", () => {
+describe("the commands a shell action relies on", () => {
+  it("uses a separate command for a completed background app check", () => {
     expect(
       ProductConfigurationCommandSchema.safeParse({
         kind: "chatgpt.verification-return",
       }).success,
     ).toBe(true);
   });
-
-                  });
+});
 
 describe("whether a surviving assignment may still be run", () => {
   const grant = {
@@ -66,4 +51,3 @@ describe("whether a surviving assignment may still be run", () => {
     expect(AGENT_AUTHORITY_CHANGED).toContain("run it again");
   });
 });
-

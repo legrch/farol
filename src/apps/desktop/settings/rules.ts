@@ -54,21 +54,6 @@ export function connectorConfigured(
   );
 }
 
-// What the owner chose about this computer. A generation move that leaves it as
-// it was came from Farol's own file mark or folder check.
-function ownerChoices(settings: ProductSettings): string {
-  const {
-    generation: _generation,
-    pendingEdit: _pendingEdit,
-    workspaces,
-    ...computer
-  } = settings.computer;
-  return JSON.stringify([
-    computer,
-    workspaces.map(({ accessCheck: _check, ...folder }) => folder),
-  ]);
-}
-
 export function defaultSettings(id: () => string): ProductSettings {
   return ProductSettingsSchema.parse({
     schema: 1,
