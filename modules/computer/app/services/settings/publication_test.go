@@ -1186,24 +1186,34 @@ func TestAWriteThatTakesNothingIsNotSavedOverAFailedWithdrawal(t *testing.T) {
 	}
 }
 
+// codexAt is a check of the Codex file at path, as the owner's choice saves it.
+func codexAt(path string) rules.Change {
+	return rules.RecordHost(rules.Host{ExecutablePath: path, ExecutableSHA256: strings.Repeat("a", 64), Version: "1.2.3",
+		Protocol: "codex-app-server/v2", SchemaSHA256: strings.Repeat("b", 64), BuildID: strings.Repeat("c", 64)},
+		"2026-10-04T09:00:00.000Z")
+}
+
+func chosenCodex(t *testing.T) *document.Object {
+	t.Helper()
+	d, err := codexAt("/x/codex")(verified(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
 // Forgetting the chosen Codex takes a route to the owner's files and account
 // away, with or without a Task route on it: it is saved over a failed
 // withdrawal as the removal of a folder is. Another choice takes nothing.
 func TestForgettingTheChosenCodexIsSavedWhereTheWithdrawalFails(t *testing.T) {
-	chosen := func(t *testing.T) *document.Object {
-		return verified(t).With("nativeHosts.codex", document.New(document.Pair{Key: "executablePath", Value: "/x/codex"}))
-	}
 	for name, saved := range map[string]*document.Object{
-		"alone":              chosen(t),
-		"under a Task route": chosen(t).With("nativeHosts.taskRoute", route(t, "1")),
+		"alone":              chosenCodex(t),
+		"under a Task route": chosenCodex(t).With("nativeHosts.taskRoute", route(t, "1")),
 	} {
 		s, w := open(t, saved)
 		w.served, w.withdraw, w.asked, w.moved = true, errPort, nil, true
-		another := func(d *document.Object) (*document.Object, error) {
-			return d.With("revision", d.Count("revision")+1).With("nativeHosts.codex.executablePath", "/y/codex"), nil
-		}
 		if name == "alone" {
-			outcome(t, change(t, s, ChangeCommand{Edit: another, Host: true}), Unknown, "SETTINGS_WRITE_FAILED")
+			outcome(t, change(t, s, ChangeCommand{Edit: codexAt("/y/codex"), Host: true}), Unknown, "SETTINGS_WRITE_FAILED")
 		}
 		outcome(t, change(t, s, ChangeCommand{Edit: rules.ClearHost, Host: true}), Done, "SETTINGS_SAVED_ACCESS_HELD")
 		if w.file.At("nativeHosts.codex") != nil || w.served || w.fenced.Load() {
@@ -1273,13 +1283,8 @@ func TestWhatCountsAsTakenOverAFailedWithdrawal(t *testing.T) {
 		}
 		return with(t, func(f *document.Object) *document.Object { return f.With("excludedPaths", paths) })
 	}
-	chosen := func(t *testing.T) *document.Object {
-		return verified(t).With("nativeHosts.codex", document.New(document.Pair{Key: "executablePath", Value: "/x/codex"})).
-			With("nativeHosts.taskRoute", route(t, "1"))
-	}
-	another := func(d *document.Object) (*document.Object, error) {
-		return d.With("revision", d.Count("revision")+1).With("nativeHosts.codex.executablePath", "/y/codex").
-			With("nativeHosts.taskRoute", nil), nil
+	routed := func(t *testing.T) *document.Object {
+		return chosenCodex(t).With("nativeHosts.taskRoute", route(t, "1"))
 	}
 	for name, row := range map[string]struct {
 		saved func(*testing.T) *document.Object
@@ -1287,7 +1292,7 @@ func TestWhatCountsAsTakenOverAFailedWithdrawal(t *testing.T) {
 		takes bool
 	}{
 		"a rename, which drops what the generation proved": {verified, rename, false},
-		"another Codex file, which drops the route":        {chosen, another, false},
+		"another Codex file, which drops the route":        {routed, codexAt("/y/codex"), false},
 		"a folder without identity removed":                {unidentified, removal, true},
 		"a folder without identity made read only":         {unidentified, readOnly, true},
 		"a folder under more exclusions than one holds":    {excluded, removal, true},
@@ -1324,11 +1329,19 @@ func TestAReductionAskedAgainIsAnsweredAsHeld(t *testing.T) {
 		readOnly := rules.Ruled(func(s rules.State) (rules.Delta, error) {
 			return rules.SetAccess(s, folderID, authority.ReadAccess)
 		})
-		outcome(t, change(t, s, ChangeCommand{Edit: readOnly}), status, code)
+		press := func() Outcome {
+			t.Helper()
+			result, err := s.Change(ByOwner(t.Context()), ChangeCommand{Edit: readOnly})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return result.Outcome
+		}
+		outcome(t, press(), status, code)
 		if order := w.order(); order != "withdraw hold save" {
 			t.Fatal(code, order)
 		}
-		outcome(t, change(t, s, ChangeCommand{Edit: readOnly}), status, code)
+		outcome(t, press(), status, code)
 		if order := w.order(); strings.Contains(order, "withdraw") || strings.Contains(order, "hold") {
 			t.Fatal(code, order)
 		}
