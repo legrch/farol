@@ -4,6 +4,7 @@ package tunnel
 
 import (
 	"bytes"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -35,6 +36,8 @@ type command struct {
 	timeout     time.Duration
 	// stdout and stderr, when set, keep what the command said.
 	stdout, stderr *bytes.Buffer
+	// lock, set for the tunnel only, is the taken lock the client inherits.
+	lock *os.File
 }
 
 // command runs executable in the private root with nothing inherited from this
