@@ -570,18 +570,49 @@ question is out at a time. Any answer keeps the connection. None ends it, unless
 call whose loss ends the connection is still within its time then: that call may
 hold Go's reader, so the question decides nothing and that call decides by itself.
 
-A lost answer of any other call ends the connection. That is every effect without
-a receiver, and the methods that are reads by their wire kind but hand something
-out once, record something, or have an owner that gives its channel up with the
-answer: `expiresAlone` in [`lane.ts`](../apps/desktop/bridge/lane.ts) names them.
+The answer of any other call is final for somebody. That is every effect without a
+receiver, and the methods that are reads by their wire kind but hand something out
+once, record something, or have an owner that gives its channel up with the answer:
+`expiresAlone` in [`lane.ts`](../apps/desktop/bridge/lane.ts) names them. Losing
+such a call ends the connection, and its outcome is unknown.
 
 Go serves one ordinary request after the other. A read without a receiver
 therefore waits at least 15 seconds, longer than a save takes, whatever shorter
-timeout its caller names. A call whose loss ends the connection is given those 15
-seconds on top of its own time, up to 30 in all, so that one slow save before it
-does not end the engine. Only an absolute host deadline cuts either shorter. A lost
-effect is not lost alone: what its owner holds as unconfirmed would then stay so
-for as long as the engine lives.
+timeout its caller names. A final call is given those 15 seconds on top of its own
+time, up to 30 in all. An absolute host deadline cuts either shorter.
+
+An effect in the list below is not given up at that limit: the client asks the same
+question and lets the effect wait until that is settled, at most 15 seconds more.
+This holds only for an engine that is there and silent. One whose end is seen, or
+whose pipe closes, ends the wait at once. An effect with a host deadline is not
+waited for longer, and none is while Quit or an update is under way or an owner's
+Stop runs: they hold `hurry()`, which also ends a wait that is already past its
+limit.
+
+### What proves a lost effect
+
+Go writes the answer of a request that is not concurrent before it reads the next
+one, and the same reader answers `core.status`. So once the question that followed
+such an effect is answered, the answer of that effect has arrived before it. The
+list `ordered` in [`schema.json`](../api/desktop/v1/schema.json) names the effects
+this is relied on for, and both peers are generated from it: Go refuses to serve
+one of them as concurrent, and the desktop waits longer for no other. A new method
+gets the longer wait only by being added there. The answer says more than any read
+sent afterwards could:
+
+| Effect                                               | Existing read            | What only the answer tells                            |
+| ---------------------------------------------------- | ------------------------ | ----------------------------------------------------- |
+| `task.registry.*`                                    | `task.registry.read`     | which command made the state; the ticket of a Cancel  |
+| `chat.operation.*`, `chat.check.*`                   | `chat.operation.read`    | whether the record is durable; the grant of a Send    |
+| `chat.task.submit`, `finish`, `cancel` and `recover` | `chat.operation.read`    | the same, and what the finished task left             |
+| `computer.check.claim`, `prepare` and `advance`      | `computer.check.observe` | whether this claim was the first; the right to a Send |
+
+The owners of these effects therefore ask nothing again after a slow answer: they
+get it, and nothing is in doubt. `chat.task.prepare` is not in the list: it runs
+beside other requests, and no read proves its end. Where Go itself answers
+`unknown`, a read proves no more: the registry is fenced and shows its last
+committed state, and a ledger record that can be read may not survive a crash. That
+doubt stays until another engine has read the files.
 
 Wire responses are checked before the host maps a sequenced ID back to its
 caller's ID. An unknown outcome is never asked for again by the client.

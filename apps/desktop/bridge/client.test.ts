@@ -11,7 +11,12 @@ import {
   type BackendLifecycleObservation,
 } from "./client.ts";
 import { Decoder, frame } from "./frame.ts";
-import type { Json, Request } from "./wire.ts";
+import {
+  answeredInOrder,
+  methodKinds,
+  type Json,
+  type Request,
+} from "./wire.ts";
 
 vi.mock("node:child_process", () => ({ spawn: vi.fn() }));
 
@@ -188,29 +193,177 @@ describe("a read that is not answered in time", () => {
     ["chat.operation.recover", 8000, 23000],
     ["task.registry.edit", 8000, 23000],
     ["computer.check.claim", 8000, 23000],
-    ["computer.settings.document.publish", 30000, 30000],
+    ["task.registry.open", 20000, 30000],
   ])(
-    "waits for %s past the save before it, then loses it for good",
+    "keeps %s and its client when Go answers it before the question",
     async (method, timeoutMs, limit) => {
       vi.useFakeTimers();
       const f = await connected();
-      const call = (operationId: string) =>
-        f.client.request(method, {}, { operationId, timeoutMs });
-      const slow = call("slow");
+      const slow = f.client.request(
+        method,
+        {},
+        { id: "slow", operationId: "effect", timeoutMs },
+      );
       await vi.advanceTimersByTimeAsync(limit - 1);
-      f.reply(f.asked(method)[0]!);
-      await expect(slow).resolves.toMatchObject({ operationId: "slow" });
-      const lost = failure(call("lost"));
-      await vi.advanceTimersByTimeAsync(limit);
+      expect(f.asked("core.status")).toHaveLength(0);
+      await vi.advanceTimersByTimeAsync(behindSaveMillis);
+      for (const request of [...f.sent]) f.reply(request);
+      await expect(slow).resolves.toMatchObject({
+        requestId: "slow",
+        operationId: "effect",
+        status: "ok",
+      });
+      await vi.advanceTimersByTimeAsync(2 * behindSaveMillis);
+      expect(f.client.verifiedContext.backendGeneration).toBe("backend");
+      expect(f.client.lifecycleObservations).toEqual([]);
+      expect(f.sent.map((request) => request.method)).toEqual([
+        method,
+        "core.status",
+      ]);
+    },
+  );
+
+  it.each([
+    ["the question is answered without it", true, 23_000],
+    ["nothing is answered", false, 23_000 + behindSaveMillis + 1],
+  ])(
+    "loses an effect for good when %s",
+    async (_name, answered, lostAtMillis) => {
+      vi.useFakeTimers();
+      const f = await connected();
+      const lost = failure(
+        f.client.request(
+          "task.registry.edit",
+          {},
+          { operationId: "effect", timeoutMs: 8000 },
+        ),
+      );
+      await vi.advanceTimersByTimeAsync(23_000);
+      expect(f.client.verifiedContext).toBeDefined();
+      if (answered) f.reply(f.asked("core.status")[0]!);
+      await vi.advanceTimersByTimeAsync(lostAtMillis - 23_000);
       expect(await lost).toMatchObject({
         state: "unknown",
         code: "response_timeout",
       });
       expect(() => f.client.verifiedContext).toThrow("backend_unavailable");
-      expect(f.asked(method)).toHaveLength(2);
+      expect(f.asked("task.registry.edit")).toHaveLength(1);
+      expect(f.asked("core.status")).toHaveLength(1);
+    },
+  );
+
+  it.each(
+    Object.keys(methodKinds).filter(
+      (method) =>
+        methodKinds[method as keyof typeof methodKinds] === "effect" &&
+        !answeredInOrder(method),
+    ),
+  )(
+    "ends the client at the limit of %s, which no order holds for",
+    async (method) => {
+      vi.useFakeTimers();
+      const f = await connected();
+      const lost = failure(
+        f.client.request(
+          method,
+          {},
+          { operationId: "effect", timeoutMs: 8000 },
+        ),
+      );
+      await vi.advanceTimersByTimeAsync(23_000);
+      expect(await lost).toMatchObject({ code: "response_timeout" });
+      expect(() => f.client.verifiedContext).toThrow("backend_unavailable");
       expect(f.asked("core.status")).toHaveLength(0);
     },
   );
+
+  it.each(["its child ends", "its pipe closes"])(
+    "loses a waiting effect at once when %s",
+    async (how) => {
+      vi.useFakeTimers();
+      const f = await connected();
+      const lost = failure(
+        f.client.request(
+          "task.registry.edit",
+          {},
+          { operationId: "effect", timeoutMs: 8000 },
+        ),
+      );
+      await vi.advanceTimersByTimeAsync(24_000);
+      expect(f.client.verifiedContext).toBeDefined();
+      if (how === "its child ends") f.child.emit("close", null, "SIGKILL");
+      else f.child.stdout.end();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(await lost).toMatchObject({ state: "unknown" });
+    },
+  );
+
+  it("lets no effect wait past its limit while somebody hurries", async () => {
+    vi.useFakeTimers();
+    const f = await connected();
+    const edit = () =>
+      f.client.request(
+        "task.registry.edit",
+        {},
+        { operationId: "effect", timeoutMs: 8000 },
+      );
+    // One hold that was let go, twice, leaves the wait as it was.
+    const release = f.client.hurry();
+    release();
+    release();
+    const slow = edit();
+    await vi.advanceTimersByTimeAsync(22_999);
+    f.client.hurry()();
+    await vi.advanceTimersByTimeAsync(1);
+    for (const request of [...f.sent]) f.reply(request);
+    await expect(slow).resolves.toMatchObject({ status: "ok" });
+    const held = failure(edit());
+    f.client.hurry();
+    await vi.advanceTimersByTimeAsync(22_999);
+    expect(f.client.verifiedContext).toBeDefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await held).toMatchObject({ code: "response_timeout" });
+    expect(f.asked("core.status")).toHaveLength(1);
+  });
+
+  it("ends the wait of an effect that is past its limit when somebody hurries", async () => {
+    vi.useFakeTimers();
+    const f = await connected();
+    const lost = failure(
+      f.client.request(
+        "task.registry.edit",
+        {},
+        { operationId: "effect", timeoutMs: 8000 },
+      ),
+    );
+    await vi.advanceTimersByTimeAsync(23_000);
+    expect(f.client.verifiedContext).toBeDefined();
+    f.client.hurry();
+    expect(() => f.client.verifiedContext).toThrow("backend_unavailable");
+    expect(await lost).toMatchObject({
+      state: "unknown",
+      code: "response_timeout",
+    });
+  });
+
+  it("lets an effect share the question that a lost read asked", async () => {
+    vi.useFakeTimers();
+    const f = await connected();
+    const slow = f.client.request(
+      "task.registry.edit",
+      {},
+      { operationId: "effect", timeoutMs: 8000 },
+    );
+    const expired = failure(f.client.request(read, {}));
+    await vi.advanceTimersByTimeAsync(behindSaveMillis);
+    await expired;
+    await vi.advanceTimersByTimeAsync(23_000 - behindSaveMillis);
+    for (const request of [...f.sent]) f.reply(request);
+    await expect(slow).resolves.toMatchObject({ status: "ok" });
+    await vi.advanceTimersByTimeAsync(2 * behindSaveMillis);
+    expect(f.asked("core.status")).toHaveLength(1);
+    expect(f.client.verifiedContext.backendGeneration).toBe("backend");
+  });
 
   it("ends the client when the question is not answered either", async () => {
     vi.useFakeTimers();
@@ -255,14 +408,16 @@ describe("a read that is not answered in time", () => {
     await vi.advanceTimersByTimeAsync(19_000);
     f.reply(f.asked("chat.task.finish")[0]!);
     await expect(slow).resolves.toMatchObject({ status: "ok" });
-    // The next question is one of its own, and an effect lost after it ends the
-    // client at its own time.
+    // The next question is one of its own, and an effect that is still open after
+    // it asks another at its own time.
     const lost = failure(finish());
     void observe();
     await vi.advanceTimersByTimeAsync(29_999);
     expect(f.asked("core.status")).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(behindSaveMillis);
+    expect(f.asked("core.status")).toHaveLength(3);
     expect(f.client.verifiedContext).toBeDefined();
-    await vi.advanceTimersByTimeAsync(1);
+    await vi.advanceTimersByTimeAsync(2);
     expect(await lost).toMatchObject({ code: "response_timeout" });
     expect(() => f.client.verifiedContext).toThrow("backend_unavailable");
   });

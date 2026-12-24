@@ -49,7 +49,8 @@ func (o *Outcome) WithRefusalReason(explain func(code string) string) *Outcome {
 
 type Method struct {
 	// Trusted boot opts in only for handlers that await a reciprocal desktop
-	// capability. All existing owners remain serialized by default.
+	// capability. All existing owners remain serialized by default, and those
+	// that wire.AnsweredInOrder names always: New refuses them otherwise.
 	Concurrent bool
 	Handle     func(context.Context, Request) (*Outcome, error)
 	// AfterReply is a trusted, nonblocking local delivery notification. True
@@ -91,6 +92,11 @@ func New(config Config) (*Server, error) {
 	for name, method := range config.Methods {
 		if !wire.KnownMethod(name) || name == "core.handshake" || name == "core.status" || method.Handle == nil {
 			return nil, errors.New("invalid method registration")
+		}
+		// The desktop takes an answer to core.status for the proof that these
+		// were answered before it, which holds only on the reader's own path.
+		if method.Concurrent && wire.AnsweredInOrder(name) {
+			return nil, fmt.Errorf("%s is answered in order and cannot be concurrent", name)
 		}
 		methods[name] = method
 	}
