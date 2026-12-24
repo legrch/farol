@@ -80,8 +80,9 @@ func (r *Repository) segmentEntries(file *os.File, info fs.FileInfo, data []byte
 	return read
 }
 
-// readFile reads one file. It reports false for one that gave nothing and may
-// give something another time, with its name and size unchanged.
+// readFile reads one file. It reports false for one that did not open or whose
+// bytes did not come, which may go otherwise another time with the file as it
+// is. What the file's own size or bytes settle stands.
 func (r *Repository) readFile(name, fingerprint string, labels []audit.Label) (segmentRead, bool) {
 	damaged := segmentRead{AuditRead: repo.AuditRead{Corrupt: 1}}
 	file, info, err := r.open(name, os.O_RDONLY)
@@ -90,7 +91,7 @@ func (r *Repository) readFile(name, fingerprint string, labels []audit.Label) (s
 	}
 	defer file.Close()
 	if info.Size() > r.limits.SegmentBytes+audit.Slack {
-		return damaged, false
+		return damaged, true
 	}
 	segment := audit.Segment(name)
 	if known, ok := r.reads[name]; segment && ok && known.stamp == stampOf(info) && known.labels == fingerprint {
@@ -103,7 +104,7 @@ func (r *Repository) readFile(name, fingerprint string, labels []audit.Label) (s
 	if !segment {
 		counters, ok := audit.ParseCounters(data)
 		if !ok {
-			return damaged, false
+			return damaged, true
 		}
 		return segmentRead{before: -1, AuditRead: repo.AuditRead{Counters: counters}}, true
 	}

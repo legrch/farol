@@ -207,3 +207,27 @@ func TestALogInTheStateOfAReadIsNotReadAgain(t *testing.T) {
 		}
 	}
 }
+
+// A file can come and go while the log is read, and the read saw what the state
+// told before it does not have.
+func TestAReadOfAChangingLogStandsForNoState(t *testing.T) {
+	s, store, _ := composed(t)
+	ctx := context.Background()
+	store.state = "one"
+	appended(t, s, entry(t, 1, nil))
+	ask := func() {
+		t.Helper()
+		if _, err := s.Snapshot(ctx, SnapshotQuery{Writer: writer}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	store.during = func() { store.state = "two" }
+	ask()
+	store.state, store.during = "one", nil
+	before := store.reads
+	ask()
+	ask()
+	if store.reads != before+1 {
+		t.Fatal(store.reads - before)
+	}
+}

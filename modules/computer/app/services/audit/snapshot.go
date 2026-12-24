@@ -102,8 +102,8 @@ func (s *Service) hold(read held) {
 // made again.
 func (s *Service) take(writer string) held {
 	labels, now := s.current(), s.Clock.Now().UnixMilli()
-	// The state is told before the read, so that a change made during the read
-	// shows the next time.
+	// The state is told before the read and again after it: a read stands for a
+	// state only where nothing changed while it was made.
 	mark := s.mark(writer, labels)
 	for _, each := range s.held {
 		if mark != "" && each.mark == mark && each.from <= now && now < each.until {
@@ -113,7 +113,7 @@ func (s *Service) take(writer string) held {
 	}
 	read := s.read(labels, writer)
 	out := held{counters: read.Counters, corrupt: read.Corrupt, incomplete: read.Incomplete, entries: make([][]byte, len(read.Entries))}
-	if now < read.Until {
+	if mark != "" && now < read.Until && s.mark(writer, labels) == mark {
 		out.mark, out.from, out.until = mark, now, read.Until
 	}
 	if out.counters.RecentRejections == nil {
