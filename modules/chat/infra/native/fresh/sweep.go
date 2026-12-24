@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/legrch/farol/modules/chat/domain/journal"
@@ -142,10 +143,8 @@ func discard(ctx context.Context, root int, name, digest, profileID string, uid 
 		if leaf == resultsChild {
 			flags = unix.AT_REMOVEDIR
 		}
-		for _, present := range chatNames {
-			if present == leaf && !remove(chat, leaf, flags) {
-				return
-			}
+		if slices.Contains(chatNames, leaf) && !remove(chat, leaf, flags) {
+			return
 		}
 	}
 	if len(inside) != 0 && !remove(session, chatChild, unix.AT_REMOVEDIR) {
