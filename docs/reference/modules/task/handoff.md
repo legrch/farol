@@ -274,7 +274,9 @@ as after a volume was renumbered, has no way once the route is gone, and
 started with.
 
 It takes no answer, so a turn that completed by itself stays `running` in the
-journal until a current route reads it. Nothing of it is saved. Without a grant
+journal until a current route reads it. Nor does it store what a turn reports: a
+turn stopped this way stays `running` there until a repeat of the same stop, or a
+current route, reads it. Nothing of it is saved. Without a grant
 read in this run, as after a restart of the engine with the route already gone,
 there is no way: `canStop` is false and a stop answers `TASK_UNAVAILABLE`.
 

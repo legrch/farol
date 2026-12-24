@@ -120,9 +120,11 @@ func TestTheOwnersFolderSwitchFromOnToAStoppedTask(t *testing.T) {
 	m.ended(made, "interrupted")
 }
 
-// The switch turned off over a running task leaves the owner's stop, and its end
-// is told by the list too.
-func TestAStopWithTheFolderSwitchedOffIsSeenToEndByTheList(t *testing.T) {
+// The switch turned off over a running task leaves the owner's stop. The list
+// alone does not learn of its end: the client that stored what the turn reports
+// is of the route that was cleared, and the one that only stops stores nothing.
+// Asking the same stop again reads Codex, and then the list tells it.
+func TestAStopWithTheFolderSwitchedOffIsSeenToEndByARepeatAlone(t *testing.T) {
 	t.Parallel()
 	m := ready(t, control)
 	made := m.create("create-1", "goal")
@@ -132,9 +134,15 @@ func TestAStopWithTheFolderSwitchedOffIsSeenToEndByTheList(t *testing.T) {
 	if stopped := m.ownerStops(made, "create-1", "owner-stop-1"); !stopped.Requested || stopped.Receipt.State != "known" {
 		t.Fatalf("stop %+v", stopped)
 	}
-	m.reached(1, 1, 0, 1)
 	m.codex.interrupt(t, threadOf(made))
-	m.ended(made, "interrupted")
+	if row := m.owned(made, "create-1", "running", false); !row.CancelRequested {
+		t.Fatalf("after the stop %+v", row)
+	}
+	if stopped := m.ownerStops(made, "create-1", "owner-stop-1"); !stopped.Ended {
+		t.Fatalf("the same stop later %+v", stopped)
+	}
+	m.owned(made, "create-1", "interrupted", false)
+	m.reached(1, 1, 0, 1)
 }
 
 // A folder approved for seeing only starts nothing, whatever the launch allows.

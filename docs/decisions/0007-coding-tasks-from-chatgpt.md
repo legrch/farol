@@ -30,4 +30,9 @@ Each row is built in its simplest form until the owner says otherwise.
 - Nothing finds the socket, home and Codex project of a folder, which turning a
   folder on needs. The switch cannot be lent by a build before that.
 - Farol does not learn that a turn waits for an approval: it reads as running.
+- After a stop with the folder switched off or its route gone, the list alone
+  does not learn that the turn ended: it keeps saying that the stop was asked and
+  taken. With the folder on it does, a disconnect included. The turn's reports
+  are stored by the client of the route, which is closed for the one that only
+  stops.
 - Nothing here was run against a real Codex.
