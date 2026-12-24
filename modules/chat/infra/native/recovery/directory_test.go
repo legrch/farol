@@ -309,7 +309,16 @@ func TestComputerDirectoryAdmitsWhatItsWritersAdd(t *testing.T) {
 	if err := computerDirectory(context.Background(), public); !refused(err) {
 		t.Fatal("a public record is admitted", err)
 	}
-	directory := build(t)
+	// A journal and its witness go together; a first write stands for one.
+	for _, half := range used[:2] {
+		if err := computerDirectory(context.Background(), build(t, half)); !refused(err) {
+			t.Fatal("half a pair is admitted", half, err)
+		}
+	}
+	if err := computerDirectory(context.Background(), build(t, used[1], ".computer-stop-prerequisite-first.tmp")); err != nil {
+		t.Fatal("a first write beside its witness is refused", err)
+	}
+	directory := build(t, used[1])
 	if err := os.Mkdir(filepath.Join(directory.Path, used[0]), 0700); err != nil {
 		t.Fatal(err)
 	}

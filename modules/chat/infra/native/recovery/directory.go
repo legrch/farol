@@ -59,10 +59,13 @@ func withTaskInventory(ctx context.Context, root profile.Root, visit func() erro
 }
 
 // Namespaces requires the exact top-level inventory of all three roots: an
-// empty Task, the fixed Computer names, and the Chat claims, journal, results
-// directory and steps handoff attempt/commit pairs. It closes the lifecycle
-// inspector's deliberately narrower snapshot scope: no hidden staging, unknown
-// file, unrelated result or task is excused because a snapshot looks empty.
+// empty Task, the Computer root's, and the Chat claims, journal, results
+// directory and steps handoff attempt/commit pairs. The Computer root holds its
+// fixed names and may hold, by name, what ComputerExtra admits: the journals and
+// witnesses of its Access Store, in pairs that store can open, and the private
+// files of its writes. None of those is read. It closes the lifecycle
+// inspector's deliberately narrower snapshot scope: no unknown file, unrelated
+// result or task is excused because a snapshot looks empty.
 func Namespaces(ctx context.Context, computer, chat, task profile.Root, steps int) error {
 	if ctx == nil || ctx.Err() != nil || steps < 1 || steps > 1024 {
 		return profile.Fail(profile.Refused)
@@ -94,9 +97,10 @@ func kinds(names map[string]recoverydomain.Kind) map[string]uint32 {
 const extras = 64
 
 // computerDirectory requires a closed Computer root's inventory: its fixed
-// names, and only the files Computer's writers add to them.
+// names, and only the files Computer's writers add to them, as its store can
+// open them.
 func computerDirectory(ctx context.Context, root profile.Root) error {
-	return inventory(ctx, root, kinds(recoverydomain.ComputerNames()), recoverydomain.ComputerExtra)
+	return inventory(ctx, root, kinds(recoverydomain.ComputerNames()), recoverydomain.ComputerExtra, recoverydomain.ComputerPaired)
 }
 
 // Directory requires root to be the exact private directory it names, holding
@@ -105,12 +109,13 @@ func computerDirectory(ctx context.Context, root profile.Root) error {
 // with every claim and lock file empty. The directory must not change while it
 // is read.
 func Directory(ctx context.Context, root profile.Root, expected map[string]uint32) error {
-	return inventory(ctx, root, expected, nil)
+	return inventory(ctx, root, expected, nil, nil)
 }
 
 // inventory is Directory over a root that may also hold the files optional
-// admits, each judged like an expected one.
-func inventory(ctx context.Context, root profile.Root, expected map[string]uint32, optional func(string) bool) (resultErr error) {
+// admits, each judged like an expected one. whole, where given, judges the names
+// together.
+func inventory(ctx context.Context, root profile.Root, expected map[string]uint32, optional func(string) bool, whole func([]string) bool) (resultErr error) {
 	if ctx == nil || ctx.Err() != nil || len(expected) > 2052 {
 		return profile.Fail(profile.Refused)
 	}
@@ -160,7 +165,7 @@ func inventory(ctx context.Context, root profile.Root, expected map[string]uint3
 			return profile.Fail(profile.Refused)
 		}
 	}
-	if required != len(expected) || ctx.Err() != nil || unix.Fstat(fd, &after) != nil || !validRoot(after) || before.Mtim != after.Mtim || before.Ctim != after.Ctim || unix.Lstat(root.Path, &named) != nil || !validRoot(named) {
+	if required != len(expected) || whole != nil && !whole(names) || ctx.Err() != nil || unix.Fstat(fd, &after) != nil || !validRoot(after) || before.Mtim != after.Mtim || before.Ctim != after.Ctim || unix.Lstat(root.Path, &named) != nil || !validRoot(named) {
 		return profile.Fail(profile.Refused)
 	}
 	return nil

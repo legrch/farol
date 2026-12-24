@@ -257,7 +257,9 @@ func (original *preservedInventory) Verify(ctx context.Context, preserved *store
 
 // preservedNamespaces is the exact native inventory of the three roots. An
 // initial empty handoff chain has zero stage pairs; nonempty canonical stages
-// have exactly their numbered attempt/commit pairs. No other name is excused.
+// have exactly their numbered attempt/commit pairs. The Computer root may also
+// hold, by name, what ComputerExtra admits, as ComputerPaired accepts it. No
+// other name is excused.
 func preservedNamespaces(ctx context.Context, computer, chat, task profile.Root, steps int) error {
 	if ctx == nil || ctx.Err() != nil || !recoverydomain.PreservedSteps(steps) {
 		return profile.Fail(profile.Refused)

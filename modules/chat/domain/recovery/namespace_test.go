@@ -27,6 +27,29 @@ func TestNamespaceInventories(t *testing.T) {
 			t.Errorf("ComputerExtra(%q) is admitted", name)
 		}
 	}
+	const (
+		ledger, witness, first = "computer-stop-prerequisite.json", "computer-stop-prerequisite.present", ".computer-stop-prerequisite-first.tmp"
+		history, seen          = "computer-connection-check-history.json", "computer-connection-check-history.present"
+		old, mark              = "computer-connection-check.json", "computer-connection-check.present"
+	)
+	for _, names := range [][]string{
+		nil, {first}, {ledger, witness}, {witness, first}, {ledger, witness, first}, {history, seen},
+		{seen, ".computer-connection-check-history-first.tmp"}, {old, mark}, {ledger, witness, history, seen, old, mark},
+	} {
+		if !ComputerPaired(names) {
+			t.Error("refused", names)
+		}
+	}
+	for _, names := range [][]string{
+		{ledger}, {witness}, {history}, {seen}, {old}, {mark}, {ledger, first}, {ledger, seen}, {history, witness},
+		// A first write of another journal stands for none.
+		{witness, ".computer-connection-check-history-first.tmp"}, {seen, first},
+		{mark, ".computer-connection-check-first.tmp"}, {ledger, witness, mark},
+	} {
+		if ComputerPaired(names) {
+			t.Error("admitted", names)
+		}
+	}
 	base := map[string]Kind{"chat-lifecycle.claim": File, "chat-lifecycle.json": File, "chat-handoff.claim": File, "chat-results": Directory}
 	if got := ChatNames(0); !reflect.DeepEqual(got, base) {
 		t.Fatalf("ChatNames(0) = %v", got)

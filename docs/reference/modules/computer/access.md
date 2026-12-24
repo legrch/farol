@@ -106,7 +106,10 @@ Always there: `computer-access.json`, the empty `computer-access.lock` and
 `.mutation-writer.lock`, and `mutations/`. There once used: the Stop ledger, the
 connection-check history and the predecessor's check journal, each with its
 witness; and the private files of this store's writes, which a killed one leaves
-until the next opening. Recovery reads none of the second group. Everything else
+until the next opening. Recovery reads none of the second group, but refuses by
+name a pair that this store could never open again: a journal without its
+witness, or a witness without its journal or, for the Stop ledger and the check
+history, the bytes of its first write. Everything else
 refuses, the transition journal included: no product code writes it, and its
 mark in the lock refuses the root by itself. The previous release requires the
 first group alone, so it refuses a used profile as it did before.

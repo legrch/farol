@@ -1,3 +1,5 @@
+//go:build darwin || linux
+
 package engine
 
 import (
@@ -78,17 +80,21 @@ func TestTheRecoveryReadsAComputerRootItsWritersUsed(t *testing.T) {
 
 // rootName is how Computer's stores spell a name of their own in their root, or
 // the beginning of a private one.
-var rootName = regexp.MustCompile(`^(?:\.(?:computer|mutation)-.*|computer-.*\..*|mutations.*)$`)
+var rootName = regexp.MustCompile(`^(?:\.(?:computer|mutation)-.*|computer-[a-z-]+(\..*)?|mutations.*)$`)
 
 // Every name Computer's stores spell for their root is one the recovery
 // inventory knows. A new file of theirs fails here until the inventory says what
 // recovery makes of it.
 func TestTheRecoveryInventoryKnowsEveryNameOfComputerStores(t *testing.T) {
 	t.Parallel()
-	// Refused on purpose, with the reason.
+	// Spelled like a name of the root and not admitted to it, with the reason.
 	refused := map[string]string{
 		"computer-transition.json": "no product caller writes it, and the mark it puts in the lock already refuses the root",
 		"mutations-leftovers":      "only builds no release carried made it, and a fresh start empties and removes it",
+		"computer-leftovers":       "a directory of the desktop's state directory, outside the profile",
+		"computer-authority":       "a directory of the connector's state, outside the profile, and the source of a refusal",
+		"computer-approval":        "the source of a refusal, no file",
+		"computer-policy":          "the source of a refusal, no file",
 	}
 	admitted := func(name string) bool {
 		_, required := recoverydomain.ComputerNames()[name]

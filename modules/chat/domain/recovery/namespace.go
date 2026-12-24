@@ -44,6 +44,29 @@ func ComputerExtra(name string) bool {
 	return slices.Contains(computerJournals, name) || computerUnpublished.MatchString(name)
 }
 
+// computerPairs are the journals of that store with the witness of each, and
+// the private name of a first write where this release makes one.
+var computerPairs = []struct{ journal, witness, first string }{
+	{"computer-stop-prerequisite.json", "computer-stop-prerequisite.present", ".computer-stop-prerequisite-first.tmp"},
+	{"computer-connection-check-history.json", "computer-connection-check-history.present", ".computer-connection-check-history-first.tmp"},
+	// The predecessor's journal, which nothing finishes.
+	{"computer-connection-check.json", "computer-connection-check.present", ""},
+}
+
+// ComputerPaired says, by name alone, whether the journals and witnesses among
+// names are ones Computer's store can open again. It refuses for good a journal
+// without its witness, and a witness without its journal or the first write that
+// an opening names as it.
+func ComputerPaired(names []string) bool {
+	for _, pair := range computerPairs {
+		journal, witness := slices.Contains(names, pair.journal), slices.Contains(names, pair.witness)
+		if journal && !witness || witness && !journal && !slices.Contains(names, pair.first) {
+			return false
+		}
+	}
+	return true
+}
+
 // ChatNames is the exact top-level inventory of a closed Chat root whose
 // handoff chain has steps attempt and commit pairs.
 func ChatNames(steps int) map[string]Kind {
