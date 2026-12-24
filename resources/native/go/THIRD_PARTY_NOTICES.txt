@@ -501,7 +501,7 @@ Source: verified Go module LICENSE
    See the License for the specific language governing permissions and
    limitations under the License.
 
-github.com/legrch/netgex v1.11.1 (MIT)
+github.com/legrch/netgex v1.12.0 (MIT)
 Source: verified Go module LICENSE
 
 MIT License
