@@ -518,6 +518,22 @@ Where Go differs from the desktop, on purpose:
 - The rows of Quit's Stop and of a recovery's halt are Farol's own (`Setup`).
   The desktop says `You`.
 
+### The owner's Stop without its answer
+
+The saved runtime is rewritten only once a Stop is confirmed, and the lifecycle's
+`stopping` marker is raised by every halt. So the owner's Stop writes a mark of
+its own, the `owner-stop` file beside the lifecycle's markers, before it
+withdraws or halts anything. While it stands, Farol connects nothing by itself:
+the launch, the successor of a lost core, a called-off update and a recovery are
+refused with `CONNECTOR_STOP_UNCONFIRMED`, as also where the mark cannot be
+read. The owner's own start goes on.
+
+The mark goes once the Stop's answer is saved, or once a later start of the
+owner is done; a Stop taken while that start ran keeps its own. A Quit and an
+update neither write nor remove it. A Stop that was refused or not confirmed
+leaves it. Where the mark cannot be written the halt goes on all the same. A
+version from before the mark does not read it.
+
 ### What the desktop asks
 
 `app/services/connection` is what the desktop calls of this owner and of the
