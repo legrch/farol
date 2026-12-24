@@ -410,10 +410,13 @@ not written. The support report is a point-in-time view: the desktop first gives
 its queue up to one second to reach the log, and exports whether or not it did.
 
 Activity reads the same durable snapshot as Home's Recent activity. It offers
-source/outcome filters, search and expandable details. Unknown/pending rows link
-to Unresolved actions, without granting replay. Support export includes the same
-validated metadata and diagnostics; its ordinary non-log fields retain a 64 KiB
-bound, with a separate 12 MiB bound for a report containing a validated log.
+source/outcome filters, search and expandable details. It renders the newest 100
+entries and adds 100 older ones on request; filters and search read all of them,
+a linked entry is always rendered, and a newer entry removes none.
+Unknown/pending rows link to Unresolved actions, without granting replay. Support
+export includes the same validated metadata and diagnostics; its ordinary non-log
+fields retain a 64 KiB bound, with a separate 12 MiB bound for a report
+containing a validated log.
 
 ## Support report
 

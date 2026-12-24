@@ -1021,6 +1021,89 @@ it("promises a later result only for work that is still running", async () => {
     c.dispose();
   }
 });
+const many = (count: number): ActivityEntry[] =>
+  Array.from({ length: count }, (_, n) => ({
+    ...entries[0]!,
+    id: `row-${n}`,
+    at: n + 1,
+    target: { workspace: `W${n}` },
+    operation: `W${n}`,
+  }));
+it("renders a page of a long log and still reaches every row of it", async () => {
+  const f = fixture(),
+    c = new WindowController(f.api);
+  await c.start();
+  const host = document.createElement("div"),
+    root = createRoot(host);
+  document.body.append(host);
+  const show = (activity: ActivityEntry[], activityId?: string) =>
+    act(async () =>
+      root.render(
+        <OperationsActivity
+          snapshot={{
+            ...c.getSnapshot(),
+            activity,
+            destination: {
+              ...c.getSnapshot().destination,
+              ...(activityId ? { activityId } : {}),
+            },
+          }}
+          facade={{} as RendererFacade}
+        />,
+      ),
+    );
+  const rows = () => [...host.querySelectorAll(".operation-row")];
+  const older = () =>
+    [...host.querySelectorAll("button")].find(
+      (item) => item.textContent === "Show older activity",
+    );
+  const search = async (value: string) => {
+    const input = host.querySelector<HTMLInputElement>('input[type="search"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )!.set!.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  };
+  try {
+    const log = many(450);
+    await show(log);
+    expect(rows()).toHaveLength(100);
+    expect(host.textContent).toContain("Showing 100 of 450");
+    await act(async () => older()!.click());
+    expect(rows()).toHaveLength(200);
+    expect(document.activeElement).toBe(rows()[100]!.querySelector("summary"));
+    // A newer row pushes none of the shown ones out.
+    await show([
+      ...log,
+      {
+        ...log[0]!,
+        id: "newer",
+        at: 1000,
+        target: { workspace: "Newer" },
+        operation: "Newer",
+      },
+    ]);
+    expect(rows()).toHaveLength(201);
+    expect(rows().at(-1)!.textContent).toContain("W250");
+    // The search reads the whole log, and clearing it starts from the top.
+    await search("W0");
+    expect(rows()).toHaveLength(1);
+    expect(older()).toBeUndefined();
+    await search("");
+    expect(rows()).toHaveLength(100);
+    // A link to an old row shows it.
+    await show(log, "row-200");
+    expect(rows()).toHaveLength(250);
+    expect(rows().at(-1)!.textContent).toContain("W200");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    c.dispose();
+  }
+});
 it("finds a row by the name it is shown under", () => {
   expect(
     activitySearchText({
