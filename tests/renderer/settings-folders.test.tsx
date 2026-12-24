@@ -579,6 +579,33 @@ describe("Setup Folders page after a folder check nobody confirmed", () => {
   );
 });
 
+describe("Setup Folders page after a release whose first read failed", () => {
+  // These are reads only: the check itself is never sent again.
+  it("reads again until the controls are free", async () => {
+    vi.useFakeTimers();
+    try {
+      const h = await folders(quiet());
+      h.reply(async (command) => {
+        if (command.kind === "computer.verify-workspace")
+          throw Error("scripted lost reply");
+        return { ok: true, snapshot: h.configuration() };
+      });
+      const add = () => h.button("+ Add workspace")!;
+      await act(async () => h.row("scratch").querySelector("button")!.click());
+      vi.mocked(h.f.api.bootstrap).mockRejectedValueOnce(Error("no engine"));
+      await act(async () => vi.advanceTimersByTimeAsync(61_000));
+      expect(add().disabled).toBe(true);
+      await act(async () => vi.advanceTimersByTimeAsync(6_000));
+      expect(add().disabled).toBe(false);
+      expect(
+        h.sent().filter(({ kind }) => kind === "computer.verify-workspace"),
+      ).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe("Setup Folders page after a failed check of a connected Mac", () => {
   it("says the connection is still stopped and offers Connect", async () => {
     const h = await folders(readySettings());

@@ -24,6 +24,9 @@ type FolderSetup = {
 };
 export const folderSetupByWindow = new WeakMap<RendererFacade, FolderSetup>();
 
+// A folder check that could not be confirmed is read again after this.
+const READ_AGAIN_MS = 5_000;
+
 function connected(facade: RendererFacade): boolean {
   const configuration = facade.getSnapshot().configuration;
   return (
@@ -326,12 +329,20 @@ export function Folders(props: PageProps) {
   refresh.current = actions.refresh;
   useEffect(() => {
     if (lapsesAt === null) return;
-    const timer = setTimeout(
-      () => void refresh.current(),
-      Math.max(0, lapsesAt - Date.now()),
-    );
-    return () => clearTimeout(timer);
-  }, [lapsesAt]);
+    let shown = true;
+    let timer = setTimeout(read, Math.max(0, lapsesAt - Date.now()));
+    // Only a read, and again while it released nothing: a failed or overtaken
+    // one is not the end of it.
+    async function read() {
+      await refresh.current().catch(() => null);
+      if (shown && folderFlow.access.checkLapsesAt() === lapsesAt)
+        timer = setTimeout(read, READ_AGAIN_MS);
+    }
+    return () => {
+      shown = false;
+      clearTimeout(timer);
+    };
+  }, [lapsesAt, folderFlow]);
   const paused =
     adding || folderFlow.busy || folderFlow.access.requiresReadback();
   const tooMany = folderLimitNotice(settings.computer.workspaces);
