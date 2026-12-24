@@ -81,11 +81,15 @@ type HandoffLifetime interface {
 	// Hold lets one change or observation in at a time, so that what was read
 	// from the journal still holds when the next intent is stored.
 	Hold(context.Context) (release func(), err error)
-	// Dispatch runs a claimed effect once. An answer means the intent is in the
+	// TryHold is Hold without the wait: nil while another call is inside.
+	TryHold(context.Context) (release func())
+	// Dispatch runs a claimed effect once, to its end also when the call that
+	// asked is gone: a write the journal cannot finish fences it. An answer means the intent is in the
 	// journal; an error other than task.ErrUnknown means nothing happened.
 	Dispatch(context.Context, HandoffScope, HandoffEffect) (task.Receipt, error)
-	// Read runs read over the observing client, which cannot change a task.
-	Read(ctx context.Context, scope HandoffScope, read func(HandoffTurn, repo.SelectedJournal) error) error
+	// Read runs read over the observing client, which cannot change a task, with
+	// a context that outlives the call for the same reason.
+	Read(ctx context.Context, scope HandoffScope, read func(context.Context, HandoffTurn, repo.SelectedJournal) error) error
 	// Standing says whether this run still holds the turn's admission, and
 	// whether an unknown outcome ended the task's control for this run.
 	Standing(context.Context, task.CurrentBinding) (live, fenced bool)
