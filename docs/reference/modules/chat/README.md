@@ -826,9 +826,9 @@ prepared task's owner, and in the journal of a deep-test attempt by
 [one-shot operations](oneshot.md#deep-test-and-connection-test)).
 `apps/desktop/chat/ledger.ts` is the one caller of both in the app:
 
-- a Send follows only a granted answer to the call that stored its intent: a
-  deep test's `chat.check.intent`, an attachment task's `chat.task.submit`; any other answer
-  that is not a plain refusal drops the preview and is reported as unconfirmed;
+- a Send follows only a granted answer to the call that stored its intent, a deep
+  test's `chat.check.intent`; any other answer that is not a plain refusal drops
+  the preview and is reported as unconfirmed;
 - a done answer whose record is not in the phase its command ends in is unknown;
   a cancelled preview keeps refused and unknown apart up to the window;
 - recovery is asked once, at the start of the app, before anything can send;
@@ -874,7 +874,9 @@ A read-only task has no record and no copy: its one Send is the Go read intent
 from the admission to the Send, and `desktop/read` serves them as
 `chat.readonly.*`; `app/services/dispatch` sends a queued turn once
 (`chat.conversation.dispatch`). [One-shot operations](oneshot.md) has the steps.
-An attachment task has both:
+An attachment task has both. `chat.task.prepare`, `submit`, `finish` and `cancel`
+serve it, and nothing in the desktop calls them: the app asks only `recover` and
+`current`.
 
 - `prepare` copies the picked files, then records the operation; a record that
   was not stored keeps no copy. Of two preparations one is held. `current` and
@@ -914,15 +916,12 @@ elsewhere nothing is staged. No failure names a file, and neither a prompt nor a
 file name reaches a log or a code. The path the picker answered crosses the wire
 once.
 
-`apps/desktop/chat/prepared.ts` is the desktop's side. It shows the preview,
-opens the picker and drives the page of an attachment task with the message Go
-wrote. It asks `current` before the picker, counts the calls that write the
-ledger with its own, keeps no preview and permits no click from the Quit claim on, and lets Quit
-wait for every removal of copies (`attachment-staging`): first for the admitted
-commands, which may still start one, then for the removals, so that a late
-failure is in the drain receipt. The core is closed all the same. The saved
-conversation is still asked at the same three points: after the picker, with the
-submit and directly before the click.
+`apps/desktop/chat/prepared.ts` is the desktop's side. It asks `recover` once for
+each engine, and Quit waits for that removal of copies (`attachment-staging`), so
+that a late failure is in the drain receipt; the core is closed all the same. It
+asks `current` for a read-only task: before the file picker opens, and when the
+account of a pending preview is asked about. Of a held preview it names the
+one on screen.
 
 ## Turn and five-slot scheduling
 
