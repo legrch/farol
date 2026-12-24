@@ -68,14 +68,19 @@ describe("createShellRequests", () => {
     expect(destroyed).toEqual(["ensure"]);
   });
 
-  it("opens settings only on an existing window", () => {
+  it("opens the window for settings, as it does for updates", async () => {
     const log: string[] = [];
     createShellRequests(ports(log)).requestSettings();
-    expect(log).toEqual(["publish:open-settings:settings-command", "focus"]);
+    await settle();
+    expect(log).toEqual([
+      "ensure",
+      "publish:open-settings:settings-command",
+      "focus",
+    ]);
 
     const none: string[] = [];
-    createShellRequests(ports(none, { window: () => null })).requestSettings();
     createShellRequests(ports(none, { closed: () => true })).requestSettings();
+    await settle();
     expect(none).toEqual([]);
   });
 });
