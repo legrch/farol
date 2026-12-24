@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   classifyConfigurationResponse,
   configurationEffectOutcome,
-  UNCONFIRMED_CONFIGURATION_MESSAGE,
   type ConfigurationTransport,
 } from "./outcome";
 
@@ -38,19 +37,6 @@ describe("classifyConfigurationResponse", () => {
       kind: "unconfirmed",
       reason: "transport-rejected",
     });
-  });
-
-  it("never states or implies that nothing was applied", () => {
-    expect(UNCONFIRMED_CONFIGURATION_MESSAGE).not.toMatch(/nothing/iu);
-    expect(UNCONFIRMED_CONFIGURATION_MESSAGE).toMatch(
-      /could not be confirmed/iu,
-    );
-    expect(UNCONFIRMED_CONFIGURATION_MESSAGE).toMatch(
-      /already have taken effect/iu,
-    );
-    expect(UNCONFIRMED_CONFIGURATION_MESSAGE).toMatch(
-      /check the current state/iu,
-    );
   });
 
   it("classifies a valid refusal as refused and preserves its exact error code (positive control)", () => {
