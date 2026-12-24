@@ -144,6 +144,10 @@ attempt and no executor retry. Unsupported swap refuses without weak rename.
 
 Cleanup deletes only an immediately verified owned staging candidate or checked
 original, removes only the same empty stage directory by rmdir, and never recurses.
+A default access list on the folder can take from the owner part of the mode the
+stage was created with: the stage is given it again, its special bits kept, among
+them the group a new file takes. A stage its owner cannot even open holds
+nothing, is removed by rmdir, and the edit is refused.
 Uncertain cleanup retains the stage and reports unknown. After the last workspace
 mutation, parent fsync and final descriptor readback require the candidate's inode,
 single link, mode/owner, size, modification time and exact digest. Failure/cancel

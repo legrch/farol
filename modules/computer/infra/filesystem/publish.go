@@ -39,11 +39,17 @@ func (m *Mutable) publish(ctx context.Context, request store.MutationRequest, wa
 	}
 	stage, err := m.fs.open(parent, name, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
+		// A default access list on the folder can leave the owner unable to
+		// open what was just made. Nothing is in it yet, and only an empty
+		// directory can be removed this way.
+		if errors.Is(err, unix.EACCES) && m.fs.unlink(parent, name, true) == nil && m.fs.sync(parent) == nil {
+			return refusal("WORKSPACE_PATH_REFUSED")
+		}
 		return mutationError("MUTATION_OUTCOME_UNKNOWN")
 	}
 	defer m.fs.close(stage)
-	directory, err := m.fs.stat(stage)
-	if err != nil || directory.mode&unix.S_IFMT != unix.S_IFDIR || directory.mode&0777 != 0700 || directory.uid != m.fs.uid() {
+	directory, err := m.stageDirectory(stage)
+	if err != nil {
 		return mutationError("MUTATION_OUTCOME_UNKNOWN")
 	}
 	const candidate = "candidate"
@@ -294,6 +300,31 @@ func stageName(name string) bool {
 	}
 	return true
 }
+
+// stageDirectory proves the directory just made: ours, and open to the owner
+// alone. A default access list on the folder can take from the owner part of the
+// mode it was created with, which is then set again; the special bits stay,
+// among them the group a new file takes.
+func (m *Mutable) stageDirectory(fd int) (fileVersion, error) {
+	ours := func() (fileVersion, error) {
+		v, err := m.fs.stat(fd)
+		if err == nil && (v.mode&unix.S_IFMT != unix.S_IFDIR || v.uid != m.fs.uid()) {
+			err = mutationError("MUTATION_OUTCOME_UNKNOWN")
+		}
+		return v, err
+	}
+	v, err := ours()
+	if err == nil && v.mode&0777 != 0700 {
+		if err = m.fs.chmod(fd, v.mode&07000|0700); err == nil {
+			v, err = ours()
+		}
+	}
+	if err == nil && v.mode&0777 != 0700 {
+		err = mutationError("MUTATION_OUTCOME_UNKNOWN")
+	}
+	return v, err
+}
+
 func deterministicNoEffect(err error) bool {
 	return errors.Is(err, unix.EEXIST) || errors.Is(err, unix.ENOENT) || errors.Is(err, unix.ENOTDIR) || errors.Is(err, unix.EACCES) || errors.Is(err, unix.EPERM) || errors.Is(err, unix.EROFS) || errors.Is(err, unix.ENOSPC) || errors.Is(err, unix.ENAMETOOLONG) || errors.Is(err, unix.ENOTSUP) || errors.Is(err, unix.EINVAL)
 }

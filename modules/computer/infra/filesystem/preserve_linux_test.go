@@ -254,3 +254,41 @@ func TestAttributeKinds(t *testing.T) {
 		}
 	}
 }
+
+// A folder whose default access list takes from the owner what the stage needs
+// is edited all the same, or refused with nothing left in it.
+func TestEditUnderADefaultListThatTakesFromTheOwner(t *testing.T) {
+	for name, test := range map[string]struct {
+		owner   byte
+		refused bool
+	}{"no search": {owner: 6}, "no read": {owner: 3, refused: true}} {
+		t.Run(name, func(t *testing.T) {
+			d, path := noteFixture(t)
+			list := accessList(65534)
+			list[6] = test.owner
+			if err := unix.Setxattr(d.Root, "system.posix_acl_default", list, 0); err != nil {
+				t.Skip("the temporary directory takes no access lists:", err)
+			}
+			err := editNote(d)
+			want := "new"
+			if test.refused {
+				want = "old"
+				nativeCode(t, err, "WORKSPACE_PATH_REFUSED")
+			} else if err != nil {
+				t.Fatal(err)
+			}
+			if content, err := os.ReadFile(path); err != nil || string(content) != want {
+				t.Fatalf("content %q %v", content, err)
+			}
+			names, err := os.ReadDir(d.Root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, entry := range names {
+				if stageName(entry.Name()) {
+					t.Fatal("a stage is left:", entry.Name())
+				}
+			}
+		})
+	}
+}

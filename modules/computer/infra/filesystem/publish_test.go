@@ -382,6 +382,47 @@ func TestMutationInjectedMetadataRefusalChangesNothing(t *testing.T) {
 	}
 }
 
+// A default access list on the folder can take from the owner the mode the
+// stage was created with. The stage gets it again and keeps its special bits,
+// among them the group a new file takes.
+func TestMutationInjectedStageGetsItsModeBack(t *testing.T) {
+	for name, given := range map[string]uint32{"not searchable": 0600, "set-group-ID": unix.S_ISGID | 0600} {
+		t.Run(name, func(t *testing.T) {
+			m, f, op := replaceFixture()
+			var stage *fakeNode
+			f.openFault = func(parent int, name string, _ int) error {
+				if stageName(name) && stage == nil {
+					stage = f.handles[parent].children[name]
+					stage.v.mode = unix.S_IFDIR | given
+				}
+				return nil
+			}
+			if _, err := m.Mutate(context.Background(), fakeRequest(op)); err != nil {
+				t.Fatal(err)
+			}
+			if got := stage.v.mode & 07777; got != given&07000|0700 || stageOf(f) != nil {
+				t.Fatalf("stage mode %o", got)
+			}
+		})
+	}
+}
+
+// A stage its owner cannot even open holds nothing: it is removed.
+func TestMutationInjectedUnopenableStageIsRemoved(t *testing.T) {
+	m, f, op := replaceFixture()
+	f.openFault = func(_ int, name string, _ int) error {
+		if stageName(name) {
+			return unix.EACCES
+		}
+		return nil
+	}
+	_, err := m.Mutate(context.Background(), fakeRequest(op))
+	nativeCode(t, err, "WORKSPACE_PATH_REFUSED")
+	if stageOf(f) != nil || string(f.work.children["note.md"].data) != "old" {
+		t.Fatal("a refused edit left an effect")
+	}
+}
+
 // The stage is made private before it holds anything.
 func TestMutationInjectedStageIsPrivateBeforeContent(t *testing.T) {
 	m, f, op := replaceFixture()
