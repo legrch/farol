@@ -24,8 +24,8 @@ import (
 const (
 	// patience is how long one waiting read is held. The member asks again.
 	patience = 5 * time.Second
-	// watch is how often a waiting read looks for a Stop that another owner of
-	// this launch root marked.
+	// watch is how often a waiting read and a search look for a Stop that another
+	// owner of this launch root marked.
 	watch = 250 * time.Millisecond
 )
 
@@ -167,32 +167,49 @@ func (s *session) fenced(next handler) handler {
 	}
 }
 
-// withdrawn ends a search at a Stop of this owner. A search may wait for its
-// place and scans for seconds, holding the fence and the membership that a Stop
-// waits for. It reads only, so the Stop comes first: the search is refused and
-// nothing it found is disclosed.
+// withdrawn ends a search at a Stop. A search may wait for its place and scans
+// for seconds, holding the fence and the membership that a Stop waits for. It
+// reads only, so the Stop comes first: the search is refused and nothing it
+// found is disclosed.
 func (s *session) withdrawn(next handler) handler {
 	return func(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 		now, err := s.owners.Lifetime.Observe(ctx, app.ObserveQuery{})
 		if err != nil {
 			return answer(domain.ErrStopping)
 		}
-		ctx, cancel := context.WithCancel(ctx)
-		defer cancel()
-		go func() {
-			select {
-			case <-now.Raised:
-				cancel()
-			case <-ctx.Done():
-			}
-		}()
-		out, err := next(ctx, r)
-		select {
-		case <-now.Raised:
-			return answer(domain.ErrStopping)
-		default:
+		searching, end := context.WithCancel(ctx)
+		defer end()
+		go s.endAtStop(searching, now.Raised, end)
+		out, err := next(searching, r)
+		// An admission that was not given up is said whatever else happened; it
+		// carries nothing of the search.
+		if out != nil && out.Code == execution.ErrRelease.Code() {
 			return out, err
 		}
+		if s.stopping(ctx) {
+			return answer(domain.ErrStopping)
+		}
+		return out, err
+	}
+}
+
+// endAtStop calls end once a Stop stands, and returns with ctx. Another owner's
+// Stop is only its marker, so that is looked at as well.
+func (s *session) endAtStop(ctx context.Context, raised <-chan struct{}, end context.CancelFunc) {
+	look := time.NewTicker(watch)
+	defer look.Stop()
+	for {
+		select {
+		case <-raised:
+		case <-look.C:
+			if !s.stopping(ctx) {
+				continue
+			}
+		case <-ctx.Done():
+			return
+		}
+		end()
+		return
 	}
 }
 

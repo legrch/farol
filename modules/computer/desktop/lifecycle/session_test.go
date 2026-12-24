@@ -325,14 +325,13 @@ func TestAStopIsNotConfirmedUnderAnEffectAndIsAfterIt(t *testing.T) {
 	}
 }
 
-// A search reads only, so a Stop does not wait for it: its context ends and
-// what it says is not given out.
-func TestAStopEndsASearchUnderWay(t *testing.T) {
-	p := compose(t)
-	p.prepare(t, a)
+// held starts a search that runs until its context ends, over a joined member
+// of these owners, and returns once it is under way.
+func held(t *testing.T, owners Members) (*connection, <-chan string) {
+	t.Helper()
 	entered := make(chan struct{})
 	c := &connection{}
-	c.methods, c.end = Members{Lifetime: p.lifetime, Fence: p.fence}.Session(map[string]desktop.Method{
+	c.methods, c.end = owners.Session(map[string]desktop.Method{
 		"computer.workspace.search": {Handle: func(call context.Context, _ desktop.Request) (*desktop.Outcome, error) {
 			close(entered)
 			<-call.Done()
@@ -343,17 +342,60 @@ func TestAStopEndsASearchUnderWay(t *testing.T) {
 	answered := make(chan string, 1)
 	go func() { answered <- c.call(t, "computer.workspace.search", "", struct{}{}) }()
 	<-entered
-	p.stop(t)
+	return c, answered
+}
+
+func ended(t *testing.T, answered <-chan string, want string) {
+	t.Helper()
 	select {
 	case got := <-answered:
-		expect(t, got, "refused COMPUTER_MCP_STOPPING")
+		expect(t, got, want)
 	case <-time.After(5 * time.Second):
 		t.Fatal("the search outlived the Stop")
 	}
+}
+
+// A search reads only, so a Stop does not wait for it: its context ends and
+// what it says is not given out.
+func TestAStopEndsASearchUnderWay(t *testing.T) {
+	p := compose(t)
+	p.prepare(t, a)
+	c, answered := held(t, Members{Lifetime: p.lifetime, Fence: p.fence})
+	p.stop(t)
+	ended(t, answered, "refused COMPUTER_MCP_STOPPING")
 	expect(t, c.leave(t, false), "ok")
 	if err := p.confirm(); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// Another owner of the launch root says its Stop only through the marker.
+func TestAStopOfAnotherOwnerEndsASearchUnderWay(t *testing.T) {
+	p := compose(t)
+	p.prepare(t, a)
+	c, answered := held(t, Members{Lifetime: p.lifetime, Fence: p.fence})
+	repo, err := markers.New(p.root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := app.New(repo, fence.Borrow(p.fence))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := other.Stop(ctx, app.StopCommand{}); err != nil {
+		t.Fatal(err)
+	}
+	ended(t, answered, "refused COMPUTER_MCP_STOPPING")
+	expect(t, c.leave(t, false), "ok")
+}
+
+// The refusal of a stopped search does not hide that the fence was not given up.
+func TestAStoppedSearchStillSaysThatTheFenceWasNotGivenUp(t *testing.T) {
+	p := compose(t)
+	p.prepare(t, a)
+	_, answered := held(t, Members{Lifetime: p.lifetime, Fence: unreleased{}})
+	p.stop(t)
+	ended(t, answered, "unknown COMPUTER_EXECUTION_FENCE_RELEASE_FAILED")
 }
 
 func TestAConnectionThatEndsWithoutLeavingKeepsItsMarker(t *testing.T) {
