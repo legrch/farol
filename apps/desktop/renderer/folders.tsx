@@ -350,6 +350,7 @@ export function Folders(props: PageProps) {
                     <button
                       type="button"
                       className="text-button"
+                      aria-label={`Re-check ${folderDisplayName(workspace)}`}
                       disabled={
                         paused ||
                         !actions.allowed(
@@ -371,6 +372,7 @@ export function Folders(props: PageProps) {
                     <button
                       type="button"
                       className="text-button"
+                      aria-label={`Check access to ${folderDisplayName(workspace)}`}
                       disabled={
                         paused ||
                         !actions.allowed(
