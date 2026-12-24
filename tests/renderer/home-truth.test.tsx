@@ -228,6 +228,19 @@ const rows: readonly Row[] = [
     offers: [["Checking the ChatGPT app", "unresolved-actions"]],
     rail: "calm",
   },
+  {
+    name: "a sign-in page that could not be opened",
+    snapshot: () => ({
+      intents: intents(
+        "settings:chatgpt.open-sign-in:",
+        "refused",
+        "CHATGPT_ROUTE_UNAVAILABLE",
+      ),
+    }),
+    title: "Connected",
+    offers: [["An action could not finish", "setup:signin"]],
+    rail: "calm",
+  },
   // Go waits for as long as an Agent works, so nothing else waits with it.
   {
     name: "a folder check that waits, and a failed task",

@@ -172,6 +172,8 @@ function stepOf(kind: string) {
   if (attachmentKinds.includes(kind)) return "attachment";
   if (kind.startsWith("computer.")) return "folders";
   if (kind.startsWith("connector.")) return "connection";
+  if (kind === "chatgpt.verify" || kind === "chatgpt.open-sign-in")
+    return "signin";
   return undefined;
 }
 // What a finished setup still names when something needs its owner.
