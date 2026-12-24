@@ -1062,6 +1062,26 @@ describe("normal Go host startup", () => {
     expect(start).not.toHaveBeenCalled();
   });
 
+  it("starts no process where the owner withholds it at the spawn", async () => {
+    let spawned = false;
+    start.mockImplementation(async (_deadline, native) => {
+      native!.profile.beforeSpawn();
+      spawned = true;
+      return transport().client;
+    });
+    const withheld = new Error("RESTART_WITHHELD");
+    await expect(
+      startDesktopGoCore({
+        ...selection,
+        beforeSpawn: () => {
+          throw withheld;
+        },
+      }),
+    ).rejects.toBe(withheld);
+    expect(spawned).toBe(false);
+    expect(profileClose).toHaveBeenCalledOnce();
+  });
+
   it("publishes current settings before exposing the started host", async () => {
     const f = transport();
     start.mockImplementation(async (_deadline, native) => {
@@ -1132,6 +1152,19 @@ describe("normal Go host startup", () => {
     expect(withdraw).toHaveBeenCalledTimes(1);
     expect(f.close).toHaveBeenCalledTimes(1);
     expect(() => host.chat).toThrow("host_chat_unavailable");
+  });
+
+  it("withdraws the assignments of a lost engine at once, without a close", async () => {
+    const f = transport();
+    start.mockResolvedValue(f.client);
+    const connection = selection.browser(context);
+    const withdraw = vi.fn();
+    selection = { ...selection, browser: () => ({ ...connection, withdraw }) };
+    const host = await startDesktopGoCore(selection);
+    host.withdrawBrowser();
+    expect(withdraw).toHaveBeenCalledOnce();
+    expect(f.close).not.toHaveBeenCalled();
+    await host.close();
   });
 
   it("does not construct a browser after refused Go publication", async () => {

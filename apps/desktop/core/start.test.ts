@@ -151,6 +151,14 @@ describe("argument object", () => {
     expect(selection.onLifecycleObservation).toBe(reportOwnedBackendLifecycle);
   });
 
+  it("hands on what a restart asks in the tick of the spawn", async () => {
+    const { ports, selections } = build();
+    const beforeSpawn = vi.fn();
+    await startGoCore({ ...ports, beforeSpawn });
+    expect(selections[0]!.beforeSpawn).toBe(beforeSpawn);
+    expect(beforeSpawn).not.toHaveBeenCalled();
+  });
+
   it("passes the previous drain confirmation only when not fresh", async () => {
     for (const ready of [true, false]) {
       const { ports, selections } = build({ ready });

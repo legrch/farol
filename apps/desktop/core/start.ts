@@ -42,6 +42,7 @@ export type GoCoreStartPorts = Readonly<{
   reportOwnedBackendLifecycle: CoreReporters["reportOwnedBackendLifecycle"];
   reportQualificationObservation: CoreReporters["reportQualificationObservation"];
   browser: DesktopCoreSelection["browser"];
+  beforeSpawn?: (() => void) | undefined;
 }>;
 
 function startObservedDesktopGoCore(
@@ -104,5 +105,6 @@ export function startGoCore(ports: GoCoreStartPorts): Promise<DesktopGoCore> {
         }
       : {}),
     browser: ports.browser,
+    ...(ports.beforeSpawn ? { beforeSpawn: ports.beforeSpawn } : {}),
   });
 }

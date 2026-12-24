@@ -7,6 +7,7 @@ import {
   chatWorkerInitialUrl,
   type captureChatStartupProfile,
 } from "../chat/startup";
+import { disposeEach } from "../chat/dispose";
 import type { DesktopBrowserConnection } from "./host";
 import type { OperationsRecorder } from "../renderer/operations-contract";
 import type {
@@ -89,16 +90,7 @@ export function createCoreBrowser(
       dispose: () => {
         const routes = [...opened.values()];
         opened.clear();
-        const failures: unknown[] = [];
-        // One view that cannot be destroyed leaves none of the others open.
-        for (const route of routes) {
-          try {
-            route.dispose();
-          } catch (error) {
-            failures.push(error);
-          }
-        }
-        if (failures.length > 0) throw failures[0];
+        disposeEach(routes);
       },
     };
   };

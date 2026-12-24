@@ -4,7 +4,9 @@
 // from its own copy of its pipe, never from this side. The engine is the
 // tests/fixtures/route-turn command: `farol serve` takes a state directory only
 // with a native profile. No window, provider, tunnel or account; the pages are
-// stand-ins, so this says nothing of what a real page does meanwhile.
+// stand-ins, so this says nothing of what a real page does meanwhile. The steps
+// of a restart run in their real order; the ones of an owner that is not here do
+// nothing.
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import {
@@ -29,6 +31,13 @@ import { TaskRegistryBridge } from "../../apps/desktop/bridge/registry.ts";
 import { RouteTurnBridge } from "../../apps/desktop/bridge/route.ts";
 import { SettingsDocuments } from "../../apps/desktop/bridge/settings.ts";
 import type { Request } from "../../apps/desktop/bridge/wire.ts";
+import type { EngineState } from "../../src/pkg/ipc/runtime.ts";
+import {
+  createReplacement,
+  type Engine as Core,
+} from "../../apps/desktop/core/replace.ts";
+import { createCell } from "../../apps/desktop/host/cell.ts";
+import { createSequence } from "../../apps/desktop/host/sequence.ts";
 import { OperationsStore } from "../../apps/desktop/operations/store.ts";
 import { createRouteTurns } from "../../apps/desktop/task/turns.ts";
 import { admitted, started } from "../support/link.ts";
@@ -56,7 +65,11 @@ afterEach(async () => {
 }, 30_000);
 
 let launches = 0;
-async function launch(state: string, faults = "") {
+async function launch(
+  state: string,
+  faults = "",
+  spawning: () => void = () => undefined,
+) {
   const record = path.join(directory, `received-${++launches}`);
   process.env.ROUTE_TURN_RECEIVED = record;
   process.env.ROUTE_TURN_FAULTS = faults;
@@ -64,16 +77,19 @@ async function launch(state: string, faults = "") {
   try {
     client = await spawnCore(executable, "profile", "route-turn-cpu", 15_000, {
       profile: {
-        beforeSpawn: () => ({
-          state: "qualified",
-          binding: {
-            profileId: "profile",
-            root: directory,
-            home: directory,
-            device: "1",
-            inode: "1",
-          },
-        }),
+        beforeSpawn: () => {
+          spawning();
+          return {
+            state: "qualified",
+            binding: {
+              profileId: "profile",
+              root: directory,
+              home: directory,
+              device: "1",
+              inode: "1",
+            },
+          };
+        },
         close: () => ({ state: "closed" }),
       },
       ownerId: "owner",
@@ -208,10 +224,11 @@ async function working() {
   const end = new Promise<ClientEnd>((resolve) => {
     first.client.onEnded(resolve);
   });
+  const restart = follow(state, cell, turns);
   return {
     state,
     first,
-    cell,
+    restart,
     pid: Number(pid),
     end,
     turns,
@@ -250,42 +267,100 @@ async function refusedTheTasks(state: string): Promise<void> {
   await early.client.closeAndObserve();
 }
 
-/**
- * The steps of one restart, by hand and in their order. The wiring takes its
- * place, and with it the steps named here that have no owner in this test.
- */
+/** The restart as main composes it, over the owners this test has. */
+function follow(
+  state: string,
+  cell: { engine: Engine },
+  turns: ReturnType<typeof createRouteTurns>,
+) {
+  type TestCore = Core & Readonly<{ engine: Engine }>;
+  const core = (engine: Engine): TestCore => ({
+    engine,
+    onLost: (listener) => engine.client.onLost(listener),
+    onEnded: (listener) => engine.client.onEnded(listener),
+    // How it ended is asked of `onEnded` here.
+    discard: () => engine.client.close().catch(() => undefined),
+  });
+  const shown = createCell<EngineState>("running");
+  // What the new engine is given, in place of what the first one had.
+  const next: {
+    settings?: SettingsDocuments;
+    opened?: Awaited<ReturnType<TaskRegistryBridge["open"]>>;
+  } = {};
+  const work = { open: true };
+  const none = async () => undefined;
+  const replacement = createReplacement<TestCore>({
+    conditions: {
+      now: () => performance.now(),
+      quitting: () => false,
+      updating: () => false,
+      leaseHeld: () => false,
+    },
+    sequence: createSequence(() => false),
+    state: shown,
+    restarts: createCell(0),
+    changed: () => undefined,
+    after: (ms, run) => void setTimeout(run, ms).unref(),
+    steps: {
+      withdraw: () => undefined,
+      pending: () => work.open,
+      forget: () => undefined,
+      start: async (spawning) => core(await launch(state, "", spawning)),
+      put: async ({ engine }) => {
+        cell.engine = engine;
+      },
+      settings: async () => {
+        next.settings = new SettingsDocuments(
+          cell.engine.client,
+          () => undefined,
+        );
+      },
+      facts: none,
+      records: none,
+      tasks: async () => {
+        next.opened = await new TaskRegistryBridge(cell.engine.client).open();
+      },
+      context: async () => turns.replace(),
+      folders: async () => true,
+      resume: () => undefined,
+    },
+  });
+  replacement.follow(core(cell.engine));
+  replacement.startupFinished();
+  return { shown, next, work, cell };
+}
+
+/** One restart to its end, and the owners at work over the new engine. */
 async function restarted(
   desktop: Desktop,
   terminal: ClientEnd["terminal"],
 ): Promise<Engine> {
-  const { cell, end, state, store, turns } = desktop;
-  // 1, 2: admission, the browser table and hidden routes are main's.
-  // 3. The exact old process was seen to end; nothing starts before.
+  const { end, restart, store, turns } = desktop;
+  const { cell, next, shown, work } = restart;
+  const before = launches;
+  // The exact old process was seen to end; nothing starts before.
   expect(await end).toEqual({ phase: "active", terminal });
-  // 4. What waited in the window for the old engine ended with it.
+  expect(shown.get()).toBe("restarting");
+  // What waited in the window for the old engine ended with it.
   await desktop.unknown();
   // An event of the time without an engine waits for the next one.
   recorded(store, "workspace-between");
-  // 5: the summary fence and the connector view are main's.
-  // 6, 7. The new engine, and the cell every late reader asks.
-  const second = await launch(state);
-  cell.engine = second;
-  // 8: the notice of an interrupted command is asked of `farol serve`.
-  // 9. PLACE: the settings link moves to the new engine's documents.
-  const settings = new SettingsDocuments(second.client, () => undefined);
-  // 10. PLACE: the ledger, the prepared task and the saved conversation reopen.
-  // 11. PLACE: the task owner reopens over the new engine's registry; the
-  // context controller comes next, before the turns.
-  const tasks = new TaskRegistryBridge(second.client);
-  const opened = await tasks.open();
-  if (opened.status !== "done") throw new Error(opened.code);
+  expect(launches).toBe(before);
+  work.open = false;
+  await vi.waitFor(() => expect(shown.get()).toBe("restarted"), {
+    timeout: 20_000,
+  });
+  // One start was enough.
+  expect(launches).toBe(before + 1);
+  const second = cell.engine;
+  const { settings, opened } = next;
+  if (!settings || opened?.status !== "done")
+    throw new Error("RESTART_STEP_SKIPPED");
   // The turn that ran is unknown, and no change under way was made.
   expect(opened.value.tasks).toMatchObject([
     { taskId: "thread-running", lifecycle: "outcome_unknown" },
   ]);
   expect(opened.value.tasks[0]!.label).not.toBe("Label under way");
-  turns.replace();
-  // 12, 13: admission, the connector and Activity are main's.
 
   // The owners go on over the new engine.
   const owner = turns.owner();

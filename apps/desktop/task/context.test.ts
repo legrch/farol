@@ -51,10 +51,13 @@ function build(
     return fake<ChatGptRoute>(surface);
   });
   const fallbackRoutes: unknown[] = [];
+  const fallbackEnds: ReturnType<typeof vi.fn>[] = [];
   const createContextSummaryFallbackRoute = vi.fn(
     (task: Readonly<{ taskId: string }>, url?: string) => {
       fallbackRoutes.push({ task, url });
-      return fake<ChatGptRoute>({ id: "fallback" });
+      const dispose = vi.fn();
+      fallbackEnds.push(dispose);
+      return fake<ChatGptRoute>({ id: "fallback", dispose });
     },
   );
   const persistLiveTaskState = vi.fn(async () => {
@@ -155,6 +158,7 @@ function build(
     createLiveChatGptRoute,
     createContextSummaryFallbackRoute,
     fallbackRoutes,
+    fallbackEnds,
     persistLiveTaskState,
     publishTasksState,
     openLiveTaskSurface,
@@ -277,6 +281,27 @@ describe("context controller start", () => {
       { task: { taskId: threadA }, url: undefined },
       { task: { taskId: threadB }, url: "https://saved" },
     ]);
+  });
+
+  // Go asks for the end of a page it opened for a summary; a core that is gone
+  // does not.
+  it("ends the summary pages of a lost core, and drops what it said", async () => {
+    const h = build({});
+    await h.host.initializeCodexContextController();
+    await h.host.reconcileContextAfterRestart();
+    expect(h.host.recovery.get()).not.toBeNull();
+    const { summaryRoutes } = h
+      .controllerOptions[0] as unknown as CodexContextControllerOptions;
+    summaryRoutes.createFallback({ taskId: threadA }).dispose();
+    summaryRoutes.createFallback({ taskId: threadA });
+    summaryRoutes.recoverFallback!({ taskId: threadB }, "https://saved");
+    h.fallbackEnds[1]!.mockImplementation(() => {
+      throw new Error("PAGE_STUCK");
+    });
+    expect(() => h.host.forgetController()).toThrow("PAGE_STUCK");
+    expect(h.host.recovery.get()).toBeNull();
+    h.host.forgetController();
+    for (const end of h.fallbackEnds) expect(end).toHaveBeenCalledOnce();
   });
 
   it("keeps no controller where Go's context owner cannot be reached", async () => {

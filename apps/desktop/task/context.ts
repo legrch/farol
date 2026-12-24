@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
+import { disposeEach } from "../chat/dispose";
 import type { RouteTurnOwner } from "../provider/owner";
 import {
   taskContextView,
@@ -97,6 +98,8 @@ export function createContextHost(ports: ContextHostPorts) {
   // has ended.
   const summaryPages = new Map<string, Set<Readonly<{ start: number }>>>();
   let controllerStarts = 0;
+  // The pages opened for a summary alone. Their core asks for their end.
+  const fallbacks = new Set<Pick<ChatGptRoute, "dispose">>();
 
   async function whilePageRuns<T>(
     taskId: string,
@@ -202,12 +205,17 @@ export function createContextHost(ports: ContextHostPorts) {
     // reconcileContextAfterRestart has Go bring it in line with its context
     // store before any work is admitted.
     const start = (controllerStarts += 1);
-    const fallback = (task: Readonly<{ taskId: string }>, url?: string) =>
-      summaryRoute(
-        task.taskId,
-        start,
-        createContextSummaryFallbackRoute(task, url),
-      );
+    const fallback = (task: Readonly<{ taskId: string }>, url?: string) => {
+      const route = createContextSummaryFallbackRoute(task, url);
+      fallbacks.add(route);
+      return {
+        ...summaryRoute(task.taskId, start, route),
+        dispose: () => {
+          fallbacks.delete(route);
+          route.dispose();
+        },
+      };
+    };
     contextController.set(
       await createCodexContextController({
         ownerId: contextOwnerId,
@@ -238,6 +246,15 @@ export function createContextHost(ports: ContextHostPorts) {
         },
       }),
     );
+  }
+
+  // The core that opened these pages is gone and its request for their end never
+  // comes. Its fence is not known to hold either, until the next one said so.
+  function forgetController(): void {
+    summaryFenceRecovery.set(null);
+    const pages = [...fallbacks];
+    fallbacks.clear();
+    disposeEach(pages);
   }
 
   function fenceRecovery(restored: ChatSessionRestored): SummaryFenceRecovery {
@@ -314,6 +331,7 @@ export function createContextHost(ports: ContextHostPorts) {
     routeB: routeBRuntime,
     leftSummary,
     openRouteBTask,
+    forgetController,
     initializeCodexContextController,
     reconcileContextAfterRestart,
     initializeRouteBRuntime,

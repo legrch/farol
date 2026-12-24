@@ -121,6 +121,8 @@ export type DesktopCoreSelection = Readonly<{
   settings: () => ProductSettings;
   browser: (context: Readonly<Context>) => DesktopBrowserConnection;
   onLifecycleObservation?: (observation: BackendLifecycleObservation) => void;
+  // Called in the tick of the spawn: what it throws starts no process.
+  beforeSpawn?: () => void;
   onQualificationObservation?: QualificationObserver;
 }>;
 
@@ -581,6 +583,10 @@ export class DesktopGoCore {
     if (!this.closeResult) this.closeResult = this.closeOnce(false);
     return this.closeResult;
   }
+  /** The engine is lost: no request of it that is still served acts on a page. */
+  withdrawBrowser(): void {
+    this.browser?.withdraw();
+  }
   // Releases a core whose engine is gone: what a failed start releases, which
   // asks the engine nothing, and the views its browser opened. An engine that
   // crashed or was killed shows no clean exit, so that one rejection, which
@@ -786,6 +792,7 @@ export async function startDesktopGoCore(
   let released = false;
   const profile = {
     beforeSpawn: () => {
+      selection.beforeSpawn?.();
       handedToClient = true;
       return qualified.profile.beforeSpawn();
     },
