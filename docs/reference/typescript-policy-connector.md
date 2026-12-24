@@ -88,6 +88,15 @@ drift apart.
 | `reason.ts`, `failure.ts`                                                                 | The code and the text of a start that failed                                    | Yes                  | No                         | Stays: most of them say that no core came up                         |
 | `state.ts`, `cell.ts`, `witness.ts`, `pipes.ts`, `workspaces.ts`                          | Nothing: cells and handles                                                      | Yes                  | No                         | Stays                                                                |
 
+## Commands no window sends
+
+`computer.list-workspace`, `computer.search-workspace`, `computer.run-git-status`,
+`computer.run-git-head`, `connector.select-client`,
+`connector.select-discovered-client` and `connector.configure`, with the Chat's
+attachment, reset, sidebar and verification-return commands, are removed as
+commands, apart from the moves above. `connection.tsx` still checks its form with
+the shape of `connector.configure`, though it never sends it.
+
 ## Waiting for a decision
 
 - Git status and head without Go: `configuration/computer.ts`,
