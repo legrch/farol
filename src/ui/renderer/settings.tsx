@@ -275,6 +275,9 @@ export function Settings({
         // Keep every unresolved dependency, even when a newer independent
         // request owns the page message. Refresh/remount cannot settle it.
         feedback.intents[id] = result;
+        // A folder change keeps its own lost Stop, which this one settles.
+        if (command.kind === "connector.stop" && result.state === "applied")
+          folderSetupByWindow.get(facade)?.access.stopConfirmed();
         report(
           command.kind === "onboarding.open-help" && result.state === "applied"
             ? "Opened in your default browser. Return to Farol to continue setup."

@@ -175,6 +175,13 @@ export class GuidedWorkspaceAccess {
     return this.unconfirmed;
   }
 
+  // No read of the settings can answer a lost Stop. The owner's later Stop,
+  // once confirmed, does. Any other unknown effect stays held.
+  stopConfirmed(): void {
+    if (this.unconfirmed?.command.kind === "connector.stop")
+      this.unconfirmed = null;
+  }
+
   // Only an explicit request-owned native read may supply this snapshot.
   reconcileReadback(settings: ProductSettings, buildId: string): boolean {
     const confirmed = workspaceReadbackConfirms(
@@ -216,7 +223,6 @@ export class GuidedWorkspaceAccess {
       initial.connectors.secureMcp.runtime?.runtimeGeneration ??
       null;
     let generation = initial.computer.generation;
-    let unstopped = false;
     const current = (): ProductSettings | null => {
       const settings = port.settings();
       if (
@@ -278,13 +284,7 @@ export class GuidedWorkspaceAccess {
       } catch {
         outcome = "unknown";
       }
-      // A lost Stop is not retained here: no read of the settings could answer
-      // it. The window's own record of it holds the folder commands until the
-      // owner's second Stop is confirmed.
-      if (outcome === "unknown") {
-        if (command.kind === "connector.stop") unstopped = true;
-        else this.unconfirmed = pending;
-      }
+      if (outcome === "unknown") this.unconfirmed = pending;
       if (outcome !== "applied") return false;
       generation += delta;
       const checked = port.settings();
@@ -313,7 +313,7 @@ export class GuidedWorkspaceAccess {
           !(await run({ kind: "connector.stop" })) ||
           onboardingFacts(current(), port.buildId()).runtime !== "stopped"
         )
-          return { ok: false, reason: unstopped ? "unknown" : "failed" };
+          return { ok: false, reason: this.unconfirmed ? "unknown" : "failed" };
       }
       if (
         plan.access !== undefined &&
