@@ -90,17 +90,17 @@ func TestSourceOnlyPingUsesMaskedPong(t *testing.T) {
 }
 
 func TestMethodAllowlistAndMutationClassification(t *testing.T) {
-	for _, m := range []string{"initialize", "model/list", "project/list", "thread/start", "turn/start", "turn/steer", "thread/read", "thread/turns/list", "thread/items/list"} {
+	for _, m := range []string{"initialize", "model/list", "project/list", "thread/start", "turn/start", "turn/steer", "turn/interrupt", "thread/read", "thread/turns/list", "thread/items/list"} {
 		if !allowed(m) {
 			t.Fatalf("%s refused", m)
 		}
 	}
-	for _, m := range []string{"", "thread/delete", "account/read", "turn/interrupt"} {
+	for _, m := range []string{"", "thread/delete", "account/read", "turn/cancel"} {
 		if allowed(m) {
 			t.Fatalf("%s allowed", m)
 		}
 	}
-	for _, m := range []string{"thread/start", "turn/start", "turn/steer"} {
+	for _, m := range []string{"thread/start", "turn/start", "turn/steer", "turn/interrupt"} {
 		if !mutationMethod(m) {
 			t.Fatalf("%s is a mutation", m)
 		}

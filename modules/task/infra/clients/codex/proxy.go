@@ -67,13 +67,13 @@ func (p *proxy) connect(ctx context.Context, home string) error {
 }
 func allowed(method string) bool {
 	switch method {
-	case "initialize", "model/list", "project/list", "thread/start", "turn/start", "turn/steer", "thread/read", "thread/turns/list", "thread/items/list":
+	case "initialize", "model/list", "project/list", "thread/start", "turn/start", "turn/steer", "turn/interrupt", "thread/read", "thread/turns/list", "thread/items/list":
 		return true
 	}
 	return false
 }
 func mutationMethod(method string) bool {
-	return method == "thread/start" || method == "turn/start" || method == "turn/steer"
+	return method == "thread/start" || method == "turn/start" || method == "turn/steer" || method == "turn/interrupt"
 }
 
 func (p *proxy) request(ctx context.Context, method string, params any) (map[string]json.RawMessage, error) {

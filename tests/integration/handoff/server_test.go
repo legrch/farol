@@ -38,6 +38,7 @@ type appServer struct {
 	drops   map[string]bool
 	holds   map[string]*hold
 	answers int // replies to requests the server made
+	joined  int // connections accepted
 }
 
 // peer is one connection; a frame is written whole, whoever sends it.
@@ -79,6 +80,7 @@ func serve(t *testing.T, socket string, s *appServer) {
 			p := &peer{conn: conn}
 			s.mu.Lock()
 			s.open[conn] = p
+			s.joined++
 			s.mu.Unlock()
 			s.serving.Add(1)
 			go func() {
@@ -433,6 +435,13 @@ func (s *appServer) answered() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.answers
+}
+
+// connections counts the proxies that reached the server.
+func (s *appServer) connections() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.joined
 }
 
 // The WebSocket frames of RFC 6455 that the client exchanges: final text frames,

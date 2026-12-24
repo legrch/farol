@@ -180,20 +180,21 @@ type TaskProfile struct {
 }
 
 // OpenTaskProfile uses only the selected profile's already qualified fixed Task
-// child. It never creates a missing profile child or restores active admissions.
+// child, and opens its clients from the composition that holds the grant's check.
+// It never creates a missing profile child or restores active admissions.
 // Physical storage qualification/exclusive old-writer handoff are separate gates.
-func OpenTaskProfile(qualified *profile.Qualified, peer wire.Context, owner string, chat *ChatIngress) (*TaskProfile, error) {
+func OpenTaskProfile(qualified *profile.Qualified, peer wire.Context, owner string, chat *ChatIngress, clients *codexclient.ProfileClients) (*TaskProfile, error) {
 	journal, err := delegation.OpenChild(delegation.Bound(peer, owner, chat), peer.ProfileId, qualified, taskrepo.OpenSelected)
 	if err != nil {
 		return nil, err
 	}
-	return newTaskProfile(peer, owner, chat, journal, journal.Close), nil
+	return newTaskProfile(peer, owner, chat, journal, journal.Close, clients), nil
 }
 
 // Private seam only for labelled CPU journal boundaries. The public constructor
 // always opens the qualified native repository above, once for the profile.
-func newTaskProfile(peer wire.Context, owner string, chat *ChatIngress, journal repo.AdmissionJournal, closeJournal func() error) *TaskProfile {
-	p := &TaskProfile{peer: peer, owner: owner, chat: chat, journal: &taskrepo.Profile{Journal: journal, Retire: closeJournal}, clients: codexclient.NativeProfileClients()}
+func newTaskProfile(peer wire.Context, owner string, chat *ChatIngress, journal repo.AdmissionJournal, closeJournal func() error, clients *codexclient.ProfileClients) *TaskProfile {
+	p := &TaskProfile{peer: peer, owner: owner, chat: chat, journal: &taskrepo.Profile{Journal: journal, Retire: closeJournal}, clients: clients}
 	chats := parentpeer.Chats(func(handle string) (parentpeer.Turn, error) {
 		h, err := p.chat.Get(handle)
 		if err != nil {
@@ -212,7 +213,7 @@ func newTaskProfile(peer wire.Context, owner string, chat *ChatIngress, journal 
 // turn is trusted Root selection, never a renderer or wire body.
 func (p *TaskProfile) SelectCodex(ctx context.Context, turn capability.ProfileTurn) (*delegation.Ingress, error) {
 	return delegation.Select(ctx, p != nil, p.service(), turn, func(route repo.SelectedJournal, client clientport.ProfileClient, authority peerport.Authority) (*delegation.Ingress, error) {
-		return NewTaskIngress(delegation.Inputs{Route: taskrepo.ProfileRoute(route), Binding: turn.Selection.Binding(), Authority: authority, Delivery: turn.Delivery, Codex: codexclient.ProfileClient(client)}, controlct.Parent(turn.Parent))
+		return NewTaskIngress(delegation.Inputs{Route: taskrepo.ProfileRoute(route), Binding: turn.Selection.Binding(), Authority: authority, Delivery: turn.Delivery, Codex: delegation.ChatCodex(codexclient.ProfileClient(client))}, controlct.Parent(turn.Parent))
 	})
 }
 
@@ -291,14 +292,21 @@ type taskArea struct {
 	reads assembly.Once[*selection.Service]
 }
 
+// SelectedCodex is what a backend takes from the Codex of one host: the read,
+// with the check behind its grant, and the clients that grant covers.
+func SelectedCodex(hostID string) (codexclient.ProfileRead, *codexclient.Native) {
+	native := codexclient.NewNative()
+	return codexclient.ProfileRead{HostID: hostID, Verifier: native.Verifier, Now: time.Now}, native
+}
+
 // codexRead is the launcher's selected read. Native startup must separately
 // qualify this source and the profile before exposing reads.
 func (a *taskArea) codexRead() *selection.Service {
 	return a.reads.Get(func() *selection.Service {
 		qualified, chats := a.owned.profile, a.owned.conversations
-		read := codexclient.ProfileRead{HostID: a.read.HostID, Verifier: codexclient.NativeBoundary(), Now: time.Now}
+		read, native := SelectedCodex(a.read.HostID)
 		return newCodexRead(a.lifetime, scratch.Selected{Resource: scratch.New(a.read.TrustedTemp)}, newTaskReads(a.owned.ingress, read, func() (*TaskProfile, error) {
-			return OpenTaskProfile(qualified, chats.Peer(), chats.Owner(), chats)
+			return OpenTaskProfile(qualified, chats.Peer(), chats.Owner(), chats, native.Clients)
 		}))
 	})
 }
