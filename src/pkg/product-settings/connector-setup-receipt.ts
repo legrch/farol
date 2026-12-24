@@ -28,7 +28,6 @@ export const connectorSetupCodes = [
   "CONNECTOR_SETUP_STEP_UNCONFIRMED",
 ] as const;
 export type ConnectorSetupCode = (typeof connectorSetupCodes)[number];
-export type ConnectorSetupStep = "credentials" | "connection";
 export type ConnectorSetupStage =
   | "credential-admission"
   | "credentials"
@@ -167,31 +166,6 @@ export function connectorSetupStepResult(
   value: unknown,
 ): ConnectorSetupStepResult {
   return parseStepResult(value) ?? unconfirmed();
-}
-
-/** Validate request correlation only; this is never authority or provenance proof. */
-export function readConnectorSetupIdentity(
-  value: unknown,
-): ConnectorSetupIdentity | null {
-  try {
-    const input = record(value);
-    if (
-      !input ||
-      Object.keys(input).length !== 2 ||
-      !exactKeys(input, ["operationId", "buildId"]) ||
-      typeof input.operationId !== "string" ||
-      !uuid.test(input.operationId) ||
-      typeof input.buildId !== "string" ||
-      !sha256.test(input.buildId)
-    )
-      return null;
-    return Object.freeze({
-      operationId: input.operationId,
-      buildId: input.buildId,
-    });
-  } catch {
-    return null;
-  }
 }
 
 /** Strict readback of THIS protocol; additional receipt fields are refused. */
