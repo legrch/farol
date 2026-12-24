@@ -389,11 +389,25 @@ func TestADeathAfterEveryStepLeavesAReadableJournal(t *testing.T) {
 			if begun := at >= slices.Index(points, "lifecycle:begin"); unconfirmed != begun {
 				t.Fatal("the lifecycle's marker", unconfirmed, begun)
 			}
-			// Until the stop is complete no new change runs.
+			// Until the stop is complete, or a fresh start has proven the run that
+			// wrote it over, no new change runs.
 			got, _ := run(t, again, next, `{"kind":"computer.rename","name":"Another"}`)
 			if pending && (got.Status != service.Refused || got.Code != "AUTHORITY_CHANGE_IN_PROGRESS" || got.Applied) ||
 				!pending && got.Status != service.Done {
 				t.Fatal("a change after the death", got.Status, got.Code)
+			}
+			// The release leaves the settings and the entry as the death left
+			// them, whatever phase that was.
+			kept := settings.DocumentDigest(saved(t, root))
+			bound, err := reopened.SettleInheritedStop(context.Background(), true)
+			must(t, err)
+			after, err := reopened.ObserveOriginalStop(context.Background(), id("01"))
+			must(t, err)
+			if bound || after.Phase != entry.Phase || settings.DocumentDigest(saved(t, root)) != kept {
+				t.Fatal("the release", bound, after.Phase)
+			}
+			if got, _ := run(t, again, &fuse{}, `{"kind":"computer.rename","name":"Released"}`); pending && got.Status != service.Done {
+				t.Fatal("a change after the release", got.Status, got.Code)
 			}
 		})
 	}

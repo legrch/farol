@@ -18,12 +18,17 @@ export type Fields = Record<string, unknown>;
 export type Scripted =
   | { data: unknown }
   | { code: string; status?: "refused" | "unknown" | "unavailable" }
-  | "cut";
+  | "cut"
+  | "hold";
 export type ConnectorEngine = Readonly<{
   /** Operations log rows the adapter sent. */
   rows: readonly unknown[];
   /** How many connections were admitted. */
   connections(): number;
+  /** The methods asked for, the waiting read of a member aside. */
+  asked: readonly string[];
+  /** A Stop: the waiting read of every member says so. */
+  stop(): void;
   close(): Promise<void>;
 }>;
 
@@ -41,6 +46,9 @@ export async function serveConnector(
   const rows: unknown[] = [];
   const sockets = new Set<net.Socket>();
   let admitted = 0;
+  let stopping = false;
+  const asked: string[] = [];
+  const observing = new Set<() => void>();
 
   function serve(socket: net.Socket): void {
     const context = {
@@ -71,7 +79,7 @@ export async function serveConnector(
       const { id, method, params } = value as Request;
       const body = params.body as Fields;
       const operationId = params.operationId;
-      const reply = (out: Exclude<Scripted, "cut">) =>
+      const reply = (out: Exclude<Scripted, "cut" | "hold">) =>
         send({
           jsonrpc: "2.0",
           id,
@@ -104,9 +112,17 @@ export async function serveConnector(
         socket.destroy();
         return;
       }
+      if (method !== "computer.member.observe") asked.push(method);
       if (method === "computer.member.observe") {
-        // Go holds this read for five seconds.
-        waits.add(setTimeout(() => reply({ data: { stopping: false } }), 5000));
+        // Go holds this read for five seconds, or until a Stop.
+        const say = () => {
+          observing.delete(say);
+          clearTimeout(wait);
+          reply({ data: { stopping } });
+        };
+        const wait = setTimeout(say, 5000);
+        waits.add(wait);
+        observing.add(say);
         return;
       }
       if (method.startsWith("computer.member.")) return reply({ data: {} });
@@ -123,7 +139,7 @@ export async function serveConnector(
       }
       const out = answer(method, body, operationId);
       if (out === "cut") socket.destroy();
-      else reply(out);
+      else if (out !== "hold") reply(out);
     };
     sockets.add(socket);
     socket.on("data", (bytes) => decoder.push(bytes, receive));
@@ -142,6 +158,11 @@ export async function serveConnector(
   return {
     rows,
     connections: () => admitted,
+    stop: () => {
+      stopping = true;
+      for (const say of [...observing]) say();
+    },
+    asked,
     close: () =>
       new Promise<void>((resolve) => {
         for (const socket of sockets) socket.destroy();

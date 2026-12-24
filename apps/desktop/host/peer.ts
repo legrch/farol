@@ -55,7 +55,12 @@ const instanceRequestSchema = z.discriminatedUnion("schema", [
 ]);
 
 const instanceAcknowledgementSchema = instanceIdentitySchema.extend({
-  status: z.enum(["reopened", "identity-mismatch", "reopen-failed"]),
+  status: z.enum([
+    "reopened",
+    "identity-mismatch",
+    "reopen-failed",
+    "starting",
+  ]),
 });
 
 export type LaunchIdentity = Readonly<{

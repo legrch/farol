@@ -63,17 +63,19 @@ it("clears the previous report while a different original result fails to load",
     await act(async () => host.querySelector("button")!.click());
     const views = host.querySelectorAll<HTMLButtonElement>("p button");
     await act(async () => views[0]!.click());
-    expect(host.textContent).toContain("scratch · pass");
-    expect(host.textContent).toContain(`observed · ${a.operationId}`);
+    expect(host.textContent).toContain("Scratch: passed.");
+    expect(host.textContent).not.toContain(a.operationId);
 
     await act(async () => views[1]!.click());
-    expect(host.textContent).not.toContain("scratch · pass");
-    expect(host.textContent).not.toContain(`observed · ${a.operationId}`);
+    expect(host.textContent).not.toContain("Scratch: passed.");
     await act(async () => rejectB(new Error("unavailable")));
     expect(host.textContent).toContain("Previous test results are unavailable");
-    expect(host.textContent).not.toContain("scratch · pass");
-    expect(host.textContent).toContain(`completed · ${a.operationId}`);
-    expect(host.textContent).toContain(`outcome_unknown · ${b.operationId}`);
+    expect(host.textContent).not.toContain("Scratch: passed.");
+    expect(host.textContent).toContain("Test 1: finished.");
+    expect(host.textContent).toContain(
+      "Test 2: could not confirm how it ended.",
+    );
+    expect(host.textContent).not.toContain("outcome_unknown");
     expect(selfTest.mock.calls.map(([command]) => command.kind)).toEqual([
       "history",
       "observe",
@@ -87,9 +89,8 @@ it("clears the previous report while a different original result fails to load",
         />,
       ),
     );
-    expect(host.textContent).not.toContain(a.operationId);
-    expect(host.textContent).not.toContain(b.operationId);
-    expect(host.textContent).not.toContain("scratch · pass");
+    expect(host.textContent).not.toContain("Test 1: finished.");
+    expect(host.textContent).not.toContain("Scratch: passed.");
   } finally {
     await act(async () => root.unmount());
     host.remove();

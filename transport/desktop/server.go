@@ -49,7 +49,9 @@ func (o *Outcome) WithRefusalReason(explain func(code string) string) *Outcome {
 
 type Method struct {
 	// Trusted boot opts in only for handlers that await a reciprocal desktop
-	// capability. All existing owners remain serialized by default.
+	// capability. All existing owners remain serialized by default, and those
+	// that wire.AnsweredInOrder names always: New refuses them otherwise, also
+	// as Shared.
 	Concurrent bool
 	// Shared is a read that runs beside the other Shared calls of its
 	// connection, up to sharedCalls of them; one past that waits for a place,
@@ -96,6 +98,11 @@ func New(config Config) (*Server, error) {
 	for name, method := range config.Methods {
 		if !wire.KnownMethod(name) || name == "core.handshake" || name == "core.status" || method.Handle == nil {
 			return nil, errors.New("invalid method registration")
+		}
+		// The desktop takes an answer to core.status for the proof that these
+		// were answered before it, which holds only on the reader's own path.
+		if (method.Concurrent || method.Shared) && wire.AnsweredInOrder(name) {
+			return nil, fmt.Errorf("%s is answered in order and cannot run beside others", name)
 		}
 		methods[name] = method
 	}

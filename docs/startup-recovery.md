@@ -10,7 +10,8 @@
 > API and the stored-reply reader of that window are historical. Still live:
 > independent fresh admission, the stored-reply archive reader
 > (`apps/desktop/recovery/archive.ts`, `apps/desktop/renderer/recovery/archive.tsx`)
-> shown from the chat history.
+> mounted in the Chat conversations sheet, which no control has opened since
+> `75afaab42`.
 >
 > Since 2026-12-23 the one-off recovery hosts and their operator commands in
 > `tooling/` are removed too (closed-Computer, empty, installed and preserved

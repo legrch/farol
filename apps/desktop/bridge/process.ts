@@ -3,6 +3,7 @@ import {
   type NativeRefusalReason,
 } from "../renderer/native-refusal";
 import { BridgeError, type Client } from "./client.ts";
+import { neverWritten } from "./errors.ts";
 import type { ComputerCall } from "./computer.ts";
 import { frame } from "./frame.ts";
 import {
@@ -530,6 +531,8 @@ export class ConnectorProcessBridge {
       } catch {
         code = "invalid_connector_process_response";
       }
+      if (neverWritten(error))
+        return failure(kind === "read" ? "unavailable" : "refused", code);
       return failure("unknown", code);
     }
   }

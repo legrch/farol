@@ -81,3 +81,19 @@ export function compactionEvents(
     },
   ];
 }
+
+// What Codex shows its owner for a refused compaction, where the code alone
+// does not say what to do.
+const REFUSALS: Readonly<Record<string, string>> = {
+  HOST_COMPACTION_LOCAL_UNSUPPORTED:
+    "Farol cannot take this Codex's local compaction: the summary would be discarded. Apply the updated provider settings in Farol, then restart Codex. If Farol offers none, this Codex cannot compact through Farol.",
+  FAROL_COMPACTION_BUSY:
+    "Farol is compacting another large thread. Send the message again in a moment.",
+  FAROL_COMPACTION_HISTORY_TOO_LARGE:
+    "This thread's history is too large for Farol to compact. Start a new thread.",
+  HOST_COMPACTION_MID_TURN_UNSUPPORTED:
+    "Farol cannot compact while a turn is still running. Send the next message: Codex compacts then.",
+};
+
+export const compactionRefusal = (code: string): string | undefined =>
+  REFUSALS[code];

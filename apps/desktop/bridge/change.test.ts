@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { BridgeError } from "./client.ts";
+import { BridgeError, RequestNotSentError } from "./client.ts";
 import {
   ConnectorMutationBridge,
   connectorMutationMethods,
@@ -713,6 +713,26 @@ it.each(["write", "edit", "remove"] as const)(
       operationId: "operation",
       retry: "never",
     });
+    expect(request).toHaveBeenCalledTimes(1);
+  },
+);
+// Only where no byte of it was written to Go's socket.
+it.each([
+  ["write", new RequestNotSentError(), "refused"],
+  ["edit", new BridgeError("unavailable", "connector_unavailable"), "refused"],
+  ["read", new RequestNotSentError(), "unavailable"],
+] as const)(
+  "says that nothing was done for a %s never sent",
+  async (kind, error, status) => {
+    const { bridge, request } = setup();
+    request.mockRejectedValueOnce(error);
+    const out =
+      kind === "write"
+        ? await bridge.write(input, "operation", call)
+        : kind === "edit"
+          ? await bridge.edit(editInput, "operation", call)
+          : await bridge.read(readInput, call);
+    expect(out).toMatchObject({ status, code: error.code, retry: "never" });
     expect(request).toHaveBeenCalledTimes(1);
   },
 );

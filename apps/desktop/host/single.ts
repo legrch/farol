@@ -1,10 +1,18 @@
 export class PrimaryStartup {
   private initialization: Promise<void> | null = null;
+  private done = false;
+
+  /** True once startup has succeeded. */
+  get succeeded(): boolean {
+    return this.done;
+  }
 
   begin(initialization: Promise<void>): void {
     if (this.initialization) throw new Error("PRIMARY_STARTUP_ALREADY_BEGUN");
     this.initialization = initialization.then(
-      () => undefined,
+      () => {
+        this.done = true;
+      },
       () => {
         throw new Error("PRIMARY_STARTUP_FAILED");
       },

@@ -25,13 +25,19 @@ type Service struct {
 	now      func() time.Time
 	patience time.Duration
 
-	// turn guards owned: one value in it is the right to read or change it.
-	turn  chan struct{}
-	owned map[string]bool
+	// turn guards owned and readers: one value in it is the right to read or
+	// change them.
+	turn    chan struct{}
+	owned   map[string]bool
+	readers readers
+	yield   time.Duration
+	// draining says, under turn, that a drain takes or holds the fence.
+	draining bool
 }
 
 func New(files repo.Fence, now func() time.Time) *Service {
-	return &Service{files: files, now: now, patience: patience, turn: make(chan struct{}, 1), owned: map[string]bool{}}
+	return &Service{files: files, now: now, patience: patience, turn: make(chan struct{}, 1), owned: map[string]bool{},
+		readers: readers{under: map[*reader]struct{}{}, takers: map[*taker]struct{}{}}, yield: yield}
 }
 
 func (s *Service) owns(name string) bool {
@@ -62,7 +68,11 @@ func (s *Service) admit() error {
 	})
 }
 
-type AcquireCommand struct{}
+type AcquireCommand struct {
+	// GiveWay, where set, says that the call only reads. It is called with the
+	// reason when someone takes the fence alone, and the call has to end then.
+	GiveWay func(why error)
+}
 
 // AcquireResult holds the fence open for one Computer effect: no phase can be
 // raised until the lock is released.
@@ -70,13 +80,30 @@ type AcquireResult struct{ Lock repo.FenceLock }
 
 // Acquire refuses with the code the tool answers: a phase is active, or the
 // fence cannot be read.
-func (s *Service) Acquire(ctx context.Context, _ AcquireCommand) (*AcquireResult, error) {
+func (s *Service) Acquire(ctx context.Context, command AcquireCommand) (*AcquireResult, error) {
+	if command.GiveWay == nil {
+		return s.acquire(ctx)
+	}
+	joined, err := s.join(ctx, command.GiveWay)
+	if err != nil {
+		return nil, err
+	}
+	admitted, err := s.acquire(ctx)
+	if err != nil {
+		s.leave(joined)
+		return nil, err
+	}
+	admitted.Lock = read{admitted.Lock, func() { s.leave(joined) }}
+	return admitted, nil
+}
+
+func (s *Service) acquire(ctx context.Context) (*AcquireResult, error) {
 	lock, busy, err := s.files.Admission(ctx, false)
 	switch {
 	case err != nil:
 		return nil, domain.ErrUnread
 	case busy:
-		return nil, domain.ErrActive
+		return nil, s.holder()
 	}
 	if err := s.admit(); err != nil {
 		return nil, errors.Join(err, lock.Release())
@@ -110,7 +137,7 @@ func (s *Service) raise(ctx context.Context, operation domain.Operation) (err er
 	if !record.Valid() {
 		return domain.ErrRecord
 	}
-	lock, err := s.exclusive(ctx)
+	lock, err := s.exclusive(ctx, domain.ErrActive)
 	if err != nil {
 		return err
 	}
@@ -144,7 +171,26 @@ func released(err error, lock repo.FenceLock) error {
 	return err
 }
 
-func (s *Service) exclusive(ctx context.Context) (repo.FenceLock, error) {
+// holder is the refusal of an admission while another holds the fence alone.
+func (s *Service) holder() error {
+	s.turn <- struct{}{}
+	defer func() { <-s.turn }()
+	if s.draining {
+		return domain.ErrDraining
+	}
+	return domain.ErrActive
+}
+
+func (s *Service) drains(on bool) {
+	s.turn <- struct{}{}
+	defer func() { <-s.turn }()
+	s.draining = on
+}
+
+// exclusive takes the fence alone, ending the calls that only read, which are
+// told why.
+func (s *Service) exclusive(ctx context.Context, why error) (repo.FenceLock, error) {
+	defer s.clear(ctx, why)()
 	lock, busy, err := s.files.Admission(ctx, true)
 	if err != nil {
 		return nil, domain.Refused(err)

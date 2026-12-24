@@ -3236,9 +3236,13 @@ async function createRuntime(
       return { status: "blocked", code: "UPDATE_CONFIRMATION_STALE" };
     let keepAdmission = false;
     let bindingPublicationUnknown = false;
+    // A timer can end a millisecond before Date.now reaches the deadline, so a
+    // wait that timed out has spent the Quit's time whatever the clock says.
+    let timedOut = false;
     const expired = () =>
       quitContext !== undefined &&
-      (quitDeadlineExpired(Date.now(), quitContext.deadlineAt) ||
+      (timedOut ||
+        quitDeadlineExpired(Date.now(), quitContext.deadlineAt) ||
         options.canStartNormalQuitEffect?.() === false);
     const ensureActive = () => {
       if (expired()) throw new Error("UPDATE_QUIT_DEADLINE_EXPIRED");
@@ -3252,7 +3256,10 @@ async function createRuntime(
           run(),
           new Promise<never>((_resolve, reject) => {
             timer = setTimeout(
-              () => reject(new Error("UPDATE_QUIT_DEADLINE_EXPIRED")),
+              () => {
+                timedOut = true;
+                reject(new Error("UPDATE_QUIT_DEADLINE_EXPIRED"));
+              },
               quitTimerDelayMs(Date.now(), quitContext.deadlineAt),
             );
           }),

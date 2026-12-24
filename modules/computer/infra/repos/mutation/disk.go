@@ -4,6 +4,7 @@ package mutation
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"os"
@@ -43,11 +44,11 @@ func (d *disk) add(parent int, name string) error {
 	d.pins = append(d.pins, pin{fd: fd, parent: parent, name: name, initial: s})
 	return nil
 }
-func openNative(root Root) (storage, error) {
-	return openNativeMode(root, true)
+func openNative(ctx context.Context, root Root) (storage, error) {
+	return openNativeMode(ctx, root, true)
 }
 
-func openNativeMode(root Root, createWriter bool) (*disk, error) {
+func openNativeMode(ctx context.Context, root Root, createWriter bool) (*disk, error) {
 	if root.OwnerUID != uint32(os.Geteuid()) {
 		return nil, unavailable()
 	}
@@ -91,7 +92,7 @@ func openNativeMode(root Root, createWriter bool) (*disk, error) {
 		return fail()
 	}
 	d.lockIdentity, err = descriptor.Stat(d.lock)
-	if err != nil || !descriptor.Private(d.lockIdentity, unix.S_IFREG, 0600, root.OwnerUID) || unix.Flock(d.lock, unix.LOCK_EX|unix.LOCK_NB) != nil || d.check() != nil {
+	if err != nil || !descriptor.Private(d.lockIdentity, unix.S_IFREG, 0600, root.OwnerUID) || descriptor.Flock(ctx, d.lock, unix.LOCK_EX) != nil || d.check() != nil {
 		return fail()
 	}
 	return d, nil

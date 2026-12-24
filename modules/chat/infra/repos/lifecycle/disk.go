@@ -89,7 +89,7 @@ func openClaim(ctx context.Context, root Root, retired bool) (*disk, error) {
 		}
 		return fail(Unknown, true)
 	}
-	if unix.Flock(d.claim, unix.LOCK_EX|unix.LOCK_NB) != nil {
+	if descriptor.Flock(ctx, d.claim, unix.LOCK_EX) != nil {
 		if retired {
 			return fail(Refused, false)
 		}
