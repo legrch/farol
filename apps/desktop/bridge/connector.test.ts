@@ -862,9 +862,71 @@ it("submits more effects than the former 4096-request stream budget with constan
   expect(f.client.hasUnresolvedEffect).toBe(false);
 });
 
-it("terminates an unanswered catalogue at its finite 18s budget without replay", async () => {
+it("accepts one slow catalogue after 2s using its bounded explicit socket deadline", async () => {
   // Real ComputerBridge → SocketConnectorClient timer with a fake socket.
   // No native Go, filesystem, app, network or production authority.
+  const f = await ready();
+  const selected = {
+    ownerId: "owner",
+    sessionId: "session",
+    taskId: "task",
+    taskEpoch: "9007199254740993",
+    participantId: "participant",
+    turnId: "turn",
+    generation: "18446744073709551615",
+    callId: "slow-catalogue",
+  };
+  const pending = new ComputerBridge(f.client).catalogue(selected, {
+    requestId: "slow-catalogue",
+    context,
+    timeoutMs: 18_000,
+  });
+  const sent = requestAt(f.socket);
+  expect(sent.method).toBe("computer.workspace.catalogue");
+  await vi.advanceTimersByTimeAsync(2_500);
+  expect(f.socket.destroyed).toBe(false);
+  expect(f.client.verifiedContext).toEqual(context);
+  f.socket.receive(
+    response(sent.id, {
+      ...selected,
+      workspaces: [
+        {
+          workspaceId: "workspace",
+          root: "/approved",
+          approvedRoot: { path: "/approved", device: "1", inode: "2" },
+        },
+      ],
+      consistency: "twice-checked current authority and physical roots",
+      next: "Use the approved workspaceId.",
+    }),
+  );
+  await expect(pending).resolves.toMatchObject({
+    status: "ok",
+    data: { workspaces: [{ workspaceId: "workspace" }] },
+  });
+  expect(
+    f.socket.writes.filter(
+      (bytes) =>
+        (decode(bytes) as Request).method === "computer.workspace.catalogue",
+    ),
+  ).toHaveLength(1);
+
+  // A call with no deadline of its own gets the same budget and terminal fence.
+  const ordinary = f.client.request(
+    "computer.workspace.list",
+    {},
+    { id: "ordinary" },
+  );
+  const rejected = expect(ordinary).rejects.toMatchObject(
+    error("unknown", "response_timeout"),
+  );
+  await vi.advanceTimersByTimeAsync(18_000);
+  await rejected;
+  expect(f.socket.destroyed).toBe(true);
+  expect(f.factory).toHaveBeenCalledTimes(1);
+});
+
+it("terminates an unanswered catalogue at its finite 18s deadline without replay", async () => {
   const f = await ready();
   const selected = {
     ownerId: "owner",
@@ -879,6 +941,7 @@ it("terminates an unanswered catalogue at its finite 18s budget without replay",
   const pending = new ComputerBridge(f.client).catalogue(selected, {
     requestId: "bounded-catalogue",
     context,
+    timeoutMs: 18_000,
   });
   expect(requestAt(f.socket).method).toBe("computer.workspace.catalogue");
   const unknown = expect(pending).resolves.toMatchObject({
@@ -903,29 +966,41 @@ it("terminates an unanswered catalogue at its finite 18s budget without replay",
   expect(f.factory).toHaveBeenCalledTimes(1);
 });
 
-// Go serves a call under its 15s execution lease, and an expired call ends the
-// whole stream. A budget shorter than the lease would end the connection of a
-// search that Go was still allowed to answer.
-it.each([
-  "computer.workspace.read",
-  "computer.workspace.list",
-  "computer.workspace.search",
-  "computer.workspace.catalogue",
-  "computer.workspace.bootstrap",
-  "computer.workspace.mutation.read",
-])(
-  "keeps the stream while %s runs within the owner's lease",
-  async (method) => {
-    const f = await ready();
-    const pending = f.client.request(method, {}, { id: "slow" });
-    const sent = requestAt(f.socket);
-    await vi.advanceTimersByTimeAsync(15_000);
-    expect(f.socket.destroyed).toBe(false);
-    f.socket.receive(response(sent.id));
-    await expect(pending).resolves.toMatchObject({ status: "ok" });
-    expect(f.client.verifiedContext).toEqual(context);
-  },
-);
+it("waits for Go's whole execution lease before it gives a search up", async () => {
+  // The tools pass no deadline of their own: the stream's is what they get.
+  const f = await ready();
+  const selected = {
+    ownerId: "owner",
+    sessionId: "session",
+    taskId: "task",
+    taskEpoch: "1",
+    participantId: "participant",
+    turnId: "turn",
+    generation: "1",
+    callId: "long-search",
+    workspaceId: "workspace",
+    relativePath: ".",
+    pattern: "needle",
+  };
+  const pending = new ComputerBridge(f.client).search(selected, {
+    requestId: "long-search",
+    context,
+  });
+  const sent = requestAt(f.socket);
+  await vi.advanceTimersByTimeAsync(15_000);
+  expect(f.socket.destroyed).toBe(false);
+  const { pattern: _, ...named } = selected;
+  f.socket.receive(
+    response(sent.id, {
+      ...named,
+      pattern: "needle",
+      matches: [],
+      resultLimited: false,
+      scanLimited: true,
+    }),
+  );
+  await expect(pending).resolves.toMatchObject({ status: "ok" });
+});
 
 it("rejects operation IDs, invalid IDs/deadlines/body and oversized frames before writing", async () => {
   const f = await ready();

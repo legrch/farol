@@ -3,7 +3,6 @@ package fence
 import (
 	"encoding/json"
 	"errors"
-	"io"
 	"os"
 	"strconv"
 
@@ -11,6 +10,7 @@ import (
 
 	domain "github.com/legrch/farol/modules/computer/domain/fence"
 	"github.com/legrch/farol/pkg/descriptor"
+	"github.com/legrch/farol/pkg/durable"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/pkg/limit"
 )
@@ -115,14 +115,7 @@ func (r *Repo) create(dir int, name string, raw []byte) (made bool, err error) {
 		return false, err
 	}
 	file := os.NewFile(uintptr(fd), name)
-	n, err := file.Write(raw)
-	if err == nil && n != len(raw) {
-		err = io.ErrShortWrite
-	}
-	if err == nil {
-		err = r.sync(fd)
-	}
-	return true, errors.Join(err, file.Close())
+	return true, durable.Write(file, raw, func() error { return r.sync(fd) })
 }
 
 // Write publishes a record by rename, so a reader never sees half of it. A

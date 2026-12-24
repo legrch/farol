@@ -151,9 +151,9 @@ wrote more would leave the next fresh-session startup unable to confirm
 process safety. A command whose operation ID the journal already holds, from an
 earlier lifetime or a file edit, starts nothing and answers UNKNOWN. That
 attempt owns no child: it leaves nothing for retirement or recovery to settle,
-and a later read still finds the stored result of the original. Durable participants grow
-by one per backend lifetime or connector generation, within the access Store
-bound. Its initial surface is catalogue/bootstrap/list/read/search and connector verification,
+and a later read still finds the stored result of the original. Durable
+participants grow by one per backend lifetime or connector generation, within
+the access Store bound. Its initial surface is catalogue/bootstrap/list/read/search and connector verification,
 with read-only scope. The external attachment cannot issue authority or open another
 connector. A failed or uncertain start retains its slot and cannot be upgraded
 to clean by a later shutdown. Root withdraws ingress before shutdown IO; shutdown
@@ -166,9 +166,9 @@ calls, request history, frames and writes, and never reconnects or retries
 automatically. Transport loss cannot become a known result.
 
 A call that outlives its budget ends the whole stream, and the adapter process
-with it. The default budget of one call is therefore 18 s: the 15 s execution
-lease under which Go serves it, and room for transport. No tool gives a shorter
-one.
+with it. A call that names no budget of its own, among them the workspace reads,
+searches, changes and commands, has 18 s: the 15 s execution lease under which
+Go serves it, and room for transport.
 
 The normal desktop now selects `computer-go-launch.json`. The MCP entrypoint
 loads that protected launch once, joins the existing adapter drain lifecycle and
@@ -415,7 +415,8 @@ slot](#the-task-slot-in-checks-and-verifications).
   it calls `Start`, so that caller passes a context which its own withdrawal
   cancels.
 - `Withdraw` ends the waiting of what is under way and keeps the ownership: what
-  was dispatched is waited for. What it came to is recorded, save for a withdrawn
+  was dispatched is waited for, save for the client's probe and doctor, which only
+  read and are ended. What it came to is recorded, save for a withdrawn
   start that did not end ready, and for a step that the withdrawal refused or that
   failed beside it without an effect. Whoever withdraws stops the connector afterwards:
   a tunnel still running refuses the next plain start until then.
@@ -587,6 +588,41 @@ A lost save-and-connect answer is unknown and nothing is sent again. The window
 shows the key saved only where no key was stored before and one is shown for that
 tunnel now; a replaced key looks the same either way, and a missing one may still
 be written.
+
+### When the desktop's pipe ends
+
+The core then tells every method that keeps a `PeerGone`, ends the contexts of the
+requests, waits for their handlers and closes its owners. No answer of the desktop
+can come any more, and no wait for one is kept. `computer.connector.start` carries
+the word for every start of the process, the launch's own included: nothing more
+is sent and a client that is not ready is waited for no longer. A start that had
+sent its client answers as one that a Quit overtook does.
+
+| Waiting                                                                                      | Ends by                        | Longest wait after the pipe's end       |
+| -------------------------------------------------------------------------------------------- | ------------------------------ | --------------------------------------- |
+| `chat.browser.next` and the turns that wait for the page                                     | `PeerGone` of the exchange     | none                                    |
+| `chat.session.next` and what a context job asked, `chat.route.next` and a Stop it handed out | the request, the owner's close | none                                    |
+| `release.update.next` and an effect the desktop has not answered                             | the channel's context          | none                                    |
+| `computer.connector.observe`, `settings.document.next`, `tunnel.observe`, `member.observe`   | the request                    | none                                    |
+| A check whose message is authorized, a question about a file                                 | no request is held open        | none                                    |
+| A start: the client's readiness                                                              | `PeerGone`                     | none                                    |
+| A start: the client's probe and doctor                                                       | any withdrawal                 | TERM at once, a kill after 1 s          |
+| A start: the publication and the open of the session                                         | their own bounds, kept         | 5 s each; the publication gate has none |
+| A start: the lifecycle's preparation                                                         | its own bound, kept            | 5 s                                     |
+| A start: the write of the client's profile                                                   | its own bound, kept            | 15 s, then the stop is unknown          |
+| A stop of the tunnel client                                                                  | the client's end, kept         | 500 ms of grace, then a kill            |
+| A stop with a member of the connector that has not left                                      | the member leaving, kept       | 5 s, then the stop is unconfirmed       |
+| `computer.folder.list`, `search`, `preview` and `check` reading a root on a disk that hangs  | the read's own bound           | 20 s                                    |
+| A write of the updater under way                                                             | its channel's close            | 5 s, then the close fails               |
+| The connector's session and what its socket runs                                             | `Shutdown` of the connector    | 5 s                                     |
+
+A change of the authority, of the key or of a folder's record runs to its end
+whatever becomes of the request. All of this holds for a pipe that closed with a
+Quit before it or without one.
+`tests/engine/waits_test.go` and `tests/engine/closing_test.go` drive these over
+the real core, save for the open and the preparation of a start, the folder
+reads, the updater's write and the connector's session: those are read from the
+code and driven by neither.
 
 ### The task slot in checks and verifications
 
@@ -778,6 +814,11 @@ The MCP process runs no effect of its own: each one goes over its connector
 connection to the core. That connection is the member.
 [`desktop/lifecycle`](../../../../modules/computer/desktop/lifecycle/session.go)
 states what it may call:
+
+A call that expires on the MCP side ends the whole connection, and with it every
+tool. A call with no shorter rule of its own therefore waits 18 seconds: the
+15-second execution lease under which the core answers it, and a margin
+(`leaseAnswerMillis` in `apps/desktop/bridge/lane.ts`).
 
 - `computer.member.join`, with the digest of the launch file, is its first call.
   Until it is answered every other call of the connection is refused, and a

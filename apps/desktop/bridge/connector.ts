@@ -5,6 +5,7 @@ import { createConnection } from "node:net";
 import { BridgeError, RequestNotSentError } from "./client.ts";
 import { connectorProcessMethods } from "./process.ts";
 import { Decoder, frame } from "./frame.ts";
+import { leaseAnswerMillis } from "./lane.ts";
 import {
   maxFrameBytes,
   protocolMajor,
@@ -124,9 +125,6 @@ const effectMethods = new Set([
 ]);
 const validTimeout = (value: number): boolean =>
   Number.isFinite(value) && value > 0 && value <= 30000;
-// Go serves a module call under its 15s execution lease, and an expired call
-// ends this whole stream. The default budget is the lease and room for transport.
-const callTimeoutMs = 18_000;
 
 // Trusted host only. The constructor's protected endpoint is snapshotted once;
 // no renderer endpoint, authority issuance, discovery, child or replay exists here.
@@ -296,7 +294,7 @@ export class SocketConnectorClient {
       method,
       body,
       options.id ?? randomUUID(),
-      options.timeoutMs ?? callTimeoutMs,
+      options.timeoutMs ?? leaseAnswerMillis,
       options.operationId,
     );
   }
