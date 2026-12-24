@@ -8,6 +8,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
@@ -26,7 +27,9 @@ var errPort = errors.New("PORT_FAILURE")
 // failure a test gives it, and the order they were asked in.
 type world struct {
 	// full is a volume that takes no write as large as a publication.
-	full  error
+	full error
+	// now is the owner's clock.
+	now   time.Time
 	t     *testing.T
 	file  *document.Object
 	asked []string
@@ -122,7 +125,10 @@ func (w *world) Fence() {
 	}
 }
 
-func (w *world) Room() error { return w.full }
+func (w *world) Room() error {
+	w.reached("room")
+	return w.full
+}
 
 func (w *world) Withdraw(ctx context.Context) (peer.DocumentPublisher, error) {
 	// A serving call given an ended context does nothing.
@@ -220,7 +226,7 @@ func open(t *testing.T, saved *document.Object) (*Service, *world) {
 	t.Helper()
 	w := &world{t: t, file: saved}
 	s := New(Dependencies{Documents: w, History: w, Tasks: w, Models: w, Leases: w, Delivery: true, NewID: func() string { return computerID },
-		WithTimeout: context.WithTimeout})
+		WithTimeout: context.WithTimeout, Hold: (&holds{}).Hold, Now: func() time.Time { return w.now }})
 	answer(t)(s.Initialize(context.Background(), InitializeCommand{}))
 	if result, err := s.Attach(context.Background(), AttachCommand{Authority: w}); err != nil || result.Status != Done {
 		t.Fatal(result, err)

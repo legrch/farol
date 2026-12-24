@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
@@ -374,7 +375,8 @@ func (h *holds) Hold(context.Context) (func(), bool) {
 
 func restore(t *testing.T, s *Service, h *holds) Outcome {
 	t.Helper()
-	result, err := s.Restore(context.Background(), RestoreCommand{Hold: h.Hold})
+	s.deps.Hold = h.Hold
+	result, err := s.Restore(context.Background(), RestoreCommand{})
 	if err != nil || h.held != 0 {
 		t.Fatal(err, h.held)
 	}
@@ -439,21 +441,21 @@ func TestAReadThatShowsAnotherDocumentPublishesThatOne(t *testing.T) {
 	}
 }
 
-// A change or a stop that holds the authority is not published beside: not even
-// the file is read.
+// A change or a stop that holds the authority is not published beside: nothing
+// is adopted, shown or served.
 func TestNothingIsPublishedWhileTheAuthorityIsHeld(t *testing.T) {
 	s, w := open(t, verified(t))
 	unreadBack(t, s, w, 1)
 	h := &holds{taken: true}
-	w.on = map[string]func(){"load": func() { t.Error("read") }}
+	before, _ := s.Snapshot(t.Context(), SnapshotQuery{})
 	outcome(t, restore(t, s, h), Refused, "AUTHORITY_CHANGE_IN_PROGRESS")
+	s.deps.Hold = nil
 	if got, err := s.Restore(t.Context(), RestoreCommand{}); err != nil || got.Status != Refused {
 		t.Fatal("published without a way to take the authority", got, err)
 	}
-	if w.order() != "" || w.served {
+	if after, _ := s.Snapshot(t.Context(), SnapshotQuery{}); w.order() != "" || w.served || after.Sequence != before.Sequence {
 		t.Fatal("published")
 	}
-	w.on = nil
 	h.taken = false
 	outcome(t, restore(t, s, h), Done, "")
 	if w.order() != "withdraw publish" {
@@ -468,7 +470,7 @@ func TestARestoreOutlivesTheReadThatAskedForIt(t *testing.T) {
 	unreadBack(t, s, w, 1)
 	ctx, leave := context.WithCancel(context.Background())
 	leave()
-	got, err := s.Restore(ctx, RestoreCommand{Hold: (&holds{}).Hold})
+	got, err := s.Restore(ctx, RestoreCommand{})
 	if err != nil || got.Status != Done || !w.served || w.fenced.Load() {
 		t.Fatal(got, err)
 	}
@@ -648,14 +650,20 @@ func TestNothingIsTriedWhileTheVolumeTakesNoPublication(t *testing.T) {
 	outcome(t, change(t, s, ChangeCommand{Edit: narrow}), Refused, "SETTINGS_WRITE_FAILED")
 	w.save, w.full, w.asked = nil, errPort, nil
 	before, _ := s.Snapshot(t.Context(), SnapshotQuery{})
-	for range 2 {
-		outcome(t, restore(t, s, &holds{}), Refused, "SETTINGS_WRITE_FAILED")
-	}
+	outcome(t, restore(t, s, &holds{}), Refused, "SETTINGS_WRITE_FAILED")
+	w.now = w.now.Add(roomRetry)
+	outcome(t, restore(t, s, &holds{}), Refused, "SETTINGS_WRITE_FAILED")
 	after, _ := s.Snapshot(t.Context(), SnapshotQuery{})
 	if w.order() != "" || w.served || after.Sequence != before.Sequence {
 		t.Fatal("tried, or a new state was shown", before.Sequence, after.Sequence)
 	}
 	w.full = nil
+	// The volume is not asked again at once, only after a while.
+	w.on = map[string]func(){"room": func() { t.Error("asked at once") }}
+	w.now = w.now.Add(roomRetry - time.Millisecond)
+	outcome(t, restore(t, s, &holds{}), Done, "")
+	w.on = nil
+	w.now = w.now.Add(time.Millisecond)
 	outcome(t, restore(t, s, &holds{}), Done, "")
 	if w.order() != "withdraw publish" || !w.served {
 		t.Fatal("not published once there was room")

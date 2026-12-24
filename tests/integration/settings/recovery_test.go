@@ -60,9 +60,38 @@ type unreadable struct {
 	armed, failing int
 	// full refuses every write before anything is sent, as a full disk does.
 	full bool
+	// stalls holds the next arrival at a point until its channel closes.
+	mu     sync.Mutex
+	stalls map[string]chan struct{}
+}
+
+// stall holds the next arrival at point, until the answered call.
+func (u *unreadable) stall(point string) (arrived <-chan struct{}, release func()) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	reached, open := make(chan struct{}), make(chan struct{})
+	if u.stalls == nil {
+		u.stalls = map[string]chan struct{}{}
+	}
+	u.stalls[point] = open
+	u.stalls[point+" reached"] = reached
+	return reached, sync.OnceFunc(func() { close(open) })
+}
+
+func (u *unreadable) at(point string) {
+	u.mu.Lock()
+	open, reached := u.stalls[point], u.stalls[point+" reached"]
+	delete(u.stalls, point)
+	delete(u.stalls, point+" reached")
+	u.mu.Unlock()
+	if open != nil {
+		close(reached)
+		<-open
+	}
 }
 
 func (u *unreadable) Load() (*document.Object, error) {
+	u.at("load")
 	if u.failing > 0 {
 		u.failing--
 		return nil, errSynthetic
@@ -71,6 +100,7 @@ func (u *unreadable) Load() (*document.Object, error) {
 }
 
 func (u *unreadable) Room() error {
+	u.at("room")
 	if u.full {
 		return errSynthetic
 	}
@@ -123,8 +153,10 @@ type unconnected struct{ capability.ResumeConnector }
 func (unconnected) State() capability.ResumeState { return capability.ResumeState{} }
 
 type composed struct {
-	t         *testing.T
-	base      string
+	t    *testing.T
+	base string
+	// later is how far the writer's clock is ahead.
+	later     time.Duration
 	file      *unreadable
 	owner     *service.Service
 	root      *publicationsvc.Service
@@ -187,11 +219,18 @@ func compose(t *testing.T) *composed {
 		}}
 
 	d := &desktop{t: t}
+	var reservation authorityroute.Reservation
 	c.owner = service.New(service.Dependencies{Documents: c.file, History: d, Tasks: d, Models: d, Delivery: true,
-		WithTimeout: context.WithTimeout, NewID: func() string { return composedComputer }})
+		WithTimeout: context.WithTimeout, NewID: func() string { return composedComputer },
+		Hold: func(ctx context.Context) (func(), bool) { return reservation.HoldSettled(ctx) },
+		Now:  func() time.Time { return time.Now().Add(c.later) }})
 	answered(c.owner.Initialize(ctx, service.InitializeCommand{}))
 	answered(c.owner.Attach(ctx, service.AttachCommand{Authority: &policy.Authority{Deactivate: publisher.DeactivateAfterAdmission,
-		Publish: publisher.Approved, NewID: transport.NewID, Now: time.Now}}))
+		Publish: func(ctx context.Context, operation string, approval authority.Approval,
+			requested wire.ComputerAuthorityPublishRequest) (*wire.ComputerAuthorityPublication, error) {
+			c.file.at("publish")
+			return publisher.Approved(ctx, operation, approval, requested)
+		}, NewID: transport.NewID, Now: time.Now}}))
 
 	records := folderroute.Records{Settings: c.owner}
 	measured, err := folderrepo.Roots{}.Identity(work)
@@ -226,13 +265,13 @@ func compose(t *testing.T) *composed {
 	beside.Records = authorityroute.Records{Settings: c.owner}
 	c.authority = authoritysvc.New(authoritysvc.Dependencies{Records: beside, Stops: beside, Continuity: beside,
 		Lifecycle: beside, Connector: beside, Desktop: beside, Now: time.Now, NewID: folderroute.NewID})
-	reservation := authorityroute.Reservation{Authority: c.authority}
-	c.window = &policy.Document{Owner: c.owner, Claim: policy.Lifetime(), Hold: reservation.HoldSettled}
+	reservation = authorityroute.Reservation{Authority: c.authority}
+	c.window = &policy.Document{Owner: c.owner, Claim: policy.Lifetime()}
 	c.change = authorityroute.Calls{Authority: c.authority, Folders: c.folders, Settings: c.window.Applied, Desktop: beside,
 		Slot: c.slot, Commanded: func(context.Context, bool) {}, Holds: authorityroute.NewHolds(), NewID: folderroute.NewID,
 		State: c.window.Shown, Claim: c.window.Claim}
 	c.resume = resumesvc.New(resumesvc.Dependencies{
-		Records: resumeroute.Records{Settings: c.owner, Now: time.Now, Hold: reservation.HoldSettled}, Checks: records,
+		Records: resumeroute.Records{Settings: c.owner, Now: time.Now}, Checks: records,
 		Connector: unconnected{}, Desktop: beside,
 		Folders:   resumeroute.Folders{Authority: c.authority, Folders: c.folders, Desktop: beside, Slot: resumeroute.Slot{Owner: c.slot}},
 		Authority: resumeroute.Reservation{Owner: startroute.Reservation{Authority: c.authority}},
@@ -245,15 +284,38 @@ func compose(t *testing.T) *composed {
 	return c
 }
 
-// next is the window asking for the newest state.
-func (c *composed) next() wire.SettingsDocumentState {
+// ask is the window asking for a state later than the one it has, for that long.
+func (c *composed) ask(after string, wait time.Duration) wire.SettingsDocumentState {
 	c.t.Helper()
-	deadline := strconv.FormatInt(time.Now().Add(5*time.Second).UnixMilli(), 10)
+	deadline := strconv.FormatInt(time.Now().Add(wait).UnixMilli(), 10)
 	outcome, err := c.window.Methods()["computer.settings.document.next"].Handle(context.Background(),
-		transport.Request{Body: []byte(`{"after":"0","deadlineMillis":"` + deadline + `"}`)})
+		transport.Request{Body: []byte(`{"after":"` + after + `","deadlineMillis":"` + deadline + `"}`)})
 	must(c.t, err)
 	var state wire.SettingsDocumentState
 	must(c.t, json.Unmarshal(outcome.Data, &state))
+	return state
+}
+
+// next is the window's first asking: the state as it is.
+func (c *composed) next() wire.SettingsDocumentState {
+	c.t.Helper()
+	return c.ask("0", 5*time.Second)
+}
+
+// stays asks once and says that no approval came by itself.
+func (c *composed) stays() bool {
+	c.t.Helper()
+	state := c.next()
+	return state.Served == "none" && c.ask(state.Sequence, 200*time.Millisecond).Served == "none"
+}
+
+// restored is the window asking on until an approval is served, as far as it is.
+func (c *composed) restored() wire.SettingsDocumentState {
+	c.t.Helper()
+	state := c.next()
+	for until := time.Now().Add(5 * time.Second); state.Served != "granted" && time.Now().Before(until); {
+		state = c.ask(state.Sequence, 200*time.Millisecond)
+	}
 	return state
 }
 
@@ -305,17 +367,17 @@ func TestAnApprovalComesBackByItselfAfterAFailedReadback(t *testing.T) {
 			// Another holder of the authority: nothing is published beside it.
 			held, err := c.authority.Hold(ctx, authoritysvc.HoldCommand{Holder: authoritysvc.ConnectorStart})
 			must(t, err)
-			if state := c.next(); state.Served != "none" {
+			if !c.stays() {
 				t.Fatal("published beside a holder of the authority")
 			}
 			held.Release(authoritysvc.Released{})
 			// The file still cannot be read: nothing is served.
 			c.file.failing = 1
-			if state := c.next(); state.Served != "none" {
+			if !c.stays() {
 				t.Fatal("published over a file that was not read")
 			}
 			// The window asks for a state, and nobody has to do anything else.
-			if state := c.next(); !c.served(state) {
+			if state := c.restored(); !c.served(state) {
 				t.Fatalf("not published: %+v", state.Publication)
 			}
 			if !c.readable() {
@@ -396,15 +458,100 @@ func TestAnApprovalComesBackAfterAWriteTheDiskRefused(t *testing.T) {
 	}
 	full(true)
 	for range 2 {
-		if state := c.next(); state.Served != "none" {
+		if !c.stays() {
 			t.Fatal("published on a full volume")
 		}
 	}
 	full(false)
-	if state := c.next(); !c.served(state) || c.saved().Count("revision") != before {
+	// The volume is asked again after a while.
+	c.later += time.Minute
+	if state := c.restored(); !c.served(state) || c.saved().Count("revision") != before {
 		t.Fatalf("not published: %s %+v", state.Served, state.Publication)
 	}
 	if !c.readable() {
 		t.Fatal("the folder is not read again")
+	}
+}
+
+// refused is a change that widens what is served and that the disk refuses: the
+// approval it withdrew is owed.
+func (c *composed) refused(operation string) {
+	c.t.Helper()
+	c.file.full = true
+	defer func() { c.file.full = false }()
+	body, err := json.Marshal(map[string]any{"command": `{"kind":"computer.update-access","workspaceId":"` + composedFolder + `","access":"write"}`,
+		"change": map[string]any{"kind": "access", "now": "2026-12-24T09:00:00.000Z",
+			"input": `{"workspaceId":"` + composedFolder + `","access":"write"}`}})
+	must(c.t, err)
+	outcome, err := c.change.Methods()["computer.authority.change"].Handle(context.Background(),
+		transport.Request{OperationID: operation, Body: body})
+	must(c.t, err)
+	var changed wire.ComputerAuthorityChanged
+	must(c.t, json.Unmarshal(outcome.Data, &changed))
+	if changed.Status != "refused" || changed.State.Served != "none" {
+		c.t.Fatalf("%+v", changed)
+	}
+}
+
+func within(t *testing.T, what string, over <-chan struct{}) {
+	t.Helper()
+	select {
+	case <-over:
+	case <-time.After(5 * time.Second):
+		t.Fatal("did not happen:", what)
+	}
+}
+
+// The window's asking is answered in its own time, however long the restoring of
+// an owed approval takes, and the approval then arrives as a later state.
+func TestAStateIsAnsweredWhileAnApprovalIsRestoredSlowly(t *testing.T) {
+	for _, point := range []string{"load", "turn", "room", "publish"} {
+		t.Run(point, func(t *testing.T) {
+			ctx := context.Background()
+			c := compose(t)
+			c.refused("access")
+			var release func()
+			if point == "turn" {
+				// Another change holds the turn.
+				entered, let := make(chan struct{}), make(chan struct{})
+				go func() {
+					_, _ = c.owner.Change(ctx, service.ChangeCommand{Edit: func(d *document.Object) (*document.Object, error) {
+						close(entered)
+						<-let
+						return d, nil
+					}})
+				}()
+				within(t, "the turn taken", entered)
+				release = sync.OnceFunc(func() { close(let) })
+			} else {
+				_, release = c.file.stall(point)
+			}
+			defer release()
+			held, err := c.owner.Snapshot(ctx, service.SnapshotQuery{})
+			must(t, err)
+			after := strconv.FormatUint(held.Sequence, 10)
+			var state wire.SettingsDocumentState
+			answered := make(chan struct{})
+			go func() {
+				defer close(answered)
+				state = c.ask(after, 300*time.Millisecond)
+				// The withdrawal of the publication may show a state of its own.
+				for point == "publish" && state.Served == "none" && state.Sequence != after {
+					after = state.Sequence
+					state = c.ask(after, 300*time.Millisecond)
+				}
+			}()
+			within(t, "an answer", answered)
+			if state.Served != "none" {
+				t.Fatal("served", state.Served)
+			}
+			release()
+			if state := c.restored(); !c.served(state) {
+				t.Fatalf("not published: %s %+v", state.Served, state.Publication)
+			}
+			if !c.readable() {
+				t.Fatal("the folder is not read again")
+			}
+		})
 	}
 }

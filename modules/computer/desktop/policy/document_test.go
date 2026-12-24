@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -43,16 +44,14 @@ func (o *owner) Snapshot(context.Context, service.SnapshotQuery) (*service.Snaps
 	return &service.SnapshotResult{Error: "SETTINGS_CORRUPT", Sequence: 9, Served: peer.Served{Kind: peer.ServedNone}}, nil
 }
 
-// Restore keeps that the hold of the composition came along.
-func (o *owner) Restore(ctx context.Context, c service.RestoreCommand) (*service.RestoreResult, error) {
-	asked := "restore without a hold"
-	if c.Hold != nil {
-		if _, held := c.Hold(ctx); held {
-			asked = "restore"
-		}
-	}
-	o.asked = append(o.asked, asked)
-	return &service.RestoreResult{}, nil
+func (o *owner) StartRestore(context.Context, service.StartRestoreCommand) (*service.StartRestoreResult, error) {
+	o.asked = append(o.asked, "restore")
+	return &service.StartRestoreResult{}, nil
+}
+
+func (o *owner) StopRestores(context.Context, service.StopRestoresCommand) (*service.StopRestoresResult, error) {
+	o.asked = append(o.asked, "stop restores")
+	return &service.StopRestoresResult{}, nil
 }
 
 func (o *owner) Quiesce(context.Context, service.QuiesceCommand) (*service.QuiesceResult, error) {
@@ -91,7 +90,7 @@ func TestDocumentMethods(t *testing.T) {
 	document := kept(t, "")
 	o := &owner{t: t, outcome: service.Outcome{Status: service.Done, Document: document, Sequence: 3}}
 	o.outcome.Served = peer.Served{Kind: peer.ServedNone}
-	d := Document{Owner: o, Claim: Lifetime(), Hold: func(context.Context) (func(), bool) { return func() {}, true }}
+	d := Document{Owner: o, Claim: Lifetime()}
 
 	_, answer := call(t, d, "computer.settings.document.change", "op-change", `{"kind":"visitStep","now":"","input":"{\"step\":\"chatgpt\"}"}`)
 	if answer.Status != "done" || answer.Code != nil || answer.State.Sequence != "3" || answer.State.Document == nil ||
@@ -294,7 +293,7 @@ func TestDocumentEffectsAreAdmittedOnce(t *testing.T) {
 
 func TestRetireQuiescesTheOwner(t *testing.T) {
 	o := &owner{t: t}
-	if err := (&Document{Owner: o}).Retire(); err != nil || !o.quiet {
+	if err := (&Document{Owner: o}).Retire(); err != nil || !o.quiet || !slices.Equal(o.asked, []string{"stop restores"}) {
 		t.Fatal(err)
 	}
 }

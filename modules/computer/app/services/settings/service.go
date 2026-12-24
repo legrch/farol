@@ -99,6 +99,11 @@ type Dependencies struct {
 	// WithTimeout is the context function of that name, injected because this
 	// layer may not reach it. It bounds the withdrawal of a lost writer.
 	WithTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
+	// Hold takes the authority where no change or stop holds it, without waiting
+	// for it, for an owed publication. Without it none is made again.
+	Hold func(context.Context) (release func(), ok bool)
+	// Now paces the asking of a volume that had no room.
+	Now func() time.Time
 }
 
 // Service is the one writer of the settings document.
@@ -121,8 +126,13 @@ type Service struct {
 	quiet    bool
 	// leases are the holds of admitted edits. A hold ends without a turn.
 	leases map[string]peer.DocumentLease
-	// owed says a write withdrew the approval and published none.
-	owed bool
+	// owed says a write withdrew the approval and published none. It is not
+	// tried before retry, one Restore of it at a time runs beside a caller
+	// (restoring, closed as it ends), and none once stopped.
+	owed      bool
+	retry     time.Time
+	restoring chan struct{}
+	stopped   bool
 	// The rest is read and written inside a turn.
 	authority peer.DocumentAuthority
 	// withdrawn says the approval is withdrawn and no publication used it.

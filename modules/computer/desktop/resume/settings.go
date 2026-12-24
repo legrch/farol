@@ -17,8 +17,6 @@ import (
 type Records struct {
 	Settings *app.Service
 	Now      func() time.Time
-	// Hold takes the authority where no change or stop holds it.
-	Hold func(context.Context) (release func(), ok bool)
 }
 
 var _ capability.ResumeRecords = Records{}
@@ -36,7 +34,7 @@ func (r Records) Current(ctx context.Context) *document.Object {
 func (r Records) Reread(ctx context.Context) *document.Object {
 	// What the read makes publishable is published first. Where that is refused
 	// or fails, the settings owner keeps what it then is.
-	if _, err := r.Settings.Restore(ctx, app.RestoreCommand{Hold: r.Hold}); err != nil {
+	if _, err := r.Settings.Restore(ctx, app.RestoreCommand{}); err != nil {
 		return nil
 	}
 	read, err := r.Settings.Reread(ctx, app.RereadQuery{})
