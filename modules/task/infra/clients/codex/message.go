@@ -25,13 +25,18 @@ type steerWitness struct {
 // precondition; unlike Continue, it needs no descending-history schema witness.
 func (c *Client) Message(parent context.Context, d client.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
 	i := d.Intent
+	params := map[string]any{
+		"threadId": i.Expected.ThreadID, "expectedTurnId": i.Expected.TurnID,
+		"input": []any{map[string]any{"type": "text", "text": d.Message}},
+	}
+	// Named as a start is, so that Steered can tell a message whose reply was lost.
+	if c.message.valid(c.selection) {
+		nameMessage(params, i)
+	}
 	return c.control(parent, d, progress, turnControl{
-		valid:  i.Action == task.Message && task.Text(d.Message, 8192) && strings.TrimSpace(d.Message) != "",
-		method: "turn/steer",
-		params: map[string]any{
-			"threadId": i.Expected.ThreadID, "expectedTurnId": i.Expected.TurnID,
-			"input": []any{map[string]any{"type": "text", "text": d.Message}},
-		},
+		valid:        i.Action == task.Message && task.Text(d.Message, 8192) && strings.TrimSpace(d.Message) != "",
+		method:       "turn/steer",
+		params:       params,
 		acknowledged: func(m map[string]json.RawMessage) bool { return equals(m, "turnId", i.Expected.TurnID) },
 	})
 }

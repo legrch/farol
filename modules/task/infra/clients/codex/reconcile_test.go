@@ -223,6 +223,149 @@ func TestSourceOnlyNewTurnThatCannotBeReadIsAnError(t *testing.T) {
 	})
 }
 
+// A steer of a handed off task is named as its start is, and only where the ID
+// is proven to come back. A delegation's steer is sent as ever.
+func TestSourceOnlyOnlyAProvenHandedOffSteerNamesItsMessage(t *testing.T) {
+	const steer = `{%s"expectedTurnId":"turn-exact","input":[{"text":"source-only bounded request","type":"text"}],"threadId":"thread-exact"}`
+	for _, handed := range []bool{false, true} {
+		for _, proven := range []bool{false, true} {
+			c, f := newMessageFixture(t)
+			if proven {
+				c.message = messageQualification(c.selection)
+			}
+			d := messageDispatch(c.selection, "op-steer")
+			named := ""
+			if handed {
+				d.Intent.Parent = task.Parent{}
+				if proven {
+					named = `"clientUserMessageId":"op-steer",`
+				}
+			}
+			r, err := c.Dispatch(context.Background(), d, func(task.Reference) error { return nil })
+			if err != nil || r.State != task.Known || len(f.seen("turn/steer")) != 1 {
+				t.Fatal(handed, proven, r, err)
+			}
+			raw, err := json.Marshal(f.seen("turn/steer")[0].params)
+			if err != nil || string(raw) != fmt.Sprintf(steer, named) {
+				t.Fatal(handed, proven, string(raw), err)
+			}
+		}
+	}
+}
+
+// turnItems serves the pages of one turn's items, in order, and repeats the last.
+func turnItems(f *pipeFixture, pages ...any) {
+	served := 0
+	f.handle = func(q fixtureRequest) (any, bool) {
+		if q.method != "thread/items/list" {
+			return f.response(q)
+		}
+		page := pages[min(served, len(pages)-1)]
+		served++
+		return page, false
+	}
+}
+
+func itemPage(next any, items ...map[string]any) any {
+	rows := []any{}
+	for _, item := range items {
+		rows = append(rows, map[string]any{"turnId": "turn-exact", "item": item})
+	}
+	return map[string]any{"data": rows, "nextCursor": next}
+}
+
+func TestSourceOnlySteeredReadsTheWholeTurn(t *testing.T) {
+	agent := map[string]any{"id": "item-agent", "type": "agentMessage", "text": "op-steer"}
+	opening, other, sent := userMessage("op-start", "start"), userMessage(nil, "owner"), userMessage("op-steer", "more")
+	cases := map[string]struct {
+		pages []any
+		found bool
+		reads int
+	}{
+		"among the first items": {pages: []any{itemPage(nil, opening, agent, sent)}, found: true, reads: 1},
+		"on a later page":       {pages: []any{itemPage("two", opening, agent), itemPage("three", other), itemPage(nil, sent)}, found: true, reads: 3},
+		"before the end":        {pages: []any{itemPage("two", sent)}, found: true, reads: 1},
+		"not in the turn":       {pages: []any{itemPage("two", opening, other), itemPage(nil, agent)}, reads: 2},
+		"an empty turn":         {pages: []any{itemPage(nil)}, reads: 1},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			c, f := newLookupFixture(t)
+			turnItems(f, tc.pages...)
+			found, err := c.Steered(context.Background(), c.selection.Binding, completeRef(), "op-steer")
+			if found != tc.found || err != nil || len(f.seen("thread/items/list")) != tc.reads {
+				t.Fatal(found, err, len(f.seen("thread/items/list")))
+			}
+			if len(f.seen("turn/start"))+len(f.seen("turn/steer"))+len(f.seen("turn/interrupt")) != 0 {
+				t.Fatal("a read sent an effect")
+			}
+		})
+	}
+}
+
+// A read that failed or was cut short is never "no message".
+func TestSourceOnlySteeredThatDidNotReadTheTurnIsAnError(t *testing.T) {
+	agent := map[string]any{"id": "item-agent", "type": "agentMessage", "text": "work"}
+	cases := map[string]struct {
+		method string
+		reply  any
+		drop   bool
+		later  any
+	}{
+		"membership lost":        {method: "thread/read", drop: true},
+		"another thread":         {method: "thread/read", reply: map[string]any{"thread": map[string]any{"id": "thread-other"}}},
+		"items lost":             {method: "thread/items/list", drop: true},
+		"items without rows":     {method: "thread/items/list", reply: map[string]any{"nextCursor": nil}},
+		"items without a cursor": {method: "thread/items/list", reply: map[string]any{"data": []any{}}},
+		"items of another turn":  {method: "thread/items/list", reply: openedWith(fixtureRequest{params: map[string]json.RawMessage{"turnId": json.RawMessage(`"turn-other"`)}}, userMessage("op-steer", ""))},
+		"client ID not a string": {method: "thread/items/list", reply: itemPage(nil, userMessage(7, ""))},
+		"a cursor that repeats":  {method: "thread/items/list", reply: itemPage("again", agent)},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			c, f := newLookupFixture(t)
+			f.handle = func(q fixtureRequest) (any, bool) {
+				switch {
+				case q.method == tc.method:
+					return tc.reply, tc.drop
+				case q.method == "thread/items/list":
+					return itemPage(nil, userMessage("op-steer", "more")), false
+				}
+				return f.response(q)
+			}
+			found, err := c.Steered(context.Background(), c.selection.Binding, completeRef(), "op-steer")
+			if found || !errors.Is(err, task.ErrUnknown) || len(f.seen(tc.method)) == 0 {
+				t.Fatal(found, err)
+			}
+		})
+	}
+	t.Run("longer than the bound", func(t *testing.T) {
+		c, f := newLookupFixture(t)
+		page := 0
+		f.handle = func(q fixtureRequest) (any, bool) {
+			if q.method != "thread/items/list" {
+				return f.response(q)
+			}
+			page++
+			return itemPage(fmt.Sprint("page-", page), agent), false
+		}
+		found, err := c.Steered(context.Background(), c.selection.Binding, completeRef(), "op-steer")
+		if found || !errors.Is(err, task.ErrUnknown) || len(f.seen("thread/items/list")) != maxPages {
+			t.Fatal(found, err, len(f.seen("thread/items/list")))
+		}
+	})
+}
+
+// Without the message witness a steer went out with no ID, so the turn can show
+// none, and nothing is read.
+func TestSourceOnlySteeredNeedsTheMessageWitness(t *testing.T) {
+	c, f := newFollowupFixture(t)
+	found, err := c.Steered(context.Background(), c.selection.Binding, completeRef(), "op-steer")
+	if found || !errors.Is(err, task.ErrUnsupported) || len(f.requests) != 0 {
+		t.Fatal(found, err, len(f.requests))
+	}
+}
+
 func messageQualification(s Selection) MessageQualification {
 	return MessageQualification{Selection: s, Witness: MessageSchemaWitness{Kind: MessageSchemaKind, Protocol: s.Protocol, BaseSchemaSHA256: s.SchemaSHA256, SchemaSHA256: strings.Repeat("9", 64)}}
 }

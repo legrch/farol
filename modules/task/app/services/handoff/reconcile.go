@@ -2,6 +2,7 @@ package handoff
 
 import (
 	"context"
+	"errors"
 
 	"github.com/legrch/farol/modules/task/app/ports/capability"
 	"github.com/legrch/farol/modules/task/app/ports/repo"
@@ -52,11 +53,25 @@ func learn(ctx context.Context, turn capability.HandoffTurn, binding task.Bindin
 			return taken, false, nil // Recorded only once Codex had taken it.
 		}
 		seen, err := look(ctx, turn, binding, i.Expected)
-		switch {
-		case err != nil:
+		if err != nil {
 			return unknown, false, err
+		}
+		// Read after the look, an ended turn holds all it will ever hold.
+		var unread error
+		if i.Action == task.Message {
+			found, err := turn.Steered(ctx, binding, i.Expected, i.OperationID)
+			if found && err == nil {
+				return taken, false, nil
+			}
+			if err != nil && !errors.Is(err, task.ErrUnsupported) {
+				unread = err
+			}
+		}
+		switch {
 		case seen.Lifecycle == task.Running:
 			return unknown, true, nil
+		case unread != nil:
+			return unknown, false, unread
 		case i.Action == task.Cancel && seen.Lifecycle == task.Interrupted:
 			return taken, false, nil
 		}

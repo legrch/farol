@@ -110,7 +110,7 @@ func TestARunningTurnCanBeStoppedBesideAnUnknownEffect(t *testing.T) {
 				}
 				return out.Receipt, nil
 			}
-			e.codex.lost = "turn"
+			e.codex.lost = "start" // Nothing shows whether Codex took it.
 			if receipt, err := first(); err != nil || receipt.State != task.Uncertain {
 				t.Fatal(receipt, err)
 			}

@@ -6,9 +6,11 @@ import (
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
-// TurnFinder reads one exact thread for the turn of a start whose reply was lost,
-// and sends nothing. known names the thread and the last turn known before that
-// start was sent, or no turn when the thread had none.
+// TurnFinder reads one exact thread for what became of a send whose reply was
+// lost, and sends nothing.
+//
+// NewTurn looks for the turn of a start. known names the thread and the last turn
+// known before that start was sent, or no turn when the thread had none.
 //
 // found says that the thread has exactly one turn past the known one and that the
 // lost start made it, and turnID names it only then. Not found is a complete,
@@ -16,9 +18,16 @@ import (
 // none: a server that accepted a start may run it at any later time. A read that
 // failed or could not be made is an error that wraps task.ErrUnknown.
 //
-// messageID is the client message ID the lost start was sent with: the operation
-// ID of that create or follow-up, which the journal stores before the send. Only
-// a start of a task without a Chat parent carries one.
+// Steered looks in one turn for a message that steered it. found says that a
+// user message of the turn has the ID. Not found is a read of the whole turn
+// without it, which does not say that Codex never had the message. A read that
+// failed, was cut short or could not be made is an error that wraps
+// task.ErrUnknown. A selection that cannot name a message is task.ErrUnsupported.
+//
+// messageID is the client message ID the lost send was made with: the operation
+// ID, which the journal stores before the send. Only a task without a Chat parent
+// carries one.
 type TurnFinder interface {
 	NewTurn(ctx context.Context, binding task.Binding, known task.Reference, messageID string) (turnID string, found bool, err error)
+	Steered(ctx context.Context, binding task.Binding, turn task.Reference, messageID string) (found bool, err error)
 }

@@ -119,6 +119,9 @@ func (c *providerStub) Evidence(_ context.Context, _ task.Binding, at task.Refer
 		ReportedCommands: []clientport.ReportedCommand{{ReportedExitCode: 0, HasExitCode: true}, {}}, CommandCount: 2,
 		ReportedPaths: []string{"src/a.go"}, FileChangeCount: 1, Gaps: []clientport.EvidenceGap{clientport.GapHistory}}, nil
 }
+func (c *providerStub) Steered(context.Context, task.Binding, task.Reference, string) (bool, error) {
+	return false, task.ErrUnsupported
+}
 func (c *providerStub) NewTurn(ctx context.Context, _ task.Binding, _ task.Reference, messageID string) (string, bool, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()

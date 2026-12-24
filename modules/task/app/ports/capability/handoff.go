@@ -55,8 +55,8 @@ type HandoffEffect struct {
 type HandoffTurn interface {
 	// Apply runs the effect, or answers a stored one with its receipt.
 	Apply(context.Context, HandoffEffect) (task.Receipt, error)
-	// Observe reads one exact turn. It and NewTurn leave their call the time to
-	// settle and to answer.
+	// Observe reads one exact turn. It, NewTurn and Steered leave their call the
+	// time to settle and to answer.
 	Observe(context.Context, task.Binding, task.Reference) (client.Observation, error)
 	// NewTurn looks for the turn that a send without an answer started after
 	// known, which names no turn when its thread was new. MessageID is what that
@@ -64,6 +64,10 @@ type HandoffTurn interface {
 	// read and does not tell, never that there is no turn: Codex may still run what
 	// it took. A thread that could not be read is task.ErrUnknown.
 	NewTurn(ctx context.Context, binding task.Binding, known task.Reference, messageID string) (turnID string, found bool, err error)
+	// Steered looks in the turn for the message that steered it. Not found is a
+	// whole read without it. A read that failed or was cut short is
+	// task.ErrUnknown, and a Codex that names no message is task.ErrUnsupported.
+	Steered(ctx context.Context, binding task.Binding, turn task.Reference, messageID string) (found bool, err error)
 }
 
 // HandoffBuild composes a turn. Over an effect client the service owns the
