@@ -1,6 +1,7 @@
 package handoff
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"testing"
@@ -102,5 +103,35 @@ func TestContinueDoesNotShareTheFolder(t *testing.T) {
 	e.codex.end("second", task.Completed, "")
 	if out, err := e.Continue(context.Background(), ContinueCommand(following(id, "op", "next"))); err != nil || out.Receipt.State != task.Known {
 		t.Fatal("the other one has ended", out, err)
+	}
+}
+
+// The caller goes after the grant was read and before anything is stored. That
+// costs the task nothing, also when it is the first change of an engine run.
+func TestARefusedContinueCanBeAskedAgain(t *testing.T) {
+	for _, restarted := range []bool{false, true} {
+		e := start(t)
+		id := e.created("op")
+		e.codex.end("op", task.Completed, "")
+		e.status(id)
+		if restarted {
+			e = e.restart()
+		}
+		stored := e.bytes()
+		for range 2 {
+			command, asked := ContinueCommand(following(id, "op", "gone")), 0
+			command.Caller = func(context.Context) error {
+				if asked++; asked > 2 {
+					return task.ErrState
+				}
+				return nil
+			}
+			if out, err := e.Continue(context.Background(), command); err == nil || errors.Is(err, task.ErrUnknown) || e.codex.sent() != 1 || !bytes.Equal(stored, e.bytes()) {
+				t.Fatal(restarted, out, err)
+			}
+		}
+		if out, err := e.Continue(context.Background(), ContinueCommand(following(id, "op", "next"))); err != nil || out.Receipt.State != task.Known {
+			t.Fatal(restarted, "refused for good", out, err)
+		}
 	}
 }

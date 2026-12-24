@@ -88,7 +88,8 @@ type HandoffLifetime interface {
 	// Dispatch runs a claimed effect once, to its end also when the call that
 	// asked is gone: a write the journal cannot finish fences it. An answer means
 	// the intent is in the journal; an error other than task.ErrUnknown means
-	// nothing happened. A cancel needs no client that worked before.
+	// nothing happened. A cancel needs no client that worked before, and a
+	// continue may get a later epoch than the scope names.
 	Dispatch(context.Context, HandoffScope, HandoffEffect) (task.Receipt, error)
 	// Read runs read over the observing client, which cannot change a task, with
 	// a context that outlives the call for the same reason.

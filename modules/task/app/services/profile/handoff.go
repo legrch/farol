@@ -111,6 +111,9 @@ func (h *Handoff) Dispatch(ctx context.Context, in capability.HandoffScope, effe
 		return task.Receipt{}, task.ErrInvalid
 	}
 	ctx = context.WithoutCancel(ctx)
+	if effect.Action == task.Continue {
+		in.Turn.TaskEpoch = s.epoch(in.Turn)
+	}
 	record, fresh, err := s.enter(in, effect.OperationID)
 	if err != nil {
 		return task.Receipt{}, err
@@ -279,6 +282,20 @@ func (s *Service) serve(in capability.HandoffScope) (record *owned, fresh bool, 
 	}
 	s.tasks[b.TaskID] = record
 	return record, fresh, nil
+}
+
+// epoch is the next one for a turn that is to start. An attempt that stored
+// nothing may have closed its own, so none is used twice in a run.
+func (s *Service) epoch(b task.CurrentBinding) uint64 {
+	s.d.Gate.Lock()
+	defer s.d.Gate.Unlock()
+	next := b.TaskEpoch
+	if record := s.tasks[b.TaskID]; record != nil {
+		for used := range record.turns {
+			next = max(next, used.TaskEpoch+1)
+		}
+	}
+	return next
 }
 
 // enter begins the one effect a task may have in flight. That none is sent while
