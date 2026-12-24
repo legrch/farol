@@ -27,6 +27,7 @@ import (
 	"github.com/legrch/farol/modules/task/infra/id"
 	"github.com/legrch/farol/modules/task/infra/intent"
 	taskrepo "github.com/legrch/farol/modules/task/infra/repos/task"
+	"github.com/legrch/farol/transport/desktop"
 	"golang.org/x/sys/unix"
 )
 
