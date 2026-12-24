@@ -61,9 +61,18 @@ and `failedFileChangeCount` counts file changes marked failed, some of whose
 files may have been written and none of whose names are given.
 
 The read is slow and opens a connection to Codex of its own, so a status does it
-only when asked. `evidence` that was asked for and is missing for an ended turn
-means it could not be read, never that the turn did nothing. It needs the Codex
-message witness. The rules of what is given and dropped are those of
+only when asked, and then says in `evidenceState` what became of it:
+
+- `read`: `evidence` is there.
+- `unreadable`: the turn ended and what it reported could not be read now. This
+  is never that the turn did nothing.
+- `turn_not_seen_ended`: nothing was read, for no end of the turn is seen.
+
+One evidence read runs at a time, and another is told `unreadable` at once. The
+read takes at most three quarters of the call's time that the close of its
+connection leaves, and is not started with less than a second, so that the status
+itself is still answered. A connection that does not close ends evidence reads
+until Farol restarts. It needs the Codex message witness. The rules of what is given and dropped are those of
 [the Codex client](infra/clients/codex.md).
 
 ## Lost answers

@@ -376,7 +376,19 @@ func TestTaskHandoffShapeLimits(t *testing.T) {
 	check("TaskHandoffReportedCommand", "reportedExitCode", 256, false)
 	check("TaskHandoffReportedCommand", "reportedExitCode", -1, false)
 	check("TaskHandoffGap", "kind", "verified", false)
-	check("TaskHandoffEvidence", "reportedPaths", tooMany("name"), false)
+	check("TaskHandoffEvidence", "reportedPaths", tooMany(fixture["TaskHandoffReportedPath"]), false)
+	// The reader names a path of 1024 bytes: deep and CJK names are ordinary.
+	longest := strings.Repeat("\u6f22", 341) + "n"
+	check("TaskHandoffReportedPath", "path", longest, true)
+	check("TaskHandoffReportedPath", "path", longest+"n", false)
+	check("TaskHandoffReportedPath", "path", "", false)
+	check("TaskHandoffReportedPath", "path", nil, false)
+	check("TaskHandoffEvidence", "reportedPaths", []any{map[string]any{"path": longest}}, true)
+	// An evidence that was asked for says what became of the read.
+	for _, state := range []string{"read", "unreadable", "turn_not_seen_ended"} {
+		check("TaskHandoffStatus", "evidenceState", state, true)
+	}
+	check("TaskHandoffStatus", "evidenceState", "verified", false)
 	check("TaskHandoffEvidence", "reportedCommands", tooMany(fixture["TaskHandoffReportedCommand"]), false)
 	check("TaskHandoffEvidence", "gaps", nil, false)
 	check("TaskHandoffListRequest", "limit", nil, true)

@@ -3653,6 +3653,12 @@
         }
       }
     },
+    "TaskHandoffReportedPath": {
+      "type": "object",
+      "fields": {
+        "path": { "type": "string", "minBytes": 1, "maxBytes": 1024 }
+      }
+    },
     "TaskHandoffEvidence": {
       "type": "object",
       "fields": {
@@ -3661,7 +3667,10 @@
           "maxItems": 64
         },
         "commandCount": { "type": "uint32" },
-        "reportedPaths": { "type": "text[]", "maxItems": 64 },
+        "reportedPaths": {
+          "type": "TaskHandoffReportedPath[]",
+          "maxItems": 64
+        },
         "unnamedPathCount": { "type": "uint32" },
         "fileChangeCount": { "type": "uint32" },
         "failedFileChangeCount": { "type": "uint32" },
@@ -3677,7 +3686,12 @@
         "capabilities": { "type": "TaskCapabilities" },
         "mayNeedApproval": { "type": "boolean" },
         "observed": { "type": "boolean" },
-        "evidence": { "type": "TaskHandoffEvidence", "optional": true }
+        "evidence": { "type": "TaskHandoffEvidence", "optional": true },
+        "evidenceState": {
+          "type": "text",
+          "optional": true,
+          "values": ["read", "unreadable", "turn_not_seen_ended"]
+        }
       }
     },
     "TaskHandoffResultRequest": {

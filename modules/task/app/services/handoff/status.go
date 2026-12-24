@@ -22,9 +22,9 @@ type StatusQuery struct {
 // MayNeedApproval can wait for the owner in Codex, which nothing here can see.
 //
 // Evidence is what Codex reported of the ended turn that Reference names; Farol
-// has checked none of it. It is nil when not asked for, for a turn that is not
-// seen to have ended, and when it could not be read, never because the turn did
-// nothing.
+// has checked none of it. EvidenceState says what became of an asked read and is
+// empty without one. Evidence is there only when it is EvidenceRead: none never
+// means that the turn did nothing.
 type StatusResult struct {
 	Row             Row
 	Reference       task.Reference
@@ -32,7 +32,20 @@ type StatusResult struct {
 	MayNeedApproval bool
 	Observed        bool
 	Evidence        *clientport.TurnEvidence
+	EvidenceState   EvidenceState
 }
+
+// EvidenceState is what became of an asked read of evidence.
+type EvidenceState string
+
+const (
+	EvidenceRead EvidenceState = "read"
+	// The turn ended, and what it reported could not be read now: another read
+	// runs, the call had too little time left, or Codex could not be read.
+	EvidenceUnreadable EvidenceState = "unreadable"
+	// Nothing was read, for no end of the turn is seen.
+	EvidenceTurnNotSeenEnded EvidenceState = "turn_not_seen_ended"
+)
 
 // Status observes a running turn, or says that it did not.
 func (s *Service) Status(ctx context.Context, q StatusQuery) (*StatusResult, error) {
@@ -54,10 +67,14 @@ func (s *Service) Status(ctx context.Context, q StatusQuery) (*StatusResult, err
 	}
 	out := &StatusResult{Row: row(stored), Observed: observed, Reference: found.Task.Reference, Capabilities: s.now(ctx, grant, found),
 		MayNeedApproval: found.Task.Lifecycle == task.Running && grant.ApprovalPolicy != "never"}
-	if q.IncludeEvidence && observed && found.Pending == "" && found.Task.Lifecycle.Terminal() && found.Task.Reference.Complete(task.Codex) {
-		// A turn whose work cannot be read is still a turn that ended.
-		if read, err := s.d.Lifetime.Evidence(ctx, scope(grant, found.Task.Admission.Binding), found.Task.Reference); err == nil {
-			out.Evidence = &read
+	if q.IncludeEvidence {
+		out.EvidenceState = EvidenceTurnNotSeenEnded
+		if observed && found.Pending == "" && found.Task.Lifecycle.Terminal() && found.Task.Reference.Complete(task.Codex) {
+			// A turn whose work cannot be read is still a turn that ended.
+			out.EvidenceState = EvidenceUnreadable
+			if read, err := s.d.Lifetime.Evidence(ctx, scope(grant, found.Task.Admission.Binding), found.Task.Reference); err == nil {
+				out.Evidence, out.EvidenceState = &read, EvidenceRead
+			}
 		}
 	}
 	if err := s.disclose(ctx, q.Caller, grant); err != nil {
