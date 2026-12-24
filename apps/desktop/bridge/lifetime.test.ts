@@ -40,6 +40,7 @@ describe("the launch root bridge", () => {
       stopping: false,
       unconfirmed: false,
       interrupted: false,
+      fenced: false,
     };
     const f = bridge((method, body, options) =>
       answers(method === "computer.launch.observe" ? state : {})(

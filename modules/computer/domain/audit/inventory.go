@@ -198,6 +198,7 @@ send_requested
 settled
 started
 supported
+untouched
 `
 
 const refusedList = `

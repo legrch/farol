@@ -24,6 +24,7 @@ export type ThreadAssemblyPorts = Pick<
   | "createLiveChatGptRoute"
   | "createContextSummaryFallbackRoute"
   | "connectContextSession"
+  | "observeLaunch"
 > &
   Readonly<{
     taskMutations: TaskMutationGate;
@@ -57,6 +58,7 @@ export function assembleTaskThread(ports: ThreadAssemblyPorts) {
     createLiveChatGptRoute,
     createContextSummaryFallbackRoute,
     connectContextSession,
+    observeLaunch,
   } = ports;
 
   const routeBTaskLifecycle = createRouteBTaskLifecycle({
@@ -80,12 +82,10 @@ export function assembleTaskThread(ports: ThreadAssemblyPorts) {
         ? owner.close(task)
         : Promise.resolve({ status: "refused", code: "TASK_NOT_FOUND" });
     },
-    deleteContext: (taskId) => {
+    deleteContext: async (taskId) => {
       // Without Go's context owner nothing shows the context is gone.
-      const controller = contextHost.controller.get();
-      return controller
-        ? controller.delete(taskId, contextModel)
-        : Promise.resolve("failed");
+      const controller = await contextHost.contextOfClosedTask();
+      return controller ? controller.delete(taskId, contextModel) : "failed";
     },
     disposeRoute: (taskId) => {
       const route = liveTaskRoutes.get(taskId);
@@ -128,6 +128,7 @@ export function assembleTaskThread(ports: ThreadAssemblyPorts) {
     createLiveChatGptRoute,
     createContextSummaryFallbackRoute,
     connectContextSession,
+    observeLaunch,
     createCodexContextController,
     startRouteBRuntime,
   });

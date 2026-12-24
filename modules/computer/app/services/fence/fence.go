@@ -11,6 +11,7 @@ package fence
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
@@ -109,6 +110,22 @@ func (s *Service) acquire(ctx context.Context) (*AcquireResult, error) {
 		return nil, errors.Join(err, lock.Release())
 	}
 	return &AcquireResult{Lock: lock}, nil
+}
+
+type StandingQuery struct{}
+
+// StandingResult says whether a record of a summary phase is on disk, readable
+// or not.
+type StandingResult struct{ Recorded bool }
+
+// Standing reads the names alone. A directory that cannot be listed answers
+// nothing.
+func (s *Service) Standing(_ context.Context, _ StandingQuery) (*StandingResult, error) {
+	names, _, err := s.files.Entries()
+	if err != nil {
+		return nil, domain.ErrUnread
+	}
+	return &StandingResult{Recorded: slices.ContainsFunc(names, domain.Recorded)}, nil
 }
 
 type RaiseCommand struct{ Operation domain.Operation }
