@@ -54,11 +54,7 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 	// what the owner's Stop is owed stays his under an update's and Quit's.
 	owners := command.By == Owner || command.By == Renewed || s.owed != nil && s.owed.owner
 	s.owed = nil
-	var cause error
-	if owners {
-		cause = capability.ErrDisconnected
-	}
-	s.withdraw(cause)
+	s.withdraw(owners)
 	s.mu.unlock()
 	s.move()
 	defer func() {

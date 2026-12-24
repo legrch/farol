@@ -204,32 +204,38 @@ func TestTheFolderFlowsStartIsAdmittedByTheResume(t *testing.T) {
 }
 
 // An update's Stop that withdraws the owner's Connect is no word of his: Connect
-// stays his last one, and ends the hold.
+// stays his last one, and ends the hold, unless he disconnects after it.
 func TestAnUpdateThatWithdrewAConnectLeavesNoHold(t *testing.T) {
 	ctx := context.Background()
-	w := &world{stop: capability.ConnectionAnswer{Status: Done}, stopped: Refused}
-	s := serve(t, w)
-	if _, err := s.Stop(ctx, StopCommand{By: Owner}); err != nil {
-		t.Fatal(err)
+	for name, row := range map[string]struct {
+		since []Stopper
+		want  capability.StopRecord
+	}{
+		"an update's Stop":                {[]Stopper{Update}, 0},
+		"an update's, and his after that": {[]Stopper{Update, Owner}, capability.StopUnsaved},
+		"his, and an update's after that": {[]Stopper{Owner, Update}, capability.StopUnsaved},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := &world{stop: capability.ConnectionAnswer{Status: Done}, stopped: Refused, starting: make(chan struct{}),
+				lateAfter: make(chan struct{}), late: &capability.ConnectionAnswer{Status: Unknown, Code: "S"}}
+			s := serve(t, w)
+			ended := make(chan error, 1)
+			go func() { _, err := s.Start(ctx, StartCommand{}); ended <- err }()
+			<-w.starting
+			for _, by := range row.since {
+				if _, err := s.Stop(ctx, StopCommand{By: by}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			// The resume holds since a Disconnect before all of it.
+			w.set(func() { w.record = capability.StopUnsaved })
+			close(w.lateAfter)
+			if err := <-ended; err != nil {
+				t.Fatal(err)
+			}
+			w.told(t, row.want)
+		})
 	}
-	w.told(t, capability.StopUnsaved)
-	w.set(func() {
-		w.starting, w.late = make(chan struct{}), &capability.ConnectionAnswer{Status: Unknown, Code: "S"}
-		w.lateAfter = make(chan struct{})
-	})
-	ended := make(chan error, 1)
-	go func() { _, err := s.Start(ctx, StartCommand{}); ended <- err }()
-	<-w.starting
-	if _, err := s.Stop(ctx, StopCommand{By: Update}); err != nil {
-		t.Fatal(err)
-	}
-	// The resume keeps its hold over an update's Stop, which says nothing of it.
-	w.set(func() { w.record = capability.StopUnsaved })
-	close(w.lateAfter)
-	if err := <-ended; err != nil {
-		t.Fatal(err)
-	}
-	w.told(t, 0)
 }
 
 // The start is answered as unknown only after a Stop withdrew it and ended

@@ -137,8 +137,8 @@ export class ConnectionBridge {
 
   /**
    * Whether the connector ran under this core and no Stop of the owner or of the
-   * folder flow was done since. It stays true while a lost client is recovered. Undefined where the
-   * core ran none and stopped none.
+   * folder flow was done since. It stays true while a lost client is recovered.
+   * Undefined where the core ran none and stopped none.
    */
   get ran(): boolean | undefined {
     return this.wanted;

@@ -240,7 +240,7 @@ func (r resumes) Supersede() { r.note("supersede") }
 func (r resumes) Started(ctx context.Context) {
 	r.note("started")
 	r.set(func() {
-		if !errors.Is(context.Cause(ctx), capability.ErrDisconnected) {
+		if ctx.Err() == nil {
 			r.record = 0
 		}
 	})
