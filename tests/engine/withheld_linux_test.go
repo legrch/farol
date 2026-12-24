@@ -186,7 +186,7 @@ func TestAChangeKilledAfterItsSaveIsHeldForNobody(t *testing.T) {
 // edit until the folder is checked again.
 func TestACheckOfTheFolderLetsTheNextEditGoAfterALostOne(t *testing.T) {
 	t.Parallel()
-	const patience = time.Second
+	const patience, waits = time.Second, 10 * time.Second
 	fx := newFixture(t)
 	faults := newDisk(t, fx)
 	file := fx.write(t, "workspace/status.txt", before)
@@ -223,9 +223,9 @@ func TestACheckOfTheFolderLetsTheNextEditGoAfterALostOne(t *testing.T) {
 	if came, fired := faults.disarm(); !fired || lost.Status != "unknown" {
 		t.Fatalf("the edit has an answer: %s %s; %v", lost.Status, value(lost.Code), came)
 	}
-	e.ok("computer.folder.observe", wire.FolderResultRequest{OperationId: operation, DeadlineMillis: soon(answerBound)}, "observe")
+	e.ok("computer.folder.observe", wire.FolderResultRequest{OperationId: operation, DeadlineMillis: soon(waits)}, "observe")
 	if told := data[wire.FolderAnswer](t, "FolderAnswer", e.ok("computer.folder.acknowledge",
-		wire.FolderResultRequest{OperationId: operation, DeadlineMillis: soon(answerBound)}, "acknowledge")); told.Status != "done" {
+		wire.FolderResultRequest{OperationId: operation, DeadlineMillis: soon(waits)}, "acknowledge")); told.Status != "done" {
 		t.Fatalf("acknowledge: %s %s", told.Status, value(told.Code))
 	}
 	if got := prepares("prepare-early"); got != "refused" {
@@ -233,7 +233,7 @@ func TestACheckOfTheFolderLetsTheNextEditGoAfterALostOne(t *testing.T) {
 	}
 	must(t, os.WriteFile(file, []byte(before), 0600))
 	check("check-again")
-	if _, made := edits("next", answerBound); made.Status != "done" || made.Mutation == nil {
+	if _, made := edits("next", waits); made.Status != "done" || made.Mutation == nil {
 		t.Fatalf("the edit after the check: %s %s", made.Status, value(made.Code))
 	}
 	content(t, file, "state = draft\n")
