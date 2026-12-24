@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/modules/computer/app/ports/client"
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
+	"github.com/legrch/farol/modules/computer/domain/settings"
 )
 
 // wholeStop is the ordinary Stop: the journal is read before anything is
@@ -281,6 +282,29 @@ func TestTwoStopsAtOnceSendOneClose(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The owner's Stop that joins an update's saves the runtime as unknown as his
+// own would, where only an earlier client keeps the halt from being confirmed.
+func TestAnOwnersStopThatJoinsAnUpdatesSavesTheUnknownRuntime(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w, s := connected(t)
+		w.answers["tunnel-stop"] = "held"
+		release := make(chan struct{})
+		w.hooks["tunnel-stop"] = func() { <-release }
+		first := stopAside(t, s, context.Background(), StopCommand{Update: true})
+		synctest.Wait()
+		second := stopAside(t, s, context.Background(), StopCommand{Owner: true})
+		synctest.Wait()
+		close(release)
+		a, b := <-first, <-second
+		if a.Code != client.TunnelEarlierClient || b.Code != a.Code {
+			t.Fatal(a.Code, b.Code, w.calls())
+		}
+		if runtime := w.runtime(t); runtime == nil || runtime.State != connector.RuntimeUnknown {
+			t.Fatalf("saved as %+v", runtime)
+		}
+	})
 }
 
 // A Stop whose deadline passes at any step still ends what is owned, and is
@@ -878,5 +902,18 @@ func TestAStopEndsTheHoldOfACheck(t *testing.T) {
 	w.shared = true
 	if outcome := run(t, s, StartCommand{}); outcome.Status != Refused || outcome.Code != string(connector.RefusedRunning) || !w.shared {
 		t.Fatal("a start", outcome.Status, outcome.Code, w.shared)
+	}
+}
+
+// The owner's Stop that an earlier client holds saves the runtime as unknown, so
+// that nothing later gives it back. Quit's and an update's leave it.
+func TestAnOwnersStopThatAnEarlierClientHoldsSavesTheRuntimeAsUnknown(t *testing.T) {
+	for name, command := range map[string]StopCommand{"the owner's": {Owner: true}, "Quit's": {}, "an update's": {Update: true}} {
+		w, s := newWorld(t, "ready")
+		w.running, w.answers["tunnel-stop"] = true, "held"
+		outcome := stop(t, s, context.Background(), command)
+		if outcome.Code != client.TunnelEarlierClient || settings.Unsettled(w.document) != command.Owner || outcome.Document != w.document {
+			t.Fatal(name, outcome.Code, w.calls())
+		}
 	}
 }

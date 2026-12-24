@@ -130,27 +130,29 @@ export function UpdatesWindow({ api }: { api: UpdatesAPI }) {
   const release = update?.phase === "available" || update?.phase === "ready";
   const title = !update
     ? "Updates unavailable"
-    : projection?.outcome === "unknown"
-      ? "Update status unconfirmed"
-      : update.phase === "available"
-        ? "A new version is available"
-        : update.phase === "ready"
-          ? "Ready to install"
-          : update.phase === "checking"
-            ? "Checking for updates"
-            : update.phase === "downloading"
-              ? "Downloading update"
-              : update.phase === "applying"
-                ? "Restarting to update"
-                : update.phase === "recovery"
-                  ? "Update needs recovery"
-                  : update.phase === "failed"
-                    ? "The update did not finish"
-                    : update.phase === "unavailable"
-                      ? "Updates unavailable"
-                      : update.phase === "idle" && update.checkedAt !== null
-                        ? "You’re up to date"
-                        : "Farol Updates";
+    : update.phase === "failed" && updateOutcomeUnresolved(update.code)
+      ? "Update result not confirmed"
+      : projection?.outcome === "unknown"
+        ? "Update status unconfirmed"
+        : update.phase === "available"
+          ? "A new version is available"
+          : update.phase === "ready"
+            ? "Ready to install"
+            : update.phase === "checking"
+              ? "Checking for updates"
+              : update.phase === "downloading"
+                ? "Downloading update"
+                : update.phase === "applying"
+                  ? "Restarting to update"
+                  : update.phase === "recovery"
+                    ? "Update needs recovery"
+                    : update.phase === "failed"
+                      ? "The update did not finish"
+                      : update.phase === "unavailable"
+                        ? "Updates unavailable"
+                        : update.phase === "idle" && update.checkedAt !== null
+                          ? "You’re up to date"
+                          : "Farol Updates";
   return (
     <main
       ref={frame}

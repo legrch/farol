@@ -352,6 +352,19 @@ it("retires a poll proof observed in a nonpositive Go result", async () => {
   expect(f.tracker.view().state).toBe("unobserved");
 });
 
+it("says that the cause of a server's refusal is not known", async () => {
+  const f = fixture();
+  f.observe.mockResolvedValueOnce({
+    ...sample(),
+    state: "unavailable",
+    reason: "failure_unobserved",
+  });
+  await f.tracker.sample();
+  expect(f.tracker.view().detail).toContain(
+    "The server refused the request, and Farol cannot tell why.",
+  );
+});
+
 it("a new successful poll in a stable current read restores the Go positive", async () => {
   const f = fixture();
   await f.tracker.sample();

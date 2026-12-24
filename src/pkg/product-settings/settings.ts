@@ -94,6 +94,9 @@ export const ProductConfigurationSnapshotSchema = z.discriminatedUnion(
       accessHeld: z
         .enum(["SETTINGS_SAVED_ACCESS_HELD", "SETTINGS_SAVED_ACCESS_UNPROVEN"])
         .optional(),
+      // Go no longer starts the lost connection again by itself. It is never
+      // saved.
+      keepsStopping: z.literal(true).optional(),
     }),
     z.strictObject({
       status: z.literal("error"),

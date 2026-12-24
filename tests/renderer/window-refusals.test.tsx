@@ -19,15 +19,18 @@ import {
   configurationEffectOutcome,
 } from "../../src/ui/outcome";
 import { chatGptPreSubmitRemedy } from "../../src/ui/remedy";
+import { writtenRefusal } from "../../apps/desktop/renderer/intents";
 import {
-  workspaceCheckRefusalReason,
-  workspaceRootChangeRemedy,
-} from "../../src/ui/root";
-import { folderLimitRefusal } from "../../src/ui/access";
-import { connectorSetupCodes } from "../../src/pkg/product-settings/connector-setup-receipt";
+  everyStepRefusal,
+  folderRefusal,
+} from "../../src/ui/renderer/setup-gate";
+import {
+  connectorSetupCodes,
+  uncertainCodes,
+} from "../../src/pkg/product-settings/connector-setup-receipt";
 import { dismissedDialogs } from "../../apps/desktop/renderer/configure";
 import { openHoles, unsent } from "./window-refusals-open";
-import { mount, readySettings } from "./setup-fixture";
+import { mount, readySettings, selectionId } from "./setup-fixture";
 import { settings } from "./fixture";
 
 HTMLDialogElement.prototype.showModal = function () {
@@ -36,6 +39,8 @@ HTMLDialogElement.prototype.showModal = function () {
 HTMLDialogElement.prototype.close = function () {
   this.open = false;
 };
+// jsdom scrolls nothing.
+HTMLElement.prototype.scrollIntoView = () => undefined;
 
 type Code = string;
 const codes: readonly Code[] =
@@ -79,7 +84,9 @@ function refusal(
 ) {
   const reply = { ok: false, error: code, snapshot };
   if (command.kind !== "connector.save-and-connect") return reply;
-  const state = unconfirmedSetup.test(code) ? "unknown" : "refused";
+  const state = (uncertainCodes as ReadonlySet<string>).has(code)
+    ? "unknown"
+    : "refused";
   return {
     ...reply,
     connectorSetup: {
@@ -95,36 +102,29 @@ function refusal(
     },
   };
 }
-const unconfirmedSetup =
-  /^(SETTINGS_WRITE_FAILED|CONNECTOR_(STOP_UNCONFIRMED|EARLIER_CLIENT_ENDING|CREDENTIAL_OUTCOME_UNKNOWN|RUNTIME_OUTCOME_UNKNOWN|SETUP_STEP_UNCONFIRMED))$/u;
 
+const GENERAL =
+  "The action could not be completed. Check the setup guide before trying again.";
+// Whose sentence another command may borrow: a check's words, a Ping's and an
+// opening's are about that act alone.
+const donors = kinds.filter(
+  (kind) =>
+    !/^(?:chatgpt\.|connector\.(?:verify|test)|computer\.(?:verify-workspace|check-folder))/u.test(
+      kind,
+    ),
+);
 // Surfaces that say a code in their own words.
 const ownWords =
   /Full check was not sent|ChatGPT is busy with another check or task/u;
-/** The sentence written for a code where this command's surface has one. */
+/** The sentence written for a code, as the product's own owners hold it. */
 function written(kind: string, code: string): string | null {
-  if (
-    /^(connector\.(verify|test)|chatgpt\.run-deep-test)/u.test(kind) &&
-    chatGptPreSubmitRemedy(code)
-  )
-    return chatGptPreSubmitRemedy(code);
-  if (/^computer\.(verify-workspace|check-folder)$/u.test(kind))
-    return workspaceRootChangeRemedy(code) ?? workspaceCheckRefusalReason(code);
-  if (kind.startsWith("computer.")) return folderLimitRefusal(code);
-  // The ones the setup gate writes itself. The receipt `refusal` gives save
-  // and connect says that the key is saved.
-  if (code === "CONNECTOR_CREDENTIAL_STORE_FAILED") {
-    if (kind === "connector.configure")
-      return "Farol could not save the key on this Mac. Check this account’s key storage before connecting again.";
-    if (kind === "connector.save-and-connect")
-      return "The key is saved on this Mac, but Farol could not use it and the connection did not start. Check this account’s key storage, then connect again.";
-  }
-  if (
-    code === "CONNECTOR_POLLING_EXPIRED" &&
-    /^connector\.(start|repair|check-health|save-and-connect)$/u.test(kind)
-  )
-    return "The connection started, but its health check did not finish. The connection is not confirmed.";
-  return null;
+  const refused = { id: `settings:${kind}:`, state: "refused", code } as const;
+  return (
+    everyStepRefusal(refused) ??
+    folderRefusal(refused) ??
+    writtenRefusal(refused) ??
+    (kind === "chatgpt.run-deep-test" ? chatGptPreSubmitRemedy(code) : null)
+  );
 }
 
 type Place = Readonly<{
@@ -166,11 +166,47 @@ function changed(edit: (value: ProductSettings) => void) {
   edit(value);
   return ProductSettingsSchema.parse(value);
 }
+const finished = (edit: (value: ProductSettings) => void) =>
+  changed((value) => {
+    value.setup.journey.dismissed = true;
+    edit(value);
+  });
 const fixtures: readonly (readonly [
   () => ProductSettings,
-  "signed_out" | "authenticated",
+  "signed_out" | "authenticated" | "unknown",
+  "as-stored"?,
 ])[] = [
   [() => readySettings(true), "authenticated"],
+  [
+    () =>
+      changed((value) => {
+        value.computer.filePolicy = "approved-roots-v1";
+      }),
+    "authenticated",
+  ],
+  [
+    () =>
+      changed((value) => {
+        value.computer.pendingEdit = {
+          operationId: selectionId,
+          workspaceId: value.computer.workspaces[0]!.workspaceId,
+          relativePath: "notes.txt",
+          computerGeneration: value.computer.generation,
+          submittedAt: "2026-01-01T00:00:00.000Z",
+        };
+      }),
+    "authenticated",
+  ],
+  // The stored key stays: the form is left as it is, so Connect starts with it.
+  [
+    () =>
+      changed((value) => {
+        value.connectors.secureMcp.runtime = null;
+        value.connectors.secureMcp.attachment = null;
+      }),
+    "authenticated",
+    "as-stored",
+  ],
   [
     () =>
       changed((value) => {
@@ -196,8 +232,60 @@ const fixtures: readonly (readonly [
     "authenticated",
   ],
   [() => settings(), "signed_out"],
+  [() => settings(), "unknown"],
+  [() => finished(() => undefined), "authenticated"],
+  [() => finished(() => undefined), "signed_out"],
+  [
+    () =>
+      finished((value) => {
+        value.connectors.secureMcp.runtime = null;
+        value.connectors.secureMcp.attachment = null;
+      }),
+    "authenticated",
+  ],
+  [
+    () =>
+      changed((value) => {
+        value.connectors.secureMcp.runtime = null;
+        value.connectors.secureMcp.attachment = null;
+        value.connectors.secureMcp.tunnelClient = null;
+      }),
+    "authenticated",
+  ],
 ];
 
+// What main answers an accepted command with, as far as a flow needs it to go
+// on to its next one.
+function accepted(
+  command: ProductConfigurationCommand,
+  snapshot: { settings: ProductSettings },
+) {
+  const reply = { ok: true, snapshot };
+  if (command.kind === "computer.choose-workspace")
+    return {
+      ...reply,
+      evidence: { kind: "computer.workspace-pick", selectionId },
+    };
+  if (command.kind === "computer.add-workspace")
+    return {
+      ...reply,
+      evidence: {
+        kind: "computer.workspace-selection",
+        workspaceId: snapshot.settings.computer.workspaces[0]?.workspaceId,
+      },
+    };
+  if (command.kind === "chatgpt.deep-test-status")
+    return {
+      ...reply,
+      evidence: {
+        kind: "chatgpt.deep-test-status",
+        attempts: [
+          { operationId: selectionId, state: "outcome_unknown", code: null },
+        ],
+      },
+    };
+  return reply;
+}
 async function settle() {
   await act(async () => new Promise((done) => setTimeout(done, 0)));
 }
@@ -206,18 +294,18 @@ async function open(
   fixture: number,
   answer: (command: ProductConfigurationCommand) => Code | null,
 ) {
-  const [value, signIn] = fixtures[fixture]!;
+  const [value, signIn, form] = fixtures[fixture]!;
   const h = await mount({ shell: true, value: value(), signIn });
   h.reply(async (command) => {
     const code = answer(command);
     return code
       ? refusal(command, code, h.configuration())
-      : { ok: true, snapshot: h.configuration() };
+      : accepted(command, h.configuration());
   });
   await act(async () => h.c.navigate(place.destination as Destination));
   if (place.sheet) await act(async () => h.c.overlay(place.sheet!));
   await settle();
-  await fill();
+  if (!form) await fill();
   const spy = vi.mocked(h.f.api.configure);
   const sentNow = () => [
     ...new Set(
@@ -226,7 +314,7 @@ async function open(
         .filter((kind) => kind !== "chatgpt.observe-sign-in"),
     ),
   ];
-  return { h, sentNow, spy };
+  return { h, sentNow, spy, form };
 }
 
 const controls = () =>
@@ -274,8 +362,8 @@ async function fill() {
         );
   });
 }
-async function press(mark: string) {
-  await fill();
+async function press(mark: string, form?: "as-stored") {
+  if (!form) await fill();
   const target = marks().find((entry) => entry.mark === mark)?.control;
   if (!target) return false;
   await act(async () => {
@@ -309,20 +397,18 @@ async function discover(): Promise<Send[]> {
         const page = await open(place, fixture, () => null);
         const before = page.h.c.getSnapshot().destination;
         let known = true;
-        for (const mark of path.slice(0, -1)) known &&= await press(mark);
+        for (const mark of path.slice(0, -1))
+          known &&= await press(mark, page.form);
         const shown = new Set(marks().map((entry) => entry.mark));
         page.spy.mockClear();
-        if (known && (await press(path.at(-1)!))) {
+        if (known && (await press(path.at(-1)!, page.form))) {
           const sent = page.sentNow();
           for (const kind of sent) {
             const key = `${place.name} | ${kind}`;
             if (!found.has(key)) found.set(key, { place, fixture, path, kind });
           }
-          if (
-            !sent.length &&
-            path.length === 1 &&
-            page.h.c.getSnapshot().destination === before
-          )
+          // What an accepted command shows is pressed too.
+          if (path.length < 3 && page.h.c.getSnapshot().destination === before)
             for (const { mark } of marks())
               if (!shown.has(mark)) queue.push([...path, mark]);
         }
@@ -366,10 +452,10 @@ describe("a refusal from main", () => {
             asked = command;
             return code;
           });
-          for (const mark of path.slice(0, -1)) await press(mark);
+          for (const mark of path.slice(0, -1)) await press(mark, page.form);
           const before = words();
           answering = true;
-          await press(path.at(-1)!);
+          await press(path.at(-1)!, page.form);
           // A press that opens another page is judged by what the page it was
           // pressed on shows on the way back.
           if (
@@ -400,13 +486,17 @@ describe("a refusal from main", () => {
             samples[key] ??= `${code}: ${said.slice(0, 300)}`;
           };
           const sentence = written(kind, code);
+          // The general words where another command's code has its own.
+          const elsewhere =
+            !sentence &&
+            said.includes(GENERAL) &&
+            donors.some((other) => written(other, code));
           // A dialog the owner closed is their own choice: nothing to say.
           if (!said) {
             if (!dismissedDialogs.has(code)) hole("silent");
           } else if (
-            sentence &&
-            !all.includes(sentence) &&
-            !ownWords.test(said)
+            elsewhere ||
+            (sentence && !all.includes(sentence) && !ownWords.test(said))
           )
             hole("general");
           if (
@@ -488,5 +578,58 @@ describe("a setup guide that did not open", () => {
     await h.navigate("signin");
     await h.navigate("overview");
     expect(h.host.textContent).not.toContain(said);
+  });
+});
+
+describe("an opening of ChatGPT refused on the sign-in step", () => {
+  const id = "settings:chatgpt.open-browser:";
+  async function refused(signIn: "unknown" | "authenticated") {
+    const h = await mount({ step: "signin", signIn });
+    h.reply((command) => ({
+      ...(command.kind === "chatgpt.open-browser"
+        ? { ok: false, error: "CHATGPT_ROUTE_UNAVAILABLE" }
+        : { ok: true }),
+      snapshot: h.configuration(),
+    }));
+    await act(async () => {
+      await h.c.configure({ kind: "chatgpt.open-browser" }, id);
+    });
+    await settle();
+    expect(h.c.getSnapshot().intents[id]?.code).toBe(
+      "CHATGPT_ROUTE_UNAVAILABLE",
+    );
+    // The opening shows the ChatGPT page: the refusal is read on the way back.
+    await h.navigate("signin");
+    return h;
+  }
+  const said = (host: HTMLElement) =>
+    [...host.querySelectorAll('[role="alert"], [role="status"]')].find((node) =>
+      node.textContent?.startsWith("The ChatGPT page was not ready."),
+    );
+
+  it("is announced once, with its own sentence", async () => {
+    const h = await refused("unknown");
+    expect(said(h.host)?.getAttribute("role")).toBe("alert");
+    await h.navigate("overview");
+    await h.navigate("signin");
+    expect(said(h.host)?.getAttribute("role")).toBe("status");
+  });
+
+  it("goes once a later sign-in was opened", async () => {
+    const h = await refused("unknown");
+    expect(said(h.host)).toBeDefined();
+    await act(async () => {
+      await h.c.configure(
+        { kind: "chatgpt.open-sign-in" },
+        "settings:chatgpt.open-sign-in:",
+      );
+    });
+    await settle();
+    expect(said(h.host)).toBeUndefined();
+  });
+
+  it("is not said over a page that is signed in", async () => {
+    const h = await refused("authenticated");
+    expect(said(h.host)).toBeUndefined();
   });
 });

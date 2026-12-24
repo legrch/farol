@@ -56,13 +56,6 @@ restarted | first start | create state/.config.json.*.tmp | came up, add refused
 restarted | first start | dirsync state | came up, add refused SETTINGS_UNAVAILABLE
 restarted | first start | open state | came up, add refused SETTINGS_UNAVAILABLE
 restarted | first start | open state/config.json | came up, add refused SETTINGS_UNAVAILABLE
-restarted | first start | open state/go-core/computer/computer-access.json | came up, add unknown CONNECTOR_STOP_UNCONFIRMED
-restarted | first start | open state/go-core/computer/computer-connection-check-history.json | came up, add unknown CONNECTOR_STOP_UNCONFIRMED
-restarted | first start | open state/go-core/computer/computer-connection-check-history.present | came up, add unknown CONNECTOR_STOP_UNCONFIRMED
-restarted | first start | open state/go-core/computer/computer-connection-check.json | came up, add unknown CONNECTOR_STOP_UNCONFIRMED
-restarted | first start | open state/go-core/computer/computer-connection-check.present | came up, add unknown CONNECTOR_STOP_UNCONFIRMED
-restarted | first start | open state/go-core/computer/computer-stop-prerequisite.json | came up, add unknown CONNECTOR_STOP_UNCONFIRMED
-restarted | first start | open state/go-core/computer/computer-stop-prerequisite.present | came up, add unknown CONNECTOR_STOP_UNCONFIRMED
 restarted | first start | rename state/config.json | came up, add refused SETTINGS_UNAVAILABLE
 restarted | first start | sync state/.config.json.*.tmp | came up, add refused SETTINGS_UNAVAILABLE
 restarted | first start | write state/.config.json.*.tmp | came up, add refused SETTINGS_UNAVAILABLE
@@ -234,19 +227,3 @@ restarted | widen | open state/go-core/computer/computer-stop-prerequisite.prese
 restarted | widen | rename state/go-core/computer/computer-access.json | unknown SETTINGS_WRITE_FAILED
 restarted | widen | sync state/go-core/computer/.computer-access-*.tmp | unknown SETTINGS_WRITE_FAILED
 restarted | widen | write state/go-core/computer/.computer-access-*.tmp | unknown SETTINGS_WRITE_FAILED
-unmade | first start | create state/go-core/chat/chat-handoff.claim | left, then FRESH_SESSION_CLAIM_UNCONFIRMED
-unmade | first start | create state/go-core/chat/chat-lifecycle.claim | left, then FRESH_SESSION_CLAIM_UNCONFIRMED
-unmade | first start | create state/go-core/chat/chat-results/chat-results.claim | left, then FRESH_SESSION_CLAIM_UNCONFIRMED
-unmade | first start | create state/go-core/computer/computer-access.lock | left, then COMPUTER_AUTHORITY_STORE_UNAVAILABLE
-unmade | first start | dirsync state/go-core/chat | left, then FRESH_SESSION_CLAIM_UNCONFIRMED
-unmade | first start | open state | left, then COMPUTER_AUTHORITY_STORE_UNAVAILABLE
-unmade | first start | open state/go-core | left, then COMPUTER_AUTHORITY_STORE_UNAVAILABLE
-unmade | first start | open state/go-core/chat | left, then COMPUTER_AUTHORITY_STORE_UNAVAILABLE
-unmade | first start | open state/go-core/chat | left, then FRESH_SESSION_CLAIM_UNCONFIRMED
-unmade | first start | open state/go-core/chat/chat-handoff-*.attempt | left, then FRESH_SESSION_CLAIM_UNCONFIRMED
-unmade | first start | open state/go-core/chat/chat-handoff-*.commit | left, then FRESH_SESSION_CLAIM_UNCONFIRMED
-unmade | first start | open state/go-core/chat/chat-results | left, then FRESH_SESSION_CLAIM_UNCONFIRMED
-unmade | first start | open state/go-core/computer | left, then COMPUTER_AUTHORITY_STORE_UNAVAILABLE
-unmade | first start | open state/go-core/task | left, then COMPUTER_AUTHORITY_STORE_UNAVAILABLE
-unmade | first start | sync state/go-core/chat/chat-handoff.claim | left, then FRESH_SESSION_CLAIM_UNCONFIRMED
-unmade | first start | sync state/go-core/chat/chat-lifecycle.claim | left, then FRESH_SESSION_CLAIM_UNCONFIRMED

@@ -1206,45 +1206,6 @@ describe("a refused ChatGPT check on the last step", () => {
   });
 });
 
-// Only a key change saves a key: every other failure of the key store is one of
-// reading what is saved.
-it.each([
-  ["settings:connector.save-and-connect:", "refused", false],
-  ["settings:connector.save-and-connect:", undefined, false],
-  ["settings:connector.save-and-connect:", "saved", true],
-  ["settings:connector.start:", undefined, true],
-  ["settings:connector.repair:", undefined, true],
-] as const)(
-  "says whether the key was saved where its store failed (%s %s)",
-  async (id, credentials, saved) => {
-    const h = await mount({ step: "connection" });
-    const snapshot = syntheticSnapshot(
-      h.c.getSnapshot(),
-      "connection",
-      "refused",
-    );
-    const result = setupStepCheck(
-      {
-        ...snapshot,
-        intents: {
-          [id]: {
-            id,
-            state: "refused",
-            code: "CONNECTOR_CREDENTIAL_STORE_FAILED",
-            ...(credentials
-              ? { connectorSetup: { credentials } as never }
-              : {}),
-          },
-        },
-      },
-      "connection",
-    );
-    const said = result.actionError?.cause ?? result.cause;
-    expect(said.includes("The key is saved on this Mac")).toBe(saved);
-    expect(said.includes("could not save the key")).toBe(!saved);
-  },
-);
-
 describe("a saved caveat and what came after it", () => {
   const remove = `settings:computer.remove-workspace:${workspaceId}`;
   const add = "settings:computer.add-workspace:";

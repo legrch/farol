@@ -3,10 +3,12 @@
 package lifecycle
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -315,10 +317,33 @@ type noIdentity struct{ repo.Lifecycle }
 
 func (noIdentity) Identity() (string, error) { return "", fs.ErrPermission }
 
+// onItsOwn marks the process that runs one test by itself.
+const onItsOwn = "FAROL_TEST_ON_ITS_OWN"
+
+// alone runs the calling test again in a process of its own and reports whether
+// this is that process. What full limits is the whole process's: in the one the
+// package runs in, the test log and other tests could not write either.
+func alone(t *testing.T) bool {
+	t.Helper()
+	if os.Getenv(onItsOwn) == t.Name() {
+		return true
+	}
+	again := exec.Command(os.Args[0], "-test.run=^"+t.Name()+"$", "-test.v")
+	again.Env = append(os.Environ(), onItsOwn+"="+t.Name())
+	out, err := again.CombinedOutput()
+	if err != nil || !bytes.Contains(out, []byte("--- PASS: "+t.Name()+" ")) {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	return false
+}
+
 // full runs step on a disk that takes no byte of any file: a file can still be
-// made, and its write fails. No test of this package runs beside another.
+// made, and its write fails. Only a test that runs alone may ask for it.
 func full(t *testing.T, step func()) {
 	t.Helper()
+	if os.Getenv(onItsOwn) != t.Name() {
+		t.Fatal("a full disk outside a process of its own")
+	}
 	var was syscall.Rlimit
 	if err := syscall.Getrlimit(syscall.RLIMIT_FSIZE, &was); err != nil {
 		t.Fatal(err)
@@ -352,6 +377,9 @@ func freshStart(s *Service) error {
 // A preparation and a join on a full disk publish nothing that would later close
 // the start: the same files serve once there is room.
 func TestAPreparationAndAJoinOnAFullDiskPublishNothing(t *testing.T) {
+	if !alone(t) {
+		return
+	}
 	s, repo, root := fixture(t)
 	var err error
 	full(t, func() { err = prepare(s, a) })

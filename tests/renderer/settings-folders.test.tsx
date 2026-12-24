@@ -755,6 +755,26 @@ describe("Setup Folders page", () => {
     once();
   });
 
+  it("does not call a refusal the last action once a later change was applied", async () => {
+    const h = await folders(reducible());
+    h.reply(async () => ({
+      ok: false,
+      error: "CODEX_HOST_TASK_IN_PROGRESS",
+      snapshot: h.configuration(),
+    }));
+    await h.click("Remove scratch");
+    const headline = () =>
+      h.host.querySelector(".setup-gate-status strong")?.textContent;
+    await vi.waitFor(() => expect(headline()).toBe("An action was refused"));
+    h.reply(async () => ({ ok: true, snapshot: h.configuration() }));
+    await change(controls(h).grant, "write");
+    const applied = reducible();
+    applied.computer.workspaces[0]!.access = "write";
+    await h.publish(applied);
+    expect(h.sent().at(-1)).toMatchObject({ kind: "computer.update-access" });
+    expect(headline()).toBe("An action was refused");
+  });
+
   it("says once why Go refused a removal", async () => {
     const h = await folders(reducible());
     h.reply(async () => ({
