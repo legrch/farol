@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
-	"os"
 	"strings"
 	"testing"
 
@@ -93,9 +92,6 @@ func readCases() map[string]readCase {
 		})
 	}
 	four, most := uint64(4), uint64(math.MaxUint64)
-	refuses := func(code, source string) func() error {
-		return func() error { return &workspacect.Failure{Code: code, Source: source, Retry: "never"} }
-	}
 	path := func(reason string) readAnswer {
 		return fails(&authority.Failure{Code: "WORKSPACE_PATH_REFUSED", Source: "native-workspace", Retry: "never", Stage: "policy", Reason: reason, DiagnosticBinding: strings.Repeat("c", 64)})
 	}
@@ -147,37 +143,19 @@ func readCases() map[string]readCase {
 		}},
 		"admission outside the wire": {body: wholeBody, admissions: 1, answer: plain, admit: refuses("AUTHORITY_TASK_MISMATCH", "a private source")},
 	}
-	replaced := func(old, by string) string { return strings.Replace(wholeBody, old, by, 1) }
-	for name, body := range map[string]string{
-		"empty body": "", "empty object": "{}", "cut off": strings.TrimSuffix(wholeBody, "}"),
-		"unknown field":              replaced(`"callId"`, `"root":"/private","callId"`),
-		"null for a string":          replaced(`"owner"`, "null"),
-		"null for the range":         replaced(`"note.md"`, `"note.md","range":null`),
-		"name in snake case":         replaced("ownerId", "owner_id"),
-		"both spellings of a name":   replaced(`"ownerId"`, `"owner_id":"owner","ownerId"`),
-		"name in another case":       replaced("ownerId", "OwnerId"),
-		"number for a string":        replaced(`"owner"`, "7"),
-		"number for a decimal":       replaced(`"9007199254740993"`, "9007199254740993"),
-		"decimal past its range":     replaced("9007199254740993", "18446744073709551616"),
-		"decimal with a sign":        replaced("9007199254740993", "+1"),
-		"field given twice":          replaced(`"ownerId"`, `"ownerId":"other","ownerId"`),
-		"no path":                    replaced("note.md", ""),
-		"length of nothing":          partBody(`"0"`, "0"),
-		"length under its bound":     partBody(`"0"`, "3"),
-		"length over its bound":      partBody(`"0"`, "262145"),
-		"length with a fraction":     partBody(`"0"`, "4.5"),
-		"offset as a number":         partBody("0", "4"),
-		"unknown field in the range": partBody(`"0","from":"1"`, "4"),
-	} {
+	bodies := foreignBodies(wholeBody)
+	bodies["null for the range"] = strings.Replace(wholeBody, `"note.md"`, `"note.md","range":null`, 1)
+	bodies["no path"] = strings.Replace(wholeBody, "note.md", "", 1)
+	bodies["length of nothing"] = partBody(`"0"`, "0")
+	bodies["length under its bound"] = partBody(`"0"`, "3")
+	bodies["length over its bound"] = partBody(`"0"`, "262145")
+	bodies["length with a fraction"] = partBody(`"0"`, "4.5")
+	bodies["offset as a number"] = partBody("0", "4")
+	bodies["unknown field in the range"] = partBody(`"0","from":"1"`, "4")
+	for name, body := range bodies {
 		cases[name] = readCase{body: body, answer: plain}
 	}
 	return cases
-}
-
-type recorded struct {
-	Status string `json:"status"`
-	Code   string `json:"code"`
-	Data   string `json:"data"`
 }
 
 func (c readCase) run(t *testing.T, serve func(desktop.ReadFactory, wire.Context) desktop.Method) recorded {
@@ -208,46 +186,14 @@ func (c readCase) run(t *testing.T, serve func(desktop.ReadFactory, wire.Context
 	if admissions != c.admissions || use.calls != c.calls {
 		t.Errorf("%d admissions and %d calls, want %d and %d", admissions, use.calls, c.admissions, c.calls)
 	}
-	// The server says of a handler's error, whatever it is, that the outcome is
-	// unknown.
-	if err != nil {
-		if out != nil {
-			t.Errorf("an error with the answer %+v", out)
-		}
-		return recorded{Status: "unknown"}
-	}
-	if out.RefusalReason != "" || out.NativeRefusalReason != "" {
-		t.Errorf("another explanation: %+v", out)
-	}
-	return recorded{Status: out.Status, Code: out.Code, Data: string(out.Data)}
+	return outcome(t, out, err)
 }
 
 // Every answer is byte for byte the one the desktop had before the typed
 // contract served it: the handler it replaced gave these same records.
 func TestReadGivesTheRecordedAnswers(t *testing.T) {
-	raw, err := os.ReadFile("testdata/read.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var golden map[string]recorded
-	if err := json.Unmarshal(raw, &golden); err != nil {
-		t.Fatal(err)
-	}
-	cases := readCases()
-	if len(cases) != len(golden) {
-		t.Fatalf("%d cases and %d records", len(cases), len(golden))
-	}
-	for name, test := range cases {
-		want, ok := golden[name]
-		if !ok {
-			t.Fatalf("no record of %q", name)
-		}
-		t.Run(name, func(t *testing.T) {
-			if got := test.run(t, open(t)); got != want {
-				t.Errorf("got  %+v\nwant %+v", got, want)
-			}
-		})
-	}
+	serve := open(t)
+	matchRecords(t, "read.json", readCases(), func(t *testing.T, c readCase) recorded { return c.run(t, serve) })
 }
 
 // The use case is asked for exactly what the body named.
