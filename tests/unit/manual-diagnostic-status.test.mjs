@@ -5,6 +5,10 @@ import { parse } from "@babel/parser";
 import { expect, it } from "vitest";
 import { ConnectionStatusTracker } from "../../apps/desktop/connector/status.ts";
 import { connectorStatus } from "../../apps/desktop/connector/supervisor.ts";
+import {
+  connectionState,
+  connectionTone,
+} from "../../apps/desktop/renderer/tone.ts";
 import { connectorHost } from "../support/connector-host.ts";
 
 // Exercise the actual supervisor capture/current functions against a
@@ -45,6 +49,17 @@ it("keeps a healthy observation through manual admission but invalidates real lo
       `${functions("apps/desktop/shell/tray.ts", ["menuBarIconState"])}; menuBarIconState`,
     ),
   );
+  // The icon of a running connection, read as the menu bar reads it.
+  const tone = () =>
+    connectionTone(
+      connectionState({
+        runtime: context.running ? "running" : "stopped",
+        held: true,
+        current: context.running,
+        looking: false,
+        transport: tracker.view().state,
+      }),
+    );
   let now = 200000;
   const tracker = new ConnectionStatusTracker({
     capture: host.captureConnectionStatus,
@@ -74,15 +89,18 @@ it("keeps a healthy observation through manual admission but invalidates real lo
   context.connectorTaskAdmissionPurpose = "manual-diagnostic";
   expect(host.connectionAdmissionInProgress()).toBe(false);
   expect(tracker.view().state).toBe("recent_transport");
-  expect(icon(tracker.view().state, true)).toBe("filled");
+  expect(icon(tone(), true)).toBe("filled");
   context.generation++;
+  // The observation is lost; a client that runs is still a connection, and
+  // nothing is attached until a poll is seen again.
   expect(tracker.view().state).toBe("unobserved");
-  expect(icon(tracker.view().state, true)).toBe("attention");
+  expect(icon(tone(), false)).toBe("hollow");
   context.connectorTaskAdmissionPurpose = null;
   expect(host.captureConnectionStatus()).toBeNull();
   context.connectorTaskAdmission = false;
   context.running = false;
   expect(host.captureConnectionStatus()).toBeNull();
+  expect(icon(tone(), true)).toBe("attention");
   now = 245000;
   expect(tracker.view().state).toBe("unobserved");
 });

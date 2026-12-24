@@ -879,6 +879,11 @@ is recovered; a Stop of the owner ends it.
 | `restoring`       | the launch has not yet asked for the resume, or Go starts | the same over a saved runtime, which is about to be given back; over none, the start's own command speaks |
 | `stopped`         | anything else, a core that is gone included               | over a saved runtime "Not connected", with Connect as the one step: a repair of the saved                 |
 
+One function reads these with the transport observation
+(`apps/desktop/renderer/tone.ts`). Home, the rail light, Connect, the menu bar
+icon and the tray say what it says, so a connection in doubt is never calm in one
+of them and in attention in another.
+
 The saved runtime cannot tell this by itself: the start that the resume or a
 recovery makes clears it first, and it is saved again only once the connector
 runs. A core that ends tells the window to read again.

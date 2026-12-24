@@ -212,7 +212,13 @@ describe("Setup Connect this Mac page", () => {
     expect(done.hasAttribute("class")).toBe(false);
     expect(h.button("Connect")).toBeUndefined();
     expect(h.button("Disconnect")).toBeTruthy();
-    expect(h.gate().getAttribute("data-result-state")).toBe("success");
+    // The step still lets the owner on; its box does not say it is connected.
+    expect(h.gate().getAttribute("data-result-state")).toBe("refused");
+    expect(h.gate().querySelector("strong")?.textContent).toBe(
+      "Connection needs attention",
+    );
+    expect(h.gate().textContent).not.toContain("This Mac is connected");
+    expect(h.button("Continue")!.disabled).toBe(false);
   });
 
   it("asks to reconnect when the saved runtime is not reachable", async () => {

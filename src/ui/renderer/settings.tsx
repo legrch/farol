@@ -1,5 +1,7 @@
 import { UnresolvedActionsContent } from "../../../apps/desktop/renderer/unresolved";
 import { folderRefusal, setupStepCheck } from "./setup-gate";
+import { connectionPresentation } from "../../../apps/desktop/renderer/connection-presentation";
+import { connectionWords } from "../../../apps/desktop/renderer/tone";
 import { useEffect, useRef, useState } from "react";
 import {
   ProductConfigurationCommandSchema,
@@ -421,6 +423,13 @@ export function Settings({
           retainedSetupIntents(facade, snapshot),
         )
       : null;
+  // A saved connection that is not live still lets the owner go on; its result
+  // says what every other place says, not that this Mac is connected.
+  const notLive =
+    setupStep === "connection" &&
+    gate?.state === "success" &&
+    connectionPresentation(snapshot, retainedSetupIntents(facade, snapshot))
+      .transportNeedsAttention;
   return (
     <div
       className="settings-page"
@@ -454,22 +463,28 @@ export function Settings({
             <div
               className="setup-gate-status setup-result"
               role={gate.allowed ? "status" : "alert"}
-              data-result-state={gate.state}
+              data-result-state={notLive ? "refused" : gate.state}
             >
               <strong>
-                {gate.state === "success"
-                  ? setupStep === "signin"
-                    ? "✓ Sign-in checked"
-                    : "Ready to continue"
-                  : gate.state === "pending"
-                    ? "Checking…"
-                    : gate.state === "unknown" && gate.action
-                      ? "Check the last result"
-                      : gate.state === "refused"
-                        ? "This step needs attention"
-                        : "Your next step"}
+                {notLive
+                  ? connectionWords["needs-attention"]
+                  : gate.state === "success"
+                    ? setupStep === "signin"
+                      ? "✓ Sign-in checked"
+                      : "Ready to continue"
+                    : gate.state === "pending"
+                      ? "Checking…"
+                      : gate.state === "unknown" && gate.action
+                        ? "Check the last result"
+                        : gate.state === "refused"
+                          ? "This step needs attention"
+                          : "Your next step"}
               </strong>
-              <p id="setup-gate-cause">{gate.cause}</p>
+              <p id="setup-gate-cause">
+                {notLive
+                  ? "The connection is saved, but Farol cannot confirm that it is live."
+                  : gate.cause}
+              </p>
               {gate.action && (
                 <button
                   type="button"

@@ -2,6 +2,14 @@ import type {
   ConnectionRuntime,
   ConnectionStatusView,
 } from "../renderer/status";
+import {
+  connectionState,
+  connectionTone,
+  connectionWords,
+  type ConnectionTone,
+} from "../renderer/tone";
+import { onboardingFacts } from "../../../src/ui/onboarding";
+import type { ProductSettings } from "../../../src/pkg/product-settings/contract";
 import { menuBarIconState } from "./tray";
 
 // The native menu bar item at startup. Hidden tests own no visible status
@@ -13,23 +21,34 @@ import { menuBarIconState } from "./tray";
 
 type MenuBarState = ConnectionStatusView["state"];
 type Dispose = () => void;
+type MenuBarConnection = Readonly<{
+  state: MenuBarState;
+  tone: ConnectionTone;
+  label: string;
+}>;
 
-/**
- * Where no observation of a connection stands, the item says what the window
- * says: Farol is connecting again, or nothing is connected.
- */
+/** The window's reading of the connection, from main's own facts. */
 export function menuBarConnection(
-  view: Readonly<{ state: MenuBarState; label: string }>,
+  view: Readonly<{ state: MenuBarState }>,
   runtime: ConnectionRuntime,
-): Readonly<{ state: MenuBarState; label: string }> {
-  if (
-    runtime === "running" ||
-    (view.state !== "unobserved" && view.state !== "unavailable")
-  )
-    return view;
-  return runtime === "restoring" || runtime === "resuming"
-    ? { state: "reconnecting", label: "Connecting again…" }
-    : { state: view.state, label: "Not connected" };
+  settings: ProductSettings | null,
+  buildId: string,
+  // The launch check, which the window hears of as its connection check.
+  looking = false,
+): MenuBarConnection {
+  const saved = settings?.connectors.secureMcp.runtime?.state;
+  const state = connectionState({
+    runtime,
+    held: saved === "ready" || saved === "unreachable",
+    current: onboardingFacts(settings, buildId).runtimeCurrent,
+    looking,
+    transport: view.state,
+  });
+  return {
+    state: view.state,
+    tone: connectionTone(state),
+    label: connectionWords[state],
+  };
 }
 
 export type MenuBarPorts = Readonly<{
@@ -53,7 +72,7 @@ export type MenuBarPorts = Readonly<{
   showTask: (taskId: string) => void;
   requestUpdates: () => void;
   quit: () => void;
-  connection: () => Readonly<{ state: MenuBarState; label: string }>;
+  connection: () => MenuBarConnection;
   attached: (state: MenuBarState) => boolean;
 }>;
 
@@ -84,7 +103,7 @@ export async function startMenuBar(
         const attached = ports.attached(status.state);
         return {
           label: "Farol · " + status.label,
-          icon: menuBarIconState(status.state, attached),
+          icon: menuBarIconState(status.tone, attached),
           current: ports.runningTask()?.label ?? null,
         };
       },

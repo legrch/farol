@@ -68,14 +68,17 @@ export async function presentDesktop(
       quit: () => {
         app.quit();
       },
-      connection: () =>
-        menuBarConnection(
+      connection: () => {
+        const service = cells.desk.configuration.get();
+        const looking = cells.connector.startupChecking.get();
+        return menuBarConnection(
           done.connectorHost.currentConnectionStatus(),
-          connectionRuntime(
-            cells.desk.goCore.get(),
-            cells.connector.startupChecking.get(),
-          ),
-        ),
+          connectionRuntime(cells.desk.goCore.get(), looking),
+          service ? readySettings(service) : null,
+          buildIdentity.buildId,
+          looking,
+        );
+      },
       attached: menuBarAttached({
         captureConnectionStatus: done.connectorHost.captureConnectionStatus,
         connectionStatusCurrent: done.connectorHost.connectionStatusCurrent,
