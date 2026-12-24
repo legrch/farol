@@ -154,7 +154,8 @@ func (c *connector) reaches(other string, approved bool) {
 // The engine dies while a folder is added or removed: at the first file it
 // writes for the change, or as the document is replaced. The next one reads a
 // document that is wholly the old or wholly the new one, publishes and serves
-// what that document says and takes the next change.
+// what that document says and takes the next change. A removal that was not saved
+// it withholds first, until the owner keeps the saved settings.
 func TestAKillDuringAFolderChangeLeavesOneWholeDocument(t *testing.T) {
 	t.Parallel()
 	for _, kind := range []string{"add", "remove"} {
@@ -202,7 +203,7 @@ func TestAKillDuringAFolderChangeLeavesOneWholeDocument(t *testing.T) {
 				must(t, os.WriteFile(leftover, []byte("{"), 0600))
 
 				next := fx.start(t)
-				state, shown := next.publish("publish-next")
+				state, shown := next.resumes(kind == "remove" && !applied)
 				held := folders(t, shown)
 				if state.Served != "granted" || held[other] != folders(t, saved)[other] || held[fx.workspace] != fx.folder {
 					t.Fatalf("the next engine shows %s %v, saved %v", state.Served, held, folders(t, saved))

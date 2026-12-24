@@ -378,6 +378,24 @@ func keeping() wire.ComputerAuthorityChange {
 		Change: &wire.SettingsDocumentChange{Kind: "keep", Now: "2026-12-23T00:00:00.000Z", Input: `{}`}}
 }
 
+// resumes publishes as a new run of the app does and returns what is served.
+// Only an unsaved removal is withheld then, until the owner keeps the saved
+// settings.
+func (e *engine) resumes(removed bool) (wire.SettingsDocumentState, []byte) {
+	e.t.Helper()
+	outcome := e.call("computer.settings.document.publish", wire.SettingsDocumentPublish{}, "publish-next")
+	answer := data[wire.SettingsDocumentAnswer](e.t, "SettingsDocumentAnswer", outcome)
+	if answer.State.Withheld == nil {
+		return e.document(outcome)
+	}
+	if !removed || answer.Status != "refused" || answer.State.Served != "none" {
+		e.t.Fatalf("withheld: %s %s, %+v", answer.Status, value(answer.Code), answer.State)
+	}
+	e.push(e.fx.standIn(e.t), false)
+	e.authority("keep-next", keeping())
+	return e.publish("publish-kept")
+}
+
 // withholds reports that the window is shown access that is withheld.
 func (e *engine) withholds() bool {
 	e.t.Helper()
