@@ -518,6 +518,14 @@ Where Go differs from the desktop, on purpose:
 - The rows of Quit's Stop and of a recovery's halt are Farol's own (`Setup`).
   The desktop says `You`.
 
+### A Stop without its answer
+
+Open: the saved runtime is rewritten only once a Stop is confirmed, and nothing
+else on disk says that the owner asked. Where the core dies during a Stop that
+was not yet answered, or the Stop answered unknown, the saved runtime still reads
+as running, and a later launch or the successor of the core may connect again.
+The owner stops it once more.
+
 ### What the desktop asks
 
 `app/services/connection` is what the desktop calls of this owner and of the
