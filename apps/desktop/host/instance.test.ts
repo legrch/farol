@@ -49,6 +49,7 @@ type Options = Readonly<{
   waited?: InstanceAcknowledgement | null | "throws";
   foreign?: number | "throws";
   requestIdentity?: LaunchIdentity;
+  launchIdentity?: LaunchIdentity;
   backgroundOnly?: boolean;
   env?: NodeJS.ProcessEnv;
 }>;
@@ -180,7 +181,7 @@ function build(options: Options = {}) {
         return state.applying;
       },
     },
-    launchIdentity: identity,
+    launchIdentity: options.launchIdentity ?? identity,
     instanceRequest: request,
     primaryStartup: startup,
     runtimeStopping: () => state.stopping,
@@ -577,6 +578,11 @@ describe("a second launch waiting to be acknowledged", () => {
       { waited: null, backgroundOnly: true },
       { waited: acknowledgement("identity-mismatch"), backgroundOnly: true },
       { waited: acknowledgement("identity-mismatch"), env: { CI: "true" } },
+      // `task dev` may run unattended, and its allowlist drops those variables.
+      {
+        waited: null,
+        launchIdentity: { ...identity, environment: "dev" as const },
+      },
       { waited: null, env: { FAROL_E2E: "1" } },
     ]) {
       const h = await settle(options);

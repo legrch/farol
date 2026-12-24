@@ -185,9 +185,16 @@ export function createInstance(ports: InstancePorts) {
     app.exit(1);
   }
 
-  // A launch opened by hand that leaves without a window says why.
+  // A launch opened by hand that leaves without a window says why. Never in
+  // Dev: its launcher's allowlist drops the variables that mark a launch as
+  // unattended, and a modal box would hang it.
   function tell(title: string, message: string): void {
-    if (instanceRequest.backgroundOnly || !startupNoticeAllowed(env)) return;
+    if (
+      instanceRequest.backgroundOnly ||
+      launchIdentity.environment === "dev" ||
+      !startupNoticeAllowed(env)
+    )
+      return;
     try {
       dialog.showErrorBox(title, message);
     } catch {
