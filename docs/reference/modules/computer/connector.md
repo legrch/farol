@@ -321,8 +321,18 @@ either.
   `client.lock`, is free, so that none goes on with the old key), the fence
   begun in the settings document, the key file replaced, the fence settled or
   released. A key file failure before its rename keeps the old key and releases
-  the fence; from the rename on it is unknown, the fence stays and nothing is
-  repeated. A settlement that failed is retained in memory, and the same key and
+  the fence. After one from the rename on, the file is read back once, and its
+  digest is compared with that of the old key and of the new one: over the old
+  key, or still none, the fence this change began is released (one it took over
+  stays) and the key answered as not saved;
+  over the new one the folder is synced again, and only then the key counts as
+  saved. Anything else is unknown, the fence stays and nothing is repeated. Two
+  cases are left to the owner, who enters a key again: a core that was killed
+  inside the change, since no digest is kept for the next one, and a file that
+  proved neither key: it could not be read before the write or back after it, was
+  gone, held a third key, or held the new key while the sync of its folder failed
+  after the read. That second sync is taken as proof: a disk that reports a lost
+  write only once can still come back with the old key after a power cut. A settlement that failed is retained in memory, and the same key and
   tunnel over the same document repeat only the settlement. A core that dies
   between the first save and the settlement leaves the fence, and after a
   restart nothing is retained. A new key from the owner reopens the connection
@@ -348,8 +358,12 @@ either.
   and learns no path; without a saved key the configuration is refused before the
   tunnel owner hears of it.
 - `Settle` records whether a key is saved, where the settings say otherwise, and
-  answers it. The desktop asks at a launch, before any start or resume, and again
-  before a start. A key file that cannot be read records nothing.
+  answers it. The desktop asks at a launch, before any start or resume. A key
+  file that cannot be read records nothing.
+- Before that look, before each start reads the key's name and before each new
+  key, Go removes what a store that never ended left beside the file
+  (`.control-plane-api-key.<uuid>.tmp`): regular files of this user under exactly
+  that name, and no link. One that stays stops none of the three.
 - The record these commands write (the tunnel, the credential and its fence, the
   pending check and the attachment) is no change of
   `computer.settings.document.change`, which reads only what the
@@ -382,6 +396,27 @@ back; Go judges the name.
 desktop code with its answer, the order of its calls, the digests of the settings
 and the key, the claim bytes and the retained recovery. The rows are frozen:
 nothing records them again.
+
+Farol has no command that removes the key: the owner replaces it here or revokes
+it at OpenAI. Where a copy may be once it is replaced:
+
+| Place                                                      | Holds the key                                                                                                                                                              |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The key file                                               | the new one; the rename leaves no old one                                                                                                                                  |
+| `.control-plane-api-key.<uuid>.tmp` beside it              | only after an engine died in a store, until the next look or the next key; one that cannot be removed stays, is tried again each time, and no answer calls the key removed |
+| The tunnel client's profile and arguments                  | never: they name the file                                                                                                                                                  |
+| Settings, claims, journals, logs, the support file         | never                                                                                                                                                                      |
+| An installed update, its predecessor and its records       | never: they hold the app and not the profile                                                                                                                               |
+| The [preserved pair](../../../installed-update-runtime.md) | on purpose: the maintainer's supervised update copies the whole profile, with the key of that day. A key replaced later is still in it, so revoke that one at OpenAI       |
+| A backup of the Mac that the owner makes                   | as of its day; not Farol's                                                                                                                                                 |
+
+The token of the local model endpoint is swept the same way beside its own file.
+Its block in the owner's Codex `config.toml` carries it too: a backup Farol makes
+of that file has the token withheld, and a rollback removes what an earlier write
+or version left there, or fails. Two Farol apps can share that `config.toml`, so
+both looks leave a temporary younger than a minute, which another app may be
+writing. A rollback that met one has removed the block and still fails: asking
+again a minute later removes the rest.
 
 Where Go differs from what the desktop did, on purpose:
 
