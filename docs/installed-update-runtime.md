@@ -581,7 +581,8 @@ not read or write and removes what it wrote, so that failure with less free spac
 than four times the archive is taken for a full disk.
 
 A ready update that a full disk stops at Restart, or at startup, is kept; it is
-checked again after Farol is reopened.
+checked again after Farol is reopened. The window says that Farol installs a
+ready update by itself only while the updater's timer will.
 
 ## Prepared external transition
 

@@ -619,9 +619,37 @@ it("keeps confirmation available with truthful feedback when its fresh admission
   const dialog = host.querySelector("dialog")!;
   expect(dialog.textContent).toContain("Restart postponed");
   expect(dialog.textContent).toContain("The last restart did not begin");
+  expect(dialog.textContent).toContain(
+    "Farol could not confirm that other work",
+  );
+  expect(dialog.textContent).not.toContain("installs it by itself");
   expect(button(dialog, "Install and Relaunch").disabled).toBe(false);
   expect(dialog.querySelector(".update-actions")?.textContent).not.toContain(
     "Unresolved actions",
   );
   expect(c.getSnapshot().update.phase).toBe("ready");
 });
+
+it.each([true, false])(
+  "says the update installs by itself only when the updater does: %s",
+  async (installsByItself) => {
+    const { host, c } = await mount({
+      phase: "ready",
+      version: available.version,
+      deferred: false,
+      blockedBy: null,
+      notice: { ...available.notice!, seen: false },
+      ...(installsByItself ? { installsByItself } : {}),
+    });
+    const notice = host.querySelector('[aria-label="Update notice"]')!;
+    expect(notice.textContent?.includes("installs it by itself")).toBe(
+      installsByItself,
+    );
+    await act(async () => c.overlay("update"));
+    expect(
+      host
+        .querySelector("dialog")!
+        .textContent?.includes("installs it by itself"),
+    ).toBe(installsByItself);
+  },
+);

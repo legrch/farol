@@ -181,6 +181,7 @@ export const InstalledUpdateViewSchema = z.discriminatedUnion("phase", [
     version: z.string().max(128),
     deferred: z.boolean(),
     blockedBy: Code.nullable(),
+    installsByItself: z.boolean().optional(),
     notes: z.string().max(4096).optional(),
     notice: UpdateNoticeSchema.optional(),
   }),

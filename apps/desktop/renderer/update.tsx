@@ -16,6 +16,7 @@ import {
 } from "../../../src/ui/renderer/download";
 import {
   updateBlockMessage,
+  updateHoldMessage,
   updateResultMessage,
 } from "../../../src/ui/update-block-message";
 import { retainedSetupIntents } from "./intents";
@@ -79,7 +80,11 @@ export function Update({
           ? `Previous version ${rollbackVersion} is retained for update safety.`
           : "No interrupted update needs recovery."
         : update.phase === "ready"
-          ? `Version ${updateVersionLabel(update.version)} is ready to install.`
+          ? `Version ${updateVersionLabel(update.version)} is ready to install.${
+              update.installsByItself && !update.blockedBy
+                ? " Farol installs it by itself when idle."
+                : ""
+            }`
           : update.phase === "available"
             ? `Version ${updateVersionLabel(update.version)} is available to download.`
             : update.phase === "failed"
@@ -236,8 +241,13 @@ export function Update({
               {recoveryMode || recovery
                 ? updateBlockMessage(blockedBy)
                 : confirmedRestartAllowed(update)
-                  ? "The last restart did not begin. You can try again or review the current work."
-                  : "Review Diagnostics before restarting."}
+                  ? `The last restart did not begin. ${updateHoldMessage(
+                      blockedBy,
+                      update.phase === "ready" && update.installsByItself,
+                    )} You can try again.`
+                  : blockedBy === "UPDATE_DISK_FULL"
+                    ? updateBlockMessage(blockedBy)
+                    : "Review Diagnostics before restarting."}
             </p>
             {recoveryMode && (
               <details>

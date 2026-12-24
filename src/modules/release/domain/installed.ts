@@ -36,6 +36,8 @@ type UpdatePhaseView =
       version: string;
       deferred: boolean;
       blockedBy: string | null;
+      // The timer installs it with no further choice, in this run.
+      installsByItself?: boolean;
       notes?: string;
       notice?: UpdateNotice;
     }>

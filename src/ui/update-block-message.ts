@@ -2,46 +2,25 @@ import { unresolvedStageCodes } from "../modules/release/contract/installed";
 
 const messages: Readonly<Record<string, string>> = {
   UPDATE_CONNECTOR_ACTIVE:
-    "Disconnect the active connector in Connection before restarting.",
+    "A connector command or check was still running, so Farol did not restart.",
   UPDATE_TASK_ROUTE_NEEDS_DRAIN:
-    "Wait for the current task to finish before restarting.",
+    "A task was not idle, or its state could not be read, so Farol did not restart.",
   UPDATE_BROWSER_OPEN:
     "Close open ChatGPT tabs before restarting so browser work is not interrupted.",
   UPDATE_BROWSER_BUSY:
-    "Wait for the active ChatGPT response, check or voice session to finish before restarting.",
+    "ChatGPT was busy with a reply, sign-in, popup or voice session, so Farol did not restart.",
   UPDATE_BROWSER_DRAFT:
-    "Send or clear the unsent ChatGPT draft and attachments before restarting.",
+    "ChatGPT held an unsent draft or attachment, so Farol did not restart. Send or clear it first.",
   UPDATE_BROWSER_STATE_UNKNOWN:
-    "Farol could not confirm that ChatGPT is idle. Installation has not started. Keep your current work and review this result in Diagnostics. Do not retry this update action until the unknown state is resolved.",
+    "Farol could not tell whether ChatGPT was idle, so it did not restart. Keep your current work before you restart.",
   UPDATE_BROWSER_RELEASE_UNCONFIRMED:
     "Farol could not confirm that ChatGPT resumed. Quit Farol and reopen it before updating.",
   UPDATE_WORK_PENDING:
-    "Farol could not confirm that current work has stopped. Installation has not started. Review Activity before trying again.",
+    "Farol could not confirm that other work (an update, a quit, a settings change or a task) had ended, so it did not restart.",
+  UPDATE_RESTORE_NOT_READY:
+    "An earlier restore of the previous version is not settled, so this update cannot start yet.",
   UPDATE_DISK_FULL:
     "The disk is full, so Farol could not check the downloaded update. Free disk space, then quit and reopen Farol.",
-  UPDATE_WORK_DRAIN_UNCONFIRMED:
-    "Farol could not confirm that local work has finished. Review its current result before restarting.",
-  UPDATE_HELPER_GO_CORE_REQUIRED:
-    "This Farol build can’t update itself any more. Install the current Farol build manually.",
-  UPDATE_BASELINE_ADOPTION_REQUIRED:
-    "This copy of Farol isn’t a published release, so it can’t update itself. Download Farol from its releases page.",
-  UPDATE_ADOPTION_RELEASE_NOT_FOUND:
-    "This copy of Farol isn’t a published release, so it can’t update itself. Download Farol from its releases page.",
-  UPDATE_ADOPTION_TREE_MISMATCH:
-    "This copy of Farol doesn’t match its published release. Download it again.",
-  UPDATE_ADOPTION_NETWORK_FAILURE:
-    "Farol couldn’t check its release. Check your connection and try again.",
-  UPDATE_RELEASE_FORMAT_NEWER:
-    "A newer Farol is available that this version can’t install by itself. Download it from the releases page.",
-  UPDATE_STATE_UNREADABLE: "Farol couldn’t read its update status.",
-  UPDATE_VERIFICATION_RECOVERY_REQUIRED:
-    "An earlier package check did not finish. Its files are saved. Review Diagnostics to recover that check before updating.",
-  UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED:
-    "Farol could not confirm that an interrupted update download left no unfinished package check. Its files are kept. Review Diagnostics before updating again; do not repeat the download.",
-  UPDATE_DOWNLOAD_STAGE_CHANGED:
-    "The folder of an interrupted update download changed while Farol was cleaning it up. Nothing was deleted. Review Diagnostics before updating again.",
-  UPDATE_DOWNLOAD_STAGE_DISPLACED:
-    "Farol moved an interrupted update download aside to clean it up and could not put it back. Its files are kept. Review Diagnostics before updating again.",
   UPDATE_WORK_DRAIN_UNCONFIRMED:
     "Farol could not confirm that local work has finished. Review its current result before restarting.",
   UPDATE_HELPER_GO_CORE_REQUIRED:
@@ -117,6 +96,20 @@ export function updateBlockMessage(
   fallback = "Farol can’t restart safely yet. Review active work and Diagnostics before updating.",
 ): string {
   return messages[code] ?? fallback;
+}
+
+/**
+ * What holds a Ready update. Only the updater knows whether its timer will
+ * install it, so that is said only when it says so.
+ */
+export function updateHoldMessage(
+  code: string,
+  installsByItself: boolean | undefined,
+): string {
+  const held = updateBlockMessage(code);
+  return installsByItself
+    ? `${held} Farol installs it by itself once this has passed.`
+    : held;
 }
 
 /** A failure projection is not evidence that the installed slot changed. */

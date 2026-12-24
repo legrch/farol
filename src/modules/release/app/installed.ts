@@ -161,6 +161,9 @@ export type InstalledUpdaterPorts = Readonly<{
   ): Promise<UpdateHandoff>;
   restore(action: "recover" | "rollback"): Promise<UpdateHandoff>;
   publish(view: UpdateView): void;
+  // The window is told when the timer installs a Ready by itself. A caller
+  // that does not ask keeps the view without it.
+  reportsSelfInstall?: boolean;
 }>;
 
 /** One installed updater lifetime. It owns update progress, never task truth. */
@@ -259,6 +262,7 @@ export class InstalledUpdater {
   snapshot(): UpdateView {
     return {
       ...this.view,
+      ...(this.installsByItself() ? { installsByItself: true } : {}),
       ...(this.ports.readAutomaticUpdatePreference
         ? { automaticUpdatePreference: this.automaticPreference }
         : {}),
@@ -266,6 +270,20 @@ export class InstalledUpdater {
         ? { installOnQuitPreference: this.quitPreference }
         : {}),
     };
+  }
+
+  /** What installWhenIdle will do with this Ready, for the window to say. */
+  private installsByItself(): boolean {
+    const preference = this.automaticPreference;
+    return (
+      this.ports.reportsSelfInstall === true &&
+      this.view.phase === "ready" &&
+      !this.automaticDeferred &&
+      preference.status === "confirmed" &&
+      preference.enabled &&
+      preference.scope === "download-and-install" &&
+      timerMayRetryBlock(this.view.blockedBy)
+    );
   }
 
   /** A renderer owner may change only while every updater-owned effect is quiet. */

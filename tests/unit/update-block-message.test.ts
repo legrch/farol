@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   updateBlockMessage,
+  updateHoldMessage,
   updateResultMessage,
 } from "../../src/ui/update-block-message";
 import {
@@ -202,5 +203,34 @@ describe("why a download stopped, and the one thing to do", () => {
     expect(updateResultMessage("failed", true, "UPDATE_DISK_FULL")).toMatch(
       /disk is full.*reopen Farol/u,
     );
+  });
+});
+
+describe("what holds a ready update", () => {
+  const holds = [
+    "UPDATE_CONNECTOR_ACTIVE",
+    "UPDATE_TASK_ROUTE_NEEDS_DRAIN",
+    "UPDATE_BROWSER_BUSY",
+    "UPDATE_BROWSER_DRAFT",
+    "UPDATE_BROWSER_STATE_UNKNOWN",
+    "UPDATE_WORK_PENDING",
+    "UPDATE_RESTORE_NOT_READY",
+    "UPDATE_DISK_FULL",
+  ];
+
+  it("has its own sentence for each", () => {
+    const messages = holds.map((code) => updateBlockMessage(code));
+    expect(new Set(messages).size).toBe(holds.length);
+    for (const message of messages)
+      expect(message).not.toBe(updateBlockMessage("UPDATE_NOT_A_CODE"));
+  });
+
+  it("promises to install by itself only when told it will", () => {
+    for (const code of holds) {
+      expect(updateHoldMessage(code, false)).toBe(updateBlockMessage(code));
+      expect(updateHoldMessage(code, true)).toBe(
+        `${updateBlockMessage(code)} Farol installs it by itself once this has passed.`,
+      );
+    }
   });
 });

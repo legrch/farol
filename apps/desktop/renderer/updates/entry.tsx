@@ -22,7 +22,7 @@ import {
   updateDownloadMessage,
 } from "../../../../src/ui/renderer/download";
 import {
-  updateBlockMessage,
+  updateHoldMessage,
   updateResultMessage,
 } from "../../../../src/ui/update-block-message";
 import { updateOutcomeUnresolved } from "../../../../src/modules/release/contract/installed";
@@ -224,7 +224,12 @@ export function UpdatesWindow({ api }: { api: UpdatesAPI }) {
         </details>
       )}
       {update && "blockedBy" in update && update.blockedBy && (
-        <p role="status">{updateBlockMessage(update.blockedBy)}</p>
+        <p role="status">
+          {updateHoldMessage(
+            update.blockedBy,
+            update.phase === "ready" && update.installsByItself,
+          )}
+        </p>
       )}
       {projection && (
         <div className="automatic-update-choice">
