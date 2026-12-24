@@ -99,9 +99,10 @@ native notice (`UPDATE_RELAUNCH_TIMEOUT`).
 While this lasts, up to the helper's 600 seconds and then 180 for measuring and
 the recheck under the startup lease, the reopened app has no window. Opening the
 app again from Finder or the Dock reaches that same process, which shows the
-"Farol is starting" splash. A second process, for example another copy, hears
-nothing from it for 10 seconds, says in a native notice that Farol is already
-running and may still be starting, and exits. A launch that finds the startup
+"Farol is starting" splash. A second copy of the same build hears nothing from it
+for 10 seconds, says in a native notice that Farol is already running and may
+still be starting, and exits. A copy of another build is answered at once: its
+notice says that a different version of Farol is running and must be quit first. A launch that finds the startup
 lease held by an update or by maintenance is still refused without a notice,
 because it must leave at once. No notice is shown to a background-only or
 non-interactive launch.

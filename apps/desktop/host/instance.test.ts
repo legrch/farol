@@ -560,11 +560,23 @@ describe("a second launch waiting to be acknowledged", () => {
     },
   );
 
+  it("tells the owner that another version is running", async () => {
+    const h = await settle({
+      waited: acknowledgement("identity-mismatch", foreignIdentity),
+    });
+    expect(h.notify).toHaveBeenCalledExactlyOnceWith(
+      "A different version of Farol is running",
+      "Quit the running Farol first, then open this one again.",
+    );
+  });
+
   it("shows no notice for an answered, background or unattended launch", async () => {
     for (const options of [
       { waited: acknowledgement("reopened") },
       { waited: acknowledgement("reopen-failed") },
       { waited: null, backgroundOnly: true },
+      { waited: acknowledgement("identity-mismatch"), backgroundOnly: true },
+      { waited: acknowledgement("identity-mismatch"), env: { CI: "true" } },
       { waited: null, env: { FAROL_E2E: "1" } },
     ]) {
       const h = await settle(options);

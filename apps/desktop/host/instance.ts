@@ -185,18 +185,22 @@ export function createInstance(ports: InstancePorts) {
     app.exit(1);
   }
 
-  // A primary still being admitted, for minutes after an update, answers no
-  // one: a launch opened by hand says so instead of vanishing.
-  function unanswered(): void {
+  // A launch opened by hand that leaves without a window says why.
+  function tell(title: string, message: string): void {
     if (instanceRequest.backgroundOnly || !startupNoticeAllowed(env)) return;
     try {
-      dialog.showErrorBox(
-        "Farol is already running",
-        "The running Farol has not answered. It may still be starting, or checking an update it just installed. Its window opens by itself; if none appears in a few minutes, quit that Farol and open it again.",
-      );
+      dialog.showErrorBox(title, message);
     } catch {
       // The result line is already written; the quit below still happens.
     }
+  }
+
+  // A primary still being admitted, for minutes after an update, answers no one.
+  function unanswered(): void {
+    tell(
+      "Farol is already running",
+      "The running Farol has not answered. It may still be starting, or checking an update it just installed. Its window opens by itself; if none appears in a few minutes, quit that Farol and open it again.",
+    );
   }
 
   // A launch that did not get the lock waits for the primary's acknowledgement
@@ -232,6 +236,11 @@ export function createInstance(ports: InstancePorts) {
               `${secondInstanceAcknowledgementPrefix}${foreign === 0 ? "absent" : `foreign:${foreign}`}\n`,
             );
             unanswered();
+          } else if (acknowledgement.status === "identity-mismatch") {
+            tell(
+              "A different version of Farol is running",
+              "Quit the running Farol first, then open this one again.",
+            );
           }
           app.quit();
           return;
