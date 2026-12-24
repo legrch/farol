@@ -652,11 +652,6 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "src/modules/computer/infra/readonly-contract-handler.ts",
-      "detail": "File name is not one lowercase word: readonly-contract-handler"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "src/modules/computer/infra/repo/in-memory-authorities.ts",
       "detail": "File name is not one lowercase word: in-memory-authorities"
     },
@@ -1144,11 +1139,6 @@
       "code": "TS_TEST_MISSING",
       "file": "src/modules/computer/infra/authority-contract-handler.ts",
       "detail": "File with behavior has no co-located test: authority-contract-handler.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/computer/infra/readonly-contract-handler.ts",
-      "detail": "File with behavior has no co-located test: readonly-contract-handler.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
