@@ -232,7 +232,7 @@ func (s *Service) executeWithDispatch(ctx context.Context, req mutationCommand, 
 	// A callback failure remains binding even if the provider ignores it.
 	progressErr := progress.Close(func() error {
 		if (receipt.State == task.Known && !lineage.Extend(receipt.Reference, intent.Binding.Provider)) ||
-			(receipt.State == task.Rejected && lineage != (task.Reference{})) {
+			(receipt.State == task.Rejected && !receipt.RefusesAfter(req.Action, lineage)) {
 			return task.ErrIdentity
 		}
 		return nil

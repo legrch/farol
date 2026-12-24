@@ -299,6 +299,43 @@ func TestFilesystemLogicProgressRefusalKeepsPending(t *testing.T) {
 		t.Fatal("unknown fence released")
 	}
 }
+
+// A thread alone runs nothing, so a create that Farol kept back after it is over.
+// The stored refusal has the form it always had.
+func TestFilesystemLogicACreateThatWasNotSentEndsWithItsThread(t *testing.T) {
+	refused := task.Receipt{State: task.Rejected, Code: task.NotSent}
+	for _, at := range []task.Reference{{}, {ThreadID: "thread"}, {ThreadID: "thread", TurnID: "turn"}} {
+		j, m := filesystemFixture(t)
+		i, next := filesystemCreate(task.Codex)
+		if _, err := j.Admit(filesystemCtx, i, 0, next); err != nil {
+			t.Fatal(err)
+		}
+		if at != (task.Reference{}) {
+			if err := j.Progress(filesystemCtx, "create", at); err != nil {
+				t.Fatal(err)
+			}
+		}
+		next.Lifecycle, next.Admission.State = task.Refused, task.AdmissionClosed
+		err := j.Finish(filesystemCtx, "create", refused, next)
+		if at.TurnID != "" {
+			if !errors.Is(err, task.ErrUnknown) {
+				t.Fatal("a turn that started was refused", err)
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatal(at, err)
+		}
+		again, err := newFilesystem(m, "dev")
+		if err != nil {
+			t.Fatal(err)
+		}
+		op, err := again.Lookup(filesystemCtx, "create")
+		if err != nil || !op.Settled || op.Receipt != refused || op.Lineage != (task.Reference{}) {
+			t.Fatal(at, op, err)
+		}
+	}
+}
 func TestFilesystemLogicRevokePreservesPendingAndEvidence(t *testing.T) {
 	j, _ := filesystemFixture(t)
 	i, next := filesystemCreate(task.Codex)

@@ -99,13 +99,13 @@ func (c *Client) continueTurn(parent context.Context, d client.Dispatch, progres
 		params["effort"] = i.Binding.Effort
 	}
 	// The vendor method has no parent CAS. Pre/post history witnesses detect a
-	// changed parent conservatively; any failure from this point is uncertain.
+	// changed parent conservatively; any failure from the first byte is uncertain.
 	if prepare != nil {
 		prepare(qualified.epoch)
 	}
 	m, err = c.mutationRPC(ctx, "turn/start", params, i, qualified)
 	if err != nil {
-		return uncertain()
+		return c.unanswered(err, i, ref)
 	}
 	turn, ok := object(m, "turn")
 	id, haveID := str(turn, "id")
