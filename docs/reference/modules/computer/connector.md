@@ -130,8 +130,10 @@ TurnCorrelation rather than admitting a new participant. The same generation
 means the exact connector generation and Settings consent receipt, and a
 participant seal derived from current approval that equals the retained one;
 RuntimeId, launch digest and challenge may change. Any other Open revokes the
-retained participant once before admitting a new one, and an unacknowledged
-revocation refuses every later Open. `owner_stop`, an original Stop, a failed
+retained participant once before admitting a new one. An unacknowledged
+revocation is never asked again: that Open is refused, and so is every later one
+while the journal still reads the participant; the first one that reads it gone
+goes on. `owner_stop`, an original Stop, a failed
 or uncertain slot and shutdown revoke as before. A restart is a new backend
 lifetime and admits one new participant. Open attempts are limited to 32 per rolling ten
 minutes, a rate limit and not a count cap
@@ -180,8 +182,8 @@ When a ledger holds 4,096 records and another operation arrives, the oldest
 record the journal can answer for leaves memory: a settled mutation, a settled
 command whose result is published and whose output went to the store, a command
 refused before it started, or a repeat that owned nothing. What stays is the
-operation ID, its target and, for a mutation refused before its engine, that
-refusal. The ID is still claimed and the ledger still knows it, so it is refused
+operation ID, a mark that it left and, for a mutation refused before its engine,
+that refusal. The ID is still claimed and the ledger still knows it, so it is refused
 as before and nothing runs twice. Retirement and recovery owe such a record
 nothing. A writable command without confirmed descendant cleanup still withholds
 the optional self-test.
@@ -193,9 +195,15 @@ are no longer offered, and a Cancel of it answers as for a command the session
 does not own.
 
 Never leaving: Settings edits, self-test records, running work and unknown
-outcomes. A ledger full of those refuses the next operation. The store on disk is
-not bounded by this; only the journal's retention can do that, and a fresh start
-reads the whole store within its handshake time.
+outcomes. A ledger full of those refuses the next operation.
+
+Memory still grows linearly with the operations of a backend lifetime: about 250
+bytes for each one that left, its claimed ID included. The store on disk is not
+bounded by this; only the journal's retention can do that, and a fresh start
+reads the whole store within its handshake time, 15 s from the desktop. On a
+hosted Linux runner with the files cached that reading took about 0.15 ms for
+each operation without output and 0.9 ms for a command which left 32 KiB of it:
+some 100,000 of the first or 16,000 of the second use the whole time up.
 
 The start owner in Go opens and closes the session; the desktop asks neither and
 keeps no reply of them. The socket adapter of the MCP process authenticates the
@@ -222,13 +230,17 @@ and one random per-launch token. It does not chmod or reclaim a socket pathname
 after creation. Known Close settles exact handles and keeps the endpoint's two
 files: a tunnel client that still lives holds the launch file's path.
 
-The directory is removed by a confirmed halt, the one point where nothing reads
-it again: the members have left and the tunnel's owner has proven its client gone.
-The listener removes only its socket and launch file, inside the directory it
-made and holds by descriptor, and the directory only when that leaves it empty;
-another's file or a directory put in its place stays. A directory also stays
-after a halt that is not confirmed, an end of the backend without one, and a
-close that fails; the operating system clears it with its temporary files.
+The directory is removed where nothing reads it again: the tunnel's owner has
+proven its client gone. In a fresh session with no tunnel running, a halt which
+is not the ordinary Stop asks the owner nothing and looks at the client's lock:
+the look waits for nothing and signals nothing, nothing goes over an unresolved
+tunnel, and the halt's own end does not hang on it. The listener removes only the socket and the launch file
+it made itself, told by device and inode, inside the directory it made and holds
+by descriptor, and the directory only when that leaves it empty; another's file,
+a replacement or a directory put in its place stays. A directory also stays after
+a halt without that proof, an end of the backend without one, and a close that
+fails until the owner's Stop settles it; the operating system clears it with its
+temporary files.
 
 Go publishes the launch envelope once with descriptor-relative exclusive creation
 in the captured private directory. It checks inode, ownership, mode, link count,
@@ -324,7 +336,8 @@ It settles more than the client. A configuration of unknown outcome is a profile
 that may be partly written, which the next start writes anew; an open of unknown
 outcome is a session of the core that asked it. A process that holds either, or a
 launch that came to no answer, keeps refusing until it ends, and its Stop settles
-nothing. A client that runs and never got ready is ended by the Stop. An unknown
+nothing, but for an open: the owner's Stop lets go of that session where it can
+prove that nothing of it is live ([an open that failed](#an-open-that-failed)). A client that runs and never got ready is ended by the Stop. An unknown
 runtime that could not be recorded is held in memory and is none of this.
 
 The writer refuses every other write over an unknown outcome as before: `Settle`
@@ -505,11 +518,15 @@ Any other failure may have published: the publication itself or a step after it,
 an answer without its launch contract, a close that was not acknowledged.
 `StartSession` then asks no further open or close of this backend, since neither
 is asked twice. The owner's Stop is the way out. It asks the session to settle
-the slot: a slot whose close was never asked is closed, once, and after that only
-a read decides. The slot is let go where the authority journal reads back no live
-participant of it, its guard being closed already. A live participant, a journal
-that cannot be read or a pending original stop keeps the slot, and the Stop stays
-`CONNECTOR_STOP_UNCONFIRMED`. No recovery starts from a settled slot.
+the slot, and a slot whose close was never asked is closed, once. After a close
+that did not come to its end, the endpoint's handlers and the lease renewal are
+only awaited: a slot where either still lives is kept. Once both are done, a
+participant the authority journal still reads is revoked, once, for a close that
+ran out of time never wrote that, and the journal is read back. The slot is let
+go where it reads back no live participant, its guard being closed already. A
+live participant, a journal that cannot be read or a pending original stop keeps
+the slot, and the Stop stays `CONNECTOR_STOP_UNCONFIRMED`. No recovery starts
+from a settled slot.
 
 `tests/integration/start` replays `tests/fixtures/connector-start-cases.json`:
 each path of the removed desktop code with its answer, its calls in order and the
