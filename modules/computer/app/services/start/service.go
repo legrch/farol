@@ -111,6 +111,9 @@ type Dependencies struct {
 	Keys        capability.StartKeys
 	Receipts    repo.VerificationReceipt
 	Desktop     capability.StartDesktop
+	// Held reports that a client, or what it started, holds the client's lock.
+	// It looks once, waits for nothing and signals nothing. Nil cannot tell.
+	Held func() bool
 	// Log takes the rows of the operations log about the connector.
 	Log capability.ConnectorLog
 	// Shipped answers the tunnel client this app carries, to which a saved choice

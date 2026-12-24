@@ -259,9 +259,10 @@ func TestAKilledClientsSessionIsToldAsLost(t *testing.T) {
 }
 
 // The engine that follows a killed one has a fresh session: it owned no tunnel
-// before it, and its halt over a lost client closes the session without the
-// client's Stop. The endpoint's directory goes with the session all the same.
-func TestALostClientsEndpointGoesInAFreshSession(t *testing.T) {
+// before it. A start whose doctor fails leaves its connector session open with
+// no tunnel, and the repair halts that session without the ordinary Stop of the
+// client. The endpoint's directory goes with the session all the same.
+func TestARepairInAFreshSessionTakesTheEndpointsDirectory(t *testing.T) {
 	t.Parallel()
 	fx, e, client := serving(t)
 	e.kill(t)
@@ -273,33 +274,21 @@ func TestALostClientsEndpointGoesInAFreshSession(t *testing.T) {
 	if resumed := next.resumes("launch", false); resumed.Status != "done" || value(resumed.Outcome) != "skipped" {
 		t.Fatalf("the launch after a kill: %s %s", resumed.Status, value(resumed.Outcome))
 	}
-	if got := next.starts("start", "owner"); got != "done" {
-		t.Fatal("the owner's start after a kill:", got)
+	sick := filepath.Join(fx.home, sickName)
+	must(t, os.WriteFile(sick, nil, 0600))
+	if got := next.starts("start", "owner"); got == "done" {
+		t.Fatal("the start over a failing doctor:", got)
 	}
-	health, _ := next.reads(next.session(""))
-	pid, err := strconv.Atoi(strings.TrimPrefix(health.ExpectedInstanceId, standInPrefix))
-	must(t, err)
 	contracts := fx.contracts(t)
 	private := filepath.Dir(contracts[len(contracts)-1])
-	_, err = os.Lstat(private)
+	_, err := os.Lstat(private)
 	must(t, err)
-	// The recovery finds no client to run, so no other session follows.
-	must(t, os.Rename(client.executable.Path, client.executable.Path+".away"))
-	must(t, syscall.Kill(pid, syscall.SIGKILL))
-	gone(t, fx.runs(t)[1])
-	for deadline, number := time.Now().Add(answerBound), 0; ; number++ {
-		next.ok("computer.connector.signal", wire.ComputerConnectorSignal{Kind: "sample"}, "sample-"+strconv.Itoa(number))
-		if seen := next.connection(); !seen.Running && !seen.Starting && seen.Session != nil && !seen.Session.Open {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("the lost client: %+v", next.connection())
-		}
-		time.Sleep(20 * time.Millisecond)
+	must(t, os.Remove(sick))
+	if got := next.starts("repair", "again"); got != "done" {
+		t.Fatal("the repair:", got)
 	}
-	next.session("lost")
 	if _, err := os.Lstat(private); !errors.Is(err, fs.ErrNotExist) {
-		t.Fatal("the lost session's directory stayed", private, err)
+		t.Fatal("the halted session's directory stayed", private, err)
 	}
 	next.end(t)
 }

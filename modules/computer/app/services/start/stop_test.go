@@ -444,7 +444,7 @@ func TestAStopIsConfirmedOnlyWhenEveryStepAnswered(t *testing.T) {
 
 func TestAFreshSessionClosesOnlyItsOwnSession(t *testing.T) {
 	for running, want := range map[bool][]string{
-		false: {"original-stop", "tunnel-stop", "close-session"},
+		false: {"original-stop", "close-session"},
 		true:  {"original-stop", "closing", "begin-stop", "wait-stop", "tunnel-stop", "close-session", "confirm-stop"},
 	} {
 		w, s := newWorld(t, "ready")
@@ -460,24 +460,19 @@ func TestAFreshSessionClosesOnlyItsOwnSession(t *testing.T) {
 	}
 }
 
-// A halt which is not the ordinary Stop asks the tunnel's owner for the sake of
-// the endpoint's files alone: its own end does not hang on the answer, nothing
-// is asked over an unresolved tunnel, whose unknown a Stop would make final, and
-// nothing where no session is open.
-func TestAFreshSessionsHaltAsksForItsEndpointsFilesAlone(t *testing.T) {
-	for name, test := range map[string]struct {
-		arrange func(*world)
-		calls   []string
-	}{
-		"a client that was left": {func(w *world) { w.answers["tunnel-stop"] = "held" },
-			[]string{"original-stop", "tunnel-stop", "close-session"}},
-		"an unresolved tunnel": {func(w *world) { w.unresolved = true }, []string{"original-stop", "close-session"}},
-		"no session":           {func(w *world) { w.binding = nil }, []string{"original-stop", "close-session"}},
+// A halt which is not the ordinary Stop asks nothing of the tunnel: the client's
+// lock alone says whether the endpoint's files have a reader, and no file goes
+// over an unresolved tunnel. Its own end does not hang on either.
+func TestAFreshSessionsHaltKeepsAnEndpointWhichMayHaveAReader(t *testing.T) {
+	for name, arrange := range map[string]func(*world){
+		"a client that holds the lock": func(w *world) { w.held = true },
+		"an unresolved tunnel":         func(w *world) { w.unresolved = true },
 	} {
 		w, s := newWorld(t, "ready")
 		w.fresh = true
-		test.arrange(w)
-		if _, end := s.halt(context.Background(), connector.EndedByLoss, new(capability.StartRevision)); end != haltConfirmed || !slices.Equal(w.calls(), test.calls) {
+		arrange(w)
+		if _, end := s.halt(context.Background(), connector.EndedByLoss, new(capability.StartRevision)); end != haltConfirmed ||
+			!slices.Equal(w.calls(), []string{"original-stop", "close-session"}) {
 			t.Fatal(name, end, w.calls())
 		}
 		if len(w.orders) != 1 || w.orders[0].ClientGone {

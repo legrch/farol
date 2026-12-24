@@ -70,8 +70,10 @@ type world struct {
 	// entry is where the app now has what the client runs, /entry where empty.
 	entry string
 	// shared: a check holds the slot, which is then taken but not held alone.
-	shared     bool
-	binding    *connector.Binding
+	shared  bool
+	binding *connector.Binding
+	// held: a client, or what it started, holds the client's lock.
+	held       bool
 	ended      connector.Session
 	stops      int
 	prepared   capability.StartRevision
@@ -97,6 +99,7 @@ func (w *world) service() *Service {
 	return New(Dependencies{
 		Records: w, Reservation: w, Slot: w, Stops: w, Lifecycle: w, Session: sessions{w}, Tunnel: tunnels{w},
 		Samples: w, Keys: w, Receipts: w, Desktop: w, Log: w,
+		Held:    func() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.held },
 		BuildID: build,
 		Now:     func() time.Time { return time.Unix(0, 0) },
 		NewID: func() string {
