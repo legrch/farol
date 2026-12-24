@@ -242,6 +242,8 @@ export async function runExplicitConnectionCheck(
     return unknown();
   } // A possibly published preparation is observation-only.
   const receiptAvailable = async () => {
+    // Asked first: a Send that still waits for the receipt has to end too.
+    if (go.lost()) throw new BridgeError("unavailable", "backend_unavailable");
     if (!authorized || rpcUncertain) return false;
     const value = await go.observe(operationId);
     if (
