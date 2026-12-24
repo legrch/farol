@@ -197,23 +197,26 @@ to the Message operation.
 
 A start whose reply was lost is settled by reading, never by sending again.
 `NewTurn` (port `client.TurnFinder`) takes the thread, the last turn known
-before the send (or the thread alone when it had none) and the caller's
-comparison for the sent message, and reads only `thread/read`,
+before the send (or the thread alone when it had none) and the client message ID
+of the lost start, and reads only `thread/read`,
 `thread/turns/list` and `thread/items/list`. It answers `one` with that turn's ID
 when all of this holds: the exact project/writer/model-bound thread has exactly
 one newer turn; the same page reaches the known, ended turn, or with no known
-turn the thread has one turn and no more; and the first user message of that turn
-is one plain text, with no marked span, that the comparison accepts. A known turn
-also needs the follow-up witness, which covers the newest-first order.
+turn the thread has one turn and no more; and the `clientId` of the first user
+message of that turn is that ID. A known turn also needs the follow-up witness,
+which covers the newest-first order.
 
-The journal keeps no message, only the operation digest over the whole intention,
-the message and, for a dispatch-scoped follow-up, the expected parent dispatch.
-So the owner of the journal computes that digest for the text Codex shows, the
-way it did for the send, and compares. A turn somebody started by hand in Codex
-does not settle the operation unless it opens with exactly the sent text. Whether
-an installed Codex gives the text back unchanged is not established: its schema
-names the fields and says nothing of the bytes. A changed, prefixed or split text
-is `unknown`, never a guess.
+A create or follow-up of a task with an admission and no Chat parent, which is a
+handed off task, sends `clientUserMessageId` on its `turn/start`: the operation
+ID, which the journal stores with the intent before the send, is used for one
+send only and becomes the dispatch ID of the turn. What a Chat delegation sends
+does not change. Message text is compared nowhere, so a turn typed by hand in
+Codex does not settle the operation, whatever it says. A turn with another
+`clientId`, none, or from a Codex that keeps none is `unknown`, never a guess.
+The handoff schema witness requires `TurnStartParams.clientUserMessageId` and the
+user message's `clientId`, so a Codex whose schema lacks either has no handoff
+qualification. That an installed Codex gives the ID back is established by its
+schema only, not by a recorded run.
 
 `none` is proven at no moment, so this client never answers it. A server that
 accepted a start may run it later, after the sending client and its connection

@@ -261,6 +261,7 @@ func (c *Client) Create(parent context.Context, d client.Dispatch, progress func
 	if i.Binding.Effort != "" {
 		params["effort"] = i.Binding.Effort
 	}
+	nameMessage(params, i)
 	m, err = c.mutationRPC(ctx, "turn/start", params, i, qualified)
 	if err != nil {
 		return uncertain()

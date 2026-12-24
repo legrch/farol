@@ -12,7 +12,7 @@ type NewTurnAnswer string
 
 const (
 	// OneNewTurn says the thread has exactly one turn past the known one, and
-	// that it opens with the message of the lost start.
+	// that the lost start made it.
 	OneNewTurn NewTurnAnswer = "one"
 	// NoNewTurn says the lost start made no turn and never will.
 	NoNewTurn NewTurnAnswer = "none"
@@ -31,9 +31,9 @@ type NewTurn struct {
 // the last turn known before the start was sent, or no turn when the thread had
 // none. Whatever cannot be read is NewTurnUnknown, so there is no error.
 //
-// sent reports whether a text is the message of the lost start. The journal keeps
-// no message, only a digest over the whole intention, so its owner computes that
-// digest for the text as it did for the send and compares the two.
+// messageID is the client message ID the lost start was sent with: the operation
+// ID of that create or follow-up, which the journal stores before the send. Only
+// a start of a task without a Chat parent carries one.
 type TurnFinder interface {
-	NewTurn(ctx context.Context, binding task.Binding, known task.Reference, sent func(message string) bool) NewTurn
+	NewTurn(ctx context.Context, binding task.Binding, known task.Reference, messageID string) NewTurn
 }

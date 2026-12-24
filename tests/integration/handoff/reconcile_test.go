@@ -11,20 +11,17 @@ import (
 	clientport "github.com/legrch/farol/modules/task/app/ports/client"
 	"github.com/legrch/farol/modules/task/domain/task"
 	"github.com/legrch/farol/modules/task/infra/clients/codex"
-	"github.com/legrch/farol/modules/task/infra/intent"
 )
 
-// sentAs is the comparison the journal's owner makes: the digest of the send,
-// computed again over the same intention for a text Codex shows.
-func sentAs(d clientport.Dispatch) func(string) bool {
-	stored := d.Intent
-	stored.Digest = ""
-	digest := intent.Fingerprint(stored, d.Message, "")
-	return func(text string) bool { return intent.Fingerprint(stored, text, "") == digest }
+// handed is a dispatch of a handed off task: an admission and no Chat parent.
+func handed(d clientport.Dispatch) clientport.Dispatch {
+	d.Intent.Parent = task.Parent{}
+	d.Intent.Admission = task.AdmissionBinding{OwnerID: "owner", SessionID: "session", TaskID: d.Intent.TaskID, TaskEpoch: 2, ParticipantID: "participant", TurnID: "turn-2"}
+	return d
 }
 
 func found(client *codex.Client, f *fixture, known task.Reference, d clientport.Dispatch) clientport.NewTurn {
-	return client.NewTurn(context.Background(), f.selection.Binding, known, sentAs(d))
+	return client.NewTurn(context.Background(), f.selection.Binding, known, d.Intent.OperationID)
 }
 
 var cannotTell = clientport.NewTurn{Answer: clientport.NewTurnUnknown}
@@ -70,10 +67,10 @@ func hang(t *testing.T, client *codex.Client, f *fixture, d clientport.Dispatch)
 	return receipt.Reference.ThreadID, run
 }
 
-func TestLostCreateTurnIsFoundByItsMessage(t *testing.T) {
+func TestLostCreateTurnIsFoundByItsMessageID(t *testing.T) {
 	f := newFixture(t)
 	first, _ := f.client(t)
-	d := f.dispatch(task.Create, "create-1", "goal", task.Reference{})
+	d := handed(f.dispatch(task.Create, "create-1", "goal", task.Reference{}))
 	thread := lose(t, first, f, d)
 	second, _ := f.client(t)
 	turns := f.server.turns(thread)
@@ -93,7 +90,7 @@ func TestLostContinueTurnIsFoundAfterItsParent(t *testing.T) {
 	first, _ := f.client(t)
 	ref := create(t, first, f)
 	f.server.finish(t, ref.ThreadID, "first answer")
-	d := f.dispatch(task.Continue, "continue-1", "next", ref)
+	d := handed(f.dispatch(task.Continue, "continue-1", "next", ref))
 	lose(t, first, f, d)
 	second, _ := f.client(t)
 	turns := f.server.turns(ref.ThreadID)
@@ -110,7 +107,7 @@ func TestLostContinueTurnIsFoundAfterItsParent(t *testing.T) {
 func TestLateStartIsUnknownUntilItRuns(t *testing.T) {
 	f := newFixture(t)
 	first, _ := f.client(t)
-	d := f.dispatch(task.Create, "create-1", "goal", task.Reference{})
+	d := handed(f.dispatch(task.Create, "create-1", "goal", task.Reference{}))
 	thread, run := hang(t, first, f, d)
 	second, _ := f.client(t)
 	known := task.Reference{ThreadID: thread}
@@ -134,9 +131,10 @@ func TestTurnsTheOwnerStartedSettleNothing(t *testing.T) {
 	t.Run("instead of the lost create", func(t *testing.T) {
 		f := newFixture(t)
 		first, _ := f.client(t)
-		d := f.dispatch(task.Create, "create-1", "goal", task.Reference{})
+		d := handed(f.dispatch(task.Create, "create-1", "goal", task.Reference{}))
 		thread, _ := hang(t, first, f, d)
-		f.server.startByHand(t, thread, "something else")
+		// The same words are not the same send.
+		f.server.startByHand(t, thread, "goal")
 		second, _ := f.client(t)
 		if got := found(second, f, task.Reference{ThreadID: thread}, d); got != cannotTell {
 			t.Fatal(got)
@@ -147,9 +145,9 @@ func TestTurnsTheOwnerStartedSettleNothing(t *testing.T) {
 		first, _ := f.client(t)
 		ref := create(t, first, f)
 		f.server.finish(t, ref.ThreadID, "first answer")
-		d := f.dispatch(task.Continue, "continue-1", "next", ref)
+		d := handed(f.dispatch(task.Continue, "continue-1", "next", ref))
 		hang(t, first, f, d)
-		f.server.startByHand(t, ref.ThreadID, "something else")
+		f.server.startByHand(t, ref.ThreadID, "next")
 		second, _ := f.client(t)
 		if got := found(second, f, ref, d); got != cannotTell {
 			t.Fatal(got)
@@ -158,7 +156,7 @@ func TestTurnsTheOwnerStartedSettleNothing(t *testing.T) {
 	t.Run("after the lost turn", func(t *testing.T) {
 		f := newFixture(t)
 		first, _ := f.client(t)
-		d := f.dispatch(task.Create, "create-1", "goal", task.Reference{})
+		d := handed(f.dispatch(task.Create, "create-1", "goal", task.Reference{}))
 		thread := lose(t, first, f, d)
 		f.server.finish(t, thread, "done")
 		// Two newer turns are never one, whatever they say.

@@ -198,6 +198,7 @@ async function writeTaskSchema(root: string, followup: boolean): Promise<void> {
         effort: nullable("ReasoningEffort"),
         sandboxPolicy: nullable("SandboxPolicy"),
         approvalPolicy: nullable("AskForApproval"),
+        clientUserMessageId: optional("string"),
       },
       ["threadId", "input"],
     ),
@@ -282,6 +283,14 @@ async function writeTaskSchema(root: string, followup: boolean): Promise<void> {
                 phase: nullable("MessagePhase"),
               },
               ["id", "text", "type"],
+            ),
+            object(
+              {
+                id: typed("string"),
+                type: { type: "string", enum: ["userMessage"] },
+                clientId: optional("string"),
+              },
+              ["id", "type"],
             ),
           ],
         },

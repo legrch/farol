@@ -98,6 +98,7 @@ func (c *Client) continueTurn(parent context.Context, d client.Dispatch, progres
 	if i.Binding.Effort != "" {
 		params["effort"] = i.Binding.Effort
 	}
+	nameMessage(params, i)
 	// The vendor method has no parent CAS. Pre/post history witnesses detect a
 	// changed parent conservatively; any failure from this point is uncertain.
 	if prepare != nil {

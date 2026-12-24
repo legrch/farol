@@ -56,7 +56,9 @@ type thread struct {
 
 type turn struct {
 	id, status, final string
-	inputs            []string
+	// clientID is what the sender of the first input called it.
+	clientID string
+	inputs   []string
 }
 
 type hold struct{ arrived, release chan struct{} }
@@ -228,7 +230,7 @@ func (s *appServer) answer(method string, params map[string]any) (map[string]any
 		if active != nil {
 			return nil, errors.New("a turn is active")
 		}
-		started := &turn{id: found.id + "-turn-" + strconv.Itoa(len(found.turns)+1), status: "inProgress", inputs: inputs(params)}
+		started := &turn{id: found.id + "-turn-" + strconv.Itoa(len(found.turns)+1), status: "inProgress", inputs: inputs(params), clientID: text("clientUserMessageId")}
 		found.turns = append(found.turns, started)
 		return map[string]any{"turn": started.describe()}, nil
 	case "turn/steer":
@@ -261,7 +263,11 @@ func (s *appServer) answer(method string, params map[string]any) (map[string]any
 				continue
 			}
 			for n, input := range each.inputs {
-				rows = append(rows, map[string]any{"turnId": each.id, "item": map[string]any{"id": each.id + "-input-" + strconv.Itoa(n+1), "type": "userMessage",
+				var clientID any
+				if n == 0 && each.clientID != "" {
+					clientID = each.clientID
+				}
+				rows = append(rows, map[string]any{"turnId": each.id, "item": map[string]any{"id": each.id + "-input-" + strconv.Itoa(n+1), "type": "userMessage", "clientId": clientID,
 					"content": []any{map[string]any{"type": "text", "text": input, "text_elements": []any{}}}}})
 			}
 			if each.status == "completed" {
@@ -362,7 +368,7 @@ func (s *appServer) startByHand(t *testing.T, threadID, text string) {
 	if found == nil || found.active() != nil {
 		t.Fatal("no idle thread to type into", threadID)
 	}
-	found.turns = append(found.turns, &turn{id: found.id + "-turn-" + strconv.Itoa(len(found.turns)+1), status: "inProgress", inputs: []string{text}})
+	found.turns = append(found.turns, &turn{id: found.id + "-turn-" + strconv.Itoa(len(found.turns)+1), status: "inProgress", inputs: []string{text}, clientID: "codex-window-message"})
 }
 
 // disconnect closes every connection; threads and turns stay.
