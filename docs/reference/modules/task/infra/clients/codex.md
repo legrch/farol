@@ -216,6 +216,50 @@ retry. Steering preserves the original execution dispatch's event sink, includin
 when called through `DispatchObserved`; its ACK does not reassign terminal facts
 to the Message operation.
 
+A start whose reply was lost is settled by reading, never by sending again.
+`NewTurn` (port `client.TurnFinder`) takes the thread, the last turn known
+before the send (or the thread alone when it had none) and the client message ID
+of the lost start, and reads only `thread/read`,
+`thread/turns/list` and `thread/items/list`. It answers that turn's ID as found
+when all of this holds: the exact project/writer/model-bound thread has exactly
+one newer turn; the same page reaches the known, ended turn, or with no known
+turn the thread has one turn and no more; and the `clientId` of the first user
+message of that turn is that ID. A known turn also needs the follow-up witness,
+which covers the newest-first order.
+
+Not found is a complete, valid read without exactly one such turn. A lookup that
+could not be made or read is an error that wraps `task.ErrUnknown`, never "not
+found": an unavailable client, a lost connection or an elapsed budget, another
+thread, a page without rows or cursor, a malformed or repeated row, a thread
+that ends without its known turn, a newer turn after one that still runs, and a
+first user message that may be on a page that was not read.
+
+Not found never says that there will be no turn. A server that accepted a start
+may run it later, after the sending client and its connection are gone, and no
+method read here names a queued request or bounds that delay.
+
+A create or follow-up of a task with an admission and no Chat parent, which is a
+handed off task, sends `clientUserMessageId` on its `turn/start`: the operation
+ID, which the journal stores with the intent before the send, is used for one
+send only and becomes the dispatch ID of the turn. What a Chat delegation sends
+does not change. Message text is compared nowhere, so a turn typed by hand in
+Codex does not settle the operation, whatever it says. A turn with another
+`clientId`, none, or from a Codex that keeps none is not found, never a guess.
+
+That the schema has `TurnStartParams.clientUserMessageId` and the user message's
+`clientId` is a fact of its own: a `codex-message-schema/v1` witness from
+`inspectCodexMessageHostContract`, supplied as `Options.Message` and bound to the
+whole selection like the follow-up one. The handoff witness does not ask for the
+two fields, so a Codex without them keeps everything else. Without the witness
+this client refuses create and follow-up of a handed off task with
+`TASK_CONTROL_NOT_QUALIFIED` before it reads or sends anything. A lookup needs no
+witness: it only reads, and nothing but the same ID settles.
+
+The host probe computes the schema fact beside the handoff witness and keeps it
+in memory; no saved form has a place for it, and nothing carries it to the
+publication yet, so `Published` never sets `Message`. That an installed Codex
+gives the ID back is established by its schema only, not by a recorded run.
+
 Cancel interrupts one exact active turn. It is unsupported unless trusted
 composition supplies `Options.Interrupt`: a `codex-interrupt-schema/v1` witness
 with its own digest, bound to the whole immutable selection like the follow-up
