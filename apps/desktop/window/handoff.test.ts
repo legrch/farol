@@ -1,5 +1,10 @@
 import fs from "node:fs";
 import { describe, expect, it } from "vitest";
+import {
+  ProductConfigurationCommandSchema,
+  type ProductConfigurationResult,
+  type ProductSettings,
+} from "../../../src/pkg/product-settings/contract";
 import { fakeHandoff, handoffTask } from "../../../tests/fixtures/handoff-port";
 import type { Client } from "../bridge/client";
 import { BridgeError, RequestNotSentError } from "../bridge/errors";
@@ -10,7 +15,12 @@ import {
   type Json,
   type Outcome,
 } from "../bridge/wire";
-import { engineHandoff, noHandoff, runHandoffCommand } from "./handoff";
+import {
+  engineHandoff,
+  noHandoff,
+  runHandoffCommand,
+  settingsSwitches,
+} from "./handoff";
 
 const workspaceId = "22222222-2222-4222-8222-222222222222";
 const task = handoffTask(1);
@@ -218,5 +228,110 @@ describe("the port over the engine's owner methods", () => {
         code: "HANDOFF_UNREAD",
       });
     }
+  });
+});
+
+describe("the folder's switch over the saved settings", () => {
+  const route = {
+    socketPath: "/fixture/codex.sock",
+    expectedCodexHome: "/fixture/home",
+    projectId: "33333333-3333-4333-8333-333333333333",
+    projectRoot: "/fixture/project",
+  };
+  const later = Date.now() + 3_600_000;
+  const saved = (over: Record<string, unknown> = {}) =>
+    ({
+      computer: { generation: 3 },
+      nativeHosts: {
+        generation: 7,
+        taskRoute: {
+          workspaceId,
+          control: true,
+          expiresAt: later,
+          hostGeneration: 7,
+          computerGeneration: 3,
+          ...over,
+        },
+      },
+    }) as unknown as ProductSettings;
+  const switches = (
+    answer: ProductConfigurationResult,
+    settings: ProductSettings | null = saved(),
+    found: typeof route | null = route,
+  ) => {
+    const sent: unknown[] = [];
+    return {
+      sent,
+      switches: settingsSwitches({
+        settings: () => settings,
+        configure: async (command) => {
+          sent.push(command);
+          return answer;
+        },
+        route: async () => found,
+      }),
+    };
+  };
+  const done = { ok: true } as ProductConfigurationResult;
+
+  it("saves the route with the right to control, and clears it", async () => {
+    const s = switches(done);
+    await expect(s.switches.allow(workspaceId)).resolves.toBeNull();
+    await expect(s.switches.revoke()).resolves.toBeNull();
+    expect(s.sent).toEqual([
+      {
+        kind: "host.configure-codex-tasks",
+        ...route,
+        workspaceId,
+        sandbox: "workspace-write",
+        approvalPolicy: "on-request",
+        control: true,
+      },
+      { kind: "host.clear-codex-tasks" },
+    ]);
+    expect(ProductConfigurationCommandSchema.parse(s.sent[0])).toEqual(
+      s.sent[0],
+    );
+  });
+
+  it("says allowed only of a live route for control", async () => {
+    await expect(switches(done).switches.allowed()).resolves.toEqual({
+      workspaceId,
+      until: new Date(later).toISOString(),
+    });
+    for (const settings of [
+      null,
+      saved({ control: false }),
+      saved({ control: undefined }),
+      saved({ expiresAt: Date.now() - 1 }),
+      saved({ hostGeneration: 6 }),
+      saved({ computerGeneration: 2 }),
+    ])
+      await expect(
+        switches(done, settings).switches.allowed(),
+      ).resolves.toBeNull();
+  });
+
+  it("tells why nothing was saved, and never calls an unknown write refused", async () => {
+    for (const [error, code] of [
+      ["CODEX_TASK_ROUTE_REFUSED", "HANDOFF_FOLDER_REFUSED"],
+      ["CODEX_SHARED_SOCKET_NOT_FOUND", "HANDOFF_CODEX_UNAVAILABLE"],
+      ["CODEX_HOST_NOT_CONFIGURED", "HANDOFF_CODEX_UNAVAILABLE"],
+      ["SETTINGS_NOT_SAVED", "HANDOFF_REFUSED"],
+    ] as const)
+      await expect(
+        switches({ ok: false, error } as never).switches.allow(workspaceId),
+      ).resolves.toBe(code);
+    await expect(
+      switches({
+        ok: false,
+        error: "SETTINGS_WRITE_FAILED",
+      } as never).switches.allow(workspaceId),
+    ).rejects.toThrow("unknown");
+    const unfound = switches(done, saved(), null);
+    await expect(unfound.switches.allow(workspaceId)).resolves.toBe(
+      "HANDOFF_FOLDER_REFUSED",
+    );
+    expect(unfound.sent).toEqual([]);
   });
 });

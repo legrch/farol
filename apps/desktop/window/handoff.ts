@@ -6,6 +6,11 @@ import {
   type HandoffReply,
   type HandoffView,
 } from "../../../src/pkg/ipc/handoff.ts";
+import type {
+  ProductConfigurationCommand,
+  ProductConfigurationResult,
+  ProductSettings,
+} from "../../../src/pkg/product-settings/contract.ts";
 import type { Client } from "../bridge/client.ts";
 import { notSent } from "../bridge/errors.ts";
 import { validate, type TaskHandoffOwnedList } from "../bridge/wire.ts";
@@ -24,12 +29,77 @@ export type HandoffPort = Readonly<{
   stop(taskId: string, dispatchId: string): Promise<HandoffRefusal | null>;
 }>;
 
-/** The permission of a folder: the engine has no method for it yet. */
+/** The permission of a folder, which is saved with its route to Codex. */
 export type HandoffSwitches = Readonly<{
   allowed(): Promise<HandoffView["allowed"]>;
   allow: HandoffPort["allow"];
   revoke: HandoffPort["revoke"];
 }>;
+
+/**
+ * Where Codex is for one approved folder. Nothing finds this yet: it takes the
+ * socket of the Codex app server, its home and its project of that folder.
+ */
+export type HandoffRoute = Readonly<{
+  socketPath: string;
+  expectedCodexHome: string;
+  projectId: string;
+  projectRoot: string;
+}>;
+
+/** The switches over the saved settings and the commands the window has. */
+export function settingsSwitches(d: {
+  settings: () => ProductSettings | null;
+  configure: (
+    command: ProductConfigurationCommand,
+  ) => Promise<ProductConfigurationResult>;
+  route: (workspaceId: string) => Promise<HandoffRoute | null>;
+}): HandoffSwitches {
+  const made = async (
+    command: ProductConfigurationCommand,
+  ): Promise<HandoffRefusal | null> => {
+    const result = await d.configure(command);
+    if (result.ok) return null;
+    // The write may or may not have reached the settings.
+    if (result.error === "SETTINGS_WRITE_FAILED")
+      throw new Error("the outcome of the change is unknown");
+    if (result.error === "CODEX_TASK_ROUTE_REFUSED")
+      return "HANDOFF_FOLDER_REFUSED";
+    return result.error.startsWith("CODEX_SHARED_") ||
+      result.error.startsWith("CODEX_HOST_")
+      ? "HANDOFF_CODEX_UNAVAILABLE"
+      : "HANDOFF_REFUSED";
+  };
+  return {
+    async allowed() {
+      const settings = d.settings();
+      const route = settings?.nativeHosts.taskRoute;
+      // As the engine reads it: of these generations, unexpired, for control.
+      return route?.control === true &&
+        route.expiresAt > Date.now() &&
+        route.hostGeneration === settings!.nativeHosts.generation &&
+        route.computerGeneration === settings!.computer.generation
+        ? {
+            workspaceId: route.workspaceId,
+            until: new Date(route.expiresAt).toISOString(),
+          }
+        : null;
+    },
+    async allow(workspaceId) {
+      const route = await d.route(workspaceId);
+      if (!route) return "HANDOFF_FOLDER_REFUSED";
+      return made({
+        kind: "host.configure-codex-tasks",
+        ...route,
+        workspaceId,
+        sandbox: "workspace-write",
+        approvalPolicy: "on-request",
+        control: true,
+      });
+    },
+    revoke: () => made({ kind: "host.clear-codex-tasks" }),
+  };
+}
 
 // The engine's execution of a stop ends before this; the call waits longer.
 const stopMillis = 15_000;
