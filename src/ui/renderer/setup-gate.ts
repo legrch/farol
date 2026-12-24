@@ -287,6 +287,10 @@ export function savedCaveat(result: Intent | null | undefined): string | null {
   if (result?.state !== state) return null;
   return SAID_AFTER_SAVING[result.code ?? ""] ?? null;
 }
+// A change that was refused, and one that a lost core never answered: whether the
+// second was saved is not known.
+const HELD_CHANGE =
+  "Farol stopped serving your files: your last change of access may not have been saved. Check the settings and make the change again.";
 // Go holds access that it took away and could not record until it ends, so the
 // sentence stays with the snapshot, whatever the last press answered. So does
 // the one about a change that was not saved, until the owner's next change.
@@ -294,11 +298,7 @@ export function heldSaid(snapshot: WindowSnapshot): string | null {
   const configuration = snapshot.configuration;
   const held =
     configuration?.status === "ready" ? configuration.accessHeld : undefined;
-  if (!held) return null;
-  return (
-    SAID_AFTER_SAVING[held] ??
-    SAID_ON_EVERY_STEP.find((row) => row.code === held)!.said
-  );
+  return held ? (SAID_AFTER_SAVING[held] ?? HELD_CHANGE) : null;
 }
 export function everyStepRefusal(
   result: Intent | null | undefined,
@@ -581,7 +581,8 @@ export function setupStepCheck(
   // said until its core ends.
   const withheld = heldSaid(snapshot);
   const caveat =
-    (withheld === always ? null : withheld) ??
+    // The refusal of that same change says it better.
+    (withheld === HELD_CHANGE && always ? null : withheld) ??
     (newest && refusals.some((intent) => order(intent) > order(newest))
       ? null
       : savedCaveat(newest));

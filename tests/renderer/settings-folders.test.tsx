@@ -727,7 +727,10 @@ describe("Setup Folders page", () => {
       "SETTINGS_SAVED_ACCESS_UNPROVEN",
       "Saved, but Farol cannot confirm that the earlier access has ended.",
     ],
-    ["SETTINGS_CHANGE_NOT_SAVED", notSaved],
+    [
+      "SETTINGS_CHANGE_NOT_SAVED",
+      "your last change of access may not have been saved. Check the settings and make the change again.",
+    ],
   ] as const)("keeps saying %s until the next core", async (held, said) => {
     const home = await mount({
       shell: true,

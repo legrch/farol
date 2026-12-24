@@ -468,7 +468,7 @@ export function Home({ snapshot, facade }: Props) {
           aria-label="Access change not recorded"
         >
           <div>
-            <h2>{notSaved ? "Change not saved" : "Restart Farol"}</h2>
+            <h2>{notSaved ? "Check your last change" : "Restart Farol"}</h2>
             <p>{held}</p>
           </div>
         </section>
