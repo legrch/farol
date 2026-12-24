@@ -391,11 +391,11 @@ describe("desktop Client host deadlines (controlled transport)", () => {
   );
 
   it.each([
-    { timeoutMs: 1000, deadlineOffset: 10000, expiresAfter: 1000 },
+    { timeoutMs: 1000, deadlineOffset: 20000, expiresAfter: 16000 },
     { timeoutMs: 10000, deadlineOffset: 1000, expiresAfter: 1000 },
-    { timeoutMs: undefined, deadlineOffset: undefined, expiresAfter: 2000 },
+    { timeoutMs: undefined, deadlineOffset: undefined, expiresAfter: 17000 },
   ])(
-    "keeps an effect's earlier relative/absolute timer and omitted default ($expiresAfter ms)",
+    "gives an effect the time of a save on top, up to its absolute deadline ($expiresAfter ms)",
     async ({ timeoutMs, deadlineOffset, expiresAfter }) => {
       const f = await transportFixture();
       try {

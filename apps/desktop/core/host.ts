@@ -570,6 +570,7 @@ export class DesktopGoCore {
     return this.closeResult;
   }
   private async closeOnce(retire: boolean): Promise<void> {
+    // Quit leaves the core a bounded time: each call below keeps its own limit.
     let retirementError: unknown;
     // No further poll leaves. The one that is out returns when Go seals its
     // turns, and is joined before EOF wherever the other polls are.
@@ -586,7 +587,11 @@ export class DesktopGoCore {
         const prepared = await this.client.request(
           "core.retirement.prepare",
           { handoffId },
-          { operationId: randomUUID(), timeoutMs: 16000 },
+          {
+            operationId: randomUUID(),
+            timeoutMs: 16000,
+            deadlineAtMillis: Date.now() + 16000,
+          },
         );
         const publication = acceptRetirementPrepared(handoffId, prepared);
         // Go has stopped idle polls after actual owner retirement. Preserve the
@@ -612,7 +617,11 @@ export class DesktopGoCore {
             handoffId: publication.handoffId,
             receiptDigest: publication.receiptDigest,
           },
-          { operationId: randomUUID(), timeoutMs: 1000 },
+          {
+            operationId: randomUUID(),
+            timeoutMs: 1000,
+            deadlineAtMillis: Date.now() + 1000,
+          },
         );
         const ack = acceptRetirementAck(publication, acknowledged);
         await this.completeRetirement(ack);
@@ -625,7 +634,11 @@ export class DesktopGoCore {
         const result = await this.client.request(
           "core.fresh.close",
           {},
-          { operationId: randomUUID(), timeoutMs: 16000 },
+          {
+            operationId: randomUUID(),
+            timeoutMs: 16000,
+            deadlineAtMillis: Date.now() + 16000,
+          },
         );
         confirmFreshDrained(result);
         // Native quiescence wakes reciprocal reads without losing their replies.

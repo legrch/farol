@@ -228,9 +228,11 @@ and answers. A change that leaves the file as it is saves nothing. The adapter i
 order of their revisions.
 
 Go reads one request after the other, so any request waits behind a running
-save, and a request that is not answered in time ends the desktop's client. The
-desktop gives a save 8 seconds, and `read`, `steps`, `task.model.resolve` and
-`task.models.describe`, which change nothing, 15.
+save. A `read`, `steps`, `task.model.resolve` or `task.models.describe` that is not
+answered in 15 seconds is lost alone. A command has 8 seconds and those 15 for what
+runs before it; one that is lost even then is unknown, is never sent again and ends
+the desktop's client. The
+[client's rule](../../../desktop-core.md#wire-and-generation) decides both.
 
 The host names the state directory with the launch flag
 `--state-directory <absolute clean path>`, the one directory that holds

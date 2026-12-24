@@ -255,7 +255,11 @@ it("keeps the expiry of an effect fatal even if a valid response is already avai
     .request(
       "core.fresh.close",
       {},
-      { id: "effect-not-polling", operationId: "effect", timeoutMs: 5000 },
+      {
+        id: "effect-not-polling",
+        operationId: "effect",
+        deadlineAtMillis: Date.now() + 5000,
+      },
     )
     .catch((error) => error);
   vi.advanceTimersByTime(5000);

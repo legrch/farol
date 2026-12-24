@@ -575,7 +575,11 @@ answer: `expiresAlone` in [`lane.ts`](../apps/desktop/bridge/lane.ts) names them
 
 Go serves one ordinary request after the other. A read without a receiver
 therefore waits at least 15 seconds, longer than a save takes, whatever shorter
-timeout its caller names; only an absolute host deadline cuts it shorter.
+timeout its caller names. A call whose loss ends the connection is given those 15
+seconds on top of its own time, up to 30 in all, so that one slow save before it
+does not end the engine. Only an absolute host deadline cuts either shorter. A lost
+effect is not lost alone: what its owner holds as unconfirmed would then stay so
+for as long as the engine lives.
 
 Wire responses are checked before the host maps a sequenced ID back to its
 caller's ID. An unknown outcome is never asked for again by the client.

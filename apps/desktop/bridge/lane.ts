@@ -55,6 +55,13 @@ export function expiresAlone(method: string): boolean {
   );
 }
 
+// Polls and diagnostics bring their own deadline and their own expiry.
+export function expiresByItself(method: string): boolean {
+  return (
+    laneOf(method) !== undefined || method === "computer.connector.polling"
+  );
+}
+
 // Wire IDs are private to the client: callers may not choose one that could
 // collide with the sequenced namespace, or be mistaken for another lane.
 export function reservedRequestId(id: string): boolean {

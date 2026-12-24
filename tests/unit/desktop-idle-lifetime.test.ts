@@ -158,7 +158,9 @@ it.each([settingsWait, "chat.browser.next", "core.fresh.close"])(
         method !== "core.fresh.close" ? waitBody(method, Date.now() + 90) : {},
         {
           timeoutMs: 100,
-          ...(method === "core.fresh.close" ? { operationId: "effect" } : {}),
+          ...(method === "core.fresh.close"
+            ? { operationId: "effect", deadlineAtMillis: Date.now() + 100 }
+            : {}),
         },
       );
       const rejected = expect(original).rejects.toMatchObject({

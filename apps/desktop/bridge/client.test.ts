@@ -184,6 +184,34 @@ describe("a read that is not answered in time", () => {
     await expect(patient).resolves.toMatchObject({ status: "ok" });
   });
 
+  it.each([
+    ["chat.operation.recover", 8000, 23000],
+    ["task.registry.edit", 8000, 23000],
+    ["computer.check.claim", 8000, 23000],
+    ["computer.settings.document.publish", 30000, 30000],
+  ])(
+    "waits for %s past the save before it, then loses it for good",
+    async (method, timeoutMs, limit) => {
+      vi.useFakeTimers();
+      const f = await connected();
+      const call = (operationId: string) =>
+        f.client.request(method, {}, { operationId, timeoutMs });
+      const slow = call("slow");
+      await vi.advanceTimersByTimeAsync(limit - 1);
+      f.reply(f.asked(method)[0]!);
+      await expect(slow).resolves.toMatchObject({ operationId: "slow" });
+      const lost = failure(call("lost"));
+      await vi.advanceTimersByTimeAsync(limit);
+      expect(await lost).toMatchObject({
+        state: "unknown",
+        code: "response_timeout",
+      });
+      expect(() => f.client.verifiedContext).toThrow("backend_unavailable");
+      expect(f.asked(method)).toHaveLength(2);
+      expect(f.asked("core.status")).toHaveLength(0);
+    },
+  );
+
   it("ends the client when the question is not answered either", async () => {
     vi.useFakeTimers();
     const f = await connected();
@@ -337,7 +365,11 @@ describe("the end of the child", () => {
     const ended = vi.fn();
     f.client.onEnded(ended);
     const lost = failure(
-      f.client.request("core.fresh.close", {}, { operationId: "effect" }),
+      f.client.request(
+        "core.fresh.close",
+        {},
+        { operationId: "effect", deadlineAtMillis: Date.now() + 2000 },
+      ),
     );
     await vi.advanceTimersByTimeAsync(2000);
     expect(await lost).toMatchObject({ code: "response_timeout" });

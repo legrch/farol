@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   expiresAlone,
+  expiresByItself,
   laneOf,
   reservedRequestId,
   validCallBody,
@@ -48,6 +49,20 @@ describe("expiresAlone", () => {
       "no.such.method",
     ])
       expect(expiresAlone(method), method).toBe(false);
+  });
+});
+
+describe("expiresByItself", () => {
+  it("names the lanes and the polling diagnostic alone", () => {
+    for (const method of [
+      "chat.browser.next",
+      "computer.settings.document.next",
+      "computer.connector.health",
+      "computer.connector.polling",
+    ])
+      expect(expiresByItself(method), method).toBe(true);
+    for (const method of ["core.status", "task.registry.edit"])
+      expect(expiresByItself(method), method).toBe(false);
   });
 });
 

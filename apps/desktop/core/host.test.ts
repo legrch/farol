@@ -1354,6 +1354,33 @@ it("starts a fresh session with the qualified mutation storage", async () => {
   expect(host.limitedSession).toBe(false);
 });
 
+it.each([
+  ["fresh", { "core.fresh.close": 16000 }],
+  [
+    undefined,
+    { "core.retirement.prepare": 16000, "core.retirement.ack": 1000 },
+  ],
+] as const)(
+  "keeps each call of the close within Quit's budget (%s)",
+  async (startupPurpose, limits) => {
+    const f = transport();
+    start.mockResolvedValue(f.client);
+    const host = await startDesktopGoCore({
+      ...selection,
+      ...(startupPurpose
+        ? { startupPurpose, previousHostDrainConfirmed: false }
+        : {}),
+    });
+    const now = vi.spyOn(Date, "now").mockReturnValue(1760000000000);
+    await host.close();
+    now.mockRestore();
+    for (const [method, limit] of Object.entries(limits))
+      expect(
+        f.request.mock.calls.find(([name]) => name === method)?.[2],
+      ).toMatchObject({ deadlineAtMillis: 1760000000000 + limit });
+  },
+);
+
 it("waits for the quiesced Settings poll before closing the fresh child pipe", async () => {
   const f = transport();
   const original = f.request.getMockImplementation()!;

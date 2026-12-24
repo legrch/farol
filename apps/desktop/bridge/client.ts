@@ -28,6 +28,7 @@ import {
 } from "./lifecycle.ts";
 import {
   expiresAlone,
+  expiresByItself,
   laneOf,
   reservedRequestId,
   validCallBody,
@@ -78,8 +79,11 @@ export {
 //
 // Go reads one request after the other, so any request may wait behind a whole
 // save. A read whose late answer nobody takes is given longer than a save is,
-// whatever less its caller asked for; an absolute host deadline still holds.
+// whatever less its caller asked for. A call whose loss ends the client is given
+// that time on top of its own, so that a slow save before it is not the end of
+// the engine. An absolute host deadline still holds.
 export const behindSaveMillis = 15_000;
+const longestCallMillis = 30_000;
 // So many expired calls of one method are awaited at most. Another method has
 // its own, so that one that is never answered cannot shut the others out.
 const awaitedPerMethod = 16;
@@ -88,8 +92,9 @@ const awaitedPerMethod = 16;
 const exitMillis = 5_000;
 const exitSeenMillis = 6_000;
 
-// The question is the client's own: whether the engine answers at all.
-type CallKind = "call" | "read" | "question";
+// A final call is one whose loss ends the client. The question is the client's
+// own: whether the engine answers at all. A plain call waits as long as asked.
+type CallKind = "plain" | "read" | "final" | "question";
 
 type Pending = {
   callerId: string;
@@ -353,7 +358,14 @@ export class Client {
       body,
       options.id ?? randomUUID(),
       options.timeoutMs ?? 2000,
-      { ...options, kind: expiresAlone(method) ? "read" : "call" },
+      {
+        ...options,
+        kind: expiresAlone(method)
+          ? "read"
+          : options.late || expiresByItself(method)
+            ? "plain"
+            : "final",
+      },
     );
   }
   subscribe(listener: (event: EventData, stale: boolean) => void): () => void {
@@ -440,7 +452,7 @@ export class Client {
       handshake,
       deadlineAtMillis,
       late,
-      kind = "call",
+      kind = "plain",
     }: Readonly<{
       operationId?: string;
       handshake?: Handshake;
@@ -516,7 +528,9 @@ export class Client {
     const waitMs =
       kind === "read" && !late
         ? Math.max(timeoutMs, behindSaveMillis)
-        : timeoutMs;
+        : kind === "final"
+          ? Math.min(timeoutMs + behindSaveMillis, longestCallMillis)
+          : timeoutMs;
     // Framing consumes the original host budget. Refuse before write without
     // consuming the caller ID or stopping this Client when no time remains.
     const remainingMs =
