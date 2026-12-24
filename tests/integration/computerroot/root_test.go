@@ -299,6 +299,11 @@ func (s *ComputerIngress) publisher() settingsdesktop.Publisher {
 	return settingsdesktop.Publisher{OwnerID: s.ownerID, ComputerID: s.computerID, Root: s.root, Select: s.publishedSelection}
 }
 
+// Publish publishes the owner's approval at this root.
+func (s *ComputerIngress) Publish(ctx context.Context, operation string, in wire.ComputerAuthorityPublishRequest) (*wire.ComputerAuthorityPublication, error) {
+	return s.publisher().Publish(ctx, operation, in)
+}
+
 // Deactivate withdraws the owner's authority at this root.
 func (s *ComputerIngress) Deactivate(ctx context.Context, operation string) (*wire.ComputerAuthorityDeactivateResponse, error) {
 	return s.publisher().Deactivate(ctx, operation)

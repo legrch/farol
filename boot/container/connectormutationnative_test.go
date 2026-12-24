@@ -173,12 +173,3 @@ func (p *nativeMutationPeer) join(t *testing.T) *nativeMutationPeer {
 	}
 	return p
 }
-
-func nativeMutationResult(t *testing.T, out *wire.Outcome, phase string) wire.ComputerConnectorMutationResponse {
-	t.Helper()
-	var result wire.ComputerConnectorMutationResponse
-	if out.Status != "ok" || wire.Validate("ComputerConnectorMutationResponse", out.Data) != nil || json.Unmarshal(out.Data, &result) != nil || result.Phase != phase || result.Publication != "durable" {
-		t.Fatal("native mutation did not retain expected phase", out.Status, out.Code)
-	}
-	return result
-}

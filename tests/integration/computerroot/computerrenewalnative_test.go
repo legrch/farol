@@ -1,6 +1,6 @@
 //go:build darwin || linux
 
-package container
+package computerroot_test
 
 import (
 	"bytes"
@@ -36,7 +36,8 @@ type renewalNativeClock struct {
 	now time.Time
 }
 
-func (c *renewalNativeClock) Now() time.Time    { c.mu.Lock(); defer c.mu.Unlock(); return c.now }
+func (c *renewalNativeClock) Now() time.Time { c.mu.Lock(); defer c.mu.Unlock(); return c.now }
+
 func (c *renewalNativeClock) set(now time.Time) { c.mu.Lock(); c.now = now; c.mu.Unlock() }
 
 // Real sole Store, journal, Darwin socket/IPC and native files; current consent

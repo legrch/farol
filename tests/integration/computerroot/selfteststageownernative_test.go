@@ -17,32 +17,14 @@ import (
 	"github.com/legrch/farol/modules/computer/domain/mutation"
 	stageinfra "github.com/legrch/farol/modules/computer/infra/stage"
 	"github.com/legrch/farol/pkg/profile"
+	"github.com/legrch/farol/tests/support/role"
 	"golang.org/x/sys/unix"
 )
 
 // Real retained descriptors on a disposable empty profile. No publication,
 // process, installed profile, or live connector is involved.
 func TestNativeComputerStageOwnerJoinsOriginalDescriptor(t *testing.T) {
-	parent, err := filepath.Abs(filepath.Join("..", "..", "_output", "tmp"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(parent, 0700); err != nil {
-		t.Fatal(err)
-	}
-	root, err := os.MkdirTemp(parent, "stage-owner-native-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if !t.Failed() {
-			if err := os.RemoveAll(root); err != nil {
-				t.Error(err)
-			}
-		} else {
-			t.Log("retained fixture", root)
-		}
-	})
+	root := role.Directory(t)
 	for _, name := range []string{"computer", "chat", "task"} {
 		if err := os.Mkdir(filepath.Join(root, name), 0700); err != nil {
 			t.Fatal(err)

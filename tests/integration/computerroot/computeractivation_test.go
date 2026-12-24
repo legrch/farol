@@ -16,6 +16,28 @@ func mutexHeld(m *sync.Mutex) bool {
 	return true
 }
 
+// readHeld reports a read hold without a write hold.
+func readHeld(m *sync.RWMutex) bool {
+	if m.TryLock() {
+		m.Unlock()
+		return false
+	}
+	if m.TryRLock() {
+		m.RUnlock()
+		return true
+	}
+	return false
+}
+
+// writeHeld reports a write hold.
+func writeHeld(m *sync.RWMutex) bool {
+	if m.TryRLock() {
+		m.RUnlock()
+		return false
+	}
+	return true
+}
+
 // heldEventually waits until held reports true. It is the positive half of
 // a lock-order witness: the code under test took a lock while the test holds
 // one it orders after.

@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -253,18 +252,6 @@ func (e *connectorEndpointFixture) openUncertain(t *testing.T, s *computerConnec
 	return e.kept
 }
 
-// connectorUncertain closes the endpoint's current slot and opens the next
-// one startup-uncertain, from the kept Open request with another runtime. It
-// returns the uncertain slot's kept wire Open result.
-func connectorUncertain(t *testing.T, s *computerConnector) *wire.ComputerConnectorOpened {
-	t.Helper()
-	e := connectorEndpointOf(t, s)
-	in := e.request
-	connectorClose(t, s)
-	in.RuntimeId = "runtime-uncertain"
-	return e.openUncertain(t, s, "reopen-uncertain", in)
-}
-
 // closeFails closes the endpoint's current slot through s while the
 // transport fails to close: the Close is refused and leaves the slot current
 // and closing, as an unsettled endpoint does. Its owner is still withdrawn.
@@ -274,20 +261,6 @@ func (e *connectorEndpointFixture) closeFails(t *testing.T, s *computerConnector
 	if out, err := s.Close(context.Background(), "close-unsettled", wire.ComputerConnectorClose{Binding: e.current(t).Endpoint.Binding}); err == nil || out != nil {
 		t.Fatal("an unsettled endpoint closed", out, err)
 	}
-}
-
-// connectorClose closes the endpoint's current slot through the host Close,
-// as an ordinary close request names it.
-func connectorClose(t *testing.T, s *computerConnector) *wire.ComputerConnectorClosed {
-	t.Helper()
-	e := connectorEndpointOf(t, s)
-	e.closeRequests++
-	out, err := s.Close(context.Background(), fmt.Sprintf("close-%d", e.closeRequests), wire.ComputerConnectorClose{Binding: e.current(t).Endpoint.Binding})
-	if err != nil || out == nil || !out.Closed {
-		t.Fatal("the current slot did not close", out, err)
-	}
-	e.live = false
-	return out
 }
 
 // connectorOpen opens through s and keeps the wire result on its endpoint
@@ -408,15 +381,6 @@ func newConnectorFixture(t *testing.T) (*computerConnector, *connectorJournalFix
 	return s, j, native, e, wire.ComputerConnectorOpen{Publication: request.Publication, RuntimeId: "runtime", ConnectorGeneration: "9007199254740993", LaunchDigest: strings.Repeat("b", 64)}
 }
 
-// connectorSlotUsable reports whether s has a usable current slot, read
-// through the admission by the original Stop's binding read. No slot, a
-// closing slot and a startup-uncertain one all read false; the session test
-// TestCurrentStopBindingRefusesEveryIncompleteSlot tells them apart.
-func connectorSlotUsable(s *computerConnector) bool {
-	_, err := s.CurrentStopBinding(context.Background())
-	return err == nil
-}
-
 // connectorSlotHandle is the usable current slot, read through the admission
 // as a self-test request reads it. The boot self-test wiring still takes
 // *connectordesktop.Slot; never read slot state through it. Use it only to pass a
@@ -429,10 +393,6 @@ func connectorSlotHandle(t *testing.T, s *computerConnector) *connectordesktop.S
 		t.Fatal("no usable current slot", err)
 	}
 	return out.Slot.(*connectordesktop.Slot)
-}
-
-func (s *computerConnector) sessionFixture() session.Fixture[*connectordesktop.Parts] {
-	return session.FixtureOf(s.Service)
 }
 
 func TestComputerConnectorRuntimeWithdrawsIngressBeforeDrain(t *testing.T) {
@@ -468,90 +428,4 @@ func TestComputerConnectorRuntimeWithdrawsIngressBeforeDrain(t *testing.T) {
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
-}
-
-// Characterization of the connector's single admission (effects) gate. It pins
-// what every operation that reads the current slot does while another operation
-// holds the gate, so a later move of that gate must preserve it.
-type connectorGateResult struct {
-	out *desktop.Outcome
-	err error
-}
-
-// connectorGateQueue starts a call and returns only once that specific call is
-// blocked in the admission: the number of goroutines blocked in the gate's
-// select (counted from the goroutine stacks) must rise by exactly one. A call
-// that completes instead failed to wait. After the barrier a short window
-// still checks that the call has not completed.
-func connectorGateQueue(t *testing.T, name string, start func() <-chan connectorGateResult) <-chan connectorGateResult {
-	t.Helper()
-	base := connectorGateCount()
-	done := start()
-	deadline := time.Now().Add(10 * time.Second)
-	for connectorGateCount() != base+1 {
-		select {
-		case r := <-done:
-			t.Fatalf("%s passed the held admission: %+v %v", name, r.out, r.err)
-		default:
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("%s never blocked in the admission (blocked: %d, before: %d)", name, connectorGateCount(), base)
-		}
-		runtime.Gosched()
-	}
-	select {
-	case r := <-done:
-		t.Fatalf("%s passed the held admission: %+v %v", name, r.out, r.err)
-	case <-time.After(20 * time.Millisecond):
-	}
-	return done
-}
-
-func connectorGateResultOf(t *testing.T, name string, done <-chan connectorGateResult) connectorGateResult {
-	t.Helper()
-	select {
-	case r := <-done:
-		return r
-	case <-time.After(10 * time.Second):
-		t.Fatalf("%s did not finish", name)
-	}
-	return connectorGateResult{}
-}
-
-// connectorGateCount reports how many goroutines are blocked in select inside
-// the connector's one admission (the Semaphore's Enter). It reads goroutine
-// stacks, so it observes the blocking itself instead of assuming it after a
-// delay.
-func connectorGateCount() int {
-	buffer := make([]byte, 1<<20)
-	for {
-		n := runtime.Stack(buffer, true)
-		if n < len(buffer) {
-			buffer = buffer[:n]
-			break
-		}
-		buffer = make([]byte, 2*len(buffer))
-	}
-	count := 0
-	for _, g := range strings.Split(string(buffer), "\n\n") {
-		header, _, _ := strings.Cut(g, "\n")
-		if strings.Contains(header, "[select") && strings.Contains(g, "admission.(*Semaphore).Enter(") {
-			count++
-		}
-	}
-	return count
-}
-
-// connectorAdmissionHeld reports 1 while another holder has the connector
-// admission and 0 when it is free, the way the tests read the length of the
-// former effects channel. A probe that finds it free takes and releases it.
-func connectorAdmissionHeld(s *computerConnector) int {
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
-	defer cancel()
-	release, err := s.sessionFixture().Hold(ctx)
-	if err != nil {
-		return 1
-	}
-	release()
-	return 0
 }
