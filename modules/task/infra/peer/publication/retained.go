@@ -26,15 +26,21 @@ type route struct {
 	from time.Time
 }
 
-// retain replaces what was held of the binding. The oldest goes when it is full.
-func (k *Retained) retain(read codexclient.AuthoritySnapshot) {
-	if k == nil {
+// retain keeps the read of a route that is live at now: one first read after its
+// end, or before its approval, gives nobody a way. It replaces what was held of
+// the binding, unless that is of a newer route: a read may arrive late. The
+// oldest goes when it is full.
+func (k *Retained) retain(read codexclient.AuthoritySnapshot, now time.Time) {
+	if k == nil || now.Before(read.Selection.GrantedAt) || !now.Before(read.Selection.ExpiresAt) {
 		return
 	}
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	entry := route{read: read}
 	if at := k.at(read.Selection.Binding); at >= 0 {
+		if older(read, k.routes[at].read) {
+			return
+		}
 		entry.from = k.routes[at].from
 		k.routes = slices.Delete(k.routes, at, at+1)
 	}
@@ -44,24 +50,45 @@ func (k *Retained) retain(read codexclient.AuthoritySnapshot) {
 	k.routes = append(k.routes, entry)
 }
 
-// of is the read held of the binding and the beginning of its window. A
-// selection lives 12 hours at most, so the window moves on before it ends, and
-// stays put meanwhile: the clients of a lifetime are of one equal selection.
-func (k *Retained) of(binding task.Binding, now time.Time) (codexclient.AuthoritySnapshot, time.Time, bool) {
+// older says that read is of a route from before the one held was read.
+func older(read, held codexclient.AuthoritySnapshot) bool {
+	return read.HostGeneration < held.HostGeneration || read.ComputerGeneration < held.ComputerGeneration ||
+		read.Selection.GrantedAt.Before(held.Selection.GrantedAt)
+}
+
+// of is the read held of the binding.
+func (k *Retained) of(binding task.Binding) (codexclient.AuthoritySnapshot, bool) {
 	var none codexclient.AuthoritySnapshot
 	if k == nil {
-		return none, time.Time{}, false
+		return none, false
 	}
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	at := k.at(binding)
 	if at < 0 {
-		return none, time.Time{}, false
+		return none, false
+	}
+	return k.routes[at].read, true
+}
+
+// window is where the window of a new grant of a held binding begins. A
+// selection lives 12 hours at most, so it moves on before it ends, and stays put
+// meanwhile: the clients of a lifetime are of one equal selection. A grant keeps
+// the one it was made with.
+func (k *Retained) window(binding task.Binding, now time.Time) (time.Time, bool) {
+	if k == nil {
+		return time.Time{}, false
+	}
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	at := k.at(binding)
+	if at < 0 {
+		return time.Time{}, false
 	}
 	if from := k.routes[at].from; from.IsZero() || now.Before(from) || !now.Before(from.Add(stopWindow-stopMargin)) {
 		k.routes[at].from = now
 	}
-	return k.routes[at].read, k.routes[at].from, true
+	return k.routes[at].from, true
 }
 
 // at is under the lock.

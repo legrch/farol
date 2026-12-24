@@ -141,6 +141,41 @@ func TestAStopsSelectionIsOneUntilItsWindowRunsOut(t *testing.T) {
 	}
 }
 
+// A grant keeps the window it was made with: a later one, asked after the window
+// moved on, leaves a stop already under way its hour.
+func TestAStopAlreadyGrantedKeepsItsWindow(t *testing.T) {
+	ctx := context.Background()
+	s := approved(t, true).seen(t).withdrawn()
+	from := s.at
+	s.only(t, s.binding)
+	s.at = from.Add(10*time.Hour + 59*time.Minute)
+	granted := s.only(t, s.binding)
+	s.at = from.Add(11*time.Hour + time.Minute)
+	if later := s.only(t, s.binding); later.Selection == granted.Selection {
+		t.Fatal("the window did not move on")
+	}
+	if err := granted.Authority.Recheck(ctx, s.binding); err != nil {
+		t.Fatal("a later grant took the window of this one", err)
+	}
+	s.at = granted.ExpiresAt
+	if err := granted.Authority.Recheck(ctx, s.binding); err == nil {
+		t.Fatal("a grant outlived its window")
+	}
+}
+
+// A route read for the first time after its end, or before its approval, is no
+// way once it is gone.
+func TestAStopsWayNeedsARouteReadWhileItWasLive(t *testing.T) {
+	for name, at := range map[string]int64{"after its end": 2000, "before its approval": 899} {
+		s := approved(t, true)
+		// The route is read at that time, whatever it answers.
+		s.at = time.Unix(at, 0)
+		_, _ = s.way.Owner(context.Background(), s.binding)
+		s.at = time.Unix(1000, 0)
+		s.withdrawn().refused(t, name, s.binding)
+	}
+}
+
 func TestAStopsWayIsOfTheReadBindingAndFileAlone(t *testing.T) {
 	s := approved(t, true)
 	s.withdrawn().refused(t, "a route nobody read", s.binding)
@@ -157,10 +192,10 @@ func TestAStopsWayIsOfTheReadBindingAndFileAlone(t *testing.T) {
 		change(&other)
 		s.refused(t, what, other)
 	}
-	// A renumbered volume is the same folder, asked as the task stored it.
+	// A task stored under other numbers of the volume is not written to.
 	renumbered := s.binding
 	renumbered.Writer.Device, renumbered.Writer.Inode = "7", "8"
-	s.only(t, renumbered)
+	s.refused(t, "renumbered", renumbered)
 	// Its file is measured at every use.
 	grant := s.only(t, s.binding)
 	s.verifier.err = task.ErrIdentity
@@ -198,19 +233,46 @@ func TestAStopNeedsTheProofOfAnInterruptForThatFile(t *testing.T) {
 	s.only(t, s.binding)
 }
 
+// routeRead is a read of one route of a project.
+func routeRead(project string, granted int64, host, computer uint64) codexclient.AuthoritySnapshot {
+	var s codexclient.AuthoritySnapshot
+	s.Selection.Binding.ProjectID = project
+	s.Selection.GrantedAt, s.Selection.ExpiresAt = time.Unix(granted, 0), time.Unix(granted+1000, 0)
+	s.HostGeneration, s.ComputerGeneration = host, computer
+	return s
+}
+
+func TestALateReadOfAnOlderRouteReplacesNothing(t *testing.T) {
+	var k Retained
+	now := time.Unix(1000, 0)
+	newer := routeRead("project", 900, 5, 6)
+	k.retain(newer, now)
+	for name, late := range map[string]codexclient.AuthoritySnapshot{
+		"approved earlier": routeRead("project", 800, 5, 6),
+		"host before":      routeRead("project", 900, 4, 6),
+		"computer before":  routeRead("project", 900, 5, 5),
+	} {
+		k.retain(late, now)
+		if got, _ := k.of(newer.Selection.Binding); got != newer {
+			t.Fatal(name, got)
+		}
+	}
+	next := routeRead("project", 950, 5, 7)
+	k.retain(next, now)
+	if got, _ := k.of(newer.Selection.Binding); got != next {
+		t.Fatal("a newer route was not kept", got)
+	}
+}
+
 func TestRetainedIsBounded(t *testing.T) {
 	var k Retained
-	read := func(n int) codexclient.AuthoritySnapshot {
-		var s codexclient.AuthoritySnapshot
-		s.Selection.Binding.ProjectID = strconv.Itoa(n)
-		return s
-	}
+	read := func(n int) codexclient.AuthoritySnapshot { return routeRead(strconv.Itoa(n), 900, 5, 6) }
 	for n := range retainedRoutes + 1 {
-		k.retain(read(n))
-		k.retain(read(n))
+		k.retain(read(n), time.Unix(1000, 0))
+		k.retain(read(n), time.Unix(1000, 0))
 	}
-	_, _, oldest := k.of(read(0).Selection.Binding, time.Unix(1, 0))
-	_, _, latest := k.of(read(retainedRoutes).Selection.Binding, time.Unix(1, 0))
+	_, oldest := k.of(read(0).Selection.Binding)
+	_, latest := k.of(read(retainedRoutes).Selection.Binding)
 	if len(k.routes) != retainedRoutes || oldest || !latest {
 		t.Fatal(len(k.routes), oldest, latest)
 	}

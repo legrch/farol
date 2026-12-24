@@ -17,8 +17,10 @@ const (
 )
 
 // Owners is the owner's way to Codex: the live publication under both rights,
-// which the owner of the tasks needs no switch for, and once its route for the
-// binding expired or was withdrawn, a selection that can only stop.
+// which the owner of the tasks needs no switch for, and where no current route
+// gives a grant that can stop, a selection that can only stop. That is so when
+// none names the binding, or the one that does ran out, is refused or proves no
+// interrupt.
 type Owners struct {
 	Grants Grants
 	// Measured is what the desktop proved of the Codex it runs now: the digest
@@ -29,8 +31,8 @@ type Owners struct {
 
 var _ capability.HandoffOwners = Owners{}
 
-// Owner has a grant only for the binding asked. One that names no interrupt
-// gives way to the selection that only stops, where that has its proof.
+// Owner has a grant only for the binding asked. A live one that names no
+// interrupt gives way to the selection that only stops, where that has its proof.
 func (o Owners) Owner(ctx context.Context, binding task.Binding) (*capability.HandoffGrant, error) {
 	live := o.live(ctx, binding)
 	if live != nil && live.Capabilities.Cancel {
@@ -68,8 +70,14 @@ func (o Owners) stopOnly(ctx context.Context, binding task.Binding) *capability.
 	if ctx == nil || ctx.Err() != nil || o.Grants.Verifier == nil || o.Grants.Now == nil {
 		return nil
 	}
-	read := func(context.Context) (codexclient.AuthoritySnapshot, error) { return o.cut(binding) }
-	selected, err := o.cut(binding)
+	// The window is chosen here, once: what rechecks this grant must find the
+	// same selection, whoever asks for another one meanwhile.
+	from, ok := o.Grants.Retained.window(binding, o.Grants.Now())
+	if !ok {
+		return nil
+	}
+	read := func(context.Context) (codexclient.AuthoritySnapshot, error) { return o.cut(binding, from) }
+	selected, err := o.cut(binding, from)
 	if err != nil {
 		return nil
 	}
@@ -85,14 +93,16 @@ func (o Owners) stopOnly(ctx context.Context, binding task.Binding) *capability.
 	}
 }
 
-// cut is the remembered read cut down to a stop: the binding asked, the same
-// file, socket and scratch, a window of its own, and no proof but the
-// interrupt's. The authority refuses it when the witness does not cover the
-// schema, and its verifier measures the file at every use.
-func (o Owners) cut(binding task.Binding) (codexclient.AuthoritySnapshot, error) {
+// cut is the remembered read cut down to a stop: the same binding, file, socket
+// and scratch, a window from the given time, and no proof but the interrupt's. A
+// task stored under other numbers of a volume has none: Codex is written to only
+// under the binding the task was started with. The authority refuses a witness
+// that does not cover the schema, and its verifier measures the file at every
+// use.
+func (o Owners) cut(binding task.Binding, from time.Time) (codexclient.AuthoritySnapshot, error) {
 	var none codexclient.AuthoritySnapshot
-	read, from, ok := o.Grants.Retained.of(binding, o.Grants.Now())
-	if !ok {
+	read, ok := o.Grants.Retained.of(binding)
+	if !ok || read.Selection.Binding != binding {
 		return none, task.ErrUnavailable
 	}
 	proof := read.Interrupt.Witness
@@ -104,7 +114,6 @@ func (o Owners) cut(binding task.Binding) (codexclient.AuthoritySnapshot, error)
 			proof = measured
 		}
 	}
-	read.Selection.Binding = binding
 	read.Selection.GrantedAt, read.Selection.ExpiresAt, read.Selection.StopOnly = from, from.Add(stopWindow), true
 	read.Followup, read.Message = codexclient.FollowupQualification{}, codexclient.MessageQualification{}
 	read.Interrupt = codexclient.InterruptQualification{Selection: read.Selection, Witness: proof}
