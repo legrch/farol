@@ -18,7 +18,6 @@ import { PanelBoundary } from "./boundary";
 import { Settings, useSetupIntents } from "./settings";
 import type { WindowSnapshot } from "./contract";
 import { unresolvedActions } from "../../../apps/desktop/renderer/actions";
-import { computerSetup } from "./computer-setup";
 import { connectionPresentation } from "../../../apps/desktop/renderer/connection-presentation";
 import { TaskEditor } from "./task";
 import { Home } from "./home";
@@ -39,9 +38,6 @@ import { title } from "../../../apps/desktop/renderer/heading";
 import { EngineLine, EngineStopped, UpdateNotice } from "./notice";
 import { engineDown } from "../../pkg/ipc/runtime";
 import { updateVersionLabel } from "./update-eligibility";
-export function connection(snapshot: WindowSnapshot) {
-  return computerSetup(snapshot).label;
-}
 export function Shell() {
   const { snapshot, facade } = useRenderer();
   const state = snapshot;

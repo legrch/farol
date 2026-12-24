@@ -4,6 +4,7 @@ import { updateOutcomeUnresolved } from "../domain/installed";
 type Failure = Readonly<{
   code: string;
   recoveryRequired?: boolean;
+  retryAt?: number;
 }>;
 
 type Recovered =
@@ -40,6 +41,7 @@ export function preparationFailureView(
     phase: "failed",
     code: failure.code,
     recoveryRequired: knownReady ? true : (failure.recoveryRequired ?? false),
+    ...(failure.retryAt === undefined ? {} : { retryAt: failure.retryAt }),
     ...(!knownReady && !failure.recoveryRequired && rollbackVersion
       ? { rollbackVersion }
       : {}),

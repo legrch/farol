@@ -174,11 +174,10 @@ describe("Setup Add to ChatGPT page", () => {
       "Enter 1–64 letters, numbers, spaces, periods, underscores or hyphens. Start with a letter or number.",
     );
     expect(h.button("Save app name")).toBeUndefined();
-    expect(
-      h.host.querySelector(".setup-test")?.lastElementChild?.textContent,
-    ).toBe(
-      "Finish sign-in, workspace and connection checks before testing in ChatGPT.",
+    expect(h.host.querySelector("#setup-test-earlier")?.textContent).toBe(
+      "Finish Sign in first. The test cannot run before it.",
     );
+    expect(h.button("Open Sign in")).toBeTruthy();
     expect(h.button("Test in ChatGPT")!.disabled).toBe(true);
     await act(async () => h.button("Test in ChatGPT")!.click());
     expect(

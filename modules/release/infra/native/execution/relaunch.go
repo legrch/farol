@@ -82,7 +82,7 @@ func (r *runtime) LaunchTarget(ctx context.Context, self release.HelperSelfIdent
 		// it, and a returned zero status is the end of the helper's work. No
 		// process is looked up, measured or signalled afterwards.
 		r.effected = true
-		return open(c, r.until, arguments, func(ctx context.Context) error { return verify(ctx, false) })
+		return open(c, r.until, newInstance(arguments), func(ctx context.Context) error { return verify(ctx, false) })
 	})
 }
 
