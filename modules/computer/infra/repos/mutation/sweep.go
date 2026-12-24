@@ -172,10 +172,10 @@ func (d *disk) aside() (int, error) {
 }
 
 // setAside takes each leftover out of the journal. A file of one name moves to
-// the directory in the state directory. A second name of a published record is only
-// removed: moving it would keep the record's second link, and the bytes stay
-// where they were published. The directory is made for the first file that moves
-// into it. Every step leaves a store the next start settles.
+// the directory in the state directory. A second name of a published record is
+// only removed: moving it would keep the record's second link, and the bytes
+// stay where they were published. The directory is made for the first file that
+// moves into it. Every step leaves a store the next start settles.
 func (d *disk) setAside(found []leftover) (result error) {
 	aside := -1
 	defer func() {
