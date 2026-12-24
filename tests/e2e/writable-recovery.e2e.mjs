@@ -1157,13 +1157,14 @@ async function scenario({
           delete retained.setup[key];
         return retained;
       };
-      await configure({ kind: "connector.select-client" });
+      await configure({ kind: "connector.discover-client" });
       await configure({
-        kind: "connector.configure",
+        kind: "connector.save-and-connect",
+        operationId: randomUUID(),
+        buildId: build.identity.buildId,
         tunnelId: "connector_only_owned_fixture",
         runtimeKey: "synthetic-connector-only-runtime-key",
       });
-      await configure({ kind: "connector.start" });
       const record = await poll(
         tunnelRecord,
         (value) => value?.phase === "running",

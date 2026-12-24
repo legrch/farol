@@ -36,19 +36,13 @@ describe("configuration operation metadata", () => {
         body: "private",
       }).target,
     ).toEqual({ workspace: "w1", relativePath: "a.txt" });
-    expect(command({ kind: "computer.run-git-status" }).target).toEqual({
-      command: "git",
-      relativePath: ".",
-    });
   });
 
   it("takes a target only from an accepted receipt", () => {
-    const evidence = { kind: "computer.workspace-command", workspaceId: "w1" };
+    const evidence = { kind: "computer.workspace-mutation", workspaceId: "w1" };
     const ready = { status: "ready" };
     expect(target({ ok: true, snapshot: ready, evidence })).toEqual({
       workspace: "w1",
-      command: "git",
-      relativePath: ".",
     });
     expect(target({ ok: false, snapshot: ready, evidence })).toEqual({});
     expect(

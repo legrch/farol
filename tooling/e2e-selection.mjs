@@ -50,7 +50,6 @@ export const SELECTABLE_SEGMENTS = Object.freeze([
     cases: [
       "activity-detail",
       "activity-redaction",
-      "chatgpt-attachment",
       "chatgpt-context",
       "chatgpt-conversation",
       "chatgpt-explicit",
@@ -59,7 +58,6 @@ export const SELECTABLE_SEGMENTS = Object.freeze([
       "chatgpt-readonly",
       "chatgpt-same",
       "chatgpt-session",
-      "chatgpt-task",
       "compact-layout",
       "compact-sidebar",
       "explicit-demo",
@@ -95,7 +93,6 @@ export const SELECTABLE_SEGMENTS = Object.freeze([
       "window-close",
       "window-reopen",
       "workspace-app",
-      "workspace-command",
       "workspace-exclusion",
       "workspace-guarded",
       "workspace-native",

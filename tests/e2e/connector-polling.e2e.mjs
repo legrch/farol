@@ -1005,12 +1005,7 @@ try {
   });
   site.url = site.origin + "/";
   const first = await launch(1);
-  await configure(first, { kind: "connector.select-client" });
-  await configure(first, {
-    kind: "connector.configure",
-    tunnelId: "polling_owned_fixture",
-    runtimeKey: "synthetic-polling-owned-runtime-key",
-  });
+  await configure(first, { kind: "connector.discover-client" });
   const added = await configure(first, {
     kind: "computer.add-workspace",
     access: "read",
@@ -1019,7 +1014,13 @@ try {
     kind: "computer.verify-workspace",
     workspaceId: added.evidence.workspaceId,
   });
-  await configure(first, { kind: "connector.start" });
+  await configure(first, {
+    kind: "connector.save-and-connect",
+    operationId: randomUUID(),
+    buildId: qualified.identity.buildId,
+    tunnelId: "polling_owned_fixture",
+    runtimeKey: "synthetic-polling-owned-runtime-key",
+  });
   await poll(
     receiptList,
     (values) => values.length === 1 && values[0].phase === "running",

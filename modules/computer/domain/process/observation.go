@@ -68,6 +68,10 @@ type Observation struct {
 	StdoutOffset, StderrOffset, StdoutNext, StderrNext                          uint64
 	StdoutBytes, StderrBytes                                                    uint64
 	OutputLimitReached, OutputDrained, CancelRequested, TimedOut, AuthorityLost bool
+	// EndedLeftRunning is a command that ended by itself and left processes
+	// running, which its supervisor ended. Only a supervisor that saw it says
+	// so; it is not stored, so false proves nothing.
+	EndedLeftRunning bool
 }
 
 // Completion of the execution owner and cleanup of descendants are independent.

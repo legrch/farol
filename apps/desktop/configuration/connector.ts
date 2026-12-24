@@ -40,11 +40,7 @@ export type ConfigurationConnectorPorts = Pick<
     buildIdentity: () => Readonly<{ buildId: string }>;
     desktopAdmission: Pick<
       DesktopAdmission,
-      | "occupied"
-      | "reserveAdmitted"
-      | "closed"
-      | "told"
-      | "withConfigurationRequest"
+      "occupied" | "reserveAdmitted" | "closed" | "withConfigurationRequest"
     >;
     authority: Pick<DesktopAuthority, "hold">;
     connectorCommands: () => ConnectorCommands;
@@ -55,9 +51,6 @@ export type ConfigurationConnectorPorts = Pick<
     configurationFailure: (
       code: Extract<ProductConfigurationResult, { ok: false }>["error"],
     ) => ProductConfigurationResult;
-    selectedTunnelClientExecutable: () => Promise<
-      string | "cancelled" | "invalid"
-    >;
     e2eTunnelClientExecutable: () => string | undefined;
     directory: string;
     verifyTunnelClientExecutable: (
@@ -88,7 +81,6 @@ export function createConfigurationConnector(
     buildIdentity,
     desktopAdmission,
     configurationFailure,
-    selectedTunnelClientExecutable,
     e2eTunnelClientExecutable,
     directory,
     verifyTunnelClientExecutable,
@@ -147,53 +139,6 @@ export function createConfigurationConnector(
     return held?.recovery ?? null;
   }
 
-  // One key change, asked of Go once. Go holds the authority and the connector's
-  // slot for the whole call and looks at the process and the stops itself.
-  async function changeConnectorKey(
-    command: Readonly<{ tunnelId: string; runtimeKey: string | null }>,
-  ): Promise<ProductConfigurationResult> {
-    const owner = configuration()!;
-    const { result, answer } = await owner.custody("configure", {
-      tunnelId: command.tunnelId,
-      ...(command.runtimeKey === null ? {} : { key: command.runtimeKey }),
-    });
-    // An answer that never came leaves the last statement in place.
-    const recovery = answer.recovery;
-    if (recovery !== undefined)
-      retain(
-        recovery && {
-          owner,
-          recovery: {
-            generation: Number(recovery.generation),
-            revision: Number(recovery.revision),
-            tunnelId: recovery.tunnelId ?? null,
-          },
-        },
-      );
-    return ProductConfigurationResultSchema.parse(result);
-  }
-
-  // The key change is one connector command of this window at a time, and Go
-  // judges it by what it was told of the desktop.
-  async function replaceConnectorKey(
-    command: Extract<
-      ConnectorConfigurationCommand,
-      { kind: "connector.configure" }
-    >,
-  ): Promise<ProductConfigurationResult> {
-    if (desktopAdmission.occupied("connector-task"))
-      return configurationFailure("CONNECTOR_ALREADY_RUNNING");
-    const connectorAdmission =
-      desktopAdmission.reserveAdmitted("connector-task");
-    try {
-      if (!(await desktopAdmission.told()))
-        return configurationFailure("SETTINGS_UNAVAILABLE");
-      return await changeConnectorKey(command);
-    } finally {
-      connectorAdmission.release();
-    }
-  }
-
   // One check of this window, under its lane and Go's hold. Whatever becomes of
   // the hold, the lane is given back.
   async function underCheck(
@@ -219,24 +164,6 @@ export function createConfigurationConnector(
     command: ConnectorConfigurationCommand,
   ): Promise<ProductConfigurationResult> {
     switch (command.kind) {
-      case "connector.select-client": {
-        const current = configuration()!.snapshot();
-        if (
-          current.status === "ready" &&
-          (current.settings.connectors.secureMcp.runtime?.state ===
-            "outcome_unknown" ||
-            current.settings.setup.connect.outcomeUnknown)
-        )
-          return configurationFailure("CONNECTOR_RUNTIME_OUTCOME_UNKNOWN");
-        const selected = await selectedTunnelClientExecutable();
-        if (selected === "cancelled") {
-          return configurationFailure("TUNNEL_CLIENT_PICKER_CANCELLED");
-        }
-        if (selected === "invalid") {
-          return configurationFailure("TUNNEL_CLIENT_SELECTION_INVALID");
-        }
-        return verifyTunnelClientExecutable(selected);
-      }
       case "connector.discover-client": {
         const current = configuration()!.snapshot();
         if (
@@ -264,15 +191,9 @@ export function createConfigurationConnector(
           return configurationFailure("TUNNEL_CLIENT_DISCOVERY_FAILED");
         }
       }
-      case "connector.select-discovered-client": {
-        // Retained requests cannot select an external executable in a bundled build.
-        return configurationFailure("TUNNEL_CLIENT_DISCOVERY_CANDIDATE_STALE");
-      }
       case "connector.save-and-connect":
         // Combined requests enter only through the retained, reservation-owned route.
         return configurationFailure("AUTHORITY_CHANGE_IN_PROGRESS");
-      case "connector.configure":
-        return replaceConnectorKey(command);
       case "connector.select-chatgpt-app": {
         if (
           desktopAdmission.occupied("chatgpt-task") ||

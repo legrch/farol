@@ -63,6 +63,17 @@ may have been counted.
 | A task is busy, moved on or in another state   | Read the list, project or status named                      |
 | Farol's own records, helper or lock fail       | Tell the owner                                              |
 
+## What a command's result adds
+
+A read of a command says beside the output, when it applies:
+
+- that the command ended with processes of its own still running and Farol ended
+  them (Linux; the macOS watchdog does not tell it);
+- that Git could not open the repository a `.git` file names, that the file is
+  not broken if the repository is outside the approved folders, and that the
+  owner can add that folder in Setup → Workspaces and check access to it (Read &
+  write to commit there). Until the check, no command starts in any folder.
+
 ## What an answer leaves out, and what a read waits for
 
 A workspace, command or mutation record answer does not repeat who asked: owner,
