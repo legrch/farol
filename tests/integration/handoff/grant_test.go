@@ -118,7 +118,7 @@ func TestARouteWithdrawnDuringAnEffectRepeatsNothing(t *testing.T) {
 			if again.Status != "ok" && again.Status != "unknown" {
 				t.Fatal("an effect that Codex took is told as ", again.Status, " ", text(again.Code))
 			}
-			if stored := m.operation("effect"); !stored.Accepted || stored.Receipt.State == "rejected" {
+			if stored := m.operation("effect"); !stored.Accepted || stored.Receipt.State != "known" && stored.Receipt.State != "outcome_unknown" {
 				t.Fatalf("operation %+v", stored)
 			}
 			m.reached(effect.threads, effect.turns, effect.corrections, effect.stopped)
