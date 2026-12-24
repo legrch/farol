@@ -13,6 +13,7 @@ import (
 
 	clientport "github.com/legrch/farol/modules/task/app/ports/client"
 	task "github.com/legrch/farol/modules/task/domain/task"
+	providerevents "github.com/legrch/farol/modules/task/infra/clients/provider"
 )
 
 // Gap names one thing the stored items of a turn do not settle.
@@ -256,17 +257,10 @@ func itemEnded(item map[string]json.RawMessage) (completed, known bool) {
 	return false, false
 }
 
-// commandExit takes the exit code of a command that ran to an end, which Codex
-// marks completed, or failed when the code is not zero. A declined or running one
-// has none. Codex also marks a command it could not start failed and gives it -1,
-// which is no exit code.
+// commandExit reads a stored command as execution events read an announced one.
 func commandExit(item map[string]json.RawMessage) ReportedCommand {
-	var code int
-	if !equals(item, "status", "completed") && !equals(item, "status", "failed") || bytes.Equal(item["exitCode"], []byte("null")) ||
-		json.Unmarshal(item["exitCode"], &code) != nil || code < 0 || code > 255 {
-		return ReportedCommand{}
-	}
-	return ReportedCommand{ReportedExitCode: code, HasExitCode: true}
+	code, ok := providerevents.CommandExit(item)
+	return ReportedCommand{ReportedExitCode: code, HasExitCode: ok}
 }
 
 // changedPaths reads the paths of one file change item: path and, for a move,
