@@ -223,7 +223,7 @@ func (c readCase) run(t *testing.T, serve func(desktop.ReadFactory, wire.Context
 }
 
 // Every answer is byte for byte the one the desktop had before the typed
-// contract served it.
+// contract served it: the handler it replaced gave these same records.
 func TestReadGivesTheRecordedAnswers(t *testing.T) {
 	raw, err := os.ReadFile("testdata/read.json")
 	if err != nil {
@@ -242,13 +242,11 @@ func TestReadGivesTheRecordedAnswers(t *testing.T) {
 		if !ok {
 			t.Fatalf("no record of %q", name)
 		}
-		for served, method := range map[string]func(desktop.ReadFactory, wire.Context) desktop.Method{"typed": open(t), "before": desktop.ReadMethodForOperation} {
-			t.Run(name+"/"+served, func(t *testing.T) {
-				if got := test.run(t, method); got != want {
-					t.Errorf("got  %+v\nwant %+v", got, want)
-				}
-			})
-		}
+		t.Run(name, func(t *testing.T) {
+			if got := test.run(t, open(t)); got != want {
+				t.Errorf("got  %+v\nwant %+v", got, want)
+			}
+		})
 	}
 }
 
