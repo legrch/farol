@@ -17,7 +17,7 @@ import {
   runMarkerPath,
   sameBoot,
   writeRunMarker,
-} from "../../src/apps/desktop/run-marker";
+} from "./run-marker";
 
 const roots: string[] = [];
 // Any whole-second epoch instant; the tests never depend on the machine's

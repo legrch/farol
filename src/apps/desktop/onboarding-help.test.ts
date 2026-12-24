@@ -1,13 +1,10 @@
 import { describe, expect, it } from "vitest";
-import {
-  onboardingHelpUrl,
-  openOnboardingHelp,
-} from "../../src/apps/desktop/onboarding-help";
+import { onboardingHelpUrl, openOnboardingHelp } from "./onboarding-help";
 import {
   ProductConfigurationCommandSchema,
   ProductConfigurationEvidenceSchema,
-} from "../../src/pkg/product-settings/contract";
-import { fixtureWorkspaceId } from "../fixtures/guided-onboarding";
+} from "../../pkg/product-settings/contract";
+import { fixtureWorkspaceId } from "../../../tests/fixtures/guided-onboarding";
 
 describe("fixed onboarding help destinations", () => {
   it("opens the public tunnel settings and ChatGPT Plugins destinations", () => {

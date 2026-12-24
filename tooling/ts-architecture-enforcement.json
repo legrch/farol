@@ -935,16 +935,6 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/desktop-entry.ts",
-      "detail": "File with behavior has no co-located test: desktop-entry.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/dev-profile-directory.ts",
-      "detail": "File with behavior has no co-located test: dev-profile-directory.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "src/apps/desktop/farol-model-endpoint.ts",
       "detail": "File with behavior has no co-located test: farol-model-endpoint.test.ts"
     },
@@ -967,11 +957,6 @@
       "code": "TS_TEST_MISSING",
       "file": "src/apps/desktop/main.ts",
       "detail": "File with behavior has no co-located test: main.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/onboarding-help.ts",
-      "detail": "File with behavior has no co-located test: onboarding-help.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
@@ -1000,23 +985,8 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/run-marker.ts",
-      "detail": "File with behavior has no co-located test: run-marker.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "src/apps/desktop/saved-chat-page-scripts.ts",
       "detail": "File with behavior has no co-located test: saved-chat-page-scripts.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/surface-layout.ts",
-      "detail": "File with behavior has no co-located test: surface-layout.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/workspace-descriptor.ts",
-      "detail": "File with behavior has no co-located test: workspace-descriptor.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",

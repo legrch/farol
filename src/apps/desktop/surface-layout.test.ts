@@ -1,11 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { deriveSurfaceLayout } from "../../src/apps/desktop/surface-layout";
-import { sidebarWidth } from "../../apps/desktop/renderer/sidebar";
-import {
-  isCompactShell,
-  shellGeometry,
-} from "../../src/pkg/shell-layout/geometry";
-import { ShellLayoutSchema } from "../../src/pkg/ipc/shell";
+import { deriveSurfaceLayout } from "./surface-layout";
+import { sidebarWidth } from "../../../apps/desktop/renderer/sidebar";
+import { isCompactShell, shellGeometry } from "../../pkg/shell-layout/geometry";
+import { ShellLayoutSchema } from "../../pkg/ipc/shell";
 
 const base = {
   width: 1_180,
