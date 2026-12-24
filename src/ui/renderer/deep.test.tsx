@@ -41,7 +41,10 @@ async function open(attempts: Attempt[], intents: object = {}) {
       held = held.filter((item) => item.operationId !== sent.operationId);
     return { id: "read", state: "applied" as const, code: null };
   });
-  const facade = { configure } as unknown as RendererFacade;
+  const facade = {
+    configure,
+    getSnapshot: snapshot,
+  } as unknown as RendererFacade;
   const render = () =>
     act(async () =>
       root.render(<DeepTestPrompt snapshot={snapshot()} facade={facade} />),
@@ -113,9 +116,117 @@ it.each([
     root.render(
       <DeepTestPrompt
         snapshot={{ intents: {} } as unknown as WindowSnapshot}
-        facade={{ configure } as unknown as RendererFacade}
+        facade={
+          {
+            configure,
+            getSnapshot: () => ({ intents: {} }),
+          } as unknown as RendererFacade
+        }
       />,
     ),
   );
   expect(host.textContent).toContain(step);
+});
+
+async function mounted(facade: object, snapshot: object) {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  hosts.push(async () => {
+    await act(async () => root.unmount());
+    host.remove();
+  });
+  await act(async () =>
+    root.render(
+      <DeepTestPrompt
+        snapshot={snapshot as WindowSnapshot}
+        facade={facade as RendererFacade}
+      />,
+    ),
+  );
+  return host;
+}
+
+// A newer request can overtake the reply, and its attempts are then dropped.
+it("does not say none are waiting when no results arrived", async () => {
+  const snapshot = { intents: {} };
+  const host = await mounted(
+    {
+      configure: async () => ({ id: "read", state: "applied", code: null }),
+      getSnapshot: () => snapshot,
+    },
+    snapshot,
+  );
+  expect(host.textContent).not.toContain("No earlier Full check is waiting.");
+  expect(host.textContent).toContain("Close this and open it again.");
+});
+
+it("acknowledges again once the other work has ended", async () => {
+  vi.useFakeTimers();
+  try {
+    const operationId = "55555555-5555-4555-8555-555555555555";
+    const snapshot = {
+      intents: {},
+      evidence: {
+        value: {
+          kind: "chatgpt.deep-test-status",
+          attempts: [{ operationId, state: "send_requested", code: null }],
+        },
+      },
+    };
+    let busy = true;
+    const acks: string[] = [];
+    await mounted(
+      {
+        getSnapshot: () => snapshot,
+        configure: async (command: { kind: string }) => {
+          if (command.kind !== "chatgpt.ack-deep-test")
+            return { id: "read", state: "applied", code: null };
+          acks.push(command.kind);
+          return busy
+            ? {
+                id: "ack",
+                state: "refused",
+                code: "CHATGPT_TASK_IN_PROGRESS",
+              }
+            : { id: "ack", state: "applied", code: null };
+        },
+      },
+      snapshot,
+    );
+    expect(acks).toHaveLength(1);
+    busy = false;
+    await act(async () => vi.advanceTimersByTimeAsync(5_000));
+    expect(acks).toHaveLength(2);
+    await act(async () => vi.advanceTimersByTimeAsync(60_000));
+    expect(acks).toHaveLength(2);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("leaves the sheet empty when the engine stops under it", async () => {
+  const facade = {
+    getSnapshot: () => ({ intents: {} }),
+    configure: async () => ({ id: "read", state: "unknown", code: null }),
+  };
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  hosts.push(async () => {
+    await act(async () => root.unmount());
+    host.remove();
+  });
+  const render = (engine: "ready" | "stopped") =>
+    act(async () =>
+      root.render(
+        <DeepTestPrompt
+          snapshot={{ intents: {}, engine } as unknown as WindowSnapshot}
+          facade={facade as unknown as RendererFacade}
+        />,
+      ),
+    );
+  await render("ready");
+  await render("stopped");
+  expect(host.textContent).toBe("");
 });
