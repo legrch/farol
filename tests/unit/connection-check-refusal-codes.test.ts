@@ -68,6 +68,9 @@ describe("Ping refusal codes", () => {
     "CONNECTION_CHECK_HOST_NOT_READY",
     "CONNECTION_CHECK_CONNECTOR_NOT_SET_UP",
     "CONNECTION_CHECK_RUNTIME_NOT_RUNNING",
+    "CHATGPT_SIGN_IN_REQUIRED",
+    "CHATGPT_ROUTE_UNAVAILABLE",
+    "CHATGPT_TASK_IN_PROGRESS",
   ] as const;
 
   it.each(codes)("%s passes the result schema and is a refusal", (code) => {

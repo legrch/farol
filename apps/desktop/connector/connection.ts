@@ -28,7 +28,10 @@ export type ConnectionCheckCode =
   | "CHATGPT_APP_SELECTION_MISSING"
   | "CHATGPT_APP_SELECTION_AMBIGUOUS"
   | "CHATGPT_APP_SELECTION_CONFLICT"
-  | "CHATGPT_APP_SELECTION_LOST";
+  | "CHATGPT_APP_SELECTION_LOST"
+  | "CHATGPT_SIGN_IN_REQUIRED"
+  | "CHATGPT_ROUTE_UNAVAILABLE"
+  | "CHATGPT_TASK_IN_PROGRESS";
 export class ConnectionCheckRefusal extends Error {
   constructor(readonly code: ConnectionCheckCode) {
     super(code);
@@ -49,6 +52,24 @@ export type ConnectionCheckCommandResult =
       operationId: string;
       code: ConnectionCheckCode;
     }>;
+// What the page said of a message it did not send, as the check says it, or
+// null where it gave no reason of its own.
+const pageRefusals: Readonly<Record<string, ConnectionCheckCode>> = {
+  CHATGPT_SIGN_IN_REQUIRED: "CHATGPT_SIGN_IN_REQUIRED",
+  CHATGPT_PAGE_UNREACHABLE: "CHATGPT_ROUTE_UNAVAILABLE",
+  CHATGPT_TASK_IN_PROGRESS: "CHATGPT_TASK_IN_PROGRESS",
+  CHATGPT_COMPOSER_DRAFT_PRESENT: "CHATGPT_COMPOSER_DRAFT_PRESENT",
+  CHATGPT_COMPOSER_UNAVAILABLE: "CHATGPT_COMPOSER_UNAVAILABLE",
+  CHATGPT_UI_UNRECOGNIZED: "CHATGPT_UI_UNRECOGNIZED",
+  CHATGPT_APP_SELECTION_MISSING: "CHATGPT_APP_SELECTION_MISSING",
+  CHATGPT_APP_SELECTION_AMBIGUOUS: "CHATGPT_APP_SELECTION_AMBIGUOUS",
+  CHATGPT_APP_SELECTION_CONFLICT: "CHATGPT_APP_SELECTION_CONFLICT",
+  CHATGPT_APP_SELECTION_LOST: "CHATGPT_APP_SELECTION_LOST",
+};
+export const pageRefusal = (code: string | null): ConnectionCheckCode | null =>
+  code !== null && Object.hasOwn(pageRefusals, code)
+    ? pageRefusals[code]!
+    : null;
 // Ping binds no document: this digest only fills the field Go requires.
 export type ConnectionCheckDocument = Readonly<{ documentDigest: string }>;
 export type ConnectionCheckBrowser = Readonly<{
@@ -329,19 +350,8 @@ export async function runExplicitConnectionCheck(
         (result.state === "failed_before_submit" ||
           result.state === "not_authenticated")
       ) {
-        const known: readonly ConnectionCheckCode[] = [
-          "CHATGPT_COMPOSER_DRAFT_PRESENT",
-          "CHATGPT_COMPOSER_UNAVAILABLE",
-          "CHATGPT_UI_UNRECOGNIZED",
-          "CHATGPT_APP_SELECTION_MISSING",
-          "CHATGPT_APP_SELECTION_AMBIGUOUS",
-          "CHATGPT_APP_SELECTION_CONFLICT",
-          "CHATGPT_APP_SELECTION_LOST",
-        ];
         return refuseBeforeDispatch(
-          known.includes(result.code as ConnectionCheckCode)
-            ? (result.code as ConnectionCheckCode)
-            : "CONNECTION_CHECK_PREREQUISITES_REQUIRED",
+          pageRefusal(result.code) ?? "CONNECTION_CHECK_PREREQUISITES_REQUIRED",
         );
       }
       if (!authorized || rpcUncertain) return unknown();

@@ -4,6 +4,7 @@ import {
   currentConnectorAttachment,
   type waitForConnectorAppReceipt,
 } from "./wait";
+import { pageRefusal } from "./connection";
 import type {
   confirmSeparateAppVerificationAttempt,
   SeparateAppVerification,
@@ -355,7 +356,13 @@ export function createConnectorVerify(ports: ConnectorVerifyPorts) {
         console.warn(
           `FAROL_CONNECTOR_CHECK_PREFLIGHT:${JSON.stringify({ schema: 1, stage: preparedDocument.stage })}`,
         );
-        return configurationFailure("CONNECTOR_APP_VERIFICATION_NOT_READY");
+        return configurationFailure(
+          preparedDocument.stage === "binding-invalidated"
+            ? "CONNECTOR_APP_VERIFICATION_NOT_READY"
+            : preparedDocument.signedOut
+              ? "CHATGPT_SIGN_IN_REQUIRED"
+              : "CHATGPT_ROUTE_UNAVAILABLE",
+        );
       }
       const prompt =
         workspaceId === null
@@ -490,15 +497,11 @@ export function createConnectorVerify(ports: ConnectorVerifyPorts) {
         }
         const preSubmitCode = result.code;
         return configurationFailure(
-          preSubmitCode === "CHATGPT_APP_SELECTION_MISSING" ||
-            preSubmitCode === "CHATGPT_APP_SELECTION_AMBIGUOUS" ||
-            preSubmitCode === "CHATGPT_APP_SELECTION_CONFLICT" ||
-            preSubmitCode === "CHATGPT_APP_SELECTION_LOST" ||
-            preSubmitCode === "CHATGPT_COMPOSER_DRAFT_PRESENT" ||
-            preSubmitCode === "CHATGPT_TEMPORARY_CHAT_REQUIRED" ||
+          preSubmitCode === "CHATGPT_TEMPORARY_CHAT_REQUIRED" ||
             preSubmitCode === "CHATGPT_INSTANT_MODEL_REQUIRED"
             ? preSubmitCode
-            : "CONNECTOR_APP_VERIFICATION_BEFORE_SUBMIT_FAILED",
+            : (pageRefusal(preSubmitCode ?? null) ??
+                "CONNECTOR_APP_VERIFICATION_BEFORE_SUBMIT_FAILED"),
         );
       }
       if (!claimed) {

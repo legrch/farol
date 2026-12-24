@@ -14,6 +14,24 @@ export function chatGptPreSubmitRemedy(code: string | null): string | null {
   if (code === "CONNECTOR_APP_VERIFICATION_NOT_READY") {
     return "This test was refused before Send because Farol could not confirm all current app, tunnel, runtime and Computer prerequisites. Setup can be complete while a current attachment is missing. Nothing was sent. Check the connection, then try again.";
   }
+  if (code === "CHATGPT_SIGN_IN_REQUIRED") {
+    return "ChatGPT is signed out. Nothing was sent. Sign in on the ChatGPT page, then run the check again.";
+  }
+  if (
+    code === "CHATGPT_ROUTE_UNAVAILABLE" ||
+    code === "CHATGPT_PAGE_UNREACHABLE"
+  ) {
+    return "The ChatGPT page was not ready. Nothing was sent. Open ChatGPT, let it finish loading, then run the check again.";
+  }
+  if (code === "CHATGPT_TASK_IN_PROGRESS") {
+    return "ChatGPT was busy with another check or task. Nothing was sent. Run the check again when it finishes.";
+  }
+  if (
+    code === "CHATGPT_SUBMIT_UNAVAILABLE" ||
+    code === "CHATGPT_TASK_NAVIGATED_BEFORE_SUBMIT"
+  ) {
+    return "The ChatGPT page changed before Send. Nothing was sent. Stay on the chat, then run the check again.";
+  }
   if (code === "CHATGPT_APP_SELECTION_MISSING") {
     return "Farol could not select the app chosen in Setup. Nothing was sent. Check its exact name and availability in ChatGPT before running the check again.";
   }
