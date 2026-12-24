@@ -228,6 +228,10 @@ func (g *Ingress) handle(name, shape string, effect bool, slot Slot, run operati
 			return failure(task.ErrUnavailable)
 		}
 		tasks, err := g.tasks()
+		if unproved(err) {
+			// The journal may hold the change this one repeats.
+			return failure(task.ErrUnknown)
+		}
 		if err != nil || tasks == nil {
 			return failure(task.ErrUnavailable)
 		}

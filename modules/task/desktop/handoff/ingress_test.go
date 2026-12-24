@@ -300,11 +300,11 @@ func TestWithdrawalDuringACallWithholdsTheAnswer(t *testing.T) {
 		status, code string
 		effect       bool
 	}{
-		"a read":                 {nil, "unavailable", "TASK_UNAVAILABLE", false},
-		"a refused read":         {task.ErrNotFound, "unavailable", "TASK_UNAVAILABLE", false},
-		"a read gone unknown":    {task.ErrUnknown, "unknown", "TASK_OUTCOME_UNKNOWN", false},
-		"a stored create":        {nil, "unknown", "TASK_OUTCOME_UNKNOWN", true},
-		"an unknown create":      {task.ErrUnknown, "unknown", "TASK_OUTCOME_UNKNOWN", true},
+		"a read":              {nil, "unavailable", "TASK_UNAVAILABLE", false},
+		"a refused read":      {task.ErrNotFound, "unavailable", "TASK_UNAVAILABLE", false},
+		"a read gone unknown": {task.ErrUnknown, "unknown", "TASK_OUTCOME_UNKNOWN", false},
+		"a stored create":     {nil, "unknown", "TASK_OUTCOME_UNKNOWN", true},
+		"an unknown create":   {task.ErrUnknown, "unknown", "TASK_OUTCOME_UNKNOWN", true},
 		// A repeat of a stored create can be answered with a refusal.
 		"a refused create":       {task.ErrIdentity, "unknown", "TASK_OUTCOME_UNKNOWN", true},
 		"a create held by other": {capability.ErrHandoffHeld, "unknown", "TASK_OPERATION_IN_PROGRESS", true},

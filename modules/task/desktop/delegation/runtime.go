@@ -19,6 +19,14 @@ import (
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
+// Refused says that a composition failed with a plain refusal, so that nothing
+// of it is left in doubt: not an unknown outcome, and not a refusal joined to a
+// failure or a foreign error.
+func Refused(err error) bool {
+	refusal, plain := err.(*Failure)
+	return plain && refusal.Code != "TASK_RUNTIME_OUTCOME_UNKNOWN"
+}
+
 // RuntimeFailure is the composition refusal of a Task error.
 func RuntimeFailure(err error) error {
 	code := "TASK_RUNTIME_UNAVAILABLE"

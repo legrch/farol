@@ -3,9 +3,11 @@ package handoff
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 
 	"github.com/legrch/farol/modules/task/app/ports/store"
+	"github.com/legrch/farol/modules/task/desktop/delegation"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -94,8 +96,9 @@ func (s *Shared[L]) original(opening chan struct{}) {
 }
 
 // Retire ends the lifetime that was opened, if one was, and then asks join
-// whether every call that used it has returned. An opening, an end or a join
-// that outlasts ctx leaves the outcome unknown.
+// whether every call that used it has returned. An opening that was not plainly
+// refused, and an opening, an end or a join that outlasts ctx, leave the outcome
+// unknown.
 func (s *Shared[L]) Retire(ctx context.Context, join func(context.Context) bool) error {
 	err := s.end(ctx)
 	if !join(ctx) {
@@ -128,11 +131,15 @@ func (s *Shared[L]) end(ctx context.Context) error {
 		s.mu.Unlock()
 	}
 	s.mu.Lock()
-	lifetime := s.lifetime
+	lifetime, failed := s.lifetime, s.err
 	s.mu.Unlock()
+	var lost error
+	if unproved(failed) {
+		lost = fmt.Errorf("%w: opening: %w", task.ErrUnknown, failed)
+	}
 	var none L
 	if lifetime == none {
-		return nil
+		return lost
 	}
 	// The end closes a journal, which takes no context.
 	result := make(chan error, 1)
@@ -150,7 +157,16 @@ func (s *Shared[L]) end(ctx context.Context) error {
 		s.left = true
 		s.mu.Unlock()
 	}
+	if lost != nil {
+		return errors.Join(lost, err)
+	}
 	return err
+}
+
+// unproved says that an opening may have left something open or half written:
+// only a plain refusal of the opening says that it did not.
+func unproved(err error) bool {
+	return err != nil && err != task.ErrUnavailable && !delegation.Refused(err)
 }
 
 // await is true once done is closed. One already closed wins over an ended ctx.

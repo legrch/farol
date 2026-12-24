@@ -2,12 +2,14 @@ package handoff
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/legrch/farol/modules/task/app/ports/store"
+	"github.com/legrch/farol/modules/task/desktop/delegation"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -188,12 +190,37 @@ func (h *holding) Open(context.Context) (store.SelectedScratch, error) {
 	return store.SelectedScratch{}, nil
 }
 
+// What an opening left in doubt reaches the end of the run; a plain refusal of
+// the opening does not.
+func TestRetireTellsAnOpeningItCannotCallRefused(t *testing.T) {
+	for name, c := range map[string]struct {
+		err     error
+		unknown bool
+	}{
+		"refused":     {&delegation.Failure{Code: "TASK_RUNTIME_UNAVAILABLE"}, false},
+		"unavailable": {task.ErrUnavailable, false},
+		"unknown":     {&delegation.Failure{Code: "TASK_RUNTIME_OUTCOME_UNKNOWN"}, true},
+		"refused over a journal that did not close": {errors.Join(&delegation.Failure{Code: "TASK_RUNTIME_OWNER_UNAVAILABLE"}, task.ErrUnknown), true},
+		"anything else": {task.ErrState, true},
+	} {
+		shared := NewShared(&working{}, func() (*ending, error) { return nil, c.err })
+		if _, err := shared.Open(); err != c.err {
+			t.Fatal(name, err)
+		}
+		err := shared.Retire(context.Background(), returned)
+		if errors.Is(err, task.ErrUnknown) != c.unknown || !c.unknown && err != nil {
+			t.Fatal(name, "told", err)
+		}
+	}
+}
+
 func TestRetireOpensNothingAndFailuresAreKept(t *testing.T) {
 	directory := &working{err: task.ErrState}
 	opens := 0
-	shared := NewShared(directory, func() (*ending, error) { opens++; return nil, task.ErrState })
+	refused := &delegation.Failure{Code: "TASK_RUNTIME_UNAVAILABLE"}
+	shared := NewShared(directory, func() (*ending, error) { opens++; return nil, refused })
 	for range 2 {
-		if got, err := shared.Open(); got != nil || err != task.ErrState {
+		if got, err := shared.Open(); got != nil || err != error(refused) {
 			t.Fatal(got, err)
 		}
 		if _, err := shared.Scratch().Open(context.Background()); err != task.ErrState {
