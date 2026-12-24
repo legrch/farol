@@ -30,7 +30,8 @@ export type RemoteTaskOwnerPorts = Readonly<{
   // The Go registry's client; null while there is no Go core. A core started
   // after another is opened like the first.
   registry: () => TaskRegistryClient | null;
-  // The routes of the tasks found at open, and the first of them as selected.
+  // The routes of the tasks found at open, and the selected task: the first of
+  // them at the start, and another once a new core holds it no longer.
   createLiveChatGptRoute: (
     taskId: string,
     label: string,
@@ -38,7 +39,10 @@ export type RemoteTaskOwnerPorts = Readonly<{
   ) => Route;
   liveTaskRoutes: Map<string, Route>;
   chatGptHomeUrl: () => string;
+  selectedTaskId: () => string;
   setSelectedTaskId: (value: string) => void;
+  // The selection moved off a task that is gone: the window is laid out again.
+  selectionMoved: () => void;
   publishTasksState: () => void;
   // Changes when a turn of Go's begins or ends on the task.
   turnMark: (taskId: string) => number;
@@ -151,6 +155,10 @@ export function createRemoteTaskOwner(
   // is wanted: none was asked, one is under way, or the last one gave the tasks
   // or is unknown, which is never repeated.
   let openAgainAt: number | null = null;
+  // An open has been asked for, so no later one is the start's.
+  let asked = false;
+  // The client whose open was answered unknown.
+  let doubtedBy: TaskRegistryClient | null = null;
   // A change may still be unsaved: open was unknown, or gave this run the tasks.
   let reached = false;
   let restored = false;
@@ -371,7 +379,11 @@ export function createRemoteTaskOwner(
   }
 
   // A route for every task that has none, or no new one.
-  function restore(go: TaskOwner, state: ProductTasksState): void {
+  function restore(
+    go: TaskOwner,
+    state: ProductTasksState,
+    start: boolean,
+  ): void {
     const staged = new Map<string, Route>();
     try {
       for (const { taskId, label } of state.tasks) {
@@ -392,31 +404,45 @@ export function createRemoteTaskOwner(
     for (const [taskId, route] of staged) {
       ports.liveTaskRoutes.set(taskId, route);
     }
-    // A file that was never written has revision 0 and no task. The selection
-    // is made once: a later core leaves it as the owner has it.
+    // A file that was never written has revision 0 and no task. Only the open
+    // of the start selects: a later one leaves the selection as the owner has
+    // it, who may be on the home page.
     restored = state.revision > 0 || state.tasks.length > 0;
-    if (restored && given === null) {
+    if (restored && start) {
       ports.setSelectedTaskId(state.tasks[0]?.taskId ?? "");
     }
   }
 
   // Another core has read the file, which decides what the last one did not
-  // answer: the doubts of the run end, and of what was owed only the addresses
-  // that were certainly not stored are still sent.
+  // answer, so the doubts of the run end. Of what was owed, certainly not
+  // stored, an address is still sent, and what a page did unless the file holds
+  // the task's outcome as unknown: a turn's unknown outcome stays unknown.
   async function takeOver(
     state: ProductTasksState,
     before: ProductTasksState | null,
     shown: number,
   ): Promise<void> {
-    const kept = new Set(state.tasks.map((task) => task.taskId));
+    const kept = new Map(
+      state.tasks.map((task) => [task.taskId, task.lifecycle]),
+    );
     for (const { taskId } of before?.tasks ?? []) {
       if (kept.has(taskId)) continue;
       ports.liveTaskRoutes.get(taskId)?.dispose();
       ports.liveTaskRoutes.delete(taskId);
     }
+    const selected = ports.selectedTaskId();
+    if (selected !== "" && !kept.has(selected)) {
+      ports.setSelectedTaskId(state.tasks[0]?.taskId ?? "");
+      ports.selectionMoved();
+    }
     for (const [taskId, list] of owed) {
-      const addresses = list.filter((item) => item.report === "conversation");
-      if (kept.has(taskId) && addresses.length > 0) owed.set(taskId, addresses);
+      const lifecycle = kept.get(taskId);
+      const still = list.filter(
+        (item) =>
+          item.report === "conversation" ||
+          (item.report === "activity" && lifecycle !== "outcome_unknown"),
+      );
+      if (lifecycle !== undefined && still.length > 0) owed.set(taskId, still);
       else owed.delete(taskId);
     }
     lost.clear();
@@ -427,7 +453,9 @@ export function createRemoteTaskOwner(
     for (const taskId of [...owed.keys()]) await repay(taskId);
   }
 
-  async function opening(): Promise<RegistryAnswer<ProductTasksState>> {
+  async function opening(
+    start: boolean,
+  ): Promise<RegistryAnswer<ProductTasksState>> {
     const go = ports.registry();
     // Nothing of the tasks is shown before their routes exist.
     if (given === null) closedOff = true;
@@ -435,10 +463,13 @@ export function createRemoteTaskOwner(
     const shown = view()?.revision ?? 0;
     const answer = await ask(() => go.open());
     reached ||= answer.status === "unknown";
-    if (answer.status === "unknown") unconfirmed = true;
+    if (answer.status === "unknown") {
+      unconfirmed = true;
+      doubtedBy = go;
+    }
     if (answer.status !== "done") return answer;
     try {
-      restore(go, answer.value);
+      restore(go, answer.value, start);
     } catch {
       return UNAVAILABLE;
     }
@@ -446,7 +477,10 @@ export function createRemoteTaskOwner(
     given = go;
     closedOff = false;
     reached = true;
-    if (last !== null && last !== go) {
+    if (last === null) {
+      // What another core's open left unknown, this one has read.
+      if (doubtedBy !== null && doubtedBy !== go) unconfirmed = false;
+    } else if (last !== go) {
       await takeOver(answer.value, last.state, shown);
     }
     return answer;
@@ -454,9 +488,11 @@ export function createRemoteTaskOwner(
 
   function open(): Promise<RegistryAnswer<ProductTasksState>> {
     openAgainAt = null;
+    const start = !asked;
+    asked = true;
     return enqueue(() =>
       published(async () => {
-        const answer = await opening();
+        const answer = await opening(start);
         if (answer.status === "refused" || answer.status === "unavailable") {
           openAgainAt = performance.now() + openPauseMs;
         }

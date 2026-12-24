@@ -112,15 +112,19 @@ those steps stay. The remote owner keeps no rule of its own:
   where open is refused, there are no tasks and every command is
   `unavailable` with `TASK_STATE_UNAVAILABLE`. An open that certainly gave none
   is asked for again by a later read, judgement or command, one at a time and no
-  sooner than 5 s after the last; an unknown one is not repeated. The command
+  sooner than 5 s after the last; an unknown one is not repeated. Only the open
+  of the start selects the first task. The command
   that asks may itself still be refused, and what else a start does with the
   tasks, the context reconcile among it, is not repeated.
 - `open` under another Go core than the one that gave the tasks takes over: every
-  task keeps its page and the selection stays, a route is made only for a task
-  that has none, and that of a task no longer held goes. Until that open has read
-  the file the last tasks are only shown, and the new core is sent nothing. Then
-  the doubts of the run end. Of what was owed only a conversation address is
-  still sent, and a command asked of the last core is answered `unavailable`.
+  task keeps its page, a route is made only for a task that has none, and that of
+  a task no longer held goes, the selection moving from such a task to the first
+  one held, or to none. Until that open has read the file the last tasks are only
+  shown, and the new core is sent nothing. Then the doubts of the run end, also
+  one that an earlier core's unknown first open left. Of what was owed a
+  conversation address is still sent, and a page's activity unless the file holds
+  the task's outcome as unknown; a command asked of the last core is answered
+  `unavailable`.
 - A refused native Agent start removes the saved Agent input; an unknown or
   unsent one keeps it.
 - A task's route reports the conversation its page shows and clears it on the

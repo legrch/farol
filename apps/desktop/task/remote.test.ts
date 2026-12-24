@@ -1068,7 +1068,9 @@ describe("opening", () => {
         createLiveChatGptRoute: () => ({ dispose: () => undefined }),
         liveTaskRoutes: new Map(),
         chatGptHomeUrl: () => "https://chatgpt.com/",
+        selectedTaskId: () => "",
         setSelectedTaskId: () => undefined,
+        selectionMoved: () => undefined,
         publishTasksState: () => undefined,
         turnMark: () => 0,
         agentStartRolledBack: async () => undefined,
@@ -1125,7 +1127,7 @@ describe("opening", () => {
       label: "Task 2",
     };
 
-    async function engines() {
+    async function engines(how: Readonly<{ unopened?: boolean }> = {}) {
       const registry = stored();
       const disk = { full: false, hold: null as Promise<void> | null };
       const engine = () =>
@@ -1142,6 +1144,8 @@ describe("opening", () => {
       const routes = new Map<string, { dispose: () => void }>();
       const disposed: string[] = [];
       const selected: string[] = [];
+      // How often the window was laid out for a moved selection.
+      const moved = vi.fn();
       const owner = createRemoteTaskOwner({
         registry: () => go,
         createLiveChatGptRoute: (taskId) => ({
@@ -1149,12 +1153,14 @@ describe("opening", () => {
         }),
         liveTaskRoutes: routes,
         chatGptHomeUrl: () => "https://chatgpt.com/",
+        selectedTaskId: () => selected.at(-1) ?? "",
         setSelectedTaskId: (taskId) => selected.push(taskId),
+        selectionMoved: moved,
         publishTasksState: () => undefined,
         turnMark: () => 0,
         agentStartRolledBack: async () => undefined,
       });
-      value(await owner.open());
+      if (!how.unopened) value(await owner.open());
       const successor = () => {
         const next = engine();
         go = next;
@@ -1171,6 +1177,7 @@ describe("opening", () => {
         routes,
         disposed,
         selected,
+        moved,
         lifecycle,
         ref: (taskId: string) => owner.ref(taskId)!,
       };
@@ -1193,6 +1200,7 @@ describe("opening", () => {
         expect(h.routes.get(taskId)).toBe(page);
       expect([...h.routes.keys()]).toContain("task-2");
       expect(h.selected).toEqual(["task-0"]);
+      expect(h.moved).not.toHaveBeenCalled();
       expect(h.lifecycle("task-1")).toBe("outcome_unknown");
       expect(h.owner.state!.revision).toBeGreaterThan(shown);
       expect(h.owner.writable()).toBe(true);
@@ -1239,18 +1247,72 @@ describe("opening", () => {
       await expect(h.owner.saved()).resolves.toBe(false);
     });
 
-    it("sends it of what was owed only the addresses", async () => {
+    it.each(["running", "outcome_unknown"] as const)(
+      "sends it what was owed, an address and a page's %s",
+      async (activity) => {
+        const h = await engines();
+        h.disk.full = true;
+        await h.owner.observe(h.ref("task-1"), { conversation: ADDRESS });
+        await h.owner.observe(h.ref("task-1"), { activity });
+        await h.owner.observe(h.ref("task-1"), { window: "failed" });
+        h.disk.full = false;
+        const next = h.successor();
+        value(await h.owner.open());
+        await expect(h.owner.saved()).resolves.toBe(true);
+        expect(next.sent).toEqual(["open", "observe", "observe", "read"]);
+        expect(h.registry.held.urls.get("task-1")).toBe(ADDRESS);
+        expect(h.lifecycle("task-1")).toBe(activity);
+      },
+    );
+
+    it("completes a page that started and stopped meanwhile", async () => {
       const h = await engines();
       h.disk.full = true;
-      await h.owner.observe(h.ref("task-1"), { conversation: ADDRESS });
       await h.owner.observe(h.ref("task-1"), { activity: "running" });
+      await h.owner.observe(h.ref("task-1"), { activity: "idle" });
       h.disk.full = false;
+      h.successor();
+      value(await h.owner.open());
+      expect(h.lifecycle("task-1")).toBe("completed");
+      await expect(h.owner.saved()).resolves.toBe(true);
+    });
+
+    it("keeps a turn's unknown outcome over what its page was owed", async () => {
+      const h = await engines();
+      value(await h.owner.observe(h.ref("task-1"), { activity: "running" }));
+      h.first.loseNext();
+      await h.owner.edit(h.ref("task-0"), { pinned: true });
+      // Nothing reaches the engine any more, so both are owed.
+      await h.owner.observe(h.ref("task-1"), { activity: "running" });
+      await h.owner.observe(h.ref("task-1"), { activity: "idle" });
       const next = h.successor();
       value(await h.owner.open());
+      expect(h.lifecycle("task-1")).toBe("outcome_unknown");
       await expect(h.owner.saved()).resolves.toBe(true);
-      expect(next.sent).toEqual(["open", "observe", "read"]);
-      expect(h.registry.held.urls.get("task-1")).toBe(ADDRESS);
-      expect(h.lifecycle("task-1")).toBe("idle");
+      expect(next.sent).toEqual(["open", "read"]);
+    });
+
+    it("forgets the doubt of a first open once a later engine read the file", async () => {
+      const h = await engines({ unopened: true });
+      h.first.loseNext();
+      await expect(h.owner.open()).resolves.toMatchObject({
+        status: "unknown",
+      });
+      await expect(h.owner.saved()).resolves.toBe(false);
+      h.successor();
+      value(await h.owner.open());
+      await expect(h.owner.saved()).resolves.toBe(true);
+      await h.owner.seal(Date.now() + 5_000, Promise.resolve(none));
+    });
+
+    it("keeps that doubt when the same engine answers", async () => {
+      const h = await engines({ unopened: true });
+      h.first.loseNext({ keepClient: true });
+      await expect(h.owner.open()).resolves.toMatchObject({
+        status: "unknown",
+      });
+      value(await h.owner.open());
+      await expect(h.owner.saved()).resolves.toBe(false);
     });
 
     it("sends it no command that was asked of the last one", async () => {
@@ -1279,6 +1341,27 @@ describe("opening", () => {
       value(await h.owner.open());
       expect(h.disposed).toEqual(["task-0"]);
       expect([...h.routes.keys()]).toEqual(["task-1"]);
+    });
+
+    it("moves the selection off a task the last one had closed", async () => {
+      const h = await engines();
+      h.first.loseNext();
+      await h.owner.close(h.ref("task-0"));
+      expect(h.selected).toEqual(["task-0"]);
+      h.successor();
+      value(await h.owner.open());
+      expect(h.selected).toEqual(["task-0", "task-1"]);
+      expect(h.moved).toHaveBeenCalledOnce();
+    });
+
+    it("selects nothing where no task is left", async () => {
+      const h = await engines();
+      value(await h.owner.close(h.ref("task-1")));
+      h.first.loseNext();
+      await h.owner.close(h.ref("task-0"));
+      h.successor();
+      value(await h.owner.open());
+      expect(h.selected).toEqual(["task-0", ""]);
     });
   });
 
@@ -1331,6 +1414,8 @@ describe("opening", () => {
       expect(h.owner.writable()).toBe(true);
       expect(h.built).toHaveLength(2);
       expect(h.published.length).toBeGreaterThan(0);
+      // Only the open of the start selects: the owner may be on the home page.
+      expect(h.selected).toEqual([]);
     });
 
     it("sends a command behind the open it asked for", async () => {
