@@ -303,6 +303,16 @@ export function Settings({
         actions={actions}
       />
     );
+  // What a page last said of an action. A sentence that asks for a refresh is
+  // not said while none can help.
+  const said = feedback.pages[feedbackPage(snapshot.destination)];
+  const saidText = !down
+    ? said?.text
+    : !said?.result
+      ? undefined
+      : said.result.state === "unknown" && !fencesNothing(said.result.id)
+        ? "Farol could not confirm the last action; do not repeat it."
+        : said.text;
   if (!displayedSettings)
     return (
       <div className="settings-page">
@@ -319,9 +329,9 @@ export function Settings({
           </>
         )}
         {!setupStep && <SupportGroup actions={actions} />}
-        {feedback.pages[feedbackPage(snapshot.destination)] && (
+        {saidText !== undefined && (
           <p className="description" role="status">
-            {feedback.pages[feedbackPage(snapshot.destination)]!.text}
+            {saidText}
           </p>
         )}
       </div>
@@ -336,7 +346,6 @@ export function Settings({
     onSetupInputsChange,
     setupTestActionHost,
   };
-  const pageFeedback = feedback.pages[feedbackPage(snapshot.destination)];
   const gate =
     setupStep && !down
       ? setupStepCheck(
@@ -442,9 +451,9 @@ export function Settings({
           ) : snapshot.destination.page === "general" ? (
             <General {...props} />
           ) : null}
-          {pageFeedback && (
+          {saidText !== undefined && (
             <p className="description" role="status">
-              {pageFeedback.text}
+              {saidText}
             </p>
           )}
         </>

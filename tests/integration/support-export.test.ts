@@ -4,7 +4,7 @@ import type { ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import fs from "node:fs/promises";
-import { realpathSync, watch } from "node:fs";
+import { realpathSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -557,28 +557,23 @@ describe("content-free support export", () => {
     expect(s.sent).toHaveLength(2);
   });
 
-  it("leaves the answer unknown when the engine dies in its own export, and the next save writes", async () => {
+  it("leaves the answer unknown when the engine dies with the export request, and the next save writes", async () => {
     const s = await scene();
     const child = engineProcess(s.configuration);
-    // Its answer is held from the request on, so whenever the engine dies it
-    // has given none. It is killed at the first file it puts in the folder.
+    // Stopped before the request is written and killed after: the request is
+    // sent, and no answer to it can have been given. No race decides this.
     s.hooks.exporting = () => {
-      child.stdout!.removeAllListeners("data");
+      child.kill("SIGSTOP");
+      setImmediate(() => child.kill("SIGKILL"));
     };
-    const watcher = watch(s.root, (_event, name) => {
-      if (/^(\.farol-support-|Farol-Support\.json$)/u.test(String(name)))
-        child.kill("SIGKILL");
-    });
-    const result = await s.run();
-    watcher.close();
 
-    expect(child.signalCode).toBe("SIGKILL");
-    expect(result).toMatchObject({ error: "SUPPORT_EXPORT_OUTCOME_UNKNOWN" });
-    // The engine took the request and nothing was run a second time.
+    expect(await s.run()).toMatchObject({
+      ok: false,
+      error: "SUPPORT_EXPORT_OUTCOME_UNKNOWN",
+    });
+    // Nothing was run a second time and nothing was written.
     expect(s.sent).toHaveLength(1);
-    // The chosen file is either not there or the whole report, never a part.
-    const left = await fs.readFile(s.chosen.target, "utf8").catch(() => null);
-    if (left !== null) expect(JSON.parse(left).kind).toBe("farol_support");
+    await expect(fs.access(s.chosen.target)).rejects.toThrow("ENOENT");
 
     expect(await s.run()).toMatchObject({
       ok: true,

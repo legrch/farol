@@ -67,10 +67,9 @@ async function window_(dismissed: boolean) {
   const value = readySettings(dismissed);
   value.setup.journey.dismissed = dismissed;
   value.general.openAtLaunch = "home";
-  // An earlier check nobody confirmed, so that there is something unresolved.
-  value.setup.connect.outcomeUnknown = true;
-  // From the loss on: a folder edit that was never answered.
+  // From the loss on: a check and a folder edit that were never answered.
   const lost = structuredClone(value);
+  lost.setup.connect.outcomeUnknown = true;
   lost.computer.pendingEdit = {
     operationId: "11111111-1111-4111-8111-111111111111",
     workspaceId: lost.computer.workspaces[0]!.workspaceId,

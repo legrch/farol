@@ -166,7 +166,9 @@ export function unresolvedActions(
       cause:
         snapshot.workspaceEditDelivery === operationId
           ? "The existing edit result is waiting for delivery acknowledgement. Review it before preparing another edit."
-          : "An existing workspace edit is waiting for observation. Read its result without submitting another edit.",
+          : down
+            ? "An existing workspace edit has no confirmed result."
+            : "An existing workspace edit is waiting for observation. Read its result without submitting another edit.",
     });
   const update = snapshot.update;
   if (
@@ -202,8 +204,9 @@ export function unresolvedActions(
         id,
         label: "Update preference",
         state: "unknown",
-        cause:
-          "The saved update preference could not be confirmed. Refresh status before changing it again.",
+        cause: down
+          ? "The saved update preference could not be confirmed."
+          : "The saved update preference could not be confirmed. Refresh status before changing it again.",
         code: preference.code,
       });
   return rows;

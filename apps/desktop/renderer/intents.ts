@@ -134,6 +134,9 @@ export function actionFeedback(result: Intent): string {
     (result.state === "unknown" && fencesNothing(result.id))
   )
     return "Farol could not confirm that the support file was saved. It may already be there: look in the folder you chose before saving again.";
+  // No other try or folder makes a report smaller.
+  if (result.code === "SUPPORT_EXPORT_TOO_LARGE")
+    return "Farol cannot save a support file: the report is too large.";
   // Of a support file nothing else needs checking before the next try.
   if (result.state === "refused" && fencesNothing(result.id))
     return "The support file was not saved. Try again, or choose another folder.";

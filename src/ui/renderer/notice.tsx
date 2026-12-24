@@ -122,8 +122,12 @@ export function EngineLine({
   // window opened, and those it has said for its time.
   const [said, setSaid] = useState(restarts);
   if (said === undefined && restarts !== undefined) setSaid(restarts);
+  // The count alone tells: a window may first read it once the engine runs.
   const news =
-    state === "restarted" && said !== undefined && (restarts ?? 0) > said;
+    state !== "restarting" &&
+    state !== "stopped" &&
+    said !== undefined &&
+    (restarts ?? 0) > said;
   useEffect(() => {
     if (!news) return;
     const timer = setTimeout(() => setSaid(restarts), restartedLineMs);
