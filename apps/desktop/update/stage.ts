@@ -48,7 +48,7 @@ export function increasingRelease(
 }
 
 export type PackageVerification =
-  "verified" | "outcome_unknown" | "capacity" | "invalid";
+  "verified" | "outcome_unknown" | "capacity" | "disk_full" | "invalid";
 
 /**
  * Classify a physical package verification. `matchesRelease` is whether the
@@ -61,6 +61,7 @@ export function classifyPackageVerification(
 ): PackageVerification {
   if (!check.ok && check.certainty === "unknown") return "outcome_unknown";
   if (!check.ok && check.reason === "stage_capacity") return "capacity";
+  if (!check.ok && check.reason === "disk_full") return "disk_full";
   if (!check.ok || !matchesRelease) return "invalid";
   return "verified";
 }
@@ -76,7 +77,9 @@ export function verificationRefusalCode(
     ? "UPDATE_STAGING_OUTCOME_UNKNOWN"
     : verification === "capacity"
       ? "UPDATE_VERIFICATION_RECOVERY_REQUIRED"
-      : "UPDATE_RETAINED_PACKAGE_INVALID";
+      : verification === "disk_full"
+        ? "UPDATE_DISK_FULL"
+        : "UPDATE_RETAINED_PACKAGE_INVALID";
 }
 
 /** The handoff outcome of a refused verification. Only unknown stays unknown. */

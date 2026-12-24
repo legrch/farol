@@ -678,6 +678,44 @@ describe("writeRecord", () => {
     expect(await fs.readFile(file, "utf8")).toBe("old\n");
   });
 
+  // A full disk opens the file and then refuses its bytes. What was opened
+  // holds room that the next attempt needs, and nobody reads that name.
+  it.each(["writeFile", "sync"] as const)(
+    "removes its temporary file when %s finds the disk full",
+    async (step) => {
+      const file = await put("r.json", "old\n");
+      const open = fs.open.bind(fs);
+      vi.spyOn(fs, "open").mockImplementationOnce((async (
+        ...args: unknown[]
+      ) => {
+        const handle = await open(...(args as Parameters<typeof fs.open>));
+        (handle as unknown as Record<string, unknown>)[step] = async () => {
+          throw Object.assign(new Error("ENOSPC"), { code: "ENOSPC" });
+        };
+        return handle;
+      }) as never);
+      await rejectsCode(writeRecord(file, "new"), "ENOSPC");
+      expect(await fs.readdir(root)).toEqual(["r.json"]);
+      expect(await fs.readFile(file, "utf8")).toBe("old\n");
+    },
+  );
+
+  it("removes its temporary file when the rename fails", async () => {
+    await fs.mkdir(at("r.json"), { mode: 0o700 });
+    await expect(writeRecord(at("r.json"), 1)).rejects.toThrow();
+    expect(await fs.readdir(root)).toEqual(["r.json"]);
+  });
+
+  it("removes nothing once the rename has happened", async () => {
+    const unlink = vi.spyOn(fs, "unlink");
+    let calls = 0;
+    const stop = () => {
+      if (++calls === 5) throw new Error("STOP");
+    };
+    await rejectsWith(writeRecord(at("r.json"), 1, stop), "STOP");
+    expect(unlink).not.toHaveBeenCalled();
+  });
+
   it("surfaces a missing directory without creating it", async () => {
     await rejectsCode(writeRecord(at("none/r.json"), 1), "ENOENT");
     await rejectsCode(fs.lstat(at("none")), "ENOENT");

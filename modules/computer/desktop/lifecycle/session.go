@@ -101,7 +101,7 @@ func (m Members) Session(shared map[string]desktop.Method) (map[string]desktop.M
 	}
 	methods["computer.member.join"] = desktop.Method{Handle: s.join}
 	methods["computer.member.leave"] = desktop.Method{Handle: s.leave}
-	methods["computer.member.observe"] = desktop.Method{Concurrent: true, Handle: s.observe}
+	methods["computer.member.observe"] = desktop.Method{Ahead: true, Handle: s.observe}
 	return methods, s.end
 }
 
@@ -263,7 +263,8 @@ func (s *session) leave(ctx context.Context, r desktop.Request) (*desktop.Outcom
 	return desktop.ShapedResult("Empty", wire.Empty{}, nil)
 }
 
-// observe is the waiting read by which a Stop reaches the member.
+// observe is the waiting read by which a Stop reaches the member. It is served
+// Ahead, so a member hears a Stop whatever it has under way.
 func (s *session) observe(ctx context.Context, r desktop.Request) (*desktop.Outcome, error) {
 	if !desktop.DecodeRead(r, "Empty", &wire.Empty{}) {
 		return desktop.InvalidRequest()

@@ -1,3 +1,4 @@
+import { createPageNotice } from "../chat/notice";
 import { ROUTE_B_MODEL } from "../runtime/route";
 import { embeddedBrowserSelected } from "../../../src/pkg/product-settings/browser";
 import { chatGptAdmissionReady } from "../chat/outcome";
@@ -40,6 +41,7 @@ export function createBase(inputs: DesktopInputs) {
   return {
     ...inputs,
     cells,
+    pageNotice: createPageNotice(),
     ...configurationFailures(cells.desk.configuration.get),
     chatGptTaskAdmissionReady,
     embeddedBrowserEnabled,
