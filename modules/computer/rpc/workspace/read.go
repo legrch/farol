@@ -2,136 +2,39 @@ package workspace
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
-	"github.com/legrch/farol/pkg/ipc"
-	"github.com/legrch/farol/pkg/kernel/domain/failure"
 	"github.com/legrch/farol/transport/desktop"
 	"github.com/legrch/netgex/rpc"
-	"google.golang.org/protobuf/encoding/protojson"
-	"google.golang.org/protobuf/proto"
 )
 
-var (
-	errUnavailable = failure.New(failure.Unavailable, "capability_unavailable")
-	errUnasked     = errors.New("Computer read without its caller")
-	errMissing     = errors.New("missing Computer result")
-	errCrossed     = errors.New("crossed Computer result")
-	errInvalid     = errors.New("invalid Computer result")
-)
-
-// readCall is what one read carries beside its request: the caller's request
-// ID, the admitted body for a refusal, and the factory that takes the lease of
-// this one operation. Nothing of it outlives the call.
-type readCall struct {
-	requestID string
-	body      *wire.ComputerReadRequest
-	resolve   desktop.ReadFactory
+var reading = operation[wire.ComputerReadRequest, *computerv1.ReadResponse]{
+	name: "Read", invalid: "invalid_read_request", departed: "native-workspace",
+	refusal: readRefusal,
+	result:  func(out *computerv1.ReadResponse) (any, error) { return readResult(out), nil },
 }
 
-type readKey struct{}
-
-// Read is the desktop method of the opened read. It is nil when boot did not
-// open it, and then nothing serves the name.
-func Read(opened map[string]rpc.Method) func(desktop.ReadFactory, wire.Context) desktop.Method {
-	method, ok := opened["computer.workspace.read"]
-	if !ok {
-		return nil
-	}
-	// peer must be the incarnation the server was built with. It carries
-	// correlation only; no root, grant or home is admitted on this wire.
-	return func(resolve desktop.ReadFactory, peer wire.Context) desktop.Method {
-		return desktop.Method{Handle: func(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
-			data, err := read(ctx, method, resolve, peer, request)
-			if err != nil {
-				return desktop.Result(nil, err)
-			}
-			return &desktop.Outcome{Status: "ok", Data: data}, nil
-		}}
-	}
+// Read is the desktop method of the opened read.
+func Read(opened map[string]rpc.Method) func(workspacect.Factory[workspacect.ReadRequest], wire.Context) desktop.Method {
+	return serve[workspacect.ReadRequest](opened, "computer.workspace.read", reading)
 }
 
-// read admits the body, calls the method once and bounds its answer. No error
-// starts a second call.
-func read(ctx context.Context, method rpc.Method, resolve desktop.ReadFactory, peer wire.Context, request desktop.Request) (json.RawMessage, error) {
-	if ipc.ValidateJSON(request.Body) != nil || wire.Validate("ComputerReadRequest", request.Body) != nil {
-		return nil, refuse(nil, "invalid_read_request", "transport")
-	}
-	var body wire.ComputerReadRequest
-	if err := json.Unmarshal(request.Body, &body); err != nil {
-		return nil, err
-	}
-	if ctx.Err() != nil {
-		return nil, refuse(&body, "WORKSPACE_REQUEST_CANCELLED", "native-workspace")
-	}
-	if resolve == nil {
-		return nil, errUnavailable
-	}
-	// The admitted values are decoded, not the bytes they came in: protobuf JSON
-	// refuses spellings of a number that the schema admits.
-	admitted, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
-	}
-	ctx = context.WithValue(ctx, readKey{}, readCall{requestID: request.RequestID, body: &body, resolve: resolve})
-	message, err := method.Call(ctx, nil, func(in proto.Message) error { return protojson.Unmarshal(admitted, in) })
-	if err != nil {
-		return nil, err
-	}
-	output, ok := message.(*computerv1.ReadResponse)
-	if !ok {
-		return nil, errInvalid
-	}
-	data, err := json.Marshal(readResult(output))
-	if err != nil {
-		return nil, err
-	}
-	// The exact JSON response (including HTML/control escaping and envelope) is
-	// bounded before a frame is written. Native byte bounds alone do not suffice.
-	encoded, err := json.Marshal(wire.Response{Jsonrpc: "2.0", Id: &request.RequestID, Result: &wire.Outcome{Status: "ok", RequestId: request.RequestID, Context: peer, Data: data}})
-	if err != nil {
-		return nil, err
-	}
-	if len(encoded) > ipc.MaxFrameBytes {
-		return nil, refuse(&body, "output_bound", "transport")
-	}
-	if wire.Validate("ComputerReadResponse", data) != nil {
-		return nil, errInvalid
-	}
-	return data, nil
-}
-
-// Read takes the lease of this one operation and reads under it. It never
-// caches a contract, takes a second lease after a failure, or admits an owner
-// from the IDs of the request.
+// Read reads one file under the lease of this operation.
 func (service) Read(ctx context.Context, in *computerv1.ReadRequest) (*computerv1.ReadResponse, error) {
-	call, ok := ctx.Value(readKey{}).(readCall)
-	if !ok {
-		return nil, errUnasked
-	}
-	// The factory gets a request of its own: what it changes reaches neither
-	// the use case nor the caller.
-	contract, err := call.resolve(ctx, desktop.ReadOperation{RequestID: call.requestID, Input: readRequest(in)})
+	// The use case gets a request of its own: what the factory changes does not
+	// reach it.
+	contract, call, err := lease(ctx, readRequest(in))
 	if err != nil {
-		if refused := classified(call.body, err); refused != nil {
-			return nil, refused
-		}
-		// No other error says whether the admission acted.
-		return nil, failure.Wrap(failure.Unknown, "computer_read_unknown", err)
-	}
-	if contract == nil {
-		return nil, errUnavailable
+		return nil, err
 	}
 	out, err := contract.Read(ctx, readRequest(in))
 	if err != nil {
-		if refused := classified(call.body, err); refused != nil {
+		if refused := call.classified(err); refused != nil {
 			return nil, refused
 		}
-		return nil, refuse(call.body, "WORKSPACE_HELPER_FAILED", "contract")
+		return nil, call.refuse("WORKSPACE_HELPER_FAILED", "contract")
 	}
 	if out == nil {
 		return nil, errMissing
@@ -181,4 +84,17 @@ func readResult(out *computerv1.ReadResponse) wire.ComputerReadResponse {
 		}
 	}
 	return result
+}
+
+// readRefusal shows the stage and the reason of a refused path only as the safe
+// pair the module published.
+func readRefusal(request *wire.ComputerReadRequest, decided *workspacect.Failure) any {
+	shown := wire.ComputerReadRefusal{Request: request, Code: decided.Code, Source: decided.Source, Retry: "never"}
+	if decided.Code == "WORKSPACE_PATH_REFUSED" && decided.Source == "native-workspace" && workspacect.SafePathReason(decided.Stage, decided.Reason) {
+		shown.Stage, shown.Reason = &decided.Stage, &decided.Reason
+		if len(decided.DiagnosticBinding) == 64 {
+			shown.DiagnosticBinding = &decided.DiagnosticBinding
+		}
+	}
+	return shown
 }
