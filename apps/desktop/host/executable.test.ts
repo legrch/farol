@@ -80,9 +80,11 @@ async function fixture() {
     recordCodexHost: vi.fn(async (_input: unknown): Promise<Recorded> => ({
       ok: true,
     })),
-    recordCodexHostFailure: vi.fn(async (_kind: string): Promise<Recorded> => ({
-      ok: true,
-    })),
+    recordCodexHostFailure: vi.fn(
+      async (..._input: unknown[]): Promise<Recorded> => ({
+        ok: true,
+      }),
+    ),
     recordTunnel: vi.fn(async (_input: unknown): Promise<Recorded> => ({
       ok: true,
     })),
@@ -95,7 +97,7 @@ async function fixture() {
         kind === "codexHost"
           ? await state.recordCodexHost(input)
           : await state.recordCodexHostFailure(
-              (input as { failure: string }).failure,
+              ...(Object.values(input) as [string, string?]),
             );
       return result.ok ? { ok: true, snapshot } : { ...result, snapshot };
     },
@@ -345,6 +347,23 @@ describe("verifyCodexExecutable", () => {
       );
     },
   );
+
+  it("records the version an inspector refused", async () => {
+    const s = await fixture();
+    s.state.codexProbe.mockRejectedValue(
+      Object.assign(new Error("CODEX_HOST_INCOMPATIBLE"), {
+        refused: {
+          code: "CODEX_HOST_COMPACTION_UNAVAILABLE",
+          version: "0.177.4",
+        },
+      }),
+    );
+    await s.subject.verifyCodexExecutable(command, "/fixture/codex");
+    expect(s.state.recordCodexHostFailure).toHaveBeenCalledExactlyOnceWith(
+      "unsupported",
+      "0.177.4",
+    );
+  });
 
   it("treats a thrown non-error as an unreachable host", async () => {
     const s = await fixture();

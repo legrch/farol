@@ -510,7 +510,14 @@ describe("Codex host probe", () => {
         },
         { run: runner },
       ),
-    ).rejects.toThrow("CODEX_HOST_INCOMPATIBLE");
+    ).rejects.toMatchObject({
+      message: "CODEX_HOST_INCOMPATIBLE",
+      // Which check of the baseline inspector refused, and of what version.
+      refused: {
+        code: "CODEX_HOST_DYNAMIC_TOOLS_UNAVAILABLE",
+        version: "0.153.4",
+      },
+    });
     await expect(fs.readdir(selected.scratchRoot)).resolves.toEqual([]);
   });
 });

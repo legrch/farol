@@ -1148,6 +1148,22 @@ describe("host.run-route-b-check", () => {
     },
   );
 
+  it("records an inspector's refusal as an unsupported version", async () => {
+    const s = scene();
+    s.probeCodexHost.mockRejectedValue(
+      Object.assign(new Error("CODEX_HOST_INCOMPATIBLE"), {
+        refused: {
+          code: "CODEX_HOST_COMPACTION_UNAVAILABLE",
+          version: "0.177.4",
+        },
+      }),
+    );
+    await s.run(check);
+    expect(
+      s.configuration.recordCodexHostFailure,
+    ).toHaveBeenCalledExactlyOnceWith("unsupported", "0.177.4");
+  });
+
   it("returns a failed invalidation instead of the refusal", async () => {
     const s = scene();
     s.probeCodexHost.mockRejectedValue(new Error("x"));
