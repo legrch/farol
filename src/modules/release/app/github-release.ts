@@ -1,12 +1,13 @@
 import {
   FAROL_BUNDLE_ID,
-  GITHUB_RELEASES_API,
+  GITHUB_RELEASE_PAGES,
   GITHUB_RELEASE_REPOSITORY,
   MAX_ARCHIVE_BYTES,
   MAX_MANIFEST_BYTES,
   MAX_NEWER_FORMAT_SKIPS,
   MAX_RELEASES_JSON_BYTES,
   RELEASE_MANIFEST_ASSET,
+  RELEASE_PAGE_SIZE,
   RETAINED_GITHUB_RELEASE_REPOSITORY,
   type GithubReleaseErrorCode,
   type GithubReleasePorts,
@@ -291,39 +292,53 @@ function allowedUrl(value: string, allowAssetRedirect: boolean): boolean {
   }
 }
 
-/**
- * Fetch the fixed bounded release catalogue. Shared by discovery and adoption so
- * both apply identical size, provenance and completeness checks.
- */
-async function fetchReleaseCatalogue(
+/** Fetch one page of the release catalogue from its exact URL. */
+async function fetchReleasePage(
+  url: string,
   ports: Pick<GithubReleasePorts, "fetchJson">,
 ): Promise<Outcome<readonly unknown[]>> {
   let fetched;
   try {
-    fetched = await ports.fetchJson(
-      GITHUB_RELEASES_API,
-      MAX_RELEASES_JSON_BYTES,
-    );
+    fetched = await ports.fetchJson(url, MAX_RELEASES_JSON_BYTES);
   } catch {
     return failure("network_failure");
   }
   if (!fetched.ok) return failure(fetched.kind);
   if (
     !validResponseUrl(
-      GITHUB_RELEASES_API,
+      url,
       fetched.value.finalUrl,
       fetched.value.redirects,
       false,
     )
   )
     return failure("wrong_provenance");
-  if (!Array.isArray(fetched.value.value) || fetched.value.value.length > 100)
+  if (
+    !Array.isArray(fetched.value.value) ||
+    fetched.value.value.length > RELEASE_PAGE_SIZE
+  )
     return failure("invalid_release_metadata");
-  // A full page does not establish that the fixed bounded catalogue is complete.
-  // Never report "up to date" or choose a partial maximum from truncated metadata.
-  if (fetched.value.value.length === 100)
-    return failure("release_catalogue_incomplete");
   return { ok: true, value: fetched.value.value as readonly unknown[] };
+}
+
+/**
+ * Fetch the whole bounded release catalogue. Shared by discovery and adoption so
+ * both apply identical size, provenance and completeness checks.
+ */
+async function fetchReleaseCatalogue(
+  ports: Pick<GithubReleasePorts, "fetchJson">,
+): Promise<Outcome<readonly unknown[]>> {
+  const releases: unknown[] = [];
+  for (const url of GITHUB_RELEASE_PAGES) {
+    const page = await fetchReleasePage(url, ports);
+    if (!page.ok) return page;
+    releases.push(...page.value);
+    if (page.value.length < RELEASE_PAGE_SIZE)
+      return { ok: true, value: releases };
+  }
+  // A full last page does not establish that the catalogue is complete. Never
+  // report "up to date" or choose a partial maximum from truncated metadata.
+  return failure("release_catalogue_incomplete");
 }
 
 /** Fetch and strictly parse the exact manifest asset of one selected release. */

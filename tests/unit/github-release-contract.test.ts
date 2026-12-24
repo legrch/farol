@@ -119,6 +119,34 @@ function ports(
   };
 }
 
+function drafts(count: number) {
+  return Array.from({ length: count }, () => release({ draft: true }));
+}
+
+// The catalogue as GitHub serves it, one page per URL. Every other URL answers
+// the manifest.
+function paged(...served: unknown[][]): GithubReleasePorts {
+  return {
+    ...ports(),
+    fetchJson: vi.fn(async (url) => {
+      const page =
+        url === GITHUB_RELEASES_API
+          ? 1
+          : url.startsWith(`${GITHUB_RELEASES_API}&page=`)
+            ? Number(url.slice(`${GITHUB_RELEASES_API}&page=`.length))
+            : 0;
+      return {
+        ok: true as const,
+        value: {
+          value: page ? (served[page - 1] ?? []) : manifest,
+          finalUrl: url,
+          redirects: [],
+        },
+      };
+    }),
+  };
+}
+
 function discoverGithubUpdate(
   installedVersion: string,
   channel: "stable" | "owner-beta",
@@ -296,7 +324,7 @@ describe("GitHub update discovery", () => {
     expect(source.fetchJson).toHaveBeenNthCalledWith(
       1,
       "https://api.github.com/repos/legrch/farol/releases?per_page=100",
-      1_048_576,
+      4_194_304,
     );
     expect(source.fetchJson).toHaveBeenNthCalledWith(
       2,
@@ -320,20 +348,35 @@ describe("GitHub update discovery", () => {
     });
   });
 
-  it.each([false, true])(
-    "does not claim a complete catalogue from a full GitHub page (eligible=%s)",
-    async (eligible) => {
-      const page = Array.from({ length: 100 }, () => release({ draft: true }));
-      if (eligible) page[0] = release();
-      const source = ports(page);
-      expect(await discoverGithubUpdate("0.1.0", "stable", source)).toEqual({
-        ok: false,
-        code: "release_catalogue_incomplete",
-      });
-      expect(source.fetchJson).toHaveBeenCalledTimes(1);
-      expect(source.download).not.toHaveBeenCalled();
+  it.each([
+    ["the first", [release(), ...drafts(99)], drafts(1)],
+    ["a later", drafts(100), [release()]],
+  ])(
+    "reads past a full page before it selects the release on %s page",
+    async (_where, first, second) => {
+      const source = paged(first, second);
+      expect(
+        await discoverGithubUpdate("0.1.0", "stable", source),
+      ).toMatchObject({ ok: true, value: { tag, manifest } });
+      expect(
+        vi.mocked(source.fetchJson).mock.calls.map(([url]) => url),
+      ).toEqual([
+        GITHUB_RELEASES_API,
+        `${GITHUB_RELEASES_API}&page=2`,
+        assetUrl("farol-release.json"),
+      ]);
     },
   );
+
+  it("does not claim a complete catalogue that is still full at the last page", async () => {
+    const source = paged(...Array.from({ length: 11 }, () => drafts(100)));
+    expect(await discoverGithubUpdate("0.1.0", "stable", source)).toEqual({
+      ok: false,
+      code: "release_catalogue_incomplete",
+    });
+    expect(source.fetchJson).toHaveBeenCalledTimes(10);
+    expect(source.download).not.toHaveBeenCalled();
+  });
 
   it("rejects non-increasing build numbers and invalid installed identity", async () => {
     expect(await discoverGithubUpdate("0.1.0", "stable", ports(), "2")).toEqual(
@@ -577,7 +620,7 @@ describe("GitHub update discovery", () => {
     });
     expect(failed.fetchJson).toHaveBeenCalledExactlyOnceWith(
       GITHUB_RELEASES_API,
-      1_048_576,
+      4_194_304,
     );
   });
 
@@ -623,7 +666,7 @@ describe("published manifest lookup for first-launch adoption", () => {
     expect(source.fetchJson).toHaveBeenNthCalledWith(
       1,
       GITHUB_RELEASES_API,
-      1_048_576,
+      4_194_304,
     );
     expect(source.fetchJson).toHaveBeenNthCalledWith(
       2,
@@ -741,17 +784,14 @@ describe("published manifest lookup for first-launch adoption", () => {
     ).toMatchObject({ ok: false });
   });
 
-  it("does not claim a complete catalogue from a full GitHub page", async () => {
-    const page = Array.from({ length: 100 }, () => release({ draft: true }));
-    page[0] = release();
-    const source = ports(page);
+  it("finds the installed release past a full first page", async () => {
     expect(
-      await findGithubReleaseManifest(installed, "stable", source),
-    ).toEqual({
-      ok: false,
-      code: "release_catalogue_incomplete",
-    });
-    expect(source.fetchJson).toHaveBeenCalledTimes(1);
+      await findGithubReleaseManifest(
+        installed,
+        "stable",
+        paged(drafts(100), [release()]),
+      ),
+    ).toEqual({ ok: true, value: manifest });
   });
 
   it("rejects foreign provenance for the catalogue and for the manifest", async () => {

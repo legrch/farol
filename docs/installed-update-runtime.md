@@ -207,7 +207,7 @@ Adoption runs these steps and writes nothing unless all of them pass:
    `github-stable` or `github-owner-beta` channel.
 2. `findGithubReleaseManifest` reads the fixed releases catalogue and the single
    non-draft release whose version equals the running version, under the same size
-   and provenance checks as discovery. A full 100-entry page is incomplete; a
+   and provenance checks as discovery. A catalogue with no short page is incomplete; a
    duplicate exact version is invalid; an unpublished version is
    `UPDATE_ADOPTION_RELEASE_NOT_FOUND`.
 3. The published manifest must describe the running build: `buildId`,
