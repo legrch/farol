@@ -14,7 +14,7 @@ describe("setup wizard footer", () => {
   it("holds Continue until the step's own check passes", async () => {
     const f = await mount({ step: "signin", value: settings() });
     expect(button(f.host, "Continue")!.disabled).toBe(true);
-    await act(async () => button(f.host, "Back")!.click());
+    await act(async () => button(f.host, "Previous step")!.click());
     expect(progress(f.c)).toMatchObject({ setupStep: "overview" });
     expect(f.host.textContent).toContain("0 of 4 steps ready");
     await act(async () => button(f.host, "Start setup")!.click());

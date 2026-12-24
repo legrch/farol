@@ -108,6 +108,10 @@ describe("actionFeedback", () => {
       /may already be there.*before saving again/,
     ],
     [intent("a", "refused"), /could not be completed/],
+    [
+      intent("a", "refused", "SETTINGS_CHANGE_NOT_SAVED"),
+      "This change was not saved. Make it again.",
+    ],
     [intent("a", "applied"), "Saved."],
     [
       intent(

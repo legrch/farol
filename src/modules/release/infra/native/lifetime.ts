@@ -1,5 +1,6 @@
 import { fstatSync, writeSync } from "node:fs";
 import { Socket } from "node:net";
+import { atDeadline, wallClock } from "../../../../pkg/deadline/deadline";
 import type { InstalledHelperLifetime, InstalledUpdateRequest } from "./helper";
 
 const LIMIT = 4096;
@@ -123,12 +124,12 @@ export function lifetimeChannel(
       if (Buffer.byteLength(frame) > LIMIT)
         throw new Error("UPDATE_HELPER_LIFETIME_INVALID");
       await new Promise<void>((resolve, reject) => {
-        const timer = setTimeout(fail, Math.max(1, deadlineAt - Date.now()));
+        const cancel = atDeadline(deadlineAt, wallClock, fail);
         pending = {
           frame,
           deadlineAt,
           complete: (error) => {
-            clearTimeout(timer);
+            cancel();
             pending = null;
             if (error) reject(error);
             else resolve();

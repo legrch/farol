@@ -80,7 +80,8 @@ func TestAPipeClosedUnderTheDesktopsOpenReadsEndsTheEngine(t *testing.T) {
 			address := fx.runs(t)[0]
 			c := e.joins()
 			e.ok("task.registry.open", wire.Empty{}, "open-tasks")
-			state, _ := e.publish("publish-watch")
+			state := data[wire.SettingsDocumentState](t, "SettingsDocumentState", e.ok("computer.settings.document.next",
+				wire.SettingsDocumentNext{After: "0", DeadlineMillis: soon(time.Second)}, ""))
 			seen := e.connection()
 
 			ports := wire.ReleaseUpdatePorts{ReadAutomatic: true, WriteAutomatic: true, ReadOnQuit: true, WriteOnQuit: true, Notice: true,

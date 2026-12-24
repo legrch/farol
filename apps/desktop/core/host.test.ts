@@ -1214,6 +1214,40 @@ describe("the read-only ChatGPT task of the normal Go host", () => {
     expect(start).not.toHaveBeenCalled();
   });
 
+  // Go knows a connector that began after the desktop's look, and refuses before
+  // it withdraws anything. Another refusal stays a failure of the publication.
+  it.each([
+    ["CONNECTOR_STOP_REQUIRED", true],
+    ["AUTHORITY_CHANGE_IN_PROGRESS", true],
+    ["SETTINGS_UNAVAILABLE", false],
+  ])(
+    "prepares nothing over a publication refused as %s",
+    async (code, told) => {
+      const f = transport((method, outcome) =>
+        method === methods[0]
+          ? {
+              ...outcome,
+              data: {
+                status: "refused",
+                code,
+                state: { sequence: "1", served: "none" },
+              },
+            }
+          : outcome,
+      );
+      const host = new DesktopGoCore(f.client, () => settings);
+      const asked = host.prepareReadonlyTask(picked);
+      if (told)
+        await expect(asked).resolves.toEqual({ status: "refused", code });
+      else
+        await expect(asked).rejects.toMatchObject({
+          state: "refused",
+          code: "computer_publication_failed",
+        });
+      expect(f.events).toEqual([methods[0]]);
+    },
+  );
+
   it.each(methods)(
     "does not replay or continue after unknown %s",
     async (failed) => {
