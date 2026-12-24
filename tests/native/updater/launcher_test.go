@@ -31,6 +31,13 @@ import (
 // app trees are disposable; the desktop adapter's OS-home selection is not used.
 // No window, owner state, shared slot or package acceptance.
 func TestDesktopLauncherNativeRelaunchAfterHelper(t *testing.T) {
+	t.Run("the slot holds the new build", func(t *testing.T) { desktopLauncherWitness(t, false) })
+	// The update fails before the exchange: the root that waits for the helper
+	// runs from the very bundle the helper then opens.
+	t.Run("the predecessor is the slot bundle itself", func(t *testing.T) { desktopLauncherWitness(t, true) })
+}
+
+func desktopLauncherWitness(t *testing.T, untouched bool) {
 	if os.Getenv("FAROL_DESKTOP_LAUNCHER_NATIVE") != "1" {
 		t.Skip("explicit hidden LaunchServices lane required")
 	}
@@ -49,6 +56,13 @@ func TestDesktopLauncherNativeRelaunchAfterHelper(t *testing.T) {
 		t.Fatal(err)
 	}
 	app := filepath.Join(f.dir, "Farol Lifetime Witness.app")
+	slotApp := filepath.Join(f.home, "Applications", "Farol.app")
+	if untouched {
+		app = slotApp
+		if err := os.RemoveAll(app); err != nil {
+			t.Fatal(err)
+		}
+	}
 	contents := filepath.Join(app, "Contents")
 	resources := filepath.Join(contents, "Resources", "app")
 	for _, p := range []string{resources, filepath.Join(contents, "MacOS"), filepath.Join(contents, "Frameworks")} {
@@ -105,7 +119,13 @@ fs.renameSync(path.join(root,'desktop.tmp'),path.join(root,'desktop.json'));});`
 	if err := os.WriteFile(filepath.Join(resources, "index.cjs"), []byte(script), 0600); err != nil {
 		t.Fatal(err)
 	}
-	targetDigest := desktopWitnessTarget(t, f, electron)
+	var sourceDigest, targetDigest string
+	if untouched {
+		sourceDigest = desktopWitnessSlot(t, f, electron, app, script)
+		execNativeTree(t, filepath.Join(f.operation, "staged.app"), "oracle.bplist")
+	} else {
+		targetDigest = desktopWitnessTarget(t, f, electron)
+	}
 	// -g starts the old fixture hidden. The helper's later launch uses the
 	// production relaunch arguments and the newly installed canonical slot.
 	if output, err := exec.Command("/usr/bin/open", "-g", "-a", app).CombinedOutput(); err != nil {
@@ -161,7 +181,11 @@ fs.renameSync(path.join(root,'desktop.tmp'),path.join(root,'desktop.json'));});`
 		t.Fatal(err)
 	}
 	request := f.request("apply", true)
-	request["target"].(map[string]any)["digest"] = targetDigest
+	if untouched {
+		request["source"].(map[string]any)["digest"] = sourceDigest
+	} else {
+		request["target"].(map[string]any)["digest"] = targetDigest
+	}
 	request["waitSeconds"] = 90
 	protocol, err := protocolapp.Binder{Parser: inputapp.NewRequests(inputnative.JSONDecoder{}), Codec: protocolnative.JSONCodec{}}.Bind(context.Background(), closedHelperJSON(t, request))
 	if err != nil {
@@ -173,6 +197,14 @@ fs.renameSync(path.join(root,'desktop.tmp'),path.join(root,'desktop.json'));});`
 	}
 	if err := os.WriteFile(filepath.Join(f.operation, "slot-binding.json"), slot, 0600); err != nil {
 		t.Fatal(err)
+	}
+	if untouched {
+		// The first journal write fails in an unwritable operation directory,
+		// before any exchange.
+		if err := os.Chmod(f.operation, 0500); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(f.operation, 0700) })
 	}
 	plan := closedHelperJSON(t, map[string]any{"binary": execNativeCompiled(t), "request": request, "state": f.statePath})
 	if err := os.WriteFile(filepath.Join(f.dir, "plan.tmp"), plan, 0600); err != nil {
@@ -194,17 +226,26 @@ fs.renameSync(path.join(root,'desktop.tmp'),path.join(root,'desktop.json'));});`
 		t.Fatalf("original guardian terminal missing/nonzero: %d %v %+v; retain %s", n, err, events, f.dir)
 	}
 	log := execNativeRead(t, filepath.Join(f.dir, "guardian.log"))
-	if !strings.Contains(log, "desktop_launcher_helper_exit") || !strings.Contains(log, "waitStatus=0") || !strings.Contains(log, "desktop_launcher_desktop_exit") {
+	if !strings.Contains(log, "desktop_launcher_helper_exit") || !strings.Contains(log, "desktop_launcher_desktop_exit") {
 		t.Fatal("original helper terminal missing: ", log)
 	}
-	if f.phase(t) != "completed" {
-		t.Fatal("real helper did not complete disposable relaunch")
-	}
-	if !strings.Contains(execNativeRead(t, filepath.Join(f.dir, "terminal.json")), `"phase": "completed"`) {
-		t.Fatal("real helper terminal did not complete")
-	}
-	if !strings.Contains(execNativeRead(t, filepath.Join(f.home, "Applications/Farol.app/Contents/Info.plist")), "<string>io.github.legrch.farol</string>") {
-		t.Fatal("target not installed")
+	if untouched {
+		if _, err := os.Lstat(filepath.Join(f.operation, "journal.json")); !os.IsNotExist(err) {
+			t.Fatal("the update was to fail before its first journal write", err)
+		}
+	} else {
+		if !strings.Contains(log, "waitStatus=0") {
+			t.Fatal("real helper did not exit cleanly: ", log)
+		}
+		if f.phase(t) != "completed" {
+			t.Fatal("real helper did not complete disposable relaunch")
+		}
+		if !strings.Contains(execNativeRead(t, filepath.Join(f.dir, "terminal.json")), `"phase": "completed"`) {
+			t.Fatal("real helper terminal did not complete")
+		}
+		if !strings.Contains(execNativeRead(t, filepath.Join(slotApp, "Contents/Info.plist")), "<string>io.github.legrch.farol</string>") {
+			t.Fatal("target not installed")
+		}
 	}
 	var successor struct {
 		PID, Parent           int
@@ -238,7 +279,11 @@ fs.renameSync(path.join(root,'desktop.tmp'),path.join(root,'desktop.json'));});`
 	if err := json.Unmarshal(waitFile("helper.json"), &helper); err != nil {
 		t.Fatalf("helper identity unavailable: %v", err)
 	}
-	if hint.OperationID != request["operationId"] || hint.Action != request["action"] || hint.Phase != "completed" || hint.BuildID != request["target"].(map[string]any)["buildId"] || hint.Helper.PID != helper.PID || hint.Helper.ProcessStart != helper.ProcessStart {
+	wantPhase, wantBuild := "completed", request["target"].(map[string]any)["buildId"]
+	if untouched {
+		wantPhase, wantBuild = "rollback_completed", request["source"].(map[string]any)["buildId"]
+	}
+	if hint.OperationID != request["operationId"] || hint.Action != request["action"] || hint.Phase != wantPhase || hint.BuildID != wantBuild || hint.Helper.PID != helper.PID || hint.Helper.ProcessStart != helper.ProcessStart {
 		t.Fatal("successor launch hint does not match request and observed helper")
 	}
 	change = unix.Kevent_t{Ident: uint64(successor.Parent), Filter: unix.EVFILT_PROC, Flags: unix.EV_ADD | unix.EV_ONESHOT | unix.EV_RECEIPT, Fflags: unix.NOTE_EXIT | unix.NOTE_EXITSTATUS | unix.NOTE_EXIT_DETAIL}
@@ -260,9 +305,40 @@ fs.renameSync(path.join(root,'desktop.tmp'),path.join(root,'desktop.json'));});`
 	if _, err := os.Stat(filepath.Join(f.dir, "successor-timeout")); err == nil {
 		t.Fatalf("successor timed out; retain %s", f.dir)
 	}
+	if untouched {
+		if err := os.Chmod(f.operation, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := os.RemoveAll(f.dir); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// desktopWitnessSlot puts a runnable predecessor into the slot itself and
+// returns its digest. Its one script starts as the predecessor, and as the
+// successor when the launch carries the hint.
+func desktopWitnessSlot(t *testing.T, f *liveNativeFixture, electron, slot, predecessor string) string {
+	t.Helper()
+	desktopWitnessTarget(t, f, electron)
+	if err := os.RemoveAll(slot); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(filepath.Join(f.operation, "staged.app"), slot); err != nil {
+		t.Fatal(err)
+	}
+	index := filepath.Join(slot, "Contents", "Resources", "app", "index.cjs")
+	script := "if(process.argv.some(a=>a.startsWith('--farol-installed-update-relaunch='))){\n" + execNativeRead(t, index) + "\n}else{\n" + predecessor + "\n}\n"
+	if err := os.WriteFile(index, []byte(script), 0600); err != nil {
+		t.Fatal(err)
+	}
+	// Both roots write here: the first one's lines must survive the second.
+	launcher := filepath.Join(slot, "Contents", "MacOS", "Farol")
+	appended := "#!/bin/sh\nexec \"$(/usr/bin/dirname \"$0\")/../Resources/app/farol-backend\" run-desktop-launcher \"$@\" 2>>\"" + filepath.Join(f.dir, "guardian.log") + "\"\n"
+	if err := os.WriteFile(launcher, []byte(appended), 0755); err != nil {
+		t.Fatal(err)
+	}
+	return desktopWitnessDigest(t, slot)
 }
 
 // The target is a runnable, disposable image in the admitted owner-home slot.

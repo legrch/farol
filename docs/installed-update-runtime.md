@@ -96,6 +96,24 @@ again after every poll, and the later recheck under the startup lease refuses a
 running helper. If either bound runs out the app does not start and says so in a
 native notice (`UPDATE_RELAUNCH_TIMEOUT`).
 
+While this lasts, up to the helper's 600 seconds and then 180 for measuring and
+the recheck under the startup lease, the reopened app has no window. A click on
+its Dock icon raises `activate`, and that process then shows the "Farol is
+starting" splash. Opening the app again from Finder is expected to arrive the
+same way, but that has not been observed on a Mac. A second copy of the same
+build hears nothing from it for 10 seconds, says in a native notice that Farol is
+already running and may still be starting, and exits. A copy of another build is
+answered at once: its notice says that a different version of Farol is running
+and must be quit first. A launch that finds the startup lease held by an update
+or by maintenance is still refused without a notice, because it must leave at
+once. No notice is shown to a background-only or non-interactive launch, or by
+Dev.
+
+Not covered: either second-copy notice is modal and keeps its process alive until
+it is dismissed. A copy still showing one when an update helper makes its ordinary
+first launch of the new version, which has no `-n`, may be brought forward in
+place of that launch.
+
 The shared `/Applications` parent must be canonical, root-owned and not world
 writable. Group write is allowed only for the standard macOS administrator group
 (GID 80). Neither launcher nor helper changes permissions or elevates. This

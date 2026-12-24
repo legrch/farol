@@ -35,6 +35,7 @@ describe("the owner's commands over the authority", () => {
 
   it.each([
     ["refused", "CONNECTOR_STOP_REQUIRED", "CONNECTOR_STOP_REQUIRED"],
+    ["refused", "WORKSPACE_LIMIT_REACHED", "WORKSPACE_LIMIT_REACHED"],
     ["refused", "SETTINGS_REVISION_CONFLICT_X", "SETTINGS_UNAVAILABLE"],
     ["refused", undefined, "SETTINGS_UNAVAILABLE"],
     // Go refused the write, so nothing was saved.

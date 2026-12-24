@@ -17,6 +17,9 @@ type Documents interface {
 	SaveConditional(expected, next *document.Object, fence DocumentFence) DocumentWrite
 	// Fence refuses every later write.
 	Fence()
+	// Room fails while the volume takes no write as large as a publication.
+	// It changes neither the document nor anything published.
+	Room() error
 }
 
 // DocumentHistory is the durable sign, outside the document, that this profile

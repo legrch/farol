@@ -25,6 +25,8 @@ type Owner interface {
 	Snapshot(context.Context, service.SnapshotQuery) (*service.SnapshotResult, error)
 	Watch(context.Context, service.WatchQuery) (*service.WatchResult, error)
 	Settled(context.Context, service.SettledQuery) (*service.SettledResult, error)
+	StartRestore(context.Context, service.StartRestoreCommand) (*service.StartRestoreResult, error)
+	StopRestores(context.Context, service.StopRestoresCommand) (*service.StopRestoresResult, error)
 	Quiesce(context.Context, service.QuiesceCommand) (*service.QuiesceResult, error)
 }
 
@@ -217,6 +219,12 @@ func (d Document) next(ctx context.Context, request desktop.Request) (*desktop.O
 	if body.Settled != nil && *body.Settled {
 		return d.settled(waiting)
 	}
+	// A window asks for states all the time, so its asking is when an approval
+	// that a write left unpublished is published again. The answer does not wait
+	// for that: what comes of it is a later state.
+	if _, err := d.Owner.StartRestore(ctx, service.StartRestoreCommand{}); err != nil {
+		return nil, err
+	}
 	shown, err := d.Owner.Watch(waiting, service.WatchQuery{After: desktop.Uint(body.After)})
 	if err != nil {
 		return nil, err
@@ -247,9 +255,19 @@ func (d Document) settled(ctx context.Context) (*desktop.Outcome, error) {
 	return desktop.Result(state(shown.Sequence, shown.Document, shown.Error, shown.Served), nil)
 }
 
-// Retire ends the waiting of the desktop for the next state, for a runtime
-// that retires or closes.
+// StopRestores ends what the writer publishes by itself, before the
+// publication is closed: a Restore that met it closed would lose the writer.
+func (d *Document) StopRestores() error {
+	_, err := d.Owner.StopRestores(context.Background(), service.StopRestoresCommand{})
+	return err
+}
+
+// Retire ends the restoring and the waiting of the desktop for the next state,
+// for a runtime that retires or closes.
 func (d *Document) Retire() error {
+	if err := d.StopRestores(); err != nil {
+		return err
+	}
 	_, err := d.Owner.Quiesce(context.Background(), service.QuiesceCommand{})
 	return err
 }

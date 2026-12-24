@@ -94,6 +94,8 @@ func (a *attempt) alive() bool { return !a.s.deps.Desktop.Closed() && !a.s.unhea
 // permitted is asked right before each effect.
 func (a *attempt) permitted() bool { return a.ctx.Err() == nil && a.alive() && a.recovered() }
 
+var errResourcesMoved = failure.New(failure.Refused, "CONNECTOR_EXECUTION_RESOURCES_UNCONFIRMED")
+
 func question(yes func() bool) func(context.Context) error {
 	return func(context.Context) error {
 		if yes() {
@@ -190,8 +192,17 @@ func (a *attempt) start(repair, resume bool) Outcome {
 	}
 	// An original stop can be pending before any record of a change: no start
 	// crosses it.
-	if !s.stopClear(a.kept) {
+	stops, err := deps.Stops.Status(a.kept)
+	if err != nil || stops.Pending() {
 		return a.end(connector.RefusedAuthority)
+	}
+	// Unfinished and not pending is released: it binds no owner. The change it
+	// cut short was his, and whether the connector runs over what it left,
+	// nothing but his own start decides.
+	released := stops.Unfinished()
+	if released && (resume || a.from != nil) {
+		a.withdrawSaved()
+		return a.end(connector.RefusedStopUnconfirmed)
 	}
 	if !a.permitted() {
 		return a.withdrawn()
@@ -272,7 +283,27 @@ func (a *attempt) start(repair, resume bool) Outcome {
 	if held.Connector.TunnelClient == nil || held.Connector.TunnelID == nil {
 		return a.end(connector.RefusedConfigure)
 	}
-	return a.launch(held, resume)
+	outcome := a.launch(held, resume)
+	if released && outcome.Status == Done {
+		// A write that fails closes the store; the entry then stays.
+		_ = deps.Stops.ForgetReleasedStop(a.kept)
+	}
+	return outcome
+}
+
+// withdrawSaved publishes the stop of a runtime that an earlier run saved as
+// running, before an automatic start is refused for good: it does not run, and
+// the window offers Connect only over a runtime that is not saved as ready. It
+// is the publication every automatic start makes before it launches. A drained
+// runtime already says that nothing runs, and a write that does not land leaves
+// the refusal as it is.
+func (a *attempt) withdrawSaved() {
+	deps := a.s.deps
+	held, _, shown := a.s.held(a.kept)
+	if !shown || connector.Drained(held) || deps.Tunnel.State().Running || !a.permitted() {
+		return
+	}
+	deps.Records.Stopped(a.kept, connector.Stop{Purpose: connector.StopRequested}, deps.Now())
 }
 
 // rebind probes the shipped client and saves it as the choice.
@@ -483,12 +514,22 @@ func (a *attempt) tunnel(held connector.Settings, selected client.TunnelExecutab
 		return a.withdrawn()
 	}
 	s.sending()
+	// The tunnel may wait for an earlier client first: what the client was
+	// configured to run is then read again, and has to be where it was.
+	recheck := func(context.Context) error {
+		now, err := deps.Desktop.Resources(a.ctx)
+		now.LaunchContract = mcp.LaunchContract
+		if err == nil && now != mcp {
+			return errResourcesMoved
+		}
+		return err
+	}
 	started, err := deps.Tunnel.Start(a.kept, client.TunnelStart{
 		Executable: selected, ConnectorGeneration: generation, ComputerGeneration: computer,
 		BuildID: deps.BuildID, LaunchContractSHA256: opened.LaunchSHA256,
 		// Confirm is the last question before the one attempt, so it hears a
 		// cancellation and an expiry; Check is asked during the wait too.
-		Check: question(a.alive), Confirm: question(a.permitted),
+		Check: question(a.alive), Wait: question(a.permitted), Recheck: recheck, Confirm: question(a.permitted),
 	})
 	a.sent = err == nil || failure.Of(err) == failure.Unknown
 	// A withdrawn start that did not end ready records nothing, however its end

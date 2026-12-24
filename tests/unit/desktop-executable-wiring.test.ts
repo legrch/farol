@@ -40,7 +40,7 @@ describe("executable host wiring in main", () => {
   it("shares the const owners and the function ports by reference", async () => {
     const { source, body } = await read();
     expect(body).toContain(
-      " statePaths, buildIdentity, directory, configurationFailure: base.configurationFailure, probeCodexHost, probeTunnelClient,",
+      " statePaths, buildIdentity, directory, configurationFailure: base.configurationFailure, probeCodexHost: recordedCodexProbe(done.operationsStore, probeCodexHost), probeTunnelClient,",
     );
     expect(source).toMatch(/\nconst \{ cells, directory \} = base;/);
     expect(source).toMatch(

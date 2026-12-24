@@ -505,7 +505,9 @@ export class GuidedWorkspaceAccess {
       if (
         facts.runtime === "ready" ||
         (plan.connectWhenConfigured === true &&
-          after.nativeHosts.taskRoute === null &&
+          // A route set aside by an earlier host generation is not in use.
+          after.nativeHosts.taskRoute?.hostGeneration !==
+            after.nativeHosts.generation &&
           facts.client &&
           facts.credentialStored &&
           facts.tunnelId !== null)

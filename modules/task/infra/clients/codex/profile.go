@@ -18,6 +18,8 @@ type ProfileSelection struct {
 	Followup  FollowupQualification
 	// Zero leaves the lifetime without stop.
 	Interrupt InterruptQualification
+	// Zero leaves a handed off task without create and follow-up.
+	Message MessageQualification
 }
 
 func (s ProfileSelection) Binding() task.Binding { return s.Selection.Binding }
@@ -54,7 +56,7 @@ type Native struct {
 func NewNative() *Native {
 	boundary, reads := nativeBoundaries()
 	return &Native{Verifier: boundary(), Reads: reads, Clients: &ProfileClients{New: func(s ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*Client, error) {
-		return New(Options{Selection: s.Selection, Followup: s.Followup, Interrupt: s.Interrupt, Boundary: boundary(), Now: time.Now, Recheck: grant, RecheckDispatch: dispatch})
+		return New(Options{Selection: s.Selection, Followup: s.Followup, Interrupt: s.Interrupt, Message: s.Message, Boundary: boundary(), Now: time.Now, Recheck: grant, RecheckDispatch: dispatch})
 	}}}
 }
 
@@ -89,7 +91,7 @@ func ProfileAuthority(o SelectionAuthorityOptions) func() (clientport.ProfileAut
 // ProfileCurrent pairs the sealed selection of an authority with the
 // construction of that authority, so the two cannot name different grants.
 func ProfileCurrent(o SelectionAuthorityOptions) (clientport.ProfileSelection, func() (clientport.ProfileAuthority, error)) {
-	return ProfileSelection{Selection: o.Selected.Selection, Followup: o.Selected.Followup, Interrupt: o.Selected.Interrupt}, ProfileAuthority(o)
+	return ProfileSelection{Selection: o.Selected.Selection, Followup: o.Selected.Followup, Interrupt: o.Selected.Interrupt, Message: o.Selected.Message}, ProfileAuthority(o)
 }
 
 // PublishedTurn follows one live publication over a fixed host and private

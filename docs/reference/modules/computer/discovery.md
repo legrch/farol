@@ -2,7 +2,7 @@
 
 Status: owned source/native fixture implementation; UNACCEPTED dependencies and
 required boundary review remain pending. No public route, installed runtime or
-owner/provider acceptance is claimed. The active TS/Python executors remain.
+owner/provider acceptance is claimed.
 
 ## Composition proposal
 

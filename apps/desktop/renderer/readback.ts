@@ -18,6 +18,7 @@ import type {
   WindowSnapshot,
 } from "../../../src/ui/renderer/contract";
 import type { ChatHistoryContext } from "../../../src/pkg/ipc/history";
+import { engineDown } from "../../../src/pkg/ipc/runtime";
 import { BootstrapProjectionSchema } from "./snapshot";
 
 /*
@@ -248,11 +249,13 @@ export function createReadback(ports: ReadbackPorts): Readback {
       effects.adoptHistoryContext(parsed.data.chatHistoryContext ?? null);
       if (parsed.data.connectionStatus !== undefined)
         effects.connection.adopt(parsed.data, connectionRead);
+      const engine = parsed.data.engine;
       const status =
         parsed.data.configuration.status === "ready" &&
         tasksAccepted &&
         staleRevision === counters.stale() &&
-        runtime === "ready"
+        runtime === "ready" &&
+        !engineDown(engine)
           ? "current"
           : "stale";
       // A later valid bootstrap with the same context must not revive cached
@@ -261,6 +264,10 @@ export function createReadback(ports: ReadbackPorts): Readback {
       ports.patch({
         status,
         runtime,
+        ...(engine
+          ? { engine, engineRestarts: parsed.data.engineRestarts ?? 0 }
+          : {}),
+        readFailed: false,
       });
       effects.reconcileSignIn();
       if (ports.disposed())
@@ -301,6 +308,7 @@ export function createReadback(ports: ReadbackPorts): Readback {
       if (!counters.order.isLatest(order))
         return { status: "unqualified", reason: "superseded" };
       effects.stale();
+      ports.patch({ readFailed: true });
       return { status: "unqualified", reason: "transport-unknown" };
     }
   }

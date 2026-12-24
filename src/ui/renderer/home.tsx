@@ -3,7 +3,12 @@ import { commandAllowed, refusalAnswered } from "./command-eligibility";
 import { computerSetup } from "./computer-setup";
 import { connectionPresentation } from "../../../apps/desktop/renderer/connection-presentation";
 import { setupChecklist } from "./setup-navigation";
-import { connectorVerificationInFlight, setupStepCheck } from "./setup-gate";
+import { pingRefusalText } from "../../../apps/desktop/renderer/probe";
+import {
+  connectorVerificationInFlight,
+  setupStepCheck,
+  setupProves,
+} from "./setup-gate";
 import { useSetupIntents, retainedSetupIntents } from "./settings";
 import { unresolvedActions } from "../../../apps/desktop/renderer/actions";
 import {
@@ -14,6 +19,7 @@ import {
 import { connectorWorkspaceSelection } from "../../pkg/product-settings/choice";
 import { selectedConnectorApp } from "../../pkg/product-settings/connector-app-selection";
 import type { RendererFacade, WindowSnapshot } from "./contract";
+import { engineDown } from "../../pkg/ipc/runtime";
 
 type Props = { snapshot: WindowSnapshot; facade: RendererFacade };
 
@@ -161,11 +167,14 @@ export function Home({ snapshot, facade }: Props) {
         task.agent?.phase ?? task.lifecycle,
       ),
   );
+  // A refusal stays only while it can still be true: no later attempt went
+  // through, and no passing setup step proves what it was for.
   const refused = Object.values(snapshot.intents).filter(
     (intent) =>
       intent.state === "refused" &&
       !intent.cancelled &&
-      !refusalAnswered(intent, snapshot.intents),
+      !refusalAnswered(intent, snapshot.intents) &&
+      !setupProves(intent, snapshot, local),
   );
   const recent = activityGroups(
     [...snapshot.activity]
@@ -191,7 +200,11 @@ export function Home({ snapshot, facade }: Props) {
         "connection.health",
       ].includes(entry.kind),
   );
+  // What the engine does or could do is not said while it is down: its own
+  // line and message say that. What was last read of tasks stays.
+  const down = engineDown(snapshot.engine);
   const progress =
+    !down &&
     !snapshot.independentSession &&
     (restoring ||
       checking ||
@@ -259,7 +272,7 @@ export function Home({ snapshot, facade }: Props) {
           </div>
         </section>
       ) : null}
-      {snapshot.configuration?.status === "error" ? (
+      {!down && snapshot.configuration?.status === "error" ? (
         <section className="home-status-card home-health-warning" role="status">
           <div>
             <h2>Setup evidence is unavailable</h2>
@@ -284,7 +297,8 @@ export function Home({ snapshot, facade }: Props) {
           checking={checking}
           facade={facade}
         />
-      ) : checklist.completed &&
+      ) : !down &&
+        checklist.completed &&
         !working &&
         !checking &&
         !snapshot.independentSession ? (
@@ -338,7 +352,8 @@ export function Home({ snapshot, facade }: Props) {
                 : "Review connection"}
           </button>
         </section>
-      ) : !working &&
+      ) : !down &&
+        !working &&
         !checking &&
         !(snapshot.independentSession && checklist.completed) ? (
         <section className="home-setup-card" aria-labelledby="home-setup-title">
@@ -391,105 +406,110 @@ export function Home({ snapshot, facade }: Props) {
         </section>
       ) : snapshot.independentSession ? null : (
         <>
-          <section className="home-status-card" aria-label="Connection status">
-            <span
-              className="home-working-mark"
-              data-attention={connection.attention || undefined}
-              aria-hidden="true"
+          {down ? null : (
+            <section
+              className="home-status-card"
+              aria-label="Connection status"
             >
-              {checking
-                ? "…"
-                : connection.connected || connection.savedSetupReady
-                  ? "✓"
-                  : "!"}
-            </span>
-            <div>
-              <h2>
+              <span
+                className="home-working-mark"
+                data-attention={connection.attention || undefined}
+                aria-hidden="true"
+              >
                 {checking
-                  ? "Checking connection…"
-                  : connection.transportNeedsAttention
-                    ? "Connection needs attention"
-                    : connection.connected
-                      ? "Connected"
-                      : connection.unconfirmedSavedSetup
-                        ? "Connection not confirmed"
-                        : connection.savedSetupReady
-                          ? "Setup complete"
-                          : "ChatGPT connection needs a check"}
-              </h2>
-              <p>
-                {checking ? (
-                  "Waiting for the current connection check."
-                ) : connection.transportNeedsAttention ? (
-                  snapshot.connectionStatus?.detail
-                ) : (
-                  <>
-                    {connection.connected && computer.externalAccessVerified
-                      ? "ChatGPT can reach this Mac"
-                      : connection.connected && connection.savedSetupReady
-                        ? "Your ChatGPT setup is saved"
-                        : connection.connected
-                          ? "The tunnel is live"
+                  ? "…"
+                  : connection.connected || connection.savedSetupReady
+                    ? "✓"
+                    : "!"}
+              </span>
+              <div>
+                <h2>
+                  {checking
+                    ? "Checking connection…"
+                    : connection.transportNeedsAttention
+                      ? "Connection needs attention"
+                      : connection.connected
+                        ? "Connected"
+                        : connection.unconfirmedSavedSetup
+                          ? "Connection not confirmed"
                           : connection.savedSetupReady
-                            ? "Your ChatGPT setup is saved"
-                            : "Connection available · Check the ChatGPT app connection"}{" "}
-                    · {workspaceCount}{" "}
-                    {workspaceCount === 1 ? "workspace" : "workspaces"}
-                  </>
-                )}
-              </p>
-              <details className="home-connection-details">
-                <summary>Connection details</summary>
-                <p>Local connection checked {checkedTime(snapshot)}.</p>
-                {!(connection.connected && computer.externalAccessVerified) &&
-                  previousCheck && (
-                    <p>
-                      {previousCheck.currentSettings
-                        ? "Last ChatGPT verification"
-                        : "Earlier ChatGPT verification (previous settings)"}
-                      : {previousCheck.when}
-                    </p>
+                            ? "Setup complete"
+                            : "ChatGPT connection needs a check"}
+                </h2>
+                <p>
+                  {checking ? (
+                    "Waiting for the current connection check."
+                  ) : connection.transportNeedsAttention ? (
+                    snapshot.connectionStatus?.detail
+                  ) : (
+                    <>
+                      {connection.connected && computer.externalAccessVerified
+                        ? "ChatGPT can reach this Mac"
+                        : connection.connected && connection.savedSetupReady
+                          ? "Your ChatGPT setup is saved"
+                          : connection.connected
+                            ? "The tunnel is live"
+                            : connection.savedSetupReady
+                              ? "Your ChatGPT setup is saved"
+                              : "Connection available · Check the ChatGPT app connection"}{" "}
+                      · {workspaceCount}{" "}
+                      {workspaceCount === 1 ? "workspace" : "workspaces"}
+                    </>
                   )}
-                {!connection.transportNeedsAttention &&
-                  !connection.unconfirmedSavedSetup &&
-                  (connection.connected || connection.savedSetupReady) && (
-                    <button
-                      disabled={
-                        snapshot.update.phase === "applying" ||
-                        !commandAllowed(
-                          snapshot,
-                          "connector.check-health",
-                          undefined,
-                          local,
-                        )
-                      }
-                      onClick={() => void checkNow()}
-                    >
-                      Check local connection
-                    </button>
-                  )}
-              </details>
-            </div>
-            {connection.transportNeedsAttention ? (
-              <button
-                onClick={() =>
-                  facade.navigate({ area: "setup", setupStep: "connection" })
-                }
-              >
-                Review connection
-              </button>
-            ) : connection.connected ||
-              connection.savedSetupReady ||
-              checking ? null : (
-              <button
-                onClick={() =>
-                  facade.navigate({ area: "setup", setupStep: "attachment" })
-                }
-              >
-                Review ChatGPT connection
-              </button>
-            )}
-          </section>
+                </p>
+                <details className="home-connection-details">
+                  <summary>Connection details</summary>
+                  <p>Local connection checked {checkedTime(snapshot)}.</p>
+                  {!(connection.connected && computer.externalAccessVerified) &&
+                    previousCheck && (
+                      <p>
+                        {previousCheck.currentSettings
+                          ? "Last ChatGPT verification"
+                          : "Earlier ChatGPT verification (previous settings)"}
+                        : {previousCheck.when}
+                      </p>
+                    )}
+                  {!connection.transportNeedsAttention &&
+                    !connection.unconfirmedSavedSetup &&
+                    (connection.connected || connection.savedSetupReady) && (
+                      <button
+                        disabled={
+                          snapshot.update.phase === "applying" ||
+                          !commandAllowed(
+                            snapshot,
+                            "connector.check-health",
+                            undefined,
+                            local,
+                          )
+                        }
+                        onClick={() => void checkNow()}
+                      >
+                        Check local connection
+                      </button>
+                    )}
+                </details>
+              </div>
+              {connection.transportNeedsAttention ? (
+                <button
+                  onClick={() =>
+                    facade.navigate({ area: "setup", setupStep: "connection" })
+                  }
+                >
+                  Review connection
+                </button>
+              ) : connection.connected ||
+                connection.savedSetupReady ||
+                checking ? null : (
+                <button
+                  onClick={() =>
+                    facade.navigate({ area: "setup", setupStep: "attachment" })
+                  }
+                >
+                  Review ChatGPT connection
+                </button>
+              )}
+            </section>
+          )}
           {(actionable.length > 0 ||
             tasks.length > 0 ||
             refused.length > 0) && (
@@ -546,19 +566,30 @@ export function Home({ snapshot, facade }: Props) {
                   <span className="home-link">Review</span>
                 </button>
               ))}
-              {refused.map((intent) => (
-                <button
-                  className="home-row"
-                  key={intent.id}
-                  onClick={() => facade.navigate({ area: "setup" })}
-                >
-                  <span className="home-row-label">
-                    An action could not finish
-                    <small>Review setup before trying again</small>
-                  </span>
-                  <span className="home-link">Review</span>
-                </button>
-              ))}
+              {refused.map((intent) => {
+                const ping = intent.id.startsWith("connection-test:run:");
+                return (
+                  <button
+                    className="home-row"
+                    key={intent.id}
+                    onClick={() =>
+                      facade.navigate({ area: ping ? "activity" : "setup" })
+                    }
+                  >
+                    <span className="home-row-label">
+                      {ping
+                        ? "Ping did not go through"
+                        : "An action could not finish"}
+                      <small>
+                        {ping
+                          ? pingRefusalText(intent.code)
+                          : "Review setup before trying again"}
+                      </small>
+                    </span>
+                    <span className="home-link">Review</span>
+                  </button>
+                );
+              })}
             </section>
           )}
         </>

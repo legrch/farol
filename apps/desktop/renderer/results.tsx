@@ -1,3 +1,4 @@
+import { engineDown } from "../../../src/pkg/ipc/runtime";
 import type { Intent } from "../../../src/ui/renderer/contract";
 import { intention } from "./intents";
 import { Group, type PageProps } from "./page";
@@ -25,6 +26,8 @@ export function WorkspaceEditResults({
           : intent.state === "refused"
             ? "Refused"
             : "Confirmed";
+  // Reading a result and recording it both need the engine.
+  const down = engineDown(snapshot.engine);
   return [...operations].map((operationId) => {
     const applied = snapshot.intents[`${applyPrefix}${operationId}`];
     const observation = snapshot.intents[`observe:${operationId}`];
@@ -65,43 +68,44 @@ export function WorkspaceEditResults({
               " Delivery recorded. This does not change the edit outcome."}
           </p>
         )}
-        {settings.computer.pendingEdit?.operationId === operationId && (
-          <>
-            <p className="description">
-              {settings.computer.workspaces.some(
-                (workspace) =>
-                  workspace.workspaceId ===
-                  settings.computer.pendingEdit!.workspaceId,
-              )
-                ? "Observe this existing edit to retrieve its result without repeating the edit."
-                : "The folder of this edit was removed. Observe the edit to see what Farol recorded."}
-            </p>
-            <button
-              type="button"
-              className="subtle"
-              disabled={
-                snapshot.status !== "current" ||
-                unsettled(observation) ||
-                acknowledgement?.state === "pending"
-              }
-              onClick={() => {
-                const current = facade.getSnapshot();
-                if (
-                  current.status === "current" &&
-                  current.configuration?.status === "ready" &&
-                  current.configuration.settings.computer.pendingEdit
-                    ?.operationId === operationId &&
-                  !unsettled(current.intents[`observe:${operationId}`]) &&
-                  current.intents[`ack:${operationId}`]?.state !== "pending"
+        {!down &&
+          settings.computer.pendingEdit?.operationId === operationId && (
+            <>
+              <p className="description">
+                {settings.computer.workspaces.some(
+                  (workspace) =>
+                    workspace.workspaceId ===
+                    settings.computer.pendingEdit!.workspaceId,
                 )
-                  void facade.observeWorkspaceEdit(operationId);
-              }}
-            >
-              Observe existing edit
-            </button>
-          </>
-        )}
-        {awaitingDelivery && (
+                  ? "Observe this existing edit to retrieve its result without repeating the edit."
+                  : "The folder of this edit was removed. Observe the edit to see what Farol recorded."}
+              </p>
+              <button
+                type="button"
+                className="subtle"
+                disabled={
+                  snapshot.status !== "current" ||
+                  unsettled(observation) ||
+                  acknowledgement?.state === "pending"
+                }
+                onClick={() => {
+                  const current = facade.getSnapshot();
+                  if (
+                    current.status === "current" &&
+                    current.configuration?.status === "ready" &&
+                    current.configuration.settings.computer.pendingEdit
+                      ?.operationId === operationId &&
+                    !unsettled(current.intents[`observe:${operationId}`]) &&
+                    current.intents[`ack:${operationId}`]?.state !== "pending"
+                  )
+                    void facade.observeWorkspaceEdit(operationId);
+                }}
+              >
+                Observe existing edit
+              </button>
+            </>
+          )}
+        {!down && awaitingDelivery && (
           <>
             <p className="description">
               Review the result above, then record its delivery before preparing

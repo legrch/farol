@@ -12,6 +12,9 @@
 // when the system answers that it does not exist. Everything else stays
 // unknown, and an unknown start or configuration forbids another one.
 //
+// A client of a backend that was killed may still run for a moment, so each
+// client inherits a lock that the next start must take first.
+//
 // Before the client is run at all, its executable is verified against the
 // selected digest. The key reaches it only as a file: reference.
 package tunnel

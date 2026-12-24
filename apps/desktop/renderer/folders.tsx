@@ -3,7 +3,12 @@ import type {
   ApprovedProductWorkspace,
   ProductConfigurationCommand,
 } from "../../../src/pkg/product-settings/contract";
-import { folderAccessChecked, folderDisplayName } from "../../../src/ui/access";
+import {
+  folderAccessChecked,
+  folderDisplayName,
+  folderLimitNotice,
+} from "../../../src/ui/access";
+import { engineDown } from "../../../src/pkg/ipc/runtime";
 import { GuidedWorkspaceAccess } from "../../../src/ui/workspace";
 import { onboardingFacts } from "../../../src/ui/onboarding";
 import type {
@@ -284,6 +289,7 @@ export function Folders(props: PageProps) {
   // Only the window's own run under way holds what takes access away.
   const running = adding || folderFlow.busy;
   const paused = running || folderFlow.access.requiresReadback();
+  const tooMany = folderLimitNotice(settings.computer.workspaces);
   const commandsReady =
     settings.computer.commands === "workspace" &&
     settings.computer.filePolicy === "approved-roots-v1" &&
@@ -395,10 +401,12 @@ export function Folders(props: PageProps) {
                   </>
                 ) : (
                   <>
-                    <span>
-                      {actions.computerPauseReason ??
-                        "Workspace access has not passed its check."}
-                    </span>
+                    {!engineDown(snapshot.engine) && (
+                      <span>
+                        {actions.computerPauseReason ??
+                          "Workspace access has not passed its check."}
+                      </span>
+                    )}
                     <button
                       type="button"
                       className="text-button"
@@ -441,6 +449,11 @@ export function Folders(props: PageProps) {
           );
         })}
       </div>
+      {tooMany && (
+        <p className="description" role="status">
+          {tooMany}
+        </p>
+      )}
       <button
         type="button"
         className={

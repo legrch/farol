@@ -153,11 +153,14 @@ describe("shell chrome", () => {
     click("view.toggle-sidebar");
     click("view.quick-switcher");
     click("app.settings");
+    await settle();
     click("app.updates");
     await settle();
     expect(log.slice(1)).toEqual([
       "sidebar",
       "switcher",
+      "contain",
+      "ensure",
       "publish:open-settings:settings-command",
       "focus",
       "contain",
@@ -204,6 +207,20 @@ describe("shell chrome", () => {
     state.hooks[0]![1]();
     chrome.closeStartupSplash();
     expect(log).toEqual(["splash:Farol title", "splash:close"]);
+  });
+
+  it("keeps one splash when asked again, and shows a new one once closed", () => {
+    const { chrome, log } = fixture();
+    chrome.showStartupSplash();
+    chrome.showStartupSplash();
+    expect(log).toEqual(["splash:Farol title"]);
+    chrome.closeStartupSplash();
+    chrome.showStartupSplash();
+    expect(log).toEqual([
+      "splash:Farol title",
+      "splash:close",
+      "splash:Farol title",
+    ]);
   });
 
   it("shows no splash in the E2E lane, read when asked", () => {

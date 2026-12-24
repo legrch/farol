@@ -266,6 +266,7 @@ describe("model.preview", () => {
       providerBlockStatus: "install",
       providerBlockDiff: "+block",
       providerBlockTokenRedacted: true,
+      providerBlockCompaction: "unavailable",
       providerSelectionRequested: false,
     });
     expect(s.events).toEqual([
@@ -300,6 +301,7 @@ describe("model.preview", () => {
       providerBlockStatus: "update",
       providerBlockDiff: "~block",
       providerBlockTokenRedacted: false,
+      providerBlockCompaction: "unavailable",
       providerSelectionRequested: true,
       providerSelectionStatus: "install",
       providerSelectionDiff: "+selection",
@@ -332,6 +334,7 @@ describe("model.preview", () => {
       configPath,
       providerBlockStatus: "conflict",
       providerBlockConflicts: conflicts,
+      providerBlockCompaction: "unavailable",
       providerSelectionRequested: true,
       providerSelectionStatus: "conflict",
       providerSelectionConflicts: [
@@ -349,6 +352,7 @@ describe("model.preview", () => {
       kind: "model.config-preview",
       configPath,
       providerBlockStatus: "noop",
+      providerBlockCompaction: "unavailable",
       providerSelectionRequested: true,
       providerSelectionStatus: "noop",
     });
@@ -368,6 +372,7 @@ describe("model.preview", () => {
       configPath,
       providerBlockStatus: "insecure_permissions",
       providerBlockInsecureMode: 0o666,
+      providerBlockCompaction: "unavailable",
       providerSelectionRequested: true,
     });
     expect(s.ports.previewFarolModelProviderSelection).not.toHaveBeenCalled();
@@ -387,6 +392,7 @@ describe("model.preview", () => {
         kind: "model.config-preview",
         configPath,
         providerBlockStatus: status,
+        providerBlockCompaction: "unavailable",
         providerSelectionRequested: true,
       });
       expect(s.ports.previewFarolModelProviderSelection).not.toHaveBeenCalled();

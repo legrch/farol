@@ -407,6 +407,7 @@ func TestTakingAccessAwayWaitsForNoStop(t *testing.T) {
 			w.unconfirmed, w.running, w.failures["halt"] = true, true, true
 		}, unconfirmed},
 		"a Stop marker that cannot be read": {func(w *world) { w.failures["unconfirmed"] = true }, unconfirmed},
+		"an original stop that restricts":   {func(w *world) { w.pending = true }, refused},
 		"an effect without an end":          {func(w *world) { w.unresolved, w.running = true, true }, refused},
 		"a runtime of unknown outcome": {func(w *world) {
 			w.saved = w.saved.With("connectors.secureMcp.runtime.state", "outcome_unknown").
@@ -442,13 +443,6 @@ func TestTakingAccessAwayWaitsForNoStop(t *testing.T) {
 		if got := change(t, s, w, text); got.Status != Refused || got.Code != "CODEX_HOST_TASK_IN_PROGRESS" || got.Applied {
 			t.Error("an agent holds its own grant", text, got.Status, got.Code)
 		}
-		// An original stop that never ended fences every publication: it is
-		// named, since nothing that passes ends it.
-		s, w = open(t)
-		w.pending, w.unconfirmed = true, true
-		if got := change(t, s, w, text); got.Status != Refused || got.Code != codeStopUnfinished || got.Applied {
-			t.Error("over an unfinished original stop", text, got.Status, got.Code)
-		}
 	}
 }
 
@@ -466,6 +460,7 @@ func TestAReductionKeepsOnRecordWhatNothingStopped(t *testing.T) {
 		"then stopped":       {func(w *world) { w.running, w.unconfirmed = true, true }, true, false},
 		"an effect outlives": {func(w *world) { w.running, w.unresolved = true, true }, true, true},
 		"an unconfirmed Stop with nothing running": {func(w *world) { w.unconfirmed = true }, false, true},
+		"an original stop that restricts":          {func(w *world) { w.pending = true }, false, true},
 		"an idle Stop that fails":                  {func(w *world) { w.failures["confirm"] = true }, false, true},
 		"an idle Stop":                             {func(*world) {}, false, false},
 	} {

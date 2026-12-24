@@ -149,3 +149,19 @@ func TestTheClientOfAStartWaitsForItsAdapterAndItsHost(t *testing.T) {
 		t.Fatal(err, before, adapter.stops)
 	}
 }
+
+// Before any call built an owner a client may still have been left, so a Stop
+// asks about it and builds nothing.
+func TestAStopWithoutAnOwnerAsksAboutAClientThatWasLeft(t *testing.T) {
+	left := errors.New("held")
+	adapter := New(func(Host, func(client.TunnelReport)) (client.Tunnel, error) {
+		t.Error("an owner was built")
+		return nil, errors.New("built")
+	})
+	t.Cleanup(func() { _ = adapter.Close() })
+	stopping := Client{Adapter: func() *Adapter { return adapter }, Host: func() (Host, bool) { return Host{}, false },
+		Unowned: func() error { return left }}
+	if err := stopping.Stop(); !errors.Is(err, left) {
+		t.Fatal(err)
+	}
+}

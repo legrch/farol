@@ -134,12 +134,11 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 	if err != nil {
 		return s.unknown(ctx, codeUnconfirmed)
 	}
-	if ledger.Pending() {
-		// That stop fences every publication, of a narrower approval too, and
-		// nothing finishes it: who takes access away is told so.
-		if reduces {
-			return s.refused(ctx, codeStopUnfinished)
-		}
+	// An original stop that restricts holds no change which takes access away:
+	// the store then refuses every read, so nothing is served meanwhile, and the
+	// settings owner saves the narrower document without publishing it.
+	restricted := ledger.Pending()
+	if restricted && !reduces {
 		return s.refused(ctx, codeTransition)
 	}
 	// The reservation refuses a start, not a check: with the slot nothing of the
@@ -156,7 +155,7 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 		// A connector that runs is stopped as any Stop stops it, with no
 		// original stop that would have to be finished, and the change is made
 		// whether or not the stop is confirmed.
-		unstopped = failed != nil || unconfirmed || s.unsettled(ctx)
+		unstopped = failed != nil || unconfirmed || restricted || s.unsettled(ctx)
 		switch {
 		case s.deps.Connector.Running():
 			if s.unsaved(ctx, command.Command) {

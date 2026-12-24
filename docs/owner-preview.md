@@ -1,6 +1,6 @@
 # Farol owner beta
 
-> Engineering reference with historical UI and fixture descriptions. For current ordinary setup, use [First connection](start/first-connection.md) and [Folder access](guides/folder-access.md). In particular, the current Add workspace action saves Read & write, and no Tasks/Shell/Agent activation is implied by older control descriptions below. The local-promotion section remains a developer/owner path, not a public ZIP installer.
+> Engineering reference with historical UI and fixture descriptions. For current ordinary setup, use [First connection](start/first-connection.md) and [Folder access](guides/folder-access.md). In particular, the current Add workspace action saves Read only, no Tasks/Shell/Agent activation is implied by older control descriptions below, and controls named below such as **Check inside Farol**, **Check manually in external ChatGPT**, **Workspace shell** and **Approve full Git and user settings** are not in the current app. The local-promotion section remains a developer/owner path, not a public ZIP installer.
 
 ## Open it
 

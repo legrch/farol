@@ -57,6 +57,28 @@ type BindCommand struct {
 	RootIdentity     authority.RootIdentity
 }
 
+// bindable refuses to add a folder without identity to what a publication
+// serves where it would not hold it: the whole list would then be served to
+// none. An older profile may hold such a folder beside a full list.
+func bindable(computer snapshot.Computer, folder *snapshot.Workspace) error {
+	if folder.RootIdentity != nil {
+		return nil
+	}
+	served, excluded := 0, len(folder.ExcludedPaths)
+	for _, w := range computer.Workspaces {
+		if w.RootIdentity != nil {
+			served, excluded = served+1, excluded+len(w.ExcludedPaths)
+		}
+	}
+	switch {
+	case served >= authority.ApprovedWorkspaces:
+		return FoldersFull
+	case len(folder.ExcludedPaths) > 0 && excluded > authority.ApprovedExclusions:
+		return InputInvalid
+	}
+	return nil
+}
+
 // Bind records the measurement. It is not a successful check, so the folder's
 // last check is withdrawn.
 func Bind(state State, cmd BindCommand) (Delta, error) {
@@ -66,6 +88,9 @@ func Bind(state State, cmd BindCommand) (Delta, error) {
 	}
 	if state.Revision != cmd.ExpectedRevision || current.Root != cmd.ExpectedRoot || current.RootIdentity != nil {
 		return Delta{}, RootChanged
+	}
+	if err := bindable(state.Computer, current); err != nil {
+		return Delta{}, err
 	}
 	next := edit(revise(state), cmd.WorkspaceID, func(w snapshot.Workspace) snapshot.Workspace {
 		identity := cmd.RootIdentity
@@ -101,6 +126,9 @@ func Verify(state State, cmd VerifyCommand) (Delta, error) {
 	if cmd.ExpectedGeneration != nil && state.Computer.Generation != *cmd.ExpectedGeneration ||
 		cmd.ExpectedRoot != nil && current.Root != *cmd.ExpectedRoot {
 		return Delta{}, RootChanged
+	}
+	if err := bindable(state.Computer, current); err != nil {
+		return Delta{}, err
 	}
 	identity := cmd.RootIdentity
 	if current.RootIdentity != nil {

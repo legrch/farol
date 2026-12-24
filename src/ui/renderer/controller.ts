@@ -75,9 +75,11 @@ import {
   launchDestination,
   layoutArguments,
   navigatePatch,
+  selectionAfter,
   startupStatus,
   travelPatch,
   welcomeDestination,
+  withoutGoneTask,
 } from "./projection";
 import {
   validNavigation,
@@ -100,6 +102,7 @@ import {
   BrowserRouteStatusSchema,
   BrowserHistoryStateSchema,
   BrowserHistoryReplySchema,
+  type EngineAction,
 } from "../../pkg/ipc/runtime";
 import { TaskSurfaceStatusSchema } from "../../pkg/ipc/surface";
 import {
@@ -316,6 +319,18 @@ export class WindowController implements RendererFacade {
   };
   private patch(value: Partial<WindowSnapshot>): void {
     if (this.disposed) return;
+    // main has left a chat that is gone, and so does the window: the shown
+    // history entry takes the new chat, so no entry is added.
+    const taskId = value.tasks ? selectionAfter(this.state, value.tasks) : null;
+    if (taskId !== null) {
+      const destination = { ...this.state.destination, taskId };
+      this.history = reduceHistory(this.history, {
+        kind: "replace",
+        destination,
+      });
+      this.draft.select(taskId);
+      value = { ...value, destination };
+    }
     // Main's recovery statement is advisory and describes one document. It is
     // dropped the moment the window's own document stops being that one.
     if (
@@ -326,6 +341,9 @@ export class WindowController implements RendererFacade {
       if (next.credentialRecovery && !credentialRecoveryMatches(next))
         value = { ...value, credentialRecovery: null };
     }
+    // The message of an engine that keeps stopping must not lie behind a sheet.
+    if (value.engine === "stopped" && this.state.engine !== "stopped")
+      value = { ...value, ...closedOverlayPatch(this.state) };
     this.signin.supersedeReturnAttempt(value);
     // General configuration publication cannot overwrite this independent read.
     // Navigation retires pending reads. A settled document sample remains visible
@@ -353,7 +371,7 @@ export class WindowController implements RendererFacade {
       return;
     this.state = immutable({ ...this.state, ...value });
     for (const listener of this.listeners) listener();
-    if (value.status !== undefined) this.presentation();
+    if (value.status !== undefined || taskId !== null) this.presentation();
   }
   /** Called exactly once by the window entrypoint, outside React. */
   start(): Promise<void> {
@@ -634,6 +652,10 @@ export class WindowController implements RendererFacade {
   }
   async refresh(): Promise<void> {
     await this.refreshReadback();
+  }
+  async engine(action: EngineAction): Promise<void> {
+    // What came of it is what the next bootstrap says.
+    await this.api.engine?.(action)?.catch(() => undefined);
   }
   refreshSignInStatus(): void {
     if (
@@ -1290,8 +1312,11 @@ export class WindowController implements RendererFacade {
   private travelSection(direction: -1 | 1): void {
     if (this.disposed || this.state.update.phase === "applying") return;
     const wasSignIn = this.signin.onEntry();
-    const traveled = reduceHistory(this.history, { kind: "travel", direction });
+    let traveled = reduceHistory(this.history, { kind: "travel", direction });
     if (traveled === this.history) return;
+    // An earlier entry may name a chat that is gone since.
+    if (this.readback.tasksInitialized())
+      traveled = withoutGoneTask(traveled, this.state.tasks);
     this.presentationRevision++;
     const destination = currentDestination(traveled);
     if (destination.taskId !== this.state.destination.taskId)
@@ -1366,11 +1391,21 @@ export class WindowController implements RendererFacade {
     });
     this.presentation();
   }
+  private sheetsHeld(): boolean {
+    return (
+      this.state.update.phase === "applying" && this.state.engine !== "stopped"
+    );
+  }
   overlay(kind: WindowSnapshot["overlay"]): void {
     if (kind !== "none" && !sheets.includes(kind)) return;
     // Applying admission owns presentation until a newer update result settles.
     // Host layout rejects these changes too; keep both owners on the same view.
-    if (this.disposed || this.state.update.phase === "applying") return;
+    // Only closing over a stopped engine passes, as it does there.
+    const held =
+      kind === "none"
+        ? this.sheetsHeld()
+        : this.state.update.phase === "applying";
+    if (this.disposed || held) return;
     if (kind === "update" && this.api.openUpdates) {
       this.api.openUpdates();
       return;
@@ -1380,7 +1415,7 @@ export class WindowController implements RendererFacade {
     this.presentation();
   }
   dismissOverlay(): void {
-    if (this.disposed || this.state.update.phase === "applying") return;
+    if (this.disposed || this.sheetsHeld()) return;
     this.presentationRevision++;
     this.patch(closedOverlayPatch(this.state));
     this.presentation();
@@ -1407,7 +1442,9 @@ export class WindowController implements RendererFacade {
   presentation(): void {
     if (this.disposed) return;
     const state = this.state;
-    if (state.update.phase === "applying") {
+    // An update being applied holds the window still, but the page must not
+    // stay over the message of an engine that keeps stopping.
+    if (state.update.phase === "applying" && state.engine !== "stopped") {
       this.presentationDeferred = true;
       return;
     }

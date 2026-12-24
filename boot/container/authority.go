@@ -18,6 +18,7 @@ import (
 	startdesktop "github.com/legrch/farol/modules/computer/desktop/start"
 	tunneldesktop "github.com/legrch/farol/modules/computer/desktop/tunnel"
 	"github.com/legrch/farol/modules/computer/infra/admission"
+	tunnelinfra "github.com/legrch/farol/modules/computer/infra/tunnel"
 	systemclock "github.com/legrch/farol/pkg/clock"
 )
 
@@ -55,7 +56,12 @@ func (a *authorityArea) compose() {
 	session := &connectordesktop.StartSession{Host: r.connector.Host, Publication: connectordesktop.Acknowledged(r.ingress.root),
 		LifecycleRoot: computerAuthority(a.directory), NewID: folderdesktop.NewID}
 	a.slot, a.starts = r.slot, &r.starting
-	a.tunnel = tunneldesktop.Client{Adapter: func() *tunneldesktop.Adapter { return r.tunnel }, Host: a.host}
+	a.tunnel = tunneldesktop.Client{Adapter: func() *tunneldesktop.Adapter { return r.tunnel }, Host: a.host,
+		// The folder is known before the desktop names what the client runs in.
+		Unowned: func() error {
+			host, _ := a.host()
+			return tunnelinfra.Unowned(host.Root)
+		}}
 	a.authority = authoritysvc.New(authoritysvc.Dependencies{
 		Records: authoritydesktop.Records{Settings: a.settings}, Stops: r.ingress.stopOwner,
 		Continuity: authoritydesktop.Continuity{Continuity: r.ingress.continuityOwner}, Lifecycle: lifecycle,

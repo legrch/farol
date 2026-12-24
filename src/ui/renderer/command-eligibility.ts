@@ -184,10 +184,9 @@ export function credentialRecoveryMatches(snapshot: WindowSnapshot): boolean {
 // that command, and only while the exact recovery is retained.
 const recoverableAttempt = /^settings:connector\.save-and-connect:/u;
 
-// These record each attempt under its own operation id, so the next attempt
+// A test records each attempt under its own operation id, so the next attempt
 // does not replace the last one. Other ids name the subject the action is on.
-const separateAttempt =
-  /^(settings:connector\.save-and-connect|connection-test:run|deep-test:run):/u;
+const separateAttempt = /^(connection-test:run|deep-test:run):/u;
 
 /** Whether a later attempt of the same action was applied after this one. */
 export function refusalAnswered(

@@ -64,6 +64,8 @@ if (process.argv.includes("--farol-updates")) {
         channels.bootstrap,
         ...(settle ? [settle] : []),
       ) as Promise<unknown>,
+    engine: (action: unknown) =>
+      ipcRenderer.invoke(channels.engine, action) as Promise<unknown>,
     configure: (command: unknown) =>
       ipcRenderer.invoke(channels.configuration, command) as Promise<unknown>,
     chatHistory: (request: unknown) =>

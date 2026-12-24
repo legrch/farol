@@ -362,6 +362,11 @@ describe("the requests", () => {
       (s) => s.recordCodexHostFailure("f"),
       { failure: "f" },
     ],
+    [
+      "codexHostFailure",
+      (s) => s.recordCodexHostFailure("unsupported", "0.177.4"),
+      { failure: "unsupported", version: "0.177.4" },
+    ],
     ["visitStep", (s) => s.markSetupVisited("verify"), { step: "verify" }],
   ])("asks Go for %s", async (kind, ask, input) => {
     const h = await attached();

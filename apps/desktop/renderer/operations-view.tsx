@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { stopRowCause } from "./actions";
+import { engineDown } from "../../../src/pkg/ipc/runtime";
 import { operationSources, operationOutcomes } from "./operations-contract";
 import {
   activityCategory,
@@ -180,15 +181,18 @@ export function OperationsActivity({
       )}
       {row.outcome === "pending" && (
         <p role="status">
-          Waiting for the result. This entry updates when the operation
-          finishes.
+          {row.inFlight
+            ? "Waiting for the result. This entry updates when the operation finishes."
+            : row.lifecycle?.phase === "started"
+              ? "No result is recorded yet. The operation may still be running. Check what it did before repeating it."
+              : "No final result is recorded in this entry. Check what the operation did before repeating it."}
         </p>
       )}
       {row.outcome === "unknown" && (
         <>
           <p>
             {row.kind === "connection.stop"
-              ? stopRowCause(snapshot, row)
+              ? stopRowCause(snapshot, row, engineDown(snapshot.engine))
               : "The recorded outcome remains unconfirmed. Do not repeat the action."}
           </p>
           <button onClick={() => facade.overlay("unresolved-actions")}>

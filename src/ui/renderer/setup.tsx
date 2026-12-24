@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { setupStepCheck } from "./setup-gate";
 import type { RendererFacade, WindowSnapshot } from "./contract";
+import { engineDown } from "../../pkg/ipc/runtime";
 import { Settings, retainedSetupIntents, useSetupIntents } from "./settings";
 import { setupChecklist } from "./setup-navigation";
 import { adjacentSetupSection, visibleSetupSection } from "./setup-checklist";
@@ -115,6 +116,8 @@ export function Setup({ snapshot, facade, onInputsChanged }: Props) {
     }
     facade.navigate({ area: "setup", setupStep });
   }
+  // The overview sums up checks that cannot be made while the engine is down.
+  const unchecked = step === "overview" && engineDown(snapshot.engine);
   const passed =
     step !== "overview" &&
     setupStepCheck(
@@ -137,15 +140,17 @@ export function Setup({ snapshot, facade, onInputsChanged }: Props) {
             ? "Your setup"
             : context[step].title}
         </h1>
-        <p className="description">
-          {step === "overview" && (checklist.completed || completedCount > 0)
-            ? checklist.completed
-              ? "Setup is complete. Current connection checks are shown on Home."
-              : "Your progress is saved. Review any step or finish the remaining setup."
-            : context[step].description}
-        </p>
+        {!unchecked && (
+          <p className="description">
+            {step === "overview" && (checklist.completed || completedCount > 0)
+              ? checklist.completed
+                ? "Setup is complete. Current connection checks are shown on Home."
+                : "Your progress is saved. Review any step or finish the remaining setup."
+              : context[step].description}
+          </p>
+        )}
       </header>
-      {step === "overview" && (
+      {step === "overview" && !unchecked && (
         <section className="setup-welcome" aria-label="Setup overview">
           <div className="setup-overview-summary" role="status">
             <strong>

@@ -24,6 +24,19 @@ const EntryBudget = 600 * time.Second
 // so the wait never passes the original bound.
 const PromotionWaitSeconds = 60
 
+// reopenReserve is what the entry budget keeps past the predecessor's exit: the
+// promotion wait, measuring the installed app again and the open.
+const reopenReserve = 180 * time.Second
+
+// GoneUntil bounds asking whether a predecessor that outlived the wait has left:
+// as late as still leaves room to reopen the app, never before the wait's end.
+func GoneUntil(until, waitUntil time.Time) time.Time {
+	if latest := until.Add(-reopenReserve); latest.After(waitUntil) {
+		return latest
+	}
+	return waitUntil
+}
+
 // WaitUntil is the live predecessor's exit bound: waitSeconds from now, never
 // beyond the original bound.
 func WaitUntil(until, now time.Time, waitSeconds int) time.Time {

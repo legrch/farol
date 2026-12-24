@@ -13,10 +13,15 @@ import {
   parseNavigationShortcuts,
   type NavigationShortcuts,
 } from "../../../src/pkg/ipc/shortcuts";
-import type { ShellOverlay, SurfaceSection } from "../../../src/pkg/ipc/shell";
+import {
+  ShellLayoutSchema,
+  type ShellOverlay,
+  type SurfaceSection,
+} from "../../../src/pkg/ipc/shell";
 import type { DesktopAdmission } from "../host/admission";
 import type { readChatHistoryView } from "../chat/history";
 import type { DesktopGoCore } from "../core/host";
+import type { EnginePort } from "../runtime/status";
 import type { OperationsStore } from "../operations/store";
 import { updatesChannels } from "../renderer/updates/contract";
 import type { readRetiredRepliesView } from "../chat/retired";
@@ -99,6 +104,9 @@ export type IpcPorts = Readonly<{
       | Readonly<{ success: false }>;
   }>;
   bootstrap: () => unknown;
+  engine: EnginePort;
+  /** The ordinary Quit, as the menu asks it. */
+  quit: () => void;
   configureProduct: (value: unknown) => unknown;
   configurationFailure: (error: "SETTINGS_UNAVAILABLE") => unknown;
   readChatHistoryView: typeof readChatHistoryView;
@@ -151,6 +159,8 @@ export function createIpc(ports: IpcPorts) {
     desktopGoCore,
     installedUpdateCommandSchema,
     bootstrap,
+    engine,
+    quit,
     configureProduct,
     configurationFailure,
     readChatHistoryView,
@@ -275,6 +285,15 @@ export function createIpc(ports: IpcPorts) {
         (settled) => ({ ...(bootstrap() as object), settled }),
       );
     });
+    ipcMain.handle(channels.engine, (event, action: unknown) => {
+      if (!isTrustedIpcSender(event, window())) return { ok: false };
+      if (action === "quit") quit();
+      // Only an engine that was given up on is asked for again.
+      else if (action === "retry" && engine.state() === "stopped")
+        engine.retry();
+      else return { ok: false };
+      return { ok: true };
+    });
     ipcMain.handle(channels.configuration, (event, value: unknown) =>
       isTrustedIpcSender(event, window())
         ? configureProduct(value)
@@ -344,7 +363,16 @@ export function createIpc(ports: IpcPorts) {
       };
     });
     ipcMain.on(channels.layout, (event, value: unknown) => {
-      if (desktopAdmission.closed() || !isTrustedIpcSender(event, window()))
+      if (!isTrustedIpcSender(event, window())) return;
+      // Once admission is closed the window moves nothing, except that the
+      // page leaves the message of an engine that keeps stopping.
+      if (
+        desktopAdmission.closed() &&
+        !(
+          engine.state() === "stopped" &&
+          ShellLayoutSchema.safeParse(value).data?.setupOpen
+        )
+      )
         return;
       applyRendererLayout(value);
     });

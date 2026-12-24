@@ -2,7 +2,9 @@ package session
 
 import (
 	"context"
+	"errors"
 
+	"github.com/legrch/farol/modules/chat/app/ports/client"
 	"github.com/legrch/farol/modules/chat/domain/session"
 )
 
@@ -125,7 +127,11 @@ func (c *Compaction) retire(ctx context.Context, current session.Session, grant 
 	receipt, err := c.deps.Retirement.Retire(ctx, session.RetirementAsk{
 		Binding: current.Binding, Epoch: current.Epoch, OperationID: current.Operation.OperationID,
 	})
-	if err != nil {
+	switch {
+	case errors.Is(err, client.ErrSummaryUnread):
+		// Nothing was retired: it is asked again.
+		return nil, StoreFailed
+	case err != nil:
 		receipt = session.Receipt{Outcome: session.ReceiptUnknown, Code: retirementUnknown}
 	}
 	switch receipt.Outcome {
