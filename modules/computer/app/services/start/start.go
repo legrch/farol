@@ -193,6 +193,12 @@ func (a *attempt) start(repair, resume bool) Outcome {
 	if !s.stopClear(a.kept) {
 		return a.end(connector.RefusedAuthority)
 	}
+	// A released Stop binds no owner. The change it cut short was his: whether
+	// the connector runs over what it left, nothing but his own start decides.
+	owner := !resume && a.from == nil
+	if !owner && !s.stopFinished(a.kept) {
+		return a.end(connector.RefusedStopUnconfirmed)
+	}
 	if !a.permitted() {
 		return a.withdrawn()
 	}
@@ -272,7 +278,12 @@ func (a *attempt) start(repair, resume bool) Outcome {
 	if held.Connector.TunnelClient == nil || held.Connector.TunnelID == nil {
 		return a.end(connector.RefusedConfigure)
 	}
-	return a.launch(held, resume)
+	outcome := a.launch(held, resume)
+	if owner && outcome.Status == Done {
+		// A write that fails closes the store; the entry then stays.
+		_ = deps.Stops.ForgetReleasedStop(a.kept)
+	}
+	return outcome
 }
 
 // rebind probes the shipped client and saves it as the choice.

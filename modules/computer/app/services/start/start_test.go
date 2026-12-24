@@ -26,12 +26,42 @@ func TestAStartRunsInItsOrder(t *testing.T) {
 	w, s := newWorld(t, "stopped")
 	outcome := run(t, s, StartCommand{})
 	want := []string{"original-stop", "verify", "key", "receipt-clear", "open", "prepare", "resources",
-		"configure", "profile-write", "doctor", "start", "runtime:ready", "challenge"}
+		"configure", "profile-write", "doctor", "start", "runtime:ready", "challenge", "forget-stop"}
 	if outcome.Status != Done || outcome.Evidence == nil || !slices.Equal(w.calls(), want) {
 		t.Fatal(outcome.Status, outcome.Code, w.calls())
 	}
 	if w.reserved || w.claimed {
 		t.Fatal("the start kept its reservation or slot")
+	}
+}
+
+// A released Stop binds the owner's own start in nothing, and every other one
+// entirely: nothing but his click connects over what it left.
+func TestOnlyTheOwnersStartConnectsOverAReleasedStop(t *testing.T) {
+	for name, command := range map[string]StartCommand{"a resume": {Resume: true}, "a resume that repairs": {Resume: true, Repair: true}} {
+		w, s := newWorld(t, "stopped")
+		w.answers["original-stop"] = "released"
+		outcome := run(t, s, command)
+		if outcome.Status != Refused || outcome.Code != string(connector.RefusedStopUnconfirmed) ||
+			!slices.Equal(w.calls(), []string{"original-stop", "original-stop"}) {
+			t.Fatal(name, outcome.Status, outcome.Code, w.calls())
+		}
+	}
+	w, s, original := lost(t)
+	w.answers["original-stop"] = "released"
+	recovered := recovery(t, s, RecoverCommand{Original: original})
+	if recovered.Status == Done || recovered.Code != string(connector.RefusedStopUnconfirmed) || len(w.opened) != 0 || w.called("forget-stop") {
+		t.Fatal(recovered.Status, recovered.Code, w.calls())
+	}
+	w, s = newWorld(t, "stopped")
+	w.answers["original-stop"] = "released"
+	if outcome := run(t, s, StartCommand{}); outcome.Status != Done || !w.called("forget-stop") {
+		t.Fatal(outcome.Status, outcome.Code, w.calls())
+	}
+	w, s = newWorld(t, "stopped")
+	w.answers["original-stop"], w.answers["verify"] = "released", "fail"
+	if outcome := run(t, s, StartCommand{}); outcome.Status == Done || w.called("forget-stop") {
+		t.Fatal("a start that did not connect gave the entry up", w.calls())
 	}
 }
 
