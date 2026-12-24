@@ -24,6 +24,9 @@ const (
 	publishBound = 5 * time.Second
 	openBound    = 5 * time.Second
 	closeBound   = 6 * time.Second
+	// limitBound is how long a start waits to ask whether the session admits
+	// another Open: a repair asks before its halt, and a Stop waits for it.
+	limitBound = time.Second
 )
 
 // The codes of what was refused before the session was asked, as the desktop's
@@ -139,10 +142,12 @@ func (s *StartSession) Open(ctx context.Context, in capability.OpenRequest) (cap
 }
 
 // LimitReached reports that the session has opened as often as its window
-// admits, and when it opens again. Where it cannot be asked, the Open itself
-// decides.
+// admits, and when it opens again. Where it cannot be asked, or not within
+// limitBound, the Open itself decides.
 func (s *StartSession) LimitReached(ctx context.Context) (time.Time, bool) {
-	out, err := s.Host.Sessions.OpenLimit(ctx, session.OpenLimitQuery{})
+	bounded, cancel := context.WithTimeout(ctx, limitBound)
+	defer cancel()
+	out, err := s.Host.Sessions.OpenLimit(bounded, session.OpenLimitQuery{})
 	if err != nil || !out.Reached {
 		return time.Time{}, false
 	}

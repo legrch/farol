@@ -45,6 +45,8 @@ type ConnectionAnswer struct {
 // ConnectionState is the connector process as this process holds it.
 type ConnectionState struct {
 	Running, Unresolved, Starting bool
+	// Recovering: what starts is the recovery of a lost connector.
+	Recovering bool
 	// Runtime names the running tunnel, empty where none runs.
 	Runtime string
 	// Session is that of the running or starting connector, or the last one of
@@ -136,8 +138,9 @@ type ConnectionResume interface {
 	Stopped()
 	Suspend()
 	Wake()
-	// View is what the window says about an unknown file mark.
-	View(context.Context) connector.FolderCheck
+	// View is what the window says about an unknown file mark, and whether Farol
+	// is giving the saved connection back by itself.
+	View(context.Context) (check connector.FolderCheck, restoring bool)
 	Close(context.Context) error
 }
 

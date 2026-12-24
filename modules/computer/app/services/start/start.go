@@ -274,7 +274,12 @@ func (a *attempt) start(repair, resume bool) Outcome {
 	}
 	// Asked before anything is stopped, so that the limit is a certain refusal:
 	// also where a recovery already stopped what it lost, and recorded that.
-	if reopens, reached := deps.Session.LimitReached(a.kept); reached {
+	// The question may wait behind the session's work: a Stop ends the wait.
+	reopens, reached := deps.Session.LimitReached(a.ctx)
+	if !a.permitted() {
+		return a.withdrawn()
+	}
+	if reached {
 		answer := s.answer(a.kept, Refused, capability.CodeStartLimit)
 		answer.RetryAt = reopens
 		return answer

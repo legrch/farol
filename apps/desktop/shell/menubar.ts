@@ -1,4 +1,7 @@
-import type { ConnectionStatusView } from "../renderer/status";
+import type {
+  ConnectionRuntime,
+  ConnectionStatusView,
+} from "../renderer/status";
 import { menuBarIconState } from "./tray";
 
 // The native menu bar item at startup. Hidden tests own no visible status
@@ -10,6 +13,24 @@ import { menuBarIconState } from "./tray";
 
 type MenuBarState = ConnectionStatusView["state"];
 type Dispose = () => void;
+
+/**
+ * Where no observation of a connection stands, the item says what the window
+ * says: Farol is connecting again, or nothing is connected.
+ */
+export function menuBarConnection(
+  view: Readonly<{ state: MenuBarState; label: string }>,
+  runtime: ConnectionRuntime,
+): Readonly<{ state: MenuBarState; label: string }> {
+  if (
+    runtime === "running" ||
+    (view.state !== "unobserved" && view.state !== "unavailable")
+  )
+    return view;
+  return runtime === "restoring" || runtime === "resuming"
+    ? { state: "reconnecting", label: "Connecting again…" }
+    : { state: view.state, label: "Not connected" };
+}
 
 export type MenuBarPorts = Readonly<{
   enabled: boolean;

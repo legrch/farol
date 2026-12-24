@@ -176,7 +176,7 @@ func (c Calls) observe(ctx context.Context, body wire.ComputerConnectorObserve) 
 	return desktop.ShapedResult("ComputerConnectorObserved", wire.ComputerConnectorObserved{Sequence: desktop.Decimal(seen.Sequence),
 		Running: seen.Running, Unresolved: seen.Unresolved, Starting: seen.Starting, Busy: seen.Busy, Reserved: seen.Reserved,
 		RuntimeGeneration: optional(seen.Runtime), Session: session(seen.Session), Folder: optional(string(seen.Folder)),
-		EarlierClient: optional(string(seen.Earlier)), KeepsStopping: seen.KeepsStopping, Reports: reports}, nil)
+		Restoring: seen.Restoring, EarlierClient: optional(string(seen.Earlier)), KeepsStopping: seen.KeepsStopping, Reports: reports}, nil)
 }
 
 func (c Calls) signal(ctx context.Context, body wire.ComputerConnectorSignal) (*desktop.Outcome, error) {

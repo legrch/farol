@@ -827,3 +827,19 @@ func TestASecondCloseSendsNothing(t *testing.T) {
 		}
 	}
 }
+
+// The limit question waits behind the session's work for limitBound at most: a
+// start that has no answer goes on to the Open, which decides.
+func TestTheLimitQuestionIsBounded(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		sessions := &hostSessions{limit: func(ctx context.Context) (*session.OpenLimitResult, error) {
+			<-ctx.Done()
+			return nil, ctx.Err()
+		}}
+		s := &StartSession{Host: Host{Sessions: sessions}}
+		began := time.Now()
+		if _, reached := s.LimitReached(context.Background()); reached || time.Since(began) != limitBound {
+			t.Fatal(time.Since(began))
+		}
+	})
+}

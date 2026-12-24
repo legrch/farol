@@ -264,6 +264,7 @@ export function createReadback(ports: ReadbackPorts): Readback {
       ports.patch({
         status,
         runtime,
+        connectionRuntime: parsed.data.connectionRuntime,
         ...(engine
           ? { engine, engineRestarts: parsed.data.engineRestarts ?? 0 }
           : {}),

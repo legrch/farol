@@ -383,15 +383,29 @@ export function setupStepCheck(
       failures: [],
     };
   const connector = settings?.connectors.secureMcp;
-  const confirmed = setupCompletionChecks(settings, {
-    buildId: snapshot.buildId ?? "",
-    current:
-      snapshot.status === "current" &&
-      snapshot.runtime === "ready" &&
-      snapshot.update.phase !== "applying",
-    signInObservation: observation ?? null,
-    signInCheck: check ?? null,
-  })[step];
+  // The steps about the connection are confirmed only while this core observes
+  // the runtime running; a saved one that does not run is restored, or is not
+  // connected.
+  const live =
+    (step !== "connection" && step !== "attachment") ||
+    snapshot.connectionRuntime === "running";
+  const held = connector?.runtime != null;
+  const restoring =
+    !live &&
+    (snapshot.connectionRuntime === "resuming" ||
+      (held && snapshot.connectionRuntime === "restoring"));
+  const idle = !live && (held || restoring);
+  const confirmed =
+    live &&
+    setupCompletionChecks(settings, {
+      buildId: snapshot.buildId ?? "",
+      current:
+        snapshot.status === "current" &&
+        snapshot.runtime === "ready" &&
+        snapshot.update.phase !== "applying",
+      signInObservation: observation ?? null,
+      signInCheck: check ?? null,
+    })[step];
   const hasCheck =
     step === "signin"
       ? Boolean(check || saved?.verified)
@@ -434,6 +448,7 @@ export function setupStepCheck(
     connectorVerificationInFlight(snapshot, local);
   const pending =
     checking ||
+    restoring ||
     fence.pending ||
     (step === "signin" && observation?.pending === true) ||
     browserCheckRunning;
@@ -650,33 +665,41 @@ export function setupStepCheck(
     ? checking
       ? "Farol is checking folder access."
       : "Workspace access has not passed its check."
-    : state === "success"
-      ? successCopy[step]
-      : keyLeft
-        ? step === "connection"
-          ? `${keyRefusal(keyRefused)}Enter the key again to connect this Mac.`
-          : "The last key change did not finish. Enter the key again in the Connection step."
-        : state === "unknown"
-          ? unknownCause
-          : state === "pending"
-            ? browserCheckRunning
-              ? "The connection test is using ChatGPT. Sign-in will be checked again automatically when it finishes."
-              : `${label} check is still in progress. Wait for its result.`
-            : state === "refused"
-              ? turnedAway && !blockingRefusal
-                ? "OpenAI refuses this connection. Check that the tunnel still exists and that this key may use it."
-                : refusalCause
-              : signedOut
-                ? "ChatGPT is signed out. Choose Sign in, then return here."
-                : step === "connection" &&
-                    snapshot.configuration?.status === "ready" &&
-                    snapshot.configuration.keepsStopping
-                  ? KEEPS_STOPPING
-                  : state === "stale"
-                    ? staleCopy[step]
-                    : step === "signin" && observation?.state === "unknown"
-                      ? "Farol could not read your ChatGPT sign-in status. Choose Check again to read the current session."
-                      : `${label} has no current confirmed check. Complete this step before continuing.`;
+    : restoring && state === "pending"
+      ? "Farol is connecting again."
+      : idle && (state === "stale" || state === "missing")
+        ? step === "connection" &&
+          snapshot.configuration?.status === "ready" &&
+          snapshot.configuration.keepsStopping
+          ? KEEPS_STOPPING
+          : "Not connected. Choose Connect."
+        : state === "success"
+          ? successCopy[step]
+          : keyLeft
+            ? step === "connection"
+              ? `${keyRefusal(keyRefused)}Enter the key again to connect this Mac.`
+              : "The last key change did not finish. Enter the key again in the Connection step."
+            : state === "unknown"
+              ? unknownCause
+              : state === "pending"
+                ? browserCheckRunning
+                  ? "The connection test is using ChatGPT. Sign-in will be checked again automatically when it finishes."
+                  : `${label} check is still in progress. Wait for its result.`
+                : state === "refused"
+                  ? turnedAway && !blockingRefusal
+                    ? "OpenAI refuses this connection. Check that the tunnel still exists and that this key may use it."
+                    : refusalCause
+                  : signedOut
+                    ? "ChatGPT is signed out. Choose Sign in, then return here."
+                    : step === "connection" &&
+                        snapshot.configuration?.status === "ready" &&
+                        snapshot.configuration.keepsStopping
+                      ? KEEPS_STOPPING
+                      : state === "stale"
+                        ? staleCopy[step]
+                        : step === "signin" && observation?.state === "unknown"
+                          ? "Farol could not read your ChatGPT sign-in status. Choose Check again to read the current session."
+                          : `${label} has no current confirmed check. Complete this step before continuing.`;
   // Any step past sign-in waits on a Stop or a start over that client, whichever
   // step asked for it. Once it closed, only the connection step still says so,
   // of its own results, until this Mac is connected again.

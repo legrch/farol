@@ -18,6 +18,7 @@ function snapshot(given: Readonly<{ transport?: string }>): WindowSnapshot {
     ...initial,
     status: "current",
     runtime: "ready",
+    connectionRuntime: "running",
     buildId,
     configuration: { status: "ready", settings },
     intents: {},

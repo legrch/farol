@@ -1,7 +1,10 @@
 import type { PageNotice, PageNoticeRequest } from "../../pkg/ipc/runtime";
 import type { UpdatesProjection } from "../../../apps/desktop/renderer/updates/contract";
 import type { OperationEntry } from "../../../apps/desktop/renderer/operations-contract";
-import type { ConnectionStatusView } from "../../../apps/desktop/renderer/status";
+import type {
+  ConnectionRuntime,
+  ConnectionStatusView,
+} from "../../../apps/desktop/renderer/status";
 import type { NavigationShortcuts } from "../../pkg/ipc/shortcuts";
 import type { AgentDraftStore } from "../draft";
 import type { ConversationDraftStore } from "./conversation-draft";
@@ -262,6 +265,8 @@ export type WindowSnapshot = Readonly<{
   readFailed?: boolean;
   independentSession?: boolean;
   connectionStatus?: ConnectionStatusView;
+  /** What this core observes of the connector; absent reads as not running. */
+  connectionRuntime?: ConnectionRuntime | undefined;
   /**
    * Main's in-memory statement that it can still settle the credential fence
    * of exactly this generation and revision. Advisory presentation only: it
