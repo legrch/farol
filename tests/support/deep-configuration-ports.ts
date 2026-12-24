@@ -41,9 +41,8 @@ const defaults: ConfigurationDeepPorts = {
   operationLedger: trap("operationLedger"),
   buildIdentity: trap("buildIdentity"),
   configurationFailure: fn("configurationFailure"),
-  chatGptConversationAdmissionFailure: fn(
-    "chatGptConversationAdmissionFailure",
-  ),
+  directChatStart: fn("directChatStart"),
+  goReadonlyConversation: fn("goReadonlyConversation"),
   currentSurfaceLayout: fn("currentSurfaceLayout"),
   connectorRuntimeUncertain: fn("connectorRuntimeUncertain"),
   computerConnectorAdmission: fn("computerConnectorAdmission"),

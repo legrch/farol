@@ -180,10 +180,13 @@ dispatch. The existing durable Desktop obligation report runs under those
 reservations before any client is stopped; pending edit delivery and unreadable
 or changing Desktop journals leave the connector running. The runtime rechecks
 the same report after the drain. Pending or unknown mutation records, shell reservations, dispatch locks,
-unreadable journals and incomplete task intents block the update. Issued Codex
-handles use the existing exact-identity read-only status path; only terminal turns
-and an observed idle thread qualify. The selected route must still admit those
-reads; an unavailable, expired or mismatched route is not idle. These are bounded
+unreadable journals block the update. The Codex task journal counts only while
+the grant of the saved route runs: then an incomplete task intent blocks the
+update, and issued handles use the existing exact-identity read-only status path,
+where only terminal turns and an observed idle thread qualify and an unavailable
+or set-aside route is not idle. Once the grant's lifetime is over, or no route is
+saved, no client of Farol serves those tasks and none can be given one, so the
+journal is not read; it stays on disk and nothing is sent again. These are bounded
 thread snapshots, not a global lock over independent native clients.
 
 After those checks the normal NEW connector/MCP/proxy shutdown must confirm its
