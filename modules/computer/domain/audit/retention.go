@@ -95,3 +95,6 @@ func Expired(name string, bytes, now int64, limits Limits) bool {
 
 // Stale reports that a diagnostics file is too old to be read.
 func Stale(name string, now int64, limits Limits) bool { return written(name) < limits.Cutoff(now) }
+
+// StaleFrom is the first time at which a diagnostics file is Stale.
+func StaleFrom(name string, limits Limits) int64 { return limits.Leaves(written(name)) }

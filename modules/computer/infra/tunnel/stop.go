@@ -43,18 +43,18 @@ func (s *Supervisor) Stop() error {
 		s.mutex.Unlock()
 		return err
 	}
-	return s.awaitLeft()
+	return s.awaitLeft(context.Background())
 }
 
 // awaitLeft answers for a client this supervisor does not own: one an earlier
 // backend left, or one that got out of its group. It holds the lock. Its end is
 // waited for as a start waits, it is never signalled, and nothing becomes final.
 // Where no start ever made the lock there is nothing to ask.
-func (s *Supervisor) awaitLeft() error {
+func (s *Supervisor) awaitLeft(ctx context.Context) error {
 	if _, err := os.Lstat(lockFile(s.config.Root)); errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
-	lock, err := s.awaitLock(context.Background(), nil, nil)
+	lock, err := s.awaitLock(ctx, nil, nil)
 	if errors.Is(err, errClientHeld) {
 		return errClientHeld
 	}
@@ -64,6 +64,9 @@ func (s *Supervisor) awaitLeft() error {
 	_ = lock.Close()
 	return nil
 }
+
+// Left asks that question alone and stops nothing.
+func (s *Supervisor) Left(ctx context.Context) error { return s.awaitLeft(ctx) }
 
 // Held says that a client, or what it started, holds the lock under root. It
 // asks once, waits for nothing and signals nothing. Where it cannot be asked the
