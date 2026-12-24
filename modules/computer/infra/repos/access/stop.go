@@ -159,13 +159,13 @@ func (s *Store) ObserveOriginalStop(ctx context.Context, id string) (stop.StopEn
 	return entry, nil
 }
 
+// ObserveStopLedger is the ledger, and beside an error what was last known of
+// it: nothing may be admitted on that, it only says why something is refused.
 func (s *Store) ObserveStopLedger(ctx context.Context) (stop.StopLedger, error) {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
-	if err := s.checkStorage(ctx); err != nil {
-		return stop.StopLedger{}, err
-	}
-	return s.stops.Clone(), nil
+	err := s.checkStorage(ctx)
+	return s.stops.Clone(), err
 }
 
 // admission is the ledger with request, which it does not hold yet, admitted,

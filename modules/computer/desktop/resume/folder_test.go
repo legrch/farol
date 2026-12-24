@@ -243,7 +243,7 @@ func TestARefusedFolderCheckReadsNothing(t *testing.T) {
 				panic(err)
 			}
 		}, "AUTHORITY_CHANGE_IN_PROGRESS"},
-		"pending stop": {func(a *around, _ *authorityapp.Service) { a.pending = true }, "AUTHORITY_CHANGE_IN_PROGRESS"},
+		"pending stop": {func(a *around, _ *authorityapp.Service) { a.pending = true }, "AUTHORITY_STOP_UNFINISHED"},
 		"quitting":     {func(a *around, _ *authorityapp.Service) { a.facts.Closed = true }, "AUTHORITY_CHANGE_IN_PROGRESS"},
 		"running":      {func(a *around, _ *authorityapp.Service) { a.running = true }, "CONNECTOR_STOP_REQUIRED"},
 		"agent":        {func(a *around, _ *authorityapp.Service) { a.agent = true }, "CODEX_HOST_TASK_IN_PROGRESS"},

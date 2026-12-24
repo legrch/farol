@@ -253,6 +253,24 @@ answers and exception messages have no log field. Unknown target/metadata keys a
 rejected. Failing observation never suppresses work, changes promise identity,
 adds an await turn or retries an operation.
 
+## After going back to an earlier release
+
+An update can be rolled back over a log the newer build wrote. The earlier build
+reads a row only if it has the row's code, and release 0.5.34 lacks many codes
+added since. It starts as usual, and:
+
+- Activity and the support export leave such rows out, and Activity says
+  "N unreadable log lines skipped.".
+- An operation whose finishing row is skipped keeps its started row and reads as
+  still pending.
+- While any such line is retained, no terminal fact of a command is recorded
+  (the answer is `unavailable`), a read diagnostic cannot be looked up (the view
+  is incomplete), and a command left under way is not marked interrupted.
+
+Nothing is rewritten, so the newer build shows the rows again. In the earlier
+build a segment ages out thirty days after its newest row that it can read; a
+segment with none goes only when the size or row limit reaches it.
+
 ## Native process refusal diagnostics
 
 The additive `nativeRefusalReason` field on `farol.operation/2` records a closed
