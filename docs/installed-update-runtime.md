@@ -66,9 +66,16 @@ build, while no installer holds the custody `lock` and the slot's tree is exactl
 the recorded digest. It then writes `completed` under that lock, in the same file
 and schema. Every other pending or unreadable record stays refused. The notice
 names what ends it: moving that folder aside, after which this copy is checked
-against the published releases as a manually placed one is. The installer command
-itself refuses every new attempt while its record is pending, and the same move
-ends that.
+against the published releases as a manually placed one is.
+
+The installer command writes over a consistent pending record, of either schema,
+only when it holds the custody lock and sees the slot empty: no installer is then
+left to make that move, and nothing it would have placed is there. So after an
+installer that stopped before the move, or after the owner removes the app, the
+command can be run again. With anything in the slot it refuses as before, and an
+unreadable or inconsistent record is never written over. Its check of the profile
+is unchanged: a profile that a launch created and that holds no completed update
+is still refused with `INSTALL_FRESH_STATE_UNCONFIRMED`.
 
 The unsigned preview starts from an owner-selected, trusted installation. Its
 outer launcher, embedded Electron runtime and first `main.cjs` execute before
