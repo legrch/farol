@@ -64,7 +64,7 @@ func TestNativeConnectorSocketLaunchPublicationAnchorsSecretWrite(t *testing.T) 
 			original := root
 			var destination string
 			if replace {
-				holder, err := os.MkdirTemp(connectorParent, "farol-native-launch-")
+				holder, err := os.MkdirTemp(socketParent, "farol-native-launch-")
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -79,9 +79,9 @@ func TestNativeConnectorSocketLaunchPublicationAnchorsSecretWrite(t *testing.T) 
 					if err := os.Rename(root, original); err != nil {
 						t.Fatal(err)
 					}
-					f.owned[original], f.owned[filepath.Join(original, "computer.sock")] = f.owned[root], f.owned[f.listener.Endpoint().SocketPath]
+					f.owned[original], f.owned[filepath.Join(original, "computer.sock")] = f.owned[root], f.owned[addressOf(f.listener).SocketPath]
 					delete(f.owned, root)
-					delete(f.owned, f.listener.Endpoint().SocketPath)
+					delete(f.owned, addressOf(f.listener).SocketPath)
 					if err := os.Symlink(destination, root); err != nil {
 						t.Fatal(err)
 					}
@@ -127,15 +127,17 @@ func TestNativeConnectorSocketLaunchPublicationAnchorsSecretWrite(t *testing.T) 
 const nativeConnectorWait = 3 * time.Second
 
 type nativeConnectorFixture struct {
-	listener *ConnectorListener
+	listener *Listener
 	cancel   context.CancelFunc
 	calls    atomic.Int32
 	owned    map[string]os.FileInfo
 	preserve bool
 }
 
-func nativeConnectorBinding() wire.ComputerConnectorBinding {
-	return wire.ComputerConnectorBinding{BuildId: "native-build", ProfileId: "native-profile", BackendGeneration: "native-backend", RuntimeId: "native-connector", ConnectorGeneration: "9007199254740993"}
+// addressOf is where a listener of these tests serves.
+func addressOf(listener *Listener) testEndpoint {
+	path, token := listener.Address()
+	return testEndpoint{Binding: nativeBinding(), SocketPath: path, Token: token}
 }
 
 func newNativeConnector(t *testing.T, handle func(context.Context, Request) (*Outcome, error)) *nativeConnectorFixture {
@@ -143,8 +145,7 @@ func newNativeConnector(t *testing.T, handle func(context.Context, Request) (*Ou
 	f := &nativeConnectorFixture{owned: make(map[string]os.FileInfo)}
 	ctx, cancel := context.WithCancel(context.Background())
 	f.cancel = cancel
-	binding := nativeConnectorBinding()
-	listener, stage, err := startConnector(ctx, binding, map[string]Method{"computer.workspace.list": {Handle: func(ctx context.Context, req Request) (*Outcome, error) {
+	listener, stage, err := listen(ctx, ownedBy(nativeBinding()), testPublished(), map[string]Method{"computer.workspace.list": {Handle: func(ctx context.Context, req Request) (*Outcome, error) {
 		f.calls.Add(1)
 		if handle != nil {
 			return handle(ctx, req)
@@ -153,13 +154,13 @@ func newNativeConnector(t *testing.T, handle func(context.Context, Request) (*Ou
 	}}}, nil)
 	if err != nil {
 		cancel()
-		// StartConnector does not report a partially created root. Do not search
+		// Listen does not report a partially created root. Do not search
 		// for or reclaim paths whose ownership cannot be established.
-		t.Fatalf("StartConnector failed at %s; any partial endpoint is preserved: COMPUTER_CONNECTOR_UNAVAILABLE", stage)
+		t.Fatalf("Listen failed at %s; any partial endpoint is preserved", stage)
 	}
 	f.listener = listener
 	f.owned[listener.root] = listener.rootInfo
-	f.owned[listener.Endpoint().SocketPath] = listener.socketInfo
+	f.owned[addressOf(listener).SocketPath] = listener.socketInfo
 	t.Cleanup(func() {
 		cancel()
 		ctx, stop := context.WithTimeout(context.Background(), nativeConnectorWait)
@@ -239,7 +240,7 @@ func nativeConnectorDeadline(t *testing.T, client net.Conn) {
 	}
 }
 
-func nativeConnectorConnections(t *testing.T, listener *ConnectorListener, want int) {
+func nativeConnectorConnections(t *testing.T, listener *Listener, want int) {
 	t.Helper()
 	deadline := time.NewTimer(nativeConnectorWait)
 	defer deadline.Stop()
@@ -286,11 +287,11 @@ func nativeConnectorClose(t *testing.T, f *nativeConnectorFixture) {
 	nativeConnectorConnections(t, f.listener, 0)
 }
 
-func nativeConnectorAuth(t *testing.T, client net.Conn, endpoint wire.ComputerConnectorEndpoint) {
+func nativeConnectorAuth(t *testing.T, client net.Conn, endpoint testEndpoint) {
 	t.Helper()
 	nativeConnectorDeadline(t, client)
-	writeConnectorJSON(t, client, wire.ComputerConnectorHello{Binding: endpoint.Binding, Token: endpoint.Token})
-	var ack wire.ComputerConnectorBinding
+	writeConnectorJSON(t, client, testHello{Binding: endpoint.Binding, Token: endpoint.Token})
+	var ack testBinding
 	readConnectorJSON(t, client, &ack)
 	if ack != endpoint.Binding {
 		t.Fatal("native authentication acknowledgement crossed binding")
@@ -298,10 +299,10 @@ func nativeConnectorAuth(t *testing.T, client net.Conn, endpoint wire.ComputerCo
 }
 
 // The handshake is the first ordinary request unless id names a later one.
-func nativeConnectorHandshake(t *testing.T, client net.Conn, endpoint wire.ComputerConnectorEndpoint, id ...string) wire.Context {
+func nativeConnectorHandshake(t *testing.T, client net.Conn, endpoint testEndpoint, id ...string) wire.Context {
 	t.Helper()
 	b := endpoint.Binding
-	hello := seq(1)
+	hello := testCallID(1)
 	if len(id) == 1 {
 		hello = id[0]
 	}
@@ -324,7 +325,7 @@ func nativeConnectorHandshake(t *testing.T, client net.Conn, endpoint wire.Compu
 	return bound
 }
 
-func nativeConnectorHandshakeBody(t *testing.T, b wire.ComputerConnectorBinding) json.RawMessage {
+func nativeConnectorHandshakeBody(t *testing.T, b testBinding) json.RawMessage {
 	t.Helper()
 	raw, err := json.Marshal(wire.Handshake{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: b.BuildId, ProfileId: b.ProfileId})
 	if err != nil {
@@ -388,7 +389,7 @@ func TestNativeConnectorRetire(t *testing.T) {
 
 	// Another's file keeps the directory, and only that file.
 	shared := newNativeConnector(t, nil)
-	root = filepath.Dir(shared.listener.Endpoint().SocketPath)
+	root = filepath.Dir(addressOf(shared.listener).SocketPath)
 	other := filepath.Join(root, "other")
 	if err := os.WriteFile(other, []byte("x"), 0600); err != nil {
 		t.Fatal(err)
@@ -405,7 +406,7 @@ func TestNativeConnectorRetire(t *testing.T) {
 
 	// A directory put in the listener's place is not its own.
 	replaced := newNativeConnector(t, nil)
-	root = filepath.Dir(replaced.listener.Endpoint().SocketPath)
+	root = filepath.Dir(addressOf(replaced.listener).SocketPath)
 	if err := replaced.listener.Close(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -425,7 +426,7 @@ func TestNativeConnectorRetire(t *testing.T) {
 		}
 	}
 	// A file of the same kind put where the listener's own was is not its own.
-	for _, name := range []string{"computer.sock", connectorLaunchName} {
+	for _, name := range []string{"computer.sock", "computer-go-launch.json"} {
 		swapped := newNativeConnector(t, nil)
 		path, _, err := swapped.listener.PublishLaunch(ctx, []byte(`{}`))
 		if err != nil {
@@ -439,7 +440,7 @@ func TestNativeConnectorRetire(t *testing.T) {
 		}
 		// Made while the original still stands, so that it has an inode of its own.
 		other := filepath.Join(root, "replacement")
-		if name == connectorLaunchName {
+		if name == "computer-go-launch.json" {
 			if err := os.WriteFile(other, []byte(`{}`), 0600); err != nil {
 				t.Fatal(err)
 			}
@@ -460,23 +461,23 @@ func TestNativeConnectorRetire(t *testing.T) {
 		}
 	}
 
-	var none *ConnectorListener
+	var none *Listener
 	none.Retire()
 }
 
 func TestNativeConnectorSocketPrivateRootAndIdentity(t *testing.T) {
 	f := newNativeConnector(t, nil)
 	other := newNativeConnector(t, nil)
-	endpoint := f.listener.Endpoint()
+	endpoint := addressOf(f.listener)
 	root := filepath.Dir(endpoint.SocketPath)
-	if root != f.listener.root || filepath.Dir(root) != connectorParent || filepath.Base(endpoint.SocketPath) != "computer.sock" {
+	if root != f.listener.root || filepath.Dir(root) != socketParent || filepath.Base(endpoint.SocketPath) != "computer.sock" {
 		t.Fatal("connector did not select its own private native path")
 	}
 	// Darwin's sun_path holds 104 bytes and Linux's 108; the smaller limit holds.
 	if len(endpoint.SocketPath) >= 104 {
 		t.Fatalf("socket path is too long: %d", len(endpoint.SocketPath))
 	}
-	if root == other.listener.root || endpoint.Token == other.listener.Endpoint().Token {
+	if root == other.listener.root || endpoint.Token == addressOf(other.listener).Token {
 		t.Fatal("independent connector lifetimes reused a path or secret")
 	}
 	for _, path := range []string{root, endpoint.SocketPath} {
@@ -500,12 +501,11 @@ func TestNativeConnectorSocketPrivateRootAndIdentity(t *testing.T) {
 			t.Fatal("native endpoint is not a singly linked ordinary socket")
 		}
 	}
-	if !safeConnectorRoot(root, f.owned[root]) || !safeConnectorSocket(f.owned[endpoint.SocketPath]) || !f.listener.pathsCurrent() {
+	if !safeRoot(root, f.owned[root]) || !safeSocket(f.owned[endpoint.SocketPath]) || !f.listener.pathsCurrent() {
 		t.Fatal("fresh native paths failed qualification")
 	}
-	raw, err := json.Marshal(endpoint)
-	if err != nil || wire.Validate("ComputerConnectorEndpoint", raw) != nil {
-		t.Fatal("native endpoint violates its wire contract")
+	if !ownedBy(endpoint.Binding).Valid(endpoint.SocketPath, endpoint.Token) {
+		t.Fatal("native endpoint violates its owner's contract")
 	}
 	nativeConnectorClose(t, f)
 	nativeConnectorRetainedInert(t, f, endpoint.SocketPath, root)
@@ -521,44 +521,44 @@ func TestNativeConnectorSocketSameUserAuthCanonicalHandshakeAndRoutes(t *testing
 		}
 		return &Outcome{Status: "ok", Data: json.RawMessage(`{"native":true}`)}, nil
 	})
-	endpoint := f.listener.Endpoint()
+	endpoint := addressOf(f.listener)
 	client := nativeConnectorDial(t, endpoint.SocketPath)
 	// Actual kernel peer credentials on a real same-user socket. No alternate
 	// uid/account is created; a different user is substituted at the system call
 	// in the per-system tests.
-	if !sameConnectorUser(client) {
+	if !sameUser(client) {
 		t.Fatal("actual same-user native peer credentials failed")
 	}
 	nativeConnectorAuth(t, client, endpoint)
 	bound := wire.Context{ProfileId: endpoint.Binding.ProfileId, BackendGeneration: endpoint.Binding.BackendGeneration}
-	before := nativeConnectorRequest(t, client, seq(1), "computer.workspace.list", bound, nil)
+	before := nativeConnectorRequest(t, client, testCallID(1), "computer.workspace.list", bound, nil)
 	if before.Error == nil || before.Error.Code != -32001 || f.calls.Load() != 0 {
 		t.Fatal("native auth bypassed canonical handshake")
 	}
-	bound = nativeConnectorHandshake(t, client, endpoint, seq(2))
-	reply := nativeConnectorRequest(t, client, seq(3), "computer.workspace.list", bound, nil)
-	if reply.Error != nil || reply.Result == nil || reply.Result.Status != "ok" || reply.Result.RequestId != seq(3) || reply.Result.Context != bound || reply.Result.OperationId != nil || string(reply.Result.Data) != `{"native":true}` {
+	bound = nativeConnectorHandshake(t, client, endpoint, testCallID(2))
+	reply := nativeConnectorRequest(t, client, testCallID(3), "computer.workspace.list", bound, nil)
+	if reply.Error != nil || reply.Result == nil || reply.Result.Status != "ok" || reply.Result.RequestId != testCallID(3) || reply.Result.Context != bound || reply.Result.OperationId != nil || string(reply.Result.Data) != `{"native":true}` {
 		t.Fatal("allowed native route did not return the owner response")
 	}
 	select {
 	case req := <-requests:
-		if req.RequestID != seq(3) || req.OperationID != "" || string(req.Body) != `{}` {
+		if req.RequestID != testCallID(3) || req.OperationID != "" || string(req.Body) != `{}` {
 			t.Fatal("native route changed owner request identity")
 		}
 	case <-time.After(nativeConnectorWait):
 		t.Fatal("native owner request was not observed")
 	}
-	reply = nativeConnectorRequest(t, client, seq(4), "computer.settings.document.publish", bound, optional("not-owned"))
+	reply = nativeConnectorRequest(t, client, testCallID(4), "computer.settings.document.publish", bound, testText("not-owned"))
 	if reply.Error != nil || reply.Result == nil || reply.Result.Status != "unavailable" || reply.Result.Code == nil || *reply.Result.Code != "capability_unavailable" {
 		t.Fatal("connector exposed an authority issuer")
 	}
 	stale := bound
 	stale.BackendGeneration = "old-backend"
-	reply = nativeConnectorRequest(t, client, seq(5), "computer.workspace.list", stale, nil)
+	reply = nativeConnectorRequest(t, client, testCallID(5), "computer.workspace.list", stale, nil)
 	if reply.Error == nil || reply.Error.Code != -32002 {
 		t.Fatal("stale native context was accepted")
 	}
-	reply = nativeConnectorRequest(t, client, seq(3), "computer.workspace.list", bound, nil)
+	reply = nativeConnectorRequest(t, client, testCallID(3), "computer.workspace.list", bound, nil)
 	if reply.Error == nil || reply.Error.Code != -32600 || f.calls.Load() != 1 {
 		t.Fatal("duplicate/stale/forbidden request dispatched")
 	}
@@ -568,13 +568,13 @@ func TestNativeConnectorSocketSameUserAuthCanonicalHandshakeAndRoutes(t *testing
 
 // Pipeline a valid canonical handshake and allowed route behind an invalid hello.
 // A refusal must close the real stream before any queued owner work can run.
-func nativeConnectorRejectedPipeline(t *testing.T, client net.Conn, hello wire.ComputerConnectorHello, binding wire.ComputerConnectorBinding) {
+func nativeConnectorRejectedPipeline(t *testing.T, client net.Conn, hello testHello, binding testBinding) {
 	t.Helper()
 	var packet bytes.Buffer
 	writeConnectorJSON(t, &packet, hello)
-	writeConnectorJSON(t, &packet, wire.Request{Jsonrpc: "2.0", Id: seq(1), Method: "core.handshake", Params: wire.Call{Body: nativeConnectorHandshakeBody(t, binding)}})
+	writeConnectorJSON(t, &packet, wire.Request{Jsonrpc: "2.0", Id: testCallID(1), Method: "core.handshake", Params: wire.Call{Body: nativeConnectorHandshakeBody(t, binding)}})
 	bound := wire.Context{ProfileId: binding.ProfileId, BackendGeneration: binding.BackendGeneration}
-	writeConnectorJSON(t, &packet, wire.Request{Jsonrpc: "2.0", Id: seq(2), Method: "computer.workspace.list", Params: wire.Call{Context: &bound, Body: json.RawMessage(`{}`)}})
+	writeConnectorJSON(t, &packet, wire.Request{Jsonrpc: "2.0", Id: testCallID(2), Method: "computer.workspace.list", Params: wire.Call{Context: &bound, Body: json.RawMessage(`{}`)}})
 	nativeConnectorDeadline(t, client)
 	// A refused peer may disconnect before this write (ENOTCONN).
 	// Readback must prove closure; callers independently assert zero dispatch.
@@ -586,10 +586,10 @@ func nativeConnectorRejectedPipeline(t *testing.T, client net.Conn, hello wire.C
 
 func TestNativeConnectorSocketWrongAuthOrBindingNeverDispatches(t *testing.T) {
 	f := newNativeConnector(t, nil)
-	endpoint := f.listener.Endpoint()
+	endpoint := addressOf(f.listener)
 	for _, field := range []string{"token", "build", "profile", "backend", "runtime", "generation"} {
 		t.Run(field, func(t *testing.T) {
-			hello := wire.ComputerConnectorHello{Binding: endpoint.Binding, Token: endpoint.Token}
+			hello := testHello{Binding: endpoint.Binding, Token: endpoint.Token}
 			switch field {
 			case "token":
 				if hello.Token[0] == 'a' {
@@ -609,7 +609,10 @@ func TestNativeConnectorSocketWrongAuthOrBindingNeverDispatches(t *testing.T) {
 				hello.Binding.ConnectorGeneration = "9007199254740994"
 			}
 			raw, err := json.Marshal(hello)
-			if err != nil || wire.Validate("ComputerConnectorHello", raw) != nil {
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, _, read := ownedBy(hello.Binding).Greet(raw); !read {
 				t.Fatal("negative fixture is malformed rather than mismatched")
 			}
 			client := nativeConnectorDial(t, endpoint.SocketPath)
@@ -641,7 +644,7 @@ func TestNativeConnectorSocketCloseOrCancelTerminatesExactStreams(t *testing.T) 
 				}
 			})
 			other := newNativeConnector(t, nil)
-			endpoint := f.listener.Endpoint()
+			endpoint := addressOf(f.listener)
 			var clients []*net.UnixConn
 			var ownerActive *net.UnixConn
 			var originalRequest wire.Request
@@ -663,7 +666,7 @@ func TestNativeConnectorSocketCloseOrCancelTerminatesExactStreams(t *testing.T) 
 						bound := nativeConnectorHandshake(t, client, endpoint)
 						if phase == "owner-active" {
 							ownerActive = client
-							originalRequest = wire.Request{Jsonrpc: "2.0", Id: seq(2), Method: "computer.workspace.list", Params: wire.Call{Context: &bound, Body: json.RawMessage(`{}`)}}
+							originalRequest = wire.Request{Jsonrpc: "2.0", Id: testCallID(2), Method: "computer.workspace.list", Params: wire.Call{Context: &bound, Body: json.RawMessage(`{}`)}}
 							writeConnectorJSON(t, client, originalRequest)
 						}
 					}
@@ -706,11 +709,11 @@ func TestNativeConnectorSocketCloseOrCancelTerminatesExactStreams(t *testing.T) 
 			// Repeated Close observes the same settled handles and retains the paths.
 			nativeConnectorClose(t, f)
 			nativeConnectorRetainedInert(t, f, endpoint.SocketPath, f.listener.root)
-			otherEndpoint := other.listener.Endpoint()
+			otherEndpoint := addressOf(other.listener)
 			otherClient := nativeConnectorDial(t, otherEndpoint.SocketPath)
 			nativeConnectorAuth(t, otherClient, otherEndpoint)
 			bound := nativeConnectorHandshake(t, otherClient, otherEndpoint)
-			reply := nativeConnectorRequest(t, otherClient, seq(2), "computer.workspace.list", bound, nil)
+			reply := nativeConnectorRequest(t, otherClient, testCallID(2), "computer.workspace.list", bound, nil)
 			if reply.Result == nil || reply.Result.Status != "ok" || other.calls.Load() != 1 {
 				t.Fatal("shutdown affected an independent native connector")
 			}
@@ -736,11 +739,11 @@ func TestNativeConnectorSocketCloseDeadlineRetainsUnsettledOwner(t *testing.T) {
 	var releaseOnce sync.Once
 	releaseOwner := func() { releaseOnce.Do(func() { close(release) }) }
 	t.Cleanup(releaseOwner)
-	endpoint := f.listener.Endpoint()
+	endpoint := addressOf(f.listener)
 	client := nativeConnectorDial(t, endpoint.SocketPath)
 	nativeConnectorAuth(t, client, endpoint)
 	bound := nativeConnectorHandshake(t, client, endpoint)
-	writeConnectorJSON(t, client, wire.Request{Jsonrpc: "2.0", Id: seq(2), Method: "computer.workspace.list", Params: wire.Call{Context: &bound, Body: json.RawMessage(`{}`)}})
+	writeConnectorJSON(t, client, wire.Request{Jsonrpc: "2.0", Id: testCallID(2), Method: "computer.workspace.list", Params: wire.Call{Context: &bound, Body: json.RawMessage(`{}`)}})
 	select {
 	case <-entered:
 	case <-time.After(nativeConnectorWait):
@@ -749,7 +752,7 @@ func TestNativeConnectorSocketCloseDeadlineRetainsUnsettledOwner(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
 	err := f.listener.Close(ctx)
-	if !errors.Is(err, ErrConnectorUnavailable) || !errors.Is(err, context.DeadlineExceeded) {
+	if !errors.Is(err, errTestOwner) || !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("Close misclassified unsettled owner: %v", err)
 	}
 	nativeConnectorClosed(t, client)
@@ -780,7 +783,7 @@ func TestNativeConnectorSocketChangedPathsNeverDispatch(t *testing.T) {
 	for _, change := range []string{"root-mode", "root-identity", "root-symlink", "socket-file", "socket-identity", "socket-symlink"} {
 		t.Run(change, func(t *testing.T) {
 			f := newNativeConnector(t, nil)
-			endpoint := f.listener.Endpoint()
+			endpoint := addressOf(f.listener)
 			root, dialPath := f.listener.root, endpoint.SocketPath
 			switch change {
 			case "root-mode":
@@ -788,7 +791,7 @@ func TestNativeConnectorSocketChangedPathsNeverDispatch(t *testing.T) {
 					t.Fatal(err)
 				}
 			case "root-identity", "root-symlink":
-				holder, err := os.MkdirTemp(connectorParent, "farol-native-")
+				holder, err := os.MkdirTemp(socketParent, "farol-native-")
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -849,7 +852,7 @@ func TestNativeConnectorSocketChangedPathsNeverDispatch(t *testing.T) {
 			// This demonstrates native accept-time refusal, rather than ENOENT or
 			// a client-side dial refusal being mistaken for a dispatch gate.
 			client := nativeConnectorDial(t, dialPath)
-			nativeConnectorRejectedPipeline(t, client, wire.ComputerConnectorHello{Binding: endpoint.Binding, Token: endpoint.Token}, endpoint.Binding)
+			nativeConnectorRejectedPipeline(t, client, testHello{Binding: endpoint.Binding, Token: endpoint.Token}, endpoint.Binding)
 			nativeConnectorClose(t, f)
 			if f.calls.Load() != 0 {
 				t.Fatal("changed native path dispatched queued owner work")
@@ -867,21 +870,21 @@ func TestNativeConnectorSocketChangedPathsNeverDispatch(t *testing.T) {
 // This pure check qualifies only the native fixture's config against the current
 // validator. It creates no endpoints and supplies no native startup evidence.
 func TestConnectorConfigNativePreflight(t *testing.T) {
-	config := ConnectorConfig{
-		Endpoint: wire.ComputerConnectorEndpoint{
-			Binding:    nativeConnectorBinding(),
-			SocketPath: connectorParent + "/pending.sock",
+	config := testConfig{
+		Endpoint: testEndpoint{
+			Binding:    nativeBinding(),
+			SocketPath: socketParent + "/pending.sock",
 			Token:      strings.Repeat("a", 64),
 		},
 		Methods: map[string]Method{
 			"computer.workspace.list": {Handle: func(context.Context, Request) (*Outcome, error) { return nil, nil }},
 		},
 	}
-	if validateConnectorConfig(config) != nil {
+	if validateListener(config.listener()) != nil {
 		t.Fatal("native fixture config failed pure preflight")
 	}
 	config.Methods["computer.workspace.list"] = Method{}
-	if validateConnectorConfig(config) != ErrConnectorUnavailable {
+	if validateListener(config.listener()) != errTestOwner {
 		t.Fatal("missing handler changed preflight refusal classification")
 	}
 }
@@ -895,12 +898,12 @@ func TestConnectorStartupContextDiagnostic(t *testing.T) {
 		ctx  context.Context
 	}{{"nil", nil}, {"canceled", canceled}} {
 		t.Run(tc.name, func(t *testing.T) {
-			listener, stage, err := startConnector(tc.ctx, nativeConnectorBinding(), nil, nil)
-			if listener != nil || stage != connectorStartContext || stage.String() != "context" || err != ErrConnectorUnavailable {
+			listener, stage, err := listen(tc.ctx, ownedBy(nativeBinding()), nil, nil, nil)
+			if listener != nil || stage != listenContext || stage.String() != "context" || err != errTestOwner {
 				t.Fatal("context refusal changed private stage or exact sentinel")
 			}
-			listener, err = StartConnector(tc.ctx, nativeConnectorBinding(), nil, nil)
-			if listener != nil || err != ErrConnectorUnavailable {
+			listener, err = Listen(tc.ctx, ownedBy(nativeBinding()), nil, nil, nil)
+			if listener != nil || err != errTestOwner {
 				t.Fatal("public context refusal changed exact sentinel")
 			}
 		})
@@ -911,17 +914,17 @@ func TestConnectorStartupContextDiagnostic(t *testing.T) {
 func TestConnectorSocketFailureClassificationDoesNotDiscloseHostDetails(t *testing.T) {
 	for _, tc := range []struct {
 		err   error
-		stage connectorStartStage
+		stage listenStage
 		label string
 	}{
-		{syscall.EPERM, connectorStartSocketPermission, "socket-listen-permission"},
-		{syscall.EACCES, connectorStartSocketPermission, "socket-listen-permission"},
-		{syscall.ENAMETOOLONG, connectorStartSocketPathTooLong, "socket-listen-path-too-long"},
-		{syscall.EADDRINUSE, connectorStartSocketAddressInUse, "socket-listen-address-in-use"},
-		{errors.New("PRIVATE-PATH-CANARY"), connectorStartSocketListen, "socket-listen"},
+		{syscall.EPERM, listenSocketPermission, "socket-listen-permission"},
+		{syscall.EACCES, listenSocketPermission, "socket-listen-permission"},
+		{syscall.ENAMETOOLONG, listenSocketPathTooLong, "socket-listen-path-too-long"},
+		{syscall.EADDRINUSE, listenSocketAddressInUse, "socket-listen-address-in-use"},
+		{errors.New("PRIVATE-PATH-CANARY"), listenSocketListen, "socket-listen"},
 	} {
 		err := &net.OpError{Op: "listen", Net: "unix", Err: &os.PathError{Op: "bind", Path: "/PRIVATE-PATH-CANARY", Err: tc.err}}
-		stage := connectorSocketFailure(err)
+		stage := socketFailure(err)
 		if stage != tc.stage || stage.String() != tc.label || strings.Contains(stage.String(), "PRIVATE-PATH-CANARY") {
 			t.Fatalf("wrong safe category: %q", stage.String())
 		}
@@ -942,7 +945,7 @@ func TestStickyRootRequiresRootAndStickiness(t *testing.T) {
 	for _, c := range []struct {
 		path string
 		want bool
-	}{{connectorParent, true}, {"/usr", false}, {own, os.Getuid() == 0}} {
+	}{{socketParent, true}, {"/usr", false}, {own, os.Getuid() == 0}} {
 		info, err := os.Lstat(c.path)
 		if err != nil {
 			t.Fatal(err)
@@ -951,7 +954,7 @@ func TestStickyRootRequiresRootAndStickiness(t *testing.T) {
 			t.Errorf("%s (%v) = %v", c.path, info.Mode(), !c.want)
 		}
 	}
-	if stickyRoot(nil) || !qualifiedConnectorParent() {
+	if stickyRoot(nil) || !qualifiedSocketParent() {
 		t.Fatal("parent qualification")
 	}
 }
@@ -959,7 +962,7 @@ func TestStickyRootRequiresRootAndStickiness(t *testing.T) {
 // sameUserPair is one accepted connection of a real socket this process dialed.
 func sameUserPair(t *testing.T) *net.UnixConn {
 	t.Helper()
-	dir, err := os.MkdirTemp(connectorParent, "farol-peer-")
+	dir, err := os.MkdirTemp(socketParent, "farol-peer-")
 	if err != nil {
 		t.Fatal(err)
 	}

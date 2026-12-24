@@ -22,7 +22,7 @@ var errHealthSeconds = errors.New("invalid connector health seconds")
 // Inherited host pipe only. Health observations do not publish authority, renew
 // approval, verify a connector or change an unknown effect or its lifetime.
 func (a Session) healthMethod() desktop.Method {
-	return desktop.Method{Handle: func(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
+	return desktop.Method{Lane: desktop.Lane{Name: "health", Body: "ComputerConnectorHealthRequest"}, Handle: func(ctx context.Context, request desktop.Request) (*desktop.Outcome, error) {
 		if request.OperationID != "" || ipc.ValidateJSON(request.Body) != nil || wire.Validate("ComputerConnectorHealthRequest", request.Body) != nil {
 			return desktop.InvalidRequest()
 		}

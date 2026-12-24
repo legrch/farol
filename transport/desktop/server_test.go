@@ -718,13 +718,13 @@ const idleHealthBody = `{"binding":{"buildId":"build","profileId":"test","backen
 func idleServer(t *testing.T) *Server {
 	t.Helper()
 	s, err := New(Config{BuildID: "build", ProfileID: "test", Generation: "generation", Methods: map[string]Method{
-		"chat.browser.next": {Handle: func(context.Context, Request) (*Outcome, error) {
+		"chat.browser.next": {Lane: Lane{Name: "browser", Body: "BrowserNext"}, Handle: func(context.Context, Request) (*Outcome, error) {
 			return &Outcome{Status: "ok", Data: json.RawMessage(`{"command":null}`)}, nil
 		}},
-		"computer.settings.document.next": {Handle: func(context.Context, Request) (*Outcome, error) {
+		"computer.settings.document.next": {Lane: Lane{Name: "settings", Body: "SettingsDocumentNext"}, Handle: func(context.Context, Request) (*Outcome, error) {
 			return &Outcome{Status: "ok", Data: json.RawMessage(`{"command":null}`)}, nil
 		}},
-		"computer.connector.health": {Handle: func(_ context.Context, request Request) (*Outcome, error) {
+		"computer.connector.health": {Lane: Lane{Name: "health", Body: "ComputerConnectorHealthRequest"}, Handle: func(_ context.Context, request Request) (*Outcome, error) {
 			var original wire.ComputerConnectorHealthRequest
 			if err := json.Unmarshal(request.Body, &original); err != nil {
 				return nil, err
@@ -747,6 +747,32 @@ func idleServer(t *testing.T) *Server {
 		t.Fatal(err)
 	}
 	return s
+}
+
+func TestALaneBelongsToOneRead(t *testing.T) {
+	handle := func(context.Context, Request) (*Outcome, error) { return &Outcome{Status: "ok"}, nil }
+	lane := func(name, body string) Method { return Method{Lane: Lane{Name: name, Body: body}, Handle: handle} }
+	for refused, methods := range map[string]map[string]Method{
+		"shared":        {"chat.browser.next": lane("health", "BrowserNext"), "computer.connector.health": lane("health", "BrowserNext")},
+		"without shape": {"chat.browser.next": lane("browser", "")},
+		"without name":  {"chat.browser.next": lane("", "BrowserNext")},
+		"unreadable":    {"chat.browser.next": lane("browser:next", "BrowserNext")},
+		"of an effect":  {"task.create": lane("browser", "BrowserNext")},
+	} {
+		if s, err := New(Config{BuildID: "build", ProfileID: "test", Generation: "generation", Methods: methods}); s != nil || err == nil {
+			t.Error("lane accepted", refused)
+		}
+	}
+	// A method without a lane is not reached through one, whatever the name.
+	s, err := New(Config{BuildID: "build", ProfileID: "test", Generation: "generation", Methods: map[string]Method{"chat.browser.next": {Handle: handle}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	handshake(s)
+	ctx := s.context()
+	if response := s.dispatch(context.Background(), request("desktop-poll-browser:"+idleNonce+":1", "chat.browser.next", `{"deadlineMillis":"1"}`, &ctx)); response.Error == nil {
+		t.Fatal("a method without a lane took a place in one")
+	}
 }
 
 func TestHealthPollRetainsBoundedHistoryAndRejectsForgedReads(t *testing.T) {

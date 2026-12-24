@@ -11,8 +11,8 @@ import (
 // A foreign user, a failed read and a short read are substituted at the system
 // call: no other account is created.
 func TestPeerUserReadsTheLinuxCredential(t *testing.T) {
-	if connectorParent != "/tmp" {
-		t.Fatal("Linux connector parent changed", connectorParent)
+	if socketParent != "/tmp" {
+		t.Fatal("Linux connector parent changed", socketParent)
 	}
 	connection := sameUserPair(t)
 	current := uint32(os.Getuid())

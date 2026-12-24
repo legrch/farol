@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"maps"
 	"net"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -22,14 +24,96 @@ import (
 	"github.com/legrch/farol/pkg/ipc"
 )
 
+// errTestOwner is the refusal of the owner these tests play.
+var errTestOwner = errors.New("refused by the listener's owner")
+
+// What the played owner decides: its binding, its hello and its endpoint.
+type testBinding struct {
+	BuildId             string `json:"buildId"`
+	ProfileId           string `json:"profileId"`
+	BackendGeneration   string `json:"backendGeneration"`
+	RuntimeId           string `json:"runtimeId"`
+	ConnectorGeneration string `json:"connectorGeneration"`
+}
+type testHello struct {
+	Binding testBinding `json:"binding"`
+	Token   string      `json:"token"`
+}
+type testEndpoint struct {
+	Binding    testBinding
+	SocketPath string
+	Token      string
+}
+
+// testConfig is a listener of the played owner as a test spells it.
+type testConfig struct {
+	Endpoint testEndpoint
+	Methods  map[string]Method
+	Sessions Sessions
+}
+
+func (c testConfig) listener() listenerConfig {
+	return listenerConfig{endpoint: ownedBy(c.Endpoint.Binding), path: c.Endpoint.SocketPath, token: c.Endpoint.Token, published: testPublished(), methods: c.Methods, sessions: c.Sessions}
+}
+
+func ownedBy(binding testBinding) Endpoint {
+	return Endpoint{
+		BuildID: binding.BuildId, ProfileID: binding.ProfileId, Generation: binding.BackendGeneration,
+		Root: "farol-mcp-", Socket: "computer.sock", Launch: "computer-go-launch.json",
+		Valid: func(path, token string) bool {
+			secret, err := hex.DecodeString(token)
+			return err == nil && len(secret) == 32 && filepath.IsAbs(path) && filepath.Clean(path) == path
+		},
+		Greet: func(raw []byte) (string, []byte, bool) {
+			var hello testHello
+			decoder := json.NewDecoder(bytes.NewReader(raw))
+			decoder.DisallowUnknownFields()
+			if decoder.Decode(&hello) != nil || hello.Binding != binding {
+				return "", nil, false
+			}
+			reply, err := json.Marshal(binding)
+			return hello.Token, reply, err == nil
+		},
+		Unavailable: errTestOwner,
+	}
+}
+
+func nativeBinding() testBinding {
+	return testBinding{BuildId: "native-build", ProfileId: "native-profile", BackendGeneration: "native-backend", RuntimeId: "native-connector", ConnectorGeneration: "9007199254740993"}
+}
+
+// testPublished is a list with each kind of requirement; the names are data.
+func testPublished() Published {
+	process := []string{"computer.process.start", "computer.process.read", "computer.process.cancel"}
+	reads := []string{"task.handoff.catalogue", "task.handoff.list", "task.handoff.status", "task.handoff.result", "task.handoff.operation"}
+	published := Published{"computer.workspace.list": nil, "computer.connector.verification": nil, "computer.connector.catalogueverify": nil, "task.codex.selected.read": nil}
+	for _, name := range process {
+		published[name] = process
+	}
+	for _, name := range reads {
+		published[name] = nil
+	}
+	for _, name := range []string{"task.handoff.create", "task.handoff.message", "task.handoff.continue", "task.handoff.stop"} {
+		published[name] = reads
+	}
+	return published
+}
+
+// testCallID names the n-th ordinary request on a connection of these tests.
+func testCallID(n uint64) string {
+	return fmt.Sprintf("desktop-call:b0000000-0000-4000-8000-000000000002:%d", n)
+}
+
+func testText(value string) *string { return &value }
+
 // In-memory pipes qualify framing/authentication only, not filesystem modes,
 // OS peer credentials, native sockets, module authority or app/MCP composition.
-func connectorFixture(t *testing.T, readMethods ...string) (net.Conn, ConnectorConfig, *atomic.Int32, <-chan error) {
+func connectorFixture(t *testing.T, readMethods ...string) (net.Conn, testConfig, *atomic.Int32, <-chan error) {
 	t.Helper()
 	client, server := net.Pipe()
-	binding := wire.ComputerConnectorBinding{BuildId: "build", ProfileId: "profile", BackendGeneration: "backend", RuntimeId: "connector-runtime", ConnectorGeneration: "9007199254740993"}
+	binding := testBinding{BuildId: "build", ProfileId: "profile", BackendGeneration: "backend", RuntimeId: "connector-runtime", ConnectorGeneration: "9007199254740993"}
 	calls := &atomic.Int32{}
-	config := ConnectorConfig{Endpoint: wire.ComputerConnectorEndpoint{Binding: binding, SocketPath: "/private/tmp/fixture.sock", Token: strings.Repeat("a", 64)}, Methods: map[string]Method{"computer.workspace.list": {Handle: func(context.Context, Request) (*Outcome, error) {
+	config := testConfig{Endpoint: testEndpoint{Binding: binding, SocketPath: "/private/tmp/fixture.sock", Token: strings.Repeat("a", 64)}, Methods: map[string]Method{"computer.workspace.list": {Handle: func(context.Context, Request) (*Outcome, error) {
 		calls.Add(1)
 		return &Outcome{Status: "ok", Data: json.RawMessage(`{}`)}, nil
 	}}}}
@@ -38,7 +122,7 @@ func connectorFixture(t *testing.T, readMethods ...string) (net.Conn, ConnectorC
 	}
 	done := make(chan error, 1)
 	ctx, cancel := context.WithCancel(context.Background())
-	go func() { done <- serveConnectorConnection(ctx, server, config) }()
+	go func() { done <- serveConnection(ctx, server, config.listener()) }()
 	t.Cleanup(func() { cancel(); _ = client.Close() })
 	if err := client.SetDeadline(time.Now().Add(time.Second)); err != nil {
 		t.Fatal(err)
@@ -46,60 +130,77 @@ func connectorFixture(t *testing.T, readMethods ...string) (net.Conn, ConnectorC
 	return client, config, calls, done
 }
 
-func TestConnectorConfigAcceptsCompleteSelectedCapabilitiesOnly(t *testing.T) {
+func TestAListenerServesPublishedMethodsAlone(t *testing.T) {
 	handler := Method{Handle: func(context.Context, Request) (*Outcome, error) {
 		return &Outcome{Status: "ok", Data: json.RawMessage(`{}`)}, nil
 	}}
-	config := ConnectorConfig{
-		Endpoint: wire.ComputerConnectorEndpoint{
-			Binding:    wire.ComputerConnectorBinding{BuildId: "build", ProfileId: "profile", BackendGeneration: "backend", RuntimeId: "connector-runtime", ConnectorGeneration: "1"},
-			SocketPath: "/private/tmp/fixture.sock", Token: strings.Repeat("a", 64),
-		},
-		Methods: map[string]Method{"computer.workspace.list": handler},
-	}
-	for _, name := range []string{
-		"computer.workspace.search", "computer.workspace.read",
-		"computer.workspace.catalogue", "computer.workspace.bootstrap", "computer.connector.verify",
-		"computer.connector.catalogueverify", "computer.connector.verification", "computer.workspace.write",
-		"computer.workspace.edit", "computer.workspace.remove", "computer.workspace.mutation.read",
-		"computer.process.start", "computer.process.read", "computer.process.cancel", "task.codex.selected.read",
-		"operation.log.append", "operation.log.labels", "operation.log.lookup", "operation.log.flush",
-		"task.handoff.catalogue", "task.handoff.list", "task.handoff.status", "task.handoff.result", "task.handoff.operation",
-		"task.handoff.create", "task.handoff.message", "task.handoff.continue", "task.handoff.stop",
-	} {
+	config := testConfig{Endpoint: testEndpoint{Binding: nativeBinding(), SocketPath: "/private/tmp/fixture.sock", Token: strings.Repeat("a", 64)}, Methods: map[string]Method{}}
+	for name := range testPublished() {
 		config.Methods[name] = handler
 	}
-	if len(config.Methods) != 29 || validateConnectorConfig(config) != nil {
-		t.Fatal("complete selected capability set rejected")
+	if validateListener(config.listener()) != nil {
+		t.Fatal("the complete published set was refused")
 	}
-	// The wire knows every offered name, and every other wire name is refused.
+	// The wire knows every published name, and every other wire name is refused.
 	for _, name := range wire.MethodNames() {
-		if _, offered := config.Methods[name]; offered {
+		if _, published := config.Methods[name]; published {
 			continue
 		}
-		if validateConnectorConfig(ConnectorConfig{Endpoint: config.Endpoint, Methods: map[string]Method{name: handler}}) == nil {
-			t.Fatal("unselected method accepted", name)
+		if validateListener(testConfig{Endpoint: config.Endpoint, Methods: map[string]Method{name: handler}}.listener()) == nil {
+			t.Fatal("unpublished method accepted", name)
 		}
 	}
 	for name := range config.Methods {
 		if !wire.KnownMethod(name) {
-			t.Fatal("offered method is not on the wire", name)
+			t.Fatal("published method is not on the wire", name)
 		}
 	}
-	delete(config.Methods, "computer.process.cancel")
-	if validateConnectorConfig(config) == nil {
-		t.Fatal("incomplete process capability set accepted")
+	one := testConfig{Endpoint: config.Endpoint, Methods: map[string]Method{"computer.workspace.list": handler}}
+	for name, change := range map[string]func(*listenerConfig){
+		"no list": func(c *listenerConfig) { c.published = nil },
+		"an unknown name": func(c *listenerConfig) {
+			c.published = Published{"no.such.method": nil}
+			c.methods = map[string]Method{"no.such.method": handler}
+		},
+		"no methods":         func(c *listenerConfig) { c.methods = nil },
+		"no refusal":         func(c *listenerConfig) { c.endpoint.Unavailable = nil },
+		"no greeting":        func(c *listenerConfig) { c.endpoint.Greet = nil },
+		"no shape":           func(c *listenerConfig) { c.endpoint.Valid = nil },
+		"another shape":      func(c *listenerConfig) { c.token = "short" },
+		"no socket":          func(c *listenerConfig) { c.endpoint.Socket = "" },
+		"a socket elsewhere": func(c *listenerConfig) { c.endpoint.Socket = "../computer.sock" },
+		"a launch elsewhere": func(c *listenerConfig) { c.endpoint.Launch = "/launch.json" },
+		"one file for both":  func(c *listenerConfig) { c.endpoint.Launch = c.endpoint.Socket },
+		"a parent directory": func(c *listenerConfig) { c.endpoint.Root = ".." },
+		"a pattern":          func(c *listenerConfig) { c.endpoint.Root = "farol-*-" },
+	} {
+		changed := one.listener()
+		change(&changed)
+		if validateListener(changed) == nil {
+			t.Error("listener accepted with", name)
+		}
 	}
-	config.Methods["computer.process.cancel"] = handler
-	delete(config.Methods, "computer.workspace.remove")
-	config.Methods["computer.settings.document.publish"] = handler
-	if validateConnectorConfig(config) == nil {
-		t.Fatal("unselected authority route accepted")
+	if validateListener(one.listener()) != nil {
+		t.Fatal("one published method was refused")
 	}
-	delete(config.Methods, "computer.settings.document.publish")
-	config.Methods["operation.log.snapshot"] = handler
-	if validateConnectorConfig(config) == nil {
-		t.Fatal("an attached process was offered the whole log")
+}
+
+func TestPublishJoinsListsAndRefusesANameGivenTwice(t *testing.T) {
+	if joined, err := Publish(); err != nil || joined == nil || len(joined) != 0 {
+		t.Fatal("no list opened something", joined, err)
+	}
+	first := Published{"computer.process.start": {"computer.process.read"}}
+	joined, err := Publish(first, nil, Published{"computer.workspace.list": nil})
+	if err != nil || len(joined) != 2 || !slices.Equal(joined["computer.process.start"], []string{"computer.process.read"}) {
+		t.Fatal("lists were not joined", joined, err)
+	}
+	joined["computer.process.start"][0] = "changed"
+	if first["computer.process.start"][0] != "computer.process.read" {
+		t.Fatal("the joined list shares a module's own")
+	}
+	var conflict *MethodConflictError
+	if joined, err := Publish(first, first); joined != nil || !errors.As(err, &conflict) || conflict.Name != "computer.process.start" {
+		t.Fatal("a name given twice was published", joined, err)
 	}
 }
 
@@ -115,10 +216,10 @@ func TestConnectionSelectedCodexHandshakeAndReadOnlyDispatch(t *testing.T) {
 func testConnectionVerificationReadOnly(t *testing.T, method string) {
 	t.Helper()
 	client, config, calls, done := connectorFixture(t, method)
-	writeConnectorJSON(t, client, wire.ComputerConnectorHello{Binding: config.Endpoint.Binding, Token: config.Endpoint.Token})
-	var authenticated wire.ComputerConnectorBinding
+	writeConnectorJSON(t, client, testHello{Binding: config.Endpoint.Binding, Token: config.Endpoint.Token})
+	var authenticated testBinding
 	readConnectorJSON(t, client, &authenticated)
-	writeConnectorJSON(t, client, map[string]any{"jsonrpc": "2.0", "id": seq(1), "method": "core.handshake", "params": map[string]any{"body": wire.Handshake{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: "build", ProfileId: "profile"}}})
+	writeConnectorJSON(t, client, map[string]any{"jsonrpc": "2.0", "id": testCallID(1), "method": "core.handshake", "params": map[string]any{"body": wire.Handshake{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: "build", ProfileId: "profile"}}})
 	var reply wire.Response
 	readConnectorJSON(t, client, &reply)
 	if reply.Result == nil || reply.Result.Status != "ok" {
@@ -134,7 +235,7 @@ func testConnectionVerificationReadOnly(t *testing.T, method string) {
 		if operation != "" {
 			params["operationId"] = operation
 		}
-		writeConnectorJSON(t, client, map[string]any{"jsonrpc": "2.0", "id": seq(uint64(i) + 2), "method": method, "params": params})
+		writeConnectorJSON(t, client, map[string]any{"jsonrpc": "2.0", "id": testCallID(uint64(i) + 2), "method": method, "params": params})
 		readConnectorJSON(t, client, &reply)
 		if i == 0 && (reply.Result == nil || reply.Result.Status != "ok") {
 			t.Fatalf("read-only observation failed: %+v", reply)
@@ -173,13 +274,13 @@ func readConnectorJSON(t *testing.T, r io.Reader, value any) {
 }
 func TestConnectionAuthThenCanonicalHandshakeAndClosedRoutes(t *testing.T) {
 	client, config, calls, done := connectorFixture(t)
-	writeConnectorJSON(t, client, wire.ComputerConnectorHello{Binding: config.Endpoint.Binding, Token: config.Endpoint.Token})
-	var authenticated wire.ComputerConnectorBinding
+	writeConnectorJSON(t, client, testHello{Binding: config.Endpoint.Binding, Token: config.Endpoint.Token})
+	var authenticated testBinding
 	readConnectorJSON(t, client, &authenticated)
 	if authenticated != config.Endpoint.Binding {
 		t.Fatal("crossed auth acknowledgement")
 	}
-	writeConnectorJSON(t, client, map[string]any{"jsonrpc": "2.0", "id": seq(1), "method": "core.handshake", "params": map[string]any{"body": wire.Handshake{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: "build", ProfileId: "profile"}}})
+	writeConnectorJSON(t, client, map[string]any{"jsonrpc": "2.0", "id": testCallID(1), "method": "core.handshake", "params": map[string]any{"body": wire.Handshake{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: "build", ProfileId: "profile"}}})
 	var reply wire.Response
 	readConnectorJSON(t, client, &reply)
 	if reply.Result == nil || reply.Result.Status != "ok" || reply.Result.Context != (wire.Context{ProfileId: "profile", BackendGeneration: "backend"}) {
@@ -190,7 +291,7 @@ func TestConnectionAuthThenCanonicalHandshakeAndClosedRoutes(t *testing.T) {
 		t.Fatal("unexpected exposed capabilities")
 	}
 	for i, method := range []string{"computer.workspace.list", "computer.settings.document.publish"} {
-		id := seq(uint64(i) + 2)
+		id := testCallID(uint64(i) + 2)
 		params := map[string]any{"context": reply.Result.Context, "body": map[string]any{}}
 		if i == 1 {
 			params["operationId"] = "not-owned"
@@ -213,7 +314,7 @@ func TestConnectionWrongBindingOrSecretNeverReachesModule(t *testing.T) {
 	for _, field := range []string{"token", "build", "profile", "backend", "runtime", "generation"} {
 		t.Run(field, func(t *testing.T) {
 			client, config, calls, done := connectorFixture(t)
-			hello := wire.ComputerConnectorHello{Binding: config.Endpoint.Binding, Token: config.Endpoint.Token}
+			hello := testHello{Binding: config.Endpoint.Binding, Token: config.Endpoint.Token}
 			switch field {
 			case "token":
 				hello.Token = strings.Repeat("b", 64)
@@ -232,7 +333,7 @@ func TestConnectionWrongBindingOrSecretNeverReachesModule(t *testing.T) {
 			if _, err := ipc.ReadFrame(client); err == nil {
 				t.Fatal("wrong identity authenticated")
 			}
-			if err := <-done; err != ErrConnectorUnavailable || calls.Load() != 0 {
+			if err := <-done; err != errTestOwner || calls.Load() != 0 {
 				t.Fatal("wrong identity reached module")
 			}
 		})
@@ -250,7 +351,7 @@ func TestConnectionBoundsHelloBeforeBodyAllocation(t *testing.T) {
 			if _, err := ipc.ReadFrame(client); err == nil {
 				t.Fatal("oversized hello accepted")
 			}
-			if err := <-done; err != ErrConnectorUnavailable || calls.Load() != 0 {
+			if err := <-done; err != errTestOwner || calls.Load() != 0 {
 				t.Fatal("invalid auth dispatched")
 			}
 		})
@@ -258,16 +359,16 @@ func TestConnectionBoundsHelloBeforeBodyAllocation(t *testing.T) {
 }
 func TestConnectionRejectsDuplicateHelloAndAuthorityRegistration(t *testing.T) {
 	client, config, calls, done := connectorFixture(t)
-	raw, _ := json.Marshal(wire.ComputerConnectorHello{Binding: config.Endpoint.Binding, Token: config.Endpoint.Token})
+	raw, _ := json.Marshal(testHello{Binding: config.Endpoint.Binding, Token: config.Endpoint.Token})
 	raw = append([]byte(`{"token":"`+config.Endpoint.Token+`",`), raw[1:]...)
 	if err := ipc.WriteFrame(client, raw); err != nil {
 		t.Fatal(err)
 	}
-	if err := <-done; err != ErrConnectorUnavailable || calls.Load() != 0 {
+	if err := <-done; err != errTestOwner || calls.Load() != 0 {
 		t.Fatal("duplicate accepted")
 	}
 	config.Methods["computer.settings.document.publish"] = config.Methods["computer.workspace.list"]
-	if validateConnectorConfig(config) == nil {
+	if validateListener(config.listener()) == nil {
 		t.Fatal("authority issuer exposed to MCP")
 	}
 }
@@ -276,26 +377,26 @@ func TestConnectorProcessSlicePreflight(t *testing.T) {
 	handler := Method{Handle: func(context.Context, Request) (*Outcome, error) {
 		return &Outcome{Status: "ok", Data: json.RawMessage(`{}`)}, nil
 	}}
-	config := ConnectorConfig{Endpoint: wire.ComputerConnectorEndpoint{
-		Binding:    wire.ComputerConnectorBinding{BuildId: "build", ProfileId: "profile", BackendGeneration: "backend", RuntimeId: "runtime", ConnectorGeneration: "1"},
+	config := testConfig{Endpoint: testEndpoint{
+		Binding:    testBinding{BuildId: "build", ProfileId: "profile", BackendGeneration: "backend", RuntimeId: "runtime", ConnectorGeneration: "1"},
 		SocketPath: "/private/tmp/fixture.sock", Token: strings.Repeat("a", 64),
 	}, Methods: map[string]Method{"computer.workspace.list": handler, "computer.process.start": handler, "computer.process.read": handler, "computer.process.cancel": handler}}
-	if err := validateConnectorConfig(config); err != nil {
+	if err := validateListener(config.listener()); err != nil {
 		t.Fatal("complete trusted process slice rejected", err)
 	}
 	for _, name := range []string{"computer.process.start", "computer.process.read", "computer.process.cancel"} {
 		delete(config.Methods, name)
-		if validateConnectorConfig(config) != ErrConnectorUnavailable {
+		if validateListener(config.listener()) != errTestOwner {
 			t.Fatal("partial process slice accepted", name)
 		}
 		config.Methods[name] = Method{}
-		if validateConnectorConfig(config) != ErrConnectorUnavailable {
+		if validateListener(config.listener()) != errTestOwner {
 			t.Fatal("empty process handler accepted", name)
 		}
 		config.Methods[name] = handler
 	}
 	config.Methods["computer.settings.document.publish"] = handler
-	if validateConnectorConfig(config) != ErrConnectorUnavailable {
+	if validateListener(config.listener()) != errTestOwner {
 		t.Fatal("process slice exposed authority issuer")
 	}
 }
@@ -304,10 +405,10 @@ func TestConnectorProcessSliceHandshake(t *testing.T) {
 	// Real framing and handshake with in-memory pipe/handlers only.
 	// This does not execute a process or qualify native endpoint permissions.
 	client, config, calls, done := connectorFixture(t, "computer.process.start", "computer.process.read", "computer.process.cancel")
-	writeConnectorJSON(t, client, wire.ComputerConnectorHello{Binding: config.Endpoint.Binding, Token: config.Endpoint.Token})
-	var binding wire.ComputerConnectorBinding
+	writeConnectorJSON(t, client, testHello{Binding: config.Endpoint.Binding, Token: config.Endpoint.Token})
+	var binding testBinding
 	readConnectorJSON(t, client, &binding)
-	writeConnectorJSON(t, client, map[string]any{"jsonrpc": "2.0", "id": seq(1), "method": "core.handshake", "params": map[string]any{"body": wire.Handshake{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: "build", ProfileId: "profile"}}})
+	writeConnectorJSON(t, client, map[string]any{"jsonrpc": "2.0", "id": testCallID(1), "method": "core.handshake", "params": map[string]any{"body": wire.Handshake{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: "build", ProfileId: "profile"}}})
 	var reply wire.Response
 	readConnectorJSON(t, client, &reply)
 	if reply.Result == nil || reply.Result.Status != "ok" {
@@ -335,16 +436,16 @@ func TestConnectorHandoffEffectsNeedEveryHandoffRead(t *testing.T) {
 	handler := Method{Handle: func(context.Context, Request) (*Outcome, error) {
 		return &Outcome{Status: "ok", Data: json.RawMessage(`{}`)}, nil
 	}}
-	endpoint := wire.ComputerConnectorEndpoint{
-		Binding:    wire.ComputerConnectorBinding{BuildId: "build", ProfileId: "profile", BackendGeneration: "backend", RuntimeId: "runtime", ConnectorGeneration: "1"},
+	endpoint := testEndpoint{
+		Binding:    testBinding{BuildId: "build", ProfileId: "profile", BackendGeneration: "backend", RuntimeId: "runtime", ConnectorGeneration: "1"},
 		SocketPath: "/private/tmp/fixture.sock", Token: strings.Repeat("a", 64),
 	}
 	reads := []string{"task.handoff.catalogue", "task.handoff.list", "task.handoff.status", "task.handoff.result", "task.handoff.operation"}
 	methods := map[string]Method{}
 	for _, name := range reads {
 		methods[name] = handler
-		config := ConnectorConfig{Endpoint: endpoint, Methods: map[string]Method{name: handler}}
-		if wire.RequiresOperationID(name) || validateConnectorConfig(config) != nil {
+		config := testConfig{Endpoint: endpoint, Methods: map[string]Method{name: handler}}
+		if wire.RequiresOperationID(name) || validateListener(config.listener()) != nil {
 			t.Fatal("a read is not served alone", name)
 		}
 	}
@@ -352,18 +453,18 @@ func TestConnectorHandoffEffectsNeedEveryHandoffRead(t *testing.T) {
 		if !wire.RequiresOperationID(effect) {
 			t.Fatal("effect without an operation identity", effect)
 		}
-		config := ConnectorConfig{Endpoint: endpoint, Methods: maps.Clone(methods)}
+		config := testConfig{Endpoint: endpoint, Methods: maps.Clone(methods)}
 		config.Methods[effect] = handler
-		if validateConnectorConfig(config) != nil {
+		if validateListener(config.listener()) != nil {
 			t.Fatal("effect with its reads refused", effect)
 		}
 		for _, read := range reads {
 			delete(config.Methods, read)
-			if validateConnectorConfig(config) != ErrConnectorUnavailable {
+			if validateListener(config.listener()) != errTestOwner {
 				t.Fatal("effect accepted without a read", effect, read)
 			}
 			config.Methods[read] = Method{}
-			if validateConnectorConfig(config) != ErrConnectorUnavailable {
+			if validateListener(config.listener()) != errTestOwner {
 				t.Fatal("effect accepted with an empty read", effect, read)
 			}
 			config.Methods[read] = handler
@@ -443,14 +544,14 @@ func (r connectorProofReader) Read(buffer []byte) (int, error) {
 }
 
 func connectorProofRequest() wire.Request {
-	return wire.Request{Jsonrpc: "2.0", Id: seq(2), Method: "computer.workspace.list", Params: wire.Call{
+	return wire.Request{Jsonrpc: "2.0", Id: testCallID(2), Method: "computer.workspace.list", Params: wire.Call{
 		Context: &wire.Context{ProfileId: "test", BackendGeneration: "generation"}, Body: json.RawMessage(`{}`),
 	}}
 }
 
 func connectorProofResponse(request wire.Request) wire.Response {
-	return (&Server{config: Config{ProfileID: request.Params.Context.ProfileId, Generation: request.Params.Context.BackendGeneration}}).
-		result(request, &Outcome{Status: "unknown", Code: "owner_outcome_unknown"})
+	return wire.Response{Jsonrpc: "2.0", Id: &request.Id, Result: &wire.Outcome{Status: "unknown", RequestId: request.Id, Context: *request.Params.Context,
+		OperationId: request.Params.OperationId, Code: testText("owner_outcome_unknown")}}
 }
 
 func connectorProofFrames(t *testing.T, frames ...[]byte) []byte {
@@ -489,12 +590,17 @@ func TestConnectorCloseProofExactCancellation(t *testing.T) {
 			})
 		}
 	}
-	request.Params.OperationId = optional("original-operation")
+	request.Params.OperationId = testText("original-operation")
 	frame = connectorProofJSON(t, connectorProofResponse(request))
 	if err := connectorCloseProof(bytes.NewReader(connectorProofFrames(t, frame)), &request); err != nil {
 		t.Fatal("original operation identity refused:", err)
 	}
 }
+
+// keptOutput keeps what is written after a cancellation closed the pipe.
+type keptOutput struct{ bytes.Buffer }
+
+func (*keptOutput) Close() error { return nil }
 
 func TestConnectorCloseProofUsesCurrentCanceledOwnerResult(t *testing.T) {
 	entered, returned := make(chan struct{}), make(chan struct{})
@@ -506,44 +612,44 @@ func TestConnectorCloseProofUsesCurrentCanceledOwnerResult(t *testing.T) {
 			return nil, ctx.Err()
 		}},
 	}})
-	if err != nil || handshake(s).Result == nil {
+	if err != nil {
 		t.Fatal("controlled owner fixture was not admitted", err)
 	}
-	request := connectorProofRequest()
-	raw, err := json.Marshal(request)
-	if err != nil {
+	client, input := net.Pipe()
+	t.Cleanup(func() { _ = client.Close() })
+	if err := client.SetDeadline(time.Now().Add(time.Second)); err != nil {
 		t.Fatal(err)
-	}
-	_, call := s.prepareDispatch(raw)
-	if call == nil {
-		t.Fatal("original owner-active request was not admitted")
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	response := make(chan wire.Response, 1)
-	go func() { response <- s.invoke(ctx, call) }()
+	var output keptOutput
+	done := make(chan error, 1)
+	go func() { done <- s.Serve(ctx, input, &output) }()
+	request := connectorProofRequest()
+	writeConnectorJSON(t, client, map[string]any{"jsonrpc": "2.0", "id": testCallID(1), "method": "core.handshake", "params": map[string]any{"body": wire.Handshake{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: "build", ProfileId: "test"}}})
+	writeConnectorJSON(t, client, request)
 	select {
 	case <-entered:
 	case <-time.After(time.Second):
 		t.Fatal("controlled owner did not enter")
 	}
 	cancel()
-	var result wire.Response
 	select {
-	case result = <-response:
+	case <-done:
 	case <-time.After(time.Second):
 		t.Fatal("original canceled owner did not settle")
 	}
 	select {
 	case <-returned:
 	default:
-		t.Fatal("response preceded owner settlement")
+		t.Fatal("the connection ended before its owner settled")
 	}
-	frame, err := responseJSON(result)
-	if err != nil {
-		t.Fatal("current owner terminal response failed its real encoder:", err)
+	var greeting wire.Response
+	readConnectorJSON(t, &output, &greeting)
+	if greeting.Result == nil || greeting.Result.Status != "ok" {
+		t.Fatal("handshake refused")
 	}
-	if err := connectorCloseProof(bytes.NewReader(connectorProofFrames(t, frame)), &request); err != nil {
+	if err := connectorCloseProof(&output, &request); err != nil {
 		t.Fatal("buffered current owner cancellation before EOF refused:", err)
 	}
 }
@@ -554,15 +660,15 @@ func TestConnectorCloseProofRejectsCrossedOrNonterminalFrames(t *testing.T) {
 		name   string
 		change func(*wire.Response)
 	}{
-		{"envelope-id", func(r *wire.Response) { r.Id = optional("other") }},
+		{"envelope-id", func(r *wire.Response) { r.Id = testText("other") }},
 		{"missing-envelope-id", func(r *wire.Response) { r.Id = nil }},
 		{"request-id", func(r *wire.Response) { r.Result.RequestId = "other" }},
 		{"profile", func(r *wire.Response) { r.Result.Context.ProfileId = "other" }},
 		{"generation", func(r *wire.Response) { r.Result.Context.BackendGeneration = "other" }},
-		{"unexpected-operation", func(r *wire.Response) { r.Result.OperationId = optional("other") }},
+		{"unexpected-operation", func(r *wire.Response) { r.Result.OperationId = testText("other") }},
 		{"status", func(r *wire.Response) { r.Result.Status = "ok" }},
 		{"refused", func(r *wire.Response) { r.Result.Status = "refused" }},
-		{"code", func(r *wire.Response) { r.Result.Code = optional("owner_output_invalid") }},
+		{"code", func(r *wire.Response) { r.Result.Code = testText("owner_output_invalid") }},
 		{"missing-code", func(r *wire.Response) { r.Result.Code = nil }},
 		{"data", func(r *wire.Response) { r.Result.Data = json.RawMessage(`{}`) }},
 		{"null-data", func(r *wire.Response) { r.Result.Data = json.RawMessage(`null`) }},
@@ -579,8 +685,8 @@ func TestConnectorCloseProofRejectsCrossedOrNonterminalFrames(t *testing.T) {
 		})
 	}
 	withOperation := request
-	withOperation.Params.OperationId = optional("original-operation")
-	for _, operation := range []*string{nil, optional("other-operation")} {
+	withOperation.Params.OperationId = testText("original-operation")
+	for _, operation := range []*string{nil, testText("other-operation")} {
 		response := connectorProofResponse(withOperation)
 		response.Result.OperationId = operation
 		if connectorCloseProof(bytes.NewReader(connectorProofFrames(t, connectorProofJSON(t, response))), &withOperation) == nil {
@@ -591,7 +697,7 @@ func TestConnectorCloseProofRejectsCrossedOrNonterminalFrames(t *testing.T) {
 	for _, malformed := range [][]byte{
 		[]byte(`{`),
 		[]byte(strings.Replace(string(valid), `"jsonrpc":"2.0"`, `"jsonrpc":"2.0","extra":true`, 1)),
-		[]byte(strings.Replace(string(valid), `"requestId":"`+seq(2)+`"`, `"requestId":"other","requestId":"`+seq(2)+`"`, 1)),
+		[]byte(strings.Replace(string(valid), `"requestId":"`+testCallID(2)+`"`, `"requestId":"other","requestId":"`+testCallID(2)+`"`, 1)),
 		append(append([]byte{}, valid...), []byte(` {}`)...),
 	} {
 		if connectorCloseProof(bytes.NewReader(connectorProofFrames(t, malformed)), &request) == nil {
@@ -632,7 +738,7 @@ func TestConnectorCloseProofKeepsRefusedStreamsStrict(t *testing.T) {
 	}
 	for _, response := range []wire.Response{
 		connectorProofResponse(request),
-		fault(request.Id, -32001, "unauthenticated"),
+		{Jsonrpc: "2.0", Id: &request.Id, Error: &wire.Fault{Code: -32001, Message: "unauthenticated"}},
 	} {
 		if connectorCloseProof(bytes.NewReader(connectorProofFrames(t, connectorProofJSON(t, response))), nil) == nil {
 			t.Fatal("unauthenticated/refused stream frame accepted")
@@ -662,28 +768,28 @@ func TestConnectorCloseProofRejectsPartialReset(t *testing.T) {
 func TestAConnectionEndsOnlyAfterItsCallsReturned(t *testing.T) {
 	client, server := net.Pipe()
 	t.Cleanup(func() { _ = client.Close() })
-	binding := wire.ComputerConnectorBinding{BuildId: "build", ProfileId: "profile", BackendGeneration: "backend", RuntimeId: "connector-runtime", ConnectorGeneration: "1"}
+	binding := testBinding{BuildId: "build", ProfileId: "profile", BackendGeneration: "backend", RuntimeId: "connector-runtime", ConnectorGeneration: "1"}
 	entered, release, ended := make(chan struct{}), make(chan struct{}), make(chan struct{})
 	shared := map[string]Method{"computer.workspace.list": {Concurrent: true, Handle: func(context.Context, Request) (*Outcome, error) {
 		close(entered)
 		<-release
 		return &Outcome{Status: "ok", Data: json.RawMessage(`{}`)}, nil
 	}}}
-	config := ConnectorConfig{Endpoint: wire.ComputerConnectorEndpoint{Binding: binding, SocketPath: "/private/tmp/fixture.sock", Token: strings.Repeat("a", 64)}, Methods: shared,
+	config := testConfig{Endpoint: testEndpoint{Binding: binding, SocketPath: "/private/tmp/fixture.sock", Token: strings.Repeat("a", 64)}, Methods: shared,
 		Sessions: func(given map[string]Method) (map[string]Method, func()) {
 			methods := maps.Clone(given)
 			methods["computer.member.observe"] = given["computer.workspace.list"]
 			return methods, func() { close(ended) }
 		}}
 	done := make(chan error, 1)
-	go func() { done <- serveConnectorConnection(context.Background(), server, config) }()
+	go func() { done <- serveConnection(context.Background(), server, config.listener()) }()
 	if err := client.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
 		t.Fatal(err)
 	}
-	writeConnectorJSON(t, client, wire.ComputerConnectorHello{Binding: binding, Token: config.Endpoint.Token})
-	var authenticated wire.ComputerConnectorBinding
+	writeConnectorJSON(t, client, testHello{Binding: binding, Token: config.Endpoint.Token})
+	var authenticated testBinding
 	readConnectorJSON(t, client, &authenticated)
-	writeConnectorJSON(t, client, map[string]any{"jsonrpc": "2.0", "id": seq(1), "method": "core.handshake", "params": map[string]any{"body": wire.Handshake{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: "build", ProfileId: "profile"}}})
+	writeConnectorJSON(t, client, map[string]any{"jsonrpc": "2.0", "id": testCallID(1), "method": "core.handshake", "params": map[string]any{"body": wire.Handshake{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: "build", ProfileId: "profile"}}})
 	var reply wire.Response
 	readConnectorJSON(t, client, &reply)
 	var identity wire.Identity
@@ -693,7 +799,7 @@ func TestAConnectionEndsOnlyAfterItsCallsReturned(t *testing.T) {
 	if len(shared) != 1 {
 		t.Fatal("a connection changed the shared methods")
 	}
-	writeConnectorJSON(t, client, map[string]any{"jsonrpc": "2.0", "id": seq(2), "method": "computer.workspace.list",
+	writeConnectorJSON(t, client, map[string]any{"jsonrpc": "2.0", "id": testCallID(2), "method": "computer.workspace.list",
 		"params": map[string]any{"context": wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, "body": map[string]any{}}})
 	<-entered
 	_ = client.Close()

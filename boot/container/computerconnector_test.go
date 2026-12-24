@@ -68,6 +68,53 @@ func (s *computerConnector) Methods() map[string]desktop.Method {
 	return s.root.selfTest(s.Connector).Beside(s.Connector.Methods())
 }
 
+// What a connector's socket may serve, name for name: the modules' lists add up
+// to exactly this and require exactly this.
+func TestTheSocketServesExactlyThesePublishedMethods(t *testing.T) {
+	process := []string{"computer.process.start", "computer.process.read", "computer.process.cancel"}
+	reads := []string{"task.handoff.catalogue", "task.handoff.list", "task.handoff.status", "task.handoff.result", "task.handoff.operation"}
+	want := desktop.Published{
+		"computer.workspace.search":          nil,
+		"computer.workspace.read":            nil,
+		"computer.workspace.list":            nil,
+		"computer.workspace.catalogue":       nil,
+		"computer.workspace.bootstrap":       nil,
+		"computer.workspace.write":           nil,
+		"computer.workspace.edit":            nil,
+		"computer.workspace.remove":          nil,
+		"computer.workspace.mutation.read":   nil,
+		"computer.connector.verify":          nil,
+		"computer.connector.catalogueverify": nil,
+		"computer.connector.verification":    nil,
+		"computer.process.start":             process,
+		"computer.process.read":              process,
+		"computer.process.cancel":            process,
+		"operation.log.append":               nil,
+		"operation.log.labels":               nil,
+		"operation.log.lookup":               nil,
+		"operation.log.flush":                nil,
+		"task.codex.selected.read":           nil,
+		"task.handoff.catalogue":             nil,
+		"task.handoff.list":                  nil,
+		"task.handoff.status":                nil,
+		"task.handoff.result":                nil,
+		"task.handoff.operation":             nil,
+		"task.handoff.create":                reads,
+		"task.handoff.message":               reads,
+		"task.handoff.continue":              reads,
+		"task.handoff.stop":                  reads,
+	}
+	got, err := publishedMethods()
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("published methods = %v, %v", got, err)
+	}
+	for name := range got {
+		if !wire.KnownMethod(name) {
+			t.Error("not a method of the wire", name)
+		}
+	}
+}
+
 // HoldPublication serializes publication IO with this root's host admission
 // paths.
 func (s *computerConnector) HoldPublication(fn func() error) error {
@@ -2088,7 +2135,12 @@ func TestTheProductEndpointServesMembersOfTheLaunchRootOnly(t *testing.T) {
 	shared := map[string]desktop.Method{"computer.workspace.list": {Handle: func(context.Context, desktop.Request) (*desktop.Outcome, error) {
 		return &desktop.Outcome{Status: "ok", Data: json.RawMessage(`{}`)}, nil
 	}}}
-	listener, err := dialConnector(owned.members())(ctx, binding, shared)
+	dial, err := dialConnector(owned.members())
+	if err != nil {
+		cancel()
+		t.Fatal(err)
+	}
+	listener, err := dial(ctx, binding, shared)
 	if err != nil {
 		cancel()
 		t.Fatal("connector start failed; any partial endpoint is preserved", err)

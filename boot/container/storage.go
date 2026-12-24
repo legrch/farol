@@ -119,12 +119,19 @@ func (l launchOwners) members() desktop.Sessions {
 	return memberdesktop.Admit(l.lifetime, l.fence).Session
 }
 
+// publishedMethods is the closed list of what a connector's socket may serve, as
+// the modules give it.
+func publishedMethods() (desktop.Published, error) {
+	return desktop.Publish(connectordesktop.Published(), auditdesktop.Published(), delegation.Published())
+}
+
 // dialConnector starts connector endpoints whose every connection is a member.
-func dialConnector(members desktop.Sessions) func(context.Context, wire.ComputerConnectorBinding, map[string]desktop.Method) (computerclient.ConnectorTransport, error) {
-	return func(ctx context.Context, binding wire.ComputerConnectorBinding, methods map[string]desktop.Method) (computerclient.ConnectorTransport, error) {
-		listener, err := desktop.StartConnector(ctx, binding, methods, members)
-		return connectordesktop.NewListener(listener), err
+func dialConnector(members desktop.Sessions) (func(context.Context, wire.ComputerConnectorBinding, map[string]desktop.Method) (computerclient.ConnectorTransport, error), error) {
+	published, err := publishedMethods()
+	if err != nil {
+		return nil, err
 	}
+	return connectordesktop.Listen(published, members), nil
 }
 
 // LaunchRoot is the launch root of one state directory as a composition that

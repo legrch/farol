@@ -7,14 +7,14 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// connectorParent holds every connector's private root. Linux is a test target;
+// socketParent holds every listener's private root. Linux is a test target;
 // its shared temporary directory is /tmp, whatever TMPDIR says.
-const connectorParent = "/tmp"
+const socketParent = "/tmp"
 
 // /tmp is writable by every user, so only root's sticky directory keeps another
-// user from replacing the connector's root below it.
-func qualifiedConnectorParent() bool {
-	info, err := os.Lstat(connectorParent)
+// user from replacing the listener's root below it.
+func qualifiedSocketParent() bool {
+	info, err := os.Lstat(socketParent)
 	return err == nil && stickyRoot(info)
 }
 

@@ -137,10 +137,11 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := composeConnector(ctx, root, j, clock, func(ctx context.Context, b wire.ComputerConnectorBinding, m map[string]desktop.Method) (connectorEndpoint, error) {
-		listener, err := desktop.StartConnector(ctx, b, m, nil)
-		return connectordesktop.NewListener(listener), err
-	}, store, store)
+	dial, err := dialConnector(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := composeConnector(ctx, root, j, clock, dial, store, store)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -354,9 +355,13 @@ func TestNativeComputerConnectorOpenPublishesLaunchThroughTheWrappedListener(t *
 	s, _, _, _, in := newConnectorFixture(t)
 	// Cleanup is registered as soon as the real listener exists, so a failed
 	// Open still settles it and removes the owned root.
+	dial, err := dialConnector(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	s.Dial = func(ctx context.Context, b wire.ComputerConnectorBinding, m map[string]desktop.Method) (connectorEndpoint, error) {
-		listener, err := desktop.StartConnector(ctx, b, m, nil)
-		if err == nil && listener != nil {
+		listener, err := dial(ctx, b, m)
+		if err == nil {
 			socket := listener.Endpoint().SocketPath
 			root := filepath.Dir(socket)
 			t.Cleanup(func() {
@@ -372,7 +377,7 @@ func TestNativeComputerConnectorOpenPublishesLaunchThroughTheWrappedListener(t *
 				}
 			})
 		}
-		return connectordesktop.NewListener(listener), err
+		return listener, err
 	}
 	challenge, lifecycle := string(bytes.Repeat([]byte("c"), 64)), "/private/tmp/lifecycle"
 	in.ChallengeSha256, in.LifecycleRoot = &challenge, &lifecycle
