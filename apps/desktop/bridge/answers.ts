@@ -36,11 +36,21 @@ export const toolKinds: Readonly<Record<string, Kind>> = {
   coding_task_operation_read: "read",
 };
 
-// The reads that look back at an effect: their own failure tells nothing of it.
-const readsBack: Readonly<Record<string, string>> = {
-  computer_mutation_read: "whether that change was made",
-  computer_shell_read: "what the command did",
-  coding_task_operation_read: "what became of that request",
+// The reads that look back at an effect: their own failure tells nothing of it,
+// and an outcome they answer as unknown never says to do the effect again.
+const readsBack: Readonly<Record<string, readonly [string, string]>> = {
+  computer_mutation_read: [
+    "whether that change was made",
+    "Do not send that change again: read the file and compare.",
+  ],
+  computer_shell_read: [
+    "what the command did",
+    "Do not start that command again, with this operationId or a new one.",
+  ],
+  coding_task_operation_read: [
+    "what became of that request",
+    "Do not send that request again under a new operationId.",
+  ],
 };
 
 // A start or a change can be refused ahead of the check that knows its
@@ -64,7 +74,6 @@ const stopRefused =
 // The record under this ID is the next step, and it says the rest.
 const recordFirst = new Set([
   "COMPUTER_MUTATION_OPERATION_CONFLICT",
-  "COMPUTER_MUTATION_IN_PROGRESS",
   "TASK_OPERATION_IN_PROGRESS",
 ]);
 const maybe: Readonly<Record<Exclude<Kind, "read">, string>> = {
@@ -83,6 +92,14 @@ const again: Partial<Record<Kind, string>> = {
   start: "A new attempt needs a new operationId.",
   task: "A new request needs a new operationId.",
 };
+// The owner's access refuses: a new attempt is for after they changed it.
+const denied =
+  "AUTHORITY_PATH_DENIED AUTHORITY_CAPABILITY_DENIED AUTHORITY_COMMAND_DENIED AUTHORITY_NETWORK_DENIED AUTHORITY_MUTATION_OWNERSHIP_DENIED";
+// Refusals that say not to try again: no new attempt is offered with them.
+const final = new Set([
+  "WORKSPACE_METADATA_NOT_KEPT",
+  "PROCESS_FILESYSTEM_UNSUPPORTED",
+]);
 
 function table(
   rows: readonly (readonly [string, string])[],
@@ -119,7 +136,7 @@ const causes = table([
     "Farol failed while handling this call.",
   ],
   [
-    "handler_backpressure request_deadline_expired",
+    "backpressure handler_backpressure request_deadline_expired",
     "Farol is busy: wait a few seconds before the next call.",
   ],
   [
@@ -140,14 +157,14 @@ const causes = table([
   ],
   [
     "AUTHORITY_EXPIRED",
-    "The access this connection was given has expired: ask the owner to connect this Mac again in Setup → Connect this Mac.",
+    "This call ran out of time, or the access this connection was given has expired. If the next call fails the same way, ask the owner to connect this Mac again in Setup → Connect this Mac.",
   ],
   [
     "AUTHORITY_OWNER_MISMATCH AUTHORITY_TASK_MISMATCH AUTHORITY_COMPUTER_MISMATCH AUTHORITY_INFLATION_DENIED COMPUTER_PARTICIPANT_NOT_FOUND COMPUTER_APPROVAL_NOT_FOUND COMPUTER_APPROVAL_INVALID COMPUTER_WORKSPACE_CONTEXT_CHANGED",
     "Access changed since this connection started. Call computer_workspace_catalogue; if it fails the same way, ask the owner to connect this Mac again in Setup → Connect this Mac.",
   ],
   [
-    "AUTHORITY_PATH_DENIED AUTHORITY_CAPABILITY_DENIED AUTHORITY_COMMAND_DENIED AUTHORITY_NETWORK_DENIED AUTHORITY_MUTATION_OWNERSHIP_DENIED",
+    denied,
     "The owner's access does not allow this here. Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces.",
   ],
   [
@@ -232,9 +249,10 @@ const causes = table([
     "COMPUTER_WORKSPACE_CATALOGUE_INVALID",
     "Farol's list of workspaces is not valid: tell the owner.",
   ],
+  // To a change it can be another operation that is in the way.
   [
     "COMPUTER_MUTATION_IN_PROGRESS",
-    "That change is still running: do not send it again; read it with computer_mutation_read in a moment.",
+    "Farol is busy with a change: wait a moment before the next call.",
   ],
   [
     "COMPUTER_MUTATION_OPERATION_CONFLICT",
@@ -333,6 +351,8 @@ const causes = table([
 
 // Where one tool has another next step for the same code.
 const ofTool: Readonly<Record<string, string>> = {
+  "computer_mutation_read COMPUTER_MUTATION_IN_PROGRESS":
+    "That change is still running: do not send it again; read it with computer_mutation_read in a moment.",
   "computer_workspace_read WORKSPACE_FILE_TOO_LARGE":
     "Too large to read whole: pass offset and length to read it in pieces.",
   "computer_workspace_search WORKSPACE_FILE_TOO_LARGE":
@@ -378,13 +398,32 @@ export function explainFailure(
   // Said first: it holds whatever the step is.
   const first = code === stopping ? why : undefined;
   const after = code === stopping ? undefined : why;
+  // The sentence about a new attempt, where the cause leaves one.
+  const retry = (of: Kind) => {
+    const next = again[of];
+    if (!next || why !== causes.get(code)) return next;
+    if (final.has(code)) return undefined;
+    return denied.split(" ").includes(code)
+      ? "After they change it, use a new operationId."
+      : next;
+  };
   if (kind === "read") {
     const back = Object.hasOwn(readsBack, tool) ? readsBack[tool] : undefined;
     if (tool === "computer_mutation_read" && recorded)
       return status === "unknown"
         ? "Farol does not know whether that change was made: do not send it again. Read the file and compare."
-        : join("That change was not made.", after, again.change);
-    const nothing = back && `This says nothing about ${back}.`;
+        : join("That change was not made.", after, retry("change"));
+    const nothing = back && `This says nothing about ${back[0]}.`;
+    // The check of the connection may be counted by the call that looks.
+    if (
+      tool === "computer_connection_status" &&
+      (status === "unknown" || status === "unavailable")
+    )
+      return join(
+        first,
+        "No result came back. The owner's connection check may have been counted; calling it again is safe.",
+        after,
+      );
     const state =
       status === "unknown"
         ? "No result came back. This read changes nothing: calling it again is safe."
@@ -395,12 +434,13 @@ export function explainFailure(
             : why
               ? undefined
               : "Farol refused this read: do not repeat it as it is, tell the owner the code.";
-    return join(first, nothing, state, after);
+    const noRepeat = status === "unknown" ? back?.[1] : undefined;
+    return join(first, nothing, state, after, noRepeat);
   }
   if (status === "unknown")
     return join(first, maybe[kind], link.has(code) ? after : undefined);
   if (recordFirst.has(code)) return why!;
   const state = tool === "coding_task_stop" ? stopRefused : not[kind];
   // A stopping Farol takes no new attempt.
-  return join(first, state, after, first ? undefined : again[kind]);
+  return join(first, state, after, first ? undefined : retry(kind));
 }
