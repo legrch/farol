@@ -60,8 +60,9 @@ name. A kill or a full disk before the witness leaves a journal that was never
 there. From the moment the witness may be published the bytes stay: after a kill,
 or a failure that the write reports as unknown and after which the store takes
 nothing more, the next opening names them. It does so only for bytes it reads as
-a whole first journal of this binding, a ledger whose newest entry is at
-admission or a check history whose last entry is a claim.
+a whole first journal of this binding, a ledger of one entry, at admission, or a
+check history whose last entry is a claim. A Stop named that way restricts until
+the next proven fresh start, which may be the one that named it.
 
 0.5.34 neither reads nor removes those bytes, so a witness left without its
 journal stays refused there until this release has opened the store. The other
@@ -95,6 +96,26 @@ wins; a later update does not retract bytes already admitted by the callback.
 
 `access.New()` remains the explicitly disposable K1 in-memory fixture. It is not
 an activation fallback for `Create`/`Open`.
+
+## Closed-profile recovery
+
+Chat's recovery and inspection commands require an exact inventory of a closed
+profile's Computer root
+([`ComputerNames` and `ComputerExtra`](../../../../modules/chat/domain/recovery/namespace.go)).
+Always there: `computer-access.json`, the empty `computer-access.lock` and
+`.mutation-writer.lock`, and `mutations/`. There once used: the Stop ledger, the
+connection-check history and the predecessor's check journal, each with its
+witness; and the private files of this store's writes, which a killed one leaves
+until the next opening. Recovery reads none of the second group, but refuses by
+name a pair that this store could never open again: a journal without its
+witness, or a witness without its journal or, for the Stop ledger and the check
+history, the bytes of its first write. Everything else
+refuses, the transition journal included: no product code writes it, and its
+mark in the lock refuses the root by itself. The previous release requires the
+first group alone, so it refuses a used profile as it did before.
+
+[A test](../../../../tests/engine/recovery_test.go) reads the names these stores
+spell for their root and fails on one the inventory does not know.
 
 ## Trusted ingress
 
