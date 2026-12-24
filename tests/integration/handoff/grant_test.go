@@ -84,8 +84,7 @@ func TestARouteWithdrawnBeforeTheTurnStartsNoWorker(t *testing.T) {
 }
 
 // The route goes while Codex holds the answer to an effect it took. The effect is
-// never told as refused, and it is not made again under the next route. A turn
-// that Codex started is stored as known, and the next route still steers it.
+// never told as refused, and it is not made again under the next route.
 func TestARouteWithdrawnDuringAnEffectRepeatsNothing(t *testing.T) {
 	t.Parallel()
 	for name, effect := range map[string]struct {
@@ -128,15 +127,6 @@ func TestARouteWithdrawnDuringAnEffectRepeatsNothing(t *testing.T) {
 				t.Fatalf("operation %+v", stored)
 			}
 			m.reached(effect.threads, effect.turns, effect.corrections, effect.stopped)
-			if name != "create" && name != "continue" {
-				return
-			}
-			if stored := m.operation("effect"); stored.Receipt.State != "known" || text(stored.Receipt.Reference.TurnId) == "" {
-				t.Fatalf("a turn Codex started is stored as %+v", stored)
-			}
-			started := read[wire.TaskHandoffMutation](t, "TaskHandoffMutation", again)
-			m.mutation("task.handoff.message", following(started, "effect", "later"), "message-later", "ok")
-			m.reached(effect.threads, effect.turns, effect.corrections+1, effect.stopped)
 		})
 	}
 }

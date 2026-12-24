@@ -65,6 +65,8 @@ type codex struct {
 	seen func()
 	// taken runs once Codex has acknowledged a stop, before its receipt is stored.
 	taken func()
+	// began runs once Codex runs a turn, before Farol records it.
+	began func()
 	// reported is what an ended turn says it did, nil when it cannot be read, and
 	// asked has the turns that were asked for it. reading runs during such a read.
 	reported *clientport.TurnEvidence
@@ -137,6 +139,9 @@ func (c *codexClient) Dispatch(ctx context.Context, d clientport.Dispatch, recor
 	if i.Action == task.Create || i.Action == task.Continue {
 		at.TurnID = "turn-" + i.OperationID
 		c.starts(at, i.OperationID)
+		if c.began != nil {
+			c.began()
+		}
 	}
 	if c.lost == "turn" {
 		return unknown, nil

@@ -196,6 +196,45 @@ func TestAControlWhoseCallerGoesOnceItIsStoredCostsTheTurnNothing(t *testing.T) 
 	}
 }
 
+// The caller goes for good while Codex starts the turn. It is told nothing, but the
+// start is stored as known, so the next caller steers the turn.
+func TestAStartWhoseCallerGoesOnceItWasSentStaysKnown(t *testing.T) {
+	for _, action := range []task.Action{task.Create, task.Continue} {
+		e, gone := start(t), false
+		id := e.taskID("op")
+		if action == task.Continue {
+			id = e.created("before")
+			e.codex.end("before", task.Completed, "")
+		}
+		e.codex.began = func() { gone = true }
+		caller := func(context.Context) error {
+			if gone {
+				return task.ErrUnavailable
+			}
+			return nil
+		}
+		var err error
+		if action == task.Create {
+			command := creating("op")
+			command.Caller = caller
+			_, err = e.Create(context.Background(), command)
+		} else {
+			command := ContinueCommand(following(id, "before", "op"))
+			command.Caller = caller
+			_, err = e.Continue(context.Background(), command)
+		}
+		if !gone || !errors.Is(err, task.ErrUnknown) {
+			t.Fatal(action, "told", err)
+		}
+		if op, err := e.store.Lookup(context.Background(), "op"); err != nil || op == nil || op.Receipt.State != task.Known || op.Receipt.Reference.TurnID == "" {
+			t.Fatal(action, "stored", op, err)
+		}
+		if out, err := e.Message(context.Background(), following(id, "op", "steer")); err != nil || out.Receipt.State != task.Known {
+			t.Fatal(action, "the turn takes no message", out, err)
+		}
+	}
+}
+
 // The approval changed and nothing else: the task stays the caller's.
 func TestAFollowUpUnderARenewedGrantUsesANewClient(t *testing.T) {
 	e := start(t)
