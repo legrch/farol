@@ -1321,6 +1321,52 @@ describe("normal host Go Settings mutation route", () => {
   });
 });
 
+// An engine that is gone: every poll that was out fails, no request is taken any
+// more, and the exit that is seen is a kill, not a clean one.
+it.each([
+  ["a crashed engine", null],
+  ["an exit nobody saw", "backend_terminal_unobserved"],
+] as const)("releases the core of %s", async (_name, unseen) => {
+  const f = transport();
+  start.mockResolvedValueOnce(f.client);
+  const withdraw = vi.fn();
+  const dispose = vi.fn();
+  const connection = selection.browser(context);
+  const host = await startDesktopGoCore({
+    ...selection,
+    startupPurpose: "fresh",
+    previousHostDrainConfirmed: false,
+    browser: () => ({ ...connection, withdraw, dispose }),
+  });
+  await f.close.getMockImplementation()!();
+  f.request.mockRejectedValue(
+    new BridgeError("unavailable", "backend_unavailable"),
+  );
+  const failure = unseen && new BridgeError("unknown", unseen);
+  if (failure) f.closeAndObserve.mockRejectedValueOnce(failure);
+  else
+    f.closeAndObserve.mockResolvedValueOnce({
+      exitCode: null,
+      signal: "SIGKILL",
+      forced: false,
+    });
+  const released = host.discard();
+  if (failure) await expect(released).rejects.toBe(failure);
+  else {
+    await expect(released).resolves.toBeUndefined();
+    // The start's own cleanup ran to its end before it rejected the kill.
+    await expect(host.abortStartup()).rejects.toMatchObject({
+      code: "fresh_session_terminal_unconfirmed",
+    });
+  }
+  expect(withdraw).toHaveBeenCalledOnce();
+  expect(f.closeAndObserve).toHaveBeenCalledOnce();
+  expect(dispose).toHaveBeenCalledOnce();
+  expect(f.events).not.toContain("core.fresh.close");
+  expect(host.backendAvailable).toBe(false);
+  expect(() => host.chat).toThrow("host_chat_unavailable");
+});
+
 // Fresh admission has its own current-session drain, never a previous ACK.
 it("starts a fresh session with the qualified mutation storage", async () => {
   const f = transport();

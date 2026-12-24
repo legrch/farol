@@ -89,6 +89,8 @@ export type DesktopBrowserConnection = Readonly<{
   // Synchronously revoke the exact host assignments before closing the pipe.
   // Revocation does not claim provider cancellation or clean module retirement.
   withdraw: () => void;
+  // Destroys the views the connection opened, for a core that has ended.
+  dispose?: () => void;
 }>;
 
 export type DesktopCoreSelection = Readonly<{
@@ -560,6 +562,23 @@ export class DesktopGoCore {
   abortStartup(): Promise<void> {
     if (!this.closeResult) this.closeResult = this.closeOnce(false);
     return this.closeResult;
+  }
+  // Releases a core whose engine is gone: what a failed start releases, which
+  // asks the engine nothing, and the views its browser opened. An engine that
+  // crashed or was killed shows no clean exit, so that one rejection, which
+  // follows the cleanup, is expected. Any other is passed on.
+  async discard(): Promise<void> {
+    try {
+      await this.abortStartup();
+    } catch (error) {
+      if (
+        !(error instanceof BridgeError) ||
+        error.code !== "fresh_session_terminal_unconfirmed"
+      )
+        throw error;
+    } finally {
+      this.browser?.dispose?.();
+    }
   }
   private async closeOnce(retire: boolean): Promise<void> {
     let retirementError: unknown;
