@@ -32,6 +32,11 @@ describe("the owner's commands over the authority", () => {
   it.each([
     ["stopped", { stopped: true }, "SETTINGS_NOT_SAVED_CONNECTION_STOPPED"],
     ["recorded", { recorded: true }, "SETTINGS_NOT_SAVED_CONNECTION_STOPPED"],
+    [
+      "tried to stop",
+      { unconfirmed: true },
+      "SETTINGS_NOT_SAVED_CONNECTION_MAY_RUN",
+    ],
     ["neither", {}, "SETTINGS_NOT_SAVED"],
   ])("say what a refused write had %s before it", (_, done, shown) => {
     const answer = {

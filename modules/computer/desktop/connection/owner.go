@@ -64,6 +64,12 @@ func (s Starts) Stop(ctx context.Context, asked capability.ConnectionStop) capab
 	return answered(result.Outcome)
 }
 
+// HoldResume keeps Farol's own starts off.
+func (s Starts) HoldResume(ctx context.Context) {
+	// It answers nothing that could be refused.
+	_, _ = s.Owner.HoldResume(ctx, start.HoldResumeCommand{})
+}
+
 // Waited takes what a resume's start left to settle.
 func (s Starts) Waited() uint64 {
 	result, err := s.Owner.Waited(context.Background(), start.WaitedCommand{})

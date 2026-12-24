@@ -841,6 +841,22 @@ Where Go differs, on purpose:
   is answered once.
 - Looks after several commands coalesce into one.
 
+### What was taken back and not written
+
+The saved settings may still give what the owner took back: a change which
+[takes access away](authority.md#taking-access-away) was not done, his
+Disconnect was not confirmed, or its record was not written. Farol then holds
+back every start of its own, the launch's resume, a resume after sleep or a
+called-off update and a recovery. Each is refused with
+`CONNECTOR_STOP_UNCONFIRMED` and first takes back the runtime saved as running,
+so the window offers Connect. The owner's own Start connects, and once it is
+done the hold ends.
+
+The hold is one empty file, `resume-held`, in the launch root, apart from the
+settings whose write it stands for, so it outlives a restart. A file that cannot
+be looked for holds as a present one does. Where it cannot be made, only the
+running core holds.
+
 ## Launch root owners
 
 Go alone decides the three states under the launch root that say whether work may

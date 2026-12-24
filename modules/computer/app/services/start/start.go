@@ -223,9 +223,11 @@ func (a *attempt) start(repair, resume bool) Outcome {
 	}
 	// Unfinished and not pending is released: it binds no owner. The change it
 	// cut short was his, and whether the connector runs over what it left,
-	// nothing but his own start decides.
+	// nothing but his own start decides. So too where he took something back
+	// that the settings do not say (HoldResume).
 	released := stops.Unfinished()
-	if released && (resume || a.from != nil) {
+	own := resume || a.from != nil
+	if own && (released || s.resumeHeld()) {
 		a.withdrawSaved()
 		return a.end(connector.RefusedStopUnconfirmed)
 	}
@@ -312,6 +314,9 @@ func (a *attempt) start(repair, resume bool) Outcome {
 	if released && outcome.Status == Done {
 		// A write that fails closes the store; the entry then stays.
 		_ = deps.Stops.ForgetReleasedStop(a.kept)
+	}
+	if !own && outcome.Status == Done {
+		s.releaseResume()
 	}
 	return outcome
 }

@@ -28,6 +28,9 @@ type ChangeResult struct {
 	// change, whatever became of the change: the connector was confirmed
 	// stopped, and the stopped settings were written.
 	ConnectorStopped, SettingsStopped bool
+	// Unconfirmed says that a change which takes access away tried to stop the
+	// connector and could not confirm it.
+	Unconfirmed bool
 	Held
 }
 
@@ -168,16 +171,21 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 				return s.refused(ctx, codeTransition)
 			}
 			_, err := s.deps.Connector.Halt(ctx, capability.OriginalHalt{})
-			result.ConnectorStopped = err == nil
+			result.ConnectorStopped, result.Unconfirmed = err == nil, err != nil
 			unstopped = err != nil || s.deps.Connector.Unresolved()
 		case !unstopped:
 			asked, err := s.deps.Connector.StopIdle(ctx)
 			if err == nil && !asked {
 				return s.refused(ctx, codeTransition)
 			}
-			unstopped = err != nil
+			unstopped, result.Unconfirmed = err != nil, err != nil
 		}
 		outcome := apply()
+		if outcome.Status != Done {
+			// The settings may still give what the owner took back: nothing of
+			// Farol's own connects over them.
+			s.deps.Connector.HoldResume(ctx)
+		}
 		if result.ConnectorStopped {
 			// The proof of a connection that ended says nothing more: as after
 			// a Stop, and nothing reads one that stays.

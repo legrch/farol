@@ -117,6 +117,9 @@ type ExecutionConnector interface {
 	// restricts or a tunnel runs: nothing was asked. An error is a Stop that is
 	// not confirmed.
 	StopIdle(context.Context) (asked bool, err error)
+	// HoldResume keeps every start but the owner's own off: a change which takes
+	// access away was not written, so the settings still give it.
+	HoldResume(context.Context)
 }
 
 // KeyReservation is the owner of a change of the authority as a connector key

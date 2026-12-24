@@ -432,3 +432,48 @@ func (s *Service) ordered(until context.Context, asked order, seen *capability.S
 	s.prove(true)
 	return closure, haltConfirmed
 }
+
+// HoldResumeCommand says that the owner took access or the connector back and
+// the settings could not record it.
+type HoldResumeCommand struct{}
+
+// HoldResumeResult is its answer.
+type HoldResumeResult struct{}
+
+// HoldResume keeps every start that is not the owner's own off, until a start of
+// his is done: the launch's resume, a resume after sleep or a called-off update,
+// and a recovery would give back what the saved settings still say.
+func (s *Service) HoldResume(context.Context, HoldResumeCommand) (*HoldResumeResult, error) {
+	s.mu.lock()
+	s.heldResume = true
+	s.mu.unlock()
+	if s.deps.Holds != nil {
+		// Where the mark cannot be left, this process still holds.
+		_ = s.deps.Holds.Hold()
+	}
+	return &HoldResumeResult{}, nil
+}
+
+func (s *Service) resumeHeld() bool {
+	s.mu.lock()
+	marked := s.heldResume
+	s.mu.unlock()
+	if marked {
+		return true
+	}
+	if s.deps.Holds == nil {
+		return false
+	}
+	held, err := s.deps.Holds.Held()
+	return held || err != nil
+}
+
+func (s *Service) releaseResume() {
+	s.mu.lock()
+	s.heldResume = false
+	s.mu.unlock()
+	if s.deps.Holds != nil {
+		// A mark that stays keeps the next launch from resuming, no more.
+		_ = s.deps.Holds.Release()
+	}
+}

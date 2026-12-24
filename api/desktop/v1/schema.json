@@ -8800,6 +8800,11 @@
           "type": "boolean",
           "description": "A drain wrote the stopped settings, whatever became of the change."
         },
+        "unconfirmed": {
+          "type": "boolean",
+          "description": "A change which takes access away tried to stop the connector and could not confirm it.",
+          "optional": true
+        },
         "state": { "type": "SettingsDocumentState" },
         "heldBy": {
           "type": "text",

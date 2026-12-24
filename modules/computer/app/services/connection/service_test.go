@@ -179,6 +179,8 @@ func (s starts) Signal(_ context.Context, event capability.ConnectionEvent) {
 	s.note([]string{"", "suspended", "resumed", "changing", "stopping", "closed", "abandoned"}[event])
 }
 
+func (s starts) HoldResume(context.Context) { s.note("hold") }
+
 func (s starts) Waited() uint64 {
 	s.mu.Lock()
 	defer s.mu.Unlock()

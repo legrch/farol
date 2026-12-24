@@ -135,6 +135,8 @@ export const NOT_SAVED: Readonly<Record<string, string>> = {
     "Not saved: Farol could not write its settings, and the saved ones are as they were. Try again.",
   SETTINGS_NOT_SAVED_CONNECTION_STOPPED:
     "Not saved: Farol stopped the connection for this change, but could not write its settings. Try again, then connect again.",
+  SETTINGS_NOT_SAVED_CONNECTION_MAY_RUN:
+    "Not saved: Farol could not confirm that it stopped the connection for this change, and could not write its settings. Try again, then check Connect this Mac.",
   SETTINGS_NOT_SAVED_KEY_SAVED:
     "Your connection details are saved, but Farol could not record the connection in its settings. Press Connect again.",
   SETTINGS_NOT_SAVED_FOLDER_SAVED:

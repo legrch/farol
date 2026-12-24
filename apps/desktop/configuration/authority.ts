@@ -59,10 +59,13 @@ export function authorityFailure(
         : code === "SETTINGS_WRITE_FAILED"
           ? "SETTINGS_NOT_SAVED_FOLDER_SAVED"
           : code;
-    // What the change stopped stays stopped, and the window has to say so.
-    return refused === "SETTINGS_NOT_SAVED" &&
-      (reply.answer?.stopped || reply.answer?.recorded)
-      ? "SETTINGS_NOT_SAVED_CONNECTION_STOPPED"
+    // What the change stopped stays stopped, and the window has to say so, as
+    // it has to where it tried to stop and cannot tell.
+    if (refused !== "SETTINGS_NOT_SAVED") return refused;
+    if (reply.answer?.stopped || reply.answer?.recorded)
+      return "SETTINGS_NOT_SAVED_CONNECTION_STOPPED";
+    return reply.answer?.unconfirmed
+      ? "SETTINGS_NOT_SAVED_CONNECTION_MAY_RUN"
       : refused;
   }
   return unrecordedEffect(

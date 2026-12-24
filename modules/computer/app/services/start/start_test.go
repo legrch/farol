@@ -577,3 +577,45 @@ func TestWhatWasNotDoneIsNeverToldAsDone(t *testing.T) {
 		}
 	}
 }
+
+// What the owner took back and the settings still give binds like a released
+// Stop: only a start of his own connects, and a done one drops the mark.
+func TestOnlyTheOwnersStartConnectsOverAHeldResume(t *testing.T) {
+	const state = "connectors.secureMcp.runtime.state"
+	disk := errors.New("disk")
+	for name, mark := range map[string]struct{ left, read error }{
+		"a mark":                   {},
+		"a mark that was not left": {left: disk},
+		"a mark that is not read":  {read: disk},
+	} {
+		w, s := newWorld(t, "stopped")
+		if outcome := run(t, s, StartCommand{}); outcome.Status != Done {
+			t.Fatal(name, "nothing was connected:", outcome.Status, outcome.Code)
+		}
+		w.running, w.opened = false, nil
+		w.mark.left = mark.left
+		if _, err := s.HoldResume(context.Background(), HoldResumeCommand{}); err != nil {
+			t.Fatal(err)
+		}
+		w.mark.read = mark.read
+		// Where the mark was not left, only this process knows of it.
+		asking := w.service()
+		if mark.left != nil {
+			asking = s
+		}
+		outcome := run(t, asking, StartCommand{Resume: true, Repair: true})
+		if outcome.Status != Refused || outcome.Code != string(connector.RefusedStopUnconfirmed) ||
+			len(w.opened) != 0 || w.document.Text(state) != "" {
+			t.Fatal(name, outcome.Status, outcome.Code, w.document.Text(state))
+		}
+		if outcome = run(t, asking, StartCommand{}); outcome.Status != Done || w.mark.set {
+			t.Fatal(name, "the owner's own start:", outcome.Status, outcome.Code, w.mark.set)
+		}
+	}
+	w, s, original := lost(t)
+	_, _ = s.HoldResume(context.Background(), HoldResumeCommand{})
+	recovered := recovery(t, s, RecoverCommand{Original: original})
+	if recovered.Status == Done || recovered.Code != string(connector.RefusedStopUnconfirmed) || len(w.opened) != 0 {
+		t.Fatal(recovered.Status, recovered.Code, w.calls())
+	}
+}

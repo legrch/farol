@@ -107,6 +107,9 @@ type Dependencies struct {
 	Keys        capability.StartKeys
 	Receipts    repo.VerificationReceipt
 	Desktop     capability.StartDesktop
+	// Holds keeps the mark of HoldResume for the runs after this one. It may be
+	// nil in a test.
+	Holds repo.ResumeMarker
 	// Log takes the rows of the operations log about the connector.
 	Log capability.ConnectorLog
 	// Shipped answers the tunnel client this app carries, to which a saved choice
@@ -140,6 +143,9 @@ type Service struct {
 	// abandoned says that the pipe to the desktop ended, with or without a Quit
 	// before it.
 	abandoned bool
+	// heldResume says what Holds keeps, for this process, where the mark could
+	// not be left.
+	heldResume bool
 	// left ends the rows of withdrawn starts that await a halt, and closes counts
 	// the signals which closed this service.
 	left   []func(halting)

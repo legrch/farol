@@ -73,6 +73,12 @@ and keeps the connector on record as of unknown outcome, under the new
 generation, so that Disconnect stays offered and a confirmed Stop settles it; a
 change that gives access is refused over it.
 
+Where the settings do not take such a change, they still say what the owner
+took back, so nothing of Farol's own may
+[connect over them](connector.md#what-was-taken-back-and-not-written). Where a
+running connector was halted or asked to stop and nothing confirmed it, the
+answer says so too, and the window says that the connection may still run.
+
 A [stop left unfinished](#a-stop-left-unfinished) does not hold it either. The
 authority store then refuses every read, so nothing is served: the narrower
 settings are saved and nothing is published, and a restore makes no publication

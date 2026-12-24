@@ -18,6 +18,7 @@ import (
 	startdesktop "github.com/legrch/farol/modules/computer/desktop/start"
 	tunneldesktop "github.com/legrch/farol/modules/computer/desktop/tunnel"
 	"github.com/legrch/farol/modules/computer/infra/admission"
+	resumerepo "github.com/legrch/farol/modules/computer/infra/repos/resume"
 	tunnelinfra "github.com/legrch/farol/modules/computer/infra/tunnel"
 	systemclock "github.com/legrch/farol/pkg/clock"
 )
@@ -72,6 +73,7 @@ func (a *authorityArea) compose() {
 		Records: startdesktop.Records{Settings: a.settings}, Reservation: startdesktop.Reservation{Authority: a.authority},
 		Slot: a.slot, Stops: r.ingress.stopOwner, Lifecycle: lifecycle, Session: session, Tunnel: a.tunnel, Samples: a.tunnel,
 		Keys: startdesktop.Keys{Custody: r.custody.Custody}, Receipts: r.launch.receipts, Desktop: a.facts,
+		Holds:   resumerepo.New(computerAuthority(a.directory)),
 		Log:     auditdesktop.NewConnector(r.log.Service, folderdesktop.NewID, time.Now),
 		Shipped: a.facts.Shipped, BuildID: r.buildID, Now: time.Now, NewID: folderdesktop.NewID, Wait: systemclock.System{}.Wait,
 	})

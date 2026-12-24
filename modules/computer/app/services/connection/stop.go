@@ -81,6 +81,11 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 		}
 		s.mu.unlock()
 	}
+	// The owner's Disconnect that the settings will not show is not undone by a
+	// later start of Farol's own, be the halt confirmed or not.
+	if owners && command.By != Quit && halted.Status == Unknown {
+		s.deps.Starts.HoldResume(kept)
+	}
 	if halted.Status != Done || command.By == Quit {
 		return result, nil
 	}
@@ -96,6 +101,9 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 		recorded = s.deps.Records.Stopped(kept, connector.Stop{Purpose: purpose}, s.deps.Now())
 	}
 	if recorded.Status != Done {
+		if owners {
+			s.deps.Starts.HoldResume(kept)
+		}
 		code := connector.RefusedStopUnconfirmed
 		// An unknown outcome that no end of a client settles outlives the Stop.
 		// This one ended what runs and settled the Stops before it, and says
