@@ -22,6 +22,17 @@ export const generalCheckCodes: readonly string[] = [
   "SETTINGS_UNAVAILABLE",
 ];
 
+/** What a refused connection change says where its code tells more. */
+export function connectorRefusal(
+  code: string | null | undefined,
+): string | null {
+  if (code === "CONNECTOR_CREDENTIAL_STORE_FAILED")
+    return "Farol could not save the key on this Mac. Check this account’s key storage before connecting again.";
+  if (code === "CONNECTOR_POLLING_EXPIRED")
+    return "The connection started, but its health check did not finish. The connection is not confirmed.";
+  return null;
+}
+
 export function chatGptPreSubmitRemedy(code: string | null): string | null {
   if (code === "CONNECTION_CHECK_PREREQUISITES_REQUIRED") {
     return "Ping was not sent: open the ChatGPT page in Farol (composer ready), then try Ping again. A Connected tunnel alone is not enough if the page is not ready. Folder access problems do not block Ping.";

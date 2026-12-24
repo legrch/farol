@@ -13,7 +13,11 @@ import { setupStepCheck } from "../../../src/ui/renderer/setup-gate";
 import { signInPresentation } from "../../../src/ui/renderer/sign-in-presentation";
 import { AddToChatGPT } from "./connect";
 import { connectionPresentation } from "./connection-presentation";
-import { retainedSetupIntents, useSettingsFeedback } from "./intents";
+import {
+  actionFeedback,
+  retainedSetupIntents,
+  useSettingsFeedback,
+} from "./intents";
 import { Command, type PageProps } from "./page";
 import { SetupWalkthrough } from "./walkthrough";
 
@@ -374,6 +378,7 @@ function ConnectMac({
   );
 }
 function SignInStep({ snapshot, facade, actions }: PageProps) {
+  const opened = snapshot.intents["settings:chatgpt.open-browser:"];
   const signIn = signInPresentation(snapshot);
   const verified = setupStepCheck(
     snapshot,
@@ -409,6 +414,12 @@ function SignInStep({ snapshot, facade, actions }: PageProps) {
                 ? "Open ChatGPT"
                 : "Sign in"}
           </Command>
+          {/* The step's gate reads checks and sign-ins, not this opening. */}
+          {opened?.state === "refused" && !opened.cancelled && (
+            <p className="description" role="alert">
+              {actionFeedback(opened)}
+            </p>
+          )}
         </>
       )}
     </section>
