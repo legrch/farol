@@ -1,1 +1,303 @@
-{}
+{
+  "a match too many": {
+    "status": "unknown"
+  },
+  "access refused at admission": {
+    "status": "refused",
+    "code": "AUTHORITY_CAPABILITY_DENIED",
+    "data": "{\"request\":{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativePath\":\"folder\",\"pattern\":\"\\u003ca\\u003e \\u0026 \ud83c\udf0a\"},\"code\":\"AUTHORITY_CAPABILITY_DENIED\",\"source\":\"task-grant\",\"retry\":\"never\"}"
+  },
+  "access refused by the use case": {
+    "status": "refused",
+    "code": "AUTHORITY_CAPABILITY_DENIED",
+    "data": "{\"request\":{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativePath\":\"folder\",\"pattern\":\"\\u003ca\\u003e \\u0026 \ud83c\udf0a\"},\"code\":\"AUTHORITY_CAPABILITY_DENIED\",\"source\":\"task-grant\",\"retry\":\"never\"}"
+  },
+  "admission fails in another vocabulary": {
+    "status": "unknown"
+  },
+  "admission outside the wire": {
+    "status": "unknown"
+  },
+  "admission that may be repeated": {
+    "status": "unknown"
+  },
+  "admission unknown": {
+    "status": "unknown"
+  },
+  "an empty list": {
+    "status": "ok",
+    "data": "{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativePath\":\"folder\",\"pattern\":\"\\u003ca\\u003e \\u0026 \ud83c\udf0a\",\"matches\":[],\"resultLimited\":false,\"scanLimited\":false}"
+  },
+  "another path": {
+    "status": "unknown"
+  },
+  "another workspace": {
+    "status": "unknown"
+  },
+  "answer over the frame": {
+    "status": "refused",
+    "code": "output_bound",
+    "data": "{\"request\":{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativePath\":\"folder\",\"pattern\":\"\\u003ca\\u003e \\u0026 \ud83c\udf0a\"},\"code\":\"output_bound\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "anywhere in the workspace": {
+    "status": "ok",
+    "data": "{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativePath\":\".\",\"pattern\":\"x\",\"matches\":[{\"path\":\"any/file\",\"line\":\"1\",\"text\":\"text\",\"truncated\":false}],\"resultLimited\":false,\"scanLimited\":false}"
+  },
+  "both spellings of a name": {
+    "status": "refused",
+    "code": "invalid_search_request",
+    "data": "{\"code\":\"invalid_search_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "broken after a match": {
+    "status": "unknown"
+  },
+  "cancelled at admission": {
+    "status": "ok",
+    "data": "{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativePath\":\"folder\",\"pattern\":\"\\u003ca\\u003e \\u0026 \ud83c\udf0a\",\"matches\":[{\"path\":\"folder/file\",\"line\":\"1\",\"text\":\"text\",\"truncated\":false}],\"resultLimited\":false,\"scanLimited\":false}"
+  },
+  "cancelled before": {
+    "status": "refused",
+    "code": "WORKSPACE_REQUEST_CANCELLED",
+    "data": "{\"request\":{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativePath\":\"folder\",\"pattern\":\"\\u003ca\\u003e \\u0026 \ud83c\udf0a\"},\"code\":\"WORKSPACE_REQUEST_CANCELLED\",\"source\":\"native-workspace\",\"retry\":\"never\"}"
+  },
+  "cancelled during": {
+    "status": "refused",
+    "code": "WORKSPACE_REQUEST_CANCELLED",
+    "data": "{\"request\":{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativePath\":\"folder\",\"pattern\":\"\\u003ca\\u003e \\u0026 \ud83c\udf0a\"},\"code\":\"WORKSPACE_REQUEST_CANCELLED\",\"source\":\"native-workspace\",\"retry\":\"never\"}"
+  },
+  "cancelled during and answered": {
+    "status": "ok",
+    "data": "{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativePath\":\"folder\",\"pattern\":\"\\u003ca\\u003e \\u0026 \ud83c\udf0a\",\"matches\":[{\"path\":\"folder/file\",\"line\":\"1\",\"text\":\"text\",\"truncated\":false}],\"resultLimited\":false,\"scanLimited\":false}"
+  },
+  "crossed CallID": {
+    "status": "unknown"
+  },
+  "crossed Generation": {
+    "status": "unknown"
+  },
+  "crossed OwnerID": {
+    "status": "unknown"
+  },
+  "crossed ParticipantID": {
+    "status": "unknown"
+  },
+  "crossed SessionID": {
+    "status": "unknown"
+  },
+  "crossed TaskEpoch": {
+    "status": "unknown"
+  },
+  "crossed TaskID": {
+    "status": "unknown"
+  },
+  "crossed TurnID": {
+    "status": "unknown"
+  },
+  "cut off": {
+    "status": "refused",
+    "code": "invalid_search_request",
+    "data": "{\"code\":\"invalid_search_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "decimal past its range": {
+    "status": "refused",
+    "code": "invalid_search_request",
+    "data": "{\"code\":\"invalid_search_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "decimal with a sign": {
+    "status": "refused",
+    "code": "invalid_search_request",
+    "data": "{\"code\":\"invalid_search_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "empty body": {
+    "status": "refused",
+    "code": "invalid_search_request",
+    "data": "{\"code\":\"invalid_search_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "empty object": {
+    "status": "refused",
+    "code": "invalid_search_request",
+    "data": "{\"code\":\"invalid_search_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "field given twice": {
+    "status": "refused",
+    "code": "invalid_search_request",
+    "data": "{\"code\":\"invalid_search_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "identity left behind": {
+    "status": "unknown"
+  },
+  "limited": {
+    "status": "ok",
+    "data": "{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativePath\":\"folder\",\"pattern\":\"\\u003ca\\u003e \\u0026 \ud83c\udf0a\",\"matches\":[{\"path\":\"folder/file\",\"line\":\"2\",\"text\":\"text\",\"truncated\":false}],\"resultLimited\":true,\"scanLimited\":false}"
+  },
+  "line past its range": {
+    "status": "unknown"
+  },
+  "longest text": {
+    "status": "ok",
+    "data": "{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativePath\":\"folder\",\"pattern\":\"\\u003ca\\u003e \\u0026 \ud83c\udf0a\",\"matches\":[{\"path\":\"folder/file\",\"line\":\"1\",\"text\":\"\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\ud83c\udf0a\",\"truncated\":false}],\"resultLimited\":false,\"scanLimited\":false}"
+  },
+  "matches": {
+    "status": "ok",
+    "data": "{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativePath\":\"folder\",\"pattern\":\"\\u003ca\\u003e \\u0026 \ud83c\udf0a\",\"matches\":[{\"path\":\"folder/\u65e5\u672c\u8a9e with spaces.md\",\"line\":\"9007199254740991\",\"text\":\"\ud83c\udf0a\\t\\u003ca\\u003e \\u0026 \\\"b\\\"\\u2028\",\"truncated\":true},{\"path\":\"folder\",\"line\":\"1\",\"text\":\"\",\"truncated\":false},{\"path\":\"folder\",\"line\":\"1\",\"text\":\"\",\"truncated\":false}],\"resultLimited\":false,\"scanLimited\":false}"
+  },
+  "name in another case": {
+    "status": "refused",
+    "code": "invalid_search_request",
+    "data": "{\"code\":\"invalid_search_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "name in snake case": {
+    "status": "refused",
+    "code": "invalid_search_request",
+    "data": "{\"code\":\"invalid_search_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "no factory": {
+    "status": "unavailable",
+    "code": "capability_unavailable"
+  },
+  "no line": {
+    "status": "unknown"
+  },
+  "no matches": {
+    "status": "ok",
+    "data": "{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativePath\":\"folder\",\"pattern\":\"\\u003ca\\u003e \\u0026 \ud83c\udf0a\",\"matches\":[],\"resultLimited\":false,\"scanLimited\":false}"
+  },
+  "no owner": {
+    "status": "unavailable",
+    "code": "capability_unavailable"
+  },
+  "no path": {
+    "status": "refused",
+    "code": "invalid_search_request",
+    "data": "{\"code\":\"invalid_search_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "no path given": {
+    "status": "unknown"
+  },
+  "no pattern": {
+    "status": "refused",
+    "code": "invalid_search_request",
+    "data": "{\"code\":\"invalid_search_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "null for a string": {
+    "status": "refused",
+    "code": "invalid_search_request",
+    "data": "{\"code\":\"invalid_search_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "number for a decimal": {
+    "status": "refused",
+    "code": "invalid_search_request",
+    "data": "{\"code\":\"invalid_search_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "number for a string": {
+    "status": "refused",
+    "code": "invalid_search_request",
+    "data": "{\"code\":\"invalid_search_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "old generation": {
+    "status": "refused",
+    "code": "AUTHORITY_COMPUTER_MISMATCH",
+    "data": "{\"request\":{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativePath\":\"folder\",\"pattern\":\"\\u003ca\\u003e \\u0026 \ud83c\udf0a\"},\"code\":\"AUTHORITY_COMPUTER_MISMATCH\",\"source\":\"computer-policy\",\"retry\":\"never\"}"
+  },
+  "operation ID": {
+    "status": "refused",
+    "code": "invalid_search_request",
+    "data": "{\"code\":\"invalid_search_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "outside the workspace": {
+    "status": "unknown"
+  },
+  "path above": {
+    "status": "unknown"
+  },
+  "path beside the folder": {
+    "status": "unknown"
+  },
+  "path from the root": {
+    "status": "unknown"
+  },
+  "path in another folder": {
+    "status": "unknown"
+  },
+  "path outside": {
+    "status": "unknown"
+  },
+  "path outside UTF-8": {
+    "status": "unknown"
+  },
+  "path over its bound": {
+    "status": "unknown"
+  },
+  "path refused with its reason": {
+    "status": "refused",
+    "code": "WORKSPACE_PATH_REFUSED",
+    "data": "{\"request\":{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativePath\":\"folder\",\"pattern\":\"\\u003ca\\u003e \\u0026 \ud83c\udf0a\"},\"code\":\"WORKSPACE_PATH_REFUSED\",\"source\":\"native-workspace\",\"retry\":\"never\"}"
+  },
+  "path to a folder": {
+    "status": "unknown"
+  },
+  "path with a backslash": {
+    "status": "unknown"
+  },
+  "path with a control": {
+    "status": "unknown"
+  },
+  "pattern left out": {
+    "status": "refused",
+    "code": "invalid_search_request",
+    "data": "{\"code\":\"invalid_search_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "refused at admission inside an error": {
+    "status": "refused",
+    "code": "AUTHORITY_EXPIRED",
+    "data": "{\"request\":{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativePath\":\"folder\",\"pattern\":\"\\u003ca\\u003e \\u0026 \ud83c\udf0a\"},\"code\":\"AUTHORITY_EXPIRED\",\"source\":\"task-grant\",\"retry\":\"never\"}"
+  },
+  "scan limited": {
+    "status": "ok",
+    "data": "{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativePath\":\"folder\",\"pattern\":\"\\u003ca\\u003e \\u0026 \ud83c\udf0a\",\"matches\":[],\"resultLimited\":false,\"scanLimited\":true,\"unshown\":{\"links\":0,\"hardLinks\":0,\"special\":0,\"unnamed\":0,\"tooLarge\":2,\"notText\":1,\"stoppedEarly\":true}}"
+  },
+  "text of two lines": {
+    "status": "unknown"
+  },
+  "text outside UTF-8": {
+    "status": "unknown"
+  },
+  "text over its bound": {
+    "status": "unknown"
+  },
+  "text with a delete": {
+    "status": "unknown"
+  },
+  "the most matches": {
+    "status": "ok",
+    "data": "sha256 f5216adf6082d46a6dbf1eda7a8edeaba01835f7e1a6ff304811f637e0db4e12 of 7020 bytes"
+  },
+  "this folder": {
+    "status": "unknown"
+  },
+  "timeout": {
+    "status": "refused",
+    "code": "WORKSPACE_SEARCH_TIMEOUT",
+    "data": "{\"request\":{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativePath\":\"folder\",\"pattern\":\"\\u003ca\\u003e \\u0026 \ud83c\udf0a\"},\"code\":\"WORKSPACE_SEARCH_TIMEOUT\",\"source\":\"native-workspace\",\"retry\":\"never\"}"
+  },
+  "timeout elsewhere": {
+    "status": "refused",
+    "code": "WORKSPACE_HELPER_FAILED",
+    "data": "{\"request\":{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativePath\":\"folder\",\"pattern\":\"\\u003ca\\u003e \\u0026 \ud83c\udf0a\"},\"code\":\"WORKSPACE_HELPER_FAILED\",\"source\":\"native-workspace\",\"retry\":\"never\"}"
+  },
+  "unknown field": {
+    "status": "refused",
+    "code": "invalid_search_request",
+    "data": "{\"code\":\"invalid_search_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "use case fails without a class": {
+    "status": "refused",
+    "code": "WORKSPACE_HELPER_FAILED",
+    "data": "{\"request\":{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativePath\":\"folder\",\"pattern\":\"\\u003ca\\u003e \\u0026 \ud83c\udf0a\"},\"code\":\"WORKSPACE_HELPER_FAILED\",\"source\":\"native-workspace\",\"retry\":\"never\"}"
+  },
+  "use case returns nothing": {
+    "status": "refused",
+    "code": "WORKSPACE_HELPER_FAILED",
+    "data": "{\"request\":{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativePath\":\"folder\",\"pattern\":\"\\u003ca\\u003e \\u0026 \ud83c\udf0a\"},\"code\":\"WORKSPACE_HELPER_FAILED\",\"source\":\"native-workspace\",\"retry\":\"never\"}"
+  }
+}

@@ -1,1 +1,313 @@
-{}
+{
+  "a path": {
+    "status": "refused",
+    "code": "invalid_bootstrap_request",
+    "data": "{\"code\":\"invalid_bootstrap_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "access refused at admission": {
+    "status": "refused",
+    "code": "AUTHORITY_CAPABILITY_DENIED",
+    "data": "{\"request\":{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativeDirectory\":\"a \\u003cb\\u003e/\ud83c\udf0a\"},\"code\":\"AUTHORITY_CAPABILITY_DENIED\",\"source\":\"task-grant\",\"retry\":\"never\"}"
+  },
+  "access refused by the use case": {
+    "status": "refused",
+    "code": "AUTHORITY_CAPABILITY_DENIED",
+    "data": "{\"request\":{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativeDirectory\":\"a \\u003cb\\u003e/\ud83c\udf0a\"},\"code\":\"AUTHORITY_CAPABILITY_DENIED\",\"source\":\"task-grant\",\"retry\":\"never\"}"
+  },
+  "admission fails in another vocabulary": {
+    "status": "unknown"
+  },
+  "admission outside the wire": {
+    "status": "unknown"
+  },
+  "admission that may be repeated": {
+    "status": "unknown"
+  },
+  "admission unknown": {
+    "status": "unknown"
+  },
+  "an empty list": {
+    "status": "ok",
+    "data": "{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativeDirectory\":\"a \\u003cb\\u003e/\ud83c\udf0a\",\"root\":\"/disposable/\\u003ca\\u003e\",\"approvedRoot\":{\"path\":\"/disposable/\\u003ca\\u003e\",\"device\":\"18446744073709551615\",\"inode\":\"0\"},\"scope\":\"subtree\",\"complete\":true,\"instructions\":[],\"coverage\":\"selected chain\",\"consistency\":\"twice-read\",\"precedence\":\"root first\"}"
+  },
+  "an instruction too many": {
+    "status": "unknown"
+  },
+  "an unknown instruction": {
+    "status": "refused",
+    "code": "COMPUTER_CONTRACT_INVALID",
+    "data": "{\"request\":{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativeDirectory\":\"a \\u003cb\\u003e/\ud83c\udf0a\"},\"code\":\"COMPUTER_CONTRACT_INVALID\",\"source\":\"contract\",\"retry\":\"never\"}"
+  },
+  "another folder": {
+    "status": "unknown"
+  },
+  "another scope": {
+    "status": "unknown"
+  },
+  "another workspace": {
+    "status": "unknown"
+  },
+  "answer over the frame": {
+    "status": "refused",
+    "code": "output_bound",
+    "data": "{\"request\":{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativeDirectory\":\"a \\u003cb\\u003e/\ud83c\udf0a\"},\"code\":\"output_bound\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "both spellings of a name": {
+    "status": "refused",
+    "code": "invalid_bootstrap_request",
+    "data": "{\"code\":\"invalid_bootstrap_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "broken after one": {
+    "status": "unknown"
+  },
+  "cancelled at admission": {
+    "status": "refused",
+    "code": "WORKSPACE_REQUEST_CANCELLED",
+    "data": "{\"request\":{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativeDirectory\":\"a \\u003cb\\u003e/\ud83c\udf0a\"},\"code\":\"WORKSPACE_REQUEST_CANCELLED\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "cancelled before": {
+    "status": "refused",
+    "code": "WORKSPACE_REQUEST_CANCELLED",
+    "data": "{\"request\":{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativeDirectory\":\"a \\u003cb\\u003e/\ud83c\udf0a\"},\"code\":\"WORKSPACE_REQUEST_CANCELLED\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "cancelled during": {
+    "status": "refused",
+    "code": "WORKSPACE_REQUEST_CANCELLED",
+    "data": "{\"request\":{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativeDirectory\":\"a \\u003cb\\u003e/\ud83c\udf0a\"},\"code\":\"WORKSPACE_REQUEST_CANCELLED\",\"source\":\"native-workspace\",\"retry\":\"never\"}"
+  },
+  "cancelled during and answered": {
+    "status": "ok",
+    "data": "{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativeDirectory\":\"a \\u003cb\\u003e/\ud83c\udf0a\",\"root\":\"/disposable/\\u003ca\\u003e\",\"approvedRoot\":{\"path\":\"/disposable/\\u003ca\\u003e\",\"device\":\"18446744073709551615\",\"inode\":\"0\"},\"scope\":\"subtree\",\"complete\":true,\"instructions\":[{\"status\":\"read\",\"relativePath\":\"AGENTS.md\",\"text\":\"text\",\"bytes\":\"4\"}],\"coverage\":\"selected chain\",\"consistency\":\"twice-read\",\"precedence\":\"root first\"}"
+  },
+  "consistency over its bound": {
+    "status": "unknown"
+  },
+  "crossed CallID": {
+    "status": "unknown"
+  },
+  "crossed Generation": {
+    "status": "unknown"
+  },
+  "crossed OwnerID": {
+    "status": "unknown"
+  },
+  "crossed ParticipantID": {
+    "status": "unknown"
+  },
+  "crossed SessionID": {
+    "status": "unknown"
+  },
+  "crossed TaskEpoch": {
+    "status": "unknown"
+  },
+  "crossed TaskID": {
+    "status": "unknown"
+  },
+  "crossed TurnID": {
+    "status": "unknown"
+  },
+  "cut off": {
+    "status": "refused",
+    "code": "invalid_bootstrap_request",
+    "data": "{\"code\":\"invalid_bootstrap_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "decimal past its range": {
+    "status": "refused",
+    "code": "invalid_bootstrap_request",
+    "data": "{\"code\":\"invalid_bootstrap_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "decimal with a sign": {
+    "status": "refused",
+    "code": "invalid_bootstrap_request",
+    "data": "{\"code\":\"invalid_bootstrap_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "device with a leading zero": {
+    "status": "unknown"
+  },
+  "device with a sign": {
+    "status": "unknown"
+  },
+  "empty body": {
+    "status": "refused",
+    "code": "invalid_bootstrap_request",
+    "data": "{\"code\":\"invalid_bootstrap_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "empty instruction": {
+    "status": "ok",
+    "data": "{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativeDirectory\":\"a \\u003cb\\u003e/\ud83c\udf0a\",\"root\":\"/disposable/\\u003ca\\u003e\",\"approvedRoot\":{\"path\":\"/disposable/\\u003ca\\u003e\",\"device\":\"18446744073709551615\",\"inode\":\"0\"},\"scope\":\"subtree\",\"complete\":true,\"instructions\":[{\"status\":\"read\",\"relativePath\":\"AGENTS.md\",\"text\":\"\",\"bytes\":\"0\"}],\"coverage\":\"selected chain\",\"consistency\":\"twice-read\",\"precedence\":\"root first\"}"
+  },
+  "empty object": {
+    "status": "refused",
+    "code": "invalid_bootstrap_request",
+    "data": "{\"code\":\"invalid_bootstrap_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "field given twice": {
+    "status": "refused",
+    "code": "invalid_bootstrap_request",
+    "data": "{\"code\":\"invalid_bootstrap_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "folder left out": {
+    "status": "refused",
+    "code": "invalid_bootstrap_request",
+    "data": "{\"code\":\"invalid_bootstrap_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "identity left behind": {
+    "status": "unknown"
+  },
+  "inode past its range": {
+    "status": "unknown"
+  },
+  "inode that is no number": {
+    "status": "unknown"
+  },
+  "inode with a space after it": {
+    "status": "unknown"
+  },
+  "longest text": {
+    "status": "ok",
+    "data": "sha256 98b9e4f2003796dfe089695e115eb2a6c73bcf1edce2a0e4160e13d7cbac7d46 of 66121 bytes"
+  },
+  "missing outside UTF-8": {
+    "status": "unknown"
+  },
+  "missing without a path": {
+    "status": "unknown"
+  },
+  "name in another case": {
+    "status": "refused",
+    "code": "invalid_bootstrap_request",
+    "data": "{\"code\":\"invalid_bootstrap_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "name in snake case": {
+    "status": "refused",
+    "code": "invalid_bootstrap_request",
+    "data": "{\"code\":\"invalid_bootstrap_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "no coverage": {
+    "status": "unknown"
+  },
+  "no factory": {
+    "status": "unavailable",
+    "code": "capability_unavailable"
+  },
+  "no folder": {
+    "status": "refused",
+    "code": "invalid_bootstrap_request",
+    "data": "{\"code\":\"invalid_bootstrap_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "no instructions": {
+    "status": "ok",
+    "data": "{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativeDirectory\":\"a \\u003cb\\u003e/\ud83c\udf0a\",\"root\":\"/disposable/\\u003ca\\u003e\",\"approvedRoot\":{\"path\":\"/disposable/\\u003ca\\u003e\",\"device\":\"18446744073709551615\",\"inode\":\"0\"},\"scope\":\"subtree\",\"complete\":true,\"instructions\":[],\"coverage\":\"selected chain\",\"consistency\":\"twice-read\",\"precedence\":\"root first\"}"
+  },
+  "no owner": {
+    "status": "unavailable",
+    "code": "capability_unavailable"
+  },
+  "no root": {
+    "status": "unknown"
+  },
+  "none and not complete": {
+    "status": "ok",
+    "data": "{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativeDirectory\":\"a \\u003cb\\u003e/\ud83c\udf0a\",\"root\":\"/disposable/\\u003ca\\u003e\",\"approvedRoot\":{\"path\":\"/disposable/\\u003ca\\u003e\",\"device\":\"18446744073709551615\",\"inode\":\"0\"},\"scope\":\"subtree\",\"complete\":false,\"instructions\":[],\"coverage\":\"selected chain\",\"consistency\":\"twice-read\",\"precedence\":\"root first\"}"
+  },
+  "nothing for an instruction": {
+    "status": "refused",
+    "code": "COMPUTER_CONTRACT_INVALID",
+    "data": "{\"request\":{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativeDirectory\":\"a \\u003cb\\u003e/\ud83c\udf0a\"},\"code\":\"COMPUTER_CONTRACT_INVALID\",\"source\":\"contract\",\"retry\":\"never\"}"
+  },
+  "null for a string": {
+    "status": "refused",
+    "code": "invalid_bootstrap_request",
+    "data": "{\"code\":\"invalid_bootstrap_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "number for a decimal": {
+    "status": "refused",
+    "code": "invalid_bootstrap_request",
+    "data": "{\"code\":\"invalid_bootstrap_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "number for a string": {
+    "status": "refused",
+    "code": "invalid_bootstrap_request",
+    "data": "{\"code\":\"invalid_bootstrap_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "old generation": {
+    "status": "refused",
+    "code": "AUTHORITY_COMPUTER_MISMATCH",
+    "data": "{\"request\":{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativeDirectory\":\"a \\u003cb\\u003e/\ud83c\udf0a\"},\"code\":\"AUTHORITY_COMPUTER_MISMATCH\",\"source\":\"computer-policy\",\"retry\":\"never\"}"
+  },
+  "operation ID": {
+    "status": "unknown"
+  },
+  "path refused with its reason": {
+    "status": "refused",
+    "code": "WORKSPACE_PATH_REFUSED",
+    "data": "{\"request\":{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativeDirectory\":\"a \\u003cb\\u003e/\ud83c\udf0a\"},\"code\":\"WORKSPACE_PATH_REFUSED\",\"source\":\"native-workspace\",\"retry\":\"never\"}"
+  },
+  "precedence outside UTF-8": {
+    "status": "unknown"
+  },
+  "profile outside the wire": {
+    "status": "unknown"
+  },
+  "read without a path": {
+    "status": "unknown"
+  },
+  "read, missing and unavailable": {
+    "status": "ok",
+    "data": "{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativeDirectory\":\"a \\u003cb\\u003e/\ud83c\udf0a\",\"root\":\"/disposable/\\u003ca\\u003e\",\"approvedRoot\":{\"path\":\"/disposable/\\u003ca\\u003e\",\"device\":\"18446744073709551615\",\"inode\":\"0\"},\"scope\":\"subtree\",\"complete\":false,\"instructions\":[{\"status\":\"read\",\"relativePath\":\"AGENTS.md\",\"text\":\"\ud83c\udf0a \\u003ca\\u003e \\u0026 \\u2028\\t\\n\\u0001\",\"bytes\":\"18446744073709551615\"},{\"status\":\"not_found\",\"relativePath\":\"a \\u003cb\\u003e/AGENTS.md\"},{\"status\":\"unavailable\",\"relativePath\":\"a \\u003cb\\u003e/\ud83c\udf0a/AGENTS.md\",\"code\":\"WORKSPACE_NOT_TEXT\"}],\"coverage\":\"selected chain\",\"consistency\":\"twice-read\",\"precedence\":\"root first\"}"
+  },
+  "refused at admission inside an error": {
+    "status": "refused",
+    "code": "AUTHORITY_EXPIRED",
+    "data": "{\"request\":{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativeDirectory\":\"a \\u003cb\\u003e/\ud83c\udf0a\"},\"code\":\"AUTHORITY_EXPIRED\",\"source\":\"task-grant\",\"retry\":\"never\"}"
+  },
+  "request ID outside the wire": {
+    "status": "unknown"
+  },
+  "root outside UTF-8": {
+    "status": "unknown"
+  },
+  "root over its bound": {
+    "status": "unknown"
+  },
+  "root without a device": {
+    "status": "unknown"
+  },
+  "root without a path": {
+    "status": "unknown"
+  },
+  "text outside UTF-8": {
+    "status": "unknown"
+  },
+  "text over its bound": {
+    "status": "unknown"
+  },
+  "the most instructions": {
+    "status": "ok",
+    "data": "{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativeDirectory\":\"a \\u003cb\\u003e/\ud83c\udf0a\",\"root\":\"/disposable/\\u003ca\\u003e\",\"approvedRoot\":{\"path\":\"/disposable/\\u003ca\\u003e\",\"device\":\"18446744073709551615\",\"inode\":\"0\"},\"scope\":\"subtree\",\"complete\":true,\"instructions\":[{\"status\":\"not_found\",\"relativePath\":\"AGENTS.md\"},{\"status\":\"not_found\",\"relativePath\":\"AGENTS.md\"},{\"status\":\"not_found\",\"relativePath\":\"AGENTS.md\"},{\"status\":\"not_found\",\"relativePath\":\"AGENTS.md\"},{\"status\":\"not_found\",\"relativePath\":\"AGENTS.md\"},{\"status\":\"not_found\",\"relativePath\":\"AGENTS.md\"},{\"status\":\"not_found\",\"relativePath\":\"AGENTS.md\"},{\"status\":\"not_found\",\"relativePath\":\"AGENTS.md\"},{\"status\":\"not_found\",\"relativePath\":\"AGENTS.md\"},{\"status\":\"not_found\",\"relativePath\":\"AGENTS.md\"},{\"status\":\"not_found\",\"relativePath\":\"AGENTS.md\"},{\"status\":\"not_found\",\"relativePath\":\"AGENTS.md\"},{\"status\":\"not_found\",\"relativePath\":\"AGENTS.md\"},{\"status\":\"not_found\",\"relativePath\":\"AGENTS.md\"},{\"status\":\"not_found\",\"relativePath\":\"AGENTS.md\"},{\"status\":\"not_found\",\"relativePath\":\"AGENTS.md\"},{\"status\":\"not_found\",\"relativePath\":\"AGENTS.md\"},{\"status\":\"not_found\",\"relativePath\":\"AGENTS.md\"},{\"status\":\"not_found\",\"relativePath\":\"AGENTS.md\"},{\"status\":\"not_found\",\"relativePath\":\"AGENTS.md\"},{\"status\":\"not_found\",\"relativePath\":\"AGENTS.md\"},{\"status\":\"not_found\",\"relativePath\":\"AGENTS.md\"},{\"status\":\"not_found\",\"relativePath\":\"AGENTS.md\"},{\"status\":\"not_found\",\"relativePath\":\"AGENTS.md\"},{\"status\":\"not_found\",\"relativePath\":\"AGENTS.md\"},{\"status\":\"not_found\",\"relativePath\":\"AGENTS.md\"},{\"status\":\"not_found\",\"relativePath\":\"AGENTS.md\"},{\"status\":\"not_found\",\"relativePath\":\"AGENTS.md\"},{\"status\":\"not_found\",\"relativePath\":\"AGENTS.md\"},{\"status\":\"not_found\",\"relativePath\":\"AGENTS.md\"},{\"status\":\"not_found\",\"relativePath\":\"AGENTS.md\"},{\"status\":\"not_found\",\"relativePath\":\"AGENTS.md\"},{\"status\":\"not_found\",\"relativePath\":\"AGENTS.md\"}],\"coverage\":\"selected chain\",\"consistency\":\"twice-read\",\"precedence\":\"root first\"}"
+  },
+  "unavailable with a private code": {
+    "status": "unknown"
+  },
+  "unavailable without a code": {
+    "status": "unknown"
+  },
+  "unavailable without a path": {
+    "status": "unknown"
+  },
+  "unknown field": {
+    "status": "refused",
+    "code": "invalid_bootstrap_request",
+    "data": "{\"code\":\"invalid_bootstrap_request\",\"source\":\"transport\",\"retry\":\"never\"}"
+  },
+  "use case fails without a class": {
+    "status": "refused",
+    "code": "WORKSPACE_HELPER_FAILED",
+    "data": "{\"request\":{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativeDirectory\":\"a \\u003cb\\u003e/\ud83c\udf0a\"},\"code\":\"WORKSPACE_HELPER_FAILED\",\"source\":\"native-workspace\",\"retry\":\"never\"}"
+  },
+  "use case returns nothing": {
+    "status": "refused",
+    "code": "WORKSPACE_HELPER_FAILED",
+    "data": "{\"request\":{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativeDirectory\":\"a \\u003cb\\u003e/\ud83c\udf0a\"},\"code\":\"WORKSPACE_HELPER_FAILED\",\"source\":\"native-workspace\",\"retry\":\"never\"}"
+  }
+}
