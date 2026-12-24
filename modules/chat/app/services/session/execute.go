@@ -148,6 +148,51 @@ func (c *Compaction) execute(ctx context.Context, cmd CompactCommand) (result *C
 	return c.advance(ctx, cmd, current, grant)
 }
 
+// Withdraw takes back a compaction of which nothing was asked: one still
+// quiescing, or requested with no dispatch seen, whose summary the summarizer
+// proves unsent. It only restores the session: it has no way to a request, a
+// handoff or a block, and what it cannot read or prove stays as it is.
+func (c *Compaction) Withdraw(ctx context.Context, cmd CompactCommand) {
+	current, err := c.load(ctx, cmd.Binding)
+	if err != nil || !withdrawable(current, cmd) {
+		return
+	}
+	admitted, err := c.deps.Store.Admit(ctx, cmd.Binding, sourceEpoch(current), cmd.Request)
+	if err != nil || admitted.Grant == nil {
+		return
+	}
+	grant := *admitted.Grant
+	// A release that fails is taken back by the next admission.
+	defer func() { _ = c.deps.Store.Release(context.WithoutCancel(ctx), grant) }()
+	// The session may have moved before the lease was taken.
+	if current, err = c.load(ctx, cmd.Binding); err != nil || !withdrawable(current, cmd) {
+		return
+	}
+	if current.Phase == session.Quiescing {
+		// The ask is recorded before it is made: nothing was asked. Only the
+		// active session this ends in is stored.
+		if current, err = current.RequestCheckpoint(); err != nil {
+			return
+		}
+	} else {
+		ask, ok := summaryAsk(current)
+		if !ok {
+			return
+		}
+		if receipt, err := c.deps.Summarizer.Observe(ctx, ask); err != nil || receipt.Outcome != session.ReceiptNotSubmitted {
+			return
+		}
+	}
+	// A step that is not stored leaves the compaction for the next start.
+	_ = c.persist(ctx, &current, grant)(current.RestoreActiveBeforeSummaryDispatch())
+}
+
+func withdrawable(s session.Session, cmd CompactCommand) bool {
+	return s.Binding == cmd.Binding && s.Operation != nil && s.Operation.Request == cmd.Request &&
+		s.Operation.SummaryDispatch == session.NotObserved &&
+		(s.Phase == session.Quiescing || s.Phase == session.CheckpointRequested)
+}
+
 func (c *Compaction) load(ctx context.Context, binding session.Binding) (session.Session, error) {
 	current, found, err := c.deps.Store.Load(ctx, binding)
 	switch {

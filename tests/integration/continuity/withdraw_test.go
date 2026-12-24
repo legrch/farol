@@ -1,0 +1,208 @@
+//go:build darwin || linux
+
+package continuity_test
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"testing"
+
+	"github.com/legrch/farol/modules/chat/app/ports/client"
+	chat "github.com/legrch/farol/modules/chat/app/services/session"
+	"github.com/legrch/farol/modules/chat/domain/session"
+)
+
+var errDisk = errors.New("input/output error")
+
+// flaky is a page and a disk that fail, or are overtaken by another start,
+// once.
+type flaky struct {
+	*chatgpt
+	// save says which write of the session fails.
+	save func(session.Session) bool
+	// open and attempt: the next page made, and the next attempt removed, fails.
+	open, attempt bool
+	// unread counts down to the read of a kept original that fails.
+	unread int
+	// overtaken runs before the next admission.
+	overtaken func()
+}
+
+func (c *flaky) Save(ctx context.Context, next session.Session, grant *session.Grant) error {
+	if c.save != nil && c.save(next) {
+		c.save = nil
+		return errDisk
+	}
+	return c.chatgpt.Save(ctx, next, grant)
+}
+
+func (c *flaky) Open(ctx context.Context, ref client.PageRef) (client.PageView, bool, error) {
+	if c.open && ref.OperationID != "" {
+		c.open = false
+		return client.PageView{}, false, errDisk
+	}
+	return c.chatgpt.Open(ctx, ref)
+}
+
+func (c *flaky) DeleteAttempt(ctx context.Context, b session.Binding, operation string) error {
+	if c.attempt {
+		c.attempt = false
+		return errDisk
+	}
+	return c.chatgpt.DeleteAttempt(ctx, b, operation)
+}
+
+func (c *flaky) Source(ctx context.Context, b session.Binding, operation string) (session.Original, bool, error) {
+	if c.unread > 0 {
+		if c.unread--; c.unread == 0 {
+			return session.Original{}, false, errDisk
+		}
+	}
+	return c.chatgpt.Source(ctx, b, operation)
+}
+
+func (c *flaky) Admit(ctx context.Context, b session.Binding, epoch int64, r session.Request) (session.Admitted, error) {
+	if before := c.overtaken; before != nil {
+		c.overtaken = nil
+		before()
+	}
+	return c.chatgpt.Admit(ctx, b, epoch, r)
+}
+
+func faulty(t *testing.T) *flaky {
+	t.Helper()
+	p, _ := open(t, t.TempDir(), 0)
+	return &flaky{chatgpt: &chatgpt{product: p, output: string(session.Encode(summary().Content))}}
+}
+
+// begun is one process of the product over a page and a disk.
+func begun(t *testing.T, c *flaky) *chat.Continuity {
+	t.Helper()
+	turns := chat.NewSummaryTurns(chat.SummaryDependencies{Traces: c, Checkpoints: c, Pages: c, Fence: c, Gate: &sync.Mutex{}})
+	continuity, err := chat.NewContinuity(chat.ContinuityDependencies{
+		Owner: "owner-1", Profile: "profile-1", Store: c, Tasks: c.product.Store, Fences: fences{c.chatgpt}, Engine: turns,
+		Codec: c, Clock: c, IDs: names{}, Gate: &sync.Mutex{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return continuity
+}
+
+func replace(continuity *chat.Continuity, asked session.HostCompaction) error {
+	_, err := continuity.Replace(ctx, chat.ReplaceCommand{Compaction: asked})
+	return err
+}
+
+func later(turn, boundary string) session.HostCompaction {
+	asked := compaction
+	asked.TurnID, asked.SourceBoundary = turn, boundary
+	return asked
+}
+
+func ordinary(continuity *chat.Continuity) error {
+	_, err := continuity.Prepare(ctx, chat.PrepareCommand{
+		ThreadID: "thread-1", TurnID: "turn-2", ModelID: binding.ModelID,
+		Replay: session.Replay{Code: string(chat.CheckpointNotFound)},
+	})
+	return err
+}
+
+func (c *flaky) restore(t *testing.T, continuity *chat.Continuity) session.Phase {
+	t.Helper()
+	if _, err := continuity.Restore(ctx, chat.RestoreCommand{Tasks: []string{"thread-1"}, Loaded: true, ModelID: binding.ModelID}); err != nil {
+		t.Fatal(err)
+	}
+	current, _, err := c.Load(ctx, binding)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return current.Phase
+}
+
+func (c *flaky) sends() int {
+	n := 0
+	for _, effect := range c.effects() {
+		if effect == "send" {
+			n++
+		}
+	}
+	return n
+}
+
+func phase(want session.Phase) func(session.Session) bool {
+	return func(s session.Session) bool { return s.Phase == want }
+}
+
+// interrupted leaves a compaction requested of which nothing was typed: its
+// page cannot be made and the step back to active is not written.
+func interrupted(t *testing.T, c *flaky) {
+	t.Helper()
+	c.open = true
+	c.save = func(s session.Session) bool { return s.Phase == session.Active && s.Operation == nil }
+	if replace(begun(t, c), compaction) == nil {
+		t.Fatal("compacted")
+	}
+}
+
+// A summary that was stored before the session moved is finished by the request
+// that asks again: a start leaves it where it is.
+func TestAStartLeavesAStoredSummaryToItsRequest(t *testing.T) {
+	c := faulty(t)
+	c.save = func(s session.Session) bool {
+		return s.Phase == session.CheckpointRequested && s.Operation.SummaryDispatch == session.Observed
+	}
+	if replace(begun(t, c), compaction) == nil {
+		t.Fatal("compacted")
+	}
+	continuity := begun(t, c)
+	if got := c.restore(t, continuity); got != session.CheckpointRequested {
+		t.Fatal(got)
+	}
+	if err := replace(continuity, compaction); err != nil || c.sends() != 1 {
+		t.Fatal(err, c.effects())
+	}
+}
+
+// A start never sends: also not when another start returned the session to
+// active after this one first read it.
+func TestAStartSendsNothing(t *testing.T) {
+	c := faulty(t)
+	interrupted(t, c)
+	c.overtaken = func() {
+		current, _, err := c.Load(ctx, binding)
+		if err != nil {
+			t.Fatal(err)
+		}
+		next, err := current.RestoreActiveBeforeSummaryDispatch()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := c.product.Store.Save(ctx, next, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := c.restore(t, begun(t, c)); got != session.Active || c.sends() != 0 || c.overtaken != nil {
+		t.Fatal(got, c.effects())
+	}
+}
+
+// Quiescing comes before the ask is recorded: a start takes it back.
+func TestAStartTakesBackAQuiescingCompaction(t *testing.T) {
+	c := faulty(t)
+	c.save = phase(session.CheckpointRequested)
+	if replace(begun(t, c), compaction) == nil {
+		t.Fatal("compacted")
+	}
+	continuity := begun(t, c)
+	if got := c.restore(t, continuity); got != session.Active || c.sends() != 0 {
+		t.Fatal(got, c.effects())
+	}
+	if err := ordinary(continuity); err != nil {
+		t.Fatal(err)
+	}
+	if err := replace(continuity, later("turn-3", "message-3")); err != nil {
+		t.Fatal(err)
+	}
+}

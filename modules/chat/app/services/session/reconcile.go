@@ -220,10 +220,10 @@ func (c *Continuity) Restore(ctx context.Context, cmd RestoreCommand) (*RestoreR
 	return result, nil
 }
 
-// withdrawUnsent takes back the compactions an earlier process asked for and
-// provably never sent. The turn that asked ended with it, so no later request
-// would take one up, and its thread would be refused for good. What cannot be
-// read stays as it is.
+// withdrawUnsent takes back the compactions an earlier process left before
+// anything of them could be sent. The turn that asked ended with it, so no
+// later request would take one up, and its thread would be refused for good.
+// A start never sends.
 func (c *Continuity) withdrawUnsent(ctx context.Context) {
 	tasks, err := c.deps.Tasks.Tasks(ctx)
 	if err != nil {
@@ -233,24 +233,28 @@ func (c *Continuity) withdrawUnsent(ctx context.Context) {
 		if !task.Readable {
 			continue
 		}
-		current, found, err := c.deps.Store.Load(ctx, task.Binding)
-		if err != nil || !found || current.Phase != session.CheckpointRequested ||
-			current.Operation.SummaryDispatch != session.NotObserved {
-			continue
-		}
-		asked := current.Operation.Request
-		attempts, err := c.deps.Tasks.Attempts(ctx, task.Binding)
-		if err != nil || slices.ContainsFunc(attempts, func(a session.Attempt) bool {
-			return a.OperationID == asked.OperationID && a.Phase != session.Prepared
-		}) {
-			continue
-		}
-		// With nothing sent this only observes, which restores the session.
 		if end, idle := c.idle(task.Binding.TaskID); idle {
-			_, _ = c.compaction.Compact(ctx, CompactCommand{Binding: task.Binding, Request: asked})
+			c.withdraw(ctx, task.Binding)
 			end()
 		}
 	}
+}
+
+func (c *Continuity) withdraw(ctx context.Context, binding session.Binding) {
+	current, found, err := c.deps.Store.Load(ctx, binding)
+	if err != nil || !found || current.Operation == nil {
+		return
+	}
+	asked := current.Operation.Request
+	// A summary past its preparation may be on its page: the request that asks
+	// again observes it, and a start has nobody to answer.
+	attempts, err := c.deps.Tasks.Attempts(ctx, binding)
+	if err != nil || slices.ContainsFunc(attempts, func(a session.Attempt) bool {
+		return a.OperationID == asked.OperationID && a.Phase != session.Prepared
+	}) {
+		return
+	}
+	c.compaction.Withdraw(ctx, CompactCommand{Binding: binding, Request: asked})
 }
 
 // recorded keeps what a start concluded, after the fence follows it. A record
