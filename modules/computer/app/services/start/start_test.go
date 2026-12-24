@@ -100,6 +100,60 @@ func TestAWithdrawalEndsTheReadOfTheResources(t *testing.T) {
 	}
 }
 
+// The client's probe and doctor only read and may take long: a withdrawal ends
+// them too.
+func TestAWithdrawalEndsTheCommandsThatOnlyRead(t *testing.T) {
+	for _, step := range []string{"probe", "doctor"} {
+		w, s := newWorld(t, "stopped")
+		if step == "probe" {
+			// A shipped client that is not the saved one is probed first.
+			s.deps.Shipped = func() *client.TunnelExecutable {
+				return &client.TunnelExecutable{Path: "/shipped", SHA256: build}
+			}
+		}
+		w.hooks[step] = func() { withdraw(t, w, s) }
+		outcome := run(t, s, StartCommand{})
+		ended := w.doctorEnded
+		if step == "probe" {
+			ended = w.probeEnded
+		}
+		if !errors.Is(ended, context.Canceled) || outcome.Status == Done || w.called("start") {
+			t.Fatal(step, ended, outcome.Status, w.calls())
+		}
+	}
+}
+
+// A desktop that is gone admits nothing more: a start under way sends nothing
+// further and waits for no client, and no later one begins an effect.
+func TestAnAbandonedStartSendsNothingAndWaitsForNoClient(t *testing.T) {
+	abandon := func(s *Service) {
+		if _, err := s.Signal(context.Background(), SignalCommand{Signal: Abandoned}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w, s := newWorld(t, "stopped")
+	w.hooks["doctor"] = func() { abandon(s) }
+	if outcome := run(t, s, StartCommand{}); outcome.Status == Done || w.called("start") {
+		t.Fatal(outcome.Status, w.calls())
+	}
+
+	w, s = newWorld(t, "stopped")
+	w.hooks["start"] = func() { abandon(s) }
+	outcome := run(t, s, StartCommand{})
+	if outcome.Status != Unknown || outcome.Code != string(connector.RefusedUnknown) || w.called("challenge") {
+		t.Fatal(outcome.Status, outcome.Code, w.calls())
+	}
+	if runtime := w.runtime(t); runtime != nil && runtime.State == connector.RuntimeReady {
+		t.Fatal("recorded as ready", w.calls())
+	}
+
+	w, s = newWorld(t, "stopped")
+	abandon(s)
+	if outcome := run(t, s, StartCommand{}); outcome.Status == Done || w.called("open") || w.called("configure") {
+		t.Fatal(outcome.Status, w.calls())
+	}
+}
+
 // Every question before an effect is asked: a withdrawal that arrives during one
 // step sends nothing more.
 func TestNothingIsSentAfterAWithdrawal(t *testing.T) {

@@ -406,7 +406,8 @@ slot](#the-task-slot-in-checks-and-verifications).
   it calls `Start`, so that caller passes a context which its own withdrawal
   cancels.
 - `Withdraw` ends the waiting of what is under way and keeps the ownership: what
-  was dispatched is waited for. What it came to is recorded, save for a withdrawn
+  was dispatched is waited for, save for the client's probe and doctor, which only
+  read and are ended. What it came to is recorded, save for a withdrawn
   start that did not end ready, and for a step that the withdrawal refused or that
   failed beside it without an effect. Whoever withdraws stops the connector afterwards:
   a tunnel still running refuses the next plain start until then.
@@ -578,6 +579,37 @@ A lost save-and-connect answer is unknown and nothing is sent again. The window
 shows the key saved only where no key was stored before and one is shown for that
 tunnel now; a replaced key looks the same either way, and a missing one may still
 be written.
+
+### When the desktop's pipe ends
+
+The core then tells every method that keeps a `PeerGone`, ends the contexts of the
+requests, waits for their handlers and closes its owners. No answer of the desktop
+can come any more, and no wait for one is kept. `computer.connector.start` carries
+the word for every start of the process, the launch's own included: nothing more
+is sent and a client that is not ready is waited for no longer. A start that had
+sent its client answers as one that a Quit overtook does.
+
+| Waiting                                                                                      | Ends by                        | Longest wait after the pipe's end |
+| -------------------------------------------------------------------------------------------- | ------------------------------ | --------------------------------- |
+| `chat.browser.next` and the turns that wait for the page                                     | `PeerGone` of the exchange     | none                              |
+| `chat.session.next` and what a context job asked, `chat.route.next` and a Stop it handed out | the request, the owner's close | none                              |
+| `release.update.next` and an effect the desktop has not answered                             | the channel's context          | none                              |
+| `computer.connector.observe`, `settings.document.next`, `tunnel.observe`, `member.observe`   | the request                    | none                              |
+| A check whose message is authorized, a question about a file                                 | no request is held open        | none                              |
+| A start: the client's readiness                                                              | `PeerGone`                     | none                              |
+| A start: the client's probe and doctor                                                       | any withdrawal                 | none                              |
+| A start: the write of the client's profile                                                   | its own bound, kept            | 15 s, then the stop is unknown    |
+| A stop of the tunnel client                                                                  | the client's end, kept         | 500 ms of grace, then a kill      |
+| A stop with a member of the connector that has not left                                      | the member leaving, kept       | 5 s, then the stop is unconfirmed |
+| `computer.folder.list`, `search`, `preview` and `check` reading a root on a disk that hangs  | the read's own bound           | 20 s                              |
+| A write of the updater under way                                                             | its channel's close            | 5 s, then the close fails         |
+| The connector's session and what its socket runs                                             | `Shutdown` of the connector    | 5 s                               |
+
+A change of the authority, of the key or of a folder's record runs to its end
+whatever becomes of the request. All of this holds for a pipe that closed with a
+Quit before it or without one.
+`tests/engine/waits_test.go` and `tests/engine/closing_test.go` drive these over
+the real core. The last three rows are read from the code and driven by neither.
 
 ### The task slot in checks and verifications
 
