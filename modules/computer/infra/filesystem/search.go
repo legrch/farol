@@ -362,8 +362,8 @@ func (s *searchScan) directory(fd int, parts []string, inherited []searchIgnoreR
 			continue
 		}
 		var listed unix.Stat_t
-		if unix.Fstatat(fd, name, &listed, unix.AT_SYMLINK_NOFOLLOW) != nil {
-			return refusal("WORKSPACE_RACE_DETECTED")
+		if err := unix.Fstatat(fd, name, &listed, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+			return traversalError(err, "WORKSPACE_RACE_DETECTED")
 		}
 		kind := listed.Mode & unix.S_IFMT
 		if s.scratch != nil && (kind != unix.S_IFREG || listed.Nlink != 1) {
@@ -388,6 +388,9 @@ func (s *searchScan) directory(fd int, parts []string, inherited []searchIgnoreR
 			}
 			err = s.directory(child, target, rules, depth+1)
 			unix.Close(child)
+			if s.unreadable(err) {
+				continue
+			}
 			if err != nil {
 				return err
 			}
@@ -401,6 +404,15 @@ func (s *searchScan) directory(fd int, parts []string, inherited []searchIgnoreR
 		}
 	}
 	return s.recheckDirectory(fd, parts, before)
+}
+
+// traversalError is the refusal of code for a failed look into a directory,
+// except where the account may not look: unreadable passes over that.
+func traversalError(err error, code string) error {
+	if errors.Is(err, unix.EACCES) || errors.Is(err, unix.EPERM) {
+		return pathRefusal("target", permissionDenied)
+	}
+	return refusal(code)
 }
 
 // unreadable reports an entry met by the traversal that the account cannot
@@ -456,7 +468,7 @@ func (s *searchScan) names(reader nameReader) ([]string, bool, error) {
 			break
 		}
 		if err != nil {
-			return nil, false, refusal("WORKSPACE_PATH_REFUSED")
+			return nil, false, traversalError(err, "WORKSPACE_PATH_REFUSED")
 		}
 	}
 	s.entries += len(names)

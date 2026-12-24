@@ -33,8 +33,8 @@ guarantee that an individual blocked filesystem syscall returns within five seco
 
 `ResultLimited` and `ScanLimited` are independent. Neither a partial result nor
 an empty partial result proves absence. A file or directory below the selected
-path that the account cannot open sets `ScanLimited` and is skipped; the
-selected path itself is refused. Explicit exclusions and mandatory path
+path that the account cannot open, or a directory it can list but not enter,
+sets `ScanLimited` and is skipped; the selected path itself is refused. Explicit exclusions and mandatory path
 rules apply before reading content or ignore metadata. The traversal uses the
 existing descriptor and no-follow checks; it is not an atomic snapshot of a tree.
 

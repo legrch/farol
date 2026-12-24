@@ -48,7 +48,7 @@ func (s *searchScan) ignoreRules(fd int, base string, inherited []searchIgnoreRu
 		if errors.Is(err, unix.ENOENT) {
 			return rules, nil
 		}
-		return nil, refusal("WORKSPACE_RACE_DETECTED")
+		return nil, traversalError(err, "WORKSPACE_RACE_DETECTED")
 	}
 	if listed.Mode&unix.S_IFMT != unix.S_IFREG || listed.Nlink != 1 {
 		s.result.ScanLimited = true

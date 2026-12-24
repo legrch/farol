@@ -107,22 +107,24 @@ func TestSearchNativeUnreadableEntriesAreSkipped(t *testing.T) {
 	}
 	d := fixture(t)
 	w := New(d.Root + "-home")
-	for _, name := range []string{"closed", "open", "ignoring"} {
+	for _, name := range []string{"closed", "listed", "open", "ignoring"} {
 		if err := os.Mkdir(filepath.Join(d.Root, name), 0700); err != nil {
 			t.Fatal(err)
 		}
 	}
 	put(t, d, "closed/inside.md", []byte("hit"))
+	put(t, d, "listed/inside.md", []byte("hit"))
 	put(t, d, "ignoring/.gitignore", []byte("unrelated\n"))
 	put(t, d, "ignoring/kept.md", []byte("hit"))
 	put(t, d, "locked.md", []byte("hit"))
 	put(t, d, "open/visible.md", []byte("hit"))
-	for name, mode := range map[string]os.FileMode{"closed": 0700, "ignoring/.gitignore": 0600, "locked.md": 0600} {
+	// "listed" can be listed but not entered.
+	for name, mode := range map[string][2]os.FileMode{"closed": {0, 0700}, "listed": {0444, 0700}, "ignoring/.gitignore": {0, 0600}, "locked.md": {0, 0600}} {
 		path := filepath.Join(d.Root, name)
-		if err := os.Chmod(path, 0); err != nil {
+		if err := os.Chmod(path, mode[0]); err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { _ = os.Chmod(path, mode) })
+		t.Cleanup(func() { _ = os.Chmod(path, mode[1]) })
 	}
 	out, err := w.Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: ".", Pattern: "hit"})
 	if err != nil {
@@ -136,7 +138,7 @@ func TestSearchNativeUnreadableEntriesAreSkipped(t *testing.T) {
 		t.Fatalf("unreadable entries: %v %+v", found, out)
 	}
 	// What the request names itself is still refused.
-	for _, name := range []string{"closed", "locked.md"} {
+	for _, name := range []string{"closed", "listed", "locked.md"} {
 		_, err := w.Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: name, Pattern: "hit"})
 		expectCode(t, err, "WORKSPACE_PATH_REFUSED")
 	}
