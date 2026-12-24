@@ -143,12 +143,12 @@ func (quiet) Launch(context.Context, capability.ConnectionLaunch) (string, error
 func (quiet) CalledOff(context.Context, capability.ConnectionDrain) (string, error) {
 	return "", nil
 }
-func (quiet) Answered()                  {}
-func (quiet) Supersede()                 {}
-func (quiet) Stop(context.Context) error { return nil }
-func (quiet) Stopped()                   {}
-func (quiet) Suspend()                   {}
-func (quiet) Wake()                      {}
+func (quiet) Answered()                     {}
+func (quiet) Supersede(context.Context)     {}
+func (quiet) Stop(context.Context) error    { return nil }
+func (quiet) Stopped(capability.StopRecord) {}
+func (quiet) Suspend()                      {}
+func (quiet) Wake()                         {}
 func (quiet) View(context.Context) (connector.FolderCheck, bool) {
 	return "", false
 }

@@ -135,8 +135,8 @@ type SupersedeCommand struct{}
 // SupersedeResult is its answer.
 type SupersedeResult struct{}
 
-// Supersede keeps the launch's own resume from starting anything.
-func (s *Service) Supersede(context.Context, SupersedeCommand) (*SupersedeResult, error) {
-	s.deps.Resume.Supersede()
+// Supersede leaves the connector to the owner.
+func (s *Service) Supersede(ctx context.Context, _ SupersedeCommand) (*SupersedeResult, error) {
+	s.deps.Resume.Supersede(ctx)
 	return &SupersedeResult{}, nil
 }

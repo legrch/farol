@@ -109,7 +109,8 @@ func (s *Service) askAgain() {
 	// As for an ordinary Stop: no run of the resume starts anything until what
 	// this one settles is saved.
 	_ = s.deps.Resume.Stop(s.ctx)
-	defer s.deps.Resume.Stopped()
+	var saved capability.StopRecord
+	defer func() { s.deps.Resume.Stopped(saved) }()
 	// The start owner refuses it where a start did something since the answer.
 	halted := s.deps.Starts.Stop(s.ctx, capability.ConnectionStop{Owner: owed.owner, Since: &owed.since})
 	switch {
@@ -119,13 +120,16 @@ func (s *Service) askAgain() {
 	case halted.Status != Done:
 		s.paid(owed, false)
 	default:
-		s.paid(owed, s.recordOwed(context.WithoutCancel(s.ctx), owed))
+		var closed bool
+		saved, closed = s.recordOwed(context.WithoutCancel(s.ctx), owed)
+		s.paid(owed, closed)
 	}
 }
 
 // recordOwed saves what the confirmed Stop settles: the owner's Stop as the
-// owner's own, and otherwise the unknown runtime alone.
-func (s *Service) recordOwed(ctx context.Context, owed *debt) bool {
+// owner's own, and otherwise the unknown runtime alone. It answers what the
+// settings took of the owner's Stop, and whether all that was owed is saved.
+func (s *Service) recordOwed(ctx context.Context, owed *debt) (capability.StopRecord, bool) {
 	recorded := capability.Recorded{Status: Done}
 	switch {
 	case s.clientEnded(ctx):
@@ -133,7 +137,13 @@ func (s *Service) recordOwed(ctx context.Context, owed *debt) bool {
 	case owed.owner:
 		recorded = s.deps.Records.Stopped(ctx, connector.Stop{Purpose: connector.StopRequested}, s.deps.Now())
 	}
-	return recorded.Status == Done && (!owed.owner || s.deps.Receipts.Clear(ctx) == nil)
+	switch {
+	case !owed.owner:
+		return 0, recorded.Status == Done
+	case recorded.Status != Done:
+		return capability.StopUnsaved, false
+	}
+	return capability.StopSaved, s.deps.Receipts.Clear(ctx) == nil
 }
 
 // asked counts one question the client outlasted.

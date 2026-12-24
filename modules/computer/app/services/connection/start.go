@@ -35,7 +35,7 @@ func (s *Service) Start(ctx context.Context, command StartCommand) (*StartResult
 // end.
 func (s *Service) commanded(ctx context.Context) func() {
 	s.cancelOwed()
-	s.deps.Resume.Supersede()
+	s.deps.Resume.Supersede(ctx)
 	s.deps.Starts.Signal(context.WithoutCancel(ctx), capability.ConnectionChanging)
 	s.move()
 	return func() {

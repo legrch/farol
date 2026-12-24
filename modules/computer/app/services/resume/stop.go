@@ -27,7 +27,8 @@ func (s *Service) begin(cancel context.CancelFunc) func() {
 }
 
 // start gives the connector back, unless an owner's Stop came after the run
-// began, or the owner took the connector over before the launch's start.
+// began or is not saved, or the owner took the connector over before the
+// launch's start.
 func (s *Service) start(stops uint64, atLaunch bool) Outcome {
 	// No connector is started while nothing serves it.
 	if s.deps.Records.Owed(s.ctx) {
@@ -37,7 +38,7 @@ func (s *Service) start(stops uint64, atLaunch bool) Outcome {
 	ctx, cancel := context.WithCancel(s.ctx)
 	defer cancel()
 	s.mu.lock()
-	if s.closed || s.stopping > 0 || s.stops != stops || atLaunch && s.superseded {
+	if s.closed || s.stopping > 0 || s.unsaved || s.stops != stops || atLaunch && s.superseded {
 		s.mu.unlock()
 		return StartRefused
 	}
@@ -111,16 +112,21 @@ func (s *Service) Stop(ctx context.Context, _ StopCommand) (*StopResult, error) 
 	}
 }
 
-// StoppedCommand says that the ordinary Stop was answered.
-type StoppedCommand struct{}
+// StoppedCommand says that the ordinary Stop was answered, and whether the
+// settings took it where it was the owner's.
+type StoppedCommand struct{ Record capability.StopRecord }
 
 // StoppedResult is its answer.
 type StoppedResult struct{}
 
-// Stopped ends one owner's Stop and looks again, as after any command.
-func (s *Service) Stopped(context.Context, StoppedCommand) (*StoppedResult, error) {
+// Stopped ends one Stop and looks again, as after any command. An owner's Stop
+// that the settings did not take holds every start from here on.
+func (s *Service) Stopped(_ context.Context, command StoppedCommand) (*StoppedResult, error) {
 	s.mu.lock()
 	s.stopping = max(s.stopping-1, 0)
+	if command.Record != 0 {
+		s.unsaved = command.Record == capability.StopUnsaved
+	}
 	s.mu.unlock()
 	s.observe()
 	return &StoppedResult{}, nil
@@ -134,10 +140,12 @@ type SupersedeCommand struct{}
 type SupersedeResult struct{}
 
 // Supersede leaves the connector to the owner: the launch resume starts
-// nothing.
-func (s *Service) Supersede(context.Context, SupersedeCommand) (*SupersedeResult, error) {
+// nothing. It also ends the hold of a Stop that was not saved, unless that Stop
+// withdrew the owner's command: it ends ctx before it says Stopped.
+func (s *Service) Supersede(ctx context.Context, _ SupersedeCommand) (*SupersedeResult, error) {
 	s.mu.lock()
 	defer s.mu.unlock()
 	s.superseded = true
+	s.unsaved = s.unsaved && ctx.Err() != nil
 	return &SupersedeResult{}, nil
 }

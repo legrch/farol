@@ -137,13 +137,15 @@ func (r Resume) Answered() {
 	_, _ = r.Owner.Answered(context.Background(), resume.AnsweredCommand{})
 }
 
-// Supersede leaves the connector of this launch to the owner.
-func (r Resume) Supersede() {
-	_, _ = r.Owner.Supersede(context.Background(), resume.SupersedeCommand{})
+// Supersede leaves the connector to the owner.
+func (r Resume) Supersede(ctx context.Context) {
+	_, _ = r.Owner.Supersede(ctx, resume.SupersedeCommand{})
 }
 
 // Stopped ends one Stop.
-func (r Resume) Stopped() { _, _ = r.Owner.Stopped(context.Background(), resume.StoppedCommand{}) }
+func (r Resume) Stopped(record capability.StopRecord) {
+	_, _ = r.Owner.Stopped(context.Background(), resume.StoppedCommand{Record: record})
+}
 
 // Suspend holds every run until Wake.
 func (r Resume) Suspend() { _, _ = r.Owner.Suspend(context.Background(), resume.SuspendCommand{}) }

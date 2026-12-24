@@ -144,14 +144,14 @@ type ConnectionResume interface {
 	// of the waiting alone.
 	Launch(context.Context, ConnectionLaunch) (string, error)
 	CalledOff(context.Context, ConnectionDrain) (string, error)
-	// Answered looks again after a command, and Supersede leaves the connector
-	// of this launch to the owner. Neither waits.
+	// Answered looks again after a command. Supersede leaves the connector to the
+	// owner; the context is his command's, which a Stop ends. Neither waits.
 	Answered()
-	Supersede()
+	Supersede(context.Context)
 	// Stop takes a Stop at once and waits for the start under way; Stopped ends
 	// it, also after an error.
 	Stop(context.Context) error
-	Stopped()
+	Stopped(StopRecord)
 	Suspend()
 	Wake()
 	// View is what the window says about an unknown file mark, and whether Farol
@@ -159,6 +159,16 @@ type ConnectionResume interface {
 	View(context.Context) (check connector.FolderCheck, restoring bool)
 	Close(context.Context) error
 }
+
+// StopRecord says whether the settings took the owner's Stop. The zero value
+// says nothing of one: the Stop was not the owner's, or it was refused.
+type StopRecord uint8
+
+const (
+	StopSaved StopRecord = iota + 1
+	// StopUnsaved: the settings may still name a connection to give back.
+	StopUnsaved
+)
 
 // KeyRecovery names a key change that can still be settled.
 type KeyRecovery struct {

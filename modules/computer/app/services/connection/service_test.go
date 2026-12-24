@@ -52,6 +52,8 @@ type world struct {
 	// Farol's own resume is held back then.
 	recording  func()
 	resumeHeld bool
+	// record is what the resume was last told of the owner's Stop.
+	record capability.StopRecord
 	// halting, where set, is entered by a Stop's halt, which then waits for halted.
 	halting, halted chan struct{}
 	// haltTaken says that a Stop has taken the two.
@@ -222,16 +224,16 @@ func (r resumes) CalledOff(_ context.Context, drain capability.ConnectionDrain) 
 	r.note("called off")
 	return r.run, nil
 }
-func (r resumes) Answered()  { r.note("answered") }
-func (r resumes) Supersede() { r.note("supersede") }
+func (r resumes) Answered()                 { r.note("answered") }
+func (r resumes) Supersede(context.Context) { r.note("supersede") }
 func (r resumes) Stop(context.Context) error {
 	r.note("resume stop")
 	r.set(func() { r.resumeHeld = true })
 	return nil
 }
-func (r resumes) Stopped() {
+func (r resumes) Stopped(record capability.StopRecord) {
 	r.note("resume stopped")
-	r.set(func() { r.resumeHeld = false })
+	r.set(func() { r.resumeHeld, r.record = false, record })
 }
 func (r resumes) Suspend() { r.note("suspend") }
 func (r resumes) Wake()    { r.note("wake") }
