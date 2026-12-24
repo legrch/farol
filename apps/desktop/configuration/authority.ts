@@ -4,7 +4,7 @@ import {
   type ProductConfigurationResult,
 } from "../../../src/pkg/product-settings/contract";
 import type { AuthorityReply } from "../bridge/authority";
-import { unrecordedEffect } from "../connector/unrecorded";
+import { notSaved, unrecordedEffect } from "../connector/unrecorded";
 import type { AuthorityEffect, DesktopAuthority } from "../host/authority";
 import type { ProductConfigurationService } from "./product";
 
@@ -53,7 +53,8 @@ export function authorityFailure(
   reply: Pick<AuthorityReply, "status" | "code">,
 ): Refused {
   const known = codes.safeParse(reply.code).data;
-  if (reply.status !== "unknown") return known ?? "SETTINGS_UNAVAILABLE";
+  if (reply.status !== "unknown")
+    return notSaved(known ?? "SETTINGS_UNAVAILABLE");
   return unrecordedEffect(
     known ?? "SETTINGS_WRITE_FAILED",
     "SETTINGS_WRITE_FAILED",

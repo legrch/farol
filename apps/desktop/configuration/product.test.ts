@@ -184,6 +184,10 @@ describe("what Go answers", () => {
   it.each<[SettingsReply, string]>([
     [{ status: "refused", code: "WORKSPACE_NOT_FOUND" }, "WORKSPACE_NOT_FOUND"],
     [{ status: "refused", code: "SOMETHING_NEWER" }, "SETTINGS_UNAVAILABLE"],
+    [
+      { status: "refused", code: "SETTINGS_WRITE_FAILED" },
+      "SETTINGS_NOT_SAVED",
+    ],
     [{ status: "unknown" }, "SETTINGS_WRITE_FAILED"],
     [
       { status: "unknown", code: "SETTINGS_INPUT_INVALID" },
@@ -234,6 +238,11 @@ describe("what Go answers", () => {
       "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
     ],
     [{ status: "unknown" }, "attach", "SETTINGS_WRITE_FAILED"],
+    [
+      { status: "refused", code: "SETTINGS_WRITE_FAILED" },
+      "settle",
+      "SETTINGS_NOT_SAVED",
+    ],
   ])(
     "reads the key owner's %j to %s as %s, asked once",
     async (reply, call, error) => {

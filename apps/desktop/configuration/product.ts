@@ -18,7 +18,7 @@ import type {
   SettingsDocuments,
   SettingsReply,
 } from "../bridge/settings";
-import { unrecordedEffect } from "../connector/unrecorded";
+import { notSaved, unrecordedEffect } from "../connector/unrecorded";
 import type {
   TaskModelPolicyResolution,
   TaskModelPolicyResolver,
@@ -89,7 +89,8 @@ function custodyFailure(
     ProductConfigurationResultSchema.options[1].shape.error.safeParse(
       reply.code,
     ).data;
-  if (reply.status === "refused") return known ?? "SETTINGS_UNAVAILABLE";
+  if (reply.status === "refused")
+    return notSaved(known ?? "SETTINGS_UNAVAILABLE");
   return unrecordedEffect(
     known ?? CUSTODY_UNKNOWN[call],
     CUSTODY_UNKNOWN[call],
@@ -99,7 +100,8 @@ function custodyFailure(
 // An unknown answer never reads as a refusal: the change may be saved.
 function failureOf(reply: SettingsReply): Refused {
   const known = REFUSALS.find((code) => code === reply.code);
-  if (reply.status === "refused") return known ?? "SETTINGS_UNAVAILABLE";
+  if (reply.status === "refused")
+    return notSaved(known ?? "SETTINGS_UNAVAILABLE");
   return known?.endsWith("_OUTCOME_UNKNOWN") ? known : "SETTINGS_WRITE_FAILED";
 }
 

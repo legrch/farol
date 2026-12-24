@@ -90,6 +90,27 @@ export function connectorVerificationInFlight(
   );
 }
 
+// What Go still refuses a change of the folders for, and what ends it.
+const folderChange =
+  /^settings:computer\.(?:add-workspace|remove-workspace|update-access|update-commands|update-file-policy):/u;
+export const NOT_SAVED =
+  "Not saved: Farol could not write its settings, and the saved ones are as they were. Try again.";
+const refusals: Record<string, string> = {
+  SETTINGS_NOT_SAVED: NOT_SAVED,
+  CODEX_HOST_TASK_IN_PROGRESS:
+    "Not changed: an agent task is working with your folders. Try again when it has ended.",
+  AUTHORITY_CHANGE_IN_PROGRESS:
+    "Not changed: another change in Farol is not finished. Try again later; if this stays, export a diagnostic for support.",
+  AUTHORITY_STOP_UNFINISHED:
+    "Not changed: an earlier folder change stopped the connection and was never finished. Farol cannot finish it yet and refuses further folder changes. Export a diagnostic for support.",
+};
+// Why a folder change was not made, where the window knows.
+export function folderRefusal(
+  result: Intent | null | undefined,
+): string | null {
+  if (result?.state !== "refused" || !folderChange.test(result.id)) return null;
+  return (result.code && refusals[result.code]) || null;
+}
 /** The sole Setup gate: only confirmed success for current inputs can advance. */
 export function setupStepCheck(
   snapshot: WindowSnapshot,
@@ -271,6 +292,7 @@ export function setupStepCheck(
   const rootRemedy =
     step === "folders" ? workspaceRootChangeRemedy(refusal?.code) : null;
   const refusalCause =
+    folderRefusal(refusal) ??
     rootRemedy ??
     preSubmitRemedy ??
     (helperMissing

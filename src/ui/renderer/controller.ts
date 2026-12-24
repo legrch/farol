@@ -2,8 +2,7 @@ import {
   browserPresentationAllowed,
   credentialRecoveryMatches,
   fencesNothing,
-  GENERAL_WRITE,
-  outcomeUnconfirmed,
+  answeredByRead,
   supportExportAdmitted,
   takesAway,
 } from "./command-eligibility";
@@ -646,20 +645,19 @@ export class WindowController implements RendererFacade {
   }
   async refreshReadback(): Promise<NativeRefreshResult> {
     // Taken before the read: only a write that had ended by then is answered.
-    const write = this.state.intents[GENERAL_WRITE];
+    const writes = Object.values(this.state.intents).filter(answeredByRead);
     const receipt = await this.readback.refresh();
-    if (receipt.status === "adopted") this.answerGeneralWrite(write);
+    if (
+      receipt.status === "adopted" &&
+      this.state.configuration?.status === "ready"
+    )
+      for (const write of writes) this.answerWrite(write);
     return receipt;
   }
-  // The saved general settings were read, so an unconfirmed write of them holds
-  // nothing more. Nothing is sent again, and its own outcome stays as recorded.
-  private answerGeneralWrite(write: Intent | undefined): void {
-    if (
-      !write ||
-      !outcomeUnconfirmed(write) ||
-      this.state.intents[write.id] !== write
-    )
-      return;
+  // The saved settings were read, so an unconfirmed write of what they show
+  // holds nothing more. Nothing is sent again.
+  private answerWrite(write: Intent): void {
+    if (this.state.intents[write.id] !== write) return;
     this.commands.delete(write.id);
     this.patch(
       intentPatch(this.state, write.id, { ...write, savedValueRead: true }),

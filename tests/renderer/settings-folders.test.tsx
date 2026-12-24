@@ -466,8 +466,9 @@ describe("Setup Folders page", () => {
         h.button("+ Add workspace"),
       ];
       await h.click("Re-check");
+      // Removing the folder takes access away, so the lost Stop holds it not.
       await vi.waitFor(() =>
-        expect(controls().map((b) => b!.disabled)).toEqual([true, true, true]),
+        expect(controls().map((b) => b!.disabled)).toEqual([true, false, true]),
       );
       h.reply(async () => ({ ok: true, snapshot: h.configuration() }));
       await h.navigate("connection");
@@ -614,6 +615,21 @@ describe("Setup Folders page", () => {
           access: "read",
         },
       ]),
+    );
+  });
+
+  it("says once why Go refused a removal", async () => {
+    const h = await folders(reducible());
+    h.reply(async () => ({
+      ok: false,
+      error: "CODEX_HOST_TASK_IN_PROGRESS",
+      snapshot: h.configuration(),
+    }));
+    await h.click("Remove scratch");
+    const reason =
+      "Not changed: an agent task is working with your folders. Try again when it has ended.";
+    await vi.waitFor(() =>
+      expect(h.host.textContent!.split(reason)).toHaveLength(2),
     );
   });
 

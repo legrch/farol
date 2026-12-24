@@ -262,6 +262,15 @@ describe("the owner's connector commands", () => {
     expect(h.link.start).toHaveBeenCalledOnce();
   });
 
+  it("reads a start whose record Go refused as not saved", async () => {
+    const h = harness();
+    h.link.start.mockResolvedValue({
+      status: "refused",
+      code: "SETTINGS_WRITE_FAILED",
+    });
+    expect(failure(await h.commands.start(false))).toBe("SETTINGS_NOT_SAVED");
+  });
+
   it("carries the identities of an open whose answer Go lost", async () => {
     const h = harness();
     h.link.start.mockResolvedValue({

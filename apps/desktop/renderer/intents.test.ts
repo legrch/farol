@@ -91,7 +91,18 @@ describe("actionFeedback", () => {
   it.each([
     [intent("a", "pending"), "Saving or checking…"],
     [intent("a", "unknown"), /could not confirm/],
-    [intent("a", "applied", "SETTINGS_WRITE_FAILED"), /could not confirm/],
+    [
+      intent("a", "applied", "SETTINGS_WRITE_FAILED"),
+      "Farol could not confirm the last action, and reading the settings cannot show it. Do not repeat it.",
+    ],
+    [
+      intent("settings:computer.rename:", "unknown", "SETTINGS_WRITE_FAILED"),
+      "Farol could not confirm that this change was saved. Refresh status to see what is saved.",
+    ],
+    [
+      intent("settings:computer.rename:", "refused", "SETTINGS_NOT_SAVED"),
+      "Not saved: Farol could not write its settings, and the saved ones are as they were. Try again.",
+    ],
     [
       intent("a", "unknown", "SUPPORT_EXPORT_OUTCOME_UNKNOWN"),
       /may already be there.*before saving again/,
@@ -112,7 +123,7 @@ describe("actionFeedback", () => {
         "refused",
         "AUTHORITY_CHANGE_IN_PROGRESS",
       ),
-      /still working on something else/,
+      /another change in Farol is not finished/,
     ],
     [
       intent(

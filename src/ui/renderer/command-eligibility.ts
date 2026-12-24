@@ -34,6 +34,51 @@ export function outcomeUnconfirmed(intent: Intent | undefined): boolean {
 /** A write of the general settings, which a read of the saved value answers. */
 export const GENERAL_WRITE = "settings:general.update:";
 
+// The commands whose whole effect the saved settings show. A key, a running
+// connector and a test in ChatGPT are not in them, and the access checks have
+// their own stricter readback.
+const shownBySettings = new Set<Kind>([
+  "computer.rename",
+  "computer.add-workspace",
+  "computer.remove-workspace",
+  "computer.update-exclusions",
+  "computer.update-access",
+  "computer.update-git-history",
+  "computer.update-commands",
+  "computer.update-file-policy",
+  "host.select-codex",
+  "host.select-discovered-codex",
+  "host.verify-codex",
+  "host.remove-codex",
+  "host.configure-codex-tasks",
+  "host.clear-codex-tasks",
+  "connector.select-client",
+  "connector.select-discovered-client",
+  "connector.select-chatgpt-app",
+  "setup.progress",
+]);
+
+/**
+ * A write nobody confirmed that a read of the saved settings answers: what it
+ * left is what the read shows. Its own outcome stays as recorded.
+ */
+export function answeredByRead(intent: Intent): boolean {
+  return !intent.savedValueRead && shownByRead(intent);
+}
+
+/** Whether what such a write left is in the saved settings at all. */
+export function shownByRead(intent: Intent): boolean {
+  if (intent.id === GENERAL_WRITE) return outcomeUnconfirmed(intent);
+  const [scope, kind] = intent.id.split(":");
+  return (
+    scope === "settings" &&
+    shownBySettings.has(kind as Kind) &&
+    (intent.code === "SETTINGS_WRITE_FAILED" ||
+      (intent.state === "unknown" &&
+        intent.code === "CONFIGURATION_OUTCOME_UNKNOWN"))
+  );
+}
+
 /** The window's own Stop. Only one under way holds another. */
 export const STOP_INTENT = "settings:connector.stop:";
 export const STOP_UNCONFIRMED =

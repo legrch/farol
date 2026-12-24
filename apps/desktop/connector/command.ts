@@ -18,7 +18,7 @@ import type {
 import type { DesktopAdmission } from "../host/admission";
 import { observeOperation } from "../operations/observe";
 import type { OperationsStore } from "../operations/store";
-import { unrecordedEffect } from "./unrecorded";
+import { notSaved, unrecordedEffect } from "./unrecorded";
 
 // The owner's commands over the one Secure MCP connector. Go starts, stops,
 // repairs and saves; this asks once and tells the window what Go answered. A
@@ -57,7 +57,7 @@ function codeOf(
   unknown: Failure,
 ): Failure {
   const known = codes.safeParse(reply.code).data;
-  if (reply.status === "refused") return known ?? refused;
+  if (reply.status === "refused") return notSaved(known ?? refused);
   return unrecordedEffect(known ?? unknown, unknown);
 }
 

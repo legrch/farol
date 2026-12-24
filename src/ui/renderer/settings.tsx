@@ -1,5 +1,5 @@
 import { UnresolvedActionsContent } from "../../../apps/desktop/renderer/unresolved";
-import { setupStepCheck } from "./setup-gate";
+import { folderRefusal, setupStepCheck } from "./setup-gate";
 import { useEffect, useRef, useState } from "react";
 import {
   ProductConfigurationCommandSchema,
@@ -135,6 +135,15 @@ export function Settings({
       const destination = facade.getSnapshot().destination;
       const flow = folderSetupByWindow.get(facade);
       const pending = flow?.access.pendingReadback();
+      // A change of the folders that the settings show is answered by any read.
+      const held = pending
+        ? intention(
+            pending.command.kind,
+            "workspaceId" in pending.command
+              ? pending.command.workspaceId
+              : undefined,
+          )
+        : null;
       if (
         !flow ||
         !pending ||
@@ -142,6 +151,8 @@ export function Settings({
         !facade.reconcileWorkspaceReadback
       ) {
         await facade.refresh();
+        if (held && facade.getSnapshot().intents[held]?.savedValueRead)
+          flow?.access.answeredByRead();
         if (setupStep === "signin") {
           facade.refreshSignInStatus?.();
         } else if (
@@ -156,6 +167,11 @@ export function Settings({
         return null;
       }
       const receipt = await facade.refreshReadback();
+      if (held && facade.getSnapshot().intents[held]?.savedValueRead) {
+        flow.access.answeredByRead();
+        feedback.changed();
+        return null;
+      }
       if (
         !owner.mounted ||
         owner.generation !== generation ||
@@ -351,6 +367,8 @@ export function Settings({
     setupTestActionHost,
   };
   const pageFeedback = feedback.pages[feedbackPage(snapshot.destination)];
+  const folderReason =
+    setupStep === "folders" ? folderRefusal(pageFeedback?.result) : null;
   const gate = setupStep
     ? setupStepCheck(
         snapshot,
@@ -427,6 +445,15 @@ export function Settings({
               )}
             </div>
           )}
+          {/* Over a result that is still unknown the gate cannot say why the
+              owner's next change was refused. */}
+          {folderReason &&
+            gate?.cause !== folderReason &&
+            gate?.actionError?.cause !== folderReason && (
+              <p className="setup-result" role="alert">
+                {folderReason}
+              </p>
+            )}
           {gate?.actionError && (
             <div className="setup-result setup-action-error" role="alert">
               <p>{gate.actionError.cause}</p>

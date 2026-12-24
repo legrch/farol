@@ -182,6 +182,11 @@ export class GuidedWorkspaceAccess {
       this.unconfirmed = null;
   }
 
+  // A read of the saved settings answered the write this flow holds over.
+  answeredByRead(): void {
+    this.unconfirmed = null;
+  }
+
   // Only an explicit request-owned native read may supply this snapshot.
   reconcileReadback(settings: ProductSettings, buildId: string): boolean {
     const confirmed = workspaceReadbackConfirms(
