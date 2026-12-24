@@ -1,6 +1,8 @@
 /**
  * Synthetic HTML in hidden native Electron/Chromium, NOT live ChatGPT selector,
  * provider, host/tool execution, packaged-product, or account acceptance.
+ * It runs on macOS and, under a virtual display, on Linux. The pinned
+ * extracted tree is macOS's; setup-ci checks the Linux archive digest.
  * Parent owns the native lane. No launch unless --run-native is explicit.
  * From any cwd, with a declared Node toolchain:
  *   node tests/e2e/chatgpt-public-source.e2e.mjs --build-only
@@ -17,6 +19,7 @@ import { build } from "esbuild";
 import { treeDigest } from "../../tooling/artifact-digest.mjs";
 import { ELECTRON_RUNTIME } from "../../tooling/runtime-contract.mjs";
 import { DECLARED_NODE_VERSIONS } from "../../tooling/dev.mjs";
+import { displayEnvironment } from "../support/electron.mjs";
 
 // Serialized into a standalone main-process bundle with production imports.
 // All dependencies are explicit; nothing here imports or starts the desktop app.
@@ -62,7 +65,9 @@ function childMain({
   for (const [name, directory] of Object.entries(config.paths))
     app.setPath(name, directory);
   app.setAppLogsPath(config.paths.logs);
-  app.setActivationPolicy("prohibited");
+  // The activation policy, hiding the application and the Dock exist only on
+  // macOS. Elsewhere the windows themselves must stay hidden.
+  app.setActivationPolicy?.("prohibited");
   app.commandLine.appendSwitch("disable-background-networking");
   app.commandLine.appendSwitch("disable-component-update");
   app.commandLine.appendSwitch("disable-sync");
@@ -120,7 +125,7 @@ function childMain({
   globalThis.runPublicDomQualification = async () => {
     await app.whenReady();
     app.dock?.hide();
-    app.hide();
+    app.hide?.();
     // An ephemeral session, plus disposable default-session paths. No persisted
     // partition or provider profile; even accidental external resources fail.
     const local = session.fromPartition("public-dom-synthetic");
@@ -166,7 +171,7 @@ function childMain({
     const hidden = (label) => {
       const snapshot = {
         label,
-        appHidden: app.isHidden(),
+        appHidden: app.isHidden?.() ?? null,
         dockVisible: app.dock?.isVisible() ?? false,
         windows: BrowserWindow.getAllWindows().map((item) => ({
           id: item.id,
@@ -175,7 +180,10 @@ function childMain({
         })),
       };
       receipt.snapshots.push(snapshot);
-      assert.equal(snapshot.appHidden, true);
+      assert.equal(
+        snapshot.appHidden,
+        process.platform === "darwin" ? true : null,
+      );
       assert.equal(snapshot.dockVisible, false);
       assert.equal(snapshot.windows.length, 1);
       assert.ok(
@@ -923,6 +931,8 @@ try {
       import { publicMarkdownBlock } from './src/apps/desktop/chatgpt/markdown.ts';
       import { publicContentVisible, ChatGptPublicTurn } from './src/apps/desktop/chatgpt/turn.ts';
       import { physicalComposerDraft } from './src/apps/desktop/chatgpt/page.ts';
+      import { keepDictionaryLocal } from './tests/support/electron.mjs';
+      keepDictionaryLocal(app);
       (${childMain.toString()})({ app, BrowserWindow, session, assert, fs, path,
         hash: bytes => createHash('sha256').update(bytes).digest('hex'),
         taskProbeScript, publicMarkdownBlock, publicContentVisible, ChatGptPublicTurn, physicalComposerDraft,
@@ -963,23 +973,25 @@ try {
   report.runtime.electron = require("electron/package.json").version;
   const executable = require("electron");
   report.runtime.executableSha256 = hash(await fs.readFile(executable));
-  report.runtime.extractedTreeDigest = await treeDigest(
-    path.join(path.dirname(require.resolve("electron")), "dist/Electron.app"),
-  );
-  assert.equal(
-    report.runtime.extractedTreeDigest,
-    ELECTRON_RUNTIME.extractedTreeDigest,
-  );
+  assert.equal(report.runtime.electron, ELECTRON_RUNTIME.version);
+  if (process.platform === "darwin") {
+    report.runtime.extractedTreeDigest = await treeDigest(
+      path.join(path.dirname(require.resolve("electron")), "dist/Electron.app"),
+    );
+    assert.equal(
+      report.runtime.extractedTreeDigest,
+      ELECTRON_RUNTIME.extractedTreeDigest,
+    );
+  }
   report.runtime.digest = hash(JSON.stringify(report.runtime));
   report.bundleInputCount = Object.keys(built.metafile.inputs).length;
   await save();
   if (mode === "--build-only") {
     report.status = "build-only-native-not-run";
   } else {
-    assert.equal(
-      process.platform,
-      "darwin",
-      "This hidden app policy is qualified only on macOS",
+    assert.ok(
+      ["darwin", "linux"].includes(process.platform),
+      "This hidden app policy is qualified on macOS and Linux",
     );
     if (report.error) throw new Error(report.error);
     const { _electron } = await import("playwright-core");
@@ -1004,6 +1016,7 @@ try {
         PATH: "/usr/bin:/bin:/usr/sbin:/sbin",
         LANG: "en_US.UTF-8",
         LC_ALL: "en_US.UTF-8",
+        ...displayEnvironment(),
       },
     });
     child = application.process();
@@ -1090,5 +1103,8 @@ try {
   process.removeListener("SIGINT", sigint);
   process.removeListener("SIGTERM", sigterm);
   process.stdout.write(`${report.status}: ${receiptPath}\n`);
+  // A hosted log keeps only the output, so a failure says why there.
+  if (report.status === "failed")
+    process.stderr.write(`${report.error}\n${JSON.stringify(report.rows)}\n`);
   process.exitCode = report.status === "failed" ? 1 : 0;
 }

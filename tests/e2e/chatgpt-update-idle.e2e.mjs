@@ -6,10 +6,12 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { buildSync } from "esbuild";
 import { desktopIdentity } from "../../tooling/harness-identity.ts";
+import { cancellable, displayEnvironment } from "../support/electron.mjs";
 
 // Real Electron layout and public-DOM classification in a disposable hidden
 // profile. No provider, installed profile, installed update or focus acceptance.
 const root = path.resolve(import.meta.dirname, "../..");
+const cancellation = cancellable();
 const scratch = await fs.mkdtemp(path.join(os.tmpdir(), "farol-idle-native-"));
 const entry = path.join(scratch, "fixture.cjs");
 const fixtureAppName = desktopIdentity("dev", scratch).applicationName;
@@ -24,6 +26,8 @@ import { ChatGptRoute } from './src/apps/desktop/chatgpt/route.ts';
 import { activateTaskScript, bindChatGptAppScript, prepareTaskScript, taskProbeScript } from './src/apps/desktop/chatgpt/scripts.ts';
 import { NativeViewVisibility } from './apps/desktop/bridge/visibility.ts';
 import { deriveSurfaceLayout } from './src/apps/desktop/surface-layout.ts';
+import { keepDictionaryLocal } from './tests/support/electron.mjs';
+keepDictionaryLocal(app);
 app.setPath('userData', ${JSON.stringify(path.join(scratch, "profile"))});
 app.dock?.hide();
 const fixtureAppName = ${JSON.stringify(fixtureAppName)};
@@ -148,12 +152,14 @@ try {
   const executable = createRequire(import.meta.url)("electron");
   const child = spawn(executable, [esmEntry], {
     env: {
-      HOME: os.homedir(),
+      HOME: scratch,
       PATH: "/usr/bin:/bin:/usr/sbin:/sbin",
-      TMPDIR: os.tmpdir(),
+      TMPDIR: scratch,
+      ...displayEnvironment(),
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
+  cancellation.own(child);
   let stdout = "",
     stderr = "";
   child.stdout.on("data", (chunk) => {

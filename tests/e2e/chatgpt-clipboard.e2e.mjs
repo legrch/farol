@@ -2,6 +2,8 @@ import { productName } from "../../tooling/harness-identity.ts";
 /**
  * Synthetic Copy buttons in hidden native Electron, using the built production
  * ChatGptRoute permission handlers. NOT live ChatGPT, packaged or installed proof.
+ * It runs on macOS and, under a virtual display, on Linux. The pinned
+ * extracted tree is macOS's; setup-ci checks the Linux archive digest.
  *
  * node tests/e2e/chatgpt-clipboard.e2e.mjs --build-only
  * node tests/e2e/chatgpt-clipboard.e2e.mjs --run-native
@@ -27,6 +29,7 @@ import { build } from "esbuild";
 import { treeDigest } from "../../tooling/artifact-digest.mjs";
 import { ELECTRON_RUNTIME } from "../../tooling/runtime-contract.mjs";
 import { DECLARED_NODE_VERSIONS } from "../../tooling/dev.mjs";
+import { displayEnvironment } from "../support/electron.mjs";
 
 // Serialized into the fixture bundle. Dependencies are explicit, and normal
 // product main, persistent partitions and live provider code are never started.
@@ -58,7 +61,9 @@ function childMain({
   for (const [name, directory] of Object.entries(config.paths))
     app.setPath(name, directory);
   app.setAppLogsPath(config.paths.logs);
-  app.setActivationPolicy("prohibited");
+  // The activation policy, hiding the application and the Dock exist only on
+  // macOS. Elsewhere the windows themselves must stay hidden.
+  app.setActivationPolicy?.("prohibited");
   for (const name of [
     "disable-background-networking",
     "disable-component-update",
@@ -135,7 +140,7 @@ function childMain({
   globalThis.runClipboardQualification = async () => {
     await app.whenReady();
     app.dock?.hide();
-    app.hide();
+    app.hide?.();
     const local = session.fromPartition(`clipboard-${config.token}`, {
       cache: false,
     });
@@ -293,8 +298,10 @@ function childMain({
       }));
       receipt.windows.push(windows);
       assert.ok(windows.every((window) => !window.visible && !window.focused));
-      assert.equal(app.isHidden(), true);
-      assert.equal(app.dock.isVisible(), false);
+      if (process.platform === "darwin") {
+        assert.equal(app.isHidden(), true);
+        assert.equal(app.dock.isVisible(), false);
+      }
       assert.equal(receipt.error, null);
     };
     const row = async (name, operation) => {
@@ -735,6 +742,8 @@ try {
       contents: `
       import { app, BrowserWindow, WebContentsView, session, clipboard } from 'electron';
       import { ChatGptRoute } from './src/apps/desktop/chatgpt/route.ts';
+      import { keepDictionaryLocal } from './tests/support/electron.mjs';
+      keepDictionaryLocal(app);
       import assert from 'node:assert/strict'; import fs from 'node:fs';
       (${childMain.toString()})({ app, BrowserWindow, WebContentsView, session, clipboard, ChatGptRoute, assert, fs, config: ${JSON.stringify(config)} });`,
     },
@@ -771,18 +780,20 @@ try {
   report.runtime.bundleSha256 = hash(await fs.readFile(bundle));
   report.runtime.electron = require("electron/package.json").version;
   report.runtime.esbuild = require("esbuild/package.json").version;
-  report.runtime.extractedTreeDigest = await treeDigest(
-    path.join(path.dirname(require.resolve("electron")), "dist/Electron.app"),
-  );
   assert.equal(report.runtime.electron, ELECTRON_RUNTIME.version);
-  assert.equal(
-    report.runtime.extractedTreeDigest,
-    ELECTRON_RUNTIME.extractedTreeDigest,
-  );
+  if (process.platform === "darwin") {
+    report.runtime.extractedTreeDigest = await treeDigest(
+      path.join(path.dirname(require.resolve("electron")), "dist/Electron.app"),
+    );
+    assert.equal(
+      report.runtime.extractedTreeDigest,
+      ELECTRON_RUNTIME.extractedTreeDigest,
+    );
+  }
   await save();
   if (mode === "--build-only") report.status = "build-only-native-not-run";
   else {
-    assert.equal(process.platform, "darwin");
+    assert.ok(["darwin", "linux"].includes(process.platform));
     report.cleanup.launchAttempted = true;
     // No browser automation driver: its default focus emulation would invalidate
     // detached/background observations. The child owns a narrow input inspector.
@@ -799,6 +810,7 @@ try {
         PATH: "/usr/bin:/bin:/usr/sbin:/sbin",
         LANG: "en_US.UTF-8",
         LC_ALL: "en_US.UTF-8",
+        ...displayEnvironment(),
       },
     });
     report.cleanup.launched = true;
@@ -867,6 +879,11 @@ try {
   process.removeListener("SIGINT", signal);
   process.removeListener("SIGTERM", signal);
   process.stdout.write(`${report.status}: ${receiptPath}\n`);
+  // A hosted log keeps only the output, so a failure says why there.
+  if (report.status === "failed" || report.status === "native-gate-blocked")
+    process.stderr.write(
+      `${report.error ?? report.native?.error}\n${JSON.stringify(report.native?.rows)}\n`,
+    );
   process.exitCode =
     report.status === "failed"
       ? 1
