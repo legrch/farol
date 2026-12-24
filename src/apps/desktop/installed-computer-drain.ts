@@ -6,9 +6,11 @@ import { PhysicalCodexHandoffAuthority } from "../../modules/chat/infra/native/a
 import { SharedCodexProxyHost } from "../../modules/chat/infra/native/proxy";
 import { Sha256HandoffRequestDigester } from "../../modules/chat/infra/native/sha256-handoff-request-digester";
 import { PrivateWorkspaceMutationStore } from "../../modules/computer/infra/repo/private-workspace-mutation-store";
-import { COMPUTER_TASK_GRANT_LIFETIME_MS } from "../../modules/computer/infra/repo/settings";
 import type { ProductSettings } from "../../pkg/product-settings/contract";
-import { selectedCodexTaskRouteLaunch } from "../../../apps/desktop/connector/contract";
+import {
+  AUTHORITY_LIFETIME_MS,
+  selectedCodexTaskRouteLaunch,
+} from "../../../apps/desktop/connector/contract";
 
 export type ComputerUpdateDrainResult =
   Readonly<{ ok: true }> | Readonly<{ ok: false; code: string }>;
@@ -114,7 +116,7 @@ export async function drainInstalledComputer(
   const grantedTasks = async (): Promise<readonly string[]> => {
     const now = Date.now();
     if (!hosts.taskRoute)
-      return journal.youngTaskKeys(COMPUTER_TASK_GRANT_LIFETIME_MS, now);
+      return journal.youngTaskKeys(AUTHORITY_LIFETIME_MS, now);
     return hosts.taskRoute.expiresAt > now ? journal.updateTaskKeys() : [];
   };
   return drainInstalledComputerWork({
