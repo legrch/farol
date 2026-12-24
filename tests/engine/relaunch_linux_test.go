@@ -230,6 +230,44 @@ func TestARemovalThatIsNeitherSavedNorMarkedSaysSo(t *testing.T) {
 	next.end(t)
 }
 
+// A narrowing of the file policy stops the running connector under an original
+// Stop, whose settings cannot be written. The policy itself was never written, and
+// the next start does not serve the wider one.
+func TestANarrowingWhoseStopIsNotRecordedOutlivesARelaunch(t *testing.T) {
+	t.Parallel()
+	policy := func(policy string) wire.ComputerAuthorityChange {
+		return command("computer.update-file-policy", "policy", map[string]any{"filePolicy": policy}, "filePolicy")
+	}
+	fx := newFixture(t)
+	faults := newDisk(t, fx)
+	client := fx.standIn(t)
+	e := fx.start(t)
+	e.approve(fx.workspace, "read")
+	e.authority("widen", policy("approved-roots-v1"))
+	e.push(client, false)
+	e.choose(client)
+	e.connects("connect")
+	faults.arm(&saving, noSpace)
+	made := e.changed(e.ok("computer.authority.change", policy(""), "narrow"))
+	if came, fired := faults.disarm(); !fired || made.Status != "unknown" || made.Recorded || made.State.Withheld == nil || made.State.Served != "none" {
+		t.Fatalf("%s %s, %+v; %v", made.Status, value(made.Code), made, came)
+	}
+	e.kill(t)
+	if !strings.Contains(string(fx.saved(t)), `"approved-roots-v1"`) || fx.marked(t) == "" {
+		t.Fatalf("the mark %q beside %s", fx.marked(t), fx.saved(t))
+	}
+	for range 2 {
+		next, answer := fx.relaunched(t)
+		closed(t, answer)
+		next.kill(t)
+	}
+	next, _ := fx.relaunched(t)
+	if again := next.authority("narrow-again", policy("")); again.State.Withheld != nil || fx.marked(t) != "" {
+		t.Fatalf("%+v, the mark %q", again.State, fx.marked(t))
+	}
+	next.end(t)
+}
+
 // Whatever the mark holds, Farol starts. One that is not read as it was written
 // withholds everything until the owner's word.
 func TestADamagedMarkHoldsAndNeverKeepsFarolFromStarting(t *testing.T) {

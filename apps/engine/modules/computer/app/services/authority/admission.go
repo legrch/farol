@@ -19,8 +19,10 @@ type ChangeCommand struct {
 	Apply func(context.Context) (capability.Recorded, error)
 	// Announce tells the owner of what the change writes that it is about to be
 	// made, once the command is admitted and before anything is stopped for it.
-	// Where the change is then not made, retract is called. It may be absent.
-	Announce func(context.Context) (retract func())
+	// Where the change is then not made, unmade is called: refused says that the
+	// answer is a refusal, and otherwise nobody knows what became of what was
+	// asked before the change. It may be absent.
+	Announce func(context.Context) (unmade func(refused bool))
 }
 
 // ChangeResult is its answer. Applied says Apply ran, and the outcome is its
@@ -44,7 +46,7 @@ func (s *Service) Change(ctx context.Context, command ChangeCommand) (*ChangeRes
 	return result, nil
 }
 
-func (s *Service) change(ctx context.Context, command ChangeCommand, result *ChangeResult) Outcome {
+func (s *Service) change(ctx context.Context, command ChangeCommand, result *ChangeResult) (outcome Outcome) {
 	if s.deps.Records == nil {
 		return s.refused(ctx, codeUnavailable)
 	}
@@ -92,10 +94,10 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 		if command.Announce == nil {
 			return func() {}
 		}
-		retract := command.Announce(ctx)
+		unmade := command.Announce(ctx)
 		return func() {
 			if !result.Applied {
-				retract()
+				unmade(outcome.Status == Refused)
 			}
 		}
 	}
@@ -197,7 +199,7 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 			asked, err := s.deps.Connector.StopIdle(ctx)
 			unstopped = err != nil || !asked
 		}
-		outcome := apply()
+		outcome = apply()
 		// The success says that nothing confirmed the stop. What the writer
 		// says of it itself stays, unless a connector ran.
 		if unstopped && outcome.Status == Done && (running || outcome.Code == "") {

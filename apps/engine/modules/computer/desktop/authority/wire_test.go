@@ -38,7 +38,7 @@ func (r *route) Facts() capability.ResumeFacts { return r.facts }
 
 func (r *route) Change(ctx context.Context, command service.ChangeCommand) (*service.ChangeResult, error) {
 	if r.announces && command.Announce != nil {
-		command.Announce(ctx)()
+		command.Announce(ctx)(true)
 	}
 	recorded, err := command.Apply(ctx)
 	return &service.ChangeResult{Outcome: service.Outcome{Status: recorded.Status, Code: recorded.Code}, ConnectorStopped: true, SettingsStopped: true}, err
@@ -131,10 +131,10 @@ func TestOnlyAChangeOfTheSettingsIsAnnounced(t *testing.T) {
 	r := &route{announces: true}
 	calls := r.calls()
 	announced := []string{}
-	calls.Announced = func(body wire.SettingsDocumentChange) func(context.Context) func() {
-		return func(context.Context) func() {
+	calls.Announced = func(body wire.SettingsDocumentChange) func(context.Context) func(bool) {
+		return func(context.Context) func(bool) {
 			announced = append(announced, body.Kind)
-			return func() { announced = append(announced, "retracted") }
+			return func(bool) { announced = append(announced, "retracted") }
 		}
 	}
 	for _, body := range []string{

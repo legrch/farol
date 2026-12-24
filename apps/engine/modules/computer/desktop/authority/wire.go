@@ -41,7 +41,7 @@ type Calls struct {
 	Settings func(wire.SettingsDocumentChange) (func(context.Context) (capability.Recorded, error), error)
 	// Announced tells the owner of the settings of such a change before it is
 	// made, and of one that is then not made. It may be absent.
-	Announced func(wire.SettingsDocumentChange) func(context.Context) (retract func())
+	Announced func(wire.SettingsDocumentChange) func(context.Context) (unmade func(refused bool))
 	// Desktop is what only the desktop knows, and Slot the connector's one task.
 	Desktop capability.ResumeDesktop
 	Slot    interface {
@@ -241,7 +241,7 @@ func (c Calls) change(ctx context.Context, body wire.ComputerAuthorityChange) (*
 		apply := read.command.Apply
 		read.command.Apply = func(ctx context.Context) (capability.Recorded, error) { return apply(settingssvc.ByOwner(ctx)) }
 		if announce := read.command.Announce; announce != nil {
-			read.command.Announce = func(ctx context.Context) func() { return announce(settingssvc.ByOwner(ctx)) }
+			read.command.Announce = func(ctx context.Context) func(bool) { return announce(settingssvc.ByOwner(ctx)) }
 		}
 	}
 	result, err := c.Authority.Change(ctx, read.command)

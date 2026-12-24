@@ -289,19 +289,41 @@ func (s *Service) Announce(ctx context.Context, command AnnounceCommand) (*Annou
 	return &AnnounceResult{}, nil
 }
 
-// RetractCommand says that the announced change was refused before it was made.
-type RetractCommand struct{}
+// RetractCommand says that the announced change was not made. Unknown says that
+// nobody knows what became of what was asked before it, such as a Stop.
+type RetractCommand struct{ Unknown bool }
 
 // RetractResult is its answer.
 type RetractResult struct{}
 
-// Retract takes the announced change off the mark. What was not saved before it
-// stays.
-func (s *Service) Retract(context.Context, RetractCommand) (*RetractResult, error) {
+// Retract takes the announced change off the mark, or holds it where the answer
+// to it is unknown. What was not saved before it stays.
+func (s *Service) Retract(ctx context.Context, command RetractCommand) (*RetractResult, error) {
 	s.turn.lock()
 	defer s.turn.unlock()
-	s.finish()
+	if announced := s.announced; command.Unknown && announced != nil {
+		s.announced = nil
+		s.retain(ctx, *announced)
+	} else {
+		s.finish()
+	}
 	return &RetractResult{}, nil
+}
+
+// retain holds a change of the owner that did not reach the writer, and
+// withdraws what is published, which grants what he took away. The approval is
+// owed, so that the next reading of the file judges it.
+func (s *Service) retain(ctx context.Context, taken settings.Reduction) {
+	s.ask(taken, true)
+	s.settleMark()
+	s.inherited = true
+	s.mu.lock()
+	s.owed, s.heldBack = true, false
+	s.mu.unlock()
+	if current := s.current(); current != nil && !s.covered(s.floored(current)) {
+		s.serve(ctx)
+	}
+	s.judge()
 }
 
 // miss keeps a change of the owner that a lost writer refused, for the next

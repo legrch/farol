@@ -598,8 +598,8 @@ func TestAReductionNamesAStopThatFailedOverAWritersName(t *testing.T) {
 }
 
 // A change is announced before anything is stopped or withdrawn for it, and
-// taken back only where it is then not made. One that is refused before anything
-// is asked is announced to nobody.
+// taken back only where it is then refused. One of which that is not known stays,
+// and one that is refused before anything is asked is announced to nobody.
 func TestAChangeIsAnnouncedBeforeAnythingIsStopped(t *testing.T) {
 	for name, row := range map[string]struct {
 		text  string
@@ -608,12 +608,13 @@ func TestAChangeIsAnnouncedBeforeAnythingIsStopped(t *testing.T) {
 	}{
 		"a reduction over a connector": {removal, func(w *world) { w.running = true },
 			[]string{"unconfirmed", "status", "announce", "halt", "apply", "clear"}},
-		"a reduction":          {removal, func(*world) {}, []string{"unconfirmed", "status", "announce", "begin", "confirm", "apply"}},
-		"a drain":              {folders, func(w *world) { w.running = true }, slices.Insert(slices.Clone(order), 1, "announce")},
-		"a drain that ends":    {folders, func(w *world) { w.running, w.failures["halt"] = true, true }, append(slices.Insert(slices.Clone(order[:8]), 1, "announce"), "current", "retract")},
-		"an idle Stop fails":   {folders, func(w *world) { w.failures["begin"] = true }, []string{"unconfirmed", "status", "announce", "begin", "retract"}},
-		"a folder not saved":   {strangers, func(w *world) { w.running = true }, []string{"unconfirmed", "status"}},
-		"refused by its facts": {removal, func(w *world) { w.agent = true }, nil},
+		"a reduction":            {removal, func(*world) {}, []string{"unconfirmed", "status", "announce", "begin", "confirm", "apply"}},
+		"a drain":                {folders, func(w *world) { w.running = true }, slices.Insert(slices.Clone(order), 1, "announce")},
+		"a drain that ends":      {folders, func(w *world) { w.running, w.failures["halt"] = true, true }, append(slices.Insert(slices.Clone(order[:8]), 1, "announce"), "current", "unknown")},
+		"an idle Stop fails":     {folders, func(w *world) { w.failures["begin"] = true }, []string{"unconfirmed", "status", "announce", "begin", "unknown"}},
+		"an idle Stop not asked": {folders, func(w *world) { w.failures["idle"] = true }, []string{"unconfirmed", "status", "announce", "retract"}},
+		"a folder not saved":     {strangers, func(w *world) { w.running = true }, []string{"unconfirmed", "status"}},
+		"refused by its facts":   {removal, func(w *world) { w.agent = true }, nil},
 	} {
 		s, w := open(t)
 		row.given(w)
@@ -621,9 +622,9 @@ func TestAChangeIsAnnouncedBeforeAnythingIsStopped(t *testing.T) {
 			Apply: func(context.Context) (capability.Recorded, error) {
 				return capability.Recorded{Status: capability.RecordDone}, w.reached("apply")
 			},
-			Announce: func(context.Context) func() {
+			Announce: func(context.Context) func(bool) {
 				_ = w.reached("announce")
-				return func() { _ = w.reached("retract") }
+				return func(refused bool) { _ = w.reached(map[bool]string{true: "retract", false: "unknown"}[refused]) }
 			}}); err != nil {
 			t.Fatal(err)
 		}

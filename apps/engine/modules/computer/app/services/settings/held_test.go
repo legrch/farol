@@ -274,6 +274,46 @@ func TestAnAnnouncedChangeIsMarkedUntilItIsMadeOrTakenBack(t *testing.T) {
 	withheld(t, relaunch(t, w), w, true)
 }
 
+// Where nobody knows what became of the Stop before it, the announced change is
+// held as one that was not saved, and what is published is withdrawn.
+func TestAnAnnouncedChangeOfUnknownEndIsHeld(t *testing.T) {
+	policy := func(policy authority.FilePolicy) ChangeCommand {
+		return ChangeCommand{Rule: rules.Ruled(func(s rules.State) (rules.Delta, error) { return rules.SetPolicy(s, policy) })}
+	}
+	for name, lost := range map[string]bool{"a writer that goes on": false, "a lost writer": true} {
+		t.Run(name, func(t *testing.T) {
+			s, w := open(t, verified(t))
+			mine := ByOwner(t.Context())
+			answer(t)(s.Publish(mine, PublishCommand{}))
+			answer(t)(s.Announce(mine, AnnounceCommand{Change: policy(authority.LegacyProtectedFiles).Rule}))
+			if !w.served || w.mark.held.None() {
+				t.Fatal(w.served, w.mark.held)
+			}
+			if lost {
+				answer(t)(s.Cut(mine, CutCommand{}))
+			}
+			w.mark.asked = nil
+			answer(t)(s.Retract(mine, RetractCommand{Unknown: true}))
+			withheld(t, s, w, true)
+			// The mark is there all the while.
+			if len(w.mark.asked) != 0 {
+				t.Fatal(w.mark.asked)
+			}
+			s = relaunch(t, w)
+			withheld(t, s, w, true)
+			outcome(t, owned(t, s, policy(authority.LegacyProtectedFiles)), Done, "")
+			withheld(t, s, w, false)
+		})
+	}
+	// A change that only gives access is held by nothing.
+	s, w := open(t, verified(t))
+	mine := ByOwner(t.Context())
+	answer(t)(s.Publish(mine, PublishCommand{}))
+	answer(t)(s.Announce(mine, AnnounceCommand{Change: another(true).Edit}))
+	answer(t)(s.Retract(mine, RetractCommand{Unknown: true}))
+	withheld(t, s, w, false)
+}
+
 // Without a mark the access is withdrawn and the save is tried all the same. A
 // saved change is a success; any other says that only this engine withholds.
 func TestAMarkThatCannotBeWrittenIsSaidUnlessTheChangeIsSaved(t *testing.T) {

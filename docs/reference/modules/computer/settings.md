@@ -303,8 +303,10 @@ what the saved settings gained since stands.
 - The mark is raised before anything else of a change that takes access away:
   before the connector is stopped for it (`Announce`), before the withdrawal and
   before the write. It is removed once the change is known as saved, and
-  `Retract` takes it back where the change was refused before it was made. So a
-  kill at any step from there on leaves the mark or the saved change. One before
+  `Retract` takes it back where the change was refused before it was made. Where
+  the answer is unknown instead, as after a Stop that could not be recorded, the
+  change stays marked and is held as one that was not saved. So a kill at any step
+  from there on leaves the mark or the saved change. One before
   the mark is in place leaves everything as it was: nothing was stopped or
   withdrawn yet.
 - A start reads the mark before the settings and compares: an entry that takes

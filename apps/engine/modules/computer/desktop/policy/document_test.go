@@ -65,7 +65,10 @@ func (o *owner) Announce(_ context.Context, command service.AnnounceCommand) (*s
 	return &service.AnnounceResult{}, nil
 }
 
-func (o *owner) Retract(context.Context, service.RetractCommand) (*service.RetractResult, error) {
+func (o *owner) Retract(_ context.Context, command service.RetractCommand) (*service.RetractResult, error) {
+	if command.Unknown {
+		o.asked = append(o.asked, "unknown")
+	}
 	o.asked = append(o.asked, "retract")
 	return &service.RetractResult{}, nil
 }
@@ -395,10 +398,11 @@ func TestAnAppliedChangeAnswersAsItsOwnerDid(t *testing.T) {
 		o.change == nil || *o.change.Revision != 7 {
 		t.Fatal(recorded, err)
 	}
-	retract := d.Announced(wire.SettingsDocumentChange{Kind: "rename", Input: `{"name":"Desk"}`})(context.Background())
-	retract()
-	d.Announced(wire.SettingsDocumentChange{Kind: "rename", Input: `{"name":""}`})(context.Background())()
-	if !slices.Equal(o.asked, []string{"announce", "retract"}) {
+	unmade := d.Announced(wire.SettingsDocumentChange{Kind: "rename", Input: `{"name":"Desk"}`})(context.Background())
+	unmade(true)
+	unmade(false)
+	d.Announced(wire.SettingsDocumentChange{Kind: "rename", Input: `{"name":""}`})(context.Background())(true)
+	if !slices.Equal(o.asked, []string{"announce", "retract", "unknown", "retract"}) {
 		t.Fatal(o.asked)
 	}
 	odd := "x"
