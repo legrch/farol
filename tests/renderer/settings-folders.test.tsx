@@ -607,6 +607,40 @@ describe("Setup Folders page after a failed check of a connected Mac", () => {
     await h.click("Connect");
     expect(h.sent().at(-1)).toEqual({ kind: "connector.start" });
   });
+
+  it("forgets the folder check once the connection is back", async () => {
+    const h = await folders(readySettings());
+    const connected = h.configuration();
+    const later = (runtime: boolean) => {
+      const settings = structuredClone(h.configuration().settings);
+      settings.revision += 1;
+      settings.connectors.secureMcp.runtime = runtime
+        ? connected.settings.connectors.secureMcp.runtime
+        : null;
+      return { status: "ready" as const, settings };
+    };
+    let saved = connected;
+    h.reply(async (command) => {
+      if (
+        command.kind === "connector.stop" ||
+        command.kind === "connector.start"
+      ) {
+        saved = later(command.kind === "connector.start");
+        return { ok: true, snapshot: saved };
+      }
+      return command.kind === "computer.verify-workspace"
+        ? { ok: false, error: "WORKSPACE_NOT_FOUND", snapshot: saved }
+        : { ok: true, snapshot: saved };
+    });
+    await act(async () => h.row("project").querySelector("button")!.click());
+    expect(h.host.textContent).toContain("still stopped");
+    await h.click("Connect");
+    expect(h.host.textContent).not.toContain("still stopped");
+    // Stopped later, by the owner: not by any folder check.
+    saved = later(false);
+    await h.publish(saved.settings);
+    expect(h.host.textContent).not.toContain("still stopped");
+  });
 });
 
 describe("Setup Folders page after an edit of unknown outcome", () => {

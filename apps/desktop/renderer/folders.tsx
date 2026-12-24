@@ -319,6 +319,9 @@ export function Folders(props: PageProps) {
     settings.computer.workspaces.every(
       (workspace) => workspace.gitHistoryApproved === true,
     );
+  // Once the connection is back, a later stop is not the folder check's.
+  if (!folderFlow.busy && settings.connectors.secureMcp.runtime !== null)
+    folderFlow.stopped = false;
   const leftStopped =
     folderFlow.stopped === true &&
     !paused &&
