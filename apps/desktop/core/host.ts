@@ -112,6 +112,8 @@ export type DesktopCoreSelection = Readonly<{
   // host's confirmed drain can clear that marker; Go terminal bytes cannot.
   previousHostDrainConfirmed: boolean;
   startupPurpose?: "fresh";
+  /** Told while the engine's start still reads what it retains. */
+  onStartReading?: () => void;
   build: BuildIdentity;
   artifactRoot: string;
   stateRoot: string;
@@ -838,6 +840,9 @@ export async function startDesktopGoCore(
       hostLifetimeId,
       childLaunchId,
       ...(codexRead ? { codexRead } : {}),
+      ...(selection.onStartReading
+        ? { onStartReading: selection.onStartReading }
+        : {}),
       // Go owns the settings document and the live tasks of this directory.
       stateDirectory: selection.stateRoot,
       ...(shellMetadata ? { shellMetadata } : {}),

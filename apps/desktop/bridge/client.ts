@@ -36,6 +36,7 @@ import {
   wireRequestId,
 } from "./lane.ts";
 import { qualifyHandshake } from "./handshake.ts";
+import { watchReading } from "./reading.ts";
 import { createSequencer } from "./sequence.ts";
 import {
   copyNativeCodexReadLaunch,
@@ -177,6 +178,8 @@ export class Client {
   private readonly sequencer = createSequencer();
   private listeners = new Set<(event: EventData, stale: boolean) => void>();
   private diagnosticBytes = 0;
+  // Restarts the time of a handshake under way; see reading.ts.
+  private startMoved: (() => void) | undefined;
   private writerBusy = false;
   private childClosed = false;
   private terminal: ChildTerminalObservation | undefined;
@@ -211,8 +214,11 @@ export class Client {
       hostLifetimeId: string;
       childLaunchId: string;
     }>,
+    // Told each time the engine says that its start still reads.
+    private readonly onStartReading?: () => void,
   ) {
     this.lifecycleIdentity = lifecycleIdentity(identity);
+    const reading = watchReading(() => this.startMoved?.());
     const onData = (data: Buffer): void => {
       try {
         this.decoder.push(data, (value) => this.receive(value));
@@ -234,6 +240,7 @@ export class Client {
         65536,
         this.diagnosticBytes + data.length,
       );
+      reading(data);
     };
     const onError = (): void =>
       this.fail(
@@ -328,6 +335,7 @@ export class Client {
       return this.identity;
     } finally {
       this.connecting = false;
+      this.startMoved = undefined;
     }
   }
 
@@ -689,6 +697,19 @@ export class Client {
         ...(late ? { late } : {}),
         ...(handshake ? { handshake } : {}),
       });
+      // An engine whose start still reads is given the whole time again. What
+      // it said while that time ran out is heard before the time counts.
+      if (handshake)
+        this.startMoved = () => {
+          const pending = this.pending.get(wireId);
+          if (!pending) return;
+          clearTimeout(pending.timer);
+          clearImmediate(pending.timeoutCheck);
+          pending.timer = setTimeout(() => {
+            pending.timeoutCheck = setImmediate(expire);
+          }, remainingMs);
+          this.onStartReading?.();
+        };
       try {
         if (!this.child.stdin.write(bytes)) {
           this.writerBusy = true;
@@ -1124,6 +1145,7 @@ export async function spawnCore(
           childLaunchId: native.childLaunchId,
         }
       : undefined,
+    native?.onStartReading,
   );
   let metadataPipe: Writable | undefined;
   try {

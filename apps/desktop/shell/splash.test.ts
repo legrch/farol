@@ -14,7 +14,7 @@ function fixture(overrides: Partial<SplashPorts> = {}, e2e = false) {
   const log: string[] = [];
   const open = vi.fn<SplashPorts["open"]>(() => {
     log.push("open");
-    return { close: () => void log.push("close") };
+    return { reading: () => {}, close: () => void log.push("close") };
   });
   const ports: SplashPorts = {
     windowMode: "default",

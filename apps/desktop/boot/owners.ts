@@ -83,6 +83,7 @@ export async function startOwners(
             installedUpdates: done.installedUpdates,
             stateRoot: admission.stateRoot,
             home: () => app.getPath("home"),
+            reading: done.startupReading,
             settings: currentSettings,
             reportOwnedBackendLifecycle: done.reportOwnedBackendLifecycle,
             reportQualificationObservation: done.reportQualificationObservation,

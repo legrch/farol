@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/legrch/farol/pkg/descriptor"
+	"github.com/legrch/farol/pkg/progress"
 	"golang.org/x/sys/unix"
 )
 
@@ -126,6 +127,7 @@ func (d *disk) leftovers(ctx context.Context) (found []leftover, named bool) {
 		found = append(found, leftover{name: name, found: s})
 	}
 	for _, key := range records {
+		progress.Add(ctx, 1)
 		var s unix.Stat_t
 		if ctx.Err() != nil || unix.Fstatat(d.dir, key, &s, unix.AT_SYMLINK_NOFOLLOW) != nil ||
 			uint32(s.Mode)&unix.S_IFMT != unix.S_IFREG || uint32(s.Mode)&07777 != 0600 || s.Uid != d.root.OwnerUID || s.Size < 1 || s.Size > maxRecordBytes {
@@ -150,6 +152,7 @@ func entryNames(ctx context.Context, dir int) ([]string, bool) {
 	for {
 		names, err := directory.Readdirnames(256)
 		listed = append(listed, names...)
+		progress.Add(ctx, len(names))
 		if errors.Is(err, io.EOF) {
 			return listed, true
 		}

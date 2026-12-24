@@ -358,3 +358,14 @@ describe("observed operation", () => {
     expect(records[0]![1]).not.toBe("done");
   });
 });
+
+describe("a start that still reads", () => {
+  it("hands the launch what says so, and none where nothing does", async () => {
+    const { ports, selections } = build();
+    const reading = () => {};
+    await startGoCore({ ...ports, reading });
+    await startGoCore(ports);
+    expect(selections[0]!.onStartReading).toBe(reading);
+    expect("onStartReading" in selections[1]!).toBe(false);
+  });
+});
