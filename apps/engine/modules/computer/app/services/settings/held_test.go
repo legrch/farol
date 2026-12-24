@@ -73,7 +73,8 @@ func TestARemovalThatIsNotSavedOutlivesARelaunch(t *testing.T) {
 			saved := verified(t)
 			s, w := open(t, saved)
 			fail(s, w)
-			if got := owned(t, s, removal); got.Status == Done || got.Code != codeWriteFailed && got.Code != codeUnavailable || !got.Withheld {
+			w.served = true
+			if got := owned(t, s, removal); got.Status == Done || got.Code != codeWriteFailed && got.Code != codeUnavailable || !got.Withheld || w.served {
 				t.Fatal(got.Status, got.Code, got.Withheld)
 			}
 			// The disk may hold either document after an unknown write: the old one.
@@ -345,7 +346,7 @@ func TestAnAnnouncedChangeOfUnknownEndIsHeld(t *testing.T) {
 				t.Fatal(w.served, w.mark.held)
 			}
 			if lost {
-				answer(t)(s.Cut(mine, CutCommand{}))
+				s.lose()
 			}
 			w.mark.asked = nil
 			answer(t)(s.Retract(mine, RetractCommand{Unknown: true}))

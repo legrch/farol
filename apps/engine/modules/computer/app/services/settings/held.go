@@ -369,7 +369,10 @@ func (s *Service) retain(ctx context.Context, taken settings.Reduction) {
 	s.mu.lock()
 	s.owed, s.heldBack = true, false
 	s.mu.unlock()
-	if current := s.current(); current != nil && !s.covered(s.floored(current)) {
+	if current := s.current(); s.lost() {
+		// The state says what came of it.
+		_ = s.fence(ctx)
+	} else if current != nil && !s.covered(s.floored(current)) {
 		s.serve(ctx)
 	}
 	s.judge()

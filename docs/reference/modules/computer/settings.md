@@ -380,6 +380,10 @@ and where a withdrawal or publication itself failed, which is not made again; on
 that a pending original Stop refused, which its refusal names, is no such
 failure.
 
+A writer that was lost while a Stop was recorded has withdrawn nothing yet. The
+owner's next change, or the one that the Stop was for, withdraws the approval,
+once.
+
 Whatever ended a change that takes something away, the state says `withheld` from
 then on where the change is not known as saved and published and the approval is
 no longer served: also over a withdrawal that failed, where the change was mixed

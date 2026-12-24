@@ -68,6 +68,8 @@ func (s *Service) missed(ctx context.Context, change settings.Change, outcome Ou
 			s.miss(ctx, change)
 		}
 		s.finish()
+		// The loss itself withdrew nothing where a Stop was being recorded.
+		_ = s.fence(ctx)
 		if outcome.Status != Done && !s.recorded && !s.kept(s.asked).None() && !s.mayServe() {
 			outcome.Code = heldHere[outcome.Status]
 		}
@@ -108,7 +110,7 @@ func (s *Service) judged(outcome Outcome) Outcome {
 	s.judge()
 	s.mu.lock()
 	defer s.mu.unlock()
-	outcome.Sequence, outcome.Withheld = s.sequence, s.withheld
+	outcome.Sequence, outcome.Withheld, outcome.Served = s.sequence, s.withheld, s.served
 	return outcome
 }
 
@@ -262,6 +264,10 @@ func (s *Service) restore(ctx context.Context) Outcome {
 		s.later()
 		return s.refused(codeWriteFailed)
 	}
+	// So is a mark that could not be brought to what it is to say.
+	s.turn.lock()
+	s.record(s.asked)
+	s.turn.unlock()
 	// The authority is taken before the turn, as every change takes them.
 	release, held := s.deps.Hold(ctx)
 	if !held {
