@@ -30,7 +30,7 @@ import {
   retainedSetupIntents,
   useSettingsFeedback,
 } from "./intents";
-import { Command, type PageProps } from "./page";
+import { Command, GateNotice, type PageProps } from "./page";
 import { SetupWalkthrough } from "./walkthrough";
 
 const requestedSeparateTests = new WeakMap<RendererFacade, Set<string>>();
@@ -202,12 +202,8 @@ export function AddToChatGPT({
   const separateBinding = separateExpected
     ? JSON.stringify(separateExpected)
     : null;
-  const [requestedSeparate, setRequestedSeparate] = useState<string | null>(
-    null,
-  );
   const separateAvailable =
     separateBinding !== null &&
-    requestedSeparate !== separateBinding &&
     !requestedSeparateTests.get(facade)?.has(separateBinding);
 
   async function saveName() {
@@ -238,7 +234,7 @@ export function AddToChatGPT({
       const requested = requestedSeparateTests.get(facade) ?? new Set<string>();
       requested.add(separateBinding);
       requestedSeparateTests.set(facade, requested);
-      setRequestedSeparate(separateBinding);
+      feedback.changed();
     }
     setChecking(true);
     try {
@@ -307,7 +303,8 @@ export function AddToChatGPT({
       // A cancelled confirmation sent nothing, so the test may be asked again.
       if ((await pending)?.cancelled && separateBinding) {
         requestedSeparateTests.get(facade)?.delete(separateBinding);
-        setRequestedSeparate(null);
+        // The page that asked may be gone: the pages hear of it here.
+        feedback.changed();
       }
     } finally {
       busy.current = false;
@@ -524,21 +521,20 @@ export function AddToChatGPT({
                     : "An earlier action has no confirmed result. Check its saved status before starting a test."
                 : "Farol opens a separate chat, selects Instant and sends one test message to your app. The reply confirms that ChatGPT can reach this Mac — without reading file contents."}
           </p>
-          <div
-            className="setup-result setup-gate-status"
-            role={
+          <GateNotice
+            facade={facade}
+            failures={
               !showSavedSetup &&
               gate.state === "refused" &&
               !waitingForConfirmation
-                ? "alert"
-                : "status"
+                ? gate.failures
+                : []
             }
-            data-result-state={
+            className="setup-result setup-gate-status"
+            state={
               showSavedSetup ? (tested ? "success" : "missing") : gate.state
             }
-            data-confirmation-pending={
-              (!showSavedSetup && waitingForConfirmation) || undefined
-            }
+            awaiting={(!showSavedSetup && waitingForConfirmation) || undefined}
           >
             <strong>
               {showSavedSetup
@@ -610,7 +606,7 @@ export function AddToChatGPT({
                 {confirmationRead}
               </p>
             )}
-          </div>
+          </GateNotice>
           {settings.setup.journey.dismissed &&
           !(setupStep === "attachment" && setupTestActionHost) ? (
             <ConnectionTestButton

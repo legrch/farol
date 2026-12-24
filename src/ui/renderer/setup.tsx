@@ -312,7 +312,7 @@ export function Setup({ snapshot, facade, onInputsChanged }: Props) {
             className="subtle"
             onClick={() => navigateToStep(previous ?? "overview")}
           >
-            Back
+            Previous step
           </button>
           {step === "attachment" &&
           (checklist.completed || (!checklist.ready && !finishPending)) ? (

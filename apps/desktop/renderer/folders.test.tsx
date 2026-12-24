@@ -127,21 +127,24 @@ function setup({
     refresh,
     disabled: false,
   } as unknown as Actions;
-  const host = document.createElement("div");
-  document.body.append(host);
-  const root = createRoot(host);
-  act(() =>
-    root.render(
-      createElement(Folders, {
-        snapshot,
-        facade,
-        settings: value,
-        actions,
-      } as unknown as PageProps),
-    ),
-  );
-  hosts.push({ unmount: () => root.unmount(), host });
-  return { host, facade, run, runClassified };
+  const mount = () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    act(() =>
+      root.render(
+        createElement(Folders, {
+          snapshot,
+          facade,
+          settings: value,
+          actions,
+        } as unknown as PageProps),
+      ),
+    );
+    hosts.push({ unmount: () => root.unmount(), host });
+    return host;
+  };
+  return { host: mount(), mount, facade, run, runClassified };
 }
 const button = (host: ParentNode, text: string) =>
   [...host.querySelectorAll("button")].find((b) => b.textContent === text)!;
@@ -284,6 +287,24 @@ describe("Folders", () => {
       vi.unstubAllGlobals();
       vi.useRealTimers();
     }
+  });
+  // Nothing else redraws a page: the window's snapshot need not change when
+  // the flow ends.
+  it("frees a page mounted again while a folder flow ran", async () => {
+    const { mount, host, run } = setup();
+    let end = (_value: null) => {};
+    run.mockImplementation(
+      () => new Promise<null>((resolve) => (end = resolve)),
+    );
+    await act(async () => button(host, "Remove scratch").click());
+    const first = hosts.pop()!;
+    act(() => first.unmount());
+    first.host.remove();
+    const again = mount();
+    expect(button(again, "Remove scratch").disabled).toBe(true);
+    await act(async () => end(null));
+    expect(button(again, "Remove scratch").disabled).toBe(false);
+    expect(button(again, "+ Add workspace").disabled).toBe(false);
   });
   it("keeps one guided flow per window", () => {
     const { facade } = setup();

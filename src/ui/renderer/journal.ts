@@ -1,0 +1,102 @@
+import { OperationsSnapshotSchema } from "../../../apps/desktop/renderer/operations-contract";
+import { operationsPatch, operationsReadFailure } from "./activity";
+import type { ActivityEntry, WindowSnapshot } from "./contract";
+
+const MOST_ENTRIES = 20000;
+
+/** Whether two replies, or two parts of them, carry the same data. */
+function same(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const keys = Object.keys(a);
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every(
+      (key) =>
+        Object.hasOwn(b, key) &&
+        same(
+          (a as Record<string, unknown>)[key],
+          (b as Record<string, unknown>)[key],
+        ),
+    )
+  );
+}
+
+const idOf = (entry: unknown): unknown =>
+  entry && typeof entry === "object" ? (entry as { id?: unknown }).id : entry;
+
+/** The row, marked as under way exactly when its writer says it is. */
+function marked(
+  row: ActivityEntry,
+  running: ReadonlySet<string>,
+): ActivityEntry {
+  const inFlight =
+    row.lifecycle?.phase === "started" && running.has(row.lifecycle.id);
+  if (inFlight === (row.inFlight === true)) return row;
+  if (inFlight) return { ...row, inFlight: true };
+  const { inFlight: _, ...rest } = row;
+  return rest;
+}
+
+/**
+ * The window reads the whole operations log every 1.5 seconds. A reply that
+ * repeats the last one publishes nothing, and only the entries that changed are
+ * checked and projected: the others keep the row they had.
+ */
+export function journalReader() {
+  let published: unknown;
+  let rows = new Map<unknown, Readonly<{ raw: unknown; row: ActivityEntry }>>();
+  let listed: ActivityEntry[] = [];
+  let unread = false;
+  return {
+    /** What one reply changes; null when it says what the last one did. */
+    read(reply: unknown): Partial<WindowSnapshot> | null {
+      if (published !== undefined && same(published, reply)) return null;
+      const entries = (reply as { entries?: unknown } | null)?.entries;
+      // Not a log the window can take: the schema throws and says why.
+      if (!Array.isArray(entries) || entries.length > MOST_ENTRIES)
+        return operationsPatch(OperationsSnapshotSchema.parse(reply));
+      const kept = (entry: unknown) => {
+        const known = rows.get(idOf(entry));
+        return known && same(known.raw, entry) ? known.row : null;
+      };
+      const before = entries.map(kept);
+      const result = OperationsSnapshotSchema.parse({
+        ...(reply as object),
+        entries: entries.filter((_, index) => !before[index]),
+      });
+      const patch = operationsPatch(result);
+      const running = new Set(result.activeLifecycleIds);
+      let fresh = 0;
+      const activity = entries.map((_, index) => {
+        const row = before[index];
+        return row ? marked(row, running) : patch.activity![fresh++]!;
+      });
+      rows = new Map(
+        entries.map((raw, index) => [
+          idOf(raw),
+          { raw, row: activity[index]! },
+        ]),
+      );
+      if (
+        activity.length !== listed.length ||
+        activity.some((row, index) => row !== listed[index])
+      )
+        listed = activity;
+      published = reply;
+      unread = false;
+      return { ...patch, activity: listed };
+    },
+    /**
+     * What a read that failed changes: it is said once, and null while reads go
+     * on failing. The next reply is published whatever it says.
+     */
+    fail(): Partial<WindowSnapshot> | null {
+      published = undefined;
+      if (unread) return null;
+      unread = true;
+      return operationsReadFailure();
+    },
+  };
+}
