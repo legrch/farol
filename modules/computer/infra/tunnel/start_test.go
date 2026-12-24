@@ -192,7 +192,7 @@ func TestStartNeverJoinsAClientThatDoesNotEnd(t *testing.T) {
 	if result != nil || !errors.Is(err, errClientHeld) || failure.Of(err) != failure.Unknown {
 		t.Fatalf("start: %+v %v", result, err)
 	}
-	if h.spawned() != 0 || gone(left) || h.supervisor.State() != (client.TunnelState{Held: true}) {
+	if h.spawned() != 0 || gone(left) || h.supervisor.State() != (client.TunnelState{}) {
 		t.Fatalf("state: %+v, %d spawns", h.supervisor.State(), h.spawned())
 	}
 	// No Stop is confirmed while that client lives, none signals it and none is
@@ -201,7 +201,7 @@ func TestStartNeverJoinsAClientThatDoesNotEnd(t *testing.T) {
 		if err := h.supervisor.Stop(); !errors.Is(err, errStopUnconfirmed) || failure.Of(err) != failure.Unknown {
 			t.Fatalf("stop beside the client: %v", err)
 		}
-		if gone(left) || h.supervisor.State() != (client.TunnelState{Held: true}) {
+		if gone(left) || h.supervisor.State() != (client.TunnelState{}) {
 			t.Fatalf("state: %+v", h.supervisor.State())
 		}
 	}

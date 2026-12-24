@@ -118,7 +118,7 @@ func TestTheStopOfAFreshSession(t *testing.T) {
 	w, s := newWorld(t, "stopped")
 	w.fresh, w.binding = true, nil
 	outcome := stop(t, s, context.Background(), StopCommand{Owner: true})
-	if outcome.Status != Done || !slices.Equal(w.calls(), []string{"original-stop", "original-stop", "close-session"}) {
+	if outcome.Status != Done || !slices.Equal(w.calls(), []string{"original-stop", "original-stop", "tunnel-stop", "close-session"}) {
 		t.Fatal(outcome.Status, outcome.Code, w.calls())
 	}
 
@@ -454,17 +454,16 @@ func TestAFreshSessionClosesOnlyItsOwnSession(t *testing.T) {
 	}
 }
 
-// A client this process does not own is not proven ended by the short way: the
-// tunnel's owner is asked, and until it answers the Stop is unknown.
-func TestAFreshSessionAsksAboutAClientItDoesNotOwn(t *testing.T) {
+// A fresh session owns no tunnel, and yet an earlier run may have left a client:
+// only the tunnel's owner can say that it ended.
+func TestTheStopOfAFreshSessionIsUnknownWhileAClientIsLeft(t *testing.T) {
 	w, s := newWorld(t, "stopped")
-	w.fresh, w.held, w.answers["tunnel-stop"] = true, true, "fail"
-	unconfirmedStop(t, "held", stop(t, s, context.Background(), StopCommand{Owner: true}))
-	if !w.called("tunnel-stop") {
+	w.fresh, w.answers["tunnel-stop"] = true, "fail"
+	unconfirmedStop(t, "left", stop(t, s, context.Background(), StopCommand{Owner: true}))
+	if !w.called("tunnel-stop") || !w.called("close-session") {
 		t.Fatal(w.calls())
 	}
 	clear(w.answers)
-	w.held = false
 	if outcome := stop(t, s, context.Background(), StopCommand{Owner: true}); outcome.Status != Done {
 		t.Fatal(outcome.Status, outcome.Code, w.calls())
 	}
@@ -645,7 +644,7 @@ func TestAStopWhoseBeginFailedIsNotForgotten(t *testing.T) {
 	// Confirmed, the short way is open again.
 	w.events = nil
 	stop(t, s, context.Background(), StopCommand{Owner: true})
-	if !slices.Equal(w.calls(), []string{"original-stop", "original-stop", "close-session"}) {
+	if !slices.Equal(w.calls(), []string{"original-stop", "original-stop", "tunnel-stop", "close-session"}) {
 		t.Fatal(w.calls())
 	}
 }

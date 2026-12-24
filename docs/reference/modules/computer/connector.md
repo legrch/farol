@@ -472,11 +472,11 @@ the tunnel is stopped and the session closed whatever the lifecycle said.
   stop restricts. Otherwise it withdraws the start under way, waits for its end
   inside the halt until the caller's deadline, and admits no start until it ends.
   A second `Stop` joins the one under way. A fresh session with no start under
-  way, no tunnel running, no earlier client found holding the lock and no Stop
-  left unconfirmed closes only its own session. A `Stop` whose deadline
-  passed before the confirmation still stops and closes, and answers unknown.
-  It records nothing of the runtime and clears no receipt: the command that asks
-  it does.
+  way, no tunnel running and no Stop left unconfirmed asks the tunnel's owner
+  about a client that was left and closes only its own session. A `Stop` whose
+  deadline passed before the confirmation still stops and closes, and answers
+  unknown. It records nothing of the runtime and clears no receipt: the command
+  that asks it does.
 - `Drain` is the halt a resume asks under its own holds.
 - `Halt` is the halt under an original stop. The journal records that stop under
   the turn of the halt, so that no other stop runs between the record and the
@@ -930,15 +930,18 @@ through the anchor, and the core closes its own copy after the spawn: the lock i
 taken while the client, or anything it started that inherited the descriptor,
 lives. A start takes it first and only then checks what the client runs from, so
 that the check is right before the spawn; a `Stop` that withdraws a preparation
-lets its lock go at once. It waits up to five seconds for an
-earlier client to end; a Stop or a Quit ends the wait. After the five seconds
-nothing is spawned and the start is of unknown outcome, because whether that
-client ever ends is not known. The supervisor remembers that it found the lock
-held: a `Stop` then waits the same five seconds and is confirmed only once the
-lock is free. Nothing is signalled, and the next `Stop` asks again. A later start
-asks the lock only after a Stop or a fresh core has settled the saved unknown.
-The file is never removed, and no process number is read or kept. A `Stop` of a
-supervisor that never found the lock held does not ask it.
+lets its lock go at once. It waits up to five seconds for an earlier client to
+end; a Stop or a Quit ends the wait. After the five seconds nothing is spawned
+and the start is of unknown outcome, because whether that client ever ends is not
+known. A later start asks the lock only after a Stop or a fresh core has settled
+the saved unknown. The file is never removed, and no process number is read or
+kept.
+
+A `Stop` is confirmed only while no client holds that lock: after it has ended
+what its core owns it asks the lock, also in a core that has started nothing yet.
+A free lock, or none that any start ever made, answers at once. A held one is
+waited for the same five seconds, and then the Stop is unknown: nothing is
+signalled for a client the core does not own, and the next `Stop` asks again.
 
 `tests/fixtures/tunnel-command.json`, `tunnel-endpoint.json` and
 `tunnel-health.json` were recorded from the TypeScript functions this package
