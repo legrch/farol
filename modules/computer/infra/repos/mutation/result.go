@@ -12,7 +12,7 @@ import (
 	processdomain "github.com/legrch/farol/modules/computer/domain/process"
 )
 
-const processOutputChunkBytes = 32 * 1024
+const processOutputChunkBytes = processdomain.OutputChunkBytes
 
 // v5/v6 results are separate from the unchanged content-free v4 reservation.
 // v6 adds explicit supervisor evidence without changing v5 cleanup semantics.
@@ -417,4 +417,52 @@ func (r *Repository) readProcessTerminal(ctx context.Context, key string, id dom
 		return nil, err
 	}
 	return v, nil
+}
+
+// LoadProcessOutput reads the chosen chunks of the result published with this
+// digest, one slice each. It is for a caller that holds the published facts and
+// the digest of every chunk, which prove what it returns: it writes nothing and
+// confirms no publication, so a writer fenced by an unrelated uncertain write
+// still answers, and the fence stays. A cold read is LoadProcessTerminal.
+func (r *Repository) LoadProcessOutput(ctx context.Context, id domain.Identity, publication string, chunks []processdomain.OutputChunk) ([][]byte, error) {
+	if id.Scope != domain.ScopeConnector {
+		return nil, failure("WORKSPACE_MUTATION_STATE_INVALID")
+	}
+	key, err := recordKey(id)
+	if err != nil {
+		return nil, err
+	}
+	if r == nil {
+		return nil, unavailable()
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if err = r.readable(ctx); err != nil {
+		return nil, err
+	}
+	raw, err := r.disk.read(key)
+	if err != nil {
+		return nil, unavailable()
+	}
+	if processSHA256(raw) != publication {
+		return nil, failure("WORKSPACE_MUTATION_STATE_CORRUPT")
+	}
+	out := make([][]byte, len(chunks))
+	for i, c := range chunks {
+		if err = r.readable(ctx); err != nil {
+			return nil, err
+		}
+		d := processOutputDigest{Offset: c.Offset, Bytes: c.Bytes, SHA256: hex.EncodeToString(c.SHA256[:])}
+		stored, readErr := r.disk.read(processOutputKey(key, c.Stream, d))
+		if readErr != nil {
+			return nil, unavailable()
+		}
+		if out[i], err = decodeProcessOutput(stored, key, c.Stream, d); err != nil {
+			return nil, err
+		}
+	}
+	if err = r.readable(ctx); err != nil {
+		return nil, err
+	}
+	return out, nil
 }

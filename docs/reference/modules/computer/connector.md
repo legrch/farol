@@ -160,6 +160,19 @@ connector. A failed or uncertain start retains its slot and cannot be upgraded
 to clean by a later shutdown. Root withdraws ingress before shutdown IO; shutdown
 cancels liveness before waiting for the bounded effect gate.
 
+A command holds its output in memory while it runs and until its publication is
+acknowledged. Then, once the audit details are projected from it, both copies go,
+the retained result's and the child's. The attempt keeps the facts, the digest of
+the stored result and the digest of each 32 KiB chunk of each stream, and a read
+under the same read authority takes from the store only the chunks its window
+holds: a read after the release answers the bytes that were published. A wrong
+handle or an offset past the end is refused before the store is read. A store
+that cannot be read, lacks the result or holds other bytes for the window answers
+UNKNOWN, never empty output. The kept digests prove the bytes, so this read also
+answers while the journal's writer is fenced by an unrelated uncertain write; the
+fence stays, and a cold read of a result stays behind it. An unpublished command
+keeps its output, and nothing caps what the store holds on disk.
+
 The start owner in Go opens and closes the session; the desktop asks neither and
 keeps no reply of them. The socket adapter of the MCP process authenticates the
 selected binding and then performs the canonical handshake. It bounds pending
