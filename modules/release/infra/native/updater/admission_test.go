@@ -297,6 +297,8 @@ func leaseCode(err error) string {
 // hashes the app, then refuses itself. The helper must not give up to it.
 func TestLiveQuitAsksAgainWhileALaunchHoldsPromotion(t *testing.T) {
 	a, stopped, state := waitingAdmission(t, time.Minute)
+	log, operation := helperLogDirectory(t)
+	a.files.Operation = operation
 	timer := time.AfterFunc(600*time.Millisecond, holdPromotion(t, state))
 	defer timer.Stop()
 	if err := a.Quit(context.Background()); err != nil {
@@ -304,6 +306,10 @@ func TestLiveQuitAsksAgainWhileALaunchHoldsPromotion(t *testing.T) {
 	}
 	if a.promotion == nil || a.phase.Load() != phaseQuit || stopped.observed != 1 {
 		t.Fatal("the released lease was not taken", a.phase.Load(), stopped.observed)
+	}
+	// Asked more than once, logged once.
+	if records := helperLogRecords(t, log); !reflect.DeepEqual(records, []string{"waiting_for_promotion:owner_lease_held"}) {
+		t.Fatal("the wait was not logged once", records)
 	}
 }
 

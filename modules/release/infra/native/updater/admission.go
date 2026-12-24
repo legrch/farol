@@ -285,10 +285,14 @@ const promotionPause = 250 * time.Millisecond
 func (a *liveAdmission) takePromotion(ctx context.Context) (*lock.Lease, error) {
 	state := lock.Directory{File: a.files.State, Identity: lock.Identity(a.files.StateIdentity)}
 	stop := updaterdomain.WaitUntil(a.until, time.Now(), updaterdomain.PromotionWaitSeconds)
-	for {
+	for waiting := false; ; {
 		lease, err := lock.AcquirePromotion(ctx, state, a.until)
 		if !leaseHeld(err) || !time.Now().Add(promotionPause).Before(stop) {
 			return lease, err
+		}
+		if !waiting {
+			waiting = true
+			write(a.files.Operation, "waiting_for_promotion", "owner_lease_held")
 		}
 		if ran := a.live.CheckUpdateStopped(ctx); ran != nil {
 			return nil, ran
