@@ -189,10 +189,15 @@ export function createGoComputerMcpServer(
       return true;
     }
   };
+  // The operation IDs under which this connection may have had an effect.
+  const sent = new Set<string>();
   const run = async (
     metadata: OperationMetadata,
     signal: AbortSignal,
-    operation: (call: ComputerCall) => Promise<{ readonly status: string }>,
+    operation: (
+      call: ComputerCall,
+      resent: boolean,
+    ) => Promise<{ readonly status: string }>,
     operationId?: string,
     cancelOperationId?: string,
     effect = false,
@@ -200,6 +205,8 @@ export function createGoComputerMcpServer(
     changes = effect,
   ): Promise<CallToolResult> => {
     const started = performance.now();
+    const effectID = effect ? operationId : undefined;
+    const resent = effectID !== undefined && sent.has(effectID);
     const origin = options.executionOrigin;
     const reference = (id: string) =>
       origin && {
@@ -248,14 +255,18 @@ export function createGoComputerMcpServer(
         options.operations?.record(metadata, said, code, durationMs));
     const failure = (status: BridgeError["state"], code: string) =>
       encode(
-        explainAnswer(metadata.kind, {
-          ...call,
-          ...(operationId === undefined ? {} : { operationId }),
-          ...(cancelOperationId === undefined ? {} : { cancelOperationId }),
-          status,
-          code,
-          retry: "never",
-        }),
+        explainAnswer(
+          metadata.kind,
+          {
+            ...call,
+            ...(operationId === undefined ? {} : { operationId }),
+            ...(cancelOperationId === undefined ? {} : { cancelOperationId }),
+            status,
+            code,
+            retry: "never",
+          },
+          { resent },
+        ),
         true,
       );
     if (signal.aborted) {
@@ -279,10 +290,15 @@ export function createGoComputerMcpServer(
         result = failure("refused", "computer_mcp_aborted_before_dispatch");
       } else {
         dispatched = true;
-        const working = operation(call);
+        if (effectID !== undefined) {
+          // Bounded: an evicted ID is taken for new, as after a reconnect.
+          if (sent.size >= 1024) sent.delete(sent.values().next().value!);
+          sent.add(effectID);
+        }
+        const working = operation(call, resent);
         const answer = await unlessOverdue(working, lifecycle);
         if (answer) {
-          const response = explainAnswer(metadata.kind, answer);
+          const response = explainAnswer(metadata.kind, answer, { resent });
           result = encode(response, response.status !== "ok");
         } else {
           cut = true;
@@ -370,6 +386,7 @@ export function createGoComputerMcpServer(
             refusal,
             workspaceName(metadata.target.workspace!),
             metadata.kind === "computer_workspace_remove" ? "removed" : "wrote",
+            resent,
           ),
           true,
         );
@@ -385,6 +402,15 @@ export function createGoComputerMcpServer(
       }
     }
     const content = result.structuredContent;
+    // A first call that is refused had no effect for a later one to point at.
+    if (
+      effectID !== undefined &&
+      !resent &&
+      /^(?:refused|unavailable|unsupported)$/u.test(
+        String((content as { status?: unknown } | undefined)?.status),
+      )
+    )
+      sent.delete(effectID);
     // The log owner keeps the diagnostic only for the read's own path refusal.
     if (
       metadata.kind === "computer_workspace_read" &&
@@ -712,7 +738,7 @@ export function createGoComputerMcpServer(
             target: operationTarget(input),
           },
           ctx.mcpReq.signal,
-          async (call) => {
+          async (call, resent) => {
             // Which request this is, without keeping the command or its input.
             const asked = createHash("sha256")
               .update(JSON.stringify([input, stdin ?? null]))
@@ -752,7 +778,10 @@ export function createGoComputerMcpServer(
                   message:
                     "This operationId already started this command: do not start it again. Read it with computer_shell_read by this operationId and the handle here.",
                 };
-              return explainAnswer("computer_shell_start", result, input.write);
+              return explainAnswer("computer_shell_start", result, {
+                write: input.write,
+                resent,
+              });
             } catch (error) {
               if (error instanceof BridgeError && error.state === "refused")
                 forgetRefused();

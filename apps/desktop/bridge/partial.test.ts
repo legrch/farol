@@ -91,7 +91,11 @@ it("leaves an answer that already says what happened", () => {
 const said = (
   tool: string,
   code: string,
-  { write = false, data }: { write?: boolean; data?: object } = {},
+  {
+    write = false,
+    resent = false,
+    data,
+  }: { write?: boolean; resent?: boolean; data?: object } = {},
 ) => {
   const answer: {
     status: string;
@@ -99,17 +103,16 @@ const said = (
     data?: object;
     message?: string;
   } = { status: "refused", code, ...(data ? { data } : {}) };
-  return explainAnswer(tool, answer, write).message;
+  return explainAnswer(tool, answer, { write, resent }).message;
 };
 const changes = ["write", "edit", "remove"].map(
   (kind) => `computer_workspace_${kind}`,
 );
 // A repeat of an operation that ran before can be refused too, at a Stop's
-// fence or ahead of the check that knows it: a refusal speaks of its own call.
-const unchanged =
-  "This call changed nothing; if this operationId was sent before, that change may have been made: read it with computer_mutation_read.";
-const unstarted =
-  "This call started nothing; if this operationId was sent before, that command may have run: read it with computer_shell_read by its handle.";
+// fence or ahead of the check that knows it: only then does a refusal speak of
+// anything but its own call.
+const unchanged = "This call changed nothing.";
+const unstarted = "This call started nothing.";
 const another = "A new attempt needs a new operationId.";
 
 it.each([false, true])(
@@ -118,6 +121,15 @@ it.each([false, true])(
     const text = said("computer_shell_start", "PROCESS_UNAVAILABLE", { write });
     expect(text).toContain(unstarted);
     expect(text).toContain(another);
+    expect(text).not.toContain("earlier");
+    expect(
+      said("computer_shell_start", "PROCESS_UNAVAILABLE", {
+        write,
+        resent: true,
+      }),
+    ).toContain(
+      `${unstarted} An earlier call with this operationId may have run the command: read it with computer_shell_read by its handle.`,
+    );
   },
 );
 
@@ -135,6 +147,10 @@ it.each(changes)(
       const text = said(tool, code);
       expect(text).toContain(unchanged);
       expect(text).toContain(another);
+      expect(text).not.toContain("earlier");
+      expect(said(tool, code, { resent: true })).toContain(
+        `${unchanged} An earlier call with this operationId may have made the change: read it with computer_mutation_read.`,
+      );
     }
     expect(said(tool, "WORKSPACE_MUTATION_CONFLICT")).toContain(
       "The file already exists or is not what expectedSha256 says.",

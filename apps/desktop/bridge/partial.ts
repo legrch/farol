@@ -220,7 +220,7 @@ function limits(tool: string, data: Fields): (string | undefined)[] {
 export function explainAnswer<T extends Answer>(
   tool: string,
   answer: T,
-  write = false,
+  { write = false, resent = false } = {},
 ): T | (T & { message?: string; data?: Fields }) {
   if (answer.message !== undefined) return answer;
   const data = answer.data as Fields | undefined;
@@ -235,6 +235,7 @@ export function explainAnswer<T extends Answer>(
     notes = [
       explainFailure(tool, answer.status, String(answer.code), {
         write,
+        resent,
         recorded: data !== undefined,
         reason: String(answer.nativeRefusalReason),
       }),

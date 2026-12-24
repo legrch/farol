@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { explainFailure, toolKinds } from "./answers.ts";
+import { explainFailure, toolKinds, before } from "./answers.ts";
 
 const root = new URL("../../../", import.meta.url);
 const source = (path: string) => readFileSync(new URL(path, root), "utf8");
@@ -433,7 +433,7 @@ it.each([
   [
     "computer_workspace_write",
     "refused",
-    "This call changed nothing; if this operationId was sent before, that change may have been made: read it with computer_mutation_read. A new attempt needs a new operationId.",
+    "This call changed nothing. A new attempt needs a new operationId.",
   ],
   [
     "computer_workspace_write",
@@ -458,7 +458,7 @@ it.each([
   [
     "coding_task_create",
     "unavailable",
-    "This call did not do what was asked; if this operationId was sent before, read what became of it with coding_task_operation_read. A new request needs a new operationId.",
+    "This call did not do what was asked. A new request needs a new operationId.",
   ],
   [
     "coding_task_create",
@@ -557,4 +557,6 @@ it("gives the caller's page the sentences the tools say", () => {
         sentence.replace(/ A new (?:attempt|request) needs.*$/u, ""),
       );
     }
+  for (const sentence of Object.values(before))
+    expect(page).toContain(sentence);
 });
