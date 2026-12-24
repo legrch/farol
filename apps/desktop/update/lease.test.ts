@@ -228,7 +228,10 @@ describe("promotion lease", () => {
     const handle = await acquirePromotionLease(root, "gen-a", "promotion");
     expect(isPromotionLeaseHeldSync(root)).toBe(true);
     await releasePromotionLease(handle!);
-    expect(isPromotionLeaseHeldSync(root)).toBe(false);
+    // A lock just released can look taken for a moment: see ACQUIRE_ATTEMPTS.
+    await expect
+      .poll(() => isPromotionLeaseHeldSync(root), { timeout: 1000, interval: 5 })
+      .toBe(false);
     // The probe never took the lease: an acquire right after it succeeds.
     const again = await acquirePromotionLease(root, "gen-b", "admission");
     expect(again).not.toBeNull();
