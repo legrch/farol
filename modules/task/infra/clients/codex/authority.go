@@ -122,6 +122,30 @@ func (s AuthoritySnapshot) rebound(change func(*Selection)) AuthoritySnapshot {
 	return s
 }
 
+// sealed is the snapshot without the proofs of the controls of a turn. They
+// arrive while an engine runs and say nothing of what a read may see, so a sealed
+// read is held to everything else.
+func (s AuthoritySnapshot) sealed() AuthoritySnapshot {
+	s.Message, s.Interrupt, s.Measured = MessageQualification{}, InterruptQualification{}, false
+	return s
+}
+
+// admits says current is this snapshot, or it with a proof where it had none.
+// What was sealed without a proof keeps the rights it was sealed with; a proof
+// that is gone or another one is refused, as any other difference is.
+func (s AuthoritySnapshot) admits(current AuthoritySnapshot) bool {
+	if s.Message == (MessageQualification{}) {
+		current.Message = s.Message
+	}
+	if s.Interrupt == (InterruptQualification{}) {
+		current.Interrupt = s.Interrupt
+	}
+	if !s.Measured {
+		current.Measured = false
+	}
+	return current == s
+}
+
 func (s AuthoritySnapshot) check() error {
 	switch s.State {
 	case AuthorityUnknown:
@@ -195,8 +219,9 @@ func (a *SelectionAuthority) read(ctx context.Context) error {
 		return err
 	}
 	// Every captured value remains fixed, including approval/access, setup,
-	// both generations and optional full-selection follow-up qualification.
-	if current != a.selected {
+	// both generations and optional full-selection follow-up qualification. Only
+	// a proof of a control may join a snapshot that had none.
+	if !a.selected.admits(current) {
 		return task.ErrIdentity
 	}
 	return nil

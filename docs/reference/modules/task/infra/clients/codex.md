@@ -313,13 +313,14 @@ of the lost start, and reads only `thread/read`,
 when all of this holds: the exact project/writer/model-bound thread has exactly
 one newer turn; the same page reaches the known, ended turn, or with no known
 turn the thread has one turn and no more; and the `clientId` of the first user
-message of that turn is that ID. A lookup needs the message witness below, and a
-known turn also the follow-up witness, which covers the newest-first order.
+message of that turn is that ID. A lookup needs no message witness: only a start that had
+it was sent with an ID, and the ID in the turn is the proof. A known turn needs
+the follow-up witness, which covers the newest-first order.
 
 Not found is a complete, valid read without exactly one such turn. A lookup that
 could not be made or read is an error that wraps `task.ErrUnknown`, never "not
 found": an unavailable client, a lost connection or an elapsed budget, another
-thread, a missing message witness, a page without rows or cursor, a malformed or
+thread, a page without rows or cursor, a malformed or
 repeated row, a thread that ends without its known turn, a page that holds no
 known turn although it had room for it, a page with a cursor and no turn at all,
 a newer turn after one that still runs, a `clientId` that is neither null nor a

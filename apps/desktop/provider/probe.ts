@@ -46,6 +46,7 @@ export type CodexProbeCommand = Readonly<{
   environment: Readonly<Record<string, string>>;
   timeoutMs: number;
   maxBufferBytes: number;
+  signal?: AbortSignal | undefined;
 }>;
 
 export type CodexProbeRunner = (
@@ -234,12 +235,18 @@ async function prepareScratchRoot(root: string): Promise<void> {
   }
 }
 
-// A probe past its time or past its output is ended with everything it started:
-// the npm entry of Codex is a wrapper around the native program, and ending the
-// wrapper alone leaves that program running. The probe runs in a group of its
-// own, which is asked to end and then, what has not, is killed.
+// A probe past its time or past its output, or one that is given up, is ended
+// with everything it started: the npm entry of Codex is a wrapper around the
+// native program, and ending the wrapper alone leaves that program running. The
+// probe runs in a group of its own, which is asked to end and then, what has
+// not, is killed.
 const runCodexProbe: CodexProbeRunner = async (command) =>
   new Promise((resolve, reject) => {
+    // Nothing is started for a check that was already given up.
+    if (command.signal?.aborted) {
+      reject(new Error("CODEX_HOST_PROBE_FAILED"));
+      return;
+    }
     const child = spawn(command.executablePath, [...command.arguments], {
       cwd: command.cwd,
       env: { ...command.environment },
@@ -271,6 +278,11 @@ const runCodexProbe: CodexProbeRunner = async (command) =>
       }, END_GRACE_MS);
     };
     const limit = setTimeout(end, command.timeoutMs);
+    command.signal?.addEventListener("abort", end, { once: true });
+    const settled = () => {
+      clearTimeout(limit);
+      command.signal?.removeEventListener("abort", end);
+    };
     const collect = (into: Buffer[]) => {
       let bytes = 0;
       return (chunk: Buffer) => {
@@ -282,12 +294,12 @@ const runCodexProbe: CodexProbeRunner = async (command) =>
     child.stdout.on("data", collect(output));
     child.stderr.on("data", collect(errors));
     child.once("error", (error) => {
-      clearTimeout(limit);
+      settled();
       reject(error);
     });
     child.once("close", (code) => {
       if (ending) return;
-      clearTimeout(limit);
+      settled();
       if (code !== 0) reject(new Error("CODEX_HOST_PROBE_FAILED"));
       else
         resolve({
@@ -376,6 +388,8 @@ export async function probeCodexHost(
       canonicalPath: string;
       sha256: string;
     }>;
+    /** Gives the check up: a running command is ended and it fails. */
+    signal?: AbortSignal;
   }>,
   dependencies: ProbeDependencies = {},
 ): Promise<CodexHostProbe> {
@@ -401,6 +415,7 @@ export async function probeCodexHost(
       TERM: "dumb",
     },
     maxBufferBytes: MAX_OUTPUT_BYTES,
+    signal: input.signal,
   } as const;
   try {
     let versionOutput: string;

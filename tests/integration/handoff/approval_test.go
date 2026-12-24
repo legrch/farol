@@ -93,6 +93,13 @@ func (m *machine) approve() {
 // it only publishes.
 func (m *machine) selectCodex(version string) {
 	m.t.Helper()
+	m.version = version
+	m.decide("host.select-codex", "codexHost", m.checked())
+}
+
+// checked is what the desktop states of a check of the Codex of m.version.
+func (m *machine) checked() map[string]any {
+	version := m.version
 	const protocol = "codex-app-server/v2"
 	base, handoff, followup := strings.Repeat("c", 64), strings.Repeat("d", 64), strings.Repeat("e", 64)
 	witness := func(contract map[string]any) map[string]any {
@@ -107,11 +114,10 @@ func (m *machine) selectCodex(version string) {
 	if !slices.Contains(m.controls, "message") && !m.unreadSchema {
 		controls["messageLacking"] = true
 	}
-	m.version = version
-	m.decide("host.select-codex", "codexHost", map[string]any{"executablePath": m.executable, "executableSha256": m.sha256,
+	return map[string]any{"executablePath": m.executable, "executableSha256": m.sha256,
 		"version": version, "protocol": protocol, "schemaSha256": base, "buildId": buildID, "taskControls": controls, "taskSource": map[string]any{
 			"handoff":  witness(map[string]any{"version": version, "protocol": protocol, "schemaSha256": handoff, "projectBoundCreateStatus": true}),
-			"followup": witness(map[string]any{"kind": "codex-followup-schema/v1", "protocol": protocol, "baseSchemaSha256": handoff, "schemaSha256": followup})}})
+			"followup": witness(map[string]any{"kind": "codex-followup-schema/v1", "protocol": protocol, "baseSchemaSha256": handoff, "schemaSha256": followup})}}
 }
 
 // verify checks the folder as it is approved now.
@@ -158,9 +164,26 @@ func (m *machine) saved() (held saved) {
 // publish serves the saved document, as the window does at its start.
 func (m *machine) publish() {
 	m.t.Helper()
-	if served := ok[wire.SettingsDocumentAnswer](m.engine.line, "computer.settings.document.publish", "SettingsDocumentAnswer", wire.Empty{}, m.next("publish")); served.Status != "done" || served.State.Served != "granted" {
+	m.published(wire.SettingsDocumentPublish{})
+}
+
+// published serves the approval anew, and tells the state that answers.
+func (m *machine) published(body wire.SettingsDocumentPublish) wire.SettingsDocumentState {
+	m.t.Helper()
+	served := ok[wire.SettingsDocumentAnswer](m.engine.line, "computer.settings.document.publish", "SettingsDocumentAnswer", body, m.next("publish"))
+	if served.Status != "done" || served.State.Served != "granted" {
 		m.t.Fatal("the publication ", served.Status, " ", text(served.Code), " ", served.State.Served)
 	}
+	return served.State
+}
+
+// proves gives the engine the check the desktop makes by itself, which nobody
+// decides and no settings keep.
+func (m *machine) proves() wire.SettingsDocumentState {
+	m.t.Helper()
+	raw, err := json.Marshal(m.checked())
+	must(m.t, err)
+	return m.published(wire.SettingsDocumentPublish{Measured: new(string(raw))})
 }
 
 func identity(m *machine) (device, inode string) {

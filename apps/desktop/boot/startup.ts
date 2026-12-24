@@ -9,6 +9,9 @@ import { createStartup } from "../host/startup";
 import { traceStartupQuit } from "../quit/listen";
 import { admitBehindSplash, presentLaunch } from "../shell/present";
 import { quitOnLastWindow } from "../window/listen";
+import { startCodexRecheck } from "../host/recheck";
+import { recordedCodexProbe } from "../operations/codex";
+import { probeCodexHost } from "../provider/probe";
 import { withInstalledStartupFence } from "../update/host";
 import { createUpdateRelaunchObserver } from "../update/relaunch";
 import type { DesktopBase } from "./base";
@@ -150,5 +153,16 @@ export async function startDesktop(
     const driftSettled = await done.withdrawDriftedWorkspaceChecksAtLaunch();
     proceed();
     resumeConnector(base, done, admission, driftSettled);
+    // Beside the start: only Quit waits for it.
+    startCodexRecheck(
+      {
+        documents: () => cells.desk.goCore.get()?.documents,
+        admission: done.desktopAdmission,
+        probe: recordedCodexProbe(done.operationsStore, probeCodexHost),
+        scratchRoot: () => statePaths().codexHostProbe,
+        buildId: base.environment.buildIdentity.buildId,
+      },
+      cells.work.hostCheckClients,
+    );
   });
 }

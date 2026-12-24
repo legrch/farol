@@ -117,7 +117,7 @@ export type ConfigurationHostPorts = Readonly<{
   setActiveCodexAgentCheck: (value: ActiveCodexAgentCheck | null) => void;
   activeProductAgentSession: () => object | null;
   pendingProductAgentTaskId: () => string | null;
-  hostCheckClients: Set<CodexAppServerClient>;
+  hostCheckClients: Set<Pick<CodexAppServerClient, "close">>;
   buildIdentity: () => Readonly<{ buildId: string; version: string }>;
   desktopAdmission: Pick<DesktopAdmission, "occupied" | "reserveAdmitted">;
   authority: Pick<DesktopAuthority, "hold">;

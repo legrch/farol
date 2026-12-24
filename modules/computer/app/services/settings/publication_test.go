@@ -203,6 +203,41 @@ func TestPublishServesTheCurrentDocument(t *testing.T) {
 	}
 }
 
+// What a check nobody asked for found is taken under the turn over the saved
+// document. Nothing is written, and the approval is served anew only where that
+// changed what publications carry.
+func TestPublishThatTakesWritesNothing(t *testing.T) {
+	saved := verified(t)
+	for name, row := range map[string]struct {
+		takes, behind bool
+		status        Status
+		order         string
+	}{
+		"nothing taken":           {behind: true, status: Refused},
+		"held for no publication": {takes: true, status: Done},
+		"told to the publication": {takes: true, behind: true, status: Done, order: "amend"},
+	} {
+		s, w := open(t, saved)
+		w.behind, w.asked = row.behind, nil
+		before, _ := s.Snapshot(t.Context(), SnapshotQuery{})
+		given := 0
+		got, err := s.Publish(t.Context(), PublishCommand{Takes: func(d *document.Object) bool {
+			if len(s.turn) != 1 || !document.Same(d, before.Document) {
+				t.Error(name, "not the saved document under the turn")
+			}
+			given++
+			return row.takes
+		}})
+		if order := w.order(); err != nil || got.Status != row.status || order != row.order || given != 1 {
+			t.Fatalf("%s: %+v %v %q", name, got, err, order)
+		}
+		// A taken measurement is a new state: what the desktop is asked for changed.
+		if (got.Sequence > before.Sequence) != row.takes {
+			t.Fatal(name, "sequence", before.Sequence, got.Sequence)
+		}
+	}
+}
+
 // Every withdrawal is a new state to show, whatever became of what it was made
 // for: a reader must not keep offering an approval that is no longer served.
 func TestAWithdrawnApprovalIsAlwaysShown(t *testing.T) {

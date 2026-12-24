@@ -3,6 +3,8 @@
 package handoff_test
 
 import (
+	"encoding/base64"
+	"encoding/json"
 	"slices"
 	"testing"
 
@@ -54,6 +56,110 @@ func TestAfterARestartAProofIsMeasuredAgain(t *testing.T) {
 		t.Fatalf("stop %+v", stopped)
 	}
 	m.reached(1, 1, 0, 1)
+}
+
+// After a restart the engine holds no proof and says which Codex to check. The
+// check the desktop makes by itself writes nothing to the settings, works while
+// the connector runs and gives the actions back.
+func TestTheDesktopsOwnCheckGivesTheActionsBack(t *testing.T) {
+	t.Parallel()
+	m := ready(t, control)
+	made := m.create("create-1", "goal")
+	m.codex.finish(t, threadOf(made), "done")
+	m.is(made, "create-1", "completed")
+	m.restart("killed")
+	wanted := m.published(wire.SettingsDocumentPublish{})
+	if wanted.Unproven == nil || wanted.Unproven.ExecutableSha256 != m.sha256 || wanted.Unproven.ExecutablePath != m.executable {
+		t.Fatalf("wanted %+v", wanted.Unproven)
+	}
+	m.connect()
+	m.refused("task.handoff.continue", following(made, "create-1", "next"), "continue-0", "TASK_CAPABILITY_UNAVAILABLE")
+	proven := m.proves()
+	if proven.Unproven != nil {
+		t.Fatalf("still wanted %+v", proven.Unproven)
+	}
+	// A record of a check would say when it was made. The connector writes what it
+	// saves elsewhere.
+	if before, after := hosts(t, wanted), hosts(t, proven); before != after {
+		t.Fatal("the check wrote ", before, " then ", after)
+	}
+	m.mutation("task.handoff.continue", following(made, "create-1", "next"), "continue-1", "ok")
+	m.reached(1, 2, 0, 0)
+}
+
+// The desktop's check can end while a look is at Codex. It only adds proofs, so
+// the look ends as it would have, at whichever of its requests it was. A change
+// cannot be under way then: after a restart none is taken before the proofs.
+func TestProofsThatArriveEndNoLookUnderWay(t *testing.T) {
+	t.Parallel()
+	m := ready(t, control)
+	made := m.create("create-1", "goal")
+	var steps []string
+	for n, reached := 1, true; reached; n++ {
+		// The restart forgets the proofs.
+		m.restart("killed")
+		m.connect()
+		arrived, release := m.codex.holdNth(n)
+		answer := m.chat.ask("task.handoff.status", wire.TaskHandoffStatusRequest{TaskId: made.TaskId}, "")
+		var response *wire.Response
+		select {
+		case method := <-arrived:
+			steps = append(steps, method)
+			m.proves()
+			release()
+			response = <-answer
+		case response = <-answer:
+			reached = false
+		}
+		if response == nil || response.Result == nil || response.Result.Status != "ok" {
+			t.Fatal("proofs at step ", n, " of ", steps, ": ", told(response))
+		}
+		if seen := read[wire.TaskHandoffStatus](t, "TaskHandoffStatus", *response.Result); !seen.Observed || seen.Row.Lifecycle != "running" {
+			t.Fatalf("proofs at step %d of %v: %+v", n, steps, seen)
+		}
+	}
+	if !slices.Contains(steps, "thread/turns/list") {
+		t.Fatal("never held while the turn was read, only at ", steps)
+	}
+}
+
+// hosts is what the settings of a state keep of the hosts.
+func hosts(t *testing.T, state wire.SettingsDocumentState) string {
+	t.Helper()
+	raw, err := base64.StdEncoding.DecodeString(text(state.Document))
+	must(t, err)
+	var saved struct{ NativeHosts json.RawMessage }
+	must(t, json.Unmarshal(raw, &saved))
+	if saved.NativeHosts == nil {
+		t.Fatal("no hosts in ", string(raw))
+	}
+	return string(saved.NativeHosts)
+}
+
+// Without the right to control nothing is checked unless an earlier launch left a
+// task that is not seen at its end, which its owner may have to stop.
+func TestALaunchWithoutTheRightWantsACheckOnlyOverAnUnfinishedTask(t *testing.T) {
+	t.Parallel()
+	for name, finished := range map[string]bool{"unfinished": false, "finished": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			m := ready(t, control)
+			made := m.create("create-1", "goal")
+			if finished {
+				m.codex.finish(t, threadOf(made), "done")
+				m.is(made, "create-1", "completed")
+			}
+			m.rights = ""
+			m.restart("killed")
+			state := m.published(wire.SettingsDocumentPublish{})
+			if (state.Unproven != nil) == finished {
+				t.Fatalf("wanted %+v", state.Unproven)
+			}
+			if !finished && m.proves().Unproven != nil {
+				t.Fatal("still wanted")
+			}
+		})
+	}
 }
 
 // A status with evidence reports the work of a turn that was seen to end, and none

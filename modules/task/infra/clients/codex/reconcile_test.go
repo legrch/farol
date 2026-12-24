@@ -90,14 +90,40 @@ func TestSourceOnlyNewTurnAfterAKnownOneNeedsTheFollowupWitness(t *testing.T) {
 	}
 }
 
-// Without the message witness neither the ID nor the order it is read in is
-// qualified, so nothing is read.
-func TestSourceOnlyNewTurnNeedsTheMessageWitness(t *testing.T) {
-	for _, known := range []task.Reference{completeRef(), {ThreadID: "thread-exact"}} {
+// The message witness is held in memory, so a restart forgets it. A lost start
+// is looked for without it, and its own operation ID alone names the turn.
+func TestSourceOnlyNewTurnMatchesTheSentIDWithoutTheMessageWitness(t *testing.T) {
+	added := map[string]any{"id": "turn-lost", "status": "inProgress"}
+	for name, tc := range map[string]struct {
+		named any
+		found bool
+	}{
+		"the sent ID":      {named: "op-lost", found: true},
+		"another ID":       {named: "op-other"},
+		"no ID":            {named: nil},
+		"the sent as text": {named: nil},
+	} {
 		c, f := newFollowupFixture(t)
-		id, found, err := c.NewTurn(context.Background(), c.selection.Binding, known, "op-lost")
-		if id != "" || found || !errors.Is(err, task.ErrUnknown) || len(f.requests) != 0 {
-			t.Fatal(known, id, found, err, len(f.requests))
+		turns := []any{added, map[string]any{"id": "turn-exact", "status": "completed"}}
+		f.handle = func(q fixtureRequest) (any, bool) {
+			switch q.method {
+			case "thread/turns/list":
+				return map[string]any{"data": turns, "nextCursor": nil}, false
+			case "thread/items/list":
+				text := "work"
+				if name == "the sent as text" {
+					text = "op-lost"
+				}
+				return openedWith(q, userMessage(tc.named, text)), false
+			}
+			return followupResponse(f, q)
+		}
+		id, found, err := c.NewTurn(context.Background(), c.selection.Binding, completeRef(), "op-lost")
+		if found != tc.found || found != (id == "turn-lost") || !found && id != "" || err != nil {
+			t.Fatal(name, id, found, err)
+		}
+		if len(f.seen("turn/start"))+len(f.seen("turn/steer"))+len(f.seen("turn/interrupt")) != 0 {
+			t.Fatal(name, "a read sent an effect")
 		}
 	}
 }

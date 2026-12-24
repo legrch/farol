@@ -2,13 +2,17 @@ package policy
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/modules/computer/app/ports/peer"
 	service "github.com/legrch/farol/modules/computer/app/services/settings"
+	"github.com/legrch/farol/modules/computer/domain/document"
 )
 
 // What a recorded host says of the further controls travels with the
@@ -23,26 +27,33 @@ func TestMeasuredControlsTravelBesideTheSavedFacts(t *testing.T) {
 	var absent *Measured
 	absent.Enable(true)
 	absent.read(recorded(message))
-	if absent.behind() || absent.publishing() != nil {
+	if absent.behind() || publishing(absent) != nil {
 		t.Fatal("an absent owner held something")
 	}
 
+	// A launch without control holds the proof for the owner and publishes none.
 	off := new(Measured)
+	if off.Held() != nil || absent.Held() != nil {
+		t.Fatal("something was invented")
+	}
 	off.read(recorded(message))
-	if off.behind() || off.publishing() != nil {
+	if off.behind() || publishing(off) != nil {
 		t.Fatal("a launch without control published a proof")
+	}
+	if held := off.Held(); held == nil || held.ExecutableSha256 != digest || held.Message == nil {
+		t.Fatalf("held %+v", held)
 	}
 
 	m := new(Measured)
 	m.Enable(true)
-	if m.behind() || m.publishing() != nil {
+	if m.behind() || publishing(m) != nil {
 		t.Fatal("something was invented")
 	}
 	m.read(recorded(message))
 	if !m.behind() {
 		t.Fatal("a new proof is not owed to a publication")
 	}
-	got := m.publishing()
+	got := publishing(m)
 	if got == nil || got.ExecutableSha256 != digest || got.Message == nil || got.Message.SchemaSha256 != other || got.Interrupt != nil || m.behind() {
 		t.Fatalf("published %+v", got)
 	}
@@ -59,7 +70,7 @@ func TestMeasuredControlsTravelBesideTheSavedFacts(t *testing.T) {
 	if !m.behind() {
 		t.Fatal("a withdrawn proof is not owed to a publication")
 	}
-	if got := m.publishing(); got == nil || got.ExecutableSha256 != digest || got.Message != nil || got.Interrupt != nil || m.behind() {
+	if got := publishing(m); got == nil || got.ExecutableSha256 != digest || got.Message != nil || got.Interrupt != nil || m.behind() {
 		t.Fatalf("a withdrawn proof stayed published %+v", got)
 	}
 }
@@ -105,7 +116,7 @@ func (o *turns) Change(_ context.Context, command service.ChangeCommand) (*servi
 	o.inside <- struct{}{}
 	<-o.release
 	outcome := service.Outcome{Status: service.Done}
-	o.carried <- o.measured.publishing().ExecutableSha256
+	o.carried <- publishing(o.measured).ExecutableSha256
 	if command.Beside == nil {
 		undo()
 	}
@@ -188,7 +199,7 @@ func TestAMeasurementCountsOnlyWithItsWrittenRecord(t *testing.T) {
 			if !carried {
 				t.Fatal(name, applied, "the record's publication would carry nothing")
 			}
-			if got := m.publishing(); (got != nil) != tc.counts {
+			if got := publishing(m); (got != nil) != tc.counts {
 				t.Fatalf("%s applied %t: %+v", name, applied, got)
 			}
 		}
@@ -197,13 +208,174 @@ func TestAMeasurementCountsOnlyWithItsWrittenRecord(t *testing.T) {
 	m, carried := new(Measured), false
 	m.Enable(true)
 	m.read(Asked{Kind: "codexHost", Input: []byte(record(proven).Input)})
-	first := m.publishing()
+	first := publishing(m)
 	d := Document{Owner: &writing{owner: owner{t: t, outcome: service.Outcome{Status: service.Refused}}, measured: m, carried: &carried}, Claim: Lifetime(), Measured: m}
 	apply, err := d.Applied(record(""))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := apply(context.Background()); err != nil || !carried || m.behind() || m.publishing() != first {
+	if _, err := apply(context.Background()); err != nil || !carried || m.behind() || publishing(m) != first {
 		t.Fatal("an earlier proof was lost", err)
 	}
+}
+
+// chosen is a saved document with a task route over one checked Codex.
+func chosen(t *testing.T, digest, route, verification string) *document.Object {
+	t.Helper()
+	saved, err := document.Decode([]byte(`{"nativeHosts":{"taskRoute":` + route + `,"codex":{"executablePath":"/bin/codex","executableSha256":"` + digest + `","version":"1.2.3","protocol":"codex-app-server/v2","schemaSha256":"` + digest + `","localVerification":` + verification + `}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return saved.(*document.Object)
+}
+
+func checked(path, digest string) Asked {
+	return Asked{Kind: "codexHost", Input: []byte(`{"executablePath":"` + path + `","executableSha256":"` + digest + `","version":"1.2.3","protocol":"codex-app-server/v2","schemaSha256":"` + digest + `","buildId":"` + digest + `","taskSource":null,"taskControls":{}}`)}
+}
+
+// The desktop is asked to check by itself only where a measurement would be used
+// and none of the chosen file is held.
+func TestUnprovenNamesTheChosenCodexOnlyWhereAMeasurementIsWanted(t *testing.T) {
+	digest, other := strings.Repeat("a", 64), strings.Repeat("b", 64)
+	saved := chosen(t, digest, `{}`, `{}`)
+	want := wire.SettingsDocumentUnproven{ExecutablePath: "/bin/codex", ExecutableSha256: digest}
+
+	var absent *Measured
+	off := new(Measured)
+	if absent.unproven(saved) != nil || off.unproven(saved) != nil {
+		t.Fatal("asked where nothing would use it")
+	}
+	// Without the switch only an unfinished task asks, and it is read once.
+	asked := 0
+	owed := new(Measured)
+	owed.Owe(func() bool { asked++; return true })
+	for range 2 {
+		if got := owed.unproven(saved); got == nil || *got != want {
+			t.Fatalf("owed %+v", got)
+		}
+	}
+	none := new(Measured)
+	none.Owe(func() bool { return false })
+	if asked != 1 || none.unproven(saved) != nil {
+		t.Fatal("read", asked)
+	}
+
+	on := new(Measured)
+	on.Enable(true)
+	on.Owe(func() bool { t.Error("the journal was read where the switch is on"); return false })
+	if got := on.unproven(saved); got == nil || *got != want {
+		t.Fatalf("enabled %+v", got)
+	}
+	for name, without := range map[string]*document.Object{
+		"no document": nil,
+		"no route":    chosen(t, digest, `null`, `{}`),
+		"disproven":   chosen(t, digest, `{}`, `null`),
+	} {
+		if got := on.unproven(without); got != nil {
+			t.Fatal(name, got)
+		}
+	}
+	on.read(checked("/bin/codex", other))
+	if on.unproven(saved) == nil {
+		t.Fatal("another file's measurement counted")
+	}
+	on.read(checked("/bin/codex", digest))
+	if got := on.unproven(saved); got != nil {
+		t.Fatal("asked again", got)
+	}
+}
+
+// A check nobody asked for is taken only for the chosen path and file, and never
+// in the place of one already held.
+func TestRecheckTakesOnlyTheChosenFile(t *testing.T) {
+	digest, other := strings.Repeat("a", 64), strings.Repeat("b", 64)
+	saved := chosen(t, digest, `{}`, `{}`)
+	m := new(Measured)
+	m.Enable(true)
+	for name, asked := range map[string]Asked{
+		"another path":    checked("/bin/other", digest),
+		"another digest":  checked("/bin/codex", other),
+		"another version": {Kind: hostKind, Input: []byte(strings.Replace(string(checked("/bin/codex", digest).Input), "1.2.3", "1.2.4", 1))},
+		"another schema":  {Kind: hostKind, Input: []byte(strings.Replace(string(checked("/bin/codex", digest).Input), `"schemaSha256":"`+digest, `"schemaSha256":"`+other, 1))},
+		"not a check":     {Kind: hostKind, Input: []byte(`{}`)},
+		"not JSON":        {Kind: hostKind, Input: []byte(`{`)},
+	} {
+		if m.recheck(saved, asked) || m.Held() != nil {
+			t.Fatal(name, m.Held())
+		}
+	}
+	if !m.recheck(saved, checked("/bin/codex", digest)) || m.Held() == nil || m.Held().ExecutableSha256 != digest {
+		t.Fatal("not taken", m.Held())
+	}
+	first := m.Held()
+	if m.recheck(saved, checked("/bin/codex", digest)) || m.Held() != first {
+		t.Fatal("replaced what was held")
+	}
+}
+
+// publishes gives a publication what it takes, over the saved document.
+type publishes struct {
+	owner
+	saved *document.Object
+	took  []bool
+}
+
+func (o *publishes) Publish(_ context.Context, command service.PublishCommand) (*service.PublishResult, error) {
+	status := service.Done
+	if command.Takes != nil {
+		taken := command.Takes(o.saved)
+		o.took = append(o.took, taken)
+		if !taken {
+			status = service.Refused
+		}
+	}
+	return &service.PublishResult{Outcome: service.Outcome{Status: status, Document: o.saved, Served: peer.Served{Kind: peer.ServedNone}}}, nil
+}
+
+// The publication method takes the desktop's own check, and every state says
+// what is still wanted of it.
+func TestAPublicationTakesTheDesktopsOwnCheck(t *testing.T) {
+	digest := strings.Repeat("a", 64)
+	o := &publishes{owner: owner{t: t}, saved: chosen(t, digest, `{}`, `{}`)}
+	m := new(Measured)
+	m.Enable(true)
+	// A connector that runs refuses a publication, and no check: a check that is
+	// taken withdraws nothing.
+	held := 0
+	d := Document{Owner: o, Claim: Lifetime(), Measured: m, Hold: func(context.Context) (func(), string) {
+		if held++; held > 1 {
+			return nil, "CONNECTOR_STOP_REQUIRED"
+		}
+		return func() {}, ""
+	}}
+	body := func(asked Asked) string {
+		raw, err := json.Marshal(wire.SettingsDocumentPublish{Measured: new(string(asked.Input))})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	_, answer := call(t, d, "computer.settings.document.publish", "publish-1", `{}`)
+	if answer.Status != "done" || answer.State.Unproven == nil || answer.State.Unproven.ExecutableSha256 != digest || len(o.took) != 0 {
+		t.Fatalf("a plain publication %+v", answer)
+	}
+	_, answer = call(t, d, "computer.settings.document.publish", "publish-2", body(checked("/bin/other", digest)))
+	if answer.Status != "refused" || answer.State.Unproven == nil || m.Held() != nil {
+		t.Fatalf("another file %+v", answer)
+	}
+	_, answer = call(t, d, "computer.settings.document.publish", "publish-3", body(checked("/bin/codex", digest)))
+	if answer.Status != "done" || answer.State.Unproven != nil || m.Held() == nil || !slices.Equal(o.took, []bool{false, true}) || held != 1 {
+		t.Fatalf("the chosen file %+v %v, held %d", answer, o.took, held)
+	}
+	_, answer = call(t, d, "computer.settings.document.publish", "publish-4", `{}`)
+	if answer.Status != "refused" || answer.Code == nil || *answer.Code != "CONNECTOR_STOP_REQUIRED" || held != 2 {
+		t.Fatalf("a publication beside a connector %+v", answer)
+	}
+}
+
+// publishing is one acknowledged publication of what is held.
+func publishing(m *Measured) *wire.TaskSourceControls {
+	controls := m.offered()
+	m.carried(controls)
+	return controls
 }

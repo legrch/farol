@@ -322,6 +322,59 @@ func TestSelectedCodexReadWireRefusesAChangedOwnerWithoutAskingTheReader(t *test
 	}
 }
 
+// The desktop's own check amends the publication a connector serves. Its proofs
+// are no part of what the selected read is sealed to: the read goes on over the
+// slot it was opened on and over a new one, whether or not a reader was claimed
+// before.
+func TestSelectedCodexReadWireHoldsWhenProofsJoinThePublication(t *testing.T) {
+	for name, first := range map[string]bool{"claimed before": true, "not claimed yet": false} {
+		t.Run(name, func(t *testing.T) {
+			s, f, endpoint, opened := selectedReadConnectorWith(t, func(s *computerConnector, f *taskReadSourceFixture) {
+				// Every read claims, as the native runtime does.
+				s.root.codexRead = selectedRead("codex", thread.ReaderFunc(func(ctx context.Context, in thread.Request) (*thread.Response, error) {
+					claimed, err := f.publication.f.profile.SelectPublishedCodexRead(ctx, f.input)
+					if err != nil {
+						return nil, err
+					}
+					return claimed.Read(ctx, in)
+				}))
+			})
+			read := func(when string) {
+				t.Helper()
+				out, err := endpoint.methods[selectedCodexReadMethod].Handle(context.Background(), desktop.Request{Body: []byte(`{"includeResult":true}`)})
+				if err != nil || out.Status != "ok" {
+					t.Fatal(when, out, err)
+				}
+			}
+			if first {
+				read("before the proofs")
+			}
+			p := f.publication
+			source := p.metadata
+			proof := func(kind string) *wire.TaskSourceControl {
+				return &wire.TaskSourceControl{Kind: kind, Protocol: source.Protocol, BaseSchemaSha256: source.HandoffSchemaSha256, SchemaSha256: strings.Repeat("9", 64)}
+			}
+			facts := p.sourceFacts(t, &source, &wire.TaskCodexReadSelection{ThreadId: "thread-exact", TurnId: "turn-1"})
+			facts.Controls = &wire.TaskSourceControls{ExecutableSha256: source.ExecutableSha256,
+				Message: proof(codexclient.MessageSchemaKind), Interrupt: proof(codexclient.InterruptSchemaKind)}
+			amended, err := s.root.publisher().Amend(context.Background(), s.root.known().Publication, wire.ComputerAuthorityPublishRequest{TaskCurrentSettings: facts})
+			if held := s.root.task().Codex; err != nil || !amended || held.Message == (codexclient.MessageQualification{}) || held.Interrupt == (codexclient.InterruptQualification{}) {
+				t.Fatal("the publication was not amended with its proofs", amended, err, held)
+			}
+			read("on the slot opened before them")
+			read("again")
+			if out, err := s.Close(context.Background(), "close-read", wire.ComputerConnectorClose{Binding: opened.Endpoint.Binding}); err != nil || !out.Closed {
+				t.Fatal("close", out, err)
+			}
+			again, err := s.Open(context.Background(), "connector-open-again", wire.ComputerConnectorOpen{Publication: p.ingress.receipt(), RuntimeId: "runtime", ConnectorGeneration: "2", LaunchDigest: strings.Repeat("b", 64)})
+			if err != nil || again.CodexRead == nil {
+				t.Fatal("open again", again, err)
+			}
+			read("on a slot opened after them")
+		})
+	}
+}
+
 // A reader that answers nothing proves nothing.
 func TestSelectedCodexReadWireAbsentAnswerStaysUnknown(t *testing.T) {
 	_, _, endpoint, _ := selectedReadConnectorWith(t, func(s *computerConnector, f *taskReadSourceFixture) {

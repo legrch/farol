@@ -298,6 +298,21 @@ func TestALostStartIsFoundAndNeverRepeated(t *testing.T) {
 			m.reached(1, 1, 0, 0)
 		})
 	}
+	// The next engine holds no proof until Codex is checked again, and the lost
+	// start is looked for all the same.
+	t.Run("before Codex is checked again", func(t *testing.T) {
+		t.Parallel()
+		m := ready(t, control)
+		m.codex.drop("turn/start")
+		made := m.mutation("task.handoff.create", m.creating("goal"), "create-1", "unknown")
+		m.restart("killed")
+		m.connect()
+		m.is(made, "create-1", "running")
+		if stored := m.operation("create-1"); stored.Receipt.State != "known" {
+			t.Fatalf("operation %+v", stored)
+		}
+		m.reached(1, 1, 0, 0)
+	})
 	t.Run("Codex runs it later", func(t *testing.T) {
 		t.Parallel()
 		m := ready(t, control)

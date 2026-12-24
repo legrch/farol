@@ -79,6 +79,29 @@ func selectedRoot(root profile.Root) FilesystemRoot {
 	return FilesystemRoot{ProfileID: root.ProfileID, Path: root.Path, Device: root.Device, Inode: root.Inode}
 }
 
+// Unfinished reports a task no Chat turn started that is not seen at its end: one
+// with an operation pending, or running, or of a lifecycle nobody saw. It takes
+// no lease and makes nothing, so it is good only for what no harm comes of when
+// it is wrong: a journal that is not there or cannot be read holds none.
+func Unfinished(root profile.Root) bool {
+	selected := selectedRoot(root)
+	bytes, err := peekImage(selected)
+	if err != nil {
+		return false
+	}
+	image, err := filesystemDecode(bytes)
+	if err != nil || image.ProfileID != selected.ProfileID {
+		return false
+	}
+	for _, s := range image.Tasks {
+		handedOff := s.Task.Parent == (task.Parent{}) && s.Task.Admission != (task.ExecutionAdmission{})
+		if handedOff && (s.Pending != "" || s.Task.Lifecycle == task.Running || s.Task.Lifecycle == task.Unknown) {
+			return true
+		}
+	}
+	return false
+}
+
 // The unexported storage seam supports hermetic logic/fault tests; production
 // OpenFilesystem always supplies the native private-root implementation.
 type filesystemStorage interface {

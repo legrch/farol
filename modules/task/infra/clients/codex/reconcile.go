@@ -17,10 +17,12 @@ func (c *Client) NewTurn(parent context.Context, b task.Binding, known task.Refe
 		return "", false, task.ErrUnknown
 	}
 	defer leave()
-	// The message witness covers the ID and the order of a turn's items. A known
-	// turn is a follow-up's parent, and only the follow-up witness covers the
+	// No message witness is asked for: it is held in memory, and only a start that
+	// had it was sent with an ID. That the one newer turn names this ID is the
+	// proof itself, and a Codex that keeps none shows no such turn. A known turn
+	// is a follow-up's parent, and only the follow-up witness covers the
 	// newest-first order that finds what came after it.
-	if !task.ID(messageID) || !c.message.valid(c.selection) || b != c.selection.Binding || known.SessionID != "" || known.InvocationID != "" || !providerID(known.ThreadID) ||
+	if !task.ID(messageID) || b != c.selection.Binding || known.SessionID != "" || known.InvocationID != "" || !providerID(known.ThreadID) ||
 		(known.TurnID != "" && (!providerID(known.TurnID) || !c.followup.valid(c.selection))) {
 		return "", false, task.ErrUnknown
 	}
