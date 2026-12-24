@@ -16,10 +16,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/inspection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/pkg/command"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/pkg/limit"
 	"github.com/legrch/farol/pkg/pipe"
+	"github.com/legrch/netgex/command"
 )
 
 // TerminalName is the exact first argument of the terminal record.

@@ -10,7 +10,7 @@ import (
 
 	updaterapp "github.com/legrch/farol/apps/engine/modules/release/app/services/updater"
 	updaterdomain "github.com/legrch/farol/apps/engine/modules/release/domain/updater"
-	"github.com/legrch/farol/pkg/command"
+	"github.com/legrch/netgex/command"
 )
 
 // These tests pin the behavior carried over from the former boot entries

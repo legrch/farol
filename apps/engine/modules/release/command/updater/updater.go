@@ -11,7 +11,7 @@ import (
 
 	updaterapp "github.com/legrch/farol/apps/engine/modules/release/app/services/updater"
 	updaterdomain "github.com/legrch/farol/apps/engine/modules/release/domain/updater"
-	"github.com/legrch/farol/pkg/command"
+	"github.com/legrch/netgex/command"
 )
 
 // The exact first arguments that select the commands. They are flat,

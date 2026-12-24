@@ -309,11 +309,11 @@ the catch-alls `value`, `controller`, `adapter`, `shape`, `group` and `links`,
 as `errors`, and the platform or placeholder names `darwin`, `linux`, `unix` and
 `other`. Any further word is admitted only in review.
 
-The shared command-line mechanism is two kits: `pkg/command`, the table of
-modes, and `pkg/pipe`, the inherited streams of a one-shot command. They import
+The shared command-line mechanism is the table of modes, `netgex/command`, and
+one kit, `pkg/pipe`, the inherited streams of a one-shot command. The kit imports
 only other kits, the standard library and the kernel domain: any other import,
 including a third-party module, is `GO_KIT_DEPENDENCY`. Only `boot` and module
-command adapters ([ADR-0003](0003-command-adapters.md)) import them.
+command adapters ([ADR-0003](0003-command-adapters.md)) import the two.
 
 `envelope`, `server` and `socket` are the names of the framed kits: the envelope
 of a desktop call, its framed server and the private socket. They import no
