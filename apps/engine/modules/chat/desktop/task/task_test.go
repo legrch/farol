@@ -14,7 +14,6 @@ import (
 	ledger "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
 	service "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
 	savedwire "github.com/legrch/farol/apps/engine/modules/chat/desktop/conversation"
-	ledgerwire "github.com/legrch/farol/apps/engine/modules/chat/desktop/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clock"
@@ -22,6 +21,7 @@ import (
 	savedrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/conversation"
 	operationrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/operation"
 	stagingrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/staging"
+	ledgerwire "github.com/legrch/farol/apps/engine/modules/chat/rpc/operation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )

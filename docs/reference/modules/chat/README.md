@@ -821,7 +821,7 @@ steps that take it, so one owner writes the ledger at a time.
 
 ### The desktop side
 
-`desktop/operation` serves `chat.operation.*`, which recover, read and
+`rpc/operation` serves `chat.operation.*`, which recover, read and
 acknowledge; a launch without a state directory has none of them. What is
 prepared, sent and retained is written in process: in the shared journal by the
 prepared task's owner, and in the journal of a deep-test attempt by

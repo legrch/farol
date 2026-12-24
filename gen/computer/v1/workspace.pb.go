@@ -7,9 +7,9 @@
 package computerv1
 
 import (
+	_ "github.com/legrch/farol/gen/method/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
-	descriptorpb "google.golang.org/protobuf/types/descriptorpb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -2112,31 +2112,11 @@ func (x *InstructionUnavailable) GetCode() string {
 	return ""
 }
 
-var file_computer_v1_workspace_proto_extTypes = []protoimpl.ExtensionInfo{
-	{
-		ExtendedType:  (*descriptorpb.MethodOptions)(nil),
-		ExtensionType: (*string)(nil),
-		Field:         51001,
-		Name:          "farol.computer.v1.outer_name",
-		Tag:           "bytes,51001,opt,name=outer_name",
-		Filename:      "computer/v1/workspace.proto",
-	},
-}
-
-// Extension fields to descriptorpb.MethodOptions.
-var (
-	// The name a method has for the desktop. Naming a method publishes nothing:
-	// boot lists the procedures it opens.
-	//
-	// optional string outer_name = 51001;
-	E_OuterName = &file_computer_v1_workspace_proto_extTypes[0]
-)
-
 var File_computer_v1_workspace_proto protoreflect.FileDescriptor
 
 const file_computer_v1_workspace_proto_rawDesc = "" +
 	"\n" +
-	"\x1bcomputer/v1/workspace.proto\x12\x11farol.computer.v1\x1a google/protobuf/descriptor.proto\"\xf4\x02\n" +
+	"\x1bcomputer/v1/workspace.proto\x12\x11farol.computer.v1\x1a\x14method/v1/name.proto\"\xf4\x02\n" +
 	"\vReadRequest\x12\x19\n" +
 	"\bowner_id\x18\x01 \x01(\tR\aownerId\x12\x1d\n" +
 	"\n" +
@@ -2385,9 +2365,7 @@ const file_computer_v1_workspace_proto_rawDesc = "" +
 	"\x04List\x12\x1e.farol.computer.v1.ListRequest\x1a\x1f.farol.computer.v1.ListResponse\"\x1b\xca\xf3\x18\x17computer.workspace.list\x12l\n" +
 	"\x06Search\x12 .farol.computer.v1.SearchRequest\x1a!.farol.computer.v1.SearchResponse\"\x1d\xca\xf3\x18\x19computer.workspace.search\x12x\n" +
 	"\tCatalogue\x12#.farol.computer.v1.CatalogueRequest\x1a$.farol.computer.v1.CatalogueResponse\" \xca\xf3\x18\x1ccomputer.workspace.catalogue\x12x\n" +
-	"\tBootstrap\x12#.farol.computer.v1.BootstrapRequest\x1a$.farol.computer.v1.BootstrapResponse\" \xca\xf3\x18\x1ccomputer.workspace.bootstrap:?\n" +
-	"\n" +
-	"outer_name\x12\x1e.google.protobuf.MethodOptions\x18\xb9\x8e\x03 \x01(\tR\touterNameB4Z2github.com/legrch/farol/gen/computer/v1;computerv1b\x06proto3"
+	"\tBootstrap\x12#.farol.computer.v1.BootstrapRequest\x1a$.farol.computer.v1.BootstrapResponse\" \xca\xf3\x18\x1ccomputer.workspace.bootstrapB4Z2github.com/legrch/farol/gen/computer/v1;computerv1b\x06proto3"
 
 var (
 	file_computer_v1_workspace_proto_rawDescOnce sync.Once
@@ -2403,28 +2381,27 @@ func file_computer_v1_workspace_proto_rawDescGZIP() []byte {
 
 var file_computer_v1_workspace_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
 var file_computer_v1_workspace_proto_goTypes = []any{
-	(*ReadRequest)(nil),                // 0: farol.computer.v1.ReadRequest
-	(*ReadRange)(nil),                  // 1: farol.computer.v1.ReadRange
-	(*ReadResponse)(nil),               // 2: farol.computer.v1.ReadResponse
-	(*ReadPage)(nil),                   // 3: farol.computer.v1.ReadPage
-	(*ListRequest)(nil),                // 4: farol.computer.v1.ListRequest
-	(*ListResponse)(nil),               // 5: farol.computer.v1.ListResponse
-	(*Unshown)(nil),                    // 6: farol.computer.v1.Unshown
-	(*SearchRequest)(nil),              // 7: farol.computer.v1.SearchRequest
-	(*SearchResponse)(nil),             // 8: farol.computer.v1.SearchResponse
-	(*SearchMatch)(nil),                // 9: farol.computer.v1.SearchMatch
-	(*CatalogueRequest)(nil),           // 10: farol.computer.v1.CatalogueRequest
-	(*CatalogueResponse)(nil),          // 11: farol.computer.v1.CatalogueResponse
-	(*CatalogueEntry)(nil),             // 12: farol.computer.v1.CatalogueEntry
-	(*CatalogueEntryRefusal)(nil),      // 13: farol.computer.v1.CatalogueEntryRefusal
-	(*ApprovedRoot)(nil),               // 14: farol.computer.v1.ApprovedRoot
-	(*BootstrapRequest)(nil),           // 15: farol.computer.v1.BootstrapRequest
-	(*BootstrapResponse)(nil),          // 16: farol.computer.v1.BootstrapResponse
-	(*Instruction)(nil),                // 17: farol.computer.v1.Instruction
-	(*InstructionRead)(nil),            // 18: farol.computer.v1.InstructionRead
-	(*InstructionMissing)(nil),         // 19: farol.computer.v1.InstructionMissing
-	(*InstructionUnavailable)(nil),     // 20: farol.computer.v1.InstructionUnavailable
-	(*descriptorpb.MethodOptions)(nil), // 21: google.protobuf.MethodOptions
+	(*ReadRequest)(nil),            // 0: farol.computer.v1.ReadRequest
+	(*ReadRange)(nil),              // 1: farol.computer.v1.ReadRange
+	(*ReadResponse)(nil),           // 2: farol.computer.v1.ReadResponse
+	(*ReadPage)(nil),               // 3: farol.computer.v1.ReadPage
+	(*ListRequest)(nil),            // 4: farol.computer.v1.ListRequest
+	(*ListResponse)(nil),           // 5: farol.computer.v1.ListResponse
+	(*Unshown)(nil),                // 6: farol.computer.v1.Unshown
+	(*SearchRequest)(nil),          // 7: farol.computer.v1.SearchRequest
+	(*SearchResponse)(nil),         // 8: farol.computer.v1.SearchResponse
+	(*SearchMatch)(nil),            // 9: farol.computer.v1.SearchMatch
+	(*CatalogueRequest)(nil),       // 10: farol.computer.v1.CatalogueRequest
+	(*CatalogueResponse)(nil),      // 11: farol.computer.v1.CatalogueResponse
+	(*CatalogueEntry)(nil),         // 12: farol.computer.v1.CatalogueEntry
+	(*CatalogueEntryRefusal)(nil),  // 13: farol.computer.v1.CatalogueEntryRefusal
+	(*ApprovedRoot)(nil),           // 14: farol.computer.v1.ApprovedRoot
+	(*BootstrapRequest)(nil),       // 15: farol.computer.v1.BootstrapRequest
+	(*BootstrapResponse)(nil),      // 16: farol.computer.v1.BootstrapResponse
+	(*Instruction)(nil),            // 17: farol.computer.v1.Instruction
+	(*InstructionRead)(nil),        // 18: farol.computer.v1.InstructionRead
+	(*InstructionMissing)(nil),     // 19: farol.computer.v1.InstructionMissing
+	(*InstructionUnavailable)(nil), // 20: farol.computer.v1.InstructionUnavailable
 }
 var file_computer_v1_workspace_proto_depIdxs = []int32{
 	1,  // 0: farol.computer.v1.ReadRequest.range:type_name -> farol.computer.v1.ReadRange
@@ -2440,21 +2417,20 @@ var file_computer_v1_workspace_proto_depIdxs = []int32{
 	18, // 10: farol.computer.v1.Instruction.read:type_name -> farol.computer.v1.InstructionRead
 	19, // 11: farol.computer.v1.Instruction.not_found:type_name -> farol.computer.v1.InstructionMissing
 	20, // 12: farol.computer.v1.Instruction.unavailable:type_name -> farol.computer.v1.InstructionUnavailable
-	21, // 13: farol.computer.v1.outer_name:extendee -> google.protobuf.MethodOptions
-	0,  // 14: farol.computer.v1.WorkspaceService.Read:input_type -> farol.computer.v1.ReadRequest
-	4,  // 15: farol.computer.v1.WorkspaceService.List:input_type -> farol.computer.v1.ListRequest
-	7,  // 16: farol.computer.v1.WorkspaceService.Search:input_type -> farol.computer.v1.SearchRequest
-	10, // 17: farol.computer.v1.WorkspaceService.Catalogue:input_type -> farol.computer.v1.CatalogueRequest
-	15, // 18: farol.computer.v1.WorkspaceService.Bootstrap:input_type -> farol.computer.v1.BootstrapRequest
-	2,  // 19: farol.computer.v1.WorkspaceService.Read:output_type -> farol.computer.v1.ReadResponse
-	5,  // 20: farol.computer.v1.WorkspaceService.List:output_type -> farol.computer.v1.ListResponse
-	8,  // 21: farol.computer.v1.WorkspaceService.Search:output_type -> farol.computer.v1.SearchResponse
-	11, // 22: farol.computer.v1.WorkspaceService.Catalogue:output_type -> farol.computer.v1.CatalogueResponse
-	16, // 23: farol.computer.v1.WorkspaceService.Bootstrap:output_type -> farol.computer.v1.BootstrapResponse
-	19, // [19:24] is the sub-list for method output_type
-	14, // [14:19] is the sub-list for method input_type
-	14, // [14:14] is the sub-list for extension type_name
-	13, // [13:14] is the sub-list for extension extendee
+	0,  // 13: farol.computer.v1.WorkspaceService.Read:input_type -> farol.computer.v1.ReadRequest
+	4,  // 14: farol.computer.v1.WorkspaceService.List:input_type -> farol.computer.v1.ListRequest
+	7,  // 15: farol.computer.v1.WorkspaceService.Search:input_type -> farol.computer.v1.SearchRequest
+	10, // 16: farol.computer.v1.WorkspaceService.Catalogue:input_type -> farol.computer.v1.CatalogueRequest
+	15, // 17: farol.computer.v1.WorkspaceService.Bootstrap:input_type -> farol.computer.v1.BootstrapRequest
+	2,  // 18: farol.computer.v1.WorkspaceService.Read:output_type -> farol.computer.v1.ReadResponse
+	5,  // 19: farol.computer.v1.WorkspaceService.List:output_type -> farol.computer.v1.ListResponse
+	8,  // 20: farol.computer.v1.WorkspaceService.Search:output_type -> farol.computer.v1.SearchResponse
+	11, // 21: farol.computer.v1.WorkspaceService.Catalogue:output_type -> farol.computer.v1.CatalogueResponse
+	16, // 22: farol.computer.v1.WorkspaceService.Bootstrap:output_type -> farol.computer.v1.BootstrapResponse
+	18, // [18:23] is the sub-list for method output_type
+	13, // [13:18] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
 	0,  // [0:13] is the sub-list for field type_name
 }
 
@@ -2479,13 +2455,12 @@ func file_computer_v1_workspace_proto_init() {
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_computer_v1_workspace_proto_rawDesc), len(file_computer_v1_workspace_proto_rawDesc)),
 			NumEnums:      0,
 			NumMessages:   21,
-			NumExtensions: 1,
+			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_computer_v1_workspace_proto_goTypes,
 		DependencyIndexes: file_computer_v1_workspace_proto_depIdxs,
 		MessageInfos:      file_computer_v1_workspace_proto_msgTypes,
-		ExtensionInfos:    file_computer_v1_workspace_proto_extTypes,
 	}.Build()
 	File_computer_v1_workspace_proto = out.File
 	file_computer_v1_workspace_proto_goTypes = nil

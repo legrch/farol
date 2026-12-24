@@ -143,6 +143,10 @@ describe("the executable root Go architecture boundary", () => {
       "GO_CONTAINER_IMPORT",
     );
     denied(
+      edge("apps/engine/cmd/farol", "apps/engine/boot/bind"),
+      "GO_CONTAINER_IMPORT",
+    );
+    denied(
       edge(
         "apps/engine/modules/chat/command/recovery",
         "apps/engine/boot/container",
@@ -923,6 +927,69 @@ describe("the executable root Go architecture boundary", () => {
   ] as const)
     it(`rejects ${from} -> ${to}`, () =>
       denied(edge(from, to), code, `${from}/policy.go`));
+  it("gives the kit of a typed call to boot and the typed adapters alone", () => {
+    const kit = "pkg/invocation";
+    for (const library of rpcLibraries)
+      expect(
+        check({ [`${kit}/invocation.go`]: source(library) }).report.violations,
+        library,
+      ).toEqual([]);
+    denied(
+      check({
+        [`${kit}/invocation.go`]: source("github.com/legrch/netgex/command"),
+      }),
+      "GO_RPC_IMPORT",
+    );
+    for (const from of [
+      "apps/engine/boot/bind",
+      "apps/engine/boot/container",
+      "apps/engine/modules/chat/rpc/archive",
+    ])
+      expect(edge(from, kit).status, from).toBe(0);
+    for (const from of [
+      "apps/engine/modules/chat/desktop/turn",
+      "apps/engine/modules/chat/command/recovery",
+      "apps/engine/modules/chat/infra/client",
+      "apps/engine/modules/chat/app/services/turn",
+      "apps/engine/modules/chat/contracts/turn",
+      "apps/engine/modules/chat/domain/turn",
+      "pkg/server",
+      "pkg/limit",
+      "gen/desktop/v1",
+    ])
+      denied(edge(from, kit), "GO_RPC_IMPORT", `${from}/policy.go`);
+    for (const to of [
+      "gen/method/v1",
+      "gen/desktop/v1",
+      "pkg/envelope",
+      "pkg/ipc",
+    ])
+      expect(edge(kit, to).status, to).toBe(0);
+    for (const to of [
+      "gen/chat/v1",
+      "apps/engine/modules/chat/rpc/archive",
+      "apps/engine/modules/chat/contracts/turn",
+      "apps/engine/boot/bind",
+    ])
+      denied(edge(kit, to), "GO_KIT_DEPENDENCY", `${kit}/policy.go`);
+  });
+  it("lets every typed contract name its methods in one way", () => {
+    expect(edge("gen/chat/v1", "gen/method/v1").status).toBe(0);
+    for (const [from, to, code] of [
+      ["gen/method/v1", "gen/chat/v1", "GO_GENERATED_DEPENDENCY"],
+      ["pkg/envelope", "gen/method/v1", "GO_KIT_DEPENDENCY"],
+      [
+        "apps/engine/modules/chat/app/services/turn",
+        "gen/method/v1",
+        "GO_LAYER_DIRECTION",
+      ],
+    ] as const)
+      denied(edge(from, to), code, `${from}/policy.go`);
+    denied(
+      check({ "gen/method/v1/methodv1connect/name.go": source() }),
+      "GO_UNCLASSIFIED",
+    );
+  });
   it("admits no transport, at the root or in shared code", () => {
     for (const directory of [
       "transport/rpc",
@@ -2623,6 +2690,10 @@ describe("ADR-0002 migration rules", () => {
         `apps/engine/boot/container/${stem}.go`,
         "package container\n",
       ]),
+      ...["chat", "computer", "release", "task"].map((stem) => [
+        `apps/engine/boot/bind/${stem}.go`,
+        "package bind\n",
+      ]),
     ]);
     expect(reportsOf(valid, "GO_BOOT_FILE")).toEqual([]);
     const set = "boot.go";
@@ -2639,6 +2710,7 @@ describe("ADR-0002 migration rules", () => {
           "apps/engine/boot/task.go": "package boot\n",
           "apps/engine/boot/container/container.go": "package container\n",
           "apps/engine/boot/container/serve_darwin.go": "package container\n",
+          "apps/engine/boot/bind/workspace.go": "package bind\n",
           "apps/engine/boot/container/area/release.go": "package area\n",
           "apps/engine/boot/wiring/release.go": "package wiring\n",
         },
@@ -2646,12 +2718,16 @@ describe("ADR-0002 migration rules", () => {
       ),
     ).toEqual(
       [
+        [
+          "apps/engine/boot/bind/workspace.go",
+          "A binding holds only chat.go, computer.go, release.go, task.go",
+        ],
         ["apps/engine/boot/chat.go", `Boot holds only ${set}`],
         ["apps/engine/boot/chat_darwin.go", `Boot holds only ${set}`],
         ["apps/engine/boot/computer.go", `Boot holds only ${set}`],
         [
           "apps/engine/boot/container/area/release.go",
-          "Boot has no subpackage but apps/engine/boot/container",
+          "Boot has no subpackage but apps/engine/boot/bind and apps/engine/boot/container",
         ],
         [
           "apps/engine/boot/container/container.go",
@@ -2666,7 +2742,7 @@ describe("ADR-0002 migration rules", () => {
         ["apps/engine/boot/wiring.go", `Boot holds only ${set}`],
         [
           "apps/engine/boot/wiring/release.go",
-          "Boot has no subpackage but apps/engine/boot/container",
+          "Boot has no subpackage but apps/engine/boot/bind and apps/engine/boot/container",
         ],
       ].map(([file, detail]) => ({ code: "GO_BOOT_FILE", file, detail })),
     );
