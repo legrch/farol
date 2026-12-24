@@ -36,8 +36,8 @@ former route with its answer, the order of its calls, what the stop journal was
 handed and the digest of the settings; `tests/integration/authority` replays
 them, and kills a drain after every step over the real stop journal. They and the
 receipt rows of `authority-change-digests.json` are not recorded again: the code
-they were recorded from is deleted. Five rows were since edited by hand for a
-stop left unfinished: two have a new answer, three gained a read of the stop
+they were recorded from is deleted. Six rows were since edited by hand for a
+stop left unfinished: three have a new answer, three gained a read of the stop
 journal.
 
 Where Go differs, on purpose:
@@ -91,9 +91,9 @@ afterwards. Whom it binds:
   with `AUTHORITY_CHANGE_IN_PROGRESS`, nothing is served and a change that
   would move the approval writes nothing, unless it only
   [takes access away](#taking-access-away). The desktop starts over such a
-  refusal. Any other change of the authority's own, and the owner's Disconnect,
-  are answered `AUTHORITY_STOP_UNFINISHED`, and the window asks for a restart of
-  Farol; only the key change is still answered `AUTHORITY_CHANGE_IN_PROGRESS`.
+  refusal. Any other change of the authority's own, the key change among them,
+  and the owner's Disconnect are answered `AUTHORITY_STOP_UNFINISHED`, and the
+  window asks for a restart of Farol.
 - A later core is not bound once its
   [fresh start](connector.md#the-desktop-calls) holds the lifetime alone and
   finds no shell command unproven. The release is held in memory only: a fresh

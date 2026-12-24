@@ -152,6 +152,8 @@ const refusals: Record<string, string> = {
 // The sentences a page must show whatever step is open: each alone says what to
 // do, so it comes before older and general refusals. One with an id is said of
 // that command only.
+const KEY_NOT_CHANGED =
+  "Not connected: an earlier change did not finish. Quit Farol, open it again and enter the key again. If this stays, export a diagnostic for support.";
 const SAID_ON_EVERY_STEP: readonly {
   code: string;
   id?: string;
@@ -162,6 +164,15 @@ const SAID_ON_EVERY_STEP: readonly {
     id: STOP_INTENT,
     said: "Not disconnected: an earlier change did not finish. Quit Farol and open it again. If this stays, export a diagnostic for support.",
   },
+  // The two ways a key is changed.
+  ...[
+    "settings:connector.save-and-connect:",
+    "settings:connector.configure:",
+  ].map((id) => ({
+    code: "AUTHORITY_STOP_UNFINISHED",
+    id,
+    said: KEY_NOT_CHANGED,
+  })),
 ];
 export function everyStepRefusal(
   result: Intent | null | undefined,

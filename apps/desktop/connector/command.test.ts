@@ -415,6 +415,12 @@ describe("save and connect as one command of Go", () => {
       ["not-started", "not-started"],
     ],
     [
+      "refused",
+      "credential-admission",
+      "AUTHORITY_STOP_UNFINISHED",
+      ["not-started", "not-started"],
+    ],
+    [
       "unknown",
       "credentials",
       "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN",

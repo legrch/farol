@@ -148,6 +148,24 @@ it.each([
   );
   expect(result.actionError?.cause ?? result.cause).toBe(cause);
 });
+it.each([
+  "settings:connector.save-and-connect:",
+  "settings:connector.configure:",
+])("says what ends an unfinished stop to a key change (%s)", async (id) => {
+  const h = await mount({ step: "connection" });
+  const result = setupStepCheck(
+    {
+      ...syntheticSnapshot(h.c.getSnapshot(), "connection", "refused"),
+      intents: {
+        [id]: { id, state: "refused", code: "AUTHORITY_STOP_UNFINISHED" },
+      },
+    },
+    "connection",
+  );
+  expect(result.actionError?.cause ?? result.cause).toBe(
+    "Not connected: an earlier change did not finish. Quit Farol, open it again and enter the key again. If this stays, export a diagnostic for support.",
+  );
+});
 const states = [
   "success-current",
   "success-stale",
