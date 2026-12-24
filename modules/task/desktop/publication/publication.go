@@ -69,7 +69,9 @@ func publicationSource(in *wire.TaskCodexSource) *peer.TaskPublicationSource {
 	}
 	// A measurement of another executable says nothing of this one.
 	if c := in.Controls; c != nil && c.ExecutableSha256 == in.ExecutableSha256 {
-		out.Measured = true
+		// Only a Codex that was read and lacks the proof: a witness that is
+		// missing for another reason says nothing of it.
+		out.Measured = c.MessageLacking != nil && *c.MessageLacking
 		out.Message, out.Interrupt = publicationControl(c.Message), publicationControl(c.Interrupt)
 	}
 	return out

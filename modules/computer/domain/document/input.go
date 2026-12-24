@@ -114,6 +114,7 @@ var inputs = map[string]check{
 		field{"schemaSha256", digest}, field{"buildId", digest},
 		field{"taskSource", otherwise(null, nullable(taskEvidence))},
 		field{"taskControls", optional(strict(nil,
+			field{"messageLacking", optional(exactly(true))},
 			field{"message", optional(controlWitness("codex-message-schema/v1"))},
 			field{"interrupt", optional(controlWitness("codex-interrupt-schema/v1"))}))}),
 	"codexHostFailure": strict(nil, field{"failure", oneOf("unreachable", "unsupported")}, field{"version", optional(version)}),

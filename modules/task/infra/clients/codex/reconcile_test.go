@@ -467,3 +467,49 @@ func TestSourceOnlyMessageQualificationBindsWholeSelection(t *testing.T) {
 		})
 	}
 }
+
+// A page too large for the transport ends the connection, and no look reads past
+// it: it is the bound of the search, as it is of Observe.
+func TestSourceOnlySteeredTakesAnOversizedPageAsItsBound(t *testing.T) {
+	c, f := newLookupFixture(t)
+	answer := map[string]any{"id": "item-final", "type": "agentMessage", "phase": "final_answer", "text": strings.Repeat("x", maxMessageBytes)}
+	turnItems(f, itemPage("two", userMessage("op-start", "start")), itemPage(nil, answer))
+	found, err := c.Steered(context.Background(), c.selection.Binding, completeRef(), "op-steer")
+	if found || err != nil || len(f.seen("thread/items/list")) != 2 {
+		t.Fatal(found, err, len(f.seen("thread/items/list")))
+	}
+}
+
+// Paging stops while there is time left to check what was read, and a look that
+// had a fair window takes that as its bound. One with less says nothing: a later
+// look with more time would read further.
+func TestSourceOnlySteeredStopsPagingBeforeItsTimeIsOver(t *testing.T) {
+	agent := map[string]any{"id": "item-agent", "type": "agentMessage", "text": "work"}
+	for name, tc := range map[string]struct {
+		window time.Duration
+		want   error
+	}{
+		"a fair window": {window: 6 * time.Second},
+		"a short one":   {window: 2 * time.Second, want: task.ErrUnknown},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, f := newLookupFixture(t)
+			page := 0
+			f.handle = func(q fixtureRequest) (any, bool) {
+				if q.method != "thread/items/list" {
+					return f.response(q)
+				}
+				time.Sleep(300 * time.Millisecond)
+				page++
+				return itemPage(fmt.Sprint("page-", page), agent), false
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), tc.window)
+			defer cancel()
+			found, err := c.Steered(ctx, c.selection.Binding, completeRef(), "op-steer")
+			read := len(f.seen("thread/items/list"))
+			if found || !errors.Is(err, tc.want) || read == 0 || read >= evidencePageCount {
+				t.Fatal(found, err, read)
+			}
+		})
+	}
+}

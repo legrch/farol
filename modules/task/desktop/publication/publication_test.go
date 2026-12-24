@@ -145,6 +145,7 @@ func TestJoinKeepsOnlyControlsMeasuredOverThePublishedSchema(t *testing.T) {
 	for name, tc := range map[string]struct {
 		change             func(*wire.TaskSourceControls)
 		message, interrupt bool
+		lacks              bool
 	}{
 		"both":               {change: func(*wire.TaskSourceControls) {}, message: true, interrupt: true},
 		"message only":       {change: func(c *wire.TaskSourceControls) { c.Interrupt = nil }, message: true},
@@ -152,6 +153,13 @@ func TestJoinKeepsOnlyControlsMeasuredOverThePublishedSchema(t *testing.T) {
 		"another schema":     {change: func(c *wire.TaskSourceControls) { c.Message.BaseSchemaSha256 = strings.Repeat("0", 64) }, interrupt: true},
 		"the schema itself":  {change: func(c *wire.TaskSourceControls) { c.Interrupt.SchemaSha256 = strings.Repeat("b", 64) }, message: true},
 		"in the wrong place": {change: func(c *wire.TaskSourceControls) { c.Message, c.Interrupt = proof(interrupt), proof(message) }},
+		// Only a Codex that was read and has no proof lacks it: a witness that did
+		// not come, or that covers nothing, says nothing.
+		"read and lacking": {change: func(c *wire.TaskSourceControls) { c.Message, c.MessageLacking = nil, new(true) }, interrupt: true, lacks: true},
+		"not read":         {change: func(c *wire.TaskSourceControls) { c.Message = nil }, interrupt: true},
+		"another's lacking": {change: func(c *wire.TaskSourceControls) {
+			c.ExecutableSha256, c.Message, c.MessageLacking = strings.Repeat("0", 64), nil, new(true)
+		}},
 	} {
 		source, grant := publicationFixture()
 		source.Controls = &wire.TaskSourceControls{ExecutableSha256: source.ExecutableSha256, Message: proof(message), Interrupt: proof(interrupt)}
@@ -160,8 +168,7 @@ func TestJoinKeepsOnlyControlsMeasuredOverThePublishedSchema(t *testing.T) {
 		if err != nil || got == nil || got.Followup == nil || (got.Message != nil) != tc.message || (got.Interrupt != nil) != tc.interrupt {
 			t.Fatal(name, got, err)
 		}
-		// Only a measurement of this executable counts as one.
-		if got.Measured != (name != "another executable") {
+		if got.Measured != tc.lacks {
 			t.Fatal(name, "measured", got.Measured)
 		}
 		if tc.message && *got.Message != (peer.TaskPublicationControl{Kind: message, Protocol: "codex-app-server/v2", BaseSchemaSHA256: strings.Repeat("b", 64), SchemaSHA256: strings.Repeat("9", 64)}) {

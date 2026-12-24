@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -72,12 +73,76 @@ type writing struct {
 	failure  error
 }
 
-func (w *writing) Change(context.Context, service.ChangeCommand) (*service.ChangeResult, error) {
+func (w *writing) Change(_ context.Context, command service.ChangeCommand) (*service.ChangeResult, error) {
+	undo := command.Beside()
 	*w.carried = w.measured.behind()
+	if w.failure != nil || w.outcome.Status != service.Done {
+		undo()
+	}
 	if w.failure != nil {
 		return nil, w.failure
 	}
 	return &service.ChangeResult{Outcome: w.outcome}, nil
+}
+
+// turns gives one change at a time the document, as its owner does.
+type turns struct {
+	owner
+	turn                   sync.Mutex
+	asked, inside, release chan struct{}
+	measured               *Measured
+	carried                chan string
+}
+
+func (o *turns) Change(_ context.Context, command service.ChangeCommand) (*service.ChangeResult, error) {
+	o.asked <- struct{}{}
+	o.turn.Lock()
+	defer o.turn.Unlock()
+	undo := func() {}
+	if command.Beside != nil {
+		undo = command.Beside()
+	}
+	o.inside <- struct{}{}
+	<-o.release
+	outcome := service.Outcome{Status: service.Done}
+	o.carried <- o.measured.publishing().ExecutableSha256
+	if command.Beside == nil {
+		undo()
+	}
+	return &service.ChangeResult{Outcome: outcome}, nil
+}
+
+// A change that waits for its turn has stated nothing yet: the publication of the
+// one that holds it carries that one's measurement.
+func TestAMeasurementIsTakenInItsChangesTurn(t *testing.T) {
+	digests := []string{strings.Repeat("a", 64), strings.Repeat("b", 64)}
+	m := new(Measured)
+	m.Enable(true)
+	o := &turns{owner: owner{t: t}, asked: make(chan struct{}, 2), inside: make(chan struct{}, 2), release: make(chan struct{}), measured: m, carried: make(chan string, 2)}
+	d := Document{Owner: o, Claim: Lifetime(), Measured: m}
+	change := func(digest string) {
+		asked := Asked{Kind: "codexHost", Now: "2030-01-01T00:00:00.000Z", Input: []byte(`{"executablePath":"/bin/codex","executableSha256":"` + digest +
+			`","version":"1.2.3","protocol":"codex-app-server/v2","schemaSha256":"` + digest + `","buildId":"` + digest + `","taskSource":null,"taskControls":{}}`)}
+		run, err := Command(asked)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		if _, err := d.written(context.Background(), asked, run); err != nil {
+			t.Error(err)
+		}
+	}
+	go change(digests[0])
+	<-o.asked
+	<-o.inside
+	go change(digests[1])
+	<-o.asked
+	for _, want := range digests {
+		o.release <- struct{}{}
+		if got := <-o.carried; got != want {
+			t.Fatalf("published with the measurement of %.1s, want %.1s", got, want)
+		}
+	}
 }
 
 // A measurement is carried by the publication of its host record, and counts

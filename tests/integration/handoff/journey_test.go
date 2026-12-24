@@ -92,6 +92,16 @@ func (m *machine) result(at wire.TaskHandoffMutation, dispatch, want string) {
 	}
 }
 
+// unread requires a completed turn whose result has no text, and is not held as
+// the one it gave.
+func (m *machine) unread(at wire.TaskHandoffMutation, dispatch string) {
+	m.t.Helper()
+	got := ok[wire.TaskHandoffResult](m.chat, "task.handoff.result", "TaskHandoffResult", wire.TaskHandoffResultRequest{TaskId: at.TaskId, DispatchId: dispatch}, "")
+	if got.Text != "" || got.Retained || got.Lifecycle != "completed" {
+		m.t.Fatalf("result %+v", got)
+	}
+}
+
 // refused requires that a change was not made, and says why.
 func (m *machine) refused(method string, body any, operation, code string) {
 	m.t.Helper()

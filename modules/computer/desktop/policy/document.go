@@ -138,14 +138,21 @@ func effected(request desktop.Request, shape string, into any) bool {
 }
 
 // written makes one change and keeps what it says was proven of the host only if
-// the record was written.
+// the record was written. Both happen inside the owner's turn: no other change's
+// publication carries it, and none takes back another's.
 func (d Document) written(ctx context.Context, asked Asked, run Run) (service.Outcome, error) {
-	undo := d.Measured.read(asked)
-	outcome, err := run(ctx, d.Owner)
-	if err != nil || outcome.Status != service.Done {
-		undo()
-	}
-	return outcome, err
+	return run(ctx, proving{d.Owner, func() func() { return d.Measured.read(asked) }})
+}
+
+// proving has a change take what it states of the host with it.
+type proving struct {
+	Writes
+	read func() (undo func())
+}
+
+func (p proving) Change(ctx context.Context, command service.ChangeCommand) (*service.ChangeResult, error) {
+	command.Beside = p.read
+	return p.Writes.Change(ctx, command)
 }
 
 // Applied reads one change of the settings for the owner of the authority, which

@@ -59,10 +59,12 @@ Creating a replacement client is not authorization to replay durable pending wor
 Observe reads an exact project/worktree/model-bound thread, traverses bounded
 turn pages to establish a unique exact turn, and accepts a completed result only
 with one explicit final-answer item from that turn, at most 64 KiB to match the
-Go Task result contract. It asks for items as `Evidence` does, 10 a page and to
-the reach of 3200. A completed turn that gives no one such answer within those
-bounds (none, two, a longer one, more items, or a page over the transport's
-8 MiB) is told as completed with `Unreadable` and no result: reading again gives
+Go Task result contract. It asks for 100 items a page and to the reach of 3200;
+of a selection with the message proof, which only a handed off task has, it asks
+10 a page as `Evidence` does, so that items with large output stay within a page
+(a selected read asks 100 whatever it has). A completed turn that gives no one
+such answer within those bounds (none, two, a longer one, more items, the time of
+the look, or a page over the transport's 8 MiB) is told as completed with `Unreadable` and no result: reading again gives
 the same, and a handed off task would keep its folder for good. A selected read
 and a delegation's status keep that turn unknown, as before. Requests retain the
 existing 8 KiB message limit. Duplicate identities, malformed data, cursor
@@ -71,7 +73,12 @@ never settles a pending mutation or issues admission.
 
 `Lifecycle` is the same read without the items. A lost message or stop is judged
 by it, so that a page too large for the transport does not end the connection
-the search for the message needs.
+the search for the message needs. The search reads 10 items a page. Its bound is
+the same: 3200 items, a page over the transport's 8 MiB, or the time of the look.
+
+A look that had at least five seconds stops paging while a quarter of its time is
+left, so that what was read can still be checked, and takes that as its bound. A
+shorter one pages until its time is over and is unknown.
 Provider terminal evidence and parent delivery acknowledgement remain separate.
 
 `Evidence` reads what the same stored items show of the work of one exact ended

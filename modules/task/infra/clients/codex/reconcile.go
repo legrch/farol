@@ -140,6 +140,14 @@ func (c *Client) Steered(parent context.Context, b task.Binding, at task.Referen
 		return false, task.ErrUnknown
 	}
 	found, err := c.namedIn(ctx, at, messageID)
+	// One page too large for the transport ended the connection, so the turn is
+	// read no further, by no later look either. As in Observe, that is a bound.
+	if err != nil && c.connection.oversized.Load() {
+		if c.verify(ctx) != nil || c.connection.epoch.Load() != epoch {
+			return false, task.ErrUnknown
+		}
+		return false, nil
+	}
 	// The pages are not atomic with the membership checked before them.
 	if err != nil || readThread(ctx, c.rpc, b, at.ThreadID) != nil || c.current(ctx, epoch) != nil {
 		return false, task.ErrUnknown
@@ -158,11 +166,13 @@ func (c *Client) namedIn(ctx context.Context, at task.Reference, messageID strin
 // userMessages reads a turn's items oldest first, few at a time as Evidence does,
 // and hands the client ID of each user message to stop, until that says so. A
 // message without an ID hands over the empty one. An ID that is no string cannot
-// be compared. ended says that no item was left unread.
+// be compared. ended says that no item was left unread: the pages are bounded in
+// number and by the time of the look.
 func (c *Client) userMessages(ctx context.Context, threadID, turnID string, stop func(string) bool) (stopped, ended bool, err error) {
 	var cursor any
 	cursors := map[string]bool{}
-	for page := 0; page < evidencePageCount; page++ {
+	spent := paging(ctx)
+	for page := 0; page < evidencePageCount && (page == 0 || !spent()); page++ {
 		m, err := c.rpc(ctx, "thread/items/list", map[string]any{"threadId": threadID, "turnId": turnID, "cursor": cursor, "limit": evidencePageLimit, "sortDirection": "asc"})
 		if err != nil {
 			return false, false, task.ErrUnknown

@@ -93,8 +93,9 @@ a task at that moment. A list always comes from the journal. When the journal
 cannot tell whether its last write arrived, the list is `TASK_OUTCOME_UNKNOWN`.
 
 A completed turn whose final answer the client cannot read within its bounds is
-`completed` all the same, and its result has no text. The journal stores no
-reason: a completed task of Codex without a text is one that could not be read.
+`completed` all the same, and its result has no text and is not `retained`. The
+journal stores no reason: a completed task of Codex without a text is one that
+could not be read.
 
 ## What an ended turn reported
 
@@ -172,12 +173,13 @@ another operation ID, so no ID names two messages.
 A message that steers is named the same way, and the turn gives its ID back with
 it. A history that could not be read is never taken for one without the message:
 the message stays pending, its task running and its folder held, until a status
-reads it. A turn longer than the client ever reads is judged by what was read, as
-no later status reads more. A turn that still runs can be stopped all the same. The proof that Codex gives the ID back
+reads it. A turn longer than the client ever reads, in items, in the size of one
+page or in the time of a look, is judged by what was read. A turn that still runs can be stopped all the same. The proof that Codex gives the ID back
 is held in memory, so after a restart of the engine it is missing until Codex
 is checked again, and a message is not looked for without it: it stays pending
-like one in a history not read. A Codex that was checked and gives no ID back
-shows nothing, and its lost message is never known once the turn has ended.
+like one in a history not read. So it does after a check that could not read the
+message schema. A Codex whose schema was read and gives no ID back shows nothing,
+and its lost message is never known once the turn has ended.
 
 A thread that shows no newer turn proves nothing: Codex may still run what it
 took. Such a create or continue stays pending, is never sent again and keeps its

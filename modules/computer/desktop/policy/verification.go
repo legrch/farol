@@ -16,7 +16,7 @@ const hostKind = "codexHost"
 // Codex, for the publications that follow. Nothing of it is saved: a restart
 // forgets it until the host is checked again. A nil one, and one that was not
 // enabled, holds nothing. A measurement that proves neither control is held
-// too: it says which Codex was asked.
+// too: it may say that Codex lacks the message proof.
 type Measured struct {
 	mu           sync.Mutex
 	enabled      bool

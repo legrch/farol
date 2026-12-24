@@ -340,6 +340,8 @@ type machine struct {
 	// schema proves.
 	version  string
 	controls []string
+	// unreadSchema has that check fail to read the message schema.
+	unreadSchema bool
 	// served are the methods the connector offered its MCP process.
 	served []string
 }
