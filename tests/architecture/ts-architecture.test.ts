@@ -46,7 +46,69 @@ const migrationCodes = [
 // The migration switch only grows. When an area migrates a rule, add the
 // scope to the enforcement file AND here in the same pull request; removing a
 // migrated scope from the file fails this floor.
-const migratedFloor: Record<string, string[]> = {};
+const migratedFloor: Record<string, string[]> = {
+  // Every rule blocks in every scope that has no recorded finding for it.
+  TS_LAYER_FOLDER: ["apps", "boot", "desktop", "pkg", "task", "ui"],
+  TS_FOLDER_WORD: [
+    "agent",
+    "apps",
+    "boot",
+    "chat",
+    "computer",
+    "desktop",
+    "release",
+    "task",
+    "ui",
+  ],
+  TS_FILE_WORD: ["boot", "task"],
+  TS_TEST_MISSING: ["boot", "task"],
+  TS_TEST_ORPHAN: [
+    "agent",
+    "apps",
+    "boot",
+    "chat",
+    "computer",
+    "desktop",
+    "pkg",
+    "release",
+    "task",
+    "ui",
+  ],
+  TS_BOOT_TEST: [
+    "agent",
+    "apps",
+    "boot",
+    "chat",
+    "computer",
+    "desktop",
+    "pkg",
+    "release",
+    "task",
+    "ui",
+  ],
+  TS_BOOT_LOGIC: [
+    "agent",
+    "apps",
+    "boot",
+    "chat",
+    "computer",
+    "desktop",
+    "pkg",
+    "release",
+    "task",
+    "ui",
+  ],
+  TS_APP_MODULE_INTERNAL: [
+    "agent",
+    "boot",
+    "chat",
+    "computer",
+    "pkg",
+    "release",
+    "task",
+    "ui",
+  ],
+};
 
 type Enforcement = {
   version: number;
