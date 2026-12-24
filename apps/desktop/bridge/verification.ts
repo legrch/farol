@@ -131,10 +131,7 @@ export class ConnectorVerificationBridge {
     body: Json,
   ): Promise<ComputerConnectorVerificationState> {
     const id = randomUUID();
-    const out = await this.client.request(method, body, {
-      id,
-      timeoutMs: 10000,
-    });
+    const out = await this.client.request(method, body, { id });
     if (
       !validate("Outcome", out) ||
       out.requestId !== id ||

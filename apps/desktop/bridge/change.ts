@@ -389,7 +389,9 @@ export class ConnectorMutationBridge {
           body as unknown as Json,
           {
             id: current.requestId,
-            timeoutMs: current.timeoutMs ?? 10000,
+            ...(current.timeoutMs === undefined
+              ? {}
+              : { timeoutMs: current.timeoutMs }),
             ...(kind === "read" ? {} : { operationId }),
           },
         ),

@@ -117,7 +117,7 @@ it("sends one nested current-execution effect with the caller's operation ID", a
   expect(request).toHaveBeenCalledExactlyOnceWith(
     "computer.workspace.write",
     { ...input, execution: opened.execution, callId: call.requestId },
-    { id: call.requestId, operationId: "operation", timeoutMs: 10000 },
+    { id: call.requestId, operationId: "operation" },
   );
   expect(out).toMatchObject({
     status: "ok",
@@ -228,7 +228,7 @@ it("retained read preserves old binding/execution/call and omits the outer opera
   expect(request).toHaveBeenCalledExactlyOnceWith(
     "computer.workspace.mutation.read",
     { ...readInput, execution: opened.execution, callId: call.requestId },
-    { id: call.requestId, timeoutMs: 10000 },
+    { id: call.requestId },
   );
 });
 

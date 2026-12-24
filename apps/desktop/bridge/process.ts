@@ -431,7 +431,9 @@ export class ConnectorProcessBridge {
       const raw = snapshot(
         await this.client.request(method, body as unknown as Json, {
           id: current.requestId,
-          timeoutMs: current.timeoutMs ?? 10000,
+          ...(current.timeoutMs === undefined
+            ? {}
+            : { timeoutMs: current.timeoutMs }),
           ...(kind === "read" ? {} : { operationId: effectOperationId! }),
         }),
       ) as unknown as Outcome;
