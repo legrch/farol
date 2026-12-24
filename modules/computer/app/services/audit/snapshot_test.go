@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/modules/computer/domain/audit"
 )
@@ -134,5 +135,75 @@ func TestRetainedReadsUnderTheGivenNames(t *testing.T) {
 	cancel()
 	if got, err := s.Retained(ended, RetainedQuery{}); got != nil || err == nil {
 		t.Fatal(got, err)
+	}
+}
+
+// While the log is in the state of a held read it is answered from that read;
+// anything the answer depends on ends that.
+func TestALogInTheStateOfAReadIsNotReadAgain(t *testing.T) {
+	s, store, now := composed(t)
+	ctx := context.Background()
+	store.state = "one"
+	appended(t, s, entry(t, 1, nil))
+	ask := func(by, known string) (*SnapshotResult, int) {
+		t.Helper()
+		before := store.reads
+		result, err := s.Snapshot(ctx, SnapshotQuery{Writer: by, Known: known})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result, store.reads - before
+	}
+	first, reads := ask(writer, "")
+	if reads != 1 || len(first.Entries) != 1 {
+		t.Fatal("first", reads, first)
+	}
+	if same, reads := ask(writer, first.Revision); reads != 0 || !same.Unchanged {
+		t.Fatal("unchanged", reads, same)
+	}
+	// A reader that holds nothing is given the same page.
+	if again, reads := ask(writer, ""); reads != 0 || again.Revision != first.Revision || len(again.Entries) != 1 || len(s.held) != 1 {
+		t.Fatal("asked anew", reads, again)
+	}
+	const second = "0000000000002-00000000-0000-4000-8000-000000000002"
+	for _, step := range []struct {
+		name, by string
+		change   func()
+	}{
+		{"the files", writer, func() { store.state = "two" }},
+		{"an append", writer, func() { appended(t, s, entry(t, 2, nil)) }},
+		{"the log's own counts", writer, func() { s.count(audit.Counters{DroppedEntries: 1}) }},
+		{"the owner's index", writer, func() {
+			if _, err := s.Label(ctx, LabelCommand{Set: true, Workspaces: []Workspace{{ID: "workspace-1", Label: "one"}}}); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"another reader", second, func() {}},
+		// The same reader again, so that only the time differs.
+		{"a clock set back", second, func() { now.now = now.now.Add(-time.Second) }},
+		{"something aged out", second, func() { now.now = start.Add(audit.Day) }},
+	} {
+		step.change()
+		if _, reads := ask(step.by, ""); reads != 1 {
+			t.Fatal(step.name, reads)
+		}
+		// Past the time the read holds until, every answer is a read.
+		if _, reads := ask(step.by, ""); reads != 0 && step.name != "something aged out" {
+			t.Fatal(step.name, "not settled", reads)
+		}
+	}
+	// What did not read whole, or whose files cannot be told, is read each time.
+	now.now = start
+	store.incomplete, store.state = true, "three"
+	for range 2 {
+		if _, reads := ask(writer, ""); reads != 1 {
+			t.Fatal("incomplete", reads)
+		}
+	}
+	store.incomplete, store.state = false, ""
+	for range 2 {
+		if _, reads := ask(writer, ""); reads != 1 {
+			t.Fatal("untold", reads)
+		}
 	}
 }

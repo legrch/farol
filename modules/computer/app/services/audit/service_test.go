@@ -30,9 +30,11 @@ type memory struct {
 	incomplete bool
 	corrupt    int64
 	reads      int
-	appends    int
-	pruned     int
-	ids        int
+	// state is what Mark tells; without one nothing can be told.
+	state   string
+	appends int
+	pruned  int
+	ids     int
 	// fail refuses an append; lose stores it and reports a failure; hide stores
 	// nothing and reports success.
 	fail, lose, hide, failPrune, failSave bool
@@ -64,6 +66,9 @@ func (m *memory) Prune() error {
 func (m *memory) Read(labels []audit.Label, exclude ...string) repo.AuditRead {
 	m.named, m.excluded, m.reads = labels, exclude, m.reads+1
 	read := repo.AuditRead{Entries: slices.Clone(m.entries), Corrupt: m.corrupt, Incomplete: m.incomplete}
+	if !m.incomplete {
+		read.Until = start.Add(audit.Day).UnixMilli()
+	}
 	for name, counters := range m.counters {
 		if !slices.Contains(exclude, name) {
 			read.Counters.Add(counters)
@@ -71,6 +76,8 @@ func (m *memory) Read(labels []audit.Label, exclude ...string) repo.AuditRead {
 	}
 	return read
 }
+
+func (m *memory) Mark(...string) (string, bool) { return m.state, m.state != "" }
 
 func (m *memory) Labels() []audit.Label { return m.labels }
 

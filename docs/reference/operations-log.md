@@ -421,6 +421,13 @@ interrupted-command notice is decided only on a complete read and is otherwise
 not written. The support report is a point-in-time view: the desktop first gives
 its queue up to one second to reach the log, and exports whether or not it did.
 
+The core does not read an unchanged log again for a snapshot. It tells from the
+names and file facts of what it would read, the workspace names and its own
+counts whether anything changed, and answers from the read it holds until
+something did or a row or count ages out of the window. A log that did not read
+whole, with a file that did not open or an append that may be in flight, is read
+every time.
+
 Activity reads the same durable snapshot as Home's Recent activity. It offers
 source/outcome filters, search and expandable details. Unknown/pending rows link
 to Unresolved actions, without granting replay. Support export includes the same

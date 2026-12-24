@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -26,6 +27,11 @@ type held struct {
 	counters   audit.Counters
 	corrupt    int64
 	incomplete bool
+	// mark is the state of the log this was read from, empty where the read
+	// stands for no later one. While the state is that one, from the time of
+	// the read until until, the log reads the same.
+	mark        string
+	from, until int64
 }
 
 // SnapshotQuery asks for the first page, or for the page at Cursor. Known is
@@ -58,10 +64,58 @@ func revision(read held) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// take reads the log and keeps it for its further pages.
+// mark is the state a snapshot for writer depends on, all but the time: the
+// files of the log, the owner's index and the log's own counts. It is empty
+// where the files cannot be told.
+func (s *Service) mark(writer string, labels []audit.Label) string {
+	files, ok := s.Repository.Mark(writer, s.Repository.Writer())
+	if !ok {
+		return ""
+	}
+	sum := sha256.Sum256(append([]byte(files), audit.Marshal(struct {
+		Writer string
+		Labels []audit.Label
+		Own    audit.Counters
+	}{writer, labels, s.own})...))
+	return string(sum[:])
+}
+
+// forget ends what the held reads say of the log as it is now. Their pages
+// stay: they are of the read, not of the log.
+func (s *Service) forget() {
+	for n := range s.held {
+		s.held[n].mark = ""
+	}
+}
+
+// hold keeps read as the newest of the reads that can be paged.
+func (s *Service) hold(read held) {
+	s.held = slices.DeleteFunc(s.held, func(each held) bool { return each.revision == read.revision })
+	s.held = append(s.held, read)
+	if len(s.held) > heldLimit {
+		s.held = s.held[1:]
+	}
+}
+
+// take is the log as it is now, kept for its further pages. While the log is in
+// the state of a held read, that read is it: no file is read and no entry is
+// made again.
 func (s *Service) take(writer string) held {
-	read := s.read(s.current(), writer)
+	labels, now := s.current(), s.Clock.Now().UnixMilli()
+	// The state is told before the read, so that a change made during the read
+	// shows the next time.
+	mark := s.mark(writer, labels)
+	for _, each := range s.held {
+		if mark != "" && each.mark == mark && each.from <= now && now < each.until {
+			s.hold(each)
+			return each
+		}
+	}
+	read := s.read(labels, writer)
 	out := held{counters: read.Counters, corrupt: read.Corrupt, incomplete: read.Incomplete, entries: make([][]byte, len(read.Entries))}
+	if now < read.Until {
+		out.mark, out.from, out.until = mark, now, read.Until
+	}
 	if out.counters.RecentRejections == nil {
 		out.counters.RecentRejections = []audit.Rejection{}
 	}
@@ -69,16 +123,7 @@ func (s *Service) take(writer string) held {
 		out.entries[n] = audit.Marshal(entry)
 	}
 	out.revision = revision(out)
-	for n, each := range s.held {
-		if each.revision == out.revision {
-			s.held = append(s.held[:n], s.held[n+1:]...)
-			break
-		}
-	}
-	s.held = append(s.held, out)
-	if len(s.held) > heldLimit {
-		s.held = s.held[1:]
-	}
+	s.hold(out)
 	return out
 }
 
