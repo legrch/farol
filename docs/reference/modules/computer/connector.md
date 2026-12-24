@@ -1029,9 +1029,9 @@ is owed, also with an update's in between, and otherwise settles the unknown
 runtime alone. A command of the owner or Quit cancels the debt, and so does a
 start begun after the answer that sent or wrote something; one still under way
 is asked about again. Quit first records the owner's Stop that was owed where
-its own halt is confirmed, and waits for nothing more; where it is not, the
-saved unknown stays and no launch gives the connection back. `observe` says
-`earlierClient`: `closing` while it asks, `open` after the last question,
+its own halt is confirmed, and waits for nothing more; where it is not, the next
+launch finds the saved unknown and does not give the connection back. `observe`
+says `earlierClient`: `closing` while it asks, `open` after the last question,
 `closed` once the client ended and what was owed is recorded.
 
 A Stop that Farol itself asks at an app start is the owner's to this rule: over

@@ -834,8 +834,9 @@ func TestARecoveryThatMetALeftClientIsSettled(t *testing.T) {
 }
 
 // An owner's Stop that a left client held is never given back, also after the
-// app ended cleanly since. Quit records it where the client is gone by then;
-// where it is not, the runtime stays saved as unknown until the next Stop.
+// app ended cleanly since. The runtime is saved as unknown at once. Quit records
+// the Stop where the client is gone by then; where it is not, the next start
+// finds the unknown.
 func TestAnOwnersStopOverALeftClientIsNotResumed(t *testing.T) {
 	t.Parallel()
 	for name, released := range map[string]bool{"closed by Quit": true, "open at Quit": false} {
@@ -856,6 +857,9 @@ func TestAnOwnersStopOverALeftClientIsNotResumed(t *testing.T) {
 				t.Fatal("the stop beside the client:", got)
 			}
 			held := taken()
+			if _, document := e.publish("publish-held"); !strings.Contains(string(document), "outcome_unknown") {
+				t.Fatal("the held stop left the runtime as it was")
+			}
 			if released {
 				must(t, held.Close())
 			}
@@ -872,9 +876,6 @@ func TestAnOwnersStopOverALeftClientIsNotResumed(t *testing.T) {
 			next.push(client, false)
 			if got := next.resumes("launch", true); value(got.Outcome) != "skipped" || len(fx.runs(t)) != 1 {
 				t.Fatalf("the launch after it: %s %s, %d runs", got.Status, value(got.Outcome), len(fx.runs(t)))
-			}
-			if _, document := next.publish("publish-after"); strings.Contains(string(document), "outcome_unknown") == released {
-				t.Fatal("the saved runtime:", released)
 			}
 			if !released {
 				must(t, held.Close())
