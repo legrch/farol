@@ -626,7 +626,7 @@ one, and the same reader answers `core.status`. So once the question that follow
 such an effect is answered, the answer of that effect has arrived before it. The
 list `ordered` in [`schema.json`](../api/desktop/v1/schema.json) names the effects
 this is relied on for, and both peers are generated from it: Go refuses to serve
-one of them as concurrent, and the desktop waits longer for no other. A new method
+one of them beside others, and the desktop waits longer for no other. A new method
 gets the longer wait only by being added there. The answer says more than any read
 sent afterwards could:
 
