@@ -1,9 +1,9 @@
 package engine
 
 import (
-	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -186,7 +186,7 @@ func TestAChangeKilledAfterItsSaveIsHeldForNobody(t *testing.T) {
 // edit until the folder is checked again.
 func TestACheckOfTheFolderLetsTheNextEditGoAfterALostOne(t *testing.T) {
 	t.Parallel()
-	const patience, waits = time.Second, 10 * time.Second
+	const approval, waits = "state/go-core/computer/computer-access.json", 10 * time.Second
 	fx := newFixture(t)
 	faults := newDisk(t, fx)
 	file := fx.write(t, "workspace/status.txt", before)
@@ -198,45 +198,70 @@ func TestACheckOfTheFolderLetsTheNextEditGoAfterALostOne(t *testing.T) {
 			Verify: &wire.ComputerAuthorityVerify{WorkspaceId: fx.folder}})
 	}
 	prepares := func(operation string) string {
+		t.Helper()
 		return data[wire.FolderPreviewAnswer](t, "FolderPreviewAnswer",
 			e.ok("computer.folder.prepare", wire.FolderPrepareRequest{WorkspaceId: fx.folder}, operation)).Status
 	}
-	// edits asks for one confirmed edit and answers its operation.
-	edits := func(name string, within time.Duration) (string, wire.FolderMutationAnswer) {
+	// edits makes one confirmed edit and answers its operation and the reads of
+	// the approval that came with it, of which it holds one, if any, for longer
+	// than the edit is waited for.
+	edits := func(old, next string, hold int) (operation string, made wire.FolderMutationAnswer, reads int) {
 		t.Helper()
-		if got := prepares("prepare-" + name); got != "done" {
-			t.Fatalf("prepare %s: %s", name, got)
+		if got := prepares("prepare-" + next); got != "done" {
+			t.Fatalf("prepare %s: %s", next, got)
 		}
 		shown := data[wire.FolderPreviewAnswer](t, "FolderPreviewAnswer", e.ok("computer.folder.preview",
-			wire.FolderPreviewRequest{WorkspaceId: fx.folder, Answer: "chosen", Path: &file}, "preview-"+name))
+			wire.FolderPreviewRequest{WorkspaceId: fx.folder, Answer: "chosen", Path: &file}, "preview-"+next))
 		if shown.Preview == nil {
-			t.Fatalf("preview %s: %s %s", name, shown.Status, value(shown.Code))
+			t.Fatalf("preview %s: %s %s", next, shown.Status, value(shown.Code))
 		}
-		id := shown.Preview.OperationId
-		return id, data[wire.FolderMutationAnswer](t, "FolderMutationAnswer", e.ok("computer.folder.apply",
-			wire.FolderApplyRequest{OperationId: id, OldText: "status", NewText: "state", DeadlineMillis: soon(within)}, "apply-"+name))
+		within := waits
+		if hold > 0 {
+			within = time.Second
+		}
+		faults.arm(&step{"open", approval, hold}, failure{then: func(int) { time.Sleep(within + 200*time.Millisecond) }})
+		made = data[wire.FolderMutationAnswer](t, "FolderMutationAnswer", e.ok("computer.folder.apply", wire.FolderApplyRequest{
+			OperationId: shown.Preview.OperationId, OldText: old, NewText: next, DeadlineMillis: soon(within)}, "apply-"+next))
+		came, fired := faults.disarm()
+		if fired != (hold > 0) {
+			t.Fatalf("held %d: %t; %v", hold, fired, came)
+		}
+		for _, at := range came {
+			if at.kind == "open" && at.file == approval {
+				reads++
+			}
+		}
+		content(t, file, strings.Replace(before, "draft", next, 1))
+		return shown.Preview.OperationId, made, reads
+	}
+	acknowledges := func(operation string) {
+		t.Helper()
+		if told := data[wire.FolderAnswer](t, "FolderAnswer", e.ok("computer.folder.acknowledge",
+			wire.FolderResultRequest{OperationId: operation, DeadlineMillis: soon(waits)}, "acknowledge-"+operation)); told.Status != "done" {
+			t.Fatalf("acknowledge: %s %s", told.Status, value(told.Code))
+		}
 	}
 	check("check")
-	// The record of the edit waits until nobody waits for its answer.
-	faults.arm(&step{"rename", "state/go-core/computer/mutations/*.json", 1}, failure{then: func(int) { time.Sleep(patience + 200*time.Millisecond) }})
-	operation, lost := edits("lost", patience)
-	if came, fired := faults.disarm(); !fired || lost.Status != "unknown" {
-		t.Fatalf("the edit has an answer: %s %s; %v", lost.Status, value(lost.Code), came)
+	operation, first, reads := edits("draft", "first", 0)
+	if first.Status != "done" || reads == 0 {
+		t.Fatalf("an edit: %s %s, %d reads of the approval", first.Status, value(first.Code), reads)
+	}
+	acknowledges(operation)
+	// The last read of the approval is the one before the answer: the file and
+	// the journal have the edit already.
+	operation, lost, _ := edits("first", "second", reads)
+	if lost.Status != "unknown" {
+		t.Fatalf("the edit has an answer: %s %s", lost.Status, value(lost.Code))
 	}
 	e.ok("computer.folder.observe", wire.FolderResultRequest{OperationId: operation, DeadlineMillis: soon(waits)}, "observe")
-	if told := data[wire.FolderAnswer](t, "FolderAnswer", e.ok("computer.folder.acknowledge",
-		wire.FolderResultRequest{OperationId: operation, DeadlineMillis: soon(waits)}, "acknowledge")); told.Status != "done" {
-		t.Fatalf("acknowledge: %s %s", told.Status, value(told.Code))
-	}
+	acknowledges(operation)
 	if got := prepares("prepare-early"); got != "refused" {
 		t.Fatal("an edit over the lost one:", got)
 	}
-	must(t, os.WriteFile(file, []byte(before), 0600))
 	check("check-again")
-	if _, made := edits("next", waits); made.Status != "done" || made.Mutation == nil {
+	if _, made, _ := edits("second", "third", 0); made.Status != "done" || made.Mutation == nil {
 		t.Fatalf("the edit after the check: %s %s", made.Status, value(made.Code))
 	}
-	content(t, file, "state = draft\n")
 	// What the lost edit left is known, so the engine retires.
 	e.stop(t)
 }
