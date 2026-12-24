@@ -1793,6 +1793,10 @@
     {
       "why": "A method of the pipe, not a file.",
       "added": ["computer.custody.claim"]
+    },
+    {
+      "why": "The name of a saved conversation that was set aside and not yet told of. The release reads only the record's own name and leaves this file where it is.",
+      "added": [".untold.json"]
     }
   ],
   "computer-fence": [

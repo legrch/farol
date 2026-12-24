@@ -8137,6 +8137,11 @@
           "optional": true,
           "description": "The retained address a start opens."
         },
+        "setAside": {
+          "type": "boolean",
+          "optional": true,
+          "description": "A record that could never be used was set aside, by this start or one that ended before the owner was told; absent otherwise."
+        },
         "dismissed": {
           "type": "string",
           "minBytes": 36,

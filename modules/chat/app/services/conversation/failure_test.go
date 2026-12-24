@@ -9,8 +9,9 @@ import (
 	"github.com/legrch/farol/pkg/kernel/domain/failure"
 )
 
-// A record that is corrupt or unreadable is not one that is absent: the start
-// says why, and the run neither reads it again nor writes over it.
+// A record that is corrupt or unreadable and stays where it is, as one that
+// could not be set aside does, is not one that is absent: the start says why,
+// and the run neither reads it again nor writes over it.
 func TestAnUnreadRecordIsNotAbsent(t *testing.T) {
 	for _, row := range []struct {
 		cause, want error
@@ -21,7 +22,7 @@ func TestAnUnreadRecordIsNotAbsent(t *testing.T) {
 		{errors.New("disk"), ErrUnavailable, "CHATGPT_CONVERSATION_STATE_FAILED"},
 	} {
 		d := written(stored())
-		d.failure = row.cause
+		d.failure, d.answer = row.cause, repo.SavedConversationRefused
 		service := started(t, d)
 		ctx := context.Background()
 		_, err := service.Recover(ctx, RecoverCommand{})
