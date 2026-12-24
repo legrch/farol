@@ -17,6 +17,15 @@ import * as hostContracts from "./contract";
 
 const roots: string[] = [];
 
+function running(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 afterEach(async () => {
   vi.restoreAllMocks();
   await Promise.all(
@@ -439,6 +448,36 @@ describe("Codex host probe", () => {
     ).rejects.toThrow("CODEX_HOST_PROBE_FAILED");
     expect(Date.now() - started).toBeLessThan(15_000);
   }, 30_000);
+
+  // The npm entry of Codex is a wrapper around the native program. Ending the
+  // wrapper alone would leave that program running after every refused check.
+  it.each([
+    ["hangs", "wait"],
+    ["floods the output", "while :; do echo output; done"],
+  ])(
+    "ends what a wrapper that %s has started with it",
+    async (_case, then) => {
+      const selected = await fixture();
+      const wrapper = path.join(selected.root, "bin", "wrapper");
+      const noted = path.join(selected.root, "native.pid");
+      // The native program here ignores the request to end; the wrapper does not.
+      await fs.writeFile(
+        wrapper,
+        `#!/bin/sh\n(trap '' TERM; exec sleep 40) &\necho $! > '${noted}'\n${then}\n`,
+        { mode: 0o700 },
+      );
+      await expect(
+        probeCodexHost({
+          executablePath: wrapper,
+          scratchRoot: selected.scratchRoot,
+        }),
+      ).rejects.toThrow("CODEX_HOST_PROBE_FAILED");
+      const native = Number(await fs.readFile(noted, "utf8"));
+      expect(native).toBeGreaterThan(1);
+      await expect.poll(() => running(native), { timeout: 5_000 }).toBe(false);
+    },
+    30_000,
+  );
 
   it("refuses a writable selected executable before starting it", async () => {
     const selected = await fixture();

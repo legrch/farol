@@ -17,6 +17,9 @@ type FenceLock interface{ Release() error }
 type Fence interface {
 	// Mutation excludes a second raise in any process, waiting up to wait.
 	Mutation(ctx context.Context, wait time.Duration) (FenceLock, error)
+	// Within bounds another wait by the clock: the context it gives ends after
+	// limit, or with ctx.
+	Within(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc)
 	// Held says whether the directory Mutation makes stands.
 	Held() (bool, error)
 	// Reclaim removes that directory when it is empty, for a caller that knows

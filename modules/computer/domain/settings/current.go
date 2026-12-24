@@ -239,6 +239,34 @@ func SameApproval(a, b *document.Object) (bool, error) {
 	return true, nil
 }
 
+// Covers reports that a publication of document a gives at least what one of
+// document b does: the approval, and to Task the route with what it stands on.
+func Covers(a, b *document.Object) bool {
+	wide, err := Approval(a)
+	if err != nil {
+		return false
+	}
+	narrow, err := Approval(b)
+	return err == nil && authority.Covers(wide, narrow) && routed(a, b)
+}
+
+// routed reports that a stands behind the Task route of b. Task takes nothing
+// from a publication without one, and takes no other route for this one; the
+// folder's verification and its read it takes only while each stands.
+func routed(a, b *document.Object) bool {
+	if b.At("nativeHosts.taskRoute") == nil {
+		return true
+	}
+	if !document.Same(a.Get("nativeHosts.taskRoute"), b.Get("nativeHosts.taskRoute")) {
+		return false
+	}
+	folder := b.Text("setup.computer.verified.workspaceId")
+	reads := func(d *document.Object) bool {
+		return d.Text("setup.computer.reachable") == "reachable" && !d.Flag("setup.computer.outcomeUnknown")
+	}
+	return (folder == "" || a.Text("setup.computer.verified.workspaceId") == folder) && (!reads(b) || reads(a))
+}
+
 // Marked advances the generation when recording an unknown file effect changes
 // the approval: the mark may take Shell away, and a changed approval may not be
 // published twice under one generation.

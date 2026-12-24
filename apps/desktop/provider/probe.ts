@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { constants as fsConstants } from "node:fs";
 import fs from "node:fs/promises";
@@ -28,6 +28,8 @@ const MAX_EXECUTABLE_BYTES = 512 * 1_024 * 1_024;
 const VERSION_TIMEOUT_MS = 5_000;
 const SCHEMA_TIMEOUT_MS = 15_000;
 const MAX_OUTPUT_BYTES = 256 * 1_024;
+// How long a probe that was asked to end has before it is killed.
+const END_GRACE_MS = 1_000;
 const SAFE_PATH = [
   "/opt/homebrew/bin",
   "/usr/local/bin",
@@ -212,27 +214,67 @@ async function prepareScratchRoot(root: string): Promise<void> {
   }
 }
 
+// A probe past its time or past its output is ended with everything it started:
+// the npm entry of Codex is a wrapper around the native program, and ending the
+// wrapper alone leaves that program running. The probe runs in a group of its
+// own, which is asked to end and then, what has not, is killed.
 const runCodexProbe: CodexProbeRunner = async (command) =>
   new Promise((resolve, reject) => {
-    execFile(
-      command.executablePath,
-      [...command.arguments],
-      {
-        cwd: command.cwd,
-        env: { ...command.environment },
-        encoding: "utf8",
-        maxBuffer: command.maxBufferBytes,
-        timeout: command.timeoutMs,
-        // A probe past its time has nothing left to finish. A request to end
-        // can be ignored, and then the check would never return.
-        killSignal: "SIGKILL",
-        windowsHide: true,
-      },
-      (error, stdout, stderr) => {
-        if (error) reject(error);
-        else resolve({ stdout, stderr });
-      },
-    );
+    const child = spawn(command.executablePath, [...command.arguments], {
+      cwd: command.cwd,
+      env: { ...command.environment },
+      detached: true,
+      windowsHide: true,
+    });
+    const output: Buffer[] = [];
+    const errors: Buffer[] = [];
+    let ending = false;
+    const signal = (name: NodeJS.Signals) => {
+      if (child.pid === undefined) return;
+      try {
+        process.kill(-child.pid, name);
+      } catch {
+        // Nothing of the group is left.
+      }
+    };
+    const end = () => {
+      if (ending) return;
+      ending = true;
+      clearTimeout(limit);
+      signal("SIGTERM");
+      setTimeout(() => {
+        signal("SIGKILL");
+        // What left the group may still hold the pipes.
+        child.stdout.destroy();
+        child.stderr.destroy();
+        reject(new Error("CODEX_HOST_PROBE_FAILED"));
+      }, END_GRACE_MS);
+    };
+    const limit = setTimeout(end, command.timeoutMs);
+    const collect = (into: Buffer[]) => {
+      let bytes = 0;
+      return (chunk: Buffer) => {
+        bytes += chunk.length;
+        if (bytes > command.maxBufferBytes) end();
+        else into.push(chunk);
+      };
+    };
+    child.stdout.on("data", collect(output));
+    child.stderr.on("data", collect(errors));
+    child.once("error", (error) => {
+      clearTimeout(limit);
+      reject(error);
+    });
+    child.once("close", (code) => {
+      if (ending) return;
+      clearTimeout(limit);
+      if (code !== 0) reject(new Error("CODEX_HOST_PROBE_FAILED"));
+      else
+        resolve({
+          stdout: Buffer.concat(output).toString("utf8"),
+          stderr: Buffer.concat(errors).toString("utf8"),
+        });
+    });
   });
 
 async function inspectTaskSource<T>(

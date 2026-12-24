@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
 )
 
@@ -29,7 +30,7 @@ func ownerClaims() []string {
 // A root that only fresh sessions used is refused too: a claim made there would
 // leave a partial legacy owner and end every later session.
 func Share(ctx context.Context, fd int) error {
-	if err := unix.Flock(fd, unix.LOCK_SH|unix.LOCK_NB); err != nil {
+	if err := descriptor.Flock(ctx, fd, unix.LOCK_SH); err != nil {
 		return err
 	}
 	for _, name := range ownerClaims() {

@@ -222,7 +222,9 @@ trusted test arguments. The request snapshot, readiness comparison and private
 ACK correlation retain the exact value; it never grants Computer authority.
 Both native launch validators accept only the ordinary five arguments or the
 same arguments followed by `--preview-window-mode=secondary-visible` and
-`--sidecar-display-only`. Verified image binding remains independent of that
+`--sidecar-display-only`. The Go validator also admits `-n` right after
+`/usr/bin/open`, which the Go helper adds when it gives a build back
+([release helper recovery](reference/modules/release/helper-recovery.md)). Verified image binding remains independent of that
 argument grammar. Target launch and internal rollback launch preserve the same
 selection. An implicit Sidecar viewport fits the permitted display; an explicit
 viewport keeps its exact test contract. Missing Sidecar never implies permission

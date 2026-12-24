@@ -249,7 +249,9 @@ describe("primary startup", () => {
   });
 
   // A launch beside an update must leave at once: the helper may be waiting
-  // for its promotion lease and opens the new version only once.
+  // for its promotion lease and opens the new version only once. That is why a
+  // busy promotion lease has no box: a modal box keeps this process alive, and
+  // the helper's open would activate it instead of starting the new version.
   it.each([
     ["UPDATE_HELPER_EXIT_UNCONFIRMED", []],
     ["STARTUP_PROMOTION_BUSY", []],
