@@ -470,7 +470,11 @@ export class ChatGptRoute {
   private routeSession: Session | null = null;
   private load: "failed" | "loaded" = "failed";
   private routeDocumentLoadFailed = false;
-  private unresponsive = false;
+  // Why the current page shows nothing the owner can use. It ends when another
+  // document commits, or a new surface is made.
+  private lost: "no" | "failed" | "crashed" | "unresponsive" = "no";
+  // A document has committed on the current surface.
+  private committed = false;
   private routeDocumentAwaitingCommit = false;
   private routeDocumentGeneration = 0;
   private disposing = false;
@@ -756,47 +760,47 @@ export class ChatGptRoute {
    * it does not respond. The shell leaves it off the words that say so. */
   pageLost(): boolean {
     const surface = this.routeWindow;
-    if (!surface || surface.isDestroyed()) return false;
-    const contents = surface.webContents;
-    return (
-      this.unresponsive ||
-      this.routeDocumentLoadFailed ||
-      contents.isCrashed?.() === true ||
-      // The first load ended with nothing committed: a redirect was refused.
-      (this.load === "failed" &&
-        this.opening === null &&
-        contents.getURL?.() === "")
-    );
+    return surface !== null && !surface.isDestroyed() && this.lost !== "no";
+  }
+
+  // The one way a load state leaves the route: a lost page is never "loaded".
+  private publishLoadState(state: "loading" | "loaded" | "failed"): void {
+    this.options.onLoadStateChanged?.(this.lost === "no" ? state : "failed");
   }
 
   private discardSurface(): void {
     const failed = this.routeWindow;
     if (!failed) return;
-    // A reload shows what the owner was looking at, where that is ChatGPT's.
-    const shown = failed.webContents.getURL?.() ?? "";
+    // A reload shows what the owner was looking at, where that is a page of
+    // the home origin; a sign-in step is not replayed.
+    const shown = URL.parse(failed.webContents.getURL?.() ?? "");
     if (
-      allowedChatGptPageUrl(shown, this.options.e2eOrigin) &&
-      isChatGptPage(shown, this.options.homeUrl)
+      shown?.origin === new URL(this.options.homeUrl).origin &&
+      !shown.pathname.startsWith("/api/auth/")
     )
-      this.entryUrl = shown;
+      this.entryUrl = shown.href;
+    else if (this.signInMode) this.entryUrl = this.options.homeUrl;
     this.disposing = true;
+    // Released first: its closing is no end of a sign-in.
+    this.routeWindow = null;
     try {
       if (!failed.isDestroyed()) failed.destroy();
     } finally {
-      if (this.routeWindow === failed) this.routeWindow = null;
       this.disposing = false;
     }
   }
 
   private setUnresponsive(surface: ChatGptRouteSurface, value: boolean): void {
-    if (this.routeWindow !== surface || this.unresponsive === value) return;
-    this.unresponsive = value;
-    this.options.onLoadStateChanged?.(value ? "failed" : this.load);
+    if (this.routeWindow !== surface) return;
+    if (value && this.lost === "no") this.lost = "unresponsive";
+    else if (!value && this.lost === "unresponsive") this.lost = "no";
+    else return;
+    this.publishLoadState(this.load);
   }
 
   /** Current presentation state, also available if a renderer missed the load event. */
   loadState(): "loading" | "loaded" | "failed" {
-    if (this.unresponsive) return "failed";
+    if (this.lost !== "no") return "failed";
     return this.opening !== null && this.load !== "loaded"
       ? "loading"
       : this.load;
@@ -953,7 +957,7 @@ export class ChatGptRoute {
     )
       return;
     try {
-      this.options.onLoadStateChanged?.("loaded");
+      this.publishLoadState("loaded");
     } catch {
       // Observers cannot turn a completed browser open into an unknown result.
     }
@@ -1111,7 +1115,7 @@ export class ChatGptRoute {
       signInMode: this.signInMode && !this.signInReported,
       opening: this.opening !== null,
       failedSurface:
-        (this.load === "failed" || this.unresponsive) &&
+        (this.load === "failed" || this.lost !== "no") &&
         Boolean(this.routeWindow),
     });
     if (plan === "refuse") return { status: "unreachable" };
@@ -1280,9 +1284,10 @@ export class ChatGptRoute {
       : this.createWindowSurface();
     this.routeDocumentLoadFailed = false;
     this.routeDocumentAwaitingCommit = false;
+    this.lost = "no";
+    this.committed = false;
     this.routeWindow = candidate;
     this.disposing = false;
-    this.unresponsive = false;
     this.hardenContents(candidate.webContents, true);
     candidate.webContents.on("unresponsive", () =>
       this.setUnresponsive(candidate, true),
@@ -1434,7 +1439,9 @@ export class ChatGptRoute {
       return { status: "opened" };
     } catch (error) {
       this.load = "failed";
-      this.options.onLoadStateChanged?.("failed");
+      if (!this.committed && this.routeWindow === candidate)
+        this.lost = "failed";
+      this.publishLoadState("failed");
       hideAfterOpenTimeout(
         error,
         candidate,
@@ -3547,6 +3554,7 @@ export class ChatGptRoute {
         loadFailed: () => this.routeDocumentLoadFailed,
         setLoadFailed: (failed) => {
           this.routeDocumentLoadFailed = failed;
+          if (failed) this.lost = "failed";
         },
         awaitingCommit: () => this.routeDocumentAwaitingCommit,
         setAwaitingCommit: (awaiting) => {
@@ -3573,7 +3581,14 @@ export class ChatGptRoute {
         observesTaskActivity: () => Boolean(this.options.onTaskActivityChanged),
       },
       events: {
-        loadState: (state) => this.options.onLoadStateChanged?.(state),
+        loadState: (state) => this.publishLoadState(state),
+        committed: () => {
+          this.committed = true;
+          this.lost = "no";
+        },
+        crashed: () => {
+          this.lost = "crashed";
+        },
         conversationUrl: () => this.reportConversationUrl(contents),
         blocked: (diagnostic) => this.reportSignInBlocked(diagnostic),
         signInReturn: () => this.requestSignInReturn(),
@@ -3765,7 +3780,7 @@ export class ChatGptRoute {
   private blockUnsafeManualSurface(contents: WebContents): void {
     if (!this.ownsRouteContents(contents)) return;
     this.load = "failed";
-    this.options.onLoadStateChanged?.("failed");
+    this.publishLoadState("failed");
     this.activity.stop();
     const candidate = this.routeWindow;
     if (candidate && !candidate.isDestroyed()) candidate.destroy();

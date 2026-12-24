@@ -131,6 +131,8 @@ function routeHarness(
         log.push(`blocked:${JSON.stringify(diagnostic)}`),
       signInReturn: () => log.push("sign-in-return"),
       taskOutcomeUnknown: () => log.push("outcome-unknown"),
+      committed: () => undefined,
+      crashed: () => undefined,
     },
     gate: {
       install: () => {
@@ -1276,5 +1278,23 @@ describe("adopting a popup", () => {
     installs.settle(0, "installed");
     await flush();
     expect(h.log).not.toContain("books.gate");
+  });
+});
+
+describe("did-stop-loading", () => {
+  it.each([
+    ["failed", true],
+    ["loaded", false],
+  ] as const)("leaves a page that was %s as it was", (load, failed) => {
+    const h = routeHarness({ load });
+    h.route.loadFailed = failed;
+    h.emit("did-start-navigation", ...start(NEXT));
+    h.emit("did-stop-loading");
+    expect([h.route.load, h.route.loadFailed, h.route.awaitingCommit]).toEqual([
+      load,
+      failed,
+      false,
+    ]);
+    expect(h.log.at(-1)).toBe(`state:${load}`);
   });
 });

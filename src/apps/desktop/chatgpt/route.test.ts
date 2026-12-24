@@ -348,7 +348,11 @@ describe("closing a route's window", () => {
 function embeddedPage() {
   const states: string[] = [];
   const surfaces: ReturnType<typeof surface>[] = [];
-  let online = true;
+  let online: "up" | "down" | "stalled" | "redirect-refused" = "up";
+  // What the shell would read at the moment each state is published.
+  const lost: [string, boolean][] = [];
+  const onSignInOutcome = vi.fn();
+  const revealed: boolean[] = [];
   vi.mocked(session.fromPartition).mockReturnValue({
     setPermissionRequestHandler: vi.fn(),
     setPermissionCheckHandler: vi.fn(),
@@ -356,11 +360,10 @@ function embeddedPage() {
   } as never);
   function surface() {
     let url = "";
-    let crashed = false;
+    const closed: (() => void)[] = [];
     const contents = Object.assign(new EventEmitter(), {
       getURL: () => url,
       isDestroyed: () => false,
-      isCrashed: () => crashed,
       setWindowOpenHandler: vi.fn(),
       executeJavaScript: vi.fn(async () => ({})),
       navigationHistory: {
@@ -378,7 +381,13 @@ function embeddedPage() {
       webContents: contents,
       isDestroyed: () => false,
       loadURL: vi.fn(async (target: string) => {
-        if (!online) {
+        if (online === "stalled" || online === "redirect-refused") {
+          contents.emit("did-start-navigation", {}, target, false, true);
+          url = target;
+          if (online === "stalled") await new Promise(() => {});
+          throw new Error("ERR_ABORTED");
+        }
+        if (online === "down") {
           contents.emit("did-start-navigation", {}, target, false, true);
           contents.emit("did-fail-load", {}, -106, "", target, true);
           throw new Error("ERR_INTERNET_DISCONNECTED");
@@ -386,18 +395,19 @@ function embeddedPage() {
         move(target);
       }),
       hide: vi.fn(),
-      reveal: vi.fn(),
+      reveal: vi.fn(() => {
+        revealed.push(route.pageLost());
+      }),
       focus: vi.fn(),
       setTitle: vi.fn(),
-      destroy: vi.fn(),
+      destroy: vi.fn(() => {
+        for (const listener of closed) listener();
+      }),
       onPageTitleUpdated: vi.fn(),
       onClosing: vi.fn(),
-      onClosed: vi.fn(),
+      onClosed: vi.fn((listener: () => void) => closed.push(listener)),
       move,
-      crash: () => {
-        crashed = true;
-        contents.emit("render-process-gone");
-      },
+      crash: () => contents.emit("render-process-gone"),
     };
   }
   const route = new ChatGptRoute({
@@ -409,14 +419,22 @@ function embeddedPage() {
       surfaces.push(surface());
       return surfaces.at(-1)! as never;
     },
-    onLoadStateChanged: (state) => states.push(state),
+    onLoadStateChanged: (state) => {
+      states.push(state);
+      lost.push([state, route.pageLost()]);
+    },
+    onSignInOutcome,
   });
   return {
     route,
     states,
     surfaces,
     page: () => surfaces.at(-1)!,
-    network: (up: boolean) => (online = up),
+    network: (up: boolean | "stalled" | "redirect-refused") =>
+      (online = up === true ? "up" : up === false ? "down" : up),
+    lost,
+    revealed,
+    onSignInOutcome,
   };
 }
 
@@ -490,5 +508,77 @@ describe("the embedded page when something goes wrong", () => {
       "loaded",
       "loaded",
     ]);
+  });
+
+  it("is loaded anew within a sign-in whose page it lost", async () => {
+    const h = embeddedPage();
+    await h.route.openForSignIn("Sign in");
+    h.page().crash();
+    await expect(h.route.openForSignIn("Sign in")).resolves.toEqual({
+      status: "opened",
+    });
+    expect(h.surfaces).toHaveLength(2);
+    expect(h.onSignInOutcome).not.toHaveBeenCalled();
+    expect(h.route.pageLost()).toBe(false);
+  });
+
+  it("is lost by the time a refused first redirect is published", async () => {
+    const h = embeddedPage();
+    h.network("redirect-refused");
+    await h.route.open();
+    expect(h.lost.at(-1)).toEqual(["failed", true]);
+  });
+
+  it("is lost by the time an opening that never ends is published", async () => {
+    vi.useFakeTimers({
+      toFake: ["setTimeout", "clearTimeout", "performance"],
+    });
+    try {
+      const h = embeddedPage();
+      h.network("stalled");
+      const opened = h.route.open();
+      await vi.advanceTimersByTimeAsync(60_000);
+      await expect(opened).resolves.toEqual({ status: "unreachable" });
+      expect(h.lost.at(-1)).toEqual(["failed", true]);
+      h.page().move("https://chatgpt.com/");
+      h.page().webContents.emit("dom-ready");
+      expect(h.lost.at(-1)).toEqual(["loaded", false]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("is not lost while a new page is being revealed", async () => {
+    const h = embeddedPage();
+    await h.route.open();
+    h.network(false);
+    h.page().move(CONVERSATION);
+    h.page().crash();
+    h.network(true);
+    await h.route.retryFailedOpen();
+    expect(h.revealed).toEqual([false, false]);
+  });
+
+  it("responds again once another document takes its place", async () => {
+    const h = embeddedPage();
+    await h.route.open();
+    h.page().webContents.emit("unresponsive");
+    h.page().webContents.emit("did-navigate-in-page", {}, CONVERSATION, true);
+    expect(h.states.at(-1)).toBe("failed");
+    h.page().move(CONVERSATION);
+    h.page().webContents.emit("dom-ready");
+    expect(h.lost.at(-1)).toEqual(["loaded", false]);
+  });
+
+  it.each([
+    "https://auth.openai.com/log-in?state=one-time",
+    "https://chatgpt.com/api/auth/callback?code=one-time",
+  ])("is not reloaded on the sign-in step %s", async (step) => {
+    const h = embeddedPage();
+    await h.route.open();
+    h.page().move(step);
+    h.page().crash();
+    await h.route.retryFailedOpen();
+    expect(h.page().loadURL).toHaveBeenCalledWith("https://chatgpt.com/");
   });
 });
