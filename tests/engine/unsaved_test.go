@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
 
@@ -57,17 +56,6 @@ func (e *engine) callsOff(operation, drained string) string {
 	e.t.Helper()
 	return value(data[wire.ComputerResumeSignalled](e.t, "ComputerResumeSignalled", e.ok("computer.resume.signal",
 		wire.ComputerResumeSignal{Kind: "calledoff", Drain: &drained}, operation)).Outcome)
-}
-
-// unfenced says that nobody holds the fence, without which nothing starts.
-func (e *engine) unfenced(client tunnel) {
-	e.t.Helper()
-	e.pushes++
-	held, count := false, strconv.Itoa(e.pushes)
-	e.ok("computer.desktop.facts", wire.ComputerDesktopFactsRequest{Counter: count,
-		Fence: &wire.ComputerDesktopFence{Status: "kept", Held: &held},
-		Resources: &wire.ComputerDesktopResources{Executable: client.executable.Path, Directory: filepath.Join(e.fx.root, "tmp"),
-			Home: &client.host.Home, Temp: &client.host.Temp, Client: &client.executable}}, "push-"+count)
 }
 
 // unknownEdit leaves the settings as an edit does whose outcome was lost.
@@ -119,14 +107,18 @@ func TestAnUpdateCalledOffKeepsToADisconnectThatWasNotSaved(t *testing.T) {
 // the Disconnect stays.
 func TestARefusedConnectLeavesTheHold(t *testing.T) {
 	t.Parallel()
-	fx, e, client := resumable(t)
+	fx, e, _ := resumable(t)
 	drained := e.drains("update")
 	e.stopsUnsaved(t, "disconnect")
-	e.unfenced(client)
-	if got := e.starts("start", "refused"); !strings.HasPrefix(got, "refused ") {
-		t.Fatal("a start without the fence:", got)
+	held := data[wire.ComputerAuthorityHeld](t, "ComputerAuthorityHeld",
+		e.ok("computer.authority.hold", wire.ComputerAuthorityHold{Kind: "update"}, "hold"))
+	if held.Status != "done" {
+		t.Fatalf("the hold: %s %s", held.Status, value(held.Code))
 	}
-	e.push(client, false)
+	if got := e.starts("start", "refused"); got != "refused AUTHORITY_CHANGE_IN_PROGRESS" {
+		t.Fatal("a start beside an update:", got)
+	}
+	e.ok("computer.authority.release", wire.ComputerAuthorityRelease{Id: *held.Id}, "release")
 	if got := e.callsOff("called-off", drained); got != "start-refused" || len(fx.runs(t)) != 1 {
 		t.Fatalf("Farol connected under the hold: %s, %d clients ran", got, len(fx.runs(t)))
 	}
