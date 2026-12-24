@@ -39,6 +39,36 @@
       }
     ]
   },
+  "TaskHandoffOwnedRow": {
+    "taskId": "t-000000000000000000000002",
+    "lifecycle": "outcome_unknown",
+    "pending": "create",
+    "cancelRequested": false,
+    "folder": "/fixture/other",
+    "canStop": false
+  },
+  "TaskHandoffOwnedList": {
+    "rows": [
+      {
+        "taskId": "t-000000000000000000000001",
+        "dispatchId": "dispatch-1",
+        "lifecycle": "running",
+        "cancelRequested": false,
+        "folder": "/fixture/project",
+        "startedAt": "2026-12-24T01:00:00.000Z",
+        "seenAt": "2026-12-24T01:05:00.000Z",
+        "canStop": true
+      },
+      {
+        "taskId": "t-000000000000000000000002",
+        "lifecycle": "outcome_unknown",
+        "pending": "create",
+        "cancelRequested": false,
+        "folder": "/fixture/other",
+        "canStop": false
+      }
+    ]
+  },
   "TaskHandoffStatusRequest": {
     "taskId": "t-0123456789abcdef01234567",
     "includeEvidence": true
