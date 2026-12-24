@@ -89,6 +89,12 @@ The stopped settings record the connector as stopped and keep the folders and
 their consent, so both documents are read as any other. A released entry is no
 certificate: a transition takes only a `prerequisite_complete` one.
 
+The journal is bounded, to 32 entries and 128 KiB, and each change of the
+folders under a running connector adds one. A new stop that does not fit takes
+the place of the oldest entry that restricts nothing, finished or released. One
+a recorded transition names as its parent stays; where none can go, the new stop
+is refused.
+
 ## A pending folder transition
 
 A drain refuses while a folder continuity transition is recorded or restricts.

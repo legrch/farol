@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"slices"
 
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	stop "github.com/legrch/farol/modules/computer/domain/journal"
@@ -142,6 +143,37 @@ func (s *Store) ObserveStopLedger(ctx context.Context) (stop.StopLedger, error) 
 	return s.stops.Clone(), nil
 }
 
+// admission is the ledger with request, which it does not hold yet, admitted,
+// and its bytes. A full one gives up its oldest history until the whole Stop
+// fits: never custody that still binds or certifies.
+func (s *Store) admission(request stop.StopRequest) (stop.StopLedger, []byte, error) {
+	history := s.stops
+	for {
+		next, _, err := history.Begin(request)
+		if err == nil {
+			raw, encoded := encodeStopLedger(s.binding, next)
+			if encoded == nil && stopCompletionCapacity(raw, next.Entries[len(next.Entries)-1]) {
+				return next, raw, nil
+			}
+			err = stop.ErrStopCapacity
+		}
+		if !errors.Is(err, stop.ErrStopCapacity) {
+			return stop.StopLedger{}, nil, err
+		}
+		var retired bool
+		if history, retired = history.Retire(s.certifies); !retired {
+			return stop.StopLedger{}, nil, stop.ErrStopCapacity
+		}
+	}
+}
+
+// certifies reports whether a recorded transition names this Stop as its parent.
+func (s *Store) certifies(operationID string) bool {
+	return slices.ContainsFunc(s.journal.Entries, func(e stop.Entry) bool {
+		return e.Parent != nil && e.Parent.ParentOperationID == operationID
+	})
+}
+
 // BeginStop admits only the original parent. The FIRST durable witness and
 // admission record both finish readback before returning first=true. Existing
 // identity is strictly observational; competing requests cannot dispatch.
@@ -166,13 +198,9 @@ func (s *Store) BeginStop(ctx context.Context, request stop.StopRequest) (stop.S
 	if s.transitionRestricted() {
 		return stop.StopEntry{}, false, stop.ErrStopPending
 	}
-	next, first, err := s.stops.Begin(request)
-	if err != nil || !first {
+	next, raw, err := s.admission(request)
+	if err != nil {
 		return stop.StopEntry{}, false, err
-	}
-	raw, err := encodeStopLedger(s.binding, next)
-	if err != nil || !stopCompletionCapacity(raw, next.Entries[len(next.Entries)-1]) {
-		return stop.StopEntry{}, false, stop.ErrStopCapacity
 	}
 	if !s.stopPresent {
 		if err = s.disk.markStopWitness(); err == nil {

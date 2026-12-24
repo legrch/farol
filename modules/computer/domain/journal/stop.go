@@ -2,6 +2,7 @@ package journal
 
 import (
 	"errors"
+	"slices"
 	"strconv"
 
 	"github.com/legrch/farol/modules/computer/domain/observation"
@@ -391,6 +392,23 @@ func (l StopLedger) Begin(r StopRequest) (StopLedger, bool, error) {
 		return StopLedger{}, false, ErrStopRefused
 	}
 	return next, true, nil
+}
+
+// Retire drops the oldest entry that kept does not name, to make room for a
+// successor. Nothing goes while the newest restricts; before that one, every
+// entry is finished or was released. false says none can go.
+func (l StopLedger) Retire(kept func(operationID string) bool) (StopLedger, bool) {
+	if l.Pending() {
+		return l, false
+	}
+	for i, e := range l.Entries {
+		if !kept(e.Request.OperationID) {
+			out := l.Clone()
+			out.Entries = slices.Delete(out.Entries, i, i+1)
+			return out, true
+		}
+	}
+	return l, false
 }
 
 // Update accepts only a single original next phase. Repeating an intent or ACK

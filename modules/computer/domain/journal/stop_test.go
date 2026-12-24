@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -426,5 +427,41 @@ func TestStopReleasedEntryIsHistoryAndTheNewestAloneRestricts(t *testing.T) {
 	e.Phase, e.Refusal = StopRefusedBeforeDispatch, "cancelled_before_dispatch"
 	if done := stopNext(t, next, e); done.Pending() {
 		t.Fatal("an entry with a successor restricts")
+	}
+}
+
+// Making room takes the oldest history alone: nothing while the newest entry
+// restricts, never one that is kept, and a released entry like a finished one.
+func TestStopRetireTakesTheOldestEntryThatNothingKeeps(t *testing.T) {
+	none := func(string) bool { return false }
+	l := StopLedger{Entries: []StopEntry{}}
+	for n := 1; n <= 3; n++ {
+		next, _, err := l.Begin(stopTestRequest(n))
+		if err != nil {
+			t.Fatal(n, err)
+		}
+		if _, gone := next.Retire(none); gone {
+			t.Fatal(n, "an entry went while one restricts")
+		}
+		next.Released = stopTestRequest(n).OperationID
+		l = next
+	}
+	left := func(l StopLedger) (ids []string) {
+		for _, e := range l.Entries {
+			ids = append(ids, e.Request.OperationID)
+		}
+		return ids
+	}
+	all := left(l)
+	out, gone := l.Retire(none)
+	if !gone || !slices.Equal(left(out), all[1:]) || !out.Valid() || out.Pending() || !slices.Equal(left(l), all) {
+		t.Fatal(gone, left(out))
+	}
+	out, gone = l.Retire(func(id string) bool { return id == all[0] })
+	if !gone || !slices.Equal(left(out), []string{all[0], all[2]}) {
+		t.Fatal(gone, left(out))
+	}
+	if out, gone = l.Retire(func(string) bool { return true }); gone || !slices.Equal(left(out), all) {
+		t.Fatal("a kept entry went", left(out))
 	}
 }

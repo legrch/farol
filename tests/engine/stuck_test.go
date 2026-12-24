@@ -10,6 +10,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -232,4 +233,41 @@ func TestAStopStaysWhileAShellCommandIsUnproven(t *testing.T) {
 		}
 		next.kill(t)
 	}
+}
+
+// The stop journal holds this many entries.
+const journalled = 32
+
+// An owner reaches more changes of the folders than that without any crash. The
+// oldest history makes room.
+func TestMoreChangesOfTheFoldersThanTheStopJournalHolds(t *testing.T) {
+	t.Parallel()
+	fx := newFixture(t)
+	client := fx.standIn(t)
+	e := fx.start(t)
+	e.approve(fx.workspace, "write")
+	e.push(client, false)
+	e.choose(client)
+	e.connects("connect")
+	device, inode := identity(t, fx.workspace)
+	root, label, access := fx.workspace, "Project", "write"
+	for n := 1; n <= journalled+2; n++ {
+		step := strconv.Itoa(n)
+		e.authority("take-"+step, fx.takeAway())
+		made := e.authority("give-"+step, wire.ComputerAuthorityChange{Command: `{"kind":"computer.add-workspace"}`,
+			Add: &wire.ComputerAuthorityAdd{Access: &access, Picked: &wire.FolderPicked{Answer: "chosen", Root: &root, Label: &label,
+				Identity: &wire.FolderRootIdentity{Device: strconv.FormatUint(device, 10), Inode: strconv.FormatUint(inode, 10)}}}})
+		fx.folder = value(made.WorkspaceId)
+		// One core opens a bounded number of sessions in ten minutes.
+		if n == journalled/2 {
+			e.end(t)
+			e = fx.start(t)
+			e.publish("publish-later")
+			e.push(client, false)
+		}
+		if got := e.starts("start", "start-"+step); got != "done" {
+			t.Fatal("the start after change", n, got)
+		}
+	}
+	e.end(t)
 }

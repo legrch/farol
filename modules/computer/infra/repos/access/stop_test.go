@@ -266,6 +266,8 @@ func TestStopLedgerCannotBePresentWithoutIndependentFirstWitness(t *testing.T) {
 	}
 }
 
+// A full ledger gives its oldest finished entry up to a successor: an owner
+// reaches thirty-two changes without any crash.
 func TestStopKnownPreDispatchRefusalAndBoundedTerminalSuccession(t *testing.T) {
 	f := fixtureState(t)
 	ctx := context.Background()
@@ -282,13 +284,33 @@ func TestStopKnownPreDispatchRefusalAndBoundedTerminalSuccession(t *testing.T) {
 			t.Fatal(n, "ordinary next command was blocked", err)
 		}
 	}
-	if _, admitted, err := f.store.BeginStop(ctx, stopStoreRequest(f, stop.MaxStopEntries+1)); !errors.Is(err, stop.ErrStopCapacity) || admitted {
-		t.Fatal("capacity exhaustion evicted earlier original receipt", err)
+	next := admittedStop(t, f, stop.MaxStopEntries+1)
+	if err := f.store.RefuseStopBeforeDispatch(ctx, next.OperationID); err != nil {
+		t.Fatal(err)
 	}
 	reopened := restored(t, f)
 	s, err := reopened.StopStatus(ctx)
-	if err != nil || s.Restricted || len(s.Ledger.Entries) != stop.MaxStopEntries {
-		t.Fatal("terminal history not retained after reopen", err)
+	if err != nil || s.Restricted || len(s.Ledger.Entries) != stop.MaxStopEntries ||
+		s.Ledger.Entries[0].Request != stopStoreRequest(f, 2) || s.Ledger.Entries[stop.MaxStopEntries-1].Request != next {
+		t.Fatal("the oldest entry alone did not go", err)
+	}
+}
+
+// Thirty-two deaths leave a ledger of released entries, which a successor takes
+// the place of like finished ones.
+func TestStopReleasedEntriesDoNotFillTheLedger(t *testing.T) {
+	f := fixtureState(t)
+	ctx := context.Background()
+	for n := 1; n <= stop.MaxStopEntries+2; n++ {
+		admittedStop(t, f, n)
+		f.store = restored(t, f)
+		if held, err := f.store.SettleInheritedStop(ctx, true); err != nil || held {
+			t.Fatal(n, held, err)
+		}
+	}
+	s, err := f.store.StopStatus(ctx)
+	if err != nil || s.Restricted || len(s.Ledger.Entries) != stop.MaxStopEntries || s.Ledger.Entries[0].Request != stopStoreRequest(f, 3) {
+		t.Fatal(err, len(s.Ledger.Entries))
 	}
 }
 
@@ -495,6 +517,23 @@ func TestOriginalCertificateConsumedByOneSchemaTwoC4Publication(t *testing.T) {
 	}
 	if _, err := reopened.Status(ctx); err == nil {
 		t.Fatal("pending linked C4 child reactivated old approval")
+	}
+}
+
+// The Stop a recorded transition names as its parent is never given up.
+func TestStopNamedByATransitionIsKept(t *testing.T) {
+	f := fixtureState(t)
+	child := linkedChildRequest(f)
+	parent := completeLinkedStopFixture(t, f, child)
+	if f.store.certifies(parent.OperationID) {
+		t.Fatal("kept before any transition names it")
+	}
+	if _, _, err := f.store.BeginLinkedTransition(context.Background(), child, parent.OperationID, "legacy-confirm"); err != nil {
+		t.Fatal(err)
+	}
+	reopened := restored(t, f)
+	if !reopened.certifies(parent.OperationID) || reopened.certifies(child.OperationID) {
+		t.Fatal("the parent of the recorded transition is not kept")
 	}
 }
 
