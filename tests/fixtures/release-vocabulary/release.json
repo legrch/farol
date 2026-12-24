@@ -483,6 +483,7 @@
     "config": [
       "0",
       "00000000-0000-0000-0000-000000000000",
+      "<product>",
       "AUTHORITY_CHANGE_IN_PROGRESS",
       "CHATGPT_ACCOUNT_APPROVAL_UNCONFIRMED",
       "CHATGPT_ACCOUNT_CHANGED",
@@ -936,7 +937,6 @@
       "externalVerification",
       "failed_before_submit",
       "fallbackAllowed",
-      "farol",
       "farol.workspace-continuity/1",
       "farol_ping",
       "fileId",
@@ -4835,9 +4835,9 @@
       "write-before"
     ],
     "update-records": [
+      "<product>",
       "EEXIST",
       "ENOENT",
-      "Farol",
       "Phase",
       "Schema",
       "UPDATE_ACCEPTED_SOURCE_UNCONFIRMED",

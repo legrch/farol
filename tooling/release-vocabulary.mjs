@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// What the files Farol keeps may hold: codes, states, field names and file
+// What the files the product keeps may hold: codes, states, field names and file
 // names, per store. An update can be rolled back, so the previous release reads
 // what this build wrote. `record <tag>` writes the table of that release from
 // its sources; `diff` prints what differs here and is not yet decided.
@@ -209,6 +209,10 @@ export function fileNames(text) {
   ].map((match) => match[1]);
 }
 
+// The product's own name, alone or ending a bundle identifier, is pinned by the
+// identity contract and is kept out of harness files.
+const identity = /(^|\.)farol$/iu;
+
 /** Each store's words on one side, sorted, from a reader of that side. */
 export function vocabulary(side, list, read) {
   const found = {};
@@ -219,7 +223,7 @@ export function vocabulary(side, list, read) {
         if (!source.test(file) || test.test(file)) continue;
         const text = read(file);
         for (const word of store.names ? fileNames(text) : words(file, text))
-          all.add(word);
+          all.add(word.replace(identity, "$1<product>"));
       }
     if (!all.size) throw Error(`no words of ${name} on the ${side} side`);
     found[name] = [...all].sort();

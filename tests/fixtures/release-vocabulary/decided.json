@@ -444,7 +444,7 @@
         "computer-access.lock",
         "farol-state",
         "go-core",
-        "io.github.legrch.farol",
+        "io.github.legrch.<product>",
         "mutations",
         "null"
       ]
