@@ -6,6 +6,7 @@ import {
   fencesNothing,
   STOP_INTENT,
   STOP_UNCONFIRMED,
+  toMakeAgain,
   unconfirmedStop,
 } from "../../../src/ui/renderer/command-eligibility";
 import type { Intent, WindowSnapshot } from "../../../src/ui/renderer/contract";
@@ -120,7 +121,7 @@ export function unresolvedActions(
               ? down
                 ? "This Stop was not confirmed."
                 : STOP_UNCONFIRMED
-              : intent.code === "SETTINGS_UNCONFIRMED_HELD_UNTIL_RESTART"
+              : toMakeAgain(intent)
                 ? savedCaveat(intent)!
                 : "Farol could not confirm the result. The action may have taken effect; do not repeat it.")),
       code: intent.code,

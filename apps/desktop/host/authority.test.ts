@@ -9,7 +9,7 @@ const rename = {
 } as ProductConfigurationCommand;
 const effect = { change: { kind: "rename", now: "n", input: "{}" } };
 
-function harness(answer: object = { status: "done", answer: {} }) {
+function harness(answer: object = { status: "done", answer: { state: {} } }) {
   const order: string[] = [];
   const state = { told: true, agent: false };
   const ask = vi.fn(async (method: string) => {
@@ -42,7 +42,7 @@ describe("the desktop's change of the authority", () => {
     h.ask.mockImplementation(async (method: string) => {
       h.order.push(method);
       seen.push(h.authority.changing());
-      return { status: "done", answer: {} };
+      return { status: "done", answer: { state: {} } };
     });
     await expect(h.authority.change(rename, effect)).resolves.toMatchObject({
       status: "done",
@@ -127,7 +127,7 @@ describe("the desktop's change of the authority", () => {
     h.ask.mockImplementationOnce(
       () =>
         new Promise((resolve) => {
-          finish = () => resolve({ status: "done", answer: {} });
+          finish = () => resolve({ status: "done", answer: { state: {} } });
         }),
     );
     const first = h.authority.change(rename, effect);
