@@ -332,15 +332,22 @@ export async function writeRecord(
   beforeEffect();
   const fd = await fs.open(temporary, "wx", 0o600);
   try {
+    try {
+      beforeEffect();
+      await fd.writeFile(bytes);
+      beforeEffect();
+      await fd.sync();
+    } finally {
+      await fd.close();
+    }
     beforeEffect();
-    await fd.writeFile(bytes);
-    beforeEffect();
-    await fd.sync();
-  } finally {
-    await fd.close();
+    await fs.rename(temporary, file);
+  } catch (error) {
+    // Not renamed: the name is this call's own and nobody reads it, and on a
+    // full disk what it holds is room the next attempt needs.
+    await fs.unlink(temporary).catch(() => undefined);
+    throw error;
   }
-  beforeEffect();
-  await fs.rename(temporary, file);
   beforeEffect();
   const parent = await fs.open(
     path.dirname(file),
