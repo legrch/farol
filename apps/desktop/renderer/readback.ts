@@ -260,7 +260,7 @@ export function createReadback(ports: ReadbackPorts): Readback {
         status,
         runtime,
         ...(engine
-          ? { engine, engineRestarts: parsed.data.engineRestarts }
+          ? { engine, engineRestarts: parsed.data.engineRestarts ?? 0 }
           : {}),
         readFailed: false,
       });

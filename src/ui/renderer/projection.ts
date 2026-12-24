@@ -137,7 +137,7 @@ export function bootstrapPatch(input: {
     },
     runtime: data.runtimeState,
     ...(data.engine
-      ? { engine: data.engine, engineRestarts: data.engineRestarts }
+      ? { engine: data.engine, engineRestarts: data.engineRestarts ?? 0 }
       : {}),
     window:
       state.window === input.windowAtStart ? data.windowState : state.window,
