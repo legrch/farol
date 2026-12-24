@@ -273,7 +273,14 @@ export function setupStepCheck(
         ),
     );
   const refusal = blockingRefusal ?? refusals[0];
-  const refused = Boolean(blockingRefusal);
+  // The saved runtime says only that the helper got ready here; what the server
+  // answers it since is in the observed transport.
+  const turnedAway =
+    step === "connection" &&
+    confirmed &&
+    !inputsChanged &&
+    snapshot.connectionStatus?.state === "action_required";
+  const refused = Boolean(blockingRefusal) || turnedAway;
   const state: SetupResultState = unknown
     ? "unknown"
     : pending
@@ -295,6 +302,15 @@ export function setupStepCheck(
   const keyRejected = /(?:KEY_REJECTED|AUTHENTICATION_FAILED)/u.test(
     refusal?.code ?? "",
   );
+  // Where the connection helper itself ended the step.
+  const helperCause = {
+    CONNECTOR_CONFIGURE_FAILED:
+      "The connection helper could not write its settings. Try Connect again; if it keeps failing, reinstall Farol.",
+    CONNECTOR_DOCTOR_FAILED:
+      "The connection helper’s own check failed. Confirm the tunnel ID and the key, then connect again.",
+    CONNECTOR_RUNTIME_UNREACHABLE:
+      "The connection helper stopped or did not become ready. Try Connect again; if it keeps failing, restart Farol.",
+  }[refusal?.code ?? ""];
   const helperMissing =
     step === "connection" &&
     refusal?.id.startsWith("settings:connector.discover-client:") &&
@@ -309,6 +325,7 @@ export function setupStepCheck(
     rootRemedy ??
     folderLimitRefusal(refusal?.code) ??
     preSubmitRemedy ??
+    helperCause ??
     (helperMissing
       ? "Farol could not verify its bundled connection helper. Reinstall Farol from a trusted release."
       : keyRejected
@@ -327,19 +344,21 @@ export function setupStepCheck(
                   : `${label} could not be checked. Review this step before continuing.`);
   // Signing in happens on the ChatGPT page: a guide is not the step.
   const refusalAction: SetupAction =
-    refusal?.code === "CHATGPT_SIGN_IN_REQUIRED"
-      ? { kind: "chatgpt", label: "Open ChatGPT" }
-      : {
-          kind: "guide",
-          label: rootRemedy
-            ? "Review workspace approval"
-            : keyRejected
-              ? "Create a new key in OpenAI Tunnels"
-              : helperMissing
-                ? "Read the installation guide"
-                : "Read the setup guide",
-          destination: keyRejected ? "tunnels" : "setup-guide",
-        };
+    turnedAway && !blockingRefusal
+      ? { kind: "guide", label: "Open OpenAI Tunnels", destination: "tunnels" }
+      : refusal?.code === "CHATGPT_SIGN_IN_REQUIRED"
+        ? { kind: "chatgpt", label: "Open ChatGPT" }
+        : {
+            kind: "guide",
+            label: rootRemedy
+              ? "Review workspace approval"
+              : keyRejected
+                ? "Create a new key in OpenAI Tunnels"
+                : helperMissing
+                  ? "Read the installation guide"
+                  : "Read the setup guide",
+            destination: keyRejected ? "tunnels" : "setup-guide",
+          };
   const successCopy: Record<SetupCheckpoint, string> = {
     signin: "Your ChatGPT sign-in is confirmed. Continue to choose workspaces.",
     folders:
@@ -373,7 +392,9 @@ export function setupStepCheck(
             ? "The connection test is using ChatGPT. Sign-in will be checked again automatically when it finishes."
             : `${label} check is still in progress. Wait for its result.`
           : state === "refused"
-            ? refusalCause
+            ? turnedAway && !blockingRefusal
+              ? "OpenAI refuses this connection. Check that the tunnel still exists and that this key may use it."
+              : refusalCause
             : state === "stale"
               ? staleCopy[step]
               : step === "signin" && observation?.state === "unknown"
