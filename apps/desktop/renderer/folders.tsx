@@ -15,16 +15,14 @@ import type {
 import { intention, soleIntent } from "./intents";
 import type { PageProps } from "./page";
 
-export const folderSetupByWindow = new WeakMap<
-  RendererFacade,
-  {
-    access: GuidedWorkspaceAccess;
-    busy: boolean;
-    // A folder check stopped the connection and did not put it back.
-    stopped?: boolean;
-    connectFailed?: boolean;
-  }
->();
+type FolderSetup = {
+  access: GuidedWorkspaceAccess;
+  busy: boolean;
+  // A folder check stopped the connection and did not put it back.
+  stopped?: boolean;
+  connectFailed?: boolean;
+};
+export const folderSetupByWindow = new WeakMap<RendererFacade, FolderSetup>();
 
 function connected(facade: RendererFacade): boolean {
   const configuration = facade.getSnapshot().configuration;
@@ -34,16 +32,27 @@ function connected(facade: RendererFacade): boolean {
   );
 }
 
+function folderSetup(facade: RendererFacade): FolderSetup {
+  const known = folderSetupByWindow.get(facade);
+  if (known) return known;
+  const made: FolderSetup = {
+    access: new GuidedWorkspaceAccess(),
+    busy: false,
+  };
+  // Once the connection is back, a later stop is not the folder check's. The
+  // window hears of it whichever page is open.
+  facade.subscribe(() => {
+    if (!made.busy && connected(facade)) made.stopped = false;
+  });
+  folderSetupByWindow.set(facade, made);
+  return made;
+}
+
 export function Folders(props: PageProps) {
   const { settings, facade, snapshot, actions } = props;
   const [adding, setAdding] = useState(false);
   const [, setConnects] = useState(0);
-  let flow = folderSetupByWindow.get(facade);
-  if (!flow) {
-    flow = { access: new GuidedWorkspaceAccess(), busy: false };
-    folderSetupByWindow.set(facade, flow);
-  }
-  const folderFlow = flow;
+  const folderFlow = folderSetup(facade);
   async function choose() {
     if (folderFlow.busy || folderFlow.access.requiresReadback()) return;
     folderFlow.busy = true;
@@ -332,9 +341,6 @@ export function Folders(props: PageProps) {
     settings.computer.workspaces.every(
       (workspace) => workspace.gitHistoryApproved === true,
     );
-  // Once the connection is back, a later stop is not the folder check's.
-  if (!folderFlow.busy && settings.connectors.secureMcp.runtime !== null)
-    folderFlow.stopped = false;
   const leftStopped =
     folderFlow.stopped === true &&
     !paused &&

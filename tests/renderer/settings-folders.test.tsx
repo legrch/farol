@@ -675,6 +675,37 @@ describe("Setup Folders page after a failed check of a connected Mac", () => {
     await h.publish(saved.settings);
     expect(h.host.textContent).not.toContain("still stopped");
   });
+
+  it("forgets it when the connection returns while the page is closed", async () => {
+    const h = await folders(readySettings());
+    const connected = h.configuration();
+    const later = (runtime: boolean) => {
+      const settings = structuredClone(h.configuration().settings);
+      settings.revision += 1;
+      settings.connectors.secureMcp.runtime = runtime
+        ? connected.settings.connectors.secureMcp.runtime
+        : null;
+      return { status: "ready" as const, settings };
+    };
+    let saved = connected;
+    h.reply(async (command) => {
+      if (command.kind === "connector.stop") {
+        saved = later(false);
+        return { ok: true, snapshot: saved };
+      }
+      return command.kind === "computer.verify-workspace"
+        ? { ok: false, error: "WORKSPACE_NOT_FOUND", snapshot: saved }
+        : { ok: true, snapshot: saved };
+    });
+    await act(async () => h.row("project").querySelector("button")!.click());
+    expect(h.host.textContent).toContain("still stopped");
+    // Connected and later disconnected on Connect this Mac.
+    await h.navigate("connection");
+    await h.publish(later(true).settings);
+    await h.publish(later(false).settings);
+    await h.navigate("folders");
+    expect(h.host.textContent).not.toContain("still stopped");
+  });
 });
 
 describe("Setup Folders page after an edit of unknown outcome", () => {
