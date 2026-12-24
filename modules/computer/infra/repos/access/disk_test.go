@@ -92,6 +92,36 @@ func (p *closeProbe) hooks() nativeCleanup {
 		},
 	}
 }
+
+// publishesOnce holds the rename of either system to its two answers.
+func publishesOnce(t *testing.T) {
+	t.Helper()
+	directory := privateAccessRoot(t)
+	for _, name := range []string{"first", "second"} {
+		if err := os.WriteFile(filepath.Join(directory, name), []byte(name), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dir, err := unix.Open(directory, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := unix.Close(dir); err != nil {
+			t.Error(err)
+		}
+	}()
+	if err := publish(dir, "first", stateName); err != nil {
+		t.Fatal(err)
+	}
+	if err := publish(dir, "second", stateName); !errors.Is(err, unix.EEXIST) {
+		t.Fatal("a taken name was replaced", err)
+	}
+	if raw, err := os.ReadFile(filepath.Join(directory, stateName)); err != nil || string(raw) != "first" {
+		t.Fatal(string(raw), err)
+	}
+}
+
 func privateAccessRoot(t *testing.T) string {
 	t.Helper()
 	base, err := filepath.EvalSymlinks(t.TempDir())

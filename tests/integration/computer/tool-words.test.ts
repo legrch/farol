@@ -90,7 +90,6 @@ const said = (): Record<string, string[]> => ({
     "offset defaults to 0",
     `length to ${readLength}`,
     `from ${go("infra/filesystem/read", "Range\\.Length < N")} to ${whole()}`,
-    `over ${size(whole())}`,
   ],
   computer_workspace_list: [
     `bounded to ${go("infra/filesystem/list", "len\\(result\\.Entries\\) == N")} entries`,
@@ -111,7 +110,10 @@ const said = (): Record<string, string[]> => ({
     `reaches ${size(output())}`,
     `command takes at most ${size(commandBytes())} and stdin ${size(stdinBytes())}`,
   ],
-  computer_shell_read: [`up to ${size(window())} of each`],
+  computer_shell_read: [
+    `up to ${size(window())} of each`,
+    "waits up to 8 seconds",
+  ],
 });
 
 it("says no number that is not one of Go's limits", async () => {
@@ -161,6 +163,9 @@ it("says in an answer the limits Go has", () => {
   expect(message("computer_workspace_search", { scanLimited: true })).toContain(
     `over ${size(searchFile())}`,
   );
+  expect(
+    message("computer_workspace_search", { unshown: { tooLarge: 1 } }),
+  ).toContain(`1 file over ${size(searchFile())}`);
   const stream = {
     state: "terminal",
     stdoutBase64: "",

@@ -17,6 +17,10 @@ import (
 const stateName = "computer-access.json"
 const lockName = "computer-access.lock"
 
+// The first snapshot until it takes the store's name. One name, so a create
+// clears what an interrupted one left and nothing of it stays in the root.
+const firstName = ".computer-access-first.tmp"
+
 type disk struct {
 	root          string
 	dir, lock     int
@@ -24,6 +28,7 @@ type disk struct {
 	lockIdentity  unix.Stat_t
 	syncDirectory func(int) error
 	syncSnapshot  func(int) error
+	publishMark   func(dir int, temporary, name string) error
 	cleanup       nativeCleanup
 	cleanupErr    error
 	closeErr      error
@@ -71,7 +76,7 @@ func openDiskWithin(ctx context.Context, root string, cleanup nativeCleanup) (*d
 	if err != nil {
 		return nil, constructorError(refuse(err), ConstructorCleanupNotAcquired)
 	}
-	d := &disk{root: root, dir: dir, lock: -1, syncDirectory: unix.Fsync, syncSnapshot: unix.Fsync, cleanup: cleanup}
+	d := &disk{root: root, dir: dir, lock: -1, syncDirectory: unix.Fsync, syncSnapshot: unix.Fsync, publishMark: publish, cleanup: cleanup}
 	fail := func(primary error) (*disk, error) {
 		closed := d.close()
 		status := ConstructorCleanupConfirmed
@@ -182,22 +187,68 @@ func (d *disk) read() (raw []byte, err error) {
 	return raw, nil
 }
 func digest(raw []byte) [32]byte { return sha256.Sum256(raw) }
+
+// unserved refuses where something only a served profile leaves stands without
+// its store: the lock's transition mark, or a journal or its witness. A store
+// made there would overlay a former life with an empty one.
+func (d *disk) unserved() error {
+	if marked, err := d.journalMarked(); err != nil || marked {
+		return refuse(unix.EEXIST, err)
+	}
+	for _, name := range []string{
+		transitionName, stopLedgerName, stopWitnessName, connectionCheckName, connectionCheckWitnessName,
+		historyCheckFile.name, historyCheckFile.witness,
+	} {
+		var info unix.Stat_t
+		if err := unix.Fstatat(d.dir, name, &info, unix.AT_SYMLINK_NOFOLLOW); !errors.Is(err, unix.ENOENT) {
+			return refuse(unix.EEXIST, err)
+		}
+	}
+	return nil
+}
+
+// create publishes the first snapshot and never replaces a file. It is written
+// and synced under a private name and only then given the store's, so that no
+// part of a store is ever at that name: a start that was killed, or met a full
+// disk, leaves at most that private file, and the next create goes through. A
+// store that is that very snapshot is what this create would publish: a core
+// that still ran when the desktop chose to create made it.
 func (d *disk) create(raw []byte) error {
 	if err := d.check(); err != nil {
 		return err
 	}
-	fd, err := unix.Openat(d.dir, stateName, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
+	// Alone under the held lock, so what is absent stays absent until the rename.
+	var standing unix.Stat_t
+	if err := unix.Fstatat(d.dir, stateName, &standing, unix.AT_SYMLINK_NOFOLLOW); !errors.Is(err, unix.ENOENT) {
+		if err != nil {
+			return refuse(err)
+		}
+		held, err := d.read()
+		if err != nil || !bytes.Equal(held, raw) {
+			return refuse(unix.EEXIST, err)
+		}
+		return nil
+	}
+	if err := d.unserved(); err != nil {
+		return err
+	}
+	if err := unix.Unlinkat(d.dir, firstName, 0); err != nil && !errors.Is(err, unix.ENOENT) {
+		return refuse(err)
+	}
+	fd, err := unix.Openat(d.dir, firstName, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
 	if err != nil {
 		return refuse(err)
 	}
-	f := os.NewFile(uintptr(fd), stateName)
+	f := os.NewFile(uintptr(fd), firstName)
 	_, err = f.Write(raw)
 	if err == nil {
 		err = f.Sync()
 	}
-	closeErr := d.closeFile(f)
-	if err != nil || closeErr != nil {
-		return &CommitFailure{Unknown: true, cause: errors.Join(err, closeErr)}
+	if err = errors.Join(err, d.closeFile(f)); err == nil {
+		err = publish(d.dir, firstName, stateName)
+	}
+	if err != nil {
+		return refuse(err, unix.Unlinkat(d.dir, firstName, 0))
 	}
 	if err = d.syncDirectory(d.dir); err != nil {
 		return &CommitFailure{Unknown: true, cause: err}

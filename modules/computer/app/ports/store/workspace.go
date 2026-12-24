@@ -40,6 +40,9 @@ type ReadResponse struct {
 	Bytes  uint64
 	SHA256 string
 	Page   *Page
+	// FileSHA256 is the digest of the whole file of which a window shows a
+	// part, empty for a whole read and for a file too large to edit.
+	FileSHA256 string
 	// Physical and ApprovedPhysical are the live effective-root and
 	// approved-ancestor identities this read opened and rechecked (internal).
 	Physical, ApprovedPhysical port.Root
@@ -72,10 +75,22 @@ type DirectoryBinding struct {
 	WritableByOthers bool
 }
 
+// Unshown counts, by kind, what a listing or a search met and did not carry, so
+// that a caller does not take it for absent. What the file policy or the owner's
+// exclusions deny is never counted.
+type Unshown struct {
+	Links, HardLinks, Special, Unnamed uint32
+	// A search's own: files over the size it reads or that are not text, and that
+	// it stopped at its time or byte budget before every file.
+	TooLarge, NotText uint32
+	StoppedEarly      bool
+}
+
 type ListResponse struct {
 	Binding   *DirectoryBinding
 	Entries   []string
 	Truncated bool
+	Unshown   Unshown
 }
 
 type Workspace interface {
