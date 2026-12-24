@@ -602,7 +602,7 @@ func TestAChangeIsAnnouncedBeforeAnythingIsStopped(t *testing.T) {
 			[]string{"unconfirmed", "status", "announce", "halt", "apply", "clear"}},
 		"a reduction":          {removal, func(*world) {}, []string{"unconfirmed", "status", "announce", "begin", "confirm", "apply"}},
 		"a drain":              {folders, func(w *world) { w.running = true }, slices.Insert(slices.Clone(order), 1, "announce")},
-		"a drain that ends":    {folders, func(w *world) { w.running, w.failures["halt"] = true, true }, append(slices.Insert(slices.Clone(order[:8]), 1, "announce"), "retract")},
+		"a drain that ends":    {folders, func(w *world) { w.running, w.failures["halt"] = true, true }, append(slices.Insert(slices.Clone(order[:8]), 1, "announce"), "current", "retract")},
 		"an idle Stop fails":   {folders, func(w *world) { w.failures["begin"] = true }, []string{"unconfirmed", "status", "announce", "begin", "retract"}},
 		"a folder not saved":   {strangers, func(w *world) { w.running = true }, []string{"unconfirmed", "status"}},
 		"refused by its facts": {removal, func(w *world) { w.agent = true }, nil},
