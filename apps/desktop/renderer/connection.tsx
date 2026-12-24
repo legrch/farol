@@ -6,9 +6,9 @@ import {
 } from "../../../src/pkg/product-settings/contract";
 import { pendingStarts } from "../../../src/ui/renderer/cancel";
 import {
+  anyStopUnconfirmed,
   recoverableKeyFence,
   STOP_INTENT,
-  unconfirmedStop,
 } from "../../../src/ui/renderer/command-eligibility";
 import type { WindowSnapshot } from "../../../src/ui/renderer/contract";
 import { computerSetup } from "../../../src/ui/renderer/computer-setup";
@@ -16,6 +16,7 @@ import { setupStepCheck } from "../../../src/ui/renderer/setup-gate";
 import { signInPresentation } from "../../../src/ui/renderer/sign-in-presentation";
 import { AddToChatGPT } from "./connect";
 import { connectionPresentation } from "./connection-presentation";
+import { flowResumes, useFlowResumes } from "./folders";
 import {
   actionFeedback,
   retainedSetupIntents,
@@ -74,7 +75,9 @@ function ConnectMac({
   const starting =
     pendingStarts(snapshot, retainedSetupIntents(facade, snapshot)).length > 0;
   // A Stop nobody confirmed stays offered, whatever the saved runtime says.
-  const stopUnconfirmed = unconfirmedStop(snapshot.intents[STOP_INTENT]);
+  const stopUnconfirmed = anyStopUnconfirmed(snapshot);
+  // So does one that a folder change means to have back.
+  const resuming = useFlowResumes(facade);
   // The same live-tunnel light as the sidebar. A saved ready runtime stays
   // connected without a fresh server poll or a user Ping.
   const presentation = connectionPresentation(snapshot);
@@ -350,13 +353,15 @@ function ConnectMac({
           )}
           {(starting ||
             stopUnconfirmed ||
+            resuming ||
             presentation.restoring ||
             (connector.runtime !== null && !presentation.notConnected)) && (
             <Command
               actions={actions}
               command={{ kind: "connector.stop" }}
               admit={(current) =>
-                unconfirmedStop(current.intents[STOP_INTENT]) ||
+                anyStopUnconfirmed(current) ||
+                flowResumes(facade) ||
                 connectionPresentation(
                   current,
                   retainedSetupIntents(facade, current),

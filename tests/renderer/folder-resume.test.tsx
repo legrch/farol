@@ -12,7 +12,10 @@ const lost = Symbol("the engine was replaced");
 
 type Change = "add" | "update" | "remove";
 
-async function page(during?: "disconnect" | typeof lost) {
+/** Where the flow waits until the test lets it go on. */
+type Moment = "stop" | "check" | "start";
+
+async function page(during?: Moment | typeof lost) {
   const value = readySettings();
   value.computer.workspaces.push({
     ...structuredClone(value.computer.workspaces[0]!),
@@ -41,9 +44,15 @@ async function page(during?: "disconnect" | typeof lost) {
       s.connectors.secureMcp.runtime = null;
       s.connectors.secureMcp.challenge = null;
     });
-  const disconnect = () =>
-    h.c.configure({ kind: "connector.stop" }, "settings:connector.stop:");
   let checks = 0;
+  let goOn = () => undefined as void;
+  let waiting = false;
+  /** The flow waits here once, where this is the moment. */
+  const waits = async (moment: Moment) => {
+    if (during !== moment || waiting) return;
+    waiting = true;
+    await new Promise<void>((done) => (goOn = done));
+  };
   h.reply(async (command: ProductConfigurationCommand) => {
     switch (command.kind) {
       case "computer.choose-workspace":
@@ -92,7 +101,7 @@ async function page(during?: "disconnect" | typeof lost) {
       case "computer.verify-workspace":
       case "computer.check-folder":
         checks += 1;
-        if (checks === 1 && during === "disconnect") void disconnect();
+        await waits("check");
         if (checks === 1 && during === lost) ended = "";
         return edits((s) => {
           const folder = s.computer.workspaces.find(
@@ -110,6 +119,7 @@ async function page(during?: "disconnect" | typeof lost) {
           };
         });
       case "connector.stop":
+        if ("resume" in command) await waits("stop");
         return end("resume" in command ? "change" : "owner");
       case "connector.start": {
         if ("resume" in command) {
@@ -120,6 +130,15 @@ async function page(during?: "disconnect" | typeof lost) {
                 ended === "owner"
                   ? "CONNECTOR_STOPPED_BY_OWNER"
                   : "CONNECTOR_START_FAILED",
+              snapshot: saved,
+            };
+          ended = "";
+          await waits("start");
+          // His Stop withdrew it.
+          if ((ended as string) === "owner")
+            return {
+              ok: false,
+              error: "CONNECTOR_START_FAILED",
               snapshot: saved,
             };
         }
@@ -152,13 +171,43 @@ async function page(during?: "disconnect" | typeof lost) {
     },
   };
   /** The flow ended: its buttons are free again. */
-  const over = () =>
-    vi.waitFor(() => {
+  const over = async () => {
+    await h.navigate("folders");
+    await vi.waitFor(() => {
       expect(checks).toBeGreaterThan(0);
-      expect(sent().at(-1)?.kind).toBe("connector.start");
       expect(h.button("+ Add workspace")!.disabled).toBe(false);
     });
-  return { ...h, press, over, sent, connects: () => connects, disconnect };
+  };
+  /** The owner goes to the connection and disconnects while the flow waits. */
+  const disconnects = async (label = "Disconnect") => {
+    await vi.waitFor(() => expect(waiting).toBe(true));
+    await h.navigate("connection");
+    await vi.waitFor(() => expect(h.button(label)?.disabled).toBe(false));
+    await h.click(label);
+    await vi.waitFor(() => expect(ended).toBe("owner"));
+  };
+  const goes = () => act(async () => goOn());
+  const reconnects = async () => {
+    await h.navigate("connection");
+    await vi.waitFor(() => expect(h.button("Connect")?.disabled).toBe(false));
+    await h.click("Connect");
+    await vi.waitFor(() => expect(connects).toBe(1));
+    expect(
+      sent()
+        .filter(({ kind }) => kind === "connector.start")
+        .at(-1),
+    ).toEqual({ kind: "connector.start" });
+  };
+  return {
+    ...h,
+    press,
+    over,
+    sent,
+    connects: () => connects,
+    disconnects,
+    goes,
+    reconnects,
+  };
 }
 
 const changes: readonly Change[] = ["add", "update", "remove"];
@@ -170,28 +219,48 @@ describe("the connection after a folder change", () => {
     await h.over();
     expect(h.connects()).toBe(1);
     expect(h.sent().at(-1)).toEqual({ kind: "connector.start", resume: true });
+    expect(h.sent().some((c) => c.kind === "connector.stop" && !c.resume)).toBe(
+      false,
+    );
     expect(h.host.textContent).not.toContain("still stopped");
   });
 
-  it.each(changes)(
-    "stays as the owner left it with a Disconnect during the check: %s",
-    async (kind) => {
-      const h = await page("disconnect");
+  // Only an update is stopped by the flow itself.
+  it.each([
+    ["update", "stop"],
+    ...changes.map((kind) => [kind, "check"] as const),
+    ...changes.map((kind) => [kind, "start"] as const),
+  ] as [Change, Moment][])(
+    "stays as the owner left it with his Disconnect: %s, during the %s",
+    async (kind, moment) => {
+      const h = await page(moment);
       await h.press[kind]();
+      await h.disconnects(moment === "start" ? "Cancel" : "Disconnect");
+      await h.goes();
       await h.over();
       expect(h.connects()).toBe(0);
       // His own Disconnect is neither the folder check's nor a failure.
       expect(h.host.textContent).not.toContain("still stopped");
       expect(h.host.textContent).not.toContain("could not");
-      await act(async () => {
-        await h.c.configure(
-          { kind: "connector.start" },
-          "settings:connector.start:",
-        );
-      });
-      expect(h.connects()).toBe(1);
+      await h.reconnects();
     },
   );
+
+  it("offers no Disconnect over a flow that has no connection to give back", async () => {
+    const h = await page("check");
+    await h.navigate("connection");
+    await h.click("Disconnect");
+    await h.navigate("folders");
+    await h.press.add();
+    await vi.waitFor(() =>
+      expect(h.sent().at(-1)?.kind).toBe("computer.verify-workspace"),
+    );
+    await h.navigate("connection");
+    expect(h.button("Disconnect")).toBeUndefined();
+    await h.goes();
+    await h.over();
+    expect(h.connects()).toBe(0);
+  });
 
   it.each(changes)(
     "is offered where the engine was replaced during the check: %s",
@@ -212,36 +281,71 @@ describe("the connection after a folder change", () => {
   it("stays as the owner left it with a Disconnect while the picker is open", async () => {
     const h = await page();
     const answer = vi.mocked(h.f.api.configure).getMockImplementation()!;
+    let pick = () => undefined as void;
     h.reply(async (command) => {
-      if (command.kind === "computer.choose-workspace") await h.disconnect();
+      if (command.kind === "computer.choose-workspace")
+        await new Promise<void>((done) => (pick = done));
       return answer(command) as never;
     });
     await h.press.add();
+    await h.navigate("connection");
+    await h.click("Disconnect");
+    await act(async () => pick());
+    await h.navigate("folders");
     await vi.waitFor(() =>
       expect(h.button("+ Add workspace")!.disabled).toBe(false),
     );
     expect(h.connects()).toBe(0);
     expect(h.host.textContent).not.toContain("still stopped");
+    await h.reconnects();
   });
 
   it("says nothing of the check where that failed after his Disconnect", async () => {
-    const h = await page();
+    const h = await page("check");
     const answer = vi.mocked(h.f.api.configure).getMockImplementation()!;
     h.reply(async (command) => {
-      if (command.kind !== "computer.verify-workspace")
-        return answer(command) as never;
-      await h.disconnect();
-      return {
-        ok: false,
-        error: "WORKSPACE_NOT_FOUND",
-        snapshot: h.configuration(),
-      };
+      const made = await answer(command);
+      return command.kind === "computer.verify-workspace"
+        ? {
+            ok: false,
+            error: "WORKSPACE_NOT_FOUND",
+            snapshot: h.configuration(),
+          }
+        : (made as never);
     });
     await h.press.update();
-    await vi.waitFor(() =>
-      expect(h.button("+ Add workspace")!.disabled).toBe(false),
-    );
+    await h.disconnects();
+    await h.goes();
+    await h.over();
     expect(h.sent().some(({ kind }) => kind === "connector.start")).toBe(false);
     expect(h.host.textContent).not.toContain("still stopped");
+  });
+
+  it("is settled by his Disconnect where the end of the flow's Stop is unknown", async () => {
+    const h = await page();
+    const answer = vi.mocked(h.f.api.configure).getMockImplementation()!;
+    h.reply(async (command) =>
+      command.kind === "connector.stop" && command.resume
+        ? {
+            ok: false,
+            error: "CONNECTOR_STOP_UNCONFIRMED",
+            snapshot: h.configuration(),
+          }
+        : (answer(command) as never),
+    );
+    await h.press.update();
+    const flows = "settings:connector.stop:folders";
+    await vi.waitFor(() =>
+      expect(h.c.getSnapshot().intents[flows]?.state).toBe("unknown"),
+    );
+    await h.navigate("connection");
+    expect(h.host.textContent).toContain(
+      "Farol could not confirm that the connection stopped.",
+    );
+    await h.click("Disconnect");
+    await vi.waitFor(() =>
+      expect(h.c.getSnapshot().intents[flows]).toBeUndefined(),
+    );
+    await h.reconnects();
   });
 });

@@ -49,6 +49,7 @@ import {
   recoveryRetryPatch,
   releasesLatch,
   keepsUnconfirmedCancel,
+  answeredFlowStopPatch,
   settledOriginalPatch,
 } from "./latch";
 import { overtakenStart, pendingStarts } from "./cancel";
@@ -1177,6 +1178,12 @@ export class WindowController implements RendererFacade {
         : undefined,
     );
     for (const start of overtaken) this.stops.set(start, sent);
+    if (command.kind === "connector.stop" && !command.resume)
+      void sent.then((result) => {
+        const answered =
+          result.state === "applied" ? answeredFlowStopPatch(this.state) : null;
+        if (answered) this.patch(answered);
+      });
     if (!overUnknown) return sent;
     // A refusal is shown as it is and says nothing of the answer that was lost.
     return sent.then((result) => {

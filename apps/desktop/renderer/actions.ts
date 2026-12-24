@@ -1,10 +1,10 @@
 import { pendingStarts } from "../../../src/ui/renderer/cancel";
 import {
+  anyStopUnconfirmed,
   earlierClientClosed,
   earlierClientSaid,
   earlierClientSentence,
   fencesNothing,
-  STOP_INTENT,
   STOP_UNCONFIRMED,
   unconfirmedStop,
 } from "../../../src/ui/renderer/command-eligibility";
@@ -42,7 +42,7 @@ export function stopRowCause(
   if (
     snapshot.configuration?.status !== "ready" ||
     pendingStarts(snapshot).length > 0 ||
-    unconfirmedStop(snapshot.intents[STOP_INTENT]) ||
+    anyStopUnconfirmed(snapshot) ||
     snapshot.configuration.settings.connectors.secureMcp.runtime !== null
   )
     return STOP_UNCONFIRMED;

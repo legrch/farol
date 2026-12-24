@@ -1,7 +1,8 @@
 import type { ProductConfigurationCommand } from "../../pkg/product-settings/contract";
 import {
   fencesNothing,
-  STOP_INTENT,
+  FLOW_STOP_INTENT,
+  isStop,
   EARLIER_CLIENT_ENDING,
   unconfirmedStop,
 } from "./command-eligibility";
@@ -75,7 +76,7 @@ export function keepsUnconfirmedCancel(
       (earlier.state === "unknown" &&
         earlier.code === TASK_CANCEL_UNCONFIRMED)) &&
     result.state === "refused" &&
-    !(result.id === STOP_INTENT && result.code === "AUTHORITY_STOP_UNFINISHED")
+    !(isStop(result.id) && result.code === "AUTHORITY_STOP_UNFINISHED")
     ? { id: earlier.id, state: earlier.state, code: earlier.code }
     : result;
 }
@@ -99,7 +100,7 @@ export function releasesLatch(
     result.state !== "unknown" ||
     result.code === TASK_CANCEL_UNCONFIRMED ||
     result.code === EARLIER_CLIENT_ENDING ||
-    result.id === STOP_INTENT ||
+    isStop(result.id) ||
     fencesNothing(result.id)
   );
 }
@@ -126,6 +127,19 @@ export function recoveryRetryPatch(
       },
     };
   return null;
+}
+
+/**
+ * A confirmed Stop of the owner answers the folder flow's before it, whose own
+ * end was not known: nothing of that one is left to say.
+ */
+export function answeredFlowStopPatch(
+  state: WindowSnapshot,
+): Partial<WindowSnapshot> | null {
+  if (state.intents[FLOW_STOP_INTENT]?.state !== "unknown") return null;
+  const intents = { ...state.intents };
+  delete intents[FLOW_STOP_INTENT];
+  return { intents };
 }
 
 /** The unknown intent an acknowledged edit restores for its original submit. */

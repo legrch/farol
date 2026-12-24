@@ -88,6 +88,7 @@ function setup({
   };
   const facade = {
     getSnapshot: () => snapshot,
+    subscribe: () => () => undefined,
     navigate: vi.fn(),
   } as unknown as RendererFacade;
   const run = vi.fn(async (command: ProductConfigurationCommand) => ({

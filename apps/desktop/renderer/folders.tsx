@@ -29,6 +29,10 @@ import type { PageProps } from "./page";
 type FolderSetup = {
   access: GuidedWorkspaceAccess;
   busy: boolean;
+  // Of a flow under way that means to have the connection back: whether it still
+  // does. The settings may name no runtime then, and he may disconnect all the
+  // same.
+  resumes?: (() => boolean) | undefined;
   // A folder check stopped the connection and did not put it back.
   stopped?: boolean;
   // The refused start of the Connect beside that word.
@@ -81,22 +85,37 @@ function folderSetup(facade: RendererFacade): FolderSetup {
   return made;
 }
 
+/** Whether a folder flow of this window owes the connection it stopped. */
+export function flowResumes(facade: RendererFacade): boolean {
+  const flow = folderSetupByWindow.get(facade);
+  return flow?.busy === true && flow.resumes?.() === true;
+}
+/** That, for a page which shows it. */
+export function useFlowResumes(facade: RendererFacade): boolean {
+  const flow = folderSetup(facade);
+  useSyncExternalStore(flow.subscribe, flow.revision);
+  return flowResumes(facade);
+}
+
 export function Folders(props: PageProps) {
   const { settings, facade, snapshot, actions } = props;
   const folderFlow = folderSetup(facade);
   useSyncExternalStore(folderFlow.subscribe, folderFlow.revision);
-  function hold(busy: boolean) {
+  function hold(busy: boolean, resumes?: () => boolean) {
     folderFlow.busy = busy;
+    folderFlow.resumes = resumes;
     folderFlow.changed();
   }
   // One folder change: what its flow sends, and whether the owner disconnected
   // this Mac himself. The page then says nothing of a connection left stopped.
   function begins() {
     const stop = () => facade.getSnapshot().intents[STOP_INTENT];
-    let own = stop();
+    const before = stop();
+    const his = () => (stop() === before ? undefined : stop()?.state);
     let refused = false;
     return {
-      disconnected: () => refused || stop() !== own,
+      resumes: () => his() !== "applied",
+      disconnected: () => refused || (his() ?? "refused") !== "refused",
       port: {
         settings: () => {
           const configuration = facade.getSnapshot().configuration;
@@ -111,7 +130,6 @@ export function Folders(props: PageProps) {
           // Only the local guards prove no dispatch. A null result after
           // entering the facade can hide an effect and must stay unknown.
           if (outcome.state === "not-sent") return "refused" as const;
-          if (command.kind === "connector.stop") own = stop();
           const intent = outcome.result;
           refused ||= intent?.code === STOPPED_BY_OWNER;
           return intent?.state === "applied" || intent?.state === "refused"
@@ -124,7 +142,7 @@ export function Folders(props: PageProps) {
   async function choose() {
     if (folderFlow.busy || folderFlow.access.requiresReadback()) return;
     const flow = begins();
-    hold(true);
+    hold(true, stillOwed() || connected(facade) ? flow.resumes : undefined);
     try {
       const picking = facade.getSnapshot();
       const initialFacts = onboardingFacts(
@@ -231,7 +249,7 @@ export function Folders(props: PageProps) {
       ),
     };
     let remaining: string | undefined;
-    hold(true);
+    hold(true, connected(facade) ? flow.resumes : undefined);
     try {
       const result = await actions.run({
         kind: "computer.remove-workspace",
@@ -305,15 +323,15 @@ export function Folders(props: PageProps) {
     if (folderFlow.busy || (!reduction && folderFlow.access.requiresReadback()))
       return;
     let asked = false;
-    hold(true);
+    const wasRunning =
+      stillOwed() || connectWhenConfigured || connected(facade);
+    hold(true, wasRunning ? flow.resumes : undefined);
     const current = facade.getSnapshot();
     try {
       const computer =
         current.configuration?.status === "ready"
           ? current.configuration.settings.computer
           : null;
-      const wasRunning =
-        stillOwed() || connectWhenConfigured || connected(facade);
       await folderFlow.access.run(
         {
           ...flow.port,
