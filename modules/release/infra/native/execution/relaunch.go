@@ -104,6 +104,14 @@ func (r *runtime) LaunchTarget(ctx context.Context, self release.HelperSelfIdent
 	})
 }
 
+// newInstance asks LaunchServices for a new process. The launcher waiting for
+// this helper still runs from the slot's bundle or the one swapped out of it:
+// without -n LaunchServices may only activate it, drop the arguments and report
+// success.
+func newInstance(arguments []string) []string {
+	return slices.Insert(slices.Clone(arguments), 1, "-n")
+}
+
 // launchBound requires the application path handed to /usr/bin/open to be the
 // permanent slot this runtime verified. A capability that builds arguments
 // cannot redirect the launch to another image.
@@ -166,7 +174,7 @@ func (r *runtime) LaunchPrevious(ctx context.Context) error {
 		if open == nil {
 			open = helperprocess.Open
 		}
-		return open(c, r.until, arguments, verify)
+		return open(c, r.until, newInstance(arguments), verify)
 	})
 }
 
@@ -245,16 +253,12 @@ func reopen(ctx context.Context, config Config, routes func(context.Context) err
 			if !launchBound(r.config.Request, r.config.Files.SharedParent, arguments) {
 				return fail("launch_image_unconfirmed", false, false, nil)
 			}
-			// The launcher waiting for this helper still runs from this very
-			// bundle: without -n LaunchServices may only activate it, drop the
-			// arguments and report success.
-			arguments = slices.Insert(slices.Clone(arguments), 1, "-n")
 			open := r.config.open
 			if open == nil {
 				open = helperprocess.Open
 			}
 			r.effected = true
-			return open(c, r.until, arguments, verify)
+			return open(c, r.until, newInstance(arguments), verify)
 		})
 	})
 }
