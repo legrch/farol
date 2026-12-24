@@ -189,7 +189,7 @@ func TestTaskHandoffCreateNeedsTheWriteCapabilityOfTheSlot(t *testing.T) {
 	h := composeHandoff(t, func(h *handoffRun) {
 		store := h.source.publication.store
 		store.approval.Capabilities = slices.DeleteFunc(slices.Clone(store.approval.Capabilities),
-			func(c authority.Capability) bool { return c == authority.WorkspaceWrite })
+			func(c authority.Capability) bool { return c == authority.Write })
 	})
 	body, err := json.Marshal(wire.TaskHandoffCreate{ProjectId: "saved-project", ExpectedRevision: "0000000000000000000000000000000000000000", Message: "goal", DeadlineMillis: "5000"})
 	if err != nil {
