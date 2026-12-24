@@ -350,11 +350,6 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "apps/desktop/about-panel.ts",
-      "detail": "File name is not one lowercase word: about-panel"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "apps/desktop/bridge/connector-host.ts",
       "detail": "File name is not one lowercase word: connector-host"
     },
@@ -377,11 +372,6 @@
       "code": "TS_FILE_WORD",
       "file": "apps/desktop/bridge/shell-runtime.ts",
       "detail": "File name is not one lowercase word: shell-runtime"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "apps/desktop/dev-core-layout.ts",
-      "detail": "File name is not one lowercase word: dev-core-layout"
     },
     {
       "code": "TS_FILE_WORD",
@@ -855,11 +845,6 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/about-panel.ts",
-      "detail": "File with behavior has no co-located test: about-panel.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "apps/desktop/bridge/connector-host.ts",
       "detail": "File with behavior has no co-located test: connector-host.test.ts"
     },
@@ -887,16 +872,6 @@
       "code": "TS_TEST_MISSING",
       "file": "apps/desktop/computer-mcp/main.ts",
       "detail": "File with behavior has no co-located test: main.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/dev-core-layout.ts",
-      "detail": "File with behavior has no co-located test: dev-core-layout.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/go-core-quit-closers.ts",
-      "detail": "File with behavior has no co-located test: go-core-quit-closers.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
@@ -977,11 +952,6 @@
       "code": "TS_TEST_MISSING",
       "file": "apps/desktop/renderer/updates/entry.tsx",
       "detail": "File with behavior has no co-located test: entry.test.tsx"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/tunnel-client-contract.ts",
-      "detail": "File with behavior has no co-located test: tunnel-client-contract.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",

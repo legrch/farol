@@ -44,7 +44,7 @@ import {
   aboutPanelDocument,
   DesktopAboutPanel,
   type AboutPanelOptions,
-} from "../../apps/desktop/about-panel";
+} from "./about";
 
 const options = (
   mode: AboutPanelOptions["mode"] = "default",
