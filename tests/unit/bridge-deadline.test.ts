@@ -7,6 +7,7 @@ import {
   Client,
   RequestNotSentError,
 } from "../../apps/desktop/bridge/client.ts";
+import { SettingsDocuments } from "../../apps/desktop/bridge/settings.ts";
 import { Decoder, frame } from "../../apps/desktop/bridge/frame.ts";
 import {
   validate,
@@ -624,6 +625,75 @@ describe("desktop Client host deadlines (controlled transport)", () => {
         "task.operation.status",
       ]);
       expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      await f.close();
+    }
+  });
+});
+
+// Go reads the folders of one command for up to 20 s and answers the wait for
+// the next document at a deadline one second short of the desktop's own. A call
+// over the document that outlives its time must not take the core with it.
+describe("a call over the settings document that outlives its time", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1760000000000);
+  });
+  afterEach(() => {
+    vi.clearAllTimers();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+  const state = (sequence: string) =>
+    ({ sequence, document: "e30=", served: "none" }) as unknown as Json;
+
+  it("is lost alone: the core serves the next call", async () => {
+    const f = await transportFixture();
+    try {
+      const documents = new SettingsDocuments(f.client, () => {});
+      const search = documents.ask(
+        "computer.folder.search",
+        { workspaceId: "folder", relativePath: ".", pattern: "a" },
+        { body: "FolderSearchRequest", answer: "FolderSearchAnswer" },
+        { effect: false, timeoutMs: 16000 },
+      );
+      const original = f.sent.at(-1)!;
+      await vi.advanceTimersByTimeAsync(20000);
+      await expect(search).resolves.toEqual({ status: "unknown" });
+      f.reply(original, "ok", {});
+      const after = read(f.client);
+      f.reply(f.sent.at(-1)!);
+      await expect(after).resolves.toMatchObject({ status: "ok" });
+    } finally {
+      await f.close();
+    }
+  });
+
+  it("waits on after a wait Go answered late, and shows what it brought", async () => {
+    const f = await transportFixture();
+    try {
+      const served: string[] = [];
+      let announced = 0;
+      const documents = new SettingsDocuments(f.client, (item) =>
+        served.push(item.sequence),
+      );
+      documents.follow(
+        () => {},
+        () => (announced += 1),
+      );
+      const original = f.sent.at(-1)!;
+      expect(original.method).toBe("computer.settings.document.next");
+      await vi.advanceTimersByTimeAsync(16000);
+      expect(documents.state).toBe("running");
+      const second = f.sent.at(-1)!;
+      expect(second).not.toBe(original);
+      f.reply(original, "ok", state("2"));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(served).toEqual(["2"]);
+      expect(announced).toBe(1);
+      const after = read(f.client);
+      f.reply(f.sent.at(-1)!);
+      await expect(after).resolves.toMatchObject({ status: "ok" });
     } finally {
       await f.close();
     }
