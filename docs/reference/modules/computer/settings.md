@@ -207,14 +207,21 @@ document: the next publication, change, stop, clear or delivery reads the file
 once more first and is refused while it cannot. The change itself is never sent
 again.
 
-The approval withdrawn for such a write is published again by the first reading
-of the file that succeeds, and says what that file says. No timer is added: the
-window's `next`, which it asks without pause, and the resume's reading of an
-unknown check make it. Each takes the authority first, as a key change does, so
-nothing is published beside a change, a start, an unfinished original stop, Quit
-or an update. Only this approval comes back by itself: a serving call that
-failed or may have taken effect is not made again, and a writer that was lost
-stays lost until a restart.
+A write that withdrew the approval and published none, whether it was not read
+back, the file refused it or a check stopped it before it was sent, leaves the
+approval owed. It is published again by the first reading of the file that
+succeeds, and says what that file says: where nothing was written that is what
+was served before, a right that the write would have taken away included. No
+timer is added: the window's `next`, which it asks without pause, and the
+resume's reading of an unknown check make it. Each takes the authority first, as
+a key change does, so nothing is published beside a change, a start, an
+unfinished original stop, Quit or an update. It is not tried while the volume
+takes no write as large as the publication's state, because a publication that
+cannot be stored ends publishing until a restart.
+
+An approval stays withdrawn where the writer is lost or fenced, until a restart,
+and where a withdrawal or publication itself failed, which is not made again. A
+Task source that a host check saw move stays out of what is published.
 
 Kept as the desktop had it, though a reader of this page would not expect it:
 

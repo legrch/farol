@@ -25,6 +25,8 @@ var errPort = errors.New("PORT_FAILURE")
 // world is every port: a file in memory and the owners around it, each with the
 // failure a test gives it, and the order they were asked in.
 type world struct {
+	// full is a volume that takes no write as large as a publication.
+	full  error
 	t     *testing.T
 	file  *document.Object
 	asked []string
@@ -119,6 +121,8 @@ func (w *world) Fence() {
 		w.onFence()
 	}
 }
+
+func (w *world) Room() error { return w.full }
 
 func (w *world) Withdraw(ctx context.Context) (peer.DocumentPublisher, error) {
 	// A serving call given an ended context does nothing.

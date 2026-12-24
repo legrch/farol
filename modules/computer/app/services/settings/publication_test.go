@@ -499,6 +499,13 @@ func TestWhatLeavesNoApprovalOwed(t *testing.T) {
 				t.Fatal(got, err)
 			}
 		},
+		// The call may have taken effect.
+		"a withdrawal that failed": func(t *testing.T, s *Service, w *world) {
+			s.deps.Delivery = false
+			w.withdraw = errPort
+			outcome(t, change(t, s, ChangeCommand{Edit: narrow}), Unknown, "SETTINGS_WRITE_FAILED")
+			w.withdraw = nil
+		},
 		"a lost writer": func(t *testing.T, s *Service, w *world) {
 			unreadBack(t, s, w, 1)
 			if got, err := s.Cut(t.Context(), CutCommand{}); err != nil || got.Status != Done {
@@ -578,5 +585,79 @@ func TestAFailedRestoreIsNotMadeAgain(t *testing.T) {
 	outcome(t, restore(t, s, &holds{}), Done, "")
 	if w.order() != "" || w.served {
 		t.Fatal("asked again")
+	}
+}
+
+// Whatever ended a write that had withdrawn the approval without publishing
+// one, the next reading of the file publishes what the file holds.
+func TestAWriteThatPublishedNothingLeavesTheApprovalOwed(t *testing.T) {
+	refused := func(t *testing.T, s *Service, w *world, command ChangeCommand) {
+		command.Edit = narrow
+		outcome(t, change(t, s, command), Refused, "SETTINGS_WRITE_FAILED")
+	}
+	for name, write := range map[string]func(*testing.T, *Service, *world){
+		"a write the file refused": func(t *testing.T, s *Service, w *world) {
+			w.save = errPort
+			refused(t, s, w, ChangeCommand{})
+		},
+		"a fence of the write that refused": func(t *testing.T, s *Service, w *world) {
+			refused(t, s, w, ChangeCommand{Admit: func() bool { return false }})
+		},
+		"a write submitted and reported failed": func(t *testing.T, s *Service, w *world) {
+			w.submit = errPort
+			outcome(t, change(t, s, ChangeCommand{Edit: narrow}), Unknown, "SETTINGS_WRITE_FAILED")
+		},
+		"a replacement the file refused": func(t *testing.T, s *Service, w *world) {
+			expected := slot(t, s)
+			w.save = errPort
+			if got := replace(t, s, ReplaceCommand{Expected: expected, Next: pending(), Invalidate: true}); got.Publication != repo.DocumentNotWritten {
+				t.Fatal(got.Publication)
+			}
+		},
+		"a replacement whose caller left": func(t *testing.T, s *Service, w *world) {
+			expected := slot(t, s)
+			ctx, leave := context.WithCancel(context.Background())
+			w.on = map[string]func(){"withdraw": leave}
+			got, err := s.Replace(ctx, ReplaceCommand{Scope: scope, Expected: expected, Next: pending(), Invalidate: true})
+			if err != nil || got.Publication != repo.DocumentNotWritten {
+				t.Fatal(got, err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, w := open(t, verified(t))
+			write(t, s, w)
+			if w.served {
+				t.Fatal("the approval was not withdrawn")
+			}
+			w.save, w.submit, w.asked = nil, nil, nil
+			outcome(t, restore(t, s, &holds{}), Done, "")
+			if w.order() != "withdraw publish" || !w.served || !document.Same(w.published, w.file) {
+				t.Fatal("not published")
+			}
+		})
+	}
+}
+
+// A publication that the volume does not take ends publishing until a restart,
+// so none is tried while it takes no write, and nothing new is shown: a window
+// waiting for the next state is not woken to ask again.
+func TestNothingIsTriedWhileTheVolumeTakesNoPublication(t *testing.T) {
+	s, w := open(t, verified(t))
+	w.save = errPort
+	outcome(t, change(t, s, ChangeCommand{Edit: narrow}), Refused, "SETTINGS_WRITE_FAILED")
+	w.save, w.full, w.asked = nil, errPort, nil
+	before, _ := s.Snapshot(t.Context(), SnapshotQuery{})
+	for range 2 {
+		outcome(t, restore(t, s, &holds{}), Refused, "SETTINGS_WRITE_FAILED")
+	}
+	after, _ := s.Snapshot(t.Context(), SnapshotQuery{})
+	if w.order() != "" || w.served || after.Sequence != before.Sequence {
+		t.Fatal("tried, or a new state was shown", before.Sequence, after.Sequence)
+	}
+	w.full = nil
+	outcome(t, restore(t, s, &holds{}), Done, "")
+	if w.order() != "withdraw publish" || !w.served {
+		t.Fatal("not published once there was room")
 	}
 }

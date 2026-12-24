@@ -238,3 +238,27 @@ func TestTheReadingItselfIsBounded(t *testing.T) {
 		t.Fatal(len(raw), err)
 	}
 }
+
+// Room is a write that leaves nothing behind and does not touch the document.
+func TestRoomWritesBesideTheDocumentAndLeavesNothing(t *testing.T) {
+	root, file, first := folder(t)
+	if _, err := file.Save(first, repo.DocumentFence{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Room(); err != nil {
+		t.Fatal(err)
+	}
+	if entries, _ := os.ReadDir(root); len(entries) != 1 || saved(t, root) != string(document.File(first)) {
+		t.Fatal("something changed", entries)
+	}
+	if os.Geteuid() == 0 {
+		return
+	}
+	if err := os.Chmod(root, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.Chmod(root, 0o700) }()
+	if file.Room() == nil {
+		t.Fatal("a folder that takes no write has room")
+	}
+}

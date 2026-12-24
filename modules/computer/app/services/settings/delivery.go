@@ -121,6 +121,7 @@ func (s *Service) replace(ctx context.Context, command ReplaceCommand) *ReplaceR
 			return nil, err
 		}
 		var publisher peer.DocumentPublisher
+		defer func() { s.owe(publisher) }()
 		if changed && s.authority != nil {
 			if publisher, err = s.withdraw(ctx); err != nil {
 				// The call may have completed: the uncertainty is kept, not retried.

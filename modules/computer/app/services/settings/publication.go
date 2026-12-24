@@ -132,6 +132,19 @@ type RestoreCommand struct {
 // RestoreResult is its answer: done where nothing is owed.
 type RestoreResult struct{ Outcome }
 
+// owe records that a write withdrew the approval and published none, whatever
+// ended it: the next reading of the file publishes it (Restore). A publication
+// that was asked used the withdrawal up, a withdrawal that failed gave no
+// publisher, and a lost writer publishes nothing. The caller holds the turn.
+func (s *Service) owe(publisher peer.DocumentPublisher) {
+	if publisher == nil || !s.withdrawn {
+		return
+	}
+	s.mu.lock()
+	s.owed = true
+	s.mu.unlock()
+}
+
 // owes reports an owed publication that may still be made.
 func (s *Service) owes() bool {
 	s.mu.lock()
@@ -139,9 +152,9 @@ func (s *Service) owes() bool {
 	return s.owed && !s.fenced && !s.quiet
 }
 
-// Restore reads the document again after a write that was not read back and
-// publishes what that reading shows. Nothing is served or written before the
-// file was read, and where nothing is owed nothing is asked.
+// Restore reads the document again after a write that left the approval
+// unpublished and publishes what that reading shows. Nothing is served or
+// written before the file was read, and where nothing is owed nothing is asked.
 func (s *Service) Restore(ctx context.Context, command RestoreCommand) (*RestoreResult, error) {
 	if !s.owes() {
 		return &RestoreResult{s.done()}, nil
@@ -161,7 +174,16 @@ func (s *Service) Restore(ctx context.Context, command RestoreCommand) (*Restore
 	if !s.owes() {
 		return &RestoreResult{s.done()}, nil
 	}
-	if !s.again() {
+	saved, err := s.deps.Documents.Load()
+	if err != nil || saved == nil {
+		return &RestoreResult{s.refused(codeReadFailed)}, nil
+	}
+	// A publication that the volume does not take ends publishing until a
+	// restart, so none is tried then: it stays owed, and nothing is adopted.
+	if s.deps.Documents.Room() != nil {
+		return &RestoreResult{s.refused(codeWriteFailed)}, nil
+	}
+	if !s.reread(saved) {
 		return &RestoreResult{s.refused(codeReadFailed)}, nil
 	}
 	// One attempt: whatever becomes of it is not owed, so no asking repeats it.
@@ -195,6 +217,7 @@ func (s *Service) commit(ctx context.Context, w writing) Outcome {
 		return s.refused(codeInvalid)
 	}
 	var publisher peer.DocumentPublisher
+	defer func() { s.owe(publisher) }()
 	// called: the writer was asked. sent: the file may have been replaced.
 	// attempted: that, or a serving call may have taken effect.
 	var called, sent, attempted, reading bool
@@ -289,13 +312,6 @@ func (s *Service) commit(ctx context.Context, w writing) Outcome {
 	}
 	if !called {
 		return failed(codeWriteFailed)
-	}
-	// The approval was withdrawn for this write and not published: the next
-	// reading of the file publishes it (Restore).
-	if reading && publisher != nil {
-		s.mu.lock()
-		s.owed = true
-		s.mu.unlock()
 	}
 	// The save may have landed before its readback failed: what the file holds
 	// is the truth, and the document read before is only a fallback. After a

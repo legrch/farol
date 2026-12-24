@@ -336,6 +336,21 @@ func (f *File) stage(raw []byte) (string, error) {
 	return temporary, nil
 }
 
+// The publication's state beside the settings may grow this large.
+const room = 1 << 20
+
+// Room writes, syncs and removes a private sibling of that size.
+func (f *File) Room() error {
+	if err := f.prepare(); err != nil {
+		return err
+	}
+	temporary, err := f.stage(make([]byte, room))
+	if err != nil {
+		return err
+	}
+	return os.Remove(temporary)
+}
+
 func (f *File) sync() error {
 	directory, err := os.OpenFile(f.root, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
 	if err != nil {

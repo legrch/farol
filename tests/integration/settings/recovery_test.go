@@ -1,6 +1,6 @@
 //go:build darwin || linux
 
-// A settings write whose readback fails at the file port, over the composed
+// A settings write that fails at the file port, over the composed
 // core: the real settings file, access store, publication, folder, authority and
 // resume owners, and the window's own wire.
 package settings_test
@@ -58,6 +58,8 @@ type unreadable struct {
 	*store.File
 	// armed readings fail after the next write; failing are those still to fail.
 	armed, failing int
+	// full refuses every write before anything is sent, as a full disk does.
+	full bool
 }
 
 func (u *unreadable) Load() (*document.Object, error) {
@@ -68,7 +70,17 @@ func (u *unreadable) Load() (*document.Object, error) {
 	return u.File.Load()
 }
 
+func (u *unreadable) Room() error {
+	if u.full {
+		return errSynthetic
+	}
+	return u.File.Room()
+}
+
 func (u *unreadable) Save(next *document.Object, fence repo.DocumentFence) (bool, error) {
+	if u.full {
+		return false, errSynthetic
+	}
 	attempted, err := u.File.Save(next, fence)
 	if attempted && err == nil {
 		u.failing, u.armed = u.armed, 0
@@ -112,6 +124,7 @@ func (unconnected) State() capability.ResumeState { return capability.ResumeStat
 
 type composed struct {
 	t         *testing.T
+	base      string
 	file      *unreadable
 	owner     *service.Service
 	root      *publicationsvc.Service
@@ -144,7 +157,7 @@ func compose(t *testing.T) *composed {
 	}
 	file, err := store.Open(config)
 	must(t, err)
-	c := &composed{t: t, file: &unreadable{File: file}, slot: &admission.Slot{}}
+	c := &composed{t: t, base: base, file: &unreadable{File: file}, slot: &admission.Slot{}}
 	held, err := accessrepo.Create(access, accessrepo.Binding{ProfileID: scope.ProfileID, OwnerID: scope.OwnerID,
 		ComputerID: composedComputer}, accessrepo.Clock{})
 	must(t, err)
@@ -350,4 +363,48 @@ func mkdir(path string) error {
 		return err
 	}
 	return os.Chmod(path, 0o700)
+}
+
+// A write that the file refused outright changed nothing, so the approval comes
+// back. Not while the volume is full: the publication's store takes no write
+// then either, and one that failed there would end publishing until a restart.
+func TestAnApprovalComesBackAfterAWriteTheDiskRefused(t *testing.T) {
+	ctx := context.Background()
+	c := compose(t)
+	before := c.saved().Count("revision")
+	access := filepath.Join(c.base, "access")
+	full := func(is bool) {
+		c.file.full = is
+		mode := os.FileMode(0o700)
+		if is {
+			mode = 0o500
+		}
+		must(t, os.Chmod(access, mode))
+	}
+	defer full(false)
+	c.file.full = true
+	body, err := json.Marshal(map[string]any{"command": `{"kind":"computer.update-access","workspaceId":"` + composedFolder + `","access":"write"}`,
+		"change": map[string]any{"kind": "access", "now": "2026-12-24T09:00:00.000Z",
+			"input": `{"workspaceId":"` + composedFolder + `","access":"write"}`}})
+	must(t, err)
+	outcome, err := c.change.Methods()["computer.authority.change"].Handle(ctx, transport.Request{OperationID: "access", Body: body})
+	must(t, err)
+	var changed wire.ComputerAuthorityChanged
+	must(t, json.Unmarshal(outcome.Data, &changed))
+	if changed.Status != "refused" || changed.State.Served != "none" || c.saved().Count("revision") != before || c.readable() {
+		t.Fatalf("%+v", changed)
+	}
+	full(true)
+	for range 2 {
+		if state := c.next(); state.Served != "none" {
+			t.Fatal("published on a full volume")
+		}
+	}
+	full(false)
+	if state := c.next(); !c.served(state) || c.saved().Count("revision") != before {
+		t.Fatalf("not published: %s %+v", state.Served, state.Publication)
+	}
+	if !c.readable() {
+		t.Fatal("the folder is not read again")
+	}
 }

@@ -120,8 +120,7 @@ type Service struct {
 	quiet    bool
 	// leases are the holds of admitted edits. A hold ends without a turn.
 	leases map[string]peer.DocumentLease
-	// owed says a write's approval was withdrawn and never published, because
-	// the file was not read back as written.
+	// owed says a write withdrew the approval and published none.
 	owed bool
 	// The rest is read and written inside a turn.
 	authority peer.DocumentAuthority
