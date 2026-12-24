@@ -7,7 +7,7 @@ import { pingRefusalText } from "../../../apps/desktop/renderer/probe";
 import {
   connectorVerificationInFlight,
   setupStepCheck,
-  setupStepsPassed,
+  setupProves,
 } from "./setup-gate";
 import { useSetupIntents, retainedSetupIntents } from "./settings";
 import { unresolvedActions } from "../../../apps/desktop/renderer/actions";
@@ -167,13 +167,13 @@ export function Home({ snapshot, facade }: Props) {
       ),
   );
   // A refusal stays only while it can still be true: no later attempt went
-  // through, and the setup step it belongs to does not pass.
+  // through, and no passing setup step proves what it was for.
   const refused = Object.values(snapshot.intents).filter(
     (intent) =>
       intent.state === "refused" &&
       !intent.cancelled &&
       !refusalAnswered(intent, snapshot.intents) &&
-      !setupStepsPassed(intent, snapshot, local),
+      !setupProves(intent, snapshot, local),
   );
   const recent = activityGroups(
     [...snapshot.activity]

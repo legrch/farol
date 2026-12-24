@@ -66,26 +66,34 @@ const confirmingCommands: Record<SetupCheckpoint, readonly string[]> = {
   ],
 };
 
-/** Whether every setup step after sign-in that counts this action passes. */
-export function setupStepsPassed(
+// The actions whose goal a passing step proves. A change the owner asked for
+// is not one: the step also passes when the change did not happen.
+const provenBySetup = {
+  folders: ["computer.check-folder", "computer.verify-workspace"],
+  connection: [
+    "connector.discover-client",
+    "connector.start",
+    "connector.repair",
+    "connector.check-health",
+  ],
+  attachment: [
+    "connector.verify-app",
+    "connector.verify-separate-app",
+    "connector.check-attachment",
+  ],
+} as const;
+
+/** Whether a passing setup step proves what this action was for. */
+export function setupProves(
   intent: Intent,
   snapshot: WindowSnapshot,
   local: readonly Intent[] = [],
 ): boolean {
-  const steps = (["folders", "connection", "attachment"] as const).filter(
+  return (["folders", "connection", "attachment"] as const).some(
     (step) =>
-      commands[step].some((command) =>
-        intent.id.startsWith(
-          `settings:${command}${command.endsWith(".") ? "" : ":"}`,
-        ),
-      ),
-  );
-  return (
-    steps.length > 0 &&
-    steps.every(
-      (step) =>
-        setupStepCheck(snapshot, step, false, local).state === "success",
-    )
+      provenBySetup[step].some((command) =>
+        intent.id.startsWith(`settings:${command}:`),
+      ) && setupStepCheck(snapshot, step, false, local).state === "success",
   );
 }
 

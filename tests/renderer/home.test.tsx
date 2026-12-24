@@ -322,10 +322,10 @@ it.each([
   },
 );
 it.each([
+  "settings:connector.discover-client:",
   "settings:connector.start:",
   "settings:connector.repair:",
-  "settings:connector.save-and-connect:11111111-1111-4111-8111-111111111111",
-  "settings:computer.add-workspace:",
+  "settings:computer.check-folder:app",
 ])("drops a refused %s while its setup step passes", async (id) => {
   const intents = { [id]: { id, state: "refused" as const, code: null } };
   const h = await mount({ ...working(), intents });
@@ -333,6 +333,20 @@ it.each([
     "Connected",
   );
   expect(h.host.textContent).not.toContain("An action could not finish");
+});
+// The step still passes when a change the owner asked for did not happen.
+it.each([
+  "settings:connector.stop:",
+  "settings:computer.remove-workspace:app",
+  "settings:computer.update-access:app",
+  "settings:computer.update-commands:app",
+  "settings:computer.add-workspace:",
+  "settings:connector.save-and-connect:",
+  "settings:connector.select-chatgpt-app:",
+])("keeps a refused %s although setup passes", async (id) => {
+  const intents = { [id]: { id, state: "refused" as const, code: null } };
+  const h = await mount({ ...working(), intents });
+  expect(h.host.textContent).toContain("An action could not finish");
 });
 it("keeps a refused action whose setup step does not pass, or has none", async () => {
   const refused = (id: string) => ({
