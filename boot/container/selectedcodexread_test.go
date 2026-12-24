@@ -398,8 +398,8 @@ func TestSelectedCodexReadRouteDoesNotRaceTheOpenTail(t *testing.T) {
 }
 
 // The handoff is off unless the launch turned it on, and never reaches the host
-// pipe. Sight alone registers only reads; control adds the one change served.
-// Registering opens nothing.
+// pipe. Sight alone registers only reads; control adds the changes. Registering
+// opens nothing.
 func TestTaskHandoffIsRegisteredOnlyWhereTheLaunchTurnedItOn(t *testing.T) {
 	reads := []string{"task.handoff.catalogue", "task.handoff.list", "task.handoff.operation", "task.handoff.result", "task.handoff.status"}
 	for name, c := range map[string]struct {
@@ -409,7 +409,7 @@ func TestTaskHandoffIsRegisteredOnlyWhereTheLaunchTurnedItOn(t *testing.T) {
 		"off":           {},
 		"control alone": {rights: delegation.HandoffRights{Control: true}},
 		"see":           {delegation.HandoffRights{See: true}, reads},
-		"control":       {delegation.HandoffRights{See: true, Control: true}, slices.Sorted(slices.Values(append([]string{"task.handoff.create"}, reads...)))},
+		"control":       {delegation.HandoffRights{See: true, Control: true}, slices.Sorted(slices.Values(append([]string{"task.handoff.create", "task.handoff.message", "task.handoff.continue", "task.handoff.stop"}, reads...)))},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, _, endpoint, opened := selectedReadConnectorWith(t, func(s *computerConnector, _ *taskReadSourceFixture) {
