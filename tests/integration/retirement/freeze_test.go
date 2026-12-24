@@ -22,7 +22,6 @@ import (
 // retirement has a publication to end and a settings owner to freeze.
 func serving(t *testing.T) (role.Launch, *role.Runtime) {
 	t.Helper()
-	role.Native(t)
 	launch := role.Stateful(t, role.Mutable(t, role.First(t)))
 	runtime := role.Start(t, launch, role.Generation)
 	published := role.Data[wire.SettingsDocumentAnswer](t, runtime.Call(t, "computer.settings.document.publish", "publish-1", wire.Empty{}))
@@ -97,6 +96,7 @@ func unheld(t *testing.T, path string) bool {
 // retirement and the fresh-session close share that sequence. The Settings
 // freeze is its middle step, whose read of the document is cut off here.
 func TestNativeRetirementFailedMiddleStepPublishesNothingAndCloseReleasesEverything(t *testing.T) {
+	role.Native(t)
 	_, first := serving(t) // The first runtime of a process keeps descriptors of its own.
 	if err := first.Close(); err != nil {
 		t.Fatal(err)
@@ -191,6 +191,7 @@ func TestRetirementPublicationPrepareClosesBeforeLaterSnapshotFailure(t *testing
 // blocked in Settings delivery. Releasing that freeze afterwards, even with a
 // successful read, publishes nothing and starts no second attempt.
 func TestNativeRuntimeCloseDuringABlockedSettingsFreezePublishesNothing(t *testing.T) {
+	role.Native(t)
 	launch, runtime := serving(t)
 	journal := journalBytes(t, launch)
 	closedAround(t, launch, runtime, "")
@@ -289,7 +290,6 @@ func TestNativeRuntimeCloseWaitsForTheJournalReplacement(t *testing.T) {
 // A journal that cannot be replaced ends the sequence before any handoff
 // publication, and the retirement is not tried again.
 func TestRetirementLostJournalRetirementPublishesNothing(t *testing.T) {
-	role.Native(t)
 	launch := role.First(t)
 	runtime, err := role.Open(context.Background(), launch, role.Generation)
 	if err != nil {
