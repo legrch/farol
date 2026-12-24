@@ -68,8 +68,9 @@ func (s *computerConnector) Methods() map[string]desktop.Method {
 	return s.root.selfTest(s.Connector).Beside(s.Connector.Methods())
 }
 
-// What a connector's socket may serve, name for name: the modules' lists add up
-// to exactly this and require exactly this.
+// Which shared methods a connector's socket may serve, name for name: the
+// modules' lists add up to exactly this and require exactly this. A connection's
+// own computer.member.join, leave and observe stand on no list.
 func TestTheSocketServesExactlyThesePublishedMethods(t *testing.T) {
 	process := []string{"computer.process.start", "computer.process.read", "computer.process.cancel"}
 	reads := []string{"task.handoff.catalogue", "task.handoff.list", "task.handoff.status", "task.handoff.result", "task.handoff.operation"}

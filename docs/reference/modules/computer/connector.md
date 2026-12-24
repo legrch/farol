@@ -1092,9 +1092,12 @@ connection to the core. That connection is the member.
 [`desktop/lifecycle`](../../../../modules/computer/desktop/lifecycle/session.go)
 states what it may call:
 
-The core admits on this socket only the methods that a module publishes for it.
-`Published` of each desktop package names them, `boot` joins the lists, and a
-method without a published list opens nothing. The names of the socket's folder
+Of the methods that all connections share, the core serves on this socket only
+those that a module publishes for it. `Published` of the module's desktop package
+names them, `boot` joins the lists, and a shared method on none of them opens no
+socket. Each connection also serves three methods of its own, which the lists do
+not check: `computer.member.join`, `computer.member.leave` and
+`computer.member.observe`. The names of the socket's folder
 and files, its greeting and its refusals belong to the connector package.
 
 The five workspace reads (`computer.workspace.{catalogue,bootstrap,read,list,search}`)
