@@ -472,3 +472,56 @@ func TestEmptyUpdatesDirectoryAdmitsAFreshInstall(t *testing.T) {
 		}
 	}
 }
+
+// A first start on a full disk leaves only the copy it was making of its own
+// image. That is a cache, not evidence that an update ran.
+func TestExecutionCacheAloneAdmitsAFreshInstall(t *testing.T) {
+	ctx := context.Background()
+	_, _, candidate, _ := profileFixture(t)
+	for _, shape := range []string{"directory", "file", "link", "another entry"} {
+		root, err := filepath.EvalSymlinks(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		profile := filepath.Join(root, "profile")
+		app := filepath.Join(root, "Farol.app")
+		updates := filepath.Join(profile, "installed-updates")
+		cache := filepath.Join(updates, "installed-execution")
+		for _, directory := range []string{profile, updates} {
+			if err := os.Mkdir(directory, 0700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		empty, err := exitedHelper.Inspect(ctx, profile, app, candidate)
+		if err != nil {
+			t.Fatal(err)
+		}
+		switch shape {
+		case "file":
+			err = os.WriteFile(cache, nil, 0600)
+		case "link":
+			err = os.Symlink(t.TempDir(), cache)
+		default:
+			err = os.MkdirAll(filepath.Join(cache, ".capture-1-00000000-0000-0000-0000-000000000000"), 0700)
+		}
+		if err == nil && shape == "another entry" {
+			err = os.WriteFile(filepath.Join(updates, "preferences.json"), nil, 0600)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = exitedHelper.Inspect(ctx, profile, app, candidate)
+		if (err == nil) != (shape == "directory") {
+			t.Fatalf("%s: inspected with %v", shape, err)
+		}
+		lease, err := exitedHelper.Acquire(profile)
+		if (err == nil) != (shape == "directory") || lease != nil {
+			t.Fatalf("%s: lease=%v error=%v", shape, lease, err)
+		}
+		if shape == "directory" {
+			if err := recheck(ctx, exitedHelper, profile, app, candidate, empty); err == nil {
+				t.Fatal("the cache appearing did not change the observed profile")
+			}
+		}
+	}
+}

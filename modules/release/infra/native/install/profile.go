@@ -48,8 +48,10 @@ func (Profile) Acquire(profile string) (client.InstallLease, error) {
 	state := filepath.Join(profile, "farol-state")
 	// A first start that refused its own placement leaves no state and so no
 	// lease to hold.
-	if pathAbsent(state) && neverUpdated(profile) {
-		return nil, nil
+	if pathAbsent(state) {
+		if _, never := neverUpdated(profile); never {
+			return nil, nil
+		}
 	}
 	if _, err := privateIdentity(state); err != nil {
 		return refuse()
@@ -101,29 +103,45 @@ func (l *lease) Recheck() error {
 // Close releases the lease.
 func (l *lease) Close() error { return l.file.Close() }
 
+// executionCache is where the running app keeps a private copy of its own
+// image. Its one writer is the app's snapshot (apps/desktop/update/execution.ts),
+// which records nothing about an update.
+const executionCache = "installed-execution"
+
 // neverUpdated reports a profile whose installed-updates is a private directory
-// with nothing in it and no quarantined predecessor beside it. Every update,
-// repair and adoption writes there, so none ever ran; a first start makes the
-// directory before it can refuse a damaged placement.
-func neverUpdated(profile string) bool {
+// with no update evidence in it and no quarantined predecessor beside it. Every
+// update, repair and adoption writes there, so none ever ran; a first start
+// makes the directory before it can refuse a damaged placement. The image cache
+// is no such evidence. The returned identity is the cache's, empty without one.
+func neverUpdated(profile string) (string, bool) {
 	root := filepath.Join(profile, "installed-updates")
 	if _, err := privateIdentity(root); err != nil {
-		return false
+		return "", false
 	}
 	inside, err := os.ReadDir(root)
-	if err != nil || len(inside) != 0 {
-		return false
+	if err != nil || len(inside) > 1 {
+		return "", false
+	}
+	cache := ""
+	if len(inside) == 1 {
+		if inside[0].Name() != executionCache {
+			return "", false
+		}
+		cache, err = privateIdentity(filepath.Join(root, executionCache))
+		if err != nil {
+			return "", false
+		}
 	}
 	beside, err := os.ReadDir(profile)
 	if err != nil {
-		return false
+		return "", false
 	}
 	for _, entry := range beside {
 		if strings.HasPrefix(entry.Name(), "installed-updates-") {
-			return false
+			return "", false
 		}
 	}
-	return true
+	return cache, true
 }
 
 // Inspect observes the profile behind the empty slot for the candidate: no
@@ -159,8 +177,8 @@ func (p Profile) Inspect(ctx context.Context, profile, installed string, candida
 	if err != nil {
 		return refuse()
 	}
-	if neverUpdated(profile) {
-		return installdomain.ProfileState{Fingerprint: installdomain.Fingerprint([]byte(profileID), []byte(rootID), []byte("never updated"))}, nil
+	if cache, never := neverUpdated(profile); never {
+		return installdomain.ProfileState{Fingerprint: installdomain.Fingerprint([]byte(profileID), []byte(rootID), []byte("never updated"), []byte(cache))}, nil
 	}
 	for _, name := range []string{"ready.json", "restore-pending.json", "download-pending.json", "package-cleanup-pending.json"} {
 		if !pathAbsent(filepath.Join(root, name)) {

@@ -82,8 +82,10 @@ Before the move the installer writes the staged tree to the disk, so a power los
 after it cannot leave the slot with empty files. A profile that a launch created
 is admitted over the empty slot when its `installed-updates` exists and is empty:
 every update, repair and adoption writes there, so none ever ran. That also
-admits a profile with no `farol-state` and so no promotion lease. Anything in the
-directory, or an `installed-updates-quarantine-*` beside it, leaves the
+admits a profile with no `farol-state` and so no promotion lease. One entry is
+not evidence: a private `installed-execution` directory, the running app's cache
+of its own image, which a first start on a full disk leaves half copied. Anything
+else in the directory, or an `installed-updates-quarantine-*` beside it, leaves the
 completed-update conditions in force, and a profile that does not meet them is
 refused with `INSTALL_FRESH_STATE_UNCONFIRMED`.
 
