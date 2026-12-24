@@ -6,6 +6,8 @@ export function DeepTestPrompt({
   snapshot,
   facade,
 }: Readonly<{ snapshot: WindowSnapshot; facade: RendererFacade }>) {
+  // Every result here is read from the engine.
+  if (engineDown(snapshot.engine)) return null;
   const evidence = snapshot.evidence?.value;
   const attempts =
     evidence?.kind === "chatgpt.deep-test-status" ? evidence.attempts : [];
@@ -13,7 +15,6 @@ export function DeepTestPrompt({
     <section>
       <button
         type="button"
-        disabled={engineDown(snapshot.engine)}
         onClick={() =>
           void facade.configure(
             { kind: "chatgpt.deep-test-status" },

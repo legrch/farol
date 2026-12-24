@@ -15,6 +15,14 @@ import { bootstrap, deferred, fixture, task } from "./fixture";
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
+// jsdom has no modal dialogs.
+HTMLDialogElement.prototype.showModal = function () {
+  this.open = true;
+};
+HTMLDialogElement.prototype.close = function () {
+  this.open = false;
+};
+
 const cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0)) await cleanup();
@@ -145,6 +153,51 @@ describe("what the window shows of the engine", () => {
     await w.become("restarted");
     expect(w.said(restarted)).toHaveLength(1);
   });
+
+  it("says a restart first read when the engine already runs again", async () => {
+    const w = await window_("running");
+    vi.useFakeTimers();
+    await w.become("restarting");
+    await w.become("running", 1);
+    expect(w.said(restarted)).toHaveLength(1);
+    await act(async () => vi.advanceTimersByTime(restartedLineMs));
+    await w.become("running", 1);
+    expect(w.said(restarted)).toHaveLength(0);
+  });
+
+  it("closes an open sheet as the engine stops, also while an update is applied", async () => {
+    const w = await window_("running");
+    const behind = () => w.host.querySelector("main")!.hasAttribute("inert");
+    await act(async () => w.c.overlay("update"));
+    await act(async () =>
+      w.f.emit("update", { phase: "applying", version: "0.1.9" }),
+    );
+    expect(behind()).toBe(true);
+    await w.become("stopped");
+    expect(w.c.getSnapshot().overlay).toBe("none");
+    expect(w.host.querySelector("dialog")).toBeNull();
+    expect(behind()).toBe(false);
+  });
+
+  it.each<[string, (c: WindowController) => void]>([
+    ["dismissed", (c) => c.dismissOverlay()],
+    ["set aside", (c) => c.overlay("none")],
+  ])(
+    "lets a sheet over a stopped engine be %s while an update is applied",
+    async (_label, close) => {
+      const w = await window_("running");
+      await w.become("stopped");
+      await act(async () => w.c.overlay("update"));
+      await act(async () =>
+        w.f.emit("update", { phase: "applying", version: "0.1.9" }),
+      );
+      expect(
+        w.host.querySelector('dialog button[aria-label="Close"]'),
+      ).not.toBeNull();
+      await act(async () => close(w.c));
+      expect(w.c.getSnapshot().overlay).toBe("none");
+    },
+  );
 
   it.each([
     ["fails", () => Promise.reject(new Error("gone"))],

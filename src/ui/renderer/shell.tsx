@@ -587,7 +587,7 @@ export function Shell() {
           >
             Full check
           </button>
-          <button onClick={() => facade.overlay("deep-test")}>
+          <button disabled={down} onClick={() => facade.overlay("deep-test")}>
             Previous check results
           </button>
         </Overlay>

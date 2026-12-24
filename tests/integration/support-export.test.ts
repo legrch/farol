@@ -137,6 +137,8 @@ async function scene(
   const store = new OperationsStore(() => configuration.core!.client);
   stores.push(store);
   const sent: SupportExportRequest[] = [];
+  // Stands before the request to the running core is written.
+  const hooks: { exporting?: () => void } = {};
   const bundle = await bundled(root);
   const chosen = { target: path.join(root, "Farol-Support.json") };
   const handler = createConfigurationSupport(
@@ -152,6 +154,7 @@ async function scene(
           : {
               exportSupport: (body) => {
                 sent.push(body);
+                hooks.exporting?.();
                 return exportSupport(configuration.core!.client, body);
               },
             },
@@ -199,7 +202,17 @@ async function scene(
     const content = await fs.readFile(chosen.target);
     return { content, report: JSON.parse(content.toString("utf8")) };
   };
-  return { root, configuration, store, sent, chosen, bundle, run, written };
+  return {
+    root,
+    configuration,
+    store,
+    sent,
+    hooks,
+    chosen,
+    bundle,
+    run,
+    written,
+  };
 }
 
 async function addWorkspace(
@@ -545,33 +558,24 @@ describe("content-free support export", () => {
   });
 
   it("leaves the answer unknown when the engine dies in its own export, and the next save writes", async () => {
-    // The engine is killed as soon as its staged file appears. Where its
-    // answer came first all the same, another engine is tried.
-    let died: Awaited<ReturnType<typeof scene>> | undefined;
-    for (let attempt = 0; attempt < 8 && !died; attempt++) {
-      const s = await scene();
-      const child = engineProcess(s.configuration);
-      let staged = false;
-      const watcher = watch(s.root, (_event, name) => {
-        if (!String(name).startsWith(".farol-support-")) return;
-        staged = true;
+    const s = await scene();
+    const child = engineProcess(s.configuration);
+    // Its answer is held from the request on, so whenever the engine dies it
+    // has given none. It is killed at the first file it puts in the folder.
+    s.hooks.exporting = () => {
+      child.stdout!.removeAllListeners("data");
+    };
+    const watcher = watch(s.root, (_event, name) => {
+      if (/^(\.farol-support-|Farol-Support\.json$)/u.test(String(name)))
         child.kill("SIGKILL");
-      });
-      const result = await s.run();
-      watcher.close();
-      if (!result.ok && staged) {
-        expect(result).toMatchObject({
-          error: "SUPPORT_EXPORT_OUTCOME_UNKNOWN",
-        });
-        died = s;
-      }
-      // The engine took the request and nothing was run a second time.
-      expect(s.sent).toHaveLength(1);
-      await s.store.shutdown(100);
-      stores.splice(stores.indexOf(s.store), 1);
-    }
-    const s = died!;
-    expect(s, "no engine died before it answered").toBeDefined();
+    });
+    const result = await s.run();
+    watcher.close();
+
+    expect(child.signalCode).toBe("SIGKILL");
+    expect(result).toMatchObject({ error: "SUPPORT_EXPORT_OUTCOME_UNKNOWN" });
+    // The engine took the request and nothing was run a second time.
+    expect(s.sent).toHaveLength(1);
     // The chosen file is either not there or the whole report, never a part.
     const left = await fs.readFile(s.chosen.target, "utf8").catch(() => null);
     if (left !== null) expect(JSON.parse(left).kind).toBe("farol_support");

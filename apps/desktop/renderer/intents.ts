@@ -125,7 +125,9 @@ export function actionFeedback(result: Intent): string {
         ? " Farol's core was not running, so the report holds no log and no settings."
         : "")
     );
-  if (result.cancelled) return "Cancelled.";
+  // Closing the dialog of a support file is no failure.
+  if (result.cancelled || result.code === "SUPPORT_EXPORT_CANCELLED")
+    return "Cancelled.";
   // However an export's answer was lost, it may be saved again after a look.
   if (
     result.code === "SUPPORT_EXPORT_OUTCOME_UNKNOWN" ||
