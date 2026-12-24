@@ -44,15 +44,25 @@ function harness() {
     connect: vi.fn(),
   };
   const busy = () => false;
-  const desktopAdmission = openAdmission({
-    chatGptReadonlyTask: busy,
-    directChatStart: busy,
-    chatGptAttachmentTask: busy,
-    workspaceEdit: busy,
-    codexAgent: busy,
-    hostCheck: busy,
-    connectorStart: busy,
-  });
+  const hurried = { count: 0 };
+  const desktopAdmission = openAdmission(
+    {
+      chatGptReadonlyTask: busy,
+      directChatStart: busy,
+      chatGptAttachmentTask: busy,
+      workspaceEdit: busy,
+      codexAgent: busy,
+      hostCheck: busy,
+      connectorStart: busy,
+    },
+    undefined,
+    () => {
+      hurried.count += 1;
+      return () => {
+        hurried.count -= 1;
+      };
+    },
+  );
   const inFlight: boolean[] = [];
   const observed: string[] = [];
   let core: ConnectorCommandPorts["connection"] = () => link;
@@ -74,6 +84,7 @@ function harness() {
     link,
     shown,
     desktopAdmission,
+    hurried,
     inFlight,
     observed,
     gone: () => (core = () => null),
@@ -90,6 +101,24 @@ const failure = (result: ProductConfigurationResult) =>
   result.ok ? "done" : result.error;
 
 describe("the owner's connector commands", () => {
+  it("hurries slow effects while a Stop runs, and for nothing else", async () => {
+    const h = harness();
+    // Counted here and judged below: a Stop keeps what its link throws.
+    const during: number[] = [];
+    h.link.start.mockImplementation(async () => {
+      during.push(h.hurried.count);
+      return { status: "refused" };
+    });
+    await h.commands.start(false);
+    h.link.stop.mockImplementation(async () => {
+      during.push(h.hurried.count);
+      throw new Error("lost");
+    });
+    await h.commands.stop().catch(() => undefined);
+    expect(during).toEqual([0, 1]);
+    expect(h.hurried.count).toBe(0);
+  });
+
   it("asks one start, holds the window's admission and tells the runtime", async () => {
     const h = harness();
     h.link.start.mockImplementation(async () => {

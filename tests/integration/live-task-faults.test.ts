@@ -261,7 +261,7 @@ async function build(seed: ProductTask[]) {
     parseCommand: (value: unknown) => ({ success: true, data: value as never }),
     taskFailure: surface.taskFailure,
     taskSuccess: surface.taskSuccess,
-    desktopAdmission: { closed: () => false },
+    desktopAdmission: { closed: () => false, hurry: () => () => undefined },
     demoMode: false,
     taskMutations: new TaskMutationGate(),
     owner,

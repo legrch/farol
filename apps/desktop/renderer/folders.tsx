@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { ApprovedProductWorkspace } from "../../../src/pkg/product-settings/contract";
 import { folderAccessChecked, folderDisplayName } from "../../../src/ui/access";
+import { engineDown } from "../../../src/pkg/ipc/runtime";
 import { GuidedWorkspaceAccess } from "../../../src/ui/workspace";
 import { onboardingFacts } from "../../../src/ui/onboarding";
 import type {
@@ -364,10 +365,12 @@ export function Folders(props: PageProps) {
                   </>
                 ) : (
                   <>
-                    <span>
-                      {actions.computerPauseReason ??
-                        "Workspace access has not passed its check."}
-                    </span>
+                    {!engineDown(snapshot.engine) && (
+                      <span>
+                        {actions.computerPauseReason ??
+                          "Workspace access has not passed its check."}
+                      </span>
+                    )}
                     <button
                       type="button"
                       className="text-button"

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { BridgeError, type Client } from "./client.ts";
+import { neverWritten } from "./errors.ts";
 import type { ComputerCall } from "./computer.ts";
 import { frame } from "./frame.ts";
 import {
@@ -531,11 +532,15 @@ export class ConnectorMutationBridge {
         error.code === "duplicate_operation_id"
       )
         return failure("unknown", "WORKSPACE_MUTATION_OUTCOME_UNKNOWN");
-      return failure(
-        error instanceof BridgeError ? error.state : "unknown",
+      const code =
         error instanceof BridgeError && safeCode(error.code)
           ? error.code
-          : "invalid_connector_mutation_response",
+          : "invalid_connector_mutation_response";
+      if (neverWritten(error))
+        return failure(kind === "read" ? "unavailable" : "refused", code);
+      return failure(
+        error instanceof BridgeError ? error.state : "unknown",
+        code,
       );
     }
   }

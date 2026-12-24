@@ -64,7 +64,11 @@ export async function startHandoffEngine(
   token: string,
   // Cuts the connection once, after the first create is stored and before it
   // is answered.
-  options: Readonly<{ cutAfterCreate?: boolean }> = {},
+  // With `unavailable` the service answers that it offers nothing now.
+  options: Readonly<{
+    cutAfterCreate?: boolean;
+    unavailable?: boolean;
+  }> = {},
 ): Promise<HandoffEngine> {
   const requests: HandoffEngine["requests"][number][] = [];
   const operations = new Map<string, Fields>();
@@ -252,6 +256,8 @@ export async function startHandoffEngine(
       )
         return { code: "TASK_INPUT_INVALID" };
       requests.push({ method, operationId, body });
+      if (options.unavailable)
+        return { status: "unavailable", code: "TASK_CAPABILITY_UNAVAILABLE" };
       const out = answer(method, body, operationId);
       if (cut && method === "task.handoff.create") {
         cut = false;
