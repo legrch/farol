@@ -260,7 +260,9 @@ function wallSeconds(token: string): number | null {
  * Whether the marker's start, written in a zone the machine may have left,
  * names the instant `utc` names. The writer wrote the marker within a quarter
  * hour of starting, so one instant at or before `startedAt` fits its wall clock
- * in some zone; no process that took the pid later started at it.
+ * in some zone; no process that took the pid later started at it. A marker
+ * written more than a quarter hour after the start (admission took longer than
+ * 900 s) recovers the wrong instant and stays unconfirmed.
  */
 function sameInstant(marker: RunMarker, utc: string): boolean {
   const local = wallSeconds(marker.processStart ?? "");

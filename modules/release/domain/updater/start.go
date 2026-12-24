@@ -29,7 +29,9 @@ func StartedAt(token string, instant time.Time) bool {
 // same process reads differently once the owner changes zone. The writer's own
 // instant is recovered: it wrote the marker within a quarter hour of starting,
 // so one instant at or before writtenAt fits recorded in some zone. No process
-// that took the PID later started at it.
+// that took the PID later started at it. A marker written more than a quarter
+// hour after the start (admission took longer than 900 s) recovers the wrong
+// instant and is refused after a zone change.
 func SameStart(recorded, writtenAt, current string, zone *time.Location) bool {
 	if recorded == current {
 		return true
