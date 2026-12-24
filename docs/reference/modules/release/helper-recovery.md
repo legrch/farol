@@ -278,7 +278,9 @@ when every exchange it asked for returned success: the target after an apply's
 exchange (`completed`, after its executable signatures are checked), the source
 after a compensated apply or a rollback's exchange (`rollback_completed`). The
 failed write leaves the runtime unable to do anything further, and startup
-settles by the installed content, whatever phase the journal kept.
+settles by the installed content, whatever phase the journal kept. A phase counts
+as not written whatever stopped the write, a custody check that failed inside it
+too; custody is checked again before the open.
 
 Each of these opens happens only on certainty: the wait saw the process gone, or
 signal zero answers ESRCH later (an app slower to quit than `waitSeconds` is
@@ -291,8 +293,10 @@ Nothing is opened after a frame that could not be sent, a failed Quit, a custody
 check that fails right after the exit or right before the open, a panic while
 waiting for the exit, a recover request, a launch that was asked for, an exchange
 that did not say whether it happened, a tree that differed or could not be
-verified after a swap (so a failed target match opens neither build), or any
-other failure after a swap that left no launch behind. A panic inside the
+verified since the last swap that returned success (a target that did not match
+and stayed in the slot is not opened; once a compensation swaps it back, the
+restored source is judged by its own verification), or any other failure after a
+swap that left no launch behind. A panic inside the
 execution before an exchange, or a custody check that fails during it, does not
 stop the reopening by itself: custody and the digest are checked again before the
 open.
@@ -302,7 +306,8 @@ still runs while the helper does, from the bundle in the slot or the one swapped
 out of it, because it waits for this helper; without `-n` `open` may count it as
 the running app, only activate it, drop the arguments and return zero. Every
 launch that gives a build back passes `-n`: the reopenings above, and the launch
-of the restored source after a compensated apply or a rollback. The ordinary
+of the restored source after a compensated apply, a rollback or a recovery that
+settled `rolled_back`. The ordinary
 first launch of a verified target does not. A second start of the root from the
 same slot neither refuses nor hands over: it holds no lock and starts its own
 Electron, and Electron's single-instance lock and the promotion lease keep a
@@ -315,7 +320,8 @@ and `NewCaptured` as the `HelperRecoveryPolicies` port, and the live helper atta
 to the Milestone for `recover` only; apply and rollback carry no policy and the closed
 helper still refuses recover. A recovery relaunches only when it settled `verified`
 (then it follows the relaunch contract below, with the hint action `recover` and phase
-`completed`); `cancelled` and `rolled_back` outcomes exit 0 and never launch. A live
+`completed`). A `cancelled` outcome never launches; a `rolled_back` one launches
+the restored source with `-n`, as a compensated apply does. A live
 rollback gets no post-Quit reconcile: its preflight phase set plus `Readiness.Recheck`
 matches Python.
 
@@ -356,6 +362,10 @@ run. The former private capture witness no longer covers this path. Also not
 covered: that an `open -n` of a reopening or a restore starts a new process with
 the hint while the root of the same bundle runs. The case is in the opt-in
 `TestDesktopLauncherNativeRelaunchAfterHelper` and has not been run on a Mac.
+Not covered either: that the opened app starts on a disk that is really full. It
+probably does not: the copy of its image into `installed-execution/.capture-*`
+fails, `DESKTOP_STARTUP_FAILED` has no notice, and the partial `.capture-*`
+stays.
 
 The `closed_predecessor_ready` frame is selected: the desktop launcher
 (`native/helper.ts`) reads it as the readiness handshake and then

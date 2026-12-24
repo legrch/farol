@@ -28,8 +28,8 @@ import (
 //	-> wait for that exact process to exit -> promotion lease + diagnostic Quit observation ->
 //	custody check -> callback scope (Execute once).
 //
-// After the ACK the desktop quits. An attempt that ends with neither an exchange
-// nor a launch asked for reopens the app it left installed, once (relaunch.go).
+// After the ACK the desktop quits. An attempt that ends with no launch asked for
+// reopens the build it knows the slot holds, once (relaunch.go).
 //
 // There is no continuation channel and no inherited lease: fd3 is the request
 // and fd4 the ACK, exactly the live launch layout of installed-update-helper.ts.
@@ -44,8 +44,7 @@ type liveDependencies struct {
 	// process_start of os.getpid()). It is consulted only through a request
 	// that asked for relaunch.
 	measure func(context.Context, time.Time) (release.HelperSelfIdentity, error)
-	// reopen launches the build left installed by an attempt that exchanged
-	// nothing.
+	// reopen launches the build an attempt left installed without a launch.
 	reopen func(context.Context, client.UpdaterConfig, release.HelperBuild) error
 	// now supplies the wait budget's start.
 	now func() time.Time
