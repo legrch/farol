@@ -52,7 +52,7 @@ type TaskSurface struct {
 
 func NewTaskSurface(profile *TaskProfile) (*TaskSurface, error) {
 	handles := make(map[string]*delegation.Ingress)
-	surface, err := delegation.NewSurface[capability.ProfileTurn](profile, handles)
+	surface, err := delegation.NewSurface[capability.ProfileTurn](profile.product(), handles)
 	if err != nil {
 		return nil, err
 	}

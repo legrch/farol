@@ -246,7 +246,7 @@ func TestTaskProfileUnknownOriginalEffectCannotSelectReplacementLifetime(t *test
 }
 
 func TestTaskProfileCloseUninitializedAndRetainedAfterCancellation(t *testing.T) {
-	if err := (&TaskProfile{}).Close(context.Background()); !errors.Is(err, task.ErrUnavailable) {
+	if err := (&container.TaskProfile{}).Close(context.Background()); !errors.Is(err, task.ErrUnavailable) {
 		t.Fatal(err)
 	}
 	f := taskProfileTestSetup(t, false)

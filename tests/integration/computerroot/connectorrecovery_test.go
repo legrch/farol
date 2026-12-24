@@ -608,7 +608,7 @@ func settingsEditWaitsInRefresh() bool {
 	for _, g := range strings.Split(string(buffer), "\n\n") {
 		header, _, _ := strings.Cut(g, "\n")
 		if (strings.Contains(header, "[sync.Mutex.Lock") || strings.Contains(header, "[semacquire")) &&
-			strings.Contains(g, "(*ComputerIngress).refreshCurrentApproval(") && strings.Contains(g, "(*SettingsMutationIngress).edit(") {
+			strings.Contains(g, "/boot/container.renewal.func1(") && strings.Contains(g, "(*SettingsMutationIngress).edit(") {
 			return true
 		}
 	}

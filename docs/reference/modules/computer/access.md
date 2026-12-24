@@ -159,7 +159,7 @@ Three services save one, and a shipped window reaches only the first:
 | --------------------------- | ------------------------------------------------------------------------- | ------------- | ------------------------------------ |
 | `app/services/session` open | ChatGPT, through the connector                                            | one an open   | the session's close or the next open |
 | `app/services/intent` admit | `chat.readonly.prepare`, sent only from the Chat sheet that nothing opens | one a preview | nobody                               |
-| `app/services/relay` bind   | tests alone compose it (`NewChatComputerIngress`)                         | one a turn    | nobody                               |
+| `app/services/relay` bind   | tests alone compose it (`ChatComputer`)                                   | one a turn    | nobody                               |
 
 The connector keeps at most one participant that is not revoked. A close revokes
 it, or keeps it for the next open of the same connector generation and

@@ -52,6 +52,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/command/launch"
 	intentct "github.com/legrch/farol/apps/engine/modules/computer/contracts/intent"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
@@ -59,6 +60,7 @@ import (
 	relaydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/relay"
 	intentpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peer/intent"
 	relaypeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peer/relay"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
 	turncontract "github.com/legrch/farol/apps/engine/modules/task/contracts/turn"
@@ -247,46 +249,45 @@ func readOnlyMethods(owner *chatread.Service) func() map[string]envelope.Method 
 	}
 }
 
-func intentChat(facade *conversation.Facade, retain intentpeer.Retain) *intentpeer.Chat {
+// IntentChat is one Chat facade as the read intents promote into it.
+func IntentChat(facade *conversation.Facade, retain intentpeer.Retain) *intentpeer.Chat {
 	return intentpeer.New(facade, retain, func() conversation.AccountGate { return gate.New() })
-}
-
-// shareChat installs the one Chat facade and turn registry the read intents
-// promote into, before the first admission.
-func (s *ComputerIngress) shareChat(chat *ChatIngress) error {
-	_, err := s.intents.Share(context.Background(), intentsvc.ShareCommand{Chat: intentChat(chat.Facade(), func(id string, binding conversation.Binding, live *conversation.Handle, beforeSend func(context.Context) error) (string, conversation.Binding) {
-		h := chat.Retain(id, binding, live, beforeSend)
-		return h.ID, h.Binding
-	})})
-	return err
 }
 
 // NewChatComputerIngress serves the one existing Chat/Computer join to the Chat
 // host. The join owns neither an executor nor a queue.
 func NewChatComputerIngress(chat *ChatIngress, computer *ComputerIngress) (*relaydesktop.Adapter, error) {
-	return newChatComputerIngress(chat, computer, computercapability.RelayMutations{})
+	if err := connectordesktop.Owned(computer != nil); err != nil {
+		return nil, err
+	}
+	return ChatComputer(chat, computer.held, computer.root, computer.intents, computercapability.RelayMutations{})
 }
 
-// newChatComputerIngress builds the relay over the Chat turn registry and
-// serves it to the Chat host.
-func newChatComputerIngress(chat *ChatIngress, computer *ComputerIngress, mutations computercapability.RelayMutations) (*relaydesktop.Adapter, error) {
-	if err := connectordesktop.Owned(chat != nil, computer != nil); err != nil {
+// ChatComputer builds the relay over the Chat turn registry and serves it to the
+// Chat host. It installs the one Chat facade and turn registry the read intents
+// promote into before the first read admission: promotion and subsequent Follow
+// must retain the original facade identity.
+func ChatComputer(chat *ChatIngress, held accessrepo.Root, root *publication.Service, intents *intentsvc.Service, mutations computercapability.RelayMutations) (*relaydesktop.Adapter, error) {
+	if err := connectordesktop.Owned(chat != nil, root != nil); err != nil {
 		return nil, err
 	}
 	host := relaydesktop.Host{Facade: chat.Facade() != nil, Peer: chat.Peer(), Owner: chat.Owner()}
-	if err := host.Serves(computer.peer, computer.ownerID); err != nil {
+	err := host.Serves(peerOf(held), held.Identity().OwnerID)
+	if err != nil {
 		return nil, err
 	}
-	// Trusted composition shares the same facade before the first read admission.
-	// Promotion and subsequent Follow must retain the original facade identity.
-	if err := computer.shareChat(chat); err != nil {
+	_, err = intents.Share(context.Background(), intentsvc.ShareCommand{Chat: IntentChat(chat.Facade(), func(id string, binding conversation.Binding, live *conversation.Handle, beforeSend func(context.Context) error) (string, conversation.Binding) {
+		h := chat.Retain(id, binding, live, beforeSend)
+		return h.ID, h.Binding
+	})})
+	if err != nil {
 		return nil, err
 	}
 	turns := relaypeer.New(func(id string) (conversation.Binding, *conversation.Handle, error) {
 		h, err := chat.Get(id)
 		return h.Binding, h.Conversation, err
 	}, workspacect.StoreUnavailable)
-	owner, err := computer.relayOwner(turns, mutations)
+	owner, err := ComputerRelay(held, root, turns, mutations)
 	if err != nil {
 		return nil, err
 	}

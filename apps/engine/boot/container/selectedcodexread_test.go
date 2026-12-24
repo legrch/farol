@@ -220,13 +220,13 @@ func TestSelectedCodexReadWireFencesLatePublicationAndInvalidResult(t *testing.T
 				case "withdraw":
 					_, _ = s.root.rootState().Withdraw()
 				case "reference":
-					s.root.mu.Lock()
+					s.root.held.State.Lock()
 					s.root.task().Read.TurnID = "other"
-					s.root.mu.Unlock()
+					s.root.held.State.Unlock()
 				case "authority":
-					s.root.mu.Lock()
+					s.root.held.State.Lock()
 					s.root.task().Codex.HostGeneration++
-					s.root.mu.Unlock()
+					s.root.held.State.Unlock()
 				case "crossed":
 					out.Selection.Reference.TurnID = "other"
 				case "crossed-host":
@@ -292,13 +292,13 @@ func TestSelectedCodexReadWireRefusesAChangedOwnerWithoutAskingTheReader(t *test
 			}
 			switch mode {
 			case "authority":
-				s.root.mu.Lock()
+				s.root.held.State.Lock()
 				s.root.task().Codex.ComputerGeneration++
-				s.root.mu.Unlock()
+				s.root.held.State.Unlock()
 			case "reference":
-				s.root.mu.Lock()
+				s.root.held.State.Lock()
 				s.root.task().Read.ThreadID = "other"
-				s.root.mu.Unlock()
+				s.root.held.State.Unlock()
 			case "withdraw":
 				_, _ = s.root.rootState().Withdraw()
 			case "closed":
@@ -339,9 +339,9 @@ func TestSelectedCodexReadWireOnlyTheCodexSlotAdvertisesARead(t *testing.T) {
 				case "no-reader":
 					s.root.codexRead.Reader = nil
 				case "unpublished":
-					s.root.mu.Lock()
+					s.root.held.State.Lock()
 					s.root.task().Read = nil
-					s.root.mu.Unlock()
+					s.root.held.State.Unlock()
 				}
 			})
 			if opened.CodexRead != nil || endpoint.methods[selectedCodexReadMethod].Handle != nil {

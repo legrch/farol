@@ -42,7 +42,7 @@ func (f Fixture[A]) Hold(ctx context.Context) (release func(), err error) {
 // Residual, owner P10. Its only caller is
 // TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation in
 // tests/integration/computerroot, which stops the original slot's proactive
-// poll before it models hours of renewal: newComputerConnector hardcodes
+// poll before it models hours of renewal: ComputerConnector hardcodes
 // systemclock.System{} as the session Timers, so that test cannot drive or
 // stop the ticker any other way. Remove it when boot injects the session
 // Timers.

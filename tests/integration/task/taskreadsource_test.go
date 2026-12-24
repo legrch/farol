@@ -12,8 +12,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/boot/container"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
+	storeport "github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	controlct "github.com/legrch/farol/apps/engine/modules/task/contracts/control"
 	"github.com/legrch/farol/apps/engine/modules/task/contracts/thread"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -66,10 +69,20 @@ func (s PublishedCodexReadSource) read() codexclient.ProfileRead {
 	return codexclient.ProfileRead{HostID: s.HostID, ScratchRoot: s.ScratchRoot, ScratchDevice: s.ScratchDevice, ScratchInode: s.ScratchInode, Verifier: s.Verifier, Now: s.Now}
 }
 
+// claim is the lifetime of p with the claim of this read over its publication.
+func (s PublishedCodexReadSource) claim(p *TaskProfile) (*profile.Service, profile.ClaimCommand, error) {
+	lifetime, claim, err := container.NewTaskReads(s.Current.contract(), s.read(), func() (*container.TaskProfile, error) { return p.product(), nil }).Open()
+	return lifetime, claim(storeport.SelectedScratch{Path: s.ScratchRoot, Device: s.ScratchDevice, Inode: s.ScratchInode}), err
+}
+
 // SelectPublishedCodexRead claims the lifetime's one read over the publication,
-// with the claim composition makes for the selected read.
+// with the claim that the selected read of the product makes.
 func (p *TaskProfile) SelectPublishedCodexRead(ctx context.Context, input PublishedCodexReadSource) (thread.Reader, error) {
-	claimed, err := p.service().Claim(ctx, p.claimRead(input.Current, input.read()))
+	lifetime, claim, err := input.claim(p)
+	if err != nil {
+		return nil, err
+	}
+	claimed, err := lifetime.Claim(ctx, claim)
 	if err != nil {
 		return nil, err
 	}
@@ -138,7 +151,8 @@ func TestTaskReadSourceInertOriginalLifetimeAndResultOptIn(t *testing.T) {
 	f := newTaskReadSourceFixture(t)
 	p := f.publication
 	// A read needs neither an accessible Chat owner nor a Task journal port.
-	p.f.profile.chat, p.f.profile.journal.Journal = nil, nil
+	given := p.f.profile
+	p.f.profile = newTaskProfile(given.peer, given.owner, nil, nil, given.journal.Retire, given.clients)
 	r := f.selectReader(t)
 	if f.factories.Load() != 1 || f.clocks.Load() != 0 || f.verifier.calls.Load() != 0 || p.f.task.pipe.launches.Load() != 0 || len(p.f.task.pipe.methods()) != 0 || len(p.f.profile.ownedClients()) != 1 {
 		t.Fatal("construction performed clock, qualification, provider or extra-client work")
@@ -691,8 +705,8 @@ func TestTaskReadRefusesAPublicationOfAnotherBackendOrOwner(t *testing.T) {
 	current := input.Current
 	profile := f.publication.f.profile
 	own := clientport.ProfileOrigin{ProfileID: current.peer.ProfileId, BackendGeneration: current.peer.BackendGeneration, OwnerID: current.ownerID}
-	if got := profile.claimRead(current, input.read()).Origin; got != own {
-		t.Fatal("the command does not name its publication", got)
+	if _, got, err := input.claim(profile); err != nil || got.Origin != own {
+		t.Fatal("the command does not name its publication", got.Origin, err)
 	}
 	other := current.peer
 	other.BackendGeneration += "-restarted"

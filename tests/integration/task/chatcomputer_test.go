@@ -690,7 +690,7 @@ func relayFixture(relay *ChatComputerIngress) relaysvc.Fixture {
 // joins builds a relay owner of this root for its joins alone, without a call
 // table of its own.
 func (s *ComputerIngress) joins(d computerMutationDependencies) relaysvc.Fixture {
-	owner, err := s.relayOwner(relaypeer.New(nil, workspacect.StoreUnavailable), computercapability.RelayMutations{Repository: d.Repository, Native: d.Native, Digester: d.Digester})
+	owner, err := container.ComputerRelay(s.shared(), s.root, relaypeer.New(nil, workspacect.StoreUnavailable), computercapability.RelayMutations{Repository: d.Repository, Native: d.Native, Digester: d.Digester})
 	if err != nil {
 		panic(err)
 	}

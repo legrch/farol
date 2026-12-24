@@ -16,7 +16,6 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
-	"github.com/legrch/farol/tests/support/composed"
 )
 
 // An endpoint over the launch root of apps/engine/boot/container admits its members only: a call of
@@ -38,7 +37,7 @@ func TestTheProductEndpointServesMembersOfTheLaunchRootOnly(t *testing.T) {
 	shared := map[string]envelope.Method{"computer.workspace.list": {Handle: func(context.Context, envelope.Request) (*envelope.Outcome, error) {
 		return &envelope.Outcome{Status: "ok", Data: json.RawMessage(`{}`)}, nil
 	}}}
-	dial, err := composed.Dial(members)
+	dial, err := container.DialConnector(members)
 	if err != nil {
 		cancel()
 		t.Fatal(err)

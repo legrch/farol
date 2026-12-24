@@ -156,6 +156,10 @@ func TestFreshSessionRefusesIndependentChatOwnerAndLostClaim(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The connector offers a member mutation and process methods from these two.
+	if r.retirement != nil || r.mutations != nil || r.ingress.processes != nil {
+		t.Fatal("fresh run without settings mutations gained mutation or process authority")
+	}
 	original := filepath.Join(launch.Profile.Root, "chat", "fresh-session.claim")
 	if err = os.Rename(original, original+".retained"); err != nil {
 		t.Fatal(err)

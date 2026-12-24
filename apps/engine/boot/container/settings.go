@@ -20,11 +20,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
 	stagingrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/staging"
 
-	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	custodysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
+	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
@@ -86,7 +86,7 @@ func (a *settingsArea) readBaseline(ctx context.Context) bool {
 // mutations is the mutation owner over the journal and the native writer.
 func (a *settingsArea) mutations() (*settingsdesktop.Owner, error) {
 	return a.owners.Get(func() (*settingsdesktop.Owner, error) {
-		return settingsMutations(a.owned.ingress, computercapability.RelayMutations{Repository: a.owned.mutationStore, Native: a.computers.files, Digester: filesystem.Digester{}})
+		return SettingsMutations(a.owned.ingress.held, a.owned.ingress.root, a.owned.ingress.operations, computercapability.RelayMutations{Repository: a.owned.mutationStore, Native: a.computers.files, Digester: filesystem.Digester{}})
 	})
 }
 
@@ -171,48 +171,35 @@ func (a *settingsArea) readShell() computercapability.ShellSelection {
 	return shellinfra.Selection(a.lifetime, host, accessrepo.Clock{}, filesystem.ProtectedRoot(computer.Path, computer.Device, computer.Inode), envelope.ValidID)
 }
 
-// settingsMutations composes the Settings mutation owner of this root over a
+// SettingsMutations composes the Settings mutation owner of a root over a
 // qualified exclusive journal/native owner.
-func settingsMutations(computer *ComputerIngress, writes computercapability.RelayMutations) (*settingsdesktop.Owner, error) {
-	if err := connectordesktop.Owned(computer != nil); err != nil {
+func SettingsMutations(held accessrepo.Root, root *publication.Service, operations *operationsvc.Service, writes computercapability.RelayMutations) (*settingsdesktop.Owner, error) {
+	if err := connectordesktop.Owned(root != nil); err != nil {
 		return nil, err
 	}
-	return settingsdesktop.NewOwner(settingsdesktop.OwnerDependencies{Root: computer, Identity: computer.publicationIdentity, Renew: computer.refreshCurrentApproval,
-		Authority: settingsdesktop.Approval(computer.settingsAuthority),
-		Clock:     func() computerport.Clock { return computer.clock }, Fallback: accessrepo.Clock{},
-		Claim: computer.claim, Claims: computer.operations, Writes: writes})
+	return settingsdesktop.NewOwner(settingsdesktop.OwnerDependencies{Root: root, Identity: held.Identity, Renew: renewal(root),
+		Authority: settingsdesktop.Approval(settingsAuthority(held, root)),
+		Clock:     held.Clock, Fallback: accessrepo.Clock{}, Claim: held.Claim, Claims: operations, Writes: writes})
 }
 
-// settings is the Settings authority over the parts the root holds now.
-func (s *ComputerIngress) settings() settingsdesktop.Source {
-	_, approvals := s.store.(accessrepo.OwnerApprovals)
-	return settingsdesktop.Source{Root: s.root, Approvals: approvals, Native: s.native, Clock: s.publicationClock}
+// SettingsSource is the Settings authority over the parts a root holds now.
+func SettingsSource(held accessrepo.Root, root *publication.Service) settingsdesktop.Source {
+	_, approvals := held.Store().(accessrepo.OwnerApprovals)
+	return settingsdesktop.Source{Root: root, Approvals: approvals, Native: held.Native(), Clock: held.Clock}
 }
 
-func (s *ComputerIngress) settingsAuthority(ctx context.Context, requested wire.ComputerAuthorityPublication) (*publication.Lease, error) {
-	return s.settings().Authority(ctx, requested)
+func settingsAuthority(held accessrepo.Root, root *publication.Service) func(context.Context, wire.ComputerAuthorityPublication) (*publication.Lease, error) {
+	return func(ctx context.Context, requested wire.ComputerAuthorityPublication) (*publication.Lease, error) {
+		return SettingsSource(held, root).Authority(ctx, requested)
+	}
 }
 
-// settingsReads is the desktop route of the owner Settings listing.
-func (s *ComputerIngress) settingsReads() settingsdesktop.Browse {
-	return settingsdesktop.Browse{Ready: s.native != nil, Refresh: s.refreshCurrentApproval,
+// SettingsReads is the desktop route of the owner Settings listing.
+func SettingsReads(held accessrepo.Root, root *publication.Service) settingsdesktop.Browse {
+	return settingsdesktop.Browse{Ready: held.Native() != nil, Refresh: renewal(root),
 		Select: func(ctx context.Context, requested wire.ComputerAuthorityPublication) (*browsect.Contract, error) {
-			return s.settings().Contract(ctx, requested)
+			return SettingsSource(held, root).Contract(ctx, requested)
 		}}
-}
-
-func (s *ComputerIngress) publisher() settingsdesktop.Publisher {
-	return settingsdesktop.Publisher{OwnerID: s.ownerID, ComputerID: s.computerID, Root: s.root, Select: s.publishedSelection}
-}
-
-// Publish publishes the owner's approval at this root.
-func (s *ComputerIngress) Publish(ctx context.Context, operation string, in wire.ComputerAuthorityPublishRequest) (*wire.ComputerAuthorityPublication, error) {
-	return s.publisher().Publish(ctx, operation, in)
-}
-
-// Deactivate withdraws the owner's authority at this root.
-func (s *ComputerIngress) Deactivate(ctx context.Context, operation string) (*wire.ComputerAuthorityDeactivateResponse, error) {
-	return s.publisher().Deactivate(ctx, operation)
 }
 
 // Tunnel is the connector's tunnel client of one backend. Its owner is built

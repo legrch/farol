@@ -1,70 +1,39 @@
 // Package task_test holds what Task, Chat and Computer do together, over
 // scripted journals, stores, browsers and providers.
 //
-// The product builds its root in apps/engine/boot/container from the storage of one
-// profile. That root takes no double, so this file builds the same parts from
-// the public constructors of their modules. The tests that check the wiring of
-// the product's own root stay beside it in apps/engine/boot/container.
+// The owners are bound by the functions that apps/engine/boot/container binds the
+// product's with. This file only holds what the storage of one profile holds in
+// the product, so that a test can replace a double or take a lock.
 package task_test
 
 import (
+	"cmp"
 	"context"
-	"reflect"
 	"sync"
 	"sync/atomic"
-	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
-	conversation "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
 	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
-	execution "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
-	relaysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/relay"
 	publicationct "github.com/legrch/farol/apps/engine/modules/computer/contracts/publication"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	relaydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/relay"
 	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	intentpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peer/intent"
-	relaypeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peer/relay"
-	reservationpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peer/reservation"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	peerport "github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
-	modelapp "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
 	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
-	sourceapp "github.com/legrch/farol/apps/engine/modules/task/app/services/source"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/workflow"
-	controlct "github.com/legrch/farol/apps/engine/modules/task/contracts/control"
-	reservationct "github.com/legrch/farol/apps/engine/modules/task/contracts/reservation"
-	sourcect "github.com/legrch/farol/apps/engine/modules/task/contracts/source"
 	"github.com/legrch/farol/apps/engine/modules/task/contracts/thread"
-	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
 	taskpublication "github.com/legrch/farol/apps/engine/modules/task/desktop/publication"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
-	parentpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peer/parent"
-	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peer/publication"
-	modelnative "github.com/legrch/farol/apps/engine/modules/task/infra/policy"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
-	settingsnative "github.com/legrch/farol/apps/engine/modules/task/infra/settings"
-	workflowrt "github.com/legrch/farol/apps/engine/modules/task/infra/workflow"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
-	hostprofile "github.com/legrch/farol/pkg/profile"
-	"github.com/legrch/farol/tests/support/composed"
 )
 
 // ComputerIngress is one Computer root over the Store, files and clock a test
@@ -92,41 +61,33 @@ type ComputerIngress struct {
 
 // withClaims gives a literal root its services over its own gates.
 func withClaims(root *ComputerIngress) *ComputerIngress {
-	service, err := publication.New(root.publicationDependencies(&root.guard.mu))
+	if err := root.publishOver(root.shared()); err != nil {
+		panic(err)
+	}
+	var err error
+	root.typed, err = container.TypedCalls()
 	if err != nil {
 		panic(err)
 	}
-	root.bind(service)
-	root.typed, err = composed.TypedCalls()
-	if err != nil {
-		panic(err)
-	}
-	root.intents, err = root.shared().Intents(root.root)
+	root.intents, root.route, err = container.ComputerIntents(root.shared(), root.root)
 	if err != nil {
 		panic(err)
 	}
 	return root
 }
 
-// shared is this root as its shared owners see it.
-func (s *ComputerIngress) shared() composed.Root {
-	return composed.Root{Effects: &s.effects, Fence: &s.guard.mu, State: &s.mu, Projection: &s.approvalProjection,
+// shared is this root as its owners share it.
+func (s *ComputerIngress) shared() accessrepo.Root {
+	return accessrepo.Root{Effects: &s.effects, Fence: &s.guard.mu, State: &s.mu, Projection: &s.approvalProjection,
 		Store: func() accessrepo.Held { return s.store }, Native: func() computerstore.Workspace { return s.native },
-		Clock: func() computerport.Clock { return s.clock }, Identity: s.publicationIdentity, Claim: s.claim,
-		Route: func() *connectordesktop.Holder { return s.route }}
+		Clock: s.publicationClock, Identity: s.publicationIdentity, Claim: s.claim}
 }
 
-// publicationDependencies is what the root's publication service runs over,
-// with fence as its activation fence.
-func (s *ComputerIngress) publicationDependencies(fence publication.Gate) publication.Dependencies {
-	root := s.shared()
-	root.Fence = fence
-	return root.Publication(func(operations *operationsvc.Service) { s.operations = operations })
-}
-
-func (s *ComputerIngress) bind(service *publication.Service) {
-	s.root, s.published = service, publicationct.New(service)
-	s.route = connectordesktop.NewHolder(&s.mu, publication.Borrow(service).Unknown)
+// publishOver gives the root its publication service over held.
+func (s *ComputerIngress) publishOver(held accessrepo.Root) (err error) {
+	s.root, s.operations, err = container.ComputerPublication(held)
+	s.published = publicationct.New(s.root)
+	return err
 }
 
 func (s *ComputerIngress) claim(operation string) error {
@@ -138,35 +99,21 @@ func (s *ComputerIngress) publicationIdentity() computerrepo.PublicationIdentity
 	return computerrepo.PublicationIdentity{ProfileID: s.peer.ProfileId, BackendGeneration: s.peer.BackendGeneration, OwnerID: s.ownerID, ComputerID: s.computerID}
 }
 
-func (s *ComputerIngress) publicationClock() computerport.Clock { return s.shared().SelectedClock() }
+func (s *ComputerIngress) publicationClock() computerport.Clock {
+	return cmp.Or(s.clock, computerport.Clock(accessrepo.Clock{}))
+}
 
 func (s *ComputerIngress) freezeForRetirement(ctx context.Context) error {
 	_, err := s.root.Freeze(ctx, publication.FreezeCommand{})
 	return err
 }
 
-func (s *ComputerIngress) relayRoute(current computerpeer.CurrentTaskAdmission, participant authority.Participant, approval authority.Approval) (computercapability.RelayRoute, error) {
-	route, err := connectordesktop.NewRoute(s.store, current, execution.Ceiling{Participant: participant, Approval: approval}, s.native, s.publicationClock())
-	if err != nil {
-		return nil, err
-	}
-	return &relaydesktop.Route{Contract: route.Contract, Issuer: route.Issuer, Clock: route.Clock, Failure: connectordesktop.RouteFailure}, nil
-}
-
-func (s *ComputerIngress) relayOwner(turns computerpeer.RelayChat, mutations computercapability.RelayMutations) (*relaysvc.Service, error) {
-	return relaysvc.New(relaysvc.Dependencies{Table: &sync.Mutex{}, Effects: &s.effects, State: &s.mu, Root: publication.Borrow(s.root),
-		Claim: s.claim, Store: s.shared().HeldStore(), Identity: s.publicationIdentity, Clock: s.publicationClock,
-		Narrow: intentsvc.Policy, Same: reflect.DeepEqual, NewID: envelope.NewID, ValidID: envelope.ValidID, Unavailable: workspacect.StoreUnavailable,
-		Invalid: relaydesktop.Invalid, Chat: turns, Routes: s.relayRoute, Mutations: mutations})
-}
-
-// Methods are the Computer calls of the admitted route.
 func (s *ComputerIngress) Methods() map[string]envelope.Method {
-	return connectordesktop.Selected(s.peer, s.typed, s.route.Selected)
+	return container.ComputerMethods(s.shared(), s.root, s.route, s.typed, nil)
 }
 
 func (s *ComputerIngress) publisher() settingsdesktop.Publisher {
-	return s.shared().Publisher(s.root, s.taskCurrentSource)
+	return container.SettingsPublisher(s.shared(), s.root, s.taskCurrentSource)
 }
 
 // Publish publishes the owner's approval at this root.
@@ -179,46 +126,19 @@ func (s *ComputerIngress) Deactivate(ctx context.Context, operation string) (*wi
 	return s.publisher().Deactivate(ctx, operation)
 }
 
-// taskPublication is Task's view of this root's publication.
-func (s *ComputerIngress) taskPublication() publicationpeer.Publication {
-	return publicationpeer.New(delegation.Held(s, func(s *ComputerIngress) *publicationct.Contract { return s.published }), envelope.ValidID)
+// contract is this root's publication as Task reads it; no root has none.
+func (s *ComputerIngress) contract() *publicationct.Contract {
+	if s == nil {
+		return nil
+	}
+	return s.published
 }
 
-func newTaskCurrentSource() *sourcect.Contract {
-	policy := modelapp.New(modelnative.JSONDecoder{}, modelnative.SHA256Digester{}, []string{"codex"})
-	return sourcect.New(sourceapp.New(settingsnative.JSONDecoder{}, taskpublication.Models(policy)))
-}
-
-func intentChat(facade *conversation.Facade, retain intentpeer.Retain) *intentpeer.Chat {
-	return intentpeer.New(facade, retain, func() conversation.AccountGate { return gate.New() })
-}
-
-// newChatComputerIngress joins one Chat ingress with a root: the root's read
-// intents promote into that Chat's turns, and the relay serves them.
 func newChatComputerIngress(chat *container.ChatIngress, computer *ComputerIngress, mutations computercapability.RelayMutations) (*relaydesktop.Adapter, error) {
-	if err := connectordesktop.Owned(chat != nil, computer != nil); err != nil {
-		return nil, err
+	if computer == nil {
+		computer = &ComputerIngress{}
 	}
-	host := relaydesktop.Host{Facade: chat.Facade() != nil, Peer: chat.Peer(), Owner: chat.Owner()}
-	if err := host.Serves(computer.peer, computer.ownerID); err != nil {
-		return nil, err
-	}
-	shared := intentChat(chat.Facade(), func(id string, binding conversation.Binding, live *conversation.Handle, beforeSend func(context.Context) error) (string, conversation.Binding) {
-		h := chat.Retain(id, binding, live, beforeSend)
-		return h.ID, h.Binding
-	})
-	if _, err := computer.intents.Share(context.Background(), intentsvc.ShareCommand{Chat: shared}); err != nil {
-		return nil, err
-	}
-	turns := relaypeer.New(func(id string) (conversation.Binding, *conversation.Handle, error) {
-		h, err := chat.Get(id)
-		return h.Binding, h.Conversation, err
-	}, workspacect.StoreUnavailable)
-	owner, err := computer.relayOwner(turns, mutations)
-	if err != nil {
-		return nil, err
-	}
-	return relaydesktop.New(owner, chat.Peer()), nil
+	return container.ChatComputer(chat, computer.shared(), computer.root, computer.intents, mutations)
 }
 
 // NewChatComputerIngress is the join that can only read.
@@ -226,19 +146,10 @@ func NewChatComputerIngress(chat *container.ChatIngress, computer *ComputerIngre
 	return newChatComputerIngress(chat, computer, computercapability.RelayMutations{})
 }
 
-// taskReservation is the durable launch reservation of the selected route.
-func taskReservation(route repo.SelectedReservation) (processsvc.Reservation, error) {
-	selected, err := reservationct.New(route)
-	published, err := reservationpeer.New(selected, err, delegation.Refuse)
-	if err != nil {
-		return nil, err
-	}
-	return published, nil
-}
-
-// TaskProfile is one profile lifetime over the journal and clients a test gives
-// it.
+// TaskProfile is the product's profile beside the journal, clients and lifetime
+// that a test gave it.
 type TaskProfile struct {
+	*container.TaskProfile
 	lifetime *profilesvc.Service
 	gate     sync.Mutex
 	closed   atomic.Bool
@@ -251,102 +162,29 @@ type TaskProfile struct {
 
 func newTaskProfile(peer wire.Context, owner string, chat *container.ChatIngress, journal repo.AdmissionJournal, closeJournal func() error, clients *codexclient.ProfileClients) *TaskProfile {
 	p := &TaskProfile{peer: peer, owner: owner, chat: chat, journal: &taskrepo.Profile{Journal: journal, Retire: closeJournal}, clients: clients}
-	chats := parentpeer.Chats(func(handle string) (parentpeer.Turn, error) {
-		h, err := p.chat.Get(handle)
-		if err != nil {
-			return parentpeer.Turn{}, err
-		}
-		return parentpeer.Turn{Binding: h.Binding, Admission: h.Conversation.Admission}, nil
-	})
-	p.lifetime = profilesvc.New(profilesvc.Dependencies{OwnerID: owner, ProfileID: peer.ProfileId, BackendGeneration: peer.BackendGeneration,
-		Bound:   func() bool { return delegation.Bound(p.peer, p.owner, p.chat) },
-		Journal: p.journal, Clients: p.clients, Chats: chats, Gate: &p.gate, Closed: &p.closed,
-		Missing: delegation.Missing, Refuse: delegation.Refuse, Classify: delegation.RuntimeFailure})
+	p.serve(container.TaskLifetime(peer, owner, chat, p.journal, clients, &p.gate, &p.closed))
 	return p
 }
 
-// openTaskProfile is that lifetime over the journal in the profile's own Task
-// folder.
-func openTaskProfile(qualified *hostprofile.Qualified, peer wire.Context, owner string, chat *container.ChatIngress, clients *codexclient.ProfileClients) (*TaskProfile, error) {
-	journal, err := delegation.OpenChild(delegation.Bound(peer, owner, chat), peer.ProfileId, qualified, taskrepo.OpenSelected)
-	if err != nil {
-		return nil, err
+// serve makes lifetime the one this profile serves.
+func (p *TaskProfile) serve(lifetime *profilesvc.Service) {
+	p.lifetime, p.TaskProfile = lifetime, container.NewTaskProfile(lifetime, p.chat, p.journal)
+}
+
+// product is the profile as the product holds it; no profile has none.
+func (p *TaskProfile) product() *container.TaskProfile {
+	if p == nil {
+		return nil
 	}
-	return newTaskProfile(peer, owner, chat, journal, journal.Close, clients), nil
-}
-
-func (p *TaskProfile) service() *profilesvc.Service {
-	return delegation.Held(p, func(p *TaskProfile) *profilesvc.Service { return p.lifetime })
-}
-
-// SelectCodex opens the ingress of one selected turn.
-func (p *TaskProfile) SelectCodex(ctx context.Context, turn capability.ProfileTurn) (*delegation.Ingress, error) {
-	return delegation.Select(ctx, p != nil, p.service(), turn, func(route repo.SelectedJournal, client clientport.ProfileClient, authority peerport.Authority) (*delegation.Ingress, error) {
-		return container.NewTaskIngress(delegation.Inputs{Route: taskrepo.ProfileRoute(route), Binding: turn.Selection.Binding(), Authority: authority, Delivery: turn.Delivery, Codex: delegation.ChatCodex(codexclient.ProfileClient(client))}, controlct.Parent(turn.Parent))
-	})
-}
-
-// Available refuses a closed profile.
-func (p *TaskProfile) Available(ctx context.Context) error {
-	_, err := p.service().Available(ctx, profilesvc.AvailableQuery{})
-	return err
-}
-
-// Close retires the lifetime.
-func (p *TaskProfile) Close(ctx context.Context) error {
-	return delegation.Retire(ctx, p != nil, p.service())
-}
-
-// NewWorkflow captures a workflow over turns this profile already selected.
-func (p *TaskProfile) NewWorkflow(ctx context.Context, in profilesvc.CaptureCommand) (*profilesvc.Workflow, error) {
-	return profilesvc.CaptureWorkflow(ctx, p.service(), profilesvc.WorkflowDependencies{
-		Chats: parentpeer.Entries(func(handle string) (parentpeer.Entry, error) {
-			h, err := p.chat.Get(handle)
-			return parentpeer.Entry{ID: h.ID, Binding: h.Binding, Conversation: h.Conversation}, err
-		}),
-		Stores:   func() (repo.WorkflowStore, bool) { return workflowrt.Held(p.journal) },
-		Controls: workflowrt.Controls{},
-		Runners:  workflowrt.Runners(workflow.Engines(workflowrt.JSONOutputs{})),
-	}, in)
-}
-
-// NewTaskSelector joins Task's selector to a surface over the same profile.
-func NewTaskSelector(surface *delegation.Surface[capability.ProfileTurn], profile *TaskProfile) (*profilesvc.Selector, error) {
-	return delegation.NewSelector(surface, profile, profile.service(), &sync.Mutex{})
-}
-
-// PublishedCodexTurn names the publication a Task turn is selected over.
-func (p *TaskProfile) PublishedCodexTurn(current *ComputerIngress, turn codexclient.PublishedTurn) profilesvc.PublishedCommand {
-	published := current.taskPublication()
-	return profilesvc.PublishedCommand{Origin: published.Origin(), Source: published.Turn(turn)}
-}
-
-// claimRead names the publication the lifetime's one read is claimed over.
-func (p *TaskProfile) claimRead(current *ComputerIngress, read codexclient.ProfileRead) profilesvc.ClaimCommand {
-	published := current.taskPublication()
-	return profilesvc.ClaimCommand{Origin: published.Origin(), Source: published.Read(read)}
-}
-
-// newTaskReads joins the selected read to the lifetime that open returns.
-func newTaskReads(current *ComputerIngress, read codexclient.ProfileRead, open func() (*TaskProfile, error)) *profilesvc.Reads {
-	return &profilesvc.Reads{Published: current != nil, Port: codexclient.ClaimedPort,
-		Open: func() (*profilesvc.Service, func(store.SelectedScratch) profilesvc.ClaimCommand, error) {
-			p, err := open()
-			return p.service(), func(root store.SelectedScratch) profilesvc.ClaimCommand { return p.claimRead(current, read.Over(root)) }, err
-		}}
+	return p.TaskProfile
 }
 
 // codexReads is the selected Codex read as one backend holds it.
 type codexReads struct{ read *selection.Service }
 
-func newCodexReads(ctx context.Context, directory store.SelectedDirectory, profiles capability.SelectedProfiles) *codexReads {
-	return &codexReads{read: selection.New(ctx, selection.Dependencies{Scratch: directory, Profiles: profiles, Gate: &sync.Mutex{},
-		AfterFunc: context.AfterFunc, WithTimeout: context.WithTimeout, Now: time.Now})}
-}
-
 // ReadSelectedCodex asks the selected read.
 func (r *codexReads) ReadSelectedCodex(ctx context.Context, request thread.Request) (*thread.Response, error) {
-	return delegation.Current(r, func(r *codexReads) (bool, *selection.Service) { return false, r.read }).Read(ctx, request)
+	return thread.New(r.read).Read(ctx, request)
 }
 
 func (r *codexReads) closeCodexRead() error {

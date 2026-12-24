@@ -63,7 +63,7 @@ func (s PublishedCodexReadSource) read() codexclient.ProfileRead {
 // SelectPublishedCodexRead claims the lifetime's one read over the publication,
 // with the claim composition makes for the selected read.
 func (p *TaskProfile) SelectPublishedCodexRead(ctx context.Context, input PublishedCodexReadSource) (thread.Reader, error) {
-	claimed, err := p.service().Claim(ctx, p.claimRead(input.Current, input.read()))
+	claimed, err := p.service().Claim(ctx, p.claimRead(input.Current.published, input.read()))
 	if err != nil {
 		return nil, err
 	}
@@ -86,8 +86,8 @@ func newTaskReadSourceFixture(t *testing.T) *taskReadSourceFixture {
 		return time.Unix(0, f.clock.Load()).UTC()
 	}}
 	// Use the existing profile factory seam and original concrete CPU client.
-	factory := p.f.profile.clients.New
-	p.f.profile.clients.New = func(selected codexclient.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
+	factory := p.f.clients.New
+	p.f.clients.New = func(selected codexclient.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
 		f.factories.Add(1)
 		f.grant, f.dispatch = grant, dispatch
 		client, err := factory(selected, grant, dispatch)

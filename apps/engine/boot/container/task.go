@@ -14,12 +14,10 @@ import (
 	execution "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
-	approvalct "github.com/legrch/farol/apps/engine/modules/computer/contracts/approval"
 	processct "github.com/legrch/farol/apps/engine/modules/computer/contracts/process"
 	publicationct "github.com/legrch/farol/apps/engine/modules/computer/contracts/publication"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	policydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	reservationpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peer/reservation"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
@@ -95,7 +93,9 @@ func taskReaders() (policydesktop.Tasks, policydesktop.Models) {
 	return policydesktop.Tasks{Compare: settings.Compared(current)}, policydesktop.Models{Resolve: model.Ready(modelct.New(policy))}
 }
 
-func newTaskCurrentSource() *sourcect.Contract {
+// TaskCurrentSource derives what a publication carries for Task from the saved
+// facts of its request.
+func TaskCurrentSource() *sourcect.Contract {
 	policy := modelapp.New(modelnative.JSONDecoder{}, modelnative.SHA256Digester{}, []string{"codex"})
 	return sourcect.New(sourceapp.New(settingsnative.JSONDecoder{}, taskpublication.Models(policy)))
 }
@@ -108,18 +108,16 @@ func selectedRead(hostID string, reader thread.Reader) *delegation.HostRead {
 // codexMethods is the selected Codex read of one connector slot, sealed to the
 // current publication under the slot owner's gate; each socket operation takes
 // its own read lease of the slot.
-func (s *ComputerIngress) codexMethods(lifetime context.Context, slot *connectordesktop.Slot) (map[string]envelope.Method, *connectordomain.CodexRead) {
+func codexMethods(lifetime context.Context, root *publication.Service, read *delegation.HostRead, slot *connectordesktop.Slot) (map[string]envelope.Method, *connectordomain.CodexRead) {
 	parts := slot.Attachment()
-	methods, selected := s.codexRead.Methods(lifetime, codexclient.PublishedOwner(parts.WithPublication, func() (*codexclient.AuthoritySnapshot, controlct.Reference, error) {
-		return publicationpeer.Named(s.held(publication.HeldQuery{State: true, Known: true}).Known.Carried())
+	methods, selected := read.Methods(lifetime, codexclient.PublishedOwner(parts.WithPublication, func() (*codexclient.AuthoritySnapshot, controlct.Reference, error) {
+		held, err := root.Held(context.Background(), publication.HeldQuery{State: true, Known: true})
+		if err != nil {
+			held = &publication.HeldResult{}
+		}
+		return publicationpeer.Named(held.Known.Carried())
 	}), parts.ReadLease)
 	return methods, connectordesktop.SelectedRead(selected)
-}
-
-// publishedSelection is what one publication carries for Task, from the request's
-// saved facts and Computer's projection of the approval published with them.
-func (s *ComputerIngress) publishedSelection(ctx context.Context, in wire.ComputerAuthorityPublishRequest, approval authority.Approval) (any, error) {
-	return publicationpeer.Carry(ctx, taskpublication.Joined(s.taskCurrentSource, s.peer.ProfileId), in.TaskCurrentSettings, approvalct.Project(approval))
 }
 
 // NewTaskRuntime composes one turn's runtime over the provider its binding
@@ -148,15 +146,15 @@ func NewTaskIngress(in delegation.Inputs, parent controlct.Parent) (*delegation.
 // no host yet.
 func NewClaudeHost(issuer *execution.Service, preparer processsvc.InvocationPreparer, reservations processsvc.Reservation, clock computerport.Clock,
 	recheck func(context.Context, claude.Selection) (task.Capabilities, error), output func(context.Context, task.Reference, string) error) claude.NativeHost {
-	return delegation.Host[claude.Selection, processsvc.Reservation]{Reservations: reservations, Durable: taskReservation, Prerequisites: []any{issuer, preparer, clock, recheck},
+	return delegation.Host[claude.Selection, processsvc.Reservation]{Reservations: reservations, Durable: TaskReservation, Prerequisites: []any{issuer, preparer, clock, recheck},
 		Compose: func(selected claude.Selection, operation string, reservations processsvc.Reservation) (clientport.Provider, error) {
 			return claude.NewProvider(claude.ProviderOptions{Selection: selected, OperationID: operation, Recheck: recheck, Output: output, Clock: clock.Now,
 				Admit: processpeer.Admit(processct.NewAdmission(operation, issuer, preparer, reservations, clock, &sync.Mutex{}))})
 		}}
 }
 
-// taskReservation is the durable launch reservation of the selected route.
-func taskReservation(route repo.SelectedReservation) (processsvc.Reservation, error) {
+// TaskReservation is the durable launch reservation of the selected route.
+func TaskReservation(route repo.SelectedReservation) (processsvc.Reservation, error) {
 	selected, err := reservationct.New(route)
 	published, err := reservationpeer.New(selected, err, delegation.Refuse)
 	if err != nil {
@@ -170,13 +168,8 @@ func taskReservation(route repo.SelectedReservation) (processsvc.Reservation, er
 // close. nativeRuntime must not expose it until trusted selection is connected.
 type TaskProfile struct {
 	lifetime *profilesvc.Service
-	gate     sync.Mutex
-	closed   atomic.Bool
-	peer     wire.Context
-	owner    string
 	chat     *ChatIngress
 	journal  *taskrepo.Profile
-	clients  *codexclient.ProfileClients
 }
 
 // OpenTaskProfile uses only the selected profile's already qualified fixed Task
@@ -188,25 +181,30 @@ func OpenTaskProfile(qualified *profile.Qualified, peer wire.Context, owner stri
 	if err != nil {
 		return nil, err
 	}
-	return newTaskProfile(peer, owner, chat, journal, journal.Close, clients), nil
+	owned := &taskrepo.Profile{Journal: journal, Retire: journal.Close}
+	return NewTaskProfile(TaskLifetime(peer, owner, chat, owned, clients, &sync.Mutex{}, &atomic.Bool{}), chat, owned), nil
 }
 
-// Private seam only for labelled CPU journal boundaries. The public constructor
-// always opens the qualified native repository above, once for the profile.
-func newTaskProfile(peer wire.Context, owner string, chat *ChatIngress, journal repo.AdmissionJournal, closeJournal func() error, clients *codexclient.ProfileClients) *TaskProfile {
-	p := &TaskProfile{peer: peer, owner: owner, chat: chat, journal: &taskrepo.Profile{Journal: journal, Retire: closeJournal}, clients: clients}
+// TaskLifetime is Task's lifetime of one profile over its journal and clients.
+// gate and closed are the lock and the closed mark of that lifetime alone.
+func TaskLifetime(peer wire.Context, owner string, chat *ChatIngress, journal *taskrepo.Profile, clients *codexclient.ProfileClients, gate *sync.Mutex, closed *atomic.Bool) *profilesvc.Service {
 	chats := parentpeer.Chats(func(handle string) (parentpeer.Turn, error) {
-		h, err := p.chat.Get(handle)
+		h, err := chat.Get(handle)
 		if err != nil {
 			return parentpeer.Turn{}, err
 		}
 		return parentpeer.Turn{Binding: h.Binding, Admission: h.Conversation.Admission}, nil
 	})
-	p.lifetime = profilesvc.New(profilesvc.Dependencies{OwnerID: owner, ProfileID: peer.ProfileId, BackendGeneration: peer.BackendGeneration,
-		Bound:   func() bool { return delegation.Bound(p.peer, p.owner, p.chat) },
-		Journal: p.journal, Clients: p.clients, Chats: chats, Gate: &p.gate, Closed: &p.closed,
+	return profilesvc.New(profilesvc.Dependencies{OwnerID: owner, ProfileID: peer.ProfileId, BackendGeneration: peer.BackendGeneration,
+		Bound:   func() bool { return delegation.Bound(peer, owner, chat) },
+		Journal: journal, Clients: clients, Chats: chats, Gate: gate, Closed: closed,
 		Missing: delegation.Missing, Refuse: delegation.Refuse, Classify: delegation.RuntimeFailure})
-	return p
+}
+
+// NewTaskProfile serves one lifetime with the Chat and the journal it was built
+// over.
+func NewTaskProfile(lifetime *profilesvc.Service, chat *ChatIngress, journal *taskrepo.Profile) *TaskProfile {
+	return &TaskProfile{lifetime: lifetime, chat: chat, journal: journal}
 }
 
 // SelectCodex composes the selected turn's facade inside Task's selection. A
@@ -252,29 +250,29 @@ func NewTaskSelector(surface *delegation.Surface[capability.ProfileTurn], profil
 	return delegation.NewSelector(surface, profile, profile.service(), &sync.Mutex{})
 }
 
-// taskPublication is Task's view of this root's publication; a missing root has
+// taskPublication is Task's view of a root's publication; a missing root has
 // none.
-func (s *ComputerIngress) taskPublication() publicationpeer.Publication {
-	return publicationpeer.New(delegation.Held(s, func(s *ComputerIngress) *publicationct.Contract { return s.published }), envelope.ValidID)
+func taskPublication(published *publicationct.Contract) publicationpeer.Publication {
+	return publicationpeer.New(published, envelope.ValidID)
 }
 
 // PublishedCodexTurn names the publication a Task turn is selected over. Its
 // origin is read from the publication, never supplied; the lifetime that receives
 // the command compares it with its own. No production code selects a turn yet.
-func (p *TaskProfile) PublishedCodexTurn(current *ComputerIngress, turn codexclient.PublishedTurn) profilesvc.PublishedCommand {
-	published := current.taskPublication()
+func (p *TaskProfile) PublishedCodexTurn(current *publicationct.Contract, turn codexclient.PublishedTurn) profilesvc.PublishedCommand {
+	published := taskPublication(current)
 	return profilesvc.PublishedCommand{Origin: published.Origin(), Source: published.Turn(turn)}
 }
 
 // claimRead names the publication the lifetime's one read is claimed over.
-func (p *TaskProfile) claimRead(current *ComputerIngress, read codexclient.ProfileRead) profilesvc.ClaimCommand {
-	published := current.taskPublication()
+func (p *TaskProfile) claimRead(current *publicationct.Contract, read codexclient.ProfileRead) profilesvc.ClaimCommand {
+	published := taskPublication(current)
 	return profilesvc.ClaimCommand{Origin: published.Origin(), Source: published.Read(read)}
 }
 
-// newTaskReads joins the selected read to the lifetime open returns and to this
+// NewTaskReads joins the selected read to the lifetime open returns and to this
 // publication, over the scratch of each selection.
-func newTaskReads(current *ComputerIngress, read codexclient.ProfileRead, open func() (*TaskProfile, error)) *profilesvc.Reads {
+func NewTaskReads(current *publicationct.Contract, read codexclient.ProfileRead, open func() (*TaskProfile, error)) *profilesvc.Reads {
 	return &profilesvc.Reads{Published: current != nil, Port: codexclient.ClaimedPort,
 		Open: func() (*profilesvc.Service, func(store.SelectedScratch) profilesvc.ClaimCommand, error) {
 			p, err := open()
@@ -305,7 +303,7 @@ func (a *taskArea) codexRead() *selection.Service {
 	return a.reads.Get(func() *selection.Service {
 		qualified, chats := a.owned.profile, a.owned.conversations
 		read, native := SelectedCodex(a.read.HostID)
-		return newCodexRead(a.lifetime, scratch.Selected{Resource: scratch.New(a.read.TrustedTemp)}, newTaskReads(a.owned.ingress, read, func() (*TaskProfile, error) {
+		return NewCodexRead(a.lifetime, scratch.Selected{Resource: scratch.New(a.read.TrustedTemp)}, NewTaskReads(a.owned.ingress.published, read, func() (*TaskProfile, error) {
 			return OpenTaskProfile(qualified, chats.Peer(), chats.Owner(), chats, native.Clients)
 		}))
 	})
@@ -330,7 +328,9 @@ func (a *taskArea) liveTasks(state func(func(string) error) error, buildID strin
 	return registry.New(parts), nil
 }
 
-func newCodexRead(ctx context.Context, directory store.SelectedDirectory, profiles capability.SelectedProfiles) *selection.Service {
+// NewCodexRead is the one selected read of a backend over the scratch of each
+// selection and the profiles that serve it.
+func NewCodexRead(ctx context.Context, directory store.SelectedDirectory, profiles capability.SelectedProfiles) *selection.Service {
 	return selection.New(ctx, selection.Dependencies{Scratch: directory, Profiles: profiles, Gate: &sync.Mutex{}, AfterFunc: context.AfterFunc, WithTimeout: context.WithTimeout, Now: time.Now})
 }
 

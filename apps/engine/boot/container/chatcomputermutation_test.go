@@ -275,7 +275,7 @@ func checkSharedMutationClaim(t *testing.T, first, second, when string) {
 	}
 	deps, journal, native := chatMutationDependencies()
 	deps.Native = lostMutationReceipt{native}
-	s.root.mutations, err = settingsMutations(s.root, deps)
+	s.root.mutations, err = SettingsMutations(s.root.held, s.root.root, s.root.operations, deps)
 	if err != nil {
 		t.Fatal(err)
 	}

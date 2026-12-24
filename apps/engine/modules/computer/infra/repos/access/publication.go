@@ -5,6 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 )
@@ -41,6 +42,29 @@ var (
 	_ repo.IntentStore      = Publication{}
 	_ repo.RelayStore       = Publication{}
 )
+
+// gate is one lock of a root that its owners share.
+type gate interface {
+	Lock()
+	TryLock() bool
+	Unlock()
+}
+
+// Root is one Computer root as its owners share it: its four locks, what it
+// holds at the moment they ask, and the claim of one operation ID.
+type Root struct {
+	Effects, Fence, State gate
+	Projection            interface {
+		gate
+		RLock()
+		RUnlock()
+	}
+	Store    func() Held
+	Native   func() store.Workspace
+	Clock    func() port.Clock
+	Identity func() repo.PublicationIdentity
+	Claim    func(operation string) error
+}
 
 // Publication is the held access Store as the publication service uses it.
 // Each call asks held, so it follows the Store the composition holds now.

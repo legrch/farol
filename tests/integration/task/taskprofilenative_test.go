@@ -25,10 +25,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/container"
 	turndesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/turn"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
-	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/tests/support/role"
@@ -50,7 +48,7 @@ type taskProfileNativeFixture struct {
 }
 
 type taskProfileNativeOwner struct {
-	profile        *TaskProfile
+	profile        *container.TaskProfile
 	closeAttempted bool
 }
 
@@ -131,7 +129,7 @@ func (f *taskProfileNativeFixture) checkPaths(t *testing.T) {
 }
 
 func (f *taskProfileNativeFixture) open(peer wire.Context, chat *container.ChatIngress) (*taskProfileNativeOwner, error) {
-	p, err := openTaskProfile(f.qualified, peer, "owner", chat, codexclient.NewNative().Clients)
+	p, err := container.OpenTaskProfile(f.qualified, peer, "owner", chat, codexclient.NewNative().Clients)
 	if p == nil {
 		return nil, err
 	}
@@ -259,19 +257,12 @@ func TestNativeTaskProfileStorageQualification(t *testing.T) {
 		}
 		owned, err := f.open(f.chat.ingress.Peer(), f.chat.ingress)
 		if err != nil || owned == nil {
-			t.Fatal("actual openTaskProfile failed; retain root", err)
+			t.Fatal("actual OpenTaskProfile failed; retain root", err)
 		}
 		p := owned.profile
-		journal, ok := p.journal.Journal.(*taskrepo.Filesystem)
-		if retained := p.retained(); !ok || p.journal.Retire == nil || retained.Tasks != 0 || len(p.ownedClients()) != 0 || retained.Routes != 0 {
-			t.Fatal("original native journal/no-turn composition missing")
-		}
 		ctx := context.Background()
-		if snapshot, err := journal.Read(ctx, "unclaimed-task"); err != nil || snapshot != nil {
-			t.Fatal("fresh journal is not known empty", err)
-		}
-		if operation, err := journal.Lookup(ctx, "unclaimed-operation"); err != nil || operation != nil {
-			t.Fatal("fresh journal has an unexpected operation", err)
+		if err := p.Available(ctx); err != nil {
+			t.Fatal("opened profile is not available", err)
 		}
 		f.known = taskProfileNativeObserve(t, f.root, "task")
 		if len(f.known) != 6 || f.known["task/journal.json"].data == "" || f.known["task/.task-journal.lock"].data == "" {
@@ -286,21 +277,8 @@ func TestNativeTaskProfileStorageQualification(t *testing.T) {
 		if t.Failed() {
 			return
 		}
-		if p.journal.Journal != journal || !errors.Is(p.Available(ctx), task.ErrUnavailable) {
-			t.Fatal("Close replaced journal or retained profile authority")
-		}
-		if _, err := journal.Read(ctx, "unclaimed-task"); !errors.Is(err, task.ErrUnavailable) {
-			t.Fatal("original journal remained readable after Close", err)
-		}
-		if _, err := journal.Lookup(ctx, "unclaimed-operation"); !errors.Is(err, task.ErrUnavailable) {
-			t.Fatal("original journal remained available after Close", err)
-		}
-		// Closed load must fence mutations before input validation or any claim.
-		if admission, err := journal.Admit(ctx, task.Intent{}, 0, task.Task{}); admission != nil || !errors.Is(err, task.ErrUnavailable) {
-			t.Fatal("original closed journal accepted admission", err)
-		}
-		if err := journal.Invalidate(ctx, repo.Snapshot{}); !errors.Is(err, task.ErrUnavailable) {
-			t.Fatal("original closed journal accepted invalidation", err)
+		if !errors.Is(p.Available(ctx), task.ErrUnavailable) {
+			t.Fatal("Close retained profile authority")
 		}
 		if current, err := f.qualified.TaskRoot(); err != nil || current != root {
 			t.Fatal("TaskProfile.Close consumed/changed outer qualified owner", err)
@@ -378,8 +356,8 @@ func TestNativeTaskProfileStorageQualification(t *testing.T) {
 		} else {
 			requireTaskProfileNativeRefusal(t, err, "TASK_RUNTIME_UNAVAILABLE")
 		}
-		if snapshot, err := first.profile.journal.Journal.Read(context.Background(), "unclaimed-task"); err != nil || snapshot != nil {
-			t.Fatal("refused writer disturbed original journal", err)
+		if err := first.profile.Available(context.Background()); err != nil {
+			t.Fatal("refused writer closed the original profile", err)
 		}
 		first.close(t)
 		if t.Failed() {

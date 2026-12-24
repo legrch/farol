@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
@@ -327,7 +328,7 @@ type TaskSelector struct {
 }
 
 func newTaskSelector(surface *TaskSurface) (*TaskSelector, error) {
-	selector, err := NewTaskSelector(surface.Surface, surface.profile)
+	selector, err := container.NewTaskSelector(surface.Surface, surface.profile.TaskProfile)
 	if err != nil {
 		return nil, err
 	}

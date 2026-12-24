@@ -20,7 +20,7 @@ func connectorMutationFixture(t *testing.T) (*computerConnector, *connectorJourn
 	s.root.known().Approval = access.approval.Clone()
 	deps, journal, native := chatMutationDependencies()
 	var err error
-	s.root.mutations, err = settingsMutations(s.root, deps)
+	s.root.mutations, err = SettingsMutations(s.root.held, s.root.root, s.root.operations, deps)
 	if err != nil {
 		t.Fatal(err)
 	}

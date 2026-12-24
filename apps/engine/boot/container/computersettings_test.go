@@ -203,7 +203,7 @@ func TestStartedDocumentWithdrawalWaitsForTheAdmission(t *testing.T) {
 	publish("first-publication")
 	fence := ingress.rootState().Revision()
 	done := make(chan struct{})
-	ingress.effects.Lock()
+	ingress.held.Effects.Lock()
 	go func() {
 		defer close(done)
 		publish("crossing-publication")
@@ -214,7 +214,7 @@ func TestStartedDocumentWithdrawalWaitsForTheAdmission(t *testing.T) {
 	case <-time.After(100 * time.Millisecond):
 	}
 	held := ingress.rootState().Revision()
-	ingress.effects.Unlock()
+	ingress.held.Effects.Unlock()
 	<-done
 	if held != fence || ingress.rootState().Revision() == fence {
 		t.Fatal("withdrawn across the admission", fence, held)

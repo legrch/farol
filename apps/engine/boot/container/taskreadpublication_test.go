@@ -15,7 +15,7 @@ import (
 // currentCodexPublication reads both projections of the root's publication in
 // one visit, as Task's peer does.
 func (s *ComputerIngress) currentCodexPublication(ctx context.Context, hostID, scratch string) (codexclient.AuthoritySnapshot, *peer.TaskPublicationRead, error) {
-	return s.taskPublication().Current(ctx, hostID, scratch)
+	return taskPublication(s.published).Current(ctx, hostID, scratch)
 }
 
 func publishTaskReadMetadata(t *testing.T, p *taskPublicationFixture, source *wire.TaskCodexSource, read *wire.TaskCodexReadSelection) error {

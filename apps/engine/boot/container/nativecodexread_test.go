@@ -156,7 +156,7 @@ type codexReadProfiles struct {
 
 func newCodexReadProfiles(input PublishedCodexReadSource, open func() (*TaskProfile, error)) *codexReadProfiles {
 	p := &codexReadProfiles{open: open}
-	p.Reads = newTaskReads(input.Current, input.read(), func() (*TaskProfile, error) {
+	p.Reads = NewTaskReads(input.Current.published, input.read(), func() (*TaskProfile, error) {
 		opened, err := p.open()
 		p.profile = opened
 		return opened, err
@@ -216,7 +216,7 @@ func newNativeCodexReadFixture(t *testing.T) *nativeCodexReadFixture {
 		return f.source.publication.f.profile, nil
 	})
 	f.opening = &nativeReadOpening{codexReadProfiles: f.profiles}
-	f.run = &nativeRuntime{owners: owners{codexRead: newCodexRead(context.Background(), f.directory, f.opening)}}
+	f.run = &nativeRuntime{owners: owners{codexRead: NewCodexRead(context.Background(), f.directory, f.opening)}}
 	t.Cleanup(func() { _ = f.close() })
 	return f
 }
@@ -512,11 +512,11 @@ func TestNativeCodexReadKnownPreClientRefusalAllowsQuitAndRetirement(t *testing.
 		t.Run(finish, func(t *testing.T) {
 			f := newNativeCodexReadFixture(t)
 			p := f.source.publication
-			p.ingress.guard.mu.Lock()
-			p.ingress.mu.Lock()
+			p.ingress.held.Fence.Lock()
+			p.ingress.held.State.Lock()
 			p.ingress.task().Read = nil
-			p.ingress.mu.Unlock()
-			p.ingress.guard.mu.Unlock()
+			p.ingress.held.State.Unlock()
+			p.ingress.held.Fence.Unlock()
 			out, err := f.run.ReadSelectedCodex(context.Background(), thread.Request{})
 			nativeReadCode(t, out, err, "TASK_UNAVAILABLE")
 			if f.profiles.profile != p.f.profile || p.f.profile.retained().Read != nil || len(p.f.profile.ownedClients()) != 0 || f.source.factories.Load() != 0 || !nativeReadRetention(f.scratch).Qualified {
