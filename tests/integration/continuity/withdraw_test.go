@@ -36,6 +36,10 @@ type flaky struct {
 	// refuses: the next check of an original refuses it. breaks: the next send
 	// fails before its note.
 	refuses, breaks bool
+	// canonical: the thread has no conversation of its own, so a summary gets a
+	// page that is disposed of. undisposed: the next disposal fails.
+	canonical, undisposed bool
+	disposed              int
 	// ends, when set, is how the next send ends once its note is granted.
 	ends func() (client.PageAnswer, error)
 	// during runs once, when the running compaction reaches the point it names.
@@ -132,7 +136,19 @@ func (c *flaky) Check(ctx context.Context, original session.Original) (string, e
 	return c.chatgpt.Check(ctx, original)
 }
 
+func (c *flaky) Dispose(ctx context.Context, ref client.PageRef) error {
+	if c.undisposed {
+		c.undisposed = false
+		return errDisk
+	}
+	c.disposed++
+	return c.chatgpt.Dispose(ctx, ref)
+}
+
 func (c *flaky) Open(ctx context.Context, ref client.PageRef) (client.PageView, bool, error) {
+	if c.canonical && ref.OperationID == "" {
+		return client.PageView{}, false, nil
+	}
 	if c.open && ref.OperationID != "" {
 		c.open = false
 		return client.PageView{}, false, errDisk

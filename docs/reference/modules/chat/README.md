@@ -104,8 +104,10 @@ fence, and a start fences nothing for a result the session holds.
 | requested with a send that may have left; blocked; outcome unknown | refused                                                    | refused                                       | refused, context kept       | kept, its attempt fenced |
 
 A compaction is given up with its summary and its checkpoint before the next one
-is begun, so no host sees two checkpoints of one epoch. A closed task has no
-page to retire: its stored conversation went with it. The same request asked
+is begun, so no host sees two checkpoints of one epoch. A closed task's
+confirmed compaction counts as retired without the desktop's retirement: its
+stored conversation went with the task, and what was made for its summary, the
+page and the fence included, is concluded. The same request asked
 again takes its compaction up where it stands and is offered the same
 checkpoint; one left unsent is first answered `SUMMARY_NOT_SUBMITTED`. A stored
 checkpoint is never offered to another request, as both the replacement and the

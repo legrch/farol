@@ -180,9 +180,9 @@ func (c *Compaction) Settle(ctx context.Context, cmd CompactCommand) {
 	})
 }
 
-// Retired takes a compaction the host confirmed to its next epoch without the
-// desktop, for a closed task: the conversation its retirement would leave went
-// with the task.
+// Retired takes a compaction the host confirmed to its next epoch, for a closed
+// task: the conversation its retirement would leave went with the task, and
+// what was made for its summary is concluded here.
 func (c *Compaction) Retired(ctx context.Context, cmd CompactCommand) error {
 	return c.locked(ctx, cmd, func(current session.Session, grant session.Grant) error {
 		save := c.persist(ctx, &current, grant)
@@ -191,13 +191,21 @@ func (c *Compaction) Retired(ctx context.Context, cmd CompactCommand) error {
 				return err
 			}
 		}
+		if current.Phase != session.HostContextConfirmed && current.Phase != session.OldEpochRetired {
+			return nil
+		}
+		// Before the session lets the operation go, as in GiveUp.
+		ask, ok := summaryAsk(current)
+		if !ok {
+			return TransitionFailed
+		}
+		if c.deps.Summarizer.Conclude(context.WithoutCancel(ctx), ask) != nil {
+			return RepositoryFailed
+		}
 		if current.Phase == session.HostContextConfirmed {
 			if err := save(current.MarkOldEpochRetired()); err != nil {
 				return err
 			}
-		}
-		if current.Phase != session.OldEpochRetired {
-			return nil
 		}
 		return save(current.ActivateNextEpoch())
 	})

@@ -146,6 +146,26 @@ func TestAStartRemovesTheSendOfAKeptSummary(t *testing.T) {
 	c.stands(t, session.CheckpointRequested, 1)
 }
 
+// A closed task takes the page made for its summary, also one that the
+// retirement could not dispose of.
+func TestAClosedTaskDisposesOfTheSummaryPage(t *testing.T) {
+	c := faulty(t)
+	c.canonical = true
+	continuity := begun(t, c)
+	if err := replace(continuity, compaction); err != nil {
+		t.Fatal(err)
+	}
+	c.undisposed = true
+	_ = c.shows(t, continuity, "checkpoint-1")
+	c.stands(t, session.OutcomeUnknown, 1)
+	if _, err := continuity.Delete(ctx, chat.DeleteCommand{TaskID: binding.TaskID, ModelID: binding.ModelID}); err != nil {
+		t.Fatal(err)
+	}
+	if c.disposed != 1 || !c.closed(t) {
+		t.Fatal("disposed", c.disposed)
+	}
+}
+
 // Closing a task ends a compaction the host was never heard to confirm: its
 // context goes, so the next turn of the thread starts from nothing.
 func TestAClosedTaskTakesItsUnconfirmedCompaction(t *testing.T) {
