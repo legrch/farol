@@ -206,7 +206,7 @@ time, which the recheck before the exchange reports as a conflict.
 macOS has no interface for access lists without cgo, so the adapter reads and
 writes the `ATTR_CMN_EXTENDED_SECURITY` attribute through
 `fgetattrlist`/`fsetattrlist`, reads the list back and refuses on any
-difference. The macOS rows are proven only by the `keep_darwin_test.go` tests on
+difference. The macOS rows are proven only by the `preserve_darwin_test.go` tests on
 a Mac; hosted Linux compiles them and does not run them.
 
 ## Verification boundary
