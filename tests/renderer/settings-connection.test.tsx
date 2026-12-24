@@ -457,6 +457,52 @@ describe("Setup Connect this Mac page", () => {
     );
   });
 
+  it("connects at the second press once the earlier client closed", async () => {
+    const h = await connection({ value: stored("none") });
+    const told = (earlierClient: "closing" | "closed") => ({
+      ...h.configuration(),
+      earlierClient,
+    });
+    h.reply(async () => ({
+      ok: false,
+      error: "CONNECTOR_EARLIER_CLIENT_ENDING",
+      snapshot: told("closing"),
+    }));
+    await h.click("Connect");
+    const cause = () => h.gate().querySelector("p")?.textContent;
+    expect(cause()).toBe(
+      "The previous connection is still closing. You may start again when it has closed.",
+    );
+    expect(h.button("Connect")!.disabled).toBe(true);
+    await act(async () => h.f.emit("configuration", told("closed")));
+    expect(cause()).toBe(
+      "The previous connection has closed. You may start again.",
+    );
+    h.reply(async () => h.reflect());
+    await h.click("Connect");
+    expect(h.sent().filter((c) => c.kind === "connector.start")).toHaveLength(
+      2,
+    );
+  });
+
+  it("says that Farol asks by itself, also where a Stop holds the folders", async () => {
+    const h = await connection({ value: readySettings() });
+    h.reply(async () => ({
+      ok: false,
+      error: "CONNECTOR_EARLIER_CLIENT_ENDING",
+      snapshot: { ...h.configuration(), earlierClient: "closing" as const },
+    }));
+    await h.click("Disconnect");
+    const sentence =
+      "The previous connection is still closing. Farol checks again by itself.";
+    expect(h.gate().querySelector("p")?.textContent).toBe(sentence);
+    await h.navigate("folders");
+    expect(
+      h.host.querySelector(".workspace-row-result > span")?.textContent,
+    ).toBe(sentence);
+    expect(h.gate().querySelector("p")?.textContent).toBe(sentence);
+  });
+
   it("explains a missing connection helper and points to the installation guide", async () => {
     const value = readySettings();
     value.connectors.secureMcp.tunnelClient = null;

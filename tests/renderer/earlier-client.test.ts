@@ -1,4 +1,7 @@
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
 import { describe, expect, it } from "vitest";
+import { UnresolvedActionsContent } from "../../apps/desktop/renderer/unresolved";
 import {
   commandAllowed,
   dependencyFences,
@@ -90,5 +93,38 @@ describe("the sentence over an earlier client", () => {
   it("is silent for another code and where Go says nothing", () => {
     expect(said(undefined, true)).toBeNull();
     expect(said("closing", true, "CONNECTOR_STOP_UNCONFIRMED")).toBeNull();
+  });
+});
+
+describe("the unresolved actions view", () => {
+  it.each([
+    [
+      "closing",
+      "The previous connection is still closing. Farol checks again by itself.",
+    ],
+    [
+      "open",
+      "The previous connection has not closed, and Farol has stopped checking. Restarting your Mac ends it.",
+    ],
+    ["closed", "No unresolved actions."],
+  ] as const)("while %s", async (phase, shown) => {
+    Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    await act(async () =>
+      root.render(
+        createElement(UnresolvedActionsContent, {
+          snapshot: snapshot(stop, phase),
+          facade: {} as never,
+          actions: { allowed: () => false } as never,
+          settings: readySettings(),
+        } as never),
+      ),
+    );
+    expect(host.textContent).toContain(shown);
+    expect(host.querySelectorAll("li")).toHaveLength(
+      phase === "closed" ? 0 : 1,
+    );
+    await act(async () => root.unmount());
   });
 });

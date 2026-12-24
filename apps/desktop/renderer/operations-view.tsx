@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { stopRowCause } from "./actions";
+import { earlierClientRowCause, stopRowCause } from "./actions";
 import { engineDown } from "../../../src/pkg/ipc/runtime";
 import { operationSources, operationOutcomes } from "./operations-contract";
 import {
@@ -191,13 +191,14 @@ export function OperationsActivity({
       {row.outcome === "unknown" && (
         <>
           <p>
-            {row.kind === "connection.stop"
-              ? stopRowCause(
-                  snapshot.activity,
-                  row,
-                  engineDown(snapshot.engine),
-                )
-              : "The recorded outcome remains unconfirmed. Do not repeat the action."}
+            {earlierClientRowCause(snapshot, row) ??
+              (row.kind === "connection.stop"
+                ? stopRowCause(
+                    snapshot.activity,
+                    row,
+                    engineDown(snapshot.engine),
+                  )
+                : "The recorded outcome remains unconfirmed. Do not repeat the action.")}
           </p>
           <button onClick={() => facade.overlay("unresolved-actions")}>
             Review unresolved actions

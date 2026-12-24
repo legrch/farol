@@ -214,7 +214,7 @@ const earlierClientSentences = {
     start: "The previous connection has closed. You may start again.",
   },
 } as const;
-const earlierClientCode = "CONNECTOR_EARLIER_CLIENT_ENDING";
+export const EARLIER_CLIENT_ENDING = "CONNECTOR_EARLIER_CLIENT_ENDING";
 
 /**
  * The sentence for a Stop or start result with that code, null where the code is
@@ -228,17 +228,32 @@ export function earlierClientSentence(
   const configuration = snapshot.configuration;
   const phase =
     configuration?.status === "ready" ? configuration.earlierClient : undefined;
-  if (code !== earlierClientCode || !phase) return null;
+  if (code !== EARLIER_CLIENT_ENDING || !phase) return null;
   return earlierClientSentences[phase][ofStop ? "stop" : "start"];
 }
 
+/** That sentence for the first of these results that has one. */
+export function earlierClientSaid(
+  results: readonly Intent[],
+  snapshot: WindowSnapshot,
+): string | null {
+  for (const { id, code } of results) {
+    const said = earlierClientSentence(code, id === STOP_INTENT, snapshot);
+    if (said) return said;
+  }
+  return null;
+}
+
 // Such a result once Go says the client closed and the Stop it owed for it is
-// done: the receipt keeps its outcome and fences nothing more.
-function earlierClientClosed(intent: Intent, snapshot: WindowSnapshot) {
+// done: the receipt and its rows keep their outcome, fence nothing more and are
+// no unresolved action.
+export function earlierClientClosed(
+  result: Readonly<{ code: string | null }>,
+  snapshot: WindowSnapshot,
+) {
   const configuration = snapshot.configuration;
   return (
-    intent.state === "unknown" &&
-    intent.code === earlierClientCode &&
+    result.code === EARLIER_CLIENT_ENDING &&
     configuration?.status === "ready" &&
     configuration.earlierClient === "closed" &&
     !configuration.settings.setup.connect.outcomeUnknown
