@@ -14,12 +14,13 @@ import { parseGithubReleaseManifest } from "../../app/github-release";
 import { PackageVerificationError } from "./verifier";
 import { cdnUrl, initialKind, redirected, validLimit } from "./endpoint";
 import {
+  diskFull,
   fail,
   header,
   type TransportFailure,
   type TransportResult,
 } from "./failure";
-import { lengthFailure, type HttpsResponse } from "./framing";
+import { lengthFailure, statusFailure, type HttpsResponse } from "./framing";
 import { retainedHandle, sameOwnedFile, stagedName } from "./identity";
 import {
   MAX_ARCHIVE_BYTES,
@@ -120,11 +121,11 @@ async function openPinned(
       return fail("interrupted", "cancelled");
     }
     if (response.statusCode !== 200) {
-      const reason = redirected(response.statusCode)
-        ? "redirect"
-        : "http_status";
+      const refused = redirected(response.statusCode)
+        ? fail("network_failure", "redirect")
+        : statusFailure(response, "file_host");
       response.destroy();
-      return fail("network_failure", reason);
+      return refused;
     }
     return {
       ok: true,
@@ -132,8 +133,9 @@ async function openPinned(
     };
   }
   if (response.statusCode !== 200) {
+    const refused = statusFailure(response, kind);
     response.destroy();
-    return fail("network_failure", "http_status");
+    return refused;
   }
   return { ok: true, value: { response, finalUrl: url, redirects: [] } };
 }
@@ -195,15 +197,20 @@ async function privateDirectory(directory: string): Promise<boolean> {
   }
 }
 
-async function stageDirectory(root: string): Promise<string | null> {
-  if (!(await privateDirectory(root))) return null;
+/** The private folder archives are staged in. A fault here is this Mac's. */
+async function stageDirectory(root: string): Promise<TransportResult<string>> {
+  const refused = () => fail("stage_unavailable", "private_state");
+  if (!(await privateDirectory(root))) return refused();
   const directory = path.join(root, STAGING_NAME);
   try {
     await mkdir(directory, { mode: 0o700 });
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "EEXIST") return null;
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST")
+      return diskFull(error) ? fail("disk_full", "disk_full") : refused();
   }
-  return (await privateDirectory(directory)) ? directory : null;
+  return (await privateDirectory(directory))
+    ? { ok: true, value: directory }
+    : refused();
 }
 
 async function validStagedFile(
@@ -325,19 +332,25 @@ export function createGithubUpdateTransport(
         !validLimit(maxBytes, MAX_ARCHIVE_BYTES)
       )
         return fail("network_failure", "invalid_url");
+      const started = Date.now();
+      const overran = () => Date.now() - started >= ARCHIVE_TIMEOUT_MS;
       const opened = await openPinned(url, client, ARCHIVE_TIMEOUT_MS, signal);
-      if (!opened.ok) return opened;
+      if (!opened.ok)
+        return opened.reason === "network" && overran()
+          ? fail("download_timed_out", "timeout")
+          : opened;
       const { response, finalUrl, redirects } = opened.value;
       const invalidLength = lengthFailure(response, maxBytes);
       if (invalidLength) {
         response.destroy();
         return invalidLength;
       }
-      const directory = await stageDirectory(options.privateStateDirectory);
-      if (!directory) {
+      const staged = await stageDirectory(options.privateStateDirectory);
+      if (!staged.ok) {
         response.destroy();
-        return fail("interrupted", "private_state");
+        return staged;
       }
+      const directory = staged.value;
       const reusable = emptySlot;
       emptySlot = null;
       const handle =
@@ -360,11 +373,13 @@ export function createGithubUpdateTransport(
           !sameOwnedFile(await file.stat({ bigint: true }), reusable.identity)
         )
           throw new Error("UPDATE_STAGE_CHANGED");
-      } catch {
+      } catch (error) {
         response.destroy();
         if (file) await file.close().catch(() => undefined);
         if (reusable) return fail("interrupted", "stage_cleanup", "unknown");
-        return fail("interrupted", "private_state");
+        return diskFull(error)
+          ? fail("disk_full", "disk_full")
+          : fail("stage_unavailable", "private_state");
       }
       let bytes = 0;
       let issuedIdentity: BigIntStats | null = null;
@@ -423,8 +438,12 @@ export function createGithubUpdateTransport(
             };
           }
         }
-      } catch {
-        result = fail(bytes > 0 ? "interrupted" : "network_failure", "stream");
+      } catch (error) {
+        result = diskFull(error)
+          ? fail("disk_full", "disk_full")
+          : overran()
+            ? fail("download_timed_out", "timeout")
+            : fail(bytes > 0 ? "interrupted" : "network_failure", "stream");
       } finally {
         response.destroy();
         if (result && !result.ok) {
@@ -521,8 +540,9 @@ export function createGithubUpdateTransport(
             return fail("package_mismatch", "invalid_handle");
           const stopped = interruption();
           if (stopped) return stopped;
-          const directory = await stageDirectory(options.privateStateDirectory);
-          if (!directory) return fail("interrupted", "private_state");
+          const staged = await stageDirectory(options.privateStateDirectory);
+          if (!staged.ok) return staged;
+          const directory = staged.value;
           // Bind both directories for this copy, not merely their pathnames.
           const parents = await Promise.all(
             [options.privateStateDirectory, directory].map(async (name) => ({
@@ -545,7 +565,7 @@ export function createGithubUpdateTransport(
             return true;
           };
           if (!(await stageCurrent()))
-            return fail("interrupted", "private_state");
+            return fail("stage_unavailable", "private_state");
           const reusable = emptySlot;
           emptySlot = null;
           handle =
@@ -648,12 +668,14 @@ export function createGithubUpdateTransport(
             value: { handle, size: archiveSize, sha256: archiveSha256 },
           };
         })();
-      } catch {
+      } catch (error) {
         result =
           handle && !ownsStage
             ? fail("interrupted", "stage_cleanup", "unknown")
             : (interruption() ??
-              fail("interrupted", file ? "stream" : "invalid_handle"));
+              (diskFull(error)
+                ? fail("disk_full", "disk_full")
+                : fail("interrupted", file ? "stream" : "invalid_handle")));
       }
       try {
         await source?.close();
@@ -831,8 +853,8 @@ export function createGithubUpdateTransport(
       return result;
     },
     async verifyPackage(handle, manifest) {
-      const directory = await stageDirectory(options.privateStateDirectory);
-      if (!directory || !(await validStagedFile(directory, handle)))
+      const staged = await stageDirectory(options.privateStateDirectory);
+      if (!staged.ok || !(await validStagedFile(staged.value, handle)))
         return fail("package_mismatch", "invalid_handle");
       try {
         return {
@@ -849,7 +871,13 @@ export function createGithubUpdateTransport(
           error instanceof PackageVerificationError &&
           error.code === "stage_capacity"
         )
-          return fail("interrupted", "stage_capacity");
+          return fail("stage_unavailable", "stage_capacity");
+        if (
+          (error instanceof PackageVerificationError &&
+            error.code === "disk_full") ||
+          diskFull(error)
+        )
+          return fail("disk_full", "disk_full");
         return fail("package_mismatch", "verification");
       }
     },
