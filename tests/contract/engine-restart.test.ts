@@ -126,6 +126,9 @@ const sidebar = (sidebarDefault: "rail" | "full"): string =>
     activityDetail: "summary",
   });
 
+// How long a wait for an engine may take on a loaded machine.
+const engineReads = { timeout: 5_000 };
+
 const recorded = (store: OperationsStore, workspace: string) =>
   store.record(
     { source: "Setup", kind: "hub.start", target: { workspace } },
@@ -167,6 +170,8 @@ async function working() {
   expect((await tasks.read()).status).toBe("done");
   const { pid } = (await first.client.request("core.status", {}))
     .data as unknown as { pid: string };
+  // Before the claim is held, which Go answers by itself after 5 s.
+  await refusedTheTasks(state);
 
   for (const held of [
     "hold",
@@ -183,14 +188,22 @@ async function working() {
     sidebar("rail"),
   );
   recorded(store, "workspace-under-way");
-  await vi.waitFor(() => expect(times(first, underWay[2]!)).toBe(1));
+  await vi.waitFor(
+    () => expect(times(first, underWay[2]!)).toBe(1),
+    engineReads,
+  );
   // Last: Go reads nothing more while a task change waits.
   const edit = tasks.edit(tasks.ref("thread-running")!, {
     label: "Label under way",
   });
-  await vi.waitFor(() =>
-    expect(underWay.map((work) => times(first, work))).toEqual([1, 1, 1, 1]),
+  await vi.waitFor(
+    () =>
+      expect(underWay.map((work) => times(first, work))).toEqual([1, 1, 1, 1]),
+    engineReads,
   );
+  let answered = 0;
+  const answer = () => void (answered += 1);
+  for (const asked of [claim, change, edit]) void asked.then(answer, answer);
 
   const end = new Promise<ClientEnd>((resolve) => {
     first.client.onEnded(resolve);
@@ -207,15 +220,20 @@ async function working() {
     running,
     claiming,
     ended,
+    // How much of the claim, the change and the edit the engine has answered:
+    // none, or it was not lost with the engine.
+    answered: () => answered,
     unknown: async () => {
       await expect(claim).rejects.toThrow(UNKNOWN);
       expect(await change).toEqual({ status: "unknown" });
       expect(await edit).toMatchObject({ status: "unknown", seen: null });
-      await vi.waitFor(() =>
-        expect(store.own().counters).toMatchObject({
-          droppedEntries: 1,
-          unrecordedUncertainEntries: 1,
-        }),
+      await vi.waitFor(
+        () =>
+          expect(store.own().counters).toMatchObject({
+            droppedEntries: 1,
+            unrecordedUncertainEntries: 1,
+          }),
+        engineReads,
       );
     },
   };
@@ -332,7 +350,7 @@ function nothingTwice(first: Engine, second: Engine): void {
 
 it("starts a second engine after the first was killed, and gives it nothing that was under way", async () => {
   const desktop = await working();
-  await refusedTheTasks(desktop.state);
+  expect(desktop.answered()).toBe(0);
   process.kill(desktop.pid, "SIGKILL");
   const second = await restarted(desktop, {
     exitCode: null,
@@ -344,6 +362,7 @@ it("starts a second engine after the first was killed, and gives it nothing that
 
 it("ends an engine that stalls, and starts the second only then", async () => {
   const desktop = await working();
+  expect(desktop.answered()).toBe(0);
   process.kill(desktop.pid, "SIGSTOP");
   // Written to a pipe nobody reads any more.
   const unread = desktop.settings.change(
