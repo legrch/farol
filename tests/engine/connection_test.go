@@ -776,3 +776,83 @@ func TestAnUpdateCalledOffGivesBackOnlyWhatRan(t *testing.T) {
 	e.session("owner")
 	e.end(t)
 }
+
+// lose kills the running stand-in and asks the supervision to look until it has
+// told of what it did about it.
+func (e *engine) lose(sequence int) string {
+	e.t.Helper()
+	health, _ := e.reads(e.session(""))
+	pid, err := strconv.Atoi(strings.TrimPrefix(health.ExpectedInstanceId, standInPrefix))
+	must(e.t, err)
+	must(e.t, syscall.Kill(pid, syscall.SIGKILL))
+	return e.told(sequence)
+}
+
+// told is the code of the recovery number sequence, once there is one.
+func (e *engine) told(sequence int) string {
+	e.t.Helper()
+	for end, number := time.Now().Add(answerBound), 0; ; number++ {
+		for _, report := range e.connection().Reports {
+			if report.Sequence == strconv.Itoa(sequence) {
+				return report.Code
+			}
+		}
+		e.ok("computer.connector.signal", wire.ComputerConnectorSignal{Kind: "sample"},
+			"look-"+strconv.Itoa(sequence)+"-"+strconv.Itoa(number))
+		if time.Now().After(end) {
+			e.t.Fatalf("no recovery %d: %+v", sequence, e.connection())
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+}
+
+// A client that keeps ending is started again three times and then no more: the
+// connection stays stopped, and the owner's start is what tries again.
+func TestAClientThatKeepsEndingIsNotStartedWithoutEnd(t *testing.T) {
+	t.Parallel()
+	fx, e, _ := serving(t)
+	for number := 1; number <= 3; number++ {
+		if code := e.lose(number); code != "recovered_attachment_check_needed" {
+			t.Fatal("recovery", number, code)
+		}
+	}
+	if code := e.lose(4); code != "CONNECTOR_RECOVERY_UNAVAILABLE" || len(fx.runs(t)) != 4 {
+		t.Fatalf("the fourth loss: %s, %d runs", code, len(fx.runs(t)))
+	}
+	if seen := e.connection(); seen.Running {
+		t.Fatalf("after the last loss: %+v", seen)
+	}
+	if got := e.starts("start", "again"); got != "done" || len(fx.runs(t)) != 5 {
+		t.Fatal("the owner's start after it:", got)
+	}
+	e.end(t)
+}
+
+// A client that ends at once on every later run is not asked for without end
+// either.
+func TestAClientThatNoLongerStartsIsLeftAlone(t *testing.T) {
+	t.Parallel()
+	fx, e, _ := serving(t)
+	gone := filepath.Join(fx.home, goneName)
+	must(t, os.WriteFile(gone, nil, 0600))
+	runs := func() int {
+		raw, err := os.ReadFile(filepath.Join(fx.home, "tunnel-client.log"))
+		must(t, err)
+		return strings.Count(string(raw), "gone\n")
+	}
+	if code := e.lose(1); code != "CONNECTOR_RUNTIME_UNREACHABLE" {
+		t.Fatal("the recovery:", code)
+	}
+	for end, number := time.Now().Add(40*time.Second), 0; time.Now().Before(end); number++ {
+		e.ok("computer.connector.signal", wire.ComputerConnectorSignal{Kind: "sample"}, "again-"+strconv.Itoa(number))
+		time.Sleep(time.Second)
+	}
+	if got := runs(); got > 3 {
+		t.Fatal("runs of a client that ends at once:", got)
+	}
+	must(t, os.Remove(gone))
+	if got := e.starts("start", "again"); got != "done" {
+		t.Fatal("the owner's start after it:", got)
+	}
+	e.end(t)
+}
