@@ -58,7 +58,7 @@ describe("the folder's control", () => {
     await change(w.switch_()!);
     const sheet = () => w.host.querySelector("dialog");
     expect(sheet()!.textContent).toContain(sentence);
-    expect(sheet()!.textContent).toContain("not file contents");
+    expect(sheet()!.textContent).toContain("ChatGPT sees their final answers.");
     await w.press("Cancel");
     expect(sheet()).toBeNull();
     expect(port.allow).not.toHaveBeenCalled();
