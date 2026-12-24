@@ -39,6 +39,9 @@ type Dependencies struct {
 	Limits     audit.Limits
 	Generation string
 	Gate       Gate
+	// Interrupted is when the newest command that never settled began, zero for
+	// none. Without it one notice stands for all.
+	Interrupted func() time.Time
 }
 
 // Service owns the log of one backend lifetime.

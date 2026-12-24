@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	processsvc "github.com/legrch/farol/modules/computer/app/services/process"
@@ -432,8 +433,13 @@ func buildSettledHistory(t *testing.T, records int) (SettledSelection, []settled
 // verdict does not depend on where it lands in a listing.
 func unsettledWrite(t *testing.T) settledBytes {
 	t.Helper()
+	return unsettledProcess(t, "unsettled-write")
+}
+
+func unsettledProcess(t *testing.T, operation string) settledBytes {
+	t.Helper()
 	_, _, scope, intent := processFixture()
-	intent.OperationID = "unsettled-write"
+	intent.OperationID = operation
 	intent.Seal.Write = true
 	key, err := recordKey(processIdentity(scope, intent.OperationID))
 	if err != nil {
@@ -503,6 +509,44 @@ func TestFreshHistoryPastOldFileWallKeepsUnsettledWrite(t *testing.T) {
 		t.Fatalf("unsettled write past the file wall: unknown=%v err=%v", unknown, err)
 	}
 	settledNativePreserved(t, root.Path, before)
+}
+
+// The newest unsettled write is told by the time of its own record: a settled
+// write and a read that never ended do not count, however late they are.
+func TestFreshHistoryTellsWhenTheNewestUnsettledWriteWasRecorded(t *testing.T) {
+	selection, settled := settledHistoryFixture(t, 9)
+	first, second := unsettledProcess(t, "unsettled-write"), unsettledProcess(t, "unsettled-write-2")
+	began := time.Unix(1_800_000_000, 5_000_000)
+	for name, c := range map[string]struct {
+		unsettled []settledBytes
+		want      time.Time
+	}{"none": {nil, time.Time{}}, "one": {[]settledBytes{first}, began}, "two": {[]settledBytes{first, second}, began.Add(time.Minute)}} {
+		t.Run(name, func(t *testing.T) {
+			root, _, _, _ := settledNativeFixtureForRecords(t, selection, nil, append(slices.Clone(settled), c.unsettled...))
+			at := func(key string, when time.Time) {
+				if err := os.Chtimes(filepath.Join(root.Path, "mutations", key), when, when); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, entry := range settled {
+				at(entry.key, began.Add(time.Hour))
+			}
+			for n, entry := range c.unsettled {
+				at(entry.key, began.Add(time.Duration(n)*time.Minute))
+			}
+			r, err := New(context.Background(), root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer r.Close()
+			if unknown, err := r.InspectFreshProcesses(context.Background(), selection); err != nil || unknown != (c.unsettled != nil) {
+				t.Fatal(unknown, err)
+			}
+			if got := r.UnsettledWrite(); !got.Equal(c.want) {
+				t.Fatal(got, c.want)
+			}
+		})
+	}
 }
 
 // Doc 37 test 3. A malformed record deep in the listing still refuses with the

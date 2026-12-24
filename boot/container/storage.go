@@ -224,7 +224,8 @@ func (a *storageArea) stage() (*stageinfra.Owner, error) {
 // of process ends over it. A launch without one has a log that refuses every
 // call and runs nothing.
 func (a *storageArea) operationsLog(lifetime context.Context, ends auditdesktop.Ends) auditdesktop.Log {
-	parts := auditsvc.Dependencies{Ends: ends, Clock: accessrepo.Clock{}, Limits: audit.Kept, Generation: a.generation, Gate: &sync.Mutex{}}
+	parts := auditsvc.Dependencies{Ends: ends, Clock: accessrepo.Clock{}, Limits: audit.Kept, Generation: a.generation, Gate: &sync.Mutex{},
+		Interrupted: func() time.Time { return a.owned.mutationStore.UnsettledWrite() }}
 	_ = a.launch.State(func(directory string) error {
 		parts.Repository = auditrepo.New(filepath.Join(directory, "operations"), audit.Kept, time.Now)
 		return nil

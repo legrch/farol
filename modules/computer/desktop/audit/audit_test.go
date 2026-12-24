@@ -252,7 +252,7 @@ func TestOnlyTheHostAsksForTheNoticeOfAnInterruptedCommand(t *testing.T) {
 			t.Fatal(n, status, code, got)
 		}
 	}
-	if len(store.entries) != 1 || !audit.Noticed(store.entries) {
+	if len(store.entries) != 1 || !audit.Noticed(store.entries, 0) {
 		t.Fatal(store.entries)
 	}
 	if _, told := log.Socket(desktop.Method{})["operation.log.interrupted"]; told {

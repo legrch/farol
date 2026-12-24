@@ -28,7 +28,10 @@ func TestTheNoticeOfAnInterruptedCommandIsTheDesktopsRow(t *testing.T) {
 		t.Fatalf("\n%s\n%s", got, want)
 	}
 	other := "OPERATION_OUTCOME_UNKNOWN"
-	if Noticed(nil) || Noticed([]Entry{{}, {Code: &other}}) || !Noticed([]Entry{{}, notice}) {
+	if Noticed(nil, 0) || Noticed([]Entry{{}, {Code: &other}}, 0) || !Noticed([]Entry{{}, notice}, 0) {
 		t.Fatal("presence")
+	}
+	if !Noticed([]Entry{notice}, notice.At) || Noticed([]Entry{notice, {Code: &other, At: notice.At + 1}}, notice.At+1) {
+		t.Fatal("order")
 	}
 }

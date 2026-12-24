@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"time"
 
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	domain "github.com/legrch/farol/modules/computer/domain/mutation"
@@ -43,6 +44,8 @@ type Repository struct {
 	closed   bool
 	fenced   bool
 	closeErr error
+	// unsettled is when the newest write that never settled was recorded.
+	unsettled time.Time
 }
 
 var _ repo.MutationRepository = (*Repository)(nil)

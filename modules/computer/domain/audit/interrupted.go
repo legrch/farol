@@ -14,7 +14,9 @@ func Interrupted(id string, at int64) Entry {
 	return Entry{ID: id, At: at, Source: "Setup", Kind: "computer_shell_start", Outcome: "unknown", Code: &code, DurationMs: &duration}
 }
 
-// Noticed reports that the notice is among entries.
-func Noticed(entries []Entry) bool {
-	return slices.ContainsFunc(entries, func(entry Entry) bool { return entry.Code != nil && *entry.Code == interrupted })
+// Noticed reports that a notice from since or later is among entries.
+func Noticed(entries []Entry, since int64) bool {
+	return slices.ContainsFunc(entries, func(entry Entry) bool {
+		return entry.Code != nil && *entry.Code == interrupted && entry.At >= since
+	})
 }

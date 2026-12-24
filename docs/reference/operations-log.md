@@ -59,7 +59,9 @@ asked for.
 At startup Desktop asks `operation.log.interrupted` when the last run left a
 command under way. The core writes the `FRESH_SESSION_INTERRUPTED_COMMAND_UNKNOWN`
 row only when it read the whole log and the row is not in it, under the same
-lock as every append, so it is written once. An append that is not confirmed is
+lock as every append, so it is written once. It is written again for a later
+command: one whose journal record, still unsettled, is newer than the last row.
+An append that is not confirmed is
 counted as an unrecorded uncertain entry and is not written again. The request
 is repeated only while provably not taken.
 

@@ -241,7 +241,9 @@ The read-only `core.fresh.status` observation reports only whether this history
 contains an interrupted writable command. Desktop combines this observation
 with the preserved legacy Shell markers and records one summary in the
 existing Activity log: “Interrupted command: outcome unknown.” The notice is
-deduplicated against retained summaries and can be marked read normally. It
+deduplicated against retained summaries: it is written again only when a
+writable command that never settled was recorded after the last summary, by the
+time of its journal record. It can be marked read normally. It
 contains no command or output, changes no historical record and admits no replay.
 No new PID scanner, cleanup retry or lease protocol is introduced.
 
