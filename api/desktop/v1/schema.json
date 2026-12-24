@@ -4102,7 +4102,10 @@
       "type": "object",
       "fields": {
         "executablePath": { "type": "string", "maxBytes": 4096 },
-        "executableSha256": { "type": "digest" }
+        "executableSha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
       }
     },
     "SettingsDocumentPublish": {
