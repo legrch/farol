@@ -242,6 +242,158 @@ function isTransparentHistoryItem(candidate: unknown): boolean {
   );
 }
 
+// What the context owner keeps of a history: its record of an original holds
+// 1 MiB and 4096 items (`modules/chat/infra/repos/session`), the rest of the
+// record included.
+export const KEPT_HISTORY_BYTES = 960 * 1_024;
+const KEPT_HISTORY_ITEMS = 4_000;
+const KEPT_TEXT_UNITS = 32 * 1_024;
+const ATTACHMENT_LEFT_OUT =
+  "[Farol: an image or file was left out of this history.]";
+
+const stored = (item: unknown): number =>
+  Buffer.byteLength(JSON.stringify(item), "utf8");
+
+type Item = Record<string, unknown>;
+
+const object = (candidate: unknown): candidate is Item =>
+  Boolean(candidate) &&
+  typeof candidate === "object" &&
+  !Array.isArray(candidate);
+
+// A compaction item and a marker line carry the earlier checkpoint. Neither is
+// cut or left out: a history that no longer names it carries none.
+const carriesCheckpoint = (item: unknown): boolean =>
+  object(item) &&
+  (item.type === "compaction" ||
+    messageText(item).includes(HOST_CHECKPOINT_PREFIX));
+
+function slimmed(value: unknown, textUnits: number): unknown {
+  if (typeof value === "string") {
+    if (value.startsWith("data:") && value.length > 256) {
+      return ATTACHMENT_LEFT_OUT;
+    }
+    if (value.length <= textUnits) return value;
+    const head = Math.floor((textUnits * 3) / 4);
+    const tail = textUnits - head;
+    return `${value.slice(0, head)}\n[Farol: ${value.length - textUnits} characters were left out.]\n${value.slice(-tail)}`;
+  }
+  if (Array.isArray(value)) {
+    return value.map((entry) => slimmed(entry, textUnits));
+  }
+  if (!object(value)) return value;
+  if (value.type === "input_image" || value.type === "input_file") {
+    return { type: "input_text", text: ATTACHMENT_LEFT_OUT };
+  }
+  return Object.fromEntries(
+    Object.entries(value).map(([key, entry]) => [
+      key,
+      slimmed(entry, textUnits),
+    ]),
+  );
+}
+
+// The positions that stay or go together: a tool call with its result, and
+// every other item alone.
+function units(history: readonly unknown[]) {
+  const all: { at: number[]; last: number; kept: boolean }[] = [];
+  const open = new Map<string, (typeof all)[number]>();
+  history.forEach((item, index) => {
+    const type = object(item) ? String(item.type) : "";
+    const call = object(item) ? item.call_id : undefined;
+    const held = typeof call === "string" ? open.get(call) : undefined;
+    if (held && type.endsWith("_output")) {
+      held.at.push(index);
+      held.last = index;
+      held.kept = false;
+      open.delete(call as string);
+      return;
+    }
+    // A call without a result is an effect nobody has seen end: it stays.
+    const unanswered = typeof call === "string" && type.endsWith("_call");
+    const unit = {
+      at: [index],
+      last: index,
+      kept: unanswered || carriesCheckpoint(item),
+    };
+    if (unanswered) open.set(call, unit);
+    all.push(unit);
+  });
+  return all.sort((a, b) => b.last - a.last);
+}
+
+// A history cut to `maximum`, the same for the same history: attachments are
+// replaced, and when it is still too large long texts are cut and only the
+// newest items are kept, beside the ones that must stay. One marker stands for
+// what was left out. Null when not even the newest item fits.
+export function boundedHistory(
+  history: readonly unknown[],
+  maximum: number,
+  options: Readonly<{
+    measure?: (item: unknown) => number;
+    leftOut?: string;
+  }> = {},
+): unknown[] | null {
+  if (maximum < 1) return null;
+  const measure = options.measure ?? stored;
+  // An item and the comma after it.
+  const size = (item: unknown) => measure(item) + 1;
+  const total = (items: readonly unknown[]) =>
+    items.reduce<number>((sum, item) => sum + size(item), 0);
+  const fits = (items: readonly unknown[]) =>
+    items.length <= KEPT_HISTORY_ITEMS && total(items) <= maximum;
+  const whole = history.map((item) =>
+    carriesCheckpoint(item) ? item : slimmed(item, Number.MAX_SAFE_INTEGER),
+  );
+  if (fits(whole)) return whole;
+  const textUnits = Math.min(KEPT_TEXT_UNITS, Math.floor(maximum / 8));
+  const items = history.map((item) =>
+    carriesCheckpoint(item) ? item : slimmed(item, textUnits),
+  );
+  if (fits(items)) return items;
+  const marker = (count: number) => ({
+    type: "message",
+    role: "user",
+    content: [
+      {
+        type: "input_text",
+        text:
+          options.leftOut ??
+          `[Farol: ${count} earlier items of this history were left out to fit.]`,
+      },
+    ],
+  });
+  const all = units(items);
+  const chosen = new Set(all.filter((u) => u.kept).flatMap((u) => u.at));
+  let used =
+    size(marker(items.length)) + total([...chosen].map((at) => items[at]));
+  let newest = false;
+  for (const unit of all) {
+    if (unit.kept) continue;
+    const bytes = total(unit.at.map((at) => items[at]));
+    if (
+      used + bytes > maximum ||
+      chosen.size + unit.at.length >= KEPT_HISTORY_ITEMS
+    ) {
+      break;
+    }
+    unit.at.forEach((at) => chosen.add(at));
+    used += bytes;
+    newest = true;
+  }
+  if (!newest || used > maximum) return null;
+  const result: unknown[] = [];
+  let marked = false;
+  items.forEach((item, at) => {
+    if (chosen.has(at)) result.push(item);
+    else if (!marked) {
+      result.push(marker(items.length - chosen.size));
+      marked = true;
+    }
+  });
+  return result;
+}
+
 function sourceBoundary(
   variant: HostCompactionVariant,
   threadId: string,
@@ -343,7 +495,10 @@ export function parseHostCompactionRequest(
     return failure("HOST_COMPACTION_OPAQUE");
   }
 
-  const exactHistory = structuredClone(history);
+  // The boundary names the history as the host sent it, so a repeated request
+  // is recognised; what is kept of it follows from it alone.
+  const kept = boundedHistory(history, KEPT_HISTORY_BYTES);
+  if (!kept) return failure("COMPACTION_BUDGET_EXCEEDED");
   return success({
     variant,
     identity: {
@@ -356,9 +511,9 @@ export function parseHostCompactionRequest(
       identity.thread_id,
       identity.turn_id,
       parsed.data.model,
-      exactHistory,
+      history,
     ),
-    history: exactHistory,
+    history: structuredClone(kept),
   });
 }
 

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  boundedHistory,
   buildHostCompactionHandoff,
+  KEPT_HISTORY_BYTES,
   parseHostCompactionRequest,
   replayHostCheckpoint,
   type ParsedHostCompaction,
@@ -580,5 +582,78 @@ describe("native host compaction codec", () => {
     expect("tools" in parsed).toBe(false);
     expect("tool_choice" in parsed).toBe(false);
     expect("parallel_tool_calls" in parsed).toBe(false);
+  });
+
+  const bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
+  const pair = (id: string, output: string) => [
+    { type: "function_call", call_id: id, name: "exec", arguments: "{}" },
+    { type: "function_call_output", call_id: id, output },
+  ];
+  const unanswered = {
+    type: "function_call",
+    call_id: "write-17",
+    name: "apply_patch",
+    arguments: "{}",
+  };
+
+  it("cuts a history to what is kept of it, the same every time", () => {
+    const history = [
+      userMessage("the oldest words"),
+      unanswered,
+      {
+        type: "message",
+        role: "user",
+        content: [
+          { type: "input_image", image_url: "data:image/png;base64,AAAA" },
+        ],
+      },
+      ...Array.from({ length: 100 }, (_, n) =>
+        pair(`call-${n}`, `output ${n} ${"x".repeat(40_000)}`),
+      ).flat(),
+      userMessage("the newest words"),
+      { type: "compaction_trigger" },
+    ];
+    const parse = () =>
+      value(
+        parseHostCompactionRequest(
+          "responses",
+          { model: "chatgpt", stream: true, input: history },
+          manual,
+        ),
+      );
+    const first = parse();
+    expect(parse()).toEqual(first);
+    expect(bytes(first.history)).toBeLessThanOrEqual(KEPT_HISTORY_BYTES);
+    const text = JSON.stringify(first.history);
+    expect(text).toContain("the newest words");
+    expect(text).toContain("write-17");
+    expect(text).toContain("output 99 ");
+    expect(text).not.toContain("output 0 ");
+    expect(text).not.toContain("the oldest words");
+    expect(text).toContain("earlier items of this history were left out");
+    expect(text).not.toContain("data:image");
+    // A result never stays without its call, nor a call without its result.
+    const ids = (type: string) =>
+      (first.history as { type: string; call_id?: string }[])
+        .filter((item) => item.type === type && item.call_id !== "write-17")
+        .map((item) => item.call_id);
+    expect(ids("function_call_output")).toEqual(ids("function_call"));
+  });
+
+  it("keeps the checkpoint item whole, whatever else is left out", () => {
+    const checkpoint = {
+      type: "compaction",
+      encrypted_content: `farol-checkpoint-v1:${"A".repeat(10_000)}`,
+    };
+    const kept = boundedHistory(
+      [checkpoint, ...pair("a", "x".repeat(20_000)), userMessage("last")],
+      16_000,
+    );
+    expect(kept?.[0]).toEqual(checkpoint);
+    expect(JSON.stringify(kept)).toContain("last");
+  });
+
+  it("refuses a history whose newest item cannot be kept", () => {
+    expect(boundedHistory([userMessage("x".repeat(9_000))], 60)).toBeNull();
   });
 });

@@ -227,15 +227,28 @@ describe("Farol Codex to ChatGPT provider transport", () => {
     );
   });
 
-  it("answers an oversized unary compaction with the same code", async () => {
+  it("reads a compaction past the bound of a turn", async () => {
     const response = await post(
       completes,
       sized(5 * 1_024 * 1_024),
       "responses/compact",
     );
-    expect(response.status).toBe(400);
+    // No context owner is wired here, so reading it is all there is to see.
+    expect(response.status).toBe(501);
+  });
+
+  it("says what to do when a history is past the compaction bound too", async () => {
+    const response = await post(
+      completes,
+      sized(17 * 1_024 * 1_024),
+      "responses/compact",
+    );
+    expect(response.status).toBe(422);
     await expect(response.json()).resolves.toEqual({
-      error: { code: "context_length_exceeded" },
+      error: {
+        code: "FAROL_COMPACTION_HISTORY_TOO_LARGE",
+        message: expect.stringContaining("Start a new thread."),
+      },
     });
   });
 

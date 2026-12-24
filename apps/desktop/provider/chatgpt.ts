@@ -36,6 +36,7 @@ import { ResponseRound } from "./round.ts";
 import {
   authorized,
   json,
+  MAX_COMPACTION_BYTES,
   readBody,
   refusal,
   startStream,
@@ -1150,12 +1151,7 @@ async function handleCompaction(
 async function refuseTooLarge(
   response: ServerResponse,
   model: string,
-  unary: boolean,
 ): Promise<void> {
-  if (unary) {
-    refusal(response, 400, "context_length_exceeded");
-    return;
-  }
   const round = new ResponseRound(response, model);
   await round.open();
   await round.fail("context_length_exceeded");
@@ -1165,6 +1161,7 @@ async function readProviderBody(
   request: IncomingMessage,
   response: ServerResponse,
   tooLarge: () => Promise<void>,
+  bound: Readonly<{ maximum?: number; enlarge?: () => boolean }> = {},
 ): Promise<Readonly<{ ok: true; value: unknown }> | Readonly<{ ok: false }>> {
   if (
     request.headers["content-type"]?.split(";", 1)[0] !== "application/json"
@@ -1173,12 +1170,17 @@ async function readProviderBody(
     return { ok: false };
   }
   try {
-    return { ok: true, value: await readBody(request) };
+    return {
+      ok: true,
+      value: await readBody(request, bound.maximum, bound.enlarge),
+    };
   } catch (error) {
     const code =
       error instanceof Error ? error.message : "FAROL_REQUEST_INVALID";
     if (code === "FAROL_REQUEST_TOO_LARGE") await tooLarge();
-    else refusal(response, 400, code);
+    else if (code === "FAROL_COMPACTION_BUSY") {
+      refusal(response, 503, code, compactionRefusal(code));
+    } else refusal(response, 400, code);
     return { ok: false };
   }
 }
@@ -1209,6 +1211,8 @@ export async function startCodexChatGptProvider(
   let toolCalls = 0;
   let compactionRequests = 0;
   let lastRefusalCode: string | null = null;
+  // Whether a compaction above the ordinary bound is being held.
+  let largeCompaction = false;
   let lastInputKinds: string[] = [];
   let lastInputRoles: string[] = [];
   let lastInputContentKinds: string[] = [];
@@ -1245,14 +1249,36 @@ export async function startCodexChatGptProvider(
         (url.pathname === "/v1/responses" ||
           url.pathname === "/v1/responses/compact")
       ) {
-        const body = await readProviderBody(request, response, () => {
-          lastRefusalCode = "FAROL_REQUEST_TOO_LARGE";
-          return refuseTooLarge(
-            response,
-            options.model,
-            url.pathname === "/v1/responses/compact",
-          );
-        });
+        // The header names a compaction before its body is read.
+        const compacting =
+          url.pathname === "/v1/responses/compact" ||
+          streamedCompactionRequest(null, compactionMetadataHeader(request));
+        const body = await readProviderBody(
+          request,
+          response,
+          async () => {
+            lastRefusalCode = "FAROL_REQUEST_TOO_LARGE";
+            if (!compacting) {
+              await refuseTooLarge(response, options.model);
+              return;
+            }
+            const code = "FAROL_COMPACTION_HISTORY_TOO_LARGE";
+            refusal(response, 422, code, compactionRefusal(code));
+          },
+          compacting
+            ? {
+                maximum: MAX_COMPACTION_BYTES,
+                enlarge: () => {
+                  if (largeCompaction) return false;
+                  largeCompaction = true;
+                  response.once("close", () => {
+                    largeCompaction = false;
+                  });
+                  return true;
+                },
+              }
+            : {},
+        );
         if (!body.ok) return;
         if (!server.listening) {
           refusal(response, 409, "FAROL_PROVIDER_CLOSED");
