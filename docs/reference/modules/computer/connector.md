@@ -348,11 +348,12 @@ either.
   and learns no path; without a saved key the configuration is refused before the
   tunnel owner hears of it.
 - `Settle` records whether a key is saved, where the settings say otherwise, and
-  answers it. The desktop asks at a launch, before any start or resume, and again
-  before a start. A key file that cannot be read records nothing. Before that
-  look, and before each new key, it removes what a store that never ended left
-  beside the file (`.control-plane-api-key.<uuid>.tmp`): regular files of this
-  user under exactly that name, and no link.
+  answers it. The desktop asks at a launch, before any start or resume. A key
+  file that cannot be read records nothing.
+- Before that look, before each start reads the key's name and before each new
+  key, Go removes what a store that never ended left beside the file
+  (`.control-plane-api-key.<uuid>.tmp`): regular files of this user under exactly
+  that name, and no link. One that stays stops none of the three.
 - The record these commands write (the tunnel, the credential and its fence, the
   pending check and the attachment) is no change of
   `computer.settings.document.change`, which reads only what the
@@ -402,7 +403,10 @@ it at OpenAI. Where a copy may be once it is replaced:
 The token of the local model endpoint is swept the same way beside its own file.
 Its block in the owner's Codex `config.toml` carries it too: a backup Farol makes
 of that file has the token withheld, and a rollback removes what an earlier write
-or version left there, or fails.
+or version left there, or fails. Two Farol apps can share that `config.toml`, so
+both looks leave a temporary younger than a minute, which another app may be
+writing. A rollback that met one has removed the block and still fails: asking
+again a minute later removes the rest.
 
 Where Go differs from what the desktop did, on purpose:
 

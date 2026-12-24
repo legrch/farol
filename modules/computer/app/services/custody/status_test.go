@@ -24,7 +24,7 @@ func TestReferenceNamesTheSavedKeyAlone(t *testing.T) {
 	if err != nil || absent.Stored || absent.Reference != "" {
 		t.Fatalf("%+v %v", absent, err)
 	}
-	f.stored = true
+	f.stored, f.sweepErr = true, errors.New("busy")
 	named, err := s.Reference(ctx, ReferenceQuery{})
 	if err != nil || !named.Stored || named.Reference != "file:/keys/control-plane-api-key" {
 		t.Fatalf("%+v %v", named, err)
@@ -33,6 +33,9 @@ func TestReferenceNamesTheSavedKeyAlone(t *testing.T) {
 	refused, err := s.Reference(ctx, ReferenceQuery{})
 	if !errors.Is(err, f.statusErr) || refused.Stored {
 		t.Fatalf("%+v %v", refused, err)
+	}
+	if f.swept != 3 {
+		t.Fatal("the copies of a store that died were looked for", f.swept)
 	}
 }
 
