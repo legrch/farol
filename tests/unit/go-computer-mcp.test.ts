@@ -2695,13 +2695,13 @@ describe("Read only write refusal (pure/in-memory only)", () => {
     });
     expect(written.status).toBe("unknown");
     expect((await start()).message).not.toContain("earlier");
-    await call("computer_shell_cancel", {
+    const cancelled = await call("computer_shell_cancel", {
       operationId,
-      workspaceId,
       handle: "handle-1",
       cancelOperationId: "cancel-1",
     });
     expect(processes.cancel).toHaveBeenCalledTimes(1);
+    expect(cancelled.status).toBe("unknown");
     expect((await start()).message).not.toContain("earlier");
     expect(processes.start).toHaveBeenCalledTimes(2);
   });
