@@ -9,17 +9,33 @@ import { ProductConfigurationResultSchema } from "../../src/pkg/product-settings
 // The codes are read from the Go owners of Start, Repair, Save-and-connect and
 // Stop, so a new one fails here until it has its place.
 const computer = "modules/computer";
-const start = [
-  "app/services/start/start.go",
-  "app/services/start/stop.go",
-  "app/services/start/service.go",
-  "app/services/connection/start.go",
-  "app/services/connection/service.go",
-  "app/services/custody/credential.go",
-  "app/services/authority/admission.go",
-  "domain/connector/start.go",
+const owners = [
+  "app/services/start",
+  "app/services/connection",
+  "app/services/custody",
+  "app/services/authority",
+  "domain/connector",
 ];
+// The files of those packages that answer none of these commands, each with what
+// it answers instead. Every other file of theirs is read, a new one included.
+const elsewhere = new Map([
+  ["app/services/custody/claim.go", "the claim of the ChatGPT app's check"],
+  ["app/services/custody/proof.go", "the proof of the ChatGPT app"],
+  ["domain/connector/check.go", "the connection check"],
+  ["domain/connector/close.go", "why a recovery starts nothing"],
+  ["domain/connector/publication.go", "the publication of a session"],
+  ["domain/connector/selection.go", "the choice of the ChatGPT app"],
+  ["domain/connector/stop.go", "the saved mark of a drained runtime"],
+]);
 const stop = ["app/services/connection/stop.go"];
+const start = owners
+  .flatMap((directory) =>
+    fs
+      .readdirSync(path.join(computer, directory))
+      .filter((name) => name.endsWith(".go") && !name.endsWith("_test.go"))
+      .map((name) => `${directory}/${name}`),
+  )
+  .filter((file) => !elsewhere.has(file) && !stop.includes(file));
 
 // Never an answer: what a start classifies into an answer of its own.
 const inputs = new Set([
@@ -40,9 +56,9 @@ const folders = new Set([
   "COMPUTER_AUTHORITY_ALREADY_BOUND",
 ]);
 
-// Answered to a Stop alone, from the file that a start's Stop shares: the
-// receipt of Save-and-connect never carries it.
-const stopsAlone = new Set(["AUTHORITY_STOP_UNFINISHED"]);
+// Answered to a Stop or to a change of access, from files that a start shares
+// with them: the receipt of Save-and-connect never carries it.
+const neverSaveAndConnect = new Set(["AUTHORITY_STOP_UNFINISHED"]);
 
 const source = (file: string) =>
   fs
@@ -99,6 +115,13 @@ describe("the codes of the connector's commands", () => {
   const known: readonly string[] =
     ProductConfigurationResultSchema.options[1].shape.error.options;
 
+  it("leaves out only files that are there", () => {
+    const gone = [...elsewhere.keys()].filter(
+      (file) => !fs.existsSync(path.join(computer, file)),
+    );
+    expect(gone).toEqual([]);
+  });
+
   it("reads every code a command of the window can be answered", () => {
     const all = answers([...start, ...stop]);
     // The reading itself still finds the owners' codes.
@@ -117,7 +140,7 @@ describe("the codes of the connector's commands", () => {
   it("keeps every code of Save-and-connect in its receipt", () => {
     const receipt: readonly string[] = connectorSetupCodes;
     const unkept = answers(start).filter(
-      (code) => !receipt.includes(code) && !stopsAlone.has(code),
+      (code) => !receipt.includes(code) && !neverSaveAndConnect.has(code),
     );
     expect(unkept).toEqual([]);
   });

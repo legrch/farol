@@ -467,8 +467,10 @@ stop of the runtime that an earlier run left saved as ready: it does not run, an
 the window then offers Connect. Nothing is sent, and the answer stays `refused`.
 
 A start asks the session before it stops or writes anything whether the
-[limit of Opens](#bounded-external-computer-connector-owner) is reached, and then answers
-refused with `CONNECTOR_START_LIMIT`: nothing runs differently, no runtime is
+[limit of Opens](#bounded-external-computer-connector-owner) is reached. It waits
+a second at most for the answer, and not past a Stop: without one it goes on, and
+the Open decides. Where the limit is reached it answers refused with
+`CONNECTOR_START_LIMIT`: nothing runs differently, no runtime is
 recorded unknown, and the next start after the window moved is a start like any
 other. An automatic resume refused this way is owed and asked again. A recovery
 is refused too, but only after it has stopped and recorded what it lost.

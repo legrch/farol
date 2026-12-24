@@ -71,8 +71,9 @@ type StartRevision struct {
 }
 
 // CodeStartLimit refuses a start for the number of them made lately: time alone
-// helps. It is no rule's answer of domain/connector, whose codes replay what the
-// desktop answered.
+// helps. A recovery it refuses has already stopped and recorded the lost
+// connector: only the new start is not sent. It is no rule's answer of
+// domain/connector, whose codes replay what the desktop answered.
 const CodeStartLimit = "CONNECTOR_START_LIMIT"
 
 // StartLifecycle is the owner of the processes that execute Computer calls. A

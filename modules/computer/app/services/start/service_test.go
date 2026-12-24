@@ -358,7 +358,18 @@ func (s sessions) Binding() (connector.Binding, bool) {
 	}
 	return *s.w.binding, true
 }
-func (s sessions) LimitReached(context.Context) bool {
+func (s sessions) LimitReached(ctx context.Context) bool {
+	// A hook makes it a question that waits behind the session's work: it has no
+	// answer until its context ends.
+	if hook := s.w.hooks["limit"]; hook != nil {
+		hook()
+		select {
+		case <-ctx.Done():
+		case <-time.After(time.Minute):
+			panic("the limit question outlived its withdrawal")
+		}
+		return false
+	}
 	s.w.mu.Lock()
 	defer s.w.mu.Unlock()
 	return s.w.answers["limit"] != ""
@@ -626,5 +637,21 @@ func TestAWithdrawalBeforeAdmissionEndsTheAttempt(t *testing.T) {
 				t.Fatal("a later start is not admitted", later.Status, later.Code)
 			}
 		})
+	}
+}
+
+// The limit question waits behind the session's work. A Stop withdraws the
+// start and so ends the wait: nothing is stopped and nothing is opened.
+func TestAWithdrawalEndsAWaitingLimitQuestion(t *testing.T) {
+	w, s, _ := lost(t)
+	w.hooks["limit"] = func() {
+		if _, err := s.Withdraw(context.Background(), WithdrawCommand{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	outcome := run(t, s, StartCommand{Repair: true})
+	if outcome.Status != Refused || outcome.Code != string(connector.RefusedStart) ||
+		!w.running || len(w.orders) != 0 || len(w.opened) != 0 {
+		t.Fatal(outcome.Status, outcome.Code, w.calls())
 	}
 }
