@@ -1,23 +1,28 @@
 package workspace
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"reflect"
 	"strings"
 	"testing"
 
+	"connectrpc.com/connect/v2"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	workspacesvc "github.com/legrch/farol/modules/computer/app/services/workspace"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	"github.com/legrch/farol/pkg/kernel/domain/failure"
+	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/netgex/rpc"
 )
 
 // identityBody is what every request names: whose call it is.
@@ -322,3 +327,141 @@ func crossed(answer any, field string) {
 
 // identityFields are the fields of an answer that repeat the request's identity.
 var identityFields = []string{"OwnerID", "SessionID", "TaskID", "TaskEpoch", "ParticipantID", "TurnID", "Generation", "CallID"}
+
+// typedCall is one method of the service with a body it admits.
+type typedCall struct {
+	name, body string
+	serve      func(map[string]rpc.Method) served
+}
+
+func typedCalls() []typedCall {
+	return []typedCall{
+		{"computer.workspace.read", wholeBody, func(m map[string]rpc.Method) served { return over(Read(m)) }},
+		{"computer.workspace.list", listBody, func(m map[string]rpc.Method) served { return over(List(m)) }},
+		{"computer.workspace.search", searchBody, func(m map[string]rpc.Method) served { return over(Search(m)) }},
+		{"computer.workspace.catalogue", identityBody, func(m map[string]rpc.Method) served { return over(Catalogue(m)) }},
+		{"computer.workspace.bootstrap", bootstrapBody, func(m map[string]rpc.Method) served { return over(Bootstrap(m)) }},
+	}
+}
+
+// A caller that leaves while an interceptor waits is refused as one that left
+// before the call: no lease is taken and no use case asked.
+func TestACallerThatLeftInAnInterceptorIsRefusedBeforeAdmission(t *testing.T) {
+	calls := typedCalls()
+	if len(calls) != workspaceMethods().Len() {
+		t.Fatalf("%d calls of %d methods", len(calls), workspaceMethods().Len())
+	}
+	for _, call := range calls {
+		for _, where := range []string{"the caller's context", "the method's context"} {
+			t.Run(call.name+" in "+where, func(t *testing.T) {
+				ctx, leave := context.WithCancel(context.Background())
+				defer leave()
+				entered, admissions := 0, 0
+				methods := opened(t, func(next connect.ServerFunc) connect.ServerFunc {
+					return func(ctx context.Context, spec connect.Spec, stream connect.ServerStream) error {
+						entered++
+						if where == "the method's context" {
+							own, end := context.WithCancel(ctx)
+							end()
+							return next(own, spec, stream)
+						}
+						leave()
+						return next(ctx, spec, stream)
+					}
+				})
+				use := &useCases{}
+				failing(errors.New("asked"))(use)
+				method := call.serve(methods)(func(context.Context) (*workspacect.Contract, error) {
+					admissions++
+					return workspacect.New(use), nil
+				}, testPeer)
+				request := desktop.Request{RequestID: "request", Body: json.RawMessage(call.body)}
+				out, err := method.Handle(ctx, request)
+				got := outcome(t, out, err)
+				if entered != 1 || admissions != 0 || use.calls != 0 {
+					t.Fatalf("%d entries, %d admissions, %d calls", entered, admissions, use.calls)
+				}
+				gone, cancel := context.WithCancel(context.Background())
+				cancel()
+				out, err = method.Handle(gone, request)
+				if want := outcome(t, out, err); got != want || got.Status != "refused" || got.Code != "WORKSPACE_REQUEST_CANCELLED" || entered != 1 {
+					t.Fatalf("got  %+v\nwant %+v", got, want)
+				}
+			})
+		}
+	}
+}
+
+// The server tells of each reply once, whether the call was answered or refused.
+// It has no recovery of its own: a panic passes through the contract and the
+// server as it is, with no reply and nothing told of one.
+func TestATypedCallIsRepliedToOnceAndHidesNoPanic(t *testing.T) {
+	type private struct{ detail string }
+	for _, call := range typedCalls() {
+		for _, how := range []string{"answered", "refused", "panicked"} {
+			t.Run(call.name+" "+how, func(t *testing.T) {
+				use := &useCases{}
+				lists(func(*workspacesvc.ListResult) {})(use)
+				finds(func(*workspacesvc.SearchResult) {})(use)
+				catalogues(func(*workspacesvc.CatalogueResult) {})(use)
+				bootstraps(func(*workspacesvc.BootstrapResult) {})(use)
+				reads := &readUse{answer: gives(func(*workspacesvc.ReadResult) {})}
+				method := call.serve(opened(t))(func(context.Context) (*workspacect.Contract, error) {
+					switch {
+					case how == "panicked":
+						panic(private{"detail"})
+					case how == "refused":
+						return nil, refuses("AUTHORITY_EXPIRED", "task-grant")()
+					case call.name == "computer.workspace.read":
+						return workspacect.New(reads), nil
+					}
+					return workspacect.New(use), nil
+				}, testPeer)
+				var told []bool
+				method.AfterReply = func(_ desktop.Request, ok bool) { told = append(told, ok) }
+				server, err := desktop.New(desktop.Config{BuildID: "build", ProfileID: testPeer.ProfileId, Generation: testPeer.BackendGeneration, Methods: map[string]desktop.Method{call.name: method}})
+				if err != nil {
+					t.Fatal(err)
+				}
+				var input, output bytes.Buffer
+				for i, request := range []wire.Request{
+					{Method: "core.handshake", Params: wire.Call{Body: json.RawMessage(`{"protocolMajor":2,"protocolMinor":0,"buildId":"build","profileId":"test"}`)}},
+					{Method: call.name, Params: wire.Call{Context: &testPeer, Body: json.RawMessage(call.body)}},
+				} {
+					request.Jsonrpc, request.Id = "2.0", seq(uint64(i+1))
+					encoded, err := json.Marshal(request)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if err := ipc.WriteFrame(&input, encoded); err != nil {
+						t.Fatal(err)
+					}
+				}
+				panicked := func() (value any) {
+					defer func() { value = recover() }()
+					if err := server.Serve(context.Background(), io.NopCloser(&input), readWriter{Writer: &output}); err != nil {
+						t.Error(err)
+					}
+					return nil
+				}()
+				replies := 0
+				for output.Len() > 0 {
+					if _, err := ipc.ReadFrame(&output); err != nil {
+						t.Fatal(err)
+					}
+					replies++
+				}
+				switch how {
+				case "panicked":
+					if panicked != (private{"detail"}) || len(told) != 0 || replies != 1 {
+						t.Errorf("panic %v, told %v, %d replies", panicked, told, replies)
+					}
+				default:
+					if panicked != nil || len(told) != 1 || told[0] != (how == "answered") || replies != 2 {
+						t.Errorf("panic %v, told %v, %d replies", panicked, told, replies)
+					}
+				}
+			})
+		}
+	}
+}

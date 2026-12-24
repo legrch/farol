@@ -51,9 +51,10 @@ type call[Request any] struct {
 	resolve    workspacect.Factory[Request]
 	refuse     func(code, source string) *refusal
 	classified func(error) *refusal
-	// left is the refusal of a caller that left while the lease was taken. Nil
-	// asks the use case all the same.
+	// left is the refusal of a caller that left before the use case was asked.
 	left func() *refusal
+	// staying asks for the caller again once the lease was taken.
+	staying bool
 }
 
 type callKey struct{}
@@ -97,16 +98,22 @@ func ask[Request, Body any, Out proto.Message](ctx context.Context, method rpc.M
 	if err != nil {
 		return nil, err
 	}
-	carried := call[Request]{
+	left := func() *refusal { return o.refuse(body, "WORKSPACE_REQUEST_CANCELLED", o.departed) }
+	ctx = context.WithValue(ctx, callKey{}, call[Request]{
 		resolve:    resolve,
 		refuse:     func(code, source string) *refusal { return o.refuse(body, code, source) },
 		classified: func(err error) *refusal { return o.classified(body, err) },
-	}
-	if o.staying {
-		carried.left = func() *refusal { return o.refuse(body, "WORKSPACE_REQUEST_CANCELLED", o.departed) }
-	}
-	ctx = context.WithValue(ctx, callKey{}, carried)
-	message, err := method.Call(ctx, nil, func(in proto.Message) error { return protojson.Unmarshal(admitted, in) })
+		left:       left,
+		staying:    o.staying,
+	})
+	message, err := method.Call(ctx, nil, func(in proto.Message) error {
+		// The method asks for its request once the interceptors let it in, and
+		// the caller may have left while they waited.
+		if ctx.Err() != nil {
+			return left()
+		}
+		return protojson.Unmarshal(admitted, in)
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -174,11 +181,15 @@ func lease[Request any](ctx context.Context, request Request) (*workspacect.Cont
 	if !ok {
 		return nil, asked, errUnasked
 	}
+	// An interceptor may have given the method a context of its own.
+	if ctx.Err() != nil {
+		return nil, asked, asked.left()
+	}
 	contract, err := asked.resolve(ctx, request)
 	if err != nil {
 		return nil, asked, asked.failed(err)
 	}
-	if asked.left != nil && ctx.Err() != nil {
+	if asked.staying && ctx.Err() != nil {
 		return nil, asked, asked.left()
 	}
 	if contract == nil {
