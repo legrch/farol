@@ -74,9 +74,19 @@ is newer than the one shown, so a late answer never replaces a later write, and
 It asks one change at a time and never a second time. A request that never left
 is refused with `SETTINGS_UNAVAILABLE`; any other missing answer is unknown and
 reads as `SETTINGS_WRITE_FAILED`, or the connector's unknown-outcome code, never
-as a refusal. The next answer or start shows what the file holds. Without a core
+as a refusal. The next answer or start shows what the file holds. A call that
+outlives its time is lost alone: the core goes on, the state its late answer
+brings is shown and the window told, and a `next` not answered in time is
+followed by another. A stop that meets such a wait ends as unknown, never as
+stopped. A core that then leaves the client's own question unanswered too is
+[ended](../../../desktop-core.md#wire-and-generation). Without a core
 every change is refused and the last shown document stays readable. A retiring
 core ends the wait with `settings_document_quiet`.
+
+`replaceDocuments` takes the link of a core started in place of a lost one. It
+waits for the configuration's turn, so that a change under way ends, unknown, on
+the link it was asked of; from then the old link shows nothing. Nothing composed
+starts a second core yet.
 
 Before the core runs the desktop reads the file for the computer's identity,
 whether Setup can be offered and the fresh-start integrity check
@@ -116,6 +126,25 @@ Go parses every input at the boundary, applies the rule and the invalidations of
 and writes. The one exception is the stop of a connector runtime whose unknown
 outcome [became known](connector.md#when-an-unknown-start-becomes-known), which
 `app/services/settings` alone writes.
+
+## A Codex version that is not proven
+
+A failed check is recorded only against the file that is saved: a check of
+another file, picked in its place and refused, answers with its refusal and
+changes nothing.
+
+The Task route is the owner's choice and is used only while it is of the current
+host generation. A check whose handoff schema is refused, or that could not run,
+moves the generation and leaves the saved route where it is: nothing reads it as
+a grant, it holds back no connector resume, and the next check that proves a host
+takes it back as it was saved, within the time it was approved for. A proven host
+that replaces a proven one in use drops it, as do removing the host and clearing
+the route.
+
+Nothing checks by itself when the Codex binary changes: a check is the owner's
+command. The General page of Settings then names the version, and the support log
+holds one row, `host.codex-base-schema`, `host.codex-handoff-schema` or
+`host.codex-followup-schema`, with the check that refused.
 
 ## Unknown outcome
 

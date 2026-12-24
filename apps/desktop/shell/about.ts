@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import {
   ABOUT_PANEL_CSS,
   aboutPanelDocument as renderAboutPanelDocument,
-} from "../../src/ui/about-panel-document";
+} from "../../../src/ui/about-panel-document";
 import { BrowserWindow, screen, type Rectangle } from "electron";
 
 export const ABOUT_PANEL_SIZE = { width: 340, height: 330 } as const;

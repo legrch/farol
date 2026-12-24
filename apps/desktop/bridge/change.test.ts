@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { BridgeError } from "./client.ts";
+import { BridgeError, RequestNotSentError } from "./client.ts";
 import {
   ConnectorMutationBridge,
   connectorMutationMethods,
@@ -117,7 +117,7 @@ it("sends one nested current-execution effect with the caller's operation ID", a
   expect(request).toHaveBeenCalledExactlyOnceWith(
     "computer.workspace.write",
     { ...input, execution: opened.execution, callId: call.requestId },
-    { id: call.requestId, operationId: "operation", timeoutMs: 18_000 },
+    { id: call.requestId, operationId: "operation" },
   );
   expect(out).toMatchObject({
     status: "ok",
@@ -228,7 +228,7 @@ it("retained read preserves old binding/execution/call and omits the outer opera
   expect(request).toHaveBeenCalledExactlyOnceWith(
     "computer.workspace.mutation.read",
     { ...readInput, execution: opened.execution, callId: call.requestId },
-    { id: call.requestId, timeoutMs: 18_000 },
+    { id: call.requestId },
   );
 });
 
@@ -709,3 +709,48 @@ it("keeps the Read only explanation only on Go's own refused authority codes", a
   ).bridge.write(input, "operation", call);
   expect(invented.status).toBe("unknown");
 });
+
+it.each(["write", "edit", "remove"] as const)(
+  "calls a repeated %s that is still in flight unknown, never refused",
+  async (kind) => {
+    const { bridge, request } = setup();
+    // What SocketConnectorClient throws for a repeat of a pending operation.
+    request.mockRejectedValueOnce(
+      new BridgeError("refused", "duplicate_operation_id"),
+    );
+    const { content: _content, ...file } = input;
+    const repeat = {
+      write: () => bridge.write(input, "operation", call),
+      edit: () => bridge.edit(editInput, "operation", call),
+      remove: () =>
+        bridge.remove({ ...file, expectedSHA256: hash }, "operation", call),
+    }[kind];
+    await expect(repeat()).resolves.toMatchObject({
+      status: "unknown",
+      code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+      operationId: "operation",
+      retry: "never",
+    });
+    expect(request).toHaveBeenCalledTimes(1);
+  },
+);
+// Only where no byte of it was written to Go's socket.
+it.each([
+  ["write", new RequestNotSentError(), "refused"],
+  ["edit", new BridgeError("unavailable", "connector_unavailable"), "refused"],
+  ["read", new RequestNotSentError(), "unavailable"],
+] as const)(
+  "says that nothing was done for a %s never sent",
+  async (kind, error, status) => {
+    const { bridge, request } = setup();
+    request.mockRejectedValueOnce(error);
+    const out =
+      kind === "write"
+        ? await bridge.write(input, "operation", call)
+        : kind === "edit"
+          ? await bridge.edit(editInput, "operation", call)
+          : await bridge.read(readInput, call);
+    expect(out).toMatchObject({ status, code: error.code, retry: "never" });
+    expect(request).toHaveBeenCalledTimes(1);
+  },
+);

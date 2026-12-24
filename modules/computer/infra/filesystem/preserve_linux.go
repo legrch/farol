@@ -57,6 +57,13 @@ func keepPlatform(fd int, kept keptMetadata) error {
 
 func sealPlatform(int, keptMetadata) error { return nil }
 
-// A candidate is created with a mode that gives an inherited list nothing, and
-// keep takes the list off before the mode is set.
-func (nativeMutation) private(int) error { return nil }
+// private takes off a stage directory the default list its parent passed down.
+// A file made under one takes the list's rights for its owner, not its own mode:
+// without the right to write it, its attributes cannot be set.
+func (nativeMutation) private(fd int) error {
+	err := unix.Fremovexattr(fd, "system.posix_acl_default")
+	if err != nil && !errors.Is(err, unix.ENODATA) && !errors.Is(err, unix.ENOTSUP) {
+		return notKept()
+	}
+	return nil
+}

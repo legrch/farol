@@ -34,23 +34,23 @@ afterEach(() => {
 });
 
 describe("relaunch wait configuration", () => {
-  it("defaults to a 30 s budget and a 50 ms interval", async () => {
+  it("defaults to a measuring budget for the whole app and a 50 ms interval", async () => {
     const w = wait({});
     const built = w.build();
     expect(built.intervalMs).toBe(50);
-    expect(built.begin().remaining()).toBe(30000);
+    expect(built.begin().remaining()).toBe(180_000);
   });
 
   it("accepts the inclusive limits", () => {
     expect(() => wait({ timeoutMs: 1, intervalMs: 1 }).build()).not.toThrow();
     expect(() =>
-      wait({ timeoutMs: 60000, intervalMs: 1000 }).build(),
+      wait({ timeoutMs: 600_000, intervalMs: 1000 }).build(),
     ).not.toThrow();
   });
 
   it.each([
     { timeoutMs: 0 },
-    { timeoutMs: 60001 },
+    { timeoutMs: 600_001 },
     { timeoutMs: 1.5 },
     { timeoutMs: Number.NaN },
     { timeoutMs: -5 },
@@ -143,27 +143,26 @@ describe("relaunch wait budget", () => {
   });
 });
 
-describe("relaunch wait sleep", () => {
-  it("pauses one interval while the budget is larger", async () => {
-    const w = wait({ timeoutMs: 1000, intervalMs: 50 });
-    await w.build().begin().sleep();
+describe("relaunch wait for a live helper", () => {
+  it("pauses one interval and leaves a whole measuring budget", async () => {
+    const w = wait({ timeoutMs: 100, intervalMs: 50 });
+    const budget = w.build().begin();
+    w.c.advance(99);
+    await budget.awaitHelper();
     expect(w.pause).toHaveBeenCalledWith(50);
+    expect(budget.remaining()).toBe(100);
   });
 
-  it("never pauses past the remaining budget", async () => {
+  it("bounds the helper apart from the measurement", async () => {
     const w = wait({ timeoutMs: 100, intervalMs: 50 });
     const budget = w.build().begin();
-    w.c.advance(80);
-    await budget.sleep();
-    expect(w.pause).toHaveBeenCalledWith(20);
-  });
-
-  it("times out before pausing when the budget is spent", async () => {
-    const w = wait({ timeoutMs: 100, intervalMs: 50 });
-    const budget = w.build().begin();
-    w.c.advance(100);
-    await expect(budget.sleep()).rejects.toThrow(TIMEOUT);
-    expect(w.pause).not.toHaveBeenCalled();
+    await budget.awaitHelper();
+    w.c.advance(599_980);
+    await budget.awaitHelper();
+    expect(w.pause).toHaveBeenLastCalledWith(20);
+    w.c.advance(20);
+    await expect(budget.awaitHelper()).rejects.toThrow(TIMEOUT);
+    expect(w.pause).toHaveBeenCalledTimes(2);
   });
 
   it("times out a pause that never returns", async () => {
@@ -172,10 +171,10 @@ describe("relaunch wait sleep", () => {
       clock(),
       () => new Promise<void>(() => undefined),
     );
-    const sleeping = w.build().begin().sleep();
+    const sleeping = w.build().begin().awaitHelper();
     const settled = vi.fn();
     sleeping.catch(settled);
-    await vi.advanceTimersByTimeAsync(99);
+    await vi.advanceTimersByTimeAsync(599_999);
     expect(settled).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     await expect(sleeping).rejects.toThrow(TIMEOUT);
@@ -185,6 +184,8 @@ describe("relaunch wait sleep", () => {
     const w = wait({ timeoutMs: 100 }, clock(), async () => {
       throw new Error("PAUSE_FAILED");
     });
-    await expect(w.build().begin().sleep()).rejects.toThrow("PAUSE_FAILED");
+    await expect(w.build().begin().awaitHelper()).rejects.toThrow(
+      "PAUSE_FAILED",
+    );
   });
 });

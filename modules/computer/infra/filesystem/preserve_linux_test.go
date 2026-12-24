@@ -18,9 +18,13 @@ import (
 
 // editNote edits note.md of d from "old" to "new" with the native producer.
 func editNote(d store.Descriptor) error {
+	return mutateNote(d, mutation.Edit{RelativePath: "note.md", ExpectedSHA256: payloadHash([]byte("old")), Edits: []mutation.TextEdit{{OldText: "old", NewText: "new"}}})
+}
+
+func mutateNote(d store.Descriptor, operation mutation.Operation) error {
 	request := store.MutationRequest{
 		Workspace:     store.MutationDescriptor{WorkspaceID: d.WorkspaceID, Root: d.Root, ApprovedRoot: d.ApprovedRoot},
-		Operation:     mutation.Edit{RelativePath: "note.md", ExpectedSHA256: payloadHash([]byte("old")), Edits: []mutation.TextEdit{{OldText: "old", NewText: "new"}}},
+		Operation:     operation,
 		BeforePublish: func(context.Context) error { return nil },
 		WithPublication: func(_ context.Context, publish func() error) error {
 			return publish()
@@ -261,9 +265,12 @@ func TestEditUnderADefaultListThatTakesFromTheOwner(t *testing.T) {
 	for name, test := range map[string]struct {
 		owner   byte
 		refused bool
-	}{"no search": {owner: 6}, "no read": {owner: 3, refused: true}} {
+	}{"no search": {owner: 6}, "no write": {owner: 5}, "no read": {owner: 3, refused: true}} {
 		t.Run(name, func(t *testing.T) {
 			d, path := noteFixture(t)
+			if err := unix.Setxattr(path, "user.xdg.tags", []byte("shared"), 0); err != nil {
+				t.Fatal(err)
+			}
 			list := accessList(65534)
 			list[6] = test.owner
 			if err := unix.Setxattr(d.Root, "system.posix_acl_default", list, 0); err != nil {
@@ -279,6 +286,44 @@ func TestEditUnderADefaultListThatTakesFromTheOwner(t *testing.T) {
 			}
 			if content, err := os.ReadFile(path); err != nil || string(content) != want {
 				t.Fatalf("content %q %v", content, err)
+			}
+			if string(attribute(t, path, "user.xdg.tags")) != "shared" {
+				t.Fatal("the tag was lost")
+			}
+			names, err := os.ReadDir(d.Root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, entry := range names {
+				if stageName(entry.Name()) {
+					t.Fatal("a stage is left:", entry.Name())
+				}
+			}
+		})
+	}
+}
+
+// Removal stages the file it removes, in the same kind of directory as an edit.
+func TestRemoveUnderADefaultListThatTakesFromTheOwner(t *testing.T) {
+	for name, test := range map[string]struct {
+		owner   byte
+		refused bool
+	}{"no search": {owner: 6}, "no write": {owner: 5}, "no read": {owner: 3, refused: true}} {
+		t.Run(name, func(t *testing.T) {
+			d, path := noteFixture(t)
+			list := accessList(65534)
+			list[6] = test.owner
+			if err := unix.Setxattr(d.Root, "system.posix_acl_default", list, 0); err != nil {
+				t.Skip("the temporary directory takes no access lists:", err)
+			}
+			err := mutateNote(d, mutation.Remove{RelativePath: "note.md", ExpectedSHA256: payloadHash([]byte("old"))})
+			if test.refused {
+				nativeCode(t, err, "WORKSPACE_PATH_REFUSED")
+			} else if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) == test.refused {
+				t.Fatal("the file", err)
 			}
 			names, err := os.ReadDir(d.Root)
 			if err != nil {

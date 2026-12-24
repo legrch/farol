@@ -4,6 +4,7 @@ import type {
   RendererFacade,
   WindowSnapshot,
 } from "../../../src/ui/renderer/contract";
+import { engineDown } from "../../../src/pkg/ipc/runtime";
 import { Icon } from "./icon";
 import { OperationsActivity } from "./operations-view";
 
@@ -166,7 +167,7 @@ function ActivityRecord({
             <ActivityTime at={selected.at} />
           </p>
         </div>
-        {matchingChat && (
+        {matchingChat && !engineDown(snapshot.engine) && (
           <button
             type="button"
             onClick={() => {

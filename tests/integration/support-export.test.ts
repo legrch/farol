@@ -1,6 +1,8 @@
 // The support report over the real core: the desktop's own command, a real
 // `farol serve` that reads its log and its settings, and the file it writes.
+import type { ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
+import { once } from "node:events";
 import fs from "node:fs/promises";
 import { realpathSync } from "node:fs";
 import os from "node:os";
@@ -135,6 +137,8 @@ async function scene(
   const store = new OperationsStore(() => configuration.core!.client);
   stores.push(store);
   const sent: SupportExportRequest[] = [];
+  // Stands before the request to the running core is written.
+  const hooks: { exporting?: () => void } = {};
   const bundle = await bundled(root);
   const chosen = { target: path.join(root, "Farol-Support.json") };
   const handler = createConfigurationSupport(
@@ -150,6 +154,7 @@ async function scene(
           : {
               exportSupport: (body) => {
                 sent.push(body);
+                hooks.exporting?.();
                 return exportSupport(configuration.core!.client, body);
               },
             },
@@ -195,7 +200,17 @@ async function scene(
     const content = await fs.readFile(chosen.target);
     return { content, report: JSON.parse(content.toString("utf8")) };
   };
-  return { root, configuration, store, sent, chosen, bundle, run, written };
+  return {
+    root,
+    configuration,
+    store,
+    sent,
+    hooks,
+    chosen,
+    bundle,
+    run,
+    written,
+  };
 }
 
 async function addWorkspace(
@@ -515,6 +530,60 @@ describe("content-free support export", () => {
       expect(s.sent).toHaveLength(core === "running" ? 2 : 1);
     },
   );
+
+  // The process of the running core, to end it as a crash would.
+  const engineProcess = (configuration: RuledConfigurationService) =>
+    (configuration.core!.client as unknown as { child: ChildProcess }).child;
+
+  it("gives a file through the one-shot run after the engine process died", async () => {
+    const s = await scene();
+    const child = engineProcess(s.configuration);
+    const closed = once(child, "close");
+    child.kill("SIGKILL");
+    await closed;
+
+    expect(await s.run()).toMatchObject({
+      ok: true,
+      evidence: { kind: "support.exported", withoutCore: true },
+    });
+
+    const { report } = await s.written();
+    expect(report).toMatchObject({
+      build: buildIdentity,
+      operations: { readIncomplete: true },
+    });
+    expect(s.sent).toHaveLength(2);
+  });
+
+  it("leaves the answer unknown when the engine dies with the export request, and the next save writes", async () => {
+    const s = await scene();
+    const child = engineProcess(s.configuration);
+    // Stopped before the request is written and killed after: the request is
+    // sent, and no answer to it can have been given. No race decides this.
+    s.hooks.exporting = () => {
+      child.kill("SIGSTOP");
+      setImmediate(() => child.kill("SIGKILL"));
+    };
+
+    expect(await s.run()).toMatchObject({
+      ok: false,
+      error: "SUPPORT_EXPORT_OUTCOME_UNKNOWN",
+    });
+    // Nothing was run a second time and nothing was written.
+    expect(s.sent).toHaveLength(1);
+    await expect(fs.access(s.chosen.target)).rejects.toThrow("ENOENT");
+
+    expect(await s.run()).toMatchObject({
+      ok: true,
+      evidence: { kind: "support.exported", withoutCore: true },
+    });
+    const { content, report } = await s.written();
+    expect(report).toMatchObject({ build: buildIdentity });
+    expect((await fs.stat(s.chosen.target)).mode & 0o777).toBe(0o600);
+    expect(content.toString("utf8")).toBe(
+      `${JSON.stringify(report, null, 2)}\n`,
+    );
+  }, 90_000);
 
   it("keeps the writer's refusals and starts nothing that fails the recheck", async () => {
     const s = await scene("none");

@@ -56,13 +56,25 @@ func (w *Workspace) search(ctx context.Context, request store.SearchRequest, scr
 	if p.denies(parts) {
 		return nil, refusal("WORKSPACE_PATH_REFUSED")
 	}
+	// The wait holds nothing of the workspace, and the search's own time starts
+	// after it.
+	leave, end, err := w.searches.enter(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer leave()
 	root, binding, err := openedRoot(request.Workspace)
 	if err != nil {
 		return nil, err
 	}
 	defer unix.Close(root)
 	binding.RelativePath = request.RelativePath
-	scan := searchScan{ctx: ctx, deadline: time.Now().Add(5 * time.Second), workspace: w, root: root, policy: p, expression: expression, result: &store.SearchResponse{Binding: binding, Matches: make([]store.SearchMatch, 0)}, scratch: scratch}
+	// A search that waited has less than its own time left of its lease.
+	deadline := time.Now().Add(searchTime)
+	if !end.IsZero() && end.Before(deadline) {
+		deadline = end
+	}
+	scan := searchScan{ctx: ctx, deadline: deadline, workspace: w, root: root, policy: p, expression: expression, result: &store.SearchResponse{Binding: binding, Matches: make([]store.SearchMatch, 0)}, scratch: scratch}
 	if len(parts) == 0 {
 		if p.exact != nil {
 			return nil, refusal("WORKSPACE_PATH_REFUSED")
@@ -256,25 +268,27 @@ func (s *searchScan) file(parent int, name, path string, explicit bool) error {
 		}
 		return nil
 	}
-	return s.lines(path, string(raw))
+	return s.lines(path, raw)
 }
-func (s *searchScan) lines(path, text string) error {
+
+// lines matches text where it was read: a copy of it, or of a whole line, would
+// hold the file twice.
+func (s *searchScan) lines(path string, text []byte) error {
 	// Empty input has no lines, and a final LF does not create a phantom hit.
-	for number := uint64(1); text != ""; number++ {
+	for number := uint64(1); len(text) != 0; number++ {
 		if err := s.checkpoint(); err != nil {
 			return err
 		}
 		if s.stop {
 			break
 		}
-		line, rest, found := strings.Cut(text, "\n")
-		if found {
-			text = rest
-		} else {
-			text = ""
+		line, rest, _ := bytes.Cut(text, []byte("\n"))
+		text = rest
+		line = bytes.TrimSuffix(line, []byte("\r"))
+		location, err := s.match(line)
+		if err != nil {
+			return err
 		}
-		line = strings.TrimSuffix(line, "\r")
-		location := s.expression.FindStringIndex(line)
 		if location == nil {
 			continue
 		}

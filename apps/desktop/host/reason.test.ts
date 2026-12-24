@@ -15,6 +15,21 @@ import {
 } from "./reason";
 import { BridgeError } from "../bridge/client";
 
+describe("an app reopened by an update", () => {
+  it("says why it did not open instead of vanishing", () => {
+    const notify = vi.fn();
+    terminateDesktopStartup(new Error("UPDATE_RELAUNCH_TIMEOUT"), "preview", {
+      write: vi.fn(),
+      exit: vi.fn(),
+      notify,
+    });
+    expect(notify).toHaveBeenCalledExactlyOnceWith(
+      "Farol did not open after the update",
+      "Farol could not finish checking the update in time, so it did not start; open Farol again in a few minutes.",
+    );
+  });
+});
+
 describe("startup notice interactivity", () => {
   it("allows the modal notice only for an interactive launch", () => {
     expect(startupNoticeAllowed({})).toBe(true);

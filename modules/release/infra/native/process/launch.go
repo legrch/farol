@@ -67,8 +67,12 @@ func (d *drain) complete() bool {
 	return d.eof && !d.overflow
 }
 
-// ValidOpenArguments recognizes only the ordinary or closed Sidecar launch shape.
+// ValidOpenArguments recognizes only the ordinary or closed Sidecar launch
+// shape, each with -n in front for a reopening.
 func ValidOpenArguments(arguments []string) bool {
+	if len(arguments) > 1 && arguments[1] == "-n" {
+		arguments = append(arguments[:1:1], arguments[2:]...)
+	}
 	if len(arguments) != 5 && len(arguments) != 7 {
 		return false
 	}
@@ -78,9 +82,17 @@ func ValidOpenArguments(arguments []string) bool {
 	return len(arguments) == 5 || arguments[5] == "--preview-window-mode=secondary-visible" && arguments[6] == "--sidecar-display-only"
 }
 
+// openLimit is the reference's cap on the /usr/bin/open child.
+const openLimit = 10 * time.Second
+
+// start starts that child. A test reads the child's bound here and puts a
+// harmless program in its place, so no app is opened.
+var start = func(_ context.Context, cmd *exec.Cmd) error { return cmd.Start() }
+
 // Open receives only arguments built by the existing helper protocol owner.
-// A failed launch is never retried or compensated. The original bound is
-// shortened by the reference's ten-second launch cap, never renewed.
+// A failed launch is never retried or compensated. The fences measure the whole
+// installed app, so they keep the original bound; the child alone has its own
+// shorter one inside it. Neither is renewed.
 func Open(ctx context.Context, until time.Time, arguments []string, fence func(context.Context) error) error {
 	fail := func(internal bool, cause error) error {
 		return &release.HelperRecoveryFailure{Code: "launch_failed", Phase: "refused", Internal: internal, Uncertain: true, Cause: cause}
@@ -88,10 +100,7 @@ func Open(ctx context.Context, until time.Time, arguments []string, fence func(c
 	if ctx == nil || until.IsZero() || fence == nil || !ValidOpenArguments(arguments) {
 		return fail(true, nil)
 	}
-	end := time.Now().Add(10 * time.Second)
-	if until.Before(end) {
-		end = until
-	}
+	end := until
 	if deadline, ok := ctx.Deadline(); ok && deadline.Before(end) {
 		end = deadline
 	}
@@ -112,7 +121,9 @@ func Open(ctx context.Context, until time.Time, arguments []string, fence func(c
 	if err := fence(bounded); err != nil {
 		return fail(true, err)
 	}
-	cmd := exec.CommandContext(bounded, "/usr/bin/open", append([]string(nil), arguments[1:]...)...)
+	opening, stop := context.WithTimeout(bounded, openLimit)
+	defer stop()
+	cmd := exec.CommandContext(opening, "/usr/bin/open", append([]string(nil), arguments[1:]...)...)
 	cmd.Dir, cmd.Env = "/", []string{"LANG=C.UTF-8", "PATH=/usr/bin:/bin"}
 	stdout, stderr := &drain{}, &drain{}
 	cmd.Stdout, cmd.Stderr = stdout, stderr
@@ -122,11 +133,12 @@ func Open(ctx context.Context, until time.Time, arguments []string, fence func(c
 	if err := check(); err != nil {
 		return fail(false, err)
 	}
-	if err := cmd.Start(); err != nil {
+	if err := start(opening, cmd); err != nil {
 		return fail(true, errors.Join(err, check()))
 	}
 	err := cmd.Wait()
-	late, after := check(), fence(bounded)
+	late := errors.Join(check(), opening.Err())
+	after := fence(bounded)
 	late = errors.Join(late, check())
 	var exit *exec.ExitError
 	if errors.As(err, &exit) && late == nil && after == nil && cmd.ProcessState != nil && cmd.ProcessState.Exited() && stdout.complete() && stderr.complete() {

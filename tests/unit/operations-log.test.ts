@@ -46,7 +46,7 @@ import {
 import {
   recordedModelTurn,
   recordedCompaction,
-} from "../../apps/desktop/operations/model-turn";
+} from "../../apps/desktop/operations/turn";
 import type { ProductConfigurationCommand } from "../../src/pkg/product-settings/contract";
 import { routeBModelTurnHandler } from "../../src/apps/desktop/farol-model-endpoint";
 import { recordedUpdaterPorts } from "../../apps/desktop/operations/updater";

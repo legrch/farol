@@ -40,8 +40,7 @@ export type NotHeld = Readonly<{
   running?: string;
 }>;
 
-// A change lasts as long as a stop. Past this its answer is unknown here, and
-// the settings it leaves still arrive.
+// A change lasts as long as a stop.
 const changeMillis = 30_000;
 const holdMillis = 15_000;
 // A release that never reached the core is asked again after this long.
@@ -63,7 +62,7 @@ export async function changeAuthority(
     "computer.authority.change",
     body as unknown as Json,
     { body: "ComputerAuthorityChange", answer: "ComputerAuthorityChanged" },
-    { effect: true, timeoutMs: changeMillis, late: true },
+    { effect: true, timeoutMs: changeMillis },
   );
 }
 
@@ -85,31 +84,42 @@ async function released(
   }
 }
 
+// The end of one granted hold.
+function releaseOf(link: AuthorityLink, id: string): Held["release"] {
+  let ended: Promise<void> | undefined;
+  return (agentRunning) =>
+    (ended ??= released(link, {
+      id,
+      ...(agentRunning === undefined ? {} : { agentRunning }),
+    }));
+}
+
+/**
+ * `lapsed` is given the release of a hold granted after this stopped waiting:
+ * nobody holds it then, and one left taken refuses every change.
+ */
 export async function holdAuthority(
   link: AuthorityLink | null,
   kind: HoldKind,
+  lapsed: (release: Held["release"]) => void,
 ): Promise<Held | NotHeld> {
   const reply = link
     ? await link.ask<ComputerAuthorityHeld>(
         "computer.authority.hold",
         { kind },
         { body: "ComputerAuthorityHold", answer: "ComputerAuthorityHeld" },
-        { effect: true, timeoutMs: holdMillis },
+        {
+          effect: true,
+          timeoutMs: holdMillis,
+          late: ({ id }) => {
+            if (id !== undefined) lapsed(releaseOf(link, id));
+          },
+        },
       )
     : { ...noCore, answer: undefined };
   const { answer } = reply;
-  if (link && reply.status === "done" && answer?.id !== undefined) {
-    const { id } = answer;
-    let ended: Promise<void> | undefined;
-    return {
-      held: true,
-      release: (agentRunning) =>
-        (ended ??= released(link, {
-          id,
-          ...(agentRunning === undefined ? {} : { agentRunning }),
-        })),
-    };
-  }
+  if (link && reply.status === "done" && answer?.id !== undefined)
+    return { held: true, release: releaseOf(link, answer.id) };
   return {
     held: false,
     status: reply.status === "refused" ? "refused" : "unknown",

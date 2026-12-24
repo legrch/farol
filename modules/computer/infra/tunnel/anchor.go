@@ -18,6 +18,9 @@ import (
 const AnchorCommand = "tunnel-anchor"
 
 // The anchor reports on its first extra descriptor, one line about the client.
+// The descriptor after it is the client's lock, which the anchor does not touch:
+// the client and whatever it starts inherit it, so the lock stays taken while
+// any of them lives, the anchor gone or not.
 const (
 	reportDescriptor = 3
 	reportExit       = "exit "

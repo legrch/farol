@@ -299,6 +299,91 @@ it("names a refused workspace check as a workspace problem, not a connection pro
   ).toBe("Workspace needs attention");
   expect(h.host.textContent).not.toContain("connection needs attention");
 });
+it.each([
+  ["connection-test:run", "Ping did not go through"],
+  ["deep-test:run", "An action could not finish"],
+])(
+  "drops a refused %s attempt once a later one is applied",
+  async (kind, row) => {
+    const attempt = (n: number, state: "applied" | "refused") => {
+      const id = `${kind}:${String(n).repeat(8)}-1111-4111-8111-111111111111`;
+      return { [id]: { id, state, code: null } };
+    };
+    const answered = await mount({
+      ...working(),
+      intents: { ...attempt(1, "refused"), ...attempt(2, "applied") },
+    });
+    expect(answered.host.textContent).not.toContain(row);
+    const open = await mount({
+      ...working(),
+      intents: { ...attempt(1, "applied"), ...attempt(2, "refused") },
+    });
+    expect(open.host.textContent).toContain(row);
+  },
+);
+it.each([
+  "settings:connector.discover-client:",
+  "settings:connector.start:",
+  "settings:connector.repair:",
+  "settings:computer.check-folder:app",
+])("drops a refused %s while its setup step passes", async (id) => {
+  const intents = { [id]: { id, state: "refused" as const, code: null } };
+  const h = await mount({ ...working(), intents });
+  expect(h.host.querySelector(".home-status-card h2")?.textContent).toBe(
+    "Connected",
+  );
+  expect(h.host.textContent).not.toContain("An action could not finish");
+});
+// The step still passes when a change the owner asked for did not happen.
+it.each([
+  "settings:connector.stop:",
+  "settings:computer.remove-workspace:app",
+  "settings:computer.update-access:app",
+  "settings:computer.update-commands:app",
+  "settings:computer.add-workspace:",
+  "settings:connector.save-and-connect:",
+  "settings:connector.select-chatgpt-app:",
+])("keeps a refused %s although setup passes", async (id) => {
+  const intents = { [id]: { id, state: "refused" as const, code: null } };
+  const h = await mount({ ...working(), intents });
+  expect(h.host.textContent).toContain("An action could not finish");
+});
+it("keeps a refused action whose setup step does not pass, or has none", async () => {
+  const refused = (id: string) => ({
+    [id]: { id, state: "refused" as const, code: null },
+  });
+  const value = working();
+  const settings = (
+    value.configuration as { settings: ReturnType<typeof readySettings> }
+  ).settings;
+  settings.connectors.secureMcp.attachment = null;
+  for (const intents of [
+    refused("settings:connector.verify-app:"),
+    refused("settings:support.export:"),
+  ]) {
+    const h = await mount({ ...value, intents });
+    expect(h.host.textContent).toContain("An action could not finish");
+  }
+});
+it("says what stopped a refused Ping instead of sending to Setup", async () => {
+  const id = "connection-test:run:11111111-1111-4111-8111-111111111111";
+  const h = await mount({
+    ...working(),
+    intents: {
+      [id]: { id, state: "refused", code: "CHATGPT_TASK_IN_PROGRESS" },
+    },
+  });
+  expect(h.host.textContent).toContain("Ping did not go through");
+  expect(h.host.textContent).toContain(
+    "ChatGPT is busy with another check or task.",
+  );
+  expect(h.host.textContent).not.toContain("Review setup");
+  const row = [...h.host.querySelectorAll("button")].find((button) =>
+    button.textContent?.includes("Ping did not go through"),
+  )!;
+  await act(async () => row.click());
+  expect(h.c.getSnapshot().destination.area).toBe("activity");
+});
 it("keeps a completed setup connected without a fresh sign-in check", async () => {
   const value = working();
   const h = await mount({

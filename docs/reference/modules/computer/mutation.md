@@ -3,9 +3,9 @@
 Status: source-only implementation in the `computer-write` writer based on full
 `829bb0fb368734daa14566b4cc3b1f25019a9036` (unaccepted dependency). No root
 registration, common schema/generated change, durable journal implementation,
-TS/Python executor retirement, package, installation or live qualification is
-included. Lead owns canonical native/race/aggregate checks, cumulative review,
-commit and integration. Existing refused/unknown operations remain frozen.
+package, installation or live qualification is included. Lead owns canonical
+native/race/aggregate checks, cumulative review, commit and integration.
+Existing refused/unknown operations remain frozen.
 
 ## Selected execution and durable intent
 
@@ -204,22 +204,32 @@ is removed. A new file is given nothing, and nothing is written into the old one
 | Modification time                                                                                     | New, as the content is                                                                                                                                                                                                          |
 
 A macOS folder passes its inheritable entries to what is created in it, the
-private stage included. For a replacement the stage's list is taken off and read
-back before anything is written there, or the edit is refused and the stage
-removed: no other account can open the new content while it waits for the
-exchange, and the folder cannot forbid the attributes being copied. A new file
-still takes the folder's entries.
+private stage included, and they grant whatever the stage's mode says. For a
+replacement the stage's list is taken off and read back before anything is
+written there, or the edit is refused and the stage removed: no other account can
+open the new content while it waits for the exchange, and the folder cannot
+forbid the attributes being copied. A new file is staged under the folder's
+entries, as the file it becomes has them: whoever they admit can read its content
+before it is published, also when publication is then refused. On Linux the
+stage's mode keeps others out in both cases. For a replacement the folder's
+default list is taken off the stage too, so that the candidate is made with its
+own mode and can be given its attributes. A folder whose default list takes from
+the owner the right to read what is made in it is refused.
 
 A file with more than 64 extended attributes, or more than 1 MiB of values, is
 refused. A change of any of this after it was read changes the old file's status
 time, which the recheck before the exchange reports as a conflict.
 
 The release before this one does not know `WORKSPACE_METADATA_NOT_KEPT` and
-refuses to start over a record that holds it, so this release reads the code and
-never stores it: the journal gets `WORKSPACE_PATH_REFUSED`, which that release
-reads. The answer to the edit keeps the exact code; an observation or a replay
-from the record shows the stored one until the next release stores the code
-itself. The first record format, the task one, never holds it.
+refuses to start over a journal record that holds it, so this release reads the
+code and never stores it in the journal: the journal gets
+`WORKSPACE_PATH_REFUSED`, which that release reads. The answer to the edit keeps
+the exact code; an observation or a replay from the record shows the stored one
+until the next release stores the code itself. The first record format, the task
+one, never holds it. Only the journal is mapped. The operations log records the
+exact code, and the release before this one reads such a row as a corrupt line:
+it counts it and leaves it out, and while the line is there it records no
+terminal fact of a command (`unavailable`).
 
 macOS has no interface for access lists without cgo, so the adapter reads and
 writes the `ATTR_CMN_EXTENDED_SECURITY` attribute through

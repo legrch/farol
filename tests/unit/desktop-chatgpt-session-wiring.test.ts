@@ -161,7 +161,7 @@ describe("ChatGPT session wiring in main", () => {
     );
     // Go alone reads the retained conversation, with the fixture's origin.
     expect(recovery).toContain(
-      "const retainedUrl = await done.retainedConversation.recover(e2eChatGptOrigin);",
+      "const retainedUrl = await done.retainedConversation.recover( cells.chat.e2eOrigin.get(), );",
     );
     expect(recovery).toContain(
       "const chatGptInitialUrl = retainedUrl ?? chatGptUrl;",
