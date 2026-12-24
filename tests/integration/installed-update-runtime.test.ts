@@ -7527,9 +7527,15 @@ describe("normal Quit runtime (disposable files; helper and native ports doubled
     },
   );
 
-  it.each(["copy", "admission", "helper-ack"])(
-    "keeps a timed-out original %s pending without cleanup, retry or later dispatch",
-    async (boundary) => {
+  it.each([
+    ["copy", "reaches"],
+    ["admission", "reaches"],
+    ["helper-ack", "reaches"],
+    // A timer can end a millisecond before Date.now reaches the deadline.
+    ["copy", "is a millisecond short of"],
+  ])(
+    "keeps a timed-out original %s pending without cleanup, retry or later dispatch when the clock %s the deadline",
+    async (boundary, clock) => {
       const reached = deferred();
       const gate = deferred();
       const finished = deferred();
@@ -7575,6 +7581,8 @@ describe("normal Quit runtime (disposable files; helper and native ports doubled
           }),
         ]);
         expect(release).not.toHaveBeenCalled();
+        if (clock !== "reaches")
+          vi.spyOn(Date, "now").mockReturnValue(original.deadlineAt - 1);
         await vi.advanceTimersByTimeAsync(251);
         const receipt = await pending;
         expect(receipt.status).toBe("unknown");
