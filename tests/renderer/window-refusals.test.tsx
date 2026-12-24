@@ -598,6 +598,8 @@ describe("an opening of ChatGPT refused on the sign-in step", () => {
     expect(h.c.getSnapshot().intents[id]?.code).toBe(
       "CHATGPT_ROUTE_UNAVAILABLE",
     );
+    // The opening shows the ChatGPT page: the refusal is read on the way back.
+    await h.navigate("signin");
     return h;
   }
   const said = (host: HTMLElement) =>

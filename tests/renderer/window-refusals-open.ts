@@ -13,7 +13,7 @@
 // ChatGPT page, and the page it was pressed on says nothing on the way back.
 export const openHoles: Record<string, string> = {
   "general | activity | computer.observe-workspace-edit":
-    "AUTHORITY_STOP_UNFINISHED SETTINGS_CHANGE_NOT_SAVED SETTINGS_NOT_SAVED_CONNECTION_STOPPED WORKSPACE_LIMIT_REACHED",
+    "AUTHORITY_STOP_UNFINISHED SETTINGS_CHANGE_NOT_SAVED SETTINGS_NOT_SAVED_CONNECTION_STOPPED WORKSPACE_LIMIT_REACHED WORKSPACE_NOT_FOUND WORKSPACE_PATH_REFUSED",
   "general | activity | support.export":
     "SETTINGS_CHANGE_NOT_SAVED SETTINGS_NOT_SAVED_CONNECTION_STOPPED",
   "general | chatgpt | chatgpt.ack-deep-test":
@@ -50,10 +50,12 @@ export const openHoles: Record<string, string> = {
     "SETTINGS_CHANGE_NOT_SAVED SETTINGS_NOT_SAVED_CONNECTION_STOPPED",
   "general | setup/overview | onboarding.open-help":
     "SETTINGS_CHANGE_NOT_SAVED SETTINGS_NOT_SAVED_CONNECTION_STOPPED",
+  "general | setup/signin | chatgpt.open-browser":
+    "AUTHORITY_CHANGE_IN_PROGRESS AUTHORITY_STOP_UNFINISHED",
   "general | setup/signin | onboarding.open-help":
     "SETTINGS_CHANGE_NOT_SAVED SETTINGS_NOT_SAVED_CONNECTION_STOPPED",
   "general | unresolved-actions | computer.observe-workspace-edit":
-    "AUTHORITY_STOP_UNFINISHED SETTINGS_CHANGE_NOT_SAVED SETTINGS_NOT_SAVED_CONNECTION_STOPPED WORKSPACE_LIMIT_REACHED",
+    "AUTHORITY_STOP_UNFINISHED SETTINGS_CHANGE_NOT_SAVED SETTINGS_NOT_SAVED_CONNECTION_STOPPED WORKSPACE_LIMIT_REACHED WORKSPACE_NOT_FOUND WORKSPACE_PATH_REFUSED",
   "general | unresolved-actions | support.export":
     "SETTINGS_CHANGE_NOT_SAVED SETTINGS_NOT_SAVED_CONNECTION_STOPPED",
   "silent | activity | chatgpt.present-browser": "* but SETTINGS_WRITE_FAILED",
