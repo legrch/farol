@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -160,6 +161,40 @@ func searchIgnore(base, pattern string) (searchIgnoreRule, bool) {
 	rule.expression = expression
 	return rule, true
 }
+
+// namedFolderRules is the rules that hold below a folder a request names. A
+// request that names an excluded folder asks for what is in it, so no rule that
+// empties that folder, matching any name directly in it, holds there. The folder
+// is excluded when it or a folder above it is, when a rule of a folder above
+// empties it by its path, or when its own .gitignore empties it with no
+// exception. In every other folder a rule for every name stays with its
+// exceptions: together they say what to search.
+func namedFolderRules(rules []searchIgnoreRule, parts []string) []searchIgnoreRule {
+	folder := strings.Join(parts, "/")
+	excluded := false
+	for depth := range parts {
+		excluded = excluded || searchIgnored(rules, strings.Join(parts[:depth+1], "/"), true)
+	}
+	// No name on disk holds a NUL, so only a pattern for any name matches one.
+	empties := func(rule searchIgnoreRule) bool {
+		last := rule.pattern[strings.LastIndexByte(rule.pattern, '/')+1:]
+		return !rule.negated && !rule.directoryOnly && (last == "*" || last == "**") &&
+			searchIgnored([]searchIgnoreRule{rule}, folder+"/\x00", false)
+	}
+	own, exception := false, false
+	for _, rule := range rules {
+		if rule.base == folder {
+			own, exception = own || empties(rule), exception || rule.negated
+		} else if strings.Trim(rule.pattern[:max(strings.LastIndexByte(rule.pattern, '/'), 0)], "*/") != "" {
+			excluded = excluded || empties(rule)
+		}
+	}
+	if !excluded && (!own || exception) {
+		return rules
+	}
+	return slices.DeleteFunc(slices.Clone(rules), empties)
+}
+
 func searchIgnored(rules []searchIgnoreRule, relative string, directory bool) bool {
 	ignored := false
 	for _, rule := range rules {
