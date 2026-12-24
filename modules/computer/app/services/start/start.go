@@ -36,7 +36,23 @@ func (s *Service) Start(ctx context.Context, command StartCommand) (*StartResult
 	}
 	outcome := s.admitted(ctx, run, command)
 	outcome.Begun = run.nth
+	if command.Resume && outcome.Code == string(refusedEarlierClient) {
+		s.mu.lock()
+		s.waited = run.nth
+		s.mu.unlock()
+	}
 	return &StartResult{ended(outcome, run.left)}, nil
+}
+
+// Waited takes the Begun of a start of Farol's own that only waited for an
+// earlier client, 0 where there was none since the last call. Such a start
+// answers its resume alone, and the Stop it is owed is another's.
+func (s *Service) Waited() uint64 {
+	s.mu.lock()
+	defer s.mu.unlock()
+	begun := s.waited
+	s.waited = 0
+	return begun
 }
 
 // admitted takes the reservation and the slot, unless the caller holds them,

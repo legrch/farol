@@ -39,6 +39,9 @@ type world struct {
 	receipts    error
 	// starting, where set, is entered by a start, which then waits for its end.
 	starting chan struct{}
+	// waited is the Begun of a start of Farol's own that met that client, until
+	// it is taken.
+	waited uint64
 	// late, where set, is what a start that waits in starting answers.
 	late *capability.ConnectionAnswer
 	// recording, where set, runs while a stop is recorded; resumeHeld says that
@@ -174,6 +177,14 @@ func (s starts) Observe(ctx context.Context) []capability.ConnectionReport {
 
 func (s starts) Signal(_ context.Context, event capability.ConnectionEvent) {
 	s.note([]string{"", "suspended", "resumed", "changing", "stopping", "closed", "abandoned"}[event])
+}
+
+func (s starts) Waited() uint64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	begun := s.waited
+	s.world.waited = 0
+	return begun
 }
 
 type resumes struct{ *world }

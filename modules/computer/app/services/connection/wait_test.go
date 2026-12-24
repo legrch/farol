@@ -351,3 +351,37 @@ func TestNoResumeRunsBesideTheOwedStop(t *testing.T) {
 	says(t, s, connector.EarlierClosed)
 	w.stays(t, from, "lock", "resume stop", "stop again owner=true since=7", "record stop", "receipt", "resume stopped")
 }
+
+// A start of Farol's own that met the client, at the launch or later, is owed
+// the same settling as the owner's.
+func TestAStartOfFarolsOwnThatMetAnEarlierClientIsSettled(t *testing.T) {
+	settled := []string{"lock", "resume stop", "stop again owner=false since=7", "settle", "resume stopped"}
+	beside := func() (*world, *Service) {
+		w := held(func(w *world) { w.document, w.earlier, w.run = unknownRuntime(), false, "unknown" })
+		return w, serve(t, w)
+	}
+	w, s := beside()
+	w.set(func() { w.waited = 7 })
+	if _, err := s.Launch(context.Background(), LaunchCommand{}); err != nil {
+		t.Fatal(err)
+	}
+	says(t, s, connector.EarlierClosing)
+	from := len(w.noted())
+	w.ticks(t, 1)
+	says(t, s, connector.EarlierClosed)
+	w.stays(t, from, settled...)
+
+	// A later run of the resume answers nobody: the next period takes it up.
+	w, s = beside()
+	w.set(func() { w.waited = 7 })
+	from = len(w.noted())
+	w.ticks(t, 1)
+	says(t, s, connector.EarlierClosed)
+	w.stays(t, from, settled...)
+
+	// A command of the owner after it speaks for itself.
+	w, s = beside()
+	w.set(func() { w.waited, w.stop = 7, capability.ConnectionAnswer{Status: Done} })
+	stopBy(t, s, Owner)
+	w.stays(t, len(w.noted()))
+}

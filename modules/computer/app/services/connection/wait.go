@@ -28,8 +28,10 @@ func (s *Service) owe(owner bool, begun uint64) {
 	s.owed, s.waited, s.earlierClosed = &debt{owner: owner, since: begun}, true, false
 }
 
-// cancelOwed drops the debt: a command of the owner speaks for itself.
+// cancelOwed drops the debt: a command of the owner speaks for itself, also
+// for what a start of Farol's own left before it.
 func (s *Service) cancelOwed() {
+	s.deps.Starts.Waited()
 	s.mu.lock()
 	defer s.mu.unlock()
 	s.owed = nil
@@ -47,6 +49,14 @@ func (s *Service) started(answer capability.ConnectionAnswer) {
 	s.waited, s.earlierClosed = true, false
 	if s.stopping == 0 && s.owed == nil {
 		s.owe(false, answer.Begun)
+	}
+}
+
+// takeWaited takes up a start of Farol's own that only waited, at the launch or
+// in a later run of the resume: its answer comes to nobody here.
+func (s *Service) takeWaited() {
+	if begun := s.deps.Starts.Waited(); begun != 0 {
+		s.started(capability.ConnectionAnswer{Code: client.TunnelEarlierClient, Begun: begun})
 	}
 }
 

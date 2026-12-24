@@ -146,6 +146,7 @@ func (s *Service) supervise() {
 		select {
 		case <-times:
 			s.check()
+			s.takeWaited()
 			s.askAgain()
 		case <-s.ctx.Done():
 			return

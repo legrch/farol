@@ -40,6 +40,8 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 	// It outlasts the record: until then the settings name a connector that a
 	// check could still be claimed for.
 	defer s.deps.Slot.Stop()()
+	// What a start of Farol's own left to settle, this Stop speaks for.
+	s.deps.Starts.Waited()
 	s.mu.lock()
 	s.stopping++
 	s.withdraw()

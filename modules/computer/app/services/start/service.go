@@ -127,10 +127,11 @@ type Service struct {
 	mu gate
 	// running is the start or recovery under way and stop the ordinary Stop.
 	// begun counts the attempts of the first; acted is the count of the latest
-	// that sent or wrote something.
-	running      *underway
-	stop         *stopping
-	begun, acted uint64
+	// that sent or wrote something. waited is the count of a launch's or another
+	// resume's start that only waited for an earlier client, until it is taken.
+	running              *underway
+	stop                 *stopping
+	begun, acted, waited uint64
 	// lost says that an unknown runtime could not be recorded: no later start of
 	// this process may read the settings as clean.
 	lost bool

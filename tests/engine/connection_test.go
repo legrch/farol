@@ -593,6 +593,46 @@ func TestFarolFinishesAStopOnceALeftClientClosed(t *testing.T) {
 	e.end(t)
 }
 
+// A launch that resumes beside a left client gets the same settling: Farol asks
+// by itself, and the owner's start then works without a restart.
+func TestALaunchResumeThatMetALeftClientIsSettled(t *testing.T) {
+	t.Parallel()
+	fx := newFixture(t)
+	client := fx.standIn(t)
+	e := fx.start(t)
+	e.approve(fx.workspace, "write")
+	// Only a verified folder is given back without the owner.
+	e.authority("verify-folder", wire.ComputerAuthorityChange{Command: `{"kind":"computer.verify-workspace","workspaceId":"` + fx.folder + `"}`,
+		Verify: &wire.ComputerAuthorityVerify{WorkspaceId: fx.folder}})
+	e.push(client, false)
+	e.choose(client)
+	e.connects("connect")
+	e.kill(t)
+	gone(t, fx.runs(t)[0])
+	held := fx.left(t)
+	next := fx.start(t)
+	next.publish("publish-next")
+	next.push(client, false)
+	successor := true
+	got := next.launches("launch", wire.ComputerResumeLaunch{Successor: &successor})
+	if value(got.Outcome) != "unknown" || value(next.connection().EarlierClient) != "closing" {
+		t.Fatalf("the launch beside the client: %s %s, told %q", got.Status, value(got.Outcome), value(next.connection().EarlierClient))
+	}
+	must(t, held.Close())
+	for end := time.Now().Add(45 * time.Second); value(next.connection().EarlierClient) != "closed"; time.Sleep(time.Second) {
+		if time.Now().After(end) {
+			t.Fatal("Farol did not settle it:", value(next.connection().EarlierClient))
+		}
+	}
+	if len(fx.runs(t)) != 1 {
+		t.Fatal("a client was started by itself:", fx.runs(t))
+	}
+	if got := next.starts("start", "again"); got != "done" {
+		t.Fatal("the owner's start after it:", got)
+	}
+	next.end(t)
+}
+
 // Quit beside a left client costs the one wait for its lock, five seconds, and
 // the engine then ends.
 func TestAQuitBesideALeftClientWaitsForItsLockOnce(t *testing.T) {
