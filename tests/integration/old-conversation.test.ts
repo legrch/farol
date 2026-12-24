@@ -1,9 +1,12 @@
 import { randomUUID } from "node:crypto";
 import {
+  chmodSync,
   mkdtempSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import os from "node:os";
@@ -26,7 +29,7 @@ import { startSettingsCore, stopSettingsCore } from "../support/rules";
 
 vi.mock("electron", () => ({ app: {}, BrowserWindow: class {}, screen: {} }));
 
-// A conversation an earlier release left that no window can clear, read at the
+// A saved conversation an earlier release left, as it is or damaged, read at the
 // start by the real engine, and the Full check beside it, asked as the window
 // asks it and composed as the app composes it. The page, the connector and the
 // settings are scripted.
@@ -130,16 +133,34 @@ async function fullCheck(
   };
 }
 
-async function launch(record: string) {
+type Placed = Readonly<{
+  record: string;
+  /** The file's own mode, where others may read it. */
+  mode?: number;
+  /** The record directory is a link to the real one. */
+  linked?: boolean;
+}>;
+
+/** The state directory as the earlier release left it. */
+function left({ record, mode = 0o600, linked = false }: Placed) {
   const state = mkdtempSync(path.join(os.tmpdir(), "farol-old-conversation-"));
   directories.push(state);
   const folder = path.join(state, "chatgpt-conversation");
+  const real = linked ? path.join(state, "elsewhere") : folder;
+  mkdirSync(real, { mode: 0o700 });
+  if (linked) symlinkSync(real, folder);
   const file = path.join(folder, "chatgpt-conversation.json");
-  mkdirSync(folder, { mode: 0o700 });
-  writeFileSync(file, record, { mode: 0o600 });
+  writeFileSync(file, record);
+  chmodSync(file, mode);
+  return { state, folder };
+}
+
+async function launch(state: string) {
   const core = await startSettingsCore(state);
   const bridge = new RetainedConversationBridge(core.client);
-  const retained = createRetainedConversation(() => bridge);
+  // The window's notice that a file was kept aside.
+  const notice = vi.fn();
+  const retained = createRetainedConversation(() => bridge, notice);
   // What the start does before it opens the page.
   const address = await retained.recover(null);
   const session = createChatGptSession({
@@ -150,42 +171,111 @@ async function launch(record: string) {
   } as never) as ReturnType<
     typeof createChatGptSession<ProductConfigurationResult>
   >;
-  return { core, file, retained, address, session };
+  return { core, retained, notice, address, session };
 }
 
-describe.each([
+const own = "chatgpt-conversation.json";
+const untold = "chatgpt-conversation.set-aside-1.untold.json";
+const told = "chatgpt-conversation.set-aside-1.json";
+const saved = JSON.parse(written) as object;
+const newer = `${JSON.stringify({ ...saved, schema: 2 }, null, 2)}\n`;
+
+// A record no run can use is set aside whole and said, and a new conversation
+// may begin. One that is held for review, or that Go may not reach, stays where
+// it is and refuses a task that would continue it.
+const aside = { view: "new", refusal: null, file: untold, notices: 1 };
+describe.each<
+  Placed &
+    Readonly<{
+      name: string;
+      view: string;
+      refusal: string | null;
+      file: string;
+      notices: number;
+    }>
+>([
   {
     name: "unresolved",
     record: written,
     view: "review_required",
     refusal: "CHATGPT_CONVERSATION_REVIEW_REQUIRED",
+    file: own,
+    notices: 0,
   },
+  { name: "empty", record: "", ...aside },
+  { name: "cut short", record: written.slice(0, 80), ...aside },
+  { name: "newer", record: newer, ...aside },
+  { name: "too large", record: written + " ".repeat(16 * 1024), ...aside },
   {
-    name: "unreadable",
+    name: "foreign",
+    record: `${JSON.stringify(
+      {
+        ...saved,
+        state: "retained",
+        conversationUrl: "https://example.com/c/1",
+        reason: null,
+      },
+      null,
+      2,
+    )}\n`,
+    ...aside,
+  },
+  { name: "shared", record: written, mode: 0o644, ...aside },
+  {
+    name: "linked",
     record: "",
+    linked: true,
     view: "unavailable",
     refusal: "CHATGPT_CONVERSATION_STATE_FAILED",
+    file: own,
+    notices: 0,
   },
-])("a $name conversation of an earlier release", (old) => {
+])("a conversation of an earlier release: $name", (old) => {
   it("leaves the Full check to run and stays on disk", async () => {
-    const started = await launch(old.record);
+    const { state, folder } = left(old);
+    const started = await launch(state);
     try {
       expect(started.retained.view()).toBe(old.view);
       expect(started.address).toBeNull();
-      // A task that would continue the conversation is still refused.
-      expect(started.session.admissionFailure()).toMatchObject({
-        ok: false,
-        error: old.refusal,
-      });
+      expect(started.notice).toHaveBeenCalledTimes(old.notices);
+      const refused = started.session.admissionFailure();
+      if (old.refusal === null) expect(refused).toBeNull();
+      else expect(refused).toMatchObject({ ok: false, error: old.refusal });
       const check = await fullCheck(started.session);
       expect(await check.run()).toMatchObject({
         ok: true,
         evidence: { state: "send_requested" },
       });
       expect(check.send).toHaveBeenCalledTimes(1);
-      expect(readFileSync(started.file, "utf8")).toBe(old.record);
+      expect(readdirSync(folder)).toEqual([old.file]);
+      expect(readFileSync(path.join(folder, old.file), "utf8")).toBe(
+        old.record,
+      );
     } finally {
       await stopSettingsCore(started.core);
+    }
+  });
+});
+
+describe("a conversation set aside", () => {
+  it("is said at every start until the window had it, and keeps its bytes", async () => {
+    const { state, folder } = left({ record: newer });
+    // The second start has the notice read; the third has nothing to say.
+    for (const [notices, reads, file] of [
+      [1, false, untold],
+      [1, true, told],
+      [0, false, told],
+    ] as const) {
+      const started = await launch(state);
+      try {
+        expect(started.notice).toHaveBeenCalledTimes(notices);
+        expect(started.retained.view()).toBe("new");
+        if (reads) await started.retained.told();
+        expect(readdirSync(folder)).toEqual([file]);
+        expect(readFileSync(path.join(folder, file), "utf8")).toBe(newer);
+      } finally {
+        await stopSettingsCore(started.core);
+      }
     }
   });
 });
