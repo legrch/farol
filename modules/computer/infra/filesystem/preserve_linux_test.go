@@ -146,7 +146,10 @@ func TestEditKeepsTheAccessList(t *testing.T) {
 // one did not give.
 func TestEditTakesNoInheritedAccessList(t *testing.T) {
 	d, path := noteFixture(t)
-	if err := unix.Setxattr(d.Root, "system.posix_acl_default", accessList(65534), 0); err != nil {
+	// The stage directory takes the list too, and its owner has to enter it.
+	list := accessList(65534)
+	list[6] = 7
+	if err := unix.Setxattr(d.Root, "system.posix_acl_default", list, 0); err != nil {
 		t.Skip("the temporary directory takes no access lists:", err)
 	}
 	if err := os.Chmod(path, 0640); err != nil {
