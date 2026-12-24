@@ -1,6 +1,7 @@
 import { Profiler, act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
+import { revisions } from "../../apps/desktop/operations/revision";
 import { Shell } from "../../src/ui/renderer/shell";
 import { Services } from "../../src/ui/renderer/services";
 import { WindowController } from "../../src/ui/renderer/controller";
@@ -76,8 +77,12 @@ async function window_(faked: ("setTimeout" | "clearTimeout")[] = []) {
     corruptLines: 0,
     writeFailures: 0,
   };
-  // Each reply arrives from the main process as a copy of its own.
-  const operations = vi.fn(async () => structuredClone(log));
+  // Each reply arrives from the main process as a copy of its own, and none
+  // carries the log while the window holds it.
+  const told = revisions<typeof log>();
+  const operations = vi.fn(async (known?: string) =>
+    structuredClone(told(log, known)),
+  );
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", ...faked] });
   const c = new WindowController({ ...f.api, operations });
   await c.start();
@@ -123,6 +128,8 @@ it("renders nothing while nothing changes", async () => {
   await w.tick();
   expect(w.c.getSnapshot()).toBe(before);
   expect(w.commits).not.toHaveBeenCalled();
+  for (const reply of w.operations.mock.results.slice(-3))
+    expect(await reply.value).not.toHaveProperty("entries");
 }, 60_000);
 
 it("renders once for a changed row and keeps the others", async () => {
@@ -134,6 +141,39 @@ it("renders once for a changed row and keeps the others", async () => {
   const after = w.c.getSnapshot().activity;
   expect(after.filter((row, n) => row !== before[n])).toHaveLength(1);
   expect(activityGroups).toHaveBeenCalledTimes(1);
+  // Only that row crossed, and where the others stand.
+  expect(await w.operations.mock.results.at(-1)!.value).toMatchObject({
+    delta: [[0, 19_999], { id: id(19_999) }],
+  });
+}, 60_000);
+
+it("reads once at a time and shows the last state", async () => {
+  const w = await window_();
+  const answer = w.operations.getMockImplementation()!;
+  let arrive!: () => void;
+  const late = new Promise<void>((done) => (arrive = done));
+  w.operations.mockImplementationOnce(async (known) => {
+    const reply = await answer(known);
+    await late;
+    return reply;
+  });
+  // A busy command writes all along while one read takes its time.
+  const reads = w.operations.mock.calls.length;
+  for (let n = 0; n < 4; n++) {
+    w.log.entries[n] = entry(n, "failed");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1500);
+    });
+  }
+  expect(w.operations.mock.calls.length).toBe(reads + 1);
+  await act(async () => arrive());
+  await w.tick();
+  expect(
+    w.c
+      .getSnapshot()
+      .activity.slice(0, 4)
+      .map((row) => row.outcome),
+  ).toEqual(["failed", "failed", "failed", "failed"]);
 }, 60_000);
 
 it("says once that the log cannot be read", async () => {
@@ -154,6 +194,13 @@ it("goes through the log again only when the log changed", async () => {
   await act(async () => w.c.toggleSidebar(false));
   await act(async () => w.c.toggleSidebar(true));
   expect(w.commits).toHaveBeenCalled();
+  expect(activityGroups).not.toHaveBeenCalled();
+  // The activity page shows the whole log, and keeps what it has grouped.
+  await act(async () => w.c.navigate({ area: "activity" }));
+  expect(activityGroups).toHaveBeenCalled();
+  vi.mocked(activityGroups).mockClear();
+  await act(async () => w.c.toggleSidebar(false));
+  await act(async () => w.c.toggleSidebar(true));
   expect(activityGroups).not.toHaveBeenCalled();
 }, 60_000);
 

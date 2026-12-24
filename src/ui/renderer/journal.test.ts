@@ -110,3 +110,60 @@ it("refuses a reply that is not a log it can take", () => {
   expect(() => journal.read(reply([...full, entry(20_000)]))).toThrow();
   expect(journal.read(reply(full.slice(0, 1)))?.activity).toHaveLength(1);
 });
+
+it("asks from the revision it published and takes no log for unchanged", () => {
+  const journal = journalReader();
+  expect(journal.known()).toBe("");
+  const first = sent(reply(full, { revision: "r:1" }));
+  expect(journal.read(first)?.activity).toHaveLength(20_000);
+  expect(journal.known()).toBe("r:1");
+  const given = checked();
+  expect(journal.read({ unchanged: true, revision: "r:1" })).toBeNull();
+  expect(journal.known()).toBe("r:1");
+  // The same log under a new name is held under that name.
+  expect(journal.read(sent(reply(full, { revision: "r:2" })))).toBeNull();
+  expect(journal.known()).toBe("r:2");
+  expect(given()).toEqual([]);
+});
+
+it("asks for everything after a lost or a strange answer", () => {
+  const journal = journalReader();
+  journal.read(sent(reply(full, { revision: "r:1" })));
+  journal.fail();
+  expect(journal.known()).toBe("");
+  const again = journal.read(sent(reply(full, { revision: "r:1" })));
+  expect(again?.activity).toHaveLength(20_000);
+  expect(journal.read({ unchanged: true, revision: "r:9" })).toBeNull();
+  expect(journal.known()).toBe("");
+});
+
+it("builds the log from the rows it holds and the rows it is sent", () => {
+  const journal = journalReader();
+  const before = journal.read(sent(reply(full, { revision: "r:1" })))!;
+  const given = checked();
+  const after = journal.read({
+    ...sent(reply([])),
+    entries: undefined,
+    revision: "r:2",
+    since: "r:1",
+    // The oldest row is gone, one is written again and one is new.
+    delta: [[1, 9999], entry(10_000, "failed"), [10_001, 9999], entry(20_000)],
+  })!;
+  expect(journal.known()).toBe("r:2");
+  expect(given()).toEqual([2]);
+  const rows = after.activity!;
+  expect(rows).toHaveLength(20_000);
+  expect(rows[0]).toBe(before.activity![1]);
+  expect(rows[9999]!.outcome).toBe("failed");
+  expect(rows[19_999]!.id).toBe(id(20_000));
+});
+
+it("asks for everything when the delta builds on rows it does not hold", () => {
+  const journal = journalReader();
+  const delta = { entries: undefined, delta: [[0, 1]], revision: "r:3" };
+  // Nothing is held yet.
+  expect(journal.read({ ...reply([]), ...delta, since: "" })).toBeNull();
+  journal.read(sent(reply(full, { revision: "r:1" })));
+  expect(journal.read({ ...reply([]), ...delta, since: "r:2" })).toBeNull();
+  expect(journal.known()).toBe("");
+});
