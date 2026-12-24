@@ -49,6 +49,7 @@ const shownBySettings = new Set<Kind>([
   "computer.update-git-history",
   "computer.update-commands",
   "computer.update-file-policy",
+  "computer.keep-settings",
   "host.select-codex",
   "host.select-discovered-codex",
   "host.verify-codex",
@@ -576,5 +577,9 @@ export function commandAllowed(
     // The access check settles that mark.
     kind === "computer.verify-workspace",
   );
-  return !fences.pending && !fences.unknown;
+  // The owner's word on the settings that are saved asks about no unconfirmed
+  // result, and Go serves nothing until he gives it or makes his change.
+  return (
+    !fences.pending && (!fences.unknown || kind === "computer.keep-settings")
+  );
 }

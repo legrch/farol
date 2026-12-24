@@ -66,6 +66,11 @@ func hasHost(held *document.Object) bool { return held.At("nativeHosts.codex") !
 
 // edits are the kinds the write makes itself, from the parsed input.
 var edits = map[string]func(input *document.Object, now string) (service.ChangeCommand, error){
+	// The owner's word that the saved settings are what he wants.
+	"keep": func(*document.Object, string) (service.ChangeCommand, error) {
+		same := func(held *document.Object) (*document.Object, error) { return held, nil }
+		return service.ChangeCommand{Rule: same, SkipUnchanged: true}, nil
+	},
 	"general": func(in *document.Object, _ string) (service.ChangeCommand, error) {
 		return service.ChangeCommand{Edit: settings.General(in)}, nil
 	},

@@ -123,6 +123,7 @@ export async function mount({
   credentialRecovery,
   folderCheck,
   accessHeld,
+  accessStays,
 }: {
   step?: SetupStep;
   page?: SettingsPage;
@@ -138,6 +139,7 @@ export async function mount({
     | "SETTINGS_SAVED_ACCESS_HELD"
     | "SETTINGS_SAVED_ACCESS_UNPROVEN"
     | "SETTINGS_CHANGE_NOT_SAVED";
+  accessStays?: { allowed: "folder" | "writing"; folder: string };
 } = {}) {
   const f = fixture();
   let saved = value;
@@ -148,6 +150,7 @@ export async function mount({
     settings: saved,
     ...(folderCheck ? { folderCheck } : {}),
     ...(accessHeld ? { accessHeld } : {}),
+    ...(accessHeld && accessStays ? { accessStays } : {}),
   });
   const configure = async (command: ProductConfigurationCommand) => {
     if (command.kind === "setup.progress") {

@@ -22,6 +22,7 @@ const kinds = [
   "computer.update-git-history",
   "computer.update-commands",
   "computer.update-file-policy",
+  "computer.keep-settings",
   "computer.verify-workspace",
   "host.select-codex",
   "host.select-discovered-codex",

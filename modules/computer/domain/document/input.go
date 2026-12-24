@@ -113,6 +113,7 @@ var inputs = map[string]check{
 	"codexAgentFailure": strict(nil, field{"failure", oneOf("failed", "running", "outcome_unknown", "workspace_not_verified")}),
 	"codexAgent":        strict(nil, agentFields...),
 	"clearCodexHost":    strict(nil),
+	"keep":              strict(nil),
 	"clearCodexRoute":   strict(nil),
 	"codexRoute":        taskRoute,
 }

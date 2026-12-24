@@ -785,6 +785,7 @@
         "coding_task_operation_read",
         "coding_task_status",
         "coding_task_stop",
+        "computer.keep-settings",
         "confinement_policy",
         "context_session_job_failed",
         "context_upload_refused",

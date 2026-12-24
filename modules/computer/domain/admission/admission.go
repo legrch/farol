@@ -104,6 +104,7 @@ var rules = map[Command]Rule{
 	"computer.update-git-history":           guarded,
 	"computer.update-commands":              drained,
 	"computer.update-file-policy":           drained,
+	"computer.keep-settings":                stopped,
 	"computer.check-folder":                 free,
 	"computer.verify-workspace":             guarded,
 	"computer.list-workspace":               free,
@@ -146,6 +147,7 @@ var applied = map[Command][]string{
 	"computer.update-git-history":  {"history"},
 	"computer.update-commands":     {"commands"},
 	"computer.update-file-policy":  {"policy"},
+	"computer.keep-settings":       {"keep"},
 }
 
 // The commands whose change is made by the owner of the folders. VerifyFolder

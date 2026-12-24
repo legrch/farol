@@ -63,12 +63,13 @@ async function admitStartup(
   };
 }
 
-async function openConfiguration(base: DesktopBase) {
+async function openConfiguration(base: DesktopBase, done: DesktopSteps) {
   const { cells } = base;
   const { statePaths } = base.environment;
   const configuration = createConfigurationService({
     root: statePaths().state,
     desktopGoCore: cells.desk.goCore.get,
+    unanswered: done.desktopAuthority.unanswered,
   });
   cells.desk.configuration.set(configuration);
   await runDesktopStartupBoundary("configuration", () =>
@@ -134,7 +135,7 @@ export async function startDesktop(
     // unnoticed.
     // The startup lease has been released before configuration and ordinary
     // admission take the same lease. No nested owner or second lock is used.
-    const configuration = await openConfiguration(base);
+    const configuration = await openConfiguration(base, done);
     proceed();
     await startOwners(
       base,

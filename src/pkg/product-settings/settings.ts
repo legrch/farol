@@ -100,6 +100,14 @@ export const ProductConfigurationSnapshotSchema = z.discriminatedUnion(
           "SETTINGS_CHANGE_NOT_SAVED",
         ])
         .optional(),
+      // What the change that is not known as saved leaves allowed, where that
+      // is one thing: a folder, or the right to write in it. It is never saved.
+      accessStays: z
+        .strictObject({
+          allowed: z.enum(["folder", "writing"]),
+          folder: z.string().min(1).max(120),
+        })
+        .optional(),
       // Go no longer starts the lost connection again by itself. It is never
       // saved.
       keepsStopping: z.literal(true).optional(),

@@ -32,7 +32,7 @@ import { setupSections, type SetupCheckpoint } from "./setup-checklist";
 export type SetupResultState =
   "success" | "stale" | "unknown" | "pending" | "refused" | "missing";
 type SetupAction = Readonly<{
-  kind: "refresh" | "guide" | "chatgpt";
+  kind: "refresh" | "guide" | "chatgpt" | "keep";
   label: string;
   destination?: "setup-guide" | "tunnels";
 }>;
@@ -220,7 +220,7 @@ const KEEPS_STOPPING =
 
 // What Go still refuses a change of the folders for, and what ends it.
 const folderChange =
-  /^settings:computer\.(?:choose-workspace|add-workspace|remove-workspace|update-access|update-commands|update-file-policy):/u;
+  /^settings:computer\.(?:choose-workspace|add-workspace|remove-workspace|update-access|update-commands|update-file-policy|keep-settings):/u;
 const connectionChange =
   /^settings:connector\.(?:save-and-connect|start|repair|stop):/u;
 /** A refused write, by what had already happened when it was refused. */
@@ -286,10 +286,24 @@ export function savedCaveat(result: Intent | null | undefined): string | null {
   if (result?.state !== state) return null;
   return SAID_AFTER_SAVING[result.code ?? ""] ?? null;
 }
+const CHANGE_NOT_SAVED = "SETTINGS_CHANGE_NOT_SAVED";
 // A change that was refused, and one that a lost core never answered: whether the
-// second was saved is not known.
-const HELD_CHANGE =
-  "Farol stopped serving your files: your last change of access may not have been saved. Check the settings and make the change again.";
+// second was saved is not known. What stays allowed is named where Farol knows.
+const heldChange = (stays: string) =>
+  `Farol stopped serving your files: your last change of access may not have been saved. ${stays} Make the change again, or use these settings as they are.`;
+const HELD_CHANGE = heldChange("Look at the folders and their access.");
+export const KEEP_SETTINGS = "Use these settings";
+/** Go serves nothing until the owner makes his change again or keeps what is saved. */
+export function changeHeld(snapshot: WindowSnapshot): boolean {
+  return (
+    snapshot.configuration?.status === "ready" &&
+    snapshot.configuration.accessHeld === CHANGE_NOT_SAVED
+  );
+}
+// The connection refused over such a change, which is not a change itself.
+const refusedOverChange = (result: Intent): boolean =>
+  result.code === CHANGE_NOT_SAVED &&
+  result.id.startsWith("settings:connector.");
 // Go holds access that it took away and could not record until it ends, so the
 // sentence stays with the snapshot, whatever the last press answered. So does
 // the one about a change that was not saved, until the owner's next change.
@@ -297,12 +311,22 @@ export function heldSaid(snapshot: WindowSnapshot): string | null {
   const configuration = snapshot.configuration;
   const held =
     configuration?.status === "ready" ? configuration.accessHeld : undefined;
-  return held ? (SAID_AFTER_SAVING[held] ?? HELD_CHANGE) : null;
+  if (!held) return null;
+  if (held !== CHANGE_NOT_SAVED) return SAID_AFTER_SAVING[held]!;
+  const stays =
+    configuration?.status === "ready" ? configuration.accessStays : undefined;
+  if (!stays) return HELD_CHANGE;
+  return heldChange(
+    stays.allowed === "folder"
+      ? `The folder ${stays.folder} is still allowed.`
+      : `Writing in the folder ${stays.folder} is still allowed.`,
+  );
 }
 export function everyStepRefusal(
   result: Intent | null | undefined,
 ): string | null {
   if (result?.state !== "refused") return null;
+  if (refusedOverChange(result)) return HELD_CHANGE;
   return (
     SAID_ON_EVERY_STEP.find(
       (row) => row.code === result.code && (row.id ?? result.id) === result.id,
@@ -470,10 +494,28 @@ export function setupStepCheck(
       )
       .map((intent) => snapshot.setupCheckOrder?.[intent.id] ?? 0),
   );
+  // The owner's word that the saved settings stand ends what was said of a
+  // change that was not saved, and any change he made what the connection was
+  // refused for.
+  const lastApplied = (ids: RegExp) =>
+    Math.max(
+      0,
+      ...[...Object.values(snapshot.intents), ...local]
+        .filter((intent) => intent.state === "applied" && ids.test(intent.id))
+        .map((intent) => snapshot.setupCheckOrder?.[intent.id] ?? 0),
+    );
+  const keptAt = lastApplied(/^settings:computer\.keep-settings:/u);
+  const changedAt = lastApplied(folderChange);
+  const unsaved = changeHeld(snapshot);
   const refusals = intents.filter(
     (intent) =>
       intent.state === "refused" &&
       !intent.cancelled &&
+      !(
+        intent.code === CHANGE_NOT_SAVED &&
+        (snapshot.setupCheckOrder?.[intent.id] ?? 0) <
+          (refusedOverChange(intent) ? changedAt : keptAt)
+      ) &&
       // Missing order cannot establish that a refusal predates this check.
       (!snapshot.setupCheckOrder?.[intent.id] ||
         snapshot.setupCheckOrder[intent.id]! >= latestConfirmation),
@@ -551,7 +593,14 @@ export function setupStepCheck(
   const pageNotReady =
     step === "signin" && refusal?.code === "CHATGPT_ROUTE_UNAVAILABLE";
   // Before other refusals of this step and over a result that is still unknown.
-  const always = refusals.map(everyStepRefusal).find(Boolean) ?? null;
+  const always =
+    refusals
+      .map((intent) =>
+        refusedOverChange(intent)
+          ? ((unsaved ? heldSaid(snapshot) : null) ?? HELD_CHANGE)
+          : everyStepRefusal(intent),
+      )
+      .find(Boolean) ?? null;
   // A Stop that was not confirmed is answered by a Stop, a start or a connect
   // applied after it.
   const order = (intent: Intent) => snapshot.setupCheckOrder?.[intent.id] ?? 0;
@@ -581,8 +630,7 @@ export function setupStepCheck(
   const withheld = heldSaid(snapshot);
   const caveat =
     // The refusal of that same change says it better.
-    (withheld === HELD_CHANGE &&
-    refusals.some((intent) => intent.code === "SETTINGS_CHANGE_NOT_SAVED")
+    (unsaved && refusals.some((intent) => intent.code === CHANGE_NOT_SAVED)
       ? null
       : withheld) ??
     (newest && refusals.some((intent) => order(intent) > order(newest))
@@ -617,8 +665,9 @@ export function setupStepCheck(
                     ? "Sign-in could not be checked. Try again; if it keeps failing, quit and reopen Farol."
                     : `${label} could not be checked. Review this step before continuing.`)));
   // Signing in happens on the ChatGPT page: a guide is not the step.
-  const refusalAction: SetupAction =
-    turnedAway && !blockingRefusal
+  const refusalAction: SetupAction = unsaved
+    ? { kind: "keep", label: KEEP_SETTINGS }
+    : turnedAway && !blockingRefusal
       ? { kind: "guide", label: "Open OpenAI Tunnels", destination: "tunnels" }
       : refusal?.code === "CHATGPT_SIGN_IN_REQUIRED" || pageNotReady
         ? { kind: "chatgpt", label: "Open ChatGPT" }
@@ -761,18 +810,20 @@ export function setupStepCheck(
           }
         : null,
     action:
-      state === "success" || keyLeft
+      state === "success" || (keyLeft && !unsaved)
         ? null
-        : state === "unknown" || state === "pending"
-          ? { kind: "refresh", label: "Refresh status" }
-          : step === "signin" && observation?.state === "unknown"
-            ? { kind: "refresh", label: "Check again" }
-            : state === "refused"
-              ? refusalAction
-              : {
-                  kind: "guide",
-                  label: "Read the setup guide",
-                  destination: "setup-guide",
-                },
+        : unsaved && state !== "pending"
+          ? refusalAction
+          : state === "unknown" || state === "pending"
+            ? { kind: "refresh", label: "Refresh status" }
+            : step === "signin" && observation?.state === "unknown"
+              ? { kind: "refresh", label: "Check again" }
+              : state === "refused"
+                ? refusalAction
+                : {
+                    kind: "guide",
+                    label: "Read the setup guide",
+                    destination: "setup-guide",
+                  },
   };
 }
