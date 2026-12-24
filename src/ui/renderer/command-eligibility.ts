@@ -109,6 +109,54 @@ export function credentialRecoveryMatches(snapshot: WindowSnapshot): boolean {
 // that command, and only while the exact recovery is retained.
 const recoverableAttempt = /^settings:connector\.save-and-connect:/u;
 
+/**
+ * An uncertain save-and-connect receipt the current document has outgrown.
+ * The receipt itself is never rewritten: it keeps its recorded outcome in
+ * Activity. It stops fencing only when all of these hold:
+ *   - a later save-and-connect of this window was a recovery retry that named
+ *     a fence identity, which main admits only over exactly that retained
+ *     recovery;
+ *   - that retry's own receipt says the credential step saved the key and the
+ *     retry ended known (applied, or refused after the save, such as a Start
+ *     refusal), so a refusal that saved nothing never counts;
+ *   - the snapshot now shows the fence settled past that identity and the key
+ *     stored.
+ */
+export function attemptOutgrown(
+  intent: Intent,
+  snapshot: WindowSnapshot,
+  local: readonly Intent[] = [],
+): boolean {
+  if (earlierClientClosed(intent, snapshot)) return true;
+  if (
+    !recoverableAttempt.test(intent.id) ||
+    intent.state === "pending" ||
+    (intent.state !== "unknown" && intent.code !== "SETTINGS_WRITE_FAILED") ||
+    snapshot.configuration?.status !== "ready"
+  )
+    return false;
+  const settings = snapshot.configuration.settings;
+  const order = snapshot.setupCheckOrder?.[intent.id];
+  if (
+    settings.setup.connect.outcomeUnknown ||
+    settings.connectors.secureMcp.credential !== "stored" ||
+    !order
+  )
+    return false;
+  return [...Object.values(snapshot.intents), ...local].some((receipt) => {
+    const retry = snapshot.recoveryRetries?.[receipt.id];
+    return (
+      retry !== undefined &&
+      receipt.id !== intent.id &&
+      recoverableAttempt.test(receipt.id) &&
+      (receipt.state === "applied" || receipt.state === "refused") &&
+      receipt.connectorSetup?.credentials === "saved" &&
+      (snapshot.setupCheckOrder?.[receipt.id] ?? 0) > order &&
+      settings.revision > retry.revision
+    );
+  });
+}
+
 // What a Stop or a start says where an earlier connection's client was still
 // open. Go asks about it by itself; the window says only what Go told it.
 const earlierClientSentences = {
@@ -156,54 +204,6 @@ function earlierClientClosed(intent: Intent, snapshot: WindowSnapshot) {
     configuration.earlierClient === "closed" &&
     !configuration.settings.setup.connect.outcomeUnknown
   );
-}
-
-/**
- * An uncertain save-and-connect receipt the current document has outgrown.
- * The receipt itself is never rewritten: it keeps its recorded outcome in
- * Activity. It stops fencing only when all of these hold:
- *   - a later save-and-connect of this window was a recovery retry that named
- *     a fence identity, which main admits only over exactly that retained
- *     recovery;
- *   - that retry's own receipt says the credential step saved the key and the
- *     retry ended known (applied, or refused after the save, such as a Start
- *     refusal), so a refusal that saved nothing never counts;
- *   - the snapshot now shows the fence settled past that identity and the key
- *     stored.
- */
-export function attemptOutgrown(
-  intent: Intent,
-  snapshot: WindowSnapshot,
-  local: readonly Intent[] = [],
-): boolean {
-  if (earlierClientClosed(intent, snapshot)) return true;
-  if (
-    !recoverableAttempt.test(intent.id) ||
-    intent.state === "pending" ||
-    (intent.state !== "unknown" && intent.code !== "SETTINGS_WRITE_FAILED") ||
-    snapshot.configuration?.status !== "ready"
-  )
-    return false;
-  const settings = snapshot.configuration.settings;
-  const order = snapshot.setupCheckOrder?.[intent.id];
-  if (
-    settings.setup.connect.outcomeUnknown ||
-    settings.connectors.secureMcp.credential !== "stored" ||
-    !order
-  )
-    return false;
-  return [...Object.values(snapshot.intents), ...local].some((receipt) => {
-    const retry = snapshot.recoveryRetries?.[receipt.id];
-    return (
-      retry !== undefined &&
-      receipt.id !== intent.id &&
-      recoverableAttempt.test(receipt.id) &&
-      (receipt.state === "applied" || receipt.state === "refused") &&
-      receipt.connectorSetup?.credentials === "saved" &&
-      (snapshot.setupCheckOrder?.[receipt.id] ?? 0) > order &&
-      settings.revision > retry.revision
-    );
-  });
 }
 
 const editReceipt =
