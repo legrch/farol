@@ -19,7 +19,7 @@ import {
   PromotionLeaseLost,
   type PromotionFence,
   type PromotionLeaseFence,
-} from "../../apps/desktop/host/fence";
+} from "./fence";
 import { orderAnswer, orderTable } from "./order";
 import {
   ProductTaskSchema,
