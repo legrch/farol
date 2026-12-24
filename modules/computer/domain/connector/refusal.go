@@ -35,6 +35,8 @@ const (
 	RefusedWorkspaceLimit  Refusal = "CONNECTOR_WORKSPACE_LIMIT"
 	RefusedDoctor          Refusal = "CONNECTOR_DOCTOR_FAILED"
 	RefusedUnreachable     Refusal = "CONNECTOR_RUNTIME_UNREACHABLE"
+	// RefusedStartLimit: too many sessions were opened lately; time alone helps.
+	RefusedStartLimit Refusal = "CONNECTOR_START_LIMIT"
 	// Why a confirmed close did not settle recovery.
 	RefusedRecoveryPending   Refusal = "CONNECTOR_RECOVERY_PENDING_OPERATION"
 	RefusedRecoveryAuthority Refusal = "CONNECTOR_RECOVERY_AUTHORITY_UNAVAILABLE"

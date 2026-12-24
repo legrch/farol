@@ -213,6 +213,11 @@ func (a *attempt) start(repair, resume bool) Outcome {
 	if refusal != nil {
 		return a.end(connector.Refusal(refusal.Error()))
 	}
+	// Asked before anything is stopped, so that the limit is a certain refusal:
+	// also where a recovery already stopped what it lost, and recorded that.
+	if deps.Session.LimitReached(a.kept) {
+		return s.answer(a.kept, Refused, string(connector.RefusedStartLimit))
+	}
 	if repair {
 		if !a.permitted() {
 			return a.withdrawn()

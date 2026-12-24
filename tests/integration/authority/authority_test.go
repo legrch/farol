@@ -302,6 +302,7 @@ type session struct {
 }
 
 func (s session) Binding() (connector.Binding, bool) { return s.d.Binding() }
+func (session) LimitReached(context.Context) bool    { return false }
 func (s session) Last() connector.Session {
 	binding, open := s.Binding()
 	return connector.Session{Binding: binding, Open: open}

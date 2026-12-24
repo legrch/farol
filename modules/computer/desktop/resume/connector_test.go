@@ -78,6 +78,7 @@ func (o *outside) Binding() (connector.Binding, bool) {
 	}
 	return *o.binding, true
 }
+func (o *outside) LimitReached(context.Context) bool { return false }
 func (o *outside) Last() connector.Session {
 	binding, open := o.Binding()
 	return connector.Session{Binding: binding, Open: open}

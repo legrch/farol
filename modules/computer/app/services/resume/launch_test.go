@@ -2,9 +2,11 @@ package resume
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	connector "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/modules/computer/domain/document"
 )
 
@@ -82,6 +84,28 @@ func TestAWriteBetweenThePlanAndTheFirstCheckEndsTheResume(t *testing.T) {
 		t.Fatalf("%s after %d reads", got, reads)
 	}
 	w.expect("")
+}
+
+// A start refused for the number made lately sent nothing: it is owed, and goes
+// on once the window has moved.
+func TestAStartBeyondTheLimitIsOwed(t *testing.T) {
+	w := compose(t, older(ready()))
+	limited := true
+	w.start = func(context.Context) capability.ResumeAnswer {
+		if limited {
+			return capability.ResumeAnswer{Status: capability.RecordRefused, Code: string(connector.RefusedStartLimit)}
+		}
+		return stopped
+	}
+	if got := w.launch(); got != Waiting || w.pending() != 1 {
+		t.Fatal(got, w.pending())
+	}
+	w.events()
+	w.set(func() { limited = false })
+	w.fire()
+	if events := w.events(); !strings.HasSuffix(events, "start") {
+		t.Fatal(events)
+	}
 }
 
 func TestAnUnknownAnswerIsNeverARefusalAndNothingRepeatsIt(t *testing.T) {

@@ -52,6 +52,26 @@ it("reports an unavailable bundled helper without asking for a separate installa
     destination: "setup-guide",
   });
 });
+it("says when a start refused for the number made lately can be tried again", async () => {
+  const h = await mount({ step: "connection" });
+  const snapshot = syntheticSnapshot(
+    h.c.getSnapshot(),
+    "connection",
+    "refused",
+  );
+  const id = "settings:connector.start:synthetic";
+  const result = setupStepCheck(
+    {
+      ...snapshot,
+      intents: {
+        [id]: { id, state: "refused", code: "CONNECTOR_START_LIMIT" },
+      },
+    },
+    "connection",
+  );
+  expect(result.state).toBe("refused");
+  expect(result.cause).toContain("Wait up to ten minutes");
+});
 const states = [
   "success-current",
   "success-stale",

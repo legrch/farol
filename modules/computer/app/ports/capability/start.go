@@ -121,6 +121,9 @@ type StartSession interface {
 	// Open answers a *connector.OpenError where it can say how it ended; any
 	// other error may have published.
 	Open(context.Context, OpenRequest) (Opened, error)
+	// LimitReached reports that an Open would be refused for the number made
+	// already: nothing is stopped or written for a start then.
+	LimitReached(context.Context) bool
 	// Binding is the open session's; false where none is open.
 	Binding() (connector.Binding, bool)
 	// Last is the open session or the last one closed, from memory.

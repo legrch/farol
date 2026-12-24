@@ -35,6 +35,38 @@ func TestAStartRunsInItsOrder(t *testing.T) {
 	}
 }
 
+// An exhausted limit is a certain refusal: nothing is stopped, sent or written,
+// and the next start is a start like any other.
+func TestAStartBeyondTheLimitIsRefusedWithNothingTouched(t *testing.T) {
+	for name, command := range map[string]StartCommand{"a start": {}, "a resume": {Resume: true}} {
+		w, s := newWorld(t, "stopped")
+		w.answers["limit"] = "reached"
+		outcome := run(t, s, command)
+		if outcome.Status != Refused || outcome.Code != string(connector.RefusedStartLimit) ||
+			!slices.Equal(w.calls(), []string{"original-stop"}) {
+			t.Fatal(name, outcome.Status, outcome.Code, w.calls())
+		}
+		delete(w.answers, "limit")
+		if outcome = run(t, s, command); outcome.Status != Done {
+			t.Fatal(name, "the start after the window:", outcome.Status, outcome.Code)
+		}
+	}
+	w, s, _ := lost(t)
+	w.answers["limit"] = "reached"
+	outcome := run(t, s, StartCommand{Repair: true})
+	if outcome.Status != Refused || outcome.Code != string(connector.RefusedStartLimit) || !w.running || len(w.orders) != 0 {
+		t.Fatal("a repair beyond the limit stopped what runs:", outcome.Status, outcome.Code, w.calls())
+	}
+	// A recovery stops what it lost first: that is recorded, and the start after
+	// it is refused all the same.
+	w, s, original := lost(t)
+	w.answers["limit"] = "reached"
+	recovered := recovery(t, s, RecoverCommand{Original: original})
+	if recovered.Status != Refused || recovered.Code != string(connector.RefusedStartLimit) || len(w.opened) != 0 || w.called("runtime:unknown") {
+		t.Fatal(recovered.Status, recovered.Code, w.calls())
+	}
+}
+
 func TestASecondStartIsRefusedAtOnce(t *testing.T) {
 	w, s := newWorld(t, "stopped")
 	var second, held Outcome

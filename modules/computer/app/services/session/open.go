@@ -114,6 +114,23 @@ func (s *Service[A]) Open(ctx context.Context, cmd OpenCommand) (*OpenResult, er
 	return result, nil
 }
 
+// OpenLimitQuery asks whether the present window admits one more Open.
+type OpenLimitQuery struct{}
+
+// OpenLimitResult is its answer. Reached: an Open asked now would be refused,
+// and the window alone changes that.
+type OpenLimitResult struct{ Reached bool }
+
+// OpenLimit is asked before anything is stopped or written for an Open. Time
+// only frees room, so a false answer still holds for a caller that alone opens.
+func (s *Service[A]) OpenLimit(ctx context.Context, _ OpenLimitQuery) (*OpenLimitResult, error) {
+	if err := s.enter(ctx); err != nil {
+		return nil, err
+	}
+	defer s.admission.Leave()
+	return &OpenLimitResult{Reached: !s.openAttemptAvailable()}, nil
+}
+
 // openAttemptAvailable forgets claimed attempts older than OpenWindow and
 // reports whether another fits. A clock that moved backwards keeps an attempt
 // (a negative age is inside the window), so it can only delay, never widen.

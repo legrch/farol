@@ -349,6 +349,7 @@ func (s session) Binding() (connector.Binding, bool) {
 	}
 	return *s.d.binding, true
 }
+func (session) LimitReached(context.Context) bool { return false }
 
 func (s session) Last() connector.Session {
 	binding, open := s.Binding()
