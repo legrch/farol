@@ -196,14 +196,24 @@ when called through `DispatchObserved`; its ACK does not reassign terminal facts
 to the Message operation.
 
 A start whose reply was lost is settled by reading, never by sending again.
-`NewTurn` (port `client.TurnFinder`) takes the thread and the last turn known
-before the send, or the thread alone when it had none, and reads only
-`thread/read` and `thread/turns/list`. It answers `one` with that turn's ID when
-the exact project/writer/model-bound thread has exactly one newer turn and the
-same page reaches the known, ended turn; with no known turn, when the thread has
-one turn and no more. A known turn also needs the follow-up witness, which covers
-the newest-first order. `one` says there is one such turn, not that the lost send
-made it: a turn started by hand in Codex reads the same.
+`NewTurn` (port `client.TurnFinder`) takes the thread, the last turn known
+before the send (or the thread alone when it had none) and the caller's
+comparison for the sent message, and reads only `thread/read`,
+`thread/turns/list` and `thread/items/list`. It answers `one` with that turn's ID
+when all of this holds: the exact project/writer/model-bound thread has exactly
+one newer turn; the same page reaches the known, ended turn, or with no known
+turn the thread has one turn and no more; and the first user message of that turn
+is one plain text, with no marked span, that the comparison accepts. A known turn
+also needs the follow-up witness, which covers the newest-first order.
+
+The journal keeps no message, only the operation digest over the whole intention,
+the message and, for a dispatch-scoped follow-up, the expected parent dispatch.
+So the owner of the journal computes that digest for the text Codex shows, the
+way it did for the send, and compares. A turn somebody started by hand in Codex
+does not settle the operation unless it opens with exactly the sent text. Whether
+an installed Codex gives the text back unchanged is not established: its schema
+names the fields and says nothing of the bytes. A changed, prefixed or split text
+is `unknown`, never a guess.
 
 `none` is proven at no moment, so this client never answers it. A server that
 accepted a start may run it later, after the sending client and its connection

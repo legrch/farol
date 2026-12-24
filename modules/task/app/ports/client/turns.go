@@ -11,7 +11,8 @@ import (
 type NewTurnAnswer string
 
 const (
-	// OneNewTurn says the thread has exactly one turn past the known one.
+	// OneNewTurn says the thread has exactly one turn past the known one, and
+	// that it opens with the message of the lost start.
 	OneNewTurn NewTurnAnswer = "one"
 	// NoNewTurn says the lost start made no turn and never will.
 	NoNewTurn NewTurnAnswer = "none"
@@ -29,6 +30,10 @@ type NewTurn struct {
 // TurnFinder reads one exact thread and sends nothing. known names the thread and
 // the last turn known before the start was sent, or no turn when the thread had
 // none. Whatever cannot be read is NewTurnUnknown, so there is no error.
+//
+// sent reports whether a text is the message of the lost start. The journal keeps
+// no message, only a digest over the whole intention, so its owner computes that
+// digest for the text as it did for the send and compares the two.
 type TurnFinder interface {
-	NewTurn(ctx context.Context, binding task.Binding, known task.Reference) NewTurn
+	NewTurn(ctx context.Context, binding task.Binding, known task.Reference, sent func(message string) bool) NewTurn
 }
