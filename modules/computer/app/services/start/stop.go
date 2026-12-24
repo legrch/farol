@@ -359,10 +359,16 @@ func (s *Service) ordered(until context.Context, asked order, seen *capability.S
 	// follows another halt is a start, which takes the client's lock first.
 	if asked.parent == "" && s.deps.Desktop.Fresh() && !asked.under && !s.deps.Tunnel.State().Running && s.confirmed(kept) {
 		var left error
-		if asked.ordinary {
+		switch _, open := s.deps.Session.Binding(); {
+		case asked.ordinary:
 			left = s.deps.Tunnel.Stop()
+			session.ClientGone = left == nil
+		case open && !s.deps.Tunnel.State().Unresolved:
+			// The client's lock says whether the endpoint's files still have a
+			// reader; what the halt comes to does not hang on it. Over an
+			// unresolved tunnel nothing is asked: a Stop would make that final.
+			session.ClientGone = s.deps.Tunnel.Stop() == nil
 		}
-		session.ClientGone = asked.ordinary && left == nil
 		closure, err := s.deps.Session.Close(kept, session)
 		came := ended(errors.Join(left, err) == nil)
 		if left != nil {

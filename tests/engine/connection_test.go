@@ -4,6 +4,7 @@ package engine
 
 import (
 	"encoding/base64"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -255,6 +256,52 @@ func TestAKilledClientsSessionIsToldAsLost(t *testing.T) {
 	}
 	e.refused("computer.connector.health", health, "")
 	e.end(t)
+}
+
+// The engine that follows a killed one has a fresh session: it owned no tunnel
+// before it, and its halt over a lost client closes the session without the
+// client's Stop. The endpoint's directory goes with the session all the same.
+func TestALostClientsEndpointGoesInAFreshSession(t *testing.T) {
+	t.Parallel()
+	fx, e, client := serving(t)
+	e.kill(t)
+	gone(t, fx.runs(t)[0])
+
+	next := fx.start(t)
+	next.publish("publish-next")
+	next.push(client, false)
+	if resumed := next.resumes("launch", false); resumed.Status != "done" || value(resumed.Outcome) != "skipped" {
+		t.Fatalf("the launch after a kill: %s %s", resumed.Status, value(resumed.Outcome))
+	}
+	if got := next.starts("start", "owner"); got != "done" {
+		t.Fatal("the owner's start after a kill:", got)
+	}
+	health, _ := next.reads(next.session(""))
+	pid, err := strconv.Atoi(strings.TrimPrefix(health.ExpectedInstanceId, standInPrefix))
+	must(t, err)
+	contracts := fx.contracts(t)
+	private := filepath.Dir(contracts[len(contracts)-1])
+	_, err = os.Lstat(private)
+	must(t, err)
+	// The recovery finds no client to run, so no other session follows.
+	must(t, os.Rename(client.executable.Path, client.executable.Path+".away"))
+	must(t, syscall.Kill(pid, syscall.SIGKILL))
+	gone(t, fx.runs(t)[1])
+	for deadline, number := time.Now().Add(answerBound), 0; ; number++ {
+		next.ok("computer.connector.signal", wire.ComputerConnectorSignal{Kind: "sample"}, "sample-"+strconv.Itoa(number))
+		if seen := next.connection(); !seen.Running && !seen.Starting && seen.Session != nil && !seen.Session.Open {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the lost client: %+v", next.connection())
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	next.session("lost")
+	if _, err := os.Lstat(private); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal("the lost session's directory stayed", private, err)
+	}
+	next.end(t)
 }
 
 // serving is a run whose connector serves one approved folder.
