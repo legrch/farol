@@ -325,18 +325,30 @@ func (s *Service) freeze(ctx context.Context) error {
 			return ErrEffectUnsettled
 		}
 	}
-	if !uncertain {
-		return nil
-	}
-	if _, err := s.load(ctx); err != nil {
-		return err
+	if uncertain {
+		if _, err := s.load(ctx); err != nil {
+			return err
+		}
 	}
 	for _, a := range s.attempts {
 		if a.uncertain && !a.over {
 			return ErrEffectUnsettled
 		}
 	}
+	s.reread(ctx)
 	return nil
+}
+
+// reread asks once more for the outcome of each uncertain attempt, and changes
+// nothing that was offered. The owner of the edits keeps a record of its own for
+// each and judges it after this: only a read that finds the durable end of the
+// edit settles that, so an answer without one, or none, leaves it as it was.
+func (s *Service) reread(ctx context.Context) {
+	for _, a := range s.attempts {
+		if a.uncertain {
+			_, _ = s.outcomes.Observe(ctx, s.selection(a.binding), Observation{WorkspaceID: a.binding.WorkspaceID, RelativePath: a.binding.RelativePath})
+		}
+	}
 }
 
 // note keeps what a load shows of the folders of the uncertain attempts. Each is

@@ -729,8 +729,17 @@ func TestEachLostEditIsSettledByItsOwnFolder(t *testing.T) {
 		store.check(second)
 		lost(t, s, o, "two", second)
 		row.after(store)
+		executes, saves := o.executes, store.saves
 		if err := s.freeze(context.Background()); (err == nil) != row.clean {
 			t.Error(name, err)
+		}
+		// Their owner judges its records after this, so each is read once more.
+		read := 0
+		if row.clean {
+			read = 2
+		}
+		if o.observes != read || o.executes != executes || store.saves != saves {
+			t.Error(name, o.observes, o.executes, store.saves)
 		}
 	}
 }
