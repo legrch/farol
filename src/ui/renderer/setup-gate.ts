@@ -196,6 +196,8 @@ export function setupStepCheck(
     intents.some(
       (i) =>
         i.state === "unknown" &&
+        // A read of the saved settings answered it; see answeredByRead.
+        !i.savedValueRead &&
         !attemptOutgrown(i, snapshot, local) &&
         !deliveredUnknownEdit(i, snapshot) &&
         !(
@@ -293,6 +295,7 @@ export function setupStepCheck(
     step === "folders" ? workspaceRootChangeRemedy(refusal?.code) : null;
   const refusalCause =
     folderRefusal(refusal) ??
+    (refusal?.code === "SETTINGS_NOT_SAVED" ? NOT_SAVED : null) ??
     rootRemedy ??
     preSubmitRemedy ??
     (helperMissing

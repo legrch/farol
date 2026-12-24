@@ -52,6 +52,28 @@ it("reports an unavailable bundled helper without asking for a separate installa
     destination: "setup-guide",
   });
 });
+it("says that a refused step saved nothing", async () => {
+  const h = await mount({ step: "connection" });
+  const id = "settings:connector.configure:";
+  const snapshot = syntheticSnapshot(
+    h.c.getSnapshot(),
+    "connection",
+    "refused",
+  );
+  const result = setupStepCheck(
+    {
+      ...snapshot,
+      intents: {
+        [id]: { id, state: "refused", code: "SETTINGS_NOT_SAVED" },
+      },
+    },
+    "connection",
+  );
+  // The earlier check of this step stands, so the refusal is under its action.
+  expect(result.actionError?.cause).toBe(
+    "Not saved: Farol could not write its settings, and the saved ones are as they were. Try again.",
+  );
+});
 const states = [
   "success-current",
   "success-stale",

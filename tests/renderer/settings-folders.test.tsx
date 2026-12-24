@@ -618,6 +618,21 @@ describe("Setup Folders page", () => {
     );
   });
 
+  it("asks for no more of a lost removal once the settings were read", async () => {
+    const h = await folders(reducible());
+    h.reply(async () => {
+      throw Error("scripted lost removal acknowledgement");
+    });
+    await h.click("Remove scratch");
+    await vi.waitFor(() =>
+      expect(h.host.textContent).toContain("could not be confirmed"),
+    );
+    await h.click("Refresh status");
+    await vi.waitFor(() =>
+      expect(h.host.textContent).not.toContain("could not be confirmed"),
+    );
+  });
+
   it("says once why Go refused a removal", async () => {
     const h = await folders(reducible());
     h.reply(async () => ({
