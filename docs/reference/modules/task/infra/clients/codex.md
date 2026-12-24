@@ -94,9 +94,11 @@ and the start itself is not detected.
 
 A changed executable can act only by being started: bytes swapped in between
 their measurement and the start would run as the proxy and carry every later
-request and effect. After the start a change on disk does not reach the running
-proxy and only means that the selected Codex is no longer the one the grant
-names, so no further effect may be sent once it is seen. The native boundary
+request and effect. After the start a change on disk only means that the selected
+Codex is no longer the one the grant names, so no further effect may be sent once
+it is seen. That a new file at the name, or a write into the running image, does
+not reach the proxy already started rests on the operating system and is not
+checked here. The native boundary
 therefore hashes the executable in full before every start. Any other
 verification hashes it only when the boundary has no full measurement to rest
 on: none yet, or the name no longer leads to the measured file with the same
@@ -109,9 +111,9 @@ Those times show a write, a rename, a change of mode and new times set with
 `utimes`, since a user cannot set the change time back. They do not show at once
 a store through a writable shared mapping that already existed when the file was
 read: on macOS they move only when the mapping goes away, so such a change stays
-unseen until then or until the next start. Nothing runs from it, because the
-running proxy was started from bytes read in full and the next start reads them
-in full again.
+unseen until then or until the next start. It starts nothing: the running proxy
+was started before, from bytes read in full, and the next start reads them in
+full again.
 
 One composition takes its grant check and its clients from the same
 `NewNative`. Their boundaries share the latest measurement and nothing else: each
@@ -119,6 +121,18 @@ keeps its own account of the socket, scratch and executable it has seen. So the
 first operation of a client reads an unchanged executable twice, once for the
 grant and once before the start. The measurement lives in memory only and is
 never stored or restored.
+
+`Revisions.Head` names the commit a worktree is at, for a handoff that expects
+one. It reads Git metadata through the reader the boundary uses and starts no
+process, so no hook, configuration or environment of the repository takes part.
+It follows `HEAD` through at most five symbolic refs, reads a ref from its own
+file or else from `packed-refs` (at most 8 MiB), takes a worktree's own refs
+from its Git directory and every other from the common one, and accepts SHA-1 and
+SHA-256 names. A ref that is missing or odd, a name with characters outside
+letters, digits, `.`, `_` and `-`, and a reftable repository are unavailable,
+never guessed; the boundary accepts no reftable repository either. A read that a
+change crossed is made once more. The object itself is not read, and nothing
+keeps the folder at the answer.
 
 The portable `task.codex.selected.read` method is registered only on an admitted
 connector when trusted composition explicitly selects `NativeLaunch.CodexRead`

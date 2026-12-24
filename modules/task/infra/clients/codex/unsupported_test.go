@@ -18,4 +18,7 @@ func TestNativeBoundaryIsUnavailableOffDarwinAndLinux(t *testing.T) {
 	if p, err := b.Launch(context.Background(), Selection{}); p != nil || !errors.Is(err, task.ErrUnavailable) {
 		t.Fatal("launch", err)
 	}
+	if id, err := (Revisions{}).Head(context.Background(), task.Root{}); id != "" || !errors.Is(err, task.ErrUnavailable) {
+		t.Fatal("revision", id, err)
+	}
 }
