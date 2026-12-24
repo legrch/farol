@@ -193,6 +193,16 @@ export class SecureMcpConnectorRuntime {
       : null;
   }
 
+  // The tunnel as last known, for the support report.
+  lastKnown(): Pick<ComputerTunnelState, "running" | "unresolved" | "exit"> {
+    const { exit } = this.state;
+    return {
+      running: this.isRunning(),
+      unresolved: this.hasUnresolvedEffect(),
+      ...(exit ? { exit } : {}),
+    };
+  }
+
   // As Go's owner of the starts shows it; what the tunnel last said stands
   // where it shows nothing.
   isRunning(): boolean {

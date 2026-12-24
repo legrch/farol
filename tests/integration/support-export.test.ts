@@ -109,6 +109,7 @@ type Core = "running" | "none" | "gone";
 async function scene(
   core: Core = "running",
   held: "read" | "unreadable" | "absent" = "read",
+  hostFacts: () => object = () => ({}),
 ) {
   const root = realpathSync(
     await fs.mkdtemp(path.join(os.tmpdir(), "farol-support-export-")),
@@ -163,6 +164,7 @@ async function scene(
       productAgentCapabilityAvailable: () => false,
       routeBRuntime: () => null,
       taskSurfaceFailures: new Map(),
+      hostFacts,
     }),
   );
   // The window's command through every guard main has on its way.
@@ -378,6 +380,41 @@ describe("content-free support export", () => {
     );
     expect(content.toString("utf8")).not.toContain(workspace.workspaceId);
   });
+
+  // What ended, and on what, is in no log where the engine is gone.
+  it.each(["running", "none"] as const)(
+    "says what ended and what it runs on, with a core %s",
+    async (core) => {
+      const facts = {
+        osVersion: "15.1.0",
+        engineSha256: "d".repeat(64),
+        update: { phase: "failed", code: "UPDATE_NETWORK_FAILURE" },
+        tunnel: { running: false, unresolved: true, exited: true, exitCode: 1 },
+        ends: [
+          {
+            at: "2026-12-23T10:00:00.000Z",
+            source: "go-backend",
+            phase: "active",
+            event: "child-close",
+            code: "backend_child_closed",
+            state: "observed",
+            signal: "SIGKILL",
+            forced: false,
+          },
+        ],
+      };
+      const s = await scene(core, "read", () => facts);
+      expect(await s.run()).toMatchObject({ ok: true });
+      const { report } = await s.written();
+      expect(report).toMatchObject({
+        system: { osVersion: facts.osVersion },
+        engine: { sha256: facts.engineSha256 },
+        update: facts.update,
+        tunnel: facts.tunnel,
+        ends: facts.ends,
+      });
+    },
+  );
 
   it("names a removed folder's operations as unknown, whatever the desktop queued", async () => {
     const s = await scene();

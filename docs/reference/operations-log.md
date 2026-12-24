@@ -441,10 +441,31 @@ settings from their own owners, writes the file and answers its name, size and
 SHA-256. It does not flush the desktop's queue: what waits there is not in the
 report.
 
+The desktop also sends what a fault is found by, which is in no log once the
+engine is gone:
+
+- `system.osVersion`, the macOS version;
+- `engine.sha256`, the digest of the engine binary this build declares; `build`
+  already names the application's version and source;
+- `update`, the updater's phase with its code, what blocks it and the version;
+- `tunnel`, whether it runs or is unresolved, and its exit code or signal;
+- `ends`, up to 16 of the latest ends of the engine and of the tunnel since the
+  application started, each with its time, source, phase, event, code, state,
+  exit code, signal and whether it was forced.
+
+Each is a closed word or a number. The desktop leaves out whatever does not fit
+the wire's shape, and the core takes nothing else, so a member nobody knew of is
+absent and never refuses a report. Nothing of them survives a restart of the
+application.
+
 `domain/evidence` is the allowlist: only the members named there leave, so a new
-field of an entry or of the settings does not appear by itself. The report without
-its operations is at most 64 KiB and the whole at most 12 MiB, or it is refused
-with `SUPPORT_EXPORT_TOO_LARGE`. As in the Activity view, a log directory or a
+field of an entry or of the settings does not appear by itself. The kind, path and
+code of a rejected report are read back from files and are reported as
+`unrecognized` where they are not shaped like words of the schema. The report
+without its operations is at most
+64 KiB, or it is refused with `SUPPORT_EXPORT_TOO_LARGE`, and the whole at most
+12 MiB. A log that does not fit loses its oldest entries in the report, not in the
+log, and `operations.omittedEntries` says how many. As in the Activity view, a log directory or a
 segment that cannot be opened counts in `corruptLines`. A report is marked
 `readIncomplete` when a segment written within the last minute ends in an append
 that was not completed, or the log was not read at all; an older torn line counts
@@ -469,16 +490,17 @@ settings can be read and the core runs.
 
 A report is wanted most when no core runs. `farol export-support` is one run of
 the bundled executable: it reads the same request from stdin, builds the report
-with the same domain code and writes it through the same writer, then answers one
-line, the receipt with exit 0 or a code with exit 1. It opens no log, no settings,
-no state and no network and starts nothing, so its report says
-`SETTINGS_READ_FAILED` and `readIncomplete`, with the desktop's counts and no
-entries. Desktop runs it only where there is no core or the command never left for
-it, never after any other failure, and says after it that the report holds no log
-and no settings. It rechecks the declaration, the resources and
-the executable as a launch does, passes no environment and stops the run after 25
-seconds, which is unknown: Go answers by itself after 20, and a kill at that same
-moment would turn its clear answer into an unknown one.
+with the same domain code and writes it through the same writer, then answers
+one line, the receipt with exit 0 or a code with exit 1. It opens no log, no
+settings, no state and no network and starts nothing, so its report says
+`SETTINGS_READ_FAILED` and `readIncomplete`, with the desktop's counts and the
+members a fault is found by, and no entries. Desktop runs it only where there is
+no core or the command never left for it, never after any other failure, and
+says after it that the report holds no log and no settings. It rechecks the
+declaration, the resources and the executable as a launch does, passes no
+environment and stops the run after 25 seconds, which is unknown: Go answers by
+itself after 20, and a kill at that same moment would turn its clear answer into
+an unknown one.
 
 A chosen folder may stop answering, and the desktop's request would end after 30
 seconds and take the whole connection with it. So the report is built and written

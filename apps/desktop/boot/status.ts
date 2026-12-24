@@ -205,12 +205,15 @@ export function composeStatus(
     );
   }
 
-  const { reportQualificationObservation, reportOwnedBackendLifecycle } =
-    createCoreReporters({
-      runtimeEnvironment,
-      buildIdentity,
-      operationsStore: done.operationsStore,
-    });
+  const {
+    reportQualificationObservation,
+    reportOwnedBackendLifecycle,
+    recentEnds,
+  } = createCoreReporters({
+    runtimeEnvironment,
+    buildIdentity,
+    operationsStore: done.operationsStore,
+  });
 
   // Go asks the picked file; without its runtime nothing is run and the host
   // answers that the probe failed.
@@ -341,6 +344,7 @@ export function composeStatus(
     verifyTunnelClientExecutable,
     reportQualificationObservation,
     reportOwnedBackendLifecycle,
+    recentEnds,
     installIpc,
     instance,
     stopRuntime,
