@@ -312,7 +312,8 @@ func TestSourceOnlyStoppedTurnCanBeFollowedUp(t *testing.T) {
 	}
 }
 
-// The vendor may report the interrupted turn before it answers the request.
+// The vendor may report the interrupted turn before it answers the request or
+// after it; both reports belong to the turn that was stopped.
 func TestSourceOnlyCancelKeepsOriginalObservedDispatch(t *testing.T) {
 	c, f := newCancelFixture(t)
 	var events []task.ExecutionEvent
@@ -326,12 +327,16 @@ func TestSourceOnlyCancelKeepsOriginalObservedDispatch(t *testing.T) {
 		}
 		return sendEvent(conn, "turn/completed", turnParams("turn-exact", "interrupted"))
 	}
+	original := c.events
 	stopped, err := c.DispatchObserved(context.Background(), cancelDispatch(c.selection, "observed-cancel"), func(task.Reference) error { return nil }, func(context.Context, task.ExecutionEvent) error {
 		t.Error("interrupt replaced the original event owner")
 		return nil
 	})
 	if err != nil || stopped.State != task.Known || !stopped.CancelRequested {
 		t.Fatal(stopped, err)
+	}
+	if c.events != original {
+		t.Fatal("interrupt replaced the original event sink")
 	}
 	// The reply follows the notice on one reader, so the notice is consumed.
 	if len(events) != 1 || events[0].DispatchID != "original-create" || events[0].ReportedLifecycle != task.Interrupted {
