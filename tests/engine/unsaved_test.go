@@ -14,9 +14,9 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
-// connected is an engine that runs the connector over a verified folder: only
+// resumable is an engine that runs the connector over a verified folder: only
 // such a one is given back without the owner.
-func connected(t *testing.T) (*fixture, *engine, tunnel) {
+func resumable(t *testing.T) (*fixture, *engine, tunnel) {
 	t.Helper()
 	fx := newFixture(t)
 	client := fx.standIn(t)
@@ -72,7 +72,7 @@ func (e *engine) agent(client tunnel, works bool) {
 // settings still say that the connection is owed back.
 func TestAnUpdateCalledOffKeepsToADisconnectThatWasNotSaved(t *testing.T) {
 	t.Parallel()
-	fx, e, _ := connected(t)
+	fx, e, _ := resumable(t)
 	drained := data[wire.ComputerConnectorStopped](t, "ComputerConnectorStopped",
 		e.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "update"}, "update"))
 	if drained.Status != "done" || drained.Drain == nil {
@@ -93,7 +93,7 @@ func TestAnUpdateCalledOffKeepsToADisconnectThatWasNotSaved(t *testing.T) {
 // Farol settles a lost edit after the Disconnect, and that alone.
 func TestAFolderCheckKeepsToADisconnectThatWasNotSaved(t *testing.T) {
 	t.Parallel()
-	fx, e, client := connected(t)
+	fx, e, client := resumable(t)
 	e.quits(client)
 	fx.unknownEdit(t)
 
