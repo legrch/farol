@@ -5,10 +5,11 @@ import { createMenuBar } from "../shell/tray";
 import type { ProductConfigurationService } from "../configuration/product";
 import { readySettings } from "../chat/profile";
 import { holdStartup } from "../runtime/stage";
+import { connectionRuntime } from "../connector/projection";
 import { menuBarAttached } from "../shell/attached";
 import { applyStartupEntry, startupEntry } from "../shell/entry";
-import { attachMenuBar } from "../shell/menubar";
-import { followMainWindow } from "../window/listen";
+import { attachMenuBar, menuBarConnection } from "../shell/menubar";
+import { followMainWindow, warmRetainedBrowser } from "../window/listen";
 import type { DesktopBase } from "./base";
 import type { DesktopSteps } from "./steps";
 
@@ -67,7 +68,14 @@ export async function presentDesktop(
       quit: () => {
         app.quit();
       },
-      connection: done.connectorHost.currentConnectionStatus,
+      connection: () =>
+        menuBarConnection(
+          done.connectorHost.currentConnectionStatus(),
+          connectionRuntime(
+            cells.desk.goCore.get(),
+            cells.connector.startupChecking.get(),
+          ),
+        ),
       attached: menuBarAttached({
         captureConnectionStatus: done.connectorHost.captureConnectionStatus,
         connectionStatusCurrent: done.connectorHost.connectionStatusCurrent,
@@ -83,20 +91,24 @@ export async function presentDesktop(
   proceed();
   await runDesktopStartupBoundary("local-runtime", done.startRuntime);
   proceed();
+  followMainWindow({
+    screen,
+    reconcileDisplay: done.reconcileVisibleTestDisplay,
+    app,
+    reopen: done.reopenWindow,
+  });
   await runDesktopStartupBoundary("main-window", done.ensureWindow);
+  // The owner may close it while startup goes on: it was opened all the same.
+  cells.view.openedAtStartup.set(cells.view.window.get() !== null);
 }
 
 /**
  * Runs after Quit is armed: the browser warm-up it starts must not get ahead of
  * the listeners that close it.
  */
-export function followWindow(base: DesktopBase, done: DesktopSteps): void {
-  followMainWindow({
+export function warmBrowser(base: DesktopBase): void {
+  warmRetainedBrowser({
     embedded: base.embeddedBrowserEnabled,
     route: base.cells.chat.route.get,
-    screen,
-    reconcileDisplay: done.reconcileVisibleTestDisplay,
-    app,
-    reopen: done.reopenWindow,
   });
 }

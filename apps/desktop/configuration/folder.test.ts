@@ -223,6 +223,15 @@ const every = (reply: Reply) =>
   Object.fromEntries(everyName.map((name) => [name, reply]));
 
 describe("a folder command", () => {
+  it("reads a write Go refused as not saved", async () => {
+    const f = fixture(
+      every({ status: "refused", code: "SETTINGS_WRITE_FAILED" }),
+    );
+    await expect(
+      f.run({ kind: "computer.check-folder", workspaceId }),
+    ).resolves.toMatchObject({ ok: false, error: "SETTINGS_NOT_SAVED" });
+  });
+
   it.each(commands)(
     "%o is asked once when its answer is lost",
     async (command, code) => {
@@ -396,6 +405,37 @@ describe("a folder check", () => {
     ).resolves.toMatchObject({
       ok: false,
       error: "WORKSPACE_VERIFICATION_FAILED",
+    });
+  });
+});
+
+describe("a folder command saved over access that is held", () => {
+  const caveat = "SETTINGS_SAVED_ACCESS_HELD";
+  const held: Reply = {
+    status: "done",
+    code: caveat,
+    answer: { status: "done", code: caveat, workspaceId },
+  };
+
+  // Also what a check answers where it failed and withdrew the folder's
+  // evidence, so nothing claims an inspection beside it.
+  it("is saved with its caveat: a check, a verification and an add", async () => {
+    const f = fixture({ change: held, check: held });
+    const verified = await f.run({
+      kind: "computer.verify-workspace",
+      workspaceId,
+    });
+    expect(verified).toMatchObject({ ok: true, caveat });
+    expect(verified).not.toHaveProperty("evidence");
+    await expect(
+      f.run({ kind: "computer.check-folder", workspaceId }),
+    ).resolves.toMatchObject({ ok: true, caveat });
+    await expect(
+      f.run({ kind: "computer.add-workspace", selectionId: operationId }),
+    ).resolves.toMatchObject({
+      ok: true,
+      caveat,
+      evidence: { kind: "computer.workspace-selection", workspaceId },
     });
   });
 });

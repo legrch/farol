@@ -19,7 +19,7 @@ import type {
   WindowSnapshot,
 } from "../../../src/ui/renderer/contract";
 import { updateOutcomeUnresolved } from "../../../src/modules/release/contract/installed";
-import { ConnectionStatusViewSchema } from "./status";
+import { ConnectionRuntimeSchema, ConnectionStatusViewSchema } from "./status";
 import { defaultSidebarPreference } from "./sidebar";
 
 type EditPreview = Extract<
@@ -56,6 +56,7 @@ export const BootstrapProjectionSchema = z.object({
   engineRestarts: z.number().int().nonnegative().optional(),
   independentSession: z.boolean().optional(),
   connectionStatus: ConnectionStatusViewSchema.optional(),
+  connectionRuntime: ConnectionRuntimeSchema.optional(),
   credentialRecovery: z
     .strictObject({
       generation: z.number().int().positive(),
@@ -76,6 +77,7 @@ export const BootstrapProjectionSchema = z.object({
   tasks: ProductTasksStateSchema.shape.tasks,
   windowState: WindowStateSchema,
   chatHistoryContext: ChatHistoryContextSchema.nullable().optional(),
+  settled: z.boolean().optional(),
 });
 export const home: Destination = { area: "home", page: "general", taskId: "" };
 export const initial: WindowSnapshot = {

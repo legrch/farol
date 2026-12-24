@@ -18,7 +18,8 @@ import type {
   SettingsDocuments,
   SettingsReply,
 } from "../bridge/settings";
-import { unrecordedEffect } from "../connector/unrecorded";
+import type { SettingsDocumentState } from "../bridge/wire";
+import { notSaved, unrecordedEffect } from "../connector/unrecorded";
 import type {
   TaskModelPolicyResolution,
   TaskModelPolicyResolver,
@@ -43,7 +44,7 @@ export type { ProductSettingsStoreOptions, ProductConfigurationDependencies };
 /** What the service asks of the core; see bridge/settings. */
 export type SettingsLink = Pick<
   SettingsDocuments,
-  "change" | "follow" | "custody"
+  "change" | "follow" | "custody" | "settled"
 >;
 
 type Refused = Extract<MutationResult, { ok: false }>["error"];
@@ -89,7 +90,8 @@ function custodyFailure(
     ProductConfigurationResultSchema.options[1].shape.error.safeParse(
       reply.code,
     ).data;
-  if (reply.status === "refused") return known ?? "SETTINGS_UNAVAILABLE";
+  if (reply.status === "refused")
+    return notSaved(known ?? "SETTINGS_UNAVAILABLE");
   return unrecordedEffect(
     known ?? CUSTODY_UNKNOWN[call],
     CUSTODY_UNKNOWN[call],
@@ -99,7 +101,8 @@ function custodyFailure(
 // An unknown answer never reads as a refusal: the change may be saved.
 function failureOf(reply: SettingsReply): Refused {
   const known = REFUSALS.find((code) => code === reply.code);
-  if (reply.status === "refused") return known ?? "SETTINGS_UNAVAILABLE";
+  if (reply.status === "refused")
+    return notSaved(known ?? "SETTINGS_UNAVAILABLE");
   return known?.endsWith("_OUTCOME_UNKNOWN") ? known : "SETTINGS_WRITE_FAILED";
 }
 
@@ -129,6 +132,8 @@ export class ProductConfigurationService {
   // The last document Go answered, replaced whole and never edited.
   private held: ProductSettings | null = null;
   private fault: ProductConfigurationSnapshot = settingsError(null);
+  // What this core says of a reduction it saved over a withdrawal that failed.
+  private accessHeld: SettingsDocumentState["held"];
   // One request at a time, in the order the callers made them. Re-entrant, so
   // a method that checks and then asks holds one turn, not two.
   private readonly turn = new AsyncLocalStorage<true>();
@@ -195,8 +200,20 @@ export class ProductConfigurationService {
     return ProductConfigurationSnapshotSchema.parse(
       this.held === null
         ? this.fault
-        : { status: "ready", settings: structuredClone(this.held) },
+        : {
+            status: "ready",
+            settings: structuredClone(this.held),
+            ...(this.accessHeld ? { accessHeld: this.accessHeld } : {}),
+          },
     );
+  }
+
+  /**
+   * Shows what is saved behind every change under way; false where that cannot
+   * be read now, and the snapshot may then predate one.
+   */
+  settled(): Promise<boolean> {
+    return this.link?.settled() ?? Promise.resolve(false);
   }
 
   async captureLiveAttachment(): Promise<MutationResult> {
@@ -335,7 +352,10 @@ export class ProductConfigurationService {
   }
 
   // Go's state, parsed once at this boundary.
-  private show(state: { document?: string; error?: string }): void {
+  private show(
+    state: Pick<SettingsDocumentState, "document" | "error" | "held">,
+  ): void {
+    this.accessHeld = state.held;
     if (state.document === undefined) {
       this.held = null;
       this.fault = settingsError(new Error(state.error));

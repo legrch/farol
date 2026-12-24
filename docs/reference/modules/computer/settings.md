@@ -57,6 +57,13 @@ of the authority through `computer.authority.change`, the key and the check
 record through [custody](connector.md), a runtime through the connection. A new
 kind is refused until this list admits it.
 
+`publish` withdraws and publishes under the [reservation](authority.md) that a
+start of the connector takes. The core of a connector serves only the publication
+it began with, so while one runs or starts it is refused with
+`CONNECTOR_STOP_REQUIRED`, and beside another holder with
+`AUTHORITY_CHANGE_IN_PROGRESS`, having withdrawn nothing. The desktop asks it when
+its core starts and for the preview of a picked file.
+
 Every method but `next` consumes the request's operation ID before the effect,
 for the backend's lifetime. A repeated one reaches nothing and is answered
 `settings_document_repeated`, which the desktop reads as unknown.
@@ -82,6 +89,12 @@ stopped. A core that then leaves the client's own question unanswered too is
 [ended](../../../desktop-core.md#wire-and-generation). Without a core
 every change is refused and the last shown document stays readable. A retiring
 core ends the wait with `settings_document_quiet`.
+
+The window's snapshot may predate a write whose answer was lost, so a read
+answers such a write only where it is settled: `next` with `settled` answers the
+state once no change of the authority is under way, the writer's turn has been
+taken and a write never read back was read from the file. Otherwise it says
+`settings_document_unsettled` and the write stays held until a later Refresh.
 
 `replaceDocuments` takes the link of a core started in place of a lost one. It
 waits for the configuration's turn, so that a change under way ends, unknown, on
@@ -242,6 +255,9 @@ Go differs on purpose, in a Task route set aside and in the sentence for an
 unsupported version, `settings-document-differs.json` beside it lists each such
 row with a digest of what Go does there; such a row must still be the recorded
 one once those two differences are undone.
+The rows after a failed withdrawal no longer hold: the desktop then showed no
+settings, where Go shows them and saves what only takes access away. The replay
+checks that and goes on at the next recorded start.
 
 A write that was submitted and never read back leaves the document from before
 it shown, and nothing more. Nothing is judged, served or saved over that
@@ -268,13 +284,23 @@ the core starts anew. A check of a folder (`computer.verify-workspace`) and the
 record of a failed Codex check are no such change: they write when they fail or
 before they have succeeded.
 
+The hold is in the core's memory alone. Nothing stored says that a change was
+refused, so a core started after it reads the file, which still grants what the
+owner asked to take away, and serves it. Nothing tells the owner then, and a core
+may be started anew without their doing anything. They are told when the change
+is refused and only then: a command of the authority that was refused for its
+write reads "This change was not saved. Make it again." on whatever page or setup
+step the owner is, or, where it had stopped the connection, says that it did and
+that the change is to be made again.
+
 No timer is added. The window's `next`, which it asks without pause, starts one
 restore beside itself and answers in its own time; what comes of it is a later
 state. The resume restores before it starts a connector and when it reads the
 file again. A restore reads the file and writes a test file as large as the
 publication's state before it takes the authority, as a key change does, so that
 no command of the owner is refused over a slow or full disk; nothing is published
-beside a change, a start, an unfinished original stop, Quit or an update. A
+beside a change, a start, an unfinished original stop, Quit or an update, and
+while an original stop is pending nothing is read or written for it either. A
 volume that took no test write is asked again after 30 seconds, because a
 publication that cannot be stored ends publishing until a restart. Retirement and
 close stop the restores and join the one under way before the publication is
@@ -282,8 +308,27 @@ closed.
 
 An approval stays withdrawn where the writer is lost or fenced, until a restart,
 and where a withdrawal or publication itself failed, which is not made again; one
-that a pending original Stop refused is no such failure. A
-Task source that a host check saw move stays out of what is published.
+that a pending original Stop refused, which its refusal names, is no such
+failure.
+
+Where the withdrawal itself fails, the engine stops serving by itself: it
+withdraws the root's fence in memory, with nothing read or written
+(`DocumentAuthority.Hold`). A write that only takes away is then saved all the
+same: the computer keeps its name, the chosen Codex stays or is forgotten, and
+either the document shows what was taken (`domain/settings.Narrows`) or the one
+before it `Covers` it and not the other way, a forgotten Codex included. It is
+saved unpublished, and held back until the owner writes. It answers done with
+`SETTINGS_SAVED_ACCESS_HELD`: the earlier access is no longer served, but Farol
+could not record that. Where not even the engine can say so, it answers unknown
+`SETTINGS_SAVED_ACCESS_UNPROVEN`. From that write on the settings state carries
+the same code (`held`) until the core ends, and the window says it on Home and
+on every setup step, whatever a later press answers. A write that gives access,
+or takes nothing away, is refused and writes nothing. The writer is not fenced
+by a failed withdrawal: it saves every later write that only takes away or moves
+nothing that a publication holds, asks the authority for nothing more in this
+core's life and refuses each other write that would have asked it. A failed
+publication still fences it, since it may serve. A Task source that a host check
+saw move stays out of what is published.
 
 Kept as the desktop had it, though a reader of this page would not expect it:
 

@@ -6,6 +6,9 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
+	grant "github.com/legrch/farol/modules/computer/domain/authority"
+	"github.com/legrch/farol/modules/computer/domain/document"
+	"github.com/legrch/farol/modules/computer/domain/settings"
 )
 
 const rename = `{"kind":"computer.rename","name":"Another"}`
@@ -107,9 +110,24 @@ func TestAdmissionAnswers(t *testing.T) {
 		"starting":        {rename, func(w *world) { w.starting = true }, Refused, "CONNECTOR_STOP_REQUIRED", nil},
 		"free": {`{"kind":"general.update"}`, func(w *world) { w.agent, w.running = true, true },
 			Done, "", []string{"apply"}},
-		"unfinished stop": {rename, func(w *world) { w.pending = true }, Refused, codeTransition, []string{"status"}},
+		"unfinished stop": {rename, func(w *world) { w.pending = true }, Refused, codeStopUnfinished, []string{"status"}},
 		"unread journal": {rename, func(w *world) { w.failures["status"] = true },
 			Unknown, codeUnconfirmed, []string{"status"}},
+		"a journal left unwritable over its stop": {rename, func(w *world) { w.pending, w.failures["status"] = true, true },
+			Refused, codeStopUnfinished, []string{"status"}},
+		"the same after an unconfirmed stop": {`{"kind":"computer.update-commands"}`,
+			func(w *world) { w.unconfirmed, w.pending, w.failures["status"] = true, true, true },
+			Refused, codeStopUnfinished, []string{"unconfirmed", "status"}},
+		// Forgetting the chosen Codex takes a route away: what cannot be read
+		// or finished does not hold it, and a running connector still does.
+		"a Codex removed over an unread journal": {`{"kind":"host.remove-codex"}`,
+			func(w *world) { w.failures["status"] = true }, Done, codeUnconfirmed, []string{"status", "apply"}},
+		"a Codex removed over an unfinished stop": {`{"kind":"host.remove-codex"}`,
+			func(w *world) { w.pending = true }, Done, codeUnconfirmed, []string{"status", "apply"}},
+		"a Codex removed beside a connector": {`{"kind":"host.remove-codex"}`,
+			func(w *world) { w.running = true }, Refused, "CONNECTOR_STOP_REQUIRED", nil},
+		"another Codex over an unread journal": {`{"kind":"host.select-codex"}`,
+			func(w *world) { w.failures["status"] = true }, Unknown, codeUnconfirmed, []string{"status"}},
 		"the stop not asked": {rename, func(w *world) { w.failures["idle"] = true },
 			Refused, codeTransition, []string{"status"}},
 		"stop not begun": {rename, func(w *world) { w.failures["begin"] = true },
@@ -119,9 +137,11 @@ func TestAdmissionAnswers(t *testing.T) {
 		"unknown change": {rename, func(w *world) { w.failures["apply"] = true },
 			Unknown, codeWrite, []string{"status", "begin", "confirm", "apply"}},
 		"unconfirmed stop of a folder change": {`{"kind":"computer.update-commands"}`,
-			func(w *world) { w.unconfirmed = true }, Unknown, codeUnconfirmed, []string{"unconfirmed"}},
+			func(w *world) { w.unconfirmed = true }, Unknown, codeUnconfirmed, []string{"unconfirmed", "status"}},
+		"unconfirmed stop that an original stop left": {`{"kind":"computer.update-commands"}`,
+			func(w *world) { w.unconfirmed, w.pending = true, true }, Refused, codeStopUnfinished, []string{"unconfirmed", "status"}},
 		"unread lifecycle": {`{"kind":"computer.update-commands"}`,
-			func(w *world) { w.failures["unconfirmed"] = true }, Unknown, codeUnconfirmed, []string{"unconfirmed"}},
+			func(w *world) { w.failures["unconfirmed"] = true }, Unknown, codeUnconfirmed, []string{"unconfirmed", "status"}},
 		// Its owner asks Reserve; the command here only applies.
 		"key change": {`{"kind":"connector.configure"}`, func(w *world) { w.agent, w.running = true, true },
 			Done, "", []string{"apply"}},
@@ -201,6 +221,61 @@ func TestTheKeyChangeHoldsTheAuthorityAndTheSlot(t *testing.T) {
 	w.busy = false
 	if free, _ := s.Reserve(ctx, ReserveCommand{}); free.Release == nil {
 		t.Fatal("a refused key change kept the authority", free.Code)
+	}
+}
+
+// A publication and a start of the connector exclude each other whichever comes
+// first, and none is made over a connector that runs.
+func TestAPublicationIsRefusedWhileAConnectorStartsOrRuns(t *testing.T) {
+	ctx := context.Background()
+	publication := func(s *Service) *ReservePublicationResult {
+		result, err := s.ReservePublication(ctx, ReservePublicationCommand{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	for name, row := range map[string]struct {
+		given func(*world, *Service)
+		code  string
+	}{
+		"running":  {func(w *world, _ *Service) { w.running = true }, "CONNECTOR_STOP_REQUIRED"},
+		"starting": {func(w *world, _ *Service) { w.starting = true }, "CONNECTOR_STOP_REQUIRED"},
+		"a start that holds the authority": {func(_ *world, s *Service) {
+			_, _ = s.Hold(ctx, HoldCommand{Holder: ConnectorStart})
+		}, "CONNECTOR_STOP_REQUIRED"},
+		// The owner's Connect starts under the hold of its key change.
+		"a start under a key change": {func(w *world, s *Service) {
+			_, _ = s.Reserve(ctx, ReserveCommand{})
+			w.starting = true
+		}, "CONNECTOR_STOP_REQUIRED"},
+		"a key change": {func(_ *world, s *Service) { _, _ = s.Reserve(ctx, ReserveCommand{}) }, codeTransition},
+		"an Agent admission": {func(_ *world, s *Service) {
+			_, _ = s.Hold(ctx, HoldCommand{Holder: AgentAdmission})
+		}, codeTransition},
+	} {
+		s, w := open(t)
+		row.given(w, s)
+		before := s.taken()
+		if got := publication(s); got.Status != Refused || got.Code != row.code || got.Release != nil || s.taken() != before {
+			t.Error(name, got.Status, got.Code, s.taken())
+		}
+	}
+
+	// A new host publishes before the desktop said what it knows, and beside a
+	// check, which holds the slot alone.
+	s, w := open(t)
+	w.closed, w.checking = true, true
+	got := publication(s)
+	if got.Status != Done || got.Release == nil {
+		t.Fatal(got.Status, got.Code)
+	}
+	if start, _ := s.Hold(ctx, HoldCommand{Holder: ConnectorStart}); start.Release != nil {
+		t.Fatal("a start beside a publication")
+	}
+	got.Release()
+	if start, _ := s.Hold(ctx, HoldCommand{Holder: ConnectorStart}); start.Release == nil {
+		t.Fatal("the publication kept the authority")
 	}
 }
 
@@ -334,6 +409,179 @@ func TestARevocationEndsTheHoldOfACheck(t *testing.T) {
 		}
 		if got := change(t, s, w, row.text); got.Status != Refused || got.Code != row.code || !w.checking || w.asked != nil {
 			t.Error(name, got.Status, got.Code, w.checking, w.asked)
+		}
+	}
+}
+
+const (
+	removal  = `{"kind":"computer.remove-workspace","workspaceId":"00000000-0000-4000-8000-000000000001"}`
+	readOnly = `{"kind":"computer.update-access","workspaceId":"00000000-0000-4000-8000-000000000001","access":"read"}`
+	noShell  = `{"kind":"computer.update-commands","commands":"none"}`
+	writable = `{"kind":"computer.update-access","workspaceId":"00000000-0000-4000-8000-000000000001","access":"write"}`
+	shell    = `{"kind":"computer.update-commands","commands":"workspace"}`
+)
+
+// published writes the change a command asks for over the world's settings as
+// their owner would: through the publication, told what the authority told it.
+func published(w *world, text string) func(context.Context) (capability.Recorded, error) {
+	const folder = "00000000-0000-4000-8000-000000000001"
+	rules := map[string]func(settings.State) (settings.Delta, error){
+		removal:  func(s settings.State) (settings.Delta, error) { return settings.Remove(s, folder) },
+		readOnly: func(s settings.State) (settings.Delta, error) { return settings.SetAccess(s, folder, grant.ReadAccess) },
+		noShell:  func(s settings.State) (settings.Delta, error) { return settings.SetCommands(s, grant.NoCommands) },
+		writable: func(s settings.State) (settings.Delta, error) {
+			return settings.SetAccess(s, folder, grant.WriteAccess)
+		},
+		shell: func(s settings.State) (settings.Delta, error) {
+			return settings.SetCommands(s, grant.WorkspaceCommands)
+		},
+	}
+	return func(ctx context.Context) (capability.Recorded, error) {
+		next, err := settings.Publication(w.saved, settings.Ruled(rules[text]),
+			settings.Write{Unstopped: ctx.Value(capability.NothingStopped{}) != nil})
+		if err != nil {
+			return capability.Recorded{Status: capability.RecordRefused, Code: err.Error()}, nil
+		}
+		w.saved = next
+		return capability.Recorded{Status: capability.RecordDone, Document: next}, nil
+	}
+}
+
+// granted gives the saved folder the right to write and the owner its commands,
+// so that each reduction takes something away.
+func granted(w *world) {
+	held, _ := w.saved.List("computer.workspaces")[0].(*document.Object)
+	w.saved = w.saved.With("computer.workspaces", []any{held.With("access", "write")}).With("computer.commands", "workspace")
+}
+
+func apply(t *testing.T, s *Service, w *world, text string) *ChangeResult {
+	t.Helper()
+	result, err := s.Change(context.Background(), ChangeCommand{Command: command(t, text), Apply: published(w, text)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return result
+}
+
+// The settings owner withdraws the approval before it writes, so taking access
+// away waits for no stop that cannot be had. Giving access does.
+func TestTakingAccessAwayWaitsForNoStop(t *testing.T) {
+	reductions := []string{removal, readOnly, noShell}
+	unconfirmed := []any{Unknown, codeUnconfirmed}
+	refused := []any{Refused, codeTransition}
+	for name, row := range map[string]struct {
+		given func(*world)
+		// extends is what a change which gives access is answered.
+		extends []any
+	}{
+		"an unconfirmed Stop":           {func(w *world) { w.unconfirmed = true }, unconfirmed},
+		"a journal that cannot be read": {func(w *world) { w.failures["status"] = true }, unconfirmed},
+		"a journal left unwritable over its stop": {func(w *world) { w.pending, w.failures["status"] = true, true },
+			[]any{Refused, codeStopUnfinished}},
+		"an idle Stop that is not asked": {func(w *world) { w.failures["idle"] = true }, refused},
+		"an unconfirmed Stop over a connector": {func(w *world) {
+			w.unconfirmed, w.running, w.failures["halt"] = true, true, true
+		}, unconfirmed},
+		"a Stop marker that cannot be read": {func(w *world) { w.failures["unconfirmed"] = true }, unconfirmed},
+		"an original stop that restricts":   {func(w *world) { w.pending = true }, []any{Refused, codeStopUnfinished}},
+		"an effect without an end":          {func(w *world) { w.unresolved, w.running = true, true }, refused},
+		"a runtime of unknown outcome": {func(w *world) {
+			w.saved = w.saved.With("connectors.secureMcp.runtime.state", "outcome_unknown").
+				With("connectors.secureMcp.attachment", nil)
+		}, []any{Refused, settings.ConnectorUnknown.Error()}},
+		"a connector write of unknown outcome": {func(w *world) {
+			w.saved, w.running = w.saved.With("setup.connect.outcomeUnknown", true), true
+		}, refused},
+	} {
+		for _, text := range reductions {
+			s, w := open(t)
+			row.given(w)
+			if text != removal {
+				granted(w)
+			}
+			got := apply(t, s, w, text)
+			// The success names the stop that nothing confirmed, where the halt
+			// did not confirm one.
+			if got.Status != Done || got.Code != codeUnconfirmed && !(got.Code == "" && got.ConnectorStopped) ||
+				!got.Applied || w.claimed ||
+				slices.Contains(w.asked, "admit") || slices.Contains(w.asked, "begin") {
+				t.Error(name, text, got.Status, got.Code, w.asked)
+			}
+		}
+		for _, text := range []string{writable, shell} {
+			s, w := open(t)
+			row.given(w)
+			if got := apply(t, s, w, text); got.Status != row.extends[0] || got.Code != row.extends[1] {
+				t.Error(name, "extends", text, got.Status, got.Code, w.asked)
+			}
+		}
+	}
+	for _, text := range reductions {
+		s, w := open(t)
+		w.agent = true
+		if got := change(t, s, w, text); got.Status != Refused || got.Code != "CODEX_HOST_TASK_IN_PROGRESS" || got.Applied {
+			t.Error("an agent holds its own grant", text, got.Status, got.Code)
+		}
+	}
+}
+
+// A connector that runs is stopped by the ordinary halt, with no original stop
+// which would be left to finish. The change is made either way, and where
+// nothing confirmed the stop the connection stays on record as of unknown
+// outcome.
+func TestAReductionKeepsOnRecordWhatNothingStopped(t *testing.T) {
+	for name, row := range map[string]struct {
+		given         func(*world)
+		stopped, kept bool
+	}{
+		"stopped":            {func(w *world) { w.running = true }, true, false},
+		"its stop fails":     {func(w *world) { w.running, w.failures["halt"] = true, true }, false, true},
+		"then stopped":       {func(w *world) { w.running, w.unconfirmed = true, true }, true, false},
+		"an effect outlives": {func(w *world) { w.running, w.unresolved = true, true }, true, true},
+		"an unconfirmed Stop with nothing running": {func(w *world) { w.unconfirmed = true }, false, true},
+		"an original stop that restricts":          {func(w *world) { w.pending = true }, false, true},
+		"an idle Stop that fails":                  {func(w *world) { w.failures["confirm"] = true }, false, true},
+		"an idle Stop":                             {func(*world) {}, false, false},
+	} {
+		for _, text := range []string{removal, readOnly, noShell} {
+			s, w := open(t)
+			row.given(w)
+			granted(w)
+			got := apply(t, s, w, text)
+			runtime := w.saved.Get("connectors.secureMcp.runtime")
+			if code := map[bool]string{true: codeUnconfirmed}[row.kept]; got.Code != code {
+				t.Error(name, text, got.Code, "want", code)
+			}
+			if got.Status != Done || got.ConnectorStopped != row.stopped || got.SettingsStopped ||
+				(w.saved.Text("connectors.secureMcp.runtime.state") == "outcome_unknown") != row.kept ||
+				!row.kept && runtime != nil || slices.Contains(w.asked, "admit") ||
+				slices.Contains(w.asked, "clear") != row.stopped {
+				t.Error(name, text, got.Status, got.Code, got.ConnectorStopped, runtime, w.asked)
+			}
+		}
+	}
+}
+
+// What the settings owner says of its success is kept, except where a connector
+// that ran was not confirmed stopped: that is what the owner is told then.
+func TestAReductionNamesAStopThatFailedOverAWritersName(t *testing.T) {
+	const held = "SETTINGS_SAVED_ACCESS_HELD"
+	for name, row := range map[string]struct {
+		given func(*world)
+		code  string
+	}{
+		"nothing ran":          {func(w *world) { w.unconfirmed = true }, held},
+		"stopped":              {func(w *world) { w.running = true }, held},
+		"a stop not confirmed": {func(w *world) { w.running, w.failures["halt"] = true, true }, codeUnconfirmed},
+	} {
+		s, w := open(t)
+		row.given(w)
+		result, err := s.Change(context.Background(), ChangeCommand{Command: command(t, removal),
+			Apply: func(context.Context) (capability.Recorded, error) {
+				return capability.Recorded{Status: capability.RecordDone, Code: held}, nil
+			}})
+		if err != nil || result.Status != Done || result.Code != row.code {
+			t.Error(name, result, err)
 		}
 	}
 }

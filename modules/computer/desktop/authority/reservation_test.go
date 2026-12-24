@@ -17,6 +17,8 @@ type free struct {
 }
 
 func (free) Claim() (func(), bool)                              { return func() {}, true }
+func (free) Running() bool                                      { return false }
+func (free) Starting() bool                                     { return false }
 func (free) Closed() bool                                       { return false }
 func (free) Status(context.Context) (journal.StopLedger, error) { return journal.StopLedger{}, nil }
 
@@ -42,7 +44,18 @@ func TestTheKeyChangeAsksTheOwnerOfTheAuthority(t *testing.T) {
 	if beside, _ := asked.ReserveKeyChange(ctx); beside != nil {
 		t.Fatal("a key change beside a change")
 	}
+	if beside, refused := asked.HoldPublication(ctx); beside != nil || refused != "AUTHORITY_CHANGE_IN_PROGRESS" {
+		t.Fatal("a publication beside a change", refused)
+	}
 	free()
+	published, refused := asked.HoldPublication(ctx)
+	if published == nil || refused != "" {
+		t.Fatal("the released reservation was refused", refused)
+	}
+	if _, held := asked.HoldChange(ctx); held {
+		t.Fatal("a change beside a publication")
+	}
+	published()
 	if again, _ := asked.ReserveKeyChange(ctx); again == nil {
 		t.Fatal("the released reservation was refused")
 	}
@@ -52,5 +65,8 @@ func TestTheKeyChangeAsksTheOwnerOfTheAuthority(t *testing.T) {
 	}
 	if _, held := (Reservation{}).HoldChange(ctx); held {
 		t.Fatal("held without an owner")
+	}
+	if none, refused := (Reservation{}).HoldPublication(ctx); none != nil || refused != "AUTHORITY_CHANGE_IN_PROGRESS" {
+		t.Fatal("published without an owner", refused)
 	}
 }

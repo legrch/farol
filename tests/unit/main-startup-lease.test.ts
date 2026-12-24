@@ -24,6 +24,7 @@ type Fence = <T>(
     guard: Guard,
     verify: () => Promise<boolean>,
     lease: PromotionLeaseHandle,
+    observedInLease: boolean,
   ) => Promise<T>,
 ) => Promise<T>;
 
@@ -84,7 +85,9 @@ async function fixture(
 describe("main startup update ordering", () => {
   it("wires main's real observer and startup callback through the fence", () => {
     const main = source.slice(source.indexOf("async function admitStartup("));
-    expect(source).toContain("await admitStartup(");
+    expect(source).toContain(
+      "admit: () => admitStartup(base, done, primaryInstanceLock),",
+    );
     expect(main).toMatch(
       /withInstalledStartupFence\(\s*process\.argv,[\s\S]*?observeUpdateRelaunch,\s*startup\.admit,\s*\)/,
     );
@@ -119,13 +122,16 @@ describe("main startup update ordering", () => {
     inOrder(
       source.slice(source.indexOf("export async function startDesktop(")),
       [
-        "await admitStartup(",
+        "quitOnLastWindow(",
+        "await app.whenReady();",
+        "presentLaunch({",
+        "await admitBehindSplash({",
         "armQuit(",
         "await openConfiguration(",
         "await startOwners(",
         "await recoverChat(",
         "await presentDesktop(",
-        "followWindow(",
+        "warmBrowser(",
         "armSignals(",
         "await done.withdrawDriftedWorkspaceChecksAtLaunch()",
         "resumeConnector(",
@@ -139,12 +145,16 @@ describe("main startup update ordering", () => {
       quit.indexOf("export function armQuit("),
       quit.indexOf("export function armSignals("),
     );
+    // The window is followed from before it is first shown.
+    inOrder(
+      readFileSync(path.resolve("apps/desktop/boot/present.ts"), "utf8"),
+      ["followMainWindow({", "done.ensureWindow);"],
+    );
     // Quit is armed before the window; signals keep waiting for it.
     expect(armed).toContain("assembleQuit({");
     expect(armed).not.toContain("quitSignals");
     inOrder(quit.slice(quit.indexOf("export function armSignals(")), [
       'cells.quit.tracePhase.set("running");',
-      "quitOnLastWindow(",
       "quitSignals.ready();",
       "void done.installedUpdates.initialize();",
     ]);
@@ -160,8 +170,9 @@ describe("main startup update ordering", () => {
           events.push("observe-and-adopt");
           return null;
         },
-        async (_guard, verify) => {
+        async (_guard, verify, _lease, observedInLease) => {
           events.push("startup");
+          expect(observedInLease).toBe(true);
           expect(await verify()).toBe(true);
           return 42;
         },
@@ -227,8 +238,9 @@ describe("main startup update ordering", () => {
             events.push("helper-exited");
             return null;
           },
-          async () => {
+          async (_guard, _verify, _lease, observedInLease) => {
             events.push("startup");
+            expect(observedInLease).toBe(false);
             return true;
           },
         );

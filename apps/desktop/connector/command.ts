@@ -18,7 +18,7 @@ import type {
 import type { DesktopAdmission } from "../host/admission";
 import { observeOperation } from "../operations/observe";
 import type { OperationsStore } from "../operations/store";
-import { unrecordedEffect } from "./unrecorded";
+import { notSaved, unrecordedEffect } from "./unrecorded";
 
 // The owner's commands over the one Secure MCP connector. Go starts, stops,
 // repairs and saves; this asks once and tells the window what Go answered. A
@@ -60,7 +60,7 @@ function codeOf(
   unknown: Failure,
 ): Failure {
   const known = codes.safeParse(reply.code).data;
-  if (reply.status === "refused") return known ?? refused;
+  if (reply.status === "refused") return notSaved(known ?? refused);
   return unrecordedEffect(known ?? unknown, unknown);
 }
 
@@ -157,6 +157,25 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
     reply.status === "unknown" &&
     withdrawn.includes(reply.code ?? "");
 
+  // A start refused for the number made lately says when one is admitted again.
+  const reopening = (
+    result: ProductConfigurationResult,
+    retryAtMillis: string | undefined,
+  ): ProductConfigurationResult =>
+    result.ok || retryAtMillis === undefined
+      ? result
+      : { ...result, retryAtMillis };
+  // Go says of a start it does not call refused that its client is gone and
+  // that is saved: nothing of it is open, so it reads as refused.
+  const ended = <
+    Reply extends Readonly<{
+      status: string;
+      answer?: Readonly<{ clientGone?: boolean | undefined }> | undefined;
+    }>,
+  >(
+    reply: Reply,
+  ) => (reply.answer?.clientGone ? { ...reply, status: "refused" } : reply);
+
   function start(
     repair: boolean,
     resumeAfterQuit = false,
@@ -182,13 +201,16 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
               );
             if (settledBy(by, reply))
               return ports.configurationFailure("CONNECTOR_START_FAILED");
-            return ports.configurationFailure(
-              codeOf(
-                reply,
-                "CONNECTOR_START_FAILED",
-                "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
+            return reopening(
+              ports.configurationFailure(
+                codeOf(
+                  ended(reply),
+                  "CONNECTOR_START_FAILED",
+                  "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
+                ),
+                attemptOf(reply.answer?.attempt),
               ),
-              attemptOf(reply.answer?.attempt),
+              reply.answer?.retryAtMillis,
             );
           }),
         ),
@@ -291,6 +313,9 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
             snapshot: result.snapshot,
             ...(receipt.connectorAttempt
               ? { connectorAttempt: receipt.connectorAttempt }
+              : {}),
+            ...(result.retryAtMillis
+              ? { retryAtMillis: result.retryAtMillis }
               : {}),
           }),
       connectorSetup: receipt,
@@ -397,18 +422,25 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
             "connection",
             false,
           );
+        const failure = codeOf(
+          ended(reply),
+          "CONNECTOR_START_FAILED",
+          "CONNECTOR_SETUP_STEP_UNCONFIRMED",
+        );
         return receipted(
           identity,
-          ports.configurationFailure(
-            codeOf(
-              reply,
-              "CONNECTOR_START_FAILED",
-              "CONNECTOR_SETUP_STEP_UNCONFIRMED",
+          reopening(
+            ports.configurationFailure(
+              // The first step is done: what was typed is saved.
+              failure === "SETTINGS_NOT_SAVED" && answer.step === "connection"
+                ? "SETTINGS_NOT_SAVED_KEY_SAVED"
+                : failure,
+              attemptOf(answer.attempt),
             ),
-            attemptOf(answer.attempt),
+            answer.retryAtMillis,
           ),
           answer.step,
-          reply.status === "unknown",
+          ended(reply).status === "unknown",
         );
       }),
     );

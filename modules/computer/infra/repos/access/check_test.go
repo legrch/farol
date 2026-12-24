@@ -59,7 +59,7 @@ func TestConnectionCheckFirstPresenceOrphanAndNoncanonicalBytesFailClosed(t *tes
 	for _, file := range []checkJournalFile{legacyCheckFile, historyCheckFile} {
 		t.Run("witness-without-ledger-"+file.name, func(t *testing.T) {
 			f := checkFixture(t)
-			if err := f.store.disk.markConnectionCheckWitness(file); err != nil {
+			if err := f.store.disk.mark(file.witnessed()); err != nil {
 				t.Fatal(err)
 			}
 			if err := f.store.Close(); err != nil {

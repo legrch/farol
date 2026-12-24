@@ -3,6 +3,9 @@ import { channels } from "../../../src/pkg/ipc/channels";
 import { defaultNavigationShortcuts } from "../../../src/pkg/ipc/shortcuts";
 import { updatesChannels } from "../renderer/updates/contract";
 import { createIpc, type IpcPorts } from "./ipc";
+import { fakeOperationsLog } from "../../../tests/support/operations-log";
+import { OperationsStore } from "../operations/store";
+import { OperationsSnapshotSchema } from "../renderer/operations-contract";
 
 // The table is exercised through a recording `ipcMain`: every channel it
 // registers, the kind of each, and what each handler does with a trusted and an
@@ -40,6 +43,7 @@ function harness(
     connectionAdmission: boolean;
     controlData: unknown;
     engine: "running" | "restarting" | "restarted" | "stopped";
+    store: OperationsStore;
   }> = {},
 ) {
   const registered: Registration[] = [];
@@ -78,7 +82,15 @@ function harness(
     setWorkspaceLabels: vi.fn(() => {
       order.push("labels");
     }),
-    snapshot: vi.fn(async () => ({ entries: [{ id: 1 }], corruptLines: 2 })),
+    snapshot: vi.fn(async () => ({
+      entries: [{ id: 1 }],
+      corruptLines: 2,
+    })),
+    view: vi.fn(async (_known: string) => ({
+      entries: [{ id: 1 }],
+      corruptLines: 2,
+      revision: "run.8",
+    })),
   };
   const calls = {
     runSelfTestCommand: vi.fn(
@@ -151,8 +163,11 @@ function harness(
     configuration: () =>
       overrides.snapshot === undefined
         ? null
-        : fake({ snapshot: () => overrides.snapshot }),
-    operationsStore: () => fake(operations),
+        : fake({
+            snapshot: () => overrides.snapshot,
+            settled: async () => true,
+          }),
+    operationsStore: () => fake(overrides.store ?? operations),
     startupConnectionChecking: () => state.startupConnectionChecking,
     connectionAdmissionInProgress: calls.connectionAdmissionInProgress,
     runSelfTestCommand: calls.runSelfTestCommand,
@@ -593,6 +608,42 @@ describe("product channels route to their ports for the owned window", () => {
     ).toMatchObject({ connectionChecking: true });
   });
 
+  it("operations asks the log from the revision the window names", async () => {
+    const h = harness();
+    expect(
+      await h.invoke(channels.operations, h.trusted(), "run.7"),
+    ).toMatchObject({ revision: "run.8", connectionChecking: false });
+    expect(h.operations.view).toHaveBeenLastCalledWith("run.7");
+    expect(h.operations.snapshot).not.toHaveBeenCalled();
+    // A window that holds nothing yet names the empty revision.
+    await h.invoke(channels.operations, h.trusted(), "");
+    expect(h.operations.view).toHaveBeenLastCalledWith("");
+  });
+
+  it("operations tells a reader that names no revision the snapshot itself", async () => {
+    const log = fakeOperationsLog();
+    const store = new OperationsStore(() => log.link);
+    store.record(
+      { source: "You", kind: "chat.turn", target: {} },
+      "done",
+      null,
+      0,
+    );
+    await store.flush(5000);
+    // A row that cannot be read keeps its place only for a window.
+    log.entries.push({ ...log.entries[0]!, id: "not an id" });
+    const h = harness({ store });
+    for (const args of [[], [undefined], [7]]) {
+      const reply = await h.invoke(channels.operations, h.trusted(), ...args);
+      const snapshot = OperationsSnapshotSchema.parse(reply);
+      expect(snapshot.entries).toHaveLength(1);
+      expect(snapshot.corruptLines).toBe(1);
+    }
+    expect(await h.invoke(channels.operations, h.trusted(), "")).toHaveProperty(
+      "revision",
+    );
+  });
+
   it("selfTest reads the core and the admission when the command runs", async () => {
     const h = harness();
     const main = { id: "m" };
@@ -678,6 +729,20 @@ describe("product channels route to their ports for the owned window", () => {
     expect(h.calls.configureProduct).toHaveBeenCalledWith({ a: 1 });
     expect(h.invoke(channels.task, h.trusted(), { b: 2 })).toBe("task-run");
     expect(h.calls.runProductTaskCommand).toHaveBeenCalledWith({ b: 2 });
+  });
+
+  it("reads behind every change before a settled bootstrap", async () => {
+    const h = harness();
+    h.calls.bootstrap.mockReturnValue({ schema: 3 } as never);
+    // Without a configuration nothing can have been read.
+    await expect(
+      h.invoke(channels.bootstrap, h.trusted(), true),
+    ).resolves.toEqual({ schema: 3, settled: false });
+    const attached = harness({ snapshot: {} });
+    attached.calls.bootstrap.mockReturnValue({ schema: 3 } as never);
+    await expect(
+      attached.invoke(channels.bootstrap, attached.trusted(), true),
+    ).resolves.toEqual({ schema: 3, settled: true });
   });
 
   it("chatHistory and retiredReplies read the core at the moment they run", async () => {

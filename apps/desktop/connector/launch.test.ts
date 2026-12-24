@@ -183,6 +183,19 @@ describe("an answered command", () => {
     ).toMatchObject({ earlierClient: "closing" });
   });
 
+  it("says that Go stopped restarting the connection", async () => {
+    const around = answeredCommands(
+      () =>
+        ({
+          resume: async () => ({ status: "done" }),
+          seen: { keepsStopping: true },
+        }) as never,
+    );
+    expect(
+      (await around(async () => ({ snapshot: ready(false) }))).snapshot,
+    ).toMatchObject({ keepsStopping: true });
+  });
+
   it.each([
     [undefined, "checking"],
     ["waiting", "waiting"],

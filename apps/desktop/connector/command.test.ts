@@ -159,6 +159,38 @@ describe("the owner's connector commands", () => {
     expect(h.link.start).toHaveBeenCalledOnce();
   });
 
+  it("tells the start limit by its own code, to Start, Repair and Save-and-connect", async () => {
+    const h = harness();
+    const limit = { status: "refused", code: "CONNECTOR_START_LIMIT" };
+    h.link.start.mockResolvedValue(limit);
+    expect(failure(await h.commands.start(false))).toBe(
+      "CONNECTOR_START_LIMIT",
+    );
+    expect(failure(await h.commands.start(true))).toBe("CONNECTOR_START_LIMIT");
+    // The time Go named for the next start reaches the window.
+    const named = { ...limit, retryAtMillis: "1900000600000" };
+    h.link.start.mockResolvedValue({ ...limit, answer: { ...named, state } });
+    expect(await h.commands.start(false)).toMatchObject({
+      error: "CONNECTOR_START_LIMIT",
+      retryAtMillis: "1900000600000",
+    });
+    h.link.connect.mockResolvedValue({
+      ...limit,
+      answer: { ...named, step: "connection", state },
+    });
+    const saved = await h.commands.saveAndConnect(save, () => {});
+    expect(failure(saved)).toBe("CONNECTOR_START_LIMIT");
+    expect(saved).toMatchObject({ retryAtMillis: "1900000600000" });
+    // A certain refusal: the key is saved and nothing was started.
+    expect(saved.connectorSetup).toMatchObject({
+      credentials: "saved",
+      connection: "refused",
+      stoppedAt: "connection",
+      state: "refused",
+      code: "CONNECTOR_START_LIMIT",
+    });
+  });
+
   it("asks the owner's Stop at once, whatever this window runs", async () => {
     const h = harness();
     h.link.stop.mockResolvedValue({ status: "done" });
@@ -302,6 +334,15 @@ describe("the owner's connector commands", () => {
     expect(h.link.start).toHaveBeenCalledOnce();
   });
 
+  it("reads a start whose record Go refused as not saved", async () => {
+    const h = harness();
+    h.link.start.mockResolvedValue({
+      status: "refused",
+      code: "SETTINGS_WRITE_FAILED",
+    });
+    expect(failure(await h.commands.start(false))).toBe("SETTINGS_NOT_SAVED");
+  });
+
   it("carries the identities of an open whose answer Go lost", async () => {
     const h = harness();
     h.link.start.mockResolvedValue({
@@ -367,6 +408,22 @@ describe("save and connect as one command of Go", () => {
     expect(recovered.mock.calls).toEqual([[null]]);
   });
 
+  it.each([
+    ["connection", "SETTINGS_NOT_SAVED_KEY_SAVED"],
+    ["credentials", "SETTINGS_NOT_SAVED"],
+  ])("says what a write refused at %s had saved", async (step, shown) => {
+    const h = harness();
+    h.link.connect.mockResolvedValue(
+      answered("refused", step, { code: "SETTINGS_WRITE_FAILED" }),
+    );
+    const result = await h.commands.saveAndConnect(save, () => {});
+    expect(failure(result)).toBe(shown);
+    expect(result.connectorSetup).toMatchObject({
+      stoppedAt: step,
+      code: shown,
+    });
+  });
+
   it("names the key change it means to settle", async () => {
     const h = harness();
     h.link.connect.mockResolvedValue(answered("done", "complete"));
@@ -404,6 +461,12 @@ describe("save and connect as one command of Go", () => {
       ["saved", "not-started"],
     ],
     ["refused", "connection", "CONNECTOR_DOCTOR_FAILED", ["saved", "refused"]],
+    [
+      "refused",
+      "connection",
+      "CONNECTOR_RUNTIME_UNREACHABLE",
+      ["saved", "refused"],
+    ],
     [
       "unknown",
       "connection",

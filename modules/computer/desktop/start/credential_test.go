@@ -28,9 +28,16 @@ func TestKeysNameTheKeyFileOfItsOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	saved := filepath.Join(root, "control-plane-api-key")
+	died := filepath.Join(root, ".control-plane-api-key.0f8fad5b-d9cb-469f-a165-70867728950e.tmp")
+	if err := os.WriteFile(died, []byte(key), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	// The spelling the tunnel client was given by the desktop.
 	if reference, stored, err := keys.Reference(ctx); err != nil || !stored || reference != "file:"+saved {
 		t.Fatal(reference, stored, err)
+	}
+	if _, err := os.Lstat(died); !os.IsNotExist(err) {
+		t.Fatal("a copy of the key outlived a start", err)
 	}
 	// A key file others can read is refused, not reported as absent.
 	if err := os.Chmod(saved, 0o644); err != nil {

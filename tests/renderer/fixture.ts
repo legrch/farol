@@ -70,6 +70,8 @@ export function bootstrap() {
     },
     configuration: { status: "ready", settings: settings() },
     runtimeState: "ready",
+    // The core observes the connector run, as most window tests assume.
+    connectionRuntime: "running" as const,
     taskRevision: 0,
     tasks: [],
     windowState: {
@@ -140,7 +142,11 @@ export function fixture() {
       return dispose;
     };
   const api: PreloadApi = {
-    bootstrap: vi.fn(async () => bootstrap()),
+    bootstrap: vi.fn(async (settle?: true) => ({
+      ...bootstrap(),
+      // Main says that it read behind every change, where it was asked to.
+      ...(settle ? { settled: true } : {}),
+    })),
     configure: vi.fn(async (command) =>
       command.kind === "chatgpt.observe-sign-in"
         ? signInReply(command)

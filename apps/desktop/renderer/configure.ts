@@ -482,7 +482,7 @@ export function readAccountReceipt(
 }
 
 // The owner closed a native dialog: their own choice, and nothing was done.
-const dismissedDialogs: ReadonlySet<string> = new Set([
+export const dismissedDialogs: ReadonlySet<string> = new Set([
   "CHATGPT_ATTACHMENT_PICKER_CANCELLED",
   "CODEX_HOST_PICKER_CANCELLED",
   "CONNECTOR_APP_VERIFICATION_OWNER_CONSENT_REQUIRED",
@@ -507,9 +507,10 @@ export function configurationIntent(
     id: intention,
     state: configurationEffectOutcome(outcome),
     code: result.ok
-      ? result.evidence?.kind === "chatgpt.deep-test-result"
-        ? result.evidence.code
-        : null
+      ? (result.caveat ??
+        (result.evidence?.kind === "chatgpt.deep-test-result"
+          ? result.evidence.code
+          : null))
       : result.error,
     ...(!result.ok && dismissedDialogs.has(result.error)
       ? { cancelled: true as const }
@@ -551,6 +552,9 @@ export function configurationIntent(
       : {}),
     ...(!result.ok && result.connectorAttempt
       ? { connectorAttempt: result.connectorAttempt }
+      : {}),
+    ...(!result.ok && result.retryAtMillis
+      ? { retryAtMillis: result.retryAtMillis }
       : {}),
   };
 }

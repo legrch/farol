@@ -49,6 +49,8 @@ type Dependencies struct {
 	// selection the Open reports. It runs under the connector owner's current
 	// publication and nil adds nothing.
 	Reads func(*Slot) (map[string]desktop.Method, *domain.CodexRead)
+	// Typed are the calls of a slot's socket that the typed contract serves.
+	Typed Typed
 	// Log is the root's operations log, nil where this connector offers none.
 	Log OperationLog
 

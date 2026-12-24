@@ -1,5 +1,10 @@
-import { useEffect, useState } from "react";
-import { commandAllowed, refusalAnswered } from "./command-eligibility";
+import { useEffect, useMemo, useState } from "react";
+import {
+  commandAllowed,
+  folderCheck,
+  onlyFileMark,
+  refusalAnswered,
+} from "./command-eligibility";
 import { computerSetup } from "./computer-setup";
 import { connectionPresentation } from "../../../apps/desktop/renderer/connection-presentation";
 import { setupChecklist } from "./setup-navigation";
@@ -9,9 +14,15 @@ import {
 } from "../../../apps/desktop/renderer/probe";
 import {
   connectorVerificationInFlight,
+  everyStepRefusal,
   setupStepCheck,
+  heldSaid,
   setupProves,
+  unknownOwner,
 } from "./setup-gate";
+import { writtenRefusal } from "../../../apps/desktop/renderer/intents";
+import { connectorRefusal } from "../remedy";
+import { signedOutPage } from "./sign-in-presentation";
 import { useSetupIntents, retainedSetupIntents } from "./settings";
 import { unresolvedActions } from "../../../apps/desktop/renderer/actions";
 import {
@@ -29,21 +40,27 @@ type Props = { snapshot: WindowSnapshot; facade: RendererFacade };
 function ConnectionProgress({
   title,
   detail,
+  slowDetail = "The current check is still in progress. Your setup remains saved.",
   appChecking,
   checking,
+  waits,
   facade,
 }: {
   title: string;
   detail: string;
+  slowDetail?: string | undefined;
   appChecking: boolean;
   checking: boolean;
+  /** Farol waits by itself, for as long as ten minutes: nothing is late. */
+  waits: boolean;
   facade: RendererFacade;
 }) {
   const [slow, setSlow] = useState(false);
   useEffect(() => {
+    if (waits) return;
     const timer = setTimeout(() => setSlow(true), 30_000);
     return () => clearTimeout(timer);
-  }, []);
+  }, [waits]);
   const displayedTitle = slow ? "Taking longer than expected" : title;
   return (
     <section
@@ -56,11 +73,7 @@ function ConnectionProgress({
       <span className="home-progress-spinner" aria-hidden="true" />
       <div>
         <h2>{displayedTitle}</h2>
-        <p>
-          {slow
-            ? "The current check is still in progress. Your setup remains saved."
-            : detail}
-        </p>
+        <p>{slow ? slowDetail : detail}</p>
       </div>
       {appChecking ? (
         <button
@@ -154,6 +167,29 @@ const actionNames: Readonly<Record<string, string>> = {
   "connector.verify-separate-app": "Checking the ChatGPT app",
   "support.export": "Exporting the support file",
 };
+const attachmentKinds = [
+  "connector.verify-app",
+  "connector.verify-separate-app",
+  "connector.check-attachment",
+  "connector.select-chatgpt-app",
+];
+// The Setup step that holds the control a refused action is made with.
+function stepOf(kind: string) {
+  if (attachmentKinds.includes(kind)) return "attachment";
+  if (kind.startsWith("computer.")) return "folders";
+  if (kind.startsWith("connector.")) return "connection";
+  if (kind === "chatgpt.verify" || kind === "chatgpt.open-sign-in")
+    return "signin";
+  return undefined;
+}
+// What a finished setup still names when something needs its owner.
+const problemNames = {
+  signin: "sign-in",
+  folders: "workspace",
+  connection: "connection",
+  attachment: "ChatGPT app",
+  state: "connection",
+};
 const deepTestNames: Readonly<Record<string, string>> = {
   run: "The Full check",
   status: "Reading the Full check results",
@@ -166,34 +202,82 @@ export function Home({ snapshot, facade }: Props) {
   const checklist = setupChecklist(snapshot, false, local);
   const computer = computerSetup(snapshot);
   const connection = connectionPresentation(snapshot, local);
-  const first = checklist.entries.find(
-    (entry) =>
-      entry.liveState !== "verified" &&
-      !(
-        checklist.completed &&
-        computer.localConnectionCurrent &&
-        entry.step === "attachment"
-      ),
-  );
+  // One unconfirmed action holds every step; only its own step can end it.
+  const owner = unknownOwner(snapshot, local);
+  const stepEntry = (step: string) =>
+    checklist.entries.find((item) => item.step === step);
+  const first =
+    (!checklist.completed && owner ? stepEntry(owner) : undefined) ??
+    checklist.entries.find(
+      (item) =>
+        item.liveState !== "verified" &&
+        !(
+          checklist.completed &&
+          computer.localConnectionCurrent &&
+          (item.step === "attachment" ||
+            // The connection's own card says what the server answers it.
+            (item.step === "connection" &&
+              item.liveState === "needed" &&
+              connection.transportNeedsAttention))
+        ),
+    );
   const working =
     !snapshot.independentSession &&
     snapshot.configuration?.status === "ready" &&
     snapshot.configuration.settings.setup.journey.dismissed &&
     (checklist.ready || (computer.localConnectionCurrent && !first));
-  // A workspace step that needs attention is a workspace problem, not a
-  // connection problem, unless the transport itself needs attention.
-  const foldersRefused =
-    setupStepCheck(snapshot, "folders", false, local).state === "refused";
-  const workspaceFocus =
-    !connection.transportNeedsAttention &&
-    (connection.connected || foldersRefused);
+  // A lost answer reads every step unconfirmed; only its owner is named.
+  const named =
+    first && (first.liveState !== "unknown" || first.step === owner)
+      ? first.step
+      : null;
+  // The one thing a finished setup asks for first. A broken connection comes
+  // before everything; a refused workspace check is a workspace problem even
+  // while nothing is connected.
+  const problem =
+    !checklist.completed || working
+      ? null
+      : connection.transportNeedsAttention
+        ? "connection"
+        : owner === "folders" ||
+            setupStepCheck(snapshot, "folders", false, local).state ===
+              "refused"
+          ? "folders"
+          : snapshot.status !== "current" || snapshot.runtime !== "ready"
+            ? "state"
+            : !connection.connected &&
+                (owner === "connection" ||
+                  stepEntry("connection")?.liveState !== "verified")
+              ? "connection"
+              : owner === "signin"
+                ? "signin"
+                : named === "folders" || named === "attachment"
+                  ? named
+                  : connection.connected
+                    ? null
+                    : "connection";
+  // The transport's own words, where the connection step still reads as done.
+  const problemCause =
+    problem === "state"
+      ? "Farol's current state has not been read, so nothing here is confirmed."
+      : problem === "connection" &&
+          connection.transportNeedsAttention &&
+          stepEntry("connection")?.liveState === "verified"
+        ? snapshot.connectionStatus?.detail
+        : problem
+          ? stepEntry(problem)?.description.replace(
+              "Completed during setup. ",
+              "",
+            )
+          : undefined;
+  // A page seen signed out. Setup stays finished; the owner is told, unless a
+  // lost sign-in action is named first.
+  const signedOut =
+    checklist.completed && owner !== "signin" && signedOutPage(snapshot);
   const [checking, setChecking] = useState(false);
   const [checkResult, setCheckResult] = useState<string | null>(null);
   const unresolved = unresolvedActions(snapshot, local).filter(
     (action) => !action.inProgress,
-  );
-  const actionable = unresolved.filter(
-    (action) => !action.id.startsWith("operation:"),
   );
   const tasks = snapshot.tasks.tasks.filter(
     (task) =>
@@ -218,11 +302,17 @@ export function Home({ snapshot, facade }: Props) {
       ) &&
       !setupProves(intent, snapshot, local),
   );
-  const recent = activityGroups(
-    [...snapshot.activity]
-      .filter((row) => activityCategory(row) === "requests")
-      .sort((a, b) => b.at - a.at),
-  ).slice(0, 3);
+  // The log holds up to 20000 rows: gone through when it changes, and not
+  // whenever something else in the window does.
+  const recent = useMemo(
+    () =>
+      activityGroups(
+        [...snapshot.activity]
+          .filter((row) => activityCategory(row) === "requests")
+          .sort((a, b) => b.at - a.at),
+      ).slice(0, 3),
+    [snapshot.activity],
+  );
   const workspaceCount =
     snapshot.configuration?.status === "ready"
       ? snapshot.configuration.settings.computer.workspaces.length
@@ -231,40 +321,76 @@ export function Home({ snapshot, facade }: Props) {
   const appChecking = connectorVerificationInFlight(snapshot, local);
   const restoring =
     snapshot.status === "starting" || snapshot.runtime === "starting";
-  const connectionPending = snapshot.activity.some(
-    (entry) =>
-      entry.inFlight === true &&
-      entry.outcome === "pending" &&
-      [
-        "connection.start",
-        "connection.repair",
-        "connector.repair",
-        "connection.health",
-      ].includes(entry.kind),
+  const updating = snapshot.update.phase === "applying";
+  // Farol settles its own saved file mark; nothing is wrong while it looks.
+  const checkingFolders =
+    checklist.completed &&
+    !connection.transportNeedsAttention &&
+    onlyFileMark(snapshot, local) &&
+    folderCheck(snapshot) === "checking";
+  const connectionPending = useMemo(
+    () =>
+      snapshot.activity.some(
+        (entry) =>
+          entry.inFlight === true &&
+          entry.outcome === "pending" &&
+          [
+            "connection.start",
+            "connection.repair",
+            "connector.repair",
+            "connection.health",
+          ].includes(entry.kind),
+      ),
+    [snapshot.activity],
+  );
+  const actionable = unresolved.filter(
+    (action) =>
+      !action.id.startsWith("operation:") &&
+      // Farol is settling that one itself.
+      !(checkingFolders && action.id === "setup:computer"),
   );
   // What the engine does or could do is not said while it is down: its own
   // line and message say that. What was last read of tasks stays.
   const down = engineDown(snapshot.engine);
+  // What is under way and will end soon. A folder check can wait for as long
+  // as an Agent works, so it does not take the other rows with it.
+  const passing =
+    updating ||
+    restoring ||
+    checking ||
+    snapshot.connectionChecking === true ||
+    appChecking ||
+    (checklist.completed && connectionPending);
   const progress =
     !down &&
     !snapshot.independentSession &&
-    (restoring ||
-      checking ||
-      snapshot.connectionChecking === true ||
-      appChecking ||
-      (checklist.completed && connectionPending));
-  const progressTitle = restoring
-    ? "Starting Farol…"
-    : appChecking
-      ? "Checking ChatGPT connection…"
-      : connectionPending && !computer.localConnectionCurrent
-        ? "Connecting to this Mac…"
-        : "Checking connection…";
-  const progressDetail = restoring
-    ? "Loading your saved setup and connection."
-    : appChecking
-      ? "Waiting for ChatGPT to confirm it can reach this Mac."
-      : "Checking the local connection. Your saved setup stays in place.";
+    (passing || connection.restoring || checkingFolders);
+  const [progressTitle, progressDetail] = updating
+    ? ["Restarting to update…", "Your saved setup stays in place."]
+    : restoring
+      ? ["Starting Farol…", "Loading your saved setup and connection."]
+      : connection.restoring
+        ? [
+            "Connecting again…",
+            "Farol is restoring your saved connection by itself. Your saved setup stays in place.",
+          ]
+        : appChecking
+          ? [
+              "Checking ChatGPT connection…",
+              "Waiting for ChatGPT to confirm it can reach this Mac.",
+            ]
+          : [
+              connectionPending && !computer.localConnectionCurrent
+                ? "Connecting to this Mac…"
+                : checkingFolders &&
+                    !checking &&
+                    snapshot.connectionChecking !== true
+                  ? "Checking workspaces…"
+                  : "Checking connection…",
+              checkingFolders
+                ? "Farol is checking folder access. Your saved setup stays in place."
+                : "Checking the local connection. Your saved setup stays in place.",
+            ];
   async function checkNow() {
     const latest = facade.getSnapshot();
     if (
@@ -289,15 +415,58 @@ export function Home({ snapshot, facade }: Props) {
           ? `Connection check finished at ${new Date().toLocaleTimeString()}.`
           : result.state === "unknown"
             ? "The check has no confirmed result. Review Unresolved actions."
-            : "The check could not finish. Review Setup.",
+            : (everyStepRefusal(result) ??
+              writtenRefusal(result) ??
+              "The check could not finish. Review Setup."),
       );
     } finally {
       setChecking(false);
     }
   }
+  const held = heldSaid(snapshot);
+  const [connecting, setConnecting] = useState(false);
+  // The one step where Farol will not connect by itself: a repair of what was
+  // saved. A step that cannot be taken here opens the page that says why.
+  async function connectNow() {
+    const latest = facade.getSnapshot();
+    const review = () =>
+      facade.navigate({ area: "setup", setupStep: "connection" });
+    if (
+      !commandAllowed(
+        latest,
+        "connector.repair",
+        undefined,
+        retainedSetupIntents(facade, latest),
+      ) ||
+      latest.update.phase === "applying"
+    )
+      return review();
+    setConnecting(true);
+    try {
+      const result = await facade.configure(
+        { kind: "connector.repair" },
+        "settings:connector.repair:",
+      );
+      if (result.state !== "applied") review();
+    } finally {
+      setConnecting(false);
+    }
+  }
   return (
     <div className="home-candidate" data-home-view="overview">
       <h1>Home</h1>
+      {held ? (
+        <section
+          className="home-status-card home-health-warning"
+          role="status"
+          aria-label="Access change not recorded"
+        >
+          <div>
+            <h2>Restart Farol</h2>
+            <p>{held}</p>
+          </div>
+        </section>
+      ) : null}
       {snapshot.independentSession ? (
         <section
           className="home-status-card home-health-warning"
@@ -335,69 +504,79 @@ export function Home({ snapshot, facade }: Props) {
           key={progressTitle}
           title={progressTitle}
           detail={progressDetail}
+          slowDetail={
+            updating
+              ? "The update is still being installed. Your setup remains saved."
+              : undefined
+          }
           appChecking={appChecking}
           checking={checking}
+          waits={connection.restoring && !updating && !restoring}
           facade={facade}
         />
-      ) : !down &&
-        checklist.completed &&
-        !working &&
-        !checking &&
-        !snapshot.independentSession ? (
+      ) : !down && problem && !checking && !snapshot.independentSession ? (
         <section
           className="home-status-card home-health-warning"
           aria-label={
-            workspaceFocus
-              ? "Workspace needs attention"
-              : "Connection needs attention"
+            connection.notConnected
+              ? "Not connected"
+              : problem === "signin"
+                ? "Sign-in needs attention"
+                : problem === "folders"
+                  ? "Workspace needs attention"
+                  : problem === "attachment"
+                    ? "ChatGPT app needs attention"
+                    : "Connection needs attention"
           }
           role="status"
         >
           <div>
             <h2>
-              {connection.connected
-                ? "Connected · workspace needs attention"
-                : workspaceFocus
-                  ? "Setup complete · workspace needs attention"
-                  : "Setup complete · connection needs attention"}
+              {connection.notConnected
+                ? "Not connected"
+                : `${connection.connected ? "Connected" : "Setup complete"} · ${problemNames[problem]} needs attention`}
             </h2>
             <p>
-              {connection.connected
-                ? "The tunnel is live. "
-                : "Your setup is saved. "}
-              {first?.description.replace("Completed during setup. ", "") ??
-                (connection.connected
-                  ? "Review workspace access when you need folders or commands."
-                  : "Checking the current connection.")}
+              {connection.notConnected ? (
+                "Your setup is saved. Farol will not connect by itself now."
+              ) : (
+                <>
+                  {connection.connected
+                    ? "The tunnel is live. "
+                    : "Your setup is saved. "}
+                  {problemCause}
+                </>
+              )}
             </p>
           </div>
-          <button
-            onClick={() =>
-              facade.navigate({
-                area: "setup",
-                setupStep:
-                  first?.step ??
-                  (connection.connected
-                    ? "attachment"
-                    : workspaceFocus
-                      ? "folders"
-                      : "connection"),
-              })
-            }
-          >
-            {connection.connected
-              ? first?.step === "attachment"
-                ? "Review workspaces"
-                : "Review setup"
-              : workspaceFocus
-                ? "Review workspaces"
-                : "Review connection"}
-          </button>
+          {connection.notConnected ? (
+            <button
+              className="primary"
+              disabled={connecting}
+              onClick={() => void connectNow()}
+            >
+              Connect
+            </button>
+          ) : (
+            <button
+              onClick={() => {
+                if (problem === "state") void facade.refresh();
+                else facade.navigate({ area: "setup", setupStep: problem });
+              }}
+            >
+              {problem === "state"
+                ? "Refresh state"
+                : problem === "signin"
+                  ? "Review sign-in"
+                  : problem === "folders"
+                    ? "Review workspaces"
+                    : problem === "attachment"
+                      ? "Review ChatGPT app"
+                      : "Review connection"}
+            </button>
+          )}
         </section>
-      ) : !down &&
-        !working &&
-        !checking &&
-        !(snapshot.independentSession && checklist.completed) ? (
+      ) : !down && !checklist.completed && !checking ? (
         <section className="home-setup-card" aria-labelledby="home-setup-title">
           <h2 id="home-setup-title">Finish setup</h2>
           <p>Complete these four steps to connect ChatGPT to this Mac.</p>
@@ -552,106 +731,134 @@ export function Home({ snapshot, facade }: Props) {
               )}
             </section>
           )}
-          {(actionable.length > 0 ||
-            tasks.length > 0 ||
-            refused.length > 0) && (
-            <section
-              className="home-attention"
-              aria-labelledby="home-attention-title"
-            >
-              <h2 id="home-attention-title">Needs attention</h2>
-              {actionable.map((item) => (
+        </>
+      )}
+      {!(progress && passing) &&
+        !snapshot.independentSession &&
+        (checklist.completed || working || down) &&
+        (signedOut ||
+          actionable.length > 0 ||
+          tasks.length > 0 ||
+          refused.length > 0) && (
+          <section
+            className="home-attention"
+            aria-labelledby="home-attention-title"
+          >
+            <h2 id="home-attention-title">Needs attention</h2>
+            {actionable.map((item) => (
+              <button
+                className="home-row"
+                key={item.id}
+                onClick={() => facade.overlay("unresolved-actions")}
+              >
+                <span className="home-row-label">
+                  {/* While the engine is down a row names no action. */}
+                  {(!down && item.id.startsWith("settings:")
+                    ? actionNames[item.id.split(":")[1]!]
+                    : undefined) ?? item.label}
+                  <small>
+                    {item.state === "unknown"
+                      ? "Its result is unconfirmed"
+                      : "Waiting for its result"}
+                  </small>
+                </span>
+                <span className="home-link">Review</span>
+              </button>
+            ))}
+            {signedOut && (
+              <button
+                className="home-row"
+                onClick={() =>
+                  facade.navigate({ area: "setup", setupStep: "signin" })
+                }
+              >
+                <span className="home-row-label">
+                  ChatGPT is signed out
+                  <small>Farol needs it for its tasks and checks.</small>
+                </span>
+                <span className="home-link">Sign in</span>
+              </button>
+            )}
+            {tasks.map((task) => (
+              <button
+                className="home-row"
+                key={`${task.taskId}:${task.turnId}`}
+                onClick={() => {
+                  const latest = facade.getSnapshot();
+                  const match = latest.tasks.tasks.find(
+                    (item) =>
+                      item.taskId === task.taskId &&
+                      item.turnId === task.turnId,
+                  );
+                  if (
+                    latest.status === "current" &&
+                    latest.runtime === "ready" &&
+                    match &&
+                    match.agent?.observation !== "unavailable"
+                  )
+                    facade.navigate({
+                      area: "chatgpt",
+                      taskId: match.taskId,
+                    });
+                  else facade.navigate({ area: "activity" });
+                }}
+              >
+                <span className="home-row-label">
+                  {task.label}
+                  <small>{taskStatus(task)}</small>
+                </span>
+                <span className="home-link">Review</span>
+              </button>
+            ))}
+            {refused.map((intent) => {
+              const [group, kind = ""] = intent.id.split(":");
+              const ping = group === "connection-test";
+              const action =
+                group === "deep-test" ? deepTestNames[kind] : actionNames[kind];
+              const step = action ? stepOf(kind) : undefined;
+              // The click goes where the row's words point.
+              const inSetup =
+                !ping &&
+                (!action || /^(computer|connector|chatgpt)\./u.test(kind));
+              const keySaved = intent.connectorSetup?.credentials === "saved";
+              return (
                 <button
                   className="home-row"
-                  key={item.id}
-                  onClick={() => facade.overlay("unresolved-actions")}
+                  key={intent.id}
+                  onClick={() =>
+                    facade.navigate(
+                      inSetup
+                        ? {
+                            area: "setup",
+                            ...(step ? { setupStep: step } : {}),
+                          }
+                        : { area: "activity" },
+                    )
+                  }
                 >
                   <span className="home-row-label">
-                    {item.label}
+                    {ping
+                      ? "Ping did not go through"
+                      : "An action could not finish"}
                     <small>
-                      {item.state === "unknown"
-                        ? "Its result is unconfirmed"
-                        : "Waiting for its result"}
+                      {ping
+                        ? pingRefusalText(intent.code)
+                        : (everyStepRefusal(intent) ??
+                          (keySaved
+                            ? "The key is saved, but Farol did not connect."
+                            : null) ??
+                          connectorRefusal(intent.code) ??
+                          (action
+                            ? `${action} did not go through.${intent.code === "CHATGPT_SIGN_IN_REQUIRED" ? " ChatGPT was signed out." : ""}`
+                            : "Review setup before trying again"))}
                     </small>
                   </span>
                   <span className="home-link">Review</span>
                 </button>
-              ))}
-              {tasks.map((task) => (
-                <button
-                  className="home-row"
-                  key={`${task.taskId}:${task.turnId}`}
-                  onClick={() => {
-                    const latest = facade.getSnapshot();
-                    const match = latest.tasks.tasks.find(
-                      (item) =>
-                        item.taskId === task.taskId &&
-                        item.turnId === task.turnId,
-                    );
-                    if (
-                      latest.status === "current" &&
-                      latest.runtime === "ready" &&
-                      match &&
-                      match.agent?.observation !== "unavailable"
-                    )
-                      facade.navigate({
-                        area: "chatgpt",
-                        taskId: match.taskId,
-                      });
-                    else facade.navigate({ area: "activity" });
-                  }}
-                >
-                  <span className="home-row-label">
-                    {task.label}
-                    <small>{taskStatus(task)}</small>
-                  </span>
-                  <span className="home-link">Review</span>
-                </button>
-              ))}
-              {refused.map((intent) => {
-                const [group, kind = ""] = intent.id.split(":");
-                const ping = group === "connection-test";
-                const action =
-                  group === "deep-test"
-                    ? deepTestNames[kind]
-                    : actionNames[kind];
-                // The click goes where the row's words point.
-                const inSetup =
-                  !ping &&
-                  (!action || /^(computer|connector|chatgpt)\./u.test(kind));
-                const keySaved = intent.connectorSetup?.credentials === "saved";
-                return (
-                  <button
-                    className="home-row"
-                    key={intent.id}
-                    onClick={() =>
-                      facade.navigate({
-                        area: inSetup ? "setup" : "activity",
-                      })
-                    }
-                  >
-                    <span className="home-row-label">
-                      {ping
-                        ? "Ping did not go through"
-                        : "An action could not finish"}
-                      <small>
-                        {ping
-                          ? pingRefusalText(intent.code)
-                          : keySaved
-                            ? "The key is saved, but Farol did not connect."
-                            : action
-                              ? `${action} did not go through.`
-                              : "Review setup before trying again"}
-                      </small>
-                    </span>
-                    <span className="home-link">Review</span>
-                  </button>
-                );
-              })}
-            </section>
-          )}
-        </>
-      )}
+              );
+            })}
+          </section>
+        )}
       {(working || recent.length > 0) && (
         <section className="home-recent" aria-labelledby="home-recent-title">
           <div className="home-section-title">

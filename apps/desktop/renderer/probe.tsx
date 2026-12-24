@@ -6,6 +6,7 @@ import type {
 } from "../../../src/ui/renderer/contract";
 import { commandAllowed } from "../../../src/ui/renderer/command-eligibility";
 import { chatGptPreSubmitRemedy } from "../../../src/ui/remedy";
+import { engineDown } from "../../../src/pkg/ipc/runtime";
 
 type Steps = NonNullable<Intent["connectionCheck"]>["steps"];
 type State = Readonly<{
@@ -93,6 +94,23 @@ export const busyPingRefusal = (code: string | null): boolean =>
 /** What stopped a Ping that was refused. */
 export const pingRefusalText = (code: string | null): string =>
   text({ phase: "refused", code, operationId: null });
+
+/** What holds a Ping back, when the window can tell: its one cause, or none. */
+function pingCause(snapshot: WindowSnapshot): string | null {
+  // The engine's own notice speaks for itself.
+  if (engineDown(snapshot.engine)) return null;
+  if (snapshot.status === "starting" || snapshot.runtime === "starting")
+    return "Farol is still starting.";
+  if (
+    snapshot.status !== "current" ||
+    snapshot.runtime !== "ready" ||
+    !snapshot.buildId
+  )
+    return "Farol could not read the current status.";
+  return snapshot.configuration?.status !== "ready"
+    ? "Farol could not read the current settings."
+    : null;
+}
 
 /** Presentation only. Both controls issue the SAME explicit original command.
  * Main and Go select/validate bootstrap or fresh status. An attachment, previous
@@ -232,6 +250,9 @@ export function ConnectionTestButton({
       arrow.current?.focus();
     previousOverlay.current = snapshot.overlay;
   }, [snapshot.overlay, toolbar]);
+  const offered = commandAllowed(snapshot, "connector.test-connection");
+  // Held by the page as well, there is more than one thing to say.
+  const cause = offered || disabled || test.busy ? null : pingCause(snapshot);
   return (
     <div
       className="connection-test-control"
@@ -254,12 +275,10 @@ export function ConnectionTestButton({
       )}
       <button
         className={primary ? "primary" : undefined}
-        title="Check that ChatGPT can reach this Mac, in a temporary chat"
-        disabled={
-          disabled ||
-          test.busy ||
-          !commandAllowed(snapshot, "connector.test-connection")
+        title={
+          cause ?? "Check that ChatGPT can reach this Mac, in a temporary chat"
         }
+        disabled={disabled || test.busy || !offered}
         onClick={() => void runExplicitConnectionTest(facade)}
       >
         {test.busy

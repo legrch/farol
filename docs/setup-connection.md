@@ -1,6 +1,6 @@
 # Set up Farol with ChatGPT
 
-Open **Setup**, choose **Start setup**, and follow **Sign in → Workspaces → Connect this Mac → Add to ChatGPT**. The progress line shows the checks that passed. Select any step in it to review that step; navigation does not run its action. **Continue** stays disabled until the current step passes. **Back** lets you review an earlier step without repeating an action.
+Open **Setup**, choose **Start setup**, and follow **Sign in → Workspaces → Connect this Mac → Add to ChatGPT**. The progress line shows the checks that passed. Select any step in it to review that step; navigation does not run its action. **Continue** stays disabled until the current step passes. **Previous step** lets you review an earlier step without repeating an action.
 
 Setup uses your own ChatGPT account and the workspaces you approve on this Mac. Opening Setup does not reset your profile, replace a key or send a ChatGPT message. A returning profile keeps its saved settings. A saved check permits Continue only while its evidence still matches the current inputs: the signed-in document, every workspace and its access, the tunnel ID/key/helper generation, and the selected ChatGPT app. Sign-in needs a successful check in the current window. Farol runs that check automatically after the owner login flow or for a previously verified session. Unknown, pending, refused, missing and stale results all block Continue and show a cause with one recovery action. Refresh observes an existing result; it never resubmits an unknown action. Editing the tunnel ID or entering a replacement key withdraws Continue until the new inputs pass their check.
 
@@ -32,7 +32,7 @@ The three cards show **Create a tunnel → Create a key → Copy both here**. Se
 3. In the same organization's API keys, create a key named **Farol** with **Restricted** permissions. Allow **Tunnels: Read and Use**. Copy the key when it is shown.
 4. Enter the **Tunnel ID** and **Key** in Farol, then choose **Connect** once.
 
-Connect validates the `tunnel-client` bundled with Farol, saves the key through Farol's credential owner, starts the connection and checks its health. Only **✓ Connected** lets you continue. This is a local connection check; the next step separately verifies access from ChatGPT.
+Connect validates the `tunnel-client` bundled with Farol, saves the key through Farol's credential owner, starts the connection and checks its health. Only **✓ Connected** lets you continue. After a restart Farol restores the saved connection by itself and says **Connecting again…**; where it will not, it says **Not connected**, and **Connect** is the one step. This is a local connection check; the next step separately verifies access from ChatGPT.
 
 A saved key is never read back into the form. The field clears on submission. For a returning profile, leave the field empty to use the saved key; enter a replacement only when details need to change. Connect uses the existing stop operation before replacing details on a running connection.
 

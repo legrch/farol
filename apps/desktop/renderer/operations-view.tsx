@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { earlierClientRowCause, stopRowCause } from "./actions";
 import { engineDown } from "../../../src/pkg/ipc/runtime";
 import { operationSources, operationOutcomes } from "./operations-contract";
@@ -71,37 +71,49 @@ export function OperationsActivity({
       ?.focus({ preventScroll: true });
     reveal.current = null;
   });
-  const rows = [...snapshot.activity]
-    .sort((a, b) => b.at - a.at)
-    .filter(
-      (row) =>
-        (category === "all" ||
-          activityCategory(row) === category ||
-          (category === "requests" &&
-            row.id === snapshot.destination.activityId)) &&
-        (source === "all" || row.source === source),
-    );
-  const groups = activityGroups(rows).filter(
-    (group) =>
-      (outcome === "done"
-        ? activityGroupResult(group).outcome === "done" &&
-          !activityGroupResult(group).issue
-        : group.some(
+  // The log holds up to 20000 rows: gone through when it or a filter changes,
+  // and not whenever something else in the window does.
+  const linked = snapshot.destination.activityId;
+  const grouped = useMemo(
+    () =>
+      activityGroups(
+        [...snapshot.activity]
+          .sort((a, b) => b.at - a.at)
+          .filter(
             (row) =>
-              outcome === "all" ||
-              (outcome === "attention"
-                ? row.outcome === "unknown" || row.outcome === "pending"
-                : outcome === "issues"
-                  ? activityResult(row).issue
-                  : outcome === "failed"
-                    ? row.outcome === "failed" ||
-                      activityResult(row).outcome === "failed"
-                    : row.outcome === outcome),
-          )) &&
-      (query === "" ||
-        group.some((row) =>
-          activitySearchText(row).includes(query.toLowerCase()),
-        )),
+              (category === "all" ||
+                activityCategory(row) === category ||
+                (category === "requests" && row.id === linked)) &&
+              (source === "all" || row.source === source),
+          ),
+      ),
+    [snapshot.activity, source, category, linked],
+  );
+  const groups = useMemo(
+    () =>
+      grouped.filter(
+        (group) =>
+          (outcome === "done"
+            ? activityGroupResult(group).outcome === "done" &&
+              !activityGroupResult(group).issue
+            : group.some(
+                (row) =>
+                  outcome === "all" ||
+                  (outcome === "attention"
+                    ? row.outcome === "unknown" || row.outcome === "pending"
+                    : outcome === "issues"
+                      ? activityResult(row).issue
+                      : outcome === "failed"
+                        ? row.outcome === "failed" ||
+                          activityResult(row).outcome === "failed"
+                        : row.outcome === outcome),
+              )) &&
+          (query === "" ||
+            group.some((row) =>
+              activitySearchText(row).includes(query.toLowerCase()),
+            )),
+      ),
+    [grouped, outcome, query],
   );
   const filters = JSON.stringify([source, category, outcome, query]);
   const count = shownCount(
@@ -237,11 +249,7 @@ export function OperationsActivity({
           <p>
             {earlierClientRowCause(snapshot, row) ??
               (row.kind === "connection.stop"
-                ? stopRowCause(
-                    snapshot.activity,
-                    row,
-                    engineDown(snapshot.engine),
-                  )
+                ? stopRowCause(snapshot, row, engineDown(snapshot.engine))
                 : "The recorded outcome remains unconfirmed. Do not repeat the action.")}
           </p>
           <button onClick={() => facade.overlay("unresolved-actions")}>

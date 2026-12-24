@@ -170,6 +170,13 @@ func Applied(change string) bool {
 	return false
 }
 
+// Reduces reports a command that only takes access away: a folder, the right to
+// write in one, the commands, or the chosen Codex.
+func Reduces(command Command, access, commands string) bool {
+	return Revokes(command, access) || command == "computer.update-commands" && commands == "none" ||
+		command == "host.remove-codex"
+}
+
 // Revokes reports a command that takes a folder, or the writing in one, away.
 // The access is the one it asks for. What only checks the connection may not
 // lock the owner out of it.

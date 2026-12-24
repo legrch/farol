@@ -23,8 +23,10 @@ type debt struct {
 	asked int
 }
 
-// owe takes up such an answer. The caller holds mu.
+// owe takes up such an answer. What is owed the owner stays his, also under an
+// update's Stop which answers after his. The caller holds mu.
 func (s *Service) owe(owner bool, begun uint64) {
+	owner = owner || s.owed != nil && s.owed.owner
 	s.owed, s.waited, s.earlierClosed = &debt{owner: owner, since: begun}, true, false
 }
 
@@ -52,8 +54,8 @@ func (s *Service) started(answer capability.ConnectionAnswer) {
 	}
 }
 
-// takeWaited takes up a start of Farol's own that only waited, at the launch or
-// in a later run of the resume: its answer comes to nobody here.
+// takeWaited takes up a start of Farol's own that only waited, at the launch, in
+// a later run of the resume or in a recovery: its answer comes to nobody here.
 func (s *Service) takeWaited() {
 	if begun := s.deps.Starts.Waited(); begun != 0 {
 		s.started(capability.ConnectionAnswer{Code: client.TunnelEarlierClient, Begun: begun})

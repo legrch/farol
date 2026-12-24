@@ -226,6 +226,76 @@ it("adds nothing to a task's state seen now", () => {
   );
 });
 
+const none = {
+  links: 0,
+  hardLinks: 0,
+  special: 0,
+  unnamed: 0,
+  tooLarge: 0,
+  notText: 0,
+  stoppedEarly: false,
+};
+const noted = (tool: string, data: object) => {
+  const answer: { status: string; data: object; message?: string } = {
+    status: "ok",
+    data,
+  };
+  return explainAnswer(tool, answer).message;
+};
+
+it.each([
+  [
+    { links: 3, special: 1 },
+    false,
+    "3 links and 1 special file are not shown.",
+  ],
+  [{ links: 1 }, false, "1 link is not shown."],
+  [{ hardLinks: 2 }, false, "2 hard-linked files are not shown."],
+  [
+    { links: 1, hardLinks: 1, unnamed: 2 },
+    false,
+    "1 link, 1 hard-linked file and 2 entries with names Farol does not take are not shown.",
+  ],
+  [{ links: 2 }, true, "At least 2 links are not shown."],
+])("counts what a listing leaves out: %j", (counts, truncated, said) => {
+  const message = noted("computer_workspace_list", {
+    entries: [],
+    truncated,
+    unshown: { ...none, ...counts },
+  });
+  expect(message).toContain(said);
+  expect(message?.includes("Partial:") ?? false).toBe(truncated);
+});
+
+const searched = (counts: object, limits: object = {}) =>
+  noted("computer_workspace_search", {
+    matches: [],
+    resultLimited: false,
+    scanLimited: false,
+    ...limits,
+    unshown: { ...none, ...counts },
+  });
+
+it("counts what a search passed over", () => {
+  expect(searched({ notText: 1, links: 2 })).toContain(
+    "Not searched: 2 links and 1 file that is not UTF-8 text.",
+  );
+  const stopped = searched({ stoppedEarly: true }, { scanLimited: true });
+  expect(stopped).toContain("stopped at its time or size limit");
+  expect(stopped).not.toContain("Not searched:");
+});
+
+it.each([
+  // An entry, directory, depth or ignore-rule limit says no more than this.
+  ["a bound of the walk", {}, { scanLimited: true }],
+  ["time or bytes", { stoppedEarly: true }, { scanLimited: true }],
+  ["a full result", {}, { resultLimited: true }],
+])("does not count a total where the walk met %s", (_, counts, limits) => {
+  expect(searched({ ...counts, tooLarge: 2 }, limits)).toContain(
+    "Not searched: at least 2 files over 8 MiB.",
+  );
+});
+
 it.each([
   ["computer_shell_start", {}, "computer_shell_read by this operationId"],
   [

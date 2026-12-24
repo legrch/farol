@@ -6,6 +6,7 @@ import {
   connectorSupervisor,
   type ConnectorSupervisorPorts,
 } from "./supervisor";
+import { connectionRuntime } from "./projection";
 
 // The supervisor over a fixture that stands in for main-process state: a ready
 // Settings snapshot, a running helper and an admitted Go binding of one build.
@@ -52,7 +53,7 @@ function fixture() {
   let changed: (() => void) | undefined;
   let report: ((report: ComputerConnectorReport) => void) | undefined;
   const connection = {
-    seen: undefined as { starting: boolean } | undefined,
+    seen: undefined as { starting?: boolean; running?: boolean } | undefined,
     follow: vi.fn(
       (
         onChange: () => void,
@@ -66,9 +67,14 @@ function fixture() {
     resume: vi.fn(async () => ({ status: "done" })),
     signal: vi.fn(async () => ({ status: "done" })),
   };
+  const ends = new Set<() => void>();
   const core = {
     backendAvailable: true,
     connection,
+    onEnded: (listener: () => void) => {
+      ends.add(listener);
+      return () => void ends.delete(listener);
+    },
     currentComputerConnectorBinding: (): typeof binding | undefined => binding,
     computerConnectorOwnerStoppedBinding: (): typeof binding | undefined =>
       undefined,
@@ -130,6 +136,7 @@ function fixture() {
     sent,
     binding,
     changed: () => changed!(),
+    end: () => ends.forEach((listener) => listener()),
     report: (value: ComputerConnectorReport) => report!(value),
   };
 }
@@ -299,6 +306,18 @@ describe("what Go shows", () => {
     expect(f.connection.resume).toHaveBeenCalledExactlyOnceWith({
       kind: "close",
     });
+  });
+
+  it("is told of a core that died, which then runs nothing", () => {
+    const f = fixture();
+    f.connection.seen = { running: true };
+    f.supervisor.followConnection();
+    const core = f.core as unknown as Parameters<typeof connectionRuntime>[0];
+    expect(connectionRuntime(core, false)).toBe("running");
+    f.core.backendAvailable = false;
+    f.end();
+    expect(f.sent).toContainEqual([channels.configurationChanged]);
+    expect(connectionRuntime(core, false)).toBe("stopped");
   });
 
   it("is followed on the successor of a lost core, and there alone", () => {

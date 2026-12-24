@@ -127,7 +127,6 @@ func TestARefusedBeginWhoseRecordMayStayIsUnproven(t *testing.T) {
 func late(t *testing.T) (*world, chan string) {
 	t.Helper()
 	w := newWorld(t)
-	w.strict = false
 	out := make(chan string, 1)
 	w.tasks.nameless, w.tasks.late = true, out
 	w.tasks.answers["begin"] = peer.TaskAnswer{Outcome: peer.TaskUnreadable}
@@ -186,7 +185,6 @@ func TestCloseWaitsForALateAdmission(t *testing.T) {
 // admission awaited, by the next Close.
 func TestTheNextCloseWaitsForWhatACallInFlightStarted(t *testing.T) {
 	w := newWorld(t)
-	w.strict = false
 	out := make(chan string, 1)
 	w.tasks.nameless, w.tasks.late = true, out
 	w.tasks.answers["begin"] = peer.TaskAnswer{Outcome: peer.TaskUnreadable}

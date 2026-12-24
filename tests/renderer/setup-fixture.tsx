@@ -119,8 +119,10 @@ export async function mount({
   shell = false,
   signIn = "signed_out",
   connectionStatus,
+  connectionRuntime = "running",
   credentialRecovery,
   folderCheck,
+  accessHeld,
 }: {
   step?: SetupStep;
   page?: SettingsPage;
@@ -128,8 +130,11 @@ export async function mount({
   shell?: boolean;
   signIn?: "authenticated" | "signed_out" | "unknown";
   connectionStatus?: WindowSnapshot["connectionStatus"];
+  /** What this core observes of the connector. */
+  connectionRuntime?: WindowSnapshot["connectionRuntime"];
   credentialRecovery?: WindowSnapshot["credentialRecovery"];
   folderCheck?: "checking" | "waiting" | "failed" | "stop-unconfirmed";
+  accessHeld?: "SETTINGS_SAVED_ACCESS_HELD" | "SETTINGS_SAVED_ACCESS_UNPROVEN";
 } = {}) {
   const f = fixture();
   let saved = value;
@@ -139,6 +144,7 @@ export async function mount({
     status: "ready" as const,
     settings: saved,
     ...(folderCheck ? { folderCheck } : {}),
+    ...(accessHeld ? { accessHeld } : {}),
   });
   const configure = async (command: ProductConfigurationCommand) => {
     if (command.kind === "setup.progress") {
@@ -169,8 +175,11 @@ export async function mount({
           }
         : { ok: true, snapshot: configuration() };
   };
-  vi.mocked(f.api.bootstrap).mockImplementation(async () => ({
+  vi.mocked(f.api.bootstrap).mockImplementation(async (settle) => ({
     ...bootstrap(),
+    connectionRuntime,
+    // Main says that it read behind every change, where it was asked to.
+    ...(settle ? { settled: true } : {}),
     ...(connectionStatus ? { connectionStatus } : {}),
     ...(recovery !== undefined ? { credentialRecovery: recovery } : {}),
     configuration: configuration(),
@@ -206,10 +215,15 @@ export async function mount({
     );
   }
   await render();
-  cleanup.push(async () => {
+  let disposed = false;
+  const dispose = async () => {
+    if (disposed) return;
+    disposed = true;
     await act(async () => root.unmount());
     c.dispose();
-  });
+    host.remove();
+  };
+  cleanup.push(dispose);
   const visible = (element: Element) => !element.closest("[hidden]");
   const button = (label: string) =>
     [...host.querySelectorAll<HTMLButtonElement>("button")].find(
@@ -296,6 +310,7 @@ export async function mount({
     confirmSignIn,
     visible,
     configuration,
+    dispose,
   };
 }
 export async function change(

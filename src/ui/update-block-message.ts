@@ -1,4 +1,7 @@
-import { unresolvedStageCodes } from "../modules/release/contract/installed";
+import {
+  unresolvedStageCodes,
+  updateOutcomeUnresolved,
+} from "../modules/release/contract/installed";
 
 const messages: Readonly<Record<string, string>> = {
   UPDATE_CONNECTOR_ACTIVE:
@@ -72,15 +75,18 @@ const limited: Readonly<Record<string, string>> = {
     "GitHub is limiting requests, so Farol couldn’t check its release.",
 };
 
-function checkAgain(retryAt: number | undefined): string {
-  if (retryAt === undefined) return "Check for updates again in a few minutes.";
-  // Rounded up: a check before the limit ends does nothing.
-  const next = new Date(Math.ceil(retryAt / 60_000) * 60_000);
-  const time = next.toLocaleTimeString([], {
+/** The clock time from which a limit that ends at `retryAt` no longer holds:
+ * rounded up, since a request before the end does nothing. */
+export function limitEndTime(retryAt: number): string {
+  return new Date(Math.ceil(retryAt / 60_000) * 60_000).toLocaleTimeString([], {
     hour: "2-digit",
     minute: "2-digit",
   });
-  return `Check for updates again after ${time}.`;
+}
+
+function checkAgain(retryAt: number | undefined): string {
+  if (retryAt === undefined) return "Check for updates again in a few minutes.";
+  return `Check for updates again after ${limitEndTime(retryAt)}.`;
 }
 
 const stageRecoveryCodes: ReadonlySet<string> = new Set(unresolvedStageCodes);
@@ -138,6 +144,9 @@ export function updateResultMessage(
   }
   // Recovery verifies the retained package again, at the next start.
   if (code === "UPDATE_DISK_FULL") return messages[code]!;
+  // What is not known is not repeated: the next start reads it again.
+  if (!recoveryRequired && updateOutcomeUnresolved(code))
+    return "Farol could not confirm the update result. Quit Farol and open it again before updating.";
   return recoveryRequired
     ? "The update result needs recovery. Farol checks it again the next time it starts."
     : "The update did not finish. Check for updates to try again.";

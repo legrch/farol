@@ -14,6 +14,7 @@ import (
 	computerrepo "github.com/legrch/farol/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/modules/computer/app/ports/store"
 	connectorsvc "github.com/legrch/farol/modules/computer/app/services/connector"
+	"github.com/legrch/farol/modules/computer/app/services/session"
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
@@ -54,20 +55,14 @@ func TestComputerConnectorReadOnlyProfileWithMutationOwner(t *testing.T) {
 func TestComputerConnectorConstructorRefusalDoesNotPoisonRetirement(t *testing.T) {
 	s, journal, _, endpoint, in := newConnectorFixture(t)
 	journal.clock.now = journal.approval.ExpiresAt.Add(time.Second)
-	body, err := json.Marshal(in)
-	if err != nil {
-		t.Fatal(err)
+	var unpublished *session.Unpublished
+	if opened, err := s.Open(context.Background(), "expired-open", in); opened != nil || !errors.As(err, &unpublished) {
+		t.Fatal("pure constructor refusal lost exact phase", opened, err)
 	}
-	method := connectorOpening(s)
-	request := desktop.Request{RequestID: "request", OperationID: "expired-open", Body: body}
-	out, err := method.Handle(context.Background(), request)
-	if err != nil || out == nil || out.Status != "refused" || out.Code != "connector_open_refused_before_publication" || len(out.Data) != 0 {
-		t.Fatal("pure constructor refusal lost exact phase", out, err)
-	}
-	if journal.publications != 0 || endpoint.methods != nil || connectorSlotUsable(s) || s.root.claims().State(request.OperationID) == fence.Absent {
+	if journal.publications != 0 || endpoint.methods != nil || connectorSlotUsable(s) || s.root.claims().State("expired-open") == fence.Absent {
 		t.Fatal("constructor refusal published or discarded its consumed operation")
 	}
-	if duplicate, err := method.Handle(context.Background(), request); err == nil && duplicate != nil && (duplicate.Status == "ok" || duplicate.Code == "connector_open_refused_before_publication") {
+	if duplicate, err := s.Open(context.Background(), "expired-open", in); err == nil || duplicate != nil {
 		t.Fatal("consumed operation was replayed", duplicate)
 	}
 	if s.Shutdown() != nil || journal.withdrawals != 0 || endpoint.closes != 0 {

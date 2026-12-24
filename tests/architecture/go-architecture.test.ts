@@ -569,6 +569,184 @@ describe("the executable root Go architecture boundary", () => {
     it(`rejects ${from} -> ${to}`, () =>
       denied(edge(from, to), code, `${from}/policy.go`));
 
+  const rpcLibraries = [
+    "github.com/legrch/netgex/rpc",
+    "github.com/legrch/netgex/errx",
+    "connectrpc.com/connect/v2",
+    "google.golang.org/protobuf/proto",
+  ];
+  it("lets a module's rpc adapter reach its own use cases and the call libraries", () => {
+    for (const target of [
+      "modules/computer/contracts/workspace",
+      "modules/computer/app/services/workspace",
+      "modules/computer/domain/authority",
+      "gen/computer/v1",
+      "gen/computer/v1/computerv1connect",
+      "gen/desktop/v1",
+      "transport/desktop",
+      "pkg/ipc",
+    ])
+      expect(
+        edge("modules/computer/rpc/workspace", target).status,
+        target,
+      ).toBe(0);
+    for (const from of ["modules/computer/rpc/workspace", "boot/container"])
+      for (const library of rpcLibraries)
+        expect(
+          check({ [`${from}/chat.go`]: source(library) }).report.violations,
+          `${from} -> ${library}`,
+        ).toEqual([]);
+    expect(
+      edge("boot/container", "modules/computer/rpc/workspace").status,
+    ).toBe(0);
+  });
+  it("keeps the call libraries out of every other layer", () => {
+    for (const from of [
+      "modules/computer/domain/authority",
+      "modules/computer/app/services/workspace",
+      "modules/computer/app/ports/store",
+      "modules/computer/app/capabilities/fence",
+      "modules/computer/contracts/workspace",
+      "modules/computer/infra/filesystem",
+      "modules/computer/desktop/connector",
+      "modules/computer/command/launch",
+      "transport/desktop",
+      "transport/cli",
+      "pkg/limit",
+      "pkg/ipc",
+      "pkg/kernel/domain/digest",
+      "gen/desktop/v1",
+      "cmd/dev",
+      "cmd/farol",
+    ])
+      for (const library of rpcLibraries)
+        denied(
+          check({ [`${from}/policy.go`]: source(library) }),
+          "GO_RPC_IMPORT",
+          `${from}/policy.go`,
+        );
+  });
+  it("admits no server, telemetry or transport of the call libraries", () => {
+    for (const from of [
+      "modules/computer/rpc/workspace",
+      "boot/container",
+      "gen/computer/v1",
+    ])
+      for (const library of [
+        "github.com/legrch/netgex",
+        "github.com/legrch/netgex/server",
+        "github.com/legrch/netgex/transports/mcp",
+        "connectrpc.com/connect/v2/connecthttp",
+        "connectrpc.com/connect/v2/connectinprocess",
+      ])
+        denied(
+          check({ [`${from}/chat.go`]: source(library) }),
+          "GO_RPC_IMPORT",
+        );
+  });
+  for (const [from, to, code] of [
+    ["modules/computer/rpc/workspace", "boot", "GO_MODULE_TO_BOOT"],
+    [
+      "modules/computer/rpc/workspace",
+      "modules/computer/infra/filesystem",
+      "GO_RPC_DEPENDENCY",
+    ],
+    [
+      "modules/computer/rpc/workspace",
+      "modules/computer/desktop/connector",
+      "GO_RPC_DEPENDENCY",
+    ],
+    [
+      "modules/computer/rpc/workspace",
+      "modules/computer/rpc/settings",
+      "GO_RPC_DEPENDENCY",
+    ],
+    ["modules/computer/rpc/workspace", "transport/cli", "GO_RPC_DEPENDENCY"],
+    ["modules/computer/rpc/workspace", "gen/task/v1", "GO_RPC_DEPENDENCY"],
+    [
+      "modules/computer/rpc/workspace",
+      "modules/chat/contracts/turn",
+      "GO_CROSS_MODULE",
+    ],
+    [
+      "modules/chat/rpc/turn",
+      "modules/computer/rpc/workspace",
+      "GO_CROSS_MODULE",
+    ],
+    [
+      "modules/computer/domain/authority",
+      "modules/computer/rpc/workspace",
+      "GO_LAYER_DIRECTION",
+    ],
+    [
+      "modules/computer/app/services/workspace",
+      "gen/computer/v1",
+      "GO_LAYER_DIRECTION",
+    ],
+    [
+      "modules/computer/contracts/workspace",
+      "gen/computer/v1",
+      "GO_CONTRACT_LEAK",
+    ],
+    [
+      "modules/computer/infra/filesystem",
+      "modules/computer/rpc/workspace",
+      "GO_LAYER_DIRECTION",
+    ],
+    [
+      "modules/computer/desktop/connector",
+      "modules/computer/rpc/workspace",
+      "GO_DESKTOP_DEPENDENCY",
+    ],
+    [
+      "modules/computer/desktop/connector",
+      "gen/computer/v1",
+      "GO_DESKTOP_DEPENDENCY",
+    ],
+    [
+      "transport/desktop",
+      "modules/computer/rpc/workspace",
+      "GO_TRANSPORT_DEPENDENCY",
+    ],
+    ["transport/desktop", "gen/computer/v1", "GO_TRANSPORT_DEPENDENCY"],
+    ["gen/computer/v1", "gen/desktop/v1", "GO_GENERATED_DEPENDENCY"],
+    ["gen/computer/v1", "gen/task/v1", "GO_GENERATED_DEPENDENCY"],
+    ["gen/desktop/v1", "gen/computer/v1", "GO_GENERATED_DEPENDENCY"],
+  ] as const)
+    it(`rejects ${from} -> ${to}`, () =>
+      denied(edge(from, to), code, `${from}/policy.go`));
+  it("admits no other transport, at the root or in shared code", () => {
+    for (const directory of [
+      "transport/rpc",
+      "pkg/transport",
+      "pkg/rpc",
+      "pkg/kernel/domain/transport",
+      "pkg/kernel/infra/transport",
+    ])
+      denied(
+        check({ [`${directory}/server.go`]: source() }),
+        "GO_UNCLASSIFIED",
+        `${directory}/server.go`,
+      );
+  });
+  it("admits the names of a generator only in generated contracts", () => {
+    const made = "// Code generated by a plugin. DO NOT EDIT.\n" + source();
+    const valid = check({
+      "gen/computer/v1/workspace.pb.go": made,
+      "gen/computer/v1/computerv1connect/workspace.connect.go": made,
+    });
+    expect(valid.status, JSON.stringify(valid.report)).toBe(0);
+    denied(
+      check({ "gen/computer/v1/workspace.pb.go": source() }),
+      "GO_SHORT_NAME",
+    );
+    denied(
+      check({ "gen/desktop/v1/workspace.connect.go": made }),
+      "GO_SHORT_NAME",
+    );
+    denied(check({ "gen/other/v1/workspace.pb.go": made }), "GO_UNCLASSIFIED");
+  });
+
   it("lets transport/cli use the standard library but no third-party module", () => {
     const valid = check({
       "transport/cli/serve.go":

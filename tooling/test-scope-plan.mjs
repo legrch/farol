@@ -290,6 +290,8 @@ export function planTests(scope, files, only) {
       narrow(classified.renderer),
       "vitest.renderer.config.ts",
     );
+    // One file presses every command under every refusal: four minutes alone.
+    if (plan.at(-1)?.id === "renderer-unit") plan.at(-1).timeoutMs = 600000;
     if (narrow(nodeSelftests).length)
       plan.push({
         id: "node-git-cloud",
@@ -305,6 +307,7 @@ export function planTests(scope, files, only) {
         : classified.nodeUnit;
     vitest("node-" + scope, selected);
     vitest("renderer-unit", classified.renderer, "vitest.renderer.config.ts");
+    plan.at(-1).timeoutMs = 300000;
     go("go-unit", classified.goUnit);
   } else {
     // Native/compiler files can each take over a minute. Bound serial groups

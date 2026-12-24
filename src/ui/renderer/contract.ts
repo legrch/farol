@@ -1,7 +1,10 @@
 import type { PageNotice, PageNoticeRequest } from "../../pkg/ipc/runtime";
 import type { UpdatesProjection } from "../../../apps/desktop/renderer/updates/contract";
 import type { OperationEntry } from "../../../apps/desktop/renderer/operations-contract";
-import type { ConnectionStatusView } from "../../../apps/desktop/renderer/status";
+import type {
+  ConnectionRuntime,
+  ConnectionStatusView,
+} from "../../../apps/desktop/renderer/status";
 import type { NavigationShortcuts } from "../../pkg/ipc/shortcuts";
 import type { AgentDraftStore } from "../draft";
 import type { ConversationDraftStore } from "./conversation-draft";
@@ -34,9 +37,11 @@ export type PreloadApi = Readonly<{
   publishUpdates?(value: UpdatesProjection): void;
   onUpdatesCommand?(listener: (value: unknown) => void): () => void;
   settleUpdates?(value: { sequence: number }): void;
-  operations?(): Promise<unknown>;
+  /** With the revision held, the reply carries no log while that stands. */
+  operations?(known?: string): Promise<unknown>;
   selfTest?(command: unknown): Promise<unknown>;
-  bootstrap(): Promise<unknown>;
+  /** With settle, read behind every change of the settings under way. */
+  bootstrap(settle?: true): Promise<unknown>;
   engine?(action: EngineAction): Promise<unknown>;
   configure(command: ProductConfigurationCommand): Promise<unknown>;
   chatHistory?(request: unknown): Promise<unknown>;
@@ -165,6 +170,8 @@ export type Intent = Readonly<{
     operationId: string;
     outcome: "known" | "unknown";
   }>;
+  /** When a start refused for the number made lately is admitted again. */
+  retryAtMillis?: string;
 }>;
 export type ActivityEntry = Readonly<{
   /** Current host writer still owns this exact lifecycle; not durable proof. */
@@ -258,6 +265,8 @@ export type WindowSnapshot = Readonly<{
   readFailed?: boolean;
   independentSession?: boolean;
   connectionStatus?: ConnectionStatusView;
+  /** What this core observes of the connector; absent reads as not running. */
+  connectionRuntime?: ConnectionRuntime | undefined;
   /**
    * Main's in-memory statement that it can still settle the credential fence
    * of exactly this generation and revision. Advisory presentation only: it
@@ -348,6 +357,8 @@ export type NativeRefreshResult =
       generation: number;
       configuration: Extract<ProductConfigurationSnapshot, { status: "ready" }>;
       evidence: null;
+      /** The read asked to be behind every change was so. */
+      settled?: boolean;
     }>
   | Readonly<{
       status: "unqualified";

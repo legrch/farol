@@ -42,6 +42,12 @@ type Store struct {
 	currentContinuity *activeContinuity
 	currentActivating bool
 	poisoned, closed  bool
+
+	// earlier names the participants that were already saved when this store
+	// opened: an earlier holder of its lock admitted them, and that holder ended.
+	earlier map[string]bool
+	// removed names the participants this holder removed to make room.
+	removed map[string]bool
 }
 
 var _ repo.AccessRepository = (*Store)(nil)
@@ -145,6 +151,10 @@ func openWithDisk(root string, b Binding, clock port.Clock, create bool, openDis
 	if s.current, err = decodeState(b, raw); err != nil {
 		return fail(err)
 	}
+	s.earlier, s.removed = map[string]bool{}, map[string]bool{}
+	for id := range s.current.Participants {
+		s.earlier[id] = true
+	}
 	// An unknown publication cannot lose its fence merely because visible bytes
 	// can be decoded. Restore must qualify those exact bytes before activation.
 	if err = d.confirm(raw); err != nil {
@@ -160,6 +170,7 @@ func openWithDisk(root string, b Binding, clock port.Clock, create bool, openDis
 	if err = s.restoreConnectionChecks(); err != nil {
 		return fail(err)
 	}
+	d.sweep()
 	return s, nil
 }
 func (s *Store) check(ctx context.Context) error {
@@ -169,6 +180,11 @@ func (s *Store) check(ctx context.Context) error {
 	// A pending or unknown continuity transition fences every current grant,
 	// including a previously published Store snapshot, not only the Chat route.
 	if s.transitionRestricted() {
+		// The refusal names a pending original Stop, so that who was refused
+		// need not ask afterwards, when the Stop may be over.
+		if s.stopPresent && s.stops.Pending() {
+			return refuse(transition.ErrStopPending)
+		}
 		return unavailable()
 	}
 	return nil

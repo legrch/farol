@@ -105,9 +105,11 @@ export function UpdateNotice({
       <div>
         <strong>
           {update.phase === "failed"
-            ? update.code === "UPDATE_NETWORK_FAILURE"
-              ? "Update network request failed"
-              : "The update did not finish"
+            ? updateOutcomeUnresolved(update.code)
+              ? "Update result not confirmed"
+              : update.code === "UPDATE_NETWORK_FAILURE"
+                ? "Update network request failed"
+                : "The update did not finish"
             : `Farol ${updateVersionLabel(update.version)} is ${update.phase === "ready" ? "downloaded" : "available"}`}
         </strong>
         <p>
@@ -214,7 +216,7 @@ function StoppedMessage({ snapshot, facade }: EngineStoppedProps) {
     <div className="notice engine-stopped">
       {/* The sentence alone is the alert, so it is announced once. */}
       <p id="engine-notice" role="alert">
-        Farol's engine keeps stopping.
+        Farol's engine keeps stopping. Try again, or quit Farol.
       </p>
       <button onClick={() => void ask("retry")}>Try again</button>
       <button onClick={() => void ask("quit")}>Quit Farol</button>

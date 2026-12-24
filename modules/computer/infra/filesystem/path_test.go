@@ -19,7 +19,11 @@ func TestPathPureIgnoreRules(t *testing.T) {
 			t.Fatalf("ignore %s: %v", test.path, got)
 		}
 	}
-	rule, ok := searchIgnore("sub", "/note.md")
+	rule, ok := searchIgnore("", "node_modules")
+	if !ok || !searchIgnored([]searchIgnoreRule{rule}, "a/node_modules", true) || searchIgnored([]searchIgnoreRule{rule}, "node_modules/pkg/index.js", false) {
+		t.Fatal("a name rule judged a folder above the entry")
+	}
+	rule, ok = searchIgnore("sub", "/note.md")
 	if !ok || !searchIgnored([]searchIgnoreRule{rule}, "sub/note.md", false) || searchIgnored([]searchIgnoreRule{rule}, "other/note.md", false) {
 		t.Fatal("lost relative rule base")
 	}

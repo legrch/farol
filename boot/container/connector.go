@@ -5,6 +5,8 @@ import (
 	"errors"
 	"time"
 
+	"connectrpc.com/connect/v2"
+	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/modules/chat/infra/native/fresh"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
 	connectionsvc "github.com/legrch/farol/modules/computer/app/services/connection"
@@ -13,6 +15,7 @@ import (
 	auditdesktop "github.com/legrch/farol/modules/computer/desktop/audit"
 	authoritydesktop "github.com/legrch/farol/modules/computer/desktop/authority"
 	connectiondesktop "github.com/legrch/farol/modules/computer/desktop/connection"
+	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	folderdesktop "github.com/legrch/farol/modules/computer/desktop/folder"
 	hostdesktop "github.com/legrch/farol/modules/computer/desktop/host"
 	memberdesktop "github.com/legrch/farol/modules/computer/desktop/lifecycle"
@@ -25,11 +28,29 @@ import (
 	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
 	tunnelinfra "github.com/legrch/farol/modules/computer/infra/tunnel"
+	workspacerpc "github.com/legrch/farol/modules/computer/rpc/workspace"
 	imagect "github.com/legrch/farol/modules/release/contracts/image"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/netgex/rpc"
 )
+
+// openTypedCalls builds the registry of the typed contracts, which has no
+// listener, and opens the listed procedures for the desktop. A procedure that is
+// registered and not listed here is served nowhere. An interceptor given to the
+// server runs once around each call.
+func openTypedCalls() (connectordesktop.Typed, error) {
+	server := connect.NewServer()
+	workspacerpc.Register(server)
+	opened, err := rpc.Bind(server, workspacerpc.OuterName,
+		computerv1connect.WorkspaceServiceReadProcedure,
+	)
+	if err != nil {
+		return connectordesktop.Typed{}, err
+	}
+	return connectordesktop.Typed{Read: workspacerpc.Read(opened)}, nil
+}
 
 // connectionOwners are the owners of the connection's life and of the
 // authority, with their desktop routes. A launch without a state directory has
@@ -42,9 +63,11 @@ type connectionOwners struct {
 	slot *admission.Slot
 	// reserving and starting are the owners of the authority and of the starts as
 	// the owner of the key asks them. That one is composed first and asks when a
-	// key changes.
+	// key changes. client is the tunnel those starts run, which it asks for one
+	// that was left.
 	reserving  authoritydesktop.Reservation
 	starting   lateStarts
+	client     tunneldesktop.Client
 	connection *connectionsvc.Service
 	authority  authoritydesktop.Calls
 	connecting connectiondesktop.Calls
@@ -66,7 +89,7 @@ func newAdmissions(images *imagect.Contract) (*hostservice.Service, *admission.S
 func (r *nativeRuntime) startConnection(area *authorityArea) {
 	area.facts = hostdesktop.Desktop{Owner: r.desktopFacts, Notify: r.connectionMoved}
 	area.compose()
-	r.reserving.Authority, r.folders = area.authority, area.route()
+	r.reserving.Authority, r.client, r.folders = area.authority, area.tunnel, area.route()
 	r.ingress.checkOwner.Holds(r.slot, systemclock.System{})
 	reservation, slot := startdesktop.Reservation{Authority: area.authority}, resumedesktop.Slot{Owner: area.slot}
 	owner := area.starts.Service
@@ -86,6 +109,8 @@ func (r *nativeRuntime) startConnection(area *authorityArea) {
 		Receipts: r.launch.receipts, Desktop: area.facts, Timers: systemclock.System{}, Now: time.Now, NewID: folderdesktop.NewID,
 	})
 	r.authority = area.calls(r.connectionCommanded)
+	// A settled read of the settings waits for a change under way too.
+	r.document.Changing = func() bool { return reservation.Held(context.Background()) }
 	r.connecting = connectiondesktop.Calls{Connection: r.connection, State: r.document.Shown, Claim: r.document.Claim}
 }
 

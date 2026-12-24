@@ -32,8 +32,8 @@ if (process.argv.includes("--farol-updates")) {
     },
     settleUpdates: (value: unknown) =>
       ipcRenderer.send(updatesChannels.settled, value),
-    operations: () =>
-      ipcRenderer.invoke(channels.operations) as Promise<unknown>,
+    operations: (known?: string) =>
+      ipcRenderer.invoke(channels.operations, known) as Promise<unknown>,
     selfTest: (command: unknown) =>
       ipcRenderer.invoke(channels.selfTest, command) as Promise<unknown>,
     installedUpdate: (command: unknown, operationId?: string) =>
@@ -59,7 +59,11 @@ if (process.argv.includes("--farol-updates")) {
       return () =>
         ipcRenderer.removeListener(channels.configurationChanged, wrapped);
     },
-    bootstrap: () => ipcRenderer.invoke(channels.bootstrap) as Promise<unknown>,
+    bootstrap: (settle?: true) =>
+      ipcRenderer.invoke(
+        channels.bootstrap,
+        ...(settle ? [settle] : []),
+      ) as Promise<unknown>,
     engine: (action: unknown) =>
       ipcRenderer.invoke(channels.engine, action) as Promise<unknown>,
     configure: (command: unknown) =>

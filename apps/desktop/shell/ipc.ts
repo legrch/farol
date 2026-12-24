@@ -84,10 +84,13 @@ export type IpcPorts = Readonly<{
   selectedVisibleTestPlacement: (
     size: typeof UpdatesPanelSize,
   ) => Readonly<{ bounds: Rectangle }>;
-  configuration: () => Pick<ProductConfigurationService, "snapshot"> | null;
+  configuration: () => Pick<
+    ProductConfigurationService,
+    "snapshot" | "settled"
+  > | null;
   operationsStore: () => Pick<
     OperationsStore,
-    "setWorkspaceLabels" | "snapshot"
+    "setWorkspaceLabels" | "snapshot" | "view"
   >;
   startupConnectionChecking: () => boolean;
   connectionAdmissionInProgress: () => boolean;
@@ -229,12 +232,17 @@ export function createIpc(ports: IpcPorts) {
       operationsStore().setWorkspaceLabels(
         settings.settings.computer.workspaces,
       );
-    ipcMain.handle(channels.operations, async (event) => {
+    ipcMain.handle(channels.operations, async (event, known: unknown) => {
       if (!isTrustedIpcSender(event, window()))
         return { entries: [], corruptLines: 0, writeFailures: 1 };
-      const snapshot = await operationsStore().snapshot();
+      // The window names the revision it holds. A reader that names none, as
+      // the first-launch witness, is told the snapshot itself.
+      const told =
+        typeof known === "string"
+          ? await operationsStore().view(known)
+          : await operationsStore().snapshot();
       return {
-        ...snapshot,
+        ...told,
         connectionChecking:
           startupConnectionChecking() || connectionAdmissionInProgress(),
       };
@@ -274,11 +282,16 @@ export function createIpc(ports: IpcPorts) {
         }
       },
     );
-    ipcMain.handle(channels.bootstrap, (event) =>
-      isTrustedIpcSender(event, window())
-        ? bootstrap()
-        : { error: "IPC_SENDER_DENIED" },
-    );
+    ipcMain.handle(channels.bootstrap, (event, settle: unknown) => {
+      if (!isTrustedIpcSender(event, window()))
+        return { error: "IPC_SENDER_DENIED" };
+      if (settle !== true) return bootstrap();
+      // Read behind every change under way, so that what it shows answers a
+      // write nobody confirmed.
+      return (configuration()?.settled() ?? Promise.resolve(false)).then(
+        (settled) => ({ ...(bootstrap() as object), settled }),
+      );
+    });
     ipcMain.handle(channels.engine, (event, action: unknown) => {
       if (!isTrustedIpcSender(event, window())) return { ok: false };
       if (action === "quit") quit();

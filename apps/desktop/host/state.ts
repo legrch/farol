@@ -161,11 +161,15 @@ export function connectorCells() {
   };
 }
 
-/** The one main window and whether its first presentation settled. */
+/**
+ * The one main window, whether it has been presented, and whether startup opened
+ * it, which stays true when the owner closes it.
+ */
 export function windowCells() {
   return {
     window: createCell<BrowserWindow | null>(null),
     presentationReady: createCell(false),
+    openedAtStartup: createCell(false),
   };
 }
 

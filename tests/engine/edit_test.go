@@ -160,7 +160,7 @@ func TestAKillAtTheMomentOfAnEditNeverRepeatsIt(t *testing.T) {
 	}
 	e.kill(t)
 	content(t, file, after)
-	left := staged(t, fx, "mutations")
+	left := staged(t, filepath.Join(fx.profile, "computer", "mutations"))
 	_, next := again(t, fx)
 	outcome := next.receipt(operation, "status.txt")
 	switch {
@@ -178,19 +178,18 @@ func TestAKillAtTheMomentOfAnEditNeverRepeatsIt(t *testing.T) {
 		t.Fatalf("an applied edit reads as %s %s", outcome.Status, value(outcome.Code))
 	}
 	// What the kill left is out of the journal and kept.
-	if len(staged(t, fx, "mutations")) != 0 || !slices.Equal(staged(t, fx, "mutations-leftovers"), left) {
-		t.Fatalf("left %v, kept %v", left, staged(t, fx, "mutations-leftovers"))
+	if len(staged(t, filepath.Join(fx.profile, "computer", "mutations"))) != 0 || !slices.Equal(staged(t, filepath.Join(fx.state, "computer-leftovers")), left) {
+		t.Fatalf("left %v, kept %v", left, staged(t, filepath.Join(fx.state, "computer-leftovers")))
 	}
 	t.Logf("the kill left %v", left)
 	content(t, file, after)
 	unrepeated(t, next, file)
 }
 
-// staged lists the journal writer's leftover temporaries in one directory of
-// the profile's Computer root.
-func staged(t *testing.T, fx *fixture, directory string) []string {
+// staged lists the journal writer's leftover temporaries in one directory.
+func staged(t *testing.T, directory string) []string {
 	t.Helper()
-	entries, err := os.ReadDir(filepath.Join(fx.profile, "computer", directory))
+	entries, err := os.ReadDir(directory)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
@@ -222,15 +221,15 @@ func TestALeftoverJournalTemporaryIsSetAsideByTheNextStart(t *testing.T) {
 	must(t, os.WriteFile(filepath.Join(journal, leftover), []byte("{"), 0600))
 
 	second, next := again(t, fx)
-	if left := staged(t, fx, "mutations"); len(left) != 0 {
+	if left := staged(t, filepath.Join(fx.profile, "computer", "mutations")); len(left) != 0 {
 		t.Fatalf("left in the journal: %v", left)
 	}
-	content(t, filepath.Join(fx.profile, "computer", "mutations-leftovers", leftover), "{")
+	content(t, filepath.Join(fx.state, "computer-leftovers", leftover), "{")
 	completed(t, next.receipt(operation, "status.txt"), "status.txt")
 	unrepeated(t, next, file)
 	// And the start after that one has nothing left to do.
 	second.kill(t)
 	_, last := again(t, fx)
 	completed(t, last.receipt(operation, "status.txt"), "status.txt")
-	content(t, filepath.Join(fx.profile, "computer", "mutations-leftovers", leftover), "{")
+	content(t, filepath.Join(fx.state, "computer-leftovers", leftover), "{")
 }

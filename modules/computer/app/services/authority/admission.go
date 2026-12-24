@@ -6,6 +6,7 @@ import (
 	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/modules/computer/domain/admission"
 	"github.com/legrch/farol/modules/computer/domain/document"
+	"github.com/legrch/farol/modules/computer/domain/settings"
 )
 
 // ChangeCommand is one owner command that asks to change something.
@@ -63,9 +64,16 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 	if code := rule.Refusal(s.facts()); code != "" && !(code == admission.ConnectorStop && s.changing()) {
 		return s.refused(ctx, code)
 	}
+	// unstopped: access is taken away with no stop confirmed, which the write is
+	// told.
+	var unstopped bool
 	apply := func() Outcome {
 		result.Applied = true
-		recorded, err := command.Apply(ctx)
+		asked := ctx
+		if unstopped {
+			asked = context.WithValue(ctx, capability.NothingStopped{}, true)
+		}
+		recorded, err := command.Apply(asked)
 		if err != nil {
 			return s.unknown(ctx, codeWrite)
 		}
@@ -95,16 +103,24 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 	if code := rule.Refusal(s.facts()); code != "" {
 		return s.refused(ctx, code)
 	}
+	// Taking access away waits for no stop that cannot be had, and for nothing
+	// that cannot be read: the settings owner withdraws the approval before it
+	// writes, so what may still run gets nothing it had.
+	reduces := admission.Reduces(kind, command.Command.Text("access"), command.Command.Text("commands"))
+	var unconfirmed bool
+	var failed error
 	if rule.Drained {
+		unconfirmed, failed = s.deps.Lifecycle.HasUnconfirmedStop(ctx)
+	}
+	if rule.Drained && !reduces {
 		// A child that is no longer alive cannot settle a retained stop: the
 		// route is chosen before either way of stopping.
-		unconfirmed, err := s.deps.Lifecycle.HasUnconfirmedStop(ctx)
-		if err != nil {
-			return s.unknown(ctx, codeUnconfirmed)
+		if failed != nil {
+			return s.stopUnproven(ctx)
 		}
 		switch admission.Select(unconfirmed, s.deps.Connector.Running()) {
 		case admission.Unconfirmed:
-			return s.unknown(ctx, codeUnconfirmed)
+			return s.stopUnproven(ctx)
 		case admission.Drain:
 			return s.drained(ctx, command.Command, result, apply)
 		}
@@ -114,12 +130,23 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 	// native holds cannot be made again, and no start and no running core
 	// finishes it. Refusing here too would leave the owner no way to change the
 	// folders.
-	ledger, err := s.deps.Stops.Status(ctx)
-	if err != nil {
+	ledger, unread := s.deps.Stops.Status(ctx)
+	// A journal that cannot be read admits no change which gives access; what it
+	// last knew words that refusal. It refuses nothing that takes access away,
+	// and counts there as a Stop that was not confirmed.
+	if unread != nil && !reduces {
+		if ledger.Pending() {
+			return s.refused(ctx, codeStopUnfinished)
+		}
 		return s.unknown(ctx, codeUnconfirmed)
 	}
-	if ledger.Pending() {
-		return s.refused(ctx, codeTransition)
+	// An original stop that restricts holds no change which takes access away:
+	// the store then refuses every read, so nothing is served meanwhile, and the
+	// settings owner saves the narrower document without publishing it.
+	restricted := ledger.Pending()
+	if restricted && !reduces {
+		// The reservation is held here, so no change is under way.
+		return s.refused(ctx, codeStopUnfinished)
 	}
 	// The reservation refuses a start, not a check: with the slot nothing of the
 	// connector begins between its Stop and the end of the change. A
@@ -131,6 +158,40 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 		}
 		defer free()
 	}
+	if reduces {
+		// A connector that runs is stopped as any Stop stops it, with no
+		// original stop that would have to be finished, and the change is made
+		// whether or not the stop is confirmed.
+		unstopped = failed != nil || unconfirmed || unread != nil || restricted || s.unsettled(ctx)
+		// running says a connector ran that nothing confirmed stopped.
+		var running bool
+		switch {
+		case s.deps.Connector.Running():
+			if s.unsaved(ctx, command.Command) {
+				return s.refused(ctx, codeTransition)
+			}
+			_, err := s.deps.Connector.Halt(ctx, capability.OriginalHalt{})
+			result.ConnectorStopped = err == nil
+			unstopped = err != nil || s.deps.Connector.Unresolved()
+			running = unstopped
+		case !unstopped:
+			// Nothing asked, for whatever reason, is nothing confirmed.
+			asked, err := s.deps.Connector.StopIdle(ctx)
+			unstopped = err != nil || !asked
+		}
+		outcome := apply()
+		// The success says that nothing confirmed the stop. What the writer
+		// says of it itself stays, unless a connector ran.
+		if unstopped && outcome.Status == Done && (running || outcome.Code == "") {
+			outcome.Code = codeUnconfirmed
+		}
+		if result.ConnectorStopped {
+			// The proof of a connection that ended says nothing more: as after
+			// a Stop, and nothing reads one that stays.
+			_ = s.deps.Receipts.Clear(ctx)
+		}
+		return outcome
+	}
 	asked, err := s.deps.Connector.StopIdle(ctx)
 	if err != nil {
 		return s.unknown(ctx, codeUnconfirmed)
@@ -140,6 +201,32 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 		return s.refused(ctx, codeTransition)
 	}
 	return apply()
+}
+
+// stopUnproven answers a change which gives access over a Stop that was not
+// confirmed. Where an original stop restricts, neither waiting nor another Stop
+// ends that: only the next core does.
+func (s *Service) stopUnproven(ctx context.Context) Outcome {
+	// Also where the journal cannot be read, by what it last knew.
+	if ledger, _ := s.deps.Stops.Status(ctx); ledger.Pending() {
+		return s.refused(ctx, codeStopUnfinished)
+	}
+	return s.unknown(ctx, codeUnconfirmed)
+}
+
+// unsaved reports a command for a folder that is not saved, which is none to
+// stop for.
+func (s *Service) unsaved(ctx context.Context, command *document.Object) bool {
+	id, named := command.Member("workspaceId")
+	saved := s.deps.Records.Current(ctx)
+	return named && saved != nil && folder(saved, id) == nil
+}
+
+// unsettled reports a connector effect without a known end, or a saved outcome
+// that is not known. A drain refuses over either, as over an unconfirmed Stop.
+func (s *Service) unsettled(ctx context.Context) bool {
+	saved := s.deps.Records.Current(ctx)
+	return s.deps.Connector.Unresolved() || saved != nil && settings.Uncertain(saved)
 }
 
 // changing reports a change under way that has the slot of a connector which
@@ -214,4 +301,38 @@ func (s *Service) reserve(ctx context.Context) *ReserveResult {
 		free()
 	}
 	return &ReserveResult{Outcome: s.answer(ctx, Done, ""), Release: both}
+}
+
+// ReservePublicationCommand asks for the authority for a publication of the
+// approval as it stands: its own owner makes it, and it changes no setting.
+type ReservePublicationCommand struct{}
+
+// ReservePublicationResult carries the release of a granted reservation; Release
+// is nil where it was refused.
+type ReservePublicationResult struct {
+	Outcome
+	Release func()
+}
+
+// ReservePublication takes the reservation for it. A connector's core serves only
+// the publication it began with, so while one starts or runs the publication is
+// refused, before anything is withdrawn. Neither a closed desktop nor an
+// unfinished original stop is asked about: a new host publishes before the
+// desktop said what it knows, and the settings owner answers for the stop.
+func (s *Service) ReservePublication(ctx context.Context, _ ReservePublicationCommand) (*ReservePublicationResult, error) {
+	ctx = context.WithoutCancel(ctx)
+	release, held := s.try(AuthorityChange, "")
+	free := func() { release(Released{}) }
+	switch {
+	// Asked under the reservation, where no start can begin any more. A start that
+	// saves a key first runs under the reservation of that change.
+	case held.HeldBy == ConnectorStart || s.deps.Connector.Starting() || s.deps.Connector.Running():
+		if release != nil {
+			free()
+		}
+		return &ReservePublicationResult{Outcome: s.refused(ctx, admission.ConnectorStop)}, nil
+	case release == nil:
+		return &ReservePublicationResult{Outcome: s.refused(ctx, codeTransition)}, nil
+	}
+	return &ReservePublicationResult{Outcome: s.answer(ctx, Done, ""), Release: free}, nil
 }

@@ -172,6 +172,10 @@ const causes = table([
     "The owner is changing access: wait a moment before the next call.",
   ],
   [
+    "AUTHORITY_STOP_UNFINISHED",
+    "An earlier change of access did not finish: ask the owner to quit Farol and open it again.",
+  ],
+  [
     "COMPUTER_AUTHORITY_STORE_UNAVAILABLE COMPUTER_APPROVAL_STORE_UNAVAILABLE COMPUTER_MUTATION_STORE_UNAVAILABLE COMPUTER_MUTATION_FINGERPRINT_FAILED SETTINGS_UNAVAILABLE",
     "Farol could not read its own records. If it happens again, ask the owner to restart Farol.",
   ],
@@ -207,7 +211,7 @@ const causes = table([
   ["WORKSPACE_NOT_TEXT", "Not a UTF-8 text file: this tool cannot use it."],
   [
     "WORKSPACE_NOT_FOUND",
-    "Nothing at this path. List the folder for the exact name.",
+    'Nothing at this path. List the folder for the exact name. If the workspace\'s own "." is not found, its folder was moved or removed: ask the owner to check it in Setup → Workspaces.',
   ],
   [
     "WORKSPACE_NOT_A_FILE",
@@ -267,12 +271,16 @@ const causes = table([
     "macOS did not let the command run (see nativeRefusalReason): tell the owner.",
   ],
   [
-    "PROCESS_UNAVAILABLE PROCESS_ADMISSION_UNAVAILABLE PROCESS_PREPARATION_UNAVAILABLE PROCESS_PREPARATION_PENDING PROCESS_PREPARATION_DEADLINE PROCESS_START_PENDING PROCESS_NOT_PREPARED",
+    "PROCESS_PREPARATION_UNAVAILABLE",
+    "Farol could not prepare a command here. See with computer_workspace_list that the workspace and relativeCwd are still there; if they are, ask the owner.",
+  ],
+  [
+    "PROCESS_UNAVAILABLE PROCESS_ADMISSION_UNAVAILABLE PROCESS_PREPARATION_PENDING PROCESS_PREPARATION_DEADLINE PROCESS_START_PENDING PROCESS_NOT_PREPARED",
     "Farol cannot do this with a command now. If it happens again, ask the owner.",
   ],
   [
     "PROCESS_PREPARATION_POLICY_MISMATCH PROCESS_PREPARATION_AUTHORIZATION_CHANGED PROCESS_PREPARATION_WORKSPACE_STALE",
-    "The workspace or its access changed meanwhile: call computer_workspace_catalogue again.",
+    "The workspace or its access changed meanwhile: call computer_workspace_catalogue again; if it fails the same way, ask the owner to check Commands for this workspace in Setup → Workspaces.",
   ],
   [
     "PROCESS_PREPARATION_SCOPE_REFUSED",
@@ -358,7 +366,7 @@ const ofTool: Readonly<Record<string, string>> = {
   "computer_workspace_search WORKSPACE_FILE_TOO_LARGE":
     "Too large to search: read it in pieces with computer_workspace_read.",
   "computer_workspace_search WORKSPACE_INVALID_REQUEST":
-    "The pattern is outside the RE2 subset: write [0-9], [A-Za-z_] or [ \\t] for \\d, \\w, \\s, and drop \\b.",
+    "The pattern is outside the RE2 subset: write [0-9], [A-Za-z_] or [ \\t] for \\d, \\w, \\s, drop \\b, keep ?, * and + off a group that holds | or a repetition, and put no repetition inside an alternative or beside another.",
   "computer_mutation_read COMPUTER_MUTATION_OPERATION_CONFLICT":
     "This operationId belongs to another change: use the workspaceId and relativePath it was sent with.",
   "coding_task_operation_read TASK_NOT_FOUND":
@@ -367,13 +375,29 @@ const ofTool: Readonly<Record<string, string>> = {
     "The selected Codex turn cannot be read now: ask the owner.",
 };
 
+// Where Go says why macOS or the Linux fence refused, and it is the request
+// or the folder rather than the machine.
+const ofReason: Readonly<Record<string, string>> = {
+  cwd_fence:
+    "A command cannot start in this relativeCwd: see with computer_workspace_list that the folder is there, or use another.",
+  workspace_root_identity:
+    "The workspace folder was moved or replaced: ask the owner to check it in Setup → Workspaces.",
+};
+
 // What Go answers to write=true in a Read only workspace.
 const readOnlyStart = new Set([
   "AUTHORITY_PATH_DENIED",
   "AUTHORITY_MUTATION_OWNERSHIP_DENIED",
 ]);
 
-function cause(tool: string, code: string, write: boolean): string | undefined {
+function cause(
+  tool: string,
+  code: string,
+  write: boolean,
+  reason: string,
+): string | undefined {
+  if (code === "PROCESS_NATIVE_REFUSED" && Object.hasOwn(ofReason, reason))
+    return ofReason[reason];
   if (tool === "computer_shell_start" && write && readOnlyStart.has(code))
     return "Farol refused writing here. If the workspace is Read only, use write=false, or ask the owner to set its Access to Read & write in Setup → Workspaces.";
   const key = `${tool} ${code}`;
@@ -388,11 +412,11 @@ export function explainFailure(
   tool: string,
   status: string,
   code: string,
-  { write = false, recorded = false } = {},
+  { write = false, recorded = false, reason = "" } = {},
 ): string {
   // A tool that is not listed is taken for the one that can leave most open.
   const kind = Object.hasOwn(toolKinds, tool) ? toolKinds[tool]! : "change";
-  const why = cause(tool, code, write);
+  const why = cause(tool, code, write, reason);
   const join = (...parts: (string | undefined)[]) =>
     parts.filter(Boolean).join(" ");
   // Said first: it holds whatever the step is.

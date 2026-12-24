@@ -45,6 +45,7 @@ func (k *keyFile) Store(value connector.Secret) error {
 	}
 	return nil
 }
+func (k *keyFile) Sweep() error               { return nil }
 func (k *keyFile) Reference() (string, error) { return "file:/private/control-plane-api-key", nil }
 
 type claimFiles map[string][]byte
@@ -99,8 +100,9 @@ func over(t *testing.T, records Records, proofs capability.VerificationProofs) r
 	calls := Calls{
 		Custody: service.New(service.Dependencies{
 			Authority: owned, Records: records, Keys: keys, Claims: claimed,
-			Process: Process{Tunnel: func() client.TunnelState { return *tunnel }, Starts: starts{}},
-			Proofs:  proofs, BuildID: strings.Repeat("a", 64),
+			Process: Process{Tunnel: func() client.TunnelState { return *tunnel }, Starts: starts{},
+				Left: func(context.Context) error { return nil }},
+			Proofs: proofs, BuildID: strings.Repeat("a", 64),
 			Now: time.Now, NewID: func() string { return "00000000-0000-4000-8000-000000000002" },
 		}),
 		State: func(context.Context) (wire.SettingsDocumentState, error) {

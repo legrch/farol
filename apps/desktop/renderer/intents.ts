@@ -1,11 +1,29 @@
 import { useSyncExternalStore } from "react";
+import { folderLimitRefusal } from "../../../src/ui/access";
+import {
+  chatGptPreSubmitRemedy,
+  connectorRefusal,
+  SIGN_IN_PAGE_NOT_READY,
+  signInOpenSaid,
+} from "../../../src/ui/remedy";
+import {
+  workspaceCheckRefusalReason,
+  workspaceRootChangeRemedy,
+} from "../../../src/ui/root";
 import {
   visibleSetupSection,
   type SetupSection,
 } from "../../../src/ui/renderer/setup-checklist";
 import {
+  everyStepRefusal,
+  savedCaveat,
+  folderRefusal,
+  NOT_SAVED,
+} from "../../../src/ui/renderer/setup-gate";
+import {
   earlierClientClosed,
   fencesNothing,
+  shownByRead,
   STOP_UNCONFIRMED,
   unconfirmedStop,
 } from "../../../src/ui/renderer/command-eligibility";
@@ -121,6 +139,30 @@ export function useSettingsAttention(
     ),
   );
 }
+/** The sentence written for a refusal's code, for the command that drew it. */
+export function writtenRefusal(result: Intent): string | null {
+  if (result.state !== "refused") return null;
+  const kind = result.id.split(":")[1] ?? "";
+  if (kind === "chatgpt.open-browser") {
+    if (result.code === "CHATGPT_SIGN_IN_IN_PROGRESS")
+      return signInOpenSaid(false);
+    if (result.code === "CHATGPT_ROUTE_UNAVAILABLE")
+      return SIGN_IN_PAGE_NOT_READY;
+  }
+  return (
+    connectorRefusal(result.code) ??
+    folderLimitRefusal(result.code) ??
+    (/^computer\.(?:verify-workspace|check-folder)$/u.test(kind)
+      ? workspaceRootChangeRemedy(result.code)
+      : null) ??
+    (/^computer\./u.test(kind)
+      ? workspaceCheckRefusalReason(result.code)
+      : null) ??
+    (/^connector\.(?:verify|test)/u.test(kind)
+      ? chatGptPreSubmitRemedy(result.code)
+      : null)
+  );
+}
 export function actionFeedback(result: Intent): string {
   if (result.state === "pending") return "Saving or checking…";
   if (result.supportFile)
@@ -146,8 +188,20 @@ export function actionFeedback(result: Intent): string {
   if (result.state === "refused" && fencesNothing(result.id))
     return "The support file was not saved. Try again, or choose another folder.";
   if (unconfirmedStop(result)) return STOP_UNCONFIRMED;
-  if (result.state === "unknown" || result.code === "SETTINGS_WRITE_FAILED")
+  const always = savedCaveat(result) ?? everyStepRefusal(result);
+  if (always) return always;
+  const unsaved = NOT_SAVED[result.code ?? ""];
+  if (unsaved) return unsaved;
+  if (result.code === "SETTINGS_WRITE_FAILED")
+    return shownByRead(result)
+      ? "Farol could not confirm that this change was saved. Refresh status to see what is saved."
+      : "Farol could not confirm the last action, and reading the settings cannot show it. Do not repeat it.";
+  if (result.state === "unknown")
     return "Farol could not confirm the last action. Refresh its saved result before continuing; do not repeat it.";
+  const kept = folderRefusal(result);
+  if (kept) return kept;
+  const own = writtenRefusal(result);
+  if (own) return own;
   if (result.state === "refused")
     return "The action could not be completed. Check the setup guide before trying again.";
   return "Saved.";

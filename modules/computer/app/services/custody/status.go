@@ -16,10 +16,12 @@ type ReferenceResult struct {
 	Stored    bool
 }
 
-// Reference names the saved key. It takes no turn: a start asks it under the
-// reservation which a key change needs, and a key change that starts the
-// connector asks it from inside its own turn.
+// Reference names the saved key and first removes the copies of one that an
+// engine which died left; one that stays keeps nobody from starting. It takes no
+// turn: a start asks it under the reservation which every key change holds, so no
+// key is being stored beside it.
 func (s *Service) Reference(context.Context, ReferenceQuery) (*ReferenceResult, error) {
+	_ = s.deps.Keys.Sweep()
 	stored, err := s.deps.Keys.Stored()
 	if err != nil || !stored {
 		return &ReferenceResult{}, err
@@ -42,12 +44,15 @@ type SettleResult struct {
 	Stored *bool
 }
 
-// Settle records whether a key is saved. A key file that cannot be read, and
+// Settle first removes the copies of a key that an engine which died left, which
+// nobody was promised, so one that stays changes no answer. It then records
+// whether a key is saved. A key file that cannot be read, and
 // settings that are not shown, record nothing. It holds the gate so that no key
 // change falls between the look and the record.
 func (s *Service) Settle(ctx context.Context, _ SettleCommand) (*SettleResult, error) {
 	s.turn.lock()
 	defer s.turn.unlock()
+	_ = s.deps.Keys.Sweep()
 	stored, err := s.deps.Keys.Stored()
 	if err != nil {
 		return &SettleResult{Outcome: s.refused(ctx, codeStore)}, nil

@@ -24,7 +24,8 @@ import type {
 } from "../bridge/wire";
 import type { DesktopAdmission } from "../host/admission";
 import type { AuthorityEffect, DesktopAuthority } from "../host/authority";
-import { authorityFailure } from "./authority";
+import { notSaved } from "../connector/unrecorded";
+import { authorityFailure, caveatOf } from "./authority";
 import type { ProductConfigurationService } from "./product";
 
 // The desktop's side of the folder commands. Go alone judges and records them;
@@ -226,12 +227,26 @@ function mutation(found: FolderMutation): Evidence {
 }
 
 export function createFolderCommands(ports: FolderCommandPorts) {
-  function ok(evidence?: Evidence): ProductConfigurationResult {
+  function ok(
+    evidence?: Evidence,
+    caveat?: ReturnType<typeof caveatOf>,
+  ): ProductConfigurationResult {
     return ProductConfigurationResultSchema.parse({
       ok: true,
       snapshot: ports.configuration()!.snapshot(),
       ...(evidence === undefined ? {} : { evidence }),
+      ...(caveat ? { caveat } : {}),
     });
+  }
+
+  // Done: whole, or with a caveat which the result carries to the window.
+  function done(
+    reply: Readonly<{ status: string; code?: string | undefined }>,
+  ): boolean {
+    return (
+      reply.status === "done" &&
+      (reply.code === undefined || caveatOf(reply.code) !== undefined)
+    );
   }
 
   // A code the window does not know reads as the ordinary settings failure.
@@ -241,7 +256,10 @@ export function createFolderCommands(ports: FolderCommandPorts) {
   ): ProductConfigurationResult {
     if (reply.code !== undefined) {
       try {
-        return ports.configurationFailure(reply.code as Refused);
+        const code = reply.code as Refused;
+        return ports.configurationFailure(
+          reply.status === "refused" ? notSaved(code) : code,
+        );
       } catch {
         // Not one of the codes of a result.
       }
@@ -258,20 +276,20 @@ export function createFolderCommands(ports: FolderCommandPorts) {
     lostAs: Refused,
     timeoutMs: number = readMillis,
   ): Promise<
-    | { answer: A; failure?: undefined }
+    | { answer: A; caveat: ReturnType<typeof caveatOf>; failure?: undefined }
     | { failure: ProductConfigurationResult; reply?: Asked<A> }
   > {
     const link = ports.folderLink();
     const reply: Asked<A> = link
       ? await askFolder<A>(link, name, body, timeoutMs)
       : noCore;
-    if (reply.status === "done" && reply.code === undefined && reply.answer)
-      return { answer: reply.answer };
+    if (done(reply) && reply.answer)
+      return { answer: reply.answer, caveat: caveatOf(reply.code) };
     return { failure: failed(reply, lostAs), reply };
   }
 
   // One of the two commands that change the authority. An answer of done with a
-  // code says what of it could not be recorded.
+  // code that is no caveat says what of it could not be recorded.
   async function change(
     command: Extract<
       FolderCommand,
@@ -279,15 +297,19 @@ export function createFolderCommands(ports: FolderCommandPorts) {
     >,
     effect: AuthorityEffect,
   ): Promise<
-    | { answer: ComputerAuthorityChanged; failure?: undefined }
+    | {
+        answer: ComputerAuthorityChanged;
+        caveat: ReturnType<typeof caveatOf>;
+        failure?: undefined;
+      }
     | {
         failure: ProductConfigurationResult;
         answer?: ComputerAuthorityChanged | undefined;
       }
   > {
     const reply = await ports.authority.change(command, effect);
-    if (reply.status === "done" && reply.code === undefined && reply.answer)
-      return { answer: reply.answer };
+    if (done(reply) && reply.answer)
+      return { answer: reply.answer, caveat: caveatOf(reply.code) };
     return {
       failure: ports.configurationFailure(authorityFailure(reply)),
       answer: reply.answer,
@@ -335,10 +357,13 @@ export function createFolderCommands(ports: FolderCommandPorts) {
       },
     });
     if (added.failure) return added.failure;
-    return ok({
-      kind: "computer.workspace-selection",
-      workspaceId: added.answer.workspaceId!,
-    });
+    return ok(
+      {
+        kind: "computer.workspace-selection",
+        workspaceId: added.answer.workspaceId!,
+      },
+      added.caveat,
+    );
   }
 
   async function verify(
@@ -365,6 +390,9 @@ export function createFolderCommands(ports: FolderCommandPorts) {
         `FAROL_WORKSPACE_ROOT_OBSERVED:${JSON.stringify({ drift })}`,
       );
     if (verified.failure) return verified.failure;
+    // A caveat is also what a check that failed answers where the folder's
+    // evidence was withdrawn: no inspection is claimed beside it.
+    if (verified.caveat) return ok(undefined, verified.caveat);
     return ok({
       kind: "computer.workspace-inspection",
       workspaceId: command.workspaceId,
@@ -477,7 +505,7 @@ export function createFolderCommands(ports: FolderCommandPorts) {
           lost.saved,
           recordMillis,
         );
-        return checked.failure ?? ok();
+        return checked.failure ?? ok(undefined, checked.caveat);
       }
       case "computer.verify-workspace":
         return verify(command);

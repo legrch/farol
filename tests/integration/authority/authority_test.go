@@ -2,7 +2,11 @@
 // did, as recorded in tests/fixtures/authority-change-cases.json: every
 // command must answer the same code, call the connector, the lifecycle, the
 // stop journal, the settings and the receipt in the same order, hand the journal
-// the same bytes and leave the same settings.
+// the same bytes and leave the same settings. Six rows were since edited. Five
+// for a stop left unfinished: two have a new answer, three gained a read of the
+// stop journal. One for a drain over a continuity record that cannot be read:
+// the desktop said a change was in progress, and none is, so it is refused as
+// SETTINGS_UNAVAILABLE.
 package authority_test
 
 import (
@@ -301,7 +305,8 @@ type session struct {
 	d *bench
 }
 
-func (s session) Binding() (connector.Binding, bool) { return s.d.Binding() }
+func (s session) Binding() (connector.Binding, bool)           { return s.d.Binding() }
+func (session) LimitReached(context.Context) (time.Time, bool) { return time.Time{}, false }
 func (s session) Last() connector.Session {
 	binding, open := s.Binding()
 	return connector.Session{Binding: binding, Open: open}
@@ -416,6 +421,8 @@ func (d *bench) Advance(
 	}{parentID, phase, closure, intent, saved, cleanup})
 	return journal.StopEntry{Phase: phase}, d.note("phase:" + string(phase))
 }
+
+func (d *bench) Clear(context.Context) error { return d.note("receipt:clear") }
 
 func (d *bench) Remove(_ context.Context, parentID, effectID string) (journal.Removal, error) {
 	if err := d.note("receipt:remove"); err != nil {
@@ -556,11 +563,13 @@ func replay(t *testing.T, c row, texts map[string]string) {
 	}
 	// The desktop advances the journal to stop_ack once its connector is
 	// confirmed stopped, and to settings_ack once the stopped settings are
-	// written: the answer says both, whatever became of the change.
+	// written: the answer says both, whatever became of the change. A change
+	// which only takes access away journals neither, and says its halt.
 	reached := func(phase string) bool {
 		return slices.ContainsFunc(c.E, func(event string) bool { return strings.HasPrefix(event, phase) })
 	}
-	if result.ConnectorStopped != reached("phase:stop_ack") || result.SettingsStopped != reached("phase:settings_ack") {
+	halted := !slices.Contains(c.E, "admit") && slices.Contains(c.E, "connector:stop") && reached("lifecycle:confirm")
+	if result.ConnectorStopped != (halted || reached("phase:stop_ack")) || result.SettingsStopped != reached("phase:settings_ack") {
 		t.Error("says stopped", result.ConnectorStopped, result.SettingsStopped)
 	}
 	// Refused says that nothing of the change was written or admitted.

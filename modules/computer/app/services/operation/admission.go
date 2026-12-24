@@ -51,9 +51,10 @@ func (l *Ledger[P]) AdmitSettingsEdit(ctx context.Context, cmd AdmitSettingsEdit
 		return nil, ErrNoRecord
 	}
 	l.gate.Lock()
-	refusal := ledger.AdmitSettings(l.state, l.scratchPending(), l.records[cmd.OperationID] != missing, len(l.records))
+	l.room()
+	refusal := ledger.AdmitSettings(l.state, l.scratchPending(), l.lookup(cmd.OperationID) != missing, len(l.records))
 	if refusal == ledger.Admitted {
-		l.records[cmd.OperationID] = cmd.Record
+		l.insert(cmd.OperationID, cmd.Record)
 	}
 	l.gate.Unlock()
 	if refusal != ledger.Admitted {

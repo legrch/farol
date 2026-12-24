@@ -18,6 +18,7 @@ import type { ProductConfigurationResult } from "../../../src/pkg/product-settin
 import { signInOutcomeRecorder } from "../chat/outcome";
 import { readChatHistoryView } from "../chat/history";
 import { createCoreReporters } from "../core/report";
+import { connectionRuntime } from "../connector/projection";
 import { createContextFixture } from "../dev/fixture";
 import { createExecutableHost } from "../host/executable";
 import { createInstance } from "../host/instance";
@@ -115,6 +116,11 @@ export function composeStatus(
       e2eBudget,
       productTasksState: done.productTasksState,
       currentConnectionStatus: connectorHost.currentConnectionStatus,
+      connectionRuntime: () =>
+        connectionRuntime(
+          cells.desk.goCore.get(),
+          cells.connector.startupChecking.get(),
+        ),
       chatGptConversationState: done.chatGptConversationState,
       productAgentCapabilityAvailable: done.productAgentCapabilityAvailable,
       currentWindowState: done.currentWindowState,
@@ -274,6 +280,7 @@ export function composeStatus(
     applyLayout: () => done.applyLayout(),
     openExternal: (url) => shell.openExternal(url),
     again: () => cells.chat.route.get()?.reloadPage(),
+    conversationTold: () => done.retainedConversation.told(),
   });
 
   function installIpc(): void {
@@ -329,6 +336,7 @@ export function composeStatus(
       runtimeStopping: cells.run.stopping.get,
       runtimeState: cells.run.state.get,
       window: cells.view.window.get,
+      openedAtStartup: cells.view.openedAtStartup.get,
       taskViewKinds: cells.views.taskViewKinds,
       expectedTasks,
       ensureWindow: done.ensureWindow,

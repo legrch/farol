@@ -63,6 +63,7 @@ function core(answer: () => SettingsReply | Promise<SettingsReply>) {
   const link = {
     change: vi.fn<SettingsLink["change"]>(async () => answer()),
     custody: vi.fn(async (): Promise<CustodyReply> => answer()),
+    settled: vi.fn(async () => true),
     follow: ((follower: typeof show, told = () => {}) => {
       show = follower;
       announce = told;
@@ -170,6 +171,15 @@ describe("what Go answers", () => {
     expect(h.view.snapshot()).toMatchObject({ status: "error" });
   });
 
+  it("asks Go for the settled state, and has none before a core", async () => {
+    const { view } = await service();
+    await expect(view.settled()).resolves.toBe(false);
+    const h = await attached();
+    h.link.settled.mockResolvedValueOnce(false);
+    await expect(h.view.settled()).resolves.toBe(false);
+    await expect(h.view.settled()).resolves.toBe(true);
+  });
+
   it("is not replaced by reading the file once the core is attached", async () => {
     const h = await attached();
     const before = shown(h.view);
@@ -184,6 +194,10 @@ describe("what Go answers", () => {
   it.each<[SettingsReply, string]>([
     [{ status: "refused", code: "WORKSPACE_NOT_FOUND" }, "WORKSPACE_NOT_FOUND"],
     [{ status: "refused", code: "SOMETHING_NEWER" }, "SETTINGS_UNAVAILABLE"],
+    [
+      { status: "refused", code: "SETTINGS_WRITE_FAILED" },
+      "SETTINGS_NOT_SAVED",
+    ],
     [{ status: "unknown" }, "SETTINGS_WRITE_FAILED"],
     [
       { status: "unknown", code: "SETTINGS_INPUT_INVALID" },
@@ -234,6 +248,11 @@ describe("what Go answers", () => {
       "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
     ],
     [{ status: "unknown" }, "attach", "SETTINGS_WRITE_FAILED"],
+    [
+      { status: "refused", code: "SETTINGS_WRITE_FAILED" },
+      "settle",
+      "SETTINGS_NOT_SAVED",
+    ],
   ])(
     "reads the key owner's %j to %s as %s, asked once",
     async (reply, call, error) => {

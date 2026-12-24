@@ -204,8 +204,10 @@ Completed consumer. Explicit previous-session maintenance keeps its own guards.
 
 The host retains its startup promotion lease and singleton ownership while
 preserving the original run marker and optional Quit bytes in a private,
-append-only `run-history/<UUID>` directory. It refuses an alive or unidentified
-marker owner. A dead marker owner permits preservation only, not a claim that
+`run-history/<UUID>` directory of its own, never rewritten. One older than 30
+days is removed when a later unclean stop adds one; nothing reads them, and a
+folder that holds anything besides the two copies stays. It refuses an alive or
+unidentified marker owner. A dead marker owner permits preservation only, not a claim that
 the old process or operation succeeded. Settings integrity remains mandatory;
 no reset, default repair or permission migration qualifies an interrupted profile.
 
@@ -270,16 +272,17 @@ and Codex read selection. Their existing authority and confinement still apply.
 The existing mutation writer lock also protects a read-only process-history
 inspection before new mutable work is composed. All canonical records, output
 chunks and original owner/profile/computer bindings must qualify. The
-inspection streams the store one record at a time, so neither the number nor the
-total size of retained records is limited (each record keeps its 64 KiB cap);
-the 128-record bound now applies only to the optional staging baseline.
-Corruption, unsupported records, a name that is not a record key, changed roots
-or a record that changes during inspection refuse as
-`FRESH_SESSION_PROCESS_SAFETY_UNCONFIRMED`. A second pass re-reads every record
-and requires the same names, metadata and bytes; a final stat of every name then
-catches a metadata or size change after that record's own re-read. It does not
-detect a write that changes nothing the stat shows, or one made after the final
-stat; the writer lock excludes cooperating writers only.
+inspection streams the store a batch at a time and reads each record once (one
+that had changed within 100 ms before it was read, or is stamped ahead, is read
+again and compared by its digest), so
+neither the number nor the total size of retained records is limited (each record
+keeps its 64 KiB cap); the 128-record bound now applies only to the optional
+staging baseline. Corruption, unsupported records, a name that is not a record
+key, changed roots or a record that changes during inspection refuse as
+`FRESH_SESSION_PROCESS_SAFETY_UNCONFIRMED`. A last listing requires the same
+names, each still the unchanged file that was read. It does not detect a change
+of any other record that the stat does not show, or one made after that listing;
+the writer lock excludes cooperating writers only.
 
 After the existing core and MCP owner locks exclude the old owners, a canonical
 writable process reservation without a terminal, or a terminal without confirmed
@@ -299,7 +302,9 @@ The read-only `core.fresh.status` observation reports only whether this history
 contains an interrupted writable command. Desktop combines this observation
 with the preserved legacy Shell markers and records one summary in the
 existing Activity log: “Interrupted command: outcome unknown.” The notice is
-deduplicated against retained summaries and can be marked read normally. It
+deduplicated against retained summaries by an identity taken from the key of the
+command's journal record, so each command that never settled is told once. It can
+be marked read normally. It
 contains no command or output, changes no historical record and admits no replay.
 No new PID scanner, cleanup retry or lease protocol is introduced.
 

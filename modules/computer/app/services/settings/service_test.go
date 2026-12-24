@@ -14,6 +14,8 @@ import (
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/modules/computer/domain/document"
+	"github.com/legrch/farol/modules/computer/domain/journal"
+	"github.com/legrch/farol/pkg/kernel/domain/failure"
 )
 
 const (
@@ -22,6 +24,16 @@ const (
 )
 
 var errPort = errors.New("PORT_FAILURE")
+
+// stopRefusal is the access store's refusal under a pending original Stop,
+// which names it.
+type stopRefusal struct{}
+
+func (stopRefusal) Error() string        { return "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" }
+func (stopRefusal) Kind() failure.Kind   { return failure.Refused }
+func (stopRefusal) Is(target error) bool { return target == journal.ErrStopPending }
+
+var errStop error = stopRefusal{}
 
 // world is every port: a file in memory and the owners around it, each with the
 // failure a test gives it, and the order they were asked in.
@@ -35,6 +47,8 @@ type world struct {
 	asked []string
 	// save fails before the replacement, submit after it.
 	save, submit, withdraw, publish, tasks error
+	// hold is the engine's own stop of serving.
+	hold error
 	// loads fails that many of the next readings.
 	loads   int
 	moved   bool
@@ -148,6 +162,17 @@ func (w *world) Withdraw(ctx context.Context) (peer.DocumentPublisher, error) {
 		return nil, w.withdraw
 	}
 	return w, nil
+}
+
+// Hold stops serving in memory alone, so nothing that fails a withdrawal fails
+// it unless a test says so.
+func (w *world) Hold(context.Context) error {
+	w.asked = append(w.asked, "hold")
+	if w.hold != nil {
+		return w.hold
+	}
+	w.served = false
+	return nil
 }
 
 // Served names each publication by the order it was made in.
