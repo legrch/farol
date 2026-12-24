@@ -35,9 +35,9 @@ import (
 	"github.com/legrch/farol/modules/chat/domain/journal"
 	recoverynative "github.com/legrch/farol/modules/chat/infra/native/recovery"
 	handoffrepo "github.com/legrch/farol/modules/chat/infra/repos/handoff"
+	"github.com/legrch/farol/pkg/pipe"
 	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/tests/support/role"
-	"github.com/legrch/farol/transport/cli"
 )
 
 // terminalCommandArgs are the host recorder's exact arguments for launch.
@@ -136,7 +136,7 @@ func runTerminalHost(t *testing.T, launch role.Launch, observation wire.CoreTerm
 			return nil, err
 		}
 		claimed <- os.NewFile(uintptr(ends[1]), "terminal-confirmation-host")
-		return cli.Claim(ends[0], "terminal-confirmation")
+		return pipe.Claim(ends[0], "terminal-confirmation")
 	}
 	var sink io.WriteCloser = output
 	if out == "short" {
@@ -389,7 +389,7 @@ func stoppingInspection(stop string) inspectioncommand.Dependencies {
 		}
 	case "before-commit":
 		dependencies.Confirmation = func() (inspectioncommand.Confirmation, error) {
-			pipe, err := cli.Claim(3, "terminal-confirmation")
+			pipe, err := pipe.Claim(3, "terminal-confirmation")
 			if err != nil {
 				return nil, err
 			}
