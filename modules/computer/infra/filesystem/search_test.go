@@ -615,3 +615,56 @@ func TestSearchPureFileAndTotalByteBounds(t *testing.T) {
 		t.Fatal("U+2028 was charged twice")
 	}
 }
+
+// A .gitignore that changes or goes away while it is read never means "no
+// rules": what it may cover is not searched.
+func TestSearchNativeChangedIgnoreKeepsItsFilesOut(t *testing.T) {
+	changes := map[string]func(string) error{
+		"rewritten": func(path string) error { return os.WriteFile(path, []byte("secret.md\nother\n"), 0600) },
+		"removed":   os.Remove,
+	}
+	for _, place := range []struct {
+		name, ignore, secret string
+		// read is the read of the ignore file during which it changes.
+		read int
+		// refused: the ignore file rules what the request names.
+		refused bool
+	}{
+		{"child", "app/sub/.gitignore", "app/sub/secret.md", 1, false},
+		{"selected", "app/.gitignore", "app/secret.md", 1, true},
+		{"selected, read again by the walk", "app/.gitignore", "app/secret.md", 2, true},
+		{"ancestor", ".gitignore", "app/secret.md", 1, true},
+	} {
+		for how, change := range changes {
+			t.Run(place.name+" "+how, func(t *testing.T) {
+				d := fixture(t)
+				for _, name := range []string{"app", "app/sub"} {
+					if err := os.Mkdir(filepath.Join(d.Root, name), 0700); err != nil {
+						t.Fatal(err)
+					}
+				}
+				put(t, d, place.ignore, []byte("secret.md\n"))
+				put(t, d, place.secret, []byte("hit ignored"))
+				put(t, d, "app/visible.md", []byte("hit"))
+				age(t, d, place.ignore, "app/sub", "app", ".")
+				w := New(d.Root + "-home")
+				onRead(w, place.read, func() {
+					if err := change(filepath.Join(d.Root, place.ignore)); err != nil {
+						t.Fatal(err)
+					}
+				})
+				out, err := w.Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: "app", Pattern: "hit"})
+				if place.refused {
+					if out != nil {
+						t.Fatalf("searched without its rules: %s %+v", found(out), out)
+					}
+					expectCode(t, err, "WORKSPACE_RACE_DETECTED")
+					return
+				}
+				if err != nil || found(out) != "app/visible.md" || !out.ScanLimited {
+					t.Fatalf("searched without its rules: %+v %v", out, err)
+				}
+			})
+		}
+	}
+}

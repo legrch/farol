@@ -481,6 +481,16 @@ func (s *searchScan) descend(parent int, name string, listed unix.Stat_t, target
 	return s.directory(child, target, rules, depth)
 }
 
+// unreadable reports a file that the account cannot open, a gap in the scan.
+func (s *searchScan) unreadable(err error) bool {
+	var failure *authority.Failure
+	if !errors.As(err, &failure) || failure.Reason != permissionDenied {
+		return false
+	}
+	s.result.ScanLimited = true
+	return true
+}
+
 // gap reports that something the walk met below the selected path cannot be
 // proven: it changed while it was read, or the account cannot open it. The
 // result then says that the scan has a gap and holds nothing from it. What a

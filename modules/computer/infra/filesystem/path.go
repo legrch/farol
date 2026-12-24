@@ -55,7 +55,10 @@ func (s *searchScan) ignoreRules(fd int, base string, inherited []searchIgnoreRu
 		return rules, nil
 	}
 	raw, err := s.readSearchBytes(fd, ".gitignore", searchIgnoreBytes, false)
-	if s.gap(err) {
+	// A file the account cannot open gives no rules. One that changed or went
+	// away while it was read tells nothing about what it covers: its directory
+	// is a gap below the selected path, and refuses from the selected one up.
+	if s.unreadable(err) {
 		return rules, nil
 	}
 	if err != nil {
