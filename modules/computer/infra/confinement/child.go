@@ -160,6 +160,9 @@ func (c *child) wait() {
 	c.mutex.Lock()
 	if result.Exited {
 		c.root, c.waited, c.drained, c.signal = process.RootExited, true, result.Drained, result.Signal
+		// Nothing is pending of an ended command: its cleanup is not proven until
+		// the end below is told, which can take as long as a removal.
+		c.group, c.descendants = process.CleanupUnverified, process.CleanupUnverified
 		if result.Code != nil {
 			code := *result.Code
 			c.code = &code

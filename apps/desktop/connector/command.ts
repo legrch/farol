@@ -36,7 +36,10 @@ export type SaveAndConnectCommand = Extract<
 
 export type ConnectorCommandPorts = Readonly<{
   connection: () => Pick<ConnectionBridge, "start" | "stop" | "connect"> | null;
-  desktopAdmission: Pick<DesktopAdmission, "occupied" | "reserveAdmitted">;
+  desktopAdmission: Pick<
+    DesktopAdmission,
+    "occupied" | "reserveAdmitted" | "hurry"
+  >;
   setStartInFlight: (value: Promise<void> | null) => void;
   operationsStore: () => OperationsStore;
   configurationFailure: (
@@ -138,10 +141,11 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
   }
 
   // Go answers a withdrawn start as unknown: a runtime of unknown outcome where
-  // the client was sent, and a failed start where only records or the session
-  // were written. A confirmed Stop settled either: nothing runs, so the start
-  // did not succeed. Every other unknown stays one.
+  // the client was sent, a failed start where only records or the session were
+  // written, or a wait for an earlier client. A confirmed Stop settled any of
+  // them: nothing runs, so the start did not succeed. Every other stays unknown.
   const withdrawn = [
+    "CONNECTOR_EARLIER_CLIENT_ENDING",
     "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
     "CONNECTOR_START_FAILED",
   ];
@@ -204,6 +208,7 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
     const admission = ports.desktopAdmission.occupied("connector-task")
       ? null
       : ports.desktopAdmission.reserveAdmitted("connector-task");
+    const unhurried = ports.desktopAdmission.hurry();
     try {
       ports.observeStatus("stopping");
       return await observeOperation(
@@ -225,6 +230,7 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
       );
     } finally {
       stopping = false;
+      unhurried();
       admission?.release();
       ports.observeStatus("stopped");
     }

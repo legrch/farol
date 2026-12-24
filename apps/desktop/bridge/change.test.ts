@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { BridgeError } from "./client.ts";
+import { BridgeError, RequestNotSentError } from "./client.ts";
 import {
   ConnectorMutationBridge,
   connectorMutationMethods,
@@ -437,6 +437,24 @@ it.each(["durable", "memory_only"] as const)(
     }
   },
 );
+it("reports a replacement that would lose metadata as a proven refusal", async () => {
+  const { receipt: _receipt, ...rest } = result();
+  const data = {
+    ...rest,
+    phase: "failed",
+    failure: {
+      code: "WORKSPACE_METADATA_NOT_KEPT",
+      source: "native-workspace",
+      retry: "never",
+    },
+  };
+  expect(
+    await setup(outcome(data)).bridge.write(input, "operation", call),
+  ).toMatchObject({
+    status: "refused",
+    data: { failure: { code: "WORKSPACE_METADATA_NOT_KEPT" } },
+  });
+});
 it("requires the replacement preimage to match exactly", async () => {
   const data = result();
   const reply = { ...data, receipt: { ...data.receipt!, beforeSHA256: hash } };
@@ -713,6 +731,26 @@ it.each(["write", "edit", "remove"] as const)(
       operationId: "operation",
       retry: "never",
     });
+    expect(request).toHaveBeenCalledTimes(1);
+  },
+);
+// Only where no byte of it was written to Go's socket.
+it.each([
+  ["write", new RequestNotSentError(), "refused"],
+  ["edit", new BridgeError("unavailable", "connector_unavailable"), "refused"],
+  ["read", new RequestNotSentError(), "unavailable"],
+] as const)(
+  "says that nothing was done for a %s never sent",
+  async (kind, error, status) => {
+    const { bridge, request } = setup();
+    request.mockRejectedValueOnce(error);
+    const out =
+      kind === "write"
+        ? await bridge.write(input, "operation", call)
+        : kind === "edit"
+          ? await bridge.edit(editInput, "operation", call)
+          : await bridge.read(readInput, call);
+    expect(out).toMatchObject({ status, code: error.code, retry: "never" });
     expect(request).toHaveBeenCalledTimes(1);
   },
 );

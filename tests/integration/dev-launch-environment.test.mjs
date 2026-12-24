@@ -160,7 +160,8 @@ describe("development launcher environment", () => {
   });
 
   it("is what the preview launch actually spawns Electron with", async () => {
-    poison({ [SENTINEL]: "1", FAROL_E2E: "1", LC_ALL: "C" });
+    // CI is forwarded: an unattended Dev launch must not wait on a box.
+    poison({ [SENTINEL]: "1", FAROL_E2E: "1", LC_ALL: "C", CI: "1" });
     const root = "/tmp/farol-dev-root";
     let received;
     const stop = new Error("SPAWN_INTERCEPTED");
@@ -193,6 +194,7 @@ describe("development launcher environment", () => {
       "the dev launcher must spawn Electron with an explicit environment",
     ).toBeTypeOf("object");
     expect(Object.keys(received.options.env).sort()).toEqual([
+      "CI",
       "FAROL_ENVIRONMENT",
       "HOME",
       "LANG",

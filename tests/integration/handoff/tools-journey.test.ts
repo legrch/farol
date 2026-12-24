@@ -7,6 +7,7 @@ import {
   type ComputerMcp,
 } from "../../fixtures/computer-mcp-process.ts";
 import {
+  handoffRevision,
   startHandoffEngine,
   type HandoffEngine,
 } from "../../fixtures/handoff-engine.ts";
@@ -25,9 +26,9 @@ afterEach(async () => {
   while (cleanup.length) await cleanup.pop()!();
 });
 
-const connector = (cutAfterCreate = false) =>
+const connector = (options: Parameters<typeof startHandoffEngine>[3] = {}) =>
   connectorRoot(cleanup, (socketPath, binding, token) =>
-    startHandoffEngine(socketPath, binding, token, { cutAfterCreate }),
+    startHandoffEngine(socketPath, binding, token, options),
   );
 const adapter = (launch: string) => computerMcp(cleanup, built.bundle, launch);
 
@@ -147,16 +148,15 @@ it("takes a task from the project list to its result", async () => {
 }, 60_000);
 
 it("settles a create whose answer was cut off, without a second start", async () => {
-  const { engine, launch } = await connector(true);
+  const { engine, launch } = await connector({ cutAfterCreate: true });
   const chat = await adapter(launch);
   const args = await listProjects(chat);
   const operationId = randomUUID();
-  // The connection ends under the call: ChatGPT gets an unknown answer, or
-  // none at all where the process is gone first.
-  const lost = await chat
-    .call("coding_task_create", { ...args, operationId })
-    .catch(() => undefined);
-  if (lost) expect(lost).toMatchObject({ status: "unknown", operationId });
+  // The connection ends under the call: ChatGPT is told before the process
+  // goes.
+  expect(
+    await chat.call("coding_task_create", { ...args, operationId }),
+  ).toMatchObject({ status: "unknown", operationId });
   await chat.ended;
   expect(engine.creates()).toBe(1);
   expect(methods(engine, "task.handoff.create")).toHaveLength(1);
@@ -178,4 +178,24 @@ it("settles a create whose answer was cut off, without a second start", async ()
   ).toEqual([operationId, operationId]);
   await follow(again, engine, taskId);
   expect(engine.creates()).toBe(1);
+}, 60_000);
+
+it("passes on that the service offers nothing now, never as unknown", async () => {
+  const { engine, launch } = await connector({ unavailable: true });
+  const chat = await adapter(launch);
+  const code = "TASK_CAPABILITY_UNAVAILABLE";
+  expect(await chat.call("coding_project_list")).toMatchObject({
+    status: "unavailable",
+    code,
+  });
+  const operationId = randomUUID();
+  expect(
+    await chat.call("coding_task_create", {
+      operationId,
+      projectId: "project",
+      expectedRevision: handoffRevision,
+      message: goal,
+    }),
+  ).toMatchObject({ status: "unavailable", code, operationId });
+  expect(engine.creates()).toBe(0);
 }, 60_000);

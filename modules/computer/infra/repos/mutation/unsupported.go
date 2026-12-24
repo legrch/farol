@@ -6,7 +6,7 @@ import (
 	"context"
 )
 
-func openNative(Root) (storage, error) {
+func openNative(context.Context, Root) (storage, error) {
 	return nil, failure("WORKSPACE_MUTATION_STORE_UNSUPPORTED")
 }
 

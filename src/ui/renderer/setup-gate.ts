@@ -1,3 +1,5 @@
+import { folderLimitRefusal } from "../access";
+import { connectorRuntimeUncertain } from "../../pkg/product-settings/uncertainty";
 import { setupCompletionChecks } from "../setup-completion";
 import { chatGptPreSubmitRemedy } from "../remedy";
 import {
@@ -9,18 +11,21 @@ import {
   attemptOutgrown,
   deliveredUnknownEdit,
   dependencyFences,
+  earlierClientSaid,
   folderCheck,
   onlyFileMark,
+  outcomeUnconfirmed,
   STOP_UNCONFIRMED,
   unconfirmedStop,
 } from "./command-eligibility";
 import type { Intent, WindowSnapshot } from "./contract";
-import type { SetupCheckpoint } from "./setup-checklist";
+import { signInPresentation } from "./sign-in-presentation";
+import { setupSections, type SetupCheckpoint } from "./setup-checklist";
 
 export type SetupResultState =
   "success" | "stale" | "unknown" | "pending" | "refused" | "missing";
 type SetupAction = Readonly<{
-  kind: "refresh" | "guide";
+  kind: "refresh" | "guide" | "chatgpt";
   label: string;
   destination?: "setup-guide" | "tunnels";
 }>;
@@ -121,6 +126,52 @@ export function connectorVerificationInFlight(
   );
 }
 
+/**
+ * The step that owns what nobody confirmed. One unconfirmed action holds every
+ * step, and only its own step can say or end it.
+ */
+export function unknownOwner(
+  snapshot: WindowSnapshot,
+  local: readonly Intent[] = [],
+): Exclude<SetupCheckpoint, "attachment"> | null {
+  const settings =
+    snapshot.configuration?.status === "ready"
+      ? snapshot.configuration.settings
+      : null;
+  const unconfirmed = (action: RegExp) =>
+    [...Object.values(snapshot.intents), ...local].some(
+      (intent) =>
+        action.test(intent.id) &&
+        outcomeUnconfirmed(intent) &&
+        !intent.savedValueRead &&
+        !attemptOutgrown(intent, snapshot, local) &&
+        !deliveredUnknownEdit(intent, snapshot),
+    );
+  if (
+    (settings && connectorRuntimeUncertain(settings)) ||
+    unconfirmed(
+      /^settings:connector\.(?:save-and-connect|configure|start|stop|repair|check-health|discover-client):/u,
+    )
+  )
+    return "connection";
+  if (
+    settings?.computer.pendingEdit ||
+    (settings?.setup.computer.outcomeUnknown &&
+      !onlyFileMark(snapshot, local)) ||
+    unconfirmed(/^(?:settings:computer\.|observe:)/u)
+  )
+    return "folders";
+  return settings?.setup.chatgpt.outcomeUnknown ||
+    unconfirmed(/^settings:chatgpt\.(?:verify|open-sign-in):/u)
+    ? "signin"
+    : null;
+}
+const unconfirmedElsewhere = {
+  signin: "A sign-in action",
+  folders: "A workspace change",
+  connection: "A connection action",
+};
+
 /** The sole Setup gate: only confirmed success for current inputs can advance. */
 export function setupStepCheck(
   snapshot: WindowSnapshot,
@@ -163,9 +214,16 @@ export function setupStepCheck(
   const observation = snapshot.signInObservation;
   const check = snapshot.setupSignInCheck;
   const saved = settings?.setup.chatgpt;
+  // A page Farol sees signed out. Anything less sure says nothing.
+  const signedOut =
+    step === "signin" && signInPresentation(snapshot).label === "Signed out";
   // Sign-in is a first-run setup step. Once setup is finished, a missing or
   // stale check is not a connection problem and must not be renewed.
-  if (step === "signin" && settings?.setup.journey.dismissed === true)
+  if (
+    step === "signin" &&
+    settings?.setup.journey.dismissed === true &&
+    !signedOut
+  )
     return {
       state: "success",
       allowed: true,
@@ -206,6 +264,8 @@ export function setupStepCheck(
     intents.some(
       (i) =>
         i.state === "unknown" &&
+        // A read of the saved settings answered it.
+        !i.savedValueRead &&
         !attemptOutgrown(i, snapshot, local) &&
         !deliveredUnknownEdit(i, snapshot) &&
         !(
@@ -276,7 +336,7 @@ export function setupStepCheck(
       ? "pending"
       : refused
         ? "refused"
-        : !current || marked
+        : !current || marked || signedOut
           ? "missing"
           : inputsChanged
             ? "stale"
@@ -301,8 +361,14 @@ export function setupStepCheck(
       : null;
   const rootRemedy =
     step === "folders" ? workspaceRootChangeRemedy(refusal?.code) : null;
+  const pageNotReady =
+    step === "signin" && refusal?.code === "CHATGPT_ROUTE_UNAVAILABLE";
   const refusalCause =
+    (pageNotReady
+      ? "The ChatGPT page was not ready. Open ChatGPT, let it finish loading, then check sign-in again."
+      : null) ??
     rootRemedy ??
+    folderLimitRefusal(refusal?.code) ??
     preSubmitRemedy ??
     (helperMissing
       ? "Farol could not verify its bundled connection helper. Reinstall Farol from a trusted release."
@@ -318,19 +384,25 @@ export function setupStepCheck(
                 ? (workspaceCheckRefusalReason(refusal?.code) ??
                   "Farol could not check this workspace. Make sure it still exists and this account can open it.")
                 : step === "attachment"
-                  ? "The ChatGPT check did not finish. Check that the app name below matches the app you added in ChatGPT and that it uses this tunnel."
-                  : `${label} could not be checked. Review this step before continuing.`);
-  const refusalAction: SetupAction = {
-    kind: "guide",
-    label: rootRemedy
-      ? "Review workspace approval"
-      : keyRejected
-        ? "Create a new key in OpenAI Tunnels"
-        : helperMissing
-          ? "Read the installation guide"
-          : "Read the setup guide",
-    destination: keyRejected ? "tunnels" : "setup-guide",
-  };
+                  ? "The ChatGPT check did not finish. Run it again; if it keeps failing, quit and reopen Farol."
+                  : step === "signin"
+                    ? "Sign-in could not be checked. Try again; if it keeps failing, quit and reopen Farol."
+                    : `${label} could not be checked. Review this step before continuing.`);
+  // Signing in happens on the ChatGPT page: a guide is not the step.
+  const refusalAction: SetupAction =
+    refusal?.code === "CHATGPT_SIGN_IN_REQUIRED" || pageNotReady
+      ? { kind: "chatgpt", label: "Open ChatGPT" }
+      : {
+          kind: "guide",
+          label: rootRemedy
+            ? "Review workspace approval"
+            : keyRejected
+              ? "Create a new key in OpenAI Tunnels"
+              : helperMissing
+                ? "Read the installation guide"
+                : "Read the setup guide",
+          destination: keyRejected ? "tunnels" : "setup-guide",
+        };
   const successCopy: Record<SetupCheckpoint, string> = {
     signin: "Your ChatGPT sign-in is confirmed. Continue to choose workspaces.",
     folders:
@@ -349,6 +421,17 @@ export function setupStepCheck(
     attachment:
       "The selected app or connection changed. Check the current app before continuing.",
   };
+  const owner = state === "unknown" ? unknownOwner(snapshot, local) : null;
+  const ownerName = setupSections.find(([key]) => key === owner)?.[1];
+  const unknownCause = [...Object.values(snapshot.intents), ...local].some(
+    unconfirmedStop,
+  )
+    ? STOP_UNCONFIRMED
+    : connector?.runtime?.state === "outcome_unknown"
+      ? `Farol cannot tell whether the last connection is still running. ${step === "connection" ? "Choose Disconnect to end it, then connect again." : "Open Connect this Mac and choose Disconnect."}`
+      : owner && owner !== step
+        ? `${unconfirmedElsewhere[owner]} could not be confirmed. Open ${ownerName} and refresh its status; do not repeat it.`
+        : `${label} result could not be confirmed. Refresh its saved result; do not repeat the action.`;
   const cause = marked
     ? checking
       ? "Farol is checking folder access."
@@ -356,24 +439,29 @@ export function setupStepCheck(
     : state === "success"
       ? successCopy[step]
       : state === "unknown"
-        ? intents.some(unconfirmedStop)
-          ? STOP_UNCONFIRMED
-          : `${label} result could not be confirmed. Refresh its saved result; do not repeat the action.`
+        ? unknownCause
         : state === "pending"
           ? browserCheckRunning
             ? "The connection test is using ChatGPT. Sign-in will be checked again automatically when it finishes."
             : `${label} check is still in progress. Wait for its result.`
           : state === "refused"
             ? refusalCause
-            : state === "stale"
-              ? staleCopy[step]
-              : step === "signin" && observation?.state === "unknown"
-                ? "Farol could not read your ChatGPT sign-in status. Choose Check again to read the current session."
-                : `${label} has no current confirmed check. Complete this step before continuing.`;
+            : signedOut
+              ? "ChatGPT is signed out. Choose Sign in, then return here."
+              : state === "stale"
+                ? staleCopy[step]
+                : step === "signin" && observation?.state === "unknown"
+                  ? "Farol could not read your ChatGPT sign-in status. Choose Check again to read the current session."
+                  : `${label} has no current confirmed check. Complete this step before continuing.`;
+  // What Go says of an earlier connection's client, while the step waits.
+  const waited =
+    marked || state === "success" || state === "pending" || state === "refused"
+      ? null
+      : earlierClientSaid(intents, snapshot);
   return {
     state,
     allowed: state === "success",
-    cause,
+    cause: waited ?? cause,
     actionError:
       state === "success" && refusals.length > 0
         ? {

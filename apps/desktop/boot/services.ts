@@ -70,6 +70,7 @@ export function composeServices(
       connectorStart: () => cells.connector.startInFlight.get() !== null,
     },
     done.desktopFacts,
+    () => cells.desk.goCore.get()?.hurry() ?? (() => undefined),
   );
   // The connector host; see apps/desktop/connector/assembly. Supervision is
   // built here, where its status tracker always was, and reads each owner below

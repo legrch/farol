@@ -595,6 +595,61 @@ func TestResponseDeliveryOwnerOutcome(t *testing.T) {
 	}
 }
 
+func TestAMethodAnsweredInOrderCannotRunBesideOthers(t *testing.T) {
+	for how, method := range map[string]Method{"concurrent": {Concurrent: true}, "shared": {Shared: true}, "ahead": {Ahead: true}} {
+		t.Run(how, func(t *testing.T) { refusesInOrder(t, method) })
+	}
+}
+
+func refusesInOrder(t *testing.T, method Method) {
+	t.Helper()
+	method.Handle = func(context.Context, Request) (*Outcome, error) { return &Outcome{Status: "ok"}, nil }
+	ordered := 0
+	for _, name := range wire.MethodNames() {
+		if name == "core.handshake" || name == "core.status" {
+			continue
+		}
+		_, err := New(Config{BuildID: "build", ProfileID: "test", Generation: "generation", Methods: map[string]Method{name: method}})
+		if (err != nil) != wire.AnsweredInOrder(name) {
+			t.Fatal(name, err)
+		}
+		if err != nil {
+			ordered++
+		}
+	}
+	if ordered == 0 {
+		t.Fatal("no method is answered in order")
+	}
+}
+
+// The desktop takes the answer to a status request for the proof that every
+// earlier request that is not Concurrent was answered before it.
+func TestStatusIsAnsweredAfterTheEarlierSerialRequest(t *testing.T) {
+	held := make(chan struct{})
+	started := make(chan struct{})
+	f := newDeliveryFixture(t, false, "", newDeliveryRecorder(), func(context.Context, Request) (*Outcome, error) {
+		close(started)
+		<-held
+		return &Outcome{Status: "ok"}, nil
+	})
+	f.send(t, deliveryRequest(t, seq(2), optional("exact-op"), deliveryContext()))
+	deliveryWait(t, f, started)
+	sent := make(chan error, 1)
+	go func() {
+		sent <- ipc.WriteFrame(f.input, request(seq(3), "core.status", `{}`, &wire.Context{ProfileId: "test", BackendGeneration: "generation"}))
+	}()
+	// Long enough for a status that does not wait to be answered first.
+	time.AfterFunc(100*time.Millisecond, func() { close(held) })
+	for _, id := range []string{seq(2), seq(3)} {
+		if response := f.read(t); response.Result == nil || response.Result.RequestId != id {
+			t.Fatalf("want the answer of %s, got %+v", id, response)
+		}
+	}
+	if err := deliveryWait(t, f, sent); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestResponseDeliveryUninvokedHandler(t *testing.T) {
 	for _, concurrent := range []bool{false, true} {
 		t.Run(fmt.Sprintf("concurrent=%t", concurrent), func(t *testing.T) {
@@ -717,16 +772,29 @@ type sharedConnection struct {
 	frames chan []byte
 }
 
-func sharedServer(t *testing.T, handle func(*heldCalls) func(context.Context, Request) (*Outcome, error)) *sharedConnection {
+// everyReader runs a test over a connection that is read between its calls, and
+// over one that is read beside them for an Ahead method: the order is the same.
+func everyReader(t *testing.T, test func(*testing.T, ...string)) {
+	t.Run("between its calls", func(t *testing.T) { test(t) })
+	t.Run("beside its calls", func(t *testing.T) { test(t, memberWatch) })
+}
+
+const memberWatch = "computer.member.observe"
+
+func sharedServer(t *testing.T, handle func(*heldCalls) func(context.Context, Request) (*Outcome, error), ahead ...string) *sharedConnection {
 	t.Helper()
 	held := &heldCalls{gates: map[string]chan struct{}{}, entered: make(chan string, 64)}
 	owner := handle(held)
-	server, err := New(Config{BuildID: "build", ProfileID: "test", Generation: "generation", Methods: map[string]Method{
+	methods := map[string]Method{
 		"computer.workspace.read":   {Shared: true, Handle: owner},
 		"computer.workspace.search": {Handle: owner},
 		"computer.workspace.write":  {Concurrent: true, Handle: owner},
 		"computer.workspace.list":   {Concurrent: true, Handle: owner},
-	}})
+	}
+	for _, name := range ahead {
+		methods[name] = Method{Ahead: true, Handle: owner}
+	}
+	server, err := New(Config{BuildID: "build", ProfileID: "test", Generation: "generation", Methods: methods})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -836,7 +904,12 @@ func (c *sharedConnection) answers(t *testing.T, id string) {
 }
 
 func TestSharedCallsRunBesideEachOtherUpToTheirBoundAndThenWaitInOrder(t *testing.T) {
-	c := sharedServer(t, untilReleased)
+	everyReader(t, sharedCallsRunBesideEachOtherUpToTheirBoundAndThenWaitInOrder)
+}
+
+func sharedCallsRunBesideEachOtherUpToTheirBoundAndThenWaitInOrder(t *testing.T, ahead ...string) {
+	t.Helper()
+	c := sharedServer(t, untilReleased, ahead...)
 	var reads []string
 	for range sharedCalls {
 		reads = append(reads, c.ask("computer.workspace.read"))
@@ -859,7 +932,12 @@ func TestSharedCallsRunBesideEachOtherUpToTheirBoundAndThenWaitInOrder(t *testin
 }
 
 func TestAnEffectAndACallThatRunsAloneStartAfterTheSharedCallsBeforeThem(t *testing.T) {
-	c := sharedServer(t, untilReleased)
+	everyReader(t, anEffectAndACallThatRunsAloneStartAfterTheSharedCallsBeforeThem)
+}
+
+func anEffectAndACallThatRunsAloneStartAfterTheSharedCallsBeforeThem(t *testing.T, ahead ...string) {
+	t.Helper()
+	c := sharedServer(t, untilReleased, ahead...)
 	before := c.ask("computer.workspace.read")
 	c.enters(t, before)
 	// A concurrent call without an operation ID is not held back.
@@ -885,6 +963,11 @@ func TestAnEffectAndACallThatRunsAloneStartAfterTheSharedCallsBeforeThem(t *test
 }
 
 func TestCloseJoinsEverySharedCallAndReachesNoneThatWaited(t *testing.T) {
+	everyReader(t, closeJoinsEverySharedCallAndReachesNoneThatWaited)
+}
+
+func closeJoinsEverySharedCallAndReachesNoneThatWaited(t *testing.T, ahead ...string) {
+	t.Helper()
 	cancelled := make(chan struct{}, sharedCalls+1)
 	finish := make(chan struct{})
 	c := sharedServer(t, func(h *heldCalls) func(context.Context, Request) (*Outcome, error) {
@@ -895,7 +978,7 @@ func TestCloseJoinsEverySharedCallAndReachesNoneThatWaited(t *testing.T) {
 			<-finish
 			return nil, ctx.Err()
 		}
-	})
+	}, ahead...)
 	var reads []string
 	for range sharedCalls {
 		reads = append(reads, c.ask("computer.workspace.read"))
@@ -924,4 +1007,105 @@ func TestCloseJoinsEverySharedCallAndReachesNoneThatWaited(t *testing.T) {
 		t.Fatal("Serve did not end after its calls")
 	}
 	c.waits(t)
+}
+
+// A waiting read of an Ahead method is served at once, whatever its connection
+// has under way or waiting: a call that runs alone, the calls behind it, shared
+// calls without a place and an effect that waits for them. What waits keeps its
+// order.
+func TestAnAheadReadWaitsForNothingSentBeforeIt(t *testing.T) {
+	c := sharedServer(t, untilReleased, memberWatch)
+	hears := func(when string) {
+		t.Helper()
+		watch := c.ask(memberWatch)
+		select {
+		case id := <-c.held.entered:
+			if id != watch {
+				t.Fatalf("%s: %s reached its owner instead of the watch", when, id)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("%s: the watch waits", when)
+		}
+		c.held.release(watch)
+		c.answers(t, watch)
+	}
+	alone := c.ask("computer.workspace.search")
+	c.enters(t, alone)
+	hears("under a call that runs alone")
+	second, status := c.ask("computer.workspace.search"), c.ask("core.status")
+	hears("behind a second one")
+	c.held.release(alone)
+	c.answers(t, alone)
+	c.enters(t, second)
+	c.held.release(second)
+	c.answers(t, second)
+	c.answers(t, status)
+
+	var reads []string
+	for range sharedCalls {
+		reads = append(reads, c.ask("computer.workspace.read"))
+	}
+	c.enters(t, reads...)
+	past, effect := c.ask("computer.workspace.read"), c.effect(t)
+	hears("behind a full set of shared calls and an effect")
+	c.held.release(reads[0])
+	c.answers(t, reads[0])
+	c.enters(t, past)
+	hears("behind an effect that waits for the shared calls")
+	for _, id := range append(reads[1:], past) {
+		c.held.release(id)
+		c.answers(t, id)
+	}
+	c.enters(t, effect)
+	c.held.release(effect)
+	c.answers(t, effect)
+}
+
+// An Ahead call takes a place of the Concurrent ones, so a peer that sends them
+// without end is refused and not queued.
+func TestAnAheadReadIsRefusedBeyondThePlacesOfConcurrentCalls(t *testing.T) {
+	c := sharedServer(t, untilReleased, memberWatch)
+	var under []string
+	for range 32 {
+		id := c.ask(memberWatch)
+		c.enters(t, id)
+		under = append(under, id)
+	}
+	past := c.ask(memberWatch)
+	if got := c.read(t); got.Result == nil || got.Result.RequestId != past || got.Result.Status != "unavailable" || got.Result.Code == nil || *got.Result.Code != "handler_backpressure" {
+		t.Fatalf("a watch beyond the places: %+v", got)
+	}
+	for _, id := range under {
+		c.held.release(id)
+		c.answers(t, id)
+	}
+}
+
+// The peer closes its end after the calls that wait: each of them still runs,
+// in the order sent, before Serve ends.
+func TestCallsThatWaitRunAfterThePeerClosedItsEnd(t *testing.T) {
+	c := sharedServer(t, untilReleased, memberWatch)
+	first := c.ask("computer.workspace.search")
+	c.enters(t, first)
+	second := c.ask("computer.workspace.search")
+	// Answered ahead of it, so the second one was read.
+	watch := c.ask(memberWatch)
+	c.enters(t, watch)
+	c.held.release(watch)
+	c.answers(t, watch)
+	c.input.Close()
+	for _, id := range []string{first, second} {
+		c.held.release(id)
+		c.answers(t, id)
+	}
+	select {
+	case err := <-c.terminal:
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.terminal <- err
+	case <-time.After(2 * time.Second):
+		t.Fatal("Serve did not end with its calls")
+	}
+	c.enters(t, second)
 }

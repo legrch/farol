@@ -50,7 +50,25 @@ export { explainReadOnlyRefusal };
 export type GoComputerMcpLifecycle = Readonly<{
   isStopping(): Promise<boolean>;
   enterHandler(): (() => void) | null;
+  /** Set once the process closes. */
+  closing?: boolean;
+  /** Calls `late` when it waits no longer for the calls under way; the answer
+   * takes the listener back. */
+  onOverdue?(late: () => void): () => void;
 }>;
+// The call's own answer, or undefined once the process waits no longer. A
+// listener per call: racing one promise for the process's life would keep every
+// answer.
+function unlessOverdue<Answer>(
+  working: Promise<Answer>,
+  lifecycle: GoComputerMcpLifecycle | undefined,
+): Promise<Answer | undefined> {
+  if (!lifecycle?.onOverdue) return working;
+  return new Promise((resolve, reject) => {
+    const forget = lifecycle.onOverdue!(() => resolve(undefined));
+    void working.then(resolve, reject).finally(forget);
+  });
+}
 export type GoComputerMcpOptions = Readonly<{
   operations?: OperationsRecorder;
   refreshWorkspaceLabels?: () => Promise<void>;
@@ -124,6 +142,8 @@ export function createGoComputerMcpServer(
     operationId?: string,
     cancelOperationId?: string,
     effect = false,
+    // The call may have recorded something, so one that was cut is not known.
+    changes = effect,
   ): Promise<CallToolResult> => {
     const started = performance.now();
     const origin = options.executionOrigin;
@@ -166,25 +186,16 @@ export function createGoComputerMcpServer(
       metadata.kind.startsWith("coding_")
     )
       metadata.requestId = call.requestId;
-    if (
-      (metadata.kind === "computer_workspace_read" ||
-        metadata.kind === "computer_workspace_diagnostic_read") &&
-      !signal.aborted &&
-      options.refreshWorkspaceLabels
-    ) {
-      try {
-        await options.refreshWorkspaceLabels();
-      } catch {
-        // Activity is observational and cannot change the actual operation.
-      }
-    }
     const finish =
       (references &&
         options.operations?.beginExecution?.(metadata, references)) ??
       options.operations?.begin?.(metadata) ??
       ((said: OperationStatement, code: string | null, durationMs: number) =>
         options.operations?.record(metadata, said, code, durationMs));
-    const failure = (status: "refused" | "unknown", code: string) =>
+    const failure = (
+      status: "refused" | "unknown" | "unavailable",
+      code: string,
+    ) =>
       encode(
         explainAnswer(metadata.kind, {
           ...call,
@@ -206,6 +217,8 @@ export function createGoComputerMcpServer(
     }
     let release: (() => void) | null | undefined;
     let dispatched = false;
+    // Answered by a closing process while the engine still had the call.
+    let cut = false;
     let result: CallToolResult;
     try {
       release = lifecycle?.enterHandler();
@@ -215,8 +228,22 @@ export function createGoComputerMcpServer(
         result = failure("refused", "computer_mcp_aborted_before_dispatch");
       } else {
         dispatched = true;
-        const response = explainAnswer(metadata.kind, await operation(call));
-        result = encode(response, response.status !== "ok");
+        const working = operation(call);
+        const answer = await unlessOverdue(working, lifecycle);
+        if (answer) {
+          const response = explainAnswer(metadata.kind, answer);
+          result = encode(response, response.status !== "ok");
+        } else {
+          cut = true;
+          // The handler stays entered until the call itself returns.
+          const done = release ?? (() => {});
+          release = undefined;
+          void working.then(done, done);
+          result = failure(
+            changes ? "unknown" : "unavailable",
+            "COMPUTER_MCP_STOPPING",
+          );
+        }
       }
     } catch (error) {
       // Bridge-returned classified outcomes remain intact. An unexpected throw
@@ -246,16 +273,14 @@ export function createGoComputerMcpServer(
       const finalStopping = await stopping();
       // The engine ends what a Stop overtakes and says so itself: that answer
       // is classified already and stays.
-      const refusedByEngine = () => {
-        const content = result.structuredContent as
-          { status?: unknown; code?: unknown } | undefined;
-        return (
-          dispatched &&
-          content?.status === "refused" &&
-          content.code === "COMPUTER_MCP_STOPPING"
-        );
-      };
-      if (signal.aborted || (finalStopping && !refusedByEngine()))
+      const said = () =>
+        result.structuredContent as
+          { status?: unknown; code?: string; data?: unknown } | undefined;
+      const refusedByEngine = () =>
+        dispatched &&
+        said()?.status === "refused" &&
+        said()?.code === "COMPUTER_MCP_STOPPING";
+      if (!cut && (signal.aborted || (finalStopping && !refusedByEngine())))
         result = failure(
           dispatched ? "unknown" : "refused",
           signal.aborted
@@ -264,6 +289,15 @@ export function createGoComputerMcpServer(
               : "computer_mcp_aborted_before_dispatch"
             : "COMPUTER_MCP_STOPPING",
         );
+      // A closing process that got no outcome of a read has read nothing.
+      if (
+        !changes &&
+        dispatched &&
+        lifecycle?.closing &&
+        said()?.status === "unknown" &&
+        said()?.data === undefined
+      )
+        result = failure("unavailable", said()!.code!);
       const retainUnknown = () => {
         const content = result.structuredContent;
         if (
@@ -277,6 +311,30 @@ export function createGoComputerMcpServer(
           options.onEffectUnknown?.();
       };
       retainUnknown();
+      // A Read only refusal names the workspace as its owner does now. The
+      // names are asked for only here, once the engine's refusal is judged: a
+      // Stop during that wait cannot make it an unknown effect.
+      const refusal = said() as
+        { status: string; refusalReason?: string } | undefined;
+      if (
+        effect &&
+        refusal?.status === "refused" &&
+        refusal.refusalReason === "workspace_read_only"
+      ) {
+        try {
+          await options.refreshWorkspaceLabels?.();
+        } catch {
+          // The last names known, or the ID, serve.
+        }
+        result = encode(
+          explainReadOnlyRefusal(
+            refusal,
+            workspaceName(metadata.target.workspace!),
+            metadata.kind === "computer_workspace_remove" ? "removed" : "wrote",
+          ),
+          true,
+        );
+      }
       try {
         release?.();
       } catch {
@@ -369,6 +427,10 @@ export function createGoComputerMcpServer(
             context: call.context,
             data: await observeConnectionStatus(observation, exposure, checkId),
           }),
+          undefined,
+          undefined,
+          false,
+          checkId !== undefined,
         ),
     );
   }
@@ -399,6 +461,10 @@ export function createGoComputerMcpServer(
             context: call.context,
             data: await verification.verifyCatalogue(challenge, call.requestId),
           }),
+          undefined,
+          undefined,
+          false,
+          true,
         ),
     );
     server.registerTool(
@@ -431,6 +497,10 @@ export function createGoComputerMcpServer(
               call.requestId,
             ),
           }),
+          undefined,
+          undefined,
+          false,
+          true,
         ),
     );
   }
@@ -461,18 +531,15 @@ export function createGoComputerMcpServer(
           },
           ctx.mcpReq.signal,
           async (call) =>
-            explainReadOnlyRefusal(
-              await mutations.write(
-                {
-                  ...input,
-                  ...(expectedSha256 === null
-                    ? {}
-                    : { expectedSHA256: expectedSha256 }),
-                },
-                operationId,
-                call,
-              ),
-              workspaceName(input.workspaceId),
+            await mutations.write(
+              {
+                ...input,
+                ...(expectedSha256 === null
+                  ? {}
+                  : { expectedSHA256: expectedSha256 }),
+              },
+              operationId,
+              call,
             ),
           operationId,
           undefined,
@@ -497,13 +564,10 @@ export function createGoComputerMcpServer(
           },
           ctx.mcpReq.signal,
           async (call) =>
-            explainReadOnlyRefusal(
-              await mutations.edit(
-                { ...input, expectedSHA256: expectedSha256 },
-                operationId,
-                call,
-              ),
-              workspaceName(input.workspaceId),
+            await mutations.edit(
+              { ...input, expectedSHA256: expectedSha256 },
+              operationId,
+              call,
             ),
           operationId,
           undefined,
@@ -551,14 +615,10 @@ export function createGoComputerMcpServer(
             },
             ctx.mcpReq.signal,
             async (call) =>
-              explainReadOnlyRefusal(
-                await removal.remove(
-                  { ...input, expectedSHA256: expectedSha256 },
-                  operationId,
-                  call,
-                ),
-                workspaceName(input.workspaceId),
-                "removed",
+              await removal.remove(
+                { ...input, expectedSHA256: expectedSha256 },
+                operationId,
+                call,
               ),
             operationId,
             undefined,

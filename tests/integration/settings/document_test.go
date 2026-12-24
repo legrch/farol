@@ -1,8 +1,21 @@
 // The Go owner of the settings document replays what the desktop did while it
 // wrote the file itself, as recorded in
 // tests/fixtures/settings-document-cases.json. The recording is frozen: its
-// generator went with that writer. Every call must answer the same code, ask the serving authority the same things in the same order, leave
-// the same bytes in config.json and show the same document.
+// generator went with that writer. Every call must answer the same code, ask
+// the serving authority the same things in the same order, leave the same bytes
+// in config.json and show the same document.
+//
+// Go differs from it on purpose in two places of the document:
+//
+//   - nativeHosts.taskRoute: a check of the Codex host which is refused or
+//     cannot run sets the route aside, where the desktop removed it, and a later
+//     check may take it back;
+//   - setup.hosts.unavailable: the sentence for an unsupported version names a
+//     version and not a build.
+//
+// The rows where that shows are listed in settings-document-differs.json with
+// the digest of what Go does there. Each of them must still be the recorded row
+// once the two are undone. Every other row is the recording's.
 package settings_test
 
 import (
@@ -22,6 +35,7 @@ import (
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	service "github.com/legrch/farol/modules/computer/app/services/settings"
 	"github.com/legrch/farol/modules/computer/desktop/policy"
+	"github.com/legrch/farol/modules/computer/domain/admission"
 	"github.com/legrch/farol/modules/computer/domain/document"
 	"github.com/legrch/farol/modules/computer/domain/journal"
 	"github.com/legrch/farol/modules/computer/domain/settings"
@@ -68,6 +82,10 @@ type desktop struct {
 	service *service.Service
 	file    *store.File
 	events  []string
+	// plain are the same calls with the two differences undone, and dropped
+	// the routes the desktop removed while Go keeps them.
+	plain   []string
+	dropped map[string]bool
 	step    row
 	armed   bool
 	newID   string
@@ -76,6 +94,54 @@ type desktop struct {
 func digest(raw []byte) string {
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])[:16]
+}
+
+// The sentence of an unsupported version, as the desktop wrote it and as Go
+// does where it is given no version.
+const (
+	recordedSentence = "This Codex build does not expose the required bounded App Server contract."
+	ownSentence      = "This Codex version is not supported yet."
+)
+
+// undone is a document without the two places where Go differs.
+func (d *desktop) undone(held *document.Object) *document.Object {
+	if held.Text("setup.hosts.unavailable") == ownSentence {
+		held = held.With("setup.hosts.unavailable", recordedSentence)
+	}
+	route := held.At("nativeHosts.taskRoute")
+	if route == nil {
+		return held
+	}
+	// A route is the same choice whatever host generation it was taken back at.
+	chosen := string(document.Compact(route.With("hostGeneration", nil)))
+	if at := route.Count("hostGeneration"); at != 0 && at < held.Count("nativeHosts.generation") {
+		d.dropped[chosen] = true
+	}
+	if !d.dropped[chosen] {
+		return held
+	}
+	return held.With("nativeHosts.taskRoute", nil)
+}
+
+// undoneFile is the digest of config.json without the two differences.
+func (d *desktop) undoneFile() string {
+	raw, err := os.ReadFile(filepath.Join(d.root, "config.json"))
+	if err != nil {
+		return ""
+	}
+	value, err := document.Decode(raw)
+	if held, _ := value.(*document.Object); err == nil && held != nil {
+		if plain := d.undone(held); plain != held {
+			return digest(document.File(plain))
+		}
+	}
+	return digest(raw)
+}
+
+// told records one call, and the same call without the two differences.
+func (d *desktop) told(event, plain string) {
+	d.events = append(d.events, event)
+	d.plain = append(d.plain, plain)
 }
 
 func (d *desktop) fileDigest() string {
@@ -108,7 +174,7 @@ func (f faults) Save(next *document.Object, fence repo.DocumentFence) (bool, err
 func (f faults) Load() (*document.Object, error) {
 	if f.d.armed {
 		f.d.armed = false
-		f.d.events = append(f.d.events, "readback-failed")
+		f.d.told("readback-failed", "readback-failed")
 		return nil, errSynthetic
 	}
 	return f.File.Load()
@@ -120,7 +186,7 @@ func (f faults) SaveConditional(expected, next *document.Object, fence repo.Docu
 	}
 	written := f.File.SaveConditional(expected, next, fence)
 	if f.d.step.Fault == "readback" && written.Publication == repo.DocumentCommitted {
-		f.d.events = append(f.d.events, "readback-failed")
+		f.d.told("readback-failed", "readback-failed")
 		f.File.Fence()
 		return repo.DocumentWrite{Publication: repo.DocumentUnknown}
 	}
@@ -129,10 +195,10 @@ func (f faults) SaveConditional(expected, next *document.Object, fence repo.Docu
 
 func (d *desktop) Withdraw(context.Context) (peer.DocumentPublisher, error) {
 	if d.step.Fault == "withdraw" {
-		d.events = append(d.events, "withdraw-failed")
+		d.told("withdraw-failed", "withdraw-failed")
 		return nil, errSynthetic
 	}
-	d.events = append(d.events, "withdraw:"+d.fileDigest())
+	d.told("withdraw:"+d.fileDigest(), "withdraw:"+d.undoneFile())
 	return d, nil
 }
 
@@ -141,15 +207,16 @@ func (d *desktop) Served() peer.Served { return peer.Served{Kind: peer.ServedNon
 
 func (d *desktop) Publish(_ context.Context, saved *document.Object) error {
 	if d.step.Fault == "publish" {
-		d.events = append(d.events, "publish-failed")
+		d.told("publish-failed", "publish-failed")
 		return errSynthetic
 	}
-	d.events = append(d.events, "publish:"+d.fileDigest()+":"+digest(document.Compact(saved)))
+	d.told("publish:"+d.fileDigest()+":"+digest(document.Compact(saved)),
+		"publish:"+d.undoneFile()+":"+digest(document.Compact(d.undone(saved))))
 	return nil
 }
 
 func (d *desktop) Changed(context.Context, *document.Object, *document.Object) (bool, error) {
-	d.events = append(d.events, "compare")
+	d.told("compare", "compare")
 	return d.step.Tasks, nil
 }
 
@@ -181,8 +248,18 @@ func (d *desktop) snapshot(ctx context.Context) (*document.Object, string) {
 	return shown.Document, ""
 }
 
-func (d *desktop) view(ctx context.Context) string {
+// view is the digest of what is shown, and of the same without the two
+// differences.
+func (d *desktop) view(ctx context.Context) (string, string) {
 	held, fault := d.snapshot(ctx)
+	if held == nil {
+		shown := shownAs(nil, fault)
+		return shown, shown
+	}
+	return shownAs(held, fault), shownAs(d.undone(held), fault)
+}
+
+func shownAs(held *document.Object, fault string) string {
 	value := document.New(document.Pair{Key: "status", Value: "error"}, document.Pair{Key: "error", Value: fault})
 	if held != nil {
 		value = document.New(document.Pair{Key: "status", Value: "ready"}, document.Pair{Key: "settings", Value: held})
@@ -376,15 +453,48 @@ func (d *desktop) replace(ctx context.Context) string {
 func (d *desktop) stop(ctx context.Context) (string, service.Status) {
 	var selection settings.Selection
 	d.arg(0, &selection)
+	// The window selects the document it is shown, and the journal binds it and
+	// the next one by their digests. Where Go's differ, the desktop's are those
+	// of the same documents without the two differences.
+	digests := map[string]string{}
+	undigested := func(held *document.Object) string {
+		own := settings.DocumentDigest(held)
+		digests[own] = settings.DocumentDigest(d.undone(held))
+		return own
+	}
+	if held, _ := d.snapshot(ctx); held != nil {
+		if own := undigested(held); digests[own] == selection.ExpectedDigest {
+			selection.ExpectedDigest = own
+		}
+	}
+	rule := d.rule()
 	var admitted journal.StopSettingsPlan
 	result := answered(d.service.Stop(ctx, service.StopCommand{
-		Selection: selection, Rule: d.rule(), Current: func() bool { return true },
+		Selection: selection, Current: func() bool { return true },
+		Rule: func(held *document.Object) (*document.Object, error) {
+			next, err := rule(held)
+			if err == nil {
+				parsed, err := document.Parse(next)
+				if err == nil {
+					undigested(parsed)
+				}
+			}
+			return next, err
+		},
 		Admit: func(_ context.Context, plan journal.StopSettingsPlan) error {
 			admitted = plan
-			d.events = append(d.events, "intent")
+			d.told("intent", "intent")
 			return nil
 		},
 	}))
+	desktops := func(digest *string) {
+		if theirs, ok := digests[*digest]; ok {
+			*digest = theirs
+		}
+	}
+	desktops(&admitted.ExpectedDigest)
+	desktops(&admitted.NextDigest)
+	desktops(&result.Receipt.DocumentDigest)
 	var recorded struct {
 		journal.StopSettingsPlan
 		Plan    *journal.StopSettingsPlan
@@ -435,6 +545,12 @@ func (d *desktop) run(ctx context.Context) (string, service.Status) {
 		return d.stop(ctx)
 	case "clearPendingWorkspaceEdit":
 		return word(answered(d.service.Clear(ctx, service.ClearCommand{OperationID: d.text(0)})).Outcome)
+	}
+	// A change of the authority is the owner's write, which ends what a refused
+	// one held back. Where the recorded desktop asked nothing, the owner here
+	// would still publish an owed approval: the replay keeps to what was recorded.
+	if kind, _, _ := d.shape(); admission.Applied(kind) && len(d.step.E) > 0 {
+		ctx = service.ByOwner(ctx)
 	}
 	run := d.command()
 	if run == nil {
@@ -535,31 +651,55 @@ func TestDocumentRows(t *testing.T) {
 	if err := json.Unmarshal(raw, &table); err != nil {
 		t.Fatal(err)
 	}
+	raw, err = os.ReadFile("../../fixtures/settings-document-differs.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var differs struct{ Rows map[string]map[string]string }
+	if err := json.Unmarshal(raw, &differs); err != nil {
+		t.Fatal(err)
+	}
+	listed, seen := 0, 0
+	for _, rows := range differs.Rows {
+		listed += len(rows)
+	}
 	sources := map[string][]byte{}
 	walked := 0
 	for _, c := range table.Cases {
 		ok := t.Run(c.Name, func(t *testing.T) {
-			d := &desktop{t: t, root: prepare(t, c.Name, c.Setup, sources)}
+			d := &desktop{t: t, root: prepare(t, c.Name, c.Setup, sources), dropped: map[string]bool{}}
 			ctx := t.Context()
 			last := d.fileDigest()
 			for at, step := range c.Steps {
-				d.step, d.events, d.armed = step, nil, false
+				d.step, d.events, d.plain, d.armed = step, nil, nil, false
 				got, answered := d.run(ctx)
 				file := d.fileDigest()
 				where := c.Name + " step " + strconv.Itoa(at) + " " + step.M
 				if got != step.R {
 					t.Fatalf("%s: answered %s, the desktop %s", where, got, step.R)
 				}
-				if events := strings.Join(d.events, " "); events != strings.Join(step.E, " ") {
-					t.Fatalf("%s: asked %q, the desktop %q", where, events, strings.Join(step.E, " "))
+				// The owner's own choice of a route is one the desktop saved too.
+				if step.M == "recordCodexTaskRoute" && got == "ok" {
+					clear(d.dropped)
 				}
-				if file != step.D {
-					held, _ := d.snapshot(ctx)
-					t.Fatalf("%s: the file differs\n%s", where, document.Indented(held))
-				}
-				if view := d.view(ctx); view != step.V {
+				events, calls := strings.Join(d.events, " "), strings.Join(step.E, " ")
+				view, plainView := d.view(ctx)
+				pinned := differs.Rows[c.Name][strconv.Itoa(at)]
+				if events == calls && file == step.D && view == step.V {
+					if pinned != "" {
+						t.Fatalf("%s: listed as differing, and it is as recorded", where)
+					}
+				} else {
 					held, fault := d.snapshot(ctx)
-					t.Fatalf("%s: the snapshot differs: %s\n%s", where, fault, document.Indented(held))
+					if plain := strings.Join(d.plain, " "); plain != calls || d.undoneFile() != step.D || plainView != step.V {
+						t.Fatalf("%s: differs beyond the two places: asked %q, the desktop %q\n%s\n%s",
+							where, events, calls, fault, document.Indented(held))
+					}
+					if own := digest([]byte(events + "\n" + file + "\n" + view)); own != pinned {
+						t.Logf("PIN|%s|%d|%s", c.Name, at, own)
+						t.Errorf("%s: differs as %s, listed %q", where, own, pinned)
+					}
+					seen++
 				}
 				if want := status(step, file != last); answered != 0 && answered != want {
 					t.Fatalf("%s: status %d, want %d (%s)", where, answered, want, got)
@@ -585,6 +725,9 @@ func TestDocumentRows(t *testing.T) {
 		if !ok {
 			return
 		}
+	}
+	if seen != listed {
+		t.Fatalf("%d rows differ, %d are listed", seen, listed)
 	}
 	if walked < 2000 {
 		t.Fatalf("the walk replayed %d changes", walked)

@@ -2,8 +2,8 @@ import { BridgeError, RequestNotSentError } from "../bridge/client";
 import type { SocketConnectorClient } from "../bridge/connector";
 import { validate, type ComputerMemberState, type Json } from "../bridge/wire";
 
-// Go holds a waiting read for five seconds. The read waits longer than any call
-// that can be queued ahead of it, so that only a dead core fails it.
+// Go holds a waiting read for five seconds and serves it ahead of every call
+// that waits for its turn, so that only a dead core fails it.
 const observeTimeoutMs = 30_000;
 // A read that nobody was asked is asked again after this long.
 const unaskedRetryMs = 250;
@@ -26,6 +26,8 @@ export class ConnectorMember {
   private stopping = false;
   private closed = false;
   private handlers = 0;
+  private idle: (() => void) | undefined;
+  private readonly late = new Set<() => void>();
 
   private constructor(
     private readonly client: Pick<SocketConnectorClient, "request">,
@@ -85,6 +87,10 @@ export class ConnectorMember {
     stopped();
   }
 
+  get closing(): boolean {
+    return this.closed;
+  }
+
   async isStopping(): Promise<boolean> {
     return this.stopping;
   }
@@ -117,12 +123,34 @@ export class ConnectorMember {
       if (done) return;
       done = true;
       this.handlers -= 1;
+      if (this.handlers === 0) this.idle?.();
     };
   }
 
   /** No handler starts from here on. */
   closeHandlers(): void {
     this.closed = true;
+  }
+
+  onOverdue(late: () => void): () => void {
+    this.late.add(late);
+    return () => void this.late.delete(late);
+  }
+
+  /** Waits until every call under way is answered. After `ms` those left are
+   * answered without their outcome. */
+  answerHandlers(ms = 1_000): Promise<void> {
+    if (this.handlers === 0) return Promise.resolve();
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        for (const late of this.late) late();
+        resolve();
+      }, ms);
+      this.idle = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+    });
   }
 
   async waitForHandlers(timeoutMs = 4_000): Promise<void> {

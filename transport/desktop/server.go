@@ -49,13 +49,21 @@ func (o *Outcome) WithRefusalReason(explain func(code string) string) *Outcome {
 
 type Method struct {
 	// Trusted boot opts in only for handlers that await a reciprocal desktop
-	// capability. All existing owners remain serialized by default.
+	// capability. All existing owners remain serialized by default, and those
+	// that wire.AnsweredInOrder names always: New refuses them otherwise, also
+	// as Shared.
 	Concurrent bool
 	// Shared is a read that runs beside the other Shared calls of its
 	// connection, up to sharedCalls of them; one past that waits for a place,
 	// in the order sent. A call that runs alone, or carries an operation ID,
 	// starts after the Shared calls sent before it have ended.
 	Shared bool
+	// Ahead is a waiting read that no call of its connection holds back: it is
+	// served as soon as it arrives, before calls sent earlier that still wait
+	// for their turn. In all else it is a Concurrent call. A connection that
+	// has one is read beside its calls, so closing it must end a read under
+	// way, as it does for a socket.
+	Ahead  bool
 	Handle func(context.Context, Request) (*Outcome, error)
 	// AfterReply is a trusted, nonblocking local delivery notification. True
 	// means an OK frame was completely written, not received/acknowledged by
@@ -97,6 +105,11 @@ func New(config Config) (*Server, error) {
 		if !wire.KnownMethod(name) || name == "core.handshake" || name == "core.status" || method.Handle == nil {
 			return nil, errors.New("invalid method registration")
 		}
+		// The desktop takes an answer to core.status for the proof that these
+		// were answered before it, which holds only on the reader's own path.
+		if (method.Concurrent || method.Shared || method.Ahead) && wire.AnsweredInOrder(name) {
+			return nil, fmt.Errorf("%s is answered in order and cannot run beside others", name)
+		}
 		methods[name] = method
 	}
 	config.Methods = methods
@@ -107,6 +120,18 @@ func New(config Config) (*Server, error) {
 // a reciprocal exchange keeps under way. What a call holds is bounded for the
 // engine by its owner, as the filesystem bounds its searches.
 const sharedCalls = 8
+
+// readAhead bounds the calls that wait for their turn on a connection with an
+// Ahead method, which is found behind them. Its client leaves no more than this
+// many unanswered (apps/desktop/bridge/connector.ts).
+const readAhead = 32
+
+// arrival is one request as it was admitted, or why no more is read.
+type arrival struct {
+	response wire.Response
+	call     *invocation
+	err      error
+}
 
 // Serve owns the supplied pipe endpoints for its lifetime. Cancellation closes
 // those exact endpoints to interrupt blocked IO and propagates to the handler;
@@ -190,15 +215,72 @@ func (s *Server) Serve(parent context.Context, in io.ReadCloser, out io.WriteClo
 		}
 		return err
 	}
+	// beside serves a call beside every other one, or refuses it.
+	beside := func(call *invocation) error {
+		select {
+		case pending <- struct{}{}:
+			workers.Add(1)
+			go func() {
+				defer workers.Done()
+				defer func() { <-pending }()
+				_ = invokeAndWrite(call)
+			}()
+			return nil
+		default:
+			return write(s.result(call.request, &Outcome{Status: "unavailable", Code: "handler_backpressure"}))
+		}
+	}
+	receive := func() arrival {
+		data, err := ipc.ReadFrame(in)
+		if err != nil {
+			return arrival{err: err}
+		}
+		response, call := s.prepareDispatch(data)
+		return arrival{response: response, call: call}
+	}
+	if s.servesAhead() {
+		// Such a connection is read beside its calls: one that waits for its
+		// turn, or runs alone, keeps nothing behind it from the reader.
+		read, arrivals := receive, make(chan arrival, readAhead)
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			for {
+				next := read()
+				if next.call != nil && next.call.method.Ahead {
+					// A reply that cannot be written ends ctx.
+					_ = beside(next.call)
+					continue
+				}
+				select {
+				case arrivals <- next:
+				case <-ctx.Done():
+					return
+				}
+				if next.err != nil {
+					return
+				}
+			}
+		}()
+		receive = func() arrival {
+			select {
+			case next := <-arrivals:
+				return next
+			case <-ctx.Done():
+				return arrival{err: ctx.Err()}
+			}
+		}
+	}
 	invalid := 0
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		data, err := ipc.ReadFrame(in)
+		next := receive()
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
+		response, call, err := next.response, next.call, next.err
 		if err == io.EOF {
 			left.Store(s.followsPeer())
 			return nil
@@ -206,19 +288,19 @@ func (s *Server) Serve(parent context.Context, in io.ReadCloser, out io.WriteClo
 		if err != nil {
 			return fmt.Errorf("protocol frame: %w", err)
 		}
-		response, call := s.prepareDispatch(data)
 		// A peer that keeps sending requests refused before any owner runs
 		// (malformed frames, refused sequences, stale contexts, unknown
 		// methods) is cut off after wire.MaxConsecutiveInvalidRequests. A
 		// conforming peer sends none. Any admitted request, including a
-		// capacity refusal, resets the count: a valid stream has no limit.
+		// capacity refusal, resets the count: a valid stream has no limit. A
+		// call that is served ahead of the others passes by here and does not.
 		if call == nil && response.Error != nil {
 			invalid++
 		} else {
 			invalid = 0
 		}
 		if call != nil && call.method.Shared {
-			// Nothing more is read while every place is taken, so what follows
+			// Nothing more is started while every place is taken, so what follows
 			// keeps its order.
 			select {
 			case places <- struct{}{}:
@@ -241,21 +323,12 @@ func (s *Server) Serve(parent context.Context, in io.ReadCloser, out io.WriteClo
 				return err
 			}
 		}
-		if call != nil && call.method.Concurrent {
-			select {
-			case pending <- struct{}{}:
-				workers.Add(1)
-				go func() {
-					defer workers.Done()
-					defer func() { <-pending }()
-					_ = invokeAndWrite(call)
-				}()
-				continue
-			default:
-				response = s.result(call.request, &Outcome{Status: "unavailable", Code: "handler_backpressure"})
+		if call != nil {
+			serve := invokeAndWrite
+			if call.method.Concurrent {
+				serve = beside
 			}
-		} else if call != nil {
-			if err := invokeAndWrite(call); err != nil {
+			if err := serve(call); err != nil {
 				return err
 			}
 			continue
@@ -275,6 +348,15 @@ var errPeerLeft = errors.New("response not delivered: the peer left")
 func (s *Server) followsPeer() bool {
 	for _, method := range s.config.Methods {
 		if method.PeerGone != nil {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Server) servesAhead() bool {
+	for _, method := range s.config.Methods {
+		if method.Ahead {
 			return true
 		}
 	}

@@ -1,6 +1,7 @@
 import { ConnectionTestButton } from "../../../apps/desktop/renderer/probe";
 import { fullCheckNotSent } from "../../../apps/desktop/renderer/fullcheck";
 import { ChatBrowser } from "../../../apps/desktop/renderer/browser";
+import { PageNoticeBar } from "../../../apps/desktop/renderer/notice";
 import {
   Activity,
   type ActivityFilter,
@@ -17,7 +18,6 @@ import { PanelBoundary } from "./boundary";
 import { Settings, useSetupIntents } from "./settings";
 import type { WindowSnapshot } from "./contract";
 import { unresolvedActions } from "../../../apps/desktop/renderer/actions";
-import { computerSetup } from "./computer-setup";
 import { connectionPresentation } from "../../../apps/desktop/renderer/connection-presentation";
 import { TaskEditor } from "./task";
 import { Home } from "./home";
@@ -30,15 +30,14 @@ import { RetiredReplies } from "./retired";
 import { setupChecklist } from "./setup-navigation";
 import { Icon } from "../../../apps/desktop/renderer/icon";
 import { Overlay } from "../../../apps/desktop/renderer/overlay";
+import { keepFocus } from "../../../apps/desktop/renderer/focus";
 import { Update } from "../../../apps/desktop/renderer/update";
 import { Search } from "../../../apps/desktop/renderer/search";
 import { pages } from "../../../apps/desktop/renderer/pages";
 import { title } from "../../../apps/desktop/renderer/heading";
-import { UpdateNotice } from "./notice";
+import { EngineLine, EngineStopped, UpdateNotice } from "./notice";
+import { engineDown } from "../../pkg/ipc/runtime";
 import { updateVersionLabel } from "./update-eligibility";
-export function connection(snapshot: WindowSnapshot) {
-  return computerSetup(snapshot).label;
-}
 export function Shell() {
   const { snapshot, facade } = useRenderer();
   const state = snapshot;
@@ -48,8 +47,44 @@ export function Shell() {
     .at(-1);
   const [activityFilter, setActivityFilter] = useState<ActivityFilter>("all");
   const stage = useRef<HTMLElement>(null);
+  const frame = useRef<HTMLDivElement>(null);
+  useEffect(() => keepFocus(frame.current!), []);
   const deepTestMenuItem = useRef<HTMLButtonElement>(null);
   const deepTestBusy = useRef(false);
+  // A Full check refused over an earlier task's unread result: reading it and
+  // saying so is the owner's one step. Kept for that refusal only.
+  const [earlierResult, setEarlierResult] = useState<{
+    refusal: string;
+    state: "clearing" | "cleared" | "kept";
+  } | null>(null);
+  const earlier =
+    earlierResult?.refusal === deepTestIntent?.id ? earlierResult : null;
+  const unreadResult =
+    deepTestIntent?.state === "refused" &&
+    deepTestIntent.code === "CHATGPT_TASK_RESULT_UNREAD";
+  const clearEarlierResult = async (refusal: string) => {
+    setEarlierResult({ refusal, state: "clearing" });
+    let cleared = false;
+    try {
+      const read = await facade.configure(
+        { kind: "chatgpt.recover-task-result" },
+        `chat-task:recover:${crypto.randomUUID()}`,
+      );
+      if (read.state === "applied" && read.retainedTask) {
+        const acknowledged = await facade.configure(
+          {
+            kind: "chatgpt.ack-task-result",
+            operationId: read.retainedTask,
+          },
+          `chat-task:ack:${read.retainedTask}`,
+        );
+        cleared = acknowledged.state === "applied";
+      }
+    } catch {
+      // Neither call is repeated by itself.
+    }
+    setEarlierResult({ refusal, state: cleared ? "cleared" : "kept" });
+  };
   const activityHeading = useRef<HTMLHeadingElement>(null);
   const preferenceLoaded = useRef(false);
   const scrollPositions = useRef(
@@ -115,6 +150,7 @@ export function Shell() {
     !setupEntries.some((entry) => entry.liveState === "pending") &&
     setupReadyCount < setupEntries.length;
   const connected = connectionState.connected;
+  const down = engineDown(state.engine);
   const connectionLabel = connectionState.label;
   const version = state.installedVersion;
   const versionDetails = version
@@ -158,6 +194,7 @@ export function Shell() {
   }, [facade]);
   return (
     <div
+      ref={frame}
       className="desktop"
       data-theme={state.appearance.theme}
       data-accent={state.appearance.accent}
@@ -233,6 +270,7 @@ export function Shell() {
           {destination.area === "chatgpt" && state.route === "failed" && (
             <small role="status">ChatGPT page load failed</small>
           )}
+          <EngineLine state={state.engine} restarts={state.engineRestarts} />
           {state.environment === "dev" && <small>Development</small>}
           {state.environment === "owner-preview" && <small>Preview</small>}
         </div>
@@ -269,24 +307,41 @@ export function Shell() {
           <span>Find a page</span>
           <kbd>⌘ K</kbd>
         </button>
-        {destination.area === "chatgpt" && !state.setupSignInReturn && (
-          <ConnectionTestButton
-            facade={facade}
-            toolbar
-            manualFeedback={
-              !deepTestIntent
-                ? ""
-                : deepTestIntent.state === "pending"
-                  ? "Preparing Full check…"
-                  : deepTestIntent.state === "unknown"
-                    ? "Could not confirm whether the Full check was sent. Check this chat; you can run it again."
-                    : deepTestIntent.state === "refused"
-                      ? fullCheckNotSent(deepTestIntent.code)
-                      : "Full check sent. View ChatGPT."
-            }
-          />
-        )}
-        {destination.area === "chatgpt" && destination.taskId && (
+        {destination.area === "chatgpt" &&
+          !state.setupSignInReturn &&
+          !down && (
+            <ConnectionTestButton
+              facade={facade}
+              toolbar
+              manualFeedback={
+                !deepTestIntent
+                  ? ""
+                  : deepTestIntent.state === "pending"
+                    ? "Preparing Full check…"
+                    : deepTestIntent.state === "unknown"
+                      ? "Could not confirm whether the Full check was sent. Check this chat; you can run it again."
+                      : earlier?.state === "cleared"
+                        ? "The earlier result is cleared. Choose Full check again."
+                        : earlier?.state === "kept"
+                          ? "The earlier result could not be cleared. Quit and reopen Farol, then choose Full check again."
+                          : deepTestIntent.state === "refused"
+                            ? fullCheckNotSent(deepTestIntent.code)
+                            : "Full check sent. View ChatGPT."
+              }
+              manualStep={
+                unreadResult && (!earlier || earlier.state === "clearing")
+                  ? {
+                      label: "Clear earlier result",
+                      run: () => {
+                        if (!earlier)
+                          void clearEarlierResult(deepTestIntent.id);
+                      },
+                    }
+                  : undefined
+              }
+            />
+          )}
+        {destination.area === "chatgpt" && destination.taskId && !down && (
           <button
             aria-label="Chat options"
             onClick={() => {
@@ -451,7 +506,6 @@ export function Shell() {
                 if (event.key === "Escape") {
                   setVersionDetailsPinned(false);
                   setVersionDetailsDismissed(true);
-                  event.currentTarget.blur();
                 }
               }}
             >
@@ -486,18 +540,35 @@ export function Shell() {
           });
         }}
       >
-        {state.status !== "current" && (
-          <div className="notice" role="status">
-            {state.status === "starting"
-              ? "Connecting to Farol…"
-              : state.status === "incompatible"
-                ? "This renderer and host could not agree on their schema."
-                : state.status === "unavailable"
-                  ? "Farol state is unavailable."
-                  : "State is stale. Observe current state before changing access."}
-            <button onClick={() => void facade.refresh()}>Refresh state</button>
-          </div>
-        )}
+        {destination.area === "chatgpt" &&
+          !destination.taskId &&
+          state.pageNotice && (
+            <PageNoticeBar
+              notice={state.pageNotice}
+              onAnswer={(action, id) => facade.answerPageNotice?.(action, id)}
+            />
+          )}
+        <EngineStopped snapshot={state} facade={facade} />
+        {/* The engine explains a stale window only when it was just read. */}
+        {state.status !== "current" &&
+          !(
+            state.status === "stale" &&
+            engineDown(state.engine) &&
+            !state.readFailed
+          ) && (
+            <div className="notice" role="status">
+              {state.status === "starting"
+                ? "Connecting to Farol…"
+                : state.status === "incompatible"
+                  ? "This renderer and host could not agree on their schema."
+                  : state.status === "unavailable"
+                    ? "Farol state is unavailable."
+                    : "State is stale. Observe current state before changing access."}
+              <button onClick={() => void facade.refresh()}>
+                Refresh state
+              </button>
+            </div>
+          )}
         <PanelBoundary key={destination.area}>
           {destination.area === "home" ? (
             <Home snapshot={state} facade={facade} />
@@ -557,13 +628,16 @@ export function Shell() {
                   `deep-test:run:${operationId}`,
                 )
                 .then((result) => {
-                  if (result.state === "applied")
-                    void facade
-                      .configure(
-                        { kind: "chatgpt.ack-deep-test", operationId },
-                        `deep-test:ack:${operationId}`,
-                      )
-                      .catch(() => undefined);
+                  // The toolbar now says how it ended, so the retained result
+                  // is delivered. Left unacknowledged it would hold back an
+                  // update until the owner found it.
+                  if (!result.deepTestRetained) return;
+                  void facade
+                    .configure(
+                      { kind: "chatgpt.ack-deep-test", operationId },
+                      `deep-test:ack:${operationId}`,
+                    )
+                    .catch(() => undefined);
                 })
                 .catch(() => facade.markDeepTestUnconfirmed(operationId))
                 .finally(() => {
@@ -573,7 +647,7 @@ export function Shell() {
           >
             Full check
           </button>
-          <button onClick={() => facade.overlay("deep-test")}>
+          <button disabled={down} onClick={() => facade.overlay("deep-test")}>
             Previous check results
           </button>
         </Overlay>

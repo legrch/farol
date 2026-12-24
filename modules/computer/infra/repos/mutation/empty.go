@@ -12,7 +12,7 @@ import (
 )
 
 func inspectEmptyExisting(ctx context.Context, root Root) (result *EmptyInspection, err error) {
-	d, err := openNativeMode(root, false)
+	d, err := openNativeMode(ctx, root, false)
 	if err != nil {
 		return nil, err
 	}
@@ -46,7 +46,7 @@ func inspectEmptyExisting(ctx context.Context, root Root) (result *EmptyInspecti
 }
 
 func withClosedEmptyInspection(ctx context.Context, root Root, visit func(EmptyInspection) error) (err error) {
-	d, err := openNativeMode(root, false)
+	d, err := openNativeMode(ctx, root, false)
 	if err != nil {
 		return err
 	}

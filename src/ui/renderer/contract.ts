@@ -1,3 +1,4 @@
+import type { PageNotice, PageNoticeRequest } from "../../pkg/ipc/runtime";
 import type { UpdatesProjection } from "../../../apps/desktop/renderer/updates/contract";
 import type { OperationEntry } from "../../../apps/desktop/renderer/operations-contract";
 import type { ConnectionStatusView } from "../../../apps/desktop/renderer/status";
@@ -20,6 +21,7 @@ import type {
   InstalledUpdateView,
 } from "../../modules/release/contract/installed";
 import type { WindowState } from "../../pkg/ipc/shell";
+import type { EngineAction, EngineState } from "../../pkg/ipc/runtime";
 import type {
   ChatHistoryContext,
   ChatHistoryQuery,
@@ -35,6 +37,7 @@ export type PreloadApi = Readonly<{
   operations?(): Promise<unknown>;
   selfTest?(command: unknown): Promise<unknown>;
   bootstrap(): Promise<unknown>;
+  engine?(action: EngineAction): Promise<unknown>;
   configure(command: ProductConfigurationCommand): Promise<unknown>;
   chatHistory?(request: unknown): Promise<unknown>;
   retiredReplies?(request: unknown): Promise<unknown>;
@@ -69,6 +72,8 @@ export type PreloadApi = Readonly<{
   }): Promise<unknown>;
   onBrowserHistoryState?(listener: (value: unknown) => void): () => void;
   onTaskSurfaceState(listener: (value: unknown) => void): () => void;
+  pageNotice?(request: PageNoticeRequest): Promise<unknown>;
+  onPageNotice?(listener: (value: unknown) => void): () => void;
   onLayout(listener: (value: unknown) => void): () => void;
   onShellAction(listener: (value: unknown) => void): () => void;
   onWindowState(listener: (value: unknown) => void): () => void;
@@ -141,6 +146,10 @@ export type Intent = Readonly<{
     ProductConfigurationEvidence,
     { kind: "chatgpt.readiness" }
   >;
+  /** A Full check's result is retained until the window acknowledges it. */
+  deepTestRetained?: true;
+  /** The earlier ChatGPT task whose unread result was just read. */
+  retainedTask?: string;
   /** What an explicit Ping did at each best-effort step; never a grant. */
   connectionCheck?: Readonly<{
     steps: NonNullable<
@@ -241,6 +250,12 @@ export type WindowSnapshot = Readonly<{
     rejectedMetadata?: number;
   }>;
   runtime: "starting" | "ready";
+  /** Absent until main said it: running. */
+  engine?: EngineState;
+  /** The restarts of the engine that have finished. */
+  engineRestarts?: number;
+  /** The last read did not come back: what it last said may be old. */
+  readFailed?: boolean;
   independentSession?: boolean;
   connectionStatus?: ConnectionStatusView;
   /**
@@ -255,6 +270,8 @@ export type WindowSnapshot = Readonly<{
    */
   recoveryRetries?: Readonly<Record<string, CredentialRecovery>>;
   route: "loading" | "loaded" | "failed";
+  /** What main says about the embedded page, above it. */
+  pageNotice?: PageNotice | null;
   signInObservation: SignInObservation | null;
   /** Presentation context only; never evidence that sign-in succeeded. */
   setupSignInReturn?: Destination | null;
@@ -361,8 +378,13 @@ export interface RendererFacade {
   acknowledgeWorkspaceEdit(operationId: string): Promise<Intent>;
   shortcuts(value: NavigationShortcuts): Promise<Intent>;
   refresh(): Promise<void>;
+  /** Try again or Quit, of an engine that keeps stopping. */
+  engine?(action: EngineAction): Promise<void>;
   refreshSignInStatus?(): void;
+  answerPageNotice?(action: "open" | "again" | "dismiss", id: number): void;
   refreshReadback?(): Promise<NativeRefreshResult>;
+  /** Releases a folder check that a later read could not confirm. */
+  lapseFolderCheck?(intention: string): void;
   reconcileWorkspaceReadback?(
     receipt: NativeRefreshResult,
     intention: string,

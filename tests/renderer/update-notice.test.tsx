@@ -483,18 +483,28 @@ it("keeps a dismissed unresolved notice hidden after a component remount", async
   expect(c.getSnapshot().update).toEqual(failed);
   await act(async () => root.unmount());
 });
-it("offers explicit confirmation when browser activity could not be observed", async () => {
+it.each([
+  [
+    "UPDATE_BROWSER_STATE_UNKNOWN",
+    "Farol could not confirm that ChatGPT is idle. Installing now may interrupt it.",
+  ],
+  [
+    "UPDATE_BROWSER_BUSY",
+    "ChatGPT was busy when Farol last checked. Installing now may interrupt it.",
+  ],
+])("says what installing does while %s holds it", async (blockedBy, text) => {
   const blocked: InstalledUpdateView = {
     phase: "ready",
     version: available.version,
     deferred: false,
-    blockedBy: "UPDATE_BROWSER_STATE_UNKNOWN",
+    blockedBy,
     notice: available.notice,
   };
   const { host, f } = await mount(blocked);
   const notice = host.querySelector('[aria-label="Update notice"]')!;
   expect(notice.textContent).toContain("is downloaded");
-  expect(notice.textContent).toContain("Ready to install");
+  expect(notice.textContent).toContain(text);
+  expect(notice.textContent).not.toContain("Ready to install");
   expect(notice.textContent).not.toContain("Do not retry this update action");
   expect(button(notice, "Dismiss update notice").disabled).toBe(false);
   await act(async () => button(notice, "View update").click());
@@ -502,7 +512,14 @@ it("offers explicit confirmation when browser activity could not be observed", a
     "close open ChatGPT sessions and interrupt work",
   );
   expect(button(host, "Install and Relaunch").disabled).toBe(false);
-  expect(f.api.installedUpdate).not.toHaveBeenCalled();
+  // Looking at the sheet may mark the notice seen; it installs nothing.
+  expect(
+    vi
+      .mocked(f.api.installedUpdate)
+      .mock.calls.filter(
+        ([command]) => (command as { kind: string }).kind !== "notice-seen",
+      ),
+  ).toEqual([]);
 });
 it("notice contracts reject unbound or malformed commands and metadata", () => {
   expect(
@@ -622,9 +639,37 @@ it("keeps confirmation available with truthful feedback when its fresh admission
   const dialog = host.querySelector("dialog")!;
   expect(dialog.textContent).toContain("Restart postponed");
   expect(dialog.textContent).toContain("The last restart did not begin");
+  expect(dialog.textContent).toContain(
+    "Farol could not confirm that other work",
+  );
+  expect(dialog.textContent).not.toContain("installs it by itself");
   expect(button(dialog, "Install and Relaunch").disabled).toBe(false);
   expect(dialog.querySelector(".update-actions")?.textContent).not.toContain(
     "Unresolved actions",
   );
   expect(c.getSnapshot().update.phase).toBe("ready");
 });
+
+it.each([true, false])(
+  "says the update installs by itself only when the updater does: %s",
+  async (installsByItself) => {
+    const { host, c } = await mount({
+      phase: "ready",
+      version: available.version,
+      deferred: false,
+      blockedBy: null,
+      notice: { ...available.notice!, seen: false },
+      ...(installsByItself ? { installsByItself } : {}),
+    });
+    const notice = host.querySelector('[aria-label="Update notice"]')!;
+    expect(notice.textContent?.includes("installs it by itself")).toBe(
+      installsByItself,
+    );
+    await act(async () => c.overlay("update"));
+    expect(
+      host
+        .querySelector("dialog")!
+        .textContent?.includes("installs it by itself"),
+    ).toBe(installsByItself);
+  },
+);

@@ -176,7 +176,7 @@ func (p *spawnOpen) open(ctx context.Context, _ time.Time, arguments []string, f
 	if p.exit != nil {
 		return p.exit
 	}
-	cmd := exec.Command(p.app+"/Contents/MacOS/Sleeper", arguments[4])
+	cmd := exec.Command(p.app+"/Contents/MacOS/Sleeper", arguments[5])
 	cmd.Dir, cmd.Env = "/", []string{"PATH=/usr/bin:/bin"}
 	if err := cmd.Start(); err != nil {
 		return err
@@ -246,6 +246,56 @@ func TestNativeMilestoneRelaunchEndToEnd(t *testing.T) {
 	}
 }
 
+// journalAt answers every read with the operation at one phase.
+type journalAt release.Journal
+
+func (j journalAt) ReadHelper(context.Context) (*release.JournalView, error) {
+	value := release.Journal(j)
+	return &release.JournalView{Value: &value, Revision: "1"}, nil
+}
+
+// The first launch of a verified target asks for a new instance too: the
+// launcher waiting for this helper still runs from the bundle swapped out of the
+// slot, and without -n LaunchServices may only activate it.
+func TestLaunchTargetAsksForANewInstance(t *testing.T) {
+	f := newCompositionFixture(t)
+	app := filepath.Join(f.config.Files.Applications.Name(), "Farol.app")
+	writeLifecycleVector(t, app, "oracle.xml", "")
+	request := f.config.Request
+	request.Schema, request.Action, request.Home = "farol.installed-update/1", "apply", f.root
+	request.Source = request.Target
+	request.Target = release.HelperBuild{Digest: treeDigest(t, app), Version: "1.2.3-preview.4", BuildID: strings.Repeat("a", 64)}
+	request.Drain = release.HelperDrain{Status: "reconciled", AcceptedSource: request.Source.BuildID, AcceptedTarget: request.Target.BuildID}
+	request.PID, request.ProcessStart, request.WaitSeconds, request.Relaunch = 123, "symbolic-process-start", 30, true
+	f.owner.request, f.config.Request = request, request
+	bound, err := protocolapp.Binder{Parser: inputapp.NewRequests(inputnative.JSONDecoder{}), Codec: protocol.JSONCodec{}}.Bind(context.Background(), requestWire(t, request))
+	must(t, err)
+	f.config.verifyExecutables = func(context.Context, time.Time, string) error { return nil }
+	f.config.MeasureSelf = func(context.Context, time.Time) (release.HelperSelfIdentity, error) {
+		return release.HelperSelfIdentity{PID: int64(os.Getpid()), ProcessStart: "birth"}, nil
+	}
+	f.config.RelaunchArguments = func(ctx context.Context, self release.HelperSelfIdentity) ([]string, error) {
+		return bound.BuildRelaunchArguments(ctx, "completed", self)
+	}
+	var opened [][]string
+	f.config.open = func(ctx context.Context, _ time.Time, arguments []string, fence func(context.Context) error) error {
+		opened = append(opened, arguments)
+		return fence(ctx)
+	}
+	reader := journalAt{Operation: operation(request), Phase: "launch_requested"}
+	must(t, withReader(context.Background(), f.config, reader, func(ctx context.Context) error { return ctx.Err() }, func(native client.HelperRecoveryRuntime) error {
+		r := native.(*runtime)
+		self, err := r.SelfIdentity(context.Background())
+		if err != nil {
+			return err
+		}
+		return r.LaunchTarget(context.Background(), self)
+	}))
+	if len(opened) != 1 || opened[0][1] != "-n" || opened[0][3] != f.root+"/Applications/Farol.app" {
+		t.Fatal(opened)
+	}
+}
+
 // An abandoned helper opens the app it left installed. The fixture is a
 // disposable slot and the launch is recorded, never run.
 func TestReopenLaunchesOnlyTheVerifiedInstalledBuild(t *testing.T) {
@@ -253,11 +303,16 @@ func TestReopenLaunchesOnlyTheVerifiedInstalledBuild(t *testing.T) {
 		name, action, phase string
 		shared              bool
 		changed             bool
+		// fresh is the target an apply put in the slot; unsigned fails its
+		// executable signatures.
+		fresh, unsigned bool
 	}{
 		{name: "apply", action: "apply", phase: "rollback_completed"},
 		{name: "rollback", action: "rollback", phase: "completed"},
 		{name: "changed app", action: "apply", changed: true},
 		{name: "changed target", action: "rollback", changed: true},
+		{name: "the target just installed", action: "apply", phase: "completed", fresh: true},
+		{name: "the target just installed, badly signed", action: "apply", fresh: true, unsigned: true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := newCompositionFixture(t)
@@ -267,7 +322,7 @@ func TestReopenLaunchesOnlyTheVerifiedInstalledBuild(t *testing.T) {
 			request := f.config.Request
 			request.Schema, request.Action, request.Home = "farol.installed-update/1", c.action, f.root
 			other := request.Target
-			if c.action == "apply" {
+			if c.action == "apply" && !c.fresh {
 				request.Source, request.Target = installed, other
 			} else {
 				request.Target = installed
@@ -281,6 +336,14 @@ func TestReopenLaunchesOnlyTheVerifiedInstalledBuild(t *testing.T) {
 				must(t, os.WriteFile(filepath.Join(app, "Contents/Resources/app/added"), []byte("x"), 0600))
 			}
 			var opened [][]string
+			var signed []string
+			f.config.verifyExecutables = func(_ context.Context, _ time.Time, slot string) error {
+				signed = append(signed, slot)
+				if c.unsigned {
+					return errors.New("bad signature")
+				}
+				return nil
+			}
 			self := release.HelperSelfIdentity{PID: int64(os.Getpid()), ProcessStart: "birth"}
 			f.config.MeasureSelf = func(context.Context, time.Time) (release.HelperSelfIdentity, error) { return self, nil }
 			f.config.RelaunchArguments = func(ctx context.Context, self release.HelperSelfIdentity) ([]string, error) {
@@ -291,7 +354,10 @@ func TestReopenLaunchesOnlyTheVerifiedInstalledBuild(t *testing.T) {
 				return fence(ctx)
 			}
 			err = reopen(context.Background(), f.config, func(ctx context.Context) error { return ctx.Err() }, installed)
-			if c.changed {
+			if c.fresh && len(signed) != 1 || !c.fresh && len(signed) != 0 {
+				t.Fatal("executable signatures", signed)
+			}
+			if c.changed || c.unsigned {
 				if err == nil || len(opened) != 0 {
 					t.Fatal("an unverified app was opened", err, opened)
 				}
@@ -306,7 +372,7 @@ func TestReopenLaunchesOnlyTheVerifiedInstalledBuild(t *testing.T) {
 				t.Fatal(opened)
 			}
 			if c.action == "apply" && !strings.Contains(hint, `"buildId":"`+installed.BuildID+`"`) {
-				t.Fatal("the hint does not name the source", hint)
+				t.Fatal("the hint does not name the opened build", hint)
 			}
 			if _, err := os.Stat(filepath.Join(f.path, "journal.json")); !os.IsNotExist(err) {
 				t.Fatal("a journal was written", err)

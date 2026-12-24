@@ -4,6 +4,7 @@ import type { PendingChatGptReadonlyTask } from "../configuration/chatgpt";
 import { assembleChatTasks } from "../chat/assembly";
 import { readonlyAccountCurrent as readonlyAccountCurrentCheck } from "../chat/current";
 import { ReadAccountCommands } from "../chat/commands";
+import { createLostChat } from "../chat/lost";
 import type { ReadonlyDiscard } from "../chat/readonly";
 import type { ReadAccountConfirmation } from "../chat/verification";
 import type { DesktopBase } from "./base";
@@ -66,7 +67,17 @@ export function composeChat(
     buildId: buildIdentity.buildId,
   });
 
+  const lostChat = createLostChat({
+    conversation: cells.chat.readonlyConversation,
+    directStart: cells.chat.directStart,
+    readonlyTask: cells.chatTask.readonlyTask,
+    attachmentTask: cells.chatTask.attachmentTask,
+    configurationFailure: base.configurationFailure,
+    snapshot: () => cells.desk.configuration.get()!.snapshot(),
+  });
+
   return {
+    lostChat,
     readonlyAccountCommands,
     readonlyAccountConfirmations,
     deepTestRequests,

@@ -463,7 +463,7 @@ retain=yes
   --staged-app "$tmp/staged.app" \
   --manifest "$tmp/farol-release.json" \
   --installed "$installed" \
-  --evidence "$tmp" || fail 'native placement refused or unconfirmed; inspect retained recovery files, do not repeat'
+  --evidence "$tmp" || fail "native placement refused or unconfirmed; keep the recovery directory; if $installed exists, open it, and run this command again only if it does not: the installer decides under its lock"
 /usr/bin/codesign --verify --strict "$installed/Contents/Resources/app/farol-backend" || fail 'installed backend signature verification failed; inspect retained recovery files'
 /usr/bin/codesign --verify --strict --ignore-resources "$installed/Contents/Frameworks/Electron Runtime.app/Contents/MacOS/Electron" || fail 'installed Electron signature verification failed; inspect retained recovery files'
 nonce=$(/usr/bin/uuidgen | /usr/bin/tr '[:upper:]' '[:lower:]') || fail 'cannot create launch nonce'
@@ -473,7 +473,8 @@ case "$nonce" in
 esac
 proof="$tmp/startup-proof.json"
 suffix=${tmp##*.}
-/usr/bin/open "$installed" --args "--farol-install-proof=$suffix:$nonce" || fail 'launch request failed; inspect retained recovery files'
+# -n: a process still running from this bundle would otherwise only be activated.
+/usr/bin/open -n "$installed" --args "--farol-install-proof=$suffix:$nonce" || fail 'launch request failed; inspect retained recovery files'
 count=0
 while check_stopped main; do
   [ "$count" -lt 30 ] || fail 'launch not confirmed; inspect retained recovery files'

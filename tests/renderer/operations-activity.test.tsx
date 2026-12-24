@@ -5,6 +5,7 @@ import { expect, it, vi } from "vitest";
 import { OperationsActivity } from "../../apps/desktop/renderer/operations-view";
 import { activityGroupResult } from "../../apps/desktop/renderer/activity-presentation";
 import { activityResult } from "../../apps/desktop/renderer/activity-presentation";
+import { activitySearchText } from "../../apps/desktop/renderer/activity-presentation";
 import { unresolvedActions } from "../../apps/desktop/renderer/actions";
 import { WindowController } from "../../src/ui/renderer/controller";
 import { fixture } from "./fixture";
@@ -710,6 +711,42 @@ it("loads durable operations independently of the empty runtime tasks and refres
   }
 });
 
+it("reads the operations log only while the window can be seen", async () => {
+  vi.useFakeTimers();
+  const visibility = vi.spyOn(document, "visibilityState", "get");
+  visibility.mockReturnValue("visible");
+  const operations = vi.fn(async () => ({
+    entries: [],
+    corruptLines: 0,
+    writeFailures: 0,
+    unmappedCodes: 0,
+  }));
+  const c = new WindowController({ ...fixture().api, operations });
+  const turned = (to: "visible" | "hidden") => {
+    visibility.mockReturnValue(to);
+    document.dispatchEvent(new Event("visibilitychange"));
+  };
+  try {
+    await c.start();
+    operations.mockClear();
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect(operations).toHaveBeenCalledTimes(2400);
+    operations.mockClear();
+    turned("hidden");
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect(operations).not.toHaveBeenCalled();
+    turned("visible");
+    expect(operations).toHaveBeenCalledTimes(1);
+  } finally {
+    c.dispose();
+    vi.useRealTimers();
+    visibility.mockRestore();
+  }
+  operations.mockClear();
+  turned("visible");
+  expect(operations).not.toHaveBeenCalled();
+});
+
 it("Home shows the same recorded operations while Setup is unfinished", async () => {
   const f = fixture(),
     c = new WindowController(f.api);
@@ -1055,4 +1092,128 @@ it("retains historical shell observations without hiding unknown command outcome
   } finally {
     c.dispose();
   }
+});
+it("promises a later result only for work that is still running", async () => {
+  const f = fixture(),
+    c = new WindowController(f.api);
+  await c.start();
+  const host = document.createElement("div"),
+    root = createRoot(host);
+  const show = (row: ActivityEntry) =>
+    act(async () =>
+      root.render(
+        <OperationsActivity
+          snapshot={{ ...c.getSnapshot(), activity: [row] }}
+          facade={{} as RendererFacade}
+        />,
+      ),
+    );
+  try {
+    await show({ ...entries[2]!, inFlight: true });
+    expect(host.textContent).toContain("Waiting for the result");
+    // A start this window cannot vouch for: the core's own work never has
+    // inFlight, and an untrusted snapshot names no active lifecycle.
+    const id = "11111111-2222-4333-8444-555555555555";
+    await show({ ...entries[2]!, lifecycle: { id, phase: "started" } });
+    expect(host.textContent).not.toContain("Waiting for the result");
+    expect(host.textContent).not.toContain("No final result is recorded");
+    expect(host.textContent).toContain("The operation may still be running");
+    await show({ ...entries[2]!, lifecycle: { id, phase: "observed" } });
+    expect(host.textContent).toContain("No final result is recorded");
+  } finally {
+    await act(async () => root.unmount());
+    c.dispose();
+  }
+});
+const many = (count: number): ActivityEntry[] =>
+  Array.from({ length: count }, (_, n) => ({
+    ...entries[0]!,
+    id: `row-${n}`,
+    at: n + 1,
+    target: { workspace: `W${n}` },
+    operation: `W${n}`,
+  }));
+it("renders a page of a long log and still reaches every row of it", async () => {
+  const f = fixture(),
+    c = new WindowController(f.api);
+  await c.start();
+  const host = document.createElement("div"),
+    root = createRoot(host);
+  document.body.append(host);
+  const show = (activity: ActivityEntry[], activityId?: string) =>
+    act(async () =>
+      root.render(
+        <OperationsActivity
+          snapshot={{
+            ...c.getSnapshot(),
+            activity,
+            destination: {
+              ...c.getSnapshot().destination,
+              ...(activityId ? { activityId } : {}),
+            },
+          }}
+          facade={{} as RendererFacade}
+        />,
+      ),
+    );
+  const rows = () => [...host.querySelectorAll(".operation-row")];
+  const older = () =>
+    [...host.querySelectorAll("button")].find(
+      (item) => item.textContent === "Show older activity",
+    );
+  const search = async (value: string) => {
+    const input = host.querySelector<HTMLInputElement>('input[type="search"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )!.set!.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  };
+  try {
+    const log = many(450);
+    await show(log);
+    expect(rows()).toHaveLength(100);
+    expect(host.textContent).toContain("Showing 100 of 450");
+    await act(async () => older()!.click());
+    expect(rows()).toHaveLength(200);
+    expect(document.activeElement).toBe(rows()[100]!.querySelector("summary"));
+    // A newer row pushes none of the shown ones out.
+    await show([
+      ...log,
+      {
+        ...log[0]!,
+        id: "newer",
+        at: 1000,
+        target: { workspace: "Newer" },
+        operation: "Newer",
+      },
+    ]);
+    expect(rows()).toHaveLength(201);
+    expect(rows().at(-1)!.textContent).toContain("W250");
+    // The search reads the whole log, and clearing it starts from the top.
+    await search("W0");
+    expect(rows()).toHaveLength(1);
+    expect(older()).toBeUndefined();
+    await search("");
+    expect(rows()).toHaveLength(100);
+    // A link to an old row shows it.
+    await show(log, "row-200");
+    expect(rows()).toHaveLength(250);
+    expect(rows().at(-1)!.textContent).toContain("W200");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    c.dispose();
+  }
+});
+it("finds a row by the name it is shown under", () => {
+  expect(
+    activitySearchText({
+      ...entries[0]!,
+      kind: "computer_shell_start",
+      label: "Interrupted command: outcome unknown",
+    }),
+  ).toContain("interrupted command");
 });

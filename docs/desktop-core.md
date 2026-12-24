@@ -564,19 +564,28 @@ up. After such an expiry the client asks `core.status` once, for 15 seconds, and
 question is out at a time. Any answer keeps the connection. None ends it, unless a
 call whose loss ends the connection is still within its time then: that call may
 hold Go's reader, so the question decides nothing and that call decides by itself.
+The late answer of such a question is known for what it is.
 
-A lost answer of any other call ends the connection. That is every effect without
-a receiver, and the methods that are reads by their wire kind but hand something
-out once, record something, or have an owner that gives its channel up with the
-answer: `expiresAlone` in [`lane.ts`](../apps/desktop/bridge/lane.ts) names them.
+The answer of any other call is final for somebody. That is every effect without a
+receiver, and the methods that are reads by their wire kind but hand something out
+once, record something, or have an owner that gives its channel up with the answer:
+`expiresAlone` in [`lane.ts`](../apps/desktop/bridge/lane.ts) names them. Losing
+such a call ends the connection, and its outcome is unknown.
 
 Go serves one ordinary request after the other. A read without a receiver
 therefore waits at least 15 seconds, longer than a save takes, whatever shorter
-timeout its caller names. A call whose loss ends the connection is given those 15
-seconds on top of its own time, up to 30 in all, so that one slow save before it
-does not end the engine. Only an absolute host deadline cuts either shorter. A lost
-effect is not lost alone: what its owner holds as unconfirmed would then stay so
-for as long as the engine lives.
+timeout its caller names. A final call is given those 15 seconds on top of its own
+time, up to 30 in all. An absolute host deadline cuts either shorter.
+
+An effect in the list below is not given up at that limit: the client asks the same
+question and lets the effect wait until that is settled, at most 15 seconds more. A
+question that was out already may end sooner: then it asks once more, and the effect
+keeps its 15 seconds.
+This holds only for an engine that is there and silent. One whose end is seen, or
+whose pipe closes, ends the wait at once. An effect with a host deadline is not
+waited for longer, and none is while Quit or an update is under way or an owner's
+Stop runs: they hold `hurry()`, which also ends a wait that is already past its
+limit.
 
 Wire responses are checked before the host maps a sequenced ID back to its
 caller's ID. An unknown outcome is never asked for again by the client.
@@ -604,6 +613,78 @@ cover sequence refusals, the invalid-request bound and reconnects. These are
 protocol evidence, not an overnight native or installed-app witness.
 
 Closing or fatally failing a borrowed Client detaches only that wrapper's stream, child and drain handlers, clears its observers and rejects its pending requests. It leaves the owner's child, streams and foreign listeners intact. Owned-child terminal observation and cleanup remain separate.
+
+### What proves a lost effect
+
+Go writes the answer of a request that is not concurrent before it reads the next
+one, and the same reader answers `core.status`. So once the question that followed
+such an effect is answered, the answer of that effect has arrived before it. The
+list `ordered` in [`schema.json`](../api/desktop/v1/schema.json) names the effects
+this is relied on for, and both peers are generated from it: Go refuses to serve
+one of them beside others, and the desktop waits longer for no other. A new method
+gets the longer wait only by being added there. The answer says more than any read
+sent afterwards could:
+
+| Effect                                               | Existing read            | What only the answer tells                            |
+| ---------------------------------------------------- | ------------------------ | ----------------------------------------------------- |
+| `task.registry.*`                                    | `task.registry.read`     | which command made the state; the ticket of a Cancel  |
+| `chat.operation.*`, `chat.check.*`                   | `chat.operation.read`    | whether the record is durable; the grant of a Send    |
+| `chat.task.submit`, `finish`, `cancel` and `recover` | `chat.operation.read`    | the same, and what the finished task left             |
+| `computer.check.claim`, `prepare` and `advance`      | `computer.check.observe` | whether this claim was the first; the right to a Send |
+
+The owners of these effects therefore ask nothing again after a slow answer: they
+get it, and nothing is in doubt. `chat.task.prepare` is not in the list: it runs
+beside other requests, and no read proves its end. Where Go itself answers
+`unknown`, a read proves no more: the registry is fenced and shows its last
+committed state, and a ledger record that can be read may not survive a crash. That
+doubt stays until another engine has read the files.
+
+### What an ended engine leaves unknown
+
+Nothing starts a lost engine again yet. This is what a successor in the same app
+run can answer by reading, and what it cannot. A request that was written to the
+old pipe is never written to the new one, so the outcome of that one click stays
+unknown in every row; the table is about the state behind it. Paths are below
+`apps/desktop`.
+
+| Place                                            | Unknown for the owner                         | After the restart                                                                                                            |
+| ------------------------------------------------ | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| **Resolved by reading**                          |                                               |                                                                                                                              |
+| `task/remote.ts`                                 | whether a task command was saved              | `open` reads the registry and ends every doubt about what it holds                                                           |
+| `chat/ledger.ts`, `chat/prepared.ts`             | whether an operation record was stored        | `reopen`, once both journals were recovered; an intent without a result is the exception below                               |
+| `chat/retained.ts`                               | the saved conversation                        | `reopen` reads the record                                                                                                    |
+| `configuration/product.ts`, `bridge/settings.ts` | whether a settings change was saved           | the document of the new link shows it                                                                                        |
+| `connector/{command,remote}.ts`                  | whether the tunnel client runs or stopped     | it ended with its engine; Go settles a saved unknown runtime as it starts, `reset` clears the view                           |
+| `configuration/folder.ts`                        | an edit whose result was not delivered        | `observe` reads the journal: written, failed, or never admitted. One only prepared stays unknown                             |
+| `task/context.ts`                                | the context of a task                         | `restore` reads the store; a summary it does not prove over keeps its fence                                                  |
+| **Stays unknown**                                |                                               |                                                                                                                              |
+| `task/turns.ts`, `provider/remote.ts`            | a running turn or compaction                  | Go stores the turn as unknown; the thread is held until the old page ends                                                    |
+| `configuration/{attachment,readonly,deep}.ts`    | a one-shot Send with a stored intent          | not sent again; the shared journal stays closed until the owner resets the conversation, a deep test is kept as unknown      |
+| `connector/connection.ts`                        | a connection check                            | its record is never advanced by another engine; the owner runs a new check                                                   |
+| `connector/verify.ts`                            | an app check that may have been sent          | the saved mark stays until the owner allows another attempt                                                                  |
+| `configuration/product.ts` (key)                 | a key change that ended between its two saves | the fence over the change stays, as after an app relaunch, and no command of the owner clears it                             |
+| `operations/interrupted.ts`                      | a command or connector call under way         | no result; the notice in Activity is asked of each engine, but not written beside an earlier one that is still kept          |
+| `operations/store.ts`                            | Activity entries sent without an answer       | counted as lost; those not sent go to the new engine                                                                         |
+| `bridge/evidence.ts`                             | a support report                              | the file may be there; only the owner can look                                                                               |
+| `update/host.ts`, `connector/lifetime.ts`        | an update that was under way                  | the restart waits until the update let go; its outcome is its own journal's                                                  |
+| `quit/drain.ts`                                  | whether the engine closed in order            | with a successor its close counts; without one Quit stays unconfirmed                                                        |
+| **Held for the dead engine**                     |                                               | let go in the desktop host by `engineReplaced()` of its owner, before Chat and updates are admitted again; not in the window |
+| `chat/lost.ts` (a conversation)                  | whether its last message left                 | the host admits other ChatGPT tasks and updates; every command of it answers `CHATGPT_CONVERSATION_UNCONFIRMED`              |
+| `chat/lost.ts` (a preview, an account check)     | nothing: neither sent anything                | the host admits another one; a discard of the lost preview succeeds, a Send of it is refused                                 |
+| `connector/lifetime.ts`                          | nothing: the fence went with its process      | an update asks the new engine for the fence                                                                                  |
+
+The window is not told of any of this. It keeps the old conversation, its preview and
+the intent that holds a new one off until it is loaded again, so in the same window no
+new direct conversation can begin. That is an open gap: no shipped build opens the
+direct conversation yet.
+
+A lost conversation is in no journal that the new engine reads, so nothing but the
+answers above holds the owner off from a second message, as after an app relaunch. A
+one-shot task is different: its stored intent keeps the shared journal closed.
+
+Facts (`host/facts.ts`), holds and plain reads leave nothing: they end with their
+engine and are pushed or asked anew. `bridge/update.ts`, whose loss is final, is
+not used by the app yet; it needs a new driver for each engine once it is.
 
 ## K1 disposable Computer read checkpoint
 

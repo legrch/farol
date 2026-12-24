@@ -5,11 +5,13 @@ package audit
 import (
 	"bytes"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/modules/computer/domain/audit"
 )
@@ -205,5 +207,131 @@ func TestAFailedReadOfASegmentDeletesNothing(t *testing.T) {
 	newest := segments(t, directory)[1]
 	if index, err := os.ReadFile(newest + ".index.json"); err != nil || !bytes.Contains(index, []byte(`"count":1`)) {
 		t.Fatal(string(index), err)
+	}
+}
+
+// One segment that cannot be indexed, for its mode or for its side file, must
+// not stop the log from being cut: it would grow without end.
+func TestASegmentThatCannotBeIndexedStopsNoRetention(t *testing.T) {
+	for name, damage := range map[string]func(segment string) error{
+		"another mode": func(segment string) error { return os.Chmod(segment, 0o640) },
+		// Root opens it whatever its mode says.
+		"no mode": func(segment string) error { return os.Chmod(segment, 0) },
+		"side file not written": func(segment string) error {
+			return os.Mkdir(segment+".index.json", 0o700)
+		},
+	} {
+		if name == "no mode" && os.Getuid() == 0 {
+			continue
+		}
+		directory := private(t)
+		r := New(directory, audit.Kept, clockAt(start))
+		for n, at := range []int64{start - 31*audit.Day.Milliseconds(), start} {
+			if err := r.Append([]audit.Entry{entryAt(n, at)}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		written := segments(t, directory)
+		if len(written) != 2 {
+			t.Fatal(name, written)
+		}
+		if err := damage(written[1]); err != nil {
+			t.Fatal(err)
+		}
+		_ = r.Prune()
+		if left := segments(t, directory); !slices.Equal(left, written[1:]) {
+			t.Error(name, left)
+		}
+	}
+}
+
+// A temporary file that a crash left goes after a day, and nothing else does.
+func TestATemporaryFileACrashLeftIsRemovedAfterADay(t *testing.T) {
+	directory := private(t)
+	r := New(directory, audit.Kept, clockAt(start))
+	if err := r.Append([]audit.Entry{entryAt(1, start)}); err != nil {
+		t.Fatal(err)
+	}
+	left := func(name string, age time.Duration) string {
+		path, at := filepath.Join(directory, name), time.UnixMilli(start).Add(-age)
+		if err := errors.Join(os.WriteFile(path, []byte("x"), 0o600), os.Chtimes(path, at, at)); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	old, fresh := left("old.tmp", 25*time.Hour), left("fresh.tmp", time.Hour)
+	other := left("other.txt", 25*time.Hour)
+	if err := r.Prune(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(old); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal("left", err)
+	}
+	for _, path := range []string{fresh, other} {
+		if _, err := os.Lstat(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(segments(t, directory)) != 1 {
+		t.Fatal(segments(t, directory))
+	}
+}
+
+// Every call of a tool appends, and every append prunes: what a long log holds
+// is neither opened nor read again for it.
+func TestAnAppendToALongLogOpensAndReadsNothingOfItsPast(t *testing.T) {
+	directory := private(t)
+	limits := audit.Kept
+	limits.SegmentBytes = 1000
+	r := New(directory, limits, clockAt(start))
+	record := func(n int) {
+		t.Helper()
+		if err := errors.Join(r.Append([]audit.Entry{entryAt(n, start+int64(n))}), r.Prune()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for n := range 40 {
+		record(n)
+	}
+	// A segment begun now, so that the next record extends it.
+	r.segment = ""
+	record(40)
+	past := len(segments(t, directory))
+	if past < 5 {
+		t.Fatal("segments", past)
+	}
+	opened, read, synced := 0, 0, 0
+	open, load, sync := r.openFile, r.load, r.sync
+	r.sync = func(file *os.File) error {
+		synced++
+		return sync(file)
+	}
+	r.openFile = func(path string, flags int, mode os.FileMode) (*os.File, error) {
+		opened++
+		return open(path, flags, mode)
+	}
+	r.load = func(file *os.File, size int64) ([]byte, error) {
+		read++
+		return load(file, size)
+	}
+	record(41)
+	// The segment to append to, the same to judge it, its side file to compare
+	// and the one that replaces it.
+	// Two fsyncs: the records and the index of their segment.
+	if opened != 4 || read != 0 || synced != 2 || len(segments(t, directory)) != past {
+		t.Fatal(opened, read, synced, len(segments(t, directory)), past)
+	}
+	// What was not read is what reading would have found.
+	for _, name := range segments(t, directory) {
+		held, err := os.ReadFile(name + ".index.json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := errors.Join(os.Remove(name+".index.json"), New(directory, limits, clockAt(start)).Prune()); err != nil {
+			t.Fatal(err)
+		}
+		if again, err := os.ReadFile(name + ".index.json"); err != nil || !bytes.Equal(held, again) {
+			t.Fatalf("%s kept %s, a reading finds %s %v", name, held, again, err)
+		}
 	}
 }

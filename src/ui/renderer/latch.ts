@@ -2,6 +2,7 @@ import type { ProductConfigurationCommand } from "../../pkg/product-settings/con
 import {
   fencesNothing,
   STOP_INTENT,
+  EARLIER_CLIENT_ENDING,
   unconfirmedStop,
 } from "./command-eligibility";
 import type { Intent, WindowSnapshot } from "./contract";
@@ -83,7 +84,9 @@ export function keepsUnconfirmedCancel(
  * Cancel whose click is unconfirmed: a repeat that is dispatched clicks
  * nothing, since a turn gets one Stop. The window offers none, and the result
  * itself stays unknown and retained either way. An export fences nothing, so
- * an unknown one does not hold the next.
+ * an unknown one does not hold the next. A start or Stop that only waited for
+ * an earlier connection's client holds no latch either: its command stays
+ * fenced until Go says that client closed, and is then pressed again.
  */
 export function releasesLatch(
   result: Intent,
@@ -93,6 +96,7 @@ export function releasesLatch(
   return (
     result.state !== "unknown" ||
     result.code === TASK_CANCEL_UNCONFIRMED ||
+    result.code === EARLIER_CLIENT_ENDING ||
     result.id === STOP_INTENT ||
     fencesNothing(result.id)
   );
