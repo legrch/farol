@@ -125,7 +125,6 @@ function eventState(phase: string | null) {
   if (phase === "cancelled") return "Interrupted";
   return "Recorded";
 }
-/** A read-only landing page with explicit local diagnostics on demand. */
 // What a refused row calls the action the owner asked for.
 const actionNames: Readonly<Record<string, string>> = {
   "chatgpt.open-browser": "Opening ChatGPT",
@@ -154,7 +153,13 @@ const actionNames: Readonly<Record<string, string>> = {
   "connector.verify-separate-app": "Checking the ChatGPT app",
   "support.export": "Exporting the support file",
 };
+const deepTestNames: Readonly<Record<string, string>> = {
+  run: "The Full check",
+  status: "Reading the Full check results",
+  ack: "Confirming the Full check result",
+};
 
+/** A read-only landing page with explicit local diagnostics on demand. */
 export function Home({ snapshot, facade }: Props) {
   const local = useSetupIntents(facade, snapshot);
   const checklist = setupChecklist(snapshot, false, local);
@@ -595,11 +600,14 @@ export function Home({ snapshot, facade }: Props) {
                 const [group, kind = ""] = intent.id.split(":");
                 const ping = group === "connection-test";
                 const action =
-                  group === "deep-test" ? "The Full check" : actionNames[kind];
+                  group === "deep-test"
+                    ? deepTestNames[kind]
+                    : actionNames[kind];
                 // The click goes where the row's words point.
                 const inSetup =
                   !ping &&
                   (!action || /^(computer|connector|chatgpt)\./u.test(kind));
+                const keySaved = intent.connectorSetup?.credentials === "saved";
                 return (
                   <button
                     className="home-row"
@@ -617,9 +625,11 @@ export function Home({ snapshot, facade }: Props) {
                       <small>
                         {ping
                           ? pingRefusalText(intent.code)
-                          : action
-                            ? `${action} did not go through.`
-                            : "Review setup before trying again"}
+                          : keySaved
+                            ? "The key is saved, but Farol did not connect."
+                            : action
+                              ? `${action} did not go through.`
+                              : "Review setup before trying again"}
                       </small>
                     </span>
                     <span className="home-link">Review</span>

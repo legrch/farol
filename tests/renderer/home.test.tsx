@@ -1038,6 +1038,16 @@ it.each([
     "The Full check",
     "activity",
   ],
+  [
+    "deep-test:status:11111111-1111-4111-8111-111111111111",
+    "Reading the Full check results",
+    "activity",
+  ],
+  [
+    "deep-test:ack:11111111-1111-4111-8111-111111111111",
+    "Confirming the Full check result",
+    "activity",
+  ],
 ])("names the refused action of %s", async (id, name, area) => {
   const h = await mount({
     ...working(),
@@ -1049,4 +1059,32 @@ it.each([
   expect(row.textContent).toContain("An action could not finish");
   await act(async () => row.click());
   expect(h.c.getSnapshot().destination.area).toBe(area);
+});
+it("says the key is saved when saving it worked and connecting did not", async () => {
+  const id = "settings:connector.save-and-connect:";
+  const h = await mount({
+    ...working(),
+    intents: {
+      [id]: {
+        id,
+        state: "refused",
+        code: null,
+        connectorSetup: {
+          kind: "connector.save-and-connect",
+          operationId: "11111111-1111-4111-8111-111111111111",
+          buildId: "a".repeat(64),
+          state: "refused",
+          stoppedAt: "connect",
+          credentials: "saved",
+          connection: "refused",
+          code: null,
+          externalVerification: "not-proven",
+        } as never,
+      },
+    },
+  });
+  expect(h.host.textContent).toContain(
+    "The key is saved, but Farol did not connect.",
+  );
+  expect(h.host.textContent).not.toContain("did not go through");
 });
