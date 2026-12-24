@@ -406,6 +406,46 @@ func TestDispatchForgetsAnEffectThatNeverReachedTheJournal(t *testing.T) {
 	}
 }
 
+// A refused continue leaves no route, and its epoch is not used again: it may
+// have closed it.
+func TestARefusedContinueLeavesNoRoute(t *testing.T) {
+	f := newHandoffFixture(t)
+	if _, err := f.run(t, f.scope("task"), task.Create); err != nil {
+		t.Fatal(err)
+	}
+	f.apply = func(context.Context, capability.HandoffEffect) (task.Receipt, error) {
+		return task.Receipt{}, task.ErrState
+	}
+	scope := f.scope("task")
+	scope.Turn.TaskEpoch = 2
+	used := map[uint64]bool{}
+	for range 3 {
+		if _, err := f.run(t, scope, task.Continue); err != task.ErrState {
+			t.Fatal(err)
+		}
+		epoch := f.routes[len(f.routes)-1].scope.TaskEpoch
+		if got := f.retained(t); got.Tasks != 1 || got.Routes != 1 || used[epoch] || epoch < 2 {
+			t.Fatal("a refused continue was retained, or its epoch used twice", got, epoch)
+		}
+		used[epoch] = true
+	}
+	// A control has the route of its turn, which may be read right now.
+	if _, err := f.run(t, f.scope("task"), task.Message); err != task.ErrState || f.retained(t).Routes != 1 {
+		t.Fatal("a refused message took the route of the turn", err)
+	}
+}
+
+// Farol let nothing be sent, and the client that was refused sends no more.
+func TestAnEffectThatWasNotSentCostsItsClient(t *testing.T) {
+	f := newHandoffFixture(t)
+	receipt := task.Receipt{State: task.Rejected, Code: task.NotSent}
+	f.found = &repo.Operation{Receipt: receipt, Settled: true}
+	f.apply = func(context.Context, capability.HandoffEffect) (task.Receipt, error) { return receipt, nil }
+	if got, err := f.run(t, f.scope("task"), task.Create); err != nil || got != receipt || f.opened[0].closes != 1 || f.retained(t).Tasks != 1 {
+		t.Fatal(got, err)
+	}
+}
+
 // The time of an effect ran out before its intent was stored.
 func TestAnEffectThatIsTooLateToBeStoredIsNotUnknown(t *testing.T) {
 	for _, late := range []error{context.DeadlineExceeded, context.Canceled} {

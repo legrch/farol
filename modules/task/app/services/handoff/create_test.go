@@ -187,6 +187,77 @@ func TestCreateAsksTheCallerAtTheWriteBoundary(t *testing.T) {
 	}
 }
 
+// The caller fails one of the questions after the intent was stored. Nothing of
+// the turn was sent then, which Farol knows: the start is refused, never pending,
+// and neither the folder nor the task is lost.
+func TestAStartThatFarolKeptBackIsRefused(t *testing.T) {
+	for _, action := range []task.Action{task.Create, task.Continue} {
+		codes, empty := map[string]int{}, 0
+		for at, asking := 0, true; asking; at++ {
+			e := start(t)
+			id := e.taskID("op")
+			if action == task.Continue {
+				id = e.created("before")
+				e.codex.end("before", task.Completed, "")
+			}
+			turns, asked := len(e.codex.order), 0
+			asking = false
+			caller := func(context.Context) error {
+				if op, err := e.store.Lookup(context.Background(), "op"); err != nil || op == nil || op.Settled {
+					return err
+				}
+				if asked++; asked > at && !asking {
+					asking = true
+					return task.ErrUnavailable
+				}
+				return nil
+			}
+			var receipt task.Receipt
+			var err error
+			if action == task.Create {
+				command := creating("op")
+				command.Caller = caller
+				var out *CreateResult
+				if out, err = e.Create(context.Background(), command); err == nil {
+					receipt = out.Receipt
+				}
+			} else {
+				command := ContinueCommand(following(id, "before", "op"))
+				command.Caller = caller
+				var out *ContinueResult
+				if out, err = e.Continue(context.Background(), command); err == nil {
+					receipt = out.Receipt
+				}
+			}
+			if err != nil || receipt.State == task.Uncertain || (receipt.State == task.Known) != (len(e.codex.order) > turns) || e.status(id).Row.Pending != "" {
+				t.Fatal(action, at, receipt, err)
+			}
+			if receipt.State == task.Known {
+				continue
+			}
+			codes[receipt.Code]++
+			if action == task.Continue {
+				if out, err := e.Continue(context.Background(), ContinueCommand(following(id, "before", "next"))); err != nil || out.Receipt.State != task.Known {
+					t.Fatal(at, "the task takes no turn", out, err)
+				}
+				continue
+			}
+			if e.codex.sent() == 1 {
+				empty++
+			}
+			e.created("next")
+			e.codex.end("next", task.Completed, "")
+			e = e.restart()
+			if again, err := e.Create(context.Background(), creating("op")); err != nil || again.Receipt != receipt || e.status(id).Row.Lifecycle != task.Refused {
+				t.Fatal(at, "another answer after a restart", again, err)
+			}
+		}
+		if codes[task.NotSent] == 0 || (empty > 0) != (action == task.Create) {
+			t.Fatal(action, "the write was never kept back, or never after the thread", codes, empty)
+		}
+	}
+}
+
 func TestCreateSeesThatTheTaskBeforeHasEnded(t *testing.T) {
 	e := start(t)
 	e.created("first")
