@@ -11,6 +11,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"slices"
 	"strings"
 
 	"github.com/legrch/farol/modules/chat/app/ports/client"
@@ -234,6 +235,9 @@ func (c *Continuity) Replace(ctx context.Context, cmd ReplaceCommand) (*ReplaceR
 	if result, done, err := c.replay(ctx, binding, operation, request); done {
 		return result, err
 	}
+	if err := c.overtake(ctx, binding, operation, request); err != nil {
+		return nil, err
+	}
 	source, err := c.source(ctx, binding, operation, request)
 	if err != nil {
 		return nil, SourceStoreFailed
@@ -323,6 +327,39 @@ func (c *Continuity) replay(ctx context.Context, binding session.Binding, operat
 // answers reports whether a checkpoint is the one of a request.
 func answers(c session.Envelope, r session.Request) bool {
 	return c.OperationID == r.OperationID && c.Source == r.Source && c.SourceBoundary == r.SourceBoundary
+}
+
+// overtake ends an earlier compaction of the thread that was never confirmed,
+// before the next one is begun. A history that names its checkpoint shows that
+// the host took the offer, and it is finished; one that does not shows that the
+// host never will, so no host sees two checkpoints of one epoch.
+func (c *Continuity) overtake(ctx context.Context, binding session.Binding, operation string, request session.HostCompaction) error {
+	current, found, err := c.deps.Store.Load(ctx, binding)
+	switch {
+	case err != nil:
+		return SourceStoreFailed
+	case !found || current.Binding != binding || !current.Unconfirmed() || current.Operation.OperationID == operation:
+		return nil
+	}
+	earlier := CompactCommand{Binding: binding, Request: current.Operation.Request}
+	id := current.Operation.CheckpointID
+	if current.Phase == session.HandoffOffered && id != nil && slices.Contains(session.Checkpoints(request.History), *id) {
+		c.confirmed(*id, "host-"+digest(request.ThreadID, request.TurnID, *id))
+		compacted, err := c.compaction.Compact(ctx, earlier)
+		if err != nil || compacted.Session.Phase != session.Active {
+			return StateFailed
+		}
+	} else if c.compaction.GiveUp(ctx, earlier) != nil {
+		return StateFailed
+	}
+	// An original that stays is removed with its task.
+	_ = c.deps.Store.DeleteSource(context.WithoutCancel(ctx), binding, earlier.Request.OperationID)
+	if id != nil {
+		c.deps.Gate.Lock()
+		delete(c.confirmations, *id)
+		c.deps.Gate.Unlock()
+	}
+	return nil
 }
 
 // source is the kept original of an operation, kept now when there is none: it

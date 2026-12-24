@@ -484,15 +484,23 @@ func (s *SummaryTurns) settle(ctx context.Context, key summaryKey, original sess
 	return receipt, nil
 }
 
-// Conclude takes away the attempt of a completed turn that gave nothing
-// usable, and only then its fence.
+// Conclude takes away what a finished turn left that nothing will use: its
+// page, its summary, its attempt, and only then its fence.
 func (s *SummaryTurns) Conclude(ctx context.Context, ask session.SummaryAsk) error {
 	binding, operation := ask.Binding, ask.Request.OperationID
-	if err := s.deps.Traces.DeleteAttempt(context.WithoutCancel(ctx), binding, operation); err != nil {
+	key := keyOf(binding, operation)
+	// A page that cannot be disposed of stays with the desktop that holds it.
+	_ = s.released(ctx, key)
+	record := context.WithoutCancel(ctx)
+	if err := s.deps.Traces.DeleteSummary(record, binding, operation); err != nil {
+		return err
+	}
+	if err := s.deps.Traces.DeleteAttempt(record, binding, operation); err != nil {
 		return err
 	}
 	release := s.lock()
-	delete(s.pending, keyOf(binding, operation))
+	delete(s.pending, key)
+	delete(s.received, key)
 	release()
 	s.lower(ctx, operation)
 	return nil

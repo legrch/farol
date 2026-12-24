@@ -118,16 +118,9 @@ func (c *Compaction) execute(ctx context.Context, cmd CompactCommand) (result *C
 	if result, done, err := c.inspect(ctx, cmd, current); done {
 		return result, err
 	}
-	admitted, err := c.deps.Store.Admit(ctx, cmd.Binding, sourceEpoch(current), cmd.Request)
-	switch {
-	case err != nil:
-		return nil, RepositoryFailed
-	case admitted.Conflict == session.BindingConflict:
-		return nil, BindingConflict
-	case admitted.Conflict != "":
-		return nil, AdmissionConflict
-	case admitted.Grant == nil:
-		return nil, InProgress
+	admitted, err := c.admit(ctx, cmd, current)
+	if err != nil {
+		return nil, err
 	}
 	grant := *admitted.Grant
 	defer func() {
@@ -191,6 +184,57 @@ func withdrawable(s session.Session, cmd CompactCommand) bool {
 	return s.Binding == cmd.Binding && s.Operation != nil && s.Operation.Request == cmd.Request &&
 		s.Operation.SummaryDispatch == session.NotObserved &&
 		(s.Phase == session.Quiescing || s.Phase == session.CheckpointRequested)
+}
+
+// admit takes the lease of the session for one compaction.
+func (c *Compaction) admit(ctx context.Context, cmd CompactCommand, current session.Session) (session.Admitted, error) {
+	admitted, err := c.deps.Store.Admit(ctx, cmd.Binding, sourceEpoch(current), cmd.Request)
+	switch {
+	case err != nil:
+		return admitted, RepositoryFailed
+	case admitted.Conflict == session.BindingConflict:
+		return admitted, BindingConflict
+	case admitted.Conflict != "":
+		return admitted, AdmissionConflict
+	case admitted.Grant == nil:
+		return admitted, InProgress
+	}
+	return admitted, nil
+}
+
+// GiveUp ends a compaction the host was never heard to take. What its summary
+// left goes before the session lets it go, so a run that ends between the two
+// gives it up again.
+func (c *Compaction) GiveUp(ctx context.Context, cmd CompactCommand) (err error) {
+	current, err := c.load(ctx, cmd.Binding)
+	if err != nil {
+		return err
+	}
+	admitted, err := c.admit(ctx, cmd, current)
+	if err != nil {
+		return err
+	}
+	grant := *admitted.Grant
+	defer func() {
+		if c.deps.Store.Release(context.WithoutCancel(ctx), grant) != nil {
+			err = RepositoryFailed
+		}
+	}()
+	if current, err = c.load(ctx, cmd.Binding); err != nil {
+		return err
+	}
+	ask, ok := summaryAsk(current)
+	if !ok || !current.Unconfirmed() || ask.Request != cmd.Request {
+		return TransitionFailed
+	}
+	if c.deps.Summarizer.Conclude(context.WithoutCancel(ctx), ask) != nil {
+		return RepositoryFailed
+	}
+	if id := current.Operation.CheckpointID; id != nil &&
+		c.deps.Store.DeleteCheckpoint(context.WithoutCancel(ctx), cmd.Binding, *id) != nil {
+		return StoreFailed
+	}
+	return c.persist(ctx, &current, grant)(current.GiveUpUnconfirmed())
 }
 
 func (c *Compaction) load(ctx context.Context, binding session.Binding) (session.Session, error) {

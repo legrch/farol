@@ -72,7 +72,8 @@ func TestTheHostConfirmsNothingByItself(t *testing.T) {
 	if offered.Outcome != session.ReceiptAwaiting || reconciled.Outcome != session.ReceiptAwaiting {
 		t.Error(offered, reconciled)
 	}
-	if got, _ := port.Preflight(bg, checkpoint); got.Code != "HOST_COMPACTION_REQUEST_INVALID" {
-		t.Error(got)
+	// With no request to hand it to, the checkpoint is not judged.
+	if got, err := port.Preflight(bg, checkpoint); err == nil || got.Outcome != "" {
+		t.Error(got, err)
 	}
 }

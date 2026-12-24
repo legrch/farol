@@ -273,6 +273,22 @@ func (s Session) OfferCheckpointHandoff() (Session, error) {
 	return s.move(DurablyStored, HandoffOffered)
 }
 
+// Unconfirmed reports a compaction whose summary is complete and whose
+// replacement the host was never heard to hold.
+func (s Session) Unconfirmed() bool {
+	return s.in(Validated) || s.in(DurablyStored) || s.in(HandoffOffered)
+}
+
+// GiveUpUnconfirmed abandons such a compaction. The epoch and the checkpoint it
+// stands on stay as they were.
+func (s Session) GiveUpUnconfirmed() (Session, error) {
+	if !s.Unconfirmed() {
+		return Session{}, InvalidTransition
+	}
+	s.Phase, s.Operation, s.BlockedCode = Active, nil, nil
+	return s, nil
+}
+
 // RestoreStoredBeforeHostOffer takes back an offer the host never received.
 func (s Session) RestoreStoredBeforeHostOffer() (Session, error) {
 	return s.move(HandoffOffered, DurablyStored)

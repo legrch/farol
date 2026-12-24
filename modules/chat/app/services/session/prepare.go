@@ -77,7 +77,9 @@ func (c *Continuity) unmarked(ctx context.Context, binding session.Binding) (*Pr
 	if code := classified(current); code != "" {
 		return nil, code
 	}
-	if current.Phase != session.Active {
+	// A compaction the host was never heard to take changed nothing it holds:
+	// the thread goes on as it stood.
+	if current.Phase != session.Active && !current.Unconfirmed() {
 		return nil, ReconciliationFailed
 	}
 	if current.LastCheckpointID == nil {
@@ -117,7 +119,7 @@ func (c *Continuity) transported(ctx context.Context, cmd PrepareCommand, bindin
 	// Every later turn of the epoch still carries the compaction in the host's
 	// history. It is admitted, and the context goes with it until one turn has
 	// completed with it.
-	if exact && current.Phase == session.Active && is(current.LastCheckpointID, sent.CheckpointID) &&
+	if exact && (current.Phase == session.Active || current.Unconfirmed()) && is(current.LastCheckpointID, sent.CheckpointID) &&
 		is(current.LastCompletedOperationID, sent.OperationID) {
 		return c.deliverable(checkpoint), nil
 	}

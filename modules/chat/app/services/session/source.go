@@ -83,7 +83,8 @@ func (a adapter) Preflight(_ context.Context, checkpoint session.Envelope) (sess
 	request, ok := a.c.requests[checkpoint.OperationID]
 	a.c.deps.Gate.Unlock()
 	if !ok {
-		return session.Receipt{Outcome: session.ReceiptBlocked, Code: string(RequestInvalid)}, nil
+		// No request waits for this checkpoint: nothing is decided about it.
+		return session.Receipt{}, client.ErrAskLost
 	}
 	handoff := a.c.build(request, checkpoint)
 	a.c.deps.Gate.Lock()

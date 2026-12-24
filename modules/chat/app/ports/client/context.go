@@ -28,8 +28,9 @@ type ContextSummarizer interface {
 	Request(context.Context, session.SummaryAsk) (session.SummaryReceipt, error)
 	// Observe never sends.
 	Observe(context.Context, session.SummaryAsk) (session.SummaryReceipt, error)
-	// Conclude drops what a completed turn with no usable output left, its
-	// fence last. The caller has stored that result.
+	// Conclude drops what a completed turn left that nothing will use, its
+	// fence last: after the caller stored that it gave nothing usable, or
+	// before it gives the compaction up.
 	Conclude(context.Context, session.SummaryAsk) error
 }
 
