@@ -125,26 +125,6 @@ func (connectorOriginalStopFixture) ValidateOriginalStopConnector(_ context.Cont
 	return nil
 }
 
-// connectorOriginalStopClose closes the endpoint's current slot under the
-// original Stop parent and returns the digest of the exact reply bytes, which
-// the original close verification compares.
-func connectorOriginalStopClose(t *testing.T, s *computerConnector, operation string) string {
-	t.Helper()
-	parent := connectorStopParent
-	e := connectorEndpointOf(t, s)
-	closed, err := s.Close(context.Background(), operation, wire.ComputerConnectorClose{Binding: e.current(t).Endpoint.Binding, OriginalStopParent: &parent})
-	if err != nil || closed == nil || !closed.Closed {
-		t.Fatal("original stop Close", closed, err)
-	}
-	e.live = false
-	raw, err := json.Marshal(closed)
-	if err != nil {
-		t.Fatal(err)
-	}
-	sum := sha256.Sum256(raw)
-	return hex.EncodeToString(sum[:])
-}
-
 type connectorEndpointFixture struct {
 	value      wire.ComputerConnectorEndpoint
 	methods    map[string]desktop.Method
@@ -222,44 +202,6 @@ func (e *connectorEndpointFixture) keep(t *testing.T, s *computerConnector, in w
 	e.kept, e.live, e.request, e.keptStart = out, true, in, e.starts.Load()
 	e.guard.Store(&connectorKeptGuardOf{guard: connectorSlotHandle(t, s).Attachment().Guard, start: e.keptStart})
 	return out
-}
-
-// openUncertain opens through s while the launch publication's
-// acknowledgement is lost: Open fails with the publication unknown and leaves
-// its slot installed and startup-uncertain. The wire Open result kept is the
-// one the published launch carried.
-func (e *connectorEndpointFixture) openUncertain(t *testing.T, s *computerConnector, operation string, in wire.ComputerConnectorOpen) *wire.ComputerConnectorOpened {
-	t.Helper()
-	challenge, root := strings.Repeat("c", 64), "/private/tmp/lifecycle"
-	if in.ChallengeSha256 == nil {
-		in.ChallengeSha256 = &challenge
-	}
-	in.LifecycleRoot = &root
-	e.publishErr = errors.New("publication acknowledgement lost")
-	defer func() { e.publishErr = nil }()
-	if out, err := s.Open(context.Background(), operation, in); out != nil || !hasCode(err, "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN") {
-		t.Fatal("the lost launch acknowledgement did not leave the startup unknown", out, err)
-	}
-	var launch struct {
-		Opened wire.ComputerConnectorOpened `json:"opened"`
-	}
-	if err := json.Unmarshal(e.published, &launch); err != nil || launch.Opened.Endpoint.Binding != e.value.Binding {
-		t.Fatal("no published launch for the uncertain slot", err)
-	}
-	e.kept, e.live, e.request, e.keptStart = &launch.Opened, true, in, e.starts.Load()
-	e.guard.Store(nil) // the uncertain slot is not handed out
-	return e.kept
-}
-
-// closeFails closes the endpoint's current slot through s while the
-// transport fails to close: the Close is refused and leaves the slot current
-// and closing, as an unsettled endpoint does. Its owner is still withdrawn.
-func (e *connectorEndpointFixture) closeFails(t *testing.T, s *computerConnector) {
-	t.Helper()
-	e.fail = true
-	if out, err := s.Close(context.Background(), "close-unsettled", wire.ComputerConnectorClose{Binding: e.current(t).Endpoint.Binding}); err == nil || out != nil {
-		t.Fatal("an unsettled endpoint closed", out, err)
-	}
 }
 
 // connectorOpen opens through s and keeps the wire result on its endpoint

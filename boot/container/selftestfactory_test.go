@@ -8,7 +8,6 @@ import (
 	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
 	selftestdesktop "github.com/legrch/farol/modules/computer/desktop/selftest"
-	connectordomain "github.com/legrch/farol/modules/computer/domain/connector"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -38,10 +37,6 @@ func selfTestIDsV4(run string) (selftestsvc.IDs, bool) {
 // selfTest is the self-test over one slot of this connector.
 func (s *computerConnector) selfTest(slot *connectordesktop.Slot) selftestdesktop.Connector {
 	return s.root.selfTest(s.Connector).Over(slot)
-}
-
-func (s *computerConnector) reservedSelfTest(slot *connectordesktop.Slot, workspace, operation string, publication connectordomain.Publication) (*selftestsvc.Execution, error) {
-	return s.selfTest(slot).Reserved(workspace, operation, publication)
 }
 
 // selfTestShell is one shell check beside the connector it was selected on.

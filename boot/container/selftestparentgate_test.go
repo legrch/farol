@@ -287,11 +287,6 @@ func TestRuntimeCloseJoinsAHeldStageAfterTheParentFinished(t *testing.T) {
 	})
 }
 
-func freezeParent(v *selftestsvc.Service) bool {
-	out, _ := v.FreezeParent(context.Background(), selftestsvc.FreezeParentCommand{})
-	return out.Busy
-}
-
 // beginSelfTestParent admits the original diagnostic parent through the
 // owner's self-test service, as the durable parent does.
 func (s *SettingsMutationIngress) beginSelfTestParent(operation string, cancel context.CancelFunc) bool {

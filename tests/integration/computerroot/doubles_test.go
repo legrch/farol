@@ -352,12 +352,6 @@ func taskWireTestConnectMethods(t *testing.T, methods map[string]desktop.Method,
 	return p
 }
 
-// nextID consumes the connection's next sequence for a hand-written frame.
-func (p *taskWireTestPeer) nextID() string {
-	p.sequence++
-	return wireTestID(p.sequence)
-}
-
 func (p *taskWireTestPeer) call(method, operation, body string) wire.Response {
 	p.t.Helper()
 	p.sequence++

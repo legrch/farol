@@ -98,10 +98,6 @@ func connectorSelfTestSteps(connector *computerConnector, slot *connectordesktop
 	return connector.selfTest(slot).Steps(publication)
 }
 
-func (s *computerConnector) reservedSelfTest(slot *connectordesktop.Slot, workspace, operation string, publication connectordomain.Publication) (*selftestsvc.Execution, error) {
-	return s.selfTest(slot).Reserved(workspace, operation, publication)
-}
-
 func (s *SettingsMutationIngress) createSelfTestScratch(ctx context.Context, operation, workspace string, publication wire.ComputerAuthorityPublication) (*mutationsvc.OwnerResult, error) {
 	return s.createSelfTestScratchForRun(ctx, nil, operation, workspace, publication)
 }
