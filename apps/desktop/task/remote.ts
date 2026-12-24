@@ -84,6 +84,9 @@ const UNAVAILABLE = {
   code: "TASK_STATE_UNAVAILABLE",
 } as const;
 
+// How long after an open that gave no tasks the next one is asked for.
+const openPauseMs = 5_000;
+
 // What a Cancel or a page reports. One Go provably did not store is owed to it,
 // and is sent again before anything else about its task.
 type Report = "cancelled" | "activity" | "window" | "conversation";
@@ -134,6 +137,10 @@ export function createRemoteTaskOwner(
 ): RemoteTaskOwner {
   // Open did not give this run the tasks.
   let closedOff = false;
+  // From when an open that gave no tasks may be asked for again. Null while none
+  // is wanted: none was asked, one is under way, or the last one gave the tasks
+  // or is unknown, which is never repeated.
+  let openAgainAt: number | null = null;
   // A change may still be unsaved: open was unknown, or gave this run the tasks.
   let reached = false;
   let restored = false;
@@ -322,6 +329,7 @@ export function createRemoteTaskOwner(
     about: About = {},
     after?: (answer: RegistryAnswer<T>) => Promise<void>,
   ): Promise<RegistryAnswer<T>> {
+    openAgain();
     const late = sealed;
     const run = () =>
       published(async () => {
@@ -372,12 +380,54 @@ export function createRemoteTaskOwner(
     if (restored) ports.setSelectedTaskId(state.tasks[0]?.taskId ?? "");
   }
 
+  async function opening(): Promise<RegistryAnswer<ProductTasksState>> {
+    const go = ports.registry();
+    // Nothing of the tasks is shown before their routes exist.
+    closedOff = true;
+    if (!go || sealed) return UNAVAILABLE;
+    const answer = await ask(() => go.open());
+    reached ||= answer.status === "unknown";
+    if (answer.status === "unknown") unconfirmed = true;
+    if (answer.status !== "done") return answer;
+    try {
+      restore(go, answer.value);
+    } catch {
+      return UNAVAILABLE;
+    }
+    closedOff = false;
+    reached = true;
+    return answer;
+  }
+
+  function open(): Promise<RegistryAnswer<ProductTasksState>> {
+    openAgainAt = null;
+    return enqueue(() =>
+      published(async () => {
+        const answer = await opening();
+        if (answer.status === "refused" || answer.status === "unavailable") {
+          openAgainAt = performance.now() + openPauseMs;
+        }
+        return answer;
+      }),
+    );
+  }
+
+  // A refusal at open may pass, so a later read or command asks for the tasks
+  // again, ahead of itself in the queue.
+  function openAgain(): void {
+    if (!sealed && openAgainAt !== null && performance.now() >= openAgainAt) {
+      void open();
+    }
+  }
+
   // For display: it does not wait for the commands.
-  const read = (): Promise<RegistryAnswer<ProductTasksState>> =>
-    published(async () => {
+  const read = (): Promise<RegistryAnswer<ProductTasksState>> => {
+    openAgain();
+    return published(async () => {
       const go = ports.registry();
       return !go || held() === null ? UNAVAILABLE : ask(() => go.read());
     });
+  };
   let reading = false;
   let raised = false;
   const refresh = (): void => {
@@ -403,27 +453,7 @@ export function createRemoteTaskOwner(
       held() === null
         ? null
         : (ports.registry()?.conversationUrl(taskId) ?? null),
-    open: () =>
-      enqueue(() =>
-        published<RegistryAnswer<ProductTasksState>>(async () => {
-          const go = ports.registry();
-          // Nothing of the tasks is shown before their routes exist.
-          closedOff = true;
-          if (!go || sealed) return UNAVAILABLE;
-          const answer = await ask(() => go.open());
-          reached ||= answer.status === "unknown";
-          if (answer.status === "unknown") unconfirmed = true;
-          if (answer.status !== "done") return answer;
-          try {
-            restore(go, answer.value);
-          } catch {
-            return UNAVAILABLE;
-          }
-          closedOff = false;
-          reached = true;
-          return answer;
-        }),
-      ),
+    open,
     read,
     refresh,
     // A judgement changes nothing, so it waits behind no command.
@@ -437,6 +467,7 @@ export function createRemoteTaskOwner(
             : UNAVAILABLE,
         );
       }
+      openAgain();
       const go = ports.registry();
       return go
         ? ask(() => go.steps(query))

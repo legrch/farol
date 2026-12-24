@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { describeTaskOwner } from "../../../tests/support/task-contract";
 import {
   fakeRegistry,
@@ -1114,5 +1114,94 @@ describe("opening", () => {
     // The write of the open ended, and nothing is sent after it.
     await expect(h.owner.saved()).resolves.toBe(true);
     expect(h.go.sent).toEqual(["open"]);
+  });
+
+  describe("after a refusal", () => {
+    let clock = 0;
+    beforeEach(() => {
+      clock = 0;
+      vi.spyOn(performance, "now").mockImplementation(() => clock);
+    });
+    afterEach(() => void vi.restoreAllMocks());
+
+    const refusal = {
+      status: "refused",
+      code: "TASK_STATE_UNAVAILABLE",
+    } as const;
+
+    async function refused() {
+      const h = opening();
+      const asked = vi.spyOn(h.go, "open").mockResolvedValueOnce(refusal);
+      await expect(h.owner.open()).resolves.toEqual(refusal);
+      return { ...h, asked };
+    }
+
+    type Owner = ReturnType<typeof opening>["owner"];
+
+    it.each([
+      ["display read", (owner: Owner) => owner.read()],
+      [
+        "judgement",
+        (owner: Owner) =>
+          owner.steps({
+            command: "create",
+            closed: false,
+            demo: false,
+            pending: false,
+            writable: false,
+          }),
+      ],
+      ["command", (owner: Owner) => owner.admit({ origin: "owner" })],
+    ])("is asked for again by the next %s, once", async (_, trigger) => {
+      const h = await refused();
+      clock = 4_999;
+      await trigger(h.owner);
+      await flush();
+      expect(h.asked).toHaveBeenCalledTimes(1);
+      clock = 5_000;
+      await Promise.all([trigger(h.owner), trigger(h.owner)]);
+      await flush();
+      expect(h.asked).toHaveBeenCalledTimes(2);
+      expect(h.owner.writable()).toBe(true);
+      expect(h.built).toHaveLength(2);
+      expect(h.published.length).toBeGreaterThan(0);
+    });
+
+    it("sends a command behind the open it asked for", async () => {
+      const h = await refused();
+      clock = 5_000;
+      value(await h.owner.admit({ origin: "owner" }));
+      expect(h.go.sent).toEqual(["open", "admit"]);
+    });
+
+    it("is asked for once a pause while it lasts, and not after Quit", async () => {
+      const h = await refused();
+      h.asked.mockResolvedValue(refusal);
+      for (const at of [5_000, 5_001, 9_999, 10_000]) {
+        clock = at;
+        await h.owner.read();
+        await flush();
+      }
+      expect(h.asked).toHaveBeenCalledTimes(3);
+      await h.owner.seal(Date.now() + 5_000, Promise.resolve(none));
+      clock = 60_000;
+      await h.owner.read();
+      await flush();
+      expect(h.asked).toHaveBeenCalledTimes(3);
+    });
+
+    it("leaves an open of unknown outcome alone", async () => {
+      const h = opening();
+      const asked = vi.spyOn(h.go, "open");
+      h.go.loseNext();
+      await expect(h.owner.open()).resolves.toMatchObject({
+        status: "unknown",
+      });
+      clock = 60_000;
+      await h.owner.read();
+      await h.owner.admit({ origin: "owner" });
+      await flush();
+      expect(asked).toHaveBeenCalledTimes(1);
+    });
   });
 });

@@ -110,7 +110,11 @@ those steps stay. The remote owner keeps no rule of its own:
   Go's plus one for every such change. Closing the task forgets both.
 - `open` builds the routes of the stored tasks, all or none. With no Go core, or
   where open is refused, there are no tasks and every command is
-  `unavailable` with `TASK_STATE_UNAVAILABLE`.
+  `unavailable` with `TASK_STATE_UNAVAILABLE`. An open that certainly gave none
+  is asked for again by a later read, judgement or command, one at a time and no
+  sooner than 5 s after the last; an unknown one is not repeated. The command
+  that asks may itself still be refused, and what else a start does with the
+  tasks, the context reconcile among it, is not repeated.
 - A refused native Agent start removes the saved Agent input; an unknown or
   unsent one keeps it.
 
