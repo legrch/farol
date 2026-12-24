@@ -1965,16 +1965,17 @@ func ownDescriptor(t *testing.T, path string) int {
 // losing its own descriptor beneath it. Each later owner is still released and
 // Close reports every failure in the order of the steps, which is therefore
 // the release order: stage, self-test custody, ingress withdrawal, results,
-// journal, access store, mutation store, handoff store or fresh claim, profile.
+// journal, access store, handoff store or fresh claim, mutation store, profile.
 func TestNativeRuntimeCloseReleasesEveryOwnerInOrder(t *testing.T) {
 	seed := startTraceSeed(t)
 	// The stage owner and the profile report the same lost close.
 	const profileClose, custodyClose = "PROFILE_CLEANUP_UNKNOWN", "custody close unconfirmed"
 	stores := []string{profileClose, custodyClose, "CHAT_RESULT_STORAGE_UNKNOWN", "CHAT_JOURNAL_UNAVAILABLE",
-		"COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store)", "COMPUTER_MUTATION_STORE_UNAVAILABLE"}
+		"COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store)"}
+	const mutationClose = "COMPUTER_MUTATION_STORE_UNAVAILABLE"
 	for name, want := range map[string][]string{
-		"host":  append(slices.Clone(stores), "CHAT_HANDOFF_STORE_UNKNOWN", profileClose),
-		"fresh": append(slices.Clone(stores), "FRESH_SESSION_CLAIM_UNCONFIRMED", "close fresh-session-claim: bad file descriptor", profileClose),
+		"host":  append(slices.Clone(stores), "CHAT_HANDOFF_STORE_UNKNOWN", mutationClose, profileClose),
+		"fresh": append(slices.Clone(stores), "FRESH_SESSION_CLAIM_UNCONFIRMED", "close fresh-session-claim: bad file descriptor", mutationClose, profileClose),
 	} {
 		t.Run(name, func(t *testing.T) {
 			launch := emptyProfileLaunch(t, seed)
