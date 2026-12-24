@@ -437,6 +437,24 @@ it.each(["durable", "memory_only"] as const)(
     }
   },
 );
+it("reports a replacement that would lose metadata as a proven refusal", async () => {
+  const { receipt: _receipt, ...rest } = result();
+  const data = {
+    ...rest,
+    phase: "failed",
+    failure: {
+      code: "WORKSPACE_METADATA_NOT_KEPT",
+      source: "native-workspace",
+      retry: "never",
+    },
+  };
+  expect(
+    await setup(outcome(data)).bridge.write(input, "operation", call),
+  ).toMatchObject({
+    status: "refused",
+    data: { failure: { code: "WORKSPACE_METADATA_NOT_KEPT" } },
+  });
+});
 it("requires the replacement preimage to match exactly", async () => {
   const data = result();
   const reply = { ...data, receipt: { ...data.receipt!, beforeSHA256: hash } };
