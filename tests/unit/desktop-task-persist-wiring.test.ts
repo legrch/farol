@@ -38,7 +38,11 @@ describe("task owner wiring in main", () => {
     expect(body).toContain(
       "registry: () => ports.desktopGoCore()?.liveTasks ?? null,",
     );
+    expect(body).toContain("selectedTaskId: ports.selectedTaskId,");
     expect(body).toContain("setSelectedTaskId: ports.setSelectedTaskId,");
+    expect(body).toContain(
+      "selectionMoved: () => { ports.applyLayout(); ports.publishLayout(); },",
+    );
     for (const name of [
       "liveTaskRoutes",
       "chatGptHomeUrl",

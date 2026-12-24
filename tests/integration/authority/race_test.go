@@ -138,6 +138,7 @@ type idleJournal struct{ capability.OriginalStops }
 func (idleJournal) Status(context.Context) (journal.StopLedger, error) {
 	return journal.StopLedger{}, nil
 }
+func (idleJournal) ForgetReleasedStop(context.Context) error { return nil }
 
 func TestAChangeAndAStartAtTheSameMomentNeverRunTogether(t *testing.T) {
 	t.Parallel()

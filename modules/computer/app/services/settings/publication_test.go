@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/modules/computer/domain/document"
 	"github.com/legrch/farol/modules/computer/domain/journal"
 	rules "github.com/legrch/farol/modules/computer/domain/settings"
+	"github.com/legrch/farol/pkg/kernel/domain/failure"
 )
 
 func TestAMovedApprovalIsWithdrawnBeforeTheWriteAndPublishedAfterIt(t *testing.T) {
@@ -60,6 +61,36 @@ func TestWhatIsRefusedAndWhatIsUnknown(t *testing.T) {
 			t.Error(name, order)
 		}
 	}
+}
+
+// A Stop begun between the withdrawal and the publication has the store refuse
+// the publication before writing: the approval stays withdrawn and nothing is in
+// doubt.
+func TestAPublicationThatAStopRefusedLeavesNothingInDoubt(t *testing.T) {
+	s, w := open(t, verified(t))
+	w.publish, w.restricted = failure.New(failure.Refused, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"), true
+	got, err := s.Publish(t.Context(), PublishCommand{})
+	if err != nil || got.Status != Refused || got.Code != codeAuthority || got.Served.Kind != peer.ServedNone {
+		t.Fatalf("%+v %v", got, err)
+	}
+	outcome(t, change(t, s, ChangeCommand{Edit: narrow}), Unknown, "SETTINGS_WRITE_FAILED")
+	if replaced := replace(t, s, ReplaceCommand{Expected: slot(t, s), Next: pending(), Invalidate: true}); replaced.Publication != repo.DocumentUnknown {
+		t.Fatal(replaced.Publication)
+	}
+	slot(t, s)
+	if w.fenced.Load() {
+		t.Fatal("a refused publication fenced the writer")
+	}
+	w.publish, w.restricted = nil, false
+	if got, err := s.Publish(t.Context(), PublishCommand{}); err != nil || got.Status != Done || got.Served.Kind == peer.ServedNone {
+		t.Fatalf("%+v %v", got, err)
+	}
+	// An end nobody knows is still in doubt, whatever restricts.
+	w.publish, w.restricted = errPort, true
+	if got, err := s.Publish(t.Context(), PublishCommand{}); err != nil || got.Status != Unknown {
+		t.Fatalf("%+v %v", got, err)
+	}
+	outcome(t, change(t, s, ChangeCommand{Edit: narrow}), Refused, "SETTINGS_UNAVAILABLE")
 }
 
 func TestALostServingAnswerFencesEveryLaterWrite(t *testing.T) {

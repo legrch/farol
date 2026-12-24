@@ -209,9 +209,9 @@ function handlerContext(signal: AbortSignal): ServerContext {
   } as unknown as ServerContext;
 }
 
-it("uses the bounded catalogue-only Go socket deadline without changing other tools", async () => {
-  // 15s Go ordinary execution + 3s transport margin. This tests the actual
-  // McpServer → ComputerBridge → Client.request option propagation, not Go IO.
+it("leaves the deadline of a Go socket call to the connector stream", async () => {
+  // This tests the actual McpServer → ComputerBridge → Client.request option
+  // propagation, not Go IO. The stream's budget is in bridge/connector.test.ts.
   const { tools, request } = await setup();
   const ctx = handlerContext(new AbortController().signal);
   const catalogue = await tools
@@ -224,10 +224,7 @@ it("uses the bounded catalogue-only Go socket deadline without changing other to
   expect(listed.structuredContent).toMatchObject({ status: "ok" });
   expect(request.mock.calls).toHaveLength(2);
   expect(request.mock.calls[0]?.[0]).toBe("computer.workspace.catalogue");
-  expect(request.mock.calls[0]?.[2]).toEqual({
-    id: expect.any(String),
-    timeoutMs: 18_000,
-  });
+  expect(request.mock.calls[0]?.[2]).toEqual({ id: expect.any(String) });
   expect(request.mock.calls[1]?.[0]).toBe("computer.workspace.list");
   expect(request.mock.calls[1]?.[2]).toEqual({ id: expect.any(String) });
 });
@@ -252,7 +249,6 @@ it("withholds a previously dispatched catalogue across a controlled stop without
     .executor({}, handlerContext(new AbortController().signal));
   await entered.promise;
   expect(request).toHaveBeenCalledTimes(1);
-  expect(request.mock.calls[0]?.[2]?.timeoutMs).toBe(18_000);
   stopping = true; // authority transition has withdrawn the old MCP owner
   releaseReply.resolve();
   const result = await pending;

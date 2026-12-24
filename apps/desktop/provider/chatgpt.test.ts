@@ -163,6 +163,96 @@ describe("Farol Codex to ChatGPT provider transport", () => {
     expect(stream.events).toEqual([{ type: "first" }, { type: "second" }]);
   });
 
+  const completes: CodexChatGptConversation = {
+    run: async (_input, observer) => {
+      await observer.onVisibleItem!({
+        sequence: 1,
+        id: "answer-1",
+        channel: "answer",
+        text: "Done.",
+      });
+      return {
+        state: "completed",
+        code: null,
+        outputText: "Done.",
+        observedProvider: "farol",
+        observedModel: "chatgpt",
+        observedMode: null,
+      };
+    },
+  };
+  async function post(
+    conversation: CodexChatGptConversation,
+    body: unknown,
+    route = "responses",
+  ) {
+    runtime = await startCodexChatGptProvider({
+      ready: () => true,
+      model: "chatgpt",
+      token: "bounded-request-test-token",
+      owner: localOwner({ journal: memoryJournal() }),
+      conversation,
+    });
+    return fetch(`${runtime.baseUrl}/v1/${route}`, {
+      method: "POST",
+      headers: {
+        authorization: "Bearer bounded-request-test-token",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(body),
+    });
+  }
+  const sized = (bytes: number) => ({
+    ...requestBody("chatgpt"),
+    instructions: "x".repeat(bytes),
+  });
+
+  it("serves a turn whose history is past one megabyte", async () => {
+    const response = await post(completes, sized(2 * 1_024 * 1_024));
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain("event: response.completed");
+  });
+
+  it("answers a turn past the bound as a full context window", async () => {
+    const run = vi.fn(completes.run);
+    const response = await post({ run }, sized(5 * 1_024 * 1_024));
+    expect(response.status).toBe(200);
+    const stream = new SseReader(response);
+    await expect(stream.until("response.failed")).resolves.toMatchObject({
+      response: { error: { code: "context_length_exceeded" } },
+    });
+    expect(run).not.toHaveBeenCalled();
+    expect(runtime!.diagnostics().lastRefusalCode).toBe(
+      "FAROL_REQUEST_TOO_LARGE",
+    );
+  });
+
+  it("answers an oversized unary compaction with the same code", async () => {
+    const response = await post(
+      completes,
+      sized(5 * 1_024 * 1_024),
+      "responses/compact",
+    );
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toEqual({
+      error: { code: "context_length_exceeded" },
+    });
+  });
+
+  it("says that a message is too long rather than unsupported alone", async () => {
+    const response = await post(completes, {
+      ...requestBody("chatgpt"),
+      input: "x".repeat(128 * 1_024 + 1),
+    });
+    expect(response.status).toBe(422);
+    await expect(response.json()).resolves.toEqual({
+      error: {
+        code: "FAROL_INPUT_UNSUPPORTED",
+        message: expect.stringContaining("131072 characters"),
+      },
+    });
+  });
+
   it("streams visible status, commentary and answer as distinct ordered non-executable items", async () => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => {

@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/modules/computer/domain/document"
 	"github.com/legrch/farol/modules/computer/domain/settings"
+	"github.com/legrch/farol/pkg/kernel/domain/failure"
 )
 
 // writing is one admitted change on its way to the file.
@@ -76,6 +77,16 @@ func (s *Service) restricted(ctx context.Context) bool {
 	return err == nil && restricted
 }
 
+// unwritten says that a Stop begun after the withdrawal had the store refuse the
+// publication before writing: the approval stays withdrawn, nothing is in doubt.
+func (s *Service) unwritten(ctx context.Context, err error) bool {
+	if failure.Of(err) == failure.Unknown || !s.restricted(ctx) {
+		return false
+	}
+	s.withdrawn = true
+	return true
+}
+
 // distrust keeps the failure of a serving call: it may have completed, so it
 // is not made again.
 func (s *Service) distrust(err error) {
@@ -108,6 +119,9 @@ func (s *Service) Publish(ctx context.Context, _ PublishCommand) (*PublishResult
 	if err == nil {
 		s.withdrawn = false
 		err = publisher.Publish(ctx, s.floored(current))
+	}
+	if err != nil && s.unwritten(ctx, err) {
+		return &PublishResult{s.refused(codeAuthority)}, nil
 	}
 	if err != nil {
 		// A serving call may have taken effect: it is not made again.
@@ -154,7 +168,7 @@ func (s *Service) commit(ctx context.Context, w writing) Outcome {
 		}
 		s.withdrawn = false
 		err := publisher.Publish(ctx, saved)
-		if err != nil && s.deps.Delivery {
+		if err != nil && !s.unwritten(ctx, err) && s.deps.Delivery {
 			s.distrust(err)
 		}
 		return err

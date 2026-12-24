@@ -52,6 +52,7 @@ func (o *outside) Status(context.Context) (journal.StopLedger, error) {
 	}
 	return journal.StopLedger{}, nil
 }
+func (o *outside) ForgetReleasedStop(context.Context) error { return nil }
 func (o *outside) Revision(context.Context) (capability.StartRevision, error) {
 	return capability.StartRevision{}, nil
 }

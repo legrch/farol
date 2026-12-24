@@ -2,6 +2,8 @@ import { productName } from "../../tooling/harness-identity.ts";
 /**
  * Synthetic Copy buttons in hidden native Electron, using the built production
  * ChatGptRoute permission handlers. NOT live ChatGPT, packaged or installed proof.
+ * It runs on macOS and, under a virtual display, on Linux. The pinned
+ * extracted tree is macOS's; setup-ci checks the Linux archive digest.
  *
  * node tests/e2e/chatgpt-clipboard.e2e.mjs --build-only
  * node tests/e2e/chatgpt-clipboard.e2e.mjs --run-native
@@ -27,6 +29,7 @@ import { build } from "esbuild";
 import { treeDigest } from "../../tooling/artifact-digest.mjs";
 import { ELECTRON_RUNTIME } from "../../tooling/runtime-contract.mjs";
 import { DECLARED_NODE_VERSIONS } from "../../tooling/dev.mjs";
+import { displayEnvironment, notRunLine } from "../support/electron.mjs";
 
 // Serialized into the fixture bundle. Dependencies are explicit, and normal
 // product main, persistent partitions and live provider code are never started.
@@ -58,7 +61,9 @@ function childMain({
   for (const [name, directory] of Object.entries(config.paths))
     app.setPath(name, directory);
   app.setAppLogsPath(config.paths.logs);
-  app.setActivationPolicy("prohibited");
+  // The activation policy, hiding the application and the Dock exist only on
+  // macOS. Elsewhere the windows themselves must stay hidden.
+  app.setActivationPolicy?.("prohibited");
   for (const name of [
     "disable-background-networking",
     "disable-component-update",
@@ -81,9 +86,16 @@ function childMain({
   let lastTypes = null;
   let finished = false;
   const types = (items) => items.map((item) => [...item.types].sort());
-  const unchanged = async () => {
+  // An empty X11 clipboard reads as one item without a type; macOS reads none.
+  const vacant = async () => {
     const items = await clipboard.read();
-    if (lastText === null) return items.length === 0;
+    return process.platform === "linux"
+      ? items.every((item) => item.types.length === 0)
+      : items.length === 0;
+  };
+  const unchanged = async () => {
+    if (lastText === null) return vacant();
+    const items = await clipboard.read();
     return (
       JSON.stringify(types(items)) === JSON.stringify(lastTypes) &&
       (await clipboard.readText()) === lastText
@@ -113,13 +125,13 @@ function childMain({
     if (lastText !== null) {
       if (await unchanged()) {
         clipboard.clear();
-        receipt.clipboard.restored = (await clipboard.read()).length === 0;
+        receipt.clipboard.restored = await vacant();
       } else {
         receipt.clipboard.cleanup = "changed-clipboard-preserved";
         receipt.error ??= "CLIPBOARD_CHANGED_DURING_TEST";
       }
     } else if (receipt.clipboard.initialEmpty === true) {
-      receipt.clipboard.restored = (await clipboard.read()).length === 0;
+      receipt.clipboard.restored = await vacant();
     }
     save();
   };
@@ -135,7 +147,7 @@ function childMain({
   globalThis.runClipboardQualification = async () => {
     await app.whenReady();
     app.dock?.hide();
-    app.hide();
+    app.hide?.();
     const local = session.fromPartition(`clipboard-${config.token}`, {
       cache: false,
     });
@@ -293,10 +305,17 @@ function childMain({
       }));
       receipt.windows.push(windows);
       assert.ok(windows.every((window) => !window.visible && !window.focused));
-      assert.equal(app.isHidden(), true);
-      assert.equal(app.dock.isVisible(), false);
+      if (process.platform === "darwin") {
+        assert.equal(app.isHidden(), true);
+        assert.equal(app.dock.isVisible(), false);
+      }
       assert.equal(receipt.error, null);
     };
+    // Under a virtual display without a window manager a hidden window's
+    // document cannot lose focus, so the two background rows cannot run there.
+    // They say so as not run; on macOS they block the whole run.
+    const focusKept =
+      process.platform === "linux" ? { notRun: true } : { blocked: true };
     const row = async (name, operation) => {
       const result = { name, status: "running" };
       receipt.rows.push(result);
@@ -304,8 +323,11 @@ function childMain({
       try {
         result.observation = await operation();
         hidden();
-        result.status =
-          result.observation?.blocked === true ? "blocked" : "passed";
+        result.status = result.observation?.blocked
+          ? "blocked"
+          : result.observation?.notRun
+            ? "not-run"
+            : "passed";
       } catch (error) {
         result.status = "failed";
         throw error;
@@ -503,7 +525,7 @@ function childMain({
         assert.equal(observation.permission, "granted");
         if (observation.focusedAtPermission !== false)
           return {
-            blocked: true,
+            ...focusKept,
             reason: "NATIVE_BACKGROUND_FOCUS_NOT_LOST",
             observation,
           };
@@ -521,19 +543,19 @@ function childMain({
         }
       });
       // Do not fetch any blobs or text from a preexisting owner clipboard.
-      receipt.clipboard.initialEmpty = (await clipboard.read()).length === 0;
+      receipt.clipboard.initialEmpty = await vacant();
       if (receipt.clipboard.initialEmpty) {
         await row("trusted-copy-hidden-attached-os-write", () => copied(main));
         if (
           receipt.rows.some(
             (item) =>
               item.name === "trusted-background-button-permission-query" &&
-              item.status === "blocked",
+              item.status !== "passed",
           )
         )
           receipt.rows.push({
             name: "trusted-copy-background-delayed-os-write",
-            status: "blocked",
+            status: focusKept.notRun ? "not-run" : "blocked",
             reason: "NATIVE_BACKGROUND_FOCUS_NOT_LOST",
           });
         else
@@ -556,14 +578,25 @@ function childMain({
         await row("trusted-same-origin-subframe-copy-denied", () =>
           denied(same, 108),
         );
-        await row("trusted-foreign-subframe-copy-denied", () =>
-          denied(foreign, 288),
-        );
+        // Offscreen on Linux a click does not reach a frame of another
+        // process, so its Copy button cannot be pressed there.
+        if (process.platform === "linux")
+          receipt.rows.push({
+            name: "trusted-foreign-subframe-copy-denied",
+            status: "not-run",
+            reason: "OFFSCREEN_CLICK_DOES_NOT_REACH_ANOTHER_PROCESS",
+          });
+        else
+          await row("trusted-foreign-subframe-copy-denied", () =>
+            denied(foreign, 288),
+          );
       } else {
         receipt.rows.push({
           name: "trusted-buttons-and-os-clipboard",
           status: "blocked",
           reason: "OWNER_CLIPBOARD_NONEMPTY",
+          // Type names only, never what the clipboard holds.
+          types: types(await clipboard.read()),
         });
       }
       await row("native-stale-route-denied", async () => {
@@ -661,7 +694,8 @@ const report = {
     "Not live ChatGPT Copy response, selectors, product composition, package or installed acceptance",
     "Permission request boundary calls are explicit policy witnesses; queries/buttons are real Chromium calls",
     "Offscreen native WebContentsView with trusted inspector input; not physical window/compositor or live UI proof",
-    "No focus emulation; inability to lose document focus blocks the background copy row",
+    "No focus emulation; inability to lose document focus blocks the background rows on macOS and leaves them not-run on Linux",
+    "The Copy click in a foreign-origin frame is not-run on Linux, where it does not reach that frame offscreen",
     "OS writes blocked when clipboard is nonempty; no owner payload exported",
   ],
   mode,
@@ -735,6 +769,8 @@ try {
       contents: `
       import { app, BrowserWindow, WebContentsView, session, clipboard } from 'electron';
       import { ChatGptRoute } from './src/apps/desktop/chatgpt/route.ts';
+      import { keepDictionaryLocal } from './tests/support/electron.mjs';
+      keepDictionaryLocal(app);
       import assert from 'node:assert/strict'; import fs from 'node:fs';
       (${childMain.toString()})({ app, BrowserWindow, WebContentsView, session, clipboard, ChatGptRoute, assert, fs, config: ${JSON.stringify(config)} });`,
     },
@@ -771,18 +807,20 @@ try {
   report.runtime.bundleSha256 = hash(await fs.readFile(bundle));
   report.runtime.electron = require("electron/package.json").version;
   report.runtime.esbuild = require("esbuild/package.json").version;
-  report.runtime.extractedTreeDigest = await treeDigest(
-    path.join(path.dirname(require.resolve("electron")), "dist/Electron.app"),
-  );
   assert.equal(report.runtime.electron, ELECTRON_RUNTIME.version);
-  assert.equal(
-    report.runtime.extractedTreeDigest,
-    ELECTRON_RUNTIME.extractedTreeDigest,
-  );
+  if (process.platform === "darwin") {
+    report.runtime.extractedTreeDigest = await treeDigest(
+      path.join(path.dirname(require.resolve("electron")), "dist/Electron.app"),
+    );
+    assert.equal(
+      report.runtime.extractedTreeDigest,
+      ELECTRON_RUNTIME.extractedTreeDigest,
+    );
+  }
   await save();
   if (mode === "--build-only") report.status = "build-only-native-not-run";
   else {
-    assert.equal(process.platform, "darwin");
+    assert.ok(["darwin", "linux"].includes(process.platform));
     report.cleanup.launchAttempted = true;
     // No browser automation driver: its default focus emulation would invalidate
     // detached/background observations. The child owns a narrow input inspector.
@@ -799,6 +837,7 @@ try {
         PATH: "/usr/bin:/bin:/usr/sbin:/sbin",
         LANG: "en_US.UTF-8",
         LC_ALL: "en_US.UTF-8",
+        ...displayEnvironment(),
       },
     });
     report.cleanup.launched = true;
@@ -867,6 +906,21 @@ try {
   process.removeListener("SIGINT", signal);
   process.removeListener("SIGTERM", signal);
   process.stdout.write(`${report.status}: ${receiptPath}\n`);
+  process.stdout.write(
+    notRunLine(
+      (report.native?.rows ?? [])
+        .filter((row) => row.status === "not-run")
+        .map((row) => ({
+          name: row.name,
+          reason: row.reason ?? row.observation.reason,
+        })),
+    ),
+  );
+  // A hosted log keeps only the output, so a failure says why there.
+  if (report.status === "failed" || report.status === "native-gate-blocked")
+    process.stderr.write(
+      `${report.error ?? report.native?.error}\n${JSON.stringify(report.native?.rows)}\n`,
+    );
   process.exitCode =
     report.status === "failed"
       ? 1

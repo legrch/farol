@@ -259,9 +259,12 @@ func (w *world) Status(context.Context) (journal.StopLedger, error) {
 		return journal.StopLedger{}, nil
 	case "restricted":
 		return journal.StopLedger{Entries: []journal.StopEntry{{}}}, nil
+	case "released":
+		return journal.StopLedger{Released: "left", Entries: []journal.StopEntry{{Request: journal.StopRequest{OperationID: "left"}}}}, nil
 	}
 	return journal.StopLedger{}, errors.New("unreadable")
 }
+func (w *world) ForgetReleasedStop(context.Context) error { return w.port("forget-stop") }
 
 func (w *world) revision() capability.StartRevision {
 	return capability.StartRevision{Lifetime: "host", Stop: w.stops}
@@ -427,6 +430,19 @@ func (c tunnels) Start(ctx context.Context, start client.TunnelStart) (*client.T
 	// The owner prepares before it asks its last question.
 	if hook := c.w.hooks["preparing"]; hook != nil {
 		hook()
+	}
+	// An earlier client holds the lock: the owner waits, a bounded time.
+	if hook := c.w.hooks["lock-held"]; hook != nil {
+		hook()
+		for bound := time.After(2 * time.Second); start.Wait == nil || start.Wait(ctx) == nil; {
+			select {
+			case <-bound:
+				c.w.call("waited-out")
+				return nil, failure.New(failure.Unknown, "CONNECTOR_ALREADY_RUNNING")
+			case <-time.After(time.Millisecond):
+			}
+		}
+		return nil, failure.New(failure.Refused, "CONNECTOR_ADMISSION_WITHDRAWN")
 	}
 	if err := start.Confirm(ctx); err != nil {
 		return nil, err

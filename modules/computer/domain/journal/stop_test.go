@@ -401,37 +401,40 @@ func TestStopCertificateGoldenBytes(t *testing.T) {
 
 // A released entry restricts nothing and stays where it is: a successor is
 // admitted after it and binds as any Stop. The release is never stored.
-func TestStopReleasedEntryIsHistoryAndTheNewestAloneRestricts(t *testing.T) {
+func TestStopReleasedEntryBindsNothingAndItsSuccessorTakesItsPlace(t *testing.T) {
 	l, _, err := (StopLedger{Entries: []StopEntry{}}).Begin(stopTestRequest(1))
-	if err != nil || !l.Pending() {
+	if err != nil || !l.Pending() || !l.Unfinished() {
 		t.Fatal(err)
 	}
 	released := l.Clone()
 	released.Released = l.Entries[0].Request.OperationID
-	if released.Pending() || !released.Clone().Valid() || released.Clone().Pending() {
-		t.Fatal("a released entry still restricts")
+	if released.Pending() || !released.Unfinished() || !released.Clone().Valid() || released.Clone().Pending() {
+		t.Fatal("a released entry still restricts, or passes for finished")
 	}
 	raw, err := json.Marshal(released)
 	if err != nil || strings.Contains(string(raw), "eleased") {
 		t.Fatal("the release was stored", string(raw), err)
 	}
 	next, admitted, err := released.Begin(stopTestRequest(2))
-	if err != nil || !admitted || !next.Pending() || len(next.Entries) != 2 || next.Entries[0].Phase != StopAdmissionIntent {
+	if err != nil || !admitted || !next.Pending() || next.Released != "" || len(next.Entries) != 1 ||
+		next.Entries[0].Request != stopTestRequest(2) || len(released.Entries) != 1 || released.Entries[0].Request != stopTestRequest(1) {
 		t.Fatal(next, err)
 	}
-	next.Released = ""
-	if !next.Valid() || !next.Pending() {
-		t.Fatal("a later reader refused the successor of a released entry")
+	two := StopLedger{Entries: []StopEntry{l.Entries[0], next.Entries[0]}}
+	if two.Valid() {
+		t.Fatal("two unfinished entries, which an earlier version refuses to read")
 	}
-	e, _ := next.Find(stopTestRequest(2).OperationID)
-	e.Phase, e.Refusal = StopRefusedBeforeDispatch, "cancelled_before_dispatch"
-	if done := stopNext(t, next, e); done.Pending() {
-		t.Fatal("an entry with a successor restricts")
+	without, held := released.WithoutReleased()
+	if !held || len(without.Entries) != 0 || without.Entries == nil || !without.Valid() || without.Unfinished() {
+		t.Fatal(without, held)
+	}
+	if _, held := l.WithoutReleased(); held {
+		t.Fatal("an entry that restricts was given up")
 	}
 }
 
-// Making room takes the oldest history alone: nothing while the newest entry
-// restricts, never one that is kept, and a released entry like a finished one.
+// Making room takes the oldest history alone: nothing while an entry restricts,
+// and never one that is kept.
 func TestStopRetireTakesTheOldestEntryThatNothingKeeps(t *testing.T) {
 	none := func(string) bool { return false }
 	l := StopLedger{Entries: []StopEntry{}}
@@ -443,8 +446,9 @@ func TestStopRetireTakesTheOldestEntryThatNothingKeeps(t *testing.T) {
 		if _, gone := next.Retire(none); gone {
 			t.Fatal(n, "an entry went while one restricts")
 		}
-		next.Released = stopTestRequest(n).OperationID
-		l = next
+		e, _ := next.Find(stopTestRequest(n).OperationID)
+		e.Phase, e.Refusal = StopRefusedBeforeDispatch, "cancelled_before_dispatch"
+		l = stopNext(t, next, e)
 	}
 	left := func(l StopLedger) (ids []string) {
 		for _, e := range l.Entries {

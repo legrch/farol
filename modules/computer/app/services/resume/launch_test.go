@@ -45,6 +45,16 @@ func TestTheLaunchStartsNothingWhereItMayNot(t *testing.T) {
 	}
 }
 
+// The core that takes the place of a lost one resumes, although that run did
+// not end cleanly.
+func TestTheSuccessorOfALostCoreResumes(t *testing.T) {
+	w := compose(t, ready())
+	if got := w.launch(func(c *LaunchCommand) { c.PreviousRunClean, c.Successor = false, true }); got != Started {
+		t.Fatal(got)
+	}
+	w.expect("start")
+}
+
 func TestAWriteBesideTheCheckWinsOverTheResume(t *testing.T) {
 	for name, write := range map[string]func(*document.Object) *document.Object{
 		"a second write": revised,

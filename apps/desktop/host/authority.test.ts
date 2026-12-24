@@ -70,6 +70,43 @@ describe("the desktop's change of the authority", () => {
     expect(h.ask).not.toHaveBeenCalled();
   });
 
+  // A hold nobody waits for ends the way every other hold does.
+  it.each([true, false])(
+    "ends an Agent hold granted too late with whether one runs: %s",
+    async (running) => {
+      const h = harness();
+      let late: ((answer: object) => void) | undefined;
+      h.ask.mockImplementation((async (
+        method: string,
+        _body: unknown,
+        _shapes: unknown,
+        call: { late?: (answer: object) => void },
+      ) => {
+        h.order.push(method);
+        if (method !== "computer.authority.hold") return { status: "done" };
+        late = call.late;
+        return { status: "unknown" };
+      }) as never);
+      await expect(h.authority.hold("agent")).resolves.toMatchObject({
+        held: false,
+      });
+      // What runs is read when the grant arrives, not when it was asked.
+      h.state.agent = running;
+      late!({ status: "done", id: "hold-1" });
+      await vi.waitFor(() => expect(h.order).toContain("again"));
+      expect(h.order).toEqual([
+        "facts",
+        "computer.authority.hold",
+        "computer.authority.release",
+        "again",
+      ]);
+      expect(h.ask.mock.calls[1]?.slice(0, 2)).toEqual([
+        "computer.authority.release",
+        { id: "hold-1", agentRunning: running },
+      ]);
+    },
+  );
+
   it("shows Go's own answer over a task of the connector", async () => {
     const h = harness({
       status: "refused",

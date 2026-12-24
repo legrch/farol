@@ -376,9 +376,9 @@ func TestAStopRaisesWhatAReaderHolds(t *testing.T) {
 	}
 }
 
-// The original Stop of an earlier run is released only where no shell command of
-// it is unproven. That is asked before the markers become history: a held one
-// keeps its marker, so that no later start takes the archive for a proof.
+// The original Stop of an earlier run is released only where no shell command is
+// unproven, neither as a marker nor as the history a start made of one. A held
+// one keeps its marker, where it fences every tool.
 func TestAFreshStartAsksForTheInheritedStopBeforeItArchives(t *testing.T) {
 	_, _, root := fixture(t)
 	shells := filepath.Join(root, fences.Directory)
@@ -421,8 +421,9 @@ func TestAFreshStartAsksForTheInheritedStopBeforeItArchives(t *testing.T) {
 	if result := start(t); !result.Interrupted || marked(t) {
 		t.Fatal(result)
 	}
+	// The history of it still counts for a Stop that a later death leaves.
 	start(t)
-	if !slices.Equal(asked, []bool{false, false, false, true}) {
+	if !slices.Equal(asked, []bool{false, false, false, false}) {
 		t.Fatal(asked)
 	}
 }

@@ -16,6 +16,7 @@ type StopPrerequisiteStore interface {
 	ObserveOriginalStop(context.Context, string) (journal.StopEntry, error)
 	ObserveStopLedger(context.Context) (journal.StopLedger, error)
 	RefuseStopBeforeDispatch(context.Context, string) error
+	ForgetReleasedStop(context.Context) error
 }
 
 // StopNativeBoot is read by Go before any original Stop effect. Neither wire
@@ -188,4 +189,13 @@ func (o *OriginalStopOwner) Status(ctx context.Context) (journal.StopLedger, err
 		return journal.StopLedger{}, journal.ErrStopRefused
 	}
 	return o.store.ObserveStopLedger(ctx)
+}
+
+// ForgetReleasedStop drops the Stop a fresh start released, once the owner has
+// connected over what it left.
+func (o *OriginalStopOwner) ForgetReleasedStop(ctx context.Context) error {
+	if o == nil || o.store == nil || ctx == nil || ctx.Err() != nil {
+		return journal.ErrStopRefused
+	}
+	return o.store.ForgetReleasedStop(ctx)
 }

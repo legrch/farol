@@ -3,7 +3,6 @@ package mutation
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"strconv"
 	"strings"
@@ -231,13 +230,7 @@ func encodeProcess(s processdomain.ConnectorScope, i processdomain.Intent) ([]by
 			Seal: processSeal{seal.Digest, seal.WorkspaceID, seal.Root, seal.Cwd, seal.RootIdentity.Device, seal.RootIdentity.Inode, seal.Write}, Deadline: strconv.FormatInt(i.Deadline.UnixNano(), 10)},
 		Phase: "reserved",
 	}}
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetEscapeHTML(false)
-	if enc.Encode(e) != nil {
-		return nil, failure("WORKSPACE_MUTATION_STATE_INVALID")
-	}
-	raw, err := jsSeparators(buf.Bytes())
+	raw, err := spell(e)
 	if err != nil {
 		return nil, err
 	}

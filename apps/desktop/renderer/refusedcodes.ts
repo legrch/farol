@@ -1107,6 +1107,9 @@ export const refusedCodes = [
   "TASK_RUNTIME_UNAVAILABLE",
   "TASK_SETTINGS_SOURCE_CHANGED",
   "TASK_STATE_REFUSED",
+  // A coding task that was not started: nothing was stored or sent.
+  "TASK_PROJECT_BUSY",
+  "TASK_REVISION_CHANGED",
   "TASK_STATE_UNAVAILABLE",
   "TASK_TURN_STALE",
   "TASK_UNAVAILABLE",

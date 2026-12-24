@@ -27,6 +27,8 @@ import {
   type LifecycleIdentity,
 } from "./lifecycle.ts";
 import {
+  expiresAlone,
+  expiresByItself,
   laneOf,
   reservedRequestId,
   validCallBody,
@@ -68,8 +70,37 @@ export {
   ReadExpiredError,
   RequestNotSentError,
 } from "./errors.ts";
+
+// What an expired call costs is decided here alone. A pure read (lane.ts), and
+// any call whose caller takes a late answer, costs itself. The answer of every
+// other call is final for somebody, so losing it ends the client. An engine is
+// taken for silent only once it leaves the question after such an expiry
+// unanswered too, and no final call that may still hold it is within its time.
+//
+// Go reads one request after the other, so any request may wait behind a whole
+// save. A read whose late answer nobody takes is given longer than a save is,
+// whatever less its caller asked for. A call whose loss ends the client is given
+// that time on top of its own, so that a slow save before it is not the end of
+// the engine. An absolute host deadline still holds.
+export const behindSaveMillis = 15_000;
+const longestCallMillis = 30_000;
+// So many calls of one method are awaited at most that expired alone or still
+// could. Another method has its own, so that one that is never answered cannot
+// shut the others out.
+const awaitedPerMethod = 16;
+// How long an owned child has to end by itself once its input is closed, and by
+// when its end must have been seen.
+const exitMillis = 5_000;
+const exitSeenMillis = 6_000;
+
+// A final call is one whose loss ends the client. The question is the client's
+// own: whether the engine answers at all. A plain call waits as long as asked.
+type CallKind = "plain" | "read" | "final" | "question";
+
 type Pending = {
   callerId: string;
+  method: string;
+  kind: CallKind;
   resolve: (outcome: Outcome) => void;
   reject: (error: BridgeError) => void;
   timer: ReturnType<typeof setTimeout>;
@@ -85,6 +116,15 @@ type Pending = {
   operationId?: string;
   handshake?: Handshake;
 };
+
+/**
+ * How a child of this client ended: in which phase the client was lost, and the
+ * exit that was seen. `unobserved` says only that none was seen in time.
+ */
+export type ClientEnd = Readonly<{
+  phase: BackendLifecycleObservation["phase"];
+  terminal: ChildTerminalObservation | "unobserved";
+}>;
 
 export {
   copyNativeCodexReadLaunch,
@@ -104,16 +144,18 @@ export class Client {
   // its correlation. At capacity only new diagnostics backpressure; ordinary
   // requests stay independent.
   private expiredDiagnostics = new Map<string, DiagnosticObservation>();
-  // Reads that expired alone and are still awaited. At capacity only new ones
-  // backpressure.
-  private expiredReads = new Map<
+  // Calls that expired alone and are still awaited, so that a late answer is
+  // known for what it is. At capacity only new ones backpressure.
+  private expiredCalls = new Map<
     string,
     Readonly<{
+      method: string;
       callerId: string;
       operationId?: string | undefined;
-      late: (outcome: Outcome) => void;
+      late?: ((outcome: Outcome) => void) | undefined;
     }>
   >();
+  private asking = false;
   // Every wire request carries the next sequence of its lane under this
   // connection nonce: ordinary calls share one lane, each registered read-only
   // poll has its own. Constant state replaces a lifetime request history, so
@@ -131,6 +173,10 @@ export class Client {
   private writerBusy = false;
   private childClosed = false;
   private terminal: ChildTerminalObservation | undefined;
+  private endPhase: ClientEnd["phase"] = "startup";
+  private endLimit: ReturnType<typeof setTimeout> | undefined;
+  private end: ClientEnd | undefined;
+  private readonly endListeners = new Set<(end: ClientEnd) => void>();
   private terminalObservation: Promise<ChildTerminalObservation> | undefined;
   private forcedTermination = false;
   private detachStreams: (() => void)[] = [];
@@ -210,6 +256,16 @@ export class Client {
         signal,
       );
       this.fail("backend_unavailable");
+      clearTimeout(this.endLimit);
+      // Told as seen only once what this launch held is let go, also where the
+      // cleanup had given up before the exit came.
+      const { terminal } = this;
+      const tell = (): void => {
+        this.releaseOnce();
+        if (!this.resourceError) this.tellEnd(terminal);
+        else if (!this.end) this.tellEnd("unobserved");
+      };
+      void this.cleanupOwned().then(tell, tell);
     };
     child.stdout.on("data", onData);
     child.stdout.on("end", onEnd);
@@ -258,8 +314,7 @@ export class Client {
         hello as unknown as Json,
         randomUUID(),
         timeoutMs,
-        undefined,
-        hello,
+        { handshake: hello },
       );
       if (this.stopped || !this.identity)
         throw new BridgeError("unknown", "backend_unavailable");
@@ -311,10 +366,14 @@ export class Client {
       body,
       options.id ?? randomUUID(),
       options.timeoutMs ?? 2000,
-      options.operationId,
-      undefined,
-      options.deadlineAtMillis,
-      options.late,
+      {
+        ...options,
+        kind: expiresAlone(method)
+          ? "read"
+          : options.late || expiresByItself(method)
+            ? "plain"
+            : "final",
+      },
     );
   }
   subscribe(listener: (event: EventData, stale: boolean) => void): () => void {
@@ -325,6 +384,29 @@ export class Client {
       this.listeners.delete(listener);
     };
   }
+  /**
+   * Tells how the child ended. A child whose exit is not seen in time is told
+   * as unobserved, and once more if its exit is seen after all. An end that was
+   * told already is told to a new listener at once.
+   */
+  onEnded(listener: (end: ClientEnd) => void): () => void {
+    this.endListeners.add(listener);
+    if (this.end) this.hearEnd(listener, this.end);
+    return () => {
+      this.endListeners.delete(listener);
+    };
+  }
+  private tellEnd(terminal: ClientEnd["terminal"]): void {
+    this.end = Object.freeze({ phase: this.endPhase, terminal });
+    for (const listener of this.endListeners) this.hearEnd(listener, this.end);
+  }
+  private hearEnd(listener: (end: ClientEnd) => void, end: ClientEnd): void {
+    try {
+      listener(end);
+    } catch {
+      // A listener cannot change what ended.
+    }
+  }
   get cleanupState(): "none" | "pending" | "confirmed" | "unknown" {
     return this.cleanup;
   }
@@ -333,6 +415,13 @@ export class Client {
   }
   get lifecycleObservations(): readonly BackendLifecycleObservation[] {
     return Object.freeze([...this.lifecycle.values()]);
+  }
+  private get phase(): ClientEnd["phase"] {
+    return this.closeRequested
+      ? "closing"
+      : this.context
+        ? "active"
+        : "startup";
   }
   private observeLifecycle(
     event: BackendLifecycleObservation["event"],
@@ -346,11 +435,7 @@ export class Client {
       event,
       code,
       state,
-      phase: this.closeRequested
-        ? "closing"
-        : this.context
-          ? "active"
-          : "startup",
+      phase: this.phase,
       exitCode,
       signal,
       forced: this.forcedTermination,
@@ -370,10 +455,19 @@ export class Client {
     body: Json,
     id: string,
     timeoutMs: number,
-    operationId?: string,
-    handshake?: Handshake,
-    deadlineAtMillis?: number,
-    late?: (outcome: Outcome) => void,
+    {
+      operationId,
+      handshake,
+      deadlineAtMillis,
+      late,
+      kind = "plain",
+    }: Readonly<{
+      operationId?: string;
+      handshake?: Handshake;
+      deadlineAtMillis?: number;
+      late?: (outcome: Outcome) => void;
+      kind?: CallKind;
+    }>,
   ): Promise<Outcome> {
     if (this.stopped)
       return Promise.reject(
@@ -387,15 +481,20 @@ export class Client {
     // Pure observations have a separate bounded allowance. Keep all 32
     // original request slots available even while diagnostics await replies.
     // Active ordinary calls plus active/expired diagnostics total at most 64.
+    // The one question goes out even when nothing else may.
+    const awaited =
+      [...this.expiredCalls.values()].filter((item) => item.method === method)
+        .length +
+      [...this.pending.values()].filter(
+        (item) => item.method === method && (item.late || item.kind === "read"),
+      ).length;
     if (
-      this.writerBusy ||
-      (readLane === "health" || pollingObservation
-        ? this.expiredDiagnostics.size + pendingDiagnostics >= 32
-        : this.pending.size - pendingDiagnostics >= 32) ||
-      (late &&
-        this.expiredReads.size +
-          [...this.pending.values()].filter((item) => item.late).length >=
-          16)
+      kind !== "question" &&
+      (this.writerBusy ||
+        (readLane === "health" || pollingObservation
+          ? this.expiredDiagnostics.size + pendingDiagnostics >= 32
+          : this.pending.size - pendingDiagnostics >= 32) ||
+        awaited >= awaitedPerMethod)
     )
       return Promise.reject(new RequestNotSentError());
     if (reservedRequestId(id))
@@ -437,12 +536,18 @@ export class Client {
     } catch {
       return Promise.reject(new BridgeError("refused", "oversized_request"));
     }
+    const waitMs =
+      kind === "read" && !late
+        ? Math.max(timeoutMs, behindSaveMillis)
+        : kind === "final"
+          ? Math.min(timeoutMs + behindSaveMillis, longestCallMillis)
+          : timeoutMs;
     // Framing consumes the original host budget. Refuse before write without
     // consuming the caller ID or stopping this Client when no time remains.
     const remainingMs =
       deadlineAtMillis === undefined
-        ? timeoutMs
-        : Math.min(timeoutMs, deadlineAtMillis - Date.now());
+        ? waitMs
+        : Math.min(waitMs, deadlineAtMillis - Date.now());
     if (!Number.isFinite(remainingMs) || remainingMs <= 0)
       return Promise.reject(
         new RequestNotSentError("request_deadline_expired"),
@@ -462,13 +567,19 @@ export class Client {
         if (!pending) return;
         const diagnostic = diagnosticObservation(pending);
         this.pending.delete(wireId);
-        if (pending.late) {
-          this.expiredReads.set(wireId, {
+        if (pending.late || kind === "read") {
+          this.expiredCalls.set(wireId, {
+            method,
             callerId: pending.callerId,
             operationId: pending.operationId,
             late: pending.late,
           });
-          pending.reject(new ReadExpiredError());
+          pending.reject(
+            pending.late
+              ? new ReadExpiredError()
+              : new BridgeError("unknown", "response_timeout"),
+          );
+          this.askWhetherAlive();
           return;
         }
         if (diagnostic) {
@@ -478,20 +589,35 @@ export class Client {
           pending.reject(diagnosticExpired(diagnostic));
           return;
         }
+        if (
+          kind === "question" &&
+          [...this.pending.values()].some((item) => item.kind === "final")
+        ) {
+          // That call may hold Go's reader. Its own expiry decides.
+          pending.reject(new BridgeError("unknown", "response_timeout"));
+          return;
+        }
         reject(new BridgeError("unknown", "response_timeout"));
         this.fail("response_timeout");
       };
       const timer = setTimeout(() => {
         // Reciprocal command polls retain their one-IO-turn empty-poll grace.
+        // So does the question: a stall of this process is no silent engine.
         // Pure diagnostics expire independently, with bounded late-reply
         // correlation; they cannot poison unrelated work merely for lateness.
-        if (readLane === "browser" || readLane === "settings") {
+        if (
+          readLane === "browser" ||
+          readLane === "settings" ||
+          kind === "question"
+        ) {
           const pending = this.pending.get(wireId);
           if (pending) pending.timeoutCheck = setImmediate(expire);
         } else expire();
       }, remainingMs);
       this.pending.set(wireId, {
         callerId: id,
+        method,
+        kind,
         resolve,
         reject,
         timer,
@@ -547,6 +673,19 @@ export class Client {
       }
     });
   }
+  // A call that expired met a slow engine or a silent one. One bounded question
+  // at a time tells which: any answer keeps the client. None ends it, unless a
+  // final call is still within its time.
+  private askWhetherAlive(): void {
+    if (this.asking) return;
+    this.asking = true;
+    const answered = (): void => {
+      this.asking = false;
+    };
+    void this.send("core.status", {}, randomUUID(), behindSaveMillis, {
+      kind: "question",
+    }).then(answered, answered);
+  }
   private receive(value: unknown): void {
     if (this.stopped) return;
     if (validate("Event", value)) {
@@ -573,7 +712,7 @@ export class Client {
     }
     const response = value as Response;
     const overdue = response.id
-      ? this.expiredReads.get(response.id)
+      ? this.expiredCalls.get(response.id)
       : undefined;
     if (overdue) {
       const result = response.result;
@@ -589,9 +728,9 @@ export class Client {
         this.fail("crossed_response_context");
         return;
       }
-      this.expiredReads.delete(response.id!);
+      this.expiredCalls.delete(response.id!);
       try {
-        overdue.late({ ...result, requestId: overdue.callerId });
+        overdue.late?.({ ...result, requestId: overdue.callerId });
       } catch {
         // The receiver cannot invalidate the pipe.
       }
@@ -624,8 +763,11 @@ export class Client {
     }
     const pending = this.pending.get(response.id);
     if (!pending) return;
+    // A poll with a receiver for its late answer hands out no command: what comes
+    // before its expiry ran is still its answer, whatever it says.
     const latePoll =
       pending.poll !== undefined &&
+      pending.late === undefined &&
       (pending.timeoutCheck !== undefined ||
         Date.now() >= pending.poll.deadlineMillis);
     const lateObservation =
@@ -727,6 +869,7 @@ export class Client {
   ): void {
     if (this.stopped) return;
     this.stopped = true;
+    this.endPhase = this.phase;
     // Closing a quiet transport is not an operation with an unknown result.
     // Outstanding requests, unexpected failures and unconfirmed child cleanup
     // retain their original UNKNOWN evidence; terminal observation is separate.
@@ -748,7 +891,7 @@ export class Client {
     }
     this.pending.clear();
     this.expiredDiagnostics.clear();
-    this.expiredReads.clear();
+    this.expiredCalls.clear();
     if (!this.owned) {
       for (const detach of this.detachStreams) detach();
       this.detachStreams = [];
@@ -759,6 +902,14 @@ export class Client {
     void this.cleanupOwned().catch(() => {
       /* close() exposes unconfirmed cleanup. */
     });
+    // Set here and not in the cleanup, which takes an exit code for an end.
+    if (this.owned && !this.childClosed) {
+      this.endLimit = setTimeout(
+        () => this.tellEnd("unobserved"),
+        exitSeenMillis,
+      );
+      this.endLimit.unref();
+    }
   }
   private terminateOwned(): Promise<void> {
     if (!this.owned) return Promise.resolve();
@@ -779,7 +930,7 @@ export class Client {
       const kill = setTimeout(() => {
         this.forcedTermination = true;
         this.child.kill("SIGKILL");
-      }, 1000);
+      }, exitMillis);
       const deadline = setTimeout(() => {
         clearTimeout(kill);
         this.cleanup = "unknown";
@@ -789,7 +940,7 @@ export class Client {
           "outcome_unknown",
         );
         reject(new BridgeError("unknown", "backend_cleanup_unconfirmed"));
-      }, 2000);
+      }, exitSeenMillis);
       this.child.once("close", () => {
         clearTimeout(kill);
         clearTimeout(deadline);
@@ -804,18 +955,20 @@ export class Client {
     await this.terminateOwned();
     // Retain the profile if exact child termination is unknown. Closing these
     // descriptors is not a clean-retirement or successor-admission proof.
-    if (this.owned && this.cleanup === "confirmed" && !this.resourceReleased) {
-      this.resourceReleased = true;
-      try {
-        this.releaseResource?.();
-      } catch {
-        this.resourceError = new BridgeError(
-          "unknown",
-          "profile_cleanup_unconfirmed",
-        );
-      }
-    }
+    if (this.cleanup === "confirmed") this.releaseOnce();
     if (this.resourceError) throw this.resourceError;
+  }
+  private releaseOnce(): void {
+    if (!this.owned || this.resourceReleased) return;
+    this.resourceReleased = true;
+    try {
+      this.releaseResource?.();
+    } catch {
+      this.resourceError = new BridgeError(
+        "unknown",
+        "profile_cleanup_unconfirmed",
+      );
+    }
   }
   async close(): Promise<void> {
     this.closeRequested = true;

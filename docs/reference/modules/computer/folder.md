@@ -78,7 +78,8 @@ the look already under way there and starts no second one. Reads of a root that
 are within their bound do not refuse each other.
 
 The desktop waits 16 seconds for a list, a search and a preview, so there it
-reads a lost answer as `WORKSPACE_READ_FAILED` before Go answers.
+reads a lost answer as `WORKSPACE_READ_FAILED` before Go answers. Only that call
+is lost: the core and the connector go on.
 
 The desktop measures the folder itself at a pick
 (`apps/desktop/configuration/workspace.ts`): that identity is what the add

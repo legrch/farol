@@ -21,6 +21,10 @@ import (
 // private root, and the checked reads and writes of those files. A planted
 // link or a foreign file is refused instead of followed. The pid file is the
 // client's own note: nothing here reads it.
+//
+// The lock file is held by the client of one start and by whatever it started,
+// not by this process, so it is taken for as long as any of them lives. It is
+// never removed: a new file of that name could be locked beside the held one.
 
 const maximumHealthURLBytes = 256
 
@@ -33,6 +37,30 @@ func stateRoot(root string) string     { return filepath.Join(root, "state") }
 func runtimeRoot(root string) string   { return filepath.Join(root, "runtime") }
 func healthURLFile(root string) string { return filepath.Join(runtimeRoot(root), "health.url") }
 func pidFile(root string) string       { return filepath.Join(runtimeRoot(root), "tunnel-client.pid") }
+func lockFile(root string) string      { return filepath.Join(root, "client.lock") }
+
+// tryLock locks the file without waiting. While another holds it there is no
+// file and no failure.
+func tryLock(path string) (*os.File, error) {
+	file, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0o600)
+	if err != nil {
+		return nil, errUnsafe
+	}
+	info, err := file.Stat()
+	if err == nil && info.Mode().IsRegular() {
+		if links, ok := owned(info); ok && links == 1 {
+			switch err = syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); {
+			case err == nil:
+				return file, nil
+			case errors.Is(err, syscall.EWOULDBLOCK):
+				_ = file.Close()
+				return nil, nil
+			}
+		}
+	}
+	_ = file.Close()
+	return nil, errUnsafe
+}
 
 // owned reports the link count of a file of this user.
 func owned(info fs.FileInfo) (links uint64, ok bool) {

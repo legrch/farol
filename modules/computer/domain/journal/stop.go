@@ -309,6 +309,7 @@ func (l StopLedger) Valid() bool {
 		return false
 	}
 	seen := map[string]bool{}
+	pending := 0
 	for _, e := range l.Entries {
 		if !e.Valid() {
 			return false
@@ -322,18 +323,38 @@ func (l StopLedger) Valid() bool {
 			}
 			seen[id] = true
 		}
+		if !e.Terminal() {
+			pending++
+		}
 	}
-	return true
+	return pending <= 1
 }
 
-// Pending reports whether an original Stop restricts. Only the newest entry
-// can: an unfinished one before it was released, or it would have no successor.
+// Pending reports whether an original Stop restricts.
 func (l StopLedger) Pending() bool {
-	n := len(l.Entries)
-	if n == 0 || l.Entries[n-1].Terminal() {
-		return false
+	for _, e := range l.Entries {
+		if !e.Terminal() && (l.Released == "" || e.Request.OperationID != l.Released) {
+			return true
+		}
 	}
-	return l.Released == "" || l.Entries[n-1].Request.OperationID != l.Released
+	return false
+}
+
+// Unfinished reports an original Stop that nobody finished, released or not:
+// only the owner's own start may connect over what it left.
+func (l StopLedger) Unfinished() bool {
+	return slices.ContainsFunc(l.Entries, func(e StopEntry) bool { return !e.Terminal() })
+}
+
+// WithoutReleased is the ledger without the released entry, false where it
+// holds none. A released entry certifies nothing and no transition names it.
+func (l StopLedger) WithoutReleased() (StopLedger, bool) {
+	out := l.Clone()
+	out.Entries = slices.DeleteFunc(out.Entries, func(e StopEntry) bool {
+		return !e.Terminal() && e.Request.OperationID == l.Released
+	})
+	out.Released = ""
+	return out, len(out.Entries) != len(l.Entries)
 }
 func (l StopLedger) Find(id string) (StopEntry, bool) {
 	for _, e := range l.Entries {
@@ -383,10 +404,12 @@ func (l StopLedger) Begin(r StopRequest) (StopLedger, bool, error) {
 	if l.Pending() {
 		return StopLedger{}, false, ErrStopPending
 	}
-	if len(l.Entries) >= MaxStopEntries {
+	// At most one entry is unfinished on disk: a released one goes in the same
+	// write that admits its successor.
+	next, _ := l.WithoutReleased()
+	if len(next.Entries) >= MaxStopEntries {
 		return StopLedger{}, false, ErrStopCapacity
 	}
-	next := l.Clone()
 	next.Entries = append(next.Entries, StopEntry{Request: r, Phase: StopAdmissionIntent})
 	if !next.Valid() {
 		return StopLedger{}, false, ErrStopRefused

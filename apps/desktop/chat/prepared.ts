@@ -75,7 +75,10 @@ export function taskFailure(answer: NotDone) {
 }
 
 export type PreparedTasks = Readonly<{
-  /** Once at the start: the copies an earlier run left are removed. */
+  /**
+   * Once for each engine, at the start and after it was replaced: the copies an
+   * earlier one left are removed, those of its previews too.
+   */
   recover(): Promise<void>;
   current(query: ChatTaskCurrent): Promise<LedgerAnswer<ChatTaskVerdict>>;
   prepare(command: ChatTaskPrepare): Promise<LedgerAnswer<ChatTaskPrepared>>;

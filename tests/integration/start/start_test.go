@@ -279,6 +279,7 @@ func (d *desktop) Status(context.Context) (journal.StopLedger, error) {
 	}
 	return journal.StopLedger{}, nil
 }
+func (d *desktop) ForgetReleasedStop(context.Context) error { return nil }
 
 func (d *desktop) Revision(context.Context) (capability.StartRevision, error) {
 	return capability.StartRevision{Lifetime: "host", Stop: d.stops}, nil

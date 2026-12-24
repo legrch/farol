@@ -341,6 +341,7 @@ type unrecorded struct{ *bench }
 func (u unrecorded) Status(context.Context) (journal.StopLedger, error) {
 	return journal.StopLedger{}, nil
 }
+func (unrecorded) ForgetReleasedStop(context.Context) error { return nil }
 
 // reserved is the start owner's view of the reservation the change holds.
 type reserved struct{ d *bench }

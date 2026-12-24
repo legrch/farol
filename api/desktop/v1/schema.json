@@ -216,7 +216,16 @@
     "computer.connector.connect": "effect",
     "computer.connector.observe": "read",
     "computer.connector.signal": "effect",
-    "computer.resume.signal": "effect"
+    "computer.resume.signal": "effect",
+    "task.handoff.catalogue": "read",
+    "task.handoff.list": "read",
+    "task.handoff.status": "read",
+    "task.handoff.result": "read",
+    "task.handoff.operation": "read",
+    "task.handoff.create": "effect",
+    "task.handoff.message": "effect",
+    "task.handoff.continue": "effect",
+    "task.handoff.stop": "effect"
   },
   "definitions": {
     "Context": {
@@ -3521,6 +3530,203 @@
         "request": {
           "type": "TaskObservationRequest"
         }
+      }
+    },
+    "TaskHandoffProject": {
+      "type": "object",
+      "fields": {
+        "projectId": { "type": "id" },
+        "workspaceId": { "type": "id" },
+        "folder": { "type": "string", "minBytes": 1, "maxBytes": 4096 },
+        "revision": {
+          "type": "string",
+          "optional": true,
+          "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$"
+        },
+        "provider": { "type": "text", "values": ["codex", "claude"] },
+        "model": { "type": "text", "maxBytes": 128 },
+        "sandbox": {
+          "type": "text",
+          "values": ["read-only", "workspace-write"]
+        },
+        "approvalPolicy": {
+          "type": "text",
+          "values": ["untrusted", "on-request"]
+        },
+        "expiresAt": { "type": "utc" },
+        "see": { "type": "boolean" },
+        "control": { "type": "boolean" },
+        "capabilities": { "type": "TaskCapabilities" }
+      }
+    },
+    "TaskHandoffCatalogue": {
+      "type": "object",
+      "fields": {
+        "projects": { "type": "TaskHandoffProject[]", "maxItems": 1 }
+      }
+    },
+    "TaskHandoffListRequest": {
+      "type": "object",
+      "fields": {
+        "limit": {
+          "type": "uint32",
+          "optional": true,
+          "minimum": 1,
+          "maximum": 50
+        },
+        "cursor": {
+          "type": "string",
+          "optional": true,
+          "minBytes": 1,
+          "maxBytes": 128
+        }
+      }
+    },
+    "TaskHandoffRow": {
+      "type": "object",
+      "fields": {
+        "taskId": { "type": "string", "pattern": "^t-[0-9a-f]{24}$" },
+        "dispatchId": { "type": "id", "optional": true },
+        "lifecycle": {
+          "type": "text",
+          "values": [
+            "outcome_unknown",
+            "running",
+            "completed",
+            "failed",
+            "interrupted",
+            "needs_input",
+            "refused"
+          ]
+        },
+        "pending": {
+          "type": "text",
+          "optional": true,
+          "values": ["create", "continue", "resume", "message", "cancel"]
+        },
+        "cancelRequested": { "type": "boolean" },
+        "revision": { "type": "decimal" }
+      }
+    },
+    "TaskHandoffList": {
+      "type": "object",
+      "fields": {
+        "rows": { "type": "TaskHandoffRow[]", "maxItems": 50 },
+        "next": {
+          "type": "string",
+          "optional": true,
+          "minBytes": 1,
+          "maxBytes": 128
+        }
+      }
+    },
+    "TaskHandoffStatusRequest": {
+      "type": "object",
+      "fields": {
+        "taskId": { "type": "string", "pattern": "^t-[0-9a-f]{24}$" }
+      }
+    },
+    "TaskHandoffStatus": {
+      "type": "object",
+      "fields": {
+        "row": { "type": "TaskHandoffRow" },
+        "reference": { "type": "TaskReference" },
+        "capabilities": { "type": "TaskCapabilities" },
+        "mayNeedApproval": { "type": "boolean" }
+      }
+    },
+    "TaskHandoffResultRequest": {
+      "type": "object",
+      "fields": {
+        "taskId": { "type": "string", "pattern": "^t-[0-9a-f]{24}$" },
+        "dispatchId": { "type": "id" }
+      }
+    },
+    "TaskHandoffResult": {
+      "type": "object",
+      "fields": {
+        "taskId": { "type": "string", "pattern": "^t-[0-9a-f]{24}$" },
+        "dispatchId": { "type": "id" },
+        "lifecycle": {
+          "type": "text",
+          "values": [
+            "outcome_unknown",
+            "running",
+            "completed",
+            "failed",
+            "interrupted",
+            "needs_input",
+            "refused"
+          ]
+        },
+        "retained": { "type": "boolean" },
+        "text": { "type": "string", "maxBytes": 65536 }
+      }
+    },
+    "TaskHandoffOperationRequest": {
+      "type": "object",
+      "fields": {
+        "operationId": { "type": "id" }
+      }
+    },
+    "TaskHandoffOperation": {
+      "type": "object",
+      "fields": {
+        "operationId": { "type": "id" },
+        "action": {
+          "type": "text",
+          "values": ["create", "continue", "resume", "message", "cancel"]
+        },
+        "taskId": { "type": "string", "pattern": "^t-[0-9a-f]{24}$" },
+        "accepted": { "type": "boolean" },
+        "receipt": { "type": "TaskReceipt" }
+      }
+    },
+    "TaskHandoffCreate": {
+      "type": "object",
+      "fields": {
+        "deadlineMillis": { "type": "decimal" },
+        "projectId": { "type": "id" },
+        "expectedRevision": {
+          "type": "string",
+          "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$"
+        },
+        "message": { "type": "string", "minBytes": 1, "maxBytes": 8192 }
+      }
+    },
+    "TaskHandoffFollow": {
+      "type": "object",
+      "fields": {
+        "deadlineMillis": { "type": "decimal" },
+        "taskId": { "type": "string", "pattern": "^t-[0-9a-f]{24}$" },
+        "dispatchId": { "type": "id" },
+        "message": { "type": "string", "minBytes": 1, "maxBytes": 8192 }
+      }
+    },
+    "TaskHandoffStop": {
+      "type": "object",
+      "fields": {
+        "deadlineMillis": { "type": "decimal" },
+        "taskId": { "type": "string", "pattern": "^t-[0-9a-f]{24}$" },
+        "dispatchId": { "type": "id" }
+      }
+    },
+    "TaskHandoffMutation": {
+      "type": "object",
+      "fields": {
+        "taskId": { "type": "string", "pattern": "^t-[0-9a-f]{24}$" },
+        "dispatchId": { "type": "id", "optional": true },
+        "accepted": { "type": "boolean" },
+        "receipt": { "type": "TaskReceipt" }
+      }
+    },
+    "TaskHandoffStopped": {
+      "type": "object",
+      "fields": {
+        "taskId": { "type": "string", "pattern": "^t-[0-9a-f]{24}$" },
+        "receipt": { "type": "TaskReceipt" },
+        "requested": { "type": "boolean" },
+        "ended": { "type": "boolean" }
       }
     },
     "CoreRetirementPrepare": {
@@ -8786,7 +8992,8 @@
         "environment": { "type": "text" },
         "buildEnvironment": { "type": "text" },
         "previousRunClean": { "type": "boolean" },
-        "settled": { "type": "boolean" }
+        "settled": { "type": "boolean" },
+        "successor": { "type": "boolean", "optional": true }
       }
     },
     "ComputerResumeSignal": {

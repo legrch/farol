@@ -6,10 +6,12 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -74,12 +76,28 @@ func TestASecondCoreChangesNothingOfTheLivingOne(t *testing.T) {
 	e.end(t)
 }
 
+// killOnce kills the engine once what it was asked has left its trace on disk.
+// A wait of a fixed length ends before that on a busy machine.
+func (e *engine) killOnce(left func() bool) {
+	e.t.Helper()
+	for deadline := time.Now().Add(answerBound); !left(); time.Sleep(2 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			e.t.Fatal("the engine left no trace of what it was asked")
+		}
+	}
+	e.kill(e.t)
+}
+
 // unfinished is the phase of the newest original Stop of the profile where it is
 // not finished, and empty otherwise.
 func (fx *fixture) unfinished(t *testing.T) string {
 	t.Helper()
 	var phase string
 	must(t, filepath.WalkDir(fx.profile, func(path string, entry fs.DirEntry, err error) error {
+		// A file that a running engine renamed away is none to read.
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
 		if err != nil || entry.Name() != "computer-stop-prerequisite.json" {
 			return err
 		}
@@ -204,35 +222,156 @@ func TestAStopWhoseMemberNeverLeftBindsItsOwnCoreAlone(t *testing.T) {
 }
 
 // A shell command that is not proven over keeps the Stop: no later start takes
-// the profile over, and the marker stays where each of them reads it.
+// the profile over, whether its marker was already set aside as history or not.
 func TestAStopStaysWhileAShellCommandIsUnproven(t *testing.T) {
 	t.Parallel()
-	fx, e, client := changing(t, false)
+	for name, prefix := range map[string]string{"a marker": "shell-", "its history": "unresolved-shell-"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			fx, e, client := changing(t, false)
+			address := fx.runs(t)[0]
+			e.start("computer.authority.change", fx.takeAway(), "take-away")
+			e.killOnce(func() bool { return fx.unfinished(t) != "" })
+			gone(t, address)
+			left := fx.unfinished(t)
+			if left == "" {
+				t.Fatal("the kill left no unfinished Stop")
+			}
+			marker := filepath.Join(fx.state, "secure-mcp-connector", "computer-authority", "execution-fence",
+				prefix+strings.Repeat("a", 64)+".json")
+			must(t, os.MkdirAll(filepath.Dir(marker), 0700))
+			must(t, os.WriteFile(marker, []byte("{}"), 0600))
+			for _, start := range []string{"first", "second"} {
+				next := fx.start(t)
+				next.readable("publish-" + start)
+				next.push(client, false)
+				if got := next.starts("start", start); got == "done" {
+					t.Fatalf("the %s start passed an unproven command", start)
+				}
+				if _, err := os.Lstat(marker); err != nil || fx.unfinished(t) != left {
+					t.Fatal("the marker or the entry went", err)
+				}
+				next.kill(t)
+			}
+		})
+	}
+}
+
+// quitsFresh is the desktop's Quit of a core that started fresh, which has no
+// retirement: the connector's stop, the drain of the session, the end of the
+// pipe. The next start is fresh again, as every start of the desktop is.
+func (e *engine) quitsFresh(client tunnel) {
+	e.t.Helper()
+	e.disconnects(client)
+	e.ok("core.fresh.close", wire.CoreFreshClose{}, "close-fresh")
+	e.end(e.t)
+}
+
+// Neither the launch nor the successor of a lost core connects over folders that
+// a Stop nobody finished was taking away. The first refusal takes back what was
+// saved as running, so nothing is left to resume until the owner's own Start,
+// and the launch after it resumes as before.
+func TestNoLaunchResumesOverAStopNobodyFinished(t *testing.T) {
+	t.Parallel()
+	// As changing sets it up, with the folder checked: without a check no launch
+	// resumes anything, and there would be nothing to keep back.
+	fx := newFixture(t)
+	client := fx.standIn(t)
+	fx.write(t, filepath.Join("home", deafName), "")
+	e := fx.start(t)
+	e.approve(fx.workspace, "write")
+	e.authority("verify-folder", wire.ComputerAuthorityChange{Command: `{"kind":"computer.verify-workspace","workspaceId":"` + fx.folder + `"}`,
+		Verify: &wire.ComputerAuthorityVerify{WorkspaceId: fx.folder}})
+	e.push(client, false)
+	e.choose(client)
+	e.connects("connect")
 	address := fx.runs(t)[0]
 	e.start("computer.authority.change", fx.takeAway(), "take-away")
-	time.Sleep(100 * time.Millisecond)
-	e.kill(t)
+	e.killOnce(func() bool { return fx.unfinished(t) != "" })
 	gone(t, address)
-	left := fx.unfinished(t)
-	if left == "" {
+	if fx.unfinished(t) == "" {
 		t.Fatal("the kill left no unfinished Stop")
 	}
-	marker := filepath.Join(fx.state, "secure-mcp-connector", "computer-authority", "execution-fence",
-		"shell-"+strings.Repeat("a", 64)+".json")
-	must(t, os.MkdirAll(filepath.Dir(marker), 0700))
-	must(t, os.WriteFile(marker, []byte("{}"), 0600))
-	for _, start := range []string{"first", "second"} {
+	launch := func(clean, successor bool) (*engine, string) {
 		next := fx.start(t)
-		next.readable("publish-" + start)
+		next.publish("publish-next")
 		next.push(client, false)
-		if got := next.starts("start", start); got == "done" {
-			t.Fatalf("the %s start passed an unproven command", start)
+		resumed := next.launches("launch", wire.ComputerResumeLaunch{PreviousRunClean: clean, Successor: &successor})
+		if resumed.Status != "done" {
+			t.Fatalf("the launch: %s %s", resumed.Status, value(resumed.Code))
 		}
-		if _, err := os.Lstat(marker); err != nil || fx.unfinished(t) != left {
-			t.Fatal("the marker or the entry went", err)
-		}
-		next.kill(t)
+		return next, value(resumed.Outcome)
 	}
+	// Neither the successor of the killed core nor a launch after a clean run
+	// gives the connection back.
+	for i, run := range []struct {
+		clean, successor bool
+		want             string
+	}{{false, true, "start-refused"}, {true, false, "skipped"}, {true, false, "skipped"}} {
+		next, outcome := launch(run.clean, run.successor)
+		if outcome != run.want || len(fx.runs(t)) != 1 || next.connection().Running {
+			t.Fatalf("launch %d connected or was not refused: %s", i, outcome)
+		}
+		next.quitsFresh(client)
+	}
+	owner, _ := launch(true, false)
+	if got := owner.starts("start", "owner"); got != "done" {
+		t.Fatal("the owner's own start:", got)
+	}
+	if left := fx.unfinished(t); left != "" {
+		t.Fatal("the owner connected and the Stop is still unfinished:", left)
+	}
+	owner.quitsFresh(client)
+	last, outcome := launch(true, false)
+	if outcome != "started" {
+		t.Fatal("the launch after the owner's start:", outcome)
+	}
+	last.end(t)
+	gone(t, fx.runs(t)[2])
+}
+
+// A release says nothing about commands. The core that releases, and then
+// answers done to a removal and to a Stop, names the command whose end the
+// killed one never saw: the desktop records it as that core starts.
+func TestAReleaseForgetsNoCommandWithoutAProvenEnd(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS != "linux" || os.Geteuid() == 0 {
+		t.Skip("NOT RUN: only the Linux fence, not run as root, gives a hermetic build a Shell")
+	}
+	fx := newFixture(t)
+	e := fx.start(t)
+	e.approve(fx.workspace, "write")
+	allowCommands(e)
+	c := e.connect()
+	c.discover()
+	first := c.command("left", "sleep 60")
+	if first.Status == "refused" && value(first.NativeRefusalReason) == "confinement_policy" {
+		t.Skip("NOT RUN: this kernel cannot fence a command")
+	}
+	data[wire.ComputerConnectorProcessStarted](t, "ComputerConnectorProcessStarted", first)
+	address := fx.runs(t)[0]
+	e.start("computer.authority.change", fx.takeAway(), "take-away")
+	e.killOnce(func() bool { return fx.unfinished(t) != "" })
+	gone(t, address)
+	if fx.unfinished(t) == "" {
+		t.Fatal("the kill left no unfinished Stop")
+	}
+	next := fx.start(t)
+	named := func() {
+		t.Helper()
+		if !data[wire.CoreFreshStatus](t, "CoreFreshStatus", next.ok("core.fresh.status", wire.Empty{}, "")).InterruptedCommand {
+			t.Fatal("the command without a proven end is not named")
+		}
+	}
+	named()
+	next.takes(fx.standIn(t))
+	stopped := data[wire.ComputerConnectorStopped](t, "ComputerConnectorStopped",
+		next.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "owner"}, "stop"))
+	if stopped.Status != "done" {
+		t.Fatalf("the Stop: %s %s", stopped.Status, value(stopped.Code))
+	}
+	named()
+	next.end(t)
 }
 
 // The stop journal holds this many entries.

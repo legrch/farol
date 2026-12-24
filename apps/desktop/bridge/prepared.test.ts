@@ -258,8 +258,8 @@ describe("the prepared task bridge", () => {
     expect(await core(ok(finished)).bridge.finish(pageless)).toEqual(lost);
   });
 
-  // A timeout ends the whole client, and the question waits its turn behind a
-  // command that writes, which has eight seconds of its own.
+  // The question waits its turn behind a command that writes, which has eight
+  // seconds of its own.
   it("gives the question longer than a command in front of it", async () => {
     const limits: (number | undefined)[] = [];
     const bridge = new PreparedTaskBridge({

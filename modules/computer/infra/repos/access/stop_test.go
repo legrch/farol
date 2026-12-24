@@ -12,6 +12,7 @@ import (
 	"time"
 
 	stop "github.com/legrch/farol/modules/computer/domain/journal"
+	"github.com/legrch/farol/pkg/kernel/domain/failure"
 	"golang.org/x/sys/unix"
 )
 
@@ -64,6 +65,10 @@ func TestStopOriginalIntentBeforeEffectFencesCurrentAuthorityWithoutC4WAL(t *tes
 	ctx := context.Background()
 	if _, err := f.store.Status(ctx); err == nil {
 		t.Fatal("pending Stop without C4 WAL disclosed approval")
+	}
+	// A publication asked now is refused before any write, and says so.
+	if err := f.store.UpdateApproval(ctx, f.store.current.Revision, f.approval.Clone()); failure.Of(err) != failure.Refused || OutcomeUnknown(err) {
+		t.Fatal("a refusal under a pending Stop reads as an unknown write", err)
 	}
 	c4, err := f.store.TransitionStatus(ctx)
 	if err != nil || c4.Present || !c4.Restricted {
@@ -296,8 +301,7 @@ func TestStopKnownPreDispatchRefusalAndBoundedTerminalSuccession(t *testing.T) {
 	}
 }
 
-// Thirty-two deaths leave a ledger of released entries, which a successor takes
-// the place of like finished ones.
+// Each successor of a released entry takes its place: deaths fill no ledger.
 func TestStopReleasedEntriesDoNotFillTheLedger(t *testing.T) {
 	f := fixtureState(t)
 	ctx := context.Background()
@@ -309,9 +313,74 @@ func TestStopReleasedEntriesDoNotFillTheLedger(t *testing.T) {
 		}
 	}
 	s, err := f.store.StopStatus(ctx)
-	if err != nil || s.Restricted || len(s.Ledger.Entries) != stop.MaxStopEntries || s.Ledger.Entries[0].Request != stopStoreRequest(f, 3) {
+	if err != nil || s.Restricted || len(s.Ledger.Entries) != 1 || s.Ledger.Entries[0].Request != stopStoreRequest(f, stop.MaxStopEntries+2) {
 		t.Fatal(err, len(s.Ledger.Entries))
 	}
+}
+
+// A full journal whose oldest entry a transition names keeps it and gives up the
+// next.
+func TestStopFullLedgerKeepsTheNamedParentAndGivesUpTheNext(t *testing.T) {
+	f := fixtureState(t)
+	ctx := context.Background()
+	child := linkedChildRequest(f)
+	parent := completeLinkedStopFixture(t, f, child)
+	if _, _, err := f.store.BeginLinkedTransition(ctx, child, parent.OperationID, "legacy-confirm"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.store.CertifyTransition(ctx, child.OperationID, stop.Refused, transitionProof); err != nil {
+		t.Fatal(err)
+	}
+	for n := 2; n <= stop.MaxStopEntries; n++ {
+		if err := f.store.RefuseStopBeforeDispatch(ctx, admittedStop(t, f, n).OperationID); err != nil {
+			t.Fatal(n, err)
+		}
+	}
+	last := admittedStop(t, f, stop.MaxStopEntries+1)
+	s, err := f.store.StopStatus(ctx)
+	if err != nil || len(s.Ledger.Entries) != stop.MaxStopEntries || s.Ledger.Entries[0].Request != parent ||
+		s.Ledger.Entries[1].Request != stopStoreRequest(f, 3) || s.Ledger.Entries[stop.MaxStopEntries-1].Request != last {
+		t.Fatal("the second oldest entry alone did not go", err)
+	}
+}
+
+// The owner's own start gives up the released entry; one that restricts stays,
+// and the next lifetime reads no unfinished Stop.
+func TestStopForgottenOnceTheOwnerConnected(t *testing.T) {
+	f := fixtureState(t)
+	ctx := context.Background()
+	approve(t, f)
+	admittedStop(t, f, 1)
+	ledger := filepath.Join(f.root, stopLedgerName)
+	before, err := os.ReadFile(ledger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.store = restored(t, f)
+	if err := f.store.ForgetReleasedStop(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if after, err := os.ReadFile(ledger); err != nil || !bytes.Equal(before, after) {
+		t.Fatal("an entry that restricts was given up", err)
+	}
+	if held, err := f.store.SettleInheritedStop(ctx, true); err != nil || held {
+		t.Fatal(held, err)
+	}
+	for range 2 {
+		if err := f.store.ForgetReleasedStop(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	next := restored(t, f)
+	s, err := next.StopStatus(ctx)
+	if err != nil || s.Restricted || s.Ledger.Unfinished() || len(s.Ledger.Entries) != 0 {
+		t.Fatal(s.Ledger.Entries, err)
+	}
+	if _, err := next.Status(ctx); err != nil {
+		t.Fatal(err)
+	}
+	f.store = next
+	admittedStop(t, f, 2)
 }
 
 func TestStopCompletedWithOriginalACKsCannotBeRecastAsChildAdmission(t *testing.T) {
@@ -956,17 +1025,18 @@ func TestStopOfAnEarlierLifetimeBindsNoProvenFreshStart(t *testing.T) {
 			if _, first, err := store.BeginStop(ctx, r); err != nil || first {
 				t.Fatal("a released Stop was admitted again", err)
 			}
-			// A successor binds as any Stop does, and the released one stays.
+			// A successor binds as any Stop does and takes the released one's
+			// place, in the write that admits it.
 			f.store = store
-			admittedStop(t, f, 2)
+			second := admittedStop(t, f, 2)
 			status, err := store.StopStatus(ctx)
-			if err != nil || !status.Restricted || len(status.Ledger.Entries) != 2 || status.Ledger.Entries[0].Phase != phase {
+			if err != nil || !status.Restricted || len(status.Ledger.Entries) != 1 || status.Ledger.Entries[0].Request != second {
 				t.Fatal("successor", status, err)
 			}
 			if _, err := store.Status(ctx); err == nil {
 				t.Fatal("the successor restricts nothing")
 			}
-			// The next lifetime reads both and is bound by the newest alone.
+			// The next lifetime reads it alone.
 			next := restored(t, f)
 			if held, err := next.SettleInheritedStop(ctx, true); err != nil || held {
 				t.Fatal(held, err)

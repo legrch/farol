@@ -23,10 +23,7 @@ import { createDesktopChatBrowser } from "../chat/host";
 import { startDesktopGoCore } from "../core/host";
 import { captureChatStartupProfile } from "../chat/startup";
 import { noticeInterruptedCommand } from "../operations/interrupted";
-import {
-  recordedCompaction,
-  recordedModelTurn,
-} from "../operations/model-turn";
+import { recordedCompaction, recordedModelTurn } from "../operations/turn";
 import { openModelEndpoint } from "../runtime/endpoint";
 import type { DesktopBase } from "./base";
 import type { DesktopSteps } from "./steps";
