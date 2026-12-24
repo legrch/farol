@@ -91,7 +91,7 @@ func TestAClientThatMayRunOnIsNotCalledJoined(t *testing.T) {
 	if got, err := shared.Open(); got != lifetime || err != task.ErrState {
 		t.Fatal(got, err)
 	}
-	if err := shared.Retire(context.Background(), returned); err != task.ErrUnknown || lifetime.closes != 1 {
+	if err := shared.Retire(context.Background(), returned); !errors.Is(err, task.ErrUnknown) || lifetime.closes != 1 {
 		t.Fatal(err, lifetime.closes)
 	}
 	_ = shared.Scratch().Close(context.Background(), store.SelectedJoins{OriginalClientExit: true, ReadHandlersDrained: true})
@@ -203,13 +203,18 @@ func TestRetireTellsAnOpeningItCannotCallRefused(t *testing.T) {
 		"refused over a journal that did not close": {errors.Join(&delegation.Failure{Code: "TASK_RUNTIME_OWNER_UNAVAILABLE"}, task.ErrUnknown), true},
 		"anything else": {task.ErrState, true},
 	} {
-		shared := NewShared(&working{}, func() (*ending, error) { return nil, c.err })
+		directory := &working{}
+		shared := NewShared(directory, func() (*ending, error) { return nil, c.err })
 		if _, err := shared.Open(); err != c.err {
 			t.Fatal(name, err)
 		}
 		err := shared.Retire(context.Background(), returned)
 		if errors.Is(err, task.ErrUnknown) != c.unknown || !c.unknown && err != nil {
 			t.Fatal(name, "told", err)
+		}
+		_ = shared.Scratch().Close(context.Background(), store.SelectedJoins{OriginalClientExit: true, ReadHandlersDrained: true})
+		if directory.closed[0].OriginalClientExit == c.unknown {
+			t.Fatal(name, "the scratch was told", directory.closed)
 		}
 	}
 }

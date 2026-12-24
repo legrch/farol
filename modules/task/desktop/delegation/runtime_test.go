@@ -342,21 +342,20 @@ func TestSelectedProviderRefusesAnUnknownProvider(t *testing.T) {
 	delegationTestFailure(t, err, "TASK_RUNTIME_INPUT_INVALID")
 }
 
-// Only a refusal that stands alone and is not of an unknown outcome is plain.
-func TestRefusedIsOnlyAPlainRefusal(t *testing.T) {
-	for err, want := range map[error]bool{
-		RuntimeFailure(task.ErrUnavailable):                                    true,
-		RuntimeFailure(task.ErrIdentity):                                       true,
-		Refuse("TASK_RUNTIME_INPUT_INVALID"):                                   true,
-		RuntimeFailure(task.ErrUnknown):                                        false,
-		errors.Join(Refuse("TASK_RUNTIME_OWNER_UNAVAILABLE"), task.ErrUnknown): false,
-		task.ErrState: false,
+// Every code but the unknown outcome is a plain refusal.
+func TestAFailureSaysWhetherItIsAPlainRefusal(t *testing.T) {
+	for _, c := range []struct {
+		err  error
+		want bool
+	}{
+		{RuntimeFailure(task.ErrUnavailable), true},
+		{RuntimeFailure(task.ErrIdentity), true},
+		{Refuse("TASK_RUNTIME_INPUT_INVALID"), true},
+		{RuntimeFailure(task.ErrUnknown), false},
 	} {
-		if Refused(err) != want {
-			t.Fatal(err, "told", !want)
+		refusal, ok := c.err.(interface{ Refused() bool })
+		if !ok || refusal.Refused() != c.want {
+			t.Fatal(c.err, "told", !c.want)
 		}
-	}
-	if Refused(nil) {
-		t.Fatal("no failure was called a refusal")
 	}
 }

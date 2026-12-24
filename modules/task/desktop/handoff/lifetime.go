@@ -7,7 +7,6 @@ import (
 	"sync"
 
 	"github.com/legrch/farol/modules/task/app/ports/store"
-	"github.com/legrch/farol/modules/task/desktop/delegation"
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -136,6 +135,9 @@ func (s *Shared[L]) end(ctx context.Context) error {
 	var lost error
 	if unproved(failed) {
 		lost = fmt.Errorf("%w: opening: %w", task.ErrUnknown, failed)
+		s.mu.Lock()
+		s.left = true // What it left open was never closed.
+		s.mu.Unlock()
 	}
 	var none L
 	if lifetime == none {
@@ -166,7 +168,13 @@ func (s *Shared[L]) end(ctx context.Context) error {
 // unproved says that an opening may have left something open or half written:
 // only a plain refusal of the opening says that it did not.
 func unproved(err error) bool {
-	return err != nil && err != task.ErrUnavailable && !delegation.Refused(err)
+	if err == nil || err == task.ErrUnavailable {
+		return false
+	}
+	// A composition failure says itself whether it is one. A joined or a
+	// foreign error says nothing.
+	refusal, says := err.(interface{ Refused() bool })
+	return !says || !refusal.Refused()
 }
 
 // await is true once done is closed. One already closed wins over an ended ctx.
