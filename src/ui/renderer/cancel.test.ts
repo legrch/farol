@@ -126,6 +126,8 @@ describe("the owner's Stop", () => {
     });
     expect(await overtakenStart(disconnected, undefined)).toBe(disconnected);
     expect(await overtakenStart(refused, undefined, true)).toBe(refused);
+    const stopped = { ...disconnected, id: stop };
+    expect(await overtakenStart(stopped, undefined, true)).toBe(stopped);
     const unknown: Intent = { id: start, state: "unknown", code: null };
     expect(await overtakenStart(unknown, done)).toBe(unknown);
   });

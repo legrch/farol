@@ -32,7 +32,12 @@ export async function overtakenStart(
   stop: Promise<Intent> | undefined,
   resumes = false,
 ): Promise<Intent> {
-  if (resumes && result.state === "refused" && result.code === STOPPED_BY_OWNER)
+  if (
+    resumes &&
+    result.id.startsWith("settings:connector.start:") &&
+    result.state === "refused" &&
+    result.code === STOPPED_BY_OWNER
+  )
     return { ...result, cancelled: true };
   if (!stop || (result.state !== "applied" && result.state !== "refused"))
     return result;
