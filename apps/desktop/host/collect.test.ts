@@ -17,15 +17,11 @@ function closeable(log: string[], name: string) {
   return { close: () => Promise.resolve(void log.push(name)) };
 }
 
-// A removal of copies asked of Go before Quit, tracked by the cleanups that
-// Quit's closer joins.
+// The removal of an earlier run's copies asked of Go before Quit, tracked by the
+// cleanups that Quit's closer joins.
 function removing(go: ReturnType<typeof preparedBridge>) {
   const stagingCleanups = createCleanups();
-  void createPreparedTasks(
-    () => go,
-    createOperationLedger(() => null),
-    stagingCleanups,
-  ).cancel("op-1", true);
+  void createPreparedTasks(() => go, stagingCleanups).recover();
   return { stagingCleanups };
 }
 
@@ -137,8 +133,9 @@ describe("quitCollect", () => {
     "keeps a removal that %s as its own unconfirmed closer",
     async (outcome) => {
       const go = preparedBridge();
-      if (outcome === "rejects") go.cancel.mockRejectedValue(new Error("lost"));
-      else go.cancel.mockResolvedValue(done({ removed: false }));
+      if (outcome === "rejects")
+        go.recover.mockRejectedValue(new Error("lost"));
+      else go.recover.mockResolvedValue({ status: "refused", code: "X" });
       const log: string[] = [];
       const closers = quitCollect(
         ports(log, {
@@ -161,7 +158,7 @@ describe("quitCollect", () => {
         "fulfilled",
         "fulfilled",
       ]);
-      expect(go.cancel).toHaveBeenCalledExactlyOnceWith("op-1", true);
+      expect(go.recover).toHaveBeenCalledTimes(1);
     },
   );
 
@@ -200,10 +197,8 @@ describe("quitCollect", () => {
   it("leaves the attachment closer open until the removal finishes", async () => {
     let finish!: () => void;
     const go = preparedBridge();
-    go.cancel.mockReturnValue(
-      new Promise(
-        (resolve) => (finish = () => resolve(done({ removed: true }))),
-      ),
+    go.recover.mockReturnValue(
+      new Promise((resolve) => (finish = () => resolve(done({})))),
     );
     const closers = quitCollect(ports([], removing(go)))({
       deadlineAt: 5_000,
@@ -222,10 +217,8 @@ describe("quitCollect", () => {
   it("closes the core only after Go answered the removal", async () => {
     let finish!: () => void;
     const go = preparedBridge();
-    go.cancel.mockReturnValue(
-      new Promise(
-        (resolve) => (finish = () => resolve(done({ removed: true }))),
-      ),
+    go.recover.mockReturnValue(
+      new Promise((resolve) => (finish = () => resolve(done({})))),
     );
     const close = vi.fn(async () => undefined);
     const connection = { stop: async () => ({ status: "done" }) };

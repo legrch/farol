@@ -649,7 +649,6 @@ function fixture(
     operationLedger,
     preparedTasks: createPreparedTasks(
       () => prepared,
-      operationLedger,
       cells.chatTask.stagingCleanups,
     ),
     retainedConversation: createRetainedConversation(

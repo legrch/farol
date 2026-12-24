@@ -7,9 +7,6 @@ import { deepFixture } from "../../../tests/support/deep-test-fixture";
 import { ledgerBridge } from "../../../tests/support/ledger";
 import {
   done as answered,
-  prepared as preparedTask,
-  permitted,
-  finished,
   preparedBridge,
   stands,
 } from "../../../tests/support/prepared";
@@ -66,6 +63,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+const previewExpiry = "2026-12-23T00:10:00.000Z";
 const uuid = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const operationId = uuid(1);
@@ -264,7 +262,7 @@ function scene() {
         operationId: string;
       }): Promise<LedgerAnswer<ChatReadonlyPrepared>> =>
         answered({
-          expiresAt: preparedTask.expiresAt,
+          expiresAt: previewExpiry,
           bytes: "9",
           contextCharacters: 9,
         }),
@@ -392,36 +390,9 @@ function scene() {
     }),
   };
   // <task-state>
-  const staged = {
-    operationId: uuid(20),
-    attachments: preparedTask.files.map((file) => ({
-      ...file,
-      bytes: Number(file.bytes),
-    })),
-  };
-  const go = preparedBridge({
-    prepare: async (command) => {
-      events.push(`go.prepare:${command.kind}`);
-      return answered(preparedTask);
-    },
-    submit: async (command) => {
-      events.push(`go.submit:${command.operationId}`);
-      return answered(permitted);
-    },
-    finish: async (command) => {
-      events.push(`go.finish:${JSON.stringify(command)}`);
-      return answered(finished(command));
-    },
-    cancel: async (id, keepRecord) => {
-      events.push(`go.cancel:${id}:${keepRecord ? "keep" : "discard"}`);
-      return answered({ removed: true });
-    },
-  });
+  const go = preparedBridge();
   const task = {
-    staged,
     go,
-    selected: ["/fixture/a.txt"] as readonly string[] | "cancelled" | "invalid",
-    select: vi.fn(),
     discardReadonly: vi.fn(async (pending: { operationId: string }) => {
       events.push(`discardReadonly:${pending.operationId}`);
       return { status: "done" } as ReadonlyDiscard;
@@ -553,11 +524,7 @@ function scene() {
       FakeClient as unknown as typeof ReadConversationClient,
     // <task-ports>
     readonlyAccountConfirmations: task.accountConfirmations as never,
-    preparedTasks: createPreparedTasks(
-      () => state.go,
-      ledger,
-      createCleanups(),
-    ),
+    preparedTasks: createPreparedTasks(() => state.go, createCleanups()),
     retainChatGptConversation: async (state, finish) => {
       events.push(
         `retain:${state}:lane=${admission.occupied("chatgpt-task") ? "held" : "free"}`,
@@ -1881,7 +1848,7 @@ function pendingReadonly(
     bytes: 9,
     contextCharacters: 9,
     excludedPaths: [],
-    expiresAt: preparedTask.expiresAt,
+    expiresAt: previewExpiry,
     conversationMark: 0,
     ...extra,
   };
@@ -2093,7 +2060,6 @@ describe("chatgpt.prepare-readonly-task", () => {
       facts: taskFacts(s.state.snapshot as never, fixtureBuildId),
     });
     expect(s.state.ledger!.begin).not.toHaveBeenCalled();
-    expect(s.task.go.prepare).not.toHaveBeenCalled();
     expect(s.state.pendingReadonly).toEqual({
       operationId: s.core.prepareReadonlyTask.mock.calls[0]![0].operationId,
       workspaceId: fixtureWorkspaceId,
@@ -2101,7 +2067,7 @@ describe("chatgpt.prepare-readonly-task", () => {
       relativePath: "docs/readme.md",
       bytes: 9,
       contextCharacters: 9,
-      expiresAt: preparedTask.expiresAt,
+      expiresAt: previewExpiry,
       excludedPaths: expect.any(Array),
       conversationMark: 0,
     });
@@ -2150,7 +2116,7 @@ describe("chatgpt.prepare-readonly-task", () => {
       s.core.prepareReadonlyTask.mockImplementation(async () => {
         s.ports.operationLedger.stop();
         return answered({
-          expiresAt: preparedTask.expiresAt,
+          expiresAt: previewExpiry,
           bytes: "9",
           contextCharacters: 9,
         });
@@ -2593,8 +2559,6 @@ describe("chatgpt.submit-readonly-task", () => {
       });
       expect(s.clients[0]!.args).toEqual([s.core.chat]);
       expect(s.admission.occupied("chatgpt-task")).toBe(false);
-      // A read-only task has its own one-shot: no permit of the ledger.
-      expect(s.task.go.submit).not.toHaveBeenCalled();
       expect(s.route.runReadonlyTask).not.toHaveBeenCalled();
       expect(s.state.pendingReadonly).toBe(pending);
     });
@@ -2856,7 +2820,6 @@ describe("the saved conversation between a preview and its Send", () => {
         "CHATGPT_CONVERSATION_STATE_FAILED",
       );
       expect(flow.previewed(s)).toBeNull();
-      expect(s.task.go.prepare).not.toHaveBeenCalled();
       expect(failureOf(await s.run(flow.submit))).toBe(flow.notFound);
       expect(sent(s)).toEqual([]);
       expect(s.admission.occupied("chatgpt-task")).toBe(false);
@@ -2975,7 +2938,6 @@ describe("the saved conversation between a preview and its Send", () => {
       expect(failureOf(await preparing)).toBe("CHATGPT_TASK_IN_PROGRESS");
       expect(flow.previewed(s)).toBeNull();
       expect(s.core.prepareReadonlyTask).not.toHaveBeenCalled();
-      expect(s.task.go.prepare).not.toHaveBeenCalled();
       expect(failureOf(await s.run(flow.submit))).toBe(flow.notFound);
       expect(s.state.goReadonlyConversation).toBe(pinned);
       expect(pinned.client).toBe(client);

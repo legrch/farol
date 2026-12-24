@@ -82,11 +82,7 @@ function fixture(
     operationsStore: () =>
       ({ begin: async () => null, finish: async () => {} }) as never,
     statePaths: unused,
-    preparedTasks: createPreparedTasks(
-      () => preparedBridge(),
-      createOperationLedger(() => null),
-      stagingCleanups,
-    ),
+    preparedTasks: createPreparedTasks(() => preparedBridge(), stagingCleanups),
     compiledGoCore: () => null,
     configurationFailure: failure,
     codexAgentOperationActive: () => false,

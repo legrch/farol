@@ -269,11 +269,7 @@ it("reserves the chat lane before Go is asked for chatgpt.submit-readonly-task",
       ReadConversationClient,
       buildIdentity: { buildId: "controlled-build" },
       operationLedger,
-      preparedTasks: createPreparedTasks(
-        () => go,
-        operationLedger,
-        createCleanups(),
-      ),
+      preparedTasks: createPreparedTasks(() => go, createCleanups()),
       configurationFailure: (error: string) => ({ ok: false, error }) as never,
     }),
   );

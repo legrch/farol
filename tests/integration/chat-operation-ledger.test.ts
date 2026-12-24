@@ -9,7 +9,6 @@ import {
   type LedgerBridge,
   type OperationLedger,
 } from "../../apps/desktop/chat/ledger";
-import { createPreparedTasks } from "../../apps/desktop/chat/prepared";
 import {
   recoverChatGptTask,
   recoveredOperations,
@@ -21,7 +20,6 @@ import {
   type DesktopGoCore,
 } from "../../apps/desktop/core/host";
 import type { ChatTaskPage } from "../../apps/desktop/bridge/wire";
-import { createCleanups } from "../../apps/desktop/host/cleanups";
 import {
   ProductConfigurationService,
   ProductSettingsStore,
@@ -233,8 +231,8 @@ const done = <T>(answer: LedgerAnswer<T>): T => {
   return answer.value;
 };
 
-// The shared journal's preview and intent are Go's task owner's: the desktop
-// writes them only as an attachment task and its Send.
+// The shared journal's preview and intent are Go's task owner's: the app
+// has no caller of them, so these tests ask that owner directly.
 const facts = {
   buildId: build.buildId,
   settings: {
@@ -265,17 +263,8 @@ const submit = (host: DesktopGoCore, operationId: string) =>
   host.preparedTasks.submit({ operationId, facts, saved: true });
 
 // The page of a permitted Send ended: the desktop's one command over it.
-const ends = (
-  ledger: OperationLedger,
-  host: DesktopGoCore,
-  operationId: string,
-  page?: ChatTaskPage,
-) =>
-  createPreparedTasks(
-    () => host.preparedTasks,
-    ledger,
-    createCleanups(),
-  ).finish({
+const ends = (host: DesktopGoCore, operationId: string, page?: ChatTaskPage) =>
+  host.preparedTasks.finish({
     operationId,
     state: "completed",
     deltaCount: String(completed.deltaCount),
@@ -300,7 +289,6 @@ async function converses(
       async (keep) =>
         (
           await ends(
-            ledger,
             host,
             operationId,
             keep ? { routed: true, address } : undefined,
@@ -418,7 +406,7 @@ it.each([
         expect(await granted(ledger, host, operationId)).toBe(false);
         done(await attach(host, at, next));
         expect(done(await submit(host, next)).granted).toBe(true);
-        done((await ends(ledger, host, next)).record);
+        done((await ends(host, next)).record);
         done(await ledger.acknowledge(null, next));
       },
       true,
@@ -498,7 +486,7 @@ it.each([false, true])(
         else expect(done(await submit(host, operationId)).granted).toBe(true);
         if (stoppedIn === "dispatch_intent") return;
         if (deep) done(await ledger.finish(operationId, completed));
-        else done((await ends(ledger, host, operationId)).record);
+        else done((await ends(host, operationId)).record);
         if (stoppedIn === "result_retained") return;
         done(await ledger.acknowledge(attempt, operationId));
       });
@@ -567,51 +555,20 @@ it("permits one Send when two callers ask for the same operation", async () => {
   });
 });
 
-it.each(["quit", "lost"])(
-  "sends nothing over an intent with a %s answer and keeps it unknown",
-  async (how) => {
-    const at = profile();
-    const operationId = randomUUID();
-    await run(at, async (ledger, _bridge, host) => {
-      await recover(ledger);
-      done(await attach(host, at, operationId));
-      const go = host.preparedTasks;
-      // The owner answers, and with "lost" the answer does not arrive.
-      const tasks = createPreparedTasks(
-        () => ({
-          recover: () => go.recover(),
-          current: (query) => go.current(query),
-          prepare: (command) => go.prepare(command),
-          cancel: (id, keepRecord) => go.cancel(id, keepRecord),
-          finish: (command) => go.finish(command),
-          submit: async (command) => {
-            const answer = await go.submit(command);
-            return how === "lost"
-              ? { status: "unknown", code: "CHATGPT_TASK_JOURNAL_FAILED" }
-              : answer;
-          },
-        }),
-        ledger,
-        createCleanups(),
-      );
-      const permit = tasks.submit(operationId, facts, true);
-      if (how === "quit") {
-        ledger.stop();
-        expect(await permit).toMatchObject({ status: "unknown" });
-        await ledger.seal(Date.now() + 5_000, Promise.resolve());
-        return;
-      }
-      expect(await permit).toMatchObject({ status: "unknown" });
-      expect(await ledger.saved()).toBe(false);
-    });
-    await run(at, async (ledger, _bridge, host) => {
-      expect((await recover(ledger)).retained?.result).toMatchObject(
-        interrupted,
-      );
-      expect(await granted(ledger, host, operationId)).toBe(false);
-    });
-  },
-);
+it("sends nothing over an intent whose answer was lost and keeps it unknown", async () => {
+  const at = profile();
+  const operationId = randomUUID();
+  await run(at, async (ledger, _bridge, host) => {
+    await recover(ledger);
+    done(await attach(host, at, operationId));
+    // Go stored the intent; nobody uses its answer.
+    await submit(host, operationId);
+  });
+  await run(at, async (ledger, _bridge, host) => {
+    expect((await recover(ledger)).retained?.result).toMatchObject(interrupted);
+    expect(await granted(ledger, host, operationId)).toBe(false);
+  });
+});
 
 // The other record the same process keeps for the chat window.
 it("keeps the saved conversation across core processes", async () => {
@@ -759,7 +716,7 @@ it("forgets a finished result that a reset dismissed", async () => {
     const operationId = randomUUID();
     done(await attach(host, at, operationId));
     expect(done(await submit(host, operationId)).granted).toBe(true);
-    const kept = done((await ends(ledger, host, operationId)).record);
+    const kept = done((await ends(host, operationId)).record);
     let waiting: ChatGptTaskJournalRecord | null = kept;
     const handler = createConfigurationChatgpt(
       scriptedChatgptPorts({

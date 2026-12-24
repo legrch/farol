@@ -45,10 +45,9 @@ export function composeServices(
   const operationLedger = createOperationLedger(
     () => cells.desk.goCore.get()?.operations ?? null,
   );
-  // Go's prepared ChatGPT task; its removals of copies are what Quit waits for.
+  // Go's prepared ChatGPT task; its removal of old copies is what Quit waits for.
   const preparedTasks = createPreparedTasks(
     () => cells.desk.goCore.get()?.preparedTasks ?? null,
-    operationLedger,
     cells.chatTask.stagingCleanups,
     () => cells.chatTask.readonlyTask.get()?.operationId,
   );
