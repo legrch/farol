@@ -63,13 +63,6 @@ restarted | first start | create state/.config.json.*.tmp | came up, add refused
 restarted | first start | dirsync state | came up, add refused SETTINGS_UNAVAILABLE
 restarted | first start | open state | came up, add refused SETTINGS_UNAVAILABLE
 restarted | first start | open state/config.json | came up, add refused SETTINGS_UNAVAILABLE
-restarted | first start | open state/go-core/computer/computer-access.json | came up, add unknown CONNECTOR_STOP_UNCONFIRMED
-restarted | first start | open state/go-core/computer/computer-connection-check-history.json | came up, add unknown CONNECTOR_STOP_UNCONFIRMED
-restarted | first start | open state/go-core/computer/computer-connection-check-history.present | came up, add unknown CONNECTOR_STOP_UNCONFIRMED
-restarted | first start | open state/go-core/computer/computer-connection-check.json | came up, add unknown CONNECTOR_STOP_UNCONFIRMED
-restarted | first start | open state/go-core/computer/computer-connection-check.present | came up, add unknown CONNECTOR_STOP_UNCONFIRMED
-restarted | first start | open state/go-core/computer/computer-stop-prerequisite.json | came up, add unknown CONNECTOR_STOP_UNCONFIRMED
-restarted | first start | open state/go-core/computer/computer-stop-prerequisite.present | came up, add unknown CONNECTOR_STOP_UNCONFIRMED
 restarted | first start | rename state/config.json | came up, add refused SETTINGS_UNAVAILABLE
 restarted | first start | sync state/.config.json.*.tmp | came up, add refused SETTINGS_UNAVAILABLE
 restarted | first start | write state/.config.json.*.tmp | came up, add refused SETTINGS_UNAVAILABLE
