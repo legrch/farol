@@ -96,11 +96,13 @@ func (s *Service) failed(dropped int64) {
 // add writes entries. A write that failed may have written a part.
 func (s *Service) add(entries []audit.Entry) error {
 	s.known = false
+	s.forget()
 	return s.Repository.Append(entries)
 }
 
 func (s *Service) prune() {
 	s.pruned, s.known = s.Clock.Now(), false
+	s.forget()
 	if s.Repository.Prune() != nil {
 		s.failed(0)
 	}
@@ -121,6 +123,7 @@ func (s *Service) keep(writer string, counters []byte) bool {
 	if len(counters) == 0 {
 		return true
 	}
+	s.forget()
 	value, ok := audit.ParseCounters(counters)
 	return ok && audit.Writer(writer) && s.Repository.SaveCounters(writer, value) == nil
 }
