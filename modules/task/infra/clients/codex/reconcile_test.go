@@ -3,10 +3,12 @@ package codex
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"strings"
 	"testing"
+	"time"
 
-	"github.com/legrch/farol/modules/task/app/ports/client"
 	task "github.com/legrch/farol/modules/task/domain/task"
 )
 
@@ -17,16 +19,18 @@ func TestSourceOnlyNewTurnNamesExactlyOneOrCannotTell(t *testing.T) {
 		known, more bool
 		rows        []any
 		want        string
+		unread      bool
 	}{
 		"one after the known turn":        {known: true, rows: []any{added, parent}, want: "turn-lost"},
 		"older history past the known":    {known: true, more: true, rows: []any{added, parent}, want: "turn-lost"},
 		"only turn of an empty thread":    {rows: []any{added}, want: "turn-lost"},
 		"nothing after the known turn":    {known: true, rows: []any{parent}},
 		"known turn not reached":          {known: true, more: true, rows: []any{added, row("turn-other", "completed")}},
-		"known turn still running":        {known: true, rows: []any{added, row("turn-exact", "inProgress")}},
-		"known turn listed twice":         {known: true, rows: []any{parent, parent}},
-		"unrecognized status":             {known: true, rows: []any{row("turn-lost", "queued"), parent}},
-		"malformed row":                   {known: true, rows: []any{"turn-lost", parent}},
+		"known turn still running":        {known: true, rows: []any{added, row("turn-exact", "inProgress")}, unread: true},
+		"known turn gone":                 {known: true, rows: []any{added}, unread: true},
+		"known turn listed twice":         {known: true, rows: []any{parent, parent}, unread: true},
+		"unrecognized status":             {known: true, rows: []any{row("turn-lost", "queued"), parent}, unread: true},
+		"malformed row":                   {known: true, rows: []any{"turn-lost", parent}, unread: true},
 		"empty thread":                    {rows: []any{}},
 		"two turns of an empty thread":    {rows: []any{added, parent}},
 		"more turns than the empty reach": {more: true, rows: []any{added}},
@@ -51,12 +55,9 @@ func TestSourceOnlyNewTurnNamesExactlyOneOrCannotTell(t *testing.T) {
 			if tc.known {
 				known = completeRef()
 			}
-			want := client.NewTurn{Answer: client.NewTurnUnknown}
-			if tc.want != "" {
-				want = client.NewTurn{Answer: client.OneNewTurn, TurnID: tc.want}
-			}
-			if got := c.NewTurn(context.Background(), c.selection.Binding, known, "op-lost"); got != want {
-				t.Fatal(got)
+			id, found, err := c.NewTurn(context.Background(), c.selection.Binding, known, "op-lost")
+			if id != tc.want || found != (tc.want != "") || errors.Is(err, task.ErrUnknown) != tc.unread || (err != nil) != tc.unread {
+				t.Fatal(id, found, err)
 			}
 			if len(f.seen("thread/start"))+len(f.seen("turn/start"))+len(f.seen("turn/steer"))+len(f.seen("turn/interrupt")) != 0 {
 				t.Fatal("a read sent an effect")
@@ -69,8 +70,9 @@ func TestSourceOnlyNewTurnNamesExactlyOneOrCannotTell(t *testing.T) {
 // turn can be said to have come after a known one.
 func TestSourceOnlyNewTurnAfterAKnownOneNeedsTheFollowupWitness(t *testing.T) {
 	c, f := newFixture(t)
-	if got := c.NewTurn(context.Background(), c.selection.Binding, completeRef(), "op-lost"); got != (client.NewTurn{Answer: client.NewTurnUnknown}) || len(f.seen("thread/turns/list")) != 0 {
-		t.Fatal(got)
+	id, found, err := c.NewTurn(context.Background(), c.selection.Binding, completeRef(), "op-lost")
+	if id != "" || found || !errors.Is(err, task.ErrUnknown) || len(f.seen("thread/turns/list")) != 0 {
+		t.Fatal(id, found, err)
 	}
 }
 
@@ -123,12 +125,13 @@ func TestSourceOnlyNewTurnMustOpenWithTheSentMessageID(t *testing.T) {
 				}
 				return f.response(q)
 			}
-			want := client.NewTurn{Answer: client.NewTurnUnknown}
+			want := ""
 			if tc.one {
-				want = client.NewTurn{Answer: client.OneNewTurn, TurnID: "turn-lost"}
+				want = "turn-lost"
 			}
-			if got := c.NewTurn(context.Background(), c.selection.Binding, completeRef(), "op-lost"); got != want {
-				t.Fatal(got)
+			id, found, err := c.NewTurn(context.Background(), c.selection.Binding, completeRef(), "op-lost")
+			if id != want || found != tc.one || err != nil {
+				t.Fatal(id, found, err)
 			}
 		})
 	}
@@ -138,14 +141,72 @@ func TestSourceOnlyNewTurnMustOpenWithTheSentMessageID(t *testing.T) {
 // carries none.
 func TestSourceOnlyNewTurnWithoutAMessageIDCannotTell(t *testing.T) {
 	c, f := newFollowupFixture(t)
-	if got := c.NewTurn(context.Background(), c.selection.Binding, completeRef(), ""); got != (client.NewTurn{Answer: client.NewTurnUnknown}) || len(f.seen("thread/turns/list")) != 0 {
-		t.Fatal(got)
+	id, found, err := c.NewTurn(context.Background(), c.selection.Binding, completeRef(), "")
+	if id != "" || found || !errors.Is(err, task.ErrUnknown) || len(f.seen("thread/turns/list")) != 0 {
+		t.Fatal(id, found, err)
 	}
 }
 
-// Only the start of a handed off task names its message. What a Chat delegation
-// sends is pinned byte for byte.
-func TestSourceOnlyOnlyHandedOffStartsNameTheirMessage(t *testing.T) {
+// A read that fails is told apart from a thread that was read and shows no such
+// turn: it is an error, never "not found".
+func TestSourceOnlyNewTurnThatCannotBeReadIsAnError(t *testing.T) {
+	turns := map[string]any{"data": []any{map[string]any{"id": "turn-lost", "status": "inProgress"}, map[string]any{"id": "turn-exact", "status": "completed"}}, "nextCursor": nil}
+	agent := map[string]any{"turnId": "turn-lost", "item": map[string]any{"id": "item-agent", "type": "agentMessage", "text": "no user message here"}}
+	cases := map[string]struct {
+		method string
+		reply  any
+		drop   bool
+	}{
+		"membership lost":            {method: "thread/read", drop: true},
+		"another thread":             {method: "thread/read", reply: map[string]any{"thread": map[string]any{"id": "thread-other"}}},
+		"turns lost":                 {method: "thread/turns/list", drop: true},
+		"turns without rows":         {method: "thread/turns/list", reply: map[string]any{"nextCursor": nil}},
+		"turns without a cursor":     {method: "thread/turns/list", reply: map[string]any{"data": turns["data"]}},
+		"items lost":                 {method: "thread/items/list", drop: true},
+		"items without rows":         {method: "thread/items/list", reply: map[string]any{"nextCursor": nil}},
+		"items without a cursor":     {method: "thread/items/list", reply: map[string]any{"data": []any{agent}}},
+		"items of another turn":      {method: "thread/items/list", reply: map[string]any{"data": []any{map[string]any{"turnId": "turn-exact", "item": userMessage("op-lost", "")}}, "nextCursor": nil}},
+		"user message not yet paged": {method: "thread/items/list", reply: map[string]any{"data": []any{agent}, "nextCursor": "more"}},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			c, f := newFollowupFixture(t)
+			f.handle = func(q fixtureRequest) (any, bool) {
+				switch {
+				case q.method == tc.method:
+					return tc.reply, tc.drop
+				case q.method == "thread/turns/list":
+					return turns, false
+				case q.method == "thread/items/list":
+					return openedWith(q, userMessage("op-lost", "lost message")), false
+				}
+				return f.response(q)
+			}
+			id, found, err := c.NewTurn(context.Background(), c.selection.Binding, completeRef(), "op-lost")
+			if id != "" || found || !errors.Is(err, task.ErrUnknown) || len(f.seen(tc.method)) == 0 {
+				t.Fatal(id, found, err)
+			}
+		})
+	}
+	t.Run("caller gone", func(t *testing.T) {
+		c, _ := newFollowupFixture(t)
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		if id, found, err := c.NewTurn(ctx, c.selection.Binding, completeRef(), "op-lost"); id != "" || found || !errors.Is(err, task.ErrUnknown) {
+			t.Fatal(id, found, err)
+		}
+	})
+}
+
+func messageQualification(s Selection) MessageQualification {
+	return MessageQualification{Selection: s, Witness: MessageSchemaWitness{Kind: MessageSchemaKind, Protocol: s.Protocol, BaseSchemaSHA256: s.SchemaSHA256, SchemaSHA256: strings.Repeat("9", 64)}}
+}
+
+// Only the start of a handed off task names its message, and only it needs the
+// proof that the ID comes back. Without that proof a Chat delegation is sent as
+// ever and a handed off task is sent nothing. What a delegation sends is pinned
+// byte for byte, with the proof and without it.
+func TestSourceOnlyOnlyHandedOffStartsNeedAndNameTheirMessage(t *testing.T) {
 	const (
 		thread = `{"allowProviderModelFallback":false,"approvalPolicy":"never","cwd":"/fixture/writer","ephemeral":false,"model":"fixture-model","projectId":"saved-project","sandbox":"workspace-write"}`
 		turn   = `{"approvalPolicy":"never",%s"cwd":"/fixture/writer","effort":"high","input":[{"text":"source-only bounded request","type":"text"}],"model":"fixture-model","sandboxPolicy":{"networkAccess":false,"type":"workspaceWrite","writableRoots":["/fixture/writer"]},"threadId":"thread-exact"}`
@@ -163,32 +224,68 @@ func TestSourceOnlyOnlyHandedOffStartsNameTheirMessage(t *testing.T) {
 		return string(raw)
 	}
 	for _, handed := range []bool{false, true} {
-		for _, action := range []task.Action{task.Create, task.Continue} {
-			t.Run(fmt.Sprintf("%s handed %t", action, handed), func(t *testing.T) {
-				c, f := newFixture(t)
-				d := dispatch(c.selection, "op-send")
-				if action == task.Continue {
-					c, f = newFollowupFixture(t)
-					d = followupDispatch(c.selection, "op-send")
-				}
-				named := ""
-				if handed {
-					d.Intent.Parent = task.Parent{}
-					d.Intent.Admission = task.AdmissionBinding{OwnerID: "owner", SessionID: "session", TaskID: d.Intent.TaskID, TaskEpoch: 2, ParticipantID: "participant", TurnID: "farol-turn"}
-					named = `"clientUserMessageId":"op-send",`
-				}
-				if r, err := c.Dispatch(context.Background(), d, func(task.Reference) error { return nil }); err != nil || r.State != task.Known {
-					t.Fatal(r, err)
-				}
-				if got, want := sent(t, f, "turn/start"), fmt.Sprintf(turn, named); got != want {
-					t.Fatal(got)
-				}
-				if action == task.Create {
-					if got := sent(t, f, "thread/start"); got != thread {
+		for _, proven := range []bool{false, true} {
+			for _, action := range []task.Action{task.Create, task.Continue} {
+				t.Run(fmt.Sprintf("%s handed %t proven %t", action, handed, proven), func(t *testing.T) {
+					c, f := newFixture(t)
+					d := dispatch(c.selection, "op-send")
+					if action == task.Continue {
+						c, f = newFollowupFixture(t)
+						d = followupDispatch(c.selection, "op-send")
+					}
+					if proven {
+						c.message = messageQualification(c.selection)
+					}
+					named := ""
+					if handed {
+						d.Intent.Parent = task.Parent{}
+						d.Intent.Admission = task.AdmissionBinding{OwnerID: "owner", SessionID: "session", TaskID: d.Intent.TaskID, TaskEpoch: 2, ParticipantID: "participant", TurnID: "farol-turn"}
+						named = `"clientUserMessageId":"op-send",`
+					}
+					r, err := c.Dispatch(context.Background(), d, func(task.Reference) error { return nil })
+					if handed && !proven {
+						if err != nil || r.State != task.Rejected || r.Code != "TASK_CONTROL_NOT_QUALIFIED" || len(f.requests) != 0 {
+							t.Fatal(r, err, len(f.requests))
+						}
+						return
+					}
+					if err != nil || r.State != task.Known {
+						t.Fatal(r, err)
+					}
+					if got, want := sent(t, f, "turn/start"), fmt.Sprintf(turn, named); got != want {
 						t.Fatal(got)
 					}
-				}
-			})
+					if action == task.Create {
+						if got := sent(t, f, "thread/start"); got != thread {
+							t.Fatal(got)
+						}
+					}
+				})
+			}
 		}
+	}
+}
+
+func TestSourceOnlyMessageQualificationBindsWholeSelection(t *testing.T) {
+	s := testSelection()
+	options := func(q MessageQualification) Options {
+		return Options{Selection: s, Message: q, Boundary: &pipeFixture{selection: s}, Now: time.Now, Recheck: func(context.Context, task.Binding) error { return nil }}
+	}
+	if _, err := New(options(messageQualification(s))); err != nil {
+		t.Fatal(err)
+	}
+	for name, change := range map[string]func(*MessageQualification){
+		"selection":   func(q *MessageQualification) { q.Selection.ExpiresAt = q.Selection.ExpiresAt.Add(time.Second) },
+		"kind":        func(q *MessageQualification) { q.Witness.Kind = FollowupSchemaKind },
+		"baseline":    func(q *MessageQualification) { q.Witness.BaseSchemaSHA256 = strings.Repeat("e", 64) },
+		"same-digest": func(q *MessageQualification) { q.Witness.SchemaSHA256 = q.Witness.BaseSchemaSHA256 },
+	} {
+		t.Run(name, func(t *testing.T) {
+			q := messageQualification(s)
+			change(&q)
+			if c, err := New(options(q)); c != nil || !errors.Is(err, task.ErrInvalid) {
+				t.Fatal("unbound message grant accepted", err)
+			}
+		})
 	}
 }

@@ -36,6 +36,9 @@ func (c *Client) continueTurn(parent context.Context, d client.Dispatch, progres
 		!task.Text(d.Message, 8192) || strings.TrimSpace(d.Message) == "" || progress == nil {
 		return refused("CODEX_TASK_INVALID"), nil
 	}
+	if !c.sendable(i) {
+		return refused("TASK_CONTROL_NOT_QUALIFIED"), nil
+	}
 	raw, err := json.Marshal(d)
 	if err != nil {
 		return refused("CODEX_TASK_INVALID"), nil

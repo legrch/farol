@@ -4,6 +4,7 @@ package handoff_test
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"testing"
 	"time"
@@ -20,14 +21,15 @@ func handed(d clientport.Dispatch) clientport.Dispatch {
 	return d
 }
 
-func found(client *codex.Client, f *fixture, known task.Reference, d clientport.Dispatch) clientport.NewTurn {
-	return client.NewTurn(context.Background(), f.selection.Binding, known, d.Intent.OperationID)
-}
-
-var cannotTell = clientport.NewTurn{Answer: clientport.NewTurnUnknown}
-
-func one(turn string) clientport.NewTurn {
-	return clientport.NewTurn{Answer: clientport.OneNewTurn, TurnID: turn}
+// newTurn is the turn the client finds for a lost send, or none when it read the
+// thread and there is no such turn.
+func newTurn(t *testing.T, client *codex.Client, f *fixture, known task.Reference, d clientport.Dispatch) string {
+	t.Helper()
+	turnID, found, err := client.NewTurn(context.Background(), f.selection.Binding, known, d.Intent.OperationID)
+	if err != nil || found != (turnID != "") {
+		t.Fatal(turnID, found, err)
+	}
+	return turnID
 }
 
 // lose sends a dispatch whose turn/start reply never arrives, and returns the
@@ -77,7 +79,7 @@ func TestLostCreateTurnIsFoundByItsMessageID(t *testing.T) {
 	if len(turns) != 1 {
 		t.Fatal(turns)
 	}
-	if got := found(second, f, task.Reference{ThreadID: thread}, d); got != one(turns[0].id) {
+	if got := newTurn(t, second, f, task.Reference{ThreadID: thread}, d); got != turns[0].id {
 		t.Fatal(got)
 	}
 	if got, want := f.server.mutations(), (map[string]int{"thread/start": 1, "turn/start": 1}); !maps.Equal(got, want) {
@@ -97,7 +99,7 @@ func TestLostContinueTurnIsFoundAfterItsParent(t *testing.T) {
 	if len(turns) != 2 {
 		t.Fatal(turns)
 	}
-	if got := found(second, f, ref, d); got != one(turns[1].id) {
+	if got := newTurn(t, second, f, ref, d); got != turns[1].id {
 		t.Fatal(got)
 	}
 }
@@ -114,7 +116,7 @@ func TestLateStartIsUnknownUntilItRuns(t *testing.T) {
 	if turns := f.server.turns(thread); len(turns) != 0 {
 		t.Fatal(turns)
 	}
-	if got := found(second, f, known, d); got != cannotTell {
+	if got := newTurn(t, second, f, known, d); got != "" {
 		t.Fatal("an empty thread answered", got)
 	}
 	run()
@@ -122,8 +124,21 @@ func TestLateStartIsUnknownUntilItRuns(t *testing.T) {
 	if len(turns) != 1 {
 		t.Fatal(turns)
 	}
-	if got := found(second, f, known, d); got != one(turns[0].id) {
+	if got := newTurn(t, second, f, known, d); got != turns[0].id {
 		t.Fatal(got)
+	}
+}
+
+func TestLookupThatLosesTheHostIsAnError(t *testing.T) {
+	f := newFixture(t)
+	first, _ := f.client(t)
+	d := handed(f.dispatch(task.Create, "create-1", "goal", task.Reference{}))
+	thread := lose(t, first, f, d)
+	second, _ := f.client(t)
+	f.server.drop("thread/turns/list")
+	turnID, found, err := second.NewTurn(context.Background(), f.selection.Binding, task.Reference{ThreadID: thread}, d.Intent.OperationID)
+	if turnID != "" || found || !errors.Is(err, task.ErrUnknown) {
+		t.Fatal(turnID, found, err)
 	}
 }
 
@@ -136,7 +151,7 @@ func TestTurnsTheOwnerStartedSettleNothing(t *testing.T) {
 		// The same words are not the same send.
 		f.server.startByHand(t, thread, "goal")
 		second, _ := f.client(t)
-		if got := found(second, f, task.Reference{ThreadID: thread}, d); got != cannotTell {
+		if got := newTurn(t, second, f, task.Reference{ThreadID: thread}, d); got != "" {
 			t.Fatal(got)
 		}
 	})
@@ -149,7 +164,7 @@ func TestTurnsTheOwnerStartedSettleNothing(t *testing.T) {
 		hang(t, first, f, d)
 		f.server.startByHand(t, ref.ThreadID, "next")
 		second, _ := f.client(t)
-		if got := found(second, f, ref, d); got != cannotTell {
+		if got := newTurn(t, second, f, ref, d); got != "" {
 			t.Fatal(got)
 		}
 	})
@@ -162,7 +177,7 @@ func TestTurnsTheOwnerStartedSettleNothing(t *testing.T) {
 		// Two newer turns are never one, whatever they say.
 		f.server.startByHand(t, thread, "goal")
 		second, _ := f.client(t)
-		if got := found(second, f, task.Reference{ThreadID: thread}, d); got != cannotTell {
+		if got := newTurn(t, second, f, task.Reference{ThreadID: thread}, d); got != "" {
 			t.Fatal(got)
 		}
 	})

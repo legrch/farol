@@ -86,7 +86,6 @@ const HANDOFF_FIELDS: readonly SchemaField[] = (
     ["TurnStartParams", "effort", "nullable-ref:ReasoningEffort"],
     ["TurnStartParams", "sandboxPolicy", "nullable-ref:SandboxPolicy"],
     ["TurnStartParams", "approvalPolicy", "nullable-ref:AskForApproval"],
-    ["TurnStartParams", "clientUserMessageId", "string|null"],
     ["TurnStartResponse", "turn", "ref:Turn"],
     ["TurnSteerParams", "threadId", "string"],
     ["TurnSteerParams", "expectedTurnId", "string"],
@@ -193,19 +192,7 @@ function supportsHandoffValues(
         "nullable-ref:MessagePhase",
       ),
   );
-  // A start whose reply was lost is known again by the ID it was sent with.
-  const namedMessage = array(
-    child(itemsResponse, "definitions", "ThreadItem", "oneOf"),
-  ).some(
-    (variant) =>
-      array(child(variant, "properties", "type", "enum")).includes(
-        "userMessage",
-      ) &&
-      hasRequired(variant, "id", "type") &&
-      hasShape(child(variant, "properties", "clientId"), "string|null"),
-  );
   return (
-    namedMessage &&
     hasEnumValues(
       child(definitions, "SandboxMode"),
       "read-only",

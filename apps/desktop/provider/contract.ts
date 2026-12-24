@@ -393,3 +393,82 @@ export async function inspectCodexFollowupHostContract(
     schemaSha256: digest.digest("hex"),
   };
 }
+
+export type CodexMessageSchemaWitness = Readonly<{
+  kind: "codex-message-schema/v1";
+  protocol: "codex-app-server/v2";
+  baseSchemaSha256: string;
+  schemaSha256: string;
+}>;
+
+/**
+ * Independent source evidence that a turn start takes a client message ID and
+ * that the turn's user message gives it back, which a lost start of a handed off
+ * task is known again by. It decides nothing else; no serving grant.
+ */
+export async function inspectCodexMessageHostContract(
+  root: string,
+  versionOutput: string,
+): Promise<CodexMessageSchemaWitness> {
+  const base = await inspectCodexHandoffHostContract(root, versionOutput);
+  const names = [
+    "v2/TurnStartParams.json",
+    "v2/ThreadItemsListResponse.json",
+  ] as const;
+  const entries = await Promise.all(
+    names.map(async (name) => ({
+      name,
+      ...(await readSchemaFile(root, name)),
+    })),
+  );
+  const schemas = new Map(entries.map((entry) => [entry.name, entry.value]));
+  const givenBack = array(
+    child(
+      schemas.get("v2/ThreadItemsListResponse.json"),
+      "definitions",
+      "ThreadItem",
+      "oneOf",
+    ),
+  ).some(
+    (variant) =>
+      array(child(variant, "properties", "type", "enum")).includes(
+        "userMessage",
+      ) &&
+      hasRequired(variant, "id", "type") &&
+      hasShape(child(variant, "properties", "clientId"), "string|null"),
+  );
+  if (
+    !givenBack ||
+    !hasShape(
+      child(
+        schemas.get("v2/TurnStartParams.json"),
+        "properties",
+        "clientUserMessageId",
+      ),
+      "string|null",
+    )
+  )
+    contractError("CODEX_HOST_MESSAGE_UNAVAILABLE");
+  // Refuse mixed snapshots. This does not certify a running provider or account.
+  const after = await inspectCodexHandoffHostContract(root, versionOutput);
+  if (after.schemaSha256 !== base.schemaSha256)
+    contractError("CODEX_HOST_MESSAGE_UNAVAILABLE");
+  const kind = "codex-message-schema/v1" as const;
+  const digest = createHash("sha256");
+  digest.update(kind);
+  digest.update("\0");
+  digest.update(base.schemaSha256);
+  digest.update("\0");
+  for (const entry of entries) {
+    digest.update(entry.name);
+    digest.update("\0");
+    digest.update(entry.bytes);
+    digest.update("\0");
+  }
+  return {
+    kind,
+    protocol: base.protocol,
+    baseSchemaSha256: base.schemaSha256,
+    schemaSha256: digest.digest("hex"),
+  };
+}
