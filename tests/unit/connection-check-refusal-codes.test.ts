@@ -5,7 +5,9 @@ import {
 } from "../../apps/desktop/connector/connection";
 import { mappedOperationOutcome } from "../../apps/desktop/renderer/operation-outcomes";
 import { ProductConfigurationResultSchema } from "../../src/pkg/product-settings/contract";
-import { chatGptPreSubmitRemedy } from "../../src/ui/remedy";
+import { readFileSync } from "node:fs";
+import { configurationEffectOutcome } from "../../src/ui/outcome";
+import { chatGptPreSubmitRemedy, generalCheckCodes } from "../../src/ui/remedy";
 
 const ready: Parameters<typeof connectionCheckRuntimeRefusal>[0] = {
   appSelected: true,
@@ -19,17 +21,29 @@ const ready: Parameters<typeof connectionCheckRuntimeRefusal>[0] = {
 };
 
 describe("Ping runtime refusal causes", () => {
-  it.each<[string, Partial<typeof ready>, ConnectionCheckCode]>([
-    ["no app", { appSelected: false }, "CONNECTION_CHECK_CONNECTOR_NOT_SET_UP"],
+  it.each<[string, Partial<typeof ready>, ConnectionCheckCode | null]>([
+    // The Mac is connected; only the app is left to choose.
+    ["no app", { appSelected: false }, "CONNECTOR_APP_TARGET_REQUIRED"],
+    [
+      "no app and a stopped client",
+      { appSelected: false, running: false },
+      "CONNECTION_CHECK_RUNTIME_NOT_RUNNING",
+    ],
     [
       "no tunnel",
       { tunnelPresent: false },
       "CONNECTION_CHECK_CONNECTOR_NOT_SET_UP",
     ],
+    // What a stopped connection leaves: no record to compare.
     [
       "no runtime record",
-      { runtimeState: "missing" },
-      "CONNECTION_CHECK_CONNECTOR_NOT_SET_UP",
+      {
+        runtimeState: "missing",
+        buildCurrent: false,
+        generationsCurrent: false,
+        running: false,
+      },
+      "CONNECTION_CHECK_RUNTIME_NOT_RUNNING",
     ],
     [
       "unreachable runtime",
@@ -44,17 +58,23 @@ describe("Ping runtime refusal causes", () => {
     [
       "other build",
       { buildCurrent: false },
-      "CONNECTION_CHECK_CONNECTOR_NOT_SET_UP",
+      "CONNECTION_CHECK_RUNTIME_NOT_RUNNING",
     ],
     [
       "stale generation",
       { generationsCurrent: false },
-      "CONNECTION_CHECK_CONNECTOR_NOT_SET_UP",
+      "CONNECTION_CHECK_RUNTIME_NOT_RUNNING",
     ],
     ["not running", { running: false }, "CONNECTION_CHECK_RUNTIME_NOT_RUNNING"],
     [
       "unresolved effect",
       { unresolvedEffect: true },
+      "CONNECTION_CHECK_SETUP_UNRESOLVED",
+    ],
+    ["nothing wrong", {}, null],
+    [
+      "unresolved and not set up",
+      { unresolvedEffect: true, tunnelPresent: false },
       "CONNECTION_CHECK_SETUP_UNRESOLVED",
     ],
   ])("maps %s", (_name, change, code) => {
@@ -68,6 +88,9 @@ describe("Ping refusal codes", () => {
     "CONNECTION_CHECK_HOST_NOT_READY",
     "CONNECTION_CHECK_CONNECTOR_NOT_SET_UP",
     "CONNECTION_CHECK_RUNTIME_NOT_RUNNING",
+    "CHATGPT_SIGN_IN_REQUIRED",
+    "CHATGPT_ROUTE_UNAVAILABLE",
+    "CHATGPT_TASK_IN_PROGRESS",
   ] as const;
 
   it.each(codes)("%s passes the result schema and is a refusal", (code) => {
@@ -92,4 +115,34 @@ describe("Ping refusal codes", () => {
     expect(messages[1]).toContain("Try again in a moment");
     expect(messages[1]).toContain("open Setup");
   });
+});
+
+// Every refusal a check can answer is either told in its own words or listed
+// as one the general sentence serves.
+it("has a sentence for every code of the checks", () => {
+  const codes = new Set(
+    [
+      "apps/desktop/connector/check.ts",
+      "apps/desktop/connector/verify.ts",
+      "apps/desktop/connector/connection.ts",
+      "apps/desktop/configuration/deep.ts",
+    ].flatMap(
+      (file) =>
+        readFileSync(file, "utf8").match(
+          /(?<=")(?:CONNECTION_CHECK|CONNECTOR|CHATGPT|SETTINGS)_[A-Z_]+(?=")/gu,
+        ) ?? [],
+    ),
+  );
+  const untold = [...codes].filter(
+    (code) =>
+      // An unknown outcome is shown as unknown, never as a refusal.
+      configurationEffectOutcome({
+        kind: "refused",
+        result: { ok: false, error: code },
+      } as never) !== "unknown" &&
+      !code.endsWith("_OUTCOME_UNKNOWN") &&
+      chatGptPreSubmitRemedy(code) === null &&
+      !generalCheckCodes.includes(code),
+  );
+  expect(untold).toEqual([]);
 });

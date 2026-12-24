@@ -20,6 +20,7 @@ import type {
   InstalledUpdateView,
 } from "../../modules/release/contract/installed";
 import type { WindowState } from "../../pkg/ipc/shell";
+import type { EngineAction, EngineState } from "../../pkg/ipc/runtime";
 import type {
   ChatHistoryContext,
   ChatHistoryQuery,
@@ -35,6 +36,7 @@ export type PreloadApi = Readonly<{
   operations?(): Promise<unknown>;
   selfTest?(command: unknown): Promise<unknown>;
   bootstrap(): Promise<unknown>;
+  engine?(action: EngineAction): Promise<unknown>;
   configure(command: ProductConfigurationCommand): Promise<unknown>;
   chatHistory?(request: unknown): Promise<unknown>;
   retiredReplies?(request: unknown): Promise<unknown>;
@@ -141,6 +143,10 @@ export type Intent = Readonly<{
     ProductConfigurationEvidence,
     { kind: "chatgpt.readiness" }
   >;
+  /** A Full check's result is retained until the window acknowledges it. */
+  deepTestRetained?: true;
+  /** The earlier ChatGPT task whose unread result was just read. */
+  retainedTask?: string;
   /** What an explicit Ping did at each best-effort step; never a grant. */
   connectionCheck?: Readonly<{
     steps: NonNullable<
@@ -241,6 +247,12 @@ export type WindowSnapshot = Readonly<{
     rejectedMetadata?: number;
   }>;
   runtime: "starting" | "ready";
+  /** Absent until main said it: running. */
+  engine?: EngineState;
+  /** The restarts of the engine that have finished. */
+  engineRestarts?: number;
+  /** The last read did not come back: what it last said may be old. */
+  readFailed?: boolean;
   independentSession?: boolean;
   connectionStatus?: ConnectionStatusView;
   /**
@@ -361,8 +373,12 @@ export interface RendererFacade {
   acknowledgeWorkspaceEdit(operationId: string): Promise<Intent>;
   shortcuts(value: NavigationShortcuts): Promise<Intent>;
   refresh(): Promise<void>;
+  /** Try again or Quit, of an engine that keeps stopping. */
+  engine?(action: EngineAction): Promise<void>;
   refreshSignInStatus?(): void;
   refreshReadback?(): Promise<NativeRefreshResult>;
+  /** Releases a folder check that a later read could not confirm. */
+  lapseFolderCheck?(intention: string): void;
   reconcileWorkspaceReadback?(
     receipt: NativeRefreshResult,
     intention: string,

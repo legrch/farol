@@ -106,7 +106,7 @@ var inputs = map[string]check{
 		field{"version", version}, field{"protocol", exactly("codex-app-server/v2")},
 		field{"schemaSha256", digest}, field{"buildId", digest},
 		field{"taskSource", otherwise(null, nullable(taskEvidence))}),
-	"codexHostFailure": strict(nil, field{"failure", oneOf("unreachable", "unsupported")}),
+	"codexHostFailure": strict(nil, field{"failure", oneOf("unreachable", "unsupported")}, field{"version", optional(version)}),
 	"codexLive": strict(nil, field{"model", exactly("gpt-6-astra")}, field{"executableSha256", digest},
 		field{"schemaSha256", digest}, field{"buildId", digest}),
 	"codexLiveFailure":  strict(nil, field{"failure", oneOf("failed", "model_unavailable", "outcome_unknown")}),

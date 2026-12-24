@@ -2,6 +2,7 @@ import type {
   RendererFacade,
   WindowSnapshot,
 } from "../../../src/ui/renderer/contract";
+import { engineDown } from "../../../src/pkg/ipc/runtime";
 
 export function ChatBrowser({
   snapshot,
@@ -10,6 +11,8 @@ export function ChatBrowser({
   snapshot: WindowSnapshot;
   facade: RendererFacade;
 }) {
+  // Nothing about the page can be told or done while the engine is down.
+  if (engineDown(snapshot.engine)) return null;
   const intentions = [
     "chatgpt.present-browser",
     "chatgpt.open-browser",
@@ -46,7 +49,7 @@ export function ChatBrowser({
               ? `Sign-in is already open in ChatGPT. Finish there${setupDone ? "" : ", then check it in Setup"}.`
               : failed
                 ? snapshot.route === "failed"
-                  ? "ChatGPT could not be opened. The page failed to load. Return to Setup to check sign-in; navigation does not retry the page."
+                  ? "ChatGPT could not be opened. The page failed to load, crashed or stopped responding. Reload it, or check Connection in Setup."
                   : "ChatGPT could not be opened. Check Connection in Setup for details."
                 : "ChatGPT page status has not been confirmed. Check Connection for details."}
       </p>
@@ -69,6 +72,20 @@ export function ChatBrowser({
               : signingIn
                 ? "Sign-in"
                 : "Connection"}
+          </button>
+        </div>
+      )}
+      {!unknown && !pending && snapshot.route === "failed" && (
+        <div className="control-row">
+          <button
+            onClick={() =>
+              void facade.configure(
+                { kind: "chatgpt.open-browser" },
+                "settings:chatgpt.open-browser:",
+              )
+            }
+          >
+            Reload ChatGPT
           </button>
         </div>
       )}

@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import path from "node:path";
 
+import { REMOTE_COMPACTION_CAPABILITY } from "../model/build";
 import { CodexAppServerClient } from "./client";
 import { FAROL_PROVIDER_ID } from "../../../src/pkg/model-route/contract";
 
@@ -181,15 +182,26 @@ function providerRouteValid(
   }
 }
 
-function providerArguments(baseUrl: string): string[] {
+function providerArguments(
+  baseUrl: string,
+  remoteCompaction: boolean,
+): string[] {
+  const capability = remoteCompaction
+    ? `, ${REMOTE_COMPACTION_CAPABILITY}`
+    : "";
   return [
     "-c",
     `model_provider="${FAROL_PROVIDER_ID}"`,
     "-c",
-    `model_providers.${FAROL_PROVIDER_ID}={ name = "Farol", base_url = "${baseUrl}", wire_api = "responses", env_key = "FAROL_PROVIDER_TOKEN", requires_openai_auth = false, request_max_retries = 0, stream_max_retries = 0, stream_idle_timeout_ms = 120000 }`,
+    `model_providers.${FAROL_PROVIDER_ID}={ name = "Farol", base_url = "${baseUrl}", wire_api = "responses", env_key = "FAROL_PROVIDER_TOKEN", requires_openai_auth = false, request_max_retries = 0, stream_max_retries = 0, stream_idle_timeout_ms = 120000${capability} }`,
   ];
 }
 
+// A Codex that does not know the capability refuses to start over it (0.179.0
+// and later always, earlier ones under --strict-config): its process exits
+// before it answers. Only then is it started once more without the capability,
+// so that two processes never share a CODEX_HOME and a slow start changes
+// nothing. Farol refuses the compaction of such a Codex.
 export async function launchCodexAppServer(
   input: Readonly<{
     executablePath: string;
@@ -233,9 +245,6 @@ export async function launchCodexAppServer(
     environment.FAROL_PROVIDER_TOKEN = input.providerRoute.token;
   }
 
-  const provider = input.providerRoute
-    ? providerArguments(input.providerRoute.baseUrl)
-    : [];
   const start = (arguments_: readonly string[]): CodexAppServerClient => {
     const child = spawn(input.executablePath, [...arguments_], {
       cwd: input.cwd,
@@ -250,54 +259,94 @@ export async function launchCodexAppServer(
     });
   };
 
-  let mcpServerNames: string[] = [];
-  if (input.toolProfile) {
-    const discovery = start([
+  // The process left before it answered, and is known to be gone.
+  let exitedUnanswered = false;
+  const initialize = async (
+    started: CodexAppServerClient,
+    options: Readonly<{ deferReady: boolean }>,
+  ): Promise<void> => {
+    try {
+      await started.initialize(options);
+    } catch (cause) {
+      const gone = await started.close().then(
+        () => true,
+        () => false,
+      );
+      exitedUnanswered =
+        gone &&
+        cause instanceof Error &&
+        cause.message === "CODEX_APP_SERVER_EXITED";
+      throw cause;
+    }
+  };
+
+  const attempt = async (
+    remoteCompaction: boolean,
+  ): Promise<CodexAppServerClient> => {
+    const provider = input.providerRoute
+      ? providerArguments(input.providerRoute.baseUrl, remoteCompaction)
+      : [];
+    let mcpServerNames: string[] = [];
+    if (input.toolProfile) {
+      const discovery = start([
+        "app-server",
+        "--stdio",
+        ...provider,
+        ...boundedArguments(input.toolProfile, []),
+      ]);
+      try {
+        await initialize(discovery, { deferReady: true });
+        mcpServerNames = configuredMcpServerNames(
+          await discovery.request("config/read", {
+            cwd: input.cwd,
+            includeLayers: false,
+          }),
+        );
+      } finally {
+        await discovery.close().catch(() => undefined);
+      }
+    }
+
+    const client = start([
       "app-server",
       "--stdio",
       ...provider,
-      ...boundedArguments(input.toolProfile, []),
+      ...(input.toolProfile
+        ? boundedArguments(input.toolProfile, mcpServerNames)
+        : []),
     ]);
     try {
-      await discovery.initialize({ deferReady: true });
-      mcpServerNames = configuredMcpServerNames(
-        await discovery.request("config/read", {
-          cwd: input.cwd,
-          includeLayers: false,
-        }),
+      await initialize(client, {
+        deferReady: input.toolProfile !== undefined,
+      });
+      if (input.toolProfile) {
+        verifyBoundedConfig(
+          await client.request("config/read", {
+            cwd: input.cwd,
+            includeLayers: false,
+          }),
+          input.toolProfile,
+          mcpServerNames,
+        );
+        client.markReady();
+      }
+      client.remoteCompaction = provider.some((argument) =>
+        argument.includes(REMOTE_COMPACTION_CAPABILITY),
       );
-    } finally {
-      await discovery.close().catch(() => undefined);
+      return client;
+    } catch (cause) {
+      await client.close().catch(() => undefined);
+      throw cause instanceof Error &&
+        cause.message === "CODEX_APP_SERVER_CAPABILITY_POLICY_UNVERIFIED"
+        ? cause
+        : new Error("CODEX_APP_SERVER_START_FAILED");
     }
-  }
+  };
 
-  const client = start([
-    "app-server",
-    "--stdio",
-    ...provider,
-    ...(input.toolProfile
-      ? boundedArguments(input.toolProfile, mcpServerNames)
-      : []),
-  ]);
   try {
-    await client.initialize({ deferReady: input.toolProfile !== undefined });
-    if (input.toolProfile) {
-      verifyBoundedConfig(
-        await client.request("config/read", {
-          cwd: input.cwd,
-          includeLayers: false,
-        }),
-        input.toolProfile,
-        mcpServerNames,
-      );
-      client.markReady();
-    }
-    return client;
+    return await attempt(true);
   } catch (cause) {
-    await client.close().catch(() => undefined);
-    throw cause instanceof Error &&
-      cause.message === "CODEX_APP_SERVER_CAPABILITY_POLICY_UNVERIFIED"
-      ? cause
-      : new Error("CODEX_APP_SERVER_START_FAILED");
+    if (!input.providerRoute || !exitedUnanswered) throw cause;
+    return attempt(false);
   }
 }

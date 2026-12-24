@@ -68,6 +68,7 @@ describe("surface navigation wiring in main", () => {
       "nativeViewVisibility: () => cells.views.nativeViewVisibility",
       "quitInProgress: () => done.desktopAdmission.quitInProgress",
       "signInSurfaceId: base.signInSurfaceId",
+      "browserPageLost: () => cells.chat.route.get()?.pageLost() ?? false",
       "liveTaskRoutes: done.liveTaskRoutes",
       "productTasksState: done.productTasksState",
       "openLiveTaskSurface: done.openLiveTaskSurface",

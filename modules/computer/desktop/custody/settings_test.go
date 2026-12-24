@@ -51,7 +51,8 @@ func (m *memory) SaveConditional(_, _ *document.Object, _ repo.DocumentFence) re
 	return repo.DocumentWrite{Publication: repo.DocumentNotWritten}
 }
 
-func (m *memory) Fence() {}
+func (m *memory) Fence()      {}
+func (m *memory) Room() error { return nil }
 
 // Approved says no approval was ever held: a first run.
 func (m *memory) Approved(context.Context) (bool, error) { return false, nil }

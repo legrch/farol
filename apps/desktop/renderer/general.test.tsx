@@ -13,6 +13,17 @@ afterEach(() => {
     m.host.remove();
   }
 });
+type Settings = PageProps["settings"];
+const codex = (handoff: object | null, unavailable: string | null = null) =>
+  ({
+    nativeHosts: {
+      codex:
+        handoff === null
+          ? null
+          : { version: "0.177.4", taskSource: { evidence: { handoff } } },
+    },
+    setup: { hosts: { unavailable } },
+  }) as unknown as Settings;
 const base = () => ({
   environment: "preview",
   status: "current",
@@ -31,7 +42,11 @@ const base = () => ({
     },
   },
 });
-function setup(over: Record<string, unknown> = {}, update = "applied") {
+function setup(
+  over: Record<string, unknown> = {},
+  update = "applied",
+  settings: Settings = codex(null),
+) {
   const snapshot = { ...base(), ...over };
   const facade = {
     navigate: vi.fn(),
@@ -51,6 +66,7 @@ function setup(over: Record<string, unknown> = {}, update = "applied") {
         snapshot,
         facade,
         actions,
+        settings,
       } as unknown as PageProps),
     ),
   );
@@ -73,6 +89,39 @@ describe("General", () => {
       host.querySelector('section[aria-label="Something wrong?"]'),
     ).not.toBeNull();
   });
+  const notice = (settings: Settings) =>
+    setup({}, "applied", settings).host.querySelector(
+      'section[aria-label="Codex"] [role="status"]',
+    )?.textContent ?? null;
+
+  it.each([
+    "CODEX_HOST_HANDOFF_UNAVAILABLE",
+    "CODEX_HOST_SCHEMA_UNSAFE",
+    "CODEX_HOST_SCHEMA_INVALID",
+  ])("names a Codex version whose schema is refused with %s", (code) => {
+    expect(notice(codex({ status: "unavailable", code }))).toBe(
+      "This Codex version (0.177.4) is not supported yet.",
+    );
+  });
+
+  it("says what the host step says when there is no schema refusal", () => {
+    const sentence = "This Codex version is not supported yet.";
+    expect(notice(codex(null, sentence))).toBe(sentence);
+    expect(notice(codex({ status: "supported" }, sentence))).toBe(sentence);
+  });
+
+  it("says nothing of a supported Codex, nor of a check that did not finish", () => {
+    for (const settings of [
+      codex(null),
+      codex({ status: "supported" }),
+      codex({
+        status: "unavailable",
+        code: "CODEX_HOST_TASK_SOURCE_UNCONFIRMED",
+      }),
+    ])
+      expect(notice(settings)).toBeNull();
+  });
+
   it("falls back to Unavailable without an installed version", () => {
     const { host } = setup({ installedVersion: null });
     expect(host.textContent).toContain("Unavailable");

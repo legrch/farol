@@ -57,7 +57,7 @@ func (s *Service) Stopped(ctx context.Context, command StoppedCommand) (*Stopped
 // appendOwn writes one entry of the log's own, never again when unconfirmed,
 // and keeps the log within its limits as any append does: nothing may follow it.
 func (s *Service) appendOwn(entry audit.Entry) bool {
-	if s.Repository.Append([]audit.Entry{entry}) != nil {
+	if s.add([]audit.Entry{entry}) != nil {
 		s.failed(1)
 		return false
 	}

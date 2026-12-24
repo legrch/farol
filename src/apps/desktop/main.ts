@@ -21,7 +21,7 @@ import {
   announceDrainedQuit,
   createDesktopHelperLifetime,
 } from "../../modules/release/infra/native/lifetime";
-import { app } from "electron";
+import { app, dialog } from "electron";
 import { guardDiagnosticPipes } from "../../../apps/desktop/host/pipes";
 
 // The process entry: the pipes are guarded, the build identity and profile are
@@ -32,7 +32,12 @@ import { guardDiagnosticPipes } from "../../../apps/desktop/host/pipes";
 guardDiagnosticPipes([process.stdout, process.stderr]);
 const directory = __dirname;
 const declarations = readCompiledDeclarations();
-const environment = readDesktopEnvironment({ directory, app, process });
+const environment = readDesktopEnvironment({
+  directory,
+  app,
+  dialog,
+  process,
+});
 
 const host = composeDesktopHost({
   directory,

@@ -177,11 +177,15 @@ type connectorProcessNativeDouble struct {
 	groupGone     bool
 	completed     chan struct{}
 	completionErr error
-	stdoutData    []byte
-	stderrData    []byte
+	// waiting closes when the child's collector starts to wait for it.
+	waiting     chan struct{}
+	waitingOnce sync.Once
+	stdoutData  []byte
+	stderrData  []byte
 }
 
 func (n *connectorProcessNativeDouble) WaitForCompletion(ctx context.Context) error {
+	n.waitingOnce.Do(func() { close(n.waiting) })
 	select {
 	case <-n.completed:
 		return n.completionErr
@@ -299,7 +303,7 @@ func connectorProcessFixture(t *testing.T, stored ...*storedProcessJournalDouble
 	if err != nil {
 		t.Fatal(err)
 	}
-	n := &connectorProcessNativeDouble{s: s, journal: j, completed: make(chan struct{}), seal: processsvc.Seal{Digest: strings.Repeat("a", 64), WorkspaceID: "work", Root: "/disposable", Cwd: "/disposable", RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}
+	n := &connectorProcessNativeDouble{s: s, journal: j, completed: make(chan struct{}), waiting: make(chan struct{}), seal: processsvc.Seal{Digest: strings.Repeat("a", 64), WorkspaceID: "work", Root: "/disposable", Cwd: "/disposable", RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}
 	t.Cleanup(func() {
 		s.Cancel()
 		s.mutations().fixture().Gate().Lock()
@@ -347,6 +351,15 @@ func startConnectorProcessFixture(t *testing.T, s *computerConnector, n *connect
 	out, err := s.startProcess(context.Background(), connectorSlotHandle(t, s), "process-operation", "process-call", n.selectLaunch)
 	if err != nil || out == nil || out.Handle != n.Handle() {
 		t.Fatal(out, err)
+	}
+	// The child's collector runs on its own goroutine and takes the owner lock
+	// when its wait ends, which the probes of this double refuse to meet. A
+	// collector that had yet to run would end its wait at once after the test
+	// made the outcome unknown, so the test goes on only once it waits.
+	select {
+	case <-n.waiting:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the child's collector did not start to wait")
 	}
 	return out
 }

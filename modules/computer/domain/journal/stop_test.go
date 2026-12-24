@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -395,5 +396,76 @@ func TestStopCertificateGoldenBytes(t *testing.T) {
 	var read StopCertificate
 	if err := json.Unmarshal([]byte(want), &read); err != nil || read != value {
 		t.Error("certificate no longer reads", err)
+	}
+}
+
+// A released entry restricts nothing and stays where it is: a successor is
+// admitted after it and binds as any Stop. The release is never stored.
+func TestStopReleasedEntryBindsNothingAndItsSuccessorTakesItsPlace(t *testing.T) {
+	l, _, err := (StopLedger{Entries: []StopEntry{}}).Begin(stopTestRequest(1))
+	if err != nil || !l.Pending() || !l.Unfinished() {
+		t.Fatal(err)
+	}
+	released := l.Clone()
+	released.Released = l.Entries[0].Request.OperationID
+	if released.Pending() || !released.Unfinished() || !released.Clone().Valid() || released.Clone().Pending() {
+		t.Fatal("a released entry still restricts, or passes for finished")
+	}
+	raw, err := json.Marshal(released)
+	if err != nil || strings.Contains(string(raw), "eleased") {
+		t.Fatal("the release was stored", string(raw), err)
+	}
+	next, admitted, err := released.Begin(stopTestRequest(2))
+	if err != nil || !admitted || !next.Pending() || next.Released != "" || len(next.Entries) != 1 ||
+		next.Entries[0].Request != stopTestRequest(2) || len(released.Entries) != 1 || released.Entries[0].Request != stopTestRequest(1) {
+		t.Fatal(next, err)
+	}
+	two := StopLedger{Entries: []StopEntry{l.Entries[0], next.Entries[0]}}
+	if two.Valid() {
+		t.Fatal("two unfinished entries, which an earlier version refuses to read")
+	}
+	without, held := released.WithoutReleased()
+	if !held || len(without.Entries) != 0 || without.Entries == nil || !without.Valid() || without.Unfinished() {
+		t.Fatal(without, held)
+	}
+	if _, held := l.WithoutReleased(); held {
+		t.Fatal("an entry that restricts was given up")
+	}
+}
+
+// Making room takes the oldest history alone: nothing while an entry restricts,
+// and never one that is kept.
+func TestStopRetireTakesTheOldestEntryThatNothingKeeps(t *testing.T) {
+	none := func(string) bool { return false }
+	l := StopLedger{Entries: []StopEntry{}}
+	for n := 1; n <= 3; n++ {
+		next, _, err := l.Begin(stopTestRequest(n))
+		if err != nil {
+			t.Fatal(n, err)
+		}
+		if _, gone := next.Retire(none); gone {
+			t.Fatal(n, "an entry went while one restricts")
+		}
+		e, _ := next.Find(stopTestRequest(n).OperationID)
+		e.Phase, e.Refusal = StopRefusedBeforeDispatch, "cancelled_before_dispatch"
+		l = stopNext(t, next, e)
+	}
+	left := func(l StopLedger) (ids []string) {
+		for _, e := range l.Entries {
+			ids = append(ids, e.Request.OperationID)
+		}
+		return ids
+	}
+	all := left(l)
+	out, gone := l.Retire(none)
+	if !gone || !slices.Equal(left(out), all[1:]) || !out.Valid() || out.Pending() || !slices.Equal(left(l), all) {
+		t.Fatal(gone, left(out))
+	}
+	out, gone = l.Retire(func(id string) bool { return id == all[0] })
+	if !gone || !slices.Equal(left(out), []string{all[0], all[2]}) {
+		t.Fatal(gone, left(out))
+	}
+	if out, gone = l.Retire(func(string) bool { return true }); gone || !slices.Equal(left(out), all) {
+		t.Fatal("a kept entry went", left(out))
 	}
 }

@@ -142,7 +142,7 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 	}
 	// verify: a fresh session goes past an inherited Stop of the launch root
 	// before anything below creates a thing, and holds it until all of it ran.
-	return r.launch.pipe.Begin(ctx, memberdesktop.Earlier{Fresh: launch.StartupMode == "fresh", Drained: launch.PreviousHostDrainConfirmed}, func(ctx context.Context) error {
+	return r.begin(ctx, memberdesktop.Earlier{Fresh: launch.StartupMode == "fresh", Drained: launch.PreviousHostDrainConfirmed, Stop: r.settleStop}, func(ctx context.Context) error {
 		lifetime := r.lifetime.Context()
 		scope := journal.Scope{ProfileID: launch.Profile.ProfileID, BackendGeneration: generation}
 		peer := wire.Context{ProfileId: launch.Profile.ProfileID, BackendGeneration: generation}
@@ -159,7 +159,7 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 			return err
 		}
 		// open: the Access Store.
-		r.store, err = accessrepo.OpenMode(launch.StoreMode, stores.computer.Path, stores.binding(), accessrepo.Clock{})
+		r.store, err = accessrepo.OpenMode(ctx, launch.StoreMode, stores.computer.Path, stores.binding(), accessrepo.Clock{})
 		if err != nil {
 			return err
 		}
@@ -302,10 +302,7 @@ func (r *nativeRuntime) release() error {
 		sealContexts(r.contexts), CloseTasks(r.turns, r.liveTasks),
 		desktop.Owned(r.results, (*result.Native).Close),
 		desktop.Owned(r.journal, (*chatrepo.Repository).Close),
-		r.releaseStore,
-		desktop.Owned(r.mutationStore, (*mutationrepo.Repository).Close),
-		desktop.Owned(r.handoffRepo, (*handoffrepo.Repository).Close),
-		desktop.Owned(r.fresh, (*fresh.Session).Close),
+		r.handOver,
 		desktop.Owned(r.profile, (*profile.Qualified).Close),
 	)
 	r.connector.Stopped(closed) // Last: how the stop the closing flush began ended.

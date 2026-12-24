@@ -75,7 +75,7 @@ func (s *Service) Append(ctx context.Context, command AppendCommand) (*AppendRes
 	}
 	outcome := Kept
 	if len(entries) > 0 {
-		if s.Repository.Append(entries) != nil {
+		if s.add(entries) != nil {
 			outcome = Unknown
 			counted.WriteFailures++
 			counted.DroppedEntries += int64(len(entries))
