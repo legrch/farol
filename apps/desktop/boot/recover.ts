@@ -106,6 +106,7 @@ function openChatRoute(
         recordSignInOutcome: done.recordChatGptSignInOutcome,
         blocked: done.chatGptSignInBlocked,
         applyLayout: done.applyLayout,
+        notice: base.pageNotice,
         writeError: (line) => console.error(line),
       }),
     ),
