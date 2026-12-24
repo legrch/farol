@@ -101,41 +101,6 @@ drain that begins meanwhile finds the task. While Go holds tasks off neither
 reaches the page, and the prompt stays with the owner. A follow-up observes no
 account.
 
-## Attachment preview
-
-`chatgpt.prepare-attachment-task`.
-
-| step                                                    | owner   | a kill after it leaves                                    |
-| ------------------------------------------------------- | ------- | --------------------------------------------------------- |
-| take the lane and the mark, ask whether one may be made | desktop | nothing                                                   |
-| cancel a preview that no longer stands                  | Go      | its record acknowledged, or prepared; its copies gone     |
-| the file picker, then the lane and the mark again       | desktop | nothing                                                   |
-| copy the picked files, then record the operation        | Go      | copies, and with the record `prepared`; the start removes |
-
-## Attachment Send
-
-`chatgpt.submit-attachment-task`. The desktop asks Go before the page and once
-after it: the steps marked `submit` are `chat.task.submit` and those marked
-`finish` are `chat.task.finish`.
-
-| step                                                     | owner       | a kill after it leaves                                          |
-| -------------------------------------------------------- | ----------- | --------------------------------------------------------------- |
-| the mark and the running conversation                    | desktop     | `prepared`: the start gives it up                               |
-| judge the preview and the mark; give up one that is over | Go `submit` | `prepared`, or acknowledged                                     |
-| record the intent, then write the message                | Go `submit` | `dispatch_intent`: unknown, the journal stays closed            |
-| drive the page; the last look directly before the click  | desktop     | `dispatch_intent`, sent or not: unknown                         |
-| remove the copies                                        | Go `finish` | `dispatch_intent`; copies that stayed go at the next start      |
-| keep the address of the conversation                     | Go `finish` | `dispatch_intent` and the saved address                         |
-| keep the result                                          | Go `finish` | `result_retained`: shown again by the next start, not delivered |
-| record what was seen of ChatGPT in the settings          | desktop     | the same                                                        |
-| the owner acknowledges: the settings, then the ledger    | desktop     | `delivery_acknowledged`                                         |
-
-Go does not ask for the page itself: a page run takes minutes, and what the core
-may ask of the host is answered within seconds. The permit is the answer to
-`submit`, and what the page did is the body of `finish`. Neither is sent twice.
-Where `finish` is lost, the ledger holds the intent, or the result, and the next
-start reads it.
-
 ## Deep test and connection test
 
 `chatgpt.run-deep-test`, with a journal of its own for each check. The desktop
@@ -156,13 +121,13 @@ An intent that may be stored permits no Send and is given no result: the next
 start reads it. After such an answer, or a result that was not kept, neither Go
 nor the desktop begins another check in that process.
 
-## Reset, and the result of an earlier run
+## The result of an earlier run
 
-| operation                     | steps                                                                                       | owner   | a kill between them leaves                |
-| ----------------------------- | ------------------------------------------------------------------------------------------- | ------- | ----------------------------------------- |
-| `chatgpt.reset-conversation`  | remove the saved conversation and give its operation up in one command, then empty the page | Go      | the record gone; the page is empty anyhow |
-| `chatgpt.recover-task-result` | show the result that the start read from the ledger                                         | desktop | nothing: it writes nothing                |
-| `chatgpt.ack-task-result`     | record what the result says of ChatGPT in the settings, then acknowledge in the ledger      | desktop | the settings written, the result kept     |
+| operation                     | steps                                                                                  | owner   | a kill between them leaves        |
+| ----------------------------- | -------------------------------------------------------------------------------------- | ------- | --------------------------------- |
+| `chatgpt.recover-task-result` | show the result that the start read from the ledger                                    | desktop | nothing: it writes nothing        |
+| `chatgpt.ack-task-result`     | record what the result says of ChatGPT in the settings, then acknowledge in the ledger | desktop | the settings written, result kept |
 
-These three keep the order they had. A reset is one Go command and the emptying of
-the page. The other two write the settings, whose owner is not Chat's.
+Both write the settings or nothing, and the settings' owner is not Chat's. Go also
+has the removal of the saved conversation (`chat.conversation.remove`) and the
+attachment task (`chat.task.*`); the desktop sends no command that reaches them.

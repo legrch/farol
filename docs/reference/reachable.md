@@ -31,6 +31,18 @@ no setting, command or environment variable changes.
 | Fences an earlier build's summaries raised                                                             | Every Computer tool call                      | Refused while a record stays         | `modules/computer/domain/fence/admission.go:31`                                    | A record on disk, whatever the flag says                                      |
 | Product agent                                                                                          | Nobody                                        | Task dispatch                        | `apps/desktop/task/dispatch.ts:81`                                                 | `FAROL_BACKED_PRODUCT_AGENT_ENABLED`                                          |
 
+## Commands no control sends that are kept
+
+| Command                       | What holds it                                                                            |
+| ----------------------------- | ---------------------------------------------------------------------------------------- |
+| `chatgpt.verification-return` | the policy test `tests/unit/shell-action-policy.test.ts`                                 |
+| `computer.search-workspace`   | the launch manifest `tooling/runtime-launch-manifest.mjs` pins its route to Go           |
+| `computer.list-workspace`     | the disclosure journey in `tests/e2e/go-core-startup.e2e.mjs`: Go lists no excluded name |
+
+The workspace rename, `computer.update-exclusions`, `general.update`, the guarded
+edit of a file, `model.*` and `host.*` are abilities with no control in this
+window; keeping or removing them is the owner's decision.
+
 Sheet names live in `apps/desktop/renderer/navigation-destinations.ts`. A sheet
 nothing opens is listed there as closed, and
 `tests/unit/desktop-sheet-openers.test.ts` holds every other one to having an
