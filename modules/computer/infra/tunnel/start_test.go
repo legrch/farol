@@ -207,8 +207,9 @@ func TestStartNeverJoinsAClientThatDoesNotEnd(t *testing.T) {
 // A start that waits for the lock is withdrawn like any other preparation.
 func TestAStartThatWaitsForTheLockIsWithdrawn(t *testing.T) {
 	for name, withdraw := range map[string]func(*harness, *atomic.Bool){
-		"by a Stop":     func(h *harness, _ *atomic.Bool) { must(h.t, h.supervisor.Stop()) },
-		"by the caller": func(_ *harness, refused *atomic.Bool) { refused.Store(true) },
+		"by a Stop":                 func(h *harness, _ *atomic.Bool) { must(h.t, h.supervisor.Stop()) },
+		"by the caller":             func(_ *harness, refused *atomic.Bool) { refused.Store(true) },
+		"by the start's withdrawal": func(_ *harness, refused *atomic.Bool) { refused.Store(true) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newHarness(t, "ready")
@@ -217,12 +218,18 @@ func TestAStartThatWaitsForTheLockIsWithdrawn(t *testing.T) {
 			must(t, err)
 			defer held.Close()
 			var refused atomic.Bool
-			h.start.Check = func(context.Context) error {
+			question := func(context.Context) error {
 				if refused.Load() {
 					return errors.New("no")
 				}
 				return nil
 			}
+			if name == "by the start's withdrawal" {
+				h.start.Wait = question
+			} else {
+				h.start.Check = question
+			}
+			h.supervisor.limits.held = 15 * time.Second
 			waiting := h.waiting()
 			started := later(func() error {
 				_, err := h.run()

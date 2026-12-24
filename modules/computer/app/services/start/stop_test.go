@@ -454,6 +454,30 @@ func TestAFreshSessionClosesOnlyItsOwnSession(t *testing.T) {
 	}
 }
 
+// A start that waits for an earlier client's lock is woken by the Stop, which
+// waits for that start before it asks the tunnel.
+func TestTheStopWakesAStartThatWaitsForTheLock(t *testing.T) {
+	w, s := newWorld(t, "stopped")
+	waiting := make(chan struct{})
+	w.hooks["lock-held"] = func() { close(waiting) }
+	started := make(chan Outcome, 1)
+	go func() {
+		result, err := s.Start(context.Background(), StartCommand{})
+		if err == nil {
+			started <- result.Outcome
+		}
+		close(started)
+	}()
+	<-waiting
+	if outcome := stop(t, s, context.Background(), StopCommand{Owner: true}); outcome.Status != Done {
+		t.Fatal(outcome.Status, outcome.Code, w.calls())
+	}
+	<-started
+	if w.called("waited-out") || w.called("start") || !w.called("tunnel-stop") {
+		t.Fatal(w.calls())
+	}
+}
+
 // A Stop that nobody confirmed restricts every start but a repair, which
 // confirms it: the fresh session's short way is closed until then.
 func TestAStopNobodyConfirmedRestrictsAPlainStart(t *testing.T) {

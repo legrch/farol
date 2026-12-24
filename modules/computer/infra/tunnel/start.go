@@ -122,7 +122,7 @@ func (s *Supervisor) prepare(ctx context.Context, start client.TunnelStart) (att
 	if !admitted(ctx, start.Check) {
 		return nil, nil, errWithdrawn
 	}
-	taken, err := s.awaitLock(ctx, start.Check)
+	taken, err := s.awaitLock(ctx, start.Check, start.Wait)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -152,8 +152,9 @@ func (s *Supervisor) prepare(ctx context.Context, start client.TunnelStart) (att
 
 // awaitLock takes the lock the next client inherits. A backend that was killed
 // loses its own locks before its anchor has ended the group, so an earlier
-// client may still be at work: its end is waited for, a bounded time.
-func (s *Supervisor) awaitLock(ctx context.Context, check func(context.Context) error) (*os.File, error) {
+// client may still be at work: its end is waited for, a bounded time. Both
+// questions are asked after every wait.
+func (s *Supervisor) awaitLock(ctx context.Context, check, wait func(context.Context) error) (*os.File, error) {
 	deadline := s.system.now().Add(s.limits.held)
 	for {
 		lock, err := tryLock(lockFile(s.config.Root))
@@ -167,7 +168,7 @@ func (s *Supervisor) awaitLock(ctx context.Context, check func(context.Context) 
 		case <-ctx.Done():
 		case <-s.system.after(s.limits.poll):
 		}
-		if !admitted(ctx, check) {
+		if !admitted(ctx, check) || !admitted(ctx, wait) {
 			return nil, errWithdrawn
 		}
 	}

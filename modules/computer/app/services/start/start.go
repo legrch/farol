@@ -488,7 +488,7 @@ func (a *attempt) tunnel(held connector.Settings, selected client.TunnelExecutab
 		BuildID: deps.BuildID, LaunchContractSHA256: opened.LaunchSHA256,
 		// Confirm is the last question before the one attempt, so it hears a
 		// cancellation and an expiry; Check is asked during the wait too.
-		Check: question(a.alive), Confirm: question(a.permitted),
+		Check: question(a.alive), Wait: question(a.permitted), Confirm: question(a.permitted),
 	})
 	a.sent = err == nil || failure.Of(err) == failure.Unknown
 	// A withdrawn start that did not end ready records nothing, however its end
