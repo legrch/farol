@@ -311,7 +311,7 @@ function ConnectMac({
         </p>
       )}
 
-      {!connected && !failed && !helperMissing && !busy && (
+      {!connected && !failed && !helperMissing && !busy && !recovering && (
         <p className="description">
           Enter your tunnel ID and key, then connect.
         </p>

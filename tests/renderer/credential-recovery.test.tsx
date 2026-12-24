@@ -544,7 +544,7 @@ describe("Setup Connect this Mac page over a recoverable credential fence", () =
     };
     const h = await setup(value);
     await change(h.inputs()[1]!, key);
-    expect(h.button("Connect")!.disabled).toBe(true);
+    expect(h.button("Save and connect")!.disabled).toBe(true);
     expect(h.hintText()).toBeUndefined();
     expect(h.gateText()).toContain("Refresh status");
   });
