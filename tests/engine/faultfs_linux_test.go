@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -114,8 +115,9 @@ type disk struct {
 	fail    *step
 	how     failure
 	fired   bool
-	// slow is how long each call of a slow volume takes.
-	slow time.Duration
+	// slow is how long each call of a slow volume takes. An engine that left may
+	// still be served when it changes.
+	slow atomic.Int64
 	// served ends once no process of the engines holds the filter any more.
 	served sync.WaitGroup
 }
@@ -241,7 +243,7 @@ func (d *disk) serve(listener int) {
 		if errno := d.due(n); errno != 0 {
 			reply = verdict{ID: n.ID, Error: -int32(errno)}
 		}
-		time.Sleep(d.slow)
+		time.Sleep(time.Duration(d.slow.Load()))
 		// A signal that met the lock left the caller unanswered.
 		for control(unix.SECCOMP_IOCTL_NOTIF_SEND, unsafe.Pointer(&reply)) == unix.EINTR {
 		}

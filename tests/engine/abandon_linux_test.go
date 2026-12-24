@@ -149,7 +149,7 @@ func TestAFirstStartIsGivenUpAtAnyOfItsFileCalls(t *testing.T) {
 func TestAStartOverASlowVolumeIsGivenUp(t *testing.T) {
 	t.Parallel()
 	fx, d, _ := served(t)
-	d.slow = 100 * time.Millisecond
+	d.slow.Store(int64(100 * time.Millisecond))
 	for _, after := range []time.Duration{200 * time.Millisecond, 2 * time.Second, 6 * time.Second} {
 		d.arm(nil, failure{})
 		e := fx.launch(t)
@@ -159,7 +159,7 @@ func TestAStartOverASlowVolumeIsGivenUp(t *testing.T) {
 		e.departs(t, d, after)
 		t.Logf("asked %s into the start, the engine left %s later", after, time.Since(asked))
 	}
-	d.slow = 0
+	d.slow.Store(0)
 	fx.start(t).ok("computer.launch.observe", struct{}{}, "")
 }
 
