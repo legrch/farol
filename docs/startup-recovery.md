@@ -172,10 +172,31 @@ It holds the existing fresh-session, lifecycle, handoff and result
 claims when present. The fresh-session claim is a retained flock resource, not a
 permanent restriction on future capabilities. Busy, partial or changed claims
 refuse. Each new `chat/fresh-<generation-hash>/chat` is created exclusively and
-never reopened. Earlier session directories are retained, so admission lists the
-root in bounded batches and sets no total entry ceiling on it. Original Chat,
-mutation and Task journals remain in place.
+never reopened. An earlier session directory that holds anything is retained, so
+admission lists the root in bounded batches and sets no total entry ceiling on
+it. Original Chat, mutation and Task journals remain in place.
 Historical UNKNOWN stays UNKNOWN. Every native request rechecks retained claims.
+
+### Former sessions that hold nothing
+
+Every fresh start leaves a session directory, also one in which nothing was said.
+Before it creates its own, a start removes the former ones that hold nothing,
+under its exclusive Chat root lock, so that no session is live. Nothing opens a
+former session: only the process that made one knows its path, and the names are
+read only by admission itself. "Nothing" is exactly what the three owners of a
+session write before the first message, or a part of it:
+
+- an empty `chat-handoff.claim` and an empty `chat-lifecycle.claim`;
+- a `chat-lifecycle.json` that is byte for byte the first record of the backend
+  the directory is named after, with no write, retirement or predecessor;
+- a `chat-results` directory that holds only the claim which binds an empty
+  store, or an empty one.
+
+Any other name or byte, another mode or owner, a second link, a held lock or a
+failed call keeps the whole session. Removal goes from the deepest file up, each
+journal before its claim, so an interrupted removal leaves a part of nothing that
+a later start removes. The root's claim stays, and with it the refusal of
+ordinary owners below.
 
 ### Chat root lock
 

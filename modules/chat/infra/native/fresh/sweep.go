@@ -1,0 +1,233 @@
+//go:build darwin || linux
+
+package fresh
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"io"
+	"os"
+	"strings"
+
+	"github.com/legrch/farol/modules/chat/domain/journal"
+	"github.com/legrch/farol/pkg/descriptor"
+	"golang.org/x/sys/unix"
+)
+
+// Every fresh start leaves a session directory, whether or not anything was said
+// in it, and nothing ever opens a former one: its path is known only to the
+// process that made it, and the names are read only here and in Share, which
+// refuses the root whether or not they are there. A session that holds nothing is
+// removed by a later start, under its exclusive lock of the root, so that no
+// session is live. "Nothing" is exactly what the three owners of a session write
+// before the first message:
+//
+//	chat/chat-handoff.claim                  empty
+//	chat/chat-lifecycle.claim                empty
+//	chat/chat-lifecycle.json                 the first record of one backend, with no write
+//	chat/chat-results/chat-results.claim     what binds an empty result store, or empty
+//
+// or a part of it, which an interrupted start or removal leaves. Anything else,
+// a byte, a name, a mode, a held lock or a failed call, keeps the session.
+
+// untouchedBytes bounds a file of such a session; a longer one holds more.
+const untouchedBytes = 4096
+
+const (
+	chatChild    = "chat"
+	handoffName  = "chat-handoff.claim"
+	journalClaim = "chat-lifecycle.claim"
+	journalName  = "chat-lifecycle.json"
+	resultsChild = "chat-results"
+	resultsName  = "chat-results.claim"
+)
+
+// sweep removes the former sessions under the locked root that hold nothing. It
+// reports no failure: what it cannot prove or remove stays.
+func sweep(ctx context.Context, root int, profileID string, uid uint32) {
+	// A name removed under the listing only lets it skip one to a later start.
+	_ = list(ctx, root, func(name string) error {
+		digest, session := strings.CutPrefix(name, "fresh-")
+		if raw, err := hex.DecodeString(digest); session && err == nil && len(raw) == sha256.Size && strings.ToLower(digest) == digest {
+			discard(ctx, root, name, digest, profileID, uid)
+		}
+		return nil
+	})
+}
+
+// untouched is one directory of a session that was proven to hold nothing: the
+// open directory and the names to remove from it.
+type untouched struct {
+	root  *os.File
+	held  []*os.File // the directory, and the files whose lock is held
+	uid   uint32
+	names []string
+}
+
+func (u *untouched) close() {
+	for _, f := range u.held {
+		_ = f.Close()
+	}
+}
+
+// discard removes one session where it holds nothing.
+func discard(ctx context.Context, root int, name, digest, profileID string, uid uint32) {
+	u := &untouched{uid: uid}
+	defer u.close()
+	session, ok := u.directory(root, name)
+	if !ok {
+		return
+	}
+	inside, ok := u.entries(ctx, session, chatChild)
+	if !ok {
+		return
+	}
+	var chat, results int
+	var chatNames, resultNames []string
+	if len(inside) != 0 {
+		if chat, ok = u.directory(session, chatChild); !ok {
+			return
+		}
+		// The owners of a session hold this directory shared while they live.
+		if descriptor.Flock(ctx, chat, unix.LOCK_EX) != nil {
+			return
+		}
+		if chatNames, ok = u.entries(ctx, chat, handoffName, journalClaim, journalName, resultsChild); !ok {
+			return
+		}
+	}
+	for _, leaf := range chatNames {
+		switch leaf {
+		case handoffName, journalClaim:
+			if raw, ok := u.file(ctx, chat, leaf); !ok || len(raw) != 0 {
+				return
+			}
+		case journalName:
+			if raw, ok := u.file(ctx, chat, leaf); !ok || !emptyJournal(raw, digest, profileID) {
+				return
+			}
+		case resultsChild:
+			if results, ok = u.directory(chat, leaf); !ok {
+				return
+			}
+			if resultNames, ok = u.entries(ctx, results, resultsName); !ok {
+				return
+			}
+			for _, leaf := range resultNames {
+				if raw, ok := u.file(ctx, results, leaf); !ok || len(raw) != 0 && !emptyResults(raw, profileID) {
+					return
+				}
+			}
+		}
+	}
+	// Deepest first, and each journal before the claim that guards it: what a
+	// failure leaves is still a part of nothing.
+	remove := func(at int, leaf string, flags int) bool { return unix.Unlinkat(at, leaf, flags) == nil }
+	for _, leaf := range resultNames {
+		if !remove(results, leaf, 0) {
+			return
+		}
+	}
+	for _, leaf := range []string{resultsChild, journalName, handoffName, journalClaim} {
+		flags := 0
+		if leaf == resultsChild {
+			flags = unix.AT_REMOVEDIR
+		}
+		for _, present := range chatNames {
+			if present == leaf && !remove(chat, leaf, flags) {
+				return
+			}
+		}
+	}
+	if len(inside) != 0 && !remove(session, chatChild, unix.AT_REMOVEDIR) {
+		return
+	}
+	_ = remove(root, name, unix.AT_REMOVEDIR)
+}
+
+// directory opens a private directory of this user.
+func (u *untouched) directory(at int, leaf string) (int, bool) {
+	fd, err := unix.Openat(at, leaf, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return -1, false
+	}
+	u.held = append(u.held, os.NewFile(uintptr(fd), leaf))
+	var found unix.Stat_t
+	return fd, unix.Fstat(fd, &found) == nil && uint32(found.Mode) == unix.S_IFDIR|0700 && found.Uid == u.uid
+}
+
+// entries lists a directory that holds no other names than these.
+func (u *untouched) entries(ctx context.Context, directory int, allowed ...string) (names []string, ok bool) {
+	err := list(ctx, directory, func(name string) error {
+		for _, expected := range allowed {
+			if name == expected {
+				names = append(names, name)
+				return nil
+			}
+		}
+		return errUnexplainedEntry
+	})
+	return names, err == nil
+}
+
+// file reads a small private file that nothing locks, and keeps it locked.
+func (u *untouched) file(ctx context.Context, at int, leaf string) ([]byte, bool) {
+	fd, err := unix.Openat(at, leaf, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return nil, false
+	}
+	f := os.NewFile(uintptr(fd), leaf)
+	u.held = append(u.held, f)
+	var found unix.Stat_t
+	if unix.Fstat(fd, &found) != nil || uint32(found.Mode) != unix.S_IFREG|0600 || found.Uid != u.uid || found.Nlink != 1 || found.Size > untouchedBytes {
+		return nil, false
+	}
+	if descriptor.Flock(ctx, fd, unix.LOCK_EX) != nil {
+		return nil, false
+	}
+	raw, err := io.ReadAll(io.LimitReader(f, untouchedBytes+1))
+	return raw, err == nil && int64(len(raw)) == int64(found.Size)
+}
+
+// emptyJournal says whether raw is exactly the record a lifecycle journal begins
+// with, for the backend the session is named after: no write, no retirement and
+// no predecessor. The bytes are compared whole, so that a field this does not
+// know, or one said twice, keeps the session.
+func emptyJournal(raw []byte, digest, profileID string) bool {
+	var first struct {
+		Root         journal.Root  `json:"root"`
+		Incarnations []string      `json:"incarnations"`
+		Retirement   *struct{}     `json:"retirement"`
+		Version      int           `json:"version"`
+		Scope        journal.Scope `json:"scope"`
+		Writes       []struct{}    `json:"writes"`
+	}
+	if json.Unmarshal(raw, &first) != nil {
+		return false
+	}
+	sum := sha256.Sum256([]byte(first.Scope.BackendGeneration))
+	if first.Version != 3 || first.Scope.ProfileID != profileID || hex.EncodeToString(sum[:]) != digest {
+		return false
+	}
+	first.Incarnations, first.Retirement, first.Writes = []string{first.Scope.BackendGeneration}, nil, []struct{}{}
+	canonical, err := json.Marshal(first)
+	return err == nil && bytes.Equal(raw, canonical)
+}
+
+// emptyResults says whether raw is exactly the binding a result store of this
+// profile begins with. It names the store's roots and holds no result.
+func emptyResults(raw []byte, profileID string) bool {
+	var binding struct {
+		Version           uint32
+		ProfileID         string
+		Root, StorageRoot journal.Root
+	}
+	if json.Unmarshal(raw, &binding) != nil || binding.Version != 1 || binding.ProfileID != profileID {
+		return false
+	}
+	canonical, err := json.Marshal(binding)
+	return err == nil && bytes.Equal(raw, canonical)
+}

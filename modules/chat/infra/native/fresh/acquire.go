@@ -27,9 +27,9 @@ var (
 // scanBatch bounds the names held at once while the root is listed.
 const scanBatch = 128
 
-// list visits the names under the pinned root a batch at a time. Every session
-// leaves its directory and history is append-only, so there is no total ceiling
-// to apply.
+// list visits the names under a pinned directory a batch at a time. Every
+// session that holds anything keeps its directory and history is append-only, so
+// there is no total ceiling to apply to the root.
 func list(ctx context.Context, root int, visit func(string) error) error {
 	// A second open file leaves the held descriptor's read position alone.
 	fd, err := unix.Openat(root, ".", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
@@ -200,6 +200,10 @@ func Acquire(ctx context.Context, original profile.Root, generation string) (*Se
 		return fail()
 	}
 	if ctx.Err() != nil || s.Verify() != nil {
+		return fail()
+	}
+	sweep(ctx, locked, original.ProfileID, original.OwnerUID)
+	if ctx.Err() != nil {
 		return fail()
 	}
 	digest := sha256.Sum256([]byte(generation))
