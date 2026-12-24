@@ -110,3 +110,29 @@ it("refuses a reply that is not a log it can take", () => {
   expect(() => journal.read(reply([...full, entry(20_000)]))).toThrow();
   expect(journal.read(reply(full.slice(0, 1)))?.activity).toHaveLength(1);
 });
+
+it("asks from the revision it published and takes no log for unchanged", () => {
+  const journal = journalReader();
+  expect(journal.known()).toBe("");
+  const first = sent(reply(full, { revision: "r:1" }));
+  expect(journal.read(first)?.activity).toHaveLength(20_000);
+  expect(journal.known()).toBe("r:1");
+  const given = checked();
+  expect(journal.read({ unchanged: true, revision: "r:1" })).toBeNull();
+  expect(journal.known()).toBe("r:1");
+  // The same log under a new name is held under that name.
+  expect(journal.read(sent(reply(full, { revision: "r:2" })))).toBeNull();
+  expect(journal.known()).toBe("r:2");
+  expect(given()).toEqual([]);
+});
+
+it("asks for everything after a lost or a strange answer", () => {
+  const journal = journalReader();
+  journal.read(sent(reply(full, { revision: "r:1" })));
+  journal.fail();
+  expect(journal.known()).toBe("");
+  const again = journal.read(sent(reply(full, { revision: "r:1" })));
+  expect(again?.activity).toHaveLength(20_000);
+  expect(journal.read({ unchanged: true, revision: "r:9" })).toBeNull();
+  expect(journal.known()).toBe("");
+});
