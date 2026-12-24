@@ -32,7 +32,11 @@ allowlist.
   documentation, Cloud-selected unit and renderer checks, tooling, VM
   isolation tests, and secret scanning. `task ci:cloud` itself is that task
   followed by `task test:core`, so a local run keeps its full meaning and the
-  two cannot drift.
+  two cannot drift. A red test group does not hide the next one: the run goes on
+  through every group, fails at the end and lists the red groups and tests. It
+  stops early only after a group that was killed for its time limit or whose end
+  is not known. The checks before the groups and the tooling, VM and secret
+  checks after them still stop at their first failure.
 - `portable_core_computer`, `portable_core_modules` and `portable_core_rest`
   run on Ubuntu and together execute `task test:core`: generated bindings, Go
   import enforcement, root and nested Go race/vet, protocol tests and strict
