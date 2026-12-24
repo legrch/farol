@@ -63,6 +63,10 @@ const neverConnected = (settings: ProductSettings) => {
   settings.connectors.secureMcp.chatgptApp = null;
   settings.connectors.secureMcp.attachment = null;
 };
+const unknownRuntime = (settings: ProductSettings) => {
+  settings.connectors.secureMcp.runtime!.state = "outcome_unknown";
+  settings.setup.connect.outcomeUnknown = true;
+};
 const untested = (settings: ProductSettings) => {
   settings.connectors.secureMcp.attachment = null;
   settings.setup.connect.verified = null;
@@ -259,6 +263,32 @@ const scenes: readonly Scene[] = [
     intent: { id: connect, state: "unknown" },
     repeats: "Connect",
     offers: "Refresh status",
+  },
+  {
+    name: "a saved connection of unknown outcome",
+    step: "connection",
+    owner: "finished",
+    settings: unknownRuntime,
+    offers: "Disconnect",
+    says: /Choose Disconnect to end it/u,
+  },
+  {
+    name: "Sign in behind a connection of unknown outcome",
+    step: "signin",
+    owner: "new",
+    settings: unknownRuntime,
+    offers: "Refresh status",
+    says: /Open Connect this Mac and choose Disconnect/u,
+    never: /Sign-in result could not be confirmed/u,
+  },
+  {
+    name: "Workspaces behind a connection of unknown outcome",
+    step: "folders",
+    owner: "new",
+    settings: unknownRuntime,
+    offers: "Refresh status",
+    says: /Open Connect this Mac and choose Disconnect/u,
+    never: /Workspace access result could not be confirmed/u,
   },
   // Add to ChatGPT.
   {

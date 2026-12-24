@@ -381,7 +381,9 @@ export function setupStepCheck(
       : state === "unknown"
         ? intents.some(unconfirmedStop)
           ? STOP_UNCONFIRMED
-          : `${label} result could not be confirmed. Refresh its saved result; do not repeat the action.`
+          : connector?.runtime?.state === "outcome_unknown"
+            ? `Farol cannot tell whether the last connection is still running. ${step === "connection" ? "Choose Disconnect to end it, then connect again." : "Open Connect this Mac and choose Disconnect."}`
+            : `${label} result could not be confirmed. Refresh its saved result; do not repeat the action.`
         : state === "pending"
           ? browserCheckRunning
             ? "The connection test is using ChatGPT. Sign-in will be checked again automatically when it finishes."
