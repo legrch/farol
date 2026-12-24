@@ -95,7 +95,8 @@ const RUN = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const COPIES: readonly string[] = ["running.json", "last-quit.json"];
 
 // Only a folder that holds nothing but the two copies goes. One that cannot be
-// removed waits for the next unclean stop and never holds this start back.
+// removed never holds this start back and is tried again after a later unclean
+// stop; one already half emptied counts its 30 days from then.
 async function forgetOldRuns(history: string): Promise<void> {
   const before = Date.now() - KEPT_MS;
   for (const name of await fs.readdir(history).catch(() => [])) {

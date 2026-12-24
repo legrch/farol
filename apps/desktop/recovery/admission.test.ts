@@ -122,7 +122,7 @@ describe("fresh host preservation before independent native admission", () => {
       return name;
     };
     const copies = ["running.json", "last-quit.json"];
-    // A year of ten unclean stops a day, and what the copies never wrote.
+    // 300 old unclean stops, one a day, and what the copies never wrote.
     for (let n = 0; n < 300; n++) await seed(31 + n, copies, randomUUID());
     const kept = [
       await seed(29, copies, randomUUID()),
@@ -139,5 +139,39 @@ describe("fresh host preservation before independent native admission", () => {
     expect(await fs.readFile(path.join(f.root, "last-quit.json"))).toEqual(
       f.quit,
     );
+  });
+  it("follows no link and starts when an old copy cannot be removed", async () => {
+    const f = await fixture();
+    const history = path.join(f.root, "run-history");
+    await fs.mkdir(history, { mode: 0o700 });
+    const at = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
+    const seed = async (run: string) => {
+      await fs.mkdir(run, { mode: 0o700 });
+      await fs.writeFile(path.join(run, "running.json"), f.run, {
+        mode: 0o600,
+      });
+      await fs.utimes(run, at, at);
+      return run;
+    };
+    const outside = await seed(path.join(f.root, "outside"));
+    const link = path.join(history, randomUUID());
+    await fs.symlink(outside, link);
+    await fs.lutimes(link, at, at);
+    const stuck = await seed(path.join(history, randomUUID()));
+    await fs.chmod(stuck, 0o500);
+    const removable = await seed(path.join(history, randomUUID()));
+
+    try {
+      await preserveFreshStartHistory(f.root, async () => {});
+    } finally {
+      await fs.chmod(stuck, 0o700);
+    }
+
+    expect(await fs.readFile(path.join(outside, "running.json"))).toEqual(
+      f.run,
+    );
+    expect((await fs.lstat(link)).isSymbolicLink()).toBe(true);
+    expect(await fs.readFile(path.join(stuck, "running.json"))).toEqual(f.run);
+    await expect(fs.lstat(removable)).rejects.toThrow("ENOENT");
   });
 });

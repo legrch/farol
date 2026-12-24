@@ -453,6 +453,43 @@ describe("Codex host probe", () => {
     ]);
   });
 
+  it("follows no link and probes when an old folder cannot be removed", async () => {
+    const selected = await fixture();
+    const at = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+    const seed = async (directory: string) => {
+      await fs.mkdir(path.join(directory, "schema"), { recursive: true });
+      await fs.writeFile(path.join(directory, "schema", "v2.json"), "{}");
+      await fs.utimes(directory, at, at);
+      return directory;
+    };
+    await fs.mkdir(selected.scratchRoot, { mode: 0o700 });
+    const outside = await seed(path.join(selected.root, "outside"));
+    const link = path.join(selected.scratchRoot, "probe-linked");
+    await fs.symlink(outside, link);
+    await fs.lutimes(link, at, at);
+    const stuck = await seed(path.join(selected.scratchRoot, "probe-stuck"));
+    await fs.chmod(path.join(stuck, "schema"), 0o500);
+    await seed(path.join(selected.scratchRoot, "probe-removable"));
+
+    let result;
+    try {
+      result = await probeCodexHost(selected, {
+        run: fakeSchemaRunner(writeCompatibleSchema),
+      });
+    } finally {
+      await fs.chmod(path.join(stuck, "schema"), 0o700);
+    }
+
+    expect(result.schemaSha256).toMatch(/^[a-f0-9]{64}$/u);
+    await expect(
+      fs.readFile(path.join(outside, "schema", "v2.json"), "utf8"),
+    ).resolves.toBe("{}");
+    expect((await fs.readdir(selected.scratchRoot)).sort()).toEqual([
+      "probe-linked",
+      "probe-stuck",
+    ]);
+  });
+
   // A Codex, or a wrapper of one, that does not end on the request to end must
   // not hold the check, and with it the owner's action, for as long as it runs.
   it("ends a Codex that ignores the request to end", async () => {
