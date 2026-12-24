@@ -371,7 +371,8 @@ command failure rather than imply a full `ps` capability.
 `computer_shell_start` takes a stable operation ID, approved workspace ID,
 relative cwd, command, optional initial stdin, deadline, and write mode. It
 returns an owned handle. `computer_shell_read` pages stdout/stderr by byte
-offset, includes exact base64 bytes, and reports real exit code or signal.
+offset, gives text as text and other bytes in base64, says when an answer is
+partial and how to read on, and reports real exit code or signal.
 `computer_shell_cancel` asks the command's watchdog to send TERM then KILL to
 its process group. Its reply contains status only, without stdout or stderr;
 the output remains available through `read` after any summary fence lowers.
