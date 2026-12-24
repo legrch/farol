@@ -78,7 +78,11 @@ export function createPageNotice(now: () => number = () => performance.now()) {
     /** Another document took the page's place. */
     left(): void {
       pageSpoke = false;
-      if (shown !== null) set(null);
+      // What became of the saved conversation is not said of a document.
+      if (shown !== null && shown.kind !== "conversation-set-aside") set(null);
+    },
+    conversationSetAside(): void {
+      set({ kind: "conversation-set-aside" });
     },
     signInFailed(): void {
       if (shown?.kind !== "sign-in-failed") set({ kind: "sign-in-failed" });
@@ -90,15 +94,17 @@ export function createPageNotice(now: () => number = () => performance.now()) {
         openExternal: (url: string) => unknown;
         // Whether the page is being loaded anew.
         again: () => boolean;
+        // The owner has had it said that a file was set aside.
+        told: () => unknown;
       }>,
     ): PageNotice | null {
       const parsed = PageNoticeRequestSchema.safeParse(request);
-      if (
-        !parsed.success ||
-        parsed.data.action === "read" ||
-        parsed.data.id !== shown?.id
-      )
+      if (!parsed.success) return shown;
+      if (parsed.data.action === "read") {
+        if (shown?.kind === "conversation-set-aside") void effects.told();
         return shown;
+      }
+      if (parsed.data.id !== shown?.id) return shown;
       const { action } = parsed.data;
       if (action !== "dismiss" && now() - shownAt < PAGE_NOTICE_ARM_MS)
         return shown;
@@ -107,6 +113,8 @@ export function createPageNotice(now: () => number = () => performance.now()) {
         // The line stays when nothing could be done.
         if (shown.kind !== "sign-in-failed" || !effects.again()) return shown;
       } else if (action === "open" && open === null) return shown;
+      // Only a dismissal reaches here for this one: it has no step.
+      if (shown.kind === "conversation-set-aside") void effects.told();
       set(null);
       if (open !== null) void effects.openExternal(open);
       return shown;
@@ -125,6 +133,8 @@ export function bindPageNotice(
     applyLayout: () => void;
     openExternal: (url: string) => Promise<unknown>;
     again: () => boolean | undefined;
+    // Keeps that the owner was told of a file set aside.
+    conversationTold: () => Promise<void>;
   }>,
 ): (request: unknown) => PageNotice | null {
   notice.follow((next) => {
@@ -135,5 +145,6 @@ export function bindPageNotice(
     notice.answer(request, {
       openExternal: (url) => void host.openExternal(url).catch(() => {}),
       again: () => host.again() ?? false,
+      told: () => void host.conversationTold().catch(() => {}),
     });
 }

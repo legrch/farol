@@ -31,8 +31,9 @@ func (c StopCommand) ended() connector.SessionEnd {
 }
 
 // StopResult is its answer: done only where the stop is confirmed, refused only
-// while an original stop restricts and nothing was withdrawn or sent. The
-// owner's Stop is told where no change is under way that would finish it.
+// while the journal reads that an original stop restricts, and nothing was
+// withdrawn or sent. The owner's Stop is told where no change is under way that
+// would finish it. A journal that cannot be read holds no Stop back.
 type StopResult struct{ Outcome }
 
 // stopping is the ordinary Stop under way. outcome is read once done is closed.
@@ -65,6 +66,11 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 		s.mu.unlock()
 		select {
 		case <-other.done:
+			// The one that ran may not be the owner's, and his Stop saves the
+			// unknown runtime whichever of them halts.
+			if command.Owner && other.outcome.Code == client.TunnelEarlierClient {
+				s.doubt(kept)
+			}
 			return &StopResult{other.outcome}, nil
 		case <-ctx.Done():
 			return &StopResult{s.answer(kept, Unknown, string(connector.RefusedStopUnconfirmed))}, nil
@@ -92,6 +98,9 @@ func (s *Service) stopNow(until context.Context, command StopCommand) Outcome {
 	if code := s.barred(kept, command.Owner); code != "" {
 		return s.refused(kept, code)
 	}
+	s.mu.lock()
+	s.gaveUp = false
+	s.mu.unlock()
 	// A check that lasts between its calls locks no Stop out, and none goes on
 	// over a connector that was stopped.
 	s.deps.Slot.EndChecks()
@@ -110,6 +119,9 @@ func (s *Service) stopNow(until context.Context, command StopCommand) Outcome {
 		case haltConfirmed:
 			return s.answer(kept, Done, "")
 		case haltHeld:
+			if command.Owner {
+				s.doubt(kept)
+			}
 			return s.answer(kept, Unknown, string(end.unconfirmed()))
 		case haltUntouched:
 			// A start under way was withdrawn: something did happen.
@@ -121,10 +133,9 @@ func (s *Service) stopNow(until context.Context, command StopCommand) Outcome {
 	return s.answer(kept, Unknown, string(connector.RefusedStopUnconfirmed))
 }
 
-// barred is why an original stop refuses this Stop, empty where none does. What
-// the journal last knew words the owner's refusal, also where it cannot be read.
+// barred is why an original stop refuses this Stop, empty where none does.
 func (s *Service) barred(ctx context.Context, owner bool) connector.Refusal {
-	if s.stopClear(ctx) {
+	if !s.restricting(ctx) {
 		return ""
 	}
 	if !owner || s.deps.Reservation.Held(ctx) {
@@ -132,13 +143,34 @@ func (s *Service) barred(ctx context.Context, owner bool) connector.Refusal {
 	}
 	// No change is under way now. One may have ended between the two looks, so
 	// the journal is read again.
-	switch ledger, err := s.deps.Stops.Status(ctx); {
-	case ledger.Pending():
+	if s.restricting(ctx) {
 		return codeStopUnfinished
-	case err != nil:
-		return connector.RefusedStopUnconfirmed
 	}
 	return ""
+}
+
+// restricting reports an original stop that the journal reads as pending, which
+// refuses the ordinary halt. One that cannot be read does not: nobody can finish
+// what is pending in it, and stopping only takes away.
+func (s *Service) restricting(ctx context.Context) bool {
+	ledger, err := s.deps.Stops.Status(ctx)
+	return err == nil && ledger.Pending()
+}
+
+// doubt saves a runtime that still reads as running as one of unknown outcome,
+// after a halt that only an earlier client keeps from being confirmed. Nothing
+// gives such a runtime back, and a Stop that finds the client gone settles it.
+// A write that fails leaves it as it was.
+func (s *Service) doubt(ctx context.Context) {
+	held, _, shown := s.held(ctx)
+	runtime := held.Connector.Runtime
+	if !shown || runtime == nil || runtime.State == connector.RuntimeUnknown {
+		return
+	}
+	s.deps.Records.Runtime(ctx, connector.RuntimeObservation{
+		State: connector.RuntimeUnknown, RuntimeGeneration: runtime.RuntimeGeneration,
+		ComputerGeneration: held.Computer.Generation, BuildID: s.deps.BuildID,
+	}, s.deps.Now())
 }
 
 // HaltCommand stops the running connector for a change of the authority. With
@@ -214,8 +246,17 @@ func (s *Service) StopIdle(ctx context.Context, _ StopIdleCommand) (*StopIdleRes
 // whatever the lifecycle said. No step is repeated; an owner whose stop or
 // close ended unknown sends nothing again.
 
+// restricts is restricting, or for a drain of Farol's own all but stopClear.
+func (s *Service) restricts(ctx context.Context, own bool) bool {
+	if own {
+		return !s.stopClear(ctx)
+	}
+	return s.restricting(ctx)
+}
+
 // stopClear reports that no original stop restricts the authority. One that
-// cannot be read does.
+// cannot be read does: it admits no work of Farol's own and no idle Stop for a
+// change which gives access.
 func (s *Service) stopClear(ctx context.Context) bool {
 	ledger, err := s.deps.Stops.Status(ctx)
 	return err == nil && !ledger.Pending()
@@ -288,6 +329,9 @@ type order struct {
 	// ordinary marks the Stop itself, which withdraws and waits for the start
 	// under way; under says there was one when it was asked.
 	ordinary, under bool
+	// own marks a drain for work of Farol's own, which owes the connection back
+	// and so needs a journal that reads.
+	own bool
 	// ended is why the session is closed.
 	ended connector.SessionEnd
 	// source marks a halt with a row of its own in the operations log and says
@@ -368,7 +412,7 @@ func (s *Service) settle(ctx context.Context) error {
 func (s *Service) ordered(until context.Context, asked order, seen *capability.StartRevision) (closure capability.SessionClosure, end halting) {
 	kept := context.WithoutCancel(until)
 	// The original stop restricts every halt but its own.
-	if asked.parent == "" && !s.stopClear(kept) || asked.admit != nil && !asked.admit(kept) {
+	if asked.parent == "" && s.restricts(kept, asked.own) || asked.admit != nil && !asked.admit(kept) {
 		return capability.SessionClosure{}, haltUntouched
 	}
 	// Whatever this halt comes to is the end of the starts that await one.
@@ -384,6 +428,11 @@ func (s *Service) ordered(until context.Context, asked order, seen *capability.S
 		var left error
 		if asked.ordinary {
 			left = s.deps.Tunnel.Stop()
+			session.ClientGone = left == nil
+		} else {
+			// The client's lock says whether the endpoint's files still have a
+			// reader, and the halt's own end does not hang on the answer.
+			session.ClientGone = !s.deps.Tunnel.State().Unresolved && s.deps.Held != nil && !s.deps.Held()
 		}
 		closure, err := s.deps.Session.Close(kept, session)
 		came := ended(errors.Join(left, err) == nil)
@@ -420,6 +469,7 @@ func (s *Service) ordered(until context.Context, asked order, seen *capability.S
 		err = s.deps.Lifecycle.WaitForStop(until)
 	}
 	stopped := s.deps.Tunnel.Stop()
+	session.ClientGone = err == nil && stopped == nil
 	closure, closed := s.deps.Session.Close(kept, session)
 	if errors.Join(err, stopped, closed, until.Err()) != nil || s.deps.Lifecycle.ConfirmStop(kept, revision) != nil {
 		s.deps.Tunnel.Closing(false)

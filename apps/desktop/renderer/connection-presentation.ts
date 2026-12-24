@@ -17,6 +17,8 @@ export function connectionPresentation(
       connected: false,
       label: "Not connected",
       text: "Not connected",
+      restoring: false,
+      notConnected: false,
       savedSetupReady: false,
       attention: snapshot.engine === "stopped",
       transportNeedsAttention: false,
@@ -42,22 +44,38 @@ export function connectionPresentation(
     connector.appVerificationPending !== true,
   );
   const verifying = connectorVerificationInFlight(snapshot, local);
+  const windowCurrent =
+    snapshot.status === "current" && snapshot.runtime === "ready";
+  // A saved runtime that this core does not observe running is no connection:
+  // Farol is giving it back, or it will not try by itself.
+  const held =
+    connector?.runtime?.state === "ready" ||
+    connector?.runtime?.state === "unreachable";
+  // While Go gives it back nothing may be saved: the start clears that first.
+  const restoring =
+    windowCurrent &&
+    (snapshot.connectionRuntime === "resuming" ||
+      (held && snapshot.connectionRuntime === "restoring"));
+  const notConnected =
+    windowCurrent &&
+    held &&
+    !restoring &&
+    !snapshot.independentSession &&
+    snapshot.connectionRuntime !== "running";
   const transportState = snapshot.connectionStatus?.state ?? null;
   // Failed transport stays attention even after the original expiry is gone.
-  const transportNeedsAttention = [
-    "reconnecting",
-    "unavailable",
-    "action_required",
-    "stopped",
-  ].includes(transportState ?? "");
+  const transportNeedsAttention =
+    !restoring &&
+    !notConnected &&
+    ["reconnecting", "unavailable", "action_required", "stopped"].includes(
+      transportState ?? "",
+    );
   // The green light is the live tunnel runtime. A missing or expired server
   // poll is not a user problem. Ping and the ChatGPT test must not be what
   // turns the light on, and sign-in or workspace checks must not turn it off.
-  const windowCurrent =
-    snapshot.status === "current" && snapshot.runtime === "ready";
   const tunnelLive =
     windowCurrent && computer.facts.runtimeCurrent && !transportNeedsAttention;
-  const checking =
+  const working =
     !tunnelLive &&
     !snapshot.independentSession &&
     snapshot.status !== "unavailable" &&
@@ -68,6 +86,7 @@ export function connectionPresentation(
       snapshot.runtime === "starting" ||
       verifying) &&
     !(verifying && computer.externalAccessVerified && !transportNeedsAttention);
+  const checking = restoring || working;
   const setupFactsReady =
     computer.localConnectionCurrent &&
     !dependencyFences(snapshot, "computer", local).unknown &&
@@ -75,8 +94,16 @@ export function connectionPresentation(
   const savedSetupReady = tunnelLive && setupFactsReady;
   const connected = tunnelLive;
   const unconfirmedSavedSetup = false;
-  const label = checking
-    ? "Checking connection…"
+  // What stands before every other word about the connection.
+  const unconnected = restoring
+    ? "Connecting again…"
+    : checking
+      ? "Checking connection…"
+      : notConnected
+        ? "Not connected"
+        : null;
+  const label = unconnected
+    ? unconnected
     : transportNeedsAttention
       ? "Connection needs attention"
       : connected && computer.externalAccessVerified
@@ -90,8 +117,8 @@ export function connectionPresentation(
               : computer.localConnectionCurrent
                 ? "Connection available — ChatGPT connection needs a check"
                 : "Not connected yet";
-  const text = checking
-    ? "Checking connection…"
+  const text = unconnected
+    ? unconnected
     : transportNeedsAttention
       ? "Connection needs attention"
       : connected
@@ -104,6 +131,8 @@ export function connectionPresentation(
   return {
     checking,
     connected,
+    restoring,
+    notConnected,
     label,
     text,
     savedSetupReady,

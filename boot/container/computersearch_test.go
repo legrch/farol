@@ -39,7 +39,7 @@ func TestComputerRootSearchUsesCurrentSelectedOwner(t *testing.T) {
 			case "expired":
 				native.after = func() { clock.now = clock.now.Add(16 * time.Second) }
 			}
-			method := route.Methods(wire.Context{ProfileId: "profile", BackendGeneration: "backend"})["computer.workspace.search"]
+			method := route.Methods(wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, typedCalls())["computer.workspace.search"]
 			out := computerInvoke(t, method, body)
 			if mode == "allowed" {
 				if out.Status != "ok" || native.calls != 1 {

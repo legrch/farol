@@ -147,6 +147,21 @@ async function mount(
     },
   };
 }
+it("says why Farol no longer restarts the connection", async () => {
+  const settings = readySettings(true);
+  settings.setup.journey.dismissed = true;
+  settings.connectors.secureMcp!.runtime = null;
+  const h = await mount({
+    ...working(),
+    status: "current",
+    runtime: "ready",
+    connectionStatus: unavailableConnectionStatus,
+    configuration: { status: "ready", settings, keepsStopping: true },
+  });
+  expect(h.host.textContent).toContain(
+    "Your setup is saved. The connection keeps stopping. Farol tried three times in ten minutes; choose Connect to try again.",
+  );
+});
 it("does not mount the deep test or read its history from Home", async () => {
   const h = await mount(working());
   expect(h.host.querySelector(".home-self-test")).toBeNull();

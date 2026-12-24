@@ -286,6 +286,14 @@ func TestAReductionPassesTheStopThatRestrictsItsCore(t *testing.T) {
 	if got := next.starts("start", "again"); got != "done" {
 		t.Fatal("a start of the next core:", got)
 	}
+	// The core of a connector serves the publication it began with, and no other
+	// is made beside it.
+	if served, fault := next.served(); served != "empty" {
+		t.Fatal("beside the started connector:", served, fault)
+	}
+	if got := next.stops("stop-started"); got != "done" {
+		t.Fatal("the stop of the started connector:", got)
+	}
 	narrow("publish-started")
 	next.end(t)
 }
@@ -380,6 +388,9 @@ func TestNoLaunchResumesOverAStopNobodyFinished(t *testing.T) {
 		next, outcome := launch(run.clean, run.successor)
 		if outcome != run.want || len(fx.runs(t)) != 1 || next.connection().Running {
 			t.Fatalf("launch %d connected or was not refused: %s", i, outcome)
+		}
+		if i == 0 {
+			next.linked("refused")
 		}
 		next.quitsFresh(client)
 	}

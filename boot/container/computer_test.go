@@ -130,7 +130,7 @@ func TestComputerRootListUsesCurrentSelectedOwner(t *testing.T) {
 			case "expired":
 				native.after = func() { clock.now = clock.now.Add(16 * time.Second) }
 			}
-			method := route.Methods(wire.Context{ProfileId: "profile", BackendGeneration: "backend"})["computer.workspace.list"]
+			method := route.Methods(wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, typedCalls())["computer.workspace.list"]
 			out := computerInvoke(t, method, body)
 			if mode == "allowed" {
 				if out.Status != "ok" || native.calls != 1 {
@@ -196,8 +196,17 @@ func computerInvoke(t *testing.T, method desktop.Method, body any) *desktop.Outc
 	}
 	return out
 }
+
+// typedCalls are the calls a composed root opens on the typed contract.
+func typedCalls() connectordesktop.Typed {
+	typed, err := openTypedCalls()
+	if err != nil {
+		panic(err)
+	}
+	return typed
+}
 func readComputerMethod(route *ComputerRoute) desktop.Method {
-	return route.Methods(wire.Context{ProfileId: "profile", BackendGeneration: "backend"})["computer.workspace.read"]
+	return route.Methods(wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, typedCalls())["computer.workspace.read"]
 }
 func TestComputerRootRequiresConcreteNativeAndSelectedOwners(t *testing.T) {
 	if _, err := ComputerForChat(nil, nil, executionsvc.Ceiling{}, nil); err == nil {
@@ -264,7 +273,7 @@ func TestComputerRootRevocationAndFixedDeadlineWinDisclosure(t *testing.T) {
 func TestComputerRootCatalogueUsesListWithoutInventingRead(t *testing.T) {
 	route, _, _, native, _, read := computerFixture(t, authority.List)
 	body := wire.ComputerCatalogueRequest{OwnerId: read.OwnerId, SessionId: read.SessionId, TaskId: read.TaskId, TaskEpoch: read.TaskEpoch, ParticipantId: read.ParticipantId, TurnId: read.TurnId, Generation: read.Generation, CallId: read.CallId}
-	method := route.Methods(wire.Context{ProfileId: "profile", BackendGeneration: "backend"})["computer.workspace.catalogue"]
+	method := route.Methods(wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, typedCalls())["computer.workspace.catalogue"]
 	out := computerInvoke(t, method, body)
 	if out.Status != "ok" || native.calls != 2 {
 		t.Fatalf("list-only catalogue unavailable: %+v", out)

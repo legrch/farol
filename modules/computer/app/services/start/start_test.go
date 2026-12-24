@@ -469,6 +469,18 @@ func TestALostDoctorAnswerIsNotAnUnknownRuntime(t *testing.T) {
 	}
 }
 
+// A step that failed before the client was started leaves no client: the start
+// says so beside its answer, which is unknown after the open.
+func TestAFailedStepBeforeTheClientSaysItIsGone(t *testing.T) {
+	for step, code := range map[string]connector.Refusal{"configure": connector.RefusedConfigure, "doctor": connector.RefusedDoctor} {
+		w, s := newWorld(t, "stopped")
+		w.answers[step] = "refused"
+		if outcome := run(t, s, StartCommand{}); outcome.Status != Unknown || outcome.Code != string(code) || !outcome.Gone {
+			t.Fatal(step, outcome.Status, outcome.Code, outcome.Gone, w.calls())
+		}
+	}
+}
+
 func TestAnOpenNobodyClassifiedIsUnknown(t *testing.T) {
 	for _, answer := range []string{"bare", "crossed"} {
 		w, s := newWorld(t, "stopped")
@@ -575,5 +587,37 @@ func TestWhatWasNotDoneIsNeverToldAsDone(t *testing.T) {
 		if end := startEnd(Outcome{Status: status}); end.Code != string(connector.RefusedStart) {
 			t.Fatal(status, end)
 		}
+	}
+}
+
+// An exhausted limit is a certain refusal: nothing is stopped, sent or written,
+// and the next start is a start like any other.
+func TestAStartBeyondTheLimitIsRefusedWithNothingTouched(t *testing.T) {
+	for name, command := range map[string]StartCommand{"a start": {}, "a resume": {Resume: true}} {
+		w, s := newWorld(t, "stopped")
+		w.answers["limit"] = "reached"
+		outcome := run(t, s, command)
+		if outcome.Status != Refused || outcome.Code != capability.CodeStartLimit || outcome.RetryAt != reopens ||
+			!slices.Equal(w.calls(), []string{"original-stop"}) {
+			t.Fatal(name, outcome.Status, outcome.Code, w.calls())
+		}
+		delete(w.answers, "limit")
+		if outcome = run(t, s, command); outcome.Status != Done {
+			t.Fatal(name, "the start after the window:", outcome.Status, outcome.Code)
+		}
+	}
+	w, s, _ := lost(t)
+	w.answers["limit"] = "reached"
+	outcome := run(t, s, StartCommand{Repair: true})
+	if outcome.Status != Refused || outcome.Code != capability.CodeStartLimit || !w.running || len(w.orders) != 0 {
+		t.Fatal("a repair beyond the limit stopped what runs:", outcome.Status, outcome.Code, w.calls())
+	}
+	// A recovery stops what it lost first: that is recorded, and the start after
+	// it is refused all the same.
+	w, s, original := lost(t)
+	w.answers["limit"] = "reached"
+	recovered := recovery(t, s, RecoverCommand{Original: original})
+	if recovered.Status != Refused || recovered.Code != capability.CodeStartLimit || len(w.opened) != 0 || w.called("runtime:unknown") {
+		t.Fatal(recovered.Status, recovered.Code, w.calls())
 	}
 }

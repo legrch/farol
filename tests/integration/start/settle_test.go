@@ -143,13 +143,15 @@ func (quiet) Launch(context.Context, capability.ConnectionLaunch) (string, error
 func (quiet) CalledOff(context.Context, capability.ConnectionDrain) (string, error) {
 	return "", nil
 }
-func (quiet) Answered()                                       {}
-func (quiet) Supersede()                                      {}
-func (quiet) Stop(context.Context) error                      { return nil }
-func (quiet) Stopped()                                        {}
-func (quiet) Suspend()                                        {}
-func (quiet) Wake()                                           {}
-func (quiet) View(context.Context) connector.FolderCheck      { return "" }
+func (quiet) Answered()                  {}
+func (quiet) Supersede()                 {}
+func (quiet) Stop(context.Context) error { return nil }
+func (quiet) Stopped()                   {}
+func (quiet) Suspend()                   {}
+func (quiet) Wake()                      {}
+func (quiet) View(context.Context) (connector.FolderCheck, bool) {
+	return "", false
+}
 func (quiet) Close(context.Context) error                     { return nil }
 func (quiet) Ticker(time.Duration) (<-chan time.Time, func()) { return nil, func() {} }
 func (quiet) Timer(time.Duration) (<-chan time.Time, func() bool) {

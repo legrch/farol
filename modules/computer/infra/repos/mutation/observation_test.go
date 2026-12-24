@@ -11,7 +11,9 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -362,13 +364,14 @@ func streamFixture(t *testing.T, records int, prepare ...func(mutations string))
 	return &nativeSettledObservation{d: d, ctx: context.Background()}, root, entries, selection
 }
 
-// One record descriptor at a time: the table is the same size at the first and
-// the last record, and no record descriptor is retained afterwards.
-func TestStreamHoldsOneRecordDescriptorAtATime(t *testing.T) {
+// Records are read a batch at a time and closed before they are counted: the
+// table is the same size at the first and the last record, and no record
+// descriptor is retained afterwards.
+func TestStreamHoldsNoRecordDescriptorWhileCounting(t *testing.T) {
 	o, _, entries, _ := streamFixture(t, 600)
 	baseline := openDescriptors(t)
 	visits, first, last := 0, 0, 0
-	witnesses, err := o.stream(func(key string, raw []byte) error {
+	stamps, err := o.stream(func(key string, raw []byte) error {
 		visits++
 		last = openDescriptors(t)
 		if visits == 1 {
@@ -376,17 +379,82 @@ func TestStreamHoldsOneRecordDescriptorAtATime(t *testing.T) {
 		}
 		return nil
 	})
-	if err != nil || visits != len(entries) || len(witnesses) != len(entries) {
-		t.Fatalf("visits=%d witnesses=%d err=%v", visits, len(witnesses), err)
+	if err != nil || visits != len(entries) || len(stamps) != len(entries) {
+		t.Fatalf("visits=%d stamps=%d err=%v", visits, len(stamps), err)
 	}
 	if first != last || first > baseline+2 || len(o.files) != 0 {
 		t.Fatalf("descriptors: baseline=%d first=%d last=%d retained=%d", baseline, first, last, len(o.files))
 	}
-	if err := o.restream(witnesses); err != nil {
+	if err := o.confirm(stamps); err != nil {
 		t.Fatal(err)
 	}
 	if after := openDescriptors(t); after != baseline {
 		t.Fatalf("descriptor table grew from %d to %d", baseline, after)
+	}
+}
+
+// A record is read a second time only where it had changed just before the first
+// read, since a coarse file clock could stamp another change with the same times.
+func TestStreamRecheckReadsAgainWhatItsTimesCannotShow(t *testing.T) {
+	for name, rewrite := range map[string]bool{"unchanged": false, "rewritten within one tick": true} {
+		t.Run(name, func(t *testing.T) {
+			o, root, entries, _ := streamFixture(t, 30)
+			time.Sleep(2 * stampMargin)
+			fresh := filepath.Join(root.Path, "mutations", entries[3].key)
+			write(t, fresh, entries[3].raw, 0600)
+			stamps, err := o.stream(func(string, []byte) error { return nil })
+			if err != nil {
+				t.Fatal(err)
+			}
+			for key, stamp := range stamps {
+				if (stamp.sum != nil) != (key == entries[3].key) {
+					t.Fatalf("record %s: digest kept is %t", key, stamp.sum != nil)
+				}
+			}
+			if rewrite {
+				raw := append([]byte(nil), entries[3].raw...)
+				raw[len(raw)/2] ^= 0x01
+				write(t, fresh, raw, 0600)
+				// What a tick that covers both writes would leave.
+				var now unix.Stat_t
+				if err := unix.Lstat(fresh, &now); err != nil {
+					t.Fatal(err)
+				}
+				stamp := stamps[entries[3].key]
+				stamp.mtime, stamp.ctime = now.Mtim, now.Ctim
+				stamps[entries[3].key] = stamp
+			}
+			var mu sync.Mutex
+			var opened []string
+			o.d.opened = func(key string) {
+				mu.Lock()
+				defer mu.Unlock()
+				opened = append(opened, key)
+			}
+			if err := o.confirm(stamps); (err != nil) != rewrite {
+				t.Fatal(err)
+			}
+			if !slices.Equal(opened, []string{entries[3].key}) {
+				t.Fatal("opened", opened)
+			}
+		})
+	}
+}
+
+// A time in the future is no older than any read.
+func TestStampKeepsTheDigestOfARecordStampedAhead(t *testing.T) {
+	now := time.Now()
+	for name, c := range map[string]struct {
+		age  time.Duration
+		kept bool
+	}{"old": {age: time.Second}, "just written": {kept: true}, "ahead": {age: -time.Hour, kept: true}} {
+		at, err := unix.TimeToTimespec(now.Add(-c.age))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := stampRead(unix.Stat_t{Mtim: at, Ctim: at}, []byte("x"), now).sum != nil; got != c.kept {
+			t.Fatal(name, got)
+		}
 	}
 }
 
@@ -422,13 +490,13 @@ func TestStreamRecheckRefusesEveryKindOfChange(t *testing.T) {
 	for name, change := range changes {
 		t.Run(name, func(t *testing.T) {
 			o, root, entries, _ := streamFixture(t, 30)
-			witnesses, err := o.stream(func(string, []byte) error { return nil })
+			stamps, err := o.stream(func(string, []byte) error { return nil })
 			if err != nil {
 				t.Fatal(err)
 			}
 			change(t, filepath.Join(root.Path, "mutations"), entries)
 			after := settledNativeSnapshot(t, root.Path)
-			if err := o.restream(witnesses); err == nil {
+			if err := o.confirm(stamps); err == nil {
 				t.Fatal("a changed store passed the recheck")
 			}
 			settledNativePreserved(t, root.Path, after)
@@ -436,20 +504,17 @@ func TestStreamRecheckRefusesEveryKindOfChange(t *testing.T) {
 	}
 }
 
-// The final stat of every name is what catches a record that changed after its
-// own second read.
-func TestStreamSweepCatchesChangeAfterRecordWasRechecked(t *testing.T) {
+// The last listing and stat of every name is what catches a record that changed
+// after it was read.
+func TestStreamConfirmCatchesAnInPlaceChange(t *testing.T) {
 	o, root, entries, _ := streamFixture(t, 30)
-	witnesses, err := o.stream(func(string, []byte) error { return nil })
+	stamps, err := o.stream(func(string, []byte) error { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := o.sweep(witnesses); err != nil {
-		t.Fatalf("unchanged store failed the sweep: %v", err)
-	}
 	write(t, filepath.Join(root.Path, "mutations", entries[5].key), append(entries[5].raw[:len(entries[5].raw):len(entries[5].raw)], '\n'), 0600)
-	if err := o.sweep(witnesses); err == nil {
-		t.Fatal("in-place change after the record was rechecked passed the sweep")
+	if err := o.confirm(stamps); err == nil {
+		t.Fatal("in-place change after the record was read passed")
 	}
 }
 
@@ -555,7 +620,7 @@ func TestFreshStreamKeepsTheWriterLock(t *testing.T) {
 
 // The inspection keeps state, not records. After a stream of 24 MiB of output
 // records and a full collection, what is still live is far below the size of
-// the store. The qualifier and the witnesses are held to the end so the
+// the store. The qualifier and the stamps are held to the end so the
 // measurement is of exactly what the inspection retains, and it does not depend
 // on when the collector happens to run.
 func TestStreamRetainsStateNotRecordBytes(t *testing.T) {
@@ -576,7 +641,7 @@ func TestStreamRetainsStateNotRecordBytes(t *testing.T) {
 	runtime.GC()
 	var base runtime.MemStats
 	runtime.ReadMemStats(&base)
-	witnesses, err := o.stream(q.add)
+	stamps, err := o.stream(q.add)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -587,7 +652,7 @@ func TestStreamRetainsStateNotRecordBytes(t *testing.T) {
 		t.Fatalf("%d bytes stay live after streaming %d files totalling %d bytes", grown, files, total)
 	}
 	unknown, err := q.finish()
-	runtime.KeepAlive(witnesses)
+	runtime.KeepAlive(stamps)
 	if err != nil || unknown {
 		t.Fatalf("unknown=%v err=%v", unknown, err)
 	}
@@ -618,7 +683,7 @@ func TestWalkFailedReadOutranksInvalidName(t *testing.T) {
 				b := batches[next]
 				next++
 				return b.names, b.err
-			}, func(string) error { return nil })
+			}, func([]string) error { return nil })
 			code(t, err, want[name])
 		})
 	}

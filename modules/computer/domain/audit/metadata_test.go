@@ -41,6 +41,21 @@ func TestALabelNeedsAWorkspaceIdentifier(t *testing.T) {
 	}
 }
 
+// The desktop takes the same digest (apps/desktop/operations/target.test.ts).
+func TestNamesAreOneDigestWhateverTheOrder(t *testing.T) {
+	const want = "d6328fe1ad68ad32b0a622e1e489a9816fd2cc48651f6dea30b847fab8b04bec"
+	one, two := Label{"w1", "One"}, Label{"w2", "Проект 🗂 <&>"}
+	if got := Names([]Label{one, two}); got != want || Names([]Label{two, one}) != want {
+		t.Fatal(got)
+	}
+	// Another name, another identity or one workspace fewer is another index.
+	for _, other := range [][]Label{{one}, {one, {"w3", two.Label}}, {one, {"w2", "Two"}}, nil} {
+		if Names(other) == want {
+			t.Fatal(other)
+		}
+	}
+}
+
 func TestAnAmbiguousIndexBindsNothing(t *testing.T) {
 	labels := []Label{{"a", "one"}, {"a", "two"}}
 	if _, ok := match(labels, func(l Label) bool { return l.WorkspaceID == "a" }); ok {

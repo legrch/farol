@@ -70,8 +70,10 @@ type world struct {
 	// entry is where the app now has what the client runs, /entry where empty.
 	entry string
 	// shared: a check holds the slot, which is then taken but not held alone.
-	shared     bool
-	binding    *connector.Binding
+	shared  bool
+	binding *connector.Binding
+	// held: a client, or what it started, holds the client's lock.
+	held       bool
 	ended      connector.Session
 	stops      int
 	prepared   capability.StartRevision
@@ -97,6 +99,7 @@ func (w *world) service() *Service {
 	return New(Dependencies{
 		Records: w, Reservation: w, Slot: w, Stops: w, Lifecycle: w, Session: sessions{w}, Tunnel: tunnels{w},
 		Samples: w, Keys: w, Receipts: w, Desktop: w, Log: w,
+		Held:    func() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.held },
 		BuildID: build,
 		Now:     func() time.Time { return time.Unix(0, 0) },
 		NewID: func() string {
@@ -358,6 +361,28 @@ func (s sessions) Binding() (connector.Binding, bool) {
 	}
 	return *s.w.binding, true
 }
+func (s sessions) LimitReached(ctx context.Context) (time.Time, bool) {
+	// A hook makes it a question that waits behind the session's work: it has no
+	// answer until its context ends.
+	if hook := s.w.hooks["limit"]; hook != nil {
+		hook()
+		select {
+		case <-ctx.Done():
+		case <-time.After(time.Minute):
+			panic("the limit question outlived its withdrawal")
+		}
+		return time.Time{}, false
+	}
+	s.w.mu.Lock()
+	defer s.w.mu.Unlock()
+	if s.w.answers["limit"] == "" {
+		return time.Time{}, false
+	}
+	return reopens, true
+}
+
+// reopens is when the fake session admits an open again.
+var reopens = time.Unix(1900000600, 0)
 
 func (s sessions) Last() connector.Session {
 	s.w.mu.Lock()
@@ -407,7 +432,11 @@ func (c tunnels) Probe(ctx context.Context, selection client.TunnelSelection) (*
 }
 func (c tunnels) Verify(context.Context, client.TunnelExecutable) error { return c.w.port("verify") }
 func (c tunnels) Configure(ctx context.Context, configuration client.TunnelConfiguration) error {
-	if answer := c.w.call("configure"); answer != "" {
+	switch answer := c.w.call("configure"); answer {
+	case "":
+	case "refused":
+		return failure.New(failure.Refused, string(connector.RefusedConfigure))
+	default:
 		return errors.New(answer)
 	}
 	// The owner prepares before it asks its last question, and writes after it.
@@ -621,5 +650,21 @@ func TestAWithdrawalBeforeAdmissionEndsTheAttempt(t *testing.T) {
 				t.Fatal("a later start is not admitted", later.Status, later.Code)
 			}
 		})
+	}
+}
+
+// The limit question waits behind the session's work. A Stop withdraws the
+// start and so ends the wait: nothing is stopped and nothing is opened.
+func TestAWithdrawalEndsAWaitingLimitQuestion(t *testing.T) {
+	w, s, _ := lost(t)
+	w.hooks["limit"] = func() {
+		if _, err := s.Withdraw(context.Background(), WithdrawCommand{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	outcome := run(t, s, StartCommand{Repair: true})
+	if outcome.Status != Refused || outcome.Code != string(connector.RefusedStart) ||
+		!w.running || len(w.orders) != 0 || len(w.opened) != 0 {
+		t.Fatal(outcome.Status, outcome.Code, w.calls())
 	}
 }

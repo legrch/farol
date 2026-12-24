@@ -204,8 +204,10 @@ type guard struct {
 // unknown.
 func (g *guard) current(held repo.LedgerHeld[*Attempt]) (<-chan struct{}, error) {
 	attempt, exists := original(held, g.operation)
+	entry := held.Entry(g.operation)
 	p := g.original
-	if p == nil && exists || p != nil && (attempt != p || held.Entry(g.operation).Phase == ledger.Pending || p.cancelUnknown || p.collectionErr != nil) {
+	// A record that left memory during the read was published and settled.
+	if p == nil && exists || p != nil && !entry.Rested && (attempt != p || entry.Phase == ledger.Pending || p.cancelUnknown || p.collectionErr != nil) {
 		return nil, uncertain()
 	}
 	if p != nil && p.publishAttempted && p.publication == "" {

@@ -247,11 +247,14 @@ function assertSource(snapshot, identity) {
 // Deliberately bounded to this accepted root graph. Changing these versions,
 // root directives, sums or cache formats requires a new caller contract.
 const REQUIRED_MODULES = new Map([
-  ["github.com/google/go-cmp", { version: "v0.6.0", go: "1.13" }],
+  ["connectrpc.com/connect/v2", { version: "v2.2.0", go: "1.26.0" }],
+  ["github.com/google/go-cmp", { version: "v0.7.0", go: "1.21" }],
+  ["github.com/legrch/netgex", { version: "v1.11.1", go: "1.27.0" }],
   ["github.com/m-mizutani/gt", { version: "v0.1.0", go: "1.19" }],
   ["github.com/m-mizutani/masq", { version: "v0.2.3", go: "1.24" }],
-  ["golang.org/x/sys", { version: "v0.35.0", go: "1.23.0" }],
-  ["golang.org/x/text", { version: "v0.28.0", go: "1.23.0" }],
+  ["golang.org/x/sys", { version: "v0.50.0", go: "1.26.0" }],
+  ["golang.org/x/text", { version: "v0.44.0", go: "1.26.0" }],
+  ["google.golang.org/protobuf", { version: "v1.36.12", go: "1.23" }],
 ]);
 const ZIP_LIMIT = 128 * 1024 * 1024;
 const CONTENT_LIMIT = 256 * 1024 * 1024;
@@ -647,7 +650,8 @@ async function authenticateModules(inputs, sums) {
     const goDirectives = text
       .split(/\r?\n/u)
       .map((line) => line.trim())
-      .filter((line) => /^go\b/u.test(line));
+      // A required module may itself be named go.something.
+      .filter((line) => /^go(?:\s|$)/u.test(line));
     if (
       !text.startsWith(`module ${input.modulePath}\n`) ||
       goDirectives.length !== 1 ||

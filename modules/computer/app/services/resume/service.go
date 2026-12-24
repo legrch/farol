@@ -119,14 +119,20 @@ type Service struct {
 	suspensions uint64
 	// shown is what the window says about the mark.
 	shown connector.FolderCheck
+	// givingBack: Farol itself still means to give the saved connection back. It
+	// holds for the owner's Stops counted in givingBackStops.
+	givingBack      bool
+	givingBackStops uint64
 
 	// The rest belongs to the service's goroutine.
 	mark *mark
 	// owed is a start that the connector's slot or a change of the authority
 	// refused: nothing was sent, so it is asked again.
-	owed    func() Outcome
-	due     <-chan time.Time
-	stopDue func() bool
+	owed func() Outcome
+	// owedStops is the count of the owner's Stops the owed start was made under.
+	owedStops uint64
+	due       <-chan time.Time
+	stopDue   func() bool
 	// armed is the count of sleeps when the wait was armed.
 	armed uint64
 	// given is the revision of the called-off drain already answered.
@@ -165,6 +171,7 @@ func (s *Service) serve() {
 		s.mu.unlock()
 		if next != nil {
 			next.outcome = next.work(stops)
+			s.intend(stops)
 			close(next.done)
 			continue
 		}
@@ -187,6 +194,7 @@ func (s *Service) serve() {
 					s.mark.pause = nil
 				}
 				s.again(stops)
+				s.intend(stops)
 			}
 		}
 	}
@@ -245,25 +253,54 @@ func succeeded(answer capability.ResumeAnswer) bool {
 	return answer.Status == capability.RecordDone && answer.Code == ""
 }
 
-// ViewQuery asks what the window says about an unknown file mark.
-type ViewQuery struct{}
-
-// ViewResult is its answer: empty where no mark is saved.
-type ViewResult struct{ Check connector.FolderCheck }
-
-// View answers from the saved document and the present mark, and waits for no
-// run.
-func (s *Service) View(ctx context.Context, _ ViewQuery) (*ViewResult, error) {
-	held := s.deps.Records.Current(ctx)
-	if held == nil || !held.Flag("setup.computer.outcomeUnknown") {
-		return &ViewResult{}, nil
+// intend publishes, after a turn, whether Farol still means to give the saved
+// connection back: it holds a refused start to ask again, or the check of a file
+// mark keeps one back. On the service's goroutine.
+func (s *Service) intend(stops uint64) {
+	switch {
+	case s.owed != nil:
+		s.restores(true, s.owedStops)
+	default:
+		s.restores(s.marking(), stops)
 	}
+}
+
+// restores sets what View answers. The watch of the connection looks by itself,
+// so nobody is told.
+func (s *Service) restores(restoring bool, stops uint64) {
 	s.mu.lock()
 	defer s.mu.unlock()
-	if s.shown == "" {
-		return &ViewResult{connector.CheckingFolder}, nil
+	s.givingBack, s.givingBackStops = restoring, stops
+}
+
+// ViewQuery asks what the window says about the saved connection and about an
+// unknown file mark.
+type ViewQuery struct{}
+
+// ViewResult is its answer. Check is empty where no mark is saved. Restoring
+// says that Farol gives the saved connection back by itself: a run is about to,
+// waits to, or checks the folder first.
+type ViewResult struct {
+	Check     connector.FolderCheck
+	Restoring bool
+}
+
+// View answers from the saved document and what the last turn left, and waits
+// for no run.
+func (s *Service) View(ctx context.Context, _ ViewQuery) (*ViewResult, error) {
+	held := s.deps.Records.Current(ctx)
+	marked := held != nil && held.Flag("setup.computer.outcomeUnknown")
+	s.mu.lock()
+	defer s.mu.unlock()
+	seen := &ViewResult{Restoring: s.givingBack && s.givingBackStops == s.stops && s.stopping == 0 && !s.closed}
+	switch {
+	case !marked:
+	case s.shown == "":
+		seen.Check = connector.CheckingFolder
+	default:
+		seen.Check = s.shown
 	}
-	return &ViewResult{s.shown}, nil
+	return seen, nil
 }
 
 // IdleQuery asks to wait for the runs queued so far.

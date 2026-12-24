@@ -114,7 +114,7 @@ func TestComputerNativeSelectedChatJournalToWorkspace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	methods := route.Methods(wire.Context{ProfileId: profile, BackendGeneration: backend})
+	methods := route.Methods(wire.Context{ProfileId: profile, BackendGeneration: backend}, typedCalls())
 	read := wire.ComputerReadRequest{OwnerId: binding.OwnerID, SessionId: binding.SessionID, TaskId: binding.TaskID, TaskEpoch: "7", ParticipantId: binding.ParticipantID, TurnId: binding.TurnID, Generation: "11", CallId: "read-note", WorkspaceId: "work", RelativePath: "note.md"}
 	invoke := func(method string, body any) *desktop.Outcome {
 		t.Helper()

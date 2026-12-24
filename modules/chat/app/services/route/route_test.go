@@ -998,7 +998,6 @@ func TestEveryEventAtEveryPortCall(t *testing.T) {
 		for _, event := range []string{"cancel", "lost", "drain", "expire", "second"} {
 			name := point.port + " " + event
 			w := newWorld(t)
-			w.strict = false
 			f := &flow{w: w}
 			arrived := false
 			w.at[point.port] = func() {
@@ -1035,7 +1034,6 @@ func TestEveryEventAtEveryPortCall(t *testing.T) {
 func TestTenRequestsAtOnceGiveEight(t *testing.T) {
 	for range 50 {
 		w := newWorld(t)
-		w.strict = false
 		start := make(chan struct{})
 		answers := make(chan error, 10)
 		for n := range 10 {
@@ -1225,7 +1223,6 @@ func TestConcurrentTurnsKeepTheRules(t *testing.T) {
 	reached := map[string]int{}
 	for seed := range uint64(30) {
 		w := newWorld(t)
-		w.strict = false
 		evidence := []turn.Stop{turn.StopCancelled, turn.StopUnknown, turn.StopChanged, turn.StopIdle}
 		var page sync.Mutex
 		answers := rand.New(rand.NewPCG(7, seed))

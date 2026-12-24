@@ -470,6 +470,8 @@ function setupRendererSnapshot(
     activity: [],
     intents: {},
     update: { phase: "idle" },
+    // The saved setup is that of an app whose connector runs.
+    connectionRuntime: "running",
     signInObservation: context.signInObservation,
     setupSignInCheck: context.signInCheck,
   } as unknown as WindowSnapshot;

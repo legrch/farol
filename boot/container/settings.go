@@ -119,7 +119,11 @@ func (r *nativeRuntime) startDocument(ctx context.Context, area *settingsArea, d
 		return err
 	}
 	// connect: the authority of the approval the writer publishes.
-	served := &policydesktop.Authority{Deactivate: r.ingress.publisher().DeactivateAfterAdmission, Publish: r.ingress.publisher().Approved, NewID: desktop.NewID, Now: time.Now}
+	served := &policydesktop.Authority{Deactivate: r.ingress.publisher().DeactivateAfterAdmission, Publish: r.ingress.publisher().Approved, NewID: desktop.NewID, Now: time.Now,
+		Cut: func(ctx context.Context) error {
+			_, err := r.ingress.root.Withdraw(ctx, publication.WithdrawCommand{})
+			return err
+		}}
 	if _, err := area.writer.Attach(ctx, settingssvc.AttachCommand{Authority: served}); err != nil {
 		return err
 	}
