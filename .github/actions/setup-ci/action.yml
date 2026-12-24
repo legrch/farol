@@ -94,8 +94,9 @@ runs:
     - name: Prepare the pinned Tunnel Client build input
       shell: bash
       run: node tooling/prepare-tunnel-client.mjs --download
-    # A job that runs neither tool turns this off: building the two takes about
-    # half a minute of every job.
+    # Building the two tools takes about half a minute. `gate-tools: "false"` is
+    # for a development workflow written by hand that runs neither; no job in this
+    # repository passes it.
     - name: Install gate tools and resolve Go inputs
       shell: bash
       env:

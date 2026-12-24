@@ -43,6 +43,9 @@ for (const step of steps) {
     } catch (error) {
       // A signal means that someone stopped the run: nothing more starts.
       if (!part || error.signal) throw error;
+      // A step that never started has printed nothing itself.
+      if (typeof error.status !== "number")
+        process.stderr.write(error.message + "\n");
       failed.push(step.id);
       report("FAIL ");
       continue;

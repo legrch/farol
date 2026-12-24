@@ -18,10 +18,10 @@ Ubuntu `checks` job always runs type, lint, format, architecture, runtime and
 documentation checks, delivery-parity checks, and `scan:secrets`, in parallel
 with the heavy jobs.
 The heavy work runs as parallel jobs, so a pull request waits for the slowest
-one rather than their sum: the two parts of `portable`, the three parts of the
+one rather than their sum: the two parts of `portable`, the five parts of the
 Linux core gate and `native`. Together they run every command that the previous single
 `portable` and `native` jobs ran, with these differences: the Linux core gate runs
-apart, in [three parts](#the-parts-of-the-core-gate); the static checks and the
+apart, in [five parts](#the-parts-of-the-core-gate); the static checks and the
 secret scan run once, in `checks`; and the Mac tests only the
 Go packages that differ by platform ([Go on the Mac](#go-on-the-mac)).
 Each may be skipped only when the changed paths match the strict docs-only
@@ -42,11 +42,11 @@ allowlist.
   its output. It stops early only after a group that was killed for its time
   limit or whose end is not known. The commands before and after the groups
   still stop at their first failure, and the other part runs either way.
-- `portable_core_computer`, `portable_core_modules` and `portable_core_rest`
-  run on Ubuntu and together execute `task test:core`: generated bindings, Go
+- `portable_core_computer`, `portable_core_modules`, `portable_core_engine`,
+  `portable_core_lasting` and `portable_core_rest` run on Ubuntu and together execute `task test:core`: generated bindings, Go
   import enforcement, root and nested Go race/vet, protocol tests and strict
-  desktop bridge compilation. `portable_core` then succeeds only when all three
-  did.
+  desktop bridge compilation. `portable_core` then succeeds only when all of
+  them did.
 - `native` runs on `macos-26`. The native-selection runner in
   `tooling/ci-native.mjs` runs the union of four lists from
   `tooling/cloud-test-prerequisites.mjs`, each file once:
@@ -90,12 +90,15 @@ its line in `checks`, and one dropped there fails the policy.
 
 `tooling/core-test-plan.mjs` is the one list of the parts. `task test:core` still
 runs every step over every package; a pull request runs `task test:core:computer`,
-`task test:core:modules` and `task test:core:rest`, each on its own machine:
+`task test:core:modules`, `task test:core:engine`, `task test:core:lasting` and
+`task test:core:rest`, each on its own machine:
 
 | Part       | What it runs                                                                                  |
 | ---------- | --------------------------------------------------------------------------------------------- |
 | `computer` | the root race tests of `modules/computer`                                                     |
 | `modules`  | the root race tests of `modules/chat`, `modules/release` and `modules/task`                   |
+| `engine`   | the race tests of `tests/engine`, those of `lasting` aside                                    |
+| `lasting`  | the race tests of `tests/engine` that last longest, named in the plan                         |
 | `rest`     | the root race tests of every other package, and every step that is not the root race test run |
 
 A package that no part names, a new one included, falls to `rest`. A step that
@@ -104,7 +107,9 @@ no part names, or that two name, fails the run, and
 parts add up to the whole gate. Each part has 25 minutes, far above what it
 needs. `portable_core` is skipped only for a docs-only change; a part that
 failed, was cancelled, was skipped or did not run fails it. To rebalance, move a
-directory between the parts in that one file.
+directory between the parts in that one file, or a test of the engine into or out
+of the list that `lasting` runs and `engine` skips. A new test of the engine falls
+to `engine`.
 
 A part runs every step, a red one included, so that one run shows every red step.
 It then fails, names them in a line `core-steps failed:` and prints no completion
@@ -124,9 +129,9 @@ and its build, when `main` changed, for macOS. After a change of `go.sum` or
 outputs are never cached.
 
 The setup action builds `task` and `gitleaks` from their pinned versions, about
-half a minute of every job. A job that runs neither passes `gate-tools: "false"`,
-as the focus jobs of a development run do; every job of the workflows above
-builds both.
+half a minute of every job. The input `gate-tools: "false"` leaves both out. It is
+for a development workflow written by hand whose jobs run neither: no job in this
+repository passes it, so every job here builds both.
 
 ### Go on the Mac
 
@@ -223,9 +228,9 @@ binary, the system clipboard, or are not green on `main` today
 the readiness lane of these, through `task ci`.
 
 The core gate (`task test:core`) runs every Go package with race detection and at
-most two test binaries at once (`go test -p=2 -race ./...`), for both root and transitional
-nested modules. This bounds filesystem and process contention independently of
-the host CPU count. It changes no test selection, operation timeout, race check
+most two test binaries at once (`go test -p=2 -race`), for both root and transitional
+nested modules, and gives a package of the root module twenty minutes. This bounds filesystem and process contention independently of
+the host CPU count. It changes no test selection, timeout inside a test, race check
 or unavailable/unknown result predicate. A passing isolated test is diagnostic
 evidence; only the completed aggregate gate accepts the candidate.
 
@@ -249,11 +254,11 @@ gh workflow run linux.yml --ref <branch> -f scope=all
 ```
 
 `scope` is one of `all`, `checks`, `portable`, `core` and `electron`. The jobs
-`linux-dev checks`, the two `linux-dev portable <part>` and the three
+`linux-dev checks`, the two `linux-dev portable <part>` and the five
 `linux-dev core <part>` run the same steps as `checks`, the `portable_tests` parts
 and the `portable_core` parts above; the delivery policy fails if they differ.
 Scope `portable` runs `linux-dev checks` too, where the static checks are, and
-scope `core` runs all three parts. `linux-dev electron` is described below, and
+scope `core` runs all five parts. `linux-dev electron` is described below, and
 the delivery policy pins its steps. The jobs run in parallel. A new run on the same ref cancels the
 previous one, whatever its scope. GitHub offers the workflow once the file is on
 `main`, and runs the copy on the selected ref.
@@ -262,8 +267,10 @@ A focused Vitest run on Linux goes through
 `node tooling/focus-vitest.mjs <vitest filters and flags>`. It leaves out the
 files and cases that the portable scope leaves out, from the same list
 (`tooling/cloud-test-prerequisites.mjs`), prints each with its reason, and runs
-the window's files with their own configuration. A selection of which nothing
-runs on Linux fails. It selects nothing for any required job.
+the window's files with their own configuration. Put the filters before the
+flags: a word after a flag that does not always take a value is refused, unless it
+is written `--flag=value`. A selection of which no case runs on Linux fails with
+`FOCUS_VITEST_NOTHING_TO_RUN_ON_LINUX`. It selects nothing for any required job.
 
 This is development feedback, **not acceptance**. It has no `required` job, its
 job names differ from every pull request check, and a green run does not replace
