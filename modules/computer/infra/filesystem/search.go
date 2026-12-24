@@ -329,6 +329,10 @@ func (s *searchScan) directory(fd int, parts []string, inherited []searchIgnoreR
 		if err != nil {
 			return err
 		}
+		// Only the selected directory is at depth 0, and only a named one has a path.
+		if depth == 0 && len(parts) > 0 {
+			rules = namedFolderRules(rules, parts)
+		}
 	}
 	// Reopen "." rather than Dup: directory offsets must not be shared with an
 	// ancestor or another operation (the repeated Markdown discovery invariant).
