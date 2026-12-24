@@ -69,12 +69,11 @@ export async function presentDesktop(
         app.quit();
       },
       connection: () => {
-        const service = cells.desk.configuration.get();
         const looking = cells.connector.startupChecking.get();
         return menuBarConnection(
           done.connectorHost.currentConnectionStatus(),
           connectionRuntime(cells.desk.goCore.get(), looking),
-          service ? readySettings(service) : null,
+          readySettings(configuration),
           buildIdentity.buildId,
           looking,
         );
