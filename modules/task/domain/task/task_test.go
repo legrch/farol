@@ -68,6 +68,26 @@ func TestAFolderIsBoundByItsPath(t *testing.T) {
 	}
 }
 
+func TestARefusalSettlesOnlyWhatLeftNoTrace(t *testing.T) {
+	thread, turn := Reference{ThreadID: "thread"}, Reference{ThreadID: "thread", TurnID: "turn"}
+	other, notSent := Receipt{State: Rejected, Code: "TASK_PROVIDER_REFUSED"}, Receipt{State: Rejected, Code: NotSent}
+	for _, c := range []struct {
+		receipt Receipt
+		action  Action
+		at      Reference
+		want    bool
+	}{
+		{other, Create, Reference{}, true}, {other, Continue, Reference{}, true}, {other, Create, thread, false},
+		{notSent, Continue, Reference{}, true}, {notSent, Create, thread, true}, {notSent, Create, turn, false},
+		{notSent, Continue, thread, false}, {notSent, Create, Reference{SessionID: "session"}, false},
+		{Receipt{State: Uncertain, Code: NotSent}, Create, thread, false},
+	} {
+		if got := c.receipt.RefusesAfter(c.action, c.at); got != c.want {
+			t.Error(c, got)
+		}
+	}
+}
+
 func TestAReceiptThatIsNeverKnownIsToldAsUnknown(t *testing.T) {
 	for _, r := range []Receipt{{State: Uncertain}, {State: Rejected, Code: "TASK_AUTHORITY_REFUSED"}, {State: Known, Reference: Reference{ThreadID: "thread", TurnID: "turn"}, Lifecycle: Running}} {
 		if r.Told() != r {

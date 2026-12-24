@@ -3,6 +3,7 @@ package handoff
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/modules/task/domain/task"
 )
@@ -59,6 +60,42 @@ func TestARunningTurnThatIsNotObservedSaysSo(t *testing.T) {
 }
 
 // The turn goes on after its create has answered, and so does what it reports.
+// A read of Codex ends with its call and lets the next one in. What it saw is
+// stored all the same.
+func TestAnObservationEndsWithItsCall(t *testing.T) {
+	e := start(t)
+	id := e.created("op")
+	e.codex.hang = make(chan struct{})
+	ctx, cancel := context.WithCancel(context.Background())
+	ended := make(chan error, 1)
+	go func() {
+		_, err := e.Status(ctx, StatusQuery{Caller: allowed, TaskID: id})
+		ended <- err
+	}()
+	<-e.codex.hang
+	cancel()
+	select {
+	case <-ended:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the read outlives its call")
+	}
+	e.codex.hang = nil
+	if s := e.status(id); !s.Observed || s.Row.Lifecycle != task.Running {
+		t.Fatal("the next call is held back", s)
+	}
+	ctx, cancel = context.WithCancel(context.Background())
+	e.codex.end("op", task.Completed, "done")
+	e.codex.seen = cancel
+	_, _ = e.Status(ctx, StatusQuery{Caller: allowed, TaskID: id})
+	e.codex.seen, e.codex.down = nil, true
+	if s := e.status(id); s.Row.Lifecycle != task.Completed || !s.Capabilities.Continue {
+		t.Fatal("what was seen is lost", s)
+	}
+	if out, err := e.Continue(context.Background(), ContinueCommand(following(id, "op", "next"))); err != nil || out.Receipt.State != task.Known {
+		t.Fatal("a call that went cost the journal", out, err)
+	}
+}
+
 func TestTheEventsOfARunningTurnDoNotCostItsControl(t *testing.T) {
 	e := start(t)
 	id := e.created("op")

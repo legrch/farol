@@ -721,6 +721,23 @@ func TestRejectionAfterLineageCannotReleaseFence(t *testing.T) {
 	}
 }
 
+// The one refusal that a thread does not contradict.
+func TestACreateThatWasNotSentIsRefusedWithItsThread(t *testing.T) {
+	refused := task.Receipt{State: task.Rejected, Code: task.NotSent}
+	for at, settled := range map[task.Reference]bool{{ThreadID: "thread"}: true, {ThreadID: "thread", TurnID: "turn"}: false} {
+		s, j, _, f, _ := setup(task.Codex)
+		f.progress, f.receipt = []task.Reference{at}, refused
+		r, err := s.Create(ctx, request(task.Codex))
+		if err != nil || (r.Receipt == refused) != settled || !settled && r.Receipt.State != task.Uncertain {
+			t.Fatal(at, r, err)
+		}
+		snapshot, _ := j.Read(ctx, "task-1")
+		if (snapshot.Pending == "") != settled || (snapshot.Task.Lifecycle == task.Refused) != settled {
+			t.Fatal(at, snapshot)
+		}
+	}
+}
+
 func newService(j repo.Journal, a peer.Authority, providers map[task.Provider]client.Provider, d peer.Delivery) *Service {
 	s, err := New(j, a, providers, d, intent.Fingerprint, providerclient.NewProgress)
 	if err != nil {

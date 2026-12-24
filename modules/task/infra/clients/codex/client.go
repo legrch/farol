@@ -228,13 +228,13 @@ func (c *Client) Create(parent context.Context, d client.Dispatch, progress func
 	}
 	ref := task.Reference{}
 	uncertain := func() (task.Receipt, error) { c.blocked = true; return unknown(ref), nil }
-	// From here even a malformed/error/lost reply cannot attest no effect.
+	// From a first byte even a malformed/error/lost reply cannot attest no effect.
 	m, err := c.mutationRPC(ctx, "thread/start", map[string]any{
 		"projectId": i.Binding.ProjectID, "cwd": i.Binding.Writer.Path, "ephemeral": false, "model": i.Binding.Model,
 		"sandbox": c.selection.Sandbox, "approvalPolicy": c.selection.ApprovalPolicy, "allowProviderModelFallback": false,
 	}, i, qualified)
 	if err != nil {
-		return uncertain()
+		return c.unanswered(err, i, ref)
 	}
 	thread, ok := object(m, "thread")
 	id, haveID := str(thread, "id")
@@ -264,7 +264,7 @@ func (c *Client) Create(parent context.Context, d client.Dispatch, progress func
 	nameMessage(params, i)
 	m, err = c.mutationRPC(ctx, "turn/start", params, i, qualified)
 	if err != nil {
-		return uncertain()
+		return c.unanswered(err, i, ref)
 	}
 	turn, ok := object(m, "turn")
 	turnID, haveID := str(turn, "id")

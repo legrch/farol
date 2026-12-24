@@ -189,6 +189,17 @@ type Receipt struct {
 // one settled form without evidence, and told as Told says.
 const NeverKnown = "TASK_OUTCOME_NEVER_KNOWN"
 
+// NotSent is the code of a create or a continue that Farol itself kept back
+// before its first byte: Codex was never asked for the turn.
+const NotSent = "TASK_NOT_SENT"
+
+// RefusesAfter says whether a refusal can settle an effect that recorded at. What
+// the provider made speaks against one. A create that was NotSent may have its
+// thread: that alone runs nothing.
+func (r Receipt) RefusesAfter(action Action, at Reference) bool {
+	return r.State == Rejected && (at == (Reference{}) || r.Code == NotSent && action == Create && at == (Reference{ThreadID: at.ThreadID}))
+}
+
 // Told is what a stored receipt says to anybody. One that is NeverKnown may have
 // had its effect, so it is unknown and never a refusal. Its code says that asking
 // again brings no other answer.

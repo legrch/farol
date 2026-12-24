@@ -128,7 +128,12 @@ func TestARunningTurnCanBeStoppedBesideAnUnknownEffect(t *testing.T) {
 			if _, err := e.Stop(context.Background(), stopping(id, "op", "stop")); !errors.Is(err, task.ErrUnavailable) || !bytes.Equal(stored, e.bytes()) {
 				t.Fatal(err)
 			}
+			// The next try succeeds although the reading client lost its connection.
 			e.codex.down = false
+			e.status(id)
+			for _, client := range e.clients {
+				client.severed.Store(true)
+			}
 			out, err := e.Stop(context.Background(), stopping(id, "op", "stop"))
 			if err != nil || !out.Requested || !out.Receipt.CancelRequested || e.codex.sent() != 3 || e.codex.dispatched[2].OperationID != "stop" {
 				t.Fatal(before, restarted, out, err)

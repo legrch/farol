@@ -31,6 +31,8 @@ type served struct {
 	// grant is the latest read of the live publication: a publication can move
 	// on while its selection stays equal.
 	grant *capability.HandoffGrant
+	// spent is the latest epoch of a turn that was forgotten.
+	spent uint64
 }
 
 // observer is the client that may only read.
@@ -127,9 +129,13 @@ func (h *Handoff) Dispatch(ctx context.Context, in capability.HandoffScope, effe
 		receipt, _, err = h.effect(ctx, in, record, effect)
 		receipt, kept, err = s.outcome(ctx, effect.OperationID, receipt, err)
 	}
-	// Only a task that was never created is forgotten with its owner. One the
-	// journal has may be read right now over a route of the same owner.
-	s.leave(ctx, record, in.Turn, kept, fresh && kept == nothing && effect.Action == task.Create)
+	// Only a client whose effect was settled is used again: why another one never
+	// began is not known, and one that lost an answer, or was not let send, takes
+	// no further effect.
+	if kept != settled || receipt.Code == task.NotSent {
+		s.drop(ctx, record)
+	}
+	s.leave(record, in.Turn, kept == nothing && (effect.Action == task.Create || effect.Action == task.Continue), fresh && effect.Action == task.Create)
 	return receipt, err
 }
 
@@ -166,12 +172,24 @@ func (h *Handoff) Read(ctx context.Context, in capability.HandoffScope, read fun
 	if err := s.serves(ctx, in); err != nil {
 		return err
 	}
-	ctx = context.WithoutCancel(ctx)
+	reused, err := h.observe(ctx, in, read)
+	if reused && errors.Is(err, task.ErrUnknown) && ctx.Err() == nil {
+		// The client may have lost its connection long before this call.
+		_, err = h.observe(ctx, in, read)
+	}
+	return err
+}
+
+// observe runs read once. Reused says that the client was there before.
+func (h *Handoff) observe(ctx context.Context, in capability.HandoffScope, read func(context.Context, capability.HandoffTurn, repo.SelectedJournal) error) (reused bool, err error) {
+	s := h.profile
+	// What is opened here is closed also when the call is gone.
+	lasting := context.WithoutCancel(ctx)
 	s.d.Gate.Lock()
 	record, _, err := s.serve(in)
 	if err != nil {
 		s.d.Gate.Unlock()
-		return err
+		return false, err
 	}
 	route := record.turns[in.Turn].route
 	var stale clientport.ProfileClient
@@ -179,8 +197,8 @@ func (h *Handoff) Read(ctx context.Context, in capability.HandoffScope, read fun
 		stale, s.observer = s.observer.client, observer{}
 	}
 	s.observer.grant = in.Grant
-	if s.observer.client == nil {
-		s.observer.client, err = s.open(ctx, in.Grant.Selection, func() *capability.HandoffGrant { return s.observer.grant }, func(context.Context, task.Intent) error {
+	if reused = s.observer.client != nil; !reused {
+		s.observer.client, err = s.open(lasting, in.Grant.Selection, func() *capability.HandoffGrant { return s.observer.grant }, func(context.Context, task.Intent) error {
 			return task.ErrUnsupported // Permanently read-only; no Task dispatch authority.
 		}, handoffRead)
 		s.observer.selection = in.Grant.Selection
@@ -189,9 +207,9 @@ func (h *Handoff) Read(ctx context.Context, in capability.HandoffScope, read fun
 	s.d.Gate.Unlock()
 	// A reading client has nothing in flight that its end could leave unknown.
 	// One that does not close stays registered for Close to report.
-	_ = s.release(ctx, stale)
+	_ = s.release(lasting, stale)
 	if err != nil {
-		return err
+		return false, err
 	}
 	turn, err := h.build(route, client, s.asking(in.Grant, in.Turn.TaskID, ""), false)
 	if err == nil {
@@ -204,9 +222,9 @@ func (h *Handoff) Read(ctx context.Context, in capability.HandoffScope, read fun
 			s.observer = observer{}
 		}
 		s.d.Gate.Unlock()
-		_ = s.release(ctx, client)
+		_ = s.release(lasting, client)
 	}
-	return err
+	return reused, err
 }
 
 func (h *Handoff) Standing(ctx context.Context, scope task.CurrentBinding) (live bool) {
@@ -290,7 +308,8 @@ func (s *Service) epoch(b task.CurrentBinding) uint64 {
 	s.d.Gate.Lock()
 	defer s.d.Gate.Unlock()
 	next := b.TaskEpoch
-	if record := s.tasks[b.TaskID]; record != nil {
+	if record := s.tasks[b.TaskID]; record != nil && record.served != nil {
+		next = max(next, record.served.spent+1)
 		for used := range record.turns {
 			next = max(next, used.TaskEpoch+1)
 		}
@@ -351,19 +370,21 @@ func (s *Service) outcome(ctx context.Context, operation string, receipt task.Re
 	return op.Receipt, settled, nil
 }
 
-// leave ends an effect. Only a client whose effect was settled is used again: why
-// another one never began is not known, and one that lost an answer takes no
-// further effect.
-func (s *Service) leave(ctx context.Context, record *owned, scope task.CurrentBinding, what kept, forget bool) {
-	if what != settled {
-		s.drop(ctx, record)
-	}
+// leave ends an effect. A turn that never began is forgotten, for its route
+// serves nothing more. Its task goes with it only when that was never created:
+// one the journal has may be read right now over a route of the same owner.
+func (s *Service) leave(record *owned, scope task.CurrentBinding, unbegun, uncreated bool) {
 	s.d.Gate.Lock()
 	defer s.d.Gate.Unlock()
 	record.served.operation = ""
-	if forget {
-		route := record.turns[scope].route
-		s.routes = slices.DeleteFunc(s.routes, func(r repo.SelectedJournal) bool { return r == route })
+	if !unbegun {
+		return
+	}
+	route := record.turns[scope].route
+	s.routes = slices.DeleteFunc(s.routes, func(r repo.SelectedJournal) bool { return r == route })
+	delete(record.turns, scope)
+	record.served.spent = max(record.served.spent, scope.TaskEpoch)
+	if uncreated {
 		delete(s.tasks, scope.TaskID)
 	}
 }

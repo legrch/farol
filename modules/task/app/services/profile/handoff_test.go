@@ -406,6 +406,46 @@ func TestDispatchForgetsAnEffectThatNeverReachedTheJournal(t *testing.T) {
 	}
 }
 
+// A refused continue leaves no route, and its epoch is not used again: it may
+// have closed it.
+func TestARefusedContinueLeavesNoRoute(t *testing.T) {
+	f := newHandoffFixture(t)
+	if _, err := f.run(t, f.scope("task"), task.Create); err != nil {
+		t.Fatal(err)
+	}
+	f.apply = func(context.Context, capability.HandoffEffect) (task.Receipt, error) {
+		return task.Receipt{}, task.ErrState
+	}
+	scope := f.scope("task")
+	scope.Turn.TaskEpoch = 2
+	used := map[uint64]bool{}
+	for range 3 {
+		if _, err := f.run(t, scope, task.Continue); err != task.ErrState {
+			t.Fatal(err)
+		}
+		epoch := f.routes[len(f.routes)-1].scope.TaskEpoch
+		if got := f.retained(t); got.Tasks != 1 || got.Routes != 1 || used[epoch] || epoch < 2 {
+			t.Fatal("a refused continue was retained, or its epoch used twice", got, epoch)
+		}
+		used[epoch] = true
+	}
+	// A control has the route of its turn, which may be read right now.
+	if _, err := f.run(t, f.scope("task"), task.Message); err != task.ErrState || f.retained(t).Routes != 1 {
+		t.Fatal("a refused message took the route of the turn", err)
+	}
+}
+
+// Farol let nothing be sent, and the client that was refused sends no more.
+func TestAnEffectThatWasNotSentCostsItsClient(t *testing.T) {
+	f := newHandoffFixture(t)
+	receipt := task.Receipt{State: task.Rejected, Code: task.NotSent}
+	f.found = &repo.Operation{Receipt: receipt, Settled: true}
+	f.apply = func(context.Context, capability.HandoffEffect) (task.Receipt, error) { return receipt, nil }
+	if got, err := f.run(t, f.scope("task"), task.Create); err != nil || got != receipt || f.opened[0].closes != 1 || f.retained(t).Tasks != 1 {
+		t.Fatal(got, err)
+	}
+}
+
 // The time of an effect ran out before its intent was stored.
 func TestAnEffectThatIsTooLateToBeStoredIsNotUnknown(t *testing.T) {
 	for _, late := range []error{context.DeadlineExceeded, context.Canceled} {
@@ -448,17 +488,42 @@ func TestReadSharesOneClientThatCannotDispatchAndReplacesALostOne(t *testing.T) 
 	if err := f.dispatch(context.Background(), task.Intent{TaskID: "task"}); err != task.ErrUnsupported {
 		t.Fatal("the observing client may dispatch", err)
 	}
+	// The shared client may be the reason, so a new one is asked. Its word holds.
 	read("task", task.ErrUnknown)
-	if f.opened[0].closes != 1 || len(f.retained(t).Clients) != 0 {
-		t.Fatal("a lost client stayed")
+	if len(f.opened) != 2 || f.opened[0].closes != 1 || f.opened[1].closes != 1 || len(f.retained(t).Clients) != 0 {
+		t.Fatal("a lost client stayed, or was asked for good", len(f.opened))
+	}
+	read("task", task.ErrUnknown)
+	if len(f.opened) != 3 {
+		t.Fatal("a new client was not believed", len(f.opened))
 	}
 	read("task", nil)
-	if len(f.opened) != 2 || f.opened[1].closes != 0 {
+	if len(f.opened) != 4 || f.opened[3].closes != 0 {
 		t.Fatal("the next read opened no client", len(f.opened))
 	}
+	tries := 0
+	if err := f.handoff.Read(context.Background(), f.scope("task"), func(context.Context, capability.HandoffTurn, repo.SelectedJournal) error {
+		if tries++; tries == 1 {
+			return task.ErrUnknown
+		}
+		return nil
+	}); err != nil || tries != 2 || len(f.opened) != 5 || f.opened[3].closes != 1 || f.opened[4].closes != 0 {
+		t.Fatal("a read over a lost client was not repaired", err, tries, len(f.opened))
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	if err := f.handoff.Read(ctx, f.scope("task"), func(ctx context.Context, _ capability.HandoffTurn, _ repo.SelectedJournal) error {
+		cancel()
+		if ctx.Err() == nil {
+			t.Error("a read outlives its call")
+		}
+		return task.ErrUnknown
+	}); err != task.ErrUnknown || len(f.opened) != 5 || f.opened[4].closes != 1 {
+		t.Fatal("asked again for nobody, or the client stayed", err, len(f.opened))
+	}
+	read("task", nil)
 	renewed := f.scope("task")
 	renewed.Grant.Selection = fixtureSelection{binding: fixtureBinding(), socket: "renewed"}
-	if err := f.handoff.Read(context.Background(), renewed, func(context.Context, capability.HandoffTurn, repo.SelectedJournal) error { return nil }); err != nil || len(f.opened) != 3 || f.opened[1].closes != 1 {
+	if err := f.handoff.Read(context.Background(), renewed, func(context.Context, capability.HandoffTurn, repo.SelectedJournal) error { return nil }); err != nil || len(f.opened) != 7 || f.opened[5].closes != 1 {
 		t.Fatal("a renewed grant kept the old client", err)
 	}
 }

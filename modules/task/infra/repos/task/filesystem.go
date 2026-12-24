@@ -308,8 +308,13 @@ func (j *Filesystem) Finish(ctx context.Context, id string, receipt task.Receipt
 		if err != nil {
 			return false, err
 		}
-		if receipt.State == task.Uncertain || (receipt.State == task.Rejected && op.Lineage != (task.Reference{})) {
+		if receipt.State == task.Uncertain || (receipt.State == task.Rejected && !receipt.RefusesAfter(op.Intent.Action, op.Lineage)) {
 			return false, task.ErrUnknown
+		}
+		if receipt.State == task.Rejected {
+			// The empty thread goes: a stored refusal has no lineage, and an engine
+			// of before takes a journal with one for a damaged one.
+			op.Lineage = task.Reference{}
 		}
 		if !filesystemReceipt(op.Intent, op.Lineage, receipt) {
 			return false, task.ErrIdentity

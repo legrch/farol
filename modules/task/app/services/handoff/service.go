@@ -139,7 +139,7 @@ func (s *Service) refresh(ctx context.Context, grant *capability.HandoffGrant, b
 		if next.Lifecycle.Terminal() && next.Admission.State == task.AdmissionActive {
 			next.Admission.State = task.AdmissionClosed
 		}
-		return route.Observe(ctx, *before, next)
+		return route.Observe(context.WithoutCancel(ctx), *before, next)
 	})
 	if failed != nil {
 		return before, false, nil

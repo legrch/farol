@@ -285,7 +285,7 @@ func TestTaskSurfaceDeadlineIsAbsoluteAndEarlierParentKeepsReserve(t *testing.T)
 			want = now.Add(parentBudget)
 		}
 		actual, _ := ctx.Deadline()
-		execution, leave := taskBudgetAt(now).execution(ctx)
+		execution, leave := taskBudgetAt(now).Execution(ctx)
 		exec, _ := execution.Deadline()
 		wantExecution := original.Add(-2 * time.Second)
 		if now.Add(parentBudget).Before(wantExecution) {
@@ -366,7 +366,7 @@ func TestALeaseOnlyShortensTheExecution(t *testing.T) {
 	for lease, want := range map[time.Duration]time.Duration{15 * time.Second: 13 * time.Second, time.Minute: 27 * time.Second} {
 		leased := b.Until(total, now.Add(lease))
 		// The settlement of an effect outlives its call, and so does this limit.
-		execution, leave := b.execution(context.WithoutCancel(leased))
+		execution, leave := b.Execution(context.WithoutCancel(leased))
 		if end, _ := execution.Deadline(); !end.Equal(now.Add(want)) {
 			t.Fatal(lease, end)
 		}
