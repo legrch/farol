@@ -249,7 +249,7 @@ function assertSource(snapshot, identity) {
 const REQUIRED_MODULES = new Map([
   ["connectrpc.com/connect/v2", { version: "v2.2.0", go: "1.26.0" }],
   ["github.com/google/go-cmp", { version: "v0.7.0", go: "1.21" }],
-  ["github.com/legrch/netgex", { version: "v1.11.1", go: "1.27.0" }],
+  ["github.com/legrch/netgex", { version: "v1.12.0", go: "1.27.0" }],
   ["github.com/m-mizutani/gt", { version: "v0.1.0", go: "1.19" }],
   ["github.com/m-mizutani/masq", { version: "v0.2.3", go: "1.24" }],
   ["golang.org/x/sys", { version: "v0.50.0", go: "1.26.0" }],

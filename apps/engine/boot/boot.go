@@ -21,16 +21,13 @@ import (
 	updatercommand "github.com/legrch/farol/apps/engine/modules/release/command/updater"
 	slotnative "github.com/legrch/farol/apps/engine/modules/release/infra/native/slot"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
-	"github.com/legrch/farol/pkg/command"
 	"github.com/legrch/farol/pkg/envelope"
 	desktopserver "github.com/legrch/farol/pkg/server"
+	"github.com/legrch/netgex/command"
 )
 
 // BuildID is set by the build via -ldflags; it cannot be overridden by a client.
 var BuildID = "development"
-
-// usage answers every argument no command owns.
-const usage = "usage: farol serve --profile <id>"
 
 func Serve(ctx context.Context, profileID string, in io.ReadCloser, out io.WriteCloser) error {
 	return serve(ctx, profileID, nil, in, out)
@@ -84,23 +81,23 @@ func commandTable() (command.Table, error) {
 	recovery := func() recoverycommand.Dependencies { return container.ChatRecovery(BuildID) }
 	preservation := func() recoverycommand.Dependencies { return container.ChatPreservation(BuildID) }
 	inspection := func() inspectioncommand.Dependencies { return container.ChatInspection(BuildID) }
-	return command.NewTable(
-		command.Defer(launcher.New, container.ReleaseLauncher),
-		command.Defer(updatercommand.NewClosed, container.ReleaseClosedHelper),
-		command.Defer(updatercommand.NewLive, container.ReleaseLiveHelper),
-		command.Defer(recoverycommand.NewDiscover, preservation),
-		command.Defer(recoverycommand.NewObserve, preservation),
-		command.Defer(recoverycommand.NewPreserve, preservation),
-		command.Defer(slotcommand.New, slot),
-		command.Defer(recoverycommand.NewPrepare, recovery),
-		command.Defer(recoverycommand.NewInspect, recovery),
-		command.Defer(recoverycommand.NewInspectPrepared, recovery),
-		command.Defer(recoverycommand.NewPrepareInstalled, recovery),
-		command.Defer(inspectioncommand.NewState, inspection),
-		command.Defer(inspectioncommand.NewTerminated, inspection),
-		command.Defer(inspectioncommand.NewTerminal, inspection),
-		command.Defer(installcommand.New, container.ReleaseInstall),
-		command.Defer(evidencecommand.New, container.SupportReport),
+	return command.New(
+		deferred(launcher.New, container.ReleaseLauncher),
+		deferred(updatercommand.NewClosed, container.ReleaseClosedHelper),
+		deferred(updatercommand.NewLive, container.ReleaseLiveHelper),
+		deferred(recoverycommand.NewDiscover, preservation),
+		deferred(recoverycommand.NewObserve, preservation),
+		deferred(recoverycommand.NewPreserve, preservation),
+		deferred(slotcommand.New, slot),
+		deferred(recoverycommand.NewPrepare, recovery),
+		deferred(recoverycommand.NewInspect, recovery),
+		deferred(recoverycommand.NewInspectPrepared, recovery),
+		deferred(recoverycommand.NewPrepareInstalled, recovery),
+		deferred(inspectioncommand.NewState, inspection),
+		deferred(inspectioncommand.NewTerminated, inspection),
+		deferred(inspectioncommand.NewTerminal, inspection),
+		deferred(installcommand.New, container.ReleaseInstall),
+		deferred(evidencecommand.New, container.SupportReport),
 		// The leader of the tunnel client's process group. It owns its own
 		// pipes and descriptors.
 		command.Command{Name: tunnelinfra.AnchorCommand, Run: func(args []string, _ io.ReadCloser, _ io.WriteCloser, _ io.Writer) int {
@@ -115,6 +112,18 @@ func commandTable() (command.Table, error) {
 	)
 }
 
+// deferred is the command of one module constructor whose dependencies are built
+// only when it runs: each run asks root for them and builds the command over
+// them. The name stays the constructor's own; it is read from a command over
+// zero dependencies, which is never run, so a constructor must do no more than
+// capture them.
+func deferred[D any](build func(D) command.Command, root func() D) command.Command {
+	var none D
+	return command.Command{Name: build(none).Name, Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+		return build(root()).Run(args, in, out, diagnostics)
+	}}
+}
+
 // Run dispatches the exact first argument to its command; diagnostics never use
 // stdout. Anything else, and a table that cannot be built, answers with the
 // usage line and writes nothing to stdout.
@@ -123,7 +132,7 @@ func Run(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Wri
 	if err != nil {
 		commands = command.Table{}
 	}
-	return commands.Run(args, in, out, diagnostics, usage)
+	return launchcommand.Dispatch(commands, args, in, out, diagnostics)
 }
 
 // decodeShellLaunch decodes the inherited Shell metadata against what the host

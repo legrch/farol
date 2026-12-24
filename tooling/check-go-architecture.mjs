@@ -16,7 +16,9 @@ const inEngine = (name) => path.posix.relative(engineRoot, name);
 const kernelPeerContracts = new Set([]);
 // The typed inbound calls. Only modules/<module>/rpc, boot and the generated
 // contracts reach these libraries, and only the packages named here: a server,
-// telemetry or a transport of netgex or connect is admitted nowhere.
+// telemetry or a transport of netgex or connect is admitted nowhere. The table
+// of commands is of the same library and belongs to boot and the command
+// adapters alone (ADR-0003).
 const rpcLibraries = [
   "github.com/legrch/netgex",
   "connectrpc.com/connect",
@@ -24,7 +26,10 @@ const rpcLibraries = [
 ];
 const inside = (specifier, library) =>
   specifier === library || specifier.startsWith(`${library}/`);
-const rpcAdmitted = (zone, specifier) => {
+const commandTable = "github.com/legrch/netgex/command";
+const libraryAdmitted = (zone, specifier) => {
+  if (specifier === commandTable)
+    return zone.kind === "boot" || zone.layer === "command";
   const contract =
     specifier === "connectrpc.com/connect/v2" ||
     inside(specifier, "google.golang.org/protobuf");
@@ -303,8 +308,8 @@ const envelopeNames = new Set(
   ProtocolMajor ProtocolMinor MaxConsecutiveInvalidRequests MethodNames
   KnownMethod RequiresOperationID AnsweredInOrder Validate`.split(/\s+/u),
 );
-// The kits of a one-shot command: the table of modes and the inherited streams.
-const commandKits = new Set(["command", "pipe"]);
+// The kit of a one-shot command: the inherited streams.
+const commandKits = new Set(["pipe"]);
 const enforcementFile = "tooling/go-architecture-enforcement.json";
 // Every composition lives in boot/container, so a file beside boot.go is refused.
 const bootFiles = new Set(["boot"]);
@@ -1172,9 +1177,11 @@ function classify(directory) {
   if (directory === "cmd/dev") return { kind: "devtool" };
   if (own[0] === "boot") return { kind: "boot" };
   if (parts[0] === "pkg" && parts.length === 2) {
+    // A library has the table of commands; it is no kit of this repository.
+    if (parts[1] === "command") return { kind: "unclassified" };
     if (framedKits.has(parts[1])) return { kind: "framed" };
-    // They import only kits, the standard library and the kernel domain. boot and
-    // module command adapters (ADR-0003) import them; no other module layer, kit,
+    // It imports only kits, the standard library and the kernel domain. boot and
+    // module command adapters (ADR-0003) import it; no other module layer, kit,
     // kernel or generated code does.
     if (commandKits.has(parts[1])) return { kind: "cli" };
   }
@@ -1815,7 +1822,7 @@ function localRule(from, to, target, source) {
         ? null
         : "GO_DESKTOP_DEPENDENCY";
     // ADR-0003 command adapter: own contracts/app/domain, kernel domain/app,
-    // kits, pkg/ipc, the generated wire and the command kits. Never its own infra,
+    // kits, pkg/ipc, the generated wire and the command kit. Never its own infra,
     // a desktop or command package, a framed kit, boot or cmd (the module
     // and kernel-infra refusals above already cover another module, boot, cmd
     // and kernel infrastructure).
@@ -2262,7 +2269,7 @@ export function checkGoArchitecture(root, options = {}) {
         );
       if (
         rpcLibraries.some((library) => inside(specifier, library)) &&
-        !rpcAdmitted(zone, specifier)
+        !libraryAdmitted(zone, specifier)
       )
         add("GO_RPC_IMPORT", file, specifier);
       if (pure(zone)) {

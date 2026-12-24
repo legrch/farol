@@ -107,15 +107,19 @@ func ask[Request, Body any, Out proto.Message](ctx context.Context, method rpc.M
 		left:       left,
 		staying:    o.staying,
 	})
+	// The method starts when it has its request. A call that ended before that,
+	// whoever ended it, acted on nothing; after that the method's own answer
+	// stands. Call decodes nothing for a caller that left or once it returned.
+	started := false
 	message, err := method.Call(ctx, nil, func(in proto.Message) error {
-		// The method asks for its request once the interceptors let it in, and
-		// the caller may have left while they waited.
-		if ctx.Err() != nil {
-			return left()
-		}
-		return protojson.Unmarshal(admitted, in)
+		err := protojson.Unmarshal(admitted, in)
+		started = err == nil
+		return err
 	})
 	if err != nil {
+		if !started && (ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) {
+			return nil, left()
+		}
 		return nil, err
 	}
 	output, ok := message.(Out)

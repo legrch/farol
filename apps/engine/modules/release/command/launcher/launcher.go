@@ -6,7 +6,7 @@ package launcher
 import (
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	desktopapp "github.com/legrch/farol/apps/engine/modules/release/app/services/desktop"
-	"github.com/legrch/farol/pkg/command"
+	"github.com/legrch/netgex/command"
 	"io"
 	"os"
 )

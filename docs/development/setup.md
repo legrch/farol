@@ -203,7 +203,7 @@ JSON file must have schema `farol-go-build-inputs/1` and these fields:
   `treeSha256`, `version: "go1.27.3"`, `goos: "darwin"`, and `goarch: "arm64"`
   for the current desktop target. A freshly measured digest is not approval.
 - `moduleInputs`: explicit entries for `connectrpc.com/connect/v2` `v2.2.0`,
-  `github.com/google/go-cmp` `v0.7.0`, `github.com/legrch/netgex` `v1.11.1`,
+  `github.com/google/go-cmp` `v0.7.0`, `github.com/legrch/netgex` `v1.12.0`,
   `github.com/m-mizutani/gt` `v0.1.0`, `github.com/m-mizutani/masq` `v0.2.3`,
   `golang.org/x/sys` `v0.50.0`, `golang.org/x/text` `v0.44.0`, and
   `google.golang.org/protobuf` `v1.36.12`, each with `modulePath`, `version`, `zipPath`,

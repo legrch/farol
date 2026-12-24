@@ -11,9 +11,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/preservation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
-	"github.com/legrch/farol/pkg/command"
 	"github.com/legrch/farol/pkg/pipe"
 	"github.com/legrch/farol/pkg/profile"
+	"github.com/legrch/netgex/command"
 )
 
 // ObserveName is the exact first argument of the preserved-profile

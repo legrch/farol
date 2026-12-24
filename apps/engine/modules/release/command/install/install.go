@@ -13,7 +13,7 @@ import (
 	"time"
 
 	installapp "github.com/legrch/farol/apps/engine/modules/release/app/services/install"
-	"github.com/legrch/farol/pkg/command"
+	"github.com/legrch/netgex/command"
 )
 
 // Name is the exact first argument that selects the command.

@@ -7,10 +7,10 @@ import (
 	"io"
 	"strconv"
 
-	"github.com/legrch/farol/pkg/command"
 	"github.com/legrch/farol/pkg/pipe"
 	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/pkg/progress"
+	"github.com/legrch/netgex/command"
 )
 
 // Name is the exact first argument that selects the command.
