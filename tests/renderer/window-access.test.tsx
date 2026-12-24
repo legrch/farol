@@ -82,6 +82,16 @@ describe("the keyboard keeps its place", () => {
     expect(version.getAttribute("data-dismissed")).toBe("true");
   });
 
+  it("leaves the focus on the sidebar button on the Activity page", async () => {
+    const h = await mount({ shell: true });
+    await act(async () => h.c.navigate({ area: "activity" }));
+    const toggle = h.host.querySelector<HTMLButtonElement>(
+      '[aria-controls="main-sidebar"]',
+    )!;
+    await press(toggle);
+    expect(document.activeElement).toBe(toggle);
+  });
+
   it("returns from a sheet opened by a sheet to what opened the first", async () => {
     function Sheets() {
       const [sheet, setSheet] = useState(0);
