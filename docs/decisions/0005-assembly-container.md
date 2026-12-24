@@ -1,7 +1,8 @@
 # ADR-0005: Assembly container
 
-Status: Proposed, reviewed.
+Status: Accepted
 Date: 2026-12-22
+Accepted: 2026-12-24
 Supersedes: decision 3 of
 [ADR-0002](0002-uniform-names-tests-composition.md) (composition root).
 Goes with [ADR-0004](0004-passive-ports-and-capabilities.md).

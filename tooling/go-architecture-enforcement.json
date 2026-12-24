@@ -899,16 +899,6 @@
       "detail": "Boot has no tests; whole-graph tests live under tests/"
     },
     {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/ingressnative_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
-      "code": "GO_BOOT_TEST",
-      "file": "boot/shelllaunch_test.go",
-      "detail": "Boot has no tests; whole-graph tests live under tests/"
-    },
-    {
       "code": "GO_ERROR_INLINE",
       "file": "modules/computer/infra/process/audit.go",
       "detail": "errors.New(\"audit_filter_invalid\")"

@@ -235,9 +235,9 @@ func TestAChatTurnIsAnsweredAndALostAnswerIsReadAgain(t *testing.T) {
 
 // A Send the page did not answer is not proven: the turn stays unknown, nothing
 // is read into it and the message is never sent again, in this run or the next.
-// A repeated dispatch answers what the first did, in process in
-// boot.TestNativeCLIChatUnknownAcceptanceCannotSendAgain; the turn itself refuses
-// a second Send in lifecycle.TestLostSendReplyIsStickyAndNeverResends.
+// That a repeated dispatch answers what the first did, byte for byte, is
+// TestNativeCLIChatUnknownAcceptanceCannotSendAgain; the turn itself refuses a
+// second Send in lifecycle.TestLostSendReplyIsStickyAndNeverResends.
 func TestASendWithNoAnswerStaysUnknownAndIsNeverSentAgain(t *testing.T) {
 	t.Parallel()
 	fx := newFixture(t)
