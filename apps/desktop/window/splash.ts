@@ -13,7 +13,14 @@ export type StartupSplashOptions = Readonly<{
   bounds?: Readonly<{ x: number; y: number; width: number; height: number }>;
   inactive?: boolean;
 }>;
-export type StartupSplash = Readonly<{ close(): void }>;
+export type StartupSplash = Readonly<{
+  /** The start still reads what Farol retains. Said once, after a while. */
+  reading(): void;
+  close(): void;
+}>;
+
+// A start that reads for less than this needs no explanation.
+export const READING_SAID_AFTER_MS = 3_000;
 
 const escapeHtml = (value: string) =>
   value.replace(
@@ -37,8 +44,10 @@ body{display:flex;flex-direction:column;align-items:center;justify-content:cente
 .spin{width:18px;height:18px;border-radius:50%;border:2px solid #ffffff22;border-top-color:#a7a9b1;
 animation:s .9s linear infinite}@keyframes s{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.spin{animation:none}}
+.reading{visibility:hidden}
 </style></head><body>${icon}<div class="spin" role="progressbar" aria-label="Starting Farol"></div>
-<div>Starting Farol…</div></body></html>`;
+<div>Starting Farol…</div>
+<div class="reading" role="status">Farol is reading its history, which can take a while.</div></body></html>`;
 }
 
 export function openStartupSplash(
@@ -76,7 +85,18 @@ export function openStartupSplash(
       )}`,
     )
     .catch(() => undefined);
+  const openedAt = performance.now();
+  let said = false;
   return Object.freeze({
+    reading() {
+      if (said || !splash || splash.isDestroyed()) return;
+      if (performance.now() - openedAt < READING_SAID_AFTER_MS) return;
+      // The page runs no script; a style shows the sentence it already holds.
+      said = true;
+      void contents.insertCSS(".reading{visibility:visible}").catch(() => {
+        said = false;
+      });
+    },
     close() {
       const current = splash;
       splash = null;
