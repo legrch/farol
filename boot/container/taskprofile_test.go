@@ -46,8 +46,9 @@ func taskProfileTestSetup(t *testing.T, drop bool) *taskProfileTestFixture {
 	x := &taskProfileTestFixture{chat: chat, parent: parent, task: f}
 	x.profile = newTaskProfile(chat.ingress.Peer(), "owner", chat.ingress, f.store, func() error { x.closed.Add(1); return nil })
 	followup := codexclient.FollowupQualification{Selection: f.pipe.selection, Witness: codexclient.FollowupSchemaWitness{Kind: codexclient.FollowupSchemaKind, Protocol: f.pipe.selection.Protocol, BaseSchemaSHA256: f.pipe.selection.SchemaSHA256, SchemaSHA256: "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}}
-	x.profile.clients.New = func(selection codexclient.Selection, q codexclient.FollowupQualification, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
-		return codexclient.New(codexclient.Options{Selection: selection, Followup: q, Boundary: f.pipe, Now: func() time.Time { return selection.GrantedAt.Add(time.Minute) }, Recheck: grant, RecheckDispatch: dispatch})
+	x.profile.clients.New = func(selected codexclient.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
+		selection := selected.Selection
+		return codexclient.New(codexclient.Options{Selection: selection, Followup: selected.Followup, Interrupt: selected.Interrupt, Boundary: f.pipe, Now: func() time.Time { return selection.GrantedAt.Add(time.Minute) }, Recheck: grant, RecheckDispatch: dispatch})
 	}
 	x.input = CodexTaskTurn{Scope: f.route.Selection(), Selection: f.pipe.selection, Followup: followup, Authority: f.authority, ChatHandle: parent.ID, Parent: controlct.Parent{ThreadID: "parent", TurnID: "parent-turn"}}
 	t.Cleanup(func() {
@@ -68,6 +69,7 @@ type CodexTaskTurn struct {
 	Scope      task.CurrentBinding
 	Selection  codexclient.Selection
 	Followup   codexclient.FollowupQualification
+	Interrupt  codexclient.InterruptQualification
 	Authority  peerport.Authority
 	Delivery   peerport.Delivery
 	ChatHandle string
@@ -75,7 +77,7 @@ type CodexTaskTurn struct {
 }
 
 func (in CodexTaskTurn) turn() capability.ProfileTurn {
-	return capability.ProfileTurn{Scope: in.Scope, Selection: codexclient.ProfileSelection{Selection: in.Selection, Followup: in.Followup},
+	return capability.ProfileTurn{Scope: in.Scope, Selection: codexclient.ProfileSelection{Selection: in.Selection, Followup: in.Followup, Interrupt: in.Interrupt},
 		Authority: in.Authority, Delivery: in.Delivery, ChatHandle: in.ChatHandle, Parent: task.Parent(in.Parent)}
 }
 
@@ -416,8 +418,8 @@ func TestTaskProfileDispatchGuardRejectsCrossedOriginalIntent(t *testing.T) {
 		t.Run(field, func(t *testing.T) {
 			f := taskProfileTestSetup(t, false)
 			factory := f.profile.clients.New
-			f.profile.clients.New = func(selection codexclient.Selection, q codexclient.FollowupQualification, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
-				return factory(selection, q, grant, func(ctx context.Context, original task.Intent) error {
+			f.profile.clients.New = func(selected codexclient.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
+				return factory(selected, grant, func(ctx context.Context, original task.Intent) error {
 					changed := original
 					switch field {
 					case "task":
@@ -516,8 +518,8 @@ func TestTaskProfileDispatchRecheckOrder(t *testing.T) {
 			checked := make(chan error, 1)
 			var reached bool
 			factory := f.profile.clients.New
-			f.profile.clients.New = func(selection codexclient.Selection, q codexclient.FollowupQualification, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
-				return factory(selection, q, grant, func(ctx context.Context, original task.Intent) error {
+			f.profile.clients.New = func(selected codexclient.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
+				return factory(selected, grant, func(ctx context.Context, original task.Intent) error {
 					if original.Action != action || reached {
 						return dispatch(ctx, original)
 					}
@@ -598,8 +600,8 @@ func TestTaskProfileWithholdsTheWriteWhenTheRouteBreaksDuringTheParentRead(t *te
 			f.input.Authority = order
 			rechecks := 0
 			factory := f.profile.clients.New
-			f.profile.clients.New = func(selection codexclient.Selection, q codexclient.FollowupQualification, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
-				return factory(selection, q, grant, func(ctx context.Context, original task.Intent) error {
+			f.profile.clients.New = func(selected codexclient.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
+				return factory(selected, grant, func(ctx context.Context, original task.Intent) error {
 					rechecks++
 					order.armed = rechecks == c.writes+1
 					defer func() { order.armed = false }()
@@ -662,12 +664,12 @@ func TestTaskProfileRefusesSelectionOverAnUnreadableJournal(t *testing.T) {
 func TestTaskProfileClientIsBuiltAndRegisteredUnderOneLock(t *testing.T) {
 	f := taskProfileTestSetup(t, false)
 	factory := f.profile.clients.New
-	f.profile.clients.New = func(selection codexclient.Selection, q codexclient.FollowupQualification, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
+	f.profile.clients.New = func(selected codexclient.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
 		if f.profile.gate.TryLock() {
 			f.profile.gate.Unlock()
 			t.Error("Close can pass between client construction and registration")
 		}
-		return factory(selection, q, grant, dispatch)
+		return factory(selected, grant, dispatch)
 	}
 	_ = f.selectTurn(t, 1)
 	if len(f.profile.ownedClients()) != 1 {
@@ -680,8 +682,8 @@ func TestTaskProfileCloseOrderJoinsErrorsAndWaiterStaysUnknown(t *testing.T) {
 	ctx := context.Background()
 	factory := f.profile.clients.New
 	var client *codexclient.Client
-	f.profile.clients.New = func(selection codexclient.Selection, q codexclient.FollowupQualification, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
-		built, err := factory(selection, q, grant, dispatch)
+	f.profile.clients.New = func(selected codexclient.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
+		built, err := factory(selected, grant, dispatch)
 		client = built
 		return built, err
 	}
@@ -740,8 +742,9 @@ func (b taskProfileUnclosedBoundary) Launch(ctx context.Context, s codexclient.S
 func TestTaskProfileCloseJoinsClientAndJournalUncertainty(t *testing.T) {
 	f := taskProfileTestSetup(t, false)
 	ctx := context.Background()
-	f.profile.clients.New = func(selection codexclient.Selection, q codexclient.FollowupQualification, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
-		return codexclient.New(codexclient.Options{Selection: selection, Followup: q, Boundary: taskProfileUnclosedBoundary{f.task.pipe}, Now: func() time.Time { return selection.GrantedAt.Add(time.Minute) }, Recheck: grant, RecheckDispatch: dispatch})
+	f.profile.clients.New = func(selected codexclient.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
+		selection := selected.Selection
+		return codexclient.New(codexclient.Options{Selection: selection, Followup: selected.Followup, Interrupt: selected.Interrupt, Boundary: taskProfileUnclosedBoundary{f.task.pipe}, Now: func() time.Time { return selection.GrantedAt.Add(time.Minute) }, Recheck: grant, RecheckDispatch: dispatch})
 	}
 	g := f.selectTurn(t, 1)
 	if _, err := g.Create(ctx, "create", TaskIngressCreateRequest{Message: "connected client"}); err != nil {

@@ -36,15 +36,15 @@ func TestProfileSelectionKeepsTheExactSealedPair(t *testing.T) {
 func TestProfileClientsHandOutTheOriginalClientOrNone(t *testing.T) {
 	original, _ := newFixture(t)
 	s := testSelection()
-	sealed := ProfileSelection{Selection: s, Followup: authorityFollowup(s)}
+	sealed := ProfileSelection{Selection: s, Followup: authorityFollowup(s), Interrupt: authorityInterrupt(s)}
 	uncertain := errors.New("construction uncertain")
 	for name, c := range map[string]struct {
 		client *Client
 		err    error
 	}{"client": {original, nil}, "client-with-error": {original, uncertain}, "refused": {nil, uncertain}, "absent": {nil, nil}} {
-		clients := &ProfileClients{New: func(got Selection, q FollowupQualification, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*Client, error) {
-			if got != s || q != sealed.Followup || grant == nil || dispatch == nil {
-				t.Fatal(name, "sealed pair or grants replaced")
+		clients := &ProfileClients{New: func(got ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*Client, error) {
+			if got != sealed || grant == nil || dispatch == nil {
+				t.Fatal(name, "sealed selection or grants replaced")
 			}
 			return c.client, c.err
 		}}
@@ -56,6 +56,61 @@ func TestProfileClientsHandOutTheOriginalClientOrNone(t *testing.T) {
 	// The native constructor refuses an invalid selection before any effect.
 	if handle, err := NativeProfileClients().Open(ProfileSelection{}, nil, nil); handle != nil || !errors.Is(err, task.ErrInvalid) {
 		t.Fatal(handle, err)
+	}
+}
+
+// The native constructor is inert, so what it was given can be read back without
+// a host.
+func TestNativeProfileClientsCarryOnlyTheGrantedInterrupt(t *testing.T) {
+	s := testSelection()
+	allow := func(context.Context, task.Binding) error { return nil }
+	for name, q := range map[string]InterruptQualification{"granted": authorityInterrupt(s), "absent": {}} {
+		sealed := ProfileSelection{Selection: s, Interrupt: q}
+		if sealed.Interrupts() != (name == "granted") {
+			t.Fatal(name, "stop reported without its grant")
+		}
+		handle, err := NativeProfileClients().Open(sealed, allow, fixtureDispatchCheck)
+		if err != nil || ProfileClient(handle).interrupt != q {
+			t.Fatal(name, "native client lost or invented the grant", err)
+		}
+		if err := handle.Close(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	crossed := authorityInterrupt(s)
+	crossed.Selection.SocketPath = "/other/socket"
+	if handle, err := NativeProfileClients().Open(ProfileSelection{Selection: s, Interrupt: crossed}, allow, fixtureDispatchCheck); handle != nil || !errors.Is(err, task.ErrInvalid) {
+		t.Fatal("unbound grant built a client", err)
+	}
+}
+
+// Production composes a lifetime from a publication, which has no field that
+// grants stop. Whoever adds one changes this test on purpose.
+func TestPublishedCompositionOffersNoStop(t *testing.T) {
+	x := authoritySnapshot().Selection
+	published := Published(&peer.TaskPublication{Binding: x.Binding, ExecutablePath: x.ExecutablePath, ExecutableSHA256: x.ExecutableSHA256,
+		SocketPath: x.SocketPath, ExpectedCodexHome: x.ExpectedCodexHome, Protocol: x.Protocol, SchemaSHA256: x.SchemaSHA256,
+		Sandbox: x.Sandbox, ApprovalPolicy: x.ApprovalPolicy, GrantedAt: x.GrantedAt, ExpiresAt: x.ExpiresAt,
+		HostGeneration: 1, ComputerGeneration: 1, GrantHostGeneration: 1, GrantComputerGeneration: 1, Access: "write",
+		VerifiedWorkspaceID: x.Binding.WorkspaceID, VerifiedComputerGeneration: 1,
+		Followup: &peer.TaskPublicationFollowup{Kind: FollowupSchemaKind, Protocol: x.Protocol, BaseSchemaSHA256: x.SchemaSHA256, SchemaSHA256: authorityFollowup(x).Witness.SchemaSHA256}})
+	snapshot := published.WithRoute(x.Binding.HostID, x.ScratchRoot).WithScratchIdentity(7, 4)
+	if err := snapshot.check(); err != nil {
+		t.Fatal("publication is not one a lifetime accepts", err)
+	}
+	selection, _ := ProfileCurrent(SelectionAuthorityOptions{Selected: snapshot})
+	if !selection.Follows() || SelectedProfile(selection).Interrupts() {
+		t.Fatal("published selection offers stop", selection)
+	}
+	handle, err := NativeProfileClients().Open(selection, func(context.Context, task.Binding) error { return nil }, fixtureDispatchCheck)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer handle.Close(context.Background())
+	client := ProfileClient(handle)
+	r, err := client.Cancel(context.Background(), cancelDispatch(client.selection, "published-stop"), func(task.Reference) error { return nil })
+	if !errors.Is(err, task.ErrUnsupported) || r.Code != "TASK_CONTROL_NOT_QUALIFIED" || client.interrupt != (InterruptQualification{}) {
+		t.Fatal("production composition offers stop", r, err)
 	}
 }
 
@@ -79,6 +134,7 @@ func TestProfileAuthorityIsBuiltOnlyWhenAsked(t *testing.T) {
 func TestProfileReadSealsOneQualifiedPublication(t *testing.T) {
 	ctx := context.Background()
 	snapshot := authoritySnapshot()
+	snapshot.Interrupt = authorityInterrupt(snapshot.Selection)
 	ref := control.Reference{ThreadID: "thread-exact", TurnID: "turn-exact"}
 	reads := 0
 	current, exact := snapshot, ref
@@ -111,7 +167,7 @@ func TestProfileReadSealsOneQualifiedPublication(t *testing.T) {
 	}
 	qualified := snapshot.WithScratchIdentity(4, 5)
 	selected := ReadSelection(snapshot.Selection.Binding, ref)
-	if reads != 1 || seal.Source != any("publication") || seal.Snapshot != any(qualified) || seal.Selected != any(selected) || SelectedProfile(seal.Selection).Selection != qualified.Selection {
+	if reads != 1 || seal.Source != any("publication") || seal.Snapshot != any(qualified) || seal.Selected != any(selected) || SelectedProfile(seal.Selection).Selection != qualified.Selection || SelectedProfile(seal.Selection).Interrupt != qualified.Interrupt {
 		t.Fatal("publication sealed differently", seal)
 	}
 	var fenced error
@@ -193,9 +249,10 @@ func TestPublishedReadNeedsACurrentOwnerAndACopiedGrant(t *testing.T) {
 
 func TestProfileCurrentNamesTheGrantOfItsAuthority(t *testing.T) {
 	snapshot := authoritySnapshot()
+	snapshot.Interrupt = authorityInterrupt(snapshot.Selection)
 	selection, authority := ProfileCurrent(SelectionAuthorityOptions{Selected: snapshot, ReadCurrent: func(context.Context) (AuthoritySnapshot, error) { return snapshot, nil },
 		Verifier: authorityVerifier(func(context.Context, Selection) error { return nil }), Now: func() time.Time { return snapshot.Selection.GrantedAt.Add(time.Minute) }})
-	if selection != clientport.ProfileSelection(ProfileSelection{Selection: snapshot.Selection, Followup: snapshot.Followup}) {
+	if selection != clientport.ProfileSelection(ProfileSelection{Selection: snapshot.Selection, Followup: snapshot.Followup, Interrupt: snapshot.Interrupt}) {
 		t.Fatal(selection)
 	}
 	if a, err := authority(); err != nil || a == nil {

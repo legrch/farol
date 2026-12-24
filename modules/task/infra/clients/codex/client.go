@@ -21,6 +21,7 @@ type Client struct {
 	steer           atomic.Pointer[steerWitness] // transient exact-target completion fence
 	selection       Selection
 	followup        FollowupQualification
+	interrupt       InterruptQualification
 	boundary        Boundary
 	now             func() time.Time
 	recheck         func(context.Context, task.Binding) error
@@ -48,11 +49,11 @@ type Client struct {
 // explicitly invoked. Use NativeBoundary for production and an injected pipe
 // boundary for hermetic source tests. The current grant checker is mandatory.
 func New(o Options) (*Client, error) {
-	if !o.Selection.valid() || o.Boundary == nil || o.Now == nil || o.Recheck == nil || (o.Followup != (FollowupQualification{}) && !o.Followup.valid(o.Selection)) {
+	if !o.Selection.valid() || o.Boundary == nil || o.Now == nil || o.Recheck == nil || (o.Followup != (FollowupQualification{}) && !o.Followup.valid(o.Selection)) || (o.Interrupt != (InterruptQualification{}) && !o.Interrupt.valid(o.Selection)) {
 		return nil, task.ErrInvalid
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	return &Client{selection: o.Selection, followup: o.Followup, boundary: o.Boundary, now: o.Now, recheck: o.Recheck, dispatchRecheck: o.RecheckDispatch, gate: make(chan struct{}, 1), used: make(map[string][32]byte), closeDone: make(chan struct{}), lifetime: ctx, cancel: cancel}, nil
+	return &Client{selection: o.Selection, followup: o.Followup, interrupt: o.Interrupt, boundary: o.Boundary, now: o.Now, recheck: o.Recheck, dispatchRecheck: o.RecheckDispatch, gate: make(chan struct{}, 1), used: make(map[string][32]byte), closeDone: make(chan struct{}), lifetime: ctx, cancel: cancel}, nil
 }
 
 func (c *Client) enter(parent context.Context) (context.Context, func(), error) {
@@ -171,7 +172,7 @@ func (c *Client) Supports(parent context.Context, b task.Binding) (task.Capabili
 	if _, err := c.qualify(ctx); err != nil {
 		return task.Capabilities{}, err
 	}
-	return task.Capabilities{Create: true, Continue: c.followup.valid(c.selection), Message: true}, nil
+	return task.Capabilities{Create: true, Continue: c.followup.valid(c.selection), Message: true, Cancel: c.interrupt.valid(c.selection)}, nil
 }
 
 func refused(code string) task.Receipt {
@@ -276,12 +277,8 @@ func (c *Client) Create(parent context.Context, d client.Dispatch, progress func
 	return task.Receipt{State: task.Known, Reference: ref, Lifecycle: task.Running}, nil
 }
 
-func (*Client) Cancel(context.Context, client.Dispatch, func(task.Reference) error) (task.Receipt, error) {
-	return refused("TASK_CONTROL_NOT_QUALIFIED"), task.ErrUnsupported
-}
-
 // The same producer can be injected into the Task Provider port without a
-// second dispatch/journal owner. Cancel remains explicitly unsupported.
+// second dispatch/journal owner.
 func (c *Client) Dispatch(ctx context.Context, d client.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
 	switch d.Intent.Action {
 	case task.Create:
@@ -308,8 +305,10 @@ type Options struct {
 	Selection Selection
 	// Zero leaves Continue unsupported. A nonzero value must match Selection.
 	Followup FollowupQualification
-	Boundary Boundary
-	Now      func() time.Time
+	// Zero leaves Cancel unsupported. A nonzero value must match Selection.
+	Interrupt InterruptQualification
+	Boundary  Boundary
+	Now       func() time.Time
 	// Recheck must use the owning current grant and selected route/config/host
 	// generations, not only Selection.ExpiresAt or the model policy digest.
 	Recheck func(context.Context, task.Binding) error
@@ -317,7 +316,8 @@ type Options struct {
 	// It must verify the original Task/journal intent and actual current Parent
 	// through the selected owner, without IO inside the owner's gate callback.
 	// Called after qualification and transport write-lock acquisition, before
-	// the first byte of each thread/start, turn/start or turn/steer. Nil keeps only reads:
+	// the first byte of each thread/start, turn/start, turn/steer or turn/interrupt.
+	// Nil keeps only reads:
 	// Supports advertises no effects and mutations become sticky unknown.
 	RecheckDispatch func(context.Context, task.Intent) error
 }
