@@ -582,7 +582,10 @@ export function setupStepCheck(
   const withheld = heldSaid(snapshot);
   const caveat =
     // The refusal of that same change says it better.
-    (withheld === HELD_CHANGE && always ? null : withheld) ??
+    (withheld === HELD_CHANGE &&
+    refusals.some((intent) => intent.code === "SETTINGS_CHANGE_NOT_SAVED")
+      ? null
+      : withheld) ??
     (newest && refusals.some((intent) => order(intent) > order(newest))
       ? null
       : savedCaveat(newest));
