@@ -61,6 +61,8 @@ type world struct {
 	hooks    map[string]func()
 
 	closed, agent, configuring, fresh, running, unresolved bool
+	// held: the owner saw a client it does not own hold the lock.
+	held bool
 	// resourcesEnded is the context of the resources read as it ended, as are
 	// probeEnded of the client's probe and doctorEnded of its doctor.
 	resourcesEnded, probeEnded, doctorEnded error
@@ -469,7 +471,7 @@ func (c tunnels) Closing(announce bool) {
 }
 func (c tunnels) State() client.TunnelState {
 	c.w.mu.Lock()
-	seen, hook := client.TunnelState{Running: c.w.running, Unresolved: c.w.unresolved}, c.w.hooks["tunnel-state"]
+	seen, hook := client.TunnelState{Running: c.w.running, Unresolved: c.w.unresolved, Held: c.w.held}, c.w.hooks["tunnel-state"]
 	c.w.mu.Unlock()
 	if hook != nil {
 		hook()

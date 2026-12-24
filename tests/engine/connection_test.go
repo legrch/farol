@@ -467,6 +467,52 @@ func TestTheSuccessorOfAKilledEngineGivesBackWhatWasNotStopped(t *testing.T) {
 	}
 }
 
+// A client an earlier core left holds the lock of the tunnel's folder, which the
+// test takes in its place. The owner's Stop wakes the start that waits for it,
+// and is not confirmed until that client has let go.
+func TestAStopOverAClientThatWasLeftIsUnknownUntilItEnds(t *testing.T) {
+	t.Parallel()
+	fx := newFixture(t)
+	client := fx.standIn(t)
+	e := fx.start(t)
+	e.approve(fx.workspace, "read")
+	e.push(client, false)
+	e.choose(client)
+	root := filepath.Join(fx.state, "secure-mcp-connector")
+	must(t, os.MkdirAll(root, 0o700))
+	held, err := os.OpenFile(filepath.Join(root, "client.lock"), os.O_RDWR|os.O_CREATE, 0o600)
+	must(t, err)
+	defer held.Close()
+	must(t, syscall.Flock(int(held.Fd()), syscall.LOCK_EX))
+	connecting := e.start("computer.connector.connect", saved, "connect")
+	// The start waits for the lock once its doctor answered.
+	fx.asks(t, "doctor", 1)
+	time.Sleep(time.Second)
+	stop := func(operation string) wire.ComputerConnectorStopped {
+		until := soon(30 * time.Second)
+		return data[wire.ComputerConnectorStopped](t, "ComputerConnectorStopped",
+			e.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "owner", DeadlineMillis: &until}, operation))
+	}
+	if got := stop("stop-held"); got.Status != "unknown" || value(got.Code) != "CONNECTOR_STOP_UNCONFIRMED" {
+		t.Fatalf("the stop beside the client: %s %s", got.Status, value(got.Code))
+	}
+	if made := data[wire.ComputerConnectorConnected](t, "ComputerConnectorConnected", e.outcome(connecting)); made.Status == "done" {
+		t.Fatal("the withdrawn start is told as done")
+	}
+	_, document := e.publish("publish-held")
+	if strings.Contains(string(document), "outcome_unknown") || len(fx.runs(t)) != 0 {
+		t.Fatalf("the start was not withdrawn: %d runs", len(fx.runs(t)))
+	}
+	must(t, held.Close())
+	if got := stop("stop-after"); got.Status != "done" {
+		t.Fatalf("the stop after the client ended: %s %s", got.Status, value(got.Code))
+	}
+	if got := e.starts("start", "again"); got != "done" {
+		t.Fatal("a start after it:", got)
+	}
+	e.end(t)
+}
+
 // resumes makes the launch check of the folders as the desktop does and tells
 // the launch, after a clean or an unclean run, what that check settled.
 func (e *engine) resumes(operation string, clean bool) wire.ComputerResumeSignalled {

@@ -454,6 +454,22 @@ func TestAFreshSessionClosesOnlyItsOwnSession(t *testing.T) {
 	}
 }
 
+// A client this process does not own is not proven ended by the short way: the
+// tunnel's owner is asked, and until it answers the Stop is unknown.
+func TestAFreshSessionAsksAboutAClientItDoesNotOwn(t *testing.T) {
+	w, s := newWorld(t, "stopped")
+	w.fresh, w.held, w.answers["tunnel-stop"] = true, true, "fail"
+	unconfirmedStop(t, "held", stop(t, s, context.Background(), StopCommand{Owner: true}))
+	if !w.called("tunnel-stop") {
+		t.Fatal(w.calls())
+	}
+	clear(w.answers)
+	w.held = false
+	if outcome := stop(t, s, context.Background(), StopCommand{Owner: true}); outcome.Status != Done {
+		t.Fatal(outcome.Status, outcome.Code, w.calls())
+	}
+}
+
 // A start that waits for an earlier client's lock is woken by the Stop, which
 // waits for that start before it asks the tunnel.
 func TestTheStopWakesAStartThatWaitsForTheLock(t *testing.T) {

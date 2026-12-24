@@ -153,13 +153,20 @@ func (s *Supervisor) prepare(ctx context.Context, start client.TunnelStart) (att
 // awaitLock takes the lock the next client inherits. A backend that was killed
 // loses its own locks before its anchor has ended the group, so an earlier
 // client may still be at work: its end is waited for, a bounded time. Both
-// questions are asked after every wait.
+// questions are asked after every wait. That the lock was found held is
+// remembered until it is taken.
 func (s *Supervisor) awaitLock(ctx context.Context, check, wait func(context.Context) error) (*os.File, error) {
 	deadline := s.system.now().Add(s.limits.held)
 	for {
 		lock, err := tryLock(lockFile(s.config.Root))
-		if lock != nil || err != nil {
-			return lock, err
+		if err != nil {
+			return nil, err
+		}
+		s.mutex.Lock()
+		s.held = lock == nil
+		s.mutex.Unlock()
+		if lock != nil {
+			return lock, nil
 		}
 		if !s.system.now().Before(deadline) {
 			return nil, errClientHeld

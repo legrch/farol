@@ -192,13 +192,27 @@ func TestStartNeverJoinsAClientThatDoesNotEnd(t *testing.T) {
 	if result != nil || !errors.Is(err, errClientHeld) || failure.Of(err) != failure.Unknown {
 		t.Fatalf("start: %+v %v", result, err)
 	}
-	if h.spawned() != 0 || gone(left) || h.supervisor.State() != (client.TunnelState{}) {
+	if h.spawned() != 0 || gone(left) || h.supervisor.State() != (client.TunnelState{Held: true}) {
 		t.Fatalf("state: %+v, %d spawns", h.supervisor.State(), h.spawned())
 	}
-	// The end of that client is what admits the next one.
+	// No Stop is confirmed while that client lives, none signals it and none is
+	// final.
+	for range 2 {
+		if err := h.supervisor.Stop(); !errors.Is(err, errStopUnconfirmed) || failure.Of(err) != failure.Unknown {
+			t.Fatalf("stop beside the client: %v", err)
+		}
+		if gone(left) || h.supervisor.State() != (client.TunnelState{Held: true}) {
+			t.Fatalf("state: %+v", h.supervisor.State())
+		}
+	}
+	// The end of that client is what admits the next Stop and the next start.
 	must(t, os.Remove(filepath.Join(h.root, "mode")))
 	if !eventually(func() bool { return gone(left) && !h.locked() }) {
 		t.Fatal("the lock outlived the client")
+	}
+	must(t, h.supervisor.Stop())
+	if h.supervisor.State() != (client.TunnelState{}) {
+		t.Fatalf("state: %+v", h.supervisor.State())
 	}
 	h.write("mode", "ready")
 	h.ready()
@@ -207,7 +221,12 @@ func TestStartNeverJoinsAClientThatDoesNotEnd(t *testing.T) {
 // A start that waits for the lock is withdrawn like any other preparation.
 func TestAStartThatWaitsForTheLockIsWithdrawn(t *testing.T) {
 	for name, withdraw := range map[string]func(*harness, *atomic.Bool){
-		"by a Stop":                 func(h *harness, _ *atomic.Bool) { must(h.t, h.supervisor.Stop()) },
+		// The lock is still held: the start is withdrawn, the Stop unconfirmed.
+		"by a Stop": func(h *harness, _ *atomic.Bool) {
+			if err := h.supervisor.Stop(); !errors.Is(err, errStopUnconfirmed) {
+				h.t.Fatal(err)
+			}
+		},
 		"by the caller":             func(_ *harness, refused *atomic.Bool) { refused.Store(true) },
 		"by the start's withdrawal": func(_ *harness, refused *atomic.Bool) { refused.Store(true) },
 	} {

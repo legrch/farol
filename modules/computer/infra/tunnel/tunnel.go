@@ -85,6 +85,9 @@ type Supervisor struct {
 	uncertain    *client.TunnelStarted
 	unconfigured bool
 	unstopped    bool
+	// held: a start found the lock held by a client this supervisor does not
+	// own, and the lock has not been taken since.
+	held bool
 }
 
 var _ client.Tunnel = (*Supervisor)(nil)
@@ -137,7 +140,7 @@ func New(config Config) (*Supervisor, error) {
 func (s *Supervisor) State() client.TunnelState {
 	s.mutex.Lock()
 	current := s.current
-	state := client.TunnelState{Running: s.uncertain != nil, Unresolved: s.uncertain != nil || s.unconfigured || s.unstopped}
+	state := client.TunnelState{Running: s.uncertain != nil, Unresolved: s.uncertain != nil || s.unconfigured || s.unstopped, Held: s.held}
 	lost := false
 	if current != nil {
 		state.RuntimeGeneration, state.Exit, lost = current.generation, detached(current.exit), current.lost

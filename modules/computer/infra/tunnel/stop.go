@@ -3,6 +3,7 @@
 package tunnel
 
 import (
+	"context"
 	"errors"
 	"syscall"
 	"time"
@@ -21,7 +22,8 @@ var errStartUnstopped = failure.New(failure.Refused, errStopUnconfirmed.Code())
 // does not wait for a preparation or a configuration. An unresolved start or
 // configuration refuses: there is no group whose end would settle it. A Stop
 // that ended unknown is final: every later one answers the same and signals
-// nothing.
+// nothing. A client this supervisor does not own is another matter: while one
+// holds the lock the answer is unknown, and a later Stop asks again.
 func (s *Supervisor) Stop() error {
 	s.stopping.Lock()
 	defer s.stopping.Unlock()
@@ -36,8 +38,26 @@ func (s *Supervisor) Stop() error {
 		s.mutex.Lock()
 		s.unstopped = true
 		s.mutex.Unlock()
+		return err
 	}
-	return err
+	return s.awaitHeld()
+}
+
+// awaitHeld answers for a client a start found holding the lock. Its end is
+// waited for as a start waits, it is never signalled, and nothing becomes final.
+func (s *Supervisor) awaitHeld() error {
+	s.mutex.Lock()
+	held := s.held
+	s.mutex.Unlock()
+	if !held {
+		return nil
+	}
+	lock, err := s.awaitLock(context.Background(), nil, nil)
+	if err != nil {
+		return errStopUnconfirmed
+	}
+	_ = lock.Close()
+	return nil
 }
 
 // Shutdown is the owner's own close: it tries the end however an earlier Stop
