@@ -45,6 +45,8 @@ type world struct {
 	// question.
 	approved bool
 	history  error
+	// restricted says a pending original Stop restricts the access store.
+	restricted bool
 	// fenced is set from whichever call marks a loss.
 	fenced atomic.Bool
 	// on runs inside the named port call, before it answers.
@@ -86,6 +88,8 @@ func (w *world) Load() (*document.Object, error) {
 }
 
 func (w *world) Approved(context.Context) (bool, error) { return w.approved, w.history }
+
+func (w *world) StopRestricted(context.Context) (bool, error) { return w.restricted, nil }
 
 func (w *world) Save(next *document.Object, fence repo.DocumentFence) (bool, error) {
 	defer w.reached("saved")
@@ -225,7 +229,7 @@ func verified(t *testing.T) *document.Object {
 func open(t *testing.T, saved *document.Object) (*Service, *world) {
 	t.Helper()
 	w := &world{t: t, file: saved}
-	s := New(Dependencies{Documents: w, History: w, Tasks: w, Models: w, Leases: w, Delivery: true, NewID: func() string { return computerID },
+	s := New(Dependencies{Documents: w, History: w, Stops: w, Tasks: w, Models: w, Leases: w, Delivery: true, NewID: func() string { return computerID },
 		WithTimeout: context.WithTimeout, Hold: (&holds{}).Hold, Now: func() time.Time { return w.now }})
 	answer(t)(s.Initialize(context.Background(), InitializeCommand{}))
 	if result, err := s.Attach(context.Background(), AttachCommand{Authority: w}); err != nil || result.Status != Done {

@@ -12,6 +12,7 @@ import (
 	"github.com/legrch/farol/modules/computer/domain/document"
 	"github.com/legrch/farol/modules/computer/domain/journal"
 	rules "github.com/legrch/farol/modules/computer/domain/settings"
+	"github.com/legrch/farol/pkg/kernel/domain/failure"
 )
 
 func TestAMovedApprovalIsWithdrawnBeforeTheWriteAndPublishedAfterIt(t *testing.T) {
@@ -61,6 +62,36 @@ func TestWhatIsRefusedAndWhatIsUnknown(t *testing.T) {
 			t.Error(name, order)
 		}
 	}
+}
+
+// A Stop begun between the withdrawal and the publication has the store refuse
+// the publication before writing: the approval stays withdrawn and nothing is in
+// doubt.
+func TestAPublicationThatAStopRefusedLeavesNothingInDoubt(t *testing.T) {
+	s, w := open(t, verified(t))
+	w.publish, w.restricted = failure.New(failure.Refused, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"), true
+	got, err := s.Publish(t.Context(), PublishCommand{})
+	if err != nil || got.Status != Refused || got.Code != codeAuthority || got.Served.Kind != peer.ServedNone {
+		t.Fatalf("%+v %v", got, err)
+	}
+	outcome(t, change(t, s, ChangeCommand{Edit: narrow}), Unknown, "SETTINGS_WRITE_FAILED")
+	if replaced := replace(t, s, ReplaceCommand{Expected: slot(t, s), Next: pending(), Invalidate: true}); replaced.Publication != repo.DocumentUnknown {
+		t.Fatal(replaced.Publication)
+	}
+	slot(t, s)
+	if w.fenced.Load() {
+		t.Fatal("a refused publication fenced the writer")
+	}
+	w.publish, w.restricted = nil, false
+	if got, err := s.Publish(t.Context(), PublishCommand{}); err != nil || got.Status != Done || got.Served.Kind == peer.ServedNone {
+		t.Fatalf("%+v %v", got, err)
+	}
+	// An end nobody knows is still in doubt, whatever restricts.
+	w.publish, w.restricted = errPort, true
+	if got, err := s.Publish(t.Context(), PublishCommand{}); err != nil || got.Status != Unknown {
+		t.Fatalf("%+v %v", got, err)
+	}
+	outcome(t, change(t, s, ChangeCommand{Edit: narrow}), Refused, "SETTINGS_UNAVAILABLE")
 }
 
 func TestALostServingAnswerFencesEveryLaterWrite(t *testing.T) {
@@ -832,4 +863,60 @@ func route(t *testing.T, project string) *document.Object {
 		t.Fatal(err)
 	}
 	return value.(*document.Object)
+}
+
+// A Stop left unfinished refuses every withdrawal. That is no doubt about the
+// document: a delivering writer keeps it, serves nothing and writes nothing that
+// would move the approval. What a write refused meanwhile was to take away
+// stays held once the Stop is released, until the owner writes.
+func TestAWithdrawalRefusedByAStopLeavesTheSettingsReadable(t *testing.T) {
+	saved := verified(t)
+	s, w := open(t, saved)
+	w.withdraw, w.restricted = errPort, true
+	refusedPublication := func() {
+		t.Helper()
+		got, err := s.Publish(t.Context(), PublishCommand{})
+		if err != nil || got.Status != Refused || got.Code != codeAuthority || got.Document == nil || got.Served.Kind != peer.ServedNone {
+			t.Fatalf("%+v %v", got, err)
+		}
+	}
+	refusedPublication()
+	outcome(t, change(t, s, ChangeCommand{Edit: narrow}), Refused, "SETTINGS_WRITE_FAILED")
+	got := replace(t, s, ReplaceCommand{Expected: slot(t, s), Next: pending(), Invalidate: true})
+	if got.Publication != repo.DocumentNotWritten {
+		t.Fatal(got.Publication)
+	}
+	refusedPublication()
+	if w.fenced.Load() || !document.Same(w.file, saved) {
+		t.Fatal("a refusal fenced the writer or wrote")
+	}
+	w.withdraw, w.restricted, w.asked = nil, false, nil
+	if got, err := s.Publish(t.Context(), PublishCommand{}); err != nil || got.Status != Refused || w.order() != "" || w.served {
+		t.Fatal("served what the refused narrowing was to take away", got, err)
+	}
+	owners(t, s, w)
+}
+
+// With nothing refused but the publications themselves, the approval is served
+// again once the Stop is released, and a restore makes it without being asked.
+func TestAnApprovalThatOnlyAStopKeptBackIsOwed(t *testing.T) {
+	for name, row := range map[string]struct {
+		withdraw, publish error
+	}{
+		"the withdrawal refused":  {withdraw: errPort},
+		"the publication refused": {publish: failure.New(failure.Refused, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, w := open(t, verified(t))
+			w.withdraw, w.publish, w.restricted = row.withdraw, row.publish, true
+			if got, err := s.Publish(t.Context(), PublishCommand{}); err != nil || got.Code != codeAuthority {
+				t.Fatalf("%+v %v", got, err)
+			}
+			w.withdraw, w.publish, w.restricted, w.asked = nil, nil, false, nil
+			outcome(t, restore(t, s, &holds{}), Done, "")
+			if w.order() != "withdraw publish" || !w.served {
+				t.Fatal("not published", w.order())
+			}
+		})
+	}
 }

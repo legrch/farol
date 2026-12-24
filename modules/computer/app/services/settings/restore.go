@@ -28,6 +28,11 @@ func (s *Service) owe(publisher peer.DocumentPublisher, before, candidate *docum
 	if publisher == nil || !s.withdrawn {
 		return
 	}
+	s.keep(before, candidate)
+}
+
+// keep is owe for a write that is known to have published nothing.
+func (s *Service) keep(before, candidate *document.Object) {
 	if !settings.Covers(candidate, before) {
 		s.asked = append(s.asked, candidate)
 	}

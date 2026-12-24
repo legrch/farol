@@ -528,6 +528,16 @@ Where Go differs from the desktop, on purpose:
 - The rows of Quit's Stop and of a recovery's halt are Farol's own (`Setup`).
   The desktop says `You`.
 
+### A Stop without its answer
+
+Open: the saved runtime is rewritten only once a Stop is confirmed, and nothing
+else on disk says that the owner asked. Where the core dies during a Stop that
+was not yet answered, or the Stop answered unknown, the saved runtime still reads
+as running, and a later launch may connect again. The owner stops it once more.
+Only the desktop holds such a Stop back from
+[the successor of a lost core](#the-go-owner-of-the-automatic-resume), and only
+while that run of the app lasts.
+
 ### What the desktop asks
 
 `app/services/connection` is what the desktop calls of this owner and of the
@@ -922,6 +932,11 @@ So does the successor of a run whose drain it has proven, after it excluded ever
 member and found no shell command unproven: the end of that Stop is known. It
 acknowledges nothing. Any other inherited Stop stays unconfirmed, and only the
 owner's Stop or a repair settles it.
+A fresh start revokes the contracts of the run before only once the core holds the profile,
+so a core started beside a living one is refused having written nothing. A fresh
+start alone releases an
+[original stop left unfinished](authority.md#a-stop-left-unfinished) by an
+earlier run.
 
 Without a core the desktop drains nothing. A Stop asked of a core that is gone,
 or whose answer was lost, stays unconfirmed for the run.

@@ -88,9 +88,12 @@ type Dependencies struct {
 	Documents repo.Documents
 	// History is asked before a first document is saved over none.
 	History repo.DocumentHistory
-	Tasks   peer.DocumentTasks
-	Models  peer.DocumentModels
-	Leases  peer.DocumentLeases
+	// Stops is asked why a withdrawal failed. It may be absent: then every
+	// failure fences a delivering writer.
+	Stops  repo.StopRestriction
+	Tasks  peer.DocumentTasks
+	Models peer.DocumentModels
+	Leases peer.DocumentLeases
 	// NewID names the computer of a first run.
 	NewID func() string
 	// Delivery says a guarded edit's delivery uses this writer, so that a lost
