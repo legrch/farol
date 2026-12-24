@@ -5,6 +5,7 @@ import {
   canGoBack,
   canGoForward,
   currentDestination,
+  reduceHistory,
   type History,
 } from "../../../apps/desktop/renderer/history";
 import { browserPresentationAllowed } from "./command-eligibility";
@@ -87,9 +88,30 @@ export function selectionAfter(
     list.tasks.some((task) => task.taskId === shown);
   const close = state.intents[`close:${shown}`];
   if (close && close.state !== "refused") return null;
-  return holds(state.tasks) && !holds(tasks)
-    ? (tasks.tasks[0]?.taskId ?? "")
-    : null;
+  return holds(state.tasks) && !holds(tasks) ? mainSelects(tasks) : null;
+}
+
+/** The chat main selects in place of one these tasks do not hold. */
+function mainSelects(tasks: WindowSnapshot["tasks"]): string {
+  return tasks.tasks[0]?.taskId ?? "";
+}
+
+/**
+ * History travel that lands on a chat the tasks no longer hold, shown as the one
+ * main selects and kept so in that entry.
+ */
+export function withoutGoneTask(
+  history: History,
+  tasks: WindowSnapshot["tasks"],
+): History {
+  const destination = currentDestination(history);
+  const { taskId } = destination;
+  if (taskId === "" || tasks.tasks.some((task) => task.taskId === taskId))
+    return history;
+  return reduceHistory(history, {
+    kind: "replace",
+    destination: { ...destination, taskId: mainSelects(tasks) },
+  });
 }
 
 /** The window state published when navigation pushes a new destination. */

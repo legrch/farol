@@ -77,6 +77,7 @@ import {
   startupStatus,
   travelPatch,
   welcomeDestination,
+  withoutGoneTask,
 } from "./projection";
 import {
   validNavigation,
@@ -315,15 +316,17 @@ export class WindowController implements RendererFacade {
   };
   private patch(value: Partial<WindowSnapshot>): void {
     if (this.disposed) return;
-    // main has left a chat that is gone, and so does the window, with no new
-    // entry in its history.
+    // main has left a chat that is gone, and so does the window: the shown
+    // history entry takes the new chat, so no entry is added.
     const taskId = value.tasks ? selectionAfter(this.state, value.tasks) : null;
     if (taskId !== null) {
+      const destination = { ...this.state.destination, taskId };
+      this.history = reduceHistory(this.history, {
+        kind: "replace",
+        destination,
+      });
       this.draft.select(taskId);
-      value = {
-        ...value,
-        destination: { ...this.state.destination, taskId },
-      };
+      value = { ...value, destination };
     }
     // Main's recovery statement is advisory and describes one document. It is
     // dropped the moment the window's own document stops being that one.
@@ -1270,8 +1273,11 @@ export class WindowController implements RendererFacade {
   private travelSection(direction: -1 | 1): void {
     if (this.disposed || this.state.update.phase === "applying") return;
     const wasSignIn = this.signin.onEntry();
-    const traveled = reduceHistory(this.history, { kind: "travel", direction });
+    let traveled = reduceHistory(this.history, { kind: "travel", direction });
     if (traveled === this.history) return;
+    // An earlier entry may name a chat that is gone since.
+    if (this.readback.tasksInitialized())
+      traveled = withoutGoneTask(traveled, this.state.tasks);
     this.presentationRevision++;
     const destination = currentDestination(traveled);
     if (destination.taskId !== this.state.destination.taskId)

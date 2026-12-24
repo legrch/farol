@@ -583,7 +583,7 @@ describe("Goal18 explicit ChatGPT host presentation", () => {
     f.emit("tasks", { revision: 2, tasks: [] });
     c.navigate({ area: "setup" });
     c.travel(-1);
-    expect(c.getSnapshot().destination.taskId).toBe("retained");
+    expect(c.getSnapshot().destination.taskId).toBe("");
     expect(f.api.configure).toHaveBeenCalledTimes(1);
     expect(f.api.task).not.toHaveBeenCalled();
     c.dispose();
@@ -1521,6 +1521,30 @@ describe("F0 window owner", () => {
     f.emit("tasks", { revision: 7, tasks: [] });
     expect(c.getSnapshot().destination.taskId).toBe("");
     expect(f.api.task).not.toHaveBeenCalled();
+    c.dispose();
+  });
+  it("does not go Back to a chat that the tasks no longer hold", async () => {
+    const f = fixture();
+    const c = new WindowController(f.api);
+    await c.start();
+    const shown = () => c.getSnapshot().destination;
+    f.emit("tasks", { revision: 5, tasks: [task("kept"), task("removed")] });
+    c.navigate({ area: "chatgpt", taskId: "removed" });
+    f.emit("tasks", { revision: 6, tasks: [task("kept")] });
+    c.navigate({ area: "home" });
+    c.travel(-1);
+    await vi.waitFor(() => expect(shown().area).toBe("chatgpt"));
+    expect(shown().taskId).toBe("kept");
+    // Visited earlier and removed while another page was shown.
+    f.emit("tasks", { revision: 7, tasks: [task("kept"), task("gone")] });
+    c.navigate({ taskId: "gone" });
+    c.navigate({ area: "home" });
+    c.navigate({ area: "activity" });
+    f.emit("tasks", { revision: 8, tasks: [task("kept")] });
+    c.travel(-1);
+    c.travel(-1);
+    await vi.waitFor(() => expect(shown().area).toBe("chatgpt"));
+    expect(shown().taskId).toBe("kept");
     c.dispose();
   });
   it("does not restore a bootstrap selector removed by a newer buffered task list", async () => {
