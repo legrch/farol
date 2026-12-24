@@ -17,12 +17,13 @@ export type {
   ReadonlyDiscard,
 } from "./ports";
 
-// The commands that write what Quit waits for. The previews' own two hold a file
-// picker open and write only before the claim, one call each.
+// The commands that write what Quit waits for. The preview's own holds a file
+// picker open and writes only before the claim, in one call.
 const writing: ReadonlySet<ChatgptConfigurationCommand["kind"]> = new Set([
   "chatgpt.submit-readonly-task",
   "chatgpt.cancel-readonly-task",
   "chatgpt.ack-task-result",
+  "chatgpt.reset-conversation",
 ]);
 
 export function createConfigurationChatgpt(ports: ConfigurationChatgptPorts) {

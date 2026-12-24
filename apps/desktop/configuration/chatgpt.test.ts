@@ -1244,6 +1244,13 @@ describe("chatgpt.reset-conversation", () => {
     expect(s.events).toEqual(["record.remove", "route.resetConversation"]);
   });
 
+  it("removes nothing once Quit was claimed", async () => {
+    const s = scene();
+    s.ports.operationLedger.stop();
+    expect(failureOf(await s.run(reset))).toBe("CHATGPT_TASK_JOURNAL_FAILED");
+    expect(s.state.removeRecord).not.toHaveBeenCalled();
+  });
+
   // A finished task nobody acknowledged, as the desktop holds it.
   const waiting = () => ({
     operationId,
