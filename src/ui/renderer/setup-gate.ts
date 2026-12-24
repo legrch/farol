@@ -134,9 +134,9 @@ export function connectorVerificationInFlight(
 const KEY_NOT_SAVED =
   "Farol could not save the key on this Mac. Check this account’s key storage before connecting again.";
 
-// Why the last key entered was refused: the fence it left standing asks for a
-// key again and would otherwise never say so.
-function keyRefusal(intents: readonly Intent[], snapshot: WindowSnapshot) {
+// The last key entered, where it was refused: the fence it left standing asks
+// for a key again and would otherwise never say so.
+function refusedKey(intents: readonly Intent[], snapshot: WindowSnapshot) {
   const order = (intent: Intent) => snapshot.setupCheckOrder?.[intent.id] ?? 0;
   const last = intents
     .filter(({ id }) => id.startsWith("settings:connector.save-and-connect:"))
@@ -145,7 +145,10 @@ function keyRefusal(intents: readonly Intent[], snapshot: WindowSnapshot) {
         latest && order(latest) > order(intent) ? latest : intent,
       undefined,
     );
-  if (last?.state !== "refused" || last.cancelled) return "";
+  return last?.state === "refused" && !last.cancelled ? last : null;
+}
+function keyRefusal(last: Intent | null) {
+  if (!last) return "";
   return last.code === "CONNECTOR_CREDENTIAL_STORE_FAILED"
     ? `${KEY_NOT_SAVED} `
     : last.code === "CONNECTOR_ALREADY_RUNNING"
@@ -459,6 +462,7 @@ export function setupStepCheck(
     // Sign-in has results of its own, which that command does not ask about.
     (step !== "signin" ||
       !dependencyFences(snapshot, "chat", local, false, false, true).unknown);
+  const keyRefused = keyLeft ? refusedKey(intents, snapshot) : null;
   const owner = state === "unknown" ? unknownOwner(snapshot, local) : null;
   const ownerName = setupSections.find(([key]) => key === owner)?.[1];
   const unknownCause = [...Object.values(snapshot.intents), ...local].some(
@@ -478,7 +482,7 @@ export function setupStepCheck(
       ? successCopy[step]
       : keyLeft
         ? step === "connection"
-          ? `${keyRefusal(intents, snapshot)}Enter the key again to connect this Mac.`
+          ? `${keyRefusal(keyRefused)}Enter the key again to connect this Mac.`
           : "The last key change did not finish. Enter the key again in the Connection step."
         : state === "unknown"
           ? unknownCause
@@ -502,7 +506,12 @@ export function setupStepCheck(
       : earlierClientSaid(intents, snapshot);
   const behind =
     state === "unknown"
-      ? [...holding, ...unconfirmed]
+      ? // The key step states its refusal beside what is unconfirmed.
+        [
+          ...holding,
+          ...unconfirmed,
+          ...(keyRefused && step === "connection" ? [keyRefused] : []),
+        ]
       : state === "refused" || (state === "success" && refusals.length > 0)
         ? [...refusals, ...(blockingRefusal ? [blockingRefusal] : [])]
         : [];

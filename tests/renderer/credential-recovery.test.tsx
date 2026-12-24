@@ -568,6 +568,10 @@ describe("Setup Connect this Mac page over a recoverable credential fence", () =
     expect(h.gateText()).toBe(
       `Your next step${why} Enter the key again to connect this Mac.`,
     );
+    // The owner has not been told of this refusal before.
+    expect(
+      h.host.querySelector(".setup-gate-status")!.getAttribute("role"),
+    ).toBe("alert");
     // A later key of unknown outcome was not refused.
     reply = "unknown";
     await change(h.inputs()[1]!, key);
