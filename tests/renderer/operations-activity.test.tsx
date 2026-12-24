@@ -505,6 +505,39 @@ it("says on an unconfirmed Stop that it may be pressed again", async () => {
     expect(unresolvedActions(snapshot).map((row) => row.cause)).toContain(
       "Farol could not confirm that the connection stopped. You may press Disconnect again on Connect this Mac.",
     );
+    // A later stop, start or repair leaves the old row nothing to ask for.
+    for (const kind of [
+      "connection.stop",
+      "connection.start",
+      "connection.repair",
+    ]) {
+      const later = {
+        ...snapshot,
+        activity: [
+          stop,
+          {
+            ...stop,
+            id: "later",
+            at: stop.at + 1,
+            kind,
+            outcome: "done" as const,
+            code: null,
+          },
+        ],
+      };
+      await act(async () =>
+        root.render(
+          <OperationsActivity snapshot={later} facade={{} as RendererFacade} />,
+        ),
+      );
+      const neutral =
+        "This earlier Stop was not confirmed. Check the current connection status.";
+      expect(host.textContent, kind).toContain(neutral);
+      expect(host.textContent, kind).not.toContain("Disconnect again");
+      expect(unresolvedActions(later).map((row) => row.cause)).toContain(
+        neutral,
+      );
+    }
   } finally {
     await act(async () => root.unmount());
     c.dispose();

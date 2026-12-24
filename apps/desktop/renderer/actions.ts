@@ -19,6 +19,25 @@ const unresolved = (intent: Intent) =>
   intent.state === "unknown" ||
   intent.code === "SETTINGS_WRITE_FAILED";
 
+/**
+ * What the recorded row of an unconfirmed Stop says. Rows are kept for weeks,
+ * so only the newest of the stops, starts and repairs still points at
+ * Disconnect.
+ */
+export function stopRowCause(
+  activity: WindowSnapshot["activity"],
+  row: Readonly<{ at: number }>,
+): string {
+  const later = activity.some(
+    (entry) =>
+      entry.at > row.at &&
+      /^connection\.(?:stop|start|repair)$/u.test(entry.kind),
+  );
+  return later
+    ? "This earlier Stop was not confirmed. Check the current connection status."
+    : STOP_UNCONFIRMED;
+}
+
 /** Current window receipts and saved unresolved operations; never invent a retry. */
 export function unresolvedActions(
   snapshot: WindowSnapshot,
@@ -111,7 +130,7 @@ export function unresolvedActions(
           : entry.inFlight === true && entry.outcome === "pending"
             ? "This action is still running. Wait for its result."
             : entry.kind === "connection.stop"
-              ? STOP_UNCONFIRMED
+              ? stopRowCause(snapshot.activity, entry)
               : "This is the recorded outcome of an earlier operation. Inspect its original result; do not submit it again.",
     });
   }
