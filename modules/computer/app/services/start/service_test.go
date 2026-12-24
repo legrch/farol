@@ -61,6 +61,8 @@ type world struct {
 	hooks    map[string]func()
 
 	closed, agent, configuring, fresh, running, unresolved bool
+	// held: the owner saw a client it does not own hold the lock.
+	held bool
 	// resourcesEnded is the context of the resources read as it ended, as are
 	// probeEnded of the client's probe and doctorEnded of its doctor.
 	resourcesEnded, probeEnded, doctorEnded error
@@ -423,6 +425,19 @@ func (c tunnels) Start(ctx context.Context, start client.TunnelStart) (*client.T
 	if hook := c.w.hooks["preparing"]; hook != nil {
 		hook()
 	}
+	// An earlier client holds the lock: the owner waits, a bounded time.
+	if hook := c.w.hooks["lock-held"]; hook != nil {
+		hook()
+		for bound := time.After(2 * time.Second); start.Wait == nil || start.Wait(ctx) == nil; {
+			select {
+			case <-bound:
+				c.w.call("waited-out")
+				return nil, failure.New(failure.Unknown, "CONNECTOR_ALREADY_RUNNING")
+			case <-time.After(time.Millisecond):
+			}
+		}
+		return nil, failure.New(failure.Refused, "CONNECTOR_ADMISSION_WITHDRAWN")
+	}
 	if err := start.Confirm(ctx); err != nil {
 		return nil, err
 	}
@@ -456,7 +471,7 @@ func (c tunnels) Closing(announce bool) {
 }
 func (c tunnels) State() client.TunnelState {
 	c.w.mu.Lock()
-	seen, hook := client.TunnelState{Running: c.w.running, Unresolved: c.w.unresolved}, c.w.hooks["tunnel-state"]
+	seen, hook := client.TunnelState{Running: c.w.running, Unresolved: c.w.unresolved, Held: c.w.held}, c.w.hooks["tunnel-state"]
 	c.w.mu.Unlock()
 	if hook != nil {
 		hook()

@@ -25,6 +25,14 @@ export type ConnectorResumePorts = Readonly<{
     previousRunClean: boolean;
     /** False when the drifted-workspace withdrawal did not settle. */
     settled: boolean;
+    /**
+     * This core takes the place of one that was lost in this run of the app, so
+     * Go may resume although that run did not end cleanly. Only after the lost
+     * core's end was observed, and never while a Stop of the owner, or a change
+     * that stops the connector, has no answer that it is done: the settings
+     * then still name a running connector.
+     */
+    successor?: true;
   }>;
   /** The owner took the connector over, or Quit claimed the run. */
   cancelled: () => boolean;

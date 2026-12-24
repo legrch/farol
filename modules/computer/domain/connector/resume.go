@@ -7,6 +7,9 @@ type Launch struct {
 	Environment      string `json:"environment"`
 	BuildEnvironment string `json:"buildEnvironment"`
 	PreviousRunClean bool   `json:"previousRunClean"`
+	// Successor: this core takes the place of one that was lost in this run of
+	// the app, and whose end was seen.
+	Successor bool `json:"successor"`
 	// Checked is set once the folder of an unknown file outcome has passed its
 	// check in this resume.
 	Checked *Checked `json:"checked"`
@@ -31,11 +34,11 @@ type Restorable struct {
 }
 
 // ShouldResume admits one resume of a Computer-only route that was ready, or
-// drained by Farol, when a clean run of the same build identity ended. An
-// explicit Stop clears the saved runtime; unknown state and a task route need
-// their own deliberate start.
+// drained by Farol, when a clean run of the same build identity ended, or for
+// the successor of a lost core. An explicit Stop clears the saved runtime;
+// unknown state and a task route need their own deliberate start.
 func ShouldResume(launch Launch, saved Restorable) bool {
-	clean := launch.PreviousRunClean || launch.Checked != nil && launch.Checked.Restore
+	clean := launch.PreviousRunClean || launch.Successor || launch.Checked != nil && launch.Checked.Restore
 	if launch.Environment != launch.BuildEnvironment || !clean ||
 		!Resumable(saved) || saved.ComputerUnknown {
 		return false
