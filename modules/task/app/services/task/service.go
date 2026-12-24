@@ -93,6 +93,9 @@ func exactTargetMatches(intent task.Intent, dispatchID string, reference *task.R
 // different intent proves an operation-key conflict; no receipt is disclosed,
 // no absent read authorizes retry, and legacy error behavior stays unchanged.
 func (s *Service) admissionFailure(ctx context.Context, intent task.Intent, err error) error {
+	if errors.Is(err, task.ErrBusy) {
+		return task.ErrBusy // Refused inside the update, so nothing was stored.
+	}
 	if intent.ExactDispatchID != "" && errors.Is(err, task.ErrConflict) {
 		if original, lookupErr := s.journal.Lookup(ctx, intent.OperationID); lookupErr == nil && original != nil && original.Intent != intent {
 			return task.ErrConflict
