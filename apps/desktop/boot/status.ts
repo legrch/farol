@@ -20,6 +20,7 @@ import { createCoreReporters } from "../core/report";
 import { createContextFixture } from "../dev/fixture";
 import { createExecutableHost } from "../host/executable";
 import { createInstance } from "../host/instance";
+import { startupNotifier } from "../host/reason";
 import { chatGptRouteDisposal, runtimeStop } from "../host/stop";
 import { assembleModelHost } from "../model/assembly";
 import { readRetiredRepliesView } from "../chat/retired";
@@ -313,6 +314,7 @@ export function composeStatus(
       writeInstanceAcknowledgement,
       waitForInstanceAcknowledgement,
       foreignAcknowledgementCount,
+      notify: startupNotifier(process.env, dialog),
     }));
   }
   let instanceCache: ReturnType<typeof createInstance> | null = null;

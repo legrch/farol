@@ -11,6 +11,10 @@ import {
 } from "./peer";
 import { containWindowOpenFailure } from "../window/policy";
 import { primaryStartupReady, type PrimaryStartup } from "./single";
+import {
+  SECOND_LAUNCH_OTHER_VERSION,
+  SECOND_LAUNCH_UNANSWERED,
+} from "./reason";
 import type { DesktopAdmission } from "./admission";
 
 // The single-instance host: what the primary does when a second launch reaches
@@ -65,6 +69,8 @@ export type InstancePorts = Readonly<{
   writeInstanceAcknowledgement: typeof writeInstanceAcknowledgement;
   waitForInstanceAcknowledgement: typeof waitForInstanceAcknowledgement;
   foreignAcknowledgementCount: typeof foreignAcknowledgementCount;
+  /** The native error box; absent for a launch nobody is watching. */
+  notify?: (title: string, message: string) => void;
 }>;
 
 export function createInstance(ports: InstancePorts) {
@@ -85,6 +91,7 @@ export function createInstance(ports: InstancePorts) {
     writeInstanceAcknowledgement,
     waitForInstanceAcknowledgement,
     foreignAcknowledgementCount,
+    notify,
   } = ports;
 
   function isPrimaryReady(): boolean {
@@ -179,6 +186,17 @@ export function createInstance(ports: InstancePorts) {
     app.exit(1);
   }
 
+  // Without it a launch that opens nothing ends in silence. A hidden launch
+  // stays hidden.
+  function say(notice: Readonly<{ title: string; message: string }>): void {
+    if (instanceRequest.backgroundOnly) return;
+    try {
+      notify?.(notice.title, notice.message);
+    } catch {
+      // stderr already says it; the quit still follows.
+    }
+  }
+
   // A launch that did not get the lock waits for the primary's acknowledgement
   // and exits with what it learned.
   function settleSecondInstance(): void {
@@ -212,6 +230,12 @@ export function createInstance(ports: InstancePorts) {
               `${secondInstanceAcknowledgementPrefix}${foreign === 0 ? "absent" : `foreign:${foreign}`}\n`,
             );
           }
+          // A running Farol that answers "reopen-failed" is quitting, updating
+          // or failing to open its window: a box here would only stay in the
+          // way, of a new version too.
+          if (acknowledgement === null) say(SECOND_LAUNCH_UNANSWERED);
+          else if (acknowledgement.status !== "reopen-failed")
+            say(SECOND_LAUNCH_OTHER_VERSION);
           app.quit();
           return;
         }
@@ -223,6 +247,7 @@ export function createInstance(ports: InstancePorts) {
       })
       .catch(() => {
         stderr.write(`${secondInstanceResultPrefix}unverified\n`);
+        say(SECOND_LAUNCH_UNANSWERED);
         app.quit();
       });
   }

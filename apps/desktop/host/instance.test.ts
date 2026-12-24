@@ -113,6 +113,9 @@ function build(options: Options = {}) {
       return true;
     }),
   };
+  const notify = vi.fn((title: string, _message: string) => {
+    log.push(`dialog:${title}`);
+  });
   const ensureWindow = vi.fn(async () => {
     log.push("ensure-window");
     if (options.openFails) throw new Error("OPEN");
@@ -189,6 +192,7 @@ function build(options: Options = {}) {
     writeInstanceAcknowledgement: write,
     waitForInstanceAcknowledgement: wait,
     foreignAcknowledgementCount: foreign,
+    notify,
   };
   return {
     instance: createInstance(ports),
@@ -207,6 +211,7 @@ function build(options: Options = {}) {
     foreign,
     whenReady,
     finishReady,
+    notify,
     ports,
   };
 }
@@ -537,6 +542,39 @@ describe("a second launch waiting to be acknowledged", () => {
     const h = await settle({ waited: "throws" });
     expect(h.written).toEqual([`${secondInstanceResultPrefix}unverified\n`]);
     expect(h.foreign).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      "another build refused it",
+      { waited: acknowledgement("identity-mismatch") },
+      "Another version of Farol is running",
+    ],
+    [
+      "another build reopened",
+      { waited: acknowledgement("reopened", foreignIdentity) },
+      "Another version of Farol is running",
+    ],
+    ["nothing answered", { waited: null, foreign: 0 }, "Farol is already open"],
+    ["the wait failed", { waited: "throws" as const }, "Farol is already open"],
+  ])("says why it closed when %s", async (_case, options, title) => {
+    const h = await settle(options);
+    expect(h.notify).toHaveBeenCalledExactlyOnceWith(
+      title,
+      expect.stringMatching(/Nothing was changed\.[\s\S]*\n\nCode: \S+$/u),
+    );
+    expect(h.log.slice(-2)).toEqual([`dialog:${title}`, "quit"]);
+  });
+
+  // The running one is quitting or updating, or it reopened: a box would only
+  // stay in the way, of a new version too.
+  it.each([
+    ["was reopened", { waited: acknowledgement("reopened") }],
+    ["cannot take it now", { waited: acknowledgement("reopen-failed") }],
+    ["was asked to stay hidden", { waited: null, backgroundOnly: true }],
+  ])("closes without a box when the running one %s", async (_case, options) => {
+    const h = await settle(options);
+    expect(h.notify).not.toHaveBeenCalled();
   });
 
   it("quits exactly once and never exits hard", async () => {
