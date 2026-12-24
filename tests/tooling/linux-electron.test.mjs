@@ -21,6 +21,7 @@ import {
   REFUSED,
   refusedPackets,
 } from "../../tooling/linux-electron.mjs";
+import { notRunLine } from "../support/electron.mjs";
 import { readWorkflow, taskCommands } from "../../tooling/delivery-policy.mjs";
 
 // An `iptables -nvxL OUTPUT` listing with the given packet count per rule.
@@ -129,7 +130,7 @@ describe("the end of a Linux Electron lane", () => {
 });
 
 describe("Linux Electron lanes", () => {
-  it("runs exactly the hidden Electron commands of the Mac job", () => {
+  it("runs the Mac job's hidden Electron commands, then its own", () => {
     const taskfile = readWorkflow("Taskfile.yml");
     const { scripts } = JSON.parse(fs.readFileSync("package.json", "utf8"));
     const step = readWorkflow(
@@ -149,9 +150,28 @@ describe("Linux Electron lanes", () => {
       .map((command) =>
         command.startsWith("npm run ") ? scripts[command.slice(8)] : command,
       );
-    expect(LANES.map(({ args }) => ["node", ...args].join(" "))).toEqual(mac);
+    const linux = LANES.map(({ args }) => ["node", ...args].join(" "));
+    expect(linux.slice(0, mac.length)).toEqual(mac);
+    expect(linux.slice(mac.length)).toEqual([
+      "node tests/e2e/shell-rail.e2e.mjs",
+      "node tests/e2e/chatgpt-public-source.e2e.mjs --run-native",
+      "node tests/e2e/chatgpt-clipboard.e2e.mjs --run-native",
+      "node tests/e2e/chatgpt-update-idle.e2e.mjs",
+    ]);
     expect(new Set(LANES.map(({ id }) => id)).size).toBe(LANES.length);
     expect(JSON.stringify(LANES)).not.toContain("sandbox");
+  });
+
+  // Playwright starts Electron on Linux with --no-sandbox unless it is told
+  // otherwise, which no lane may do.
+  it("keeps the Chromium sandbox in every lane that Playwright launches", () => {
+    for (const { args } of LANES) {
+      const source = fs.readFileSync(args[0], "utf8");
+      const launches = source.match(/_electron\.launch\(/gu) ?? [];
+      const sandboxed = source.match(/chromiumSandbox: true/gu) ?? [];
+      expect(sandboxed.length, args[0]).toBeGreaterThanOrEqual(launches.length);
+      expect(source, args[0]).not.toContain("--no-sandbox");
+    }
   });
 
   it("routes the outside to a sink, so that leaving reaches the filter", () => {
@@ -341,6 +361,32 @@ describe("cancelling the Linux Electron lanes", () => {
     expect(await stand.run()).toEqual({ failed: 1, cancelled: true });
     expect(stand.launch).toHaveBeenCalledTimes(1);
     expect(stand.lanes[0].stdin.end).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("what a passing Linux lane still shows", () => {
+  it("names on a kept line what did not run", async () => {
+    const stand = runner();
+    stand.launch.mockImplementationOnce((_command, _args, { stdio }) => {
+      const child = new EventEmitter();
+      child.stdin = Object.assign(new EventEmitter(), { end: vi.fn() });
+      fs.writeSync(
+        stdio[1],
+        `passed: receipt\n${notRunLine([{ name: "row", reason: "WHY" }])}`,
+      );
+      queueMicrotask(() => child.emit("close", 0));
+      return child;
+    });
+    await stand.run();
+    const printed = stand.printed.join("");
+    expect(printed).toContain(
+      'LINUX_ELECTRON_NOT_RUN [{"name":"row","reason":"WHY"}]\n',
+    );
+    expect(printed).not.toContain("passed: receipt");
+  });
+
+  it("writes no line when everything ran", () => {
+    expect(notRunLine([])).toBe("");
   });
 });
 

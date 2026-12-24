@@ -435,7 +435,7 @@ export async function waitForInstalledUpdateRelaunch(
   let pinned: z.infer<typeof Operation> | undefined;
 
   const observe = async (wait: boolean): Promise<void> => {
-    const { remaining, bounded, sleep } = budgets.begin();
+    const { remaining, bounded, awaitHelper } = budgets.begin();
     if (slot === "/Applications/Farol.app")
       await bounded(() =>
         readInstallerManifestForStartup(options, profile, build),
@@ -543,7 +543,7 @@ export async function waitForInstalledUpdateRelaunch(
       const result = await correlate();
       if (result.helper === "live") {
         if (!wait) throw new Error("UPDATE_RELAUNCH_COMPLETION_UNCONFIRMED");
-        await sleep();
+        await awaitHelper();
         continue;
       }
       // Never replay an uncertain open. Once the helper has ended, the same

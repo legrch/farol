@@ -87,9 +87,9 @@ const PREVIOUS_DRAIN_FAILURE_CODES = new Set([
   "GO_CORE_PREVIOUS_HOST_DRAIN_UNCONFIRMED",
 ]);
 
-// First-launch adoption failures are the one startup failure a recipient can
-// act on, and the process has no window yet: these are shown in a native error
-// box and repeated in the stderr remedy. Keyed by closed code, never by text.
+// First-launch adoption failures and an update relaunch out of time are the
+// startup failures a recipient can act on, and the process has no window yet:
+// these are shown in a native error box and repeated in the stderr remedy. Keyed by closed code, never by text.
 const USER_NOTICES: ReadonlyMap<
   string,
   Readonly<{ title: string; message: string }>
@@ -100,6 +100,14 @@ const USER_NOTICES: ReadonlyMap<
       title: "Farol data is from a newer version",
       message:
         "The saved Farol data was written by a newer version of Farol than this one. Open it with that newer version. This version did not change the data.",
+    },
+  ],
+  [
+    "UPDATE_RELAUNCH_TIMEOUT",
+    {
+      title: "Farol did not open after the update",
+      message:
+        "Farol could not finish checking the update in time, so it did not start; open Farol again in a few minutes.",
     },
   ],
   [

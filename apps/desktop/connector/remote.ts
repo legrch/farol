@@ -125,6 +125,7 @@ export class SecureMcpConnectorRuntime {
   /**
    * Forgets an ended core: the host observed that it exited. Nothing it showed
    * stands, what it still answers is not taken, and a call it left is unknown.
+   * Called before `core()` gives a successor: it ends every call that waits.
    */
   reset(ended: TunnelLink): void {
     this.ended = ended;

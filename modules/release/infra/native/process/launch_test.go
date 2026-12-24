@@ -5,6 +5,7 @@ import (
 	"errors"
 	release "github.com/legrch/farol/modules/release/domain"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -48,6 +49,61 @@ func TestRelaunchDeterministicBoundsAndDrain(t *testing.T) {
 			t.Fatalf("expired caller deadline was not refused before fence: entered=%t sentinel=%t err=%v", entered, errors.Is(err, stopBeforeNative), err)
 		}
 	})
+}
+
+// The checks around the launch hash the whole installed app. The ten-second cap
+// belongs to the open child, so they keep the helper's own bound: a launch that
+// is refused because the app was slow to hash leaves the owner without one.
+func TestRelaunchChecksKeepTheHelpersBound(t *testing.T) {
+	args := []string{"/usr/bin/open", "-a", "/never-opened.app", "--args", "--farol-installed-update-relaunch={}"}
+	until := time.Now().Add(time.Minute)
+	stop := errors.New("stop before native launch")
+	var deadline time.Time
+	err := Open(context.Background(), until, args, func(ctx context.Context) error {
+		deadline, _ = ctx.Deadline()
+		return stop
+	})
+	if !errors.Is(err, stop) || !deadline.Equal(until) {
+		t.Fatalf("launch check ran under another bound: left=%s err=%v", time.Until(deadline), err)
+	}
+}
+
+// The child alone has the ten seconds, inside the helper's bound, and both
+// checks get exactly that bound. This test binary, running nothing, stands in
+// for the child, so no app is ever opened.
+func TestRelaunchChildAloneHasTenSeconds(t *testing.T) {
+	args := []string{"/usr/bin/open", "-a", "/never-opened.app", "--args", "--farol-installed-update-relaunch={}"}
+	var child time.Time
+	previous := start
+	t.Cleanup(func() { start = previous })
+	start = func(ctx context.Context, cmd *exec.Cmd) error {
+		child, _ = ctx.Deadline()
+		cmd.Path, cmd.Args = os.Args[0], []string{os.Args[0], "-test.run=^$"}
+		return cmd.Start()
+	}
+	for _, left := range []time.Duration{time.Minute, 5 * time.Second} {
+		before := time.Now()
+		until := before.Add(left)
+		var checks []time.Time
+		err := Open(context.Background(), until, args, func(ctx context.Context) error {
+			deadline, _ := ctx.Deadline()
+			checks = append(checks, deadline)
+			return nil
+		})
+		after := time.Now()
+		if err != nil {
+			t.Fatal("stand-in child was not accepted", err)
+		}
+		if len(checks) != 2 || !checks[0].Equal(until) || !checks[1].Equal(until) {
+			t.Fatalf("launch checks ran under another bound than %s: %s", until, checks)
+		}
+		if left > 10*time.Second && (child.Before(before.Add(10*time.Second)) || child.After(after.Add(10*time.Second))) {
+			t.Fatalf("open child had %s, not ten seconds", child.Sub(before))
+		}
+		if left <= 10*time.Second && !child.Equal(until) {
+			t.Fatalf("open child outlived the helper's bound: %s past", child.Sub(until))
+		}
+	}
 }
 
 func TestClosedSidecarArgumentsReachTheOriginalFence(t *testing.T) {

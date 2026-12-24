@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { BridgeError, type Client } from "./client.ts";
+import { behindSaveMillis, BridgeError, type Client } from "./client.ts";
 import {
   validate,
   type Json,
@@ -35,7 +35,7 @@ export class ConnectionCheckBridge {
     const outcome = await this.client.request(method, body, {
       id: requestId,
       ...(operationId === undefined ? {} : { operationId }),
-      timeoutMs: method === "computer.check.observe" ? 5_000 : 8_000,
+      timeoutMs: method === "computer.check.observe" ? behindSaveMillis : 8_000,
     });
     if (
       !validate("Outcome", outcome) ||

@@ -119,7 +119,7 @@ export type Intent = Readonly<{
   code: string | null;
   /** Current dispatcher promise only; not a settlement or authority receipt. */
   inFlight?: true;
-  /** A start that the owner's own confirmed Stop overtook: no failure. */
+  /** What the owner stopped or dismissed themselves: no failure. */
   cancelled?: true;
   /** A later read showed what an unconfirmed settings write left. */
   savedValueRead?: true;

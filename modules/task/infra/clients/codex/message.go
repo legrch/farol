@@ -11,9 +11,10 @@ import (
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
-// steerWitness exists only inside the original dispatch gate. A terminal notice
-// invalidates its exact target while qualification or the pre-write hook awaits.
-// It is neither persistent admission nor a substitute for the vendor turn CAS.
+// steerWitness exists only inside the original dispatch gate of a steer or an
+// interrupt. A terminal notice invalidates its exact target while qualification
+// or the pre-write hook awaits. It is neither persistent admission nor a
+// substitute for the vendor turn precondition.
 type steerWitness struct {
 	ref    task.Reference
 	closed atomic.Bool
@@ -23,16 +24,39 @@ type steerWitness struct {
 // The trusted handoff schema selection covers turn/steer and its expectedTurnId
 // precondition; unlike Continue, it needs no descending-history schema witness.
 func (c *Client) Message(parent context.Context, d client.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
+	i := d.Intent
+	return c.control(parent, d, progress, turnControl{
+		valid:  i.Action == task.Message && task.Text(d.Message, 8192) && strings.TrimSpace(d.Message) != "",
+		method: "turn/steer",
+		params: map[string]any{
+			"threadId": i.Expected.ThreadID, "expectedTurnId": i.Expected.TurnID,
+			"input": []any{map[string]any{"type": "text", "text": d.Message}},
+		},
+		acknowledged: func(m map[string]json.RawMessage) bool { return equals(m, "turnId", i.Expected.TurnID) },
+	})
+}
+
+// turnControl is what one control of a running turn does not share with another.
+type turnControl struct {
+	valid        bool // action and message rule of this control
+	method       string
+	params       map[string]any
+	acknowledged func(map[string]json.RawMessage) bool
+}
+
+// control sends one mutation at the exact active turn of an admitted intent:
+// one write, no retry, and unknown once anything may have been sent. The
+// receipt says only that the vendor acknowledged it, never that the turn ended.
+func (c *Client) control(parent context.Context, d client.Dispatch, progress func(task.Reference) error, t turnControl) (task.Receipt, error) {
 	ctx, leave, err := c.enter(parent)
 	if err != nil {
 		return refused("CODEX_TASK_UNAVAILABLE"), nil
 	}
 	defer leave()
 	i := d.Intent
-	if i.Action != task.Message || !task.ID(i.OperationID) || !task.ID(i.TaskID) || !task.ID(i.Digest) ||
+	if !t.valid || !task.ID(i.OperationID) || !task.ID(i.TaskID) || !task.ID(i.Digest) ||
 		i.Binding != c.selection.Binding || !i.Parent.Valid() || !i.Admission.Valid() || i.Admission.TaskID != i.TaskID ||
-		!i.Expected.Complete(task.Codex) || !providerID(i.Expected.ThreadID) || !providerID(i.Expected.TurnID) ||
-		!task.Text(d.Message, 8192) || strings.TrimSpace(d.Message) == "" || progress == nil {
+		!i.Expected.Complete(task.Codex) || !providerID(i.Expected.ThreadID) || !providerID(i.Expected.TurnID) || progress == nil {
 		return refused("CODEX_TASK_INVALID"), nil
 	}
 	raw, err := json.Marshal(d)
@@ -60,7 +84,12 @@ func (c *Client) Message(parent context.Context, d client.Dispatch, progress fun
 		return unknown(i.Expected), nil
 	}
 	witness := &steerWitness{ref: i.Expected}
+	// The end may have been reported while nothing controlled the turn, and the
+	// vendor's history can lag behind that report.
+	c.eventMu.Lock()
+	witness.closed.Store(c.ended == i.Expected)
 	c.steer.Store(witness)
+	c.eventMu.Unlock()
 	defer c.steer.CompareAndSwap(witness, nil)
 	qualified, err := c.qualify(ctx)
 	if err != nil {
@@ -83,12 +112,9 @@ func (c *Client) Message(parent context.Context, d client.Dispatch, progress fun
 	}
 	uncertain := func() (task.Receipt, error) { c.blocked = true; return unknown(i.Expected), nil }
 	// Every error from this write boundary is uncertain. No RPC error, missing
-	// ACK or callback failure attests that the vendor did not accept the input.
-	m, err := c.mutationRPC(ctx, "turn/steer", map[string]any{
-		"threadId": i.Expected.ThreadID, "expectedTurnId": i.Expected.TurnID,
-		"input": []any{map[string]any{"type": "text", "text": d.Message}},
-	}, i, qualified)
-	if err != nil || !equals(m, "turnId", i.Expected.TurnID) {
+	// ACK or callback failure attests that the vendor did not accept the control.
+	m, err := c.mutationRPC(ctx, t.method, t.params, i, qualified)
+	if err != nil || !t.acknowledged(m) {
 		return uncertain()
 	}
 	if err := publish(progress, i.Expected); err != nil {
@@ -98,7 +124,7 @@ func (c *Client) Message(parent context.Context, d client.Dispatch, progress fun
 		return uncertain()
 	}
 	// Running describes this nonterminal control acknowledgement only. A turn
-	// may already have completed after accepting the steer; only Observe and
+	// may already have completed after accepting the control; only Observe and
 	// the original execution-event owner can provide that terminal evidence.
 	return task.Receipt{State: task.Known, Reference: i.Expected, Lifecycle: task.Running}, nil
 }

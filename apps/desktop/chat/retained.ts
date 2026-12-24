@@ -21,7 +21,7 @@ type Known = Readonly<Pick<ChatSaved, "view" | "refusal">>;
 export type Removal = Readonly<{ dismissed: string | null }>;
 
 // What is shown before Go has answered, and after a change it did not answer as
-// done: nothing is known until the next start.
+// done: nothing is known until the next start or a replaced engine answered.
 const UNKNOWN: Known = {
   view: "unavailable",
   refusal: "CHATGPT_CONVERSATION_STATE_FAILED",
@@ -39,6 +39,14 @@ export type RetainedConversation = Readonly<{
   holds(mark: number): boolean;
   /** The start's one read: the retained address to open, or null for home. */
   recover(fixtureOrigin: string | null): Promise<string | null>;
+  /**
+   * The engine was replaced. Once the calls of the old one have ended, the new
+   * one reads the record; only a record it really read ends what was left
+   * unconfirmed. No mark taken before holds afterwards, and the open page stays.
+   * Called after the ledger's reopen has resolved: that one waits for the
+   * admitted commands, and Go reads this record after the ledger recovered.
+   */
+  reopen(fixtureOrigin: string | null): Promise<void>;
   /**
    * What the finished task reports of the conversation. `send` is the one
    * command that finishes the task, asked once whatever is known here; without
@@ -74,7 +82,7 @@ export function createRetainedConversation(
     known = next;
     changes += 1;
   };
-  // A change was answered unknown. That is final for this run: no further
+  // A change was answered unknown. That is final for this engine: no further
   // change leaves and no answer replaces what is shown.
   let unconfirmed = false;
   // A finished task came after the seal.
@@ -148,6 +156,17 @@ export function createRetainedConversation(
         false,
       );
       return answer.status === "done" ? (answer.value.address ?? null) : null;
+    },
+    reopen: async (fixtureOrigin) => {
+      // A late answer of the old engine must not replace the new one's.
+      await settled();
+      const answer = await call(ask((go) => go.recover(fixtureOrigin)));
+      // Go reads once for a run: a repeat answers done with what it knows,
+      // which is nothing where its read or its save failed.
+      const read =
+        answer.status === "done" && answer.value.view !== "unavailable";
+      unconfirmed = answer.status === "unknown" || (!read && unconfirmed);
+      keep(answer.status === "done" ? answer.value : UNKNOWN);
     },
     // A record that was not saved leaves the conversation unavailable, also
     // where nothing was written: the save is never repeated.

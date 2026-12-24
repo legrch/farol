@@ -126,6 +126,29 @@ export function credentialRecoveryMatches(snapshot: WindowSnapshot): boolean {
 // that command, and only while the exact recovery is retained.
 const recoverableAttempt = /^settings:connector\.save-and-connect:/u;
 
+// These record each attempt under its own operation id, so the next attempt
+// does not replace the last one. Other ids name the subject the action is on.
+const separateAttempt =
+  /^(settings:connector\.save-and-connect|connection-test:run|deep-test:run):/u;
+
+/** Whether a later attempt of the same action was applied after this one. */
+export function refusalAnswered(
+  intent: Intent,
+  intents: WindowSnapshot["intents"],
+): boolean {
+  const action = separateAttempt.exec(intent.id)?.[1];
+  if (!action) return false;
+  const keys = Object.keys(intents);
+  return keys.slice(keys.indexOf(intent.id) + 1).some((key) => {
+    const later = intents[key]!;
+    return (
+      key.startsWith(`${action}:`) &&
+      later.state === "applied" &&
+      !later.cancelled
+    );
+  });
+}
+
 /**
  * An uncertain save-and-connect receipt the current document has outgrown.
  * The receipt itself is never rewritten: it keeps its recorded outcome in
