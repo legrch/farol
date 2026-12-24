@@ -23,6 +23,7 @@ import { ledgerBridge } from "../support/ledger";
 import { done as answered, preparedBridge } from "../support/prepared";
 import { createPreparedTasks } from "../../apps/desktop/chat/prepared";
 import { openAdmission, openFacts } from "../support/desktop-admission";
+import { createLostChat } from "../../apps/desktop/chat/lost";
 import { createConnectorStops } from "../../apps/desktop/connector/stops";
 import { engineDown } from "../../src/pkg/ipc/runtime";
 
@@ -317,7 +318,10 @@ function fixture(
       await work;
     };
   const connector = {
-    lifetime: { hasInterruptedShellHistory: async () => false },
+    lifetime: {
+      hasInterruptedShellHistory: async () => false,
+      engineReplaced: () => void log.push("fence-forgotten"),
+    },
     connectorTransportWatch: { current: null },
     connectorTransportTimer: { current: null },
     connectorConnection: { close: () => {} },
@@ -423,6 +427,14 @@ function fixture(
     configureProduct: async () => ({ ok: true }),
     taskMutations: { inFlight: () => false },
     connectorStops,
+    lostChat: createLostChat({
+      conversation: cells.chat.readonlyConversation,
+      directStart: cells.chat.directStart,
+      readonlyTask: cells.chatTask.readonlyTask,
+      attachmentTask: cells.chatTask.attachmentTask,
+      configurationFailure: () => ({}) as never,
+      snapshot: () => ({}) as never,
+    }),
   };
   const signals = { ready: vi.fn(), dispose: vi.fn() };
   const start = () =>
@@ -852,6 +864,7 @@ describe("a core that is lost", () => {
     const from = host.state.log.length;
     f.cells.chatTask.readonlyTask.set({} as never);
     f.cells.work.edit.set({} as never);
+    f.cells.chat.directStart.set({} as never);
     f.lose();
     expect(f.cells.run.engine.get()).toBe("restarting");
     await until(settled);
@@ -861,6 +874,7 @@ describe("a core that is lost", () => {
       host.state.log.slice(from).filter((entry) => !entry.startsWith("stage:")),
     ).toEqual([
       "browser-withdrawn",
+      "fence-forgotten",
       "controller-forgotten",
       "connector-reset",
       "core-discard",
@@ -872,6 +886,8 @@ describe("a core that is lost", () => {
       "context",
       "turns-replaced",
       "reconcile",
+      // Not open yet where the first engine was lost during startup.
+      "route-b",
       "drift",
       "transport-watch",
     ]);
@@ -879,6 +895,7 @@ describe("a core that is lost", () => {
     expect(ledger.recover).toHaveBeenCalledTimes(4);
     expect(f.cells.chatTask.readonlyTask.get()).toBeNull();
     expect(f.cells.work.edit.get()).toBeNull();
+    expect(f.cells.chat.directStart.get()).toBeNull();
     // Only this engine is told that it takes the place of a lost one.
     expect(f.resumes).toHaveLength(2);
     expect(f.resumes[0]).not.toHaveProperty("launch.successor");

@@ -76,10 +76,8 @@ export function composeRestart(
       pending: () =>
         desktopAdmission.working() || done.taskMutations.inFlight(),
       forget: (old) => {
-        // The previews of the old engine. The next one removes their copies.
-        cells.chatTask.readonlyTask.set(null);
-        cells.chatTask.attachmentTask.set(null);
-        cells.chat.readonlyConversation.set(null);
+        done.lostChat.engineReplaced();
+        done.connectorHost.lifetime.engineReplaced();
         cells.work.edit.set(null);
         contextHost.forgetController();
         cells.connector.runtime.get()?.reset(old);
@@ -103,6 +101,8 @@ export function composeRestart(
         proceed();
         contextHost.replaceRouteTurns();
         await contextHost.reconcileContextAfterRestart();
+        // Startup could not open it over an engine that was already lost.
+        await contextHost.initializeRouteBRuntime();
         // Go holds what the reconciliation found before it admits a start.
         await done.desktopFacts.changed();
       },
