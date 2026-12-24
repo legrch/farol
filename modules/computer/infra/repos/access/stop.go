@@ -21,13 +21,24 @@ type StopState struct {
 
 // restoreStopLedger runs under the existing acquired access lifetime lock.
 // A permanent first-presence witness with absent bytes, or bytes without their
-// witness, is ALWAYS an error; no predecessor marker supplies a replacement.
+// witness, is ALWAYS an error; no predecessor marker supplies a replacement. The
+// one exception is no replacement: a first write killed between its witness and
+// its name left its own whole bytes, which are named then.
 func (s *Store) restoreStopLedger() error {
 	marked, err := s.disk.stopWitness()
 	if err != nil {
 		return err
 	}
 	raw, err := s.disk.readStopLedger()
+	if marked && errors.Is(err, os.ErrNotExist) {
+		if s.disk.finish(stopJournal, stopLedgerMaxBytes, func(raw []byte) bool {
+			_, e := decodeStopLedger(s.binding, raw)
+			return e == nil
+		}) != nil {
+			return unavailable()
+		}
+		raw, err = s.disk.readStopLedger()
+	}
 	if !marked && errors.Is(err, os.ErrNotExist) {
 		s.stops = stop.StopLedger{Entries: []stop.StopEntry{}}
 		return nil
@@ -228,9 +239,7 @@ func (s *Store) BeginStop(ctx context.Context, request stop.StopRequest) (stop.S
 		return stop.StopEntry{}, false, err
 	}
 	if !s.stopPresent {
-		if err = s.disk.markStopWitness(); err == nil {
-			err = s.disk.beginStopLedger(raw)
-		}
+		err = s.disk.beginStopLedger(raw)
 	} else {
 		err = s.disk.updateStopLedger(raw, s.stopLedgerDigest)
 	}

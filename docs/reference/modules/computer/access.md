@@ -45,6 +45,15 @@ Every other write of the store makes its file under a private name too
 next opening, alone under the lock, removes the private files of exactly those
 names. Anything else stays, for the chat recovery's exact inventory to refuse.
 
+The original Stop ledger and the connection-check history have a permanent
+witness of their first presence, and a witness without its journal refuses the
+store. Their first write therefore goes in this order: the bytes, synced, under
+`.computer-<journal>-first.tmp`; the witness, published whole; the journal's own
+name. A kill or a full disk before the witness leaves a journal that was never
+there. A kill after it leaves the bytes, which the next opening names once it has
+read them as a whole journal of this binding. A failure the write itself reports
+takes them away, so an unknown first write stays refused.
+
 A profile an earlier release already left broken is not repaired: a store cut
 short at its own name, or anything the desktop does not know beside a missing
 store (a Finder `.DS_Store` included), stays refused.
