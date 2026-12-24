@@ -174,7 +174,7 @@ function limits(tool: string, data: Fields): (string | undefined)[] {
     const passed = leftOut(data);
     return [
       data.truncated
-        ? "Partial: the folder holds more than is listed here. List a subfolder or search it."
+        ? "Partial: the folder holds more than is listed here. List a subfolder, search it for text, or find a name with a command."
         : undefined,
       // A listing that stopped at its bound did not look at the rest.
       passed &&

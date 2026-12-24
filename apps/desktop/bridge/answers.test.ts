@@ -108,7 +108,12 @@ const rows: readonly (readonly [string, string, string])[] = [
   [
     "computer_shell_start",
     "call computer_workspace_catalogue",
-    "PROCESS_PREPARATION_POLICY_MISMATCH PROCESS_PREPARATION_AUTHORIZATION_CHANGED PROCESS_PREPARATION_WORKSPACE_STALE",
+    "PROCESS_PREPARATION_POLICY_MISMATCH PROCESS_PREPARATION_AUTHORIZATION_CHANGED",
+  ],
+  [
+    "computer_shell_start",
+    "every folder of this connection",
+    "PROCESS_PREPARATION_WORKSPACE_STALE",
   ],
   [
     "computer_workspace_read",

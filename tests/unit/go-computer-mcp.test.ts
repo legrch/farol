@@ -2569,10 +2569,13 @@ describe("Read only write refusal (pure/in-memory only)", () => {
     expect(await send()).not.toContain("earlier");
     expect(await send()).not.toContain("earlier");
     const written = refusing.write.getMockImplementation()!;
-    refusing.write.mockImplementationOnce(async (...args) => ({
-      ...(await written(...args)),
-      status: "unknown" as const,
-    }));
+    refusing.write.mockImplementationOnce(
+      async (...args) =>
+        ({
+          ...(await written(...args)),
+          status: "unknown",
+        }) as unknown as Awaited<ReturnType<typeof written>>,
+    );
     await send();
     expect(await send()).toContain(
       "An earlier call with this operationId may have made the change",

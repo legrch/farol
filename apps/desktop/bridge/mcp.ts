@@ -623,7 +623,7 @@ export function createGoComputerMcpServer(
       {
         title: "Edit an approved workspace file",
         description:
-          "Apply 1 to 256 exact unique text replacements through the selected Go owner with the exact expectedSha256. All are matched against the file as it was, not one after another, and must not overlap. The file may hold at most 8 MiB. The workspace must be Read & write. Supply a new operationId; never retry an effect. Total edit text is bounded to 256 KiB of UTF-8. UNKNOWN returns operationId for computer_mutation_read. memory_only is not durable publication.",
+          "Apply 1 to 256 exact unique text replacements through the selected Go owner with the exact expectedSha256, which a read gives, as do the receipt (afterSHA256) of your own write or edit and sha256sum in a command. All are matched against the file as it was, not one after another, and must not overlap. The file may hold at most 8 MiB. The workspace must be Read & write. Supply a new operationId; never retry an effect. Total edit text is bounded to 256 KiB of UTF-8. UNKNOWN returns operationId for computer_mutation_read. memory_only is not durable publication.",
         inputSchema: EditInputSchema,
         annotations: effectAnnotations,
       },
@@ -674,7 +674,7 @@ export function createGoComputerMcpServer(
         {
           title: "Remove one approved workspace file",
           description:
-            "Remove one ordinary file through the selected Go owner using its exact current SHA-256. The file may hold at most 8 MiB. The workspace must be Read & write. No directories, recursion or globs. The preimage check is not an atomic compare-and-delete against external writers. An uncertain operation can retain an internally staged entry. Supply a new operationId; never retry a refused or uncertain effect. Observe the original operation with computer_mutation_read. memory_only is not durable publication.",
+            "Remove one ordinary file through the selected Go owner using its exact current SHA-256, which a read, the receipt (afterSHA256) of your own write or edit or sha256sum in a command gives. The file may hold at most 8 MiB. The workspace must be Read & write. No directories, recursion or globs. The preimage check is not an atomic compare-and-delete against external writers. An uncertain operation can retain an internally staged entry. Supply a new operationId; never retry a refused or uncertain effect. Observe the original operation with computer_mutation_read. memory_only is not durable publication.",
           inputSchema: RemoveInputSchema,
           annotations: effectAnnotations,
         },

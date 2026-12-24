@@ -129,7 +129,7 @@ const link = table([
 const causes = table([
   [
     stopping,
-    "Farol is stopping and takes no more calls until the owner connects this Mac again in Setup → Connect this Mac.",
+    "Farol is stopping this connection, for a Stop, a change of access or a quit. After a change of folders or access it connects again by itself once the folders pass their check, so wait a moment before the next call. If calls still fail, ask the owner to connect this Mac in Setup → Connect this Mac.",
   ],
   [
     "computer_mcp_aborted_before_dispatch computer_mcp_aborted_after_dispatch WORKSPACE_REQUEST_CANCELLED WORKSPACE_MUTATION_CANCELLED TASK_REQUEST_CANCELLED PROCESS_CANCELLED",
@@ -169,11 +169,11 @@ const causes = table([
   ],
   [
     denied,
-    "The owner's access does not allow this here. Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces.",
+    "The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces.",
   ],
   [
     "AUTHORITY_CHANGE_IN_PROGRESS",
-    "The owner is changing access: wait a moment before the next call.",
+    "The owner is changing access: wait a moment before the next call. The connection may drop meanwhile and come back by itself: if calls keep failing, ask the owner to connect this Mac in Setup → Connect this Mac.",
   ],
   [
     "AUTHORITY_STOP_UNFINISHED",
@@ -283,8 +283,13 @@ const causes = table([
     "Farol cannot do this with a command now. If it happens again, ask the owner.",
   ],
   [
-    "PROCESS_PREPARATION_POLICY_MISMATCH PROCESS_PREPARATION_AUTHORIZATION_CHANGED PROCESS_PREPARATION_WORKSPACE_STALE",
+    "PROCESS_PREPARATION_POLICY_MISMATCH PROCESS_PREPARATION_AUTHORIZATION_CHANGED",
     "The workspace or its access changed meanwhile: call computer_workspace_catalogue again; if it fails the same way, ask the owner to check Commands for this workspace in Setup → Workspaces.",
+  ],
+  // Go refuses a command where any folder of the connection owes its check.
+  [
+    "PROCESS_PREPARATION_WORKSPACE_STALE",
+    "A command needs Commands checked for every folder of this connection, not only the one it runs in. Ask the owner to select Commands in Setup → Workspaces, which checks them all.",
   ],
   [
     "PROCESS_PREPARATION_SCOPE_REFUSED",

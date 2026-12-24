@@ -50,7 +50,7 @@ may have been counted.
 
 | Cause                                          | Step                                                        |
 | ---------------------------------------------- | ----------------------------------------------------------- |
-| Farol is stopping                              | The owner connects this Mac again: Setup → Connect this Mac |
+| Farol is stopping                              | Wait; after a change of access it reconnects, else Connect  |
 | The call ran out of time, or access expired    | Call again; if it fails the same way, the owner reconnects  |
 | The link to Farol does not answer              | If it goes on, the owner disconnects and connects there     |
 | Farol is busy, updating, or access is changing | Wait                                                        |
@@ -77,12 +77,30 @@ A `computer_shell_start` sent again on the same connection, with the same
 operation ID and the same request, still answers `unknown`, and gives back the
 handle of the command it started.
 
+## Access taken away, and the connection gone
+
+A change of folders or access stops the connection at once. The window, where
+the owner makes the change, then checks the folders that stay and connects
+again by itself where the Mac was connected. The owner presses Connect after a
+Stop of their own, and where no folder stays or a check fails. A call under way
+is answered that Farol is stopping this connection, and which of these follows.
+A call sent meanwhile never reaches Farol, so what the caller reads then is its
+own provider's error. Once the connection is back a removed folder is gone from
+the catalogue and its ID is refused, as is reading a command that was started in
+it. Folders that stay serve files and commands as before.
+
 ## Known
 
 - Every answer still carries `context` (profile ID and backend generation) in
   its structured data, and some read refusals a `diagnosticBinding` digest. No
   tool needs them from ChatGPT; leaving them out is a change of the answer's
   schema.
+- An edit or a removal takes the file's digest from a read, from the receipt of
+  one's own write or edit, or from `sha256sum` in a command. Proposed and not
+  built: an optional `fileSha256` on a search match (`ComputerSearchMatch` in the
+  wire schema), so that a file found by a search can be edited with no call
+  between where Commands are off. Search reads the whole file already. A listing
+  cannot carry digests without reading every file it names.
 - `farol_connector_verify`, `farol_connector_verify_catalogue` and
   `computer_connection_status` say `readOnlyHint: true`, although a check they
   answer is recorded once in Farol's own state. None of them touches a file, a

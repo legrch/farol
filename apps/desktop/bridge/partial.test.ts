@@ -173,7 +173,7 @@ it.each(["write", "edit", "remove"])(
 );
 
 const stopped =
-  "Farol is stopping and takes no more calls until the owner connects this Mac again in Setup → Connect this Mac.";
+  "Farol is stopping this connection, for a Stop, a change of access or a quit. After a change of folders or access it connects again by itself once the folders pass their check, so wait a moment before the next call. If calls still fail, ask the owner to connect this Mac in Setup → Connect this Mac.";
 
 it.each([...changes, "computer_shell_start"])(
   "says that Farol is stopping where a Stop refused %s",
