@@ -813,15 +813,24 @@ connection to the core. That connection is the member.
 states what it may call:
 
 The five workspace reads (`computer.workspace.{catalogue,bootstrap,read,list,search}`)
-of one connection run beside each other, eight at a time: a search, the largest
-of them, holds one file of at most 8 MiB, so eight hold no more than the 64 MiB
-one search may read in all. A ninth waits its turn, and the core reads nothing
-more of the connection until it has one. Each still takes its own authority
-check, lease and record, and answers come in the order the reads end, told apart
-by the request ID. Verification, the selected Codex read, join and leave run
-alone, and an effect starts only after every read sent before it has ended.
-Effects among themselves, and the member's waiting read and log calls, are as
-before. The host pipe serves the same reads one at a time.
+of one connection run beside each other, eight at a time. A ninth waits its turn,
+and the core reads nothing more of the connection until it has one. Each still
+takes its own authority check, lease and record, and answers come in the order
+the reads end, told apart by the request ID.
+
+Verification, the selected Codex read, join and leave run alone. They and each
+effect start once the five shared reads sent before them have ended. An effect
+waits for no other read: the retained mutation read
+(`computer.workspace.mutation.read`) and the process read
+(`computer.process.read`) are as before, and so are effects among themselves and
+the member's waiting read and log calls. The host pipe serves the five reads one
+at a time.
+
+A search holds one file of at most 8 MiB at a time and scans it where it was
+read, so the searches of the whole engine, the owner's folder search included,
+share eight places: one that finds none waits for its turn inside its lease. The
+wait counts against the lease: the scan ends at its five seconds or with the
+lease, whichever comes first, and no place is taken for less than a second.
 
 A call that expires on the MCP side ends the whole connection, and with it every
 tool. A call that names no deadline therefore waits out the core: 18 seconds

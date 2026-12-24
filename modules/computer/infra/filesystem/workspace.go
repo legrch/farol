@@ -24,6 +24,7 @@ type Workspace struct {
 	filePolicy    authority.FilePolicy
 	afterRead     func() // Package-private deterministic fault point; never configured by a caller.
 	beforeTarget  func() // Package-private fault point before a read opens its target.
+	searches      *searchGate
 }
 
 // New requires the trusted host home; it is never selected by a tool request.

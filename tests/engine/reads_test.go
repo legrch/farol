@@ -53,3 +53,52 @@ func TestSlowSearchesOfOneSessionDoNotHoldBackItsOtherCalls(t *testing.T) {
 		t.Errorf("the last of four searches was answered after %s, past the %s the adapter waits", took, leaseAnswer)
 	}
 }
+
+// A search holds a file in memory while it runs, so the searches of every
+// session share eight places. One that finds none waits for its turn: it is
+// not refused, and a read, which takes no place, does not wait with it.
+func TestSearchesOfAllSessionsShareTheEnginesPlaces(t *testing.T) {
+	t.Parallel()
+	fx := newFixture(t)
+	fx.write(t, "workspace/status.txt", before)
+	fx.write(t, "workspace/slow.txt", strings.Repeat(strings.Repeat("a", 1000)+"\n", 4000))
+	e := fx.start(t)
+	e.approve(fx.workspace, "write")
+	c := e.connect()
+	c.discover()
+	other := e.joins()
+	other.calls = 1000
+	other.discover()
+
+	search := func(from *connector) string {
+		return from.start("computer.workspace.search",
+			from.target(map[string]any{"workspaceId": fx.folder, "relativePath": "slow.txt", "pattern": "a.{0,1000}z"}), "")
+	}
+	var held []string
+	for range 8 {
+		held = append(held, search(c))
+	}
+	// The eight have their places and run for their five seconds.
+	time.Sleep(time.Second)
+	began := time.Now()
+	ninth := search(other)
+	read := other.start("computer.workspace.read", other.target(map[string]any{"workspaceId": fx.folder, "relativePath": "status.txt"}), "")
+	if got := data[wire.ComputerReadResponse](t, "ComputerReadResponse", other.outcome(read)); got.Text != before {
+		t.Fatalf("read: %q", got.Text)
+	}
+	if took := time.Since(began); took > 3*time.Second {
+		t.Errorf("a read beside a waiting search was answered after %s", took)
+	}
+	if got := other.outcome(ninth); value(got.Code) != "WORKSPACE_SEARCH_TIMEOUT" {
+		t.Fatalf("the ninth search: %s %s", got.Status, value(got.Code))
+	}
+	// Alone it would have run its five seconds from here.
+	if waited := time.Since(began); waited < 7500*time.Millisecond {
+		t.Errorf("a ninth search ran beside eight others: answered after %s", waited)
+	}
+	for _, id := range held {
+		if got := c.outcome(id); value(got.Code) != "WORKSPACE_SEARCH_TIMEOUT" {
+			t.Fatalf("a search: %s %s", got.Status, value(got.Code))
+		}
+	}
+}

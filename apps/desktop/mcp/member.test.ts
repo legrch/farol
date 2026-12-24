@@ -42,16 +42,9 @@ describe("a connector member", () => {
     const f = await joined();
     await f.member.leave({ effectsUnresolved: true });
     expect(f.request.mock.calls).toEqual([
-      [
-        "computer.member.join",
-        { digest: "a".repeat(64) },
-        { timeoutMs: 10_000 },
-      ],
-      [
-        "computer.member.leave",
-        { effectsUnresolved: true },
-        { timeoutMs: 10_000 },
-      ],
+      // Neither names a deadline: both take the stream's own.
+      ["computer.member.join", { digest: "a".repeat(64) }, {}],
+      ["computer.member.leave", { effectsUnresolved: true }, {}],
     ]);
   });
 
@@ -85,11 +78,7 @@ describe("a connector member", () => {
     await vi.advanceTimersByTimeAsync(251);
     await leaving;
     expect(f.request.mock.calls.slice(1)).toEqual(
-      Array(3).fill([
-        "computer.member.leave",
-        { effectsUnresolved: true },
-        { timeoutMs: 10_000 },
-      ]),
+      Array(3).fill(["computer.member.leave", { effectsUnresolved: true }, {}]),
     );
   });
 
