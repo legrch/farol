@@ -60,6 +60,7 @@ const host = vi.hoisted(() => {
     /** Native windows that exist, and who listens for the last one closing. */
     windows: new Set<object>(),
     allClosed: [] as (() => void)[],
+    moved: [] as (() => void)[],
   };
   // Electron quits with the last window until someone listens.
   const closed = (window: object) => {
@@ -103,7 +104,12 @@ vi.mock("electron", () => {
   const store = { flushStorageData: () => {}, cookies: { flushStore() {} } };
   return {
     app: host.app,
-    screen: { on: (event: string) => void host.state.log.push(event) },
+    screen: {
+      on: (event: string, listener: () => void) => {
+        host.state.log.push(event);
+        host.state.moved.push(listener);
+      },
+    },
     session: { defaultSession: store, fromPartition: () => store },
     BrowserWindow: class {},
     dialog: {},
@@ -216,6 +222,7 @@ beforeEach(async () => {
   host.state.admitting = Promise.resolve();
   host.state.windows = new Set();
   host.state.allClosed = [];
+  host.state.moved = [];
   vi.useFakeTimers({
     toFake: [
       "setTimeout",
@@ -261,10 +268,12 @@ function realWindow(
   }>,
   page: () => Promise<Readonly<{ status: "opened" | "unreachable" }>>,
   shell: Promise<void> = Promise.resolve(),
+  displays?: { id: number }[],
 ) {
   const { cells, desktopAdmission } = parts;
   const { log, windows } = host.state;
   const shown: FakeWindow[] = [];
+  const placed: number[] = [];
   class FakeWindow {
     private destroyed = false;
     private listeners = new Map<string, (() => void)[]>();
@@ -293,6 +302,13 @@ function realWindow(
     show() {
       shown.push(this);
       log.push("show");
+    }
+    showInactive() {
+      this.show();
+    }
+    hide() {}
+    setBounds(bounds: { x: number }) {
+      placed.push(bounds.x);
     }
     close() {
       for (const listener of this.listeners.get("close") ?? []) listener();
@@ -369,7 +385,19 @@ function realWindow(
     buildIdentity: { buildId: "build" },
     displayWindowTitle: "Farol",
     initialWindowSize: { width: 800, height: 600 },
-    windowMode: "default",
+    // With displays given, the Dev window keeps to the one beside the primary.
+    ...(displays
+      ? {
+          windowMode: "secondary-visible",
+          devSecondaryDisplay: true,
+          screen: {
+            getAllDisplays: () => displays,
+            getPrimaryDisplay: () => displays[0],
+          },
+          aboutPanel: () => null,
+          updatesPanel: () => ({ reconcile: () => {} }),
+        }
+      : { windowMode: "default" }),
     managedChatGptRoutes: new Set(),
     liveTaskRoutes: new Map([
       ["task-1", { open: page }],
@@ -417,6 +445,7 @@ function realWindow(
   });
   return {
     observe,
+    placed,
     shown,
     actions,
     requestSettings: requests.requestSettings,
@@ -461,6 +490,8 @@ function fixture(
     page?: () => Promise<Readonly<{ status: "opened" | "unreachable" }>>;
     /** The load of the shell document in that window. */
     shell?: Promise<void>;
+    /** The displays of a Dev window; without them it is an ordinary window. */
+    displays?: { id: number }[];
   }> = {},
 ) {
   const { log } = host.state;
@@ -637,6 +668,7 @@ function fixture(
         { cells, desktopAdmission, done, root },
         options.page,
         options.shell,
+        options.displays,
       )
     : null;
   if (real) Object.assign(done, real.steps);
@@ -1143,6 +1175,22 @@ describe("a ChatGPT page that loads slowly or not at all", () => {
       { window: "opened" },
     );
     expect(f.real!.shown).toHaveLength(1);
+  });
+
+  it("follows a display change while the page loads", async () => {
+    const at = (id: number, x: number) => ({
+      id,
+      internal: false,
+      workArea: { x, y: 0, width: 1440, height: 900 },
+    });
+    const displays = [at(1, 0), at(2, 2000)];
+    const f = fixture({ page: chatGptPage().open, displays });
+    f.run();
+    await until(logged("stage:startup-complete"));
+    expect(f.real!.placed.at(-1)).toBeGreaterThanOrEqual(2000);
+    displays.pop();
+    for (const moved of host.state.moved) moved();
+    expect(f.real!.placed.at(-1)).toBeLessThan(1440);
   });
 
   it("answers the menu while the page loads", async () => {
