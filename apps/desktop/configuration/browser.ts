@@ -31,8 +31,8 @@ export type BrowserPorts = Pick<
   | "configurationFailure"
   | "embeddedBrowserEnabled"
   | "applyLayout"
-  | "SIGN_IN_WINDOW_TITLE"
->;
+> &
+  Readonly<{ SIGN_IN_WINDOW_TITLE: string }>;
 
 export function createChatgptBrowser(ports: BrowserPorts) {
   const {
