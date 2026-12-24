@@ -382,6 +382,13 @@ for (const scenario of ["swap-refused", "swap-unknown"]) {
     isolatedInstall(scenario, (result, root, log) => {
       assert.notEqual(result.status, 0);
       assert.match(result.stderr, /native placement refused or unconfirmed/);
+      // The installer decides a repeat under its lock, so an empty slot may be
+      // tried again and an occupied one is opened instead.
+      assert.match(
+        result.stderr,
+        /keep the recovery directory; if \S+Farol\.app exists, open it, and run this command again only if it does not/,
+      );
+      assert.doesNotMatch(result.stderr, /do not repeat/);
       assert.ok(!existsSync(path.join(root, "Applications/Farol.app")));
       assert.equal(log.split("native-swap").length - 1, 1);
       assert.doesNotMatch(log, /open/);
