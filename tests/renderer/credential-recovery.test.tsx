@@ -543,7 +543,7 @@ describe("Setup Connect this Mac page over a recoverable credential fence", () =
   it.each([
     [
       "CONNECTOR_CREDENTIAL_STORE_FAILED",
-      "Farol could not save the key on this Mac. Check this account’s key storage before connecting again.",
+      "Farol could not use the key storage on this Mac.",
     ],
     [
       "CONNECTOR_ALREADY_RUNNING",

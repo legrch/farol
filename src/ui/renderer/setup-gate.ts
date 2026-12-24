@@ -1,7 +1,11 @@
 import { folderLimitRefusal } from "../access";
 import { connectorRuntimeUncertain } from "../../pkg/product-settings/uncertainty";
 import { setupCompletionChecks } from "../setup-completion";
-import { chatGptPreSubmitRemedy } from "../remedy";
+import {
+  chatGptPreSubmitRemedy,
+  connectorRefusal,
+  SIGN_IN_PAGE_NOT_READY,
+} from "../remedy";
 import {
   unresolvedWorkspaceRootChange,
   workspaceCheckRefusalReason,
@@ -134,9 +138,6 @@ export function connectorVerificationInFlight(
   );
 }
 
-const KEY_NOT_SAVED =
-  "Farol could not save the key on this Mac. Check this account’s key storage before connecting again.";
-
 // The last key entered, where it was refused: the fence it left standing asks
 // for a key again and would otherwise never say so.
 function refusedKey(intents: readonly Intent[], snapshot: WindowSnapshot) {
@@ -153,7 +154,7 @@ function refusedKey(intents: readonly Intent[], snapshot: WindowSnapshot) {
 function keyRefusal(last: Intent | null) {
   if (!last) return "";
   return last.code === "CONNECTOR_CREDENTIAL_STORE_FAILED"
-    ? `${KEY_NOT_SAVED} `
+    ? `${connectorRefusal(last.code)} `
     : last.code === "CONNECTOR_ALREADY_RUNNING" &&
         last.connectorSetup?.credentials === "refused"
       ? "An earlier connection is still running on this Mac. Wait for it to close, or restart your Mac. "
@@ -212,7 +213,9 @@ const KEEPS_STOPPING =
 
 // What Go still refuses a change of the folders for, and what ends it.
 const folderChange =
-  /^settings:computer\.(?:add-workspace|remove-workspace|update-access|update-commands|update-file-policy):/u;
+  /^settings:computer\.(?:choose-workspace|add-workspace|remove-workspace|update-access|update-commands|update-file-policy):/u;
+const connectionChange =
+  /^settings:connector\.(?:save-and-connect|start|repair|stop):/u;
 /** A refused write, by what had already happened when it was refused. */
 export const NOT_SAVED: Readonly<Record<string, string>> = {
   SETTINGS_NOT_SAVED:
@@ -268,7 +271,8 @@ export function everyStepRefusal(
     )?.said ?? null
   );
 }
-// Why a folder change was not made, where the window knows.
+// Why a change of the folders or of the connection was not made, where the
+// window knows.
 export function folderRefusal(
   result: Intent | null | undefined,
 ): string | null {
@@ -276,6 +280,7 @@ export function folderRefusal(
   // The unfinished Stop holds every change of the authority, not of folders only.
   const told =
     folderChange.test(result.id) ||
+    connectionChange.test(result.id) ||
     (result.code === "AUTHORITY_STOP_UNFINISHED" &&
       /^settings:(?:computer|host)\./u.test(result.id));
   return (told && result.code && refusals[result.code]) || null;
@@ -494,9 +499,7 @@ export function setupStepCheck(
   const always = refusals.map(everyStepRefusal).find(Boolean) ?? null;
   const refusalCause =
     always ??
-    (pageNotReady
-      ? "The ChatGPT page was not ready. Open ChatGPT, let it finish loading, then check sign-in again."
-      : null) ??
+    (pageNotReady ? SIGN_IN_PAGE_NOT_READY : null) ??
     folderRefusal(refusal) ??
     NOT_SAVED[refusal?.code ?? ""] ??
     rootRemedy ??
@@ -507,20 +510,19 @@ export function setupStepCheck(
       ? "Farol could not verify its bundled connection helper. Reinstall Farol from a trusted release."
       : keyRejected
         ? "OpenAI did not accept this key. It may be revoked or belong to another tunnel."
-        : refusal?.code === "CONNECTOR_CREDENTIAL_STORE_FAILED"
-          ? KEY_NOT_SAVED
-          : refusal?.code === "CONNECTOR_POLLING_EXPIRED"
-            ? "The connection started, but its health check did not finish. The connection is not confirmed."
-            : confirmed && !blockingRefusal
-              ? "The action could not be completed. Check the setup guide before trying again."
-              : step === "folders"
-                ? (workspaceCheckRefusalReason(refusal?.code) ??
-                  "Farol could not check this workspace. Make sure it still exists and this account can open it.")
-                : step === "attachment"
-                  ? "The ChatGPT check did not finish. Run it again; if it keeps failing, quit and reopen Farol."
-                  : step === "signin"
-                    ? "Sign-in could not be checked. Try again; if it keeps failing, quit and reopen Farol."
-                    : `${label} could not be checked. Review this step before continuing.`);
+        : (connectorRefusal(refusal?.code) ??
+          (step === "folders"
+            ? workspaceCheckRefusalReason(refusal?.code)
+            : null) ??
+          (confirmed && !blockingRefusal
+            ? "The action could not be completed. Check the setup guide before trying again."
+            : step === "folders"
+              ? "Farol could not check this workspace. Make sure it still exists and this account can open it."
+              : step === "attachment"
+                ? "The ChatGPT check did not finish. Run it again; if it keeps failing, quit and reopen Farol."
+                : step === "signin"
+                  ? "Sign-in could not be checked. Try again; if it keeps failing, quit and reopen Farol."
+                  : `${label} could not be checked. Review this step before continuing.`)));
   // Signing in happens on the ChatGPT page: a guide is not the step.
   const refusalAction: SetupAction =
     turnedAway && !blockingRefusal
