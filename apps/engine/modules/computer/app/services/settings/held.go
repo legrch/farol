@@ -167,7 +167,7 @@ func (s *Service) recall() {
 	if s.onDisk.Unknown {
 		s.ask(nil, true)
 	}
-	s.withhold()
+	s.holdBack()
 }
 
 // compare ends what the document that was read shows as saved, for a start.
@@ -185,9 +185,9 @@ func (s *Service) compare() {
 	s.judge()
 }
 
-// withhold holds back the approval over what an engine before this one, or a writer
+// holdBack keeps the approval back over what an engine before this one, or a writer
 // that is lost, left: what is published may still be there.
-func (s *Service) withhold() {
+func (s *Service) holdBack() {
 	s.inherited = true
 	s.mu.lock()
 	s.owed, s.heldBack = true, true
@@ -286,7 +286,7 @@ func (s *Service) miss(ctx context.Context, change settings.Change) {
 	saved, err := s.deps.Documents.Load()
 	if err != nil || saved == nil {
 		s.ask(nil, true)
-		s.withhold()
+		s.holdBack()
 		return
 	}
 	s.inherit(ctx, s.floored(saved), change)

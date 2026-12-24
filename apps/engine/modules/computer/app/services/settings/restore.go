@@ -80,7 +80,7 @@ func (s *Service) missed(ctx context.Context, change settings.Change, outcome Ou
 // known. The caller holds the turn.
 func (s *Service) withhold(marked bool) {
 	s.ask(nil, marked)
-	s.withhold()
+	s.holdBack()
 }
 
 // covered reports that publishing saved gives back nothing that a refused write
@@ -176,7 +176,7 @@ func (s *Service) inherit(ctx context.Context, before *document.Object, change s
 		s.withhold(true)
 	case takesAway(before, candidate):
 		s.reduce(ctx, before, candidate)
-		s.withhold()
+		s.holdBack()
 	}
 }
 
