@@ -50,8 +50,9 @@ type Config struct {
 	// Tasks opens the lifetime on the first call.
 	Tasks  func() (Tasks, error)
 	Budget *budget.Budget
-	// Retire ends the lifetime that was opened, if one was.
-	Retire func(context.Context) error
+	// Retire ends the lifetime that was opened, if one was, and then asks join
+	// whether every call has returned.
+	Retire func(ctx context.Context, join func(context.Context) bool) error
 }
 
 // Ingress serves the handoff calls of one engine run, over every slot of it. A
@@ -61,7 +62,7 @@ type Ingress struct {
 	grants capability.HandoffGrants
 	tasks  func() (Tasks, error)
 	budget *budget.Budget
-	retire func(context.Context) error
+	retire func(context.Context, func(context.Context) bool) error
 
 	mu     sync.Mutex
 	closed bool
@@ -102,7 +103,8 @@ func (g *Ingress) Retire(ctx context.Context) error {
 	// The end of the lifetime is not cut short by the wait for the calls.
 	bounded, stop := context.WithTimeout(context.WithoutCancel(ctx), joinBudget)
 	defer stop()
-	return errors.Join(joined, g.retire(bounded))
+	returned := joined == nil
+	return errors.Join(joined, g.retire(bounded, func(context.Context) bool { return returned }))
 }
 
 func (g *Ingress) enter() bool {

@@ -13,6 +13,7 @@ import (
 
 	"github.com/legrch/farol/modules/task/app/capabilities/budget"
 	"github.com/legrch/farol/modules/task/app/ports/capability"
+	"github.com/legrch/farol/modules/task/app/ports/store"
 	handoffsvc "github.com/legrch/farol/modules/task/app/services/handoff"
 	"github.com/legrch/farol/modules/task/domain/task"
 	"github.com/legrch/farol/transport/desktop"
@@ -142,8 +143,12 @@ type run struct {
 func composed(rights Rights) *run {
 	r := &run{tasks: &scripted{}, grants: &granting{sandbox: "workspace-write"}, slot: &connector{}}
 	r.ingress = New(Config{Rights: rights, Grants: r.grants, Budget: deadlines(),
-		Tasks:  func() (Tasks, error) { r.opened++; return r.tasks, nil },
-		Retire: func(context.Context) error { r.retired.Add(1); return nil }})
+		Tasks: func() (Tasks, error) { r.opened++; return r.tasks, nil },
+		Retire: func(ctx context.Context, join func(context.Context) bool) error {
+			r.retired.Add(1)
+			join(ctx)
+			return nil
+		}})
 	return r
 }
 
@@ -175,7 +180,8 @@ func TestNothingIsServedWithoutTheRightToSee(t *testing.T) {
 			t.Fatal(name, "something ran", err)
 		}
 	}
-	full := Config{Rights: Rights{See: true}, Grants: &granting{}, Budget: deadlines(), Tasks: func() (Tasks, error) { return nil, nil }, Retire: func(context.Context) error { return nil }}
+	full := Config{Rights: Rights{See: true}, Grants: &granting{}, Budget: deadlines(), Tasks: func() (Tasks, error) { return nil, nil },
+		Retire: func(context.Context, func(context.Context) bool) error { return nil }}
 	for name, without := range map[string]func(*Config){
 		"grants": func(c *Config) { c.Grants = nil }, "tasks": func(c *Config) { c.Tasks = nil },
 		"budget": func(c *Config) { c.Budget = nil }, "retire": func(c *Config) { c.Retire = nil },
@@ -413,9 +419,38 @@ func TestRetireThatCannotJoinSaysSoAndStillEndsTheLifetime(t *testing.T) {
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
 	ran := false
-	r.ingress.retire = func(ctx context.Context) error { ran = ctx.Err() == nil; return task.ErrState }
+	r.ingress.retire = func(ctx context.Context, join func(context.Context) bool) error {
+		ran = ctx.Err() == nil && !join(ctx)
+		return task.ErrState
+	}
 	err := r.ingress.Retire(ended)
 	if !errors.Is(err, task.ErrUnknown) || !errors.Is(err, task.ErrState) || !ran {
 		t.Fatal(err, ran)
+	}
+}
+
+// A call that Retire could not join may still use the scratch, which is then not
+// released as joined.
+func TestTheScratchOfACallThatWasNotJoinedIsNotCalledJoined(t *testing.T) {
+	directory := &working{}
+	shared := NewShared(directory, func() (*ending, error) { return &ending{}, nil })
+	held, release := make(chan struct{}), make(chan struct{})
+	defer close(release)
+	tasks := &scripted{during: func(capability.HandoffCaller) { close(held); <-release }}
+	ingress := New(Config{Rights: Rights{See: true}, Grants: &granting{}, Budget: deadlines(), Retire: shared.Retire,
+		Tasks: func() (Tasks, error) { _, err := shared.Open(); return tasks, err }})
+	methods := ingress.Methods(nil, (&connector{}).slot())
+	go func() {
+		_, _ = methods["task.handoff.catalogue"].Handle(context.Background(), desktop.Request{Body: []byte(`{}`)})
+	}()
+	<-held
+	ended, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := ingress.Retire(ended); !errors.Is(err, task.ErrUnknown) {
+		t.Fatal("a call that was not joined was not told", err)
+	}
+	_ = shared.Scratch().Close(context.Background(), store.SelectedJoins{OriginalClientExit: true, ReadHandlersDrained: true})
+	if directory.closed[0].ReadHandlersDrained {
+		t.Fatal("the scratch of a call still under way was called joined", directory.closed)
 	}
 }

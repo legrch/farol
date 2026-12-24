@@ -2,6 +2,7 @@ package handoff
 
 import (
 	"context"
+	"errors"
 	"sync"
 
 	"github.com/legrch/farol/modules/task/app/ports/store"
@@ -34,7 +35,8 @@ type Shared[L Lifetime] struct {
 	// opens ends what arrives.
 	abandoned bool
 	// left is set when a lifetime did not end cleanly: a client of it may run on.
-	left bool
+	// undrained is set when a call did not return: it may still use the scratch.
+	left, undrained bool
 
 	// scratching is closed once scratch and missing are answered.
 	scratching chan struct{}
@@ -91,9 +93,22 @@ func (s *Shared[L]) original(opening chan struct{}) {
 	}
 }
 
-// Retire ends the lifetime that was opened, if one was. An opening or an end
+// Retire ends the lifetime that was opened, if one was, and then asks join
+// whether every call that used it has returned. An opening, an end or a join
 // that outlasts ctx leaves the outcome unknown.
-func (s *Shared[L]) Retire(ctx context.Context) error {
+func (s *Shared[L]) Retire(ctx context.Context, join func(context.Context) bool) error {
+	err := s.end(ctx)
+	if !join(ctx) {
+		s.mu.Lock()
+		s.undrained = true
+		s.mu.Unlock()
+		err = errors.Join(task.ErrUnknown, err)
+	}
+	return err
+}
+
+// end takes no further opening and ends what the one opening made.
+func (s *Shared[L]) end(ctx context.Context) error {
 	s.mu.Lock()
 	s.ended = true
 	opening := s.opening
@@ -196,12 +211,14 @@ func (d scratch[L]) Open(ctx context.Context) (store.SelectedScratch, error) {
 	return s.scratch, s.missing
 }
 
-// Close releases the directory. The clients did not all exit where Retire said
-// so, whatever the caller saw of its own.
+// Close releases the directory. Where Retire could not say that the clients all
+// exited and the calls all returned, it does not, whatever the caller saw of its
+// own.
 func (d scratch[L]) Close(ctx context.Context, joins store.SelectedJoins) error {
 	s := d.shared
 	s.mu.Lock()
 	joins.OriginalClientExit = joins.OriginalClientExit && !s.left
+	joins.ReadHandlersDrained = joins.ReadHandlersDrained && !s.undrained
 	s.mu.Unlock()
 	return s.directory.Close(ctx, joins)
 }

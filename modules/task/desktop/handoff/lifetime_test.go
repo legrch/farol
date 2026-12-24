@@ -11,6 +11,14 @@ import (
 	"github.com/legrch/farol/modules/task/domain/task"
 )
 
+// returned is a join of calls that all came back.
+func returned(context.Context) bool { return true }
+
+// joinedAll retires with every call back.
+func joinedAll[L Lifetime](shared *Shared[L]) func(context.Context) error {
+	return func(ctx context.Context) error { return shared.Retire(ctx, returned) }
+}
+
 type ending struct {
 	closes int
 	err    error
@@ -59,7 +67,7 @@ func TestOneLifetimeAndOneScratchServeBothUsers(t *testing.T) {
 	if opens != 1 || directory.opens != 1 || err != nil || again != nil || first != second || first.Path == "" {
 		t.Fatal(opens, directory.opens, err, again)
 	}
-	if err := shared.Retire(context.Background()); err != nil || lifetime.closes != 1 {
+	if err := shared.Retire(context.Background(), returned); err != nil || lifetime.closes != 1 {
 		t.Fatal(err, lifetime.closes)
 	}
 	if got, err := shared.Open(); got != nil || err != task.ErrUnavailable {
@@ -81,7 +89,7 @@ func TestAClientThatMayRunOnIsNotCalledJoined(t *testing.T) {
 	if got, err := shared.Open(); got != lifetime || err != task.ErrState {
 		t.Fatal(got, err)
 	}
-	if err := shared.Retire(context.Background()); err != task.ErrUnknown || lifetime.closes != 1 {
+	if err := shared.Retire(context.Background(), returned); err != task.ErrUnknown || lifetime.closes != 1 {
 		t.Fatal(err, lifetime.closes)
 	}
 	_ = shared.Scratch().Close(context.Background(), store.SelectedJoins{OriginalClientExit: true, ReadHandlersDrained: true})
@@ -129,7 +137,7 @@ func TestRetireDoesNotWaitForAStalledOpeningAndTheOpenerEndsWhatArrives(t *testi
 	go func() { _, err := shared.Open(); opened <- err }()
 	<-entered
 	go func() { _, err := shared.Open(); opened <- err }()
-	if err := retiredWithin(t, shared.Retire); err != task.ErrUnknown {
+	if err := retiredWithin(t, joinedAll(shared)); err != task.ErrUnknown {
 		t.Fatal("a stalled opening was not told as unknown", err)
 	}
 	_ = shared.Scratch().Close(context.Background(), store.SelectedJoins{OriginalClientExit: true, ReadHandlersDrained: true})
@@ -155,7 +163,7 @@ func TestRetireDoesNotWaitForAStalledEndOrScratch(t *testing.T) {
 	if _, err := shared.Open(); err != nil {
 		t.Fatal(err)
 	}
-	if err := retiredWithin(t, shared.Retire); err != task.ErrUnknown {
+	if err := retiredWithin(t, joinedAll(shared)); err != task.ErrUnknown {
 		t.Fatal("a stalled end was not told as unknown", err)
 	}
 	held := &holding{entered: make(chan struct{}), release: make(chan struct{})}
@@ -163,7 +171,7 @@ func TestRetireDoesNotWaitForAStalledEndOrScratch(t *testing.T) {
 	stuck := NewShared(held, func() (*stalled, error) { return nil, nil })
 	go func() { _, _ = stuck.Scratch().Open(context.Background()) }()
 	<-held.entered
-	if err := retiredWithin(t, stuck.Retire); err != nil {
+	if err := retiredWithin(t, joinedAll(stuck)); err != nil {
 		t.Fatal("the end waited for the scratch", err)
 	}
 }
@@ -197,7 +205,7 @@ func TestRetireOpensNothingAndFailuresAreKept(t *testing.T) {
 	}
 	untouched := NewShared(&working{}, func() (*ending, error) { t.Fatal("opened to retire"); return nil, nil })
 	for _, s := range []*Shared[*ending]{shared, untouched} {
-		if err := s.Retire(context.Background()); err != nil {
+		if err := s.Retire(context.Background(), returned); err != nil {
 			t.Fatal(err)
 		}
 	}
