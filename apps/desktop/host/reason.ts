@@ -135,6 +135,22 @@ const USER_NOTICES: ReadonlyMap<
     },
   ],
   [
+    "UPDATE_ADOPTION_RATE_LIMITED",
+    {
+      title: "Farol can't verify this copy yet",
+      message:
+        "GitHub is limiting requests from this network, so Farol couldn't check this copy. Wait up to an hour, then open Farol again.",
+    },
+  ],
+  [
+    "UPDATE_ADOPTION_RELEASE_WITHDRAWN",
+    {
+      title: "Farol can't verify this copy",
+      message:
+        "GitHub no longer has this version's release file. Download Farol from its releases page.",
+    },
+  ],
+  [
     "UPDATE_ADOPTION_RELEASE_NOT_FOUND",
     {
       title: "Farol isn't a published release",

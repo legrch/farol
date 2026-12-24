@@ -75,6 +75,7 @@ type KnownFailure = Readonly<{
   ok: false;
   code: string;
   recoveryRequired?: boolean;
+  retryAt?: number;
 }>;
 export type UpdateHandoff =
   | Readonly<{ status: "accepted" }>
@@ -195,6 +196,8 @@ export class InstalledUpdater {
   private automaticWakeQueued = false;
   private automaticDeferred = false;
   private lastCheck: number | null = null;
+  // GitHub's limit: nothing is asked of it before this time.
+  private limitedUntil = 0;
   private closed = false;
   private rollbackVersion: string | undefined;
   private drained: Promise<void> = Promise.resolve();
@@ -884,6 +887,7 @@ export class InstalledUpdater {
     }
     if (!this.canPrepare()) return;
     const now = this.ports.now();
+    if (now < this.limitedUntil) return;
     if (
       !manual &&
       this.lastCheck !== null &&
@@ -899,10 +903,12 @@ export class InstalledUpdater {
       if (this.isClosing()) return;
       this.available = null;
       if (!found.ok) {
+        this.limitedUntil = found.retryAt ?? 0;
         await this.publish({
           phase: "failed",
           code: found.code,
           recoveryRequired: found.recoveryRequired ?? false,
+          ...(found.retryAt === undefined ? {} : { retryAt: found.retryAt }),
           // Discovery has not staged or dispatched anything. Its known failure
           // cannot revoke the independently reconciled local predecessor.
           ...(!found.recoveryRequired && this.rollbackVersion
@@ -1002,6 +1008,7 @@ export class InstalledUpdater {
         });
         return;
       }
+      if (!downloaded.ok) this.limitedUntil = downloaded.retryAt ?? 0;
       await this.retainPrepared(downloaded);
     } catch {
       if (!downloadStarted) {

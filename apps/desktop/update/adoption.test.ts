@@ -137,6 +137,23 @@ describe("first-launch adoption of a newer release format", () => {
     });
   });
 
+  it("passes on when GitHub's limit ends", async () => {
+    expect(
+      await resolveAdoptionManifest({
+        build,
+        fetchJson: async () => ({
+          ok: false,
+          kind: "rate_limited",
+          retryAt: 90_000,
+        }),
+      }),
+    ).toEqual({
+      ok: false,
+      code: "UPDATE_ADOPTION_RATE_LIMITED",
+      retryAt: 90_000,
+    });
+  });
+
   it("keeps the other published-manifest failures on their own codes", async () => {
     expect(
       await resolveAdoptionManifest({

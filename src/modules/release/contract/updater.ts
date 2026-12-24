@@ -125,6 +125,8 @@ type UpdatePhaseView =
       recoveryRequired: boolean;
       notice?: UpdateNotice;
       rollbackVersion?: string;
+      // When GitHub's limit ends; nothing is asked of it before then.
+      retryAt?: number;
     }>;
 
 export type UpdateView = UpdatePhaseView &
@@ -137,6 +139,7 @@ type KnownFailure = Readonly<{
   ok: false;
   code: string;
   recoveryRequired?: boolean;
+  retryAt?: number;
 }>;
 export type UpdateHandoff =
   | Readonly<{ status: "accepted" }>

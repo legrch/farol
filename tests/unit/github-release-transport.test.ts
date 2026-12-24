@@ -3,6 +3,7 @@ const race = vi.hoisted(() => ({
   afterMetadata: null as null | ((file: unknown) => Promise<void>),
   onRead: null as null | ((file: unknown) => Promise<"short" | void>),
   onSync: null as null | ((file: unknown) => Promise<void>),
+  onWrite: null as null | ((file: unknown) => Promise<void>),
   onClose: null as null | ((file: unknown) => Promise<void>),
   ownerUid: null as number | null,
 }));
@@ -41,6 +42,14 @@ vi.mock("node:fs/promises", async (original) => {
               if ((await race.onRead?.(args[0])) === "short")
                 return { bytesRead: 0, buffer };
               return target.read(buffer, offset, length, position);
+            };
+          if (property === "write")
+            return async (...options: unknown[]) => {
+              await race.onWrite?.(args[0]);
+              return (target.write as (...a: unknown[]) => unknown).apply(
+                target,
+                options,
+              );
             };
           if (property === "sync")
             return async () => {
@@ -123,6 +132,7 @@ afterEach(async () => {
   race.afterMetadata = null;
   race.onRead = null;
   race.onSync = null;
+  race.onWrite = null;
   race.onClose = null;
   race.ownerUid = null;
   for (const root of roots.splice(0)) {
@@ -952,5 +962,135 @@ describe("GitHub HTTPS transport", () => {
       reason: "invalid_handle",
     });
     expect(verifyPackage).not.toHaveBeenCalled();
+  });
+});
+
+// Each of these has one cause and one thing to do; "check your connection" is
+// neither for any of them.
+describe("why a request or a download stopped", () => {
+  afterEach(() => vi.restoreAllMocks());
+  const now = Date.UTC(2026, 11, 24, 12);
+  const hour = 60 * 60_000;
+  const limited = (status: number, headers: Record<string, string> = {}) =>
+    scripted(response(status, [], headers));
+
+  it.each([
+    [429, { "retry-after": "90" }, now + 90_000],
+    [
+      403,
+      {
+        "x-ratelimit-remaining": "0",
+        "x-ratelimit-reset": String(now / 1000 + 600),
+      },
+      now + 600_000,
+    ],
+    // No time given: GitHub asks for at least a minute.
+    [403, {}, now + 60_000],
+    // A time farther than an hour is not waited for.
+    [429, { "retry-after": "86400" }, now + hour],
+    [
+      403,
+      { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1" },
+      now + 60_000,
+    ],
+  ])("is GitHub's limit for %d %o", async (status, headers, retryAt) => {
+    vi.spyOn(Date, "now").mockReturnValue(now);
+    const json = transport(await privateRoot(), limited(status, headers));
+    expect(
+      await json.instance.fetchJson(GITHUB_RELEASES_API, 100),
+    ).toMatchObject({ ok: false, kind: "rate_limited", retryAt });
+  });
+
+  it("is a withdrawn release for a file GitHub no longer has", async () => {
+    const root = await privateRoot();
+    for (const replies of [
+      [response(404)],
+      [response(302, [], { location: cdn }), response(404)],
+    ]) {
+      const instance = transport(root, scripted(...replies)).instance;
+      expect(await instance.download(asset, 100)).toMatchObject({
+        ok: false,
+        kind: "release_withdrawn",
+      });
+    }
+    // A missing catalogue is no withdrawn release.
+    const catalogue = transport(root, limited(404)).instance;
+    expect(await catalogue.fetchJson(GITHUB_RELEASES_API, 100)).toMatchObject({
+      ok: false,
+      kind: "network_failure",
+    });
+    // The file host answers 403 for an expired address, not for a limit.
+    const expired = transport(
+      root,
+      scripted(response(302, [], { location: cdn }), response(403)),
+    ).instance;
+    expect(await expired.download(asset, 100)).toMatchObject({
+      ok: false,
+      kind: "network_failure",
+    });
+  });
+
+  it.each(["onWrite", "onSync"] as const)(
+    "is the disk when %s finds it full",
+    async (step) => {
+      const root = await privateRoot();
+      // Once: emptying the file afterwards needs no room.
+      let full = true;
+      race[step] = async (file) => {
+        if (!full || !String(file).endsWith(".zip")) return;
+        full = false;
+        throw Object.assign(new Error("ENOSPC"), { code: "ENOSPC" });
+      };
+      const instance = transport(
+        root,
+        scripted(response(200, [Buffer.from("archive")])),
+      ).instance;
+      expect(await instance.download(asset, 100)).toMatchObject({
+        ok: false,
+        kind: "disk_full",
+        certainty: "known",
+      });
+      await expectEmptySlot(path.join(root, "github-updates"));
+    },
+  );
+
+  it("is the disk when the package check finds it full", async () => {
+    const root = await privateRoot();
+    for (const error of [
+      new PackageVerificationError("disk_full"),
+      Object.assign(new Error("ENOSPC"), { code: "ENOSPC" }),
+    ]) {
+      const { instance, verifyPackage } = transport(
+        root,
+        scripted(response(200, [Buffer.from("archive")])),
+      );
+      const downloaded = await instance.download(asset, 100);
+      if (!downloaded.ok) throw new Error("download failed");
+      verifyPackage.mockRejectedValueOnce(error);
+      expect(
+        await instance.verifyPackage(downloaded.value.handle, manifest),
+      ).toMatchObject({ ok: false, kind: "disk_full", reason: "disk_full" });
+    }
+  });
+
+  it("is the 15 minute limit when the download ran into it", async () => {
+    let clock = now;
+    vi.spyOn(Date, "now").mockImplementation(() => clock);
+    const slow: HttpsResponse = {
+      ...response(200),
+      body: {
+        async *[Symbol.asyncIterator]() {
+          yield Buffer.from("part");
+          clock += 15 * 60_000;
+          throw new Error("HTTPS total timeout");
+        },
+      },
+    };
+    const instance = transport(await privateRoot(), scripted(slow)).instance;
+    expect(await instance.download(asset, 100)).toMatchObject({
+      ok: false,
+      kind: "download_timed_out",
+      reason: "timeout",
+    });
   });
 });

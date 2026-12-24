@@ -195,6 +195,7 @@ export const InstalledUpdateViewSchema = z.discriminatedUnion("phase", [
       phase: z.literal("failed"),
       code: Code,
       recoveryRequired: z.boolean(),
+      retryAt: z.number().int().nonnegative().optional(),
       notice: UpdateNoticeSchema.optional(),
       rollbackVersion: z.string().max(128).optional(),
     })

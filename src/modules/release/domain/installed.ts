@@ -44,6 +44,8 @@ type UpdatePhaseView =
       phase: "failed";
       code: string;
       recoveryRequired: boolean;
+      // When GitHub's limit ends; nothing is asked of it before then.
+      retryAt?: number;
       notice?: UpdateNotice;
       rollbackVersion?: string;
     }>;

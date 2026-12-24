@@ -111,6 +111,7 @@ import {
   readCleanupMarker,
   readDownloadPending,
   readReadyRecord,
+  diskFull,
   readRecord,
   readRestoreIntent,
   repairDirectoryIdentity,
@@ -1425,7 +1426,11 @@ async function createRuntime(
     AcceptedBuild.parse(
       await runTrusted("update-slot.mjs", [file], beforeEffect),
     );
-  const known = (code: string) => ({ ok: false as const, code });
+  const known = (code: string, retryAt?: number) => ({
+    ok: false as const,
+    code,
+    ...(retryAt === undefined ? {} : { retryAt }),
+  });
   // The two boundaries of first-launch adoption. Reading a valid record is
   // allowed to the ordinary desktop runtime in either slot, never to a
   // supervised owner runtime. Writing at the first update check is allowed only
@@ -1651,7 +1656,8 @@ async function createRuntime(
   const adoptBaseline = async (
     replacing: string | null,
   ): Promise<
-    Readonly<{ ok: true }> | Readonly<{ ok: false; code: string }>
+    | Readonly<{ ok: true }>
+    | Readonly<{ ok: false; code: string; retryAt?: number }>
   > => {
     if (
       !adoptionWriteAppliesAtDiscovery ||
@@ -1662,7 +1668,7 @@ async function createRuntime(
       build: options.build,
       fetchJson: (url, maximum) => transport.fetchJson(url, maximum),
     });
-    if (!resolved.ok) return known(resolved.code);
+    if (!resolved.ok) return known(resolved.code, resolved.retryAt);
     const manifest = resolved.value;
     let measured: z.infer<typeof AcceptedBuild>;
     try {
@@ -2063,7 +2069,7 @@ async function createRuntime(
       await writeRecord(pendingDownloadFile, intent);
       createdStages.add(download.id);
       await selectDownload(download.id);
-    } catch {
+    } catch (error) {
       // Nothing was requested and no child started, so what a full disk left
       // of this allocation is this call's own: take it back.
       try {
@@ -2071,7 +2077,9 @@ async function createRuntime(
       } catch {
         return stagingUnknown();
       }
-      return known(downloadFailureCode("interrupted"));
+      return known(
+        downloadFailureCode(diskFull(error) ? "disk_full" : "interrupted"),
+      );
     }
     if (downloadsCancelled) {
       // No request or extraction has begun. Do not revive a cancelled lifetime
@@ -2088,12 +2096,13 @@ async function createRuntime(
         download.phase = "verifying";
         try {
           await writeRecord(pendingDownloadFile, intent);
-        } catch {
+        } catch (error) {
           // The verifier was never called: a known failure of this download.
+          const full = diskFull(error);
           return {
             ok: false,
-            kind: "interrupted",
-            reason: "private_state",
+            kind: full ? "disk_full" : "interrupted",
+            reason: full ? "disk_full" : "private_state",
             certainty: "known",
           };
         }
@@ -2119,7 +2128,7 @@ async function createRuntime(
       // staged extraction was discarded. That is the settlement proof.
       await removeDownloadStage(download, "settled");
       await fs.unlink(pendingDownloadFile);
-      return known(downloadFailureCode(downloaded.code));
+      return known(downloadFailureCode(downloaded.code), downloaded.retryAt);
     }
     verified = downloaded.value;
     return {
@@ -2860,7 +2869,7 @@ async function createRuntime(
         const adopted = await adoptBaseline(
           superseded ? supersededDigest : null,
         );
-        if (!adopted.ok) return known(adopted.code);
+        if (!adopted.ok) return known(adopted.code, adopted.retryAt);
         try {
           current = await readAcceptedSource();
         } catch {
@@ -2877,7 +2886,8 @@ async function createRuntime(
         releaseChannel(options.build.updateChannel),
         transport,
       );
-      if (!found.ok) return known(`UPDATE_${found.code.toUpperCase()}`);
+      if (!found.ok)
+        return known(`UPDATE_${found.code.toUpperCase()}`, found.retryAt);
       let preferences: z.infer<typeof UpdatePreferences>;
       try {
         preferences = await readPreferences();
@@ -3032,7 +3042,7 @@ async function createRuntime(
       };
       try {
         await writeRecord(readyFile, retained);
-      } catch {
+      } catch (error) {
         // A lost acknowledgment may have committed ready.json. Keep that archive
         // for startup reconciliation; do not reclaim it as a failed write.
         // A present ready.json, even one that is null or unreadable, may be
@@ -3078,7 +3088,9 @@ async function createRuntime(
         await fs.unlink(pendingDownloadFile);
         stagedDownloadHandle = null;
         retained = null;
-        return known("UPDATE_READY_PERSIST_FAILED");
+        return known(
+          diskFull(error) ? "UPDATE_DISK_FULL" : "UPDATE_READY_PERSIST_FAILED",
+        );
       }
       if (!(await discardVerifiedStage(update.handle)))
         throw new Error("UPDATE_STAGING_OUTCOME_UNKNOWN");

@@ -558,6 +558,31 @@ proof of a public GitHub download, installed N-to-N+1 upgrade, native relaunch,
 configuration preservation or rollback on the owner's live installation. Those
 require separate release/update receipts from the accepted packaged candidate.
 
+## Why a check or a download stopped
+
+A check or a download that ends without a result to recover says its cause and
+one next step. Nothing was installed by it.
+
+| Code                        | Cause                                               |
+| --------------------------- | --------------------------------------------------- |
+| `UPDATE_NETWORK_FAILURE`    | GitHub could not be reached or answered an error    |
+| `UPDATE_INTERRUPTED`        | the connection stopped before everything arrived    |
+| `UPDATE_DOWNLOAD_TIMED_OUT` | the download passed its 15 minute limit             |
+| `UPDATE_RATE_LIMITED`       | GitHub's 429, or its 403, limit                     |
+| `UPDATE_RELEASE_WITHDRAWN`  | 404 for a release file the catalogue named          |
+| `UPDATE_CHECKSUM_MISMATCH`  | the bytes differ from the manifest; removed         |
+| `UPDATE_DISK_FULL`          | no room in the transfer, extraction or saved record |
+
+The limit's end comes from `Retry-After`, or `X-RateLimit-Reset` when nothing
+remains; without either it is one minute, and never more than one hour. The
+updater asks GitHub nothing before it, for an explicit check too. It is held in
+memory: a restarted Farol asks again. The extractor reports only that it could
+not read or write and removes what it wrote, so that failure with less free space
+than four times the archive is taken for a full disk.
+
+A ready update that a full disk stops at Restart, or at startup, is kept; it is
+checked again after Farol is reopened.
+
 ## Prepared external transition
 
 `tooling/supervised-update.mjs` is an external owner-transition entry, composed

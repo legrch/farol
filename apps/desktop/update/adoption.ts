@@ -39,7 +39,8 @@ export type AdoptedExpectation = Readonly<{
 }>;
 export type AdoptionChannel = "stable" | "owner-beta";
 export type AdoptionOutcome<T> =
-  Readonly<{ ok: true; value: T }> | Readonly<{ ok: false; code: string }>;
+  | Readonly<{ ok: true; value: T }>
+  | Readonly<{ ok: false; code: string; retryAt?: number }>;
 
 export function adoptionChannel(
   build: Pick<BuildIdentity, "updateChannel">,
@@ -180,6 +181,7 @@ export async function resolveAdoptionManifest(input: {
         found.code === "release_format_newer"
           ? "UPDATE_ADOPTION_RELEASE_MISMATCH"
           : `UPDATE_ADOPTION_${found.code.toUpperCase()}`,
+      ...(found.retryAt === undefined ? {} : { retryAt: found.retryAt }),
     };
   if (!manifestDescribesRunningBuild(found.value, input.build))
     return { ok: false, code: "UPDATE_ADOPTION_RELEASE_MISMATCH" };

@@ -14,12 +14,13 @@ import { parseGithubReleaseManifest } from "../../app/github-release";
 import { PackageVerificationError } from "./verifier";
 import { cdnUrl, initialKind, redirected, validLimit } from "./endpoint";
 import {
+  diskFull,
   fail,
   header,
   type TransportFailure,
   type TransportResult,
 } from "./failure";
-import { lengthFailure, type HttpsResponse } from "./framing";
+import { lengthFailure, statusFailure, type HttpsResponse } from "./framing";
 import { retainedHandle, sameOwnedFile, stagedName } from "./identity";
 import {
   MAX_ARCHIVE_BYTES,
@@ -120,11 +121,11 @@ async function openPinned(
       return fail("interrupted", "cancelled");
     }
     if (response.statusCode !== 200) {
-      const reason = redirected(response.statusCode)
-        ? "redirect"
-        : "http_status";
+      const refused = redirected(response.statusCode)
+        ? fail("network_failure", "redirect")
+        : statusFailure(response, "file_host");
       response.destroy();
-      return fail("network_failure", reason);
+      return refused;
     }
     return {
       ok: true,
@@ -132,8 +133,9 @@ async function openPinned(
     };
   }
   if (response.statusCode !== 200) {
+    const refused = statusFailure(response, kind);
     response.destroy();
-    return fail("network_failure", "http_status");
+    return refused;
   }
   return { ok: true, value: { response, finalUrl: url, redirects: [] } };
 }
@@ -325,8 +327,13 @@ export function createGithubUpdateTransport(
         !validLimit(maxBytes, MAX_ARCHIVE_BYTES)
       )
         return fail("network_failure", "invalid_url");
+      const started = Date.now();
+      const overran = () => Date.now() - started >= ARCHIVE_TIMEOUT_MS;
       const opened = await openPinned(url, client, ARCHIVE_TIMEOUT_MS, signal);
-      if (!opened.ok) return opened;
+      if (!opened.ok)
+        return opened.reason === "network" && overran()
+          ? fail("download_timed_out", "timeout")
+          : opened;
       const { response, finalUrl, redirects } = opened.value;
       const invalidLength = lengthFailure(response, maxBytes);
       if (invalidLength) {
@@ -360,11 +367,13 @@ export function createGithubUpdateTransport(
           !sameOwnedFile(await file.stat({ bigint: true }), reusable.identity)
         )
           throw new Error("UPDATE_STAGE_CHANGED");
-      } catch {
+      } catch (error) {
         response.destroy();
         if (file) await file.close().catch(() => undefined);
         if (reusable) return fail("interrupted", "stage_cleanup", "unknown");
-        return fail("interrupted", "private_state");
+        return diskFull(error)
+          ? fail("disk_full", "disk_full")
+          : fail("interrupted", "private_state");
       }
       let bytes = 0;
       let issuedIdentity: BigIntStats | null = null;
@@ -423,8 +432,12 @@ export function createGithubUpdateTransport(
             };
           }
         }
-      } catch {
-        result = fail(bytes > 0 ? "interrupted" : "network_failure", "stream");
+      } catch (error) {
+        result = diskFull(error)
+          ? fail("disk_full", "disk_full")
+          : overran()
+            ? fail("download_timed_out", "timeout")
+            : fail(bytes > 0 ? "interrupted" : "network_failure", "stream");
       } finally {
         response.destroy();
         if (result && !result.ok) {
@@ -648,12 +661,14 @@ export function createGithubUpdateTransport(
             value: { handle, size: archiveSize, sha256: archiveSha256 },
           };
         })();
-      } catch {
+      } catch (error) {
         result =
           handle && !ownsStage
             ? fail("interrupted", "stage_cleanup", "unknown")
             : (interruption() ??
-              fail("interrupted", file ? "stream" : "invalid_handle"));
+              (diskFull(error)
+                ? fail("disk_full", "disk_full")
+                : fail("interrupted", file ? "stream" : "invalid_handle")));
       }
       try {
         await source?.close();
@@ -850,6 +865,12 @@ export function createGithubUpdateTransport(
           error.code === "stage_capacity"
         )
           return fail("interrupted", "stage_capacity");
+        if (
+          (error instanceof PackageVerificationError &&
+            error.code === "disk_full") ||
+          diskFull(error)
+        )
+          return fail("disk_full", "disk_full");
         return fail("package_mismatch", "verification");
       }
     },

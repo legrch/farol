@@ -175,6 +175,7 @@ export function UpdatesWindow({ api }: { api: UpdatesAPI }) {
               "failed",
               update.recoveryRequired,
               update.code,
+              update.retryAt,
             )}
           </p>
         ) : update.phase === "unavailable" ? (

@@ -939,6 +939,28 @@ describe("supervised installed updater (native files/lease, mocked package/proce
       ]);
       await controller!.close();
     });
+    it("says the disk is full when the Ready record finds it so", async () => {
+      const input = await selected();
+      const open = fs.open.bind(fs);
+      const spy = vi.spyOn(fs, "open").mockImplementation(async (...args) => {
+        if (String(args[0]).startsWith(`${ready}.`))
+          throw Object.assign(new Error("disk full"), { code: "ENOSPC" });
+        return open(...args);
+      });
+      const controller = await createSupervisedInstalledUpdateRuntime(input);
+      await controller!.initialize();
+      await controller!.prepareLocal();
+      spy.mockRestore();
+      expect(controller!.snapshot()).toMatchObject({
+        phase: "failed",
+        code: "UPDATE_DISK_FULL",
+        recoveryRequired: false,
+      });
+      await expect(fs.lstat(pendingFile())).rejects.toMatchObject({
+        code: "ENOENT",
+      });
+      await controller!.close();
+    });
     it("after a failed Ready write with confirmed absence, removes the stage and the intent", async () => {
       const input = await selected();
       const rename = fs.rename.bind(fs);
@@ -1660,7 +1682,7 @@ describe("installed updater composition (disposable filesystem and mocked native
       await controller.download();
       expect(controller.snapshot()).toMatchObject({
         phase: "failed",
-        code: "UPDATE_INTERRUPTED",
+        code: "UPDATE_DISK_FULL",
         recoveryRequired: false,
       });
       expect(mocks.verify).not.toHaveBeenCalled();

@@ -3143,3 +3143,34 @@ describe("explicit browser interruption and scoped automatic installation", () =
     expect(f.ports.restart).not.toHaveBeenCalled();
   });
 });
+
+describe("GitHub's limit", () => {
+  it.each(["discover", "download"] as const)(
+    "asks nothing again before the time %s was given",
+    async (step) => {
+      const f = fixture();
+      f.ports[step].mockResolvedValueOnce({
+        ok: false,
+        code: "UPDATE_RATE_LIMITED",
+        retryAt: 91_000,
+      });
+      await f.updater.initialize();
+      await f.updater.check(true);
+      if (step === "download") await f.updater.download();
+      expect(f.updater.snapshot()).toMatchObject({
+        phase: "failed",
+        code: "UPDATE_RATE_LIMITED",
+        retryAt: 91_000,
+      });
+      InstalledUpdateViewSchema.parse(f.updater.snapshot());
+      const asked = f.ports.discover.mock.calls.length;
+      f.advance(89_999);
+      await f.updater.manualCheck();
+      await f.updater.scheduledCheck();
+      expect(f.ports.discover).toHaveBeenCalledTimes(asked);
+      f.advance(1);
+      await f.updater.check(true);
+      expect(f.ports.discover).toHaveBeenCalledTimes(asked + 1);
+    },
+  );
+});

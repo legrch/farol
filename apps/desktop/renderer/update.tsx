@@ -91,6 +91,7 @@ export function Update({
                     "failed",
                     update.recoveryRequired,
                     update.code,
+                    update.retryAt,
                   )
               : update.phase === "unavailable"
                 ? updateResultMessage("unavailable")

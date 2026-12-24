@@ -393,6 +393,14 @@ describe("desktop startup failure boundary", () => {
         "Connect to the internet to verify Farol on first launch, then open Farol again.",
       ],
       [
+        "UPDATE_ADOPTION_RATE_LIMITED",
+        "GitHub is limiting requests from this network, so Farol couldn't check this copy. Wait up to an hour, then open Farol again.",
+      ],
+      [
+        "UPDATE_ADOPTION_RELEASE_WITHDRAWN",
+        "GitHub no longer has this version's release file. Download Farol from its releases page.",
+      ],
+      [
         "UPDATE_ADOPTION_RELEASE_NOT_FOUND",
         "This copy of Farol isn't a published release. Download Farol from its releases page.",
       ],
