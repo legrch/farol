@@ -292,7 +292,8 @@ func (s *Server) Serve(parent context.Context, in io.ReadCloser, out io.WriteClo
 		// (malformed frames, refused sequences, stale contexts, unknown
 		// methods) is cut off after wire.MaxConsecutiveInvalidRequests. A
 		// conforming peer sends none. Any admitted request, including a
-		// capacity refusal, resets the count: a valid stream has no limit.
+		// capacity refusal, resets the count: a valid stream has no limit. A
+		// call that is served ahead of the others passes by here and does not.
 		if call == nil && response.Error != nil {
 			invalid++
 		} else {
