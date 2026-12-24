@@ -121,6 +121,7 @@ func (s *Service) replace(ctx context.Context, command ReplaceCommand) *ReplaceR
 			return nil, err
 		}
 		var publisher peer.DocumentPublisher
+		defer func() { s.owe(publisher, s.floored(original), candidate) }()
 		if changed && s.authority != nil {
 			if publisher, err = s.withdraw(ctx); err != nil {
 				// The call may have completed: the uncertainty is kept, not retried.
@@ -156,8 +157,8 @@ func (s *Service) replace(ctx context.Context, command ReplaceCommand) *ReplaceR
 		if written.Publication != repo.DocumentCommitted || s.lost() {
 			return nil, settings.WriteUnknown
 		}
-		if publisher != nil {
-			s.withdrawn = false
+		if publisher != nil && s.covered(written.Document) {
+			s.serving()
 			if err := publisher.Publish(ctx, written.Document); err != nil {
 				s.distrust(err)
 				return publication(repo.DocumentUnknown), nil

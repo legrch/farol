@@ -47,6 +47,7 @@ const (
 var ruled = map[string]bool{
 	codeInvalid: true, codeAuthority: true, codeUncertain: true,
 	"WORKSPACE_SELECTION_PROTECTED": true, "WORKSPACE_NOT_FOUND": true, "WORKSPACE_ROOT_CHANGED": true,
+	"WORKSPACE_LIMIT_REACHED":                    true,
 	"CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN": true, "CONNECTOR_APP_VERIFICATION_STATE_CHANGED": true,
 }
 
@@ -98,6 +99,11 @@ type Dependencies struct {
 	// WithTimeout is the context function of that name, injected because this
 	// layer may not reach it. It bounds the withdrawal of a lost writer.
 	WithTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
+	// Hold takes the authority where no change or stop holds it, without waiting
+	// for it, for an owed publication. Without it none is made again.
+	Hold func(context.Context) (release func(), ok bool)
+	// Now paces the asking of a volume that had no room.
+	Now func() time.Time
 }
 
 // Service is the one writer of the settings document.
@@ -120,10 +126,23 @@ type Service struct {
 	quiet    bool
 	// leases are the holds of admitted edits. A hold ends without a turn.
 	leases map[string]peer.DocumentLease
+	// owed says a write withdrew the approval and published none. It is not
+	// tried while heldBack, as the file would give back what a write was to take
+	// away, nor before retry. One Restore of it at a time runs beside a caller
+	// (restoring, closed as it ends), and none once stopped.
+	owed      bool
+	heldBack  bool
+	retry     time.Time
+	restoring chan struct{}
+	stopped   bool
 	// The rest is read and written inside a turn.
 	authority peer.DocumentAuthority
 	// withdrawn says the approval is withdrawn and no publication used it.
 	withdrawn bool
+	// asked are the documents that writes since the last publication asked for
+	// to take something away: until the owner writes, what is published gives no
+	// more than any of them.
+	asked []*document.Object
 	// unread says a write was submitted and the file was never read back: the
 	// document held is then only what is shown.
 	unread bool
@@ -273,9 +292,12 @@ func (s *Service) invalidated(d *document.Object) *document.Object {
 // is never sent again. The caller holds the turn.
 func (s *Service) readable() bool {
 	// A lost writer holds no document, and every caller refuses that itself.
-	if !s.unread || s.lost() {
-		return true
-	}
+	return !s.unread || s.lost() || s.again()
+}
+
+// again reads the file as it now stands and adopts it, false where it cannot.
+// The caller holds the turn.
+func (s *Service) again() bool {
 	saved, err := s.deps.Documents.Load()
 	if err != nil || saved == nil {
 		return false

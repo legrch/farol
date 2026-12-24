@@ -65,6 +65,15 @@ func (s *Service) withdraw(ctx context.Context) (peer.DocumentPublisher, error) 
 	return publisher, err
 }
 
+// serving records that a publication is about to be asked: none is owed, and
+// the withdrawal before it is used up.
+func (s *Service) serving() {
+	s.withdrawn, s.asked = false, nil
+	s.mu.lock()
+	s.owed, s.heldBack = false, false
+	s.mu.unlock()
+}
+
 // distrust keeps the failure of a serving call: it may have completed, so it
 // is not made again.
 func (s *Service) distrust(err error) {
@@ -86,13 +95,18 @@ func (s *Service) Publish(ctx context.Context, _ PublishCommand) (*PublishResult
 	if !s.readable() {
 		return &PublishResult{s.refused(codeReadFailed)}, nil
 	}
+	return &PublishResult{s.serve(ctx)}, nil
+}
+
+// serve is Publish over a readable document, for a caller that holds the turn.
+func (s *Service) serve(ctx context.Context) Outcome {
 	current := s.current()
-	if current == nil || s.lost() || s.authority == nil {
-		return &PublishResult{s.refused(codeUnavailable)}, nil
+	if current == nil || s.lost() || s.authority == nil || !s.covered(s.floored(current)) {
+		return s.refused(codeUnavailable)
 	}
 	publisher, err := s.withdraw(ctx)
 	if err == nil {
-		s.withdrawn = false
+		s.serving()
 		err = publisher.Publish(ctx, s.floored(current))
 	}
 	if err != nil {
@@ -100,12 +114,12 @@ func (s *Service) Publish(ctx context.Context, _ PublishCommand) (*PublishResult
 		if s.deps.Delivery {
 			s.distrust(err)
 		}
-		return &PublishResult{s.unknown(codeUnavailable)}, nil
+		return s.unknown(codeUnavailable)
 	}
 	s.mu.lock()
 	s.mark()
 	s.mu.unlock()
-	return &PublishResult{s.done()}, nil
+	return s.done()
 }
 
 // commit is the one order of a write: the change, every invalidation, the
@@ -128,6 +142,7 @@ func (s *Service) commit(ctx context.Context, w writing) Outcome {
 		return s.refused(codeInvalid)
 	}
 	var publisher peer.DocumentPublisher
+	defer func() { s.owe(publisher, before, candidate) }()
 	// called: the writer was asked. sent: the file may have been replaced.
 	// attempted: that, or a serving call may have taken effect.
 	var called, sent, attempted, reading bool
@@ -135,10 +150,12 @@ func (s *Service) commit(ctx context.Context, w writing) Outcome {
 		if s.lost() {
 			return settings.WriteUnknown
 		}
-		if publisher == nil {
+		// What is held back stays withdrawn over the saved document, and owed,
+		// until the owner writes.
+		if publisher == nil || !byOwner(ctx) && !s.covered(saved) {
 			return nil
 		}
-		s.withdrawn = false
+		s.serving()
 		err := publisher.Publish(ctx, saved)
 		if err != nil && s.deps.Delivery {
 			s.distrust(err)
@@ -156,7 +173,7 @@ func (s *Service) commit(ctx context.Context, w writing) Outcome {
 		if err != nil {
 			return err
 		}
-		if changed && s.authority != nil {
+		if (changed || s.confirms(ctx)) && s.authority != nil {
 			if publisher, err = s.withdraw(ctx); err != nil {
 				attempted = true
 				if s.deps.Delivery {
