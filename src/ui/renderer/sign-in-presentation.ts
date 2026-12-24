@@ -1,7 +1,6 @@
 import { dependencyFences } from "./command-eligibility";
 import type { Intent, WindowSnapshot } from "./contract";
 
-/** Current page sign-in presentation; never account identity or effect authority. */
 // The page as it was last read, whatever else is unconfirmed.
 export function signedOutPage(snapshot: WindowSnapshot): boolean {
   const observation = snapshot.signInObservation;
@@ -16,6 +15,7 @@ export function signedOutPage(snapshot: WindowSnapshot): boolean {
     observation.binding !== null
   );
 }
+/** Current page sign-in presentation; never account identity or effect authority. */
 export function signInPresentation(
   snapshot: WindowSnapshot,
   local: readonly Intent[] = [],
