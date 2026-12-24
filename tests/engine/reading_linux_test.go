@@ -15,7 +15,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
 	"unsafe"
@@ -280,24 +279,17 @@ func TestAStartOverAVolumeThatStopsAnsweringStandsStill(t *testing.T) {
 	fx.wrap = (&volume{each: 20 * time.Millisecond, after: records / 2}).wrap
 	said := fx.hears()
 	e := fx.launch(t)
+	// The desktop ends such a start; nothing but a kill reaches that read.
+	defer e.kill(t)
 	id := e.start("core.handshake", greeting(), "")
 	w := e.waits(t, id, said)
 	if w.answered {
 		t.Fatalf("answered over a volume that stopped: %s", said)
 	}
-	if w.said == 0 || said.most > records {
-		t.Fatalf("said %+v up to %d: %s", w, said.most, said)
+	if w.said == 0 || w.longest < startBound {
+		t.Fatalf("not a read that moved and then stood: %+v: %s", w, said)
 	}
-	t.Logf("given up after %s; the count stood at %d", w.took, said.most)
-	// The desktop ends such a start; nothing but a kill reaches that read.
-	e.ended = true
-	must(t, e.command.Process.Signal(syscall.SIGKILL))
-	select {
-	case <-e.exited:
-	case <-time.After(answerBound):
-		t.Fatal("the engine was not reaped")
-	}
-	_ = e.input.Close()
+	t.Logf("given up after %s; the count stood", w.took)
 }
 
 // A start over little says nothing of its reading, so that an older desktop and
