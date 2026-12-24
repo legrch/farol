@@ -200,13 +200,13 @@ and the shared recovery files have one integrator.
 Added to [`tooling/check-go-architecture.mjs`](../../tooling/check-go-architecture.mjs),
 beside the ADR-0002 rules:
 
-| Code                                                                              | Rule                                                                                                                                                                       |
-| --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GO_COMMAND_DEPENDENCY` (new, blocking)                                           | Command adapter import directions (decision 3).                                                                                                                            |
-| `GO_LAYER_DIRECTION` (extended)                                                   | Module `infra` may not import a `command` package, as for `desktop`; module `app`, `domain` and `contracts` already refuse it.                                             |
-| `GO_TRANSPORT_DEPENDENCY`, `GO_KIT_DEPENDENCY`, `GO_KERNEL_TO_MODULE` (unchanged) | `transport/*`, kits and kernel may not import a `command` package.                                                                                                         |
-| Scope `command`                                                                   | Files under `modules/*/command/**` form their own scope in `tooling/go-architecture-enforcement.json`, migrated for the naming and test-pairing rules from the first file. |
-| Vocabulary                                                                        | The word `command` is admitted for `pkg/command` and the `command` layer directory.                                                                                        |
+| Code                                                   | Rule                                                                                                                                                                       |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GO_COMMAND_DEPENDENCY` (new, blocking)                | Command adapter import directions (decision 3).                                                                                                                            |
+| `GO_LAYER_DIRECTION` (extended)                        | Module `infra` may not import a `command` package, as for `desktop`; module `app`, `domain` and `contracts` already refuse it.                                             |
+| `GO_KIT_DEPENDENCY`, `GO_KERNEL_TO_MODULE` (unchanged) | Kits and kernel may not import a `command` package.                                                                                                                        |
+| Scope `command`                                        | Files under `modules/*/command/**` form their own scope in `tooling/go-architecture-enforcement.json`, migrated for the naming and test-pairing rules from the first file. |
+| Vocabulary                                             | The word `command` is admitted for `pkg/command` and the `command` layer directory.                                                                                        |
 
 Each allowance and refusal has a positive and a negative fixture in
 `tests/architecture/go-architecture.test.ts`.
