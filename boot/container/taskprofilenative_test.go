@@ -28,6 +28,7 @@ import (
 	turndesktop "github.com/legrch/farol/modules/chat/desktop/turn"
 	"github.com/legrch/farol/modules/task/app/ports/repo"
 	"github.com/legrch/farol/modules/task/domain/task"
+	codexclient "github.com/legrch/farol/modules/task/infra/clients/codex"
 	taskrepo "github.com/legrch/farol/modules/task/infra/repos/task"
 	"github.com/legrch/farol/pkg/profile"
 	"golang.org/x/sys/unix"
@@ -131,7 +132,7 @@ func (f *taskProfileNativeFixture) checkPaths(t *testing.T) {
 }
 
 func (f *taskProfileNativeFixture) open(peer wire.Context, chat *ChatIngress) (*taskProfileNativeOwner, error) {
-	p, err := OpenTaskProfile(f.qualified, peer, "owner", chat)
+	p, err := OpenTaskProfile(f.qualified, peer, "owner", chat, codexclient.NewNative().Clients)
 	if p == nil {
 		return nil, err
 	}

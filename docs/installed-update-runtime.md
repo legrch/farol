@@ -89,6 +89,13 @@ checks do not prove publisher identity. The existing correlated startup hint and
 operation journal remain in use. Historical private launch images are retained
 under their original operation owners; no background cleanup or replay is added.
 
+The reopened app waits for the helper that opened it and then measures the app
+itself, under separate bounds. A helper still running is polled for at most its
+own 600 seconds. Each observation has 180 seconds for reading and hashing, whole
+again after every poll, and the later recheck under the startup lease refuses a
+running helper. If either bound runs out the app does not start and says so in a
+native notice (`UPDATE_RELAUNCH_TIMEOUT`).
+
 The shared `/Applications` parent must be canonical, root-owned and not world
 writable. Group write is allowed only for the standard macOS administrator group
 (GID 80). Neither launcher nor helper changes permissions or elevates. This
@@ -207,7 +214,7 @@ Adoption runs these steps and writes nothing unless all of them pass:
    `github-stable` or `github-owner-beta` channel.
 2. `findGithubReleaseManifest` reads the fixed releases catalogue and the single
    non-draft release whose version equals the running version, under the same size
-   and provenance checks as discovery. A full 100-entry page is incomplete; a
+   and provenance checks as discovery. A catalogue with no short page is incomplete; a
    duplicate exact version is invalid; an unpublished version is
    `UPDATE_ADOPTION_RELEASE_NOT_FOUND`.
 3. The published manifest must describe the running build: `buildId`,

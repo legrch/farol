@@ -72,8 +72,8 @@ func TestTaskProfileMessageDispatchGuardRechecksPendingActiveTarget(t *testing.T
 		t.Run(changed, func(t *testing.T) {
 			f := taskProfileTestSetup(t, false)
 			factory := f.profile.clients.New
-			f.profile.clients.New = func(selection codexclient.Selection, q codexclient.FollowupQualification, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
-				return factory(selection, q, grant, func(ctx context.Context, original task.Intent) error {
+			f.profile.clients.New = func(selected codexclient.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
+				return factory(selected, grant, func(ctx context.Context, original task.Intent) error {
 					if original.Action != task.Message {
 						return dispatch(ctx, original)
 					}

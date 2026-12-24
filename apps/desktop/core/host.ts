@@ -11,6 +11,7 @@ import {
   copyNativeCodexReadLaunch,
   type BackendLifecycleObservation,
   type Client,
+  type ClientEnd,
   type NativeCodexReadSelection,
 } from "../bridge/client.ts";
 import { SelfTestManager } from "../bridge/manager.ts";
@@ -120,6 +121,12 @@ export type DesktopCoreSelection = Readonly<{
   onLifecycleObservation?: (observation: BackendLifecycleObservation) => void;
   onQualificationObservation?: QualificationObserver;
 }>;
+
+// The rejection a cleanup gives for an engine whose exit was observed and was
+// not a clean one.
+const uncleanExit = (error: unknown): boolean =>
+  error instanceof BridgeError &&
+  error.code === "fresh_session_terminal_unconfirmed";
 
 const unpublished = (status: "refused" | "unknown") =>
   new BridgeError(status, "computer_publication_failed");
@@ -411,6 +418,13 @@ export class DesktopGoCore {
       return false;
     }
   }
+  /**
+   * Tells how this backend ended, also after this core was closed. Only an exit
+   * that was seen lets another backend take its place.
+   */
+  onEnded(listener: (end: ClientEnd) => void): () => void {
+    return this.client.onEnded(listener);
+  }
   computerConnectorOwnerStoppedBinding() {
     return this.backendAvailable
       ? this.connector?.ownerStoppedBinding
@@ -562,6 +576,7 @@ export class DesktopGoCore {
     return this.closeResult;
   }
   private async closeOnce(retire: boolean): Promise<void> {
+    // Quit leaves the core a bounded time: each call below keeps its own limit.
     let retirementError: unknown;
     // No further poll leaves. The one that is out returns when Go seals its
     // turns, and is joined before EOF wherever the other polls are.
@@ -578,7 +593,11 @@ export class DesktopGoCore {
         const prepared = await this.client.request(
           "core.retirement.prepare",
           { handoffId },
-          { operationId: randomUUID(), timeoutMs: 16000 },
+          {
+            operationId: randomUUID(),
+            timeoutMs: 16000,
+            deadlineAtMillis: Date.now() + 16000,
+          },
         );
         const publication = acceptRetirementPrepared(handoffId, prepared);
         // Go has stopped idle polls after actual owner retirement. Preserve the
@@ -604,7 +623,11 @@ export class DesktopGoCore {
             handoffId: publication.handoffId,
             receiptDigest: publication.receiptDigest,
           },
-          { operationId: randomUUID(), timeoutMs: 1000 },
+          {
+            operationId: randomUUID(),
+            timeoutMs: 1000,
+            deadlineAtMillis: Date.now() + 1000,
+          },
         );
         const ack = acceptRetirementAck(publication, acknowledged);
         await this.completeRetirement(ack);
@@ -617,7 +640,11 @@ export class DesktopGoCore {
         const result = await this.client.request(
           "core.fresh.close",
           {},
-          { operationId: randomUUID(), timeoutMs: 16000 },
+          {
+            operationId: randomUUID(),
+            timeoutMs: 16000,
+            deadlineAtMillis: Date.now() + 16000,
+          },
         );
         confirmFreshDrained(result);
         // Native quiescence wakes reciprocal reads without losing their replies.
@@ -809,7 +836,16 @@ export async function startDesktopGoCore(
     host.connectBrowser(selection.browser(client.verifiedContext));
     return host;
   } catch (error) {
-    await host.abortStartup();
+    // A refusal an engine that is still there gave stays one, also where the
+    // cleanup then had to kill it. Of an engine already gone the refusal only
+    // says that nothing was sent, and the cleanup says how it ended.
+    const refused =
+      host.backendAvailable &&
+      error instanceof BridgeError &&
+      error.state === "refused";
+    await host.abortStartup().catch((cleanup: unknown) => {
+      if (!refused || !uncleanExit(cleanup)) throw cleanup;
+    });
     throw error;
   }
 }

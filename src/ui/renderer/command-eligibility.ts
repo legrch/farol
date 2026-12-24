@@ -1,5 +1,4 @@
 import { setupCompletionChecks } from "../setup-completion";
-import { stoppableStart } from "./cancel";
 import { connectorRuntimeUncertain } from "../../pkg/product-settings/uncertainty";
 import { ProductConfigurationCommandSchema } from "../../pkg/product-settings/contract";
 import type { ProductConfigurationCommand } from "../../pkg/product-settings/contract";
@@ -25,6 +24,24 @@ const browserCommands = new Set<Kind>([
   "chatgpt.toggle-sidebar",
 ]);
 
+/** An outcome nobody confirmed: lost, or a write that failed at an unknown point. */
+export function outcomeUnconfirmed(intent: Intent | undefined): boolean {
+  return (
+    intent?.state === "unknown" || intent?.code === "SETTINGS_WRITE_FAILED"
+  );
+}
+
+/** A write of the general settings, which a read of the saved value answers. */
+export const GENERAL_WRITE = "settings:general.update:";
+
+/** The window's own Stop. Only one under way holds another. */
+export const STOP_INTENT = "settings:connector.stop:";
+export const STOP_UNCONFIRMED =
+  "Farol could not confirm that the connection stopped. You may press Disconnect again on Connect this Mac.";
+export function unconfirmedStop(intent: Intent | undefined): boolean {
+  return intent?.id === STOP_INTENT && outcomeUnconfirmed(intent);
+}
+
 /**
  * A support export changes no state of Farol, and a second one is harmless:
  * whatever became of it, its intention fences no other command, setup,
@@ -37,7 +54,7 @@ export function fencesNothing(id: string): boolean {
 /** The window's intentions that may hold something else up. */
 export function fencingIntents(snapshot: WindowSnapshot): Intent[] {
   return Object.values(snapshot.intents).filter(
-    (intent) => !fencesNothing(intent.id),
+    (intent) => !fencesNothing(intent.id) && !intent.savedValueRead,
   );
 }
 
@@ -109,6 +126,29 @@ export function credentialRecoveryMatches(snapshot: WindowSnapshot): boolean {
 // that command, and only while the exact recovery is retained.
 const recoverableAttempt = /^settings:connector\.save-and-connect:/u;
 
+// These record each attempt under its own operation id, so the next attempt
+// does not replace the last one. Other ids name the subject the action is on.
+const separateAttempt =
+  /^(settings:connector\.save-and-connect|connection-test:run|deep-test:run):/u;
+
+/** Whether a later attempt of the same action was applied after this one. */
+export function refusalAnswered(
+  intent: Intent,
+  intents: WindowSnapshot["intents"],
+): boolean {
+  const action = separateAttempt.exec(intent.id)?.[1];
+  if (!action) return false;
+  const keys = Object.keys(intents);
+  return keys.slice(keys.indexOf(intent.id) + 1).some((key) => {
+    const later = intents[key]!;
+    return (
+      key.startsWith(`${action}:`) &&
+      later.state === "applied" &&
+      !later.cancelled
+    );
+  });
+}
+
 /**
  * An uncertain save-and-connect receipt the current document has outgrown.
  * The receipt itself is never rewritten: it keeps its recorded outcome in
@@ -179,8 +219,6 @@ export function dependencyFences(
   recovering = false,
   // Leaves out the saved unknown file outcome, which fences everything else.
   settlingFileMark = false,
-  // The Stop itself passes this window's pending start, and nothing else.
-  stopping = false,
 ) {
   const settings =
     snapshot.configuration?.status === "ready"
@@ -212,7 +250,7 @@ export function dependencyFences(
       (settings.setup.chatgpt.outcomeUnknown && conflicts("chat", target))),
   );
   const inspect = (intent: Intent, key = intent.id, retained = true) => {
-    if (fencesNothing(intent.id)) return;
+    if (fencesNothing(intent.id) || intent.savedValueRead) return;
     if (attemptOutgrown(intent, snapshot, local)) return;
     if (deliveredUnknownEdit(intent, snapshot)) return;
     if (
@@ -225,8 +263,6 @@ export function dependencyFences(
     // refused receipt is not proof that its publication never happened.
     if (intent.code === "SETTINGS_WRITE_FAILED") unknown = true;
     if (intent.state !== "pending" && intent.state !== "unknown") return;
-    if (stopping && key === intent.id && stoppableStart(snapshot, intent))
-      return;
     // These commands retain their own original-attempt custody. Explicit
     // connection checks publish attachment only after Go verification through
     // the existing writer; SETTINGS_WRITE_FAILED was fenced above. External
@@ -346,10 +382,17 @@ export function commandAllowed(
   const id = `settings:${kind}:${workspaceId ?? ""}`;
   if (
     [snapshot.intents[id], ...local.filter((item) => item.id === id)].some(
-      (item) => item?.state === "pending" || item?.state === "unknown",
+      (item) =>
+        item?.state === "pending" ||
+        (item?.state === "unknown" &&
+          id !== STOP_INTENT &&
+          !item.savedValueRead),
     )
   )
     return false;
+  // The owner's Stop always goes to Go, which takes it over whatever is
+  // uncertain or under way; a second press waits for the first.
+  if (kind === "connector.stop") return true;
   if (
     workspaceId &&
     !snapshot.configuration.settings.computer.workspaces.some(
@@ -370,9 +413,8 @@ export function commandAllowed(
       kind === "connector.verify-separate-app",
     kind === "connector.save-and-connect" &&
       credentialRecoveryMatches(snapshot),
-    // The access check settles that mark, and the owner's Stop is never held.
-    kind === "computer.verify-workspace" || kind === "connector.stop",
-    kind === "connector.stop",
+    // The access check settles that mark.
+    kind === "computer.verify-workspace",
   );
   return !fences.pending && !fences.unknown;
 }

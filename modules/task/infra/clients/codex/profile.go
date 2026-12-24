@@ -16,10 +16,15 @@ import (
 type ProfileSelection struct {
 	Selection Selection
 	Followup  FollowupQualification
+	// Zero leaves the lifetime without stop.
+	Interrupt InterruptQualification
 }
 
 func (s ProfileSelection) Binding() task.Binding { return s.Selection.Binding }
 func (s ProfileSelection) Follows() bool         { return s.Followup != (FollowupQualification{}) }
+
+// Interrupts reports whether stop was independently qualified.
+func (s ProfileSelection) Interrupts() bool { return s.Interrupt != (InterruptQualification{}) }
 
 // SelectedProfile returns the concrete selection behind a retained one.
 func SelectedProfile(selection clientport.ProfileSelection) ProfileSelection {
@@ -30,21 +35,33 @@ func SelectedProfile(selection clientport.ProfileSelection) ProfileSelection {
 // ProfileClients opens the lifetime's lazy clients. New is the one constructor,
 // so composition names the native boundary exactly once.
 type ProfileClients struct {
-	New func(Selection, FollowupQualification, func(context.Context, task.Binding) error, func(context.Context, task.Intent) error) (*Client, error)
+	New func(ProfileSelection, func(context.Context, task.Binding) error, func(context.Context, task.Intent) error) (*Client, error)
 }
 
-// NativeProfileClients constructs inert clients over the native boundary.
-func NativeProfileClients() *ProfileClients {
-	return &ProfileClients{New: func(s Selection, q FollowupQualification, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*Client, error) {
-		return New(Options{Selection: s, Followup: q, Boundary: NativeBoundary(), Now: time.Now, Recheck: grant, RecheckDispatch: dispatch})
-	}}
+// Native is what one composition takes from the Codex of its host: the check
+// behind its grant and the clients that grant covers. An executable that one of
+// them has read in full is not read again by another while it stays unchanged;
+// every start still reads it.
+type Native struct {
+	Verifier SelectionVerifier
+	// Clients are inert, each over a boundary of its own.
+	Clients *ProfileClients
+	// Reads counts the full reads of an executable so far.
+	Reads func() int
+}
+
+// NewNative is inert.
+func NewNative() *Native {
+	boundary, reads := nativeBoundaries()
+	return &Native{Verifier: boundary(), Reads: reads, Clients: &ProfileClients{New: func(s ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*Client, error) {
+		return New(Options{Selection: s.Selection, Followup: s.Followup, Interrupt: s.Interrupt, Boundary: boundary(), Now: time.Now, Recheck: grant, RecheckDispatch: dispatch})
+	}}}
 }
 
 // Open hands out the original client itself as the handle, and no handle at all
 // rather than a typed nil one.
 func (c *ProfileClients) Open(selection clientport.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (clientport.ProfileClient, error) {
-	selected := SelectedProfile(selection)
-	client, err := c.New(selected.Selection, selected.Followup, grant, dispatch)
+	client, err := c.New(SelectedProfile(selection), grant, dispatch)
 	if client == nil {
 		return nil, err
 	}
@@ -72,7 +89,7 @@ func ProfileAuthority(o SelectionAuthorityOptions) func() (clientport.ProfileAut
 // ProfileCurrent pairs the sealed selection of an authority with the
 // construction of that authority, so the two cannot name different grants.
 func ProfileCurrent(o SelectionAuthorityOptions) (clientport.ProfileSelection, func() (clientport.ProfileAuthority, error)) {
-	return ProfileSelection{Selection: o.Selected.Selection, Followup: o.Selected.Followup}, ProfileAuthority(o)
+	return ProfileSelection{Selection: o.Selected.Selection, Followup: o.Selected.Followup, Interrupt: o.Selected.Interrupt}, ProfileAuthority(o)
 }
 
 // PublishedTurn follows one live publication over a fixed host and private
@@ -135,7 +152,7 @@ func (r ProfileRead) Seal(ctx context.Context) (clientport.ProfileSeal, error) {
 	selected := ReadSelection(snapshot.Selection.Binding, ref)
 	snapshot = snapshot.WithScratchIdentity(r.ScratchDevice, r.ScratchInode)
 	return clientport.ProfileSeal{
-		Selection: ProfileSelection{Selection: snapshot.Selection, Followup: snapshot.Followup},
+		Selection: ProfileSelection{Selection: snapshot.Selection, Followup: snapshot.Followup, Interrupt: snapshot.Interrupt},
 		Source:    r.Source, Snapshot: snapshot, Selected: selected,
 		Authority: func(fence func(context.Context) error) (func(context.Context, task.Binding) error, error) {
 			read := func(ctx context.Context) (AuthoritySnapshot, error) {

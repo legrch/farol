@@ -299,6 +299,37 @@ it("names a refused workspace check as a workspace problem, not a connection pro
   ).toBe("Workspace needs attention");
   expect(h.host.textContent).not.toContain("connection needs attention");
 });
+it.each(["settings:connector.save-and-connect", "connection-test:run"])(
+  "drops a refused %s attempt once a later one is applied",
+  async (kind) => {
+    const attempt = (n: number, state: "applied" | "refused") => {
+      const id = `${kind}:${String(n).repeat(8)}-1111-4111-8111-111111111111`;
+      return { [id]: { id, state, code: null } };
+    };
+    const row = "An action could not finish";
+    const answered = await mount({
+      ...working(),
+      intents: { ...attempt(1, "refused"), ...attempt(2, "applied") },
+    });
+    expect(answered.host.textContent).not.toContain(row);
+    const open = await mount({
+      ...working(),
+      intents: { ...attempt(1, "applied"), ...attempt(2, "refused") },
+    });
+    expect(open.host.textContent).toContain(row);
+  },
+);
+it("keeps a refused folder check beside another folder's applied one", async () => {
+  const check = (n: number, state: "applied" | "refused") => {
+    const id = `settings:computer.check-folder:${String(n).repeat(8)}-1111-4111-8111-111111111111`;
+    return { [id]: { id, state, code: null } };
+  };
+  const h = await mount({
+    ...working(),
+    intents: { ...check(1, "refused"), ...check(2, "applied") },
+  });
+  expect(h.host.textContent).toContain("An action could not finish");
+});
 it("keeps a completed setup connected without a fresh sign-in check", async () => {
   const value = working();
   const h = await mount({

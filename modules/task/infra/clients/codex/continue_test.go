@@ -130,7 +130,7 @@ func TestSourceOnlyContinueStartsNewTurnOnExactCompletedThread(t *testing.T) {
 }
 
 func TestSourceOnlyContinueRejectsBeforeEffect(t *testing.T) {
-	for _, mode := range []string{"wrong-action", "no-admission", "wrong-task", "incomplete", "wrong-binding", "message-empty", "message-large", "no-progress", "thread", "project", "writer", "model", "not-latest", "failed", "interrupted", "running", "empty-history", "extra-history", "bad-cursor", "pre-grant-change"} {
+	for _, mode := range []string{"wrong-action", "no-admission", "wrong-task", "incomplete", "wrong-binding", "message-empty", "message-large", "no-progress", "thread", "project", "writer", "model", "not-latest", "running", "unrecognized-status", "no-status", "empty-history", "extra-history", "bad-cursor", "pre-grant-change"} {
 		t.Run(mode, func(t *testing.T) {
 			c, f := newFollowupFixture(t)
 			d := followupDispatch(c.selection, "reject-before-effect")
@@ -175,10 +175,12 @@ func TestSourceOnlyContinueRejectsBeforeEffect(t *testing.T) {
 					switch mode {
 					case "not-latest":
 						parent["id"] = "other-latest"
-					case "failed", "interrupted":
-						parent["status"] = mode
 					case "running":
 						parent["status"] = "inProgress"
+					case "unrecognized-status":
+						parent["status"] = "queued"
+					case "no-status":
+						delete(parent, "status")
 					case "empty-history":
 						m["data"] = []any{}
 					case "extra-history":
@@ -194,6 +196,53 @@ func TestSourceOnlyContinueRejectsBeforeEffect(t *testing.T) {
 			r, err := c.Continue(context.Background(), d, progress)
 			if err != nil || r.State != task.Rejected || len(f.seen("turn/start")) != 0 || len(f.seen("thread/start")) != 0 {
 				t.Fatalf("before effect: %+v %v", r, err)
+			}
+			if (mode == "running" || mode == "unrecognized-status" || mode == "no-status") && r.Code != "CODEX_COMPLETED_PARENT_REQUIRED" {
+				t.Fatal("unended parent refused for another reason", r.Code)
+			}
+		})
+	}
+}
+
+// parentStatus answers the follow-up history with the parent's status before
+// and after the one turn/start.
+func parentStatus(f *pipeFixture, before, after string) func(fixtureRequest) (any, bool) {
+	return func(q fixtureRequest) (any, bool) {
+		v, drop := followupResponse(f, q)
+		if q.method == "thread/turns/list" {
+			rows := v.(map[string]any)["data"].([]any)
+			status := before
+			if len(rows) == 2 {
+				status = after
+			}
+			rows[len(rows)-1].(map[string]any)["status"] = status
+		}
+		return v, drop
+	}
+}
+
+func TestSourceOnlyContinueFollowsAParentThatDidNotComplete(t *testing.T) {
+	for _, ended := range []string{"failed", "interrupted"} {
+		t.Run(ended, func(t *testing.T) {
+			c, f := newFollowupFixture(t)
+			f.handle = parentStatus(f, ended, ended)
+			r, err := c.Continue(context.Background(), followupDispatch(c.selection, "after-"+ended), func(task.Reference) error { return nil })
+			if err != nil || r.State != task.Known || r.Reference != followupRef() || r.Lifecycle != task.Running || len(f.seen("turn/start")) != 1 || len(f.seen("thread/start")) != 0 {
+				t.Fatalf("ended parent refused: %+v %v", r, err)
+			}
+		})
+	}
+}
+
+// An ended turn cannot end differently: history that says so is contradictory.
+func TestSourceOnlyContinueParentThatEndsDifferentlyIsUnknown(t *testing.T) {
+	for _, change := range [][2]string{{"interrupted", "completed"}, {"failed", "interrupted"}, {"completed", "inProgress"}} {
+		t.Run(change[0]+"/"+change[1], func(t *testing.T) {
+			c, f := newFollowupFixture(t)
+			f.handle = parentStatus(f, change[0], change[1])
+			r, err := c.Continue(context.Background(), followupDispatch(c.selection, "changed-end"), func(task.Reference) error { return nil })
+			if err != nil || r.State != task.Uncertain || r.Reference != followupRef() || len(f.seen("turn/start")) != 1 {
+				t.Fatalf("contradictory parent accepted: %+v %v", r, err)
 			}
 		})
 	}
