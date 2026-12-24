@@ -314,7 +314,7 @@ export function createGoComputerMcpServer(
       // A Read only refusal names the workspace as its owner does now. The
       // names are asked for only here, once the engine's refusal is judged: a
       // Stop during that wait cannot make it an unknown effect.
-      const refusal = result.structuredContent as
+      const refusal = said() as
         { status: string; refusalReason?: string } | undefined;
       if (
         effect &&
