@@ -235,6 +235,24 @@ describe("what is said without sight", () => {
     expect(notice()?.getAttribute("role")).toBe("status");
   });
 
+  it("marks no field while a correct key is being saved", async () => {
+    const h = await mount({ step: "connection", value: settings() });
+    const [tunnel, key] = [
+      ...h.host.querySelectorAll<HTMLInputElement>(
+        ".connection-credentials input",
+      ),
+    ];
+    await type(tunnel!, "synthetic-tunnel");
+    await type(key!, "synthetic-runtime-key-value");
+    h.reply(() => new Promise(() => {}));
+    await press(named(h.host, "Connect"));
+    expect(named(h.host, "Connecting…").disabled).toBe(true);
+    expect(key!.getAttribute("aria-invalid")).toBeNull();
+    expect(tunnel!.getAttribute("aria-invalid")).toBeNull();
+    expect(h.host.textContent).not.toContain("Paste the key shown");
+    expect(described(named(h.host, "Connecting…"))).toBe("");
+  });
+
   it("announces an update notice once", async () => {
     const h = await mount({ shell: true });
     await act(async () => h.c.navigate({ area: "home" }));

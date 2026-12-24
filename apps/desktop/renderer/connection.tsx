@@ -82,8 +82,9 @@ function ConnectMac({
           runtimeKey: key,
         }).success
       : connector.credential === "stored" && tunnelId === connector.tunnelId;
+  // A connect under way has cleared the key it was given; nothing is wrong.
   const invalidField =
-    valid || (tunnelId.length === 0 && key.length === 0)
+    busy || valid || (tunnelId.length === 0 && key.length === 0)
       ? null
       : !ProductConfigurationCommandSchema.safeParse({
             kind: "connector.configure",
