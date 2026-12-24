@@ -366,8 +366,18 @@ either.
   `client.lock`, is free, so that none goes on with the old key), the fence
   begun in the settings document, the key file replaced, the fence settled or
   released. A key file failure before its rename keeps the old key and releases
-  the fence; from the rename on it is unknown, the fence stays and nothing is
-  repeated. A settlement that failed is retained in memory, and the same key and
+  the fence. After one from the rename on, the file is read back once, and its
+  digest is compared with that of the old key and of the new one: over the old
+  key, or still none, the fence this change began is released (one it took over
+  stays) and the key answered as not saved;
+  over the new one the folder is synced again, and only then the key counts as
+  saved. Anything else is unknown, the fence stays and nothing is repeated. Two
+  cases are left to the owner, who enters a key again: a core that was killed
+  inside the change, since no digest is kept for the next one, and a file that
+  proved neither key: it could not be read before the write or back after it, was
+  gone, held a third key, or held the new key while the sync of its folder failed
+  after the read. That second sync is taken as proof: a disk that reports a lost
+  write only once can still come back with the old key after a power cut. A settlement that failed is retained in memory, and the same key and
   tunnel over the same document repeat only the settlement. A core that dies
   between the first save and the settlement leaves the fence, and after a
   restart nothing is retained. A new key from the owner reopens the connection

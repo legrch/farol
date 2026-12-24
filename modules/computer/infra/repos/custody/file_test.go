@@ -1,7 +1,9 @@
 package custody
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -9,8 +11,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/modules/computer/app/ports/repo"
+	service "github.com/legrch/farol/modules/computer/app/services/custody"
 	connector "github.com/legrch/farol/modules/computer/domain/connector"
+	"github.com/legrch/farol/modules/computer/domain/document"
+	"github.com/legrch/farol/modules/computer/domain/settings"
 )
 
 const first, second = "fixture-runtime-key-first-000000", "fixture-runtime-key-second-00000"
@@ -241,6 +247,211 @@ func TestAFailureFromTheRenameOnIsNotAKeptKey(t *testing.T) {
 		t.Fatal("a failed folder sync leaves the outcome unknown", err)
 	}
 	holds(t, root, second)
+}
+
+// owner is what the key's service asks beside the file: a record in memory that
+// keeps the real rules, and no client.
+type owner struct {
+	capability.ConnectorRecords
+	document *document.Object
+}
+
+func (o *owner) change(rule func(connector.Settings) (connector.Delta, error)) capability.Recorded {
+	next, err := settings.Recorded(rule)(o.document)
+	if err != nil {
+		return capability.Recorded{Status: capability.RecordRefused, Code: err.Error(), Document: o.document}
+	}
+	o.document = next
+	return capability.Recorded{Status: capability.RecordDone, Document: next}
+}
+
+func (o *owner) Current(context.Context) *document.Object { return o.document }
+func (o *owner) BeginCredential(context.Context) capability.Recorded {
+	return o.change(connector.BeginCredential)
+}
+func (o *owner) CompleteCredential(_ context.Context, id string, generation, revision uint64) capability.Recorded {
+	return o.change(func(s connector.Settings) (connector.Delta, error) {
+		return connector.CompleteCredential(s, id, generation, &revision)
+	})
+}
+func (o *owner) ReleaseCredential(_ context.Context, generation, revision uint64) capability.Recorded {
+	return o.change(func(s connector.Settings) (connector.Delta, error) {
+		return connector.ReleaseCredential(s, generation, revision)
+	})
+}
+func (*owner) ReserveKeyChange(context.Context) (func(), capability.Recorded) {
+	return func() {}, capability.Recorded{Status: capability.RecordDone}
+}
+func (*owner) Running(context.Context) bool    { return false }
+func (*owner) Unresolved(context.Context) bool { return false }
+func (*owner) Absent(context.Context) bool     { return true }
+
+// heard keeps the error of the last store.
+type heard struct {
+	*File
+	err error
+}
+
+func (h *heard) Store(value connector.Secret) error {
+	h.err = h.File.Store(value)
+	return h.err
+}
+
+const third = "fixture-runtime-key-third-000000"
+
+// puts is another key where the owner's was, or none.
+func puts(key string) func(*testing.T, string) {
+	return func(t *testing.T, saved string) {
+		t.Helper()
+		if err := os.Remove(saved); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			t.Fatal(err)
+		}
+		if key == "" {
+			return
+		}
+		if err := os.WriteFile(saved, []byte(key), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// A key write that failed from the rename on is settled by what the file holds:
+// the fence falls over the old key and over the new one, and over nothing else.
+func TestAFailedReplacementIsSettledByWhatTheFileHolds(t *testing.T) {
+	const tunnelBefore, tunnelAfter = "tunnel_before", "tunnel_after"
+	const kept, unknown = "CONNECTOR_CREDENTIAL_STORE_FAILED", "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN"
+	broken := errors.New("input/output error")
+	for label, c := range map[string]struct {
+		held, typed string
+		// refused fails the rename, which carried is made for all that.
+		refused, carried bool
+		// syncs is how many syncs of the folder fail.
+		syncs  int
+		then   func(t *testing.T, saved string)
+		status service.Status
+		code   string
+		now    string
+		// asked is how many syncs of the folder the change took.
+		asked int
+	}{
+		"the rename was refused": {held: first, typed: second, refused: true,
+			status: service.Refused, code: kept, now: first},
+		"the rename was refused, no key yet": {typed: second, refused: true,
+			status: service.Refused, code: kept},
+		"the rename's answer was lost": {held: first, typed: second, refused: true, carried: true,
+			status: service.Done, now: second, asked: 1},
+		"the folder was not synced once": {held: first, typed: second, syncs: 1,
+			status: service.Done, now: second, asked: 2},
+		"the folder was not synced once, no key yet": {typed: second, syncs: 1,
+			status: service.Done, now: second, asked: 2},
+		"the same key, the rename refused": {held: first, typed: first, refused: true,
+			status: service.Done, now: first, asked: 1},
+		"the folder cannot be synced": {held: first, typed: second, syncs: 2,
+			status: service.Unknown, code: unknown, now: second, asked: 2},
+		"the answer lost, the folder cannot be synced": {held: first, typed: second, refused: true, carried: true, syncs: 1,
+			status: service.Unknown, code: unknown, now: second, asked: 1},
+		"a key of nobody": {held: first, typed: second, refused: true, then: puts(third),
+			status: service.Unknown, code: unknown, now: third},
+		"the old key is gone": {held: first, typed: second, refused: true, then: puts(""),
+			status: service.Unknown, code: unknown},
+		"a key where none was": {typed: second, refused: true, then: puts(third),
+			status: service.Unknown, code: unknown, now: third},
+		"the file is not safe to read back": {held: first, typed: second, refused: true,
+			then:   func(_ *testing.T, saved string) { _ = os.Chmod(saved, 0o640) },
+			status: service.Unknown, code: unknown, now: first},
+	} {
+		t.Run(label, func(t *testing.T) {
+			file, root := open(t)
+			saved, credential := filepath.Join(root, name), "missing"
+			if c.held != "" {
+				credential = "stored"
+				if err := file.Store(connector.NewSecret(c.held)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			decoded, err := document.Decode([]byte(`{"revision":7,"computer":{"generation":3,"workspaces":[]},
+"connectors":{"secureMcp":{"generation":2,"profile":"farol","tunnelId":"` + tunnelBefore + `","tunnelClient":{"protocol":"p"},"credential":"` + credential + `",
+ "chatgptApp":null,"runtime":null,"challenge":null,"attachment":null,"lastVerifiedAttachment":null}},
+"setup":{"computer":{"verified":null},"connect":{"visited":true,"skipped":false,"configured":false,"reachable":"unknown","verified":null,"needsAction":null,"unavailable":null,"outcomeUnknown":false}}}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			records := &owner{}
+			records.document, _ = decoded.(*document.Object)
+			keys, asked, reads := &heard{File: file}, 0, 0
+			file.rename = func(from, to string) error {
+				if !c.refused || c.carried {
+					if err := os.Rename(from, to); err != nil {
+						return err
+					}
+				}
+				if c.then != nil {
+					c.then(t, saved)
+				}
+				reads = 0
+				if c.refused {
+					return broken
+				}
+				return nil
+			}
+			file.synced = func(string) error {
+				if asked++; asked <= c.syncs {
+					return broken
+				}
+				return nil
+			}
+			file.looked = func() { reads++ }
+			s := service.New(service.Dependencies{Authority: records, Records: records, Keys: keys, Process: records})
+			typed := connector.NewSecret(c.typed)
+			out, err := s.Configure(context.Background(), service.ConfigureCommand{TunnelID: tunnelAfter, Key: &typed})
+			if err != nil || out.Status != c.status || out.Code != c.code || out.Recovery != nil {
+				t.Fatal(out.Status, out.Code, out.Recovery, err)
+			}
+			if asked != c.asked || reads > 1 {
+				t.Fatal("folder syncs", asked, "reads after the failure", reads)
+			}
+			raw, err := os.ReadFile(saved)
+			if string(raw) != c.now || (err == nil) != (c.now != "") {
+				t.Fatal("the file holds another key", err)
+			}
+			if entries, err := os.ReadDir(root); err != nil || len(entries) > 1 {
+				t.Fatal("a copy was left", len(entries), err)
+			}
+			tunnelID := tunnelBefore
+			if c.status == service.Done {
+				tunnelID, credential = tunnelAfter, "stored"
+			}
+			held := records.document
+			if held.Flag("setup.connect.outcomeUnknown") != (c.status == service.Unknown) ||
+				held.Text("connectors.secureMcp.tunnelId") != tunnelID || held.Text("connectors.secureMcp.credential") != credential {
+				t.Fatal("the settings after the change", held.Flag("setup.connect.outcomeUnknown"),
+					held.Text("connectors.secureMcp.tunnelId"), held.Text("connectors.secureMcp.credential"))
+			}
+			told := fmt.Sprintf("%+v %v", out, keys.err)
+			for _, key := range []string{first, second, third} {
+				if strings.Contains(told, key) || strings.Contains(told, connector.NewSecret(key).Digest()) {
+					t.Fatal("the answer or the error names a key")
+				}
+			}
+			if c.status != service.Unknown {
+				return
+			}
+			// What is left to the owner is to enter a key again.
+			if c.now != "" {
+				if err := os.Chmod(saved, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			file.rename, file.synced = os.Rename, func(string) error { return nil }
+			fence := &service.Recovery{Generation: held.Count("connectors.secureMcp.generation"), Revision: held.Count("revision")}
+			out, err = s.Configure(context.Background(), service.ConfigureCommand{TunnelID: tunnelAfter, Key: &typed,
+				Setup: &service.Setup{Recovery: fence}})
+			if err != nil || out.Status != service.Done || records.document.Flag("setup.connect.outcomeUnknown") {
+				t.Fatal(out.Status, out.Code, err)
+			}
+			holds(t, root, c.typed)
+		})
+	}
 }
 
 func TestAnUnsafeKeyFileOrFolderRefuses(t *testing.T) {
