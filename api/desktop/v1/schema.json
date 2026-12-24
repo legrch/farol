@@ -8941,7 +8941,12 @@
     "ComputerConnectorStart": {
       "type": "object",
       "fields": {
-        "kind": { "type": "text", "values": ["start", "repair"] }
+        "kind": { "type": "text", "values": ["start", "repair"] },
+        "resume": {
+          "type": "boolean",
+          "optional": true,
+          "description": "The folder flow of the window asks, not the owner: it starts only what a change ended."
+        }
       }
     },
     "ComputerConnectorStarted": {
@@ -8967,7 +8972,12 @@
           "type": "text",
           "values": ["owner", "quit", "update", "renewed"]
         },
-        "deadlineMillis": { "type": "decimal", "optional": true }
+        "deadlineMillis": { "type": "decimal", "optional": true },
+        "resume": {
+          "type": "boolean",
+          "optional": true,
+          "description": "Of an owner's: the folder flow of the window asks, and starts it again."
+        }
       }
     },
     "ComputerConnectorStopped": {
