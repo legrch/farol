@@ -785,11 +785,11 @@ func (e *engine) lose(sequence int) string {
 	pid, err := strconv.Atoi(strings.TrimPrefix(health.ExpectedInstanceId, standInPrefix))
 	must(e.t, err)
 	must(e.t, syscall.Kill(pid, syscall.SIGKILL))
-	return e.told(sequence)
+	return e.recoveryCode(sequence)
 }
 
-// told is the code of the recovery number sequence, once there is one.
-func (e *engine) told(sequence int) string {
+// recoveryCode is the code of the recovery number sequence, once there is one.
+func (e *engine) recoveryCode(sequence int) string {
 	e.t.Helper()
 	for end, number := time.Now().Add(answerBound), 0; ; number++ {
 		for _, report := range e.connection().Reports {
