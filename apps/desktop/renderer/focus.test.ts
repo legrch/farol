@@ -81,6 +81,34 @@ describe("the kept place", () => {
     expect(document.activeElement).toBe(one("section"));
   });
 
+  async function dim() {
+    const button = one<HTMLButtonElement>("section button");
+    button.focus();
+    button.blur();
+    button.disabled = true;
+    await settle();
+    expect(document.activeElement).toBe(one("section"));
+    return button;
+  }
+
+  it("gives nothing back after a key press on what held it", async () => {
+    const button = await dim();
+    one("section").dispatchEvent(
+      new KeyboardEvent("keydown", { key: " ", bubbles: true }),
+    );
+    button.disabled = false;
+    await settle();
+    expect(document.activeElement).toBe(one("section"));
+  });
+
+  it("gives nothing back to a control that now says something else", async () => {
+    const button = await dim();
+    button.textContent = "Check sign-in";
+    button.disabled = false;
+    await settle();
+    expect(document.activeElement).toBe(one("section"));
+  });
+
   it("takes nothing back after the owner pressed elsewhere", async () => {
     const button = one("section button");
     button.focus();
