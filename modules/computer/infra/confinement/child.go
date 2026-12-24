@@ -99,7 +99,8 @@ func (c *child) watch(lifetime context.Context, clock port.Clock, request client
 		}
 		if request.Check(lifetime) != nil {
 			c.mutex.Lock()
-			c.authorityLost = true
+			// A command that ended by itself meanwhile lost nothing.
+			c.authorityLost = !c.waited && !c.finished && !c.stopEnded
 			c.mutex.Unlock()
 			// The check can see the expiry before the timer runs.
 			c.stop(!clock.Now().Before(request.Deadline))
@@ -136,8 +137,8 @@ func (c *child) request(timeout bool) <-chan struct{} {
 		c.mutex.Lock()
 		defer c.mutex.Unlock()
 		if errors.Is(err, os.ErrProcessDone) {
-			// The command had ended by itself, so nothing cancelled it.
-			c.stopEnded, c.cancelRequested, c.timedOut = true, false, false
+			// The command had ended by itself, so nothing ended it.
+			c.stopEnded, c.cancelRequested, c.timedOut, c.authorityLost = true, false, false, false
 		} else if err != nil {
 			c.markUnknown()
 		}

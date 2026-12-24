@@ -178,7 +178,7 @@ Landlock governs opening, executing, creating, removing, linking and truncating 
 - A name under `/proc` is not readable, `/proc/self` included.
 - A hard link that already leads out of a root is followed, as on macOS. A command cannot make one.
 - Watching a directory (`inotify`) is denied; tools fall back to polling.
-- A background process ends with its command, even if it closed the output. On macOS it can stay when no output pipe is open.
+- A background process ends with its command, even if it closed the output. On macOS only one that leaves the watchdog's group can stay.
 - The engine refuses to run commands as root.
 - Another program of the same user that kills the supervisor with KILL ends the command itself, but a deeper descendant can stay. The fence still holds it, and the outcome is unknown.
 
@@ -198,7 +198,7 @@ A command that ends by itself and leaves processes running is told apart from on
 
 If a process will not go within five seconds, the supervisor says so once and the engine stops waiting: the supervisor fact and the operation are `unknown` and the group cleanup is `unverified`, although the command's own exit may be known. On macOS the operation is `exited` there. The supervisor stays and goes on until no child is left, also after the end of the engine.
 
-The command's exit is recorded before its private directory is removed. A stop, a deadline or a lost authority after it changes nothing about the command.
+The command's exit is recorded before its private directory is removed. A stop, a deadline or a lost authority after it changes nothing about the command, also while the processes it left are being ended.
 
 ### How Linux is qualified
 

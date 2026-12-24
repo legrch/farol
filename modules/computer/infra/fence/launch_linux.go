@@ -183,13 +183,17 @@ func (p *Process) order(order byte) error {
 }
 
 // Kill asks the supervisor to end the whole tree and returns when it has begun.
-// os.ErrProcessDone means that the command had ended by itself.
+// A command that had ended by itself is not stopped: Kill then waits for the end
+// of what it left and answers os.ErrProcessDone for a clean tree.
 func (p *Process) Kill() error {
+	// The end of a tree is told within patience of its command's end, which the
+	// supervisor may see a little after the order.
+	limit := time.After(patience + grace)
 	if p.order(controlStop) != nil {
 		// A supervisor that is gone has told what it saw, or nothing.
 		select {
 		case <-p.ended:
-		case <-time.After(patience):
+		case <-limit:
 			return ErrUnknown
 		}
 	}
@@ -197,7 +201,7 @@ func (p *Process) Kill() error {
 	case <-p.stopping:
 		return nil
 	case <-p.ended:
-	case <-time.After(patience):
+	case <-limit:
 		return ErrUnknown
 	}
 	select {

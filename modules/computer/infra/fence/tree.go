@@ -34,27 +34,41 @@ const (
 // child left proves that nothing of the command is left.
 type tree struct {
 	exited, stopping, asked, told bool
-	// left is a command that ended by itself and left processes behind.
+	// alone is a command that ended before any stop: nothing stops it any more.
+	alone bool
+	// left is such a command that left processes behind.
 	left  bool
 	since time.Time
 }
 
-// stop begins the one stop; a second request joins it.
-func (t *tree) stop(now time.Time) {
+// end notes the end of the command.
+func (t *tree) end() { t.exited, t.alone = true, !t.stopping }
+
+// stop begins the one stop; a second request joins it. It answers false where
+// the command had ended by itself: what it left is ended without a stop.
+func (t *tree) stop(now time.Time) bool {
+	if t.alone {
+		return false
+	}
+	t.begin(now)
+	return true
+}
+
+func (t *tree) begin(now time.Time) {
 	if !t.stopping {
 		t.stopping, t.since = true, now
 	}
 }
 
 // next takes whether the supervisor has no child left.
-func (t *tree) next(now time.Time, alone bool) verdict {
-	if alone {
+func (t *tree) next(now time.Time, empty bool) verdict {
+	if empty {
 		return clean
 	}
 	if t.exited {
 		// The command ended and left processes behind; they end with it.
-		t.left = t.left || !t.stopping
-		t.stop(now)
+		t.left = t.alone
+		t.begin(now)
 	}
 	switch {
 	case !t.stopping:

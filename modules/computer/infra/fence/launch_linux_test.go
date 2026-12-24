@@ -48,6 +48,7 @@ const (
 	noSweep   = "no-sweep"
 	listeners = "listeners"
 	lateSweep = "late-sweep"
+	slowSweep = "slow-sweep"
 	lostStage = "lost-stage"
 )
 
@@ -76,14 +77,18 @@ func broken(names []string) steps {
 				}
 				return filter, err
 			}
-		case lateSweep:
+		case lateSweep, slowSweep:
+			after := patience + time.Second
+			if name == slowSweep {
+				after = 2 * time.Second
+			}
 			var first time.Time
 			sweep := s.sweep
 			s.sweep = func(signal unix.Signal, done map[int]bool) bool {
 				if first.IsZero() {
 					first = time.Now()
 				}
-				return time.Since(first) > patience+time.Second && sweep(signal, done)
+				return time.Since(first) > after && sweep(signal, done)
 			}
 		case lostStage:
 			s.become = func(int, Plan) error { return unix.Kill(os.Getpid(), unix.SIGKILL) }
