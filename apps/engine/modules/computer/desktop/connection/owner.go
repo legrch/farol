@@ -147,8 +147,10 @@ func (r Resume) Started(ctx context.Context) {
 	_, _ = r.Owner.Started(ctx, resume.StartedCommand{})
 }
 
-// Ended says that a live connector was ended for a change.
-func (r Resume) Ended() { _, _ = r.Owner.Ended(context.Background(), resume.EndedCommand{}) }
+// Ended says that a stop for a change was confirmed.
+func (r Resume) Ended(live bool) {
+	_, _ = r.Owner.Ended(context.Background(), resume.EndedCommand{Live: live})
+}
 
 // GivesBack takes that up for one start. An owner that does not answer gives
 // nothing back.

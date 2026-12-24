@@ -1,10 +1,14 @@
 package engine
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
@@ -180,4 +184,91 @@ func TestTheNextEngineGivesNothingBackToAFolderFlow(t *testing.T) {
 		t.Fatal("the owner's Connect:", got)
 	}
 	next.end(t)
+}
+
+// dies ends the running client and waits until the engine reaped it. Until the
+// supervision looks it is still told as running, and its session is open.
+func (e *engine) dies(t *testing.T) {
+	t.Helper()
+	health, _ := e.reads(e.session(""))
+	pid, err := strconv.Atoi(strings.TrimPrefix(health.ExpectedInstanceId, standInPrefix))
+	must(t, err)
+	must(t, syscall.Kill(pid, syscall.SIGKILL))
+	until(t, "the end of the client", func() bool { return errors.Is(syscall.Kill(pid, 0), syscall.ESRCH) })
+	if seen := e.connection(); !seen.Running || seen.Restoring || seen.Session == nil || !seen.Session.Open {
+		t.Fatalf("after the client died: %+v", seen)
+	}
+}
+
+// A folder change gives back the connection of a client that had just died, and
+// not one that the owner disconnected since.
+func TestAFolderChangeGivesBackAConnectionWhoseClientDied(t *testing.T) {
+	t.Parallel()
+	for change, made := range folderChanges {
+		for name, his := range map[string]bool{"no Disconnect": false, "disconnected since": true} {
+			t.Run(change+"/"+name, func(t *testing.T) {
+				t.Parallel()
+				fx, e, second := twoFolders(t)
+				e.dies(t)
+				made(t, e, second)
+				want, ran := "done", 2
+				if his {
+					if got := e.stops("disconnect"); got != "done" {
+						t.Fatal("the Disconnect:", got)
+					}
+					want, ran = byOwner, 1
+				}
+				e.verifies("verify-again")
+				if got := e.flowStarts("flow-start"); got != want || len(fx.runs(t)) != ran {
+					t.Fatalf("the flow's start: %s, %d clients ran", got, len(fx.runs(t)))
+				}
+				e.end(t)
+			})
+		}
+	}
+}
+
+// One that Farol was giving back itself is given back by the folder flow whose
+// Stop came in between: during a recovery and during the resume of a launch.
+func TestAFolderChangeGivesBackWhatFarolWasRestoring(t *testing.T) {
+	t.Parallel()
+	for name, restoring := range map[string]func(*testing.T, *fixture, *engine, tunnel) *engine{
+		"recovery": func(t *testing.T, _ *fixture, e *engine, _ tunnel) *engine {
+			e.dies(t)
+			for number := 0; !e.connection().Restoring; number++ {
+				if number == 50 {
+					t.Fatal("no recovery")
+				}
+				e.ok("computer.connector.signal", wire.ComputerConnectorSignal{Kind: "sample"}, "sample-"+strconv.Itoa(number))
+				time.Sleep(200 * time.Millisecond)
+			}
+			return e
+		},
+		"resume": func(t *testing.T, fx *fixture, e *engine, client tunnel) *engine {
+			e.quits(client)
+			next := fx.next(t, client)
+			next.askResume()
+			return next
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			fx, e, client := resumable(t)
+			held := fx.write(t, filepath.Join("home", holdName), "")
+			e = restoring(t, fx, e, client)
+			fx.begun(t, 2)
+			if seen := e.connection(); !seen.Restoring {
+				t.Fatalf("nothing is restored: %+v", seen)
+			}
+			got := e.flowStops("flow-stop")
+			must(t, os.Remove(held))
+			if got != "done" {
+				t.Fatal("the flow's stop:", got)
+			}
+			if got := e.flowStarts("flow-start"); got != "done" || len(fx.runs(t)) != 3 {
+				t.Fatalf("the flow's start: %s, %d clients ran", got, len(fx.runs(t)))
+			}
+			e.end(t)
+		})
+	}
 }

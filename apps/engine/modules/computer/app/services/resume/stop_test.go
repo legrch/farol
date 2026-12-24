@@ -303,7 +303,7 @@ func TestAHeldConnectionIsNotSaidToComeBack(t *testing.T) {
 
 func (w *world) changed() {
 	w.t.Helper()
-	if _, err := w.service.Ended(context.Background(), EndedCommand{}); err != nil {
+	if _, err := w.service.Ended(context.Background(), EndedCommand{Live: true}); err != nil {
 		w.t.Error(err)
 	}
 }

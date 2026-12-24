@@ -12,8 +12,9 @@ import (
 // StopCommand is the ordinary Stop of the connector: the owner's, or Quit's
 // or an installed update's where Owner is false. Renewed is the owner's Stop
 // asked anew by Farol, whose row says so. Change is asked by the window's folder
-// flow as an owner's Stop, whose row and session say the change. The context of Stop carries Quit's
-// deadline, which bounds the waiting for the start under way and for the members.
+// flow as an owner's Stop, whose row and session say the change. The context of
+// Stop carries Quit's deadline, which bounds the waiting for the start under way
+// and for the members.
 // Since, where set, makes it a Stop Farol asks by itself to finish an earlier
 // answer with that Begun: it is refused, having done nothing, where a start was
 // begun since or anything is under way.

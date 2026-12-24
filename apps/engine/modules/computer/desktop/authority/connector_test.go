@@ -3,6 +3,7 @@ package authority
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -23,6 +24,8 @@ type owners struct {
 	asked  app.HaltCommand
 	idle   app.StopIdleResult
 	err    error
+	// unbound: no session is open.
+	unbound bool
 	// idling runs inside StopIdle.
 	idling func()
 }
@@ -41,7 +44,7 @@ func (o *owners) StopIdle(context.Context, app.StopIdleCommand) (*app.StopIdleRe
 	return &o.idle, o.err
 }
 func (o *owners) Binding() (domain.Binding, bool) {
-	return domain.Binding{RuntimeID: "runtime"}, true
+	return domain.Binding{RuntimeID: "runtime"}, !o.unbound
 }
 
 type running struct{ o *owners }
@@ -79,7 +82,11 @@ func TestAHaltIsConfirmedOrAnError(t *testing.T) {
 		OperationID: "close", Digest: "digest", Recovery: "settled",
 		Binding: domain.Binding{BackendGeneration: "backend", RuntimeID: "runtime"}}}}
 	ended := 0
-	c := Connector{Starts: o, Ended: func() { ended++ }}
+	c := Connector{Starts: o, Ended: func(live bool) {
+		if live {
+			ended++
+		}
+	}}
 	halt := capability.OriginalHalt{Parent: "parent", Admit: func(context.Context) bool { return true }}
 	if got, err := c.Halt(context.Background(), halt); !errors.Is(err, errStopUnconfirmed) || got != (capability.Halted{}) || ended != 0 {
 		t.Fatal(got, err, ended)
@@ -100,7 +107,8 @@ func TestAHaltIsConfirmedOrAnError(t *testing.T) {
 
 func TestAnIdleStopIsNotAskedConfirmedOrAnError(t *testing.T) {
 	o := &owners{}
-	c := Connector{Starts: o}
+	var ended []bool
+	c := Connector{Starts: o, Session: o, Ended: func(live bool) { ended = append(ended, live) }}
 	for answer, want := range map[app.StopIdleResult]struct{ asked, failed bool }{
 		{}:                             {},
 		{Asked: true}:                  {asked: true, failed: true},
@@ -110,6 +118,19 @@ func TestAnIdleStopIsNotAskedConfirmedOrAnError(t *testing.T) {
 		if asked, err := c.StopIdle(context.Background()); asked != want.asked || (err != nil) != want.failed {
 			t.Fatal(answer, asked, err)
 		}
+	}
+	// Only the confirmed one ended anything: the session of a client that died.
+	if !slices.Equal(ended, []bool{true}) {
+		t.Fatal(ended)
+	}
+	o.idle, ended = app.StopIdleResult{Asked: true, Confirmed: true}, nil
+	for _, o.unbound = range []bool{false, true} {
+		if _, err := c.StopIdle(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !slices.Equal(ended, []bool{true, false}) {
+		t.Fatal(ended)
 	}
 }
 
@@ -141,7 +162,7 @@ func TestNoCheckBeginsBesideAChangeOverAnIdleConnector(t *testing.T) {
 		}
 		o := &owners{idle: app.StopIdleResult{Asked: true, Confirmed: true}, idling: func() { check("stop") }}
 		changes := service.New(service.Dependencies{Records: around{}, Stops: around{}, Lifecycle: around{}, Desktop: around{},
-			Connector: Connector{Tunnel: running{o}, Slot: slot, Session: o, Starts: o}})
+			Connector: Connector{Tunnel: running{o}, Slot: slot, Session: o, Starts: o, Ended: func(bool) {}}})
 		result, err := changes.Change(context.Background(), service.ChangeCommand{Command: document.New(document.Pair{Key: "kind", Value: kind}),
 			Apply: func(context.Context) (capability.Recorded, error) {
 				check("change")

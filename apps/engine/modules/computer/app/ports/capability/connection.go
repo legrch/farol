@@ -152,13 +152,13 @@ type ConnectionResume interface {
 	// Answered looks again after a command, and Supersede leaves the connector
 	// of this launch to the owner. Started says that a start of the owner's own
 	// was answered other than refused; of the Stops since, only an owner's ends its
-	// context. Ended says that a live connector was ended for a change, and
-	// GivesBack takes that up for one start or names why nothing is given back.
-	// None waits.
+	// context. Ended says that a stop for a change was confirmed, and whether it
+	// ended a live connector; GivesBack takes that up for one start or names why
+	// nothing is given back. None waits.
 	Answered()
 	Supersede()
 	Started(context.Context)
-	Ended()
+	Ended(live bool)
 	GivesBack() connector.Refusal
 	// Stop takes a Stop at once and waits for the start under way; Stopped ends
 	// it, also after an error.

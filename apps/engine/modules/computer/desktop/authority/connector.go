@@ -29,8 +29,9 @@ type Connector struct {
 	Slot    capability.StartSlot
 	Session interface{ Binding() (domain.Binding, bool) }
 	Starts  Starts
-	// Ended hears that a halt closed a live connector.
-	Ended func()
+	// Ended hears that a stop was confirmed, and whether it ended a live connector:
+	// one with an open session, also where its client had died.
+	Ended func(live bool)
 }
 
 var _ capability.ExecutionConnector = Connector{}
@@ -75,9 +76,7 @@ func (c Connector) Halt(ctx context.Context, halt capability.OriginalHalt) (capa
 		return capability.Halted{}, errStopUnconfirmed
 	}
 	closed := result.Closure
-	if closed.Closed {
-		c.Ended()
-	}
+	c.Ended(closed.Closed)
 	return capability.Halted{Revision: result.Revision, Closure: capability.Closure{Closed: closed.Closed,
 		OperationID: closed.OperationID, Digest: closed.Digest,
 		BackendGeneration: closed.Binding.BackendGeneration, RuntimeID: closed.Binding.RuntimeID}}, nil
@@ -85,6 +84,8 @@ func (c Connector) Halt(ctx context.Context, halt capability.OriginalHalt) (capa
 
 // StopIdle asks the start owner for the lifecycle's Stop of an idle connector.
 func (c Connector) StopIdle(ctx context.Context) (bool, error) {
+	// No tunnel runs, so an open session is that of a client that died.
+	_, open := c.Session.Binding()
 	result, err := c.Starts.StopIdle(ctx, app.StopIdleCommand{})
 	switch {
 	case err != nil:
@@ -94,5 +95,6 @@ func (c Connector) StopIdle(ctx context.Context) (bool, error) {
 	case !result.Confirmed:
 		return true, errStopUnconfirmed
 	}
+	c.Ended(open)
 	return true, nil
 }

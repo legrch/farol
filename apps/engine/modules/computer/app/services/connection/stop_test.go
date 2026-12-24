@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
@@ -39,6 +40,14 @@ func TestEachStopRecordsWhatItsAskerOwes(t *testing.T) {
 			[]string{"resume stop", "stopping", "stop update", "resume stopped"}},
 		"the folder flow's, over a connector that ran": {Change,
 			&world{stop: done, stopped: Done, state: capability.ConnectionState{Running: true}}, Done, "", false,
+			[]string{"resume stop", "stopping", "stop change", "ended", "record stop", "receipt", "resume stopped"}},
+		"the folder flow's, over a client that died": {Change,
+			&world{stop: done, stopped: Done, state: capability.ConnectionState{Session: connector.Session{Open: true}}}, Done, "", false,
+			[]string{"resume stop", "stopping", "stop change", "ended", "record stop", "receipt", "resume stopped"}},
+		"the folder flow's, over a recovery": {Change,
+			&world{stop: done, stopped: Done, state: capability.ConnectionState{Starting: true, Recovering: true}}, Done, "", false,
+			[]string{"resume stop", "stopping", "stop change", "ended", "record stop", "receipt", "resume stopped"}},
+		"the folder flow's, over a resume": {Change, &world{stop: done, stopped: Done, restoring: true}, Done, "", false,
 			[]string{"resume stop", "stopping", "stop change", "ended", "record stop", "receipt", "resume stopped"}},
 		"the folder flow's, over none": {Change, &world{stop: done, stopped: Done}, Done, "", false,
 			[]string{"resume stop", "stopping", "stop change", "record stop", "receipt", "resume stopped"}},

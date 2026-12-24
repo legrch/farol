@@ -43,6 +43,8 @@ type StopResult struct {
 // by Farol, until it ends.
 func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, error) {
 	kept := context.WithoutCancel(ctx)
+	// Looked at before anything is signalled or withdrawn.
+	live := s.live(kept)
 	// It outlasts the record: until then the settings name a connector that a
 	// check could still be claimed for.
 	defer s.deps.Slot.Stop()()
@@ -85,8 +87,8 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 	if owners && halted.Status != Refused {
 		saved = capability.StopUnsaved
 	}
-	if command.By == Change && taken.WasRunning && halted.Status == Done {
-		s.deps.Resume.Ended()
+	if command.By == Change && halted.Status == Done {
+		s.deps.Resume.Ended(live)
 	}
 	if halted.Left && owners {
 		// What an earlier run saved as running is no connector of this one, which
@@ -145,6 +147,18 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 		result.Outcome = Outcome{Status: Unknown, Code: codeReceipt}
 	}
 	return result, nil
+}
+
+// live reports a connector of this engine that nobody stopped: one that runs, one
+// whose client died and whose session is still open, and one that a recovery or
+// the resume is giving back.
+func (s *Service) live(ctx context.Context) bool {
+	state := s.deps.Starts.State()
+	if state.Running || state.Session.Open || state.Recovering {
+		return true
+	}
+	_, restoring := s.deps.Resume.View(ctx)
+	return restoring
 }
 
 // clientEnded reports a saved runtime of unknown outcome whose tunnel client the

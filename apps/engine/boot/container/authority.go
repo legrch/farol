@@ -77,7 +77,7 @@ func (a *authorityArea) compose() {
 		Records: authoritydesktop.Records{Settings: a.settings}, Stops: r.ingress.stopOwner,
 		Continuity: authoritydesktop.Continuity{Continuity: r.ingress.continuityOwner}, Lifecycle: lifecycle,
 		Connector: authoritydesktop.Connector{Tunnel: a.tunnel, Slot: a.slot, Session: session, Starts: a.starts,
-			Ended: func() { a.resume.Ended() }},
+			Ended: func(live bool) { a.resume.Ended(live) }},
 		Receipts: r.launch.receipts, Desktop: a.facts, Now: time.Now, NewID: folderdesktop.NewID,
 	})
 	a.starts.Service = startsvc.New(startsvc.Dependencies{

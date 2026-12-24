@@ -952,8 +952,10 @@ update that was called off.
   decides by what is saved. A folder check goes on under it.
 - The folder flow of the window gives a connection back only through this owner.
   Its Stop and its start carry `resume`; the owner's buttons never do. `Ended` is
-  told where that Stop, or a halt for a change of the authority, ended a
-  connector that ran, and `GivesBack` admits one start for it. Any Stop of the
+  told where that Stop, or a stop for a change of the authority, was confirmed,
+  and whether it ended a live connector: one that ran, one whose client had died
+  with its session still open, or one that a recovery or the resume was giving
+  back. The saved runtime does not count. Then `GivesBack` admits one start for it. Any Stop of the
   owner takes that away until he connects, whatever the settings took of it, and
   so do Quit and the end of the engine. Without it the start is refused before
   anything is written: with `CONNECTOR_STOPPED_BY_OWNER` after a Stop of his, and

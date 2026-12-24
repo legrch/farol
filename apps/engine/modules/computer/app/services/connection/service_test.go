@@ -248,7 +248,11 @@ func (r resumes) Started(ctx context.Context) {
 	})
 }
 
-func (r resumes) Ended()                       { r.note("ended") }
+func (r resumes) Ended(live bool) {
+	if live {
+		r.note("ended")
+	}
+}
 func (r resumes) GivesBack() connector.Refusal { r.note("gives back"); return r.keeps }
 
 func (r resumes) Stop(context.Context) error {
