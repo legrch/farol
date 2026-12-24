@@ -625,15 +625,12 @@ func TestSearchNativeChangedIgnoreKeepsItsFilesOut(t *testing.T) {
 	}
 	for _, place := range []struct {
 		name, ignore, secret string
-		// read is the read of the ignore file during which it changes.
-		read int
 		// refused: the ignore file rules what the request names.
 		refused bool
 	}{
-		{"child", "app/sub/.gitignore", "app/sub/secret.md", 1, false},
-		{"selected", "app/.gitignore", "app/secret.md", 1, true},
-		{"selected, read again by the walk", "app/.gitignore", "app/secret.md", 2, true},
-		{"ancestor", ".gitignore", "app/secret.md", 1, true},
+		{"child", "app/sub/.gitignore", "app/sub/secret.md", false},
+		{"selected", "app/.gitignore", "app/secret.md", true},
+		{"ancestor", ".gitignore", "app/secret.md", true},
 	} {
 		for how, change := range changes {
 			t.Run(place.name+" "+how, func(t *testing.T) {
@@ -648,7 +645,7 @@ func TestSearchNativeChangedIgnoreKeepsItsFilesOut(t *testing.T) {
 				put(t, d, "app/visible.md", []byte("hit"))
 				age(t, d, place.ignore, "app/sub", "app", ".")
 				w := New(d.Root + "-home")
-				onRead(w, place.read, func() {
+				onRead(w, 1, func() {
 					if err := change(filepath.Join(d.Root, place.ignore)); err != nil {
 						t.Fatal(err)
 					}
@@ -666,6 +663,26 @@ func TestSearchNativeChangedIgnoreKeepsItsFilesOut(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// The walk reads an ignore file a second time, as a file like any other. A
+// change then leaves the rules already read in force and the file itself out.
+func TestSearchNativeIgnoreChangedAsContentKeepsItsRules(t *testing.T) {
+	d := fixture(t)
+	put(t, d, ".gitignore", []byte("secret.md\n"))
+	put(t, d, "secret.md", []byte("hit ignored"))
+	put(t, d, "visible.md", []byte("hit"))
+	age(t, d, ".gitignore", ".")
+	w := New(d.Root + "-home")
+	onRead(w, 2, func() {
+		if err := os.WriteFile(filepath.Join(d.Root, ".gitignore"), []byte("secret.md\nhit\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	})
+	out, err := w.Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: ".", Pattern: "hit"})
+	if err != nil || found(out) != "visible.md" || !out.ScanLimited {
+		t.Fatalf("searched without its rules: %+v %v", out, err)
 	}
 }
 
