@@ -74,7 +74,11 @@ is newer than the one shown, so a late answer never replaces a later write, and
 It asks one change at a time and never a second time. A request that never left
 is refused with `SETTINGS_UNAVAILABLE`; any other missing answer is unknown and
 reads as `SETTINGS_WRITE_FAILED`, or the connector's unknown-outcome code, never
-as a refusal. The next answer or start shows what the file holds. Without a core
+as a refusal. The next answer or start shows what the file holds. A call that
+outlives its time is lost alone: the core goes on, the state its late answer
+brings is shown and the window told, and a `next` not answered in time is
+followed by another. A stop that meets such a wait ends as unknown, never as
+stopped. A core that does not answer is not ended for it. Without a core
 every change is refused and the last shown document stays readable. A retiring
 core ends the wait with `settings_document_quiet`.
 
