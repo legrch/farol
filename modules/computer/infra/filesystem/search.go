@@ -397,6 +397,7 @@ func (s *searchScan) directory(fd int, parts []string, inherited []searchIgnoreR
 			}
 		case unix.S_IFREG:
 			if listed.Nlink != 1 {
+				s.result.ScanLimited = true
 				continue
 			}
 			if err := s.file(fd, name, path, false); err != nil && !s.gap(err) {

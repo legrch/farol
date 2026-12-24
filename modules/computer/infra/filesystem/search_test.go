@@ -668,3 +668,16 @@ func TestSearchNativeChangedIgnoreKeepsItsFilesOut(t *testing.T) {
 		}
 	}
 }
+
+// A file with a second name is left out, and the result says so.
+func TestSearchNativeHardLinkedFileIsAGap(t *testing.T) {
+	d := fixture(t)
+	put(t, d, "hard.md", []byte("hit"))
+	if err := os.Link(filepath.Join(d.Root, "hard.md"), filepath.Join(d.Root, "hard2.md")); err != nil {
+		t.Fatal(err)
+	}
+	out, err := New(d.Root+"-home").Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: ".", Pattern: "hit"})
+	if err != nil || len(out.Matches) != 0 || !out.ScanLimited {
+		t.Fatalf("a file left out reads as absent: %+v %v", out, err)
+	}
+}

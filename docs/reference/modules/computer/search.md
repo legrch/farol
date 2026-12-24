@@ -44,7 +44,8 @@ path that changes while it is searched, or that the account cannot open, or a
 directory it can list but not enter, sets `ScanLimited` and nothing read from it
 is returned. The same change of the selected path itself, or a replaced root,
 refuses the search, so no text is returned that was not proven current when it
-was read.
+was read. A file with more than one name (a hard link) is left out and sets
+`ScanLimited`.
 
 A `.gitignore` that changes or goes away while it is read never means that there
 are no rules: below the selected path its directory is left out as a gap, and in
