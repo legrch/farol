@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { WindowOpenCoordinator } from "./policy";
 
-import { windowAdmission, type WindowAdmissionState } from "./main";
+import { mainWindow, windowAdmission, type WindowAdmissionState } from "./main";
 
 // Real portable admission and coordinator; native creation and recovery are
 // controlled ports. No Electron, provider or profile is exercised.
@@ -161,3 +161,18 @@ it.each(["quitInProgress", "installedUpdateAdmission"] as const)(
     expect(h.context.window).toBeNull();
   },
 );
+
+it("says why the window did not open, whatever the cleanup does", () => {
+  const report = vi.fn();
+  const windows = mainWindow({
+    surfaces: {
+      disposeTaskViews: () => {
+        throw new Error("DISPOSE");
+      },
+    },
+    reportWindowFailure: report,
+  } as never);
+  const cause = new Error("WINDOW_DISPLAY_UNAVAILABLE");
+  expect(() => windows.recoverWindowOpenFailure(cause)).toThrow("DISPOSE");
+  expect(report).toHaveBeenCalledExactlyOnceWith(cause);
+});

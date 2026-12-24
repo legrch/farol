@@ -25,7 +25,7 @@ export type ShellStepPorts = Pick<
   | "requestSidebarToggle"
   | "requestQuickSwitcher"
 > &
-  Readonly<{ recoverWindowOpenFailure: () => void }>;
+  Readonly<{ recoverWindowOpenFailure: (error: unknown) => void }>;
 
 export function composeShell(base: DesktopBase, later: ShellStepPorts) {
   const {

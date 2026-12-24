@@ -88,7 +88,7 @@ export type InstancePorts = Readonly<{
   taskViewKinds: Pick<Map<string, "runtime" | "chatgpt">, "values">;
   expectedTasks: Readonly<{ length: number }>;
   ensureWindow: () => Promise<void>;
-  recoverWindowOpenFailure: () => void;
+  recoverWindowOpenFailure: (error: unknown) => void;
   writeInstanceAcknowledgement: typeof writeInstanceAcknowledgement;
   waitForInstanceAcknowledgement: typeof waitForInstanceAcknowledgement;
   foreignAcknowledgementCount: typeof foreignAcknowledgementCount;

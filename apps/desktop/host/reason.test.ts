@@ -12,6 +12,7 @@ import {
   runDesktopStartupBoundary,
   startupNoticeAllowed,
   terminateDesktopStartup,
+  windowFailureReporter,
 } from "./reason";
 import { BridgeError } from "../bridge/client";
 
@@ -573,4 +574,78 @@ describe("a start that could not write to the disk", () => {
       );
     },
   );
+});
+
+describe("a window that could not open after startup", () => {
+  function reporter(env: NodeJS.ProcessEnv = {}, argv: string[] = []) {
+    let dismiss!: () => void;
+    const show = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          dismiss = resolve;
+        }),
+    );
+    const write = vi.fn();
+    const report = windowFailureReporter({
+      env,
+      argv,
+      stderr: { write },
+      dialog: { showMessageBox: show as never },
+    });
+    return { report, show, write, dismiss: () => dismiss() };
+  }
+
+  it.each([
+    [
+      new Error("WINDOW_DISPLAY_UNAVAILABLE"),
+      "Farol is still running. Quit it, then open it again.\n\nCode: WINDOW_DISPLAY_UNAVAILABLE",
+    ],
+    [
+      new Error("/private/x"),
+      "Farol is still running. Quit it, then open it again.\n\nCode: WINDOW_OPEN_FAILED",
+    ],
+    [
+      Object.assign(new Error("full"), { code: "ENOSPC" }),
+      "Your disk is full. Free up some space, then open the window again.\n\nCode: DESKTOP_DISK_FULL",
+    ],
+    [
+      Object.assign(new Error("readonly"), { code: "EROFS" }),
+      "Your disk is read-only. Restart your Mac, then open Farol again.\n\nCode: DESKTOP_DISK_READ_ONLY",
+    ],
+  ])("says the reason (%#)", (error, detail) => {
+    const h = reporter();
+    h.report(error);
+    expect(h.show).toHaveBeenCalledExactlyOnceWith({
+      type: "error",
+      message: "Farol could not open its window",
+      detail,
+    });
+    expect(h.write).toHaveBeenCalledExactlyOnceWith(
+      `FAROL_WINDOW_FAILURE:${detail.split("Code: ")[1]}\n`,
+    );
+  });
+
+  it("keeps one box open at a time", async () => {
+    const h = reporter();
+    h.report(new Error("A_FAILED"));
+    h.report(new Error("A_FAILED"));
+    expect(h.show).toHaveBeenCalledTimes(1);
+    expect(h.write).toHaveBeenCalledTimes(2);
+    h.dismiss();
+    await Promise.resolve();
+    await Promise.resolve();
+    h.report(new Error("A_FAILED"));
+    expect(h.show).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows nothing to a launch nobody is watching", () => {
+    for (const h of [
+      reporter({ FAROL_E2E: "1" }),
+      reporter({}, ["--owner-background-only"]),
+    ]) {
+      h.report(new Error("A_FAILED"));
+      expect(h.show).not.toHaveBeenCalled();
+      expect(h.write).toHaveBeenCalledTimes(1);
+    }
+  });
 });

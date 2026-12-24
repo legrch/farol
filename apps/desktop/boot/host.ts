@@ -60,7 +60,7 @@ function composeDesktop(base: DesktopBase): DesktopSteps {
     closed: () => services.desktopAdmission.closed(),
     updater: () => services.installedUpdates.updater,
     requestUpdateCheck: () => services.installedUpdates.requestCheck(),
-    recoverWindowOpenFailure: () => views.recoverWindowOpenFailure(),
+    recoverWindowOpenFailure: (error) => views.recoverWindowOpenFailure(error),
     ensureWindow: () => views.ensureWindow(),
     placement: (size) => views.selectedVisibleTestPlacement(size),
     publisher: () => navigation.publishShellAction,

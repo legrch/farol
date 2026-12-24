@@ -1,3 +1,4 @@
+import type { Dialog } from "electron";
 import type { DesktopEnvironment } from "./settings";
 import { BridgeError } from "../bridge/client";
 
@@ -296,6 +297,48 @@ export function startupNoticeAllowed(
     env.FAROL_NONINTERACTIVE !== "1" &&
     (env.CI === undefined || env.CI === "" || env.CI === "false")
   );
+}
+
+// What the owner can do about a window that did not open, by its cause.
+const WINDOW_FAILURE_ADVICE: Readonly<Record<string, string>> = {
+  DESKTOP_DISK_FULL:
+    "Your disk is full. Free up some space, then open the window again.",
+  DESKTOP_DISK_READ_ONLY:
+    "Your disk is read-only. Restart your Mac, then open Farol again.",
+};
+
+/**
+ * A window that could not open after startup, told as a failed start is: the
+ * reason on stderr, and a box for a launch somebody is watching. Farol is
+ * ready by then, so the box holds nothing, and only one is open at a time.
+ */
+export function windowFailureReporter(
+  ports: Readonly<{
+    env: NodeJS.ProcessEnv;
+    argv: readonly string[];
+    stderr: Readonly<{ write: (message: string) => unknown }>;
+    dialog: Pick<Dialog, "showMessageBox">;
+  }>,
+): (error: unknown) => void {
+  let open = false;
+  return (error) => {
+    const cause = desktopStartupFailureCode(error);
+    const code =
+      cause === "DESKTOP_STARTUP_FAILED" ? "WINDOW_OPEN_FAILED" : cause;
+    ports.stderr.write(`FAROL_WINDOW_FAILURE:${code}\n`);
+    if (open || !startupNoticeAllowed(ports.env, ports.argv)) return;
+    open = true;
+    const closed = () => {
+      open = false;
+    };
+    void ports.dialog
+      .showMessageBox({
+        type: "error",
+        message: "Farol could not open its window",
+        detail: `${WINDOW_FAILURE_ADVICE[code] ?? "Farol is still running. Quit it, then open it again."}\n\nCode: ${code}`,
+      })
+      .then(closed, closed);
+  };
 }
 
 export function terminateDesktopStartup(

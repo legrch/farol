@@ -30,7 +30,7 @@ export type WindowAdmissionPorts = Readonly<{
   coordinator: Pick<WindowOpenCoordinator, "ensure">;
   createWindow(): Promise<void>;
   revealWindow(): void;
-  recoverWindowOpenFailure(): void;
+  recoverWindowOpenFailure(error: unknown): void;
 }>;
 export function windowAdmission(host: WindowAdmissionPorts) {
   function ensureWindow(): Promise<void> {
@@ -103,6 +103,8 @@ export type MainWindowPorts = Readonly<{
   focusForLayoutAfterRendererCommit(): void;
   openLiveTaskSurface(taskId: string): Promise<unknown>;
   closeStartupSplash(): void;
+  /** Says that the window did not open, and why. */
+  reportWindowFailure(error: unknown): void;
 }>;
 export function mainWindow(host: MainWindowPorts) {
   function currentWindowState(): WindowState {
@@ -345,7 +347,8 @@ export function mainWindow(host: MainWindowPorts) {
     }
   }
 
-  function recoverWindowOpenFailure(): void {
+  function recoverWindowOpenFailure(error?: unknown): void {
+    host.reportWindowFailure(error);
     host.surfaces.disposeTaskViews("runtime");
     host.surfaces.detachTaskViews();
     host.taskSurfaceFailures.clear();

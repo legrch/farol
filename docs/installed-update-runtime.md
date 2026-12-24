@@ -348,7 +348,8 @@ retry loop. Before Electron is ready this is the modal error box; after it, a
 message box that does not hold the process, so that a second launch is still
 answered, and the exit follows its dismissal. These four (network, release not found, tree mismatch,
 release mismatch) and a few others have their own words; any other code gets a
-general text, and the developer's remedy stays on stderr. A launch beside a running
+general text, and the developer's remedy stays on stderr. A window that fails to
+open after startup is said the same way, with its code, and Farol keeps running. A launch beside a running
 update (`STARTUP_PROMOTION_BUSY`, `UPDATE_HELPER_EXIT_UNCONFIRMED`) shows nothing
 and leaves at once, so that it does not stand in the way of the new version. A
 second launch of the app says why it left, as described above, unless the running
