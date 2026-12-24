@@ -198,6 +198,18 @@ describe("why a download stopped, and the one thing to do", () => {
     }
   });
 
+  // A check before the limit ends does nothing, so the named minute is never
+  // earlier than the limit's end.
+  it("names the first whole minute after GitHub's limit ends", () => {
+    const next = new Date(retryAt + 60_000).toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    expect(failed("UPDATE_RATE_LIMITED", retryAt + 40_000)).toContain(
+      `after ${next}`,
+    );
+  });
+
   it("claims no removal for a result that still needs recovery", () => {
     expect(
       updateResultMessage("failed", true, "UPDATE_CHECKSUM_MISMATCH"),

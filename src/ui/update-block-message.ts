@@ -72,7 +72,9 @@ const limited: Readonly<Record<string, string>> = {
 
 function checkAgain(retryAt: number | undefined): string {
   if (retryAt === undefined) return "Check for updates again in a few minutes.";
-  const time = new Date(retryAt).toLocaleTimeString([], {
+  // Rounded up: a check before the limit ends does nothing.
+  const next = new Date(Math.ceil(retryAt / 60_000) * 60_000);
+  const time = next.toLocaleTimeString([], {
     hour: "2-digit",
     minute: "2-digit",
   });
