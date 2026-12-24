@@ -339,6 +339,9 @@ export type OperationStatement = OperationEntry["outcome"] | OperationReport;
  * Implementations must be total observers: use createTotalOperationsRecorder
  * at the recorder boundary so no method or finish handle throws or rejects. */
 export interface OperationsRecorder {
+  /** Settles once the log answered for everything recorded so far, or once
+   * nothing takes it. A recorder that is its own log has none. */
+  stored?(): Promise<void>;
   beginExecution?(
     metadata: OperationMetadata,
     references: ExecutionReferences,

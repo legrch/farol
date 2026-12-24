@@ -2419,6 +2419,71 @@ it.each([
   },
 );
 
+describe("what leaves for ChatGPT is in the log first", () => {
+  const read = {
+    name: "computer_workspace_read",
+    arguments: { workspaceId: "workspace", relativePath: "note.md" },
+  };
+  async function held(lifecycle?: GoComputerMcpLifecycle) {
+    const log = fakeOperationsLog();
+    const append = deferred<void>();
+    log.intercept = (method) => {
+      if (method !== "operation.log.append") return undefined;
+      log.intercept = undefined;
+      const body = log.calls.at(-1)!.body;
+      return append.promise.then(() => log.take(method, body));
+    };
+    const operations = new OperationsStore(
+      () => log.link,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      50,
+    );
+    const { client } = await setup({
+      operations,
+      ...(lifecycle ? { lifecycle } : {}),
+    });
+    let answered: unknown;
+    const pending = client.callTool(read).then((out) => (answered = out));
+    await vi.waitFor(() => expect(log.calls).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    return { log, append, operations, pending, answered: () => answered };
+  }
+  it("answers only once the start and the end of the call are stored, in one append", async () => {
+    const f = await held();
+    expect(f.answered()).toBeUndefined();
+    f.append.resolve();
+    expect(await f.pending).toMatchObject({
+      structuredContent: { status: "ok" },
+    });
+    expect(f.log.calls).toHaveLength(1);
+    expect(f.log.sent().map(({ event }) => event.lifecycle?.phase)).toEqual([
+      "started",
+      "observed",
+    ]);
+    await f.operations.shutdown();
+  });
+  it("discloses nothing after a Stop that came while the log was written", async () => {
+    let stopping = false;
+    const f = await held({
+      enterHandler: () => () => {},
+      isStopping: async () => stopping,
+    });
+    stopping = true;
+    f.append.resolve();
+    const out = await f.pending;
+    expect(out).toMatchObject({
+      structuredContent: { status: "unknown", code: "COMPUTER_MCP_STOPPING" },
+    });
+    expect(
+      (out as { structuredContent: object }).structuredContent,
+    ).not.toHaveProperty("data");
+    await f.operations.shutdown();
+  });
+});
+
 describe("Read only write refusal (pure/in-memory only)", () => {
   const target = {
     workspaceId: "workspace",

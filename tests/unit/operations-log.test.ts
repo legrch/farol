@@ -953,6 +953,14 @@ it("appends a reading call's start with its end, and a change's start at once", 
     vi.useRealTimers();
   }
 });
+it("waits for no log that takes nothing", async () => {
+  const log = fakeOperationsLog();
+  const store = new OperationsStore(() => undefined);
+  stores.push(store);
+  store.begin(metadata)("done", null, 1);
+  await store.stored();
+  expect(log.calls).toEqual([]);
+});
 it("sends nothing from inside begin/completion, including workspace-label updates", async () => {
   const { store, log, release } = held("operation.log.labels");
   try {

@@ -284,9 +284,10 @@ export function createGoComputerMcpServer(
               dispatched ? "unknown" : "refused",
               "computer_mcp_handler_failed",
             );
-    } finally {
-      // The original handler remains active through final outcome classification.
-      // A returned wire reply can still become UNKNOWN at this adapter boundary.
+    }
+    // A returned wire reply can still become UNKNOWN at this adapter boundary.
+    // Asked after every wait that ends in a disclosure.
+    const judge = async () => {
       const finalStopping = await stopping();
       // The engine ends what a Stop overtakes and says so itself: that answer
       // is classified already and stays.
@@ -315,29 +316,20 @@ export function createGoComputerMcpServer(
         said()?.data === undefined
       )
         result = failure("unavailable", said()!.code!);
-      const retainUnknown = () => {
-        const content = result.structuredContent;
-        if (
-          effect &&
-          dispatched &&
-          content !== null &&
-          typeof content === "object" &&
-          "status" in content &&
-          content.status === "unknown"
-        )
-          options.onEffectUnknown?.();
-      };
-      retainUnknown();
-      try {
-        release?.();
-      } catch {
-        result = failure(
-          dispatched ? "unknown" : "refused",
-          "COMPUTER_MCP_STOPPING",
-        );
-        retainUnknown();
-      }
-    }
+    };
+    const retainUnknown = () => {
+      const content = result.structuredContent;
+      if (
+        effect &&
+        dispatched &&
+        content !== null &&
+        typeof content === "object" &&
+        "status" in content &&
+        content.status === "unknown"
+      )
+        options.onEffectUnknown?.();
+    };
+    await judge();
     const content = result.structuredContent;
     // The log owner keeps the diagnostic only for the read's own path refusal.
     if (
@@ -378,6 +370,30 @@ export function createGoComputerMcpServer(
           : undefined,
       ).data,
     );
+    // What leaves for ChatGPT is in the log first. A process that answers
+    // without the outcome is closing and has no time for it: its last flush
+    // takes the rows.
+    const logged = cut ? undefined : options.operations?.stored?.();
+    if (logged) {
+      await unlessOverdue(
+        logged.then(
+          () => true,
+          () => true,
+        ),
+        lifecycle,
+      );
+      await judge();
+    }
+    retainUnknown();
+    try {
+      release?.();
+    } catch {
+      result = failure(
+        dispatched ? "unknown" : "refused",
+        "COMPUTER_MCP_STOPPING",
+      );
+      retainUnknown();
+    }
     return result;
   };
   const identity = (call: ComputerCall) => ({

@@ -666,6 +666,21 @@ export class OperationsStore implements OperationsRecorder {
     if (sent && answer.saved) this.savedCounts = JSON.stringify(sent);
     return answer.saved && answer.drained && this.failures() === before;
   }
+  /** Settles once the log answered for everything recorded so far, so that
+   * what is disclosed after it is in the log. A log that takes nothing, or does
+   * not answer in the time of one call, is waited for no longer: its loss is
+   * counted as before. */
+  async stored(): Promise<void> {
+    const last = this.queue.at(-1);
+    if (!last) return;
+    const until = performance.now() + callMs;
+    const sent = async () => {
+      while (this.queue.includes(last))
+        if (!(await this.send()) && !(this.link() && (await this.again(until))))
+          return;
+    };
+    await this.within(sent(), callMs, undefined);
+  }
   /** A referenced deadline bounds Quit even if an answer never arrives. */
   async flush(deadlineMs = 250): Promise<boolean> {
     const until = performance.now() + deadlineMs;
