@@ -8,16 +8,28 @@ import {
 } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 
 import { RetainedConversationBridge } from "../../apps/desktop/bridge/retained";
 import { createRetainedConversation } from "../../apps/desktop/chat/retained";
 import { createChatGptSession } from "../../apps/desktop/chat/session";
-import { deepFixture } from "../support/deep-test-fixture";
+import {
+  assembleConfiguration,
+  type ConfigurationAssemblyPorts,
+} from "../../apps/desktop/configuration/assembly";
+import { connectorCells, recoveryCells } from "../../apps/desktop/host/state";
+import type { ProductConfigurationResult } from "../../src/pkg/product-settings/contract";
+import { fixtureBuildId } from "../fixtures/guided-onboarding";
+import { deepFixture, readySettings } from "../support/deep-test-fixture";
+import { openAuthority } from "../support/desktop-admission";
 import { startSettingsCore, stopSettingsCore } from "../support/rules";
 
+vi.mock("electron", () => ({ app: {}, BrowserWindow: class {}, screen: {} }));
+
 // A conversation an earlier release left that no window can clear, read at the
-// start by the real engine, and the Full check beside it. The page is scripted.
+// start by the real engine, and the Full check beside it, asked as the window
+// asks it and composed as the app composes it. The page, the connector and the
+// settings are scripted.
 const directories: string[] = [];
 afterAll(() => {
   for (const directory of directories)
@@ -39,6 +51,85 @@ const written = `${JSON.stringify(
   2,
 )}\n`;
 
+const failure = (error: string) => ({
+  ok: false,
+  error,
+  snapshot: { status: "error" },
+});
+
+/** The Full check of the assembled app, over what the launched session admits. */
+async function fullCheck(
+  session: Awaited<ReturnType<typeof launch>>["session"],
+) {
+  const check = await deepFixture();
+  const { state } = check;
+  const settings = readySettings();
+  const { secureMcp } = settings.connectors;
+  const chatgptApp = {
+    name: "Farol",
+    tunnelId: secureMcp.tunnelId,
+    connectorGeneration: secureMcp.generation,
+  };
+  state.snapshot = {
+    status: "ready",
+    settings: {
+      ...settings,
+      connectors: {
+        ...settings.connectors,
+        secureMcp: { ...secureMcp, chatgptApp },
+      },
+    },
+  };
+  const connectorState = connectorCells();
+  connectorState.runtime.set(state.connector as never);
+  const recovery = recoveryCells();
+  recovery.deepTestsReady.set(true);
+  const app = assembleConfiguration({
+    connector: {},
+    connectorState,
+    recovery,
+    signIn: { check: {}, generation: {}, openGeneration: {}, outcome: {} },
+    env: {},
+    configuration: () => state.owner,
+    desktopGoCore: () => state.core,
+    desktopAuthority: openAuthority(),
+    desktopAdmission: check.admission,
+    operationsStore: () => ({
+      record: () => undefined,
+      setWorkspaceLabels: () => undefined,
+    }),
+    operationLedger: check.operationLedger,
+    buildIdentity: { buildId: fixtureBuildId },
+    configurationFailure: failure,
+    chatGptConversationAdmissionFailure: session.admissionFailure,
+    chatGptRoute: () => state.route,
+    liveTaskRoutes: state.liveRoutes,
+    selectedTaskId: () => state.selectedTaskId,
+    section: () => state.section,
+    shellOverlay: () => state.shellOverlay,
+    browserHomeSurfaceOpen: () => state.browserHome,
+    setBrowserHomeSurfaceOpen: () => undefined,
+    currentSurfaceLayout: () => ({ pageVisible: true }),
+    summaryFenceRecovery: () => ({ status: "reconciled", unresolved: 0 }),
+    pendingChatGptReadonlyTask: () => null,
+    pendingChatGptAttachmentTask: () => null,
+    directChatStart: () => null,
+    goReadonlyConversation: () => null,
+    deepTestAcknowledgements: new Map(),
+    deepTestRequests: new Map(),
+    lostChat: { answer: () => null },
+  } as unknown as ConfigurationAssemblyPorts);
+  return {
+    send: check.send,
+    run: () =>
+      app.configureProduct({
+        kind: "chatgpt.run-deep-test",
+        operationId: randomUUID(),
+        taskId: "",
+      }),
+  };
+}
+
 async function launch(record: string) {
   const state = mkdtempSync(path.join(os.tmpdir(), "farol-old-conversation-"));
   directories.push(state);
@@ -55,8 +146,10 @@ async function launch(record: string) {
     retainedConversation: retained,
     goReadonlyConversation: () => null,
     directChatStart: () => null,
-    configurationFailure: (error: string) => ({ ok: false, error }),
-  } as never);
+    configurationFailure: failure,
+  } as never) as ReturnType<
+    typeof createChatGptSession<ProductConfigurationResult>
+  >;
   return { core, file, retained, address, session };
 }
 
@@ -80,12 +173,12 @@ describe.each([
       expect(started.retained.view()).toBe(old.view);
       expect(started.address).toBeNull();
       // A task that would continue the conversation is still refused.
-      expect(started.session.admissionFailure()).toEqual({
+      expect(started.session.admissionFailure()).toMatchObject({
         ok: false,
         error: old.refusal,
       });
-      const check = await deepFixture();
-      expect(await check.run(randomUUID())).toMatchObject({
+      const check = await fullCheck(started.session);
+      expect(await check.run()).toMatchObject({
         ok: true,
         evidence: { state: "send_requested" },
       });
