@@ -151,6 +151,32 @@ admission identity and narrowing. The store validates their relationship; it
 does not manufacture UI consent, import a request-supplied launch document, or
 claim that UID checks alone prove which peer sent a command.
 
+## Who admits a participant
+
+Three services save one, and a shipped window reaches only the first:
+
+| Admits                      | Reached                                                                   | Saves         | Revokes                              |
+| --------------------------- | ------------------------------------------------------------------------- | ------------- | ------------------------------------ |
+| `app/services/session` open | ChatGPT, through the connector                                            | one an open   | the session's close or the next open |
+| `app/services/intent` admit | `chat.readonly.prepare`, sent only from the Chat sheet that nothing opens | one a preview | nobody                               |
+| `app/services/relay` bind   | tests alone compose it (`NewChatComputerIngress`)                         | one a turn    | nobody                               |
+
+The connector keeps at most one participant that is not revoked. A close revokes
+it, or keeps it for the next open of the same connector generation and
+publication, which resumes it; an open that cannot resume it revokes it before
+it admits another. A conversation and a tool call of ChatGPT save nothing: a
+call derives its execution lease in memory. So a run saves one identity for its
+first connection and one more for each connection that follows a Stop or a
+change of the key, the tunnel or the approval, at most 32 in ten minutes. All but
+the last are revoked, and removed when room is needed: participants in use never
+reach the bound.
+
+The read intent and the relay revoke nothing when their preview or turn is over.
+Should a window reach either again, its owner has to revoke the participant
+then: the Chat read service once a preview is discarded or its turn has ended,
+the relay once its turn has ended. The Store cannot tell that from a saved
+entry.
+
 ## Native persistence and uncertainty
 
 `computer-access.json` and `computer-access.lock` live only in the directory
