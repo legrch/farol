@@ -3,13 +3,8 @@ package launch
 import (
 	"context"
 	"errors"
-	"os"
 	"slices"
-	"syscall"
 	"testing"
-	"time"
-
-	"github.com/legrch/farol/transport/cli"
 )
 
 // application records what a host asks of one opened application.
@@ -99,31 +94,5 @@ func TestOfferAsksOnlyAReadyApplication(t *testing.T) {
 	a := &application{}
 	if offered, err := Offer(a, func(*application) bool { return true }, methods); offered != "native" || err != nil {
 		t.Fatal(offered, err)
-	}
-}
-
-// A start given up while its last step ran is closed and not served.
-func TestHostClosesAnApplicationWhoseStartWasGivenUp(t *testing.T) {
-	ctx, release := cli.Abandonable(func(int) { t.Error("a start under way ended the process") })
-	defer release()
-	self, err := os.FindProcess(os.Getpid())
-	if err != nil || self.Signal(syscall.SIGTERM) != nil {
-		t.Fatal(err)
-	}
-	select {
-	case <-ctx.Done():
-	case <-time.After(10 * time.Second):
-		t.Fatal("the signal did not end the context")
-	}
-	launch, a := checkedLaunch(), &application{}
-	err = Host(ctx, &launch, "generation", func(context.Context, testLaunch, string) (*application, error) {
-		a.steps = append(a.steps, "open")
-		return a, nil
-	}, func(string) error {
-		t.Fatal("served")
-		return nil
-	})
-	if err != cli.ErrAbandoned || !slices.Equal(a.steps, []string{"open", "close"}) {
-		t.Fatal(err, a.steps)
 	}
 }

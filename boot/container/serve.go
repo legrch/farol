@@ -51,7 +51,6 @@ import (
 	"github.com/legrch/farol/modules/task/desktop/delegation"
 	taskregistry "github.com/legrch/farol/modules/task/desktop/registry"
 	"github.com/legrch/farol/pkg/profile"
-	"github.com/legrch/farol/transport/cli"
 	"github.com/legrch/farol/transport/desktop"
 )
 
@@ -125,7 +124,7 @@ func NewNativeRuntime(ctx context.Context, launch launchcommand.Launch[*delegati
 	}
 	runtime := &nativeRuntime{buildID: buildID, owners: owners{profile: qualified}, lifetime: desktop.NewLifetime(ctx)}
 	if err := runtime.start(ctx, launch, generation); err != nil {
-		return nil, cli.FailedStart(ctx, err, runtime.Close())
+		return nil, errors.Join(err, runtime.Close())
 	}
 	return runtime, nil
 }
@@ -159,11 +158,6 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 		if err != nil {
 			return err
 		}
-		// A start that was asked to stop writes nothing more: the steps below
-		// look before they open, since most of them do not wait on the context.
-		if err = ctx.Err(); err != nil {
-			return err
-		}
 		// open: the Access Store.
 		r.store, err = accessrepo.OpenMode(ctx, launch.StoreMode, stores.computer.Path, stores.binding(), accessrepo.Clock{})
 		if err != nil {
@@ -176,9 +170,6 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 		}
 		// wire: the close of a fresh session.
 		r.session = chats.session()
-		if err = ctx.Err(); err != nil {
-			return err
-		}
 		// open: the Chat journal, over its handoff when this launch has one.
 		err = stores.openJournal(ctx, chats)
 		if err != nil {
@@ -195,9 +186,6 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 		}
 		physical, err := chats.physical()
 		if err != nil {
-			return err
-		}
-		if err = ctx.Err(); err != nil {
 			return err
 		}
 		// open: the result store.
@@ -238,9 +226,6 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 		if err != nil {
 			return err
 		}
-		if err = ctx.Err(); err != nil {
-			return err
-		}
 		// open: the settings document, its mutation route and the folder commands.
 		err = r.openSettings(ctx, settings)
 		if err != nil {
@@ -271,10 +256,7 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 		}
 		// wire: the installed updater. Nothing runs until the host opens it.
 		r.updates = new(releaseArea).updates()
-		// verify: the start is still wanted, and a fresh session holds its claim.
-		if err = ctx.Err(); err != nil {
-			return err
-		}
+		// verify: a fresh session still holds its claim.
 		return r.fresh.Reverify()
 	})
 }

@@ -1029,10 +1029,10 @@ export class Client {
     }
   }
   /**
-   * Asks the engine to give its start up and sees it leave. True only when it
-   * left nothing behind: it says so with status 0, and a death by the signal
-   * means that it had not come to handle it yet, before any write. One that
-   * stays is killed as at any close.
+   * Ends an engine that is still starting and sees it leave. Nothing was asked
+   * of it, and what its start wrote the next one finishes or removes, as after
+   * any kill: true when the signal ended it, or it had left cleanly. One that
+   * had failed by itself, or had to be killed, proves nothing.
    */
   async abandon(): Promise<boolean> {
     if (this.child.exitCode === null && this.child.signalCode === null)

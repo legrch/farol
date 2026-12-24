@@ -1567,12 +1567,12 @@ describe("a start that is given up", () => {
   }
 
   it.each([
-    ["it left nothing behind", 0, null, true],
-    ["it had not come to handle the signal", null, "SIGTERM", true],
-    ["it was already composed", 143, null, false],
+    ["the signal ended it", null, "SIGTERM", true],
+    ["it had left cleanly", 0, null, true],
+    ["it had failed by itself", 1, null, false],
     ["it had to be killed", null, "SIGKILL", false],
   ] as const)(
-    "asks the engine to stop and says whether %s",
+    "ends the starting engine, and tells that %s",
     async (_name, code, signal, clean) => {
       const f = setup();
       const failure = f.start.catch((error: unknown) => error);

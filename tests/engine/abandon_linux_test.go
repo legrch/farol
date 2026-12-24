@@ -3,8 +3,12 @@
 package engine
 
 import (
+	"bytes"
 	"errors"
+	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"syscall"
 	"testing"
 	"time"
@@ -12,28 +16,23 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// The desktop ends a start it no longer wants with SIGTERM and kills an engine
-// that stays past its ordinary close.
+// The desktop ends a start it no longer wants with SIGTERM, which the engine
+// does not handle: it ends at once. Its state is then what a kill leaves, and
+// these tests hold the next start to serving it.
 const closeBound = 5 * time.Second
 
-// departs waits for an engine that was asked to give its start up: it goes by
-// itself, with status 0, and nothing it started stays. One that the signal
-// ended had not come to handle it, and must not have changed a thing.
+// departs waits for an engine the signal was sent to: the signal ended it, and
+// nothing it started stays.
 func (e *engine) departs(t *testing.T, d *disk, asked any) {
 	t.Helper()
 	e.ended = true
 	select {
 	case <-e.exited:
 	case <-time.After(closeBound):
-		t.Fatal(asked, ": the engine stayed")
+		came, reached := d.disarm()
+		t.Fatal(asked, ": the engine stayed; its start came to the call: ", reached, "; its calls: ", came)
 	}
-	switch {
-	case e.exit == nil:
-	case signalled(e.exit):
-		if came := d.changes(); len(came) != 0 {
-			t.Errorf("%v: the signal ended an engine that had changed %v", asked, came)
-		}
-	default:
+	if !signalled(e.exit) {
 		t.Errorf("%v: the engine ended with %v: %s", asked, e.exit, e.stderr)
 	}
 	left := make(chan struct{})
@@ -56,67 +55,88 @@ func signalled(exit error) bool {
 	return is && status.Signaled() && status.Signal() == syscall.SIGTERM
 }
 
-// changes are the recorded calls that are no opens.
-func (d *disk) changes() (changed []step) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	for _, at := range d.order {
-		if at.kind != "open" {
-			changed = append(changed, at)
-		}
+// givenUp starts an engine and ends it while the call at waits.
+func (d *disk) givenUp(t *testing.T, fx *fixture, at step) {
+	t.Helper()
+	d.arm(&at, failure{name: "SIGTERM", then: func(thread int) {
+		_ = unix.Kill(thread, unix.SIGTERM)
+	}})
+	fx.launch(t).departs(t, d, at)
+	if _, reached := d.disarm(); !reached {
+		t.Fatal(at, ": the start did not come to it")
 	}
-	return changed
 }
 
-// used is a fixture whose profile served once, and the port over its disk.
-func used(t *testing.T) (*fixture, *disk) {
+// served is a profile that served a first start, with published settings and an
+// approved folder, and a later one: what every later start finds.
+func served(t *testing.T) (*fixture, *disk, []byte) {
 	t.Helper()
 	fx := newFixture(t)
 	d := newDisk(t, fx)
+	first := fx.start(t)
+	_, document := first.publish("publish-first")
+	folder := filepath.Join(fx.root, "kept")
+	must(t, os.MkdirAll(folder, 0o700))
+	first.approve(folder, "write")
+	_, document = first.publish("publish-approved")
+	first.end(t)
 	fx.start(t).end(t)
-	return fx, d
+	return fx, d, document
 }
 
-// Whatever file call a start had come to, it is given up cleanly, and the start
-// after it serves.
+// Whatever file call a later start had come to, it is given up, and the start
+// after it serves what the profile held.
 func TestAStartIsGivenUpAtAnyOfItsFileCalls(t *testing.T) {
-	fx, d := used(t)
+	fx, d, _ := served(t)
 	d.arm(nil, failure{})
 	e := fx.start(t)
 	order, _ := d.disarm()
 	e.end(t)
-	asked := failure{name: "SIGTERM", then: func(thread int) {
-		_ = unix.Kill(thread, unix.SIGTERM)
-		// The engine's handler has this long while the call still waits.
-		time.Sleep(20 * time.Millisecond)
-	}}
-	for _, at := range order {
-		d.arm(&at, asked)
-		e := fx.launch(t)
-		select {
-		case <-e.exited:
-		case <-time.After(closeBound):
-			came, reached := d.disarm()
-			t.Log("recorded: ", order)
-			t.Fatal(at, ": stayed; reached ", reached, "; came to ", came, e.stderr)
-		}
-		e.departs(t, d, at)
-		if _, reached := d.disarm(); !reached {
-			t.Fatal(at, ": the start did not come to it")
-		}
+	for nth, at := range order {
+		t.Run(fmt.Sprintf("%03d", nth), func(t *testing.T) {
+			fx, d, document := served(t)
+			d.givenUp(t, fx, at)
+			if _, found := fx.start(t).publish("publish-after"); !bytes.Equal(found, document) {
+				t.Errorf("%v: the settings changed: %s", at, found)
+			}
+		})
 		if t.Failed() {
-			return
+			t.Fatal("recorded: ", order)
 		}
 	}
 	t.Logf("given up at each of %d calls", len(order))
-	after := fx.start(t)
-	after.ok("computer.launch.observe", struct{}{}, "")
 }
 
-// Over a slow volume the engine leaves within a few of its calls, not after all
-// of them.
+// A first start is given up like any other: the desktop asks the next one to
+// create for as long as no Access Store is published, over no more than it takes
+// for a profile no engine served.
+func TestAFirstStartIsGivenUpAtAnyOfItsFileCalls(t *testing.T) {
+	begin := func(t *testing.T) (*fixture, *disk) {
+		fx := newFixture(t)
+		fx.first(t)
+		return fx, newDisk(t, fx)
+	}
+	fx, d := begin(t)
+	d.arm(nil, failure{})
+	e := fx.start(t)
+	order, _ := d.disarm()
+	e.end(t)
+	for nth, at := range order {
+		t.Run(fmt.Sprintf("%03d", nth), func(t *testing.T) {
+			fx, d := begin(t)
+			d.givenUp(t, fx, at)
+			fx.recovered(t)
+		})
+		if t.Failed() {
+			t.Fatal("recorded: ", order)
+		}
+	}
+	t.Logf("given up at each of %d calls", len(order))
+}
+
+// Over a slow volume the engine leaves at once, whatever is still ahead of it.
 func TestAStartOverASlowVolumeIsGivenUp(t *testing.T) {
-	fx, d := used(t)
+	fx, d, _ := served(t)
 	d.slow = 100 * time.Millisecond
 	for _, after := range []time.Duration{200 * time.Millisecond, 2 * time.Second, 6 * time.Second} {
 		d.arm(nil, failure{})
@@ -146,7 +166,7 @@ func TestAStartThatWaitsForAPredecessorIsGivenUp(t *testing.T) {
 	case <-time.After(closeBound):
 		t.Fatal("the waiting engine stayed")
 	}
-	if second.exit != nil {
+	if !signalled(second.exit) {
 		t.Errorf("the waiting engine ended with %v: %s", second.exit, second.stderr)
 	}
 	t.Logf("the waiting engine left %s later", time.Since(asked))
