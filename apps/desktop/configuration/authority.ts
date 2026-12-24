@@ -53,6 +53,10 @@ export function authorityFailure(
   reply: Pick<AuthorityReply, "status" | "code">,
 ): Refused {
   const known = codes.safeParse(reply.code).data;
+  // Refused for its write: nothing of the change is saved, which the owner is
+  // told, since what it was to take away is served again by a later core.
+  if (reply.status === "refused" && known === "SETTINGS_WRITE_FAILED")
+    return "SETTINGS_CHANGE_NOT_SAVED";
   if (reply.status !== "unknown") return known ?? "SETTINGS_UNAVAILABLE";
   return unrecordedEffect(
     known ?? "SETTINGS_WRITE_FAILED",

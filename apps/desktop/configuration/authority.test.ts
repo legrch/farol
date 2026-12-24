@@ -38,6 +38,7 @@ describe("the owner's commands over the authority", () => {
     ["refused", "WORKSPACE_LIMIT_REACHED", "WORKSPACE_LIMIT_REACHED"],
     ["refused", "SETTINGS_REVISION_CONFLICT_X", "SETTINGS_UNAVAILABLE"],
     ["refused", undefined, "SETTINGS_UNAVAILABLE"],
+    ["refused", "SETTINGS_WRITE_FAILED", "SETTINGS_CHANGE_NOT_SAVED"],
     ["unknown", "CONNECTOR_STOP_UNCONFIRMED", "CONNECTOR_STOP_UNCONFIRMED"],
     ["unknown", "SETTINGS_WRITE_FAILED", "SETTINGS_WRITE_FAILED"],
     ["unknown", undefined, "SETTINGS_WRITE_FAILED"],

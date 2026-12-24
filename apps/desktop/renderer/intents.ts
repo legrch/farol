@@ -144,6 +144,8 @@ export function actionFeedback(result: Intent): string {
   if (result.state === "refused" && fencesNothing(result.id))
     return "The support file was not saved. Try again, or choose another folder.";
   if (unconfirmedStop(result)) return STOP_UNCONFIRMED;
+  if (result.code === "SETTINGS_CHANGE_NOT_SAVED")
+    return "This change was not saved. Make it again.";
   if (result.state === "unknown" || result.code === "SETTINGS_WRITE_FAILED")
     return "Farol could not confirm the last action. Refresh its saved result before continuing; do not repeat it.";
   if (result.state === "refused")
