@@ -2519,3 +2519,29 @@ it.each([
     });
   },
 );
+
+it("keeps a running operation shown as running although the log has gaps", async () => {
+  const { store, log } = setup();
+  const finish = store.begin(metadata);
+  store.record({ ...metadata, kind: "not a kind" } as never, "done", null, 1);
+  await store.flush(5000);
+  // One torn line, and one write another process failed.
+  log.intercept = (method, body) => {
+    if (method !== "operation.log.snapshot") return undefined;
+    const reply = log.take(method, body) as unknown as {
+      data: { corruptLines: number; diagnostics: { writeFailures: number } };
+    };
+    reply.data.corruptLines = 1;
+    reply.data.diagnostics.writeFailures = 1;
+    return Promise.resolve(reply as never);
+  };
+  const gaps = await store.snapshot(5000);
+  expect(gaps).toMatchObject({
+    corruptLines: 1,
+    writeFailures: 1,
+    droppedEntries: 1,
+  });
+  expect(gaps.activeLifecycleIds).toHaveLength(1);
+  finish("done", null, 1);
+  expect((await store.snapshot(5000)).activeLifecycleIds).toEqual([]);
+});

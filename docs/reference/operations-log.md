@@ -416,6 +416,10 @@ interrupted-command notice is decided only on a complete read and is otherwise
 not written. The support report is a point-in-time view: the desktop first gives
 its queue up to one second to reach the log, and exports whether or not it did.
 
+Damaged lines and lost or dropped writes hide no running operation in Activity:
+the desktop knows what it has under way, and the counts say the log has gaps.
+The support report is narrower and names one only when nothing was lost.
+
 Activity reads the same durable snapshot as Home's Recent activity. It offers
 source/outcome filters, search and expandable details. It renders the newest 100
 entries and adds 100 older ones on request; filters and search read all of them,
