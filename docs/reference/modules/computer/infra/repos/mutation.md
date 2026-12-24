@@ -130,6 +130,12 @@ self-test inventory read through this one qualifier, so none of them refuses
 that store later; the preserved inspections and the retention planner (which
 nothing calls yet) are unchanged and refuse an unnamed chunk.
 
+Builds that no release carried kept these files in `mutations-leftovers/` inside
+the Computer root, where the recovery inspections refuse them. Only a Dev profile
+can hold that directory. The fresh start moves its files to `computer-leftovers/`
+and removes it, when it is a private directory that holds only private stage
+files of one name each. Otherwise it stays as it is.
+
 No other reader moves anything. The staging baseline, the closed-store and
 preserved inspections and the self-test inventory still refuse over a stage file.
 The folder journal reads only `mutations/` and refuses while the stage file of

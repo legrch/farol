@@ -515,3 +515,90 @@ func TestFreshStartRunsOverAKilledOutputPublication(t *testing.T) {
 		}
 	}
 }
+
+// earlier makes the directory that builds no release carried kept the set-aside
+// stage files in, with one file of each name.
+func (s *killedStore) earlier(t *testing.T, mode os.FileMode, names ...string) string {
+	t.Helper()
+	directory := filepath.Join(s.root.Path, earlierAside)
+	if err := os.Mkdir(directory, mode); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(directory, mode); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range names {
+		write(t, filepath.Join(directory, name), []byte("kept "+name), 0600)
+	}
+	return directory
+}
+
+func TestFreshStartMovesTheEarlierDirectoryOfStageFiles(t *testing.T) {
+	s := killed(t)
+	s.publish(t)
+	names := []string{s.stage(), "." + s.key + ".tmp-8899aabbccddeeff"}
+	old := s.earlier(t, 0700, names...)
+	s.unrepeated(t, s.starts(t))
+	gone(t, old)
+	for _, name := range names {
+		holds(t, s.aside(name), "kept "+name)
+	}
+}
+
+func TestFreshStartRemovesAnEmptyEarlierDirectory(t *testing.T) {
+	s := killed(t)
+	old := s.earlier(t, 0700)
+	s.starts(t)
+	gone(t, old)
+	gone(t, s.directory())
+}
+
+// What is not the set-aside files alone stays where it is, for the inspections
+// to refuse as they did.
+func TestFreshStartLeavesAnEarlierDirectoryItCannotProve(t *testing.T) {
+	for name, arrange := range map[string]func(*testing.T, *killedStore) string{
+		"foreign name": func(t *testing.T, s *killedStore) string {
+			return s.earlier(t, 0700, s.stage(), "notes")
+		},
+		"open directory": func(t *testing.T, s *killedStore) string {
+			return s.earlier(t, 0755, s.stage())
+		},
+		"open file": func(t *testing.T, s *killedStore) string {
+			old := s.earlier(t, 0700, s.stage())
+			if err := os.Chmod(filepath.Join(old, s.stage()), 0644); err != nil {
+				t.Fatal(err)
+			}
+			return old
+		},
+		"second name": func(t *testing.T, s *killedStore) string {
+			old := s.earlier(t, 0700, s.stage())
+			if err := os.Link(filepath.Join(old, s.stage()), filepath.Join(s.state(), "other")); err != nil {
+				t.Fatal(err)
+			}
+			return old
+		},
+		"link": func(t *testing.T, s *killedStore) string {
+			target := filepath.Join(s.state(), "other")
+			if err := os.Mkdir(target, 0700); err != nil {
+				t.Fatal(err)
+			}
+			write(t, filepath.Join(target, s.stage()), []byte("kept"), 0600)
+			old := filepath.Join(s.root.Path, earlierAside)
+			if err := os.Symlink(target, old); err != nil {
+				t.Fatal(err)
+			}
+			return old
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := killed(t)
+			old := arrange(t, s)
+			before := entries(t, old)
+			s.starts(t)
+			if after := entries(t, old); !slices.Equal(before, after) {
+				t.Fatalf("the earlier directory changed: %v, then %v", before, after)
+			}
+			gone(t, s.directory())
+		})
+	}
+}

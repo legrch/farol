@@ -19,6 +19,10 @@ import (
 // names, and lists nothing beside them. No reader lists it.
 const asideName = "computer-leftovers"
 
+// earlierAside is where builds that no release carried kept these files, inside
+// the Computer root. Only a Dev profile can hold it.
+const earlierAside = "mutations-leftovers"
+
 // stageMark is what stage puts between a record key and its random suffix.
 const stageMark = ".tmp-"
 
@@ -54,6 +58,9 @@ func (r *Repository) setAsideStages(ctx context.Context) error {
 	if !ok || r.ready(ctx) != nil {
 		return nil
 	}
+	if err := d.adoptEarlierAside(ctx); err != nil {
+		return err
+	}
 	found := d.leftovers(ctx)
 	if len(found) == 0 {
 		return nil
@@ -65,29 +72,18 @@ func (r *Repository) setAsideStages(ctx context.Context) error {
 // and recognizable stage files. Any other name or shape, and any doubt, gives
 // none, so that nothing is moved.
 func (d *disk) leftovers(ctx context.Context) []leftover {
-	fd, err := unix.Openat(d.dir, ".", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
-	if err != nil {
+	listed, ok := entryNames(ctx, d.dir)
+	if !ok {
 		return nil
 	}
-	directory := os.NewFile(uintptr(fd), "mutation-leftovers")
-	defer directory.Close()
 	var records, stages []string
-	for {
-		names, err := directory.Readdirnames(256)
-		for _, name := range names {
-			switch {
-			case validKey(name):
-				records = append(records, name)
-			case stagedKey(name) != "":
-				stages = append(stages, name)
-			default:
-				return nil
-			}
-		}
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		if err != nil || len(names) == 0 || ctx.Err() != nil {
+	for _, name := range listed {
+		switch {
+		case validKey(name):
+			records = append(records, name)
+		case stagedKey(name) != "":
+			stages = append(stages, name)
+		default:
 			return nil
 		}
 	}
@@ -98,7 +94,7 @@ func (d *disk) leftovers(ctx context.Context) []leftover {
 	// linked is the inode a record shares with its own stage file.
 	linked := make(map[string]uint64, len(stages))
 	for _, name := range stages {
-		s, ok := d.stageFile(name)
+		s, ok := d.stageFile(d.dir, name)
 		if !ok {
 			return nil
 		}
@@ -125,17 +121,89 @@ func (d *disk) leftovers(ctx context.Context) []leftover {
 	return found
 }
 
+// entryNames lists a held directory, false where the listing is not complete.
+func entryNames(ctx context.Context, dir int) ([]string, bool) {
+	fd, err := unix.Openat(dir, ".", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return nil, false
+	}
+	directory := os.NewFile(uintptr(fd), "mutation-leftovers")
+	defer directory.Close()
+	var listed []string
+	for {
+		names, err := directory.Readdirnames(256)
+		listed = append(listed, names...)
+		if errors.Is(err, io.EOF) {
+			return listed, true
+		}
+		if err != nil || len(names) == 0 || ctx.Err() != nil {
+			return nil, false
+		}
+	}
+}
+
+// adoptEarlierAside moves the stage files of the earlier directory to where they
+// are kept now and removes it. It takes only what setting aside could have put
+// there, a private directory of private stage files of one name each. Anything
+// else stays for the inspections to refuse.
+func (d *disk) adoptEarlierAside(ctx context.Context) (result error) {
+	computer := d.pins[len(d.pins)-2].fd
+	old, err := unix.Openat(computer, earlierAside, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return nil
+	}
+	aside := -1
+	defer func() {
+		for _, fd := range []int{aside, old} {
+			if fd >= 0 && unix.Close(fd) != nil && result == nil {
+				result = unknown()
+			}
+		}
+	}()
+	s, err := descriptor.Stat(old)
+	if err != nil || !descriptor.Private(s, unix.S_IFDIR, 0700, d.root.OwnerUID) {
+		return nil
+	}
+	names, ok := entryNames(ctx, old)
+	if !ok {
+		return nil
+	}
+	for _, name := range names {
+		found, ok := d.stageFile(old, name)
+		if !ok || stagedKey(name) == "" || found.Nlink != 1 {
+			return nil
+		}
+	}
+	if len(names) > 0 {
+		if aside, err = d.aside(); err != nil {
+			return err
+		}
+		for _, name := range names {
+			if moveAside(old, name, aside) != nil {
+				return unknown()
+			}
+		}
+		if unix.Fsync(aside) != nil || unix.Fsync(old) != nil {
+			return unknown()
+		}
+	}
+	if d.check() != nil || unix.Unlinkat(computer, earlierAside, unix.AT_REMOVEDIR) != nil || unix.Fsync(computer) != nil {
+		return unknown()
+	}
+	return nil
+}
+
 // stageFile opens one stage file without following links and requires the shape
 // stage gives it: a private regular file of this user, no larger than a record,
 // with one name, or two after a publication that did not finish.
-func (d *disk) stageFile(name string) (unix.Stat_t, bool) {
+func (d *disk) stageFile(dir int, name string) (unix.Stat_t, bool) {
 	var s, named unix.Stat_t
-	fd, err := unix.Openat(d.dir, name, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	fd, err := unix.Openat(dir, name, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return s, false
 	}
 	s, err = descriptor.Stat(fd)
-	if unix.Close(fd) != nil || err != nil || unix.Fstatat(d.dir, name, &named, unix.AT_SYMLINK_NOFOLLOW) != nil || !descriptor.Stable(s, named) {
+	if unix.Close(fd) != nil || err != nil || unix.Fstatat(dir, name, &named, unix.AT_SYMLINK_NOFOLLOW) != nil || !descriptor.Stable(s, named) {
 		return s, false
 	}
 	return s, uint32(s.Mode)&unix.S_IFMT == unix.S_IFREG && uint32(s.Mode)&07777 == 0600 && s.Uid == d.root.OwnerUID &&
@@ -184,7 +252,7 @@ func (d *disk) setAside(found []leftover) (result error) {
 		}
 	}()
 	for _, l := range found {
-		now, ok := d.stageFile(l.name)
+		now, ok := d.stageFile(d.dir, l.name)
 		if !ok || !descriptor.Same(now, l.found) || now.Nlink != l.found.Nlink || d.check() != nil {
 			return unavailable()
 		}
