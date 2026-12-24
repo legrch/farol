@@ -203,7 +203,7 @@ func TestAKillDuringAFolderChangeLeavesOneWholeDocument(t *testing.T) {
 				must(t, os.WriteFile(leftover, []byte("{"), 0600))
 
 				next := fx.start(t)
-				state, shown := next.resumes(kind == "remove" && !applied)
+				state, shown := next.publishesNext(kind == "remove" && !applied)
 				held := folders(t, shown)
 				if state.Served != "granted" || held[other] != folders(t, saved)[other] || held[fx.workspace] != fx.folder {
 					t.Fatalf("the next engine shows %s %v, saved %v", state.Served, held, folders(t, saved))

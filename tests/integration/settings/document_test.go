@@ -537,7 +537,7 @@ func (d *desktop) keeps(ctx context.Context) {
 	kept := answered(d.service.Change(ctx, service.ChangeCommand{Keep: true,
 		Edit: func(held *document.Object) (*document.Object, error) { return held, nil }}))
 	if kept.Status != service.Done || kept.Withheld || d.fileDigest() != file {
-		d.t.Fatalf("keeping the saved settings: %s %s", kept.Status, kept.Code)
+		d.t.Fatalf("keeping the saved settings: %v %s", kept.Status, kept.Code)
 	}
 	d.step, d.events, d.plain = step, events, plain
 }

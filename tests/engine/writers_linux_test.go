@@ -166,7 +166,7 @@ func (fx *fixture) recovers(t *testing.T, client tunnel, removed bool) {
 		t.Error("the recovery refuses what was left:", err, fx.remains(t))
 	}
 	next := fx.start(t)
-	state, _ := next.resumes(removed)
+	state, _ := next.publishesNext(removed)
 	if found := fx.temporaries(t); len(found) != 0 {
 		t.Error("temporaries after the next start:", found)
 	}
