@@ -144,7 +144,7 @@ func (s *Service) begin(ctx context.Context, selected Selection, request EditInp
 	if err != nil {
 		return nil, err
 	}
-	if err := s.fenced(snapshot); err != nil {
+	if err := s.fenced(snapshot, request.WorkspaceID); err != nil {
 		return nil, err
 	}
 	if snapshot.Pending != nil || snapshot.Current.Generation != selected.ComputerGeneration {
@@ -188,7 +188,7 @@ func (s *Service) execute(ctx context.Context, permit *Permit) (*Outcome, error)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.fenced(snapshot); err != nil {
+	if err := s.fenced(snapshot, a.binding.WorkspaceID); err != nil {
 		return nil, err
 	}
 	if !samePending(snapshot.Pending, &a.binding) || snapshot.Current.Generation != a.binding.ComputerGeneration {
@@ -301,7 +301,7 @@ func (s *Service) ack(ctx context.Context, receipt *Receipt) error {
 
 // freeze blocks new writes before checking this lifetime. ACK is
 // delivery only; unresolved/restored/memory-only effects forbid clean retirement
-// until the folder was checked after it.
+// until the folder of each was checked after it.
 // This never retires the actual engine/journal; root must check that owner too.
 func (s *Service) freeze(ctx context.Context) error {
 	s.gate.Lock()
@@ -310,30 +310,37 @@ func (s *Service) freeze(ctx context.Context) error {
 	if s.publicationFence {
 		return ErrFenced
 	}
-	uncertain := false
+	var uncertain []string
 	for _, a := range s.attempts {
-		if !a.settled && !a.uncertain {
+		switch {
+		case a.uncertain:
+			uncertain = append(uncertain, a.binding.WorkspaceID)
+		case !a.settled:
 			return ErrEffectUnsettled
 		}
-		uncertain = uncertain || a.uncertain
 	}
-	if !uncertain {
+	if len(uncertain) == 0 {
 		return nil
 	}
 	snapshot, err := s.load(ctx)
 	if err != nil {
 		return err
 	}
-	return s.fenced(snapshot)
+	return s.fenced(snapshot, uncertain...)
 }
 
 // fenced refuses while the effect of an attempt is uncertain. That ends for the
 // attempts after it, never for itself: once its receipt is acknowledged, which
-// takes the recorded invalidation, only a later check of the folder can say that
-// it is checked, and what a new edit then replaces is read anew.
-func (s *Service) fenced(snapshot Snapshot) error {
+// takes the recorded invalidation, only a later check can name a folder as
+// checked, and what a new edit then replaces is read anew. The check has to be
+// of the folders asked about: that of another says nothing about them.
+func (s *Service) fenced(snapshot Snapshot, folders ...string) error {
 	for _, a := range s.attempts {
-		if a.uncertain && (!snapshot.Checked || a.receipt == nil || !a.receipt.acknowledged) {
+		if !a.uncertain {
+			continue
+		}
+		if a.receipt == nil || !a.receipt.acknowledged || snapshot.Checked == "" ||
+			slices.ContainsFunc(folders, func(folder string) bool { return folder != snapshot.Checked }) {
 			return ErrEffectUnsettled
 		}
 	}
@@ -493,7 +500,10 @@ func (s *Service) save(ctx context.Context, expected Snapshot, next *Pending, in
 	if err == nil && out.Publication == NotWritten && out.Readback == nil {
 		return ErrNotWritten
 	}
-	wanted := Snapshot{Revision: expected.Revision + 1, Current: expected.Current, Pending: next, VerificationInvalidated: expected.VerificationInvalidated || invalidate, Checked: expected.Checked && !invalidate}
+	wanted := Snapshot{Revision: expected.Revision + 1, Current: expected.Current, Pending: next, VerificationInvalidated: expected.VerificationInvalidated || invalidate, Checked: expected.Checked}
+	if invalidate {
+		wanted.Checked = ""
+	}
 	// An invalidation that takes Shell away changes what is approved, so the
 	// writer moves the approval generation with it, by one.
 	if invalidate && out.Readback != nil && out.Readback.Current.Generation == expected.Current.Generation+1 {

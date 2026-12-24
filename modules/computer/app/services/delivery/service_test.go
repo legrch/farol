@@ -41,9 +41,9 @@ func (m *memoryStore) CompareAndSet(ctx context.Context, c Change) (SaveResult, 
 }
 
 // check is what a passed check of the folder leaves.
-func (m *memoryStore) check() {
+func (m *memoryStore) check(folder string) {
 	m.snapshot.Revision++
-	m.snapshot.VerificationInvalidated, m.snapshot.Checked = false, true
+	m.snapshot.VerificationInvalidated, m.snapshot.Checked = false, folder
 }
 func (m *memoryStore) commit(c Change) SaveResult {
 	if !sameSnapshot(c.Expected, m.snapshot) {
@@ -52,7 +52,9 @@ func (m *memoryStore) commit(c Change) SaveResult {
 	m.snapshot.Revision++
 	m.snapshot.Pending = clonePending(c.Next)
 	m.snapshot.VerificationInvalidated = m.snapshot.VerificationInvalidated || c.InvalidateVerification
-	m.snapshot.Checked = m.snapshot.Checked && !c.InvalidateVerification
+	if c.InvalidateVerification {
+		m.snapshot.Checked = ""
+	}
 	readback := cloneSnapshot(m.snapshot)
 	return SaveResult{Publication: Committed, Readback: &readback}
 }
@@ -583,7 +585,7 @@ func TestOutcomeRetentionAndUIACKCannotSettleEffectFence(t *testing.T) {
 			// A check that failed takes the mark away too, and proves nothing.
 			store.snapshot.VerificationInvalidated = false
 			fenced("after a check that failed")
-			store.check()
+			store.check(request().WorkspaceID)
 			_, err = s.begin(context.Background(), selected(s, "op"), request())
 			requireError(t, err, ErrConsumed)
 			next := begin(t, s, "next")
@@ -620,13 +622,52 @@ func TestAFolderCheckLiftsNoFenceOfAnUnreadOutcome(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		store.check()
+		store.check(request().WorkspaceID)
 		_, err := s.begin(context.Background(), selected(s, "next"), request())
 		requireError(t, err, ErrEffectUnsettled)
 		requireError(t, s.freeze(context.Background()), ErrEffectUnsettled)
 		if o.executes != 1 {
 			t.Fatal(read, "a second edit was sent")
 		}
+	}
+}
+
+// A passed check speaks for its own folder alone: beside an uncertain edit in one
+// folder, the check of another lets an edit into that other, but none into the
+// first, and no retirement passes for a clean one.
+func TestTheCheckOfAnotherFolderSettlesNothingOfThisOne(t *testing.T) {
+	s, store, o := setup(t)
+	p := begin(t, s, "op")
+	o.out = unknownResult(p.Binding())
+	if _, err := s.execute(context.Background(), p); err != nil {
+		t.Fatal(err)
+	}
+	r, err := s.offer(context.Background(), p.Binding())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.ack(context.Background(), r); err != nil {
+		t.Fatal(err)
+	}
+	store.check(fixtureID("elsewhere"))
+	_, err = s.begin(context.Background(), selected(s, "same folder"), request())
+	requireError(t, err, ErrEffectUnsettled)
+	requireError(t, s.freeze(context.Background()), ErrEffectUnsettled)
+	s.retired = false // The next look is another run of the same.
+	elsewhere := request()
+	elsewhere.WorkspaceID = fixtureID("elsewhere")
+	other, err := s.begin(context.Background(), selected(s, "other folder"), elsewhere)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.ack(context.Background(), offered(t, s, o, other)); err != nil {
+		t.Fatal(err)
+	}
+	requireError(t, s.freeze(context.Background()), ErrEffectUnsettled)
+	s.retired = false
+	store.check(p.Binding().WorkspaceID)
+	if err = s.freeze(context.Background()); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -645,7 +686,7 @@ func TestAnUnreadFolderCheckKeepsRetirementFenced(t *testing.T) {
 	if err = s.ack(context.Background(), r); err != nil {
 		t.Fatal(err)
 	}
-	store.check()
+	store.check(request().WorkspaceID)
 	ctx, cancel := context.WithCancel(context.Background())
 	store.loadHook = func(context.Context) { cancel() }
 	requireError(t, s.freeze(ctx), context.Canceled)

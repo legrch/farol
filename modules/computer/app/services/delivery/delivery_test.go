@@ -410,7 +410,7 @@ func TestDeliveryGoesOnAfterALostEdit(t *testing.T) {
 	if _, err := f.apply("too soon"); !errors.Is(err, ErrEffectUnsettled) || f.outcomes.executes != 0 {
 		t.Fatal("an edit before the folder's check:", err)
 	}
-	f.store.check()
+	f.store.check(request().WorkspaceID)
 	next, err := f.apply("next")
 	if err != nil || next.Offer.Outcome.Phase != "completed" || f.outcomes.executes != 1 ||
 		f.outcomes.selected.OperationID != fixtureID("next") {

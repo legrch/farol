@@ -56,7 +56,9 @@ func (p *pended) CompareAndSet(ctx context.Context, c delivery.Change) (delivery
 	p.snapshot.Revision++
 	p.snapshot.Pending = c.Next
 	p.snapshot.VerificationInvalidated = p.snapshot.VerificationInvalidated || c.InvalidateVerification
-	p.snapshot.Checked = p.snapshot.Checked && !c.InvalidateVerification
+	if c.InvalidateVerification {
+		p.snapshot.Checked = ""
+	}
 	readback := p.snapshot
 	return delivery.SaveResult{Publication: delivery.Committed, Readback: &readback}, nil
 }

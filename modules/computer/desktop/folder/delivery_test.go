@@ -66,7 +66,7 @@ func TestThePendingEditIsReplacedOverExactlyWhatWasRead(t *testing.T) {
 	ctx := context.Background()
 	s, _, _ := slots(t, "ready")
 	before, err := s.Load(ctx)
-	if err != nil || before.Pending != nil || before.Current.Generation == 0 || before.Current.ComputerID == "" || !before.Checked {
+	if err != nil || before.Pending != nil || before.Current.Generation == 0 || before.Current.ComputerID == "" || before.Checked == "" {
 		t.Fatal(before, err)
 	}
 	change := begun(before)
@@ -84,7 +84,7 @@ func TestThePendingEditIsReplacedOverExactlyWhatWasRead(t *testing.T) {
 		t.Fatal(after, err)
 	}
 	cleared, err := s.CompareAndSet(ctx, delivery.Change{Expected: after, InvalidateVerification: true})
-	if err != nil || cleared.Publication != delivery.Committed || cleared.Readback.Pending != nil || !cleared.Readback.VerificationInvalidated || cleared.Readback.Checked {
+	if err != nil || cleared.Publication != delivery.Committed || cleared.Readback.Pending != nil || !cleared.Readback.VerificationInvalidated || cleared.Readback.Checked != "" {
 		t.Fatal(cleared, err)
 	}
 }
