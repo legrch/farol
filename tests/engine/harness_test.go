@@ -49,6 +49,9 @@ var binary string
 // environment the engine starts with.
 var engineFlags, engineEnvironment []string
 
+// faultSample is how far apart the cases are that the fault table runs.
+var faultSample = 1
+
 func TestMain(m *testing.M) {
 	// Run as a copy under the client's name, this binary is the stand-in.
 	if filepath.Base(os.Args[0]) == standInName {
@@ -88,6 +91,9 @@ type fixture struct {
 	client *tunnel
 	// folder is the approved folder's name, which the engine gave it.
 	folder string
+	// launch changes how the engine's process is started, and answers what is
+	// to be done once it was.
+	launch func(*testing.T, *exec.Cmd) func()
 }
 
 type ending int
@@ -305,6 +311,11 @@ type engine struct {
 	fresh bool
 	// pushes counts what the desktop told this engine of itself.
 	pushes int
+	// asks counts what a case asked this engine again.
+	asks int
+	// recovery is the key change the engine says it can still settle, which the
+	// window names when the owner connects again.
+	recovery *wire.ComputerCustodyRecovery
 }
 
 // serve is the command of a desktop that qualified this profile for mutation
@@ -335,6 +346,20 @@ func (fx *fixture) serve(lifetime string) *exec.Cmd {
 // start launches serve and completes the handshake.
 func (fx *fixture) start(t *testing.T) *engine {
 	t.Helper()
+	e := fx.spawn(t)
+	hello := e.ok("core.handshake", e.hello(), "")
+	e.context = &hello.Context
+	e.identity = data[wire.Identity](t, "Identity", hello)
+	return e
+}
+
+func (e *engine) hello() wire.Handshake {
+	return wire.Handshake{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: buildID, ProfileId: profileID}
+}
+
+// spawn launches serve, which has not been spoken to yet.
+func (fx *fixture) spawn(t *testing.T) *engine {
+	t.Helper()
 	e := &engine{fx: fx, stderr: &bytes.Buffer{}, exited: make(chan struct{})}
 	lifetime := "host-" + strconv.FormatInt(time.Now().UnixNano(), 36)
 	e.lifetime = lifetime
@@ -346,7 +371,12 @@ func (fx *fixture) start(t *testing.T) *engine {
 	receive, send, err := os.Pipe()
 	must(t, err)
 	e.command.Stdout = send
+	begun := func() {}
+	if fx.launch != nil {
+		begun = fx.launch(t, e.command)
+	}
 	must(t, e.command.Start())
+	begun()
 	must(t, send.Close())
 	e.input = input
 	go func() { e.exit = e.command.Wait(); close(e.exited) }()
@@ -367,9 +397,6 @@ func (fx *fixture) start(t *testing.T) *engine {
 			e.end(t)
 		}
 	})
-	hello := e.ok("core.handshake", wire.Handshake{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: buildID, ProfileId: profileID}, "")
-	e.context = &hello.Context
-	e.identity = data[wire.Identity](t, "Identity", hello)
 	return e
 }
 

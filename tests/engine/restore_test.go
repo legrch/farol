@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -151,6 +152,82 @@ func TestARefusedNarrowingStaysHeldThroughAStopConfirmedLater(t *testing.T) {
 		t.Fatalf("the owner's write published nothing: %+v", made.State)
 	}
 	next.end(t)
+}
+
+// The core that wrote an original Stop which has no answer publishes nothing
+// for as long as it lives. The owner's settings are saved all the same, a write
+// the disk refuses fences nothing, and the next core serves the file.
+func TestSettingsAreSavedWhileAnOriginalStopIsPending(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes past the folder's mode")
+	}
+	t.Parallel()
+	// A member that never leaves ends the change unconfirmed.
+	fx, e, _ := changing(t, true)
+	address := fx.runs(t)[0]
+	removed := e.changed(e.ok("computer.authority.change", fx.takeAway(), "take-away"))
+	if removed.Status != "unknown" || fx.unfinished(t) == "" {
+		t.Fatalf("the change: %s %s, the Stop %q", removed.Status, value(removed.Code), fx.unfinished(t))
+	}
+	e.readable("publish-pending")
+
+	prefer := func(operation, open string) string {
+		return e.recorded(operation, "general", map[string]any{"openAtLaunch": open, "sidebarDefault": "rail", "activityDetail": "technical"})
+	}
+	if got := prefer("first", "activity"); got != "done" {
+		t.Fatal("a preference while the Stop is pending:", got)
+	}
+	must(t, os.Chmod(fx.state, 0o500))
+	t.Cleanup(func() { _ = os.Chmod(fx.state, 0o700) })
+	if got := prefer("refused", "browser"); got != "refused SETTINGS_WRITE_FAILED" {
+		t.Fatal("the write the folder refuses:", got)
+	}
+	must(t, os.Chmod(fx.state, 0o700))
+	e.readable("publish-still-pending")
+	if got := prefer("second", "computer"); got != "done" {
+		t.Fatal("a preference after a refused write:", got)
+	}
+	if served, fault := e.served(); served != "none" {
+		t.Fatal("served while the Stop is pending:", served, fault)
+	}
+
+	e.kill(t)
+	gone(t, address)
+	next := fx.start(t)
+	state, document := next.publish("publish-next")
+	var kept struct {
+		General struct{ OpenAtLaunch string } `json:"general"`
+	}
+	must(t, json.Unmarshal(document, &kept))
+	if state.Served != "granted" || kept.General.OpenAtLaunch != "computer" {
+		t.Fatalf("the next core serves %s: %s", state.Served, document)
+	}
+	next.end(t)
+}
+
+// served is what the window is shown to be served now.
+func (e *engine) served() (string, string) {
+	e.t.Helper()
+	outcome := e.call("computer.settings.document.next", wire.SettingsDocumentNext{After: "0", DeadlineMillis: soon(time.Second)}, "")
+	if outcome.Status != "ok" {
+		return "none", outcome.Status + " " + value(outcome.Code)
+	}
+	state := data[wire.SettingsDocumentState](e.t, "SettingsDocumentState", outcome)
+	return state.Served, value(state.Error)
+}
+
+// recorded is a change of the document and what was answered.
+func (e *engine) recorded(operation, kind string, input any) string {
+	e.t.Helper()
+	raw, err := json.Marshal(input)
+	must(e.t, err)
+	outcome := e.call("computer.settings.document.change", wire.SettingsDocumentChange{Kind: kind,
+		Now: time.Now().UTC().Format("2006-01-02T15:04:05.000Z"), Input: string(raw)}, operation)
+	if outcome.Status != "ok" {
+		return strings.TrimSpace(outcome.Status + " " + value(outcome.Code))
+	}
+	answer := data[wire.SettingsDocumentAnswer](e.t, "SettingsDocumentAnswer", outcome)
+	return strings.TrimSpace(answer.Status + " " + value(answer.Code))
 }
 
 // A check writes when it fails and before it has succeeded, and so does the
