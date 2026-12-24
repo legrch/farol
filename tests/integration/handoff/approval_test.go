@@ -104,7 +104,7 @@ func (m *machine) selectCodex(version string) {
 			"schemaSha256": strings.Repeat(map[string]string{"message": "8", "interrupt": "9"}[kind], 64)}
 	}
 	// As the desktop states it: a schema it read and found no message proof in.
-	if !slices.Contains(m.controls, "message") && !m.unread {
+	if !slices.Contains(m.controls, "message") && !m.unreadSchema {
 		controls["messageLacking"] = true
 	}
 	m.version = version

@@ -95,14 +95,14 @@ func TestACorrectionIsNotGivenUpBeforeCodexIsCheckedAgain(t *testing.T) {
 			}
 			m.disconnect()
 			proofs := m.controls
-			m.controls, m.unread = []string{"interrupt"}, true
+			m.controls, m.unreadSchema = []string{"interrupt"}, true
 			m.selectCodex(m.version)
 			m.connect()
 			if seen := m.status(made); text(seen.Row.Pending) != "message" || seen.Row.Lifecycle != "running" {
 				t.Fatalf("status after a check that read no proof %+v pending %s", seen, text(seen.Row.Pending))
 			}
 			m.disconnect()
-			m.controls, m.unread = proofs, false
+			m.controls, m.unreadSchema = proofs, false
 			state, code := "known", ""
 			if !keeps {
 				m.controls, state, code = []string{"interrupt"}, "outcome_unknown", "TASK_OUTCOME_NEVER_KNOWN"
