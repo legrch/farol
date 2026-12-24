@@ -106,6 +106,8 @@ host.clear-codex-tasks
 host.codex-base-schema
 host.codex-followup-schema
 host.codex-handoff-schema
+host.codex-interrupt-schema
+host.codex-message-schema
 host.configure-codex-tasks
 host.discover-codex
 host.refresh-codex-task-models
@@ -540,6 +542,7 @@ CODEX_HOST_FOLLOWUP_UNAVAILABLE
 CODEX_HOST_HANDOFF_UNAVAILABLE
 CODEX_HOST_HOME_UNSAFE
 CODEX_HOST_INCOMPATIBLE
+CODEX_HOST_INTERRUPT_UNAVAILABLE
 CODEX_HOST_MESSAGE_UNAVAILABLE
 CODEX_HOST_MODEL_UNAVAILABLE
 CODEX_HOST_NOT_CONFIGURED

@@ -10,10 +10,12 @@ import {
   inspectCodexFollowupHostContract,
   CODEX_VERSION_OUTPUT,
   inspectCodexMessageHostContract,
+  inspectCodexInterruptHostContract,
   type CodexHostContract,
   type CodexHandoffHostContract,
   type CodexFollowupSchemaWitness,
   type CodexMessageSchemaWitness,
+  type CodexInterruptSchemaWitness,
 } from "./contract";
 
 const NO_FOLLOW = fsConstants.O_NOFOLLOW ?? 0;
@@ -62,6 +64,13 @@ type TaskSourceFailure =
   | "CODEX_HOST_TASK_SOURCE_CHANGED"
   | "CODEX_HOST_TASK_SOURCE_UNCONFIRMED";
 
+// What the two further control inspectors may refuse with. It is held in memory
+// only, so the saved handoff and follow-up codes stay what they are.
+type TaskControlRefusal =
+  | TaskSourceFailure
+  | "CODEX_HOST_MESSAGE_UNAVAILABLE"
+  | "CODEX_HOST_INTERRUPT_UNAVAILABLE";
+
 /** Generated source evidence only; neither a serving grant nor Task admission. */
 export type CodexTaskSourceWitness<T> = TaskSourceBinding &
   (
@@ -77,9 +86,16 @@ export type CodexHostProbe = CodexHostContract &
       handoff: CodexTaskSourceWitness<CodexHandoffHostContract>;
       followup: CodexTaskSourceWitness<CodexFollowupSchemaWitness>;
     }>;
-    // Null leaves create and follow-up of a handed off task unproven. It is held
-    // in memory only: no saved form has a place for it.
+    // Null leaves create and follow-up of a handed off task unproven, and null
+    // below leaves its stop unproven. Both are held in memory only: no saved
+    // form has a place for them.
     handoffMessage: CodexMessageSchemaWitness | null;
+    handoffInterrupt: CodexInterruptSchemaWitness | null;
+    // Why either is null although the saved project handoff is supported.
+    handoffRefused: Readonly<{
+      message: TaskControlRefusal | null;
+      interrupt: TaskControlRefusal | null;
+    }>;
   }>;
 
 type ProbeDependencies = Readonly<{ run?: CodexProbeRunner }>;
@@ -243,6 +259,49 @@ async function inspectTaskSource<T>(
   }
 }
 
+type Control<W> = Readonly<{
+  witness: W | null;
+  refused: TaskControlRefusal | null;
+}>;
+
+async function inspectControl<W>(
+  inspect: () => Promise<W>,
+): Promise<Control<W>> {
+  try {
+    return { witness: await inspect(), refused: null };
+  } catch (error) {
+    const code = error instanceof Error ? error.message : "";
+    switch (code) {
+      case "CODEX_HOST_SCHEMA_UNSAFE":
+      case "CODEX_HOST_SCHEMA_INVALID":
+      case "CODEX_HOST_HANDOFF_UNAVAILABLE":
+      case "CODEX_HOST_MESSAGE_UNAVAILABLE":
+      case "CODEX_HOST_INTERRUPT_UNAVAILABLE":
+        return { witness: null, refused: code };
+      default:
+        return {
+          witness: null,
+          refused: "CODEX_HOST_TASK_SOURCE_UNCONFIRMED",
+        };
+    }
+  }
+}
+
+// A control witness stands only over the supported handoff it was read with.
+// Without one there is nothing to add to what the handoff itself says.
+function bound<W extends Readonly<{ baseSchemaSha256: string }>>(
+  control: Control<W>,
+  handoff: CodexTaskSourceWitness<CodexHandoffHostContract>,
+): Control<W> {
+  if (handoff.status !== "supported") return { witness: null, refused: null };
+  if (
+    control.witness !== null &&
+    control.witness.baseSchemaSha256 !== handoff.contract.schemaSha256
+  )
+    return { witness: null, refused: "CODEX_HOST_TASK_SOURCE_CHANGED" };
+  return control;
+}
+
 export async function probeCodexHost(
   input: Readonly<{
     executablePath: string;
@@ -322,10 +381,12 @@ export async function probeCodexHost(
     let followup = await inspectTaskSource(binding, () =>
       inspectCodexFollowupHostContract(schemaRoot, versionOutput),
     );
-    let handoffMessage = await inspectCodexMessageHostContract(
-      schemaRoot,
-      versionOutput,
-    ).catch(() => null);
+    const message = await inspectControl(() =>
+      inspectCodexMessageHostContract(schemaRoot, versionOutput),
+    );
+    const interrupt = await inspectControl(() =>
+      inspectCodexInterruptHostContract(schemaRoot, versionOutput),
+    );
     // All parsers consume this one generated directory before cleanup. Retain
     // the original base result even when additional evidence is unsupported.
     // A second source read/hash is not another executable/schema invocation.
@@ -369,17 +430,21 @@ export async function probeCodexHost(
       };
       followup = { ...handoff };
     }
-    if (
-      handoff.status !== "supported" ||
-      handoffMessage?.baseSchemaSha256 !== handoff.contract.schemaSha256
-    )
-      handoffMessage = null;
+    const controls = {
+      message: bound(message, handoff),
+      interrupt: bound(interrupt, handoff),
+    };
     return {
       executablePath: pinned.canonicalPath,
       executableSha256: pinned.sha256,
       ...contract,
       taskSource: { handoff, followup },
-      handoffMessage,
+      handoffMessage: controls.message.witness,
+      handoffInterrupt: controls.interrupt.witness,
+      handoffRefused: {
+        message: controls.message.refused,
+        interrupt: controls.interrupt.refused,
+      },
     };
   } finally {
     await fs.rm(work, { recursive: true, force: true }).catch(() => undefined);

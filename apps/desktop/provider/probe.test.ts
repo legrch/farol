@@ -542,6 +542,47 @@ describe("Codex host probe", () => {
   });
 });
 
+// What a host that can stop one exact turn adds to the Task schema.
+async function writeInterruptSchema(root: string): Promise<void> {
+  const params = {
+    type: "object",
+    required: ["threadId", "turnId"],
+    properties: { threadId: { type: "string" }, turnId: { type: "string" } },
+  };
+  await fs.writeFile(
+    path.join(root, "v2/TurnInterruptParams.json"),
+    JSON.stringify(params),
+  );
+  await fs.writeFile(
+    path.join(root, "v2/TurnInterruptResponse.json"),
+    JSON.stringify({ type: "object" }),
+  );
+  const file = path.join(root, "ClientRequest.json");
+  const client = JSON.parse(await fs.readFile(file, "utf8")) as {
+    oneOf: unknown[];
+    definitions: Record<string, unknown>;
+  };
+  client.oneOf.push({
+    type: "object",
+    required: ["id", "method", "params"],
+    properties: {
+      method: { type: "string", enum: ["turn/interrupt"] },
+      params: { $ref: "#/definitions/TurnInterruptParams" },
+    },
+  });
+  client.definitions.TurnInterruptParams = params;
+  await fs.writeFile(file, JSON.stringify(client));
+  const list = path.join(root, "v2/ThreadTurnsListResponse.json");
+  const turns = JSON.parse(await fs.readFile(list, "utf8")) as {
+    definitions: Record<string, unknown>;
+  };
+  turns.definitions.TurnStatus = {
+    type: "string",
+    enum: ["completed", "interrupted", "failed", "inProgress"],
+  };
+  await fs.writeFile(list, JSON.stringify(turns));
+}
+
 function fakeSchemaRunner(
   write: (schemaRoot: string) => Promise<void>,
 ): ReturnType<typeof vi.fn<CodexProbeRunner>> {
@@ -580,12 +621,17 @@ describe("Task source witnesses from the original generated schema run", () => {
     const {
       taskSource,
       handoffMessage,
+      handoffInterrupt,
+      handoffRefused,
       executablePath,
       executableSha256,
       ...contract
     } = result;
     expect(contract).toEqual(base);
     expect(handoffMessage).toBeNull();
+    expect(handoffInterrupt).toBeNull();
+    // The handoff's own refusal is the one to name.
+    expect(handoffRefused).toEqual({ message: null, interrupt: null });
     expect(taskSource.handoff).toEqual({
       executablePath,
       executableSha256: selected.executableSha256,
@@ -710,8 +756,27 @@ describe("Task source witnesses from the original generated schema run", () => {
       expect(result.taskSource.followup.status).toBe("supported");
       expect(result.handoffMessage).toEqual(expected);
       expect(result.handoffMessage === null).toBe(lacking !== null);
+      expect(result.handoffRefused.message).toBe(
+        lacking === null ? null : "CODEX_HOST_MESSAGE_UNAVAILABLE",
+      );
     },
   );
+
+  it.each([
+    ["with its own schema", null],
+    ["without its schema", "CODEX_HOST_SCHEMA_UNSAFE"],
+  ])("holds the interrupt fact in memory %s", async (_name, refused) => {
+    const { result } = await taskProbe(async (root) => {
+      await writeTaskSchema(root, true);
+      if (refused === null) await writeInterruptSchema(root);
+    });
+    expect(result.taskSource.handoff.status).toBe("supported");
+    expect(result.handoffRefused.interrupt).toBe(refused);
+    expect(result.handoffInterrupt?.kind ?? null).toBe(
+      refused === null ? "codex-interrupt-schema/v1" : null,
+    );
+    expect(result.taskSource).not.toHaveProperty("interrupt");
+  });
 
   it("keeps create/status supported when optional completed-parent follow-up is absent", async () => {
     const { result } = await taskProbe((root) => writeTaskSchema(root, false));
@@ -772,6 +837,7 @@ describe("Task source witnesses from the original generated schema run", () => {
       const result = await probeCodexHost(selected, { run: runner });
       expect(result.executableSha256).toBe(selected.executableSha256);
       expect(result.handoffMessage).toBeNull();
+      expect(result.handoffInterrupt).toBeNull();
       expect(result.taskSource.handoff).toMatchObject({
         status: "unavailable",
         code: "CODEX_HOST_TASK_SOURCE_CHANGED",

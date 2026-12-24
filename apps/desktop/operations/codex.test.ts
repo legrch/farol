@@ -22,9 +22,14 @@ function fixture(probe: () => Promise<unknown>) {
 
 const supported = { status: "supported" } as const;
 const refused = (code: string) => ({ status: "unavailable", code }) as const;
-const probed = (handoff: object, followup: object) => ({
+const probed = (
+  handoff: object,
+  followup: object,
+  handoffRefused: object = { message: null, interrupt: null },
+) => ({
   version: "0.177.4",
   taskSource: { handoff, followup },
+  handoffRefused,
 });
 const row = (inspector: string, code: string, outcome = "refused") => [
   {
@@ -59,6 +64,22 @@ describe("recorded Codex probe", () => {
       "followup",
       "CODEX_HOST_FOLLOWUP_UNAVAILABLE",
       probed(supported, refused("CODEX_HOST_FOLLOWUP_UNAVAILABLE")),
+    ],
+    [
+      "message",
+      "CODEX_HOST_MESSAGE_UNAVAILABLE",
+      probed(supported, supported, {
+        message: "CODEX_HOST_MESSAGE_UNAVAILABLE",
+        interrupt: "CODEX_HOST_INTERRUPT_UNAVAILABLE",
+      }),
+    ],
+    [
+      "interrupt",
+      "CODEX_HOST_INTERRUPT_UNAVAILABLE",
+      probed(supported, supported, {
+        message: null,
+        interrupt: "CODEX_HOST_INTERRUPT_UNAVAILABLE",
+      }),
     ],
   ])("writes one row naming the %s inspector", async (inspector, code, out) => {
     const f = fixture(async () => out);
