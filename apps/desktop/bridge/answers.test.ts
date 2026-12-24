@@ -218,7 +218,12 @@ const rows: readonly (readonly [string, string, string])[] = [
   [
     "computer_shell_start",
     "ask the owner",
-    "PROCESS_UNAVAILABLE PROCESS_ADMISSION_UNAVAILABLE PROCESS_PREPARATION_UNAVAILABLE PROCESS_PREPARATION_PENDING PROCESS_PREPARATION_DEADLINE PROCESS_START_PENDING PROCESS_NOT_PREPARED PROCESS_PREPARATION_SCOPE_REFUSED",
+    "PROCESS_UNAVAILABLE PROCESS_ADMISSION_UNAVAILABLE PROCESS_PREPARATION_PENDING PROCESS_PREPARATION_DEADLINE PROCESS_START_PENDING PROCESS_NOT_PREPARED PROCESS_PREPARATION_SCOPE_REFUSED",
+  ],
+  [
+    "computer_shell_start",
+    "workspace and relativeCwd are still there",
+    "PROCESS_PREPARATION_UNAVAILABLE",
   ],
   [
     "computer_shell_start",
@@ -301,6 +306,23 @@ const tools = Object.keys(toolKinds);
 const statuses = ["refused", "unavailable", "unsupported", "unknown"];
 const effects = tools.filter((tool) => toolKinds[tool] !== "read");
 const reads = tools.filter((tool) => toolKinds[tool] === "read");
+
+it.each([
+  ["cwd_fence", "this relativeCwd"],
+  ["workspace_root_identity", "moved or replaced"],
+  ["confinement_policy", "macOS did not let the command run"],
+])("says what %s refused a command for", (reason, said) => {
+  expect(
+    explainFailure(
+      "computer_shell_start",
+      "refused",
+      "PROCESS_NATIVE_REFUSED",
+      {
+        reason,
+      },
+    ),
+  ).toContain(said);
+});
 
 it("holds every code that a tool can answer with", () => {
   const found = new Set(
