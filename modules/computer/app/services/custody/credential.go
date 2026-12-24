@@ -126,20 +126,20 @@ func (s *Service) release(ctx context.Context, generation, revision uint64) capa
 	return released
 }
 
-// complete retries the settlement of a key that is known to be saved. The
-// retry must repeat the change that was fenced: the same key and the same
-// tunnel, and the file must still hold that key. Anything else is refused and
-// the fence stays.
+// complete retries the settlement of a key that is known to be saved, where the
+// change that was fenced is repeated: the same key and the same tunnel, and the
+// file still holds that key. Any other key takes the fence over, if it names it;
+// otherwise it is refused and the fence stays.
 func (s *Service) complete(ctx context.Context, held retained, command ConfigureCommand) Outcome {
 	if command.Key == nil || command.TunnelID != held.tunnelID || command.Key.Digest() != held.digest {
-		return s.refused(ctx, codeRuntime)
+		return s.supersede(ctx, held, command)
 	}
 	digest, stored, err := s.deps.Keys.Digest()
 	if err != nil {
 		return s.refused(ctx, codeStore)
 	}
 	if !stored || digest != held.digest {
-		return s.refused(ctx, codeRuntime)
+		return s.supersede(ctx, held, command)
 	}
 	completed := s.deps.Records.CompleteCredential(ctx, held.tunnelID, held.generation, held.revision)
 	if completed.Status == Done || completed.SourceChanged {
@@ -148,6 +148,15 @@ func (s *Service) complete(ctx context.Context, held retained, command Configure
 		s.owned(ctx)
 	}
 	return s.unrecorded(ctx, completed)
+}
+
+// supersede puts a new key in the place of the retained one, as adopt does over a
+// fence that nobody retains. A setup command here has named the fence.
+func (s *Service) supersede(ctx context.Context, held retained, command ConfigureCommand) Outcome {
+	if command.Setup == nil || command.Key == nil {
+		return s.refused(ctx, codeRuntime)
+	}
+	return s.adopt(ctx, retained{generation: held.generation, revision: held.revision}, command.TunnelID, *command.Key)
 }
 
 // retunnel saves the tunnel beside the key that is already there.

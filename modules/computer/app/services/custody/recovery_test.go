@@ -245,6 +245,106 @@ func TestAnAdoptedFenceIsSettledByTheSameKey(t *testing.T) {
 	}
 }
 
+// The question for a client left behind takes seconds. Settings that moved on
+// meanwhile are not this key's to settle, and nothing is written.
+func TestAFenceThatMovedWhileAskedIsNotTakenOver(t *testing.T) {
+	for name, move := range map[string]func(*fake){
+		"revision":     func(f *fake) { f.document = f.document.With("revision", f.document.Count("revision")+1) },
+		"generation":   func(f *fake) { f.document = f.document.With("connectors.secureMcp.generation", uint64(9)) },
+		"an app check": func(f *fake) { f.document = f.document.With("connectors.secureMcp.appVerificationPending", true) },
+		"settled":      func(f *fake) { f.document = f.document.With("setup.connect.outcomeUnknown", false) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := lost(t)
+			f.onAbsent = func() { move(f) }
+			want(t, configure(t, serve(f), newKey, standing(f)).Outcome, Refused, "CONNECTOR_RECOVERY_STALE")
+			if len(f.calls) != 0 || f.key != firstKey {
+				t.Fatal("something was written", f.calls)
+			}
+		})
+	}
+}
+
+// unsettled is an owner that retains the settlement of otherKey.
+func unsettled(t *testing.T) (*Service, *fake, *Setup) {
+	t.Helper()
+	s, f := service(t)
+	f.answers["complete"] = capability.RecordRefused
+	held := configure(t, s, otherKey, nil).Recovery
+	if held == nil || held.TunnelID == nil || !fenced(f) {
+		t.Fatal("the settlement is retained", held)
+	}
+	delete(f.answers, "complete")
+	f.calls = nil
+	return s, f, &Setup{Recovery: held}
+}
+
+// The owner is not bound to the key whose settlement failed: another one, for
+// this tunnel or the next, takes the same fence over with the same proof.
+func TestAnotherKeyReplacesTheRetainedOne(t *testing.T) {
+	stored := []string{"store", "digest", "complete"}
+	for name, c := range map[string]struct {
+		tunnel, key string
+		change      func(*fake)
+		calls       []string
+	}{
+		"another key":                    {tunnel, newKey, func(*fake) {}, stored},
+		"the same key, another tunnel":   {"tunnel_other", otherKey, func(*fake) {}, stored},
+		"the same key, the file changed": {tunnel, otherKey, func(f *fake) { f.key = firstKey }, append([]string{"digest"}, stored...)},
+		"the same key, the file is gone": {tunnel, otherKey, func(f *fake) { f.stored = false }, append([]string{"digest"}, stored...)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, f, named := unsettled(t)
+			c.change(f)
+			secret := connector.NewSecret(c.key)
+			out, err := s.Configure(context.Background(), ConfigureCommand{TunnelID: c.tunnel, Key: &secret, Setup: named})
+			if err != nil {
+				t.Fatal(err)
+			}
+			want(t, out.Outcome, Done, "")
+			if !slices.Equal(f.calls, c.calls) || f.key != c.key || fenced(f) || out.Recovery != nil || f.document.Text("connectors.secureMcp.tunnelId") != c.tunnel {
+				t.Fatal(f.calls, fenced(f), out.Recovery)
+			}
+		})
+	}
+}
+
+// Once the file may hold another key, the retained one settles nothing more.
+func TestAReplacedKeyIsNotSettledAnyMore(t *testing.T) {
+	for name, c := range map[string]struct {
+		script func(*fake)
+		status Status
+		code   string
+		keeps  bool
+	}{
+		"a client was left": {func(f *fake) { f.left = true }, Refused, "CONNECTOR_ALREADY_RUNNING", true},
+		"the store kept it": {func(f *fake) { f.storeErr = repo.CredentialKept }, Refused, "CONNECTOR_CREDENTIAL_STORE_FAILED", true},
+		"the store unknown": {func(f *fake) { f.storeErr = errors.New("sync") }, Unknown, "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN", false},
+		"another key there": {func(f *fake) { f.afterStore = func() { f.key = firstKey } }, Unknown, "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, f, named := unsettled(t)
+			c.script(f)
+			out := configure(t, s, newKey, named)
+			want(t, out.Outcome, c.status, c.code)
+			if (out.Recovery != nil) != c.keeps || !fenced(f) {
+				t.Fatal(out.Recovery, fenced(f))
+			}
+			f.left, f.storeErr, f.afterStore, f.calls = false, nil, nil, nil
+			again := configure(t, s, otherKey, named)
+			if c.keeps {
+				want(t, again.Outcome, Done, "")
+				if !slices.Equal(f.calls, []string{"digest", "complete"}) {
+					t.Fatal(f.calls)
+				}
+				return
+			}
+			want(t, again.Outcome, Refused, "CONNECTOR_RECOVERY_STALE")
+			want(t, configure(t, s, newKey, standing(f)).Outcome, Done, "")
+		})
+	}
+}
+
 func TestTwoKeysForOneFenceAreOneChange(t *testing.T) {
 	f := lost(t)
 	later, named := serve(f), standing(f)
