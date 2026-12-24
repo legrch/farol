@@ -397,6 +397,29 @@ describe("one explicit Setup workspace access transition", () => {
     ]);
   });
 
+  it.each([
+    ["set aside by an unsupported Codex version", 1, ["connector.start"]],
+    ["in use", 0, []],
+  ])(
+    "treats a task route %s accordingly when it connects by itself",
+    async (_name, behind, started) => {
+      const f = fixture();
+      f.settings.connectors.secureMcp.runtime = null;
+      f.settings.nativeHosts.taskRoute = {
+        hostGeneration: f.settings.nativeHosts.generation - behind,
+      } as never;
+      await f.controller.run(
+        f.port,
+        { workspaceId: fixtureWorkspaceId, connectWhenConfigured: true },
+        onboardingFacts(f.settings, fixtureBuildId),
+      );
+      expect(f.run.mock.calls.map(([command]) => command.kind)).toEqual([
+        "computer.verify-workspace",
+        ...started,
+      ]);
+    },
+  );
+
   it("does not accept the old runtime generation after a workspace change", async () => {
     const f = fixture();
     f.settings.connectors.secureMcp.runtime = null;

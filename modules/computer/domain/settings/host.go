@@ -53,13 +53,24 @@ func optional(text string) any {
 
 func bumped(d *document.Object) *document.Object { return d.With("revision", d.Count("revision")+1) }
 
+// relying reports a Task route of the current host generation, which alone can
+// be used. A route of an earlier one is set aside: the owner's choice is kept
+// and nothing is granted by it until a proven host takes it back.
+func relying(d *document.Object) bool {
+	route := d.At("nativeHosts.taskRoute")
+	return route != nil && route.Count("hostGeneration") == d.Count("nativeHosts.generation")
+}
+
 func verification(profile string, revision uint64, workspaceID any, runtime, build, protocol, at string) *document.Object {
 	return document.New(kv("profile", profile), kv("configRevision", float64(revision)), kv("workspaceId", workspaceID),
 		kv("runtimeGeneration", runtime), kv("buildId", build), kv("protocol", protocol), kv("verifiedAt", at))
 }
 
 // RecordHost saves a checked host. A host or evidence that differs moves the
-// host generation and drops what the previous one proved.
+// host generation and drops what the previous one proved. The Task route is the
+// owner's choice: a version whose Task source is not proven sets it aside, and
+// the next proven one takes it back, within the time the owner approved. A
+// proven host that replaces a proven one in use drops it.
 func RecordHost(host Host, now string) Change {
 	return func(d *document.Object) (*document.Object, error) {
 		previous := d.At("nativeHosts.codex")
@@ -73,9 +84,9 @@ func RecordHost(host Host, now string) Change {
 		sameSource := document.Same(previous.Get("taskSource.evidence"), evidence) &&
 			(previous.At("taskSource") == nil || previous.Text("taskSource.localVerification.buildId") == host.BuildID)
 		supported := host.TaskSource.Text("handoff.status") == "supported"
-		route := d.At("nativeHosts.taskRoute")
+		route, current := d.At("nativeHosts.taskRoute"), relying(d)
 		generation := d.Count("nativeHosts.generation")
-		if !contract || !sameSource || route != nil && !supported {
+		if !contract || !sameSource || current && !supported {
 			generation++
 		}
 		local := document.New(kv("executableSha256", host.ExecutableSHA256), kv("schemaSha256", host.SchemaSHA256),
@@ -92,7 +103,13 @@ func RecordHost(host Host, now string) Change {
 		if contract && previous.Text("agentVerification.buildId") == host.BuildID {
 			agentCheck = previous.At("agentVerification")
 		}
-		if contract && sameSource && supported && route != nil {
+		switch {
+		case route == nil:
+		case !supported:
+			kept = route
+		case !current:
+			kept = route.With("hostGeneration", float64(generation))
+		case contract && sameSource:
 			kept = route
 		}
 		next := bumped(d).With("nativeHosts", document.New(
@@ -255,14 +272,18 @@ func LiveFailed(failure string) Change {
 	}
 }
 
+// The longest version a sentence for the owner carries.
+const versionWords = 80
+
 // HostFailed records a selected executable that is unreachable or unsupported.
-func HostFailed(failure string) Change {
+// The host generation moves, which sets the Task route aside: a failed check
+// removes nothing the owner chose.
+func HostFailed(failure, version string) Change {
 	return func(d *document.Object) (*document.Object, error) {
 		selected := d.At("nativeHosts.codex") != nil
 		next := bumped(d)
 		if selected {
 			next = next.With("nativeHosts.generation", d.Count("nativeHosts.generation")+1).
-				With("nativeHosts.taskRoute", nil).
 				With("nativeHosts.codex.localVerification", nil).
 				With("nativeHosts.codex.liveVerification", nil).
 				With("nativeHosts.codex.agentVerification", nil)
@@ -272,7 +293,10 @@ func HostFailed(failure string) Change {
 			reachable, needs = "unreachable", "Choose the Codex executable again or restore it, then recheck."
 		}
 		if failure == "unsupported" {
-			unavailable = "This Codex build does not expose the required bounded App Server contract."
+			unavailable = "This Codex version is not supported yet."
+			if version != "" && len(version) <= versionWords {
+				unavailable = "This Codex version (" + version + ") is not supported yet."
+			}
 		}
 		next = step(next, "hosts", kv("visited", true), kv("skipped", false), kv("configured", selected),
 			kv("reachable", reachable), kv("verified", nil), kv("needsAction", optional(needs)),

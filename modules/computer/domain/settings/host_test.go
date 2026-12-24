@@ -84,7 +84,7 @@ func TestFailedChecksSayWhatTheyLeaveUnknown(t *testing.T) {
 		{AgentFailed("failed"), "verify", false, ""},
 		{LiveFailed("outcome_unknown"), "hosts", true, ""},
 		{LiveFailed("model_unavailable"), "hosts", false, ""},
-		{HostFailed("unreachable"), "hosts", false, ""},
+		{HostFailed("unreachable", ""), "hosts", false, ""},
 	} {
 		next := made(t, row.change, d)
 		if next.Flag("setup."+row.step+".outcomeUnknown") != row.unknown || next.Text("setup."+row.step+".recovery") != row.recovery ||
@@ -132,5 +132,104 @@ func TestARouteIsOfThisExactApproval(t *testing.T) {
 	}
 	if cleared := made(t, ClearRoute, d); cleared.Get("nativeHosts.taskRoute") != nil {
 		t.Fatal("clear")
+	}
+}
+
+// unproven is the check of another binary at path whose handoff schema was
+// refused.
+func unproven(t *testing.T, d *document.Object, path string) Host {
+	t.Helper()
+	host := checked(d)
+	host.ExecutablePath, host.Version, host.ExecutableSHA256 = path, "0.177.4", strings.Repeat("f", 64)
+	witness := func(code string) *document.Object {
+		return document.New(kv("executablePath", path), kv("executableSha256", host.ExecutableSHA256),
+			kv("baseSchemaSha256", host.SchemaSHA256), kv("status", "unavailable"), kv("code", code))
+	}
+	host.TaskSource = document.New(kv("handoff", witness("CODEX_HOST_HANDOFF_UNAVAILABLE")),
+		kv("followup", witness("CODEX_HOST_HANDOFF_UNAVAILABLE")))
+	return host
+}
+
+// proven is the check of the binary d was saved for, under another path or
+// digest.
+func proven(d *document.Object, path, sha string) Host {
+	host := checked(d)
+	host.ExecutablePath, host.ExecutableSHA256 = path, strings.Repeat(sha, 64)
+	for _, side := range []string{"handoff", "followup"} {
+		host.TaskSource = host.TaskSource.With(side+".executablePath", path).
+			With(side+".executableSha256", host.ExecutableSHA256)
+	}
+	return host
+}
+
+func TestAnUnprovenVersionKeepsTheOwnersRouteUntilAProvenOne(t *testing.T) {
+	d := rich(t)
+	route := string(document.Compact(d.At("nativeHosts.taskRoute")))
+	held := made(t, RecordHost(unproven(t, d, "/opt/codex"), docTime), d)
+	if string(document.Compact(held.At("nativeHosts.taskRoute"))) != route || held.Count("nativeHosts.generation") != 3 {
+		t.Fatalf("%s", document.Compact(held.At("nativeHosts")))
+	}
+	// The record the next write makes of it keeps it too.
+	saved, err := Publication(d, RecordHost(unproven(t, d, "/opt/codex"), docTime), Write{Fresh: true})
+	if err != nil || string(document.Compact(saved.At("nativeHosts.taskRoute"))) != route {
+		t.Fatal(err, string(document.Compact(saved.At("nativeHosts"))))
+	}
+	// Checking the same unproven version again moves nothing.
+	again := made(t, RecordHost(unproven(t, d, "/opt/codex"), docTime), saved)
+	if again.Count("nativeHosts.generation") != 3 || string(document.Compact(again.At("nativeHosts.taskRoute"))) != route {
+		t.Fatalf("%s", document.Compact(again.At("nativeHosts")))
+	}
+	// A version that is proven takes the route back as the owner saved it.
+	back := made(t, RecordHost(proven(d, "/opt/codex", "9"), docTime), saved)
+	restored := back.At("nativeHosts.taskRoute")
+	if restored.Count("hostGeneration") != back.Count("nativeHosts.generation") || back.Count("nativeHosts.generation") != 4 ||
+		string(document.Compact(restored.With("hostGeneration", float64(2)))) != route {
+		t.Fatalf("%s", document.Compact(back.At("nativeHosts")))
+	}
+	if source(back) != back {
+		t.Fatal("the proven source was withdrawn")
+	}
+	// Another version may be installed under another path.
+	other := made(t, RecordHost(proven(d, "/opt/codex-0.177.5/codex", "9"), docTime), saved)
+	if other.At("nativeHosts.taskRoute").Count("hostGeneration") != other.Count("nativeHosts.generation") {
+		t.Fatalf("%s", document.Compact(other.At("nativeHosts")))
+	}
+}
+
+func TestAProvenHostThatReplacesAProvenOneDropsItsRoute(t *testing.T) {
+	d := rich(t)
+	next := made(t, RecordHost(proven(d, "/opt/codex", "9"), docTime), d)
+	if next.Get("nativeHosts.taskRoute") != nil {
+		t.Fatalf("%s", document.Compact(next.At("nativeHosts")))
+	}
+}
+
+func TestAnUnsupportedHostKeepsTheRouteSetAside(t *testing.T) {
+	d := rich(t)
+	held, err := Publication(d, HostFailed("unsupported", "0.177.4"), Write{Fresh: true})
+	if err != nil || held.At("nativeHosts.taskRoute") == nil || held.Get("nativeHosts.codex.taskSource") != nil ||
+		held.At("nativeHosts.taskRoute").Count("hostGeneration") == held.Count("nativeHosts.generation") {
+		t.Fatal(err, string(document.Compact(held.At("nativeHosts"))))
+	}
+	// Nor does a check that could not run remove it.
+	lost := made(t, HostFailed("unreachable", ""), d)
+	if lost.At("nativeHosts.taskRoute") == nil || source(lost) != lost {
+		t.Fatalf("%s", document.Compact(lost.At("nativeHosts")))
+	}
+	for version, sentence := range map[string]string{
+		"0.177.4":               "This Codex version (0.177.4) is not supported yet.",
+		"":                      "This Codex version is not supported yet.",
+		strings.Repeat("9", 81): "This Codex version is not supported yet.",
+	} {
+		if got := made(t, HostFailed("unsupported", version), d).Text("setup.hosts.unavailable"); got != sentence {
+			t.Error(got)
+		}
+	}
+	saved, err := Restorable(held)
+	if err != nil || saved.TaskRoute {
+		t.Fatal("a route set aside holds the connector back", err)
+	}
+	if saved, err = Restorable(d); err != nil || !saved.TaskRoute {
+		t.Fatal("a route in use does not", err)
 	}
 }
