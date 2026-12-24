@@ -146,6 +146,7 @@ describe("owner startup splash", () => {
   it("clears the owner even when that close throws", () => {
     const { ports, log } = fixture({
       open: () => ({
+        reading: () => {},
         close: () => {
           throw new Error("window");
         },

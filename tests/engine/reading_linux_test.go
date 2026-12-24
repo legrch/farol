@@ -230,7 +230,7 @@ func (v *volume) serve(listener int) {
 			continue // The caller died.
 		}
 		call := trapped{notice: n, thread: strconv.Itoa(int(n.Process))}
-		if uintptr(n.Call) != unix.SYS_OPENAT || !record(call.named(0, 1)) {
+		if uintptr(n.Call) != unix.SYS_OPENAT || !journaled(call.named(0, 1)) {
 			answer(n.ID)
 			continue
 		}
@@ -244,8 +244,8 @@ func (v *volume) serve(listener int) {
 	}
 }
 
-// record says whether the file is a record of the journal.
-func record(file string) bool {
+// journaled says whether the file is a record of the journal.
+func journaled(file string) bool {
 	name := filepath.Base(file)
 	return filepath.Base(filepath.Dir(file)) == "mutations" && len(name) == 69 && strings.HasSuffix(name, ".json")
 }
