@@ -34,6 +34,7 @@ const moves = [
 const repository = "github.com/legrch/farol";
 const self = "tooling/move-engine.mjs";
 const rootTest = "tooling/move-engine.test.ts.txt";
+const copied = "tests/architecture/engine-root.test.ts";
 
 // Records of what was: dated evidence, the last release, commits of history.
 // Their paths name files as they stood.
@@ -41,12 +42,11 @@ const history = [
   ".gitleaksignore",
   "design-lab/",
   "docs/archive/",
-  "docs/inference/",
   "docs/reconciliation/",
-  "docs/reference/acceptance-history.md",
-  "docs/reference/readme-history-2026-10-09.md",
   "tests/fixtures/release-vocabulary/",
 ];
+// Recorded data: a word about its owner in it is not worth a changed byte.
+const recorded = /^tests\/fixtures\/[^/]+\.json$/u;
 // Files that know both places, or that write the engine's paths from its own
 // root. Only their entry in `edits` changes them.
 const own = [
@@ -57,9 +57,20 @@ const own = [
   "tests/e2e/lib/owner-beta-update-pair.mjs",
   "tests/unit/owner-beta-update-pair.test.mjs",
 ];
-// Decision records keep their text; their index says from where it reads. Their
-// links follow the files.
-const linksOnly = ["docs/decisions/"];
+// Decision records keep their text; their index says from where it reads. So do
+// pages that tell of one past commit. Their links follow the files.
+const linksOnly = [
+  "docs/agent-workflows/verification.md",
+  "docs/chat-context/",
+  "docs/decisions/",
+  "docs/identity-physical.md",
+  "docs/inference/",
+  "docs/model-capabilities/",
+  "docs/reference/acceptance-history.md",
+  "docs/reference/readme-history-2026-10-09.md",
+];
+// What was run for one platform record, in the words of that day.
+const past = /^Platform record `.*$/gmu;
 // TypeScript rules: every `modules` and `boot` here is the one under src/.
 const typescript = [
   "tooling/check-architecture.mjs",
@@ -69,8 +80,11 @@ const typescript = [
   "tests/architecture/fixtures/",
   "tests/fixtures/ts-architecture/",
 ];
-// Trees invented by a test: a path that no file has is meant all the same.
+// Trees invented by a test, and rules: a path that no file has is meant all the
+// same.
 const invented = [
+  "AGENTS.md",
+  "docs/architecture.md",
   "tests/architecture/go-architecture.test.ts",
   "tests/fixtures/go-architecture/cases.json",
   "tests/tooling/cloud-shards.test.mjs",
@@ -166,7 +180,12 @@ const edits = {
 };
 // The same for a text that may stand in any Go file, or in none: a test that
 // walks the shared packages from the engine still reads the kernel.
-const anywhere = [['"../../pkg"}', '"../../pkg", "../../kernel"}']];
+const anywhere = [
+  [
+    '"../../../../cmd", "../../../../transport", "../../../../pkg"}',
+    '"../../cmd", "../../kernel", "../../../../cmd", "../../../../transport", "../../../../pkg"}',
+  ],
+];
 
 const fail = (code, detail = "") => {
   process.stderr.write(`${code}${detail && `: ${detail}`}\n`);
@@ -223,7 +242,7 @@ function stands(from, rest) {
 
 // A mention written from the repository's root, or as an import.
 const mention =
-  /(^|[^\w./@%}:-]|\bfarol\/|\$\{(?:MODULE|ROOT|root)\}\/|(?<![\w./])\.\/)(cmd\/farol(?![\w-])|pkg\/kernel(?![\w-])|modules(?=\/[a-z{<*$`"')])|boot(?=\/(?:container\b|[a-z]+\.go\b|[<{*`"'])))/gmu;
+  /(^|[^\w./@%}:-]|\bfarol\/|\$\{(?:MODULE|ROOT|root)\}\/|\$\{prefix\}|(?<![\w./])\.\/)(cmd\/farol(?![\w-])|pkg\/kernel(?![\w-])|modules(?=\/[a-z{<*$`"')])|boot(?=\/(?:container\b|testdata\b|(?:[a-z]+\/)?[a-z0-9_]+\.go\b|[<{*`"'])))/gmu;
 const boot = /(farol\/|\}\/|["'` ]\.\/)boot(?=["'`\s.])/gu;
 function mentions(text, file) {
   const sure = among(file, invented);
@@ -237,6 +256,7 @@ function mentions(text, file) {
 
 // A path written from the file's own folder, which may have moved, to something
 // that may have moved. A path inside what moves together stays as it is.
+const notes = [];
 const relative = /(?<![\w./-])((?:\.\.\/)+)([\w.@/-]*)/gu;
 const joined = /"\.\."(?:, "\.\.")*, "([\w.-]+)"(?:, "([\w.-]+)")?/gu;
 function relatives(text, file) {
@@ -256,6 +276,9 @@ function relatives(text, file) {
   return text
     .replace(relative, (all, up, rest) => {
       const old = target(up + rest);
+      // Half of it moves and half stays, so a reader of the whole needs both.
+      if (file.endsWith(".go") && /^(?:cmd|pkg)\/?$/u.test(old ?? ""))
+        notes.push(`READS A DIVIDED FOLDER ${file}: ${all}`);
       if (!changed(old)) return all;
       const slash = all.endsWith("/") ? "/" : "";
       return path.posix.relative(to, moved(old.replace(/\/$/u, ""))) + slash;
@@ -277,14 +300,18 @@ const parts =
   /(?<!"(?:\.\.|engine)", )"(modules)", (?="(?:chat|computer|release|task)")|(?<!"(?:\.\.|engine)", )"(cmd)", (?="farol")/gu;
 
 function rewrite(file, text) {
-  if (among(file, history) || among(file, typescript)) return text;
+  if (among(file, history) || among(file, typescript) || recorded.test(file))
+    return text;
   if (!among(file, own)) {
     text = relatives(text, file);
     if (!among(file, linksOnly)) {
-      text = mentions(text, file).replace(
-        parts,
-        (_, modules, cmd) => `"apps", "engine", "${modules ?? cmd}", `,
-      );
+      const kept = text.match(past) ?? [];
+      text = mentions(text, file)
+        .replace(past, () => kept.shift())
+        .replace(
+          parts,
+          (_, modules, cmd) => `"apps", "engine", "${modules ?? cmd}", `,
+        );
       if (file.endsWith(".go"))
         for (const [from, to] of anywhere) text = text.replaceAll(from, to);
     }
@@ -317,7 +344,7 @@ fs.mkdirSync(`${engine}/cmd`, { recursive: true });
 for (const [from, to] of moves) git("mv", from, to);
 for (const [file, text] of results) fs.writeFileSync(moved(file), text);
 // The negative cases of the new root cannot hold before it is there.
-fs.copyFileSync(rootTest, "tests/architecture/engine-root.test.ts");
+fs.copyFileSync(rootTest, copied);
 
 const changed = [...results.keys()].map(moved);
 const gofmt = (args, options) =>
@@ -358,14 +385,7 @@ fs.appendFileSync(
 );
 
 const formatted = [
-  ...new Set([
-    ...changed,
-    rows,
-    platformFile,
-    processPage,
-    index,
-    "tests/architecture/engine-root.test.ts",
-  ]),
+  ...new Set([...changed, rows, platformFile, processPage, index, copied]),
 ].filter((file) => /\.(?:[cm]?[jt]sx?|json|md|ya?ml)$/u.test(file));
 execFileSync(
   "node_modules/.bin/prettier",
@@ -374,18 +394,15 @@ execFileSync(
 );
 git("add", "-A");
 
-// What still reads like an old path, for a person to look at.
-const left =
-  /(?<![\w./@-])(?:boot\/[a-z]|modules\/(?:chat|computer|release|task)|pkg\/kernel|cmd\/farol)/u;
+// An old path that stood in the old tree and was not rewritten: a rule is missing.
+const left = /(?<![\w./@-])(?:boot|modules|pkg\/kernel|cmd\/farol)(?=\/)/gu;
 for (const file of names()) {
   if (among(file, [...history, ...own, ...typescript, ...linksOnly])) continue;
-  const text = fs.readFileSync(file, "utf8");
-  if (text.includes("\0")) continue;
-  text.split("\n").forEach((line, at) => {
-    if (left.test(line))
-      process.stdout.write(
-        `LEFT ${file}:${at + 1}: ${line.trim().slice(0, 160)}\n`,
-      );
-  });
+  if (recorded.test(file) || file === copied) continue;
+  const text = fs.readFileSync(file, "utf8").replace(past, "");
+  for (const found of text.includes("\0") ? [] : text.matchAll(left))
+    if (stands(found[0], text.slice(found.index + found[0].length)))
+      notes.push(`LEFT ${file}: ${text.slice(found.index).split("\n")[0]}`);
 }
+for (const note of notes) process.stdout.write(`${note.slice(0, 200)}\n`);
 process.stdout.write(`moved to ${engine}; ${changed.length} files rewritten\n`);
