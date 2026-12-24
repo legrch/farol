@@ -41,11 +41,7 @@ func (f Files) OpenPlacement(evidence, staged string) (client.InstallPlacement, 
 		parent.Close()
 		return nil, err
 	}
-	flush := f.flush
-	if flush == nil {
-		flush = func(file *os.File) error { return unix.Fsync(int(file.Fd())) }
-	}
-	return &placement{parent: parent, stage: stage, applications: applications, flush: flush}, nil
+	return &placement{parent: parent, stage: stage, applications: applications, flush: f.fileFlush()}, nil
 }
 
 func (p *placement) StageIdentity() (installdomain.Identity, error) { return identity(p.stage) }
@@ -68,28 +64,53 @@ func (p *placement) VerifyStage(ctx context.Context, m installdomain.Manifest) e
 	return err
 }
 
+// writeOut flushes one file or directory to the disk with flush.
+func writeOut(path string, flush func(*os.File) error) error {
+	file, err := os.OpenFile(path, os.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
+	if err != nil {
+		return err
+	}
+	return errors.Join(flush(file), file.Close())
+}
+
+// writeTree visits the files and directories of root. Links live in their
+// directory's entry and are not opened.
+func writeTree(root string, visit func(path string) error) error {
+	return filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.Type()&fs.ModeSymlink != 0 {
+			return err
+		}
+		return visit(path)
+	})
+}
+
+// WriteAhead writes the staged tree to the disk before the swap's limit starts.
+// It decides nothing and stops at the first failure: the placement flushes
+// again before the move, and that flush is the one that must succeed.
+func (f Files) WriteAhead(staged string) {
+	flush := f.fileFlush()
+	_ = writeTree(staged, func(path string) error { return writeOut(path, flush) })
+}
+
+func (f Files) fileFlush() func(*os.File) error {
+	if f.flush != nil {
+		return f.flush
+	}
+	return func(file *os.File) error { return unix.Fsync(int(file.Fd())) }
+}
+
 // durable writes the staged tree to the disk. The files were copied moments
 // ago; a power loss after an unflushed rename can leave the slot holding an app
-// of empty files that no later start accepts. Links live in their directory's
-// entry and are not opened.
+// of empty files that no later start accepts. After WriteAhead there is little
+// left to write.
 func (p *placement) durable(until time.Time) error {
 	flush := func(path string) error {
 		if !time.Now().Before(until) {
 			return context.DeadlineExceeded
 		}
-		file, err := os.OpenFile(path, os.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
-		if err != nil {
-			return err
-		}
-		return errors.Join(p.flush(file), file.Close())
+		return writeOut(path, p.flush)
 	}
-	err := filepath.WalkDir(p.stage.Name(), func(path string, entry fs.DirEntry, err error) error {
-		if err != nil || entry.Type()&fs.ModeSymlink != 0 {
-			return err
-		}
-		return flush(path)
-	})
-	if err != nil {
+	if err := writeTree(p.stage.Name(), flush); err != nil {
 		return err
 	}
 	// The evidence directory names the staged bundle. Its full sync comes last:

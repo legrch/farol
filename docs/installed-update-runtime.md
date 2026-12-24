@@ -79,7 +79,9 @@ command can be run again. With anything in the slot it refuses as before, and an
 unreadable or inconsistent record is never written over.
 
 Before the move the installer writes the staged tree to the disk, so a power loss
-after it cannot leave the slot with empty files. A profile that a launch created
+after it cannot leave the slot with empty files. It writes the tree once before
+the swap's 45 second limit starts, since a copy just made can take most of it,
+and flushes again before the move. A profile that a launch created
 is admitted over the empty slot when its `installed-updates` exists and is empty:
 every update, repair and adoption writes there, so none ever ran. That also
 admits a profile with no `farol-state` and so no promotion lease. One entry is

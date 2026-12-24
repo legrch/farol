@@ -227,6 +227,17 @@ func TestStagedTreeReachesTheDiskBeforeTheMove(t *testing.T) {
 		_, err = opened.Prepare(parent, stage, apps, time.Now().Add(time.Minute), func(context.Context) error { return nil })
 		return err
 	}
+	// The command writes the tree out before the swap's limit starts.
+	files.WriteAhead(staged)
+	for _, path := range []string{staged, filepath.Join(staged, "Contents"), deep, binary} {
+		if !flushed[path] {
+			t.Errorf("%s was not written ahead: %v", path, flushed)
+		}
+	}
+	if flushed[filepath.Join(deep, "alias")] {
+		t.Error("a link was opened through ahead of the swap")
+	}
+	clear(flushed)
 	// Outside darwin there is no rename to prepare; the flush still precedes it.
 	_ = prepare()
 	for _, path := range []string{evidence, staged, filepath.Join(staged, "Contents"), deep, binary} {

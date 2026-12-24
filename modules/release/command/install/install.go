@@ -23,6 +23,9 @@ type Swap func(context.Context, installapp.SwapCommand) (*installapp.SwapResult,
 
 // Dependencies are what the command needs from its caller.
 type Dependencies struct {
+	// WriteAhead writes the staged tree to the disk before the swap's limit
+	// starts.
+	WriteAhead func(staged string)
 	// Swap runs the install swap.
 	Swap Swap
 }
@@ -46,6 +49,8 @@ func New(dependencies Dependencies) cli.Command {
 			fmt.Fprintln(diagnostics, "INSTALL_INPUT_INVALID")
 			return 2
 		}
+		// A tree copied moments ago can take most of the limit to reach the disk.
+		dependencies.WriteAhead(cmd.Staged)
 		ctx, cancel := context.WithTimeout(context.Background(), installapp.Timeout)
 		defer cancel()
 		if _, err := dependencies.Swap(ctx, cmd); err != nil {
