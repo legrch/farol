@@ -323,7 +323,10 @@ export function Settings({
         report(
           command.kind === "onboarding.open-help" && result.state === "applied"
             ? "Opened in your default browser. Return to Farol to continue setup."
-            : actionFeedback(result),
+            : command.kind === "onboarding.open-help" &&
+                result.state === "refused"
+              ? "Farol could not open that page in your browser."
+              : actionFeedback(result),
           result,
         );
         return { state: "attempted", result };
@@ -504,6 +507,13 @@ export function Settings({
               )}
             </GateNotice>
           )}
+          {/* A page that did not open leaves no mark on the step's check. */}
+          {said?.result?.id === intention("onboarding.open-help") &&
+            said.result.state === "refused" && (
+              <p className="description" role="alert">
+                {saidText}
+              </p>
+            )}
           {/* Over a result that is still unknown the gate cannot say why the
               owner's next change was refused. */}
           <GateNotice

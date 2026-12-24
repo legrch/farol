@@ -455,13 +455,23 @@ slot](#the-task-slot-in-checks-and-verifications).
   and challenged as any start is. At most three recoveries within ten minutes
   start a connector. A later one still records the lost one stopped, then answers
   `CONNECTOR_RECOVERY_UNAVAILABLE` and starts nothing; the owner's start tries
-  again.
+  again. Until a start or a Stop is asked, `observe` says `keepsStopping`, and
+  Home and Setup tell the owner why nothing is started.
 - `Observe` and `Signal` are the supervision: the samples and their delays are a
   rule of `domain/connector`, the timer and the power events are the caller's.
 
 An answer is done, refused (nothing was sent or written) or unknown, which also
 covers a start that failed after it had an effect. Nothing is retried. The package
 comment states the lock order.
+
+A start whose client is proven gone, with `unreachable` recorded, also says
+`clientGone`: the doctor failed, the configuration was refused before the client
+was launched, or the client ended or never published its health. The answer stays
+unknown where something was written, and the desktop reads it as refused, so the
+owner is told why and may connect again. The session such a start opened is
+ended by the next start, before it opens its own. A client that ran `init` and failed, one
+that published its health and never became ready, and an end that is not proven
+say nothing of it.
 
 `tests/integration/start` replays `tests/fixtures/connector-start-cases.json`:
 each path of the removed desktop code with its answer, its calls in order and the
@@ -884,13 +894,30 @@ nothing, however late it runs, so a Stop is taken while a preparation waits for
 a member to leave.
 
 - An unreadable, foreign or half-written file refuses new work and is left
-  where it is. The fence reconciliation drops what the context store no longer
-  holds as running. A launch runs it when the
+  where it is, the cut markers below apart. The fence reconciliation drops what
+  the context store no longer holds as running. A launch runs it when the
   [context owner starts](../chat/README.md): with the model route off, only
   where a record stands.
+- A `stopping`, `revoked-` or `active-` marker that holds only a beginning of its
+  content, the empty one included, was cut short, as by a full disk, and stands
+  as a whole one does. A Stop or a revocation only closes admission: after a cut
+  Stop it stays closed until the ordinary confirmation under the exclusive
+  `lifetime.lock`, and the owner's next start of the connector removes the
+  marker. A cut `active-` marker, which only an earlier release published, is
+  history like any other: a member holds the shared `lifetime.lock` before it
+  writes its marker and for as long as it lives, and member markers are read only
+  under the exclusive one. Any other content is refused, and so is a cut
+  `prepared-` marker, which admits nobody: one that an earlier release published
+  still refuses the start.
 - A lifetime marker is written under a name of its own and takes the marker's
   name by an exclusive rename, so a reader beside the writer finds no marker or
-  a whole one. No rule reads a file that a crash left under the other name.
+  what its writer left. Where the write failed, a `prepared-` or `active-` marker
+  is taken back and never gets its name; a Stop's or a revocation's gets it. No
+  rule reads a file that a crash left under the other name.
+- 0.5.34 reads every marker only whole. Over a cut `active-` or `revoked-` marker
+  it refuses its own start; over a cut `stopping` marker it refuses a Stop, its
+  confirmation, a preparation and a join. It writes its markers at their own
+  names, so it can leave a cut one itself.
 - A change that may have reached the disk fails with an unknown outcome. A
   raise that answers unknown counts as raised.
 - No process identifier is recorded or consulted. Only the exclusive
@@ -1067,10 +1094,11 @@ ordinary Stop, also for a start or a recovery of Farol's own. Every supervision
 period (30 seconds) it asks only whether the lock is held, at most 20 times.
 Once it is free it runs that Stop, with Farol's resume held back until the
 record. It starts nothing. The Stop is recorded as the owner's where the owner's
-is owed, also with an update's in between, and otherwise settles the unknown
-runtime alone. A command of the owner or Quit cancels the debt, and so does a
-start begun after the answer that sent or wrote something; one still under way
-is asked about again. Quit first records the owner's Stop that was owed where
+is owed, also with an update's in between or beside it, and otherwise settles the
+unknown runtime alone. An owner's Stop which joins one under way saves the
+unknown runtime as his own does. A command of the owner or Quit cancels the
+debt, and so does a start begun after the answer that sent or wrote something;
+one still under way is asked about again. Quit first records the owner's Stop that was owed where
 its own halt is confirmed, and waits for nothing more; where it is not, the next
 launch finds the saved unknown and does not give the connection back. `observe`
 says `earlierClient`: `closing` while it asks, `open` after the last question,

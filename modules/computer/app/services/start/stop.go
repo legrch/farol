@@ -65,6 +65,11 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 		s.mu.unlock()
 		select {
 		case <-other.done:
+			// The one that ran may not be the owner's, and his Stop saves the
+			// unknown runtime whichever of them halts.
+			if command.Owner && other.outcome.Code == client.TunnelEarlierClient {
+				s.doubt(kept)
+			}
 			return &StopResult{other.outcome}, nil
 		case <-ctx.Done():
 			return &StopResult{s.answer(kept, Unknown, string(connector.RefusedStopUnconfirmed))}, nil
@@ -92,6 +97,9 @@ func (s *Service) stopNow(until context.Context, command StopCommand) Outcome {
 	if code := s.barred(kept, command.Owner); code != "" {
 		return s.refused(kept, code)
 	}
+	s.mu.lock()
+	s.gaveUp = false
+	s.mu.unlock()
 	// A check that lasts between its calls locks no Stop out, and none goes on
 	// over a connector that was stopped.
 	s.deps.Slot.EndChecks()

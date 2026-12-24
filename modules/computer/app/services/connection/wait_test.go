@@ -318,6 +318,27 @@ func TestAnUpdatesStopKeepsWhatTheOwnersStopIsOwed(t *testing.T) {
 	})
 }
 
+// The update's Stop answers after the owner's which joined it: the debt stays
+// the owner's.
+func TestAnUpdatesLateAnswerKeepsTheOwnersDebt(t *testing.T) {
+	w := held(func(w *world) { w.halting, w.halted = make(chan struct{}), make(chan struct{}) })
+	s := serve(t, w)
+	halting, updated := w.halting, make(chan struct{})
+	go func() {
+		defer close(updated)
+		_, _ = s.Stop(context.Background(), StopCommand{By: Update})
+	}()
+	<-halting
+	stopBy(t, s, Owner)
+	close(w.halted)
+	<-updated
+	w.set(func() { w.earlier = false })
+	from := len(w.noted())
+	w.ticks(t, 1)
+	says(t, s, connector.EarlierClosed)
+	w.stays(t, from, "lock", "resume stop", "stop again owner=true since=7", "record stop", "receipt", "resume stopped")
+}
+
 // An attempt under way at the question may yet do nothing: the Stop stays owed.
 func TestAnAttemptUnderWayKeepsTheStopOwed(t *testing.T) {
 	w := held(func(w *world) {

@@ -183,6 +183,19 @@ func (a *attempt) failed(recorded capability.Recorded) Outcome {
 	return a.end(connector.Refusal(recorded.Code))
 }
 
+// gone ends a start whose client is proven gone, with that recorded. It says so
+// beside the status, which is unknown after what was written: nothing of this
+// start is still open, and Connect may be pressed again.
+func (a *attempt) gone(code connector.Refusal) Outcome {
+	// Its session stays open over nothing: the next start ends it first.
+	if binding, open := a.s.deps.Session.Binding(); open {
+		a.s.spent = binding
+	}
+	answer := a.end(code)
+	answer.Gone = true
+	return answer
+}
+
 // unrecorded answers a record that could not be written after an effect:
 // unknown over the latest settings, whatever refused it. A code of its own stays
 // only where it already reads as unknown.
@@ -258,11 +271,18 @@ func (a *attempt) start(repair, resume bool) Outcome {
 	if refusal != nil {
 		return a.end(connector.Refusal(refusal.Error()))
 	}
-	if repair {
+	// A repair ends what is there; so does a start over the session which one
+	// with a client that is gone left open.
+	binding, open := deps.Session.Binding()
+	if spent := open && binding == s.spent; repair || spent {
 		if !a.permitted() {
 			return a.withdrawn()
 		}
-		switch _, end := s.halt(a.ctx, connector.EndedByChange, &a.seen); end {
+		ended := connector.EndedByChange
+		if !repair {
+			ended = connector.EndedByLoss
+		}
+		switch _, end := s.halt(a.ctx, ended, &a.seen); end {
 		case haltConfirmed:
 			a.effected = true
 		case haltYielded:
@@ -506,7 +526,7 @@ func (a *attempt) tunnel(held connector.Settings, selected client.TunnelExecutab
 		if recorded := a.record(connector.RuntimeUnreachable, phase(name), computer); recorded.Status != capability.RecordDone {
 			return a.unrecorded(recorded)
 		}
-		return a.end(refusal)
+		return a.gone(refusal)
 	}
 	if !a.permitted() {
 		return a.withdrawn()
@@ -597,8 +617,10 @@ func (a *attempt) tunnel(held connector.Settings, selected client.TunnelExecutab
 	if recorded.Status != capability.RecordDone {
 		return a.unrecorded(recorded)
 	}
+	// A refusal of an observed client is of one that ended: its owner tells
+	// unreachable only with the end of its group proven.
 	if outcome.Refusal != "" {
-		return a.end(outcome.Refusal)
+		return a.gone(outcome.Refusal)
 	}
 	// The result above is kept, but a withdrawn start publishes no challenge.
 	if !a.permitted() {

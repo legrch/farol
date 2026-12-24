@@ -3,7 +3,15 @@ import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vitest";
 import { startDesktop } from "../../apps/desktop/boot/startup";
 import { runPrimaryStartup } from "../../apps/desktop/host/primary";
 import { hostCells } from "../../apps/desktop/host/state";
@@ -22,6 +30,11 @@ import {
 import { ledgerBridge } from "../support/ledger";
 import { done as answered, preparedBridge } from "../support/prepared";
 import { createPreparedTasks } from "../../apps/desktop/chat/prepared";
+import { createInstance } from "../../apps/desktop/host/instance";
+import { createShellRequests } from "../../apps/desktop/shell/request";
+import { createTaskSurface } from "../../apps/desktop/task/surface";
+import { mainWindow } from "../../apps/desktop/window/main";
+import { WindowOpenCoordinator } from "../../apps/desktop/window/policy";
 import { openAdmission, openFacts } from "../support/desktop-admission";
 
 // The real startup steps with the real Quit assembly, over a private state
@@ -41,14 +54,27 @@ const host = vi.hoisted(() => {
     cleanup: Promise.resolve() as Promise<void>,
     configuring: Promise.resolve() as Promise<void>,
     readying: Promise.resolve() as Promise<void>,
+    admitting: Promise.resolve() as Promise<void>,
     activates: [] as (() => void)[],
     splashes: 0,
+    /** Native windows that exist, and who listens for the last one closing. */
+    windows: new Set<object>(),
+    allClosed: [] as (() => void)[],
+    moved: [] as (() => void)[],
+  };
+  // Electron quits with the last window until someone listens.
+  const closed = (window: object) => {
+    if (!state.windows.delete(window) || state.windows.size > 0) return;
+    if (state.allClosed.length === 0) app.quit();
+    for (const listener of state.allClosed) listener();
   };
   const app = {
     on: (event: string, listener: (value: QuitEvent) => void) => {
       if (event === "before-quit") state.listeners.push(listener);
       if (event === "activate")
         state.activates.push(listener as unknown as () => void);
+      if (event === "window-all-closed")
+        state.allClosed.push(listener as unknown as () => void);
     },
     removeListener: (event: string, listener: () => void) => {
       if (event === "activate")
@@ -71,14 +97,19 @@ const host = vi.hoisted(() => {
     getPath: () => state.userData,
     dock: undefined,
   };
-  return { state, app };
+  return { state, app, closed };
 });
 
 vi.mock("electron", () => {
   const store = { flushStorageData: () => {}, cookies: { flushStore() {} } };
   return {
     app: host.app,
-    screen: { on: () => {} },
+    screen: {
+      on: (event: string, listener: () => void) => {
+        host.state.log.push(event);
+        host.state.moved.push(listener);
+      },
+    },
     session: { defaultSession: store, fromPartition: () => store },
     BrowserWindow: class {},
     dialog: {},
@@ -96,7 +127,10 @@ vi.mock("../../apps/desktop/update/host", () => ({
       unknown,
       (update: null, verify: () => Promise<boolean>, lease: object) => unknown,
     ]
-  ) => args[4](null, async () => true, {}),
+  ) => {
+    host.state.log.push("admission");
+    return host.state.admitting.then(() => args[4](null, async () => true, {}));
+  },
 }));
 vi.mock("../../apps/desktop/configuration/service", () => ({
   createConfigurationService: () => ({
@@ -185,6 +219,10 @@ beforeEach(async () => {
   host.state.readying = Promise.resolve();
   host.state.activates = [];
   host.state.splashes = 0;
+  host.state.admitting = Promise.resolve();
+  host.state.windows = new Set();
+  host.state.allClosed = [];
+  host.state.moved = [];
   vi.useFakeTimers({
     toFake: [
       "setTimeout",
@@ -218,6 +256,219 @@ const idle = async () => {
     await new Promise((resolve) => setImmediate(resolve));
 };
 
+// The main window, its admission, the selected task's surface and the readiness
+// predicate are the real ones; only the native window and the ChatGPT route are
+// controlled. The splash is a native window too.
+function realWindow(
+  parts: Readonly<{
+    cells: ReturnType<typeof hostCells>;
+    desktopAdmission: ReturnType<typeof openAdmission>;
+    done: Record<string, unknown>;
+    root: string;
+  }>,
+  page: () => Promise<Readonly<{ status: "opened" | "unreachable" }>>,
+  shell: Promise<void> = Promise.resolve(),
+  displays?: { id: number }[],
+) {
+  const { cells, desktopAdmission } = parts;
+  const { log, windows } = host.state;
+  const shown: FakeWindow[] = [];
+  const placed: number[] = [];
+  class FakeWindow {
+    private destroyed = false;
+    private listeners = new Map<string, (() => void)[]>();
+    webContents = {
+      setWindowOpenHandler: () => {},
+      on: () => {},
+      send: () => {},
+      focus: () => {},
+      isDestroyed: () => this.destroyed,
+    };
+    constructor() {
+      windows.add(this);
+    }
+    on(name: string, listener: () => void) {
+      this.listeners.set(name, [...(this.listeners.get(name) ?? []), listener]);
+    }
+    loadFile() {
+      log.push("shell-load");
+      return shell;
+    }
+    isDestroyed = () => this.destroyed;
+    isFocused = () => false;
+    isFullScreen = () => false;
+    isMinimized = () => false;
+    getWindowButtonPosition = () => ({ x: 0, y: 0 });
+    show() {
+      shown.push(this);
+      log.push("show");
+    }
+    showInactive() {
+      this.show();
+    }
+    hide() {}
+    setBounds(bounds: { x: number }) {
+      placed.push(bounds.x);
+    }
+    close() {
+      for (const listener of this.listeners.get("close") ?? []) listener();
+      this.destroyed = true;
+      for (const listener of this.listeners.get("closed") ?? []) listener();
+      host.closed(this);
+    }
+  }
+
+  cells.surface.selectedTaskId.set("task-1");
+  const task = (taskId: string) => ({
+    taskId,
+    sessionId: `session-${taskId}`,
+    turnId: `turn-${taskId}`,
+  });
+  const observe = vi.fn(async () => ({ status: "done" }));
+  const surface = createTaskSurface({
+    currentWindow: cells.view.window.get,
+    demoMode: false,
+    channels: { tasksState: "tasks" },
+    desktopAdmission,
+    owner: {
+      state: { revision: 1, tasks: [task("task-1"), task("task-2")] },
+      ref: task,
+      observe,
+    } as never,
+    liveTaskRoutes: new Map([["task-1", { open: page as never }]]),
+    taskSurfaceFailures: cells.views.taskSurfaceFailures,
+    parseResult: (value) => value,
+    publishTaskSurfaceStatus: (status) => void log.push(`page:${status.state}`),
+    applyLayout: () => {},
+    focusForLayoutAfterRendererCommit: () => {},
+  });
+  const other = {
+    open: async () => {
+      log.push("background-open");
+      return { status: "opened" };
+    },
+  };
+  const main = mainWindow({
+    state: {
+      get window() {
+        return cells.view.window.get();
+      },
+      set window(value) {
+        cells.view.window.set(value);
+      },
+      get quitInProgress() {
+        return desktopAdmission.quitInProgress;
+      },
+      installedUpdateAdmission: false,
+      get windowPresentationReady() {
+        return cells.view.presentationReady.get();
+      },
+      set windowPresentationReady(value) {
+        cells.view.presentationReady.set(value);
+      },
+      runtimeState: "ready",
+      get selectedTaskId() {
+        return cells.surface.selectedTaskId.get();
+      },
+    },
+    BrowserWindow: FakeWindow as never,
+    surfaces: {
+      attachTaskViews: () => {},
+      createTaskViews: async () => {},
+      disposeTaskViews: () => {},
+      detachTaskViews: () => {},
+    } as never,
+    taskSurfaceFailures: cells.views.taskSurfaceFailures,
+    coordinator: new WindowOpenCoordinator(),
+    nativeViewVisibility: { detachHost: () => {} },
+    buildEnvironment: "preview",
+    buildIdentity: { buildId: "build" },
+    displayWindowTitle: "Farol",
+    initialWindowSize: { width: 800, height: 600 },
+    // With displays given, the Dev window keeps to the one beside the primary.
+    ...(displays
+      ? {
+          windowMode: "secondary-visible",
+          devSecondaryDisplay: true,
+          screen: {
+            getAllDisplays: () => displays,
+            getPrimaryDisplay: () => displays[0],
+          },
+          aboutPanel: () => null,
+          updatesPanel: () => ({ reconcile: () => {} }),
+        }
+      : { windowMode: "default" }),
+    managedChatGptRoutes: new Set(),
+    liveTaskRoutes: new Map([
+      ["task-1", { open: page }],
+      ["task-2", other],
+    ]),
+    demoMode: false,
+    platform: "darwin",
+    writeLog: () => {},
+    desktopExecutionResources: () => ({ directory: parts.root }),
+    observeRendererLifecycle: () => {},
+    handleShortcut: () => false,
+    applyLayout: () => {},
+    focusForLayoutAfterRendererCommit: () => {},
+    openLiveTaskSurface: surface.openLiveTaskSurface,
+    closeStartupSplash: () => closeSplash(),
+    reportWindowFailure: () => void log.push("window-failed"),
+  } as never);
+  const instance = createInstance({
+    app: host.app,
+    desktopAdmission,
+    runtimeStopping: () => false,
+    runtimeState: cells.run.state.get,
+    window: cells.view.window.get,
+    openedAtStartup: cells.view.openedAtStartup.get,
+    taskViewKinds: cells.views.taskViewKinds,
+    expectedTasks: [],
+  } as never);
+  let splash: object | null = null;
+  function closeSplash() {
+    const current = splash;
+    splash = null;
+    if (!current) return;
+    log.push("splash-closed");
+    host.closed(current);
+  }
+  // Settings as the application menu asks for it.
+  const actions: string[] = [];
+  const requests = createShellRequests({
+    closed: () => desktopAdmission.closed(),
+    contain: (work) => work(),
+    ensureWindow: main.ensureWindow,
+    window: cells.view.window.get,
+    publishShellAction: (action) => void actions.push(action),
+    requestUpdateCheck: () => {},
+  });
+  return {
+    observe,
+    placed,
+    shown,
+    actions,
+    requestSettings: requests.requestSettings,
+    steps: {
+      instance: () => instance,
+      ensureWindow: main.ensureWindow,
+      reopenWindow: main.reopenWindow,
+      reconcileVisibleTestDisplay: main.reconcileVisibleTestDisplay,
+      startRuntime: async () => {
+        log.push("runtime");
+        cells.run.state.set("ready");
+      },
+      showStartupSplash: () => {
+        if (splash) return;
+        splash = {};
+        windows.add(splash);
+        log.push("splash");
+      },
+      closeStartupSplash: closeSplash,
+    },
+  };
+}
+
 function fixture(
   options: Readonly<{
     core?: Promise<unknown>;
@@ -232,6 +483,17 @@ function fixture(
     /** Go's saved ChatGPT conversation. */
     record?: RetainedBridge;
     disposeRoutes?: () => void;
+    /**
+     * The real main window, task surface and readiness over fake native
+     * windows; this is how the selected task's ChatGPT page loads.
+     */
+    page?: () => Promise<Readonly<{ status: "opened" | "unreachable" }>>;
+    /** The load of the shell document in that window. */
+    shell?: Promise<void>;
+    /** The displays of a Dev window; without them it is an ordinary window. */
+    displays?: { id: number }[];
+    /** Reads the icon of the application. */
+    icon?: () => unknown;
   }> = {},
 ) {
   const { log } = host.state;
@@ -336,8 +598,12 @@ function fixture(
       quitPreparation: { prepare: async () => ({ status: "skipped" }) },
     },
     startupStage: (stage: string) => void log.push(`stage:${stage}`),
-    showStartupSplash: () => void (host.state.splashes += 1),
-    desktopBrandImage: () => ({}),
+    showStartupSplash: () => {
+      host.state.splashes += 1;
+      log.push("splash");
+    },
+    closeStartupSplash: () => void log.push("splash-closed"),
+    desktopBrandImage: options.icon ?? (() => ({})),
     operationsStore: () => ({ record: () => {}, snapshot: async () => ({}) }),
     openedOperationsStore: () => undefined,
     connectorHost: connector,
@@ -399,11 +665,24 @@ function fixture(
     },
     configureProduct: async () => ({ ok: true }),
   };
+  const real = options.page
+    ? realWindow(
+        { cells, desktopAdmission, done, root },
+        options.page,
+        options.shell,
+        options.displays,
+      )
+    : null;
+  if (real) Object.assign(done, real.steps);
   const signals = { ready: vi.fn(), dispose: vi.fn() };
   const start = () =>
     startDesktop(base as never, done as never, signals, () => true);
 
   const dialog = vi.fn();
+  const messageBox = vi.fn(async () => ({
+    response: 0,
+    checkboxChecked: false,
+  }));
   const stderr: string[] = [];
   const run = () =>
     runPrimaryStartup({
@@ -417,7 +696,7 @@ function fixture(
         } as NodeJS.Process["stderr"],
       },
       app: host.app,
-      dialog: { showErrorBox: dialog, showMessageBox: vi.fn() },
+      dialog: { showErrorBox: dialog, showMessageBox: messageBox },
       startupStage: (stage) => void log.push(`stage:${stage}`),
       traceStartupFailure: (code) =>
         cells.quit.trace.get()?.record({ stage: "startup-failed", code }),
@@ -428,6 +707,7 @@ function fixture(
       },
       publishInstallProof: () => void log.push("install-proof"),
       closeStartupSplash: () => {
+        real?.steps.closeStartupSplash();
         if (options.splashQuits) host.app.quit();
       },
       quitting: () => desktopAdmission.quitInProgress,
@@ -450,6 +730,7 @@ function fixture(
   };
   return {
     cells,
+    real,
     trace,
     core,
     coreClose,
@@ -461,26 +742,59 @@ function fixture(
     receipt,
     marked,
     dialog,
+    messageBox,
     stderr,
   };
 }
 
+/** macOS, where closing the last window leaves the app running. */
+function asMac(): void {
+  const real = process.platform;
+  Object.defineProperty(process, "platform", { value: "darwin" });
+  onTestFinished(() => {
+    Object.defineProperty(process, "platform", { value: real });
+  });
+}
+
+/** The load of the selected task's page, which the test answers. */
+function chatGptPage() {
+  const answered = deferred<{ status: "opened" | "unreachable" }>();
+  return {
+    open: () => answered.promise,
+    /** A disposed route closes its page, and the load ends unreachable. */
+    dispose: () => answered.resolve({ status: "unreachable" }),
+  };
+}
+
+const cleanQuit = async (f: ReturnType<typeof fixture>) => {
+  await until(exited);
+  expect(await f.receipt()).toMatchObject({ drained: true, unconfirmed: [] });
+  expect(await f.marked()).toBe(false);
+  expect(f.dialog).not.toHaveBeenCalled();
+};
+
 // Admission has no window and can take minutes after an update.
 describe("a launch of the app while it is still being admitted", () => {
-  it("shows that Farol is starting, only until admission ends", async () => {
+  it("shows the splash first, before admission begins", async () => {
     const ready = deferred();
+    const admitted = deferred();
     host.state.readying = ready.promise;
+    host.state.admitting = admitted.promise;
     const f = fixture({});
     const started = f.start();
     await idle();
-    const [waiting] = host.state.activates;
-    expect(host.state.activates).toHaveLength(1);
-    expect(host.state.splashes).toBe(0);
-    waiting?.();
-    expect(host.state.splashes).toBe(1);
+    // Nothing that needs the lease runs before the splash.
+    expect(host.state.log).toEqual([]);
     ready.resolve();
+    await until(logged("admission"));
+    expect(host.state.log.indexOf("splash")).toBeLessThan(
+      host.state.log.indexOf("admission"),
+    );
+    expect(host.state.log).not.toContain("configuration");
+    // No window can be opened before admission.
+    expect(host.state.activates).toHaveLength(0);
+    admitted.resolve();
     await started;
-    expect(host.state.activates).not.toContain(waiting);
   });
 });
 
@@ -824,4 +1138,218 @@ describe("Quit during startup", () => {
       expect(await f.marked()).toBe(unclean);
     },
   );
+});
+
+// The page comes from chatgpt.com. The window, the rest of startup and a Quit
+// go on without it.
+describe("a ChatGPT page that loads slowly or not at all", () => {
+  it("does not hold startup: a page that takes 30 s", async () => {
+    const f = fixture({
+      page: () =>
+        new Promise((resolve) =>
+          setTimeout(() => resolve({ status: "opened" }), 30_000),
+        ),
+    });
+    f.run();
+    await until(logged("stage:startup-complete"));
+    const { log } = host.state;
+    for (const done of [
+      "show",
+      "splash-closed",
+      "transport-watch",
+      "stage:connector-resume-skipped",
+      "update-check",
+      "install-proof",
+    ])
+      expect(log).toContain(done);
+    expect(f.signals.ready).toHaveBeenCalledOnce();
+    expect(f.cells.view.presentationReady.get()).toBe(true);
+    // The displays were followed before the window could be moved.
+    expect(log.indexOf("display-removed")).toBeLessThan(log.indexOf("show"));
+    expect(log).not.toContain("page:ready");
+    expect(log).not.toContain("background-open");
+
+    await vi.advanceTimersByTimeAsync(30_000);
+    await until(logged("background-open"));
+    expect(log).toContain("page:ready");
+    expect(f.real!.observe).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ taskId: "task-1" }),
+      { window: "opened" },
+    );
+    expect(f.real!.shown).toHaveLength(1);
+  });
+
+  it("follows a display change while the page loads", async () => {
+    const at = (id: number, x: number) => ({
+      id,
+      internal: false,
+      workArea: { x, y: 0, width: 1440, height: 900 },
+    });
+    const displays = [at(1, 0), at(2, 2000)];
+    const f = fixture({ page: chatGptPage().open, displays });
+    f.run();
+    await until(logged("stage:startup-complete"));
+    expect(f.real!.placed.at(-1)).toBeGreaterThanOrEqual(2000);
+    displays.pop();
+    for (const moved of host.state.moved) moved();
+    expect(f.real!.placed.at(-1)).toBeLessThan(1440);
+  });
+
+  it("answers the menu while the page loads", async () => {
+    const f = fixture({ page: chatGptPage().open });
+    f.run();
+    await until(logged("stage:startup-complete"));
+    f.real!.requestSettings();
+    await idle();
+    expect(f.real!.actions).toEqual(["open-settings"]);
+  });
+
+  it.each([
+    ["a clean previous run", false],
+    ["an unclean previous run", true],
+  ])(
+    "quits cleanly over a page that never answers, after %s",
+    async (_, unclean) => {
+      if (unclean)
+        await writeRunMarker(root, {
+          pid: 2_147_000_000,
+          now: 0,
+          bootTime: 1_000,
+          processStart: null,
+        });
+      const page = chatGptPage();
+      const f = fixture({ page: page.open, disposeRoutes: page.dispose });
+      const resume = vi.spyOn(f.core.connection, "resume");
+      f.run();
+      await until(logged("stage:startup-complete"));
+      expect(resume).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          launch: expect.objectContaining({ previousRunClean: !unclean }),
+        }),
+      );
+      host.app.quit();
+      await cleanQuit(f);
+      expect(f.coreClose).toHaveBeenCalledOnce();
+      // A page that Quit cut off has not failed its task.
+      expect(f.real!.observe).not.toHaveBeenCalled();
+      expect(host.state.log).not.toContain("page:failed");
+      expect(host.state.log).not.toContain("background-open");
+    },
+  );
+
+  // On macOS the app outlives its window; only Quit ends it.
+  it("lets the owner close the window meanwhile and reopen it", async () => {
+    asMac();
+    const drift = deferred<boolean>();
+    const page = chatGptPage();
+    const f = fixture({ page: page.open, drift: drift.promise });
+    f.run();
+    // Shown, while startup still has its last steps to run.
+    await until(logged("drift"));
+    f.real!.shown[0]!.close();
+    drift.resolve(false);
+    await until(logged("stage:startup-complete"));
+    expect(exited()).toBe(false);
+    expect(host.state.log).not.toContain("native-exit");
+    expect(f.messageBox).not.toHaveBeenCalled();
+    expect(f.stderr.join("")).toContain("primary-started");
+    // The Dock opens a new window at once, not after the old page's load.
+    for (const activate of host.state.activates) activate();
+    await until(() => f.real!.shown.length === 2);
+    f.real!.shown[1]!.close();
+    await idle();
+    expect(host.state.log).not.toContain("native-exit");
+    expect(exited()).toBe(false);
+    host.app.quit();
+    await cleanQuit(f);
+  });
+});
+
+describe("Quit at each step of startup", () => {
+  it("ends the app at once while it is still being admitted", async () => {
+    const admitted = deferred();
+    host.state.admitting = admitted.promise;
+    const f = fixture({ page: chatGptPage().open });
+    void f.start();
+    await until(logged("admission"));
+    host.app.quit();
+    // Quit is not armed yet: nothing is owned, and nothing has been written.
+    expect(host.state.log).toContain("native-exit");
+    expect(await f.marked()).toBe(false);
+  });
+
+  it.each([
+    ["the settings are read", "configuration"],
+    ["the engine starts", "core-starting"],
+    ["the local runtime starts", "runtime"],
+    ["the shell document loads", "shell-load"],
+    ["the ChatGPT page loads", "stage:startup-complete"],
+  ])("is an ordinary clean Quit while %s", async (_, step) => {
+    const gate = deferred();
+    const page = chatGptPage();
+    if (step === "configuration") host.state.configuring = gate.promise;
+    const core = deferred<unknown>();
+    const runtime = deferred<"ready">();
+    const real = step === "shell-load" || step === "stage:startup-complete";
+    const f = fixture({
+      ...(step === "core-starting" ? { core: core.promise } : {}),
+      ...(step === "runtime" ? { runtime: runtime.promise } : {}),
+      ...(real ? { page: page.open, disposeRoutes: page.dispose } : {}),
+      ...(step === "shell-load" ? { shell: gate.promise } : {}),
+    });
+    f.run();
+    await until(logged(step));
+    host.app.quit();
+    await idle();
+    gate.resolve();
+    core.resolve(f.core);
+    runtime.resolve("ready");
+    await cleanQuit(f);
+    expect(host.state.log).not.toContain("native-exit");
+  });
+});
+
+describe("a Dock icon that cannot be read", () => {
+  it("still reaches admission, which starts as usual", async () => {
+    asMac();
+    const f = fixture({
+      icon: () => {
+        throw new Error("BRAND_IMAGE_UNREADABLE");
+      },
+    });
+    await f.start();
+    const { log } = host.state;
+    expect(log).toContain("splash");
+    expect(log).toContain("admission");
+    expect(log).toContain("window");
+  });
+});
+
+describe("a refused admission", () => {
+  // Beside a running update a refusal says nothing; any other says what failed.
+  it.each([
+    ["STARTUP_PROMOTION_BUSY", 0],
+    ["STARTUP_PROMOTION_LEASE_LOST", 1],
+  ])("opens nothing after %s", async (code, notices) => {
+    asMac();
+    const ready = host.app.isReady;
+    host.app.isReady = () => true;
+    onTestFinished(() => void (host.app.isReady = ready));
+    const refused = Promise.reject(new Error(code));
+    refused.catch(() => {});
+    host.state.admitting = refused;
+    const f = fixture({ page: chatGptPage().open });
+    f.run();
+    await until(exited);
+    const { log } = host.state;
+    // The splash was there, and is gone before the failure is shown.
+    expect(log.indexOf("splash")).toBeLessThan(log.indexOf("admission"));
+    expect(log).toContain("splash-closed");
+    expect(host.state.windows.size).toBe(0);
+    expect(f.messageBox).toHaveBeenCalledTimes(notices);
+    expect(log).toContain("exit:1");
+    for (const never of ["native-exit", "configuration", "show", "shell-load"])
+      expect(log).not.toContain(never);
+    expect(await f.marked()).toBe(false);
+  });
 });

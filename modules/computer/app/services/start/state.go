@@ -22,6 +22,8 @@ type StateResult struct {
 	RuntimeGeneration string
 	// Session is the session that belongs to exactly what the rest says.
 	Session connector.Session
+	// KeepsStopping: Farol no longer starts the lost connector again by itself.
+	KeepsStopping bool
 }
 
 // State waits for nothing that is under way. A session is opened before its
@@ -32,7 +34,7 @@ func (s *Service) State(context.Context, StateQuery) (*StateResult, error) {
 		tunnel := s.deps.Tunnel.State()
 		seen := &StateResult{
 			Running: tunnel.Running, Unresolved: s.unresolved(), Starting: s.starting(),
-			RuntimeGeneration: tunnel.RuntimeGeneration, Session: session,
+			RuntimeGeneration: tunnel.RuntimeGeneration, Session: session, KeepsStopping: s.keepsStopping(),
 		}
 		after := s.deps.Session.Last()
 		if after == session {

@@ -40,6 +40,9 @@ type ReadResponse struct {
 	Bytes  uint64
 	SHA256 string
 	Page   *Page
+	// FileSHA256 is the digest of the whole file of which a window shows a
+	// part, empty for a whole read and for a file too large to edit.
+	FileSHA256 string
 	// Physical and ApprovedPhysical are the live effective-root and
 	// approved-ancestor identities this read opened and rechecked (internal).
 	Physical, ApprovedPhysical port.Root

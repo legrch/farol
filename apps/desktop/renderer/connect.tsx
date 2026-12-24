@@ -26,6 +26,7 @@ import {
 } from "../../../src/ui/renderer/setup-gate";
 import { ConnectionTestButton, useConnectionTest } from "./probe";
 import {
+  actionFeedback,
   intention,
   retainedSetupIntents,
   useSettingsFeedback,
@@ -327,9 +328,11 @@ export function AddToChatGPT({
             setup.canVerifySeparateEmbeddedApp
           : actions.allowed("connector.verify-app") &&
             setup.canVerifyEmbeddedApp);
-  // A refused or unconfirmed result is never covered by the saved one.
+  // A refused or unconfirmed result is never covered by the saved one, and
+  // neither is a wait for an earlier connection's client.
   const showSavedSetup =
     savedSetup &&
+    !gate.waited &&
     !checking &&
     !freshTest.busy &&
     !unconfirmedTest &&
@@ -700,6 +703,12 @@ export function AddToChatGPT({
               )}
               {setupStep !== "attachment" ? testAction : null}
             </>
+          )}
+          {/* The step's check does not count a refused repair. */}
+          {failed && result?.id === intention("connector.repair") && (
+            <p className="description" role="alert">
+              {actionFeedback(result)}
+            </p>
           )}
           {starting && (
             <Command actions={actions} command={{ kind: "connector.stop" }}>

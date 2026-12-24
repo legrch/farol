@@ -213,6 +213,24 @@ describe("thin Computer bridge with injected transport only", () => {
     expect(request).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ["a whole read", { text: "a", bytes: "4" }, true],
+    ["an empty file with the mark alone", { text: "", bytes: "3" }, true],
+    ["a file without one", { text: "a", bytes: "1" }, undefined],
+  ])(
+    "says that %s starts with a byte-order mark",
+    async (_name, file, mark) => {
+      const out = await fixture(ok({ ...readData, ...file })).bridge.read(
+        readRequest,
+        call,
+      );
+      expect(out.status).toBe("ok");
+      expect(
+        (out as { data: { byteOrderMark?: true } }).data.byteOrderMark,
+      ).toBe(mark);
+    },
+  );
+
   it("keeps instruction facts, empty text, BOM counts and coverage labels", async () => {
     const data = {
       ...bootstrapData,

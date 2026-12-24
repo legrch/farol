@@ -74,7 +74,8 @@ export type TaskAssemblyPorts = Pick<
     chatGptRoute: () => unknown;
     desktopAdmission: () => ReturnType<
       DispatchAssemblyPorts["desktopAdmission"]
-    >;
+    > &
+      SurfacePorts["desktopAdmission"];
     selectedTaskId: () => string;
     setSelectedTaskId: (value: string) => void;
     setSection: (value: SurfaceSection) => void;

@@ -621,7 +621,7 @@ export class WindowController implements RendererFacade {
     if (!this.api.operations || this.operationsReading || this.disposed) return;
     this.operationsReading = true;
     try {
-      const reply = await this.api.operations();
+      const reply = await this.api.operations(this.journal.known());
       if (this.disposed) return;
       const changed = this.journal.read(reply);
       if (changed) this.patch(changed);

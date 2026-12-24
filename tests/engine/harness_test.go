@@ -53,6 +53,9 @@ var engineFlags, engineEnvironment []string
 // its own to write in. Nil where a run adds nothing.
 var prepared func(directory string) error
 
+// faultSample is how far apart the cases are that the fault table runs.
+var faultSample = 1
+
 func TestMain(m *testing.M) {
 	// Run as a copy under the client's name, this binary is the stand-in.
 	if filepath.Base(os.Args[0]) == standInName {
@@ -94,10 +97,18 @@ type fixture struct {
 	// before is how the last engine over this profile ended, which decides how
 	// the desktop launches the next one.
 	before ending
+	// mode, where set, is the store mode the desktop asks for.
+	mode string
 	// client is the stand-in, once it was placed.
 	client *tunnel
 	// folder is the approved folder's name, which the engine gave it.
 	folder string
+	// wrap changes how the engine's process is started, and answers what is to
+	// be done once it was.
+	wrap func(*testing.T, *exec.Cmd) func()
+	// starter, where set, starts an engine's process in the stead of watched and
+	// closes its exited once the process left.
+	starter func(*testing.T, *engine)
 }
 
 type ending int
@@ -315,6 +326,11 @@ type engine struct {
 	fresh bool
 	// pushes counts what the desktop told this engine of itself.
 	pushes int
+	// asks counts what a case asked this engine again.
+	asks int
+	// recovery is the key change the engine says it can still settle, which the
+	// window names when the owner connects again.
+	recovery *wire.ComputerCustodyRecovery
 }
 
 // serve is the command of a desktop that qualified this profile for mutation
@@ -330,6 +346,9 @@ func (fx *fixture) serve(lifetime string) *exec.Cmd {
 		flags = []string{"--previous-host-drain-confirmed"}
 	case dirty:
 		flags = []string{"--startup-mode", "fresh"}
+	}
+	if fx.mode != "" {
+		mode = fx.mode
 	}
 	arguments := []string{"serve", "--profile", profileID,
 		"--profile-root", fx.profile, "--profile-device", strconv.FormatUint(fx.device, 10), "--profile-inode", strconv.FormatUint(fx.inode, 10),
@@ -365,10 +384,18 @@ func (fx *fixture) launch(t *testing.T) *engine {
 	receive, send, err := os.Pipe()
 	must(t, err)
 	e.command.Stdout = send
-	must(t, e.command.Start())
+	begun := func() {}
+	if fx.wrap != nil {
+		begun = fx.wrap(t, e.command)
+	}
+	starter := fx.starter
+	if starter == nil {
+		starter = watched
+	}
+	starter(t, e)
+	begun()
 	must(t, send.Close())
 	e.input = input
-	go func() { e.exit = e.command.Wait(); close(e.exited) }()
 	e.peer, e.output = newPeer(t, input, receive), receive
 	t.Cleanup(func() {
 		// Also when ending it fails: why an engine left is in its standard error.
@@ -387,6 +414,13 @@ func (fx *fixture) launch(t *testing.T) *engine {
 		}
 	})
 	return e
+}
+
+// watched starts an engine's process and waits for it to leave.
+func watched(t *testing.T, e *engine) {
+	t.Helper()
+	must(t, e.command.Start())
+	go func() { e.exit = e.command.Wait(); close(e.exited) }()
 }
 
 func greeting() wire.Handshake {
@@ -613,6 +647,15 @@ func (e *engine) reconnect() *connector {
 // file its client was given names the socket, and its digest is the member's.
 func (e *engine) joins() *connector {
 	e.t.Helper()
+	c, member := e.attaches()
+	c.ok("computer.member.join", wire.ComputerMemberJoin{Digest: member}, "")
+	return c
+}
+
+// attaches is a connection that has shaken hands and not joined, with the digest
+// it joins under.
+func (e *engine) attaches() (*connector, string) {
+	e.t.Helper()
 	contracts := e.fx.contracts(e.t)
 	if len(contracts) == 0 {
 		e.t.Fatal("the client was given no launch file")
@@ -651,8 +694,7 @@ func (e *engine) joins() *connector {
 	if code := c.refused("computer.workspace.catalogue", c.target(nil), ""); code != "COMPUTER_MCP_MEMBER_UNJOINED" {
 		e.t.Fatalf("a call before the join: %q", code)
 	}
-	c.ok("computer.member.join", wire.ComputerMemberJoin{Digest: digest(string(raw))}, "")
-	return c
+	return c, digest(string(raw))
 }
 
 // callID names the next tool call.
