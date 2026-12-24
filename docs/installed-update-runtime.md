@@ -76,12 +76,16 @@ only when it holds the custody lock and sees the slot empty: no installer is the
 left to make that move, and nothing it would have placed is there. So after an
 installer that stopped before the move, or after the owner removes the app, the
 command can be run again. With anything in the slot it refuses as before, and an
-unreadable or inconsistent record is never written over. Its check of the profile
-is unchanged: a profile that a launch created and that holds no completed update
-is still refused with `INSTALL_FRESH_STATE_UNCONFIRMED`.
+unreadable or inconsistent record is never written over.
 
 Before the move the installer writes the staged tree to the disk, so a power loss
-after it cannot leave the slot with empty files.
+after it cannot leave the slot with empty files. A profile that a launch created
+is admitted over the empty slot when its `installed-updates` exists and is empty:
+every update, repair and adoption writes there, so none ever ran. That also
+admits a profile with no `farol-state` and so no promotion lease. Anything in the
+directory, or an `installed-updates-quarantine-*` beside it, leaves the
+completed-update conditions in force, and a profile that does not meet them is
+refused with `INSTALL_FRESH_STATE_UNCONFIRMED`.
 
 The unsigned preview starts from an owner-selected, trusted installation. Its
 outer launcher, embedded Electron runtime and first `main.cjs` execute before

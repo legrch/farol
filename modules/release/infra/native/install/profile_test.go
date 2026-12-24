@@ -414,3 +414,61 @@ func TestProfileRefusalsAreExact(t *testing.T) {
 		t.Fatalf("repair sidecar at the fence: %v", err)
 	}
 }
+
+// A first start makes installed-updates before it can refuse a damaged
+// placement. Empty, it proves no update ever ran there, so the app may be
+// placed again; anything in it, or a quarantined predecessor beside it, still
+// refuses.
+func TestEmptyUpdatesDirectoryAdmitsAFreshInstall(t *testing.T) {
+	ctx := context.Background()
+	_, _, candidate, _ := profileFixture(t)
+	for _, withState := range []bool{false, true} {
+		for _, spoil := range []string{"installed-updates/preferences.json", "installed-updates-quarantine-" + strings.Repeat("a", 32)} {
+			root, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			profile := filepath.Join(root, "profile")
+			app := filepath.Join(root, "Farol.app")
+			directories := []string{profile, filepath.Join(profile, "installed-updates")}
+			if withState {
+				directories = append(directories, filepath.Join(profile, "farol-state"))
+			}
+			for _, directory := range directories {
+				if err := os.Mkdir(directory, 0700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if withState {
+				if err := os.WriteFile(filepath.Join(profile, "farol-state", "promotion.lease"), nil, 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			lease, err := exitedHelper.Acquire(profile)
+			if err != nil || (lease != nil) != withState {
+				t.Fatalf("state=%t lease=%v error=%v", withState, lease, err)
+			}
+			if lease != nil {
+				defer lease.Close()
+			}
+			first, err := exitedHelper.Inspect(ctx, profile, app, candidate)
+			if err != nil {
+				t.Fatalf("state=%t: empty installed-updates refused: %v", withState, err)
+			}
+			if err := recheck(ctx, exitedHelper, profile, app, candidate, first); err != nil {
+				t.Fatalf("state=%t: unchanged profile refused at the fence: %v", withState, err)
+			}
+			if err := os.WriteFile(filepath.Join(profile, spoil), nil, 0600); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := exitedHelper.Inspect(ctx, profile, app, candidate); err == nil {
+				t.Fatalf("state=%t: admitted beside %s", withState, spoil)
+			}
+			if !withState {
+				if _, err := exitedHelper.Acquire(profile); err == nil {
+					t.Fatalf("absent state admitted beside %s", spoil)
+				}
+			}
+		}
+	}
+}
