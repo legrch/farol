@@ -1,6 +1,6 @@
 import { channels } from "../../../src/pkg/ipc/channels";
 import type { ProductConfigurationSnapshot } from "../../../src/pkg/product-settings/contract";
-import type { ConnectionBridge } from "../bridge/connection";
+import type { ConnectionBridge, ConnectionSeen } from "../bridge/connection";
 import type { ComputerConnectorRestart } from "../bridge/wire";
 import type { DesktopAdmission } from "../host/admission";
 import type { StartupStage } from "../host/single";
@@ -28,8 +28,6 @@ export type ConnectorResumePorts = Readonly<{
     previousRunClean: boolean;
     /** False when the drifted-workspace withdrawal did not settle. */
     settled: boolean;
-    /** The starts of a lost connector that the cores before this one made. */
-    restarts?: readonly ComputerConnectorRestart[];
   }>;
   stops: Pick<ConnectorStops, "settle" | "answered" | "launch">;
   /**
@@ -38,6 +36,8 @@ export type ConnectorResumePorts = Readonly<{
    * run did not end cleanly.
    */
   ran: boolean;
+  /** The starts of a lost connector that the cores before this one made. */
+  restarts: readonly ComputerConnectorRestart[];
   /** The owner took the connector over, or Quit claimed the run. */
   cancelled: () => boolean;
   desktopAdmission: Pick<DesktopAdmission, "closed" | "quitInProgress">;
@@ -78,6 +78,7 @@ export async function startConnectorResume(
         launch: {
           ...ports.launch,
           ...ports.stops.launch(ports.ran),
+          ...(ports.restarts.length ? { restarts: ports.restarts } : {}),
           settled: mayStart,
         },
       });
@@ -100,6 +101,17 @@ export async function startConnectorResume(
     ports.finishConnectionCheck();
     notifyConfigurationChanged();
   }
+}
+
+/**
+ * The starts of a lost connector that a lost core leaves to the next one. A core
+ * that ended before it was told of those before it says none: they stand.
+ */
+export function countedRestarts(
+  seen: Pick<ConnectionSeen, "restarts"> | undefined,
+  before: readonly ComputerConnectorRestart[],
+): readonly ComputerConnectorRestart[] {
+  return seen?.restarts.length ? seen.restarts : before;
 }
 
 /** A snapshot with what Go says now about the connection and is never saved. */

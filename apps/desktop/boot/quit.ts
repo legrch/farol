@@ -130,10 +130,10 @@ export function resumeConnector(
       buildEnvironment,
       previousRunClean: admission.previousHostAdmissionReady,
       settled: driftSettled,
-      ...(replaced ? { restarts: replaced.restarts } : {}),
     },
     stops: connectorStops,
     ran: replaced?.connected ?? false,
+    restarts: replaced?.restarts ?? [],
     cancelled:
       replaced?.cancelled ?? cells.connector.startupResumeCancelled.get,
     desktopAdmission: done.desktopAdmission,

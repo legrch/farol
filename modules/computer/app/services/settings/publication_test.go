@@ -851,13 +851,18 @@ func TestAnAskedPublicationKeepsARefusedNarrowingHeld(t *testing.T) {
 	owners(t, s, w)
 }
 
+// opensComputer is a write that is about no access.
+func opensComputer(d *document.Object) (*document.Object, error) {
+	return d.With("revision", d.Count("revision")+1).With("general.openAtLaunch", "computer"), nil
+}
+
 // The state says that a refused narrowing is held, for as long as it is, and the
 // next engine is told: it withdraws what the last one may have left published,
 // and goes on until the owner writes.
 func TestTheNextEngineKeepsARefusedNarrowingHeld(t *testing.T) {
 	saved := verified(t)
 	s, w := open(t, saved)
-	outcome(t, change(t, s, ChangeCommand{Edit: at("general.openAtLaunch", "computer")}), Done, "")
+	outcome(t, change(t, s, ChangeCommand{Edit: opensComputer}), Done, "")
 	w.save = errPort
 	got := change(t, s, ChangeCommand{Edit: narrow})
 	outcome(t, got, Refused, "SETTINGS_WRITE_FAILED")
@@ -885,7 +890,7 @@ func TestTheNextEngineKeepsARefusedNarrowingHeld(t *testing.T) {
 			t.Fatal(name, "withdrawn once:", order)
 		}
 		outcome(t, restore(t, next, &holds{}), Done, "")
-		outcome(t, change(t, next, ChangeCommand{Edit: at("general.openAtLaunch", "computer")}), Done, "")
+		outcome(t, change(t, next, ChangeCommand{Edit: opensComputer}), Done, "")
 		if w.served {
 			t.Fatal(name, "served by a write of Farol")
 		}

@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { validate } from "../bridge/wire";
-import { answeredCommands, startConnectorResume } from "./launch";
+import {
+  answeredCommands,
+  countedRestarts,
+  startConnectorResume,
+} from "./launch";
 import { createConnectorStops } from "./stops";
 import { settings } from "../../../tests/renderer/fixture";
 import type { ProductConfigurationSnapshot } from "../../../src/pkg/product-settings/contract";
@@ -30,6 +34,7 @@ function harness(
     } | null => ({ resume, stop }),
     stops,
     ran: false,
+    restarts: [] as { atMillis: string }[],
     launch: {
       environment: "preview",
       buildEnvironment: "preview",
@@ -92,15 +97,23 @@ describe("the launch resume", () => {
     const h = harness("done", "started");
     h.ports.launch.previousRunClean = false;
     h.ports.ran = true;
-    Object.assign(h.ports.launch, { restarts: [{ atMillis: "1" }] });
+    h.ports.restarts = [{ atMillis: "1" }];
     await h.run();
-    const launch = { ...h.ports.launch, successor: true };
-    expect(launch).toHaveProperty("restarts");
+    const { restarts } = h.ports;
+    const launch = { ...h.ports.launch, successor: true, restarts };
     expect(h.resume.mock.calls).toEqual([[{ kind: "launch", launch }]]);
     expect(validate("ComputerResumeSignal", { kind: "launch", launch })).toBe(
       true,
     );
     expect(h.stop).not.toHaveBeenCalled();
+  });
+
+  it("keeps the count of restarts over a core that was never told of it", () => {
+    const before = [{ atMillis: "1" }];
+    const later = [...before, { atMillis: "2" }];
+    expect(countedRestarts({ restarts: later }, before)).toBe(later);
+    expect(countedRestarts({ restarts: [] }, before)).toBe(before);
+    expect(countedRestarts(undefined, before)).toBe(before);
   });
 
   it("stops first what the owner had stopped without an answer", async () => {

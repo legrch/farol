@@ -2,6 +2,7 @@ import { app } from "electron";
 import { performance } from "node:perf_hooks";
 import type { ComputerConnectorRestart } from "../bridge/wire";
 import { recoverWithin, reopenedLedger } from "../chat/recover";
+import { countedRestarts } from "../connector/launch";
 import type { DesktopGoCore } from "../core/host";
 import { launchSettings } from "../core/launch";
 import { createReplacement, type Replacement } from "../core/replace";
@@ -40,8 +41,7 @@ export function composeRestart(
   // A refused change that was to take access away is held in Go's memory alone.
   let withheld = false;
   // What the engines of this run started of a lost connector counts on, so that
-  // a new engine gives it no more starts. One that was not told of them yet says
-  // none.
+  // a new engine gives it no more starts.
   let restarts: readonly ComputerConnectorRestart[] = [];
 
   const recoverRecords = (current: () => void) =>
@@ -80,8 +80,7 @@ export function composeRestart(
       withdraw: (old) => {
         connected ||= cells.connector.runtime.get()?.isRunning() === true;
         withheld = old.documents.withheld ?? withheld;
-        const taken = old.connection.seen?.restarts;
-        if (taken?.length) restarts = taken;
+        restarts = countedRestarts(old.connection.seen, restarts);
         old.withdrawBrowser();
       },
       pending: () =>
