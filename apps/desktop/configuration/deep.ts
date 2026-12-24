@@ -100,6 +100,7 @@ export type ConfigurationDeepPorts = Readonly<{
   connectorAppBindingCurrent: (
     settings: ProductSettings,
     expected: ConnectorAppVerificationBinding,
+    workspaceOf?: (settings: ProductSettings) => string | null | undefined,
   ) => boolean;
 }>;
 
@@ -283,18 +284,21 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
       )
         return configurationFailure("CONNECTOR_APP_VERIFICATION_NOT_READY");
     }
-    let workspaceId =
-      attachment?.workspaceId ?? connectorWorkspaceSelection(settings);
-    if (workspaceId === undefined) {
-      const verifiedId = settings.setup.computer.verified?.workspaceId;
-      workspaceId =
-        verifiedId &&
-        settings.computer.workspaces.some(
+    // Folders may be saved with none checked now. The currency check below
+    // chooses the same way, or it would call every such check changed.
+    const workspaceOf = (current: typeof settings) => {
+      const chosen =
+        attachment?.workspaceId ?? connectorWorkspaceSelection(current);
+      if (chosen !== undefined) return chosen;
+      const verifiedId = current.setup.computer.verified?.workspaceId;
+      return verifiedId &&
+        current.computer.workspaces.some(
           (item) => item.workspaceId === verifiedId,
         )
-          ? verifiedId
-          : (settings.computer.workspaces[0]?.workspaceId ?? null);
-    }
+        ? verifiedId
+        : (current.computer.workspaces[0]?.workspaceId ?? null);
+    };
+    const workspaceId = workspaceOf(settings);
     const challengeSha256 =
       attachment?.challengeSha256 ?? challenge?.challengeSha256;
     if (!challengeSha256)
@@ -337,7 +341,7 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
         computerConnectorAdmission(summaryFenceRecovery()).admissible &&
         !latest.settings.setup.chatgpt.outcomeUnknown &&
         latest.settings.connectors.secureMcp.appVerificationPending !== true &&
-        connectorAppBindingCurrent(latest.settings, expected)
+        connectorAppBindingCurrent(latest.settings, expected, workspaceOf)
       );
     };
     // The challenge above may have been awaited: ask for the lane and for the

@@ -7,6 +7,7 @@ import {
   type DeepObserver,
   type DeepRouteResult,
 } from "../../../tests/support/deep-test-fixture";
+import { connectorAppBindingCurrent } from "../connector/check";
 import {
   fixtureBuildId,
   fixtureWorkspaceId,
@@ -322,6 +323,37 @@ describe("runManualDeepTest", () => {
       },
     );
 
+    // Folders are saved and none is checked now: the check still has one, and
+    // the currency check must compare the same one.
+    it("sends while no folder has a current check", async () => {
+      const f = await deepFixture();
+      f.state.workspaceSelection = undefined;
+      f.state.attachment = null;
+      f.settings.setup.computer.verified!.configRevision = 2;
+      const connector = f.settings.connectors.secureMcp;
+      connector.attachment = null;
+      connector.chatgptApp = {
+        name: "Farol",
+        tunnelId: connector.tunnelId!,
+        connectorGeneration: connector.generation,
+      };
+      connector.challenge = {
+        value: randomUUID(),
+        challengeSha256: "c".repeat(64),
+        computerGeneration: 1,
+        runtimeGeneration: connector.runtime!.runtimeGeneration,
+        buildId: fixtureBuildId,
+        preparedAt: "2026-01-01T00:00:00.000Z",
+      };
+      f.bindingCurrent.mockImplementation((...args) =>
+        connectorAppBindingCurrent(
+          ...(args as unknown as Parameters<typeof connectorAppBindingCurrent>),
+        ),
+      );
+      expect(await f.run()).toMatchObject({ ok: true });
+      expect(f.send).toHaveBeenCalledOnce();
+    });
+
     it("returns the conversation admission failure unchanged", async () => {
       const f = await deepFixture();
       const failure = {
@@ -604,6 +636,7 @@ describe("runManualDeepTest", () => {
           tunnelId: "tunnel_ui_fixture",
           appName: "Farol",
         }),
+        expect.any(Function),
       );
       expect(f.send).toHaveBeenCalledTimes(1);
     });
@@ -618,6 +651,7 @@ describe("runManualDeepTest", () => {
       expect(f.bindingCurrent).toHaveBeenLastCalledWith(
         expect.anything(),
         expect.objectContaining({ workspaceId: "attached-workspace" }),
+        expect.any(Function),
       );
       const g = await deepFixture();
       g.state.attachment = {
@@ -629,6 +663,7 @@ describe("runManualDeepTest", () => {
       expect(g.bindingCurrent).toHaveBeenLastCalledWith(
         expect.anything(),
         expect.objectContaining({ workspaceId: fixtureWorkspaceId }),
+        expect.any(Function),
       );
     });
   });
