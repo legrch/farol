@@ -38,6 +38,51 @@ export function outcomeUnconfirmed(intent: Intent | undefined): boolean {
 /** A write of the general settings, which a read of the saved value answers. */
 export const GENERAL_WRITE = "settings:general.update:";
 
+// The commands whose whole effect the saved settings show. A key, a running
+// connector and a test in ChatGPT are not in them, and the access checks have
+// their own stricter readback.
+const shownBySettings = new Set<Kind>([
+  "computer.rename",
+  "computer.add-workspace",
+  "computer.remove-workspace",
+  "computer.update-exclusions",
+  "computer.update-access",
+  "computer.update-git-history",
+  "computer.update-commands",
+  "computer.update-file-policy",
+  "host.select-codex",
+  "host.select-discovered-codex",
+  "host.verify-codex",
+  "host.remove-codex",
+  "host.configure-codex-tasks",
+  "host.clear-codex-tasks",
+  "connector.select-client",
+  "connector.select-discovered-client",
+  "connector.select-chatgpt-app",
+  "setup.progress",
+]);
+
+/**
+ * A write nobody confirmed that a read of the saved settings answers: what it
+ * left is what the read shows. Its own outcome stays as recorded.
+ */
+export function answeredByRead(intent: Intent): boolean {
+  return !intent.savedValueRead && shownByRead(intent);
+}
+
+/** Whether what such a write left is in the saved settings at all. */
+export function shownByRead(intent: Intent): boolean {
+  if (intent.id === GENERAL_WRITE) return outcomeUnconfirmed(intent);
+  const [scope, kind] = intent.id.split(":");
+  return (
+    scope === "settings" &&
+    shownBySettings.has(kind as Kind) &&
+    (intent.code === "SETTINGS_WRITE_FAILED" ||
+      (intent.state === "unknown" &&
+        intent.code === "CONFIGURATION_OUTCOME_UNKNOWN"))
+  );
+}
+
 /** The window's own Stop. Only one under way holds another. */
 export const STOP_INTENT = "settings:connector.stop:";
 export const STOP_UNCONFIRMED =
@@ -108,6 +153,19 @@ function commandDependency(kind: Kind): Dependency {
 }
 function conflicts(source: Dependency, target: Dependency): boolean {
   return source === "shared" || target === "shared" || source === target;
+}
+
+/**
+ * A command that only takes access away: a folder, the right to write in one,
+ * or the commands. Nothing unconfirmed holds it, only its own send under way:
+ * Go withdraws the approval before it writes, and judges the rest.
+ */
+export function takesAway(command: ProductConfigurationCommand): boolean {
+  return (
+    command.kind === "computer.remove-workspace" ||
+    (command.kind === "computer.update-access" && command.access === "read") ||
+    (command.kind === "computer.update-commands" && command.commands === "none")
+  );
 }
 
 /**
@@ -310,6 +368,8 @@ export function dependencyFences(
   recovering = false,
   // Leaves out the saved unknown file outcome, which fences everything else.
   settlingFileMark = false,
+  // Told each intention that makes the outcome unknown.
+  holds?: (intent: Intent) => void,
 ) {
   const settings =
     snapshot.configuration?.status === "ready"
@@ -327,7 +387,11 @@ export function dependencyFences(
   let pending = false;
   let unknown = Boolean(
     settings &&
-    (settings.computer.pendingEdit ||
+    // The hold of an undelivered edit ends with its folder.
+    (settings.computer.workspaces.some(
+      (workspace) =>
+        workspace.workspaceId === settings.computer.pendingEdit?.workspaceId,
+    ) ||
       (!settlingFileMark && settings.setup.computer.outcomeUnknown) ||
       // A recoverable credential fence is the connect fence alone; an
       // uncertain runtime still refuses through the explicit term below.
@@ -352,7 +416,10 @@ export function dependencyFences(
       return;
     // A writer may return a refusal after an uncertain save/read-back. A
     // refused receipt is not proof that its publication never happened.
-    if (intent.code === "SETTINGS_WRITE_FAILED") unknown = true;
+    if (intent.code === "SETTINGS_WRITE_FAILED") {
+      unknown = true;
+      holds?.(intent);
+    }
     if (intent.state !== "pending" && intent.state !== "unknown") return;
     // These commands retain their own original-attempt custody. Explicit
     // connection checks publish attachment only after Go verification through
@@ -390,6 +457,7 @@ export function dependencyFences(
     if (!conflicts(source, target)) return;
     pending ||= intent.state === "pending";
     unknown ||= intent.state === "unknown";
+    if (intent.state === "unknown") holds?.(intent);
   };
   Object.entries(snapshot.intents).forEach(([key, intent]) =>
     inspect(intent, key),
@@ -441,6 +509,7 @@ export function commandAllowed(
   kind: Kind,
   workspaceId?: string,
   local: readonly Intent[] = [],
+  reduces = kind === "computer.remove-workspace",
 ) {
   if (kind === "chatgpt.present-browser")
     return (
@@ -475,7 +544,8 @@ export function commandAllowed(
     [snapshot.intents[id], ...local.filter((item) => item.id === id)].some(
       (item) =>
         item?.state === "pending" ||
-        (item?.state === "unknown" &&
+        (!reduces &&
+          item?.state === "unknown" &&
           id !== STOP_INTENT &&
           !item.savedValueRead &&
           !earlierClientClosed(item, snapshot)),
@@ -492,6 +562,7 @@ export function commandAllowed(
     )
   )
     return false;
+  if (reduces) return true;
   // Owner Ping is a tunnel diagnostic (@Farol + challenge). Workspace
   // continuity and unrelated Computer pending edits must not disable Send;
   // main still validates the live runtime before the prompt leaves.

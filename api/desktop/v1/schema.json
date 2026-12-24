@@ -779,6 +779,11 @@
           "type": "string",
           "pattern": "^(|[0-9a-f]{64})$"
         },
+        "fileSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "optional": true
+        },
         "page": {
           "type": "ComputerReadPage",
           "optional": true
@@ -3978,7 +3983,8 @@
       "type": "object",
       "fields": {
         "after": { "type": "decimal" },
-        "deadlineMillis": { "type": "decimal" }
+        "deadlineMillis": { "type": "decimal" },
+        "settled": { "type": "boolean", "optional": true }
       }
     },
     "SettingsDocumentState": {

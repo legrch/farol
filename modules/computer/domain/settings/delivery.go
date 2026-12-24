@@ -119,7 +119,7 @@ func Replacement(before *document.Object, scope Scope, expected Slot, next *Pend
 	candidate = step(candidate, "computer", kv("configured", true), kv("reachable", "unknown"), kv("verified", nil),
 		kv("needsAction", checkingNeeds), kv("unavailable", nil), kv("outcomeUnknown", true))
 	if candidate, err = Marked(before, candidate); err == nil {
-		if candidate, err = carried(before, candidate); err == nil {
+		if candidate, err = carried(before, candidate, false); err == nil {
 			if candidate, err = retained(before, candidate); err == nil {
 				candidate, err = document.Parse(candidate)
 			}

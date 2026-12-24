@@ -1,5 +1,5 @@
 import { UnresolvedActionsContent } from "../../../apps/desktop/renderer/unresolved";
-import { setupStepCheck } from "./setup-gate";
+import { folderRefusal, setupStepCheck } from "./setup-gate";
 import { useEffect, useRef, useState } from "react";
 import {
   ProductConfigurationCommandSchema,
@@ -14,6 +14,7 @@ import {
   onlyFileMark,
   STOP_INTENT,
   STOP_UNCONFIRMED,
+  takesAway,
   unconfirmedStop,
 } from "./command-eligibility";
 import {
@@ -39,6 +40,7 @@ import {
   folderSetupByWindow,
 } from "../../../apps/desktop/renderer/folders";
 import {
+  GateNotice,
   type Actions,
   type PageProps,
   type SettingsProps,
@@ -81,18 +83,24 @@ export function Settings({
     Object.values(feedback.intents).map(
       (intent) => settledEdit(intent, current) ?? intent,
     );
-  // A lost receipt holds everything but the owner's Stop and the support export,
-  // which holds and is held by nothing besides its own pending run.
+  // A lost receipt holds everything but the owner's Stop, what takes access away
+  // and the support export, which holds and is held by nothing besides its own
+  // pending run.
   const permitted = (
     current: WindowSnapshot,
-    ...[kind, workspaceId]: Parameters<Actions["allowed"]>
+    ...[
+      kind,
+      workspaceId,
+      reduces = kind === "computer.remove-workspace",
+    ]: Parameters<Actions["allowed"]>
   ) =>
     (kind === "support.export" ||
       kind === "connector.stop" ||
+      reduces ||
       !feedback.unretained) &&
-    commandAllowed(current, kind, workspaceId, retained(current));
-  const allowed: Actions["allowed"] = (kind, workspaceId) =>
-    permitted(snapshot, kind, workspaceId);
+    commandAllowed(current, kind, workspaceId, retained(current), reduces);
+  const allowed: Actions["allowed"] = (kind, workspaceId, reduces) =>
+    permitted(snapshot, kind, workspaceId, reduces);
   const computerFences = dependencyFences(
     snapshot,
     "computer",
@@ -136,6 +144,15 @@ export function Settings({
       const destination = facade.getSnapshot().destination;
       const flow = folderSetupByWindow.get(facade);
       const pending = flow?.access.pendingReadback();
+      // A change of the folders that the settings show is answered by any read.
+      const held = pending
+        ? intention(
+            pending.command.kind,
+            "workspaceId" in pending.command
+              ? pending.command.workspaceId
+              : undefined,
+          )
+        : null;
       if (
         !flow ||
         !pending ||
@@ -143,6 +160,8 @@ export function Settings({
         !facade.reconcileWorkspaceReadback
       ) {
         await facade.refresh();
+        if (held && facade.getSnapshot().intents[held]?.savedValueRead)
+          flow?.access.answeredByRead();
         if (setupStep === "signin") {
           facade.refreshSignInStatus?.();
         } else if (
@@ -157,6 +176,11 @@ export function Settings({
         return null;
       }
       const receipt = await facade.refreshReadback();
+      if (held && facade.getSnapshot().intents[held]?.savedValueRead) {
+        flow.access.answeredByRead();
+        feedback.changed();
+        return null;
+      }
       if (
         !owner.mounted ||
         owner.generation !== generation ||
@@ -237,6 +261,7 @@ export function Settings({
           current,
           command.kind,
           "workspaceId" in command ? command.workspaceId : undefined,
+          takesAway(command),
         )
       ) {
         feedback.pages[page] = {
@@ -298,7 +323,10 @@ export function Settings({
         report(
           command.kind === "onboarding.open-help" && result.state === "applied"
             ? "Opened in your default browser. Return to Farol to continue setup."
-            : actionFeedback(result),
+            : command.kind === "onboarding.open-help" &&
+                result.state === "refused"
+              ? "Farol could not open that page in your browser."
+              : actionFeedback(result),
           result,
         );
         return { state: "attempted", result };
@@ -384,6 +412,9 @@ export function Settings({
     onSetupInputsChange,
     setupTestActionHost,
   };
+  const pageFeedback = feedback.pages[feedbackPage(snapshot.destination)];
+  const folderReason =
+    setupStep === "folders" ? folderRefusal(pageFeedback?.result) : null;
   const gate =
     setupStep && !down
       ? setupStepCheck(
@@ -393,6 +424,15 @@ export function Settings({
             (setupStep === "connection" || setupStep === "attachment"),
           retainedSetupIntents(facade, snapshot),
         )
+      : null;
+  // On the overview the step's panel is mounted and hidden.
+  const hidden = snapshot.destination.setupStep !== setupStep;
+  // The folder change whose reason nothing else on the page says.
+  const refusedChange =
+    folderReason &&
+    gate?.cause !== folderReason &&
+    gate?.actionError?.cause !== folderReason
+      ? pageFeedback?.result
       : null;
   return (
     <div
@@ -424,10 +464,15 @@ export function Settings({
             <Connection {...props} />
           )}
           {gate && setupStep !== "attachment" && (
-            <div
+            <GateNotice
+              key={snapshot.destination.setupStep}
+              facade={facade}
+              // A passing step's refusal, or why a change was refused, is
+              // another notice's to say: one action makes one alert.
+              failures={gate.actionError || refusedChange ? [] : gate.failures}
+              unseen={hidden}
               className="setup-gate-status setup-result"
-              role={gate.allowed ? "status" : "alert"}
-              data-result-state={gate.state}
+              state={gate.state}
             >
               <strong>
                 {gate.state === "success"
@@ -460,29 +505,59 @@ export function Settings({
                   {gate.action.label}
                 </button>
               )}
-            </div>
+            </GateNotice>
           )}
-          {gate?.actionError && (
-            <div className="setup-result setup-action-error" role="alert">
-              <p>{gate.actionError.cause}</p>
-              <button
-                type="button"
-                className="text-button"
-                onClick={() => {
-                  if (gate.actionError?.action.kind === "chatgpt")
-                    openChatGpt();
-                  else
-                    void actions.run({
-                      kind: "onboarding.open-help",
-                      destination:
-                        gate.actionError?.action.destination ?? "setup-guide",
-                    });
-                }}
-              >
-                {gate.actionError.action.label}
-              </button>
-            </div>
-          )}
+          {/* A page that did not open leaves no mark on the step's check. */}
+          {said?.result?.id === intention("onboarding.open-help") &&
+            said.result.state === "refused" && (
+              <p className="description" role="alert">
+                {saidText}
+              </p>
+            )}
+          {/* Over a result that is still unknown the gate cannot say why the
+              owner's next change was refused. */}
+          <GateNotice
+            key={`folder:${snapshot.destination.setupStep}`}
+            facade={facade}
+            failures={
+              refusedChange
+                ? [
+                    // Apart from the gate's own name for the same attempt.
+                    `folder:${refusedChange.id}#${snapshot.setupCheckOrder?.[refusedChange.id] ?? 0}`,
+                  ]
+                : []
+            }
+            unseen={hidden}
+            shown={Boolean(refusedChange)}
+            className="setup-result"
+          >
+            <p>{folderReason}</p>
+          </GateNotice>
+          <GateNotice
+            key={`error:${snapshot.destination.setupStep}`}
+            facade={facade}
+            failures={gate?.actionError ? gate.failures : []}
+            unseen={hidden}
+            shown={Boolean(gate?.actionError)}
+            className="setup-result setup-action-error"
+          >
+            <p>{gate?.actionError?.cause}</p>
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => {
+                if (gate?.actionError?.action.kind === "chatgpt") openChatGpt();
+                else
+                  void actions.run({
+                    kind: "onboarding.open-help",
+                    destination:
+                      gate?.actionError?.action.destination ?? "setup-guide",
+                  });
+              }}
+            >
+              {gate?.actionError?.action.label}
+            </button>
+          </GateNotice>
         </>
       ) : (
         <>

@@ -29,6 +29,9 @@ type Write struct {
 	// Settling is the stop of an unknown runtime whose tunnel client is known to
 	// have ended. It admits that exact stop and nothing else.
 	Settling bool
+	// Unstopped is a change that takes access away while no stop is confirmed: a
+	// saved connector may still run.
+	Unstopped bool
 }
 
 // Publication is the document that writing change over before would save: the
@@ -56,7 +59,7 @@ func Publication(before *document.Object, change Change, write Write) (*document
 		return true
 	}
 	ok := step(unbound(candidate), nil) &&
-		step(carried(before, candidate)) &&
+		step(carried(before, candidate, write.Unstopped)) &&
 		step(stale(candidate)) &&
 		step(agent(candidate), nil) &&
 		step(source(candidate), nil) &&
@@ -82,10 +85,10 @@ func Publication(before *document.Object, change Change, write Write) (*document
 func erases(before, candidate *document.Object, proven bool) bool {
 	original := before.Get("connectors.secureMcp.runtime")
 	runtime := candidate.Get("connectors.secureMcp.runtime")
-	// A new file mark moves only the runtime's Computer generation: the same
-	// uncertain write is still recorded.
+	// A new file mark, and access taken away, move only the runtime's Computer
+	// generation: the same uncertain write is still recorded.
 	identity := func(value any) string {
-		if held, _ := value.(*document.Object); held != nil && marks(before, candidate) {
+		if held, _ := value.(*document.Object); held != nil && (marks(before, candidate) || narrows(before, candidate)) {
 			value = held.With("computerGeneration", 0.0)
 		}
 		return string(document.Compact(value))
