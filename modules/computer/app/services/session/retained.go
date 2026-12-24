@@ -12,10 +12,11 @@ import (
 // resumes the retained participant. On a match it rewrites launch to the
 // retained identity; the turn correlation stays fresh. A retained participant
 // that is no longer live is forgotten. A live one of another generation is
-// revoked ONCE before a new admission; an unacknowledged revocation is kept,
-// and refuses this Open and every later one that still reads the participant as
-// live: it is never asked again, and a later read is what says that it was
-// written after all. A failed liveness read refuses this Open and keeps the
+// revoked once before a new admission. An unacknowledged revocation is kept and
+// refuses this Open; the participant is not resumed again. A later Open reads
+// the journal: it forgets a participant which is no longer live, and asks one
+// revocation more for one which still is, since that read proves that nothing
+// has revoked it. A failed liveness read refuses this Open and keeps the
 // participant.
 func (s *Service[A]) selectRetained(ctx context.Context, cmd OpenCommand, launch *repo.ConnectorLaunch) (bool, error) {
 	if s.retained == nil {
@@ -33,13 +34,10 @@ func (s *Service[A]) selectRetained(ctx context.Context, cmd OpenCommand, launch
 		s.retained = nil
 		return false, nil
 	}
-	if r.revokeErr != nil {
-		return false, s.unavailable()
-	}
 	candidate := *launch
 	candidate.Admission.Identity, candidate.Admission.AuthorityID = r.Admission.Identity, r.Admission.AuthorityID
 	candidate.Participant.ParticipantID = r.Identity.ParticipantID
-	if cmd.ConnectorGeneration == r.Generation && cmd.Publication == r.Publication {
+	if r.revokeErr == nil && cmd.ConnectorGeneration == r.Generation && cmd.Publication == r.Publication {
 		if g, err := authority.Derive(candidate.Approval, candidate.Admission, s.clock.Now()); err == nil {
 			if p, err := authority.Create(*g, candidate.Participant); err == nil && authority.SameParticipantCeiling(*p, r.Seal) {
 				*launch = candidate

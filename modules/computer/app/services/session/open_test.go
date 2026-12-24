@@ -49,6 +49,7 @@ type openPorts struct {
 	invalidEndpoint, invalidOpened bool
 	encodeErr, launchErr           error
 	ownerErr, routeErr, startErr   error
+	closeErr                       error // the endpoint's Close
 	startNil                       bool
 	codexRead                      *connector.CodexRead
 	participant                    *participantDouble
@@ -133,8 +134,11 @@ func (p *openPorts) EncodeLaunch(opened connector.Opened, root, challenge string
 	p.encoded = []byte(opened.Endpoint.Token + "\n")
 	return p.encoded, p.encodeErr
 }
-func (p *openPorts) WithSnapshot(_ context.Context, id string, inspect func(port.AccessSnapshot) error) error {
+func (p *openPorts) WithSnapshot(ctx context.Context, id string, inspect func(port.AccessSnapshot) error) error {
 	p.step("snapshot %s", id)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if p.snapshotErr != nil {
 		return p.snapshotErr
 	}
@@ -186,8 +190,11 @@ type openTransport struct {
 }
 
 func (t *openTransport) Endpoint() connector.Endpoint { return t.endpoint }
-func (t *openTransport) Close(context.Context) error  { t.p.calls.add("transport close"); return nil }
-func (t *openTransport) Retire()                      { t.p.calls.add("transport retire") }
+func (t *openTransport) Close(context.Context) error {
+	t.p.calls.add("transport close")
+	return t.p.closeErr
+}
+func (t *openTransport) Retire() { t.p.calls.add("transport retire") }
 func (t *openTransport) PublishLaunch(_ context.Context, data []byte) (string, string, error) {
 	t.p.step("launch %d", len(data))
 	return "launch.json", "launch-digest", t.p.launchErr

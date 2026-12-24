@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/modules/computer/domain/authority"
+	"github.com/legrch/farol/modules/computer/domain/connector"
 )
 
 func sealOf(id string) authority.Participant { return authority.Participant{ParticipantID: id} }
@@ -294,8 +295,9 @@ func TestCloseGivesEachKeptOriginItsOwnSequence(t *testing.T) {
 
 // Settle lets go of a slot whose Open or Close ended unknown only where the
 // journal reads no live participant of it and no handler of its endpoint lives.
-// A Close is never asked twice, and a participant which is still read is revoked
-// once. The endpoint's files go where the caller says nobody reads them.
+// A Close is never asked twice. A participant which is still read is revoked: a
+// live read says that nothing has revoked it. The endpoint's files go where the
+// caller says nobody reads them.
 func TestSettleLetsGoOnlyWhereNoParticipantIsLive(t *testing.T) {
 	lost := errors.New("lost")
 	unpublished := func(t *testing.T, h *harness) {
@@ -315,24 +317,29 @@ func TestSettleLetsGoOnlyWhereNoParticipantIsLive(t *testing.T) {
 		break_ func(*testing.T, *harness)
 		settle func(*harness)
 		holds  bool
-		// revocations Settle asks, and endpoints whose files it removes.
-		revoked, retired int
+		// revocations Settle asks, endpoints whose files it removes, and the
+		// revocations another Settle asks.
+		revoked, retired, again int
 	}{
-		"a lost publication":           {unpublished, func(*harness) {}, false, 0, 0},
-		"a Close that was never asked": {func(_ *testing.T, h *harness) { h.open("first") }, func(*harness) {}, false, 0, 1},
-		"a handler that has ended":     {unclosed, func(h *harness) { h.transport.closeErr = nil }, false, 0, 1},
-		"a handler that still lives":   {unclosed, func(*harness) {}, true, 0, 0},
+		"a lost publication":           {unpublished, func(*harness) {}, false, 0, 0, 0},
+		"a Close that was never asked": {func(_ *testing.T, h *harness) { h.open("first") }, func(*harness) {}, false, 0, 1, 0},
+		"a handler that has ended":     {unclosed, func(h *harness) { h.transport.closeErr = nil }, false, 0, 1, 0},
+		"a handler that still lives":   {unclosed, func(*harness) {}, true, 0, 0, 0},
 		"a revocation the Close never wrote": {unclosed, func(h *harness) {
 			h.transport.closeErr, h.ports.live = nil, &authority.Participant{}
 			h.root.onWithdraw = func() { h.ports.live = nil }
-		}, false, 1, 1},
+		}, false, 1, 1, 0},
 		"a revocation that commits and is not read back": {unclosed, func(h *harness) {
 			h.transport.closeErr, h.ports.live, h.root.withdrawErr = nil, &authority.Participant{}, lost
 			h.root.onWithdraw = func() { h.ports.live = nil }
-		}, false, 1, 1},
-		"a live participant":      {unpublished, func(h *harness) { h.ports.live = &authority.Participant{} }, true, 1, 0},
-		"an unreadable journal":   {unpublished, func(h *harness) { h.ports.snapshotErr = lost }, true, 0, 0},
-		"a pending original Stop": {unpublished, func(h *harness) { h.stop.restricted = true }, true, 0, 0},
+		}, false, 1, 1, 0},
+		"a revocation that is not read back": {unpublished, func(h *harness) {
+			h.ports.live = &authority.Participant{}
+			h.root.onWithdraw = func() { h.ports.snapshotErr = lost }
+		}, true, 1, 0, 0},
+		"a participant that stays live": {unpublished, func(h *harness) { h.ports.live = &authority.Participant{} }, true, 1, 0, 1},
+		"an unreadable journal":         {unpublished, func(h *harness) { h.ports.snapshotErr = lost }, true, 0, 0, 0},
+		"a pending original Stop":       {unpublished, func(h *harness) { h.stop.restricted = true }, true, 0, 0, 0},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newHarness(t)
@@ -355,10 +362,9 @@ func TestSettleLetsGoOnlyWhereNoParticipantIsLive(t *testing.T) {
 			if revoked(log) != test.revoked || countOf(log, "transport retire") != test.retired {
 				t.Fatal(log)
 			}
-			// Another Settle reads again and revokes nothing.
 			_, _ = h.service.Settle(context.Background(), SettleCommand{})
-			if again := h.calls.take(); revoked(again) != 0 || countOf(again, "owner withdraw") != 0 || countOf(again, "transport retire") != 0 {
-				t.Fatal("asked again", again)
+			if again := h.calls.take(); revoked(again) != test.again || countOf(again, "owner withdraw") != 0 || countOf(again, "transport retire") != 0 {
+				t.Fatal("another Settle", again)
 			}
 		})
 	}
@@ -388,5 +394,65 @@ func TestSettleAwaitsTheRenewalOfAnUnfinishedClose(t *testing.T) {
 	close(release)
 	if _, err := h.service.Settle(context.Background(), SettleCommand{}); err != nil || h.service.current != nil {
 		t.Fatal(err)
+	}
+}
+
+// The endpoint of a failed start has no listener: its Close can only fail, and
+// it has no handler to await.
+func TestSettleLetsGoOfAFailedEndpointStart(t *testing.T) {
+	lost := errors.New("lost")
+	h := newHarness(t)
+	h.ports.startErr, h.ports.closeErr, h.ports.endpoint = lost, lost, &connector.Endpoint{}
+	if _, err := h.openWith(h.openCommand("open")); err == nil {
+		t.Fatal("a failed start was told as opened")
+	}
+	if _, err := h.service.Settle(context.Background(), SettleCommand{ClientGone: true}); err != nil || h.service.current != nil {
+		t.Fatal(err, h.calls.take())
+	}
+}
+
+// A wait which used up the caller's bound does not cost the revocation: it has
+// a short bound of its own, which ends one that does not come back.
+func TestSettleRevokesUnderABoundOfItsOwn(t *testing.T) {
+	lost := errors.New("lost")
+	unfinished := func(t *testing.T) (*harness, context.Context) {
+		h := newHarness(t)
+		h.transport.closeErr = lost
+		h.open("first")
+		if _, err := h.close("close", nil); err == nil {
+			t.Fatal("a lost close was told as closed")
+		}
+		h.transport.closeErr, h.ports.live = nil, &authority.Participant{}
+		h.root.onWithdraw = func() { h.ports.live = nil }
+		ctx, cancel := context.WithCancel(context.Background())
+		h.transport.onClose = cancel
+		return h, ctx
+	}
+
+	h, ctx := unfinished(t)
+	if _, err := h.service.Settle(ctx, SettleCommand{}); err != nil || h.service.current != nil {
+		t.Fatal(err, h.calls.take())
+	}
+
+	h, ctx = unfinished(t)
+	h.root.hangs = true
+	before := len(h.ports.timers.Durations())
+	settled := make(chan error, 1)
+	go func() {
+		_, err := h.service.Settle(ctx, SettleCommand{})
+		settled <- err
+	}()
+	for deadline := time.Now().Add(5 * time.Second); !h.ports.timers.Fire(before, time.UnixMilli(1)); time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the revocation has no bound")
+		}
+	}
+	select {
+	case err := <-settled:
+		if err == nil || h.service.current == nil || h.ports.timers.Durations()[before] != 3*time.Second {
+			t.Fatal(err, h.ports.timers.Durations())
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the bound did not end the revocation")
 	}
 }

@@ -43,8 +43,6 @@ type Slot[A any] struct {
 
 	// Known only after a successful Open; a clean ordinary Close retains it.
 	participant *Participant
-	// revokedAgain: a Settle asked its one revocation.
-	revokedAgain bool
 }
 
 // SlotSpec is what an Open knows when it installs its slot, before the first

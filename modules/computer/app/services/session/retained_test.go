@@ -90,19 +90,35 @@ func TestOpenRetainedParticipantDecision(t *testing.T) {
 		if len(h.service.recentOpens) != 2 || h.service.current != nil {
 			t.Fatal("attempts or slot", len(h.service.recentOpens), h.service.current)
 		}
-		// A later Open reads again and asks no second revocation, though it
-		// could resume the participant it names.
-		h.root.withdrawErr = nil
-		var unpublished *Unpublished
-		if _, err := h.openWith(h.openCommand("later")); !errors.Is(err, errUnavailable) || !errors.As(err, &unpublished) || h.service.current != nil {
+		// A later Open which still reads it live asks one revocation more, and
+		// never resumes it, though it names the same generation.
+		if _, err := h.openWith(h.openCommand("later")); !errors.Is(err, h.root.withdrawErr) || h.service.current != nil {
 			t.Fatal(err)
 		}
-		if log := h.calls.take(); countOf(log, "withdraw retained id-4") != 0 || countOf(log, "publish*") != 0 || countOf(log, "resume*") != 0 {
-			t.Fatal("an unknown revocation was retried", log)
+		if log := h.calls.take(); countOf(log, "withdraw retained id-4") != 1 || countOf(log, "publish*") != 0 || countOf(log, "resume*") != 0 {
+			t.Fatal(log)
 		}
-		// It was written after all: the next read says so, and no Stop is needed.
-		h.ports.live = nil
+		h.root.withdrawErr = nil
 		if _, err := h.openWith(h.openCommand("after")); err != nil || h.service.retained != nil {
+			t.Fatal(err)
+		}
+		if log := h.calls.take(); countOf(log, "withdraw retained id-4") != 1 || countOf(log, "publish*") != 1 || countOf(log, "resume*") != 0 {
+			t.Fatal(log)
+		}
+	})
+	t.Run("unknown revocation that was written", func(t *testing.T) {
+		h, seal := retain(t)
+		h.ports.live = &seal
+		h.root.withdrawErr = errors.New("lost reply")
+		cmd := h.openCommand("next")
+		cmd.ConnectorGeneration = "8"
+		if _, err := h.openWith(cmd); !errors.Is(err, h.root.withdrawErr) {
+			t.Fatal(err)
+		}
+		h.calls.take()
+		// The read says so, and no Stop is needed.
+		h.ports.live = nil
+		if _, err := h.openWith(h.openCommand("later")); err != nil || h.service.retained != nil {
 			t.Fatal(err)
 		}
 		if log := h.calls.take(); countOf(log, "withdraw retained id-4") != 0 || countOf(log, "publish*") != 1 {
