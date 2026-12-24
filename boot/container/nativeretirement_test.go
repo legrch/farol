@@ -28,7 +28,6 @@ import (
 	chatinspection "github.com/legrch/farol/modules/chat/app/services/inspection"
 	chatlifecycle "github.com/legrch/farol/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/modules/chat/domain/bridge"
-	"github.com/legrch/farol/modules/chat/domain/handoff"
 	"github.com/legrch/farol/modules/chat/domain/journal"
 	"github.com/legrch/farol/modules/chat/domain/recovery"
 	"github.com/legrch/farol/modules/chat/infra/browser"

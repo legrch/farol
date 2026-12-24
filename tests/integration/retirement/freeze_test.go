@@ -291,7 +291,11 @@ func TestNativeRuntimeCloseWaitsForTheJournalReplacement(t *testing.T) {
 func TestRetirementLostJournalRetirementPublishesNothing(t *testing.T) {
 	role.Native(t)
 	launch := role.First(t)
-	runtime := role.Start(t, launch, role.Generation)
+	runtime, err := role.Open(context.Background(), launch, role.Generation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = runtime.Close() })
 	journal := journalBytes(t, launch)
 	refuse, allow := creationRefusal(filepath.Join(launch.Profile.Root, "chat"))
 	t.Cleanup(func() {
@@ -315,6 +319,10 @@ func TestRetirementLostJournalRetirementPublishesNothing(t *testing.T) {
 	spent(t, launch, runtime)
 	if !bytes.Equal(journal, journalBytes(t, launch)) {
 		t.Fatal("the retirement was tried again")
+	}
+	// The close says that the retirement is not settled.
+	if err := runtime.Close(); err == nil || err.Error() != "CHAT_LIFECYCLE_UNSETTLED" {
+		t.Fatal("close", err)
 	}
 }
 
