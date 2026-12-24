@@ -31,28 +31,43 @@ type ConnectorConfig struct {
 	Sessions Sessions
 }
 
+// The trusted boot owner selects the complete process slice. This transport
+// carries its handlers; it never creates a process owner.
+var connectorProcessSlice = []string{"computer.process.start", "computer.process.read", "computer.process.cancel"}
+
+// A caller of a task effect must be able to find the project and the task, and
+// to settle a lost answer by reading instead of repeating the effect.
+var connectorHandoffReads = []string{"task.handoff.catalogue", "task.handoff.list", "task.handoff.status", "task.handoff.result", "task.handoff.operation"}
+
+// connectorMethods is the closed list of what an attached adapter can be offered.
+// Each name maps to the methods that must be served beside it.
+var connectorMethods = map[string][]string{
+	"computer.workspace.search": nil, "computer.workspace.read": nil, "computer.workspace.list": nil,
+	"computer.workspace.catalogue": nil, "computer.workspace.bootstrap": nil,
+	"computer.connector.verify": nil, "computer.connector.catalogueverify": nil, "computer.connector.verification": nil,
+	"computer.workspace.write": nil, "computer.workspace.edit": nil, "computer.workspace.remove": nil, "computer.workspace.mutation.read": nil,
+	"computer.process.start": connectorProcessSlice, "computer.process.read": connectorProcessSlice, "computer.process.cancel": connectorProcessSlice,
+	"task.codex.selected.read": nil,
+	"task.handoff.catalogue":   nil, "task.handoff.list": nil, "task.handoff.status": nil, "task.handoff.result": nil, "task.handoff.operation": nil,
+	"task.handoff.create": connectorHandoffReads, "task.handoff.message": connectorHandoffReads,
+	"task.handoff.continue": connectorHandoffReads, "task.handoff.stop": connectorHandoffReads,
+	"operation.log.append": nil, "operation.log.labels": nil, "operation.log.lookup": nil, "operation.log.flush": nil,
+}
+
 func validateConnectorConfig(config ConnectorConfig) error {
 	raw, err := json.Marshal(config.Endpoint)
-	if err != nil || wire.Validate("ComputerConnectorEndpoint", raw) != nil || len(config.Methods) == 0 || len(config.Methods) > 20 {
+	if err != nil || wire.Validate("ComputerConnectorEndpoint", raw) != nil || len(config.Methods) == 0 || len(config.Methods) > len(connectorMethods) {
 		return ErrConnectorUnavailable
 	}
 	for name, method := range config.Methods {
-		switch name {
-		case "computer.workspace.search", "computer.workspace.read", "computer.workspace.list", "computer.workspace.catalogue", "computer.workspace.bootstrap", "computer.connector.verify", "computer.connector.catalogueverify", "computer.connector.verification", "computer.workspace.write", "computer.workspace.edit", "computer.workspace.remove", "computer.workspace.mutation.read", "task.codex.selected.read",
-			"operation.log.append", "operation.log.labels", "operation.log.lookup", "operation.log.flush":
-			if method.Handle == nil {
+		required, known := connectorMethods[name]
+		if !known || method.Handle == nil {
+			return ErrConnectorUnavailable
+		}
+		for _, other := range required {
+			if config.Methods[other].Handle == nil {
 				return ErrConnectorUnavailable
 			}
-		case "computer.process.start", "computer.process.read", "computer.process.cancel":
-			// The trusted boot owner selects the complete process slice. This
-			// transport carries its handlers; it never creates a process owner.
-			for _, required := range []string{"computer.process.start", "computer.process.read", "computer.process.cancel"} {
-				if config.Methods[required].Handle == nil {
-					return ErrConnectorUnavailable
-				}
-			}
-		default:
-			return ErrConnectorUnavailable
 		}
 	}
 	return nil
