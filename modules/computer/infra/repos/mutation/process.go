@@ -64,7 +64,11 @@ func (a *connectorProcessReservation) Reserve(ctx context.Context, intent proces
 		return nil, unavailable()
 	}
 	if observed != nil {
-		return a.existing(ctx, raw, observed)
+		receipt, err := a.existing(ctx, raw, observed)
+		if err != nil {
+			err = errors.Join(err, repo.ErrOperationRecorded)
+		}
+		return receipt, err
 	}
 	if err = r.ready(ctx); err != nil {
 		return nil, err

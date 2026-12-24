@@ -148,7 +148,10 @@ staging baseline, expired lifetime, closed stage, prior retirement error), and a
 ceiling stays until mutation-history retention (doc 39) bounds the on-disk
 inventory: each entry can be a durable mutation file, and a lifetime that
 wrote more would leave the next fresh-session startup unable to confirm
-process safety. Durable participants grow
+process safety. A command whose operation ID the journal already holds, from an
+earlier lifetime or a file edit, starts nothing and answers UNKNOWN. That
+attempt owns no child: it leaves nothing for retirement or recovery to settle,
+and a later read still finds the stored result of the original. Durable participants grow
 by one per backend lifetime or connector generation, within the access Store
 bound. Its initial surface is catalogue/bootstrap/list/read/search and connector verification,
 with read-only scope. The external attachment cannot issue authority or open another

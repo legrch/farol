@@ -121,6 +121,9 @@ type Attempt struct {
 	collectionDone   chan struct{}
 	collectionErr    error
 	auditCommand     AuditCommand
+	// earlier: the operation was recorded before this attempt, which therefore
+	// owns no child.
+	earlier bool
 	// auditOnce and auditLock are one-slot locks: the first projects the
 	// audit details once, the second guards the four fields after it.
 	auditOnce      chan struct{}
@@ -135,6 +138,16 @@ type Attempt struct {
 func newAttempt(owner capability.Slot, generation uint64, command AuditCommand) *Attempt {
 	return &Attempt{owner: owner, generation: generation, collectionDone: make(chan struct{}), auditCommand: command,
 		auditOnce: make(chan struct{}, 1), auditLock: make(chan struct{}, 1)}
+}
+
+// original is the operation's attempt as the owner of a child, and whether
+// this root owns the operation at all. The caller holds the ledger Gate.
+func original(held repo.LedgerHeld[*Attempt], operation string) (*Attempt, bool) {
+	attempt, exists := held.Attempt(operation)
+	if attempt != nil && attempt.earlier {
+		return nil, false
+	}
+	return attempt, exists
 }
 
 // Read accessors; the caller holds the ledger Gate.
