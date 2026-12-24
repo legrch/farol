@@ -237,6 +237,25 @@ func (s *Service) later() {
 	s.retry = s.deps.Now().Add(roomRetry)
 }
 
+// heldOver keeps the approval back where the file would give back what a refused
+// write was to take away. Only a publication needs the authority, so this is
+// judged without it: a change of the owner waits for the turn and is not refused.
+func (s *Service) heldOver(saved *document.Object) bool {
+	s.turn.lock()
+	defer s.turn.unlock()
+	if !s.owes() || s.covered(s.floored(saved)) || !s.again() {
+		return false
+	}
+	s.settleMark()
+	if s.covered(s.floored(s.current())) {
+		return false
+	}
+	s.mu.lock()
+	defer s.mu.unlock()
+	s.owed, s.heldBack = true, true
+	return true
+}
+
 // restore is Restore's one try.
 func (s *Service) restore(ctx context.Context) Outcome {
 	if !s.owes() {
@@ -255,7 +274,8 @@ func (s *Service) restore(ctx context.Context) Outcome {
 	}
 	// The file and the volume are asked first, outside the authority, so that no
 	// command of the owner is refused while a disk is slow or full.
-	if saved, err := s.deps.Documents.Load(); err != nil || saved == nil {
+	saved, err := s.deps.Documents.Load()
+	if err != nil || saved == nil {
 		return s.refused(codeReadFailed)
 	}
 	// A publication that the volume does not take ends publishing until a
@@ -264,10 +284,9 @@ func (s *Service) restore(ctx context.Context) Outcome {
 		s.later()
 		return s.refused(codeWriteFailed)
 	}
-	// So is a mark that could not be brought to what it is to say.
-	s.turn.lock()
-	s.record(s.asked)
-	s.turn.unlock()
+	if s.heldOver(saved) {
+		return s.done()
+	}
 	// The authority is taken before the turn, as every change takes them.
 	release, held := s.deps.Hold(ctx)
 	if !held {

@@ -422,6 +422,21 @@ func TestAReductionThatWasSavedUnreadEndsWithTheReading(t *testing.T) {
 	withheld(t, s, w, false)
 }
 
+// A restore that finds the access held takes no authority: a change of the owner
+// is not refused beside it.
+func TestARestoreThatPublishesNothingHoldsNoAuthority(t *testing.T) {
+	s, w := open(t, verified(t))
+	w.save = errPort
+	outcome(t, owned(t, s, removal), Refused, codeWriteFailed)
+	held := false
+	s.deps.Hold = func(context.Context) (func(), bool) { held = true; return func() {}, true }
+	got, err := s.Restore(t.Context(), RestoreCommand{})
+	if err != nil || got.Status != Done || !got.Owed || held {
+		t.Fatal(got, held, err)
+	}
+	withheld(t, s, w, true)
+}
+
 // Without a mark the access is withdrawn and the save is tried all the same. A
 // saved change is a success; any other says that only this engine withholds.
 func TestAMarkThatCannotBeWrittenIsSaidUnlessTheChangeIsSaved(t *testing.T) {
