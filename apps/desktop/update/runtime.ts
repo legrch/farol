@@ -885,7 +885,7 @@ export function createNoticeLane(timeoutMs: number): NoticeLane {
  */
 export async function createInstalledUpdateRuntime(
   options: InstalledUpdateRuntimeOptions,
-): Promise<UpdateOwner | null> {
+): Promise<UpdateDriver | null> {
   return composeInstalledUpdates(
     options,
     (ports) => new UpdateDriver(options.updateCore ?? absentCore, ports),
@@ -1136,11 +1136,11 @@ const STAGE_OUTCOME_CODES: ReadonlySet<string> = new Set([
  * The app gives them to Go's driver; only the supervised route, which runs with
  * the app closed, still gives them to the TypeScript rules.
  */
-export async function composeInstalledUpdates(
+export async function composeInstalledUpdates<Owner extends UpdateOwner>(
   options: InstalledUpdateRuntimeOptions,
-  decide: (ports: InstalledUpdaterPorts) => UpdateOwner,
+  decide: (ports: InstalledUpdaterPorts) => Owner,
   supervised?: SupervisedExecution,
-): Promise<UpdateOwner | null> {
+): Promise<Owner | null> {
   const selectedLocal = options.localArchive;
   const parsedLocal = selectedLocal
     ? parseGithubReleaseManifest(selectedLocal.manifest)

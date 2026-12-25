@@ -307,6 +307,111 @@ describe("installed update host", () => {
     expect(desktopGoCore).toHaveBeenCalledOnce();
   });
 
+  describe("over a replaced engine", () => {
+    // The first lifetime gives `next`, or says that it left something open.
+    function succeeding(next: object | null) {
+      const f = fixture();
+      const updates = { request: vi.fn() };
+      (f.ports as { desktopGoCore: unknown }).desktopGoCore = () => ({
+        updates,
+      });
+      const successor = vi.fn((_core: unknown) => next);
+      Object.assign(f.updater, { successor });
+      return { ...f, updates, successor };
+    }
+    const lifetime = () => ({
+      snapshot: () => ({ phase: "idle", checkedAt: null }),
+      initialize: vi.fn(async () => {}),
+      scheduledCheck: vi.fn(async () => {}),
+      manualCheck: vi.fn(async () => {}),
+      close: vi.fn(async () => {}),
+    });
+
+    it("begins the next lifetime once, for every later caller", async () => {
+      const next = lifetime();
+      const f = succeeding(next);
+      await f.host.initialize();
+      await f.host.engineReplaced();
+      expect(f.successor).toHaveBeenCalledExactlyOnceWith(f.updates);
+      expect(f.ports.createRuntime).toHaveBeenCalledOnce();
+      expect(next.initialize).toHaveBeenCalledOnce();
+      expect(f.host.updater).toBe(next);
+      expect(f.host.view).toEqual({ phase: "idle", checkedAt: null });
+      await f.host.command({ kind: "check" });
+      expect(next.manualCheck).toHaveBeenCalledOnce();
+      f.updater.scheduledCheck.mockClear();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(vi.getTimerCount()).toBe(1);
+      expect(next.scheduledCheck).toHaveBeenCalledOnce();
+      await f.host.close();
+      expect(next.close).toHaveBeenCalled();
+      expect(f.updater.scheduledCheck).not.toHaveBeenCalled();
+      expect(f.updater.manualCheck).not.toHaveBeenCalled();
+    });
+
+    it("keeps the lost lifetime where it left something open", async () => {
+      const f = succeeding(null);
+      await f.host.initialize();
+      const view = f.host.view;
+      await f.host.engineReplaced();
+      expect(f.successor).toHaveBeenCalledOnce();
+      expect(f.host.updater).toBe(f.updater);
+      expect(f.host.view).toBe(view);
+      expect(f.updater.initialize).toHaveBeenCalledOnce();
+    });
+
+    it("waits for the first lifetime, and begins none before it", async () => {
+      const next = lifetime();
+      const f = succeeding(next);
+      await f.host.engineReplaced();
+      expect(f.successor).not.toHaveBeenCalled();
+      let begun!: () => void;
+      f.updater.initialize.mockImplementation(
+        () => new Promise<void>((resolve) => (begun = resolve)),
+      );
+      const initialization = f.host.initialize();
+      const replaced = f.host.engineReplaced();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(f.successor).not.toHaveBeenCalled();
+      begun();
+      await initialization;
+      await replaced;
+      expect(f.host.updater).toBe(next);
+    });
+
+    it("begins none under a Quit", async () => {
+      const f = succeeding(lifetime());
+      await f.host.initialize();
+      f.admission.beginQuit();
+      await f.host.engineReplaced();
+      expect(f.successor).not.toHaveBeenCalled();
+    });
+
+    it("joins one that begins as the app quits", async () => {
+      const next = lifetime();
+      const f = succeeding(next);
+      await f.host.initialize();
+      let begun!: () => void;
+      next.initialize.mockImplementation(
+        () => new Promise<void>((resolve) => (begun = resolve)),
+      );
+      const replaced = f.host.engineReplaced();
+      await vi.advanceTimersByTimeAsync(0);
+      f.admission.beginQuit();
+      let closed = false;
+      const closing = f.host.close().then(() => {
+        closed = true;
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(next.close).toHaveBeenCalledOnce();
+      expect(closed).toBe(false);
+      begun();
+      await replaced;
+      await closing;
+      expect(next.scheduledCheck).not.toHaveBeenCalled();
+    });
+  });
+
   it("names no core to the runtime where none started", async () => {
     const f = fixture();
     await f.host.initialize();

@@ -705,8 +705,9 @@ answers above holds the owner off from a second message, as after an app relaunc
 one-shot task is different: its stored intent keeps the shared journal closed.
 
 Facts (`host/facts.ts`), holds and plain reads leave nothing: they end with their
-engine and are pushed or asked anew. `bridge/update.ts`, whose loss is final, is
-not used by the app yet; it needs a new driver for each engine once it is.
+engine and are pushed or asked anew. The loss of a `bridge/update.ts` is final;
+`update/host.ts` begins a new one over the next engine, unless the lost one left
+anything open ([who decides](reference/modules/release/README.md#who-decides)).
 
 ## Typed contracts
 

@@ -1662,6 +1662,233 @@ describe("release update driver over a pipe", () => {
     expect(wire.driver.ownerHandoffSafe()).toBe(false);
   });
 
+  // The driver over the core that replaced the lost one, or null.
+  function replaced(wire: ReturnType<typeof pipe>) {
+    const next = pipe();
+    const driver = wire.driver.successor(next.client);
+    if (!driver) return null;
+    next.driver = driver;
+    return next;
+  }
+
+  it("begins again over a replaced core from the records, repeating nothing", async () => {
+    const wire = pipe({
+      recover: vi.fn(async () => ({ ok: true, update: ready })),
+    });
+    await wire.ready(choices);
+    await wire.effect({ effect: "1", kind: "recover" });
+    await wire.answered("1");
+    await wire.publish("2", readyView);
+    const asked = wire.log.length;
+    // A core that lives has no successor.
+    expect(replaced(wire)).toBeNull();
+    await wire.lose();
+    expect(wire.driver.snapshot()).toMatchObject(restart);
+
+    const next = replaced(wire)!;
+    expect(next.driver.snapshot()).toMatchObject({ phase: "idle" });
+    await next.ready(choices);
+    await next.effect({ effect: "1", kind: "recover" });
+    expect(await next.answered("1")).toMatchObject({
+      result: "restored",
+      restored: { package: named },
+    });
+    await next.publish("2", readyView);
+    expect(next.driver.snapshot()).toMatchObject(readyView);
+    expect(next.driver.ownerHandoffSafe()).toBe(true);
+    void next.driver.restart();
+    (await next.take("restart")).reply(ok());
+    await settle();
+    expect(wire.log).toHaveLength(asked);
+    expect(wire.ports.recover).toHaveBeenCalledTimes(2);
+    // A cancelled transport would serve the next lifetime no more.
+    expect(wire.ports.cancelPending).not.toHaveBeenCalled();
+    expect(replaced(wire)).toBeNull();
+  });
+
+  it.each([
+    ["idle", { phase: "idle" }],
+    ["available", offered],
+    ["failed", failed("UPDATE_CHECK_FAILED", false)],
+  ])("begins again after a core lost at %s", async (_name, view) => {
+    const wire = pipe();
+    await wire.ready({ ...choices, view });
+    await wire.lose();
+    expect(replaced(wire)).not.toBeNull();
+  });
+
+  it("begins again where the first core never asked for an effect", async () => {
+    const wire = pipe();
+    const initialized = wire.driver.initialize();
+    (await wire.take("open")).reply(lostChannel);
+    await initialized;
+    const next = replaced(wire)!;
+    await next.ready(choices);
+    expect(next.driver.snapshot()).toMatchObject({ phase: "idle" });
+  });
+
+  it.each(lostAt)(
+    "does not begin again after a core lost during %s",
+    async (kind, _port, fields) => {
+      const wire = await holding();
+      const announced = announcements[kind];
+      if (announced) await wire.publish("3", announced);
+      await wire.effect({ effect: "4", kind, ...fields });
+      await wire.lose();
+      const view = wire.driver.snapshot();
+      expect(replaced(wire)).toBeNull();
+      expect(wire.driver.snapshot()).toStrictEqual(view);
+      expect(wire.ports.cancelPending).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  type Wire = ReturnType<typeof pipe>;
+  const nothing = async () => undefined;
+  const unanswered: [string, Fields, (wire: Wire) => Promise<void>, Fields][] =
+    [
+      [
+        "a command without its reply",
+        {},
+        async (wire) => {
+          void wire.driver.download();
+          await wire.take("download");
+        },
+        {},
+      ],
+      [
+        "a publication without its reply",
+        {},
+        async (wire) => {
+          await wire.effect({ effect: "1", kind: "publish", view: offered });
+          await wire.take("answer");
+        },
+        {},
+      ],
+      [
+        "an answer that no view shows yet",
+        { skip: vi.fn(async () => ({ ok: true })) },
+        async (wire) => {
+          await wire.effect({ effect: "1", kind: "skip", buildId: hex("a") });
+          wire.silent = true;
+          await wire.answered("1");
+        },
+        {},
+      ],
+      [
+        "a notice write that was abandoned",
+        {
+          noticeSeen: vi.fn(async () => {
+            throw new UpdateNoticeTimeoutError();
+          }),
+        },
+        async (wire) => {
+          await wire.effect({ effect: "1", kind: "noticeSeen", key: "k" });
+          await wire.answered("1");
+        },
+        {},
+      ],
+      [
+        "a choice whose outcome is unknown",
+        {},
+        nothing,
+        {
+          heldAutomaticUpdatePreference: {
+            status: "unknown",
+            enabled: false,
+            code: "UPDATE_AUTOMATIC_PREFERENCE_OUTCOME_UNKNOWN",
+          },
+        },
+      ],
+      [
+        "an outcome to reconcile",
+        {},
+        nothing,
+        { view: failed("UPDATE_VERIFICATION_RECOVERY_REQUIRED") },
+      ],
+      [
+        // No record holds it, so the timer would install after all.
+        "Later on a ready package",
+        {},
+        async (wire) => {
+          void wire.driver.later();
+          (await wire.take("later")).reply(ok());
+          await settle();
+        },
+        { view: readyView },
+      ],
+      [
+        "a Quit",
+        {},
+        async (wire) => {
+          void wire.driver.applyOnNormalQuit(quit);
+          await wire.take("quit");
+        },
+        {},
+      ],
+      [
+        "a close",
+        {},
+        async (wire) => {
+          void wire.driver.close().catch(() => undefined);
+          await wire.take("close");
+        },
+        {},
+      ],
+    ];
+
+  it.each(unanswered)(
+    "does not begin again after %s",
+    async (_name, chosen, act, state) => {
+      const wire = pipe(chosen);
+      await wire.ready({ ...choices, ...state });
+      await act(wire);
+      await wire.lose();
+      expect(replaced(wire)).toBeNull();
+      expect(wire.ports.cancelPending).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  // Go held the limit in memory, so the next core learns it from the refusal
+  // GitHub gave, not from another request.
+  it("asks nothing before the end of a limit the lost core knew", async () => {
+    const refusal = {
+      ok: false,
+      code: "UPDATE_RATE_LIMITED",
+      retryAt: 5_000,
+    };
+    const wire = pipe({ discover: vi.fn(async () => refusal) });
+    await wire.ready(choices);
+    await wire.effect({ effect: "1", kind: "discover" });
+    const said = await wire.answered("1");
+    expect(said).toMatchObject({ retryAt: "5000" });
+    await wire.publish("2", {
+      ...failed("UPDATE_RATE_LIMITED", false),
+      retryAt: "5000",
+    });
+    await wire.lose();
+
+    const next = replaced(wire)!;
+    await next.ready(choices);
+    wire.ports.now!.mockReturnValue(4_999);
+    await next.effect({ effect: "1", kind: "discover" });
+    expect(await next.answered("1")).toStrictEqual(said);
+    expect(wire.ports.discover).toHaveBeenCalledTimes(1);
+    wire.ports.now!.mockReturnValue(5_000);
+    await next.effect({ effect: "2", kind: "discover" });
+    await next.answered("2");
+    expect(wire.ports.discover).toHaveBeenCalledTimes(2);
+  });
+
+  it("cancels at its close where no core came after", async () => {
+    const wire = pipe();
+    await wire.ready(choices);
+    await wire.lose();
+    expect(wire.ports.cancelPending).not.toHaveBeenCalled();
+    await wire.driver.close();
+    expect(wire.ports.cancelPending).toHaveBeenCalledTimes(1);
+    expect(replaced(wire)).toBeNull();
+  });
+
   it("never calls a Quit whose channel was lost skipped", async () => {
     const wire = pipe();
     await wire.ready(choices);

@@ -212,7 +212,7 @@ export async function launch(mac: Machine) {
     home: mac.at("home"),
     temp: mac.at("t"),
   });
-  const updates: Running["updates"] = { options: null };
+  const updates: Running["updates"] = { options: null, cores: [] };
   const scope = { app: fake.app, link, updates };
   const within = <T>(work: () => T): T => running.run(scope, work);
   const stages: string[] = [];

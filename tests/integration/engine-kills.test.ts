@@ -10,7 +10,9 @@ import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
 import { ConnectorMutationBridge } from "../../apps/desktop/bridge/change";
 import { ConnectorProcessBridge } from "../../apps/desktop/bridge/process";
+import { UpdateDriver } from "../../apps/desktop/bridge/update";
 import { mappedOperationOutcome } from "../../apps/desktop/renderer/operation-outcomes";
+import type { InstalledUpdaterPorts } from "../../src/modules/release/contract/updater";
 import {
   build,
   buildDeskEngine,
@@ -774,6 +776,55 @@ it(
       await desk.restarted(1);
       await back(mac, desk);
       expect(refusal(await update(mac, desk)), "an update").toBeUndefined();
+      await back(mac, desk);
+      return desk;
+    }),
+  60_000,
+);
+
+// The ports are scripted, and Go decides on both sides of the kill.
+it(
+  "begins the updater again over the next engine, from the records",
+  () =>
+    connectedMac(async (mac, desk) => {
+      const recover = vi.fn(async () => ({ ok: true, update: null }));
+      const discover = vi.fn(async () => ({ ok: true, available: false }));
+      const first = new UpdateDriver(desk.core().updates, {
+        now: Date.now,
+        publish: () => undefined,
+        cancelPending: () => undefined,
+        recover,
+        discover,
+      } as unknown as InstalledUpdaterPorts);
+      const searched = (driver: UpdateDriver) =>
+        waitFor("the end of a search", () => {
+          const view = driver.snapshot();
+          return view.phase === "idle" && view.checkedAt !== null;
+        });
+      await first.initialize();
+      await first.check(true);
+      await searched(first);
+      await waitFor("the updater at rest", () => first.ownerHandoffSafe());
+      desk.link.kill();
+      await desk.restarted(1);
+      await waitFor("the engine it is given", () =>
+        desk.updates.cores.includes(desk.core().updates),
+      );
+      expect(desk.updates.cores).toHaveLength(1);
+      expect(first.snapshot()).toMatchObject({
+        phase: "unavailable",
+        code: "UPDATE_RESTART_REQUIRED",
+      });
+      expect(recover).toHaveBeenCalledTimes(1);
+      const next = first.successor(desk.updates.cores[0]!)!;
+      await next.initialize();
+      expect(recover).toHaveBeenCalledTimes(2);
+      expect(next.snapshot()).toMatchObject({ phase: "idle", checkedAt: null });
+      expect(discover).toHaveBeenCalledTimes(1);
+      await next.check(true);
+      await searched(next);
+      expect(discover).toHaveBeenCalledTimes(2);
+      await next.close();
       await back(mac, desk);
       return desk;
     }),

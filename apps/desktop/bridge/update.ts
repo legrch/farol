@@ -261,15 +261,6 @@ function failure(result: unknown): Json {
   return recovery ? { result: "refused", code: value.code, recovery } : LOST;
 }
 
-/** A refused search or download, with the end of the limit it met. */
-function limited(result: { ok: false; retryAt?: number }): Json {
-  const refused = failure(result);
-  const end = result.retryAt;
-  return refused !== LOST && Number.isSafeInteger(end) && end! >= 0
-    ? { ...(refused as object), retryAt: String(end) }
-    : refused;
-}
-
 const acknowledged = (result: unknown): Json =>
   (result as { ok?: unknown } | null | undefined)?.ok === true
     ? DONE
@@ -332,11 +323,14 @@ function admissible(
   );
 }
 
+type Refusal = Readonly<{ ok: false; code: string; retryAt: number }>;
+
 /**
  * One installed updater lifetime as the Go service runs it. Go holds the state
  * and decides; this performs each effect it asks for through the desktop's
  * ports, once, and keeps what Go last published or answered for the reads that
- * cannot wait. Once the channel is lost nothing is sent or performed again.
+ * cannot wait. Once the channel is lost nothing is sent or performed again; a
+ * core that replaced the lost one is given to a `successor`.
  */
 export class UpdateDriver {
   private view: UpdateView = { phase: "idle", checkedAt: null };
@@ -357,6 +351,13 @@ export class UpdateDriver {
   private handedOff = false;
   // Lost with nothing under way: there is nothing left to wait for.
   private restartRequired = false;
+  // As above, and nothing that only the lost core knew would be forgotten.
+  private succeeds = false;
+  // Later was chosen for a ready package, which no record holds.
+  private postponed = false;
+  // The last limit a search or a download met. Go holds every request until its
+  // end, and a successor's Go learns it from the same refusal.
+  private limit: Refusal | null = null;
   private writing = false;
   private commands = 0;
   private readonly taken = new Set<string>();
@@ -467,6 +468,7 @@ export class UpdateDriver {
   }
 
   later(): Promise<void> {
+    if (this.usable() && this.view.phase === "ready") this.postponed = true;
     return this.run("later", {}, true);
   }
 
@@ -580,6 +582,21 @@ export class UpdateDriver {
     return (this.closing = this.drain().finally(() => {
       this.ended = true;
     }));
+  }
+
+  /**
+   * The next lifetime, over the core that replaced a lost one: it begins as a
+   * launch does, from the records on disk, and nothing is asked again for this
+   * one. Null where the lost core left anything open. That is known here, since
+   * every effect runs in this process through the ports: what Go asked and was
+   * not taken never ran. The ports stay, with what they hold as unknown.
+   */
+  successor(client: Pick<Client, "request">): UpdateDriver | null {
+    if (!this.succeeds || this.isClosing()) return null;
+    this.succeeds = false;
+    const next = new UpdateDriver(client, this.ports);
+    next.limit = this.limit;
+    return next;
   }
 
   // --- commands ---
@@ -869,6 +886,7 @@ export class UpdateDriver {
       await pause(JOIN_MS);
     }
     await Promise.allSettled([...this.running]);
+    if (this.lost) this.cancel();
     if (confirmed) await this.refresh();
     if (!confirmed || this.noticeTimedOut)
       throw new Error(NOTICE_OUTCOME_UNKNOWN);
@@ -1200,8 +1218,10 @@ export class UpdateDriver {
         };
       }
       case "discover": {
-        const found = await ports.discover();
-        if (!found.ok) return limited(found);
+        const { limit } = this;
+        const found =
+          limit && ports.now() < limit.retryAt ? limit : await ports.discover();
+        if (!found.ok) return this.limited(found);
         if (!found.available)
           return { result: "found", found: { available: false } };
         return {
@@ -1355,7 +1375,24 @@ export class UpdateDriver {
   ): Json {
     return result.ok
       ? { result: "staged", package: this.keep(result.update) }
-      : limited(result);
+      : this.limited(result);
+  }
+
+  // A refused search or download, with the end of the limit it met.
+  private limited(
+    result: Omit<Refusal, "retryAt"> & { retryAt?: number },
+  ): Json {
+    const refused = failure(result);
+    const { ok, code, retryAt } = result;
+    if (
+      refused === LOST ||
+      retryAt === undefined ||
+      !Number.isSafeInteger(retryAt) ||
+      retryAt < 0
+    )
+      return refused;
+    this.limit = { ok, code, retryAt };
+    return { ...(refused as object), retryAt: String(retryAt) };
   }
 
   // At most one progress request is out and the newest value waits for it; the
@@ -1415,11 +1452,17 @@ export class UpdateDriver {
   private lose(): void {
     if (this.lost) return;
     this.lost = true;
+    // An abandoned notice write may still land.
+    const rested =
+      this.held.size === 0 &&
+      this.unshown.size === 0 &&
+      this.commands === 0 &&
+      !this.noticeTimedOut &&
+      !this.postponed;
     this.moved();
     for (const drop of this.waiting) drop();
     this.waiting.clear();
     this.serve();
-    this.cancel();
     // Go never asked for anything: no core, or one that refused this updater.
     const untouched =
       !this.initialized && this.taken.size === 0 && this.publications === 0;
@@ -1431,13 +1474,21 @@ export class UpdateDriver {
       const { installsByItself, ...left } = this.view;
       this.view = left;
     }
-    if (this.isClosing()) return;
     // Where the loss left nothing unknown and no helper took over, a shown
     // button would do nothing and settle as applied.
-    if (idle && !this.handedOff && reconciled(this.view)) {
+    this.restartRequired =
+      !this.isClosing() && idle && !this.handedOff && reconciled(this.view);
+    this.succeeds =
+      this.restartRequired &&
+      rested &&
+      this.automatic.status !== "unknown" &&
+      this.onQuit.status !== "unknown";
+    // Nothing runs that could be cancelled, and the ports serve a successor.
+    if (!this.succeeds) this.cancel();
+    if (this.isClosing()) return;
+    if (this.restartRequired)
       this.view = { phase: "unavailable", code: "UPDATE_RESTART_REQUIRED" };
-      this.restartRequired = true;
-    } else if (idle) return;
+    else if (idle) return;
     try {
       this.ports.publish(this.snapshot());
     } catch {

@@ -58,6 +58,8 @@ export type InstalledUpdateOwner = Readonly<{
   applyOnNormalQuit(
     request: NormalQuitUpdateRequest,
   ): Promise<NormalQuitUpdateReceipt>;
+  /** The next lifetime over a new core; null where this one left work open. */
+  successor?(core: UpdateCore): InstalledUpdateOwner | null;
 }>;
 
 type UpdateRoute = Pick<
@@ -129,6 +131,8 @@ export function createInstalledUpdateHost(host: InstalledUpdateHostPorts) {
     () => installedUpdater,
   );
   let installedUpdaterInitialization: Promise<void> | null = null;
+  // One lifetime after another, each over the core that replaced a lost one.
+  let succession: Promise<void> = Promise.resolve();
   let installedUpdateTimer: NodeJS.Timeout | null = null;
   let explicitCheck: Promise<void> | null = null;
   let installedUpdateView: InstalledUpdateView = {
@@ -178,7 +182,7 @@ export function createInstalledUpdateHost(host: InstalledUpdateHostPorts) {
     // Refuse before constructing a runtime or inspecting installed resources.
     if (host.buildEnvironment !== "preview") return;
     try {
-      // The core of this moment decides for the whole run.
+      // The core of this moment decides until it is lost.
       const core = host.desktopGoCore();
       installedUpdater = await host.createRuntime({
         ...(core ? { updateCore: core.updates } : {}),
@@ -446,11 +450,29 @@ export function createInstalledUpdateHost(host: InstalledUpdateHostPorts) {
       }, host.idleCheckMs);
       installedUpdateTimer.unref();
     } catch {
-      publishInstalledUpdate({
-        phase: "failed",
-        code: "UPDATE_INITIALIZATION_FAILED",
-        recoveryRequired: true,
-      });
+      initializationFailed();
+    }
+  }
+  function initializationFailed(): void {
+    publishInstalledUpdate({
+      phase: "failed",
+      code: "UPDATE_INITIALIZATION_FAILED",
+      recoveryRequired: true,
+    });
+  }
+  // The timer of the first lifetime goes on and asks the next one.
+  async function succeedInstalledUpdater(): Promise<void> {
+    const core = host.desktopGoCore();
+    if (!core || host.admission.quitInProgress) return;
+    const next = installedUpdater?.successor?.(core.updates);
+    if (!next) return;
+    installedUpdater = next;
+    try {
+      publishInstalledUpdate(next.snapshot());
+      await next.initialize();
+      if (host.admission.quitInProgress) await next.close();
+    } catch {
+      initializationFailed();
     }
   }
 
@@ -491,6 +513,15 @@ export function createInstalledUpdateHost(host: InstalledUpdateHostPorts) {
     initialize(): Promise<void> {
       return (installedUpdaterInitialization ??= initializeInstalledUpdater());
     },
+    /** Another engine took the place of the lost one and works. */
+    engineReplaced(): Promise<void> {
+      // Without a first lifetime there is none to follow: it asks the new core.
+      if (!installedUpdaterInitialization) return succession;
+      return (succession = Promise.all([
+        succession,
+        installedUpdaterInitialization,
+      ]).then(succeedInstalledUpdater));
+    },
     stopTimer(): void {
       if (installedUpdateTimer) clearInterval(installedUpdateTimer);
     },
@@ -499,6 +530,7 @@ export function createInstalledUpdateHost(host: InstalledUpdateHostPorts) {
       // Creation can still be reading private state when Quit starts. The
       // initializer closes that late lifetime before this join completes.
       await installedUpdaterInitialization;
+      await succession;
       await installedUpdater?.close();
     },
   };

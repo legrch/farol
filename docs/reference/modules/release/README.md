@@ -250,12 +250,31 @@ a successor reads.
 
 Go, always: `createInstalledUpdateRuntime` (`apps/desktop/update/runtime.ts`)
 gives the effects to the driver and nothing else. There is no second judge and
-no flag. The updater is made after startup launched the core and keeps that one.
-A run without a core (none built, or startup did not reach it), and a core lost
-later, even one that is replaced within the run, leave updates `unavailable`
-`UPDATE_RESTART_REQUIRED` ([lost channel](#driver)); the window then names
-the way out, a restart and after that the releases page. An engine that refuses
-to start closes the app before any window, and that box names the same page.
+no flag. The updater is made after startup launched the core and keeps that one
+until it is lost. A run without a core (none built, or startup did not reach it)
+and a lost core leave updates `unavailable` `UPDATE_RESTART_REQUIRED`
+([lost channel](#driver)); the window then names the way out, a restart and after
+that the releases page. An engine that refuses to start closes the app before any
+window, and that box names the same page.
+
+Once another engine took the lost one's place and works, the updater begins again
+over it as at a launch: `open`, then recovery from the records on disk. It asks
+nothing again for the lost one and does so only where that one left nothing open.
+The driver knows this for certain: every effect runs in the desktop's process,
+through its ports, so what Go asked and the driver did not take never ran. Updates
+stay off until Farol restarts where, at the loss,
+
+- an effect was held, or answered and not yet seen in a view;
+- a command, a Quit or a close was without its reply;
+- a hand-off was accepted, a notice write was abandoned, or the shown view or a
+  choice held an unknown outcome;
+- Later had been chosen for a ready package, which only the lost core knew: the
+  timer would install it after all.
+
+The next lifetime has the same ports, so what they hold as unknown stays unknown.
+Go also held the end of a limit in memory. Until that time the driver answers a
+search with the refusal GitHub gave and asks no port, so the next core learns the
+limit too.
 Records, verifier, helper, lease and packaged entries are shared with older
 builds, so a rollback is an older build.
 
@@ -296,7 +315,8 @@ shape is unknown `UPDATE_QUIT_PREFERENCE_ACK_MISMATCH`.
 
 **Lost channel.** A lost pipe, a reply `update_unavailable` or an answer that was
 not taken ends the driver. Nothing is sent or performed again, running ports are
-left to finish, `cancelPending` is asked once, and an effect that was held, or
+left to finish, `cancelPending` is asked once (at the close, where the ports may
+still serve a next lifetime), and an effect that was held, or
 answered and not yet seen in a view, leaves the unknown state of the "handed
 out" column above. Never `idle` or `refused`. A helper's acceptance counts once
 Go took the answer: from then on the view stays `applying`, and before that the
