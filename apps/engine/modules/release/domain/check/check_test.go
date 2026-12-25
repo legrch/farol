@@ -1,4 +1,4 @@
-package record
+package check
 
 import (
 	"strings"
@@ -40,6 +40,7 @@ func TestRepeatedKey(t *testing.T) {
 		`{"a":[[{"b":1,"b":1}]]}`:                true,
 		`{"a":{"b":{}},"a":1}`:                   true,
 		`{"a":[],"b":1,"a":[]}`:                  true,
+		`{"a":{"b":1`:                            true,
 		`{"":1,"":2}`:                            true,
 	} {
 		if got := RepeatedKey([]byte(text)); got != want {

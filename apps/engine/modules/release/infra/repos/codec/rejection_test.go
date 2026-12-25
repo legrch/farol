@@ -47,7 +47,7 @@ func TestRejectedTargetEncoderRefusesInvalidClosedValues(t *testing.T) {
 			case "unicode":
 				value.Operation.Target.Version = string([]byte{0xff})
 			case "version":
-				value.Operation.Source.Version = strings.Repeat("😀", 65)
+				value.Operation.Source.Version = strings.Repeat("😀", 129)
 			}
 			if data, err := EncodeRejectedTarget(value); data != nil || err == nil {
 				t.Fatal("invalid encoding admitted")

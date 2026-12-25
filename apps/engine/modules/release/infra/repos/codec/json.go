@@ -5,7 +5,7 @@ package codec
 import (
 	"bytes"
 	"encoding/json"
-	"github.com/legrch/farol/apps/engine/modules/release/domain/record"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/check"
 	"io"
 	"math"
 	"strconv"
@@ -29,7 +29,7 @@ func decode(data []byte) (map[string]any, error) {
 	if len(data) > MaxRecordBytes {
 		return nil, Oversized
 	}
-	if !record.Readable(data) {
+	if !check.Readable(data) {
 		return nil, EncodingInvalid
 	}
 	d := json.NewDecoder(bytes.NewReader(data))
@@ -43,7 +43,7 @@ func decode(data []byte) (map[string]any, error) {
 		return nil, Invalid
 	}
 	m, ok := value.(map[string]any)
-	if !ok || record.RepeatedKey(data) {
+	if !ok || check.RepeatedKey(data) {
 		return nil, Invalid
 	}
 	return m, nil
@@ -74,7 +74,7 @@ func object(v any, required, optional []string) (map[string]any, bool) {
 
 func text(v any, min, max int) (string, bool) {
 	s, ok := v.(string)
-	return s, ok && record.Fits(s, min, max)
+	return s, ok && check.Fits(s, min, max)
 }
 
 func hex(v any, size int) (string, bool) {

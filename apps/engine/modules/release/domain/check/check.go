@@ -1,19 +1,18 @@
-// Package record holds what every Go reader of a stored update record checks
+// Package check holds what every Go reader of a stored update record checks
 // alike: the update codecs and the installer. The desktop reads the same files
 // (apps/desktop/update/records.ts and record.ts), and no reader here may take a
 // text that it refuses.
-package record
+package check
 
 import (
 	"bytes"
 	"encoding/json"
-	"io"
 	"strconv"
 	"unicode/utf8"
 )
 
 // Fits reports whether a text has min to max code points. That is how the
-// desktop's schemas count since zod 4.6: neither bytes nor UTF-16 units.
+// desktop's schemas count (zod 4.6.5): neither bytes nor UTF-16 units.
 func Fits(text string, min, max int) bool {
 	n := utf8.RuneCountInString(text)
 	return n >= min && n <= max
@@ -42,7 +41,7 @@ func RepeatedKey(data []byte) bool {
 	for {
 		token, err := d.Token()
 		if err != nil {
-			return err != io.EOF
+			return len(open) > 0 // the end of the value, or a cut one
 		}
 		if token == json.Delim('}') || token == json.Delim(']') {
 			open = open[:len(open)-1]

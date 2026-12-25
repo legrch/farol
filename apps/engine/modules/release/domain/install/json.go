@@ -3,7 +3,7 @@ package install
 import (
 	"encoding/json"
 
-	"github.com/legrch/farol/apps/engine/modules/release/domain/record"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/check"
 )
 
 // object decodes a JSON object with exactly the required keys and no key
@@ -12,7 +12,7 @@ import (
 // parseRetainedGithubReleaseManifest.
 func object(raw []byte, required, optional []string) (map[string]json.RawMessage, bool) {
 	var value map[string]json.RawMessage
-	if json.Unmarshal(raw, &value) != nil || value == nil || !record.Readable(raw) || record.RepeatedKey(raw) {
+	if json.Unmarshal(raw, &value) != nil || value == nil || !check.Readable(raw) || check.RepeatedKey(raw) {
 		return nil, false
 	}
 	allowed := make(map[string]bool, len(required)+len(optional))
