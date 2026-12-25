@@ -1,9 +1,9 @@
 {
   "name": "farol",
-  "version": "0.5.36",
+  "version": "0.5.37",
   "farolRelease": {
     "updateChannel": "github-stable",
-    "buildVersion": "91"
+    "buildVersion": "92"
   },
   "private": true,
   "description": "Isolated local preview of the Farol modular monolith.",
