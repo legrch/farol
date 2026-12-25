@@ -22,7 +22,9 @@ available for source-compatible reads, advertises no effects through Supports,
 and makes attempted mutations sticky unknown without launching qualification.
 Hook failure/cancellation after a durable intent remains unknown without Send
 or retry; if thread creation already happened, its partial lineage is retained
-and the later turn start is prevented. Reads do not invoke this mutation hook.
+and the later turn start is prevented. A handed off task, which has an admission
+and no Chat parent, is told more: its mutation that was kept back before the first
+byte is refused with `TASK_NOT_SENT`, also when the connection was lost by then. Reads do not invoke this mutation hook.
 The originally qualified connection identity and account epoch are carried to
 each mutation write. They are matched after the write lock and again after the
 awaited Binding/dispatch checks. `account/updated` or `account/login/completed`
@@ -57,25 +59,48 @@ Creating a replacement client is not authorization to replay durable pending wor
 Observe reads an exact project/worktree/model-bound thread, traverses bounded
 turn pages to establish a unique exact turn, and accepts a completed result only
 with one explicit final-answer item from that turn, at most 64 KiB to match the
-Go Task result contract. Requests retain the existing 8 KiB message limit. Duplicate identities,
-malformed data, cursor cycles, partial results and changed grant/connection epoch
-are unknown. Observation never settles a pending mutation or issues admission.
+Go Task result contract. It asks for 100 items a page and to the reach of 3200;
+of a selection with the message proof, which only a handed off task has, it asks
+10 a page as `Evidence` does, so that items with large output stay within a page
+(a selected read asks 100 whatever it has). A completed turn that gives no one
+such answer within those bounds (none, two, a longer one, more items, the time of
+the look, or a page over the transport's 8 MiB) is told as completed with `Unreadable` and no result: reading again gives
+the same, and a handed off task would keep its folder for good. A selected read
+and a delegation's status keep that turn unknown, as before. Requests retain the
+existing 8 KiB message limit. Duplicate identities, malformed data, cursor
+cycles, failed reads and changed grant/connection epoch are unknown. Observation
+never settles a pending mutation or issues admission.
+
+`Lifecycle` is the same read without the items. A lost message or stop is judged
+by it, so that a page too large for the transport does not end the connection
+the search for the message needs. The search reads 10 items a page. Its bound is
+the same: 3200 items, a page over the transport's 8 MiB, or the time of the look.
+
+A look that had at least five seconds stops paging while a quarter of its time is
+left, so that what was read can still be checked, and takes that as its bound. A
+shorter one pages until its time is over and is unknown.
 Provider terminal evidence and parent delivery acknowledgement remain separate.
 
-`ProfileClients.Evidence` reads what the same stored items show of the work of
-one exact ended turn, under the checks of Observe; a running turn is refused. It
-has no caller and no wire shape: the result is a Go value with the lifecycle, the
-exit codes of the first 64 command items, the names of changed files, counts of
-command, file change and other items, and a list of gaps.
+`Evidence` reads what the same stored items show of the work of one exact ended
+turn, under the checks of Observe; a running turn is refused. The result is the
+port's `TurnEvidence`: the lifecycle, the exit codes of the first 64 command
+items, the names of changed files, counts of command, file change, failed file
+change and other items, and a list of gaps. [The handoff status](../../handoff.md)
+is its one caller; it is composed only where a launch carries the see right, and
+no launch does yet.
 
 It needs the message witness, which covers the `asc` order it asks
 `thread/items/list` in, and is unknown without it. A stored item carries diffs
 and output, so it asks for 10 items a page, to the reach of 3200 items, and stops
-paging while a quarter of its time is left, which `truncated` tells. One reply
-over the transport's 8 MiB still ends the connection it came on. So the read
-opens a client of its own, with no dispatch check, and closes it: the client that
-controls live work is not the one at risk. A turn with so large a page has no
-answer, and asking again gives the same.
+paging while a quarter of its time is left, which `truncated` tells. Where the
+caller has a deadline, the read takes three quarters of what the client's own
+close of at most 2 seconds leaves of it, and with less than 1 second starts
+nothing and is unknown, so that a read that hangs still leaves its caller time to
+close the client and to answer. One reply
+over the transport's 8 MiB still ends the connection it came on. So the profile
+lifetime opens a client for each such read, with no dispatch check, and closes it
+after: the client that controls live work is not the one at risk. A turn with so
+large a page has no answer, and asking again gives the same.
 
 **What it gives is what Codex reported, not what Farol saw.** Farol has seen no
 process exit and looks at no file, which is why the fields are called
@@ -161,9 +186,11 @@ and the start itself is not detected.
 
 A changed executable can act only by being started: bytes swapped in between
 their measurement and the start would run as the proxy and carry every later
-request and effect. After the start a change on disk does not reach the running
-proxy and only means that the selected Codex is no longer the one the grant
-names, so no further effect may be sent once it is seen. The native boundary
+request and effect. After the start a change on disk only means that the selected
+Codex is no longer the one the grant names, so no further effect may be sent once
+it is seen. That a new file at the name, or a write into the running image, does
+not reach the proxy already started rests on the operating system and is not
+checked here. The native boundary
 therefore hashes the executable in full before every start. Any other
 verification hashes it only when the boundary has no full measurement to rest
 on: none yet, or the name no longer leads to the measured file with the same
@@ -176,9 +203,9 @@ Those times show a write, a rename, a change of mode and new times set with
 `utimes`, since a user cannot set the change time back. They do not show at once
 a store through a writable shared mapping that already existed when the file was
 read: on macOS they move only when the mapping goes away, so such a change stays
-unseen until then or until the next start. Nothing runs from it, because the
-running proxy was started from bytes read in full and the next start reads them
-in full again.
+unseen until then or until the next start. It starts nothing: the running proxy
+was started before, from bytes read in full, and the next start reads them in
+full again.
 
 One composition takes its grant check and its clients from the same
 `NewNative`. Their boundaries share the latest measurement and nothing else: each
@@ -186,6 +213,22 @@ keeps its own account of the socket, scratch and executable it has seen. So the
 first operation of a client reads an unchanged executable twice, once for the
 grant and once before the start. The measurement lives in memory only and is
 never stored or restored.
+
+`Revisions.Head` names the commit a worktree is at, for a handoff that expects
+one. It reads Git metadata through the reader the boundary uses and starts no
+process, so no hook, configuration or environment of the repository takes part.
+It follows at most four symbolic refs, `HEAD` among them, as Git does, reads a
+ref from its own file or else from `packed-refs` (at most 8 MiB), takes a
+worktree's own refs from its Git directory and every other from the common one,
+and accepts SHA-1 and SHA-256 names. A ref that is missing or odd, a name with
+characters outside letters, digits, `.`, `_` and `-`, and a reftable repository
+are unavailable, never guessed; the boundary accepts no reftable repository
+either. A read that a change crossed is made once more; one whose context ended
+is not, and keeps that error. The object itself is not read, and nothing keeps
+the folder at the answer. The length of a name is not checked against the
+repository's object format, which would mean reading its configuration. The
+answer is only shown, or compared with a revision a caller names: a corrupt ref
+equals no name that Git gave, and nothing is opened, run or stored by it.
 
 The portable `task.codex.selected.read` method is registered only on an admitted
 connector when trusted composition explicitly selects `NativeLaunch.CodexRead`
@@ -270,13 +313,14 @@ of the lost start, and reads only `thread/read`,
 when all of this holds: the exact project/writer/model-bound thread has exactly
 one newer turn; the same page reaches the known, ended turn, or with no known
 turn the thread has one turn and no more; and the `clientId` of the first user
-message of that turn is that ID. A lookup needs the message witness below, and a
-known turn also the follow-up witness, which covers the newest-first order.
+message of that turn is that ID. A lookup needs no message witness: only a start that had
+it was sent with an ID, and the ID in the turn is the proof. A known turn needs
+the follow-up witness, which covers the newest-first order.
 
 Not found is a complete, valid read without exactly one such turn. A lookup that
 could not be made or read is an error that wraps `task.ErrUnknown`, never "not
 found": an unavailable client, a lost connection or an elapsed budget, another
-thread, a missing message witness, a page without rows or cursor, a malformed or
+thread, a page without rows or cursor, a malformed or
 repeated row, a thread that ends without its known turn, a page that holds no
 known turn although it had room for it, a page with a cursor and no turn at all,
 a newer turn after one that still runs, a `clientId` that is neither null nor a
@@ -294,10 +338,10 @@ does not change. Message text is compared nowhere, so a turn typed by hand in
 Codex does not settle the operation, whatever it says. A turn with another
 `clientId`, none, or from a Codex that keeps none is not found, never a guess.
 
-That the schema has `TurnStartParams.clientUserMessageId`, the user message's
-`clientId` and the `asc` order of `thread/items/list`, which makes the first
-message read the first one sent, is a fact of its own: a
-`codex-message-schema/v1` witness from
+That the schema has `clientUserMessageId` on `TurnStartParams` and
+`TurnSteerParams`, the user message's `clientId` and the `asc` order of
+`thread/items/list`, which makes the first message read the first one sent, is a
+fact of its own: a `codex-message-schema/v1` witness from
 `inspectCodexMessageHostContract`, supplied as `Options.Message` and bound to the
 whole selection like the follow-up one. The handoff witness does not ask for the
 any of them, so a Codex without them keeps everything else. Without the witness
@@ -305,10 +349,26 @@ this client refuses create and follow-up of a handed off task with
 `TASK_CONTROL_NOT_QUALIFIED` before it reads or sends anything, and a lookup is
 an error before it reads anything.
 
-The host probe computes the schema fact beside the handoff witness and keeps it
-in memory; no saved form has a place for it, and nothing carries it to the
-publication yet, so `Published` never sets `Message`. That an installed Codex
+A steer of a handed off task is named the same way, with its own operation ID,
+where the client has the witness; without it the steer is sent as ever. `Steered` looks for that ID in one turn: it reads
+the turn's items oldest first until a user message has it or the pages end. Not
+found is a read of the whole turn without it. A page that cannot be read or
+trusted, a repeated cursor and a history longer than `maxPages` pages are errors
+that wrap `task.ErrUnknown`; a client without the witness reads nothing and
+answers `task.ErrUnsupported`.
+
+The host probe reads the message witness and the interrupt witness beside the
+handoff one and saves neither. The desktop states them with the record of the
+host, and a launch that may control tasks puts them into the publications of the
+same executable (`TaskCurrentSourceFacts.controls`), where `Published` binds
+them to the selection. A witness that was not measured over the published
+handoff schema is left out, and the publication stands. That an installed Codex
 gives the ID back is established by its schema only, not by a recorded run.
+
+Files that change while the probe reads them withdraw both saved proofs, the
+handoff and the follow-up one, on purpose, also when only the read of the
+follow-up saw the change: the engine takes no host whose two proofs disagree on
+that. The proofs of the message and the interrupt go with them.
 
 Cancel interrupts one exact active turn. It is unsupported unless trusted
 composition supplies `Options.Interrupt`: a `codex-interrupt-schema/v1` witness
@@ -316,25 +376,46 @@ with its own digest, bound to the whole immutable selection like the follow-up
 one. Zero is the default: `Supports` then reports no Cancel, and a Cancel is
 refused before any host check or launch. `AuthoritySnapshot` and
 `ProfileSelection` carry the witness to the profile lifetime's clients, and
-`ProfileSelection.Interrupts` reports it. It is absent by default: no host
-inspection emits it and a publication has no field for it, so production
-composition cannot enable stop. Granting or withdrawing it changes the sealed
-snapshot like any other change of the publication. Even over a granted
-selection, a Chat turn's task never advertises stop, because its lifetime's
-write hook refuses the interrupt. With a witness, Cancel takes the steps of
-Message: the same intent and admission checks (an empty message; a complete or
-absent parent), one unique active turn between two thread membership reads, the
-dispatch hook, and the refusal of the turn whose completion was reported last.
-It then sends one `turn/interrupt` with `threadId` and `turnId`; the vendor's
-matching reply is the acknowledgement, and the client reads nothing from its
-body. A known receipt is `running` with `cancelRequested`: the stop was
-requested and acknowledged, and only a later observation says how the turn
-ended, which may be `completed`. A refusal before the write is a known no-effect
+`ProfileSelection.Interrupts` reports it. It is absent by default:
+`inspectCodexInterruptHostContract` proves it from the generated schema and only
+the publications of a launch that may control tasks carry it, as told above for
+the message witness. No launch turns that on yet. Granting or withdrawing it
+changes the sealed snapshot like any other change of the publication. Even over
+a granted selection, a Chat turn's task never advertises stop, because its
+lifetime's write hook refuses the interrupt. With a witness, Cancel takes the
+steps of Message: the same intent and admission checks (an empty message; a
+complete or absent parent), the turn between two reads of its thread, the
+dispatch hook, and the refusal of a turn whose completion was already reported.
+It proves less than Message, under every selection: exactly this thread and that
+exactly this turn runs. The thread's project, folder and model, the lists of
+models and projects, and a turn that the client cannot read refuse no Cancel, as
+they would refuse every later one too. A newer turn of the thread that is listed
+as running does: one runs at a time, so the named one has ended. An older one
+does not: the named one began after it, and its history can lag for good. The
+order is certain only with the follow-up witness, which covers the newest-first
+sort. Without it, as always over a `StopOnly` selection, the age of another turn
+is not known and it refuses nothing. The turn is looked for in at most 3200 turns
+of its thread. `Supports`
+still proves the whole selection. It then sends one `turn/interrupt` with
+`threadId` and `turnId`; the vendor's matching reply is the acknowledgement, and
+the client reads nothing from its body. A known receipt is `running` with
+`cancelRequested`: the stop was requested and acknowledged, and only a later
+observation says how the turn ended, which may be `completed`. A refusal before the write is a known no-effect
 receipt. A lost reply, an RPC error, a failed persistence callback or a
 post-reply grant/account change is unknown and fences all later mutations, and
-so does a refusal at the write boundary. A client already fenced by an earlier
+so does a refusal at the write boundary, except for a handed off task. A client already fenced by an earlier
 uncertain mutation sends no interrupt. Through `DispatchObserved` the stopped
 turn keeps its original event sink.
+
+A `Selection` with `StopOnly` only stops. The owner's way makes one where no
+route gives a stop or passes for one, as [the owner's methods](../../handoff.md#the-owner) tell.
+`New` refuses it with a follow-up or message witness, `Supports` reports at most
+Cancel, and Create, Continue and Message are refused. Its connection sends only
+`initialize`, `thread/read`, `thread/turns/list` and `turn/interrupt`. `Verify`
+and `Launch` prove its executable, socket and scratch and ask nothing of the
+project, the writer or Git, and Codex proves the exact thread and its one running
+turn, not the thread's project, folder or model. It reads no item of a turn, so `Observe` of a completed
+turn is unknown, and Evidence and a lookup of a lost operation fail.
 
 The source producer and controlled-peer tests do not activate product control or
 qualify the serving instance, account, provider or native host. Trusted Root must
@@ -354,7 +435,9 @@ with a 64 KiB bound. Close signals only its exact proxy once and requires exit
 proof within a two-second cleanup budget; it never claims cancellation of the provider task. The deadline bounds proof even before a delayed context timer
 notification arrives. A late exit leaves the original UNKNOWN result retained.
 Signal refusal or
-missing exit proof is unknown, with no escalation, fallback or relaunch.
+missing exit proof is unknown, with no escalation, fallback or relaunch. A child
+that had already ended when it was to be signalled refused nothing; its observed
+exit is still required.
 
 Hermetic tests inject a source-only pipe peer and OS boundary. They exercise the
 production client and WebSocket/RPC implementation but prove no actual host,

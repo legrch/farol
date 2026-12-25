@@ -2,6 +2,7 @@ package task
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"sync/atomic"
 
@@ -48,6 +49,7 @@ func (j *Filesystem) damaged() (*filesystemImage, error) {
 }
 
 var _ repo.AdmissionJournal = (*Filesystem)(nil)
+var _ repo.StopJournal = (*Filesystem)(nil)
 
 // OpenFilesystem takes one exclusive lease of the approved root. Existing
 // partial publication is inspected without repair; a valid canonical image may
@@ -76,6 +78,66 @@ func OpenSelected(root profile.Root) (*Filesystem, error) {
 
 func selectedRoot(root profile.Root) FilesystemRoot {
 	return FilesystemRoot{ProfileID: root.ProfileID, Path: root.Path, Device: root.Device, Inode: root.Inode}
+}
+
+// Unfinished reports a task no Chat turn started that is not seen at its end: one
+// with an operation pending, or running, or of a lifecycle nobody saw. It takes
+// no lease and makes nothing, so it is good only for what no harm comes of when
+// it is wrong: a journal that is not there or cannot be read holds none.
+func Unfinished(root profile.Root) bool {
+	selected := selectedRoot(root)
+	bytes, _, err := peekImage(selected)
+	if err != nil {
+		return false
+	}
+	image, err := filesystemDecode(bytes)
+	return err == nil && image.ProfileID == selected.ProfileID && image.unfinished()
+}
+
+// HandedOff is what the journal shows of its handed off tasks: whether one of
+// Unfinished is there, whether any was ever handed off, and whether that is all
+// there is to know. A journal that cannot be read, or whose last write may not
+// have arrived, is not all. The image is enough, for a task is in it before any
+// of it is sent to Codex. It takes no lease and makes nothing.
+func HandedOff(root profile.Root) (unfinished, ever, whole bool) {
+	selected := selectedRoot(root)
+	bytes, unsettled, err := peekImage(selected)
+	if err != nil {
+		return false, false, errors.Is(err, errNoJournal)
+	}
+	image, err := filesystemDecode(bytes)
+	if err != nil || image.ProfileID != selected.ProfileID {
+		return false, false, false
+	}
+	return image.unfinished(), image.handedOff(), !unsettled
+}
+
+// errNoJournal is a root in which no journal was ever begun.
+var errNoJournal = errors.New("task: no journal")
+
+// unfinished reports a task of the handoff that is not seen at its end.
+func (i *filesystemImage) unfinished() bool {
+	for _, s := range i.Tasks {
+		if handedOff(s.Task) && (s.Pending != "" || s.Task.Lifecycle == task.Running || s.Task.Lifecycle == task.Unknown) {
+			return true
+		}
+	}
+	return false
+}
+
+// handedOff reports that a task was ever handed off: the journal removes none.
+func (i *filesystemImage) handedOff() bool {
+	for _, s := range i.Tasks {
+		if handedOff(s.Task) {
+			return true
+		}
+	}
+	return false
+}
+
+// handedOff reports a task that no Chat turn started.
+func handedOff(t task.Task) bool {
+	return t.Parent == (task.Parent{}) && t.Admission != (task.ExecutionAdmission{})
 }
 
 // The unexported storage seam supports hermetic logic/fault tests; production
@@ -121,6 +183,11 @@ func (j *Filesystem) load(ctx context.Context) (*filesystemImage, error) {
 	return image, nil
 }
 func (j *Filesystem) update(ctx context.Context, change func(*filesystemImage) (bool, error)) error {
+	return j.updateWithin(ctx, filesystemMaxBytes, change)
+}
+
+// updateWithin is update for a change that may leave no more than size bytes.
+func (j *Filesystem) updateWithin(ctx context.Context, size int, change func(*filesystemImage) (bool, error)) error {
 	image, err := j.load(ctx)
 	if err != nil {
 		return err
@@ -139,6 +206,9 @@ func (j *Filesystem) update(ctx context.Context, change func(*filesystemImage) (
 	bytes, err := filesystemEncode(image)
 	if err != nil {
 		return err
+	}
+	if len(bytes) > size {
+		return task.ErrFull
 	}
 	if err := ctx.Err(); err != nil {
 		return err
@@ -192,7 +262,36 @@ func (j *Filesystem) Read(ctx context.Context, id string) (*repo.Snapshot, error
 	}
 	return &snapshot, nil
 }
+
+// filesystemFolderBusy refuses a second worker in a folder where one of the two is
+// a handed off task, which has no parent. No Chat turn waits for such a task, and
+// nobody else sees what a Chat started meanwhile: the folder is looked at in the
+// same update that stores the intent. Two tasks of Chats may share a folder.
+func filesystemFolderBusy(image *filesystemImage, i task.Intent) bool {
+	if i.Admission == (task.AdmissionBinding{}) {
+		return false
+	}
+	chat := i.Parent != (task.Parent{})
+	for id, other := range image.Tasks {
+		if chat && other.Task.Parent != (task.Parent{}) {
+			continue
+		}
+		if id != i.TaskID && other.Task.Occupies(i.Binding.Writer, other.Pending) {
+			return true
+		}
+	}
+	return false
+}
 func (j *Filesystem) Admit(ctx context.Context, i task.Intent, revision uint64, prepared task.Task) (*repo.Admission, error) {
+	return j.admit(ctx, i, revision, prepared, "")
+}
+func (j *Filesystem) AdmitStop(ctx context.Context, i task.Intent, revision uint64, prepared task.Task, replaced string) (*repo.Admission, error) {
+	if i.Action != task.Cancel || !task.ID(replaced) {
+		return nil, task.ErrInvalid
+	}
+	return j.admit(ctx, i, revision, prepared, replaced)
+}
+func (j *Filesystem) admit(ctx context.Context, i task.Intent, revision uint64, prepared task.Task, replaced string) (*repo.Admission, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	image, err := j.load(ctx)
@@ -206,7 +305,8 @@ func (j *Filesystem) Admit(ctx context.Context, i task.Intent, revision uint64, 
 		return &repo.Admission{Operation: op.operation(), Snapshot: image.Tasks[i.TaskID]}, nil
 	}
 	var admitted *repo.Admission
-	err = j.update(ctx, func(image *filesystemImage) (bool, error) {
+	size, operations := filesystemBounds(i.Action)
+	err = j.updateWithin(ctx, size, func(image *filesystemImage) (bool, error) {
 		if !filesystemIntent(i) || prepared.ID != i.TaskID || prepared.Binding != i.Binding || prepared.Parent != i.Parent || prepared.Admission.Binding != i.Admission {
 			return false, task.ErrInvalid
 		}
@@ -217,12 +317,18 @@ func (j *Filesystem) Admit(ctx context.Context, i task.Intent, revision uint64, 
 			admitted = &repo.Admission{Operation: op.operation(), Snapshot: image.Tasks[i.TaskID]}
 			return false, nil
 		}
-		if len(image.Operations) >= filesystemMaxOperations {
-			return false, task.ErrUnavailable
+		if len(image.Operations) >= operations {
+			return false, task.ErrFull
 		}
 		before, found := image.Tasks[i.TaskID]
 		if before.Revision != revision {
 			return false, task.ErrConflict
+		}
+		if replaced != "" {
+			if err := filesystemReplace(image, before, replaced); err != nil {
+				return false, err
+			}
+			before = image.Tasks[i.TaskID]
 		}
 		if before.Pending != "" {
 			return false, task.ErrUnknown
@@ -231,22 +337,23 @@ func (j *Filesystem) Admit(ctx context.Context, i task.Intent, revision uint64, 
 			if found {
 				return false, task.ErrConflict
 			}
-			// No Chat turn waits for a task without a parent, and nobody else sees
-			// what a Chat started meanwhile: the folder is looked at in the same
-			// update that stores the intent.
-			if i.Parent == (task.Parent{}) && i.Admission != (task.AdmissionBinding{}) {
-				for _, other := range image.Tasks {
-					if other.Task.Occupies(i.Binding.Writer, other.Pending) {
-						return false, task.ErrBusy
-					}
-				}
+			if filesystemFolderBusy(image, i) {
+				return false, task.ErrBusy
 			}
-			if len(image.Tasks) >= filesystemMaxTasks || revision != 0 || prepared.Reference != (task.Reference{}) || prepared.Lifecycle != task.Unknown || prepared.Result != "" || prepared.DispatchID != "" || prepared.CancelRequested || prepared.DeliveryDispatchID != "" || !filesystemAdmission(prepared.Admission, i.TaskID) || (i.Admission != (task.AdmissionBinding{}) && prepared.Admission.State != task.AdmissionActive) {
+			if len(image.Tasks) >= filesystemMaxTasks {
+				return false, task.ErrFull
+			}
+			if revision != 0 || prepared.Reference != (task.Reference{}) || prepared.Lifecycle != task.Unknown || prepared.Result != "" || prepared.DispatchID != "" || prepared.CancelRequested || prepared.DeliveryDispatchID != "" || !filesystemAdmission(prepared.Admission, i.TaskID) || (i.Admission != (task.AdmissionBinding{}) && prepared.Admission.State != task.AdmissionActive) {
 				return false, task.ErrInvalid
 			}
 		} else {
 			if !found {
 				return false, task.ErrNotFound
+			}
+			// The next turn of a Chat's Claude task is a resume; a handed off one has none.
+			next := i.Action == task.Continue || i.Action == task.Resume && i.Parent != (task.Parent{})
+			if next && filesystemFolderBusy(image, i) {
+				return false, task.ErrBusy
 			}
 			if err := filesystemPrepare(image, before.Task, prepared, i); err != nil {
 				return false, err
@@ -293,26 +400,15 @@ func (j *Filesystem) Finish(ctx context.Context, id string, receipt task.Receipt
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	return j.update(ctx, func(image *filesystemImage) (bool, error) {
-		op, snapshot, err := filesystemPending(image, id)
-		if err != nil {
+		if err := filesystemSettle(image, id, receipt, next); err != nil {
 			return false, err
 		}
-		if receipt.State == task.Uncertain || (receipt.State == task.Rejected && op.Lineage != (task.Reference{})) {
-			return false, task.ErrUnknown
-		}
-		if !filesystemReceipt(op.Intent, op.Lineage, receipt) {
-			return false, task.ErrIdentity
-		}
-		if err := filesystemFinish(snapshot.Task, op.Intent, receipt, next); err != nil {
-			return false, err
-		}
+		snapshot := image.Tasks[next.ID]
 		if snapshot.Revision == ^uint64(0) {
 			return false, task.ErrUnavailable
 		}
-		op.Receipt, op.Settled = receipt, true
-		snapshot.Task, snapshot.Pending = next, ""
 		snapshot.Revision++
-		image.Operations[id], image.Tasks[next.ID] = op, snapshot
+		image.Tasks[next.ID] = snapshot
 		return true, nil
 	})
 }

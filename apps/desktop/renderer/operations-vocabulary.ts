@@ -110,6 +110,8 @@ export const operationKinds = [
   "host.codex-base-schema",
   "host.codex-followup-schema",
   "host.codex-handoff-schema",
+  "host.codex-interrupt-schema",
+  "host.codex-message-schema",
   "host.configure-codex-tasks",
   "host.discover-codex",
   "host.refresh-codex-task-models",

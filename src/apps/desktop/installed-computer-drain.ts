@@ -5,8 +5,8 @@ import { PrivateCodexHandoffJournal } from "../../modules/chat/infra/repo/journa
 import { PhysicalCodexHandoffAuthority } from "../../modules/chat/infra/native/authority";
 import { SharedCodexProxyHost } from "../../modules/chat/infra/native/proxy";
 import { Sha256HandoffRequestDigester } from "../../modules/chat/infra/native/sha256-handoff-request-digester";
-import { PrivateWorkspaceMutationStore } from "../../modules/computer/infra/repo/private-workspace-mutation-store";
 import type { ProductSettings } from "../../pkg/product-settings/contract";
+import { LifetimeFailure } from "../../../apps/desktop/bridge/lifetime";
 import {
   AUTHORITY_LIFETIME_MS,
   selectedCodexTaskRouteLaunch,
@@ -20,9 +20,15 @@ export type ComputerUpdateDrainPorts = Readonly<{
   // Ordinary Quit cannot open a proxy whose asynchronous launch/connect path
   // does not consume the original effect fence. Explicit updates may observe.
   taskReaderAvailable?: boolean;
+  /**
+   * Holds the fence of the core around the work. The core refuses it with
+   * UPDATE_WORK_PENDING over a mutation of an earlier release that is not settled.
+   * It judges those old records before any desktop work is asked about: where
+   * they cannot be read, the answer is UPDATE_WORK_DRAIN_UNCONFIRMED, also while
+   * desktop work is pending.
+   */
   exclusive<T>(work: () => Promise<T>): Promise<T>;
   desktopWorkSettled(): Promise<boolean>;
-  mutationsSettled(): Promise<boolean>;
   taskKeys(): Promise<readonly string[]>;
   openTaskReader(): Promise<
     Readonly<{
@@ -41,8 +47,6 @@ export async function drainInstalledComputerWork(
   try {
     return await ports.exclusive(async () => {
       if (!(await ports.desktopWorkSettled()))
-        return { ok: false, code: "UPDATE_WORK_PENDING" };
-      if (!(await ports.mutationsSettled()))
         return { ok: false, code: "UPDATE_WORK_PENDING" };
       const keys = await ports.taskKeys();
       if (keys.length > 0) {
@@ -86,9 +90,23 @@ export async function drainInstalledComputerWork(
       await ports.stopOwnedClients();
       return { ok: true };
     });
-  } catch {
-    return { ok: false, code: "UPDATE_WORK_DRAIN_UNCONFIRMED" };
+  } catch (error) {
+    return {
+      ok: false,
+      code: refusedOverWork(error)
+        ? "UPDATE_WORK_PENDING"
+        : "UPDATE_WORK_DRAIN_UNCONFIRMED",
+    };
   }
+}
+
+/** Only the core's own refusal says that work is pending; any other failure says nothing. */
+function refusedOverWork(error: unknown): boolean {
+  return (
+    error instanceof LifetimeFailure &&
+    error.answer === "refused" &&
+    error.message === "UPDATE_WORK_PENDING"
+  );
 }
 
 export async function drainInstalledComputer(
@@ -105,7 +123,6 @@ export async function drainInstalledComputer(
   const journal = new PrivateCodexHandoffJournal(
     path.join(input.root, "codex-task-journal"),
   );
-  const mutations = new PrivateWorkspaceMutationStore({ root: input.root });
   const hosts = input.settings.nativeHosts;
   // Farol's hold on a task it issued is the grant of the saved route. While it
   // runs, the task is proven idle or the update waits. A route can be dropped
@@ -126,7 +143,6 @@ export async function drainInstalledComputer(
     taskReaderAvailable: input.deadlineAt === undefined,
     exclusive: (work) => input.drained(work),
     desktopWorkSettled: input.desktopWorkSettled,
-    mutationsSettled: () => mutations.settledForUpdate(),
     taskKeys: grantedTasks,
     stillCurrent: input.stillCurrent,
     stopOwnedClients: input.stopOwnedClients,

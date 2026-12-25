@@ -4,9 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { PrivateCodexHandoffJournal } from "../../src/modules/chat/infra/repo/journal";
-import { PrivateWorkspaceMutationStore } from "../../src/modules/computer/infra/repo/private-workspace-mutation-store";
 import type { HandoffRecord } from "../../src/modules/chat/app/service/codex";
-import type { StoredWorkspaceMutation } from "../../src/modules/computer/app/port/mutations";
 import {
   drainInstalledComputer,
   drainInstalledComputerWork,
@@ -15,6 +13,12 @@ import {
 import type { HandoffStatusResult } from "../../src/modules/chat/app/service/codex";
 import { COMPUTER_TASK_GRANT_LIFETIME_MS } from "../../src/modules/computer/infra/repo/settings";
 import type { ProductSettings } from "../../src/pkg/product-settings/contract";
+import {
+  LifetimeFailure,
+  LifetimeUnanswered,
+  type LifetimeBridge,
+} from "../../apps/desktop/bridge/lifetime";
+import { ComputerLifetime } from "../../apps/desktop/connector/lifetime";
 
 const settled: HandoffStatusResult = {
   status: "known",
@@ -46,7 +50,6 @@ function fixture() {
       }
     },
     desktopWorkSettled: vi.fn(async () => true),
-    mutationsSettled: vi.fn(async () => true),
     taskKeys: vi.fn(async () => []),
     openTaskReader: vi.fn(async () => reader),
     stillCurrent: vi.fn(() => true),
@@ -67,7 +70,6 @@ describe("installed Computer drain (injected clients, no live provider)", () => 
       ok: false,
       code: "UPDATE_WORK_PENDING",
     });
-    expect(f.ports.mutationsSettled).not.toHaveBeenCalled();
     expect(f.ports.openTaskReader).not.toHaveBeenCalled();
     expect(f.ports.stopOwnedClients).not.toHaveBeenCalled();
     expect(f.events).toEqual(["fenced", "released"]);
@@ -179,12 +181,66 @@ describe("installed Computer drain (injected clients, no live provider)", () => 
     expect(f.ports.stopOwnedClients).not.toHaveBeenCalled();
     expect(f.reader.close).toHaveBeenCalledOnce();
   });
-  it("leaves connector running for an unresolved file mutation", async () => {
+  // The core reads the records under its fence. Its refusal is the one answer
+  // that says work is pending; what it could not read, or did not say, is not.
+  it.each([
+    [
+      "an unsettled file mutation",
+      new LifetimeFailure("refused", "UPDATE_WORK_PENDING"),
+      "UPDATE_WORK_PENDING",
+    ],
+    [
+      "records it cannot read",
+      new LifetimeFailure("unavailable", "COMPUTER_MUTATION_STORE_UNAVAILABLE"),
+      "UPDATE_WORK_DRAIN_UNCONFIRMED",
+    ],
+    [
+      "a fence it could not give up",
+      new LifetimeFailure("unknown", "COMPUTER_EXECUTION_FENCE_RELEASE_FAILED"),
+      "UPDATE_WORK_DRAIN_UNCONFIRMED",
+    ],
+    [
+      "running work",
+      new LifetimeFailure("refused", "EXECUTION_FENCE_ACTIVE_COMPUTER_WORK"),
+      "UPDATE_WORK_DRAIN_UNCONFIRMED",
+    ],
+    [
+      "an answer that says pending and no refusal",
+      new LifetimeFailure("unknown", "UPDATE_WORK_PENDING"),
+      "UPDATE_WORK_DRAIN_UNCONFIRMED",
+    ],
+    [
+      "a lost answer",
+      new LifetimeUnanswered("COMPUTER_MCP_LIFECYCLE_UNCONFIRMED"),
+      "UPDATE_WORK_DRAIN_UNCONFIRMED",
+    ],
+  ])("leaves the connector running over %s", async (_, refusal, code) => {
     const f = fixture();
-    vi.mocked(f.ports.mutationsSettled).mockResolvedValue(false);
-    expect((await drainInstalledComputerWork(f.ports)).ok).toBe(false);
-    expect(f.ports.stopOwnedClients).not.toHaveBeenCalled();
+    const core = {
+      drain: vi.fn(async (): Promise<void> => {
+        throw refusal;
+      }),
+      release: vi.fn(async () => undefined),
+    };
+    const lifetime = new ComputerLifetime(
+      () => core as unknown as LifetimeBridge,
+    );
+    const ports: ComputerUpdateDrainPorts = {
+      ...f.ports,
+      exclusive: (work) => lifetime.drained(work),
+    };
+    expect(await drainInstalledComputerWork(ports)).toEqual({
+      ok: false,
+      code,
+    });
+    expect(f.ports.desktopWorkSettled).not.toHaveBeenCalled();
     expect(f.ports.openTaskReader).not.toHaveBeenCalled();
+    expect(f.ports.stopOwnedClients).not.toHaveBeenCalled();
+    expect(core.release).not.toHaveBeenCalled();
+    // The same core is asked again, and a drain it grants goes through.
+    core.drain.mockResolvedValue(undefined);
+    expect(await drainInstalledComputerWork(ports)).toEqual({ ok: true });
+    expect(core.release).toHaveBeenCalledOnce();
   });
   it("requires a recognized terminal turn even if the thread reports idle", async () => {
     const f = fixture();
@@ -267,20 +323,6 @@ const reservation: HandoffRecord = {
     },
     execution: { sandbox: "read-only", approvalPolicy: "untrusted" },
   },
-};
-const mutation: StoredWorkspaceMutation = {
-  identity: {
-    operationId: "mutation",
-    ownerId: "owner",
-    sessionId: "session",
-    taskId: "task",
-    taskEpoch: 1,
-    participantId: "main",
-  },
-  workspaceId: "workspace",
-  requestDigest: "a".repeat(64),
-  phase: "prepared",
-  outcome: null,
 };
 
 // A Codex task issued by an earlier release outlives every control for its route:
@@ -510,61 +552,5 @@ describe("physical update admission (disposable roots, no live endpoint)", () =>
     await fs.rm(path.join(directory, key), { recursive: true });
     await fs.symlink(directory, path.join(directory, key));
     await expect(journal.updateTaskKeys()).rejects.toThrow();
-  }, 3000);
-  it.each(["prepared", "outcome_unknown", "completed", "failed"] as const)(
-    "classifies mutation %s from its actual durable record",
-    async (phase) => {
-      const store = new PrivateWorkspaceMutationStore({ root: await root() });
-      expect(await store.settledForUpdate()).toBe(true);
-      await store.admit(mutation);
-      if (phase === "outcome_unknown")
-        await store.save({
-          ...mutation,
-          phase,
-          outcome: {
-            code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
-            source: "native-workspace",
-          },
-        });
-      if (phase === "failed")
-        await store.save({
-          ...mutation,
-          phase,
-          outcome: { code: "WORKSPACE_NOT_FOUND", source: "native-workspace" },
-        });
-      if (phase === "completed")
-        await store.save({
-          ...mutation,
-          phase,
-          outcome: {
-            receipt: {
-              kind: "workspace.mutation",
-              operation: "write",
-              relativePath: "test.txt",
-              bytes: 1,
-              replacements: 0,
-              beforeSha256: null,
-              afterSha256: "b".repeat(64),
-            },
-          },
-        });
-      expect(await store.settledForUpdate()).toBe(
-        phase === "completed" || phase === "failed",
-      );
-    },
-  );
-  it("does not hang on a mutation FIFO or remove an incomplete temporary record", async () => {
-    const directory = await root();
-    const store = new PrivateWorkspaceMutationStore({ root: directory });
-    const records = path.join(directory, "mutations");
-    await fs.mkdir(records, { mode: 0o700 });
-    const fifo = path.join(records, `${"a".repeat(64)}.json`);
-    execFileSync("/usr/bin/mkfifo", [fifo], { timeout: 1000 });
-    await expect(store.settledForUpdate()).rejects.toThrow();
-    await fs.unlink(fifo);
-    const pending = path.join(records, ".pending.tmp");
-    await fs.writeFile(pending, "1", { mode: 0o600 });
-    expect(await store.settledForUpdate()).toBe(false);
-    expect(await fs.readFile(pending, "utf8")).toBe("1");
   }, 3000);
 });

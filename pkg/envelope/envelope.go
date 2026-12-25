@@ -13,6 +13,9 @@ type Request struct {
 	RequestID   string
 	OperationID string
 	Body        json.RawMessage
+	// Ending is closed when the connection this call came over is being stopped.
+	// Only a Settles method is given one.
+	Ending <-chan struct{}
 }
 type Outcome struct {
 	NativeRefusalReason string
@@ -64,8 +67,12 @@ type Method struct {
 	// way, as it does for a socket.
 	Ahead bool
 	// Lane is where the desktop also asks for a waiting read, zero for none.
-	Lane   Lane
-	Handle func(context.Context, Request) (*Outcome, error)
+	Lane Lane
+	// Settles is a call that may wait long for another program. Once
+	// Request.Ending is closed it ends that wait by itself, and a change among
+	// them, which carries an operation ID, then answers what is known of it.
+	Settles bool
+	Handle  func(context.Context, Request) (*Outcome, error)
 	// AfterReply is a trusted, nonblocking local delivery notification. True
 	// means an OK frame was completely written, not received/acknowledged by
 	// the peer or retained durably. It is never called for an uninvoked handler.

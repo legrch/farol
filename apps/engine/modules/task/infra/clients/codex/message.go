@@ -24,14 +24,22 @@ type steerWitness struct {
 // The trusted handoff schema selection covers turn/steer and its expectedTurnId
 // precondition; unlike Continue, it needs no descending-history schema witness.
 func (c *Client) Message(parent context.Context, d client.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
+	if c.selection.StopOnly {
+		return refused("TASK_CONTROL_NOT_QUALIFIED"), task.ErrUnsupported
+	}
 	i := d.Intent
+	params := map[string]any{
+		"threadId": i.Expected.ThreadID, "expectedTurnId": i.Expected.TurnID,
+		"input": []any{map[string]any{"type": "text", "text": d.Message}},
+	}
+	// Named as a start is, so that Steered can tell a message whose reply was lost.
+	if c.message.valid(c.selection) {
+		nameMessage(params, i)
+	}
 	return c.control(parent, d, progress, turnControl{
-		valid:  i.Action == task.Message && task.Text(d.Message, 8192) && strings.TrimSpace(d.Message) != "",
-		method: "turn/steer",
-		params: map[string]any{
-			"threadId": i.Expected.ThreadID, "expectedTurnId": i.Expected.TurnID,
-			"input": []any{map[string]any{"type": "text", "text": d.Message}},
-		},
+		valid:        i.Action == task.Message && task.Text(d.Message, 8192) && strings.TrimSpace(d.Message) != "",
+		method:       "turn/steer",
+		params:       params,
 		acknowledged: func(m map[string]json.RawMessage) bool { return equals(m, "turnId", i.Expected.TurnID) },
 	})
 }
@@ -91,30 +99,48 @@ func (c *Client) control(parent context.Context, d client.Dispatch, progress fun
 	c.steer.Store(witness)
 	c.eventMu.Unlock()
 	defer c.steer.CompareAndSwap(witness, nil)
-	qualified, err := c.qualify(ctx)
+	// A stop proves its thread and its turn, under any selection, and a message the
+	// model, project and folder too. A thread that changed one of them would refuse
+	// every stop, for good, while Codex runs the turn.
+	stops := i.Action == task.Cancel
+	member := func() error {
+		if stops {
+			_, err := namedThread(ctx, c.rpc, i.Expected.ThreadID)
+			return err
+		}
+		return readThread(ctx, c.rpc, i.Binding, i.Expected.ThreadID)
+	}
+	active := c.activeTurn
+	if stops {
+		active = c.runningTurn
+	}
+	qualified, err := c.qualifyFor(ctx, !stops)
 	if err != nil {
 		return refused("CODEX_SELECTION_UNAVAILABLE"), nil
 	}
-	if err := readThread(ctx, c.rpc, i.Binding, i.Expected.ThreadID); err != nil {
+	if err := member(); err != nil {
 		return refused("CODEX_PARENT_MISMATCH"), nil
 	}
-	if !c.activeTurn(ctx, i.Expected) || witness.closed.Load() {
+	if !active(ctx, i.Expected) || witness.closed.Load() {
 		return refused("CODEX_ACTIVE_TURN_REQUIRED"), nil
 	}
 	// History pages await provider IO. Recheck the same thread's selected
 	// membership after them, within the original budget and account witness.
 	// This is a point-in-time check; the vendor offers no remote project CAS.
-	if err := readThread(ctx, c.rpc, i.Binding, i.Expected.ThreadID); err != nil {
+	if err := member(); err != nil {
 		return refused("CODEX_PARENT_MISMATCH"), nil
 	}
 	if err := c.current(ctx, qualified.epoch); err != nil {
 		return refused("CODEX_SELECTION_CHANGED"), nil
 	}
 	uncertain := func() (task.Receipt, error) { c.blocked = true; return unknown(i.Expected), nil }
-	// Every error from this write boundary is uncertain. No RPC error, missing
+	// Every error from the first byte on is uncertain. No RPC error, missing
 	// ACK or callback failure attests that the vendor did not accept the control.
 	m, err := c.mutationRPC(ctx, t.method, t.params, i, qualified)
-	if err != nil || !t.acknowledged(m) {
+	if err != nil {
+		return c.unanswered(err, i, i.Expected)
+	}
+	if !t.acknowledged(m) {
 		return uncertain()
 	}
 	if err := publish(progress, i.Expected); err != nil {
@@ -179,6 +205,52 @@ func (c *Client) activeTurn(ctx context.Context, ref task.Reference) bool {
 			return false
 		}
 		cursors[nextCursor] = true
+		cursor = nextCursor
+	}
+	return false
+}
+
+// runningTurn finds the one turn in the vendor's pages and says whether it runs. In
+// one thread one turn runs, so a newer one that does proves that this one has ended,
+// whatever is listed of it. An older one proves nothing: this one began after it, and
+// history can lag for good. Only the follow-up witness covers the newest-first order.
+// Without it no age is known and another running turn says nothing, nor does a turn
+// that this client cannot read: a stop is never refused for good over either.
+func (c *Client) runningTurn(ctx context.Context, ref task.Reference) bool {
+	ordered := c.followup.valid(c.selection)
+	var cursor any
+	for range maxPages {
+		params := map[string]any{"threadId": ref.ThreadID, "cursor": cursor, "limit": pageSize, "itemsView": "notLoaded"}
+		if ordered {
+			params["sortDirection"] = "desc"
+		}
+		m, err := c.rpc(ctx, "thread/turns/list", params)
+		if err != nil {
+			return false
+		}
+		rows, ok := array(m, "data", pageSize)
+		if !ok {
+			return false
+		}
+		for _, raw := range rows {
+			row, err := parse(raw)
+			id, named := str(row, "id")
+			if err != nil || !named || !providerID(id) {
+				continue
+			}
+			lifecycle, valid := turnLifecycle(row)
+			running := valid && lifecycle == task.Running
+			if id == ref.TurnID {
+				return running
+			}
+			if ordered && running {
+				return false
+			}
+		}
+		nextCursor, done, valid := next(m)
+		if done || !valid {
+			return false
+		}
 		cursor = nextCursor
 	}
 	return false

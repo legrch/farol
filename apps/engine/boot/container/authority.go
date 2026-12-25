@@ -117,7 +117,7 @@ func (a *authorityArea) route() *folderdesktop.Wire {
 func (a *authorityArea) calls(commanded func(context.Context, bool)) authoritydesktop.Calls {
 	document := a.runtime.document
 	return authoritydesktop.Calls{Authority: a.authority, Folders: a.folders, Settings: document.Applied, Announced: document.Announced, Desktop: a.facts,
-		Slot: a.slot, Commanded: commanded, Holds: authoritydesktop.NewHolds(), NewID: folderdesktop.NewID,
+		Slot: a.slot, Commanded: commanded, HandedOff: a.runtime.handedOff(), Holds: authoritydesktop.NewHolds(), NewID: folderdesktop.NewID,
 		State: document.Shown, Claim: document.Claim}
 }
 

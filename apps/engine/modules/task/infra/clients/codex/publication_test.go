@@ -97,3 +97,20 @@ func TestRouteAndScratchMoveABoundInterruptWitness(t *testing.T) {
 		}
 	}
 }
+
+func TestPublishedBindsTheMeasuredControlsToTheSelection(t *testing.T) {
+	in := publicationValues()
+	in.Message = &peer.TaskPublicationControl{Kind: MessageSchemaKind, Protocol: "protocol", BaseSchemaSHA256: "handoff", SchemaSHA256: "message"}
+	in.Interrupt = &peer.TaskPublicationControl{Kind: InterruptSchemaKind, Protocol: "protocol", BaseSchemaSHA256: "handoff", SchemaSHA256: "interrupt"}
+	got := Published(in)
+	wantMessage := MessageQualification{Selection: got.Selection, Witness: MessageSchemaWitness{Kind: MessageSchemaKind, Protocol: "protocol", BaseSchemaSHA256: "handoff", SchemaSHA256: "message"}}
+	wantInterrupt := InterruptQualification{Selection: got.Selection, Witness: InterruptSchemaWitness{Kind: InterruptSchemaKind, Protocol: "protocol", BaseSchemaSHA256: "handoff", SchemaSHA256: "interrupt"}}
+	if got.Message != wantMessage || got.Interrupt != wantInterrupt {
+		t.Fatalf("controls %+v %+v", got.Message, got.Interrupt)
+	}
+	// A route named later moves them with the selection they were bound to.
+	routed := got.WithRoute("host", "/scratch")
+	if routed.Message.Selection != routed.Selection || routed.Interrupt.Selection != routed.Selection {
+		t.Fatalf("routed %+v", routed)
+	}
+}

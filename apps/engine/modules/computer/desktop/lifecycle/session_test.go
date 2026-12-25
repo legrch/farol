@@ -331,6 +331,29 @@ func TestAStopIsNotConfirmedUnderAnEffectAndIsAfterIt(t *testing.T) {
 	}
 }
 
+// A handler that still has something to send sees a Stop raised after it was
+// admitted.
+func TestAHandlerSeesAStopRaisedUnderIt(t *testing.T) {
+	p := compose(t)
+	p.prepare(t, a)
+	var before, after bool
+	c := &connection{}
+	c.methods, c.end = Members{Lifetime: p.lifetime, Fence: p.fence}.Session(map[string]envelope.Method{
+		"computer.workspace.write": {Handle: func(ctx context.Context, _ envelope.Request) (*envelope.Outcome, error) {
+			stopped := envelope.StopOf(ctx)
+			before = stopped(ctx)
+			p.stop(t)
+			after = stopped(ctx)
+			return &envelope.Outcome{Status: "ok"}, nil
+		}},
+	})
+	expect(t, c.join(t, a), "ok")
+	expect(t, c.write(t), "unknown COMPUTER_MCP_STOPPING")
+	if before || !after {
+		t.Fatal("the Stop under the call", before, after)
+	}
+}
+
 // A member asks for its watch again and again, so it is often sent while a call
 // that runs alone is under way. Over the connection's own wire the Stop answers
 // it all the same, before that call has ended, and the call is answered after.
@@ -431,7 +454,7 @@ func ended(t *testing.T, answered <-chan string, want string) {
 	case got := <-answered:
 		expect(t, got, want)
 	case <-time.After(5 * time.Second):
-		t.Fatal("the search outlived the Stop")
+		t.Fatal("the call outlived the Stop")
 	}
 }
 
@@ -446,6 +469,37 @@ func TestAStopEndsASearchUnderWay(t *testing.T) {
 	expect(t, c.leave(t, false), "ok")
 	if err := p.confirm(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A call that settles is told of a Stop and ends by itself, its context intact. A
+// change says what became of it; what a read found is not given out.
+func TestAStopIsToldToACallThatSettles(t *testing.T) {
+	for operation, want := range map[string]string{"operation": "refused TASK_NOT_SENT", "": "unknown COMPUTER_MCP_STOPPING"} {
+		p := compose(t)
+		p.prepare(t, a)
+		c, entered := &connection{}, make(chan struct{})
+		c.methods, c.end = Members{Lifetime: p.lifetime, Fence: p.fence}.Session(map[string]envelope.Method{
+			"task.handoff.create": {Settles: true, Handle: func(call context.Context, r envelope.Request) (*envelope.Outcome, error) {
+				close(entered)
+				<-r.Ending
+				if call.Err() != nil {
+					t.Error("the call was cut")
+				}
+				return &envelope.Outcome{Status: "refused", Code: "TASK_NOT_SENT"}, nil
+			}},
+		})
+		expect(t, c.join(t, a), "ok")
+		answered := make(chan string, 1)
+		go func() { answered <- c.call(t, "task.handoff.create", operation, struct{}{}) }()
+		<-entered
+		p.stop(t)
+		ended(t, answered, want)
+		expect(t, c.call(t, "task.handoff.create", operation, struct{}{}), "refused COMPUTER_MCP_STOPPING")
+		expect(t, c.leave(t, false), "ok")
+		if err := p.confirm(); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 

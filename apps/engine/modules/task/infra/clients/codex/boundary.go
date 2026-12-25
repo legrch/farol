@@ -6,7 +6,8 @@ import (
 )
 
 // Boundary is consumer-owned. Verify measures the selected executable, socket,
-// physical project/writer and shared Git identity. Launch returns only the
+// physical project/writer and shared Git identity, and for a selection that only
+// stops no project, writer or Git identity. Launch returns only the
 // selected proxy's pipes; never an alternate socket, daemon or executor.
 type Boundary interface {
 	Verify(context.Context, Selection) error

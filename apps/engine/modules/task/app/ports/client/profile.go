@@ -20,6 +20,13 @@ type ProfileClient interface {
 	Close(context.Context) error
 }
 
+// EndWitness is a ProfileClient that is told when a turn ends. Ended is the last
+// such turn, also after Close, and zero without one. It may wait for a report that
+// is being stored, which asks the grant: never call it under the gate.
+type EndWitness interface {
+	Ended() task.Reference
+}
+
 // ProfileClients constructs an inert client with its fixed grant and dispatch
 // guards. A client may be returned together with an error.
 type ProfileClients interface {

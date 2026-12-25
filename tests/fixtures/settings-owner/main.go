@@ -25,6 +25,8 @@ type alone struct{}
 func (alone) Withdraw(context.Context) (peer.DocumentPublisher, error) { return alone{}, nil }
 func (alone) Publish(context.Context, *document.Object) error          { return nil }
 func (alone) Served() peer.Served                                      { return peer.Served{Kind: peer.ServedNone} }
+func (alone) Behind() bool                                             { return false }
+func (alone) Amend(context.Context, *document.Object) error            { return nil }
 func (alone) Hold(context.Context) error                               { return nil }
 func (alone) Changed(context.Context, *document.Object, *document.Object) (bool, error) {
 	return false, nil

@@ -14,8 +14,8 @@ import (
 	"github.com/legrch/farol/pkg/ipc"
 )
 
-// Field order, nullable fields, receipt vocabulary and newline are the existing
-// PrivateWorkspaceMutationStore schemaVersion=1 JSON.stringify format.
+// Field order, nullable fields, receipt vocabulary and newline are those of the
+// former TypeScript store's schemaVersion=1 JSON.stringify format.
 type identity struct {
 	OperationID   string `json:"operationId"`
 	OwnerID       string `json:"ownerId"`
