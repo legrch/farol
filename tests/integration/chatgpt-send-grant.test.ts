@@ -124,7 +124,6 @@ describe("Send grant", () => {
       );
       let observer: ChatGptTaskObserver;
       if (hooks === "none") {
-        route.admitRouteBTurn();
         observer = {
           onTextDelta: () => undefined,
           onVisibleItem: () => undefined,

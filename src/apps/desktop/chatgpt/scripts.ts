@@ -339,11 +339,11 @@ export const activityProbe = `(() => {
 // each leave a script refusing instead of acting on another page.
 const cancelDocumentKey = 'Symbol.for("farol.cancel.document")';
 const cancelSpentKey = 'Symbol.for("farol.cancel.spent")';
-// The page-turn epoch of this window: a counter that only increases. Every
-// Route B turn advances the route's counter when it is admitted and stamps the
-// new value here before its first effect on the page; nothing clears it, so
-// "no turn" is never a value of its own. A window that never saw a stamp (a
-// new document, a Browser task) reads 0. The click script cannot see the main
+// The page-turn epoch of this window: a counter that only increases. Every turn
+// advances the route's counter when it begins. A turn that begins while a Cancel
+// is in flight stamps the new value here before its first effect on the page, and
+// a Cancel stamps the one it holds; nothing clears it, so "no turn" is never a
+// value of its own. A window that never saw a stamp reads 0. The click script cannot see the main
 // process's idea of the turn, so it reads this one.
 const cancelTurnKey = 'Symbol.for("farol.cancel.turn")';
 const pageTurnExpression = `(Object.prototype.hasOwnProperty.call(window, ${cancelTurnKey}) ? window[${cancelTurnKey}] : 0)`;

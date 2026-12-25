@@ -404,7 +404,7 @@ describe("the order of effects of the task state", () => {
       "https://chatgpt.com/c/one",
     );
     await h.event("ChatGPT task 1", "onTaskActivityChanged", "running");
-    for (const click of ["not_running", "page_changed", "not_yet_bound"]) {
+    for (const click of ["not_running", "page_changed"]) {
       world.click = click;
       await h.run({ kind: "task.cancel", taskId: id });
     }
@@ -511,9 +511,6 @@ describe("the order of effects of the task state", () => {
       > task.cancel id1
       route click ChatGPT task 1 epoch 0
       < TASK_CANCEL_PAGE_CHANGED r4
-      > task.cancel id1
-      route click ChatGPT task 1 epoch 0
-      < TASK_CANCEL_NOT_YET_BOUND r4
       > task.cancel id1
       route click ChatGPT task 1 epoch 0
       file commit live-tasks r5 Renamed:cancelled:pinned:url

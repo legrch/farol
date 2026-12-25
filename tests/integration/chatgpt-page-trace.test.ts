@@ -160,18 +160,16 @@ describe("page calls of a run", () => {
     expect(trace).toEqual(TRACES.retried);
   });
 
-  it("runs an admitted Route B turn without hooks", async () => {
+  it("runs a turn without hooks", async () => {
     const trace: string[] = [];
     const route = scripted({ sends: retried }, trace);
-    route.admitRouteBTurn();
     await run(route, {}, trace);
-    expect(trace).toEqual(TRACES.routeB);
+    expect(trace).toEqual(TRACES.noHooks);
   });
 
   it("stops before the Send without touching the page", async () => {
     const trace: string[] = [];
     const route = scripted({ sends: sent }, trace);
-    route.admitRouteBTurn();
     await run(
       route,
       {
@@ -204,7 +202,6 @@ describe("page calls of a run", () => {
       },
       trace,
     );
-    route.admitRouteBTurn();
     await run(route, {}, trace);
     await cancel;
     // The run and the Stop's confirmation overlap: only each one's order is
@@ -217,8 +214,6 @@ describe("page calls of a run", () => {
   });
 });
 
-// Every Route B turn marks its page twice before it prepares the page.
-const MARKED = ["readiness", "stamp", "stamp", "activity", "prepare"];
 const PLAIN = ["readiness", "activity", "prepare"];
 const PRESS = ["intent", "gate", "send"];
 const ANSWER = [
@@ -234,8 +229,8 @@ const ANSWER = [
 const TRACES = {
   once: [...PLAIN, ...PRESS, ...ANSWER],
   retried: [...PLAIN, ...PRESS, ...PRESS, ...ANSWER],
-  routeB: [
-    ...MARKED,
+  noHooks: [
+    ...PLAIN,
     "send",
     "send",
     "probe",
@@ -245,10 +240,10 @@ const TRACES = {
     "completed:null",
   ],
   stoppedBeforeSend: [
-    ...MARKED,
+    ...PLAIN,
     "intent",
     "cancel:cancelled",
     "failed_before_submit:CHATGPT_TASK_CANCELLED",
   ],
-  stoppedAfterSend: [...MARKED, "send", "outcome_unknown:CHATGPT_TASK_ERROR"],
+  stoppedAfterSend: [...PLAIN, "send", "outcome_unknown:CHATGPT_TASK_ERROR"],
 };
