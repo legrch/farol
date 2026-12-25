@@ -365,6 +365,11 @@ them to the selection. A witness that was not measured over the published
 handoff schema is left out, and the publication stands. That an installed Codex
 gives the ID back is established by its schema only, not by a recorded run.
 
+Files that change while the probe reads them withdraw both saved proofs, the
+handoff and the follow-up one, on purpose, also when only the read of the
+follow-up saw the change: the engine takes no host whose two proofs disagree on
+that. The proofs of the message and the interrupt go with them.
+
 Cancel interrupts one exact active turn. It is unsupported unless trusted
 composition supplies `Options.Interrupt`: a `codex-interrupt-schema/v1` witness
 with its own digest, bound to the whole immutable selection like the follow-up

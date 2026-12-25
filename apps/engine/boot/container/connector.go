@@ -263,6 +263,18 @@ func (r *nativeRuntime) closeCodexRead() error {
 	return errors.Join(shut, retired, err)
 }
 
+// withdrawAndCloseRead ends the access of a closing run before it waits for the
+// selected Codex read. The changes of the handoff end first, for what they came
+// to is recorded under the publication.
+func (r *nativeRuntime) withdrawAndCloseRead() error {
+	r.handoff.Settle(context.Background())
+	withdrawn := lifetime.Owned(r.ingress, func(s *ComputerIngress) error {
+		_, err := s.root.Withdraw(context.Background(), publication.WithdrawCommand{})
+		return err
+	})()
+	return errors.Join(withdrawn, r.closeCodexRead())
+}
+
 // closeOwnWork ends the selected Codex read and then what Farol does by itself
 // with the connection and with an owed approval, before anything a start or a
 // publication would write to is frozen.

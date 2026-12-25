@@ -29,7 +29,6 @@ import (
 	chatrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/delivery"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/command/launch"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	custodydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/custody"
@@ -285,11 +284,7 @@ func (r *nativeRuntime) release() error {
 		desktoplifetime.Owned(r.mutations, (*settingsdesktop.Owner).StopSelfTest),
 		desktoplifetime.Owned(r.stageOwner, (*stageinfra.Owner).Close),
 		desktoplifetime.Owned(r.mutations, (*settingsdesktop.Owner).JoinSelfTest),
-		r.closeCodexRead,
-		desktoplifetime.Owned(r.ingress, func(s *ComputerIngress) error {
-			_, err := s.root.Withdraw(context.Background(), publication.WithdrawCommand{})
-			return err
-		}),
+		r.withdrawAndCloseRead,
 		desktoplifetime.Owned(r.connector, (*connectordesktop.Connector).Shutdown),
 		// The desktop is gone: a drain it held is given up.
 		desktoplifetime.Owned(r.launch.pipe, (*memberdesktop.Pipe).Close),

@@ -18,6 +18,7 @@ import (
 	"time"
 
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
@@ -818,6 +819,28 @@ func TestTaskSelectedReadDuringTheEndOfTheHandoffLeavesNothing(t *testing.T) {
 	}
 	if read.Status == "ok" || h.source.factories.Load() != 0 {
 		t.Fatal("a read opened over an ending lifetime", read)
+	}
+}
+
+// A run that closes serves nothing any more by the time it waits for the read.
+func TestAClosingRunWithdrawsBeforeItEndsTheRead(t *testing.T) {
+	h := composeHandoff(t, nil)
+	if read, listed := h.read(), h.list(); read.Status != "ok" || listed.Status != "ok" {
+		t.Fatal(read, listed)
+	}
+	serving := func() bool {
+		out, err := h.run.ingress.root.Active(context.Background(), publication.ActiveQuery{Fence: envelope.Uint(h.run.ingress.receipt().Fence)})
+		return err == nil && out.Active
+	}
+	if !serving() {
+		t.Fatal("nothing was served before the end")
+	}
+	served := true
+	h.ending = func() { served = serving() }
+	done := make(chan error, 1)
+	go func() { done <- h.run.withdrawAndCloseRead() }()
+	if err := ended(t, done); err != nil || served {
+		t.Fatal("the lifetime ended under a live publication", err, served)
 	}
 }
 

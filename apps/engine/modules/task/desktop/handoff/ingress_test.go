@@ -608,6 +608,39 @@ func TestRetireWaitsForAChangeUnderWayAndTakesNoMore(t *testing.T) {
 	}
 }
 
+// Settle is the first part of the end: it takes no more, waits for the change and
+// ends no lifetime. What it could not wait for stays unknown in Retire.
+func TestSettleWaitsForAChangeAndEndsNoLifetime(t *testing.T) {
+	r := composed(Rights{See: true, Control: true})
+	release, answered := held(t, r, "task.handoff.create", "operation", creation())
+	settled := make(chan struct{})
+	go func() { r.ingress.Settle(context.Background()); close(settled) }()
+	select {
+	case <-settled:
+		t.Fatal("settled over a change under way")
+	case <-time.After(50 * time.Millisecond):
+	}
+	release()
+	<-settled
+	if <-answered != "ok" || r.retired.Load() != 0 {
+		t.Fatal("the lifetime was ended", r.retired.Load())
+	}
+	said(t, call(t, r.methods(), "task.handoff.list", "", struct{}{}, nil), "unavailable", "TASK_UNAVAILABLE")
+	if err := r.ingress.Retire(context.Background()); err != nil || r.retired.Load() != 1 {
+		t.Fatal(err, r.retired.Load())
+	}
+	(*Ingress)(nil).Settle(context.Background())
+
+	r = composed(Rights{See: true, Control: true})
+	r.ingress.patience = 20 * time.Millisecond
+	release, _ = held(t, r, "task.handoff.create", "operation", creation())
+	r.ingress.Settle(context.Background())
+	release()
+	if err := r.ingress.Retire(context.Background()); !errors.Is(err, task.ErrUnknown) || r.retired.Load() != 1 {
+		t.Fatal("a change that outlasted the wait", err, r.retired.Load())
+	}
+}
+
 // A change taken before the end of the run may still wait to be sent. It then
 // sends nothing: no work starts under a Quit. A stop goes on, for it ends work.
 func TestAChangeThatWaitsSendsNothingOnceTheRunEnds(t *testing.T) {

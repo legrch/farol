@@ -46,8 +46,12 @@ registered on the host pipe with every such launch, and are told under
   reads, then the handoff takes no more calls. A change under way sends nothing
   further, except a stop. It waits up to five seconds for a change under way, ends the lifetime, which cuts the reads, and joins every
   call, all within nine seconds. Then the selected read ends and lets go of the
-  scratch, and only then the publication is withdrawn and the connector shut
-  down.
+  scratch.
+- At the end of a run the handoff goes first: it takes no more calls and waits
+  for the change under way, whose outcome is recorded under the publication. The
+  publication is withdrawn next, before anything waits for the selected read, and
+  the connector is shut down last. A retirement withdraws nothing before the read
+  has ended.
 - What did not end or return in time leaves the end unknown, and so does an
   opening that was not plainly refused. The scratch is then not released. A call
   that meets such an opening answers `TASK_OUTCOME_UNKNOWN`.

@@ -87,6 +87,10 @@ type Ingress struct {
 	// calls are all under way, changes those of them that may change something.
 	calls, changes sync.WaitGroup
 
+	settling sync.Once
+	settled  bool          // every change ended within its wait
+	left     time.Duration // what the wait left of total
+
 	once sync.Once
 	told error // what the one end of the handoff told
 }
@@ -118,9 +122,28 @@ func (g *Ingress) Retire(ctx context.Context) error {
 	return g.told
 }
 
+// Settle takes no call any more and waits for the changes under way, which is
+// the first part of Retire and of its budget. The run asks for it alone where it
+// then withdraws the publication: what a change came to is recorded under that.
+func (g *Ingress) Settle(ctx context.Context) {
+	if g == nil {
+		return
+	}
+	g.settling.Do(func() {
+		g.mu.Lock()
+		g.closed = true
+		g.mu.Unlock()
+		began := time.Now()
+		wait, cancel := context.WithTimeout(ctx, g.patience)
+		defer cancel()
+		g.settled = await(wait, drained(&g.changes))
+		g.left = g.total - time.Since(began)
+	})
+}
+
 func (g *Ingress) end(ctx context.Context) error {
+	g.Settle(ctx)
 	g.mu.Lock()
-	g.closed = true
 	// Without the connector's methods only an owner's call opens a lifetime. Where
 	// there was none, the end of the lifetime is not the handoff's to bring on.
 	used := g.rights.See || g.ownerCalled
@@ -129,12 +152,10 @@ func (g *Ingress) end(ctx context.Context) error {
 		return nil
 	}
 	// The end of the lifetime is not cut short by the wait for the changes.
-	bounded, stop := context.WithTimeout(context.WithoutCancel(ctx), g.total)
+	bounded, stop := context.WithTimeout(context.WithoutCancel(ctx), g.left)
 	defer stop()
-	wait, cancel := context.WithTimeout(ctx, g.patience)
-	defer cancel()
 	var unfinished error
-	if !await(wait, drained(&g.changes)) {
+	if !g.settled {
 		unfinished = task.ErrUnknown
 	}
 	calls := drained(&g.calls)
