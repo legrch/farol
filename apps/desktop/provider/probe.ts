@@ -504,6 +504,13 @@ export async function probeCodexHost(
           followup.contract.protocol !== contract.protocol)
       )
         probeError("CODEX_HOST_TASK_SOURCE_CHANGED");
+      // Files that moved only while the follow-up was read withdraw both too:
+      // Go takes no host whose witnesses disagree on that.
+      if (
+        followup.status === "unavailable" &&
+        followup.code === "CODEX_HOST_TASK_SOURCE_CHANGED"
+      )
+        probeError(followup.code);
     } catch {
       handoff = {
         ...binding,
