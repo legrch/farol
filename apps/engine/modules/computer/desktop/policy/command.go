@@ -105,10 +105,12 @@ var edits = map[string]func(input *document.Object, asked Asked) (service.Change
 			return service.ChangeCommand{}, err
 		}
 		host.TaskSource = in.At("taskSource")
-		return service.ChangeCommand{Edit: settings.RecordHost(host, asked.Now), Host: true}, nil
+		return service.ChangeCommand{Rule: settings.RecordHost(host, asked.Now), Saved: host.Replaces, Host: true}, nil
 	},
 	"codexHostFailure": func(in *document.Object, _ Asked) (service.ChangeCommand, error) {
-		return service.ChangeCommand{Edit: settings.HostFailed(in.Text("failure"), in.Text("version")), Host: true}, nil
+		failed := settings.HostFailed(in.Text("failure"), in.Text("version"))
+		return service.ChangeCommand{Rule: settings.OfSavedHost(in.Text("selectedPath"), in.Text("canonicalPath"), failed),
+			SkipUnchanged: true, Host: true}, nil
 	},
 	"clearCodexHost": func(*document.Object, Asked) (service.ChangeCommand, error) {
 		return service.ChangeCommand{Edit: settings.ClearHost, Host: true}, nil

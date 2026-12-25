@@ -19,6 +19,9 @@ import (
 // busyCode is Computer's refusal of a promotion that Chat's own writer held off.
 const busyCode = "CHAT_LIFECYCLE_BUSY"
 
+// excludedCode is told of a file under a path that the owner excluded.
+const excludedCode = "WORKSPACE_PATH_EXCLUDED"
+
 // errCrossed: the file that came back is not the one that was asked for.
 var errCrossed = errors.New("crossed_computer_result")
 
@@ -73,6 +76,9 @@ func (p *Peer) Read(ctx context.Context, receipt peer.ReadReceipt, folder, path 
 	if err != nil {
 		var refused *workspace.Failure
 		if errors.As(err, &refused) && refused.Retry == "never" {
+			if refused.Excluded {
+				return peer.ReadFile{}, failure.Wrap(failure.Refused, excludedCode, err)
+			}
 			return peer.ReadFile{}, failure.Wrap(failure.Refused, refused.Code, err)
 		}
 		return peer.ReadFile{}, err

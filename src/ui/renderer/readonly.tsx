@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import type { Intent, RendererFacade, WindowSnapshot } from "./contract";
 import { folderAccessChecked } from "../access";
+import { workspaceCheckRefusalReason } from "../root";
 import { fencingIntents } from "./command-eligibility";
 import { ReadConversation } from "./reading";
 
@@ -135,7 +136,11 @@ function feedback(result: Intent, action: "Prepare" | "Discard"): string {
   if (result.code === "CONNECTOR_STOP_REQUIRED")
     return "Press Disconnect on Connect this Mac first, then choose the file again.";
   if (result.state !== "applied")
-    return `${action} was refused. Check the current status before continuing.`;
+    return (
+      (result.code === "WORKSPACE_PATH_EXCLUDED" &&
+        workspaceCheckRefusalReason(result.code)) ||
+      `${action} was refused. Check the current status before continuing.`
+    );
   return action === "Discard"
     ? "The exact preview was discarded."
     : "Review the selected file metadata below.";

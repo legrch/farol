@@ -2040,7 +2040,7 @@ describe("chatgpt.prepare-readonly-task", () => {
   it("refuses a missing Go core before reading", async () => {
     const s = scene();
     s.state.core = null;
-    expect(failureOf(await s.run(prepare))).toBe("WORKSPACE_READ_FAILED");
+    expect(failureOf(await s.run(prepare))).toBe("SETTINGS_UNAVAILABLE");
   });
 
   it("has Go prepare the picked file once and publishes the preview it holds", async () => {

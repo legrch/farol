@@ -28,6 +28,10 @@ func TestInput(t *testing.T) {
 		{"remove", `{"workspaceId":"any"}`, `{"workspaceId":"any"}`},
 		{"codexHost", `{"executablePath":"relative","executableSha256":"` + digest + `","version":"1.2.3","protocol":"codex-app-server/v2","schemaSha256":"` + digest + `","buildId":"` + digest + `"}`,
 			`{"executablePath":"relative","executableSha256":"` + digest + `","version":"1.2.3","protocol":"codex-app-server/v2","schemaSha256":"` + digest + `","buildId":"` + digest + `","taskSource":null}`},
+		// What was measured beside a check of Codex.
+		{"codexHost", `{"missingPath":"/b","selectedPath":"/l","executablePath":"/a","executableSha256":"` + digest + `","version":"1.2.3","protocol":"codex-app-server/v2","schemaSha256":"` + digest + `","buildId":"` + digest + `"}`,
+			`{"executablePath":"/a","executableSha256":"` + digest + `","version":"1.2.3","protocol":"codex-app-server/v2","schemaSha256":"` + digest + `","buildId":"` + digest + `","taskSource":null,"selectedPath":"/l","missingPath":"/b"}`},
+		{"codexHostFailure", `{"failure":"unreachable","selectedPath":"/l","canonicalPath":"/a"}`, `{"failure":"unreachable","selectedPath":"/l","canonicalPath":"/a"}`},
 	} {
 		if got, err := admitted(t, row.kind, row.input); err != nil || got != row.want {
 			t.Errorf("%s: %q %v", row.kind, got, err)
@@ -41,6 +45,9 @@ func TestInput(t *testing.T) {
 		// A control is proven by the schema of its own kind, and nothing else.
 		{"codexHost", `{"executablePath":"/a","executableSha256":"` + digest + `","version":"1.2.3","protocol":"codex-app-server/v2","schemaSha256":"` + digest + `","buildId":"` + digest + `","taskControls":{"interrupt":{"kind":"codex-message-schema/v1","protocol":"codex-app-server/v2","baseSchemaSha256":"` + digest + `","schemaSha256":"` + digest + `"}}}`},
 		{"codexHost", `{"executablePath":"/a","executableSha256":"` + digest + `","version":"1.2.3","protocol":"codex-app-server/v2","schemaSha256":"` + digest + `","buildId":"` + digest + `","taskControls":{"steer":null}}`},
+		// A measurement that is missing is absent, not null.
+		{"codexHost", `{"executablePath":"/a","executableSha256":"` + digest + `","version":"1.2.3","protocol":"codex-app-server/v2","schemaSha256":"` + digest + `","buildId":"` + digest + `","missingPath":null}`},
+		{"codexHostFailure", `{"failure":"unreachable","canonicalPath":null}`},
 		// The reported source must be of the reported host.
 		{"codexHost", `{"executablePath":"/a","executableSha256":"` + digest + `","version":"1.2.3","protocol":"codex-app-server/v2","schemaSha256":"` + digest + `","buildId":"` + digest + `","taskSource":{}}`},
 	} {

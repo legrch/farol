@@ -268,6 +268,10 @@
     {
       "why": "A fact of a live command's observation that no record holds: the stored result is written member by member (result.go, terminalMetadata).",
       "added": ["EndedLeftRunning"]
+    },
+    {
+      "why": "A member of a refusal in memory, answered to the caller. No codec writes it.",
+      "added": ["Excluded"]
     }
   ],
   "computer-access": [
@@ -492,6 +496,10 @@
     {
       "why": "The private name of a first write, which an opening finishes or removes. The release neither reads nor removes it: what a downgrade over one does is in docs/reference/modules/computer/access.md.",
       "added": ["first.tmp"]
+    },
+    {
+      "why": "A member of a refusal in memory, answered to the caller. No codec writes it.",
+      "added": ["Excluded"]
     }
   ],
   "config": [
@@ -815,6 +823,7 @@
         "WINDOW_OPEN_FAILED",
         "WORKSPACE_LIMIT_REACHED",
         "WORKSPACE_METADATA_NOT_KEPT",
+        "WORKSPACE_PATH_EXCLUDED",
         "admission_policy",
         "awaiting_confirmation",
         "check-failed",

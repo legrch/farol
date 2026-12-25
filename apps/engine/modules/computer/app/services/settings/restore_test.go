@@ -265,6 +265,7 @@ func TestAChangeWithoutAnAnswerIsComparedWithTheFile(t *testing.T) {
 		return next
 	}
 	writable := saved(access("write"), verified(t))
+	proven := saved(rules.RecordHost(provenCodex(t), "2026-10-04T09:00:00.000Z"), verified(t))
 	for name, row := range map[string]struct {
 		file   *document.Object
 		change rules.Change
@@ -275,6 +276,7 @@ func TestAChangeWithoutAnAnswerIsComparedWithTheFile(t *testing.T) {
 		"read only that was saved":        {verified(t), readOnly, false},
 		"read only that was not":          {writable, readOnly, true},
 		"a change that gives access":      {verified(t), access("write"), false},
+		"a Codex that was refused":        {proven, codexAt("/y/codex"), false},
 		"a change that cannot be decided": {verified(t), func(*document.Object) (*document.Object, error) { return nil, errPort }, true},
 	} {
 		s, w := open(t, row.file)

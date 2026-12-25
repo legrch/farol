@@ -160,6 +160,10 @@ func TestAFileIsReadAsTheAdmittedTurn(t *testing.T) {
 	if got, err := read(keep, refused).Read(ctx, receipt, "w", "p"); got != (peer.ReadFile{}) || failure.Of(err) != failure.Refused || err.Error() != "WORKSPACE_NOT_TEXT" {
 		t.Fatal(got, err)
 	}
+	excluded := &workspace.Failure{Code: "AUTHORITY_PATH_DENIED", Source: "computer-approval", Retry: "never", Excluded: true}
+	if got, err := read(keep, excluded).Read(ctx, receipt, "w", "p"); got != (peer.ReadFile{}) || failure.Of(err) != failure.Refused || err.Error() != "WORKSPACE_PATH_EXCLUDED" {
+		t.Fatal(got, err)
+	}
 	if got, err := read(keep, errLost).Read(ctx, receipt, "w", "p"); got != (peer.ReadFile{}) || err != errLost {
 		t.Fatal(got, err)
 	}

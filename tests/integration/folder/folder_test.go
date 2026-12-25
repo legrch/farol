@@ -673,6 +673,20 @@ var pathBound = map[string]string{
 // unknown and records nothing.
 const unrecorded = "a check whose inspection is unknown"
 
+// unapproved are the rows whose read the approval refuses. The desktop told them
+// as a folder that could not be read; Go says that its settings were not usable.
+var unapproved = map[string]bool{
+	"a check refused with COMPUTER_APPROVAL_NOT_FOUND/check":           true,
+	"a verification refused with AUTHORITY_EXPIRED/verify":             true,
+	"a read that is refused AUTHORITY_PATH_DENIED/list":                true,
+	"a read that is refused AUTHORITY_PATH_DENIED/search":              true,
+	`a snapshot answering {"refused":"AUTHORITY_PATH_DENIED"}/prepare`: true,
+}
+
+// unkept is the row where the desktop recorded a failed check over a read that
+// the approval refused. Go keeps the check before it, as a verification does.
+const unkept = "a check refused with COMPUTER_APPROVAL_NOT_FOUND"
+
 // expected is the recorded row as Go has to answer it, with the differences
 // that are decided.
 func expected(t *testing.T, name string, steps []row, step row) (string, []string, map[string]any) {
@@ -684,8 +698,14 @@ func expected(t *testing.T, name string, steps []row, step row) (string, []strin
 		word, shown = "ok", nil
 		must(t, json.Unmarshal([]byte(answer), &shown))
 	}
+	if unapproved[name+"/"+step.Op] {
+		if word != rules.CodeReadFailed {
+			t.Fatal("the desktop no longer reads here", name, word)
+		}
+		word = rules.CodeUnavailable
+	}
 	switch {
-	case name == unrecorded:
+	case name == unrecorded, name == unkept:
 		events = slices.DeleteFunc(slices.Clone(events), func(e string) bool { return e == "check" })
 	case reserved[name]:
 		word = "ok"
@@ -762,6 +782,12 @@ func TestFolderRows(t *testing.T) {
 				if c.Name == unrecorded {
 					if answer.outcome.Status != service.Unknown {
 						t.Fatal(at, "is not unknown", answer.outcome)
+					}
+					step.D = before
+				}
+				if c.Name == unkept {
+					if answer.outcome.Status != service.Refused || step.D == before {
+						t.Fatal(at, "is not a refusal that the desktop recorded", answer.outcome)
 					}
 					step.D = before
 				}

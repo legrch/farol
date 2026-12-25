@@ -5,6 +5,7 @@ package handoff_test
 import (
 	"encoding/base64"
 	"encoding/json"
+	"os"
 	"slices"
 	"testing"
 
@@ -34,6 +35,53 @@ func TestAnUnprovenCodexHasWhatItCannotProveRefused(t *testing.T) {
 	m.refused("task.handoff.stop", stopping(made, "create-1"), "stop-1", "TASK_CAPABILITY_UNAVAILABLE")
 	m.mutation("task.handoff.message", following(made, "create-1", "correction"), "message-1", "ok")
 	m.reached(1, 1, 1, 0)
+}
+
+// Another Codex that proves less is refused by name while the proven one is there,
+// and a failed check of it changes nothing: what was proven goes on working.
+func TestAnotherCodexThatProvesLessTakesNoPlace(t *testing.T) {
+	t.Parallel()
+	m := ready(t, control)
+	config := func() string {
+		raw, err := os.ReadFile(m.at("state/config.json"))
+		must(t, err)
+		return string(raw)
+	}
+	other := m.executable + "-other"
+	less := m.checked()
+	less["executablePath"], less["selectedPath"], less["taskControls"] = other, other, map[string]any{}
+	witness := map[string]any{"executablePath": other, "executableSha256": m.sha256, "baseSchemaSha256": less["schemaSha256"],
+		"status": "unavailable", "code": "CODEX_HOST_HANDOFF_UNAVAILABLE"}
+	less["taskSource"] = map[string]any{"handoff": witness, "followup": witness}
+	// The connector runs, and goes on: what failed is no change to stop it for.
+	failure := map[string]any{"failure": "unsupported", "version": "0.1.0", "selectedPath": other, "canonicalPath": other}
+	if got := m.change("host.select-codex", "codexHostFailure", failure); got.Status != "done" || got.Code != nil || got.Stopped || got.Recorded {
+		t.Fatal("over a running connector ", got.Status, " ", text(got.Code), got.Stopped, got.Recorded)
+	}
+	if got := m.change("host.verify-codex", "codexHostFailure", map[string]any{"failure": "unsupported", "selectedPath": m.executable}); got.Status != "refused" || text(got.Code) != "CONNECTOR_STOP_REQUIRED" {
+		t.Fatal("the saved one over a running connector ", got.Status, " ", text(got.Code))
+	}
+	first := m.create("create-0", "goal")
+	m.codex.finish(t, threadOf(first), "done")
+	m.is(first, "create-0", "completed")
+	m.disconnect()
+	before := config()
+	if got := m.change("host.select-codex", "codexHost", less); got.Status != "refused" || text(got.Code) != "CODEX_HOST_INCOMPATIBLE" {
+		t.Fatal(got.Status, " ", text(got.Code))
+	}
+	m.decide("host.select-codex", "codexHostFailure", failure)
+	if config() != before {
+		t.Fatal("the settings were written")
+	}
+	m.connect()
+	made := m.create("create-1", "goal")
+	m.stops(made, "create-1", "stop-1", "ok")
+	m.disconnect()
+	less["missingPath"] = m.executable
+	m.decide("host.select-codex", "codexHost", less)
+	if config() == before {
+		t.Fatal("a Codex that is gone was kept")
+	}
 }
 
 // The proofs are saved nowhere. After a restart the task is followed, and nothing
