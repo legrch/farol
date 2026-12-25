@@ -23,12 +23,12 @@ import (
 // searched are the files of a tree large enough that its search is seen under
 // way: each file's access time is set before its change, so that a read moves
 // it.
-func searched(t *testing.T, fx *fixture, folder string) []string {
+func searched(t *testing.T, fx *fixture) []string {
 	t.Helper()
 	line := bytes.Repeat([]byte("nothing of interest here\n"), 400)
 	var files []string
 	for i := range 600 {
-		files = append(files, fx.write(t, fmt.Sprintf("%s/%04d.txt", folder, i), string(line)))
+		files = append(files, fx.write(t, fmt.Sprintf("workspace/tree/%04d.txt", i), string(line)))
 	}
 	unread(t, files)
 	return files
@@ -63,18 +63,16 @@ func TestAKillDuringAConnectorReadRepeatsNothing(t *testing.T) {
 	t.Parallel()
 	fx := newFixture(t)
 	fx.write(t, "workspace/status.txt", before)
-	files := searched(t, fx, "workspace/tree")
-	// The same files where no engine has any business.
-	strange := searched(t, fx, "beside/tree")
+	files := searched(t, fx)
 	e := fx.start(t)
 	e.approve(fx.workspace, "read")
 	c := e.connect()
 	c.discover()
 	query := map[string]any{"workspaceId": fx.folder, "relativePath": "tree", "pattern": "needle"}
-	// An access time does not tell who read. On a hosted Mac these files were
-	// read while no engine ran. There a round proves nothing, and is tried again,
-	// when the files beside the folder were read too, or when every read is older
-	// than the next engine. Any other read is the engine's and fails at once.
+	// An access time does not tell who read, and on a hosted Mac something else
+	// reads these files. So a read found there is held against the same time
+	// without an engine: when the files are read then too, the round proves nothing
+	// and is tried again. When they are not, the engine read them.
 	rounds := 1
 	if runtime.GOOS == "darwin" {
 		rounds = 5
@@ -97,30 +95,33 @@ func TestAKillDuringAConnectorReadRepeatsNothing(t *testing.T) {
 			}
 			e, c = again(t, fx)
 		}
-		// The files beside the folder are touched first: whoever follows the changes
-		// of a disk comes to them first too, and is then told from the engine even
-		// where it is still under way.
-		unread(t, strange)
 		unread(t, files)
 		started := time.Now()
 		e, c = again(t, fx)
+		took := time.Since(started)
 		got := read(t, files)
 		if got == 0 {
 			break
 		}
-		beside, since := read(t, strange), 0
-		for _, file := range files {
-			info, err := os.Lstat(file)
-			must(t, err)
-			if !accessed(info).Before(started) {
-				since++
+		alone := 0
+		if round < rounds {
+			e.kill(t)
+			unread(t, files)
+			for since := time.Now(); alone == 0 && time.Since(since) < max(took, 3*time.Second); time.Sleep(50 * time.Millisecond) {
+				alone = read(t, files)
 			}
 		}
-		told := fmt.Sprintf("%d files read, %d of them since the next engine started, and %d beside the folder", got, since, beside)
-		if beside == 0 && since > 0 || round == rounds {
+		told := fmt.Sprintf("%d files read with the next engine, %d without one", got, alone)
+		if alone == 0 {
 			t.Fatalf("the next engine was asked for nothing, round %d of %d: %s", round, rounds, told)
 		}
 		t.Logf("round %d proves nothing: %s", round, told)
+		// The next round is worth something once the other reader is done.
+		for since := time.Now(); alone != 0 && time.Since(since) < time.Minute; alone = read(t, files) {
+			unread(t, files)
+			time.Sleep(time.Second)
+		}
+		e, c = again(t, fx)
 	}
 	found := data[wire.ComputerSearchResponse](t, "ComputerSearchResponse",
 		c.ok("computer.workspace.search", c.target(query), ""))
