@@ -106,6 +106,9 @@ func (r *nativeRuntime) startDocument(ctx context.Context, area *settingsArea, d
 	if err != nil {
 		return err
 	}
+	// The access store's lock makes this engine the only writer, and none of its
+	// writes has begun.
+	files.Sweep()
 	leases, err := computerlease.NewAdmission(directory, area.stores.buildID)
 	if err != nil {
 		return err

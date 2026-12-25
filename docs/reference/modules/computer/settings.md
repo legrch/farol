@@ -366,6 +366,11 @@ route or Task source that the core only withdrew in memory is still in it.
   change: a start compares what is left of it with the saved settings.
 - An earlier release reads `config.json` by its name and leaves the mark where it
   is: it serves the saved settings.
+- A core that dies before the rename leaves the sibling of the mark or of
+  `config.json`. The next start removes both under the lock of the access store,
+  before any write: only private files of this user under exactly those names.
+  Where `config.json` is missing or cannot be read they stay, because one may be
+  the only copy of the settings. Nothing reads them.
 
 A core that takes the place of a lost one in the same run of the app is told
 more. `publish` names the owner's changes that the lost one gave no answer to,
