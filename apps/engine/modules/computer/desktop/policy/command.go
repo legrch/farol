@@ -97,7 +97,7 @@ var edits = map[string]func(input *document.Object, now string) (service.ChangeC
 			return service.ChangeCommand{}, err
 		}
 		host.TaskSource = in.At("taskSource")
-		return service.ChangeCommand{Rule: settings.RecordHost(host, now), Host: true}, nil
+		return service.ChangeCommand{Rule: settings.RecordHost(host, now), Saved: host.Replaces, Host: true}, nil
 	},
 	"codexHostFailure": func(in *document.Object, _ string) (service.ChangeCommand, error) {
 		failed := settings.HostFailed(in.Text("failure"), in.Text("version"))

@@ -156,6 +156,10 @@ file is at the saved path any more, that path (`missingPath`). The change
 `codexHostFailure` of another file writes nothing. A saved file that could not be
 looked at is not stated as gone, so it stays.
 
+The saved Codex is judged as the file has it: a host change that was not saved
+hides its Task source in memory only, and the file still has it as proven. Where
+the file could not be read, no Codex is saved over it (`SETTINGS_READ_FAILED`).
+
 The Task route is the owner's choice and is used only while it is of the current
 host generation. A check whose handoff schema is refused, or that could not run,
 moves the generation and leaves the saved route where it is: nothing reads it as

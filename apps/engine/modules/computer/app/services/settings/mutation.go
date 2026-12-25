@@ -25,6 +25,11 @@ type ChangeCommand struct {
 	Edit settings.Change
 	// Require is what the document must still hold for the measured values.
 	Require func(*document.Object) bool
+	// Saved, when set, refuses a change over the document as the file has it: what
+	// is only withdrawn in memory is still there. Its refusal is answered as its
+	// own code. A profile without settings has the saved default, so where nobody
+	// can say what the file has, it could not be read, and the change is refused.
+	Saved func(*document.Object) error
 	// SkipUnchanged writes nothing for a rule that changes nothing. Otherwise
 	// the document is written as it is, so that the invalidations still run.
 	SkipUnchanged bool
@@ -114,6 +119,15 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, measured bo
 	}
 	if command.Require != nil && (current == nil || !command.Require(current)) {
 		return s.refused(codeInvalid)
+	}
+	if command.Saved != nil {
+		saved := s.inFile()
+		if saved == nil {
+			return s.refused(codeReadFailed)
+		}
+		if err := command.Saved(saved); err != nil {
+			return s.refused(code(err))
+		}
 	}
 	w := writing{change: command.Edit, proven: command.Proven, fresh: command.Host, adopt: command.Settle,
 		keep: command.Keep && byOwner(ctx), measured: measured}

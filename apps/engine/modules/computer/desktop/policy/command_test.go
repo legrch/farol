@@ -110,13 +110,14 @@ func TestCommandAsksOfTheWrite(t *testing.T) {
 			`","version":"1.2.4","protocol":"codex-app-server/v2","schemaSha256":"` + digest + `","buildId":"` + digest + `"}`,
 			func(c *service.ChangeCommand) bool {
 				_, err := c.Rule(provenCodex(t))
-				return c.Host && c.Edit == nil && errors.Is(err, settings.HostIncompatible)
+				return c.Host && c.Edit == nil && errors.Is(err, settings.HostIncompatible) &&
+					errors.Is(c.Saved(provenCodex(t)), settings.HostIncompatible)
 			}},
 		{"codexHost", `{"executablePath":"/y/codex","selectedPath":"/y/codex","missingPath":"/x/codex","executableSha256":"` + digest +
 			`","version":"1.2.4","protocol":"codex-app-server/v2","schemaSha256":"` + digest + `","buildId":"` + digest + `"}`,
 			func(c *service.ChangeCommand) bool {
 				next, err := c.Rule(provenCodex(t))
-				return err == nil && next.Text("nativeHosts.codex.executablePath") == "/y/codex"
+				return err == nil && next.Text("nativeHosts.codex.executablePath") == "/y/codex" && c.Saved(provenCodex(t)) == nil
 			}},
 		{"codexHostFailure", `{"failure":"unreachable","selectedPath":"/y/codex","canonicalPath":"/y/codex"}`,
 			func(c *service.ChangeCommand) bool {

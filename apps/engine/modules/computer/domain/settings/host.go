@@ -37,16 +37,20 @@ func (h Host) Matches() bool {
 	return h.TaskSource.Text("handoff.status") != "supported" || h.TaskSource.Text("handoff.contract.version") == h.Version
 }
 
-// replaces reports a host that may take the place of the saved one. One without
-// a proven handoff takes no place of a proven one: only the saved file itself may
-// be found to prove less, or another file taken where the saved one is gone.
-func (h Host) replaces(saved *document.Object) bool {
+// Replaces refuses HostIncompatible for a host that may not take the place of the
+// one d has. One without a proven handoff takes no place of a proven one: only the
+// saved file itself may be found to prove less, or another file taken where the
+// saved one is gone.
+func (h Host) Replaces(d *document.Object) error {
+	saved := d.At("nativeHosts.codex")
 	if h.TaskSource.Text("handoff.status") == "supported" || saved.At("localVerification") == nil ||
 		saved.Text("taskSource.evidence.handoff.status") != "supported" {
-		return true
+		return nil
 	}
-	path := saved.Text("executablePath")
-	return path == h.ExecutablePath || path == h.SelectedPath || path == h.MissingPath
+	if path := saved.Text("executablePath"); path == h.ExecutablePath || path == h.SelectedPath || path == h.MissingPath {
+		return nil
+	}
+	return HostIncompatible
 }
 
 // step writes the common members of one setup step.
@@ -97,10 +101,10 @@ func verification(profile string, revision uint64, workspaceID any, runtime, bui
 // may not take the place of the saved one.
 func RecordHost(host Host, now string) Change {
 	return func(d *document.Object) (*document.Object, error) {
-		previous := d.At("nativeHosts.codex")
-		if !host.replaces(previous) {
-			return nil, HostIncompatible
+		if err := host.Replaces(d); err != nil {
+			return nil, err
 		}
+		previous := d.At("nativeHosts.codex")
 		contract := previous != nil && previous.Text("executablePath") == host.ExecutablePath &&
 			previous.Text("executableSha256") == host.ExecutableSHA256 && previous.Text("version") == host.Version &&
 			previous.Text("protocol") == host.Protocol && previous.Text("schemaSha256") == host.SchemaSHA256
