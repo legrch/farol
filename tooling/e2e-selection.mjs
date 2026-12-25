@@ -112,7 +112,6 @@ export const SELECTABLE_SEGMENTS = Object.freeze([
     name: "ux34-sign-in-return",
     cases: ["ux34-covered", "ux34-sign"],
   }),
-  Object.freeze({ name: "n04b-model", cases: ["n04b-model"] }),
   Object.freeze({ name: "n09-connector", cases: ["n09-connector"] }),
   Object.freeze({
     name: "n09-connector-attachment",

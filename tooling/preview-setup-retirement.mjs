@@ -16,7 +16,6 @@ const reasons = {
     "The pointer prerequisite drives the removed Setup Continue control.",
   "ux34-sign-in-return":
     "The return journey requires the removed Setup dialog.",
-  "n04b-model": "The journey requires the removed Model Settings page.",
   "n09-connector": "The connector fixture drives the removed Setup dialog.",
   "n09-connector-attachment":
     "The attachment fixture requires the removed Setup dialog and challenge UI.",
