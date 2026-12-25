@@ -59,5 +59,5 @@ func (r Reservation) HoldChange(ctx context.Context) (func(), bool) {
 	if err != nil || held.Release == nil {
 		return nil, false
 	}
-	return func() { held.Release(service.Released{}) }, true
+	return held.Release, true
 }

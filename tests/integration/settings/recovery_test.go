@@ -160,7 +160,6 @@ func (around) Changed()                                         {}
 func (around) Quiet() (func(), bool)                            { return func() {}, true }
 func (around) Closed() bool                                     { return false }
 func (around) AgentActive() bool                                { return false }
-func (around) SetAgentActive(bool)                              {}
 func (around) Running() bool                                    { return false }
 func (around) Starting() bool                                   { return false }
 func (around) Unresolved() bool                                 { return false }
@@ -401,7 +400,7 @@ func TestAnApprovalComesBackByItselfAfterAFailedReadback(t *testing.T) {
 			if !c.stays() {
 				t.Fatal("published beside a holder of the authority")
 			}
-			held.Release(authoritysvc.Released{})
+			held.Release()
 			// The file still cannot be read: nothing is served.
 			c.file.set(func() { c.file.failing = 1 << 20 })
 			if !c.stays() {

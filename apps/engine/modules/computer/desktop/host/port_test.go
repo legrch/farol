@@ -6,7 +6,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	authority "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
@@ -54,28 +53,6 @@ func TestEveryOwnerReadsTheSameFacts(t *testing.T) {
 	Desktop{Owner: owner}.Changed()
 	if told != 1 {
 		t.Fatal(told)
-	}
-}
-
-// The authority's owner records the Agent before it frees the reservation, so
-// that no holder of it can see the reservation free and the fact old.
-func TestAnAgentAdmissionIsReleasedIntoTheFacts(t *testing.T) {
-	owner := app.New(app.Dependencies{})
-	desktop := Desktop{Owner: owner}
-	pushed(t, owner, 1, app.Snapshot{})
-	changes := authority.New(authority.Dependencies{Desktop: desktop})
-	held, err := changes.Hold(context.Background(), authority.HoldCommand{Holder: authority.AgentAdmission})
-	if err != nil || held.Release == nil {
-		t.Fatal(err)
-	}
-	held.Release(authority.Released{AgentRunning: true})
-	taken, err := changes.Taken(context.Background(), authority.TakenQuery{})
-	if err != nil || taken.Taken || !desktop.AgentActive() {
-		t.Fatal(taken, desktop.AgentActive())
-	}
-	pushed(t, owner, 2, app.Snapshot{})
-	if desktop.AgentActive() {
-		t.Fatal("the pushed end is not taken")
 	}
 }
 

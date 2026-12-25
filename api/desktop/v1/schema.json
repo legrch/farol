@@ -8796,7 +8796,7 @@
         "state": { "type": "SettingsDocumentState" },
         "heldBy": {
           "type": "text",
-          "values": ["authority-change", "connector-start", "agent-admission"],
+          "values": ["authority-change", "connector-start"],
           "optional": true
         },
         "running": {
@@ -8823,7 +8823,7 @@
       "fields": {
         "kind": {
           "type": "text",
-          "values": ["agent", "update", "check"]
+          "values": ["update", "check"]
         }
       }
     },
@@ -8835,7 +8835,7 @@
         "id": { "type": "id", "optional": true },
         "heldBy": {
           "type": "text",
-          "values": ["authority-change", "connector-start", "agent-admission"],
+          "values": ["authority-change", "connector-start"],
           "optional": true
         },
         "running": { "type": "text", "optional": true },
@@ -8851,12 +8851,7 @@
     "ComputerAuthorityRelease": {
       "type": "object",
       "fields": {
-        "id": { "type": "id" },
-        "agentRunning": {
-          "type": "boolean",
-          "description": "Of an agent hold: whether an Agent runs now. Left out, one does.",
-          "optional": true
-        }
+        "id": { "type": "id" }
       }
     },
     "ComputerAuthorityReleased": {

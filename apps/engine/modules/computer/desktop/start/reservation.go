@@ -18,8 +18,7 @@ func (r Reservation) HoldStart(ctx context.Context) (func(), bool) {
 	if err != nil || result.Release == nil {
 		return nil, false
 	}
-	// A start leaves nothing behind that the owner has to record.
-	return func() { result.Release(authority.Released{}) }, true
+	return result.Release, true
 }
 
 // Held reports that somebody holds it now; an owner that cannot say is held.

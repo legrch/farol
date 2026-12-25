@@ -203,8 +203,7 @@ func (d *bench) Closed() bool {
 	d.events = append(d.events, "current")
 	return d.plan.Closed || d.plan.Stale > 0 && d.asked >= d.plan.Stale
 }
-func (d *bench) AgentActive() bool           { return d.plan.Agent }
-func (d *bench) SetAgentActive(running bool) { d.plan.Agent = running }
+func (d *bench) AgentActive() bool { return d.plan.Agent }
 
 func (d *bench) Pending(context.Context) (bool, error) {
 	if err := d.note("continuity"); err != nil {
@@ -503,7 +502,7 @@ func replay(t *testing.T, c row, texts map[string]string) {
 	if c.Plan.Held {
 		held, err := d.service.Hold(ctx, service.HoldCommand{Holder: service.ConnectorStart})
 		must(t, err)
-		defer held.Release(service.Released{})
+		defer held.Release()
 	}
 	value, err := document.Decode(c.Command)
 	must(t, err)
@@ -580,7 +579,7 @@ func replay(t *testing.T, c row, texts map[string]string) {
 	if d.claimed {
 		t.Error("the connector's slot is kept")
 	}
-	again, err := d.service.Hold(ctx, service.HoldCommand{Holder: service.AgentAdmission})
+	again, err := d.service.Hold(ctx, service.HoldCommand{Holder: service.AuthorityChange})
 	must(t, err)
 	if (again.Release == nil) != c.Plan.Held {
 		t.Error("the reservation is kept", again.HeldBy)
