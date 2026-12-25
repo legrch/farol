@@ -98,7 +98,8 @@ Paths that differ in letter case only are different, as for a grant. The journal
 checks that in the update that stores the create, and the same for a continue.
 Two such tasks that it already holds stay readable, and each can be stopped.
 The refusal names no task. A Chat is refused the same way, for a start and for a
-next turn, where a task without a Chat parent is at work. Two tasks of Chats may
+next turn, where a task without a Chat parent is at work: it answers
+`TASK_PROJECT_BUSY` as `refused`, for nothing was stored. Two tasks of Chats may
 share a folder.
 
 ## What is seen now
