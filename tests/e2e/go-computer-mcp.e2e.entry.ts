@@ -5,6 +5,8 @@ import {
   Peer,
   WitnessDiagnostics,
   diagnosticCode,
+  differing,
+  expecting,
 } from "./go-computer-mcp.diagnostics.ts";
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
@@ -17,7 +19,12 @@ import type { BrowserDriver } from "../../apps/desktop/bridge/browser.ts";
 import { parseCoreArtifactDeclaration } from "../../apps/desktop/bridge/attested.ts";
 import type { Client } from "../../apps/desktop/bridge/client.ts";
 import { loadConnectorLaunch } from "../../apps/desktop/bridge/connector-launch.ts";
-import { connectStandIn, launchFiles, standIn } from "../support/connect.ts";
+import {
+  connectStandIn,
+  launchFiles,
+  restoreLaunch,
+  standIn,
+} from "../support/connect.ts";
 import {
   approving,
   openSettingsCore,
@@ -55,8 +62,11 @@ export async function run(input: {
   shell?: { support: unknown; watchdogSource: Uint8Array; resources: unknown };
   commandsDisabled?: true;
 }) {
-  assert.equal(process.platform, "darwin");
-  assert.equal(process.arch, "arm64");
+  // The Shell journeys need macOS; the file journey runs on Linux too.
+  if (input.shell || process.platform !== "linux") {
+    assert.equal(process.platform, "darwin");
+    assert.equal(process.arch, "arm64");
+  }
   const diagnostics = new WitnessDiagnostics(
     input.report,
     async (serialized) => {
@@ -191,6 +201,7 @@ export async function run(input: {
   let socketRoot: string | undefined,
     socketIdentity: import("node:fs").BigIntStats | undefined;
   try {
+    diagnostics.step("FIXTURE_FILES");
     await fs.writeFile(
       path.join(workspace, "AGENTS.md"),
       "Synthetic repository instructions.\n",
@@ -203,13 +214,16 @@ export async function run(input: {
     );
     // Go writes the document: a core of the same build, with a disposable
     // profile of its own, serves the state directory until the host runs.
+    diagnostics.step("SETTINGS_CORE_START");
     const artifact = parseCoreArtifactDeclaration(input.artifact);
     seed = await openSettingsCore({
       executable: path.join(input.artifactRoot, artifact.binary.path),
       buildId: artifact.build.buildId,
       stateDirectory: stateRoot,
       home,
+      ...(process.platform === "linux" ? { parent: temporary } : {}),
     });
+    diagnostics.step("SETTINGS_INITIALIZE");
     let configuration = new OwnerConfigurationService(
       new ProductSettingsStore({ root: stateRoot }),
       { homeDirectory: home },
@@ -230,6 +244,7 @@ export async function run(input: {
       if (snapshot.status !== "ready") throw new Error("SETTINGS_UNAVAILABLE");
       return snapshot.settings;
     };
+    diagnostics.step("WORKSPACE_APPROVAL");
     const stat = await fs.lstat(workspace, { bigint: true });
     assert.equal(
       (
@@ -279,6 +294,7 @@ export async function run(input: {
         true,
       );
     }
+    diagnostics.step("SETTINGS_CORE_CLOSE");
     await seed.close();
     seed = undefined;
     configuration = new OwnerConfigurationService(
@@ -298,6 +314,7 @@ export async function run(input: {
       cancel: forbidden,
       dispose: forbidden,
     };
+    diagnostics.step("HOST_START");
     go.start = "requested-outcome-unknown";
     host = await diagnostics.stage(
       "go-start",
@@ -342,6 +359,7 @@ export async function run(input: {
         return host;
       },
     );
+    diagnostics.step("HOST_FACTS");
     // The settings owner asks its changes of the host's core, as main does.
     configuration.attachDocuments(approving(host.documents));
     // No desktop runs here to push what it knows.
@@ -350,6 +368,7 @@ export async function run(input: {
       1,
     );
     if (gitWorkspaceId) {
+      diagnostics.step("GIT_WORKSPACES");
       await verifyGitWorkspaceScopes({
         configuration,
         host,
@@ -380,12 +399,14 @@ export async function run(input: {
         });
       }
     }
+    diagnostics.step("WORKSPACE_LABELS");
     // The normal desktop publishes workspace labels to the shared operations
     // store before the separate MCP adapter starts. This headless host has no
     // desktop renderer, so reproduce that owner publication explicitly.
     recorder = new OperationsStore(() => host!.operationsLink);
     recorder.setWorkspaceLabels(settings().computer.workspaces);
     assert.equal(await recorder.flush(5000), true);
+    diagnostics.step("CONNECTOR_CONNECT");
     // Go alone opens a session: it is connected as the owner's Connect does.
     const core = host.operationsLink as unknown as Pick<Client, "request">;
     const { challenge, launchFile } = await diagnostics.stage(
@@ -414,6 +435,7 @@ export async function run(input: {
         return { challenge, launchFile: files[0]! };
       },
     );
+    diagnostics.step("CONNECTOR_LAUNCH");
     const { launch, sha256: launchSha256 } = loadConnectorLaunch(launchFile);
     const opened = launch.opened;
     assert.equal(opened.endpoint.binding.buildId, input.build.buildId);
@@ -436,7 +458,9 @@ export async function run(input: {
       });
       return peer;
     };
+    diagnostics.step("MCP_CONNECT");
     let peer = await connect();
+    diagnostics.step("MCP_TOOLS");
     const tools = await peer.request("tools/list", {});
     assert.ok(Array.isArray(tools.tools));
     const names = tools.tools.map((value) => object(value).name);
@@ -455,6 +479,7 @@ export async function run(input: {
       assert.ok(names.includes(name), name);
     assert.ok(!names.includes("computer_workspace_shell_start"));
     if (gitFixture && gitWorkspaceId) {
+      diagnostics.step("SHELL_JOURNEY");
       for (const name of [
         "computer_shell_start",
         "computer_shell_read",
@@ -583,6 +608,7 @@ export async function run(input: {
         });
       }
     }
+    diagnostics.step("WORKSPACE_READS");
     const catalogue = await peer.call("computer_workspace_catalogue", {});
     assert.equal(catalogue.status, "ok");
     assert.deepEqual(catalogue.context, {
@@ -622,6 +648,7 @@ export async function run(input: {
       Array.isArray(object(search.data).matches) &&
         (object(search.data).matches as JSONValue[]).length === 1,
     );
+    diagnostics.step("CONNECTOR_VERIFY");
     const verified = await peer.call("farol_connector_verify", {
       workspaceId,
       challenge,
@@ -630,6 +657,7 @@ export async function run(input: {
       object(object(verified.data).receipt).workspaceId,
       workspaceId,
     );
+    diagnostics.step("WORKSPACE_WRITES");
     const createId = randomUUID(),
       target = "round trip.md",
       original = "old synthetic content\n";
@@ -696,6 +724,7 @@ export async function run(input: {
       stage: "sha-conflict-and-mcp-readback",
       code: conflict.code,
     });
+    diagnostics.step("MCP_RECONNECT");
     await peer.close();
     peer = await connect();
     const replay = await peer.call("computer_mutation_read", {
@@ -703,23 +732,37 @@ export async function run(input: {
       workspaceId,
       relativePath: target,
     });
-    const { callId: originalCall, ...originalResult } = object(created.data);
-    const { callId: observationCall, ...observedResult } = object(replay.data);
-    assert.notEqual(observationCall, originalCall);
-    assert.deepEqual(observedResult, originalResult);
-    assert.deepEqual(
-      await fs.readFile(path.join(workspace, target)),
-      finalBytes,
+    const originalResult = object(created.data),
+      observedResult = object(replay.data);
+    // The adapter keeps the engine's call identity to itself; the request of
+    // each answer still tells the two calls apart.
+    expecting("MCP_REPLAY_CALL_REUSED", () => {
+      for (const { requestId } of [created, replay])
+        assert.ok(typeof requestId === "string" && requestId !== "");
+      assert.notEqual(replay.requestId, created.requestId);
+    });
+    expecting("MCP_ANSWER_ECHOES_THE_CALL", () => {
+      for (const data of [originalResult, observedResult])
+        for (const name of ["callId", "execution", "origin"])
+          assert.equal(Object.hasOwn(data, name), false);
+    });
+    input.report.differs = differing(originalResult, observedResult);
+    expecting("MCP_REPLAY_DIFFERS", () =>
+      assert.deepEqual(observedResult, originalResult),
+    );
+    const replayed = await fs.readFile(path.join(workspace, target));
+    expecting("MCP_REPLAY_CHANGED_THE_FILE", () =>
+      assert.deepEqual(replayed, finalBytes),
     );
     observations.push({
       stage: "catalogue-bootstrap-read-search-create-edit-reconnect",
       tools: names,
       createOperationId: createId,
       finalSha256: hash(finalBytes),
-      retainedOrigin: object(created.data).origin,
     });
     // Exercise a new, disposable refusal once, then look up its original
     // receipt without opening the refused target again.
+    diagnostics.step("READ_DIAGNOSTIC");
     const link = "diagnostic-link.md";
     await fs.symlink("note space 日本語.md", path.join(workspace, link));
     const refused = await peer.call(
@@ -742,6 +785,7 @@ export async function run(input: {
 
     // Observe the original successful remove after an external replacement;
     // observation must never delete that replacement or the neighboring file.
+    diagnostics.step("WORKSPACE_REMOVE");
     const removeTarget = "remove-once.md",
       removeText = "disposable removal fixture\n",
       removeId = randomUUID();
@@ -786,6 +830,8 @@ export async function run(input: {
       finalBytes,
     );
     observations.push({ stage: "diagnostic-and-remove-original-observation" });
+    diagnostics.step("ACCESS_WITHDRAWAL");
+    const launchBytes = await fs.readFile(launchFile);
     await diagnostics.stage(
       "go-withdraw",
       BUDGETS.request,
@@ -799,49 +845,112 @@ export async function run(input: {
         );
       },
     );
-    // The adapter of the stopped connector ends by itself: no later call can
-    // reach the folder.
+    // The adapter of the stopped connector ends by itself: nothing here has
+    // ended its input.
+    assert.equal(peer.child.stdin.writableEnded, false);
     const revoked = await diagnostics.stage(
       "mcp-revoked-terminal",
       BUDGETS.mcpCleanup,
       "MCP_CLEANUP_UNCONFIRMED",
       () => peer.terminal,
     );
-    assert.deepEqual(revoked, { code: 1, signal: null });
+    // Go asks its members to leave before it closes the connector, so an adapter
+    // that heard the Stop, answered its calls and left ends with 0. It ends with
+    // 1 where the connection was lost or it could not leave.
+    expecting("ADAPTER_END_UNEXPECTED", () =>
+      assert.deepEqual(revoked, { code: 0, signal: null }),
+    );
     observations.push({
       stage: "current-authority-withdrawal",
       status: "connector-stopped",
     });
-    await peer.close(1);
+    await peer.close();
+    // An adapter that is started again on the launch file of the connector that
+    // is gone. Go removes that file, and without it the adapter ends in its
+    // loader, which says nothing of the connector. So the very file is put back:
+    // the adapter ends where nothing serves the address, and a listener of the
+    // journey's own shows that it comes that far, once, and tries nothing else.
+    const endsAtOnce = async (stage: string) => {
+      const again = spawnPeer(launchFile);
+      await diagnostics.stage(
+        stage,
+        BUDGETS.initialize,
+        "MCP_STARTUP_TERMINAL_UNKNOWN",
+        () => again.requireStartupFailure(),
+      );
+      await again.close(1);
+    };
+    const refusedAtItsAddress = async (stage: string) => {
+      const restored = await restoreLaunch(launchFile, launchBytes);
+      try {
+        expecting("RESTORED_LAUNCH_DIFFERS", () =>
+          assert.equal(loadConnectorLaunch(launchFile).sha256, launchSha256),
+        );
+        await endsAtOnce(`${stage}-unserved`);
+        const came = await restored.witness();
+        await endsAtOnce(`${stage}-witnessed`);
+        const reached = await came();
+        expecting("ADAPTER_REACHED_NO_ADDRESS", () =>
+          assert.deepEqual(reached, { connections: 1, hellos: 1 }),
+        );
+        return reached;
+      } finally {
+        await restored.remove();
+      }
+    };
+    diagnostics.step("WITHDRAWN_CONNECTOR_REFUSAL");
+    const left = async (name: string) =>
+      fs.lstat(name).then(
+        () => "kept",
+        (error: NodeJS.ErrnoException) => {
+          if (error.code === "ENOENT") return "removed";
+          throw error;
+        },
+      );
+    const withdrawn = {
+      stage: "withdrawn-launch",
+      launchFile: await left(launchFile),
+      root: await left(path.dirname(launchFile)),
+    };
+    observations.push(withdrawn);
+    // The Stop proved the tunnel's client gone, so Go keeps neither.
+    expecting("LAUNCH_ROOT_KEPT", () =>
+      assert.deepEqual(
+        [withdrawn.launchFile, withdrawn.root],
+        ["removed", "removed"],
+      ),
+    );
+    // The core still runs.
+    observations.push({
+      stage: "withdrawn-connector-refused",
+      reached: await refusedAtItsAddress("mcp-withdrawn"),
+    });
+    diagnostics.step("HOST_CLOSE");
     await closeHost();
     // One new connection to a known closed selected backend must fail. No tool
     // request/effect is submitted, and the legacy adapter cannot replace it.
-    await diagnostics.checkpoint("mcp-unavailable-spawn-before");
-    const unavailable = spawnPeer(launchFile);
-    await diagnostics.checkpoint("mcp-unavailable-spawn-after");
-    await diagnostics.stage(
-      "mcp-startup-refusal",
-      BUDGETS.initialize,
-      "MCP_STARTUP_TERMINAL_UNKNOWN",
-      () => unavailable.requireStartupFailure(),
-    );
-    await unavailable.close(1);
+    diagnostics.step("CLOSED_CORE_REFUSAL");
+    const reached = await refusedAtItsAddress("mcp-closed-core");
     assert.equal(providerCalls, 0);
     observations.push({
       stage: "closed-backend-refused-no-fallback",
+      reached,
       providerCalls,
     });
     passed = true;
   } catch (error) {
     primary = error;
+    diagnostics.failed();
     input.report.journeyError = diagnosticCode(error);
   } finally {
+    diagnostics.step("CLEANUP");
     // Persist the first failure before touching cleanup, even if a close hangs.
     input.report.cleanup = "pending";
     let cleanup: unknown;
     const cleanupFailures: string[] = [];
     const noteCleanup = (error: unknown) => {
       cleanup ??= error;
+      diagnostics.failed();
       cleanupFailures.push(diagnosticCode(error));
       input.report.cleanupErrors = cleanupFailures;
     };
@@ -888,12 +997,20 @@ export async function run(input: {
             assert.equal(current.dev, initialRoot.dev);
             assert.equal(current.ino, initialRoot.ino);
             if (socketRoot && socketIdentity) {
-              const selected = await fs.lstat(socketRoot, { bigint: true });
-              assert.equal(selected.dev, socketIdentity.dev);
-              assert.equal(selected.ino, socketIdentity.ino);
-              // Native close intentionally retains an inert socket and launch file.
-              // Only this successful fixture owns their removal after all exact waits.
-              await fs.rm(socketRoot, { recursive: true });
+              // The core removes the connector's root once its client is proven
+              // gone. One that it kept is still the very one it made, and only
+              // this successful fixture removes it, after all exact waits.
+              const selected = await fs
+                .lstat(socketRoot, { bigint: true })
+                .catch((error: NodeJS.ErrnoException) => {
+                  if (error.code === "ENOENT") return undefined;
+                  throw error;
+                });
+              if (selected) {
+                assert.equal(selected.dev, socketIdentity.dev);
+                assert.equal(selected.ino, socketIdentity.ino);
+                await fs.rm(socketRoot, { recursive: true });
+              }
             }
             await fs.rm(temporary, { recursive: true });
           },

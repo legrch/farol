@@ -2,6 +2,7 @@ package settings
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -121,6 +122,116 @@ func TestAHoldEndsWhileAnotherChangeHasTheTurn(t *testing.T) {
 	}
 	if w.order() != "release" {
 		t.Fatal("still held")
+	}
+}
+
+// What a change states beside the document is taken under its turn, before the
+// publication of the change, and taken back where the change is not done.
+func TestWhatAChangeStatesBesideIsKeptOnlyWhereItIsDone(t *testing.T) {
+	s, w := open(t, verified(t))
+	same := func(d *document.Object) (*document.Object, error) { return d, nil }
+	for name, row := range map[string]struct {
+		command ChangeCommand
+		kept    bool
+	}{
+		"done":    {ChangeCommand{Edit: same}, true},
+		"refused": {ChangeCommand{Edit: same, Require: func(*document.Object) bool { return false }}, false},
+	} {
+		order := []string{}
+		row.command.Beside = func() func() {
+			if len(s.turn) != 1 {
+				t.Error(name, "taken outside the turn")
+			}
+			order = append(order, "taken "+w.order())
+			return func() { order = append(order, "undone") }
+		}
+		change(t, s, row.command)
+		want := []string{"taken "}
+		if !row.kept {
+			want = append(want, "undone")
+		}
+		if !slices.Equal(order, want) {
+			t.Error(name, order)
+		}
+		w.order()
+	}
+}
+
+// It is taken back under the same turn also where nobody knows what became of the
+// change, and by a writer that was lost before it, for the owner and for Farol.
+func TestWhatAChangeStatesBesideIsTakenBackOverALostWriter(t *testing.T) {
+	for name, ask := range map[string]func(*testing.T, *Service, ChangeCommand) Outcome{"farol": change, "owner": owned} {
+		s, w := open(t, verified(t))
+		w.publish = errPort
+		order := []string{}
+		command := ChangeCommand{Edit: narrow, Beside: func() func() {
+			order = append(order, "taken")
+			return func() {
+				if len(s.turn) != 1 {
+					t.Error(name, "taken back outside the turn")
+				}
+				order = append(order, "undone")
+			}
+		}}
+		if got := ask(t, s, command); got.Status != Unknown {
+			t.Fatal(name, got)
+		}
+		w.publish = nil
+		if got := ask(t, s, command); got.Status == Done {
+			t.Fatal(name, "a lost writer made a change", got)
+		}
+		if !slices.Equal(order, []string{"taken", "undone", "taken", "undone"}) {
+			t.Error(name, order)
+		}
+		if w.served {
+			t.Error(name, "a lost writer serves")
+		}
+	}
+}
+
+// Taking it back is a state of its own, shown once and after it is so: a reader
+// that the change woke before that is told. A change that stated nothing, or is
+// done, adds none.
+func TestTakingBackWhatAChangeStatedIsShownOnce(t *testing.T) {
+	refuse := func(*document.Object) bool { return false }
+	same := func(d *document.Object) (*document.Object, error) { return d, nil }
+	for name, ask := range map[string]func(*testing.T, *Service, ChangeCommand) Outcome{"farol": change, "owner": owned} {
+		s, w := open(t, verified(t))
+		state := func() *SnapshotResult {
+			shown, err := s.Snapshot(t.Context(), SnapshotQuery{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return shown
+		}
+		var over uint64
+		stated := false
+		beside := func() func() {
+			stated = true
+			return func() { stated, over = false, state().Sequence }
+		}
+		before := state().Sequence
+		s.mu.lock()
+		woken := s.changed
+		s.mu.unlock()
+		got := ask(t, s, ChangeCommand{Edit: same, Require: refuse, Beside: beside})
+		if got.Status != Refused || stated || over != before || got.Sequence != before+1 || state().Sequence != got.Sequence {
+			t.Fatal(name, "refused", got.Status, before, over, got.Sequence, state().Sequence)
+		}
+		select {
+		case <-woken:
+		default:
+			t.Fatal(name, "a waiting reader was not woken")
+		}
+		if got = ask(t, s, ChangeCommand{Edit: same, Require: refuse, Beside: func() func() { return nil }}); got.Status != Refused || got.Sequence != before+1 {
+			t.Fatal(name, "nothing was stated", got.Status, got.Sequence)
+		}
+		// The change marks states itself before it is known to be lost.
+		w.publish = errPort
+		got = ask(t, s, ChangeCommand{Edit: narrow, Beside: beside})
+		if got.Status != Unknown || stated || over <= before+1 || got.Sequence <= over || state().Sequence != got.Sequence {
+			t.Fatal(name, "unknown", got.Status, over, got.Sequence, state().Sequence)
+		}
 	}
 }
 

@@ -22,7 +22,7 @@ func (s *Service) Read(ctx context.Context, query ReadQuery) (*ReadResult, error
 		return nil, task.ErrUnavailable
 	}
 	s.gate.Lock()
-	if s.closing || ctx.Err() != nil || s.lifetime.Err() != nil {
+	if s.shut || s.closing || ctx.Err() != nil || s.lifetime.Err() != nil {
 		s.gate.Unlock()
 		return nil, task.ErrUnavailable
 	}

@@ -19,7 +19,10 @@ export function recordedCodexProbe(
 ): typeof probeCodexHost {
   return async (input, dependencies) => {
     const started = performance.now();
-    const row = (inspector: "base" | "handoff" | "followup", code: string) =>
+    const row = (
+      inspector: "base" | "handoff" | "followup" | "message" | "interrupt",
+      code: string,
+    ) =>
       recorder().record(
         { source: "Codex", kind: `host.codex-${inspector}-schema`, target: {} },
         code === "CODEX_HOST_TASK_SOURCE_UNCONFIRMED" ? "unknown" : "refused",
@@ -35,8 +38,11 @@ export function recordedCodexProbe(
       throw error;
     }
     const { handoff, followup } = result.taskSource;
+    const { message, interrupt } = result.taskControlsRefused;
     if (handoff.status === "unavailable") row("handoff", handoff.code);
     else if (followup.status === "unavailable") row("followup", followup.code);
+    else if (message) row("message", message);
+    else if (interrupt) row("interrupt", interrupt);
     return result;
   };
 }

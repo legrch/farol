@@ -60,6 +60,13 @@ func hostSource(host *Object) bool {
 	return source.Text("handoff.status") != "supported" || source.Text("handoff.contract.version") == host.Text("version")
 }
 
+// controlWitness is the proof of one further control of a host. It travels to
+// the publications and no saved form has a place for it.
+func controlWitness(kind string) check {
+	return strict(nil, field{"kind", exactly(kind)}, field{"protocol", exactly("codex-app-server/v2")},
+		field{"baseSchemaSha256", digest}, field{"schemaSha256", digest})
+}
+
 var inputs = map[string]check{
 	"add": strict(nil, field{"id", anyText()}, field{"home", anyText()}, field{"root", anyText()},
 		field{"label", trimmed(1, 120)}, field{"access", oneOf("read", "write")},
@@ -105,7 +112,11 @@ var inputs = map[string]check{
 	"codexHost": strict(hostSource, field{"executablePath", anyText()}, field{"executableSha256", digest},
 		field{"version", version}, field{"protocol", exactly("codex-app-server/v2")},
 		field{"schemaSha256", digest}, field{"buildId", digest},
-		field{"taskSource", otherwise(null, nullable(taskEvidence))}),
+		field{"taskSource", otherwise(null, nullable(taskEvidence))},
+		field{"taskControls", optional(strict(nil,
+			field{"messageLacking", optional(exactly(true))},
+			field{"message", optional(controlWitness("codex-message-schema/v1"))},
+			field{"interrupt", optional(controlWitness("codex-interrupt-schema/v1"))}))}),
 	"codexHostFailure": strict(nil, field{"failure", oneOf("unreachable", "unsupported")}, field{"version", optional(version)}),
 	"codexLive": strict(nil, field{"model", exactly("gpt-6-astra")}, field{"executableSha256", digest},
 		field{"schemaSha256", digest}, field{"buildId", digest}),

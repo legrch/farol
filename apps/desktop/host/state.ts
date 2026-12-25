@@ -233,15 +233,16 @@ export function desktopCells() {
 }
 
 /**
- * The owner's pending workspace choice and edit, and the App Servers a one-off
- * host check started: the check keeps its client in a local variable, so Quit
- * can wait for it only through this set.
+ * The owner's pending workspace choice and edit, and what a one-off host check
+ * started: an App Server, or the check the desktop makes by itself. Each is
+ * otherwise known only to its own caller, so Quit can wait for it only through
+ * this set.
  */
 export function workspaceCells() {
   return {
     edit: createCell<PreviewedEdit | null>(null),
     hostCheckClients: new Set<
-      Awaited<ReturnType<typeof launchCodexAppServer>>
+      Pick<Awaited<ReturnType<typeof launchCodexAppServer>>, "close">
     >(),
   };
 }

@@ -85,6 +85,9 @@ func (s *Service) MessageExact(ctx context.Context, req MessageExactCommand) (*M
 type CancelExactCommand struct {
 	OperationID, TaskID, ExpectedDispatchID string
 	ExpectedReference                       task.Reference
+	// Replaces names the message or stop of unknown outcome that this one takes the
+	// place of. It is never known once this one is stored, and pending until then.
+	Replaces string
 }
 
 // CancelExactResult is the receipt of one admitted CancelExact operation.
@@ -97,7 +100,7 @@ func (s *Service) CancelExact(ctx context.Context, req CancelExactCommand) (*Can
 	if !exactTargetValid(req.ExpectedDispatchID, req.ExpectedReference) {
 		return nil, task.ErrInvalid
 	}
-	out, err := s.controlTarget(ctx, mutationCommand{OperationID: req.OperationID, TaskID: req.TaskID, Action: task.Cancel}, req.ExpectedDispatchID, &req.ExpectedReference)
+	out, err := s.controlTarget(ctx, mutationCommand{OperationID: req.OperationID, TaskID: req.TaskID, Action: task.Cancel}, req.ExpectedDispatchID, &req.ExpectedReference, req.Replaces)
 	if err != nil {
 		return nil, err
 	}
@@ -126,9 +129,9 @@ func (s *Service) Control(ctx context.Context, req ControlCommand) (*ControlResu
 	return (*ControlResult)(out), nil
 }
 func (s *Service) control(ctx context.Context, req mutationCommand, expectedDispatchID string) (*mutationResult, error) {
-	return s.controlTarget(ctx, req, expectedDispatchID, nil)
+	return s.controlTarget(ctx, req, expectedDispatchID, nil, "")
 }
-func (s *Service) controlTarget(ctx context.Context, req mutationCommand, expectedDispatchID string, expectedReference *task.Reference) (*mutationResult, error) {
+func (s *Service) controlTarget(ctx context.Context, req mutationCommand, expectedDispatchID string, expectedReference *task.Reference, replaces string) (*mutationResult, error) {
 	if !validRequest(req) || (req.Action != task.Continue && req.Action != task.Resume && req.Action != task.Message && req.Action != task.Cancel) {
 		return nil, task.ErrInvalid
 	}
@@ -148,13 +151,10 @@ func (s *Service) controlTarget(ctx context.Context, req mutationCommand, expect
 	if expectedReference != nil && before.Task.Reference != *expectedReference {
 		return nil, task.ErrIdentity
 	}
-	if before.Pending != "" {
+	if before.Pending != replaces {
 		return nil, task.ErrUnknown
 	}
-	if err := s.recheck(ctx, before.Task.Binding); err != nil {
-		return nil, err
-	}
-	if err := s.recheckParent(ctx, before.Task.Parent); err != nil {
+	if err := s.admissible(ctx, req.Action, before.Task.Binding, before.Task.Parent); err != nil {
 		return nil, err
 	}
 	provider := s.providers[before.Task.Binding.Provider]

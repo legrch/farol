@@ -17,7 +17,10 @@ var ErrHandoffHeld = errors.New("TASK_OPERATION_IN_PROGRESS")
 
 // HandoffCaller asks whether the participant that made a call may still make it:
 // the publication of its slot and the lease of the call. Nil means it may. It
-// waits for no task, journal or provider.
+// waits for no task, journal or provider. It is asked before every change that
+// is sent and before an answer is given; once a change was sent, recording it
+// does not ask. So a Stop sends nothing further, and the answer of a read under
+// way is withheld.
 type HandoffCaller func(context.Context) error
 
 // HandoffGrant is what one read of the live publication found. The owner issues
@@ -43,21 +46,36 @@ type HandoffGrants interface {
 }
 
 // HandoffEffect is one change of one task. DispatchID is the turn the caller saw;
-// Selection belongs to a create and Expected to a cancel.
+// Selection belongs to a create. Expected and Replaces belong to a cancel; Replaces
+// is the pending operation whose place it takes, if there is one.
 type HandoffEffect struct {
 	Action                                   task.Action
 	OperationID, TaskID, DispatchID, Message string
 	Selection                                task.Selection
 	Expected                                 task.Reference
+	Replaces                                 string
 }
 
 // HandoffTurn is the Task service of one turn over one client.
 type HandoffTurn interface {
 	// Apply runs the effect, or answers a stored one with its receipt.
 	Apply(context.Context, HandoffEffect) (task.Receipt, error)
-	// Observe reads one exact turn. A reference without a turn names the only
-	// turn of its thread: with none or several the answer is an error.
+	// Observe reads one exact turn. It, NewTurn and Steered leave their call the
+	// time to settle and to answer.
 	Observe(context.Context, task.Binding, task.Reference) (client.Observation, error)
+	// Lifecycle reads where one exact turn stands and nothing it holds. It is
+	// what a lost message or stop is judged by before the turn is searched.
+	Lifecycle(context.Context, task.Binding, task.Reference) (task.Lifecycle, error)
+	// NewTurn looks for the turn that a send without an answer started after
+	// known, which names no turn when its thread was new. MessageID is what that
+	// send named its message, its operation ID. Not found says that the thread was
+	// read and does not tell, never that there is no turn: Codex may still run what
+	// it took. A thread that could not be read is task.ErrUnknown.
+	NewTurn(ctx context.Context, binding task.Binding, known task.Reference, messageID string) (turnID string, found bool, err error)
+	// Steered looks in the turn for the message that steered it. Not found is a
+	// whole read without it. A read that failed or was cut short is
+	// task.ErrUnknown, and a Codex that names no message is task.ErrUnsupported.
+	Steered(ctx context.Context, binding task.Binding, turn task.Reference, messageID string) (found bool, err error)
 }
 
 // HandoffBuild composes a turn. Over an effect client the service owns the
@@ -82,13 +100,21 @@ type HandoffLifetime interface {
 	// TryHold is Hold without the wait: nil while another call is inside.
 	TryHold(context.Context) (release func())
 	// Dispatch runs a claimed effect once, to its end also when the call that
-	// asked is gone: a write the journal cannot finish fences it. An answer means the intent is in the
-	// journal; an error other than task.ErrUnknown means nothing happened.
+	// asked is gone: a write the journal cannot finish fences it. An answer means
+	// the intent is in the journal; an error other than task.ErrUnknown means
+	// nothing happened. A cancel needs no client that worked before, and a
+	// continue may get a later epoch than the scope names.
 	Dispatch(context.Context, HandoffScope, HandoffEffect) (task.Receipt, error)
-	// Read runs read over the observing client, which cannot change a task, with
-	// a context that outlives the call for the same reason.
+	// Read runs read over the observing client, which cannot change a task. A
+	// client answers task.ErrUnknown when it cannot read, and connects only once,
+	// so read then runs again over a new one unless it had that already. Its context
+	// ends with the call: whoever uses the route takes one that does not, for a
+	// write or a read of the journal that is cut short fences it.
 	Read(ctx context.Context, scope HandoffScope, read func(context.Context, HandoffTurn, repo.SelectedJournal) error) error
-	// Standing says whether this run still holds the turn's admission, and
-	// whether an unknown outcome ended the task's control for this run.
-	Standing(context.Context, task.CurrentBinding) (live, fenced bool)
+	// Evidence reads what one exact ended turn reported, over a client opened for
+	// this read alone and closed after it. It takes no turn at the turnstile.
+	Evidence(ctx context.Context, scope HandoffScope, at task.Reference) (client.TurnEvidence, error)
+	// Standing says whether this run still holds the turn's admission. An unknown
+	// outcome ends it for the run, also when the outcome is learned later.
+	Standing(context.Context, task.CurrentBinding) bool
 }

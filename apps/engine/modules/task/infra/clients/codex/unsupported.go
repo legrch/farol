@@ -16,3 +16,8 @@ func (unavailableBoundary) Verify(context.Context, Selection) error { return tas
 func (unavailableBoundary) Launch(context.Context, Selection) (Process, error) {
 	return nil, task.ErrUnavailable
 }
+
+// Revisions reads nothing where the Git metadata reader does not exist.
+type Revisions struct{}
+
+func (Revisions) Head(context.Context, task.Root) (string, error) { return "", task.ErrUnavailable }

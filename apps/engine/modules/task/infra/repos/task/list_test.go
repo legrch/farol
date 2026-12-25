@@ -3,6 +3,7 @@ package task
 import (
 	"bytes"
 	"errors"
+	"strconv"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -75,5 +76,215 @@ func TestATaskWithoutAParentIsStoredOnlyInAFreeFolder(t *testing.T) {
 		if parent == (task.Parent{}) && !errors.Is(err, task.ErrBusy) || parent != (task.Parent{}) && err != nil {
 			t.Fatal(parent, err)
 		}
+	}
+}
+
+func TestATaskWithoutAParentIsNotStoredInsideOrAroundABusyFolder(t *testing.T) {
+	for path, busy := range map[string]bool{"/fixture": true, "/fixture/writer/inner": true, "/fixture/writer-two": false} {
+		j, m := filesystemFixture(t)
+		filesystemLaunch(t, j, task.Codex)
+		writes := m.writes
+		i, prepared := filesystemCreate(task.Codex)
+		i.OperationID, i.TaskID, i.Admission.TaskID, i.Parent = "second", "second", "second", task.Parent{}
+		i.Binding.Writer.Path = path
+		prepared.ID, prepared.Admission.Binding, prepared.Parent, prepared.Binding = i.TaskID, i.Admission, i.Parent, i.Binding
+		_, err := j.Admit(filesystemCtx, i, 0, prepared)
+		if busy && (!errors.Is(err, task.ErrBusy) || m.writes != writes) || !busy && err != nil {
+			t.Fatal(path, err)
+		}
+	}
+}
+
+// A Chat may start such a pair, and a journal from before the rule may hold one.
+func TestStoredTasksInNestedFoldersAreReadAndStopped(t *testing.T) {
+	j, m := filesystemFixture(t)
+	outer := filesystemLaunch(t, j, task.Codex)
+	i, inner := filesystemCreate(task.Codex)
+	i.OperationID, i.TaskID, i.Admission.TaskID = "inner", "inner", "inner"
+	i.Binding.Writer.Path += "/inner"
+	inner.ID, inner.Admission.Binding, inner.Binding = i.TaskID, i.Admission, i.Binding
+	if _, err := j.Admit(filesystemCtx, i, 0, inner); err != nil {
+		t.Fatal(err)
+	}
+	ref := task.Reference{ThreadID: "inner-thread", TurnID: "inner-turn"}
+	inner.Reference, inner.Lifecycle, inner.DispatchID = ref, task.Running, i.OperationID
+	if err := j.Finish(filesystemCtx, i.OperationID, task.Receipt{State: task.Known, Reference: ref, Lifecycle: task.Running}, inner); err != nil {
+		t.Fatal(err)
+	}
+	again, err := newFilesystem(m, "dev")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rows, err := again.List(filesystemCtx); err != nil || len(rows) != 2 {
+		t.Fatal(rows, err)
+	}
+	for _, running := range []task.Task{outer, inner} {
+		before, err := again.Read(filesystemCtx, running.ID)
+		if err != nil || before.Task != running {
+			t.Fatal(before, err)
+		}
+		stop := task.Intent{OperationID: "stop-" + running.ID, TaskID: running.ID, Action: task.Cancel, Binding: running.Binding, Parent: running.Parent, Expected: running.Reference, Admission: running.Admission.Binding, Digest: i.Digest}
+		prepared := running
+		prepared.Admission.State = task.AdmissionRevoked
+		if admitted, err := again.Admit(filesystemCtx, stop, before.Revision, prepared); err != nil || !admitted.Claimed {
+			t.Fatal(running.ID, "cannot be stopped", err)
+		}
+	}
+}
+
+// A Chat neither starts nor goes on where a handed off task is at work, or may be.
+func TestAChatTakesNoFolderOfAHandedOffTask(t *testing.T) {
+	for path, busy := range map[string]bool{"/fixture/writer": true, "/fixture": true, "/fixture/writer/inner": true, "/fixture/writer-two": false} {
+		for _, ended := range []bool{false, true} {
+			j, m := filesystemFixture(t)
+			// The Chat's own task has completed a turn before.
+			filesystemLaunch(t, j, task.Codex)
+			chat := filesystemComplete(t, j)
+			i, handed := filesystemCreate(task.Codex)
+			i.OperationID, i.TaskID, i.Admission.TaskID, i.Parent = "handed", "handed", "handed", task.Parent{}
+			i.Binding.Writer.Path = path
+			handed.ID, handed.Admission.Binding, handed.Parent, handed.Binding = i.TaskID, i.Admission, i.Parent, i.Binding
+			if _, err := j.Admit(filesystemCtx, i, 0, handed); err != nil {
+				t.Fatal(path, err)
+			}
+			if ended {
+				ref := task.Reference{ThreadID: "handed-thread", TurnID: "handed-turn"}
+				handed.Reference, handed.Lifecycle, handed.DispatchID, handed.Admission.State = ref, task.Completed, i.OperationID, task.AdmissionClosed
+				if err := j.Finish(filesystemCtx, i.OperationID, task.Receipt{State: task.Known, Reference: ref, Lifecycle: task.Completed}, handed); err != nil {
+					t.Fatal(path, err)
+				}
+			}
+			writes, refused := m.writes, busy && !ended
+			before, err := j.Read(filesystemCtx, chat.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			next := task.Intent{OperationID: "next", TaskID: chat.ID, Action: task.Continue, Binding: chat.Binding, Parent: chat.Parent, Expected: chat.Reference, Admission: chat.Admission.Binding, Digest: i.Digest}
+			next.Admission.TaskEpoch, next.Admission.TurnID = 2, "next-turn"
+			prepared := chat
+			prepared.Admission = task.ExecutionAdmission{Binding: next.Admission, State: task.AdmissionActive}
+			_, err = j.Admit(filesystemCtx, next, before.Revision, prepared)
+			if errors.Is(err, task.ErrBusy) != refused || !refused && err != nil {
+				t.Fatal(path, ended, "continue", err)
+			}
+			create, started := filesystemCreate(task.Codex)
+			create.OperationID, create.TaskID, create.Admission.TaskID = "second", "second", "second"
+			started.ID, started.Admission.Binding = create.TaskID, create.Admission
+			_, err = j.Admit(filesystemCtx, create, 0, started)
+			if errors.Is(err, task.ErrBusy) != refused || !refused && err != nil {
+				t.Fatal(path, ended, "create", err)
+			}
+			if refused && m.writes != writes || j.Fenced() {
+				t.Fatal(path, ended, "a refusal was stored", m.writes-writes)
+			}
+		}
+	}
+}
+
+// A task without a parent goes on only while no other one took its folder.
+func TestAContinueIsStoredOnlyInAFreeFolder(t *testing.T) {
+	for _, taken := range []bool{false, true} {
+		j, _ := filesystemFixture(t)
+		i, prepared := filesystemCreate(task.Codex)
+		i.Parent, prepared.Parent = task.Parent{}, task.Parent{}
+		if _, err := j.Admit(filesystemCtx, i, 0, prepared); err != nil {
+			t.Fatal(err)
+		}
+		ref := filesystemReference(task.Codex, i.OperationID)
+		ended := prepared
+		ended.Reference, ended.Lifecycle, ended.DispatchID, ended.Admission.State = ref, task.Completed, i.OperationID, task.AdmissionClosed
+		if err := j.Finish(filesystemCtx, i.OperationID, task.Receipt{State: task.Known, Reference: ref, Lifecycle: task.Completed}, ended); err != nil {
+			t.Fatal(err)
+		}
+		if taken {
+			chat, next := filesystemCreate(task.Codex)
+			chat.OperationID, chat.TaskID, chat.Admission.TaskID = "chat", "chat", "chat"
+			next.ID, next.Admission.Binding = chat.TaskID, chat.Admission
+			if _, err := j.Admit(filesystemCtx, chat, 0, next); err != nil {
+				t.Fatal(err)
+			}
+		}
+		before, err := j.Read(filesystemCtx, i.TaskID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		i.OperationID, i.Action, i.Expected = "next", task.Continue, ref
+		i.Admission.TaskEpoch, i.Admission.TurnID = 2, "next-turn"
+		ended.Admission = task.ExecutionAdmission{Binding: i.Admission, State: task.AdmissionActive}
+		if _, err := j.Admit(filesystemCtx, i, before.Revision, ended); taken != errors.Is(err, task.ErrBusy) || !taken && err != nil {
+			t.Fatal(taken, err)
+		}
+	}
+}
+
+// The next turn of a Chat's Claude task is a resume. That it waits for the folder too is
+// older than this test, which only holds it: without the resume in Admit it fails.
+func TestTheFolderCheckHoldsForAResumeOfAChat(t *testing.T) {
+	for _, taken := range []bool{false, true} {
+		j, m := filesystemFixture(t)
+		launched := filesystemLaunch(t, j, task.Claude)
+		prepared := filesystemComplete(t, j)
+		if taken {
+			handed, next := filesystemCreate(task.Codex)
+			handed.OperationID, handed.TaskID, handed.Admission.TaskID, handed.Parent = "handed", "handed", "handed", task.Parent{}
+			next.ID, next.Admission.Binding, next.Parent = handed.TaskID, handed.Admission, handed.Parent
+			if _, err := j.Admit(filesystemCtx, handed, 0, next); err != nil {
+				t.Fatal(err)
+			}
+		}
+		before, err := j.Read(filesystemCtx, launched.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		i, _ := filesystemCreate(task.Claude)
+		i.OperationID, i.Action, i.Expected = "resume", task.Resume, launched.Reference
+		i.Admission.TaskEpoch, i.Admission.TurnID = 2, "next-turn"
+		prepared.Admission = task.ExecutionAdmission{Binding: i.Admission, State: task.AdmissionActive}
+		writes := m.writes
+		out, err := j.Admit(filesystemCtx, i, before.Revision, prepared)
+		if taken && (out != nil || !errors.Is(err, task.ErrBusy) || m.writes != writes) {
+			t.Fatal("resumed beside a handed off task", out, err)
+		}
+		if !taken && (err != nil || !out.Claimed) {
+			t.Fatal(out, err)
+		}
+	}
+}
+
+// The times are those of the retained events: of the create for the start, and
+// the last of any operation for what was heard last. A task without one has none.
+func TestListTellsWhenTheProviderFirstAndLastReported(t *testing.T) {
+	j, _ := filesystemFixture(t)
+	running := filesystemLaunch(t, j, task.Codex)
+	if rows, err := j.List(filesystemCtx); err != nil || rows[0].Started != 0 || rows[0].Seen != 0 {
+		t.Fatal(rows, err)
+	}
+	for n, at := range []uint64{300, 500} {
+		event := retainedEvent(running, uint64(n+1))
+		event.EventID, event.TimestampMillis = "event-"+strconv.Itoa(n), at
+		if err := j.RecordEvent(filesystemCtx, event); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if rows, err := j.List(filesystemCtx); err != nil || rows[0].Started != 300 || rows[0].Seen != 500 {
+		t.Fatal(rows, err)
+	}
+}
+
+// The end Codex reported of a turn is told beside the task, which nobody looked
+// at since.
+func TestListTellsTheEndCodexReportedOfTheTurn(t *testing.T) {
+	j, _ := filesystemFixture(t)
+	running := filesystemLaunch(t, j, task.Codex)
+	if rows, err := j.List(filesystemCtx); err != nil || rows[0].Reported != "" {
+		t.Fatal(rows, err)
+	}
+	ended := retainedEvent(running, 1)
+	ended.Kind, ended.ReportedLifecycle, ended.ItemID = task.ProviderTerminal, task.Interrupted, ""
+	if err := j.RecordEvent(filesystemCtx, ended); err != nil {
+		t.Fatal(err)
+	}
+	if rows, err := j.List(filesystemCtx); err != nil || rows[0].Reported != task.Interrupted || rows[0].Snapshot.Task.Lifecycle != task.Running {
+		t.Fatal(rows, err)
 	}
 }

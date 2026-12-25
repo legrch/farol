@@ -2,10 +2,12 @@ package workflow
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"unicode/utf8"
 
 	capabilityport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	wf "github.com/legrch/farol/apps/engine/modules/task/domain/workflow"
 )
 
@@ -100,6 +102,11 @@ func (s *Service) Tick(ctx context.Context, req TickCommand) (*TickResult, error
 				return effectErr
 			})
 			if !called {
+				v.outcomes[id] = wf.Outcome{State: wf.Unavailable}
+				continue
+			}
+			if errors.Is(err, task.ErrBusy) {
+				// Its folder is at work: nothing was stored, and a later round may start it.
 				v.outcomes[id] = wf.Outcome{State: wf.Unavailable}
 				continue
 			}
