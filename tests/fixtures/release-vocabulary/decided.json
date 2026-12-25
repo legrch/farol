@@ -14,7 +14,12 @@
     },
     {
       "why": "Text of the implementation: a path segment, a set of characters, a layout or an operation name. No file holds it as a value.",
-      "added": ["computer", "go-core", "mutation-leftovers"]
+      "added": [
+        "computer",
+        "go-core",
+        "mutation-leftovers",
+        "retired-mutations"
+      ]
     },
     {
       "why": "The stored types reachable from the codec were compared with the release's: the process intent keeps its wire form, and its binding moved from app/port.TaskBinding to domain/authority.Binding with the same members. Names of the domain packages the codec imports, which declare more than it writes: refusals, inputs, hashed and in-memory types.",
@@ -1836,6 +1841,10 @@
         "Unknown",
         "unresolved-"
       ]
+    },
+    {
+      "why": "A refusal or an error that is answered to the caller, and not written into the store.",
+      "added": ["COMPUTER_MUTATION_STORE_UNAVAILABLE", "UPDATE_WORK_PENDING"]
     }
   ],
   "release-journal": [
