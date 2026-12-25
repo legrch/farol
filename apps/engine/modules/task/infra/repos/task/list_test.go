@@ -79,6 +79,59 @@ func TestATaskWithoutAParentIsStoredOnlyInAFreeFolder(t *testing.T) {
 	}
 }
 
+func TestATaskWithoutAParentIsNotStoredInsideOrAroundABusyFolder(t *testing.T) {
+	for path, busy := range map[string]bool{"/fixture": true, "/fixture/writer/inner": true, "/fixture/writer-two": false} {
+		j, m := filesystemFixture(t)
+		filesystemLaunch(t, j, task.Codex)
+		writes := m.writes
+		i, prepared := filesystemCreate(task.Codex)
+		i.OperationID, i.TaskID, i.Admission.TaskID, i.Parent = "second", "second", "second", task.Parent{}
+		i.Binding.Writer.Path = path
+		prepared.ID, prepared.Admission.Binding, prepared.Parent, prepared.Binding = i.TaskID, i.Admission, i.Parent, i.Binding
+		_, err := j.Admit(filesystemCtx, i, 0, prepared)
+		if busy && (!errors.Is(err, task.ErrBusy) || m.writes != writes) || !busy && err != nil {
+			t.Fatal(path, err)
+		}
+	}
+}
+
+// A Chat may start such a pair, and a journal from before the rule may hold one.
+func TestStoredTasksInNestedFoldersAreReadAndStopped(t *testing.T) {
+	j, m := filesystemFixture(t)
+	outer := filesystemLaunch(t, j, task.Codex)
+	i, inner := filesystemCreate(task.Codex)
+	i.OperationID, i.TaskID, i.Admission.TaskID = "inner", "inner", "inner"
+	i.Binding.Writer.Path += "/inner"
+	inner.ID, inner.Admission.Binding, inner.Binding = i.TaskID, i.Admission, i.Binding
+	if _, err := j.Admit(filesystemCtx, i, 0, inner); err != nil {
+		t.Fatal(err)
+	}
+	ref := task.Reference{ThreadID: "inner-thread", TurnID: "inner-turn"}
+	inner.Reference, inner.Lifecycle, inner.DispatchID = ref, task.Running, i.OperationID
+	if err := j.Finish(filesystemCtx, i.OperationID, task.Receipt{State: task.Known, Reference: ref, Lifecycle: task.Running}, inner); err != nil {
+		t.Fatal(err)
+	}
+	again, err := newFilesystem(m, "dev")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rows, err := again.List(filesystemCtx); err != nil || len(rows) != 2 {
+		t.Fatal(rows, err)
+	}
+	for _, running := range []task.Task{outer, inner} {
+		before, err := again.Read(filesystemCtx, running.ID)
+		if err != nil || before.Task != running {
+			t.Fatal(before, err)
+		}
+		stop := task.Intent{OperationID: "stop-" + running.ID, TaskID: running.ID, Action: task.Cancel, Binding: running.Binding, Parent: running.Parent, Expected: running.Reference, Admission: running.Admission.Binding, Digest: i.Digest}
+		prepared := running
+		prepared.Admission.State = task.AdmissionRevoked
+		if admitted, err := again.Admit(filesystemCtx, stop, before.Revision, prepared); err != nil || !admitted.Claimed {
+			t.Fatal(running.ID, "cannot be stopped", err)
+		}
+	}
+}
+
 // A task without a parent goes on only while no other one took its folder.
 func TestAContinueIsStoredOnlyInAFreeFolder(t *testing.T) {
 	for _, taken := range []bool{false, true} {

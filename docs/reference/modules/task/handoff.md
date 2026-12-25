@@ -87,8 +87,12 @@ and last before the write to Codex. What the started turn reports later is store
 under the grant alone.
 
 One thing is told across grants. A create is refused with `TASK_PROJECT_BUSY`
-while a task writes to the same folder, or may, whoever started it. The journal
+while a task writes to the same folder, or may, whoever started it. A folder
+inside that one or around it counts as the same: `/a/b` and `/a/b/c` exclude each
+other, `/a/b` and `/a/bc` do not. A worktree below its project is such a folder.
+Paths that differ in letter case only are different, as for a grant. The journal
 checks that in the update that stores the create, and the same for a continue.
+Two such tasks that it already holds stay readable, and each can be stopped.
 The refusal names no task. A Chat does not ask the same: it can start a task in a
 folder that is busy.
 

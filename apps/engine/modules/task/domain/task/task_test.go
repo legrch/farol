@@ -68,6 +68,31 @@ func TestAFolderIsBoundByItsPath(t *testing.T) {
 	}
 }
 
+func TestATaskOccupiesTheFoldersInsideAndAroundItsOwn(t *testing.T) {
+	for _, c := range []struct {
+		one, other string
+		want       bool
+	}{
+		{"/a/b", "/a/b", true},
+		{"/a/b", "/a/b/c/d", true},
+		{"/", "/a", true},
+		{"/a/b", "/a/bc", false},
+		{"/a/b", "/a/c", false},
+		{"/a/b", "/a/B", false},
+	} {
+		for _, pair := range [][2]string{{c.one, c.other}, {c.other, c.one}} {
+			running := Task{Binding: Binding{Writer: Root{Path: pair[0]}}, Lifecycle: Running}
+			if running.Occupies(Root{Path: pair[1]}, "") != c.want {
+				t.Fatal(pair, "want", c.want)
+			}
+			running.Lifecycle = Completed
+			if running.Occupies(Root{Path: pair[1]}, "") {
+				t.Fatal(pair, "an ended task keeps a folder")
+			}
+		}
+	}
+}
+
 func TestARefusalSettlesOnlyWhatLeftNoTrace(t *testing.T) {
 	thread, turn := Reference{ThreadID: "thread"}, Reference{ThreadID: "thread", TurnID: "turn"}
 	other, notSent := Receipt{State: Rejected, Code: "TASK_PROVIDER_REFUSED"}, Receipt{State: Rejected, Code: NotSent}

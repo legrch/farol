@@ -150,9 +150,18 @@ func (t Task) Allows(a Action, c Capabilities) bool {
 }
 
 // Occupies says that a worker of the task writes to the folder, or may: it runs,
-// or an operation of it is pending.
+// or an operation of it is pending. A worker writes below its folder too, so a
+// folder inside another one is occupied with it.
 func (t Task) Occupies(folder Root, pending string) bool {
-	return t.Binding.Writer.Path == folder.Path && (pending != "" || t.Lifecycle == Running || t.Lifecycle == Unknown)
+	return overlap(t.Binding.Writer.Path, folder.Path) && (pending != "" || t.Lifecycle == Running || t.Lifecycle == Unknown)
+}
+
+// overlap says that two folders are one, or that one contains the other. Paths are
+// compared by their parts and byte by byte, as a binding is: Farol does not guess
+// whether a volume tells letter case apart.
+func overlap(a, b string) bool {
+	a, b = strings.TrimRight(a, "/")+"/", strings.TrimRight(b, "/")+"/"
+	return strings.HasPrefix(a, b) || strings.HasPrefix(b, a)
 }
 
 type Intent struct {
@@ -214,7 +223,8 @@ var ErrInvalid = errors.New("TASK_INVALID")
 var ErrConflict = errors.New("TASK_OPERATION_CONFLICT")
 var ErrUnavailable = errors.New("TASK_UNAVAILABLE")
 
-// ErrBusy refuses a second worker in a folder that a task occupies.
+// ErrBusy refuses a second worker in a folder that a task occupies, or in one inside or
+// around it.
 var ErrBusy = errors.New("TASK_PROJECT_BUSY")
 var ErrUnsupported = errors.New("TASK_CAPABILITY_UNAVAILABLE")
 var ErrUnknown = errors.New("TASK_OUTCOME_UNKNOWN")

@@ -330,7 +330,7 @@ const causes = table([
   ],
   [
     "TASK_PROJECT_BUSY",
-    "A task already works in this folder: see it with coding_task_list.",
+    "A task already works in this folder, or in one inside or around it: see it with coding_task_list.",
   ],
   [
     "TASK_REVISION_CHANGED",
