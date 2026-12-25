@@ -58,7 +58,7 @@ const MUST = [
   /^run-live-release-helper journal-rename-after 5$/u,
   /^run-live-release-helper exchange-after/u,
   /^run-live-release-helper open-before/u,
-  /^app2 /u,
+  /^app2 request releases/u,
 ];
 
 /**
@@ -136,6 +136,13 @@ async function owner(
   let downloads = 0;
   let restarts = 0;
   let checks = 0;
+  // The new release is at rest after the check its launch makes, and that check
+  // shows only once the engine took it: idle alone may come before it. With a
+  // kill the owner stays for its place, and a place that never comes fails.
+  const settled = () =>
+    kill
+      ? !pending
+      : mac.trace().some((line) => /^app2 request releases/u.test(line));
   const end = performance.now() + 60_000;
   let installed = "old";
   const press = (to: App, command: object) => {
@@ -189,7 +196,7 @@ async function owner(
     const view = app.view();
     if (view?.phase === "idle") {
       if (mac.running() === releases.new.version) {
-        if (helpers(mac).length === 0) break;
+        if (helpers(mac).length === 0 && settled()) break;
         await delay(20);
       } else if (checks++ < 4) await press(app, { kind: "check" });
       else {
