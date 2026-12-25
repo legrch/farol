@@ -1,4 +1,5 @@
 import { commandAllowed } from "../../src/ui/renderer/command-eligibility";
+import { actionFeedback } from "../../apps/desktop/renderer/intents";
 import { describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import type {
@@ -7,7 +8,10 @@ import type {
   WindowSnapshot,
 } from "../../src/ui/renderer/contract";
 import type { ProductSettings } from "../../src/pkg/product-settings/contract";
-import { setupStepCheck } from "../../src/ui/renderer/setup-gate";
+import {
+  folderRefusal,
+  setupStepCheck,
+} from "../../src/ui/renderer/setup-gate";
 import type { SetupCheckpoint } from "../../src/ui/renderer/setup-checklist";
 import {
   buildId,
@@ -105,6 +109,39 @@ it.each([
     expect(result.actionError?.cause).toBe(cause);
   },
 );
+it.each(["start", "repair", "save-and-connect"])(
+  "says a refused Connect was not made (%s)",
+  async (kind) => {
+    const id = `settings:connector.${kind}:`;
+    const intent: Intent = {
+      id,
+      state: "refused",
+      code: "AUTHORITY_CHANGE_IN_PROGRESS",
+    };
+    const said =
+      "Not connected: another change in Farol is not finished. Try again later; if this stays, export a diagnostic for support.";
+    const h = await mount({ step: "connection" });
+    const snapshot = syntheticSnapshot(
+      h.c.getSnapshot(),
+      "connection",
+      "missing",
+    );
+    expect(
+      setupStepCheck({ ...snapshot, intents: { [id]: intent } }, "connection")
+        .cause,
+    ).toBe(said);
+    // The ChatGPT check's gate leaves the connection's commands out; its page
+    // shows their answer in these words.
+    expect(actionFeedback(intent)).toBe(said);
+  },
+);
+it("keeps the sentence of an access change refused beside another", () => {
+  const id = "settings:computer.update-access:";
+  const code = "AUTHORITY_CHANGE_IN_PROGRESS";
+  expect(folderRefusal({ id, state: "refused", code })).toBe(
+    "Not changed: another change in Farol is not finished. Try again later; if this stays, export a diagnostic for support.",
+  );
+});
 it("says when a start refused for the number made lately can be tried again", async () => {
   const h = await mount({ step: "connection" });
   // Nothing connected: a start that was refused leaves no check to stand on.

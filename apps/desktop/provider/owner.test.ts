@@ -1,6 +1,8 @@
 // What the host, the page, the task and the record get when an answer of the
 // turn owner never comes or is rejected. The provider and the conversation runner
 // are real; the owner, the page, the relay and the task are stand-ins.
+import { subscribe, unsubscribe } from "node:diagnostics_channel";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { claimedSurfaces } from "../../../tests/support/owner";
 
@@ -266,6 +268,29 @@ async function trips(of: CodexChatGptProviderRuntime) {
       })
     ).text();
   }
+}
+
+// Follows the next turn's response until the provider's own side of it is closed:
+// only then does the provider know that the host left. An answer on another
+// connection does not prove that.
+function hostGone(): () => Promise<void> {
+  const responses: ServerResponse[] = [];
+  const started = (message: unknown) => {
+    const { request, response } = message as {
+      request: IncomingMessage;
+      response: ServerResponse;
+    };
+    if (request.url === "/v1/responses") responses.push(response);
+  };
+  subscribe("http.server.request.start", started);
+  return async () => {
+    unsubscribe("http.server.request.start", started);
+    expect(responses).toHaveLength(1);
+    await vi.waitFor(
+      () => expect(responses.every(({ destroyed }) => destroyed)).toBe(true),
+      { timeout: 10_000 },
+    );
+  };
 }
 
 // The function call a response ended with.
@@ -630,6 +655,7 @@ describe.each(["claim", "start"] as const)(
         const owner = holding(step, gate.answer, []);
         const route = await compose(owner.wrap, { answerMs: ANSWER_MS });
         const host = new AbortController();
+        const gone = cause === "lost" ? hostGone() : null;
         void route
           .post(request(), "/v1/responses", host.signal)
           .then((response) => response.text())
@@ -640,7 +666,7 @@ describe.each(["claim", "start"] as const)(
         else if (cause === "expired") expire();
         else {
           host.abort();
-          await trips(route.provider);
+          await gone!();
         }
         gate.open();
 

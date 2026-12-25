@@ -771,7 +771,7 @@ describe("parallel pull request graph", () => {
       expect(pr.jobs[id]["timeout-minutes"]).toBe(20);
     expect(pr.jobs.portable["timeout-minutes"]).toBe(2);
     expect(pr.jobs.portable_core["timeout-minutes"]).toBe(2);
-    expect(pr.jobs.native["timeout-minutes"]).toBe(25);
+    expect(pr.jobs.native["timeout-minutes"]).toBe(60);
     expect(JSON.stringify(pr)).not.toMatch(/actions\/cache|upload-artifact/u);
   });
 
