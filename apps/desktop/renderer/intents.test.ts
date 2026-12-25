@@ -53,6 +53,15 @@ describe("a connection that was not made", () => {
     );
     expect(actionFeedback(refused)).toContain("could not be completed");
   });
+
+  it.each(["settings:connector.repair:", "settings:chatgpt.open-browser:"])(
+    "says that %s found the settings unusable",
+    (id) => {
+      expect(
+        actionFeedback(intent(id, "refused", "SETTINGS_UNAVAILABLE")),
+      ).toContain("Farol could not use its settings just now. Try again");
+    },
+  );
 });
 
 describe("intention", () => {

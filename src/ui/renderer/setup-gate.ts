@@ -8,6 +8,7 @@ import {
 } from "../remedy";
 import {
   unresolvedWorkspaceRootChange,
+  SETTINGS_UNUSABLE,
   workspaceCheckRefusalReason,
   workspaceRootChangeRemedy,
 } from "../root";
@@ -736,7 +737,7 @@ export function setupStepCheck(
               ? workspaceCheckRefusalReason(refusal?.code)
               : null) ??
             (refusal?.code === "SETTINGS_UNAVAILABLE" && confirmed
-              ? "Farol could not use its settings just now. Try again; if it keeps failing, quit and reopen Farol."
+              ? SETTINGS_UNUSABLE
               : null) ??
             (confirmed && !blockingRefusal
               ? "The action could not be completed. Check the setup guide before trying again."
