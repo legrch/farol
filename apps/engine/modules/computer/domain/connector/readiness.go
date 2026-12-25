@@ -21,6 +21,34 @@ func (s Settings) Uncertain() bool {
 	return s.Connector.runtimeUnknown() || s.Connect.OutcomeUnknown && !s.Connector.AppPending()
 }
 
+// Running reports a complete connector whose saved runtime is ready under this
+// build and the current generations.
+func (s Settings) Running(buildID string) bool {
+	runtime := s.Connector.Runtime
+	return s.Connector.Configured() && runtime != nil && runtime.State == RuntimeReady && runtime.BuildID == buildID &&
+		runtime.ComputerGeneration == s.Computer.Generation && runtime.ConnectorGeneration == s.Connector.Generation
+}
+
+// Answered reports that the chosen app answered over that runtime for the
+// selected folder, and that no other challenge was prepared since.
+func (s Settings) Answered(buildID string) bool {
+	connector := s.Connector
+	runtime, attachment, challenge, verified := connector.Runtime, connector.Attachment, connector.Challenge, s.Connect.Verified
+	_, chosen := connector.SelectedApp()
+	return s.Running(buildID) && chosen && !s.Connect.OutcomeUnknown &&
+		attachment != nil && attachment.BuildID == buildID && attachment.TunnelID == *connector.TunnelID &&
+		attachment.ConnectorGeneration == connector.Generation &&
+		attachment.ComputerGeneration == s.Computer.Generation &&
+		attachment.RuntimeGeneration == runtime.RuntimeGeneration &&
+		s.Computer.Selected(attachment.WorkspaceID) &&
+		verified != nil && verified.BuildID == buildID && verified.ConfigRevision == connector.Generation &&
+		verified.RuntimeGeneration == runtime.RuntimeGeneration && same(verified.WorkspaceID, attachment.WorkspaceID) &&
+		(challenge == nil || challenge.BuildID == buildID &&
+			challenge.ComputerGeneration == s.Computer.Generation &&
+			challenge.RuntimeGeneration == runtime.RuntimeGeneration &&
+			challenge.ChallengeSHA256 == attachment.ChallengeSHA256)
+}
+
 // pendingReadiness is the Connect step a connector change leaves behind. The
 // unknown flag is carried forward, never derived away, so a change that does
 // not own it cannot clear it. An empty needsAction picks the next setup step.

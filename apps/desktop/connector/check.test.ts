@@ -170,13 +170,8 @@ function build(mode: "pending" | "attached" = "pending") {
         },
       };
     }),
-    attempted: vi.fn(async (_body: Record<string, unknown>) => ({
-      result: { ok: true, snapshot: owner.snapshot() },
-      answer: { status: "done", attempted: false },
-    })),
-    custody: vi.fn(
-      (call: "attach" | "attempted", body: Record<string, unknown>): unknown =>
-        owner[call](body),
+    custody: vi.fn((call: "attach", body: Record<string, unknown>): unknown =>
+      owner[call](body),
     ),
   };
   const runtime = {
@@ -958,31 +953,6 @@ describe("testConnectionCommand prerequisites inside the first claim", () => {
     await expect(prepared(f)).resolves.toMatchObject({
       documentDigest: expect.any(String),
     });
-  });
-
-  it("refuses when the challenge already holds a claim of the app check", async () => {
-    const f = build();
-    f.owner.attempted.mockResolvedValue({
-      result: { ok: true, snapshot: f.owner.snapshot() },
-      answer: { status: "done", attempted: true },
-    });
-    expect(await f.check.testConnectionCommand(command)).toEqual(
-      failure("CONNECTION_CHECK_ALREADY_ATTEMPTED"),
-    );
-    expect(f.owner.attempted).toHaveBeenCalledExactlyOnceWith({
-      challengeSha256: f.connector.challenge!.challengeSha256,
-    });
-    expect(f.route.runReadonlyTask).not.toHaveBeenCalled();
-  });
-
-  it("does not ask for a claim when Go already holds the proof", async () => {
-    const f = build("attached");
-    f.state.observed = f.proofFor(
-      f.connector.attachment!.challengeSha256,
-      fixtureWorkspaceId,
-    );
-    await f.check.testConnectionCommand(command);
-    expect(f.owner.attempted).not.toHaveBeenCalled();
   });
 
   it("selects bootstrap with the challenge value when Go holds no proof", async () => {

@@ -586,7 +586,11 @@ it.each(["legacy-claim", "pending-original"])(
   "Main %s preserves source custody and performs no Send",
   async (kind) => {
     const f = fixture();
-    if (kind === "legacy-claim") f.legacyExists.mockResolvedValue(true);
+    // Go finds the claim before it stores an attempt.
+    if (kind === "legacy-claim")
+      f.core.claimConnectionCheck.mockRejectedValueOnce(
+        new BridgeError("refused", "CONNECTION_CHECK_ALREADY_ATTEMPTED"),
+      );
     if (kind === "pending-original") {
       f.settings.setup.connect.outcomeUnknown = true;
       f.core.claimConnectionCheck.mockRejectedValueOnce(
@@ -602,6 +606,7 @@ it.each(["legacy-claim", "pending-original"])(
           ? { error: "CONNECTION_CHECK_ALREADY_ATTEMPTED" }
           : {}),
     });
+    expect(f.legacyExists).not.toHaveBeenCalled();
     expect(f.sends()).toBe(0);
     expect(f.published()).toBe(0);
     expect(f.context.chatGptTaskAdmission).toBe(false);

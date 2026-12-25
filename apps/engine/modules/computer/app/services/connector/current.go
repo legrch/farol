@@ -18,28 +18,16 @@ type CurrentResult struct {
 	ConnectorGeneration, ComputerGeneration uint64
 }
 
-// Current answers the first cause that keeps the connector from carrying a Full
-// check, by the names and in the order of a Ping. It adds what only a Full check
-// waits for: a Setup step or a folder edit of unknown outcome. The message of a
-// Full check carries no challenge, so whether the connector could answer one is
-// not asked, and nothing is made or written.
+// Current judges a Full check as a Ping is judged, and answers its first cause. It
+// adds what only a Full check waits for: a Setup step or a folder edit of unknown
+// outcome. Nothing is recorded, held or made for a check.
 func (o *ConnectionCheckOwner) Current(ctx context.Context, _ CurrentQuery) (*CurrentResult, error) {
 	if o == nil || o.readiness == nil {
 		return nil, check.CheckUnreadable
 	}
-	r := o.readiness
-	shown := r.Records.Current(ctx)
-	if shown == nil {
-		return nil, check.CheckUnreadable
-	}
-	held, err := settings.Held(shown)
+	shown := o.readiness.Records.Current(ctx)
+	held, err := o.judged(ctx, shown, shown != nil && settings.Unfinished(shown))
 	if err != nil {
-		return nil, check.CheckUnreadable
-	}
-	facts := check.SavedCheckFacts(held, r.BuildID)
-	facts.Running = r.Process.Running(ctx)
-	facts.Unresolved = facts.Unresolved || settings.Unfinished(shown) || r.Process.Unconfirmed(ctx)
-	if err = facts.Refusal(); err != nil {
 		return nil, err
 	}
 	app, _ := held.Connector.SelectedApp()

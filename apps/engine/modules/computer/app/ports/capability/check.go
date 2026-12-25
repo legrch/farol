@@ -19,10 +19,19 @@ type CheckRecords interface {
 
 // CheckProcess is the connector process as a connection check asks about it.
 type CheckProcess interface {
-	Running(context.Context) bool
+	// Serving reports a client under way whose end was not seen. One that ended
+	// is under way until a Stop settles it, and answers nothing.
+	Serving(context.Context) bool
 	// Unconfirmed reports an earlier process effect of unknown outcome, or a
 	// client whose end was not seen.
 	Unconfirmed(context.Context) bool
+}
+
+// CheckClaims are the single-use claims of the challenges as a connection check
+// asks them.
+type CheckClaims interface {
+	// Claimed reports whether the challenge is consumed.
+	Claimed(challengeSHA256 string) (bool, error)
 }
 
 // VerificationOwner is a slot's participant owner as its verification and

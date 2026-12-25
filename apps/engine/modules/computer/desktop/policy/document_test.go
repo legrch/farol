@@ -173,6 +173,68 @@ func TestAPublicationIsMadeUnderTheAuthority(t *testing.T) {
 	}
 }
 
+// A first Finish is judged over the document and the running build. The desktop
+// states only the sign-in, and a claim beside it is no input.
+func TestAFirstFinishIsJudgedHere(t *testing.T) {
+	build := strings.Repeat("a", 64)
+	o := &owner{t: t, outcome: service.Outcome{Status: service.Done, Document: kept(t, ""), Sequence: 3,
+		Served: peer.Served{Kind: peer.ServedNone}}}
+	d := Document{Owner: o, BuildID: build, Claim: Lifetime(), Hold: unheld}
+	operations := 0
+	ask := func(input string) string {
+		t.Helper()
+		operations++
+		o.change = nil
+		body, err := json.Marshal(wire.SettingsDocumentChange{Kind: "journey", Input: input})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, answer := call(t, d, "computer.settings.document.change", "op-finish-"+strconv.Itoa(operations), string(body))
+		if answer.Code != nil {
+			return *answer.Code
+		}
+		return answer.Status
+	}
+	const reading = `{"documentGeneration":1,"sequence":1}`
+	seen := func(state, build string) string {
+		return `{"currentStep":"connect","dismissed":true,"signIn":{"state":"` + state + `","binding":` + reading +
+			`,"check":{"buildId":"` + build + `","binding":` + reading + `}}}`
+	}
+	value, err := domain.Decode([]byte(strings.NewReplacer("#B", build, "#F", "folder").Replace(`{
+		"computer":{"generation":1,"workspaces":[{"workspaceId":"#F","rootIdentity":{"device":"1","inode":"2"},
+			"accessCheck":{"buildId":"#B","computerGeneration":1,"rootIdentity":{"device":"1","inode":"2"}}}],"pendingEdit":null},
+		"connectors":{"secureMcp":{"generation":1,"tunnelId":"t","tunnelClient":{},"credential":"stored",
+			"chatgptApp":{"name":"Farol","tunnelId":"t","connectorGeneration":1},
+			"runtime":{"state":"ready","connectorGeneration":1,"computerGeneration":1,"runtimeGeneration":"r","buildId":"#B"},
+			"challenge":null,"attachment":{"tunnelId":"t","workspaceId":"#F","connectorGeneration":1,"computerGeneration":1,
+				"runtimeGeneration":"r","buildId":"#B","challengeSha256":"c"}}},
+		"setup":{"chatgpt":{"reachable":"reachable","verified":{"buildId":"#B"}},
+			"computer":{"reachable":"reachable","verified":{"buildId":"#B","configRevision":1,"workspaceId":"#F"}},
+			"connect":{"verified":{"buildId":"#B","configRevision":1,"workspaceId":"#F","runtimeGeneration":"r"}}}}`)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	complete, _ := value.(*domain.Object)
+	if ask(seen("authenticated", build)) != "done" || !o.change.Finishing || !o.change.Proof(complete) {
+		t.Fatal("a complete setup")
+	}
+	if o.change.Proof(kept(t, "")) || o.change.Proof(complete.With("connectors.secureMcp.attachment", nil)) {
+		t.Fatal("the desktop's sign-in stood for the document")
+	}
+	for name, input := range map[string]string{
+		"signed out":    seen("signed_out", build),
+		"another build": seen("authenticated", strings.Repeat("b", 64)),
+		"nothing seen":  `{"currentStep":"connect","dismissed":true,"signIn":null}`,
+	} {
+		if ask(input) != "done" || !o.change.Finishing || o.change.Proof(complete) {
+			t.Error("complete with", name)
+		}
+	}
+	if code := ask(`{"currentStep":"connect","dismissed":true,"signIn":null,"complete":true}`); code != "SETTINGS_INPUT_INVALID" || o.change != nil {
+		t.Error("the desktop's own judgement was read", code)
+	}
+}
+
 func TestDocumentMethods(t *testing.T) {
 	document := kept(t, "")
 	o := &owner{t: t, outcome: service.Outcome{Status: service.Done, Document: document, Sequence: 3}}
@@ -244,7 +306,7 @@ func TestOnlyWhatTheDesktopRecordsIsReadFromIt(t *testing.T) {
 	digest := strings.Repeat("a", 64)
 	const folder, identity = `"workspaceId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"`, `"rootIdentity":{"device":"1","inode":"2"}`
 	recorded := map[string]string{
-		"capture": `{}`, "general": "", "visitStep": `{"step":"chatgpt"}`, "journey": `{"currentStep":"verify","dismissed":false,"complete":false}`,
+		"capture": `{}`, "general": "", "visitStep": `{"step":"chatgpt"}`, "journey": `{"currentStep":"verify","dismissed":false,"signIn":null}`,
 		"observeChatGpt": `{"observation":{"state":"signed_out"},"preserve":false}`,
 		"selectClient":   `{"executablePath":"/x","executableSha256":"` + digest + `","version":"1.0.0","protocol":"openai-tunnel-client/v1"}`,
 		"selectApp":      `{"name":"Farol","tunnelId":"tunnel_fixture","connectorGeneration":1}`,

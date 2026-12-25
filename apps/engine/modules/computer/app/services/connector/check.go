@@ -126,7 +126,7 @@ func (o *ConnectionCheckOwner) Prepare(ctx context.Context, id string, selected 
 		return check.Entry{}, "", check.ErrRefused
 	}
 	current, err := o.native.CurrentConnectionCheck(ctx)
-	if err != nil || ctx.Err() != nil {
+	if err != nil || current.ProofUnconfirmed || ctx.Err() != nil {
 		return check.Entry{}, "", check.ErrRefused
 	}
 	if selected.ChallengeDigest != current.ChallengeDigest ||

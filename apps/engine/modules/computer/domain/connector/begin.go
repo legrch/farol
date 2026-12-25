@@ -8,7 +8,8 @@ type CheckRefusal string
 func (r CheckRefusal) Error() string { return string(r) }
 
 const (
-	// CheckUnreadable: the settings cannot be read now.
+	// CheckUnreadable: the settings, or what the connector holds, cannot be read
+	// now.
 	CheckUnreadable CheckRefusal = "CONNECTION_CHECK_HOST_NOT_READY"
 	// CheckUnresolved: an earlier effect has no known outcome.
 	CheckUnresolved CheckRefusal = "CONNECTION_CHECK_SETUP_UNRESOLVED"
@@ -21,8 +22,9 @@ const (
 	CheckAppRequired CheckRefusal = "CONNECTOR_APP_TARGET_REQUIRED"
 	// CheckOwnerChanged: the connector was proved over another folder.
 	CheckOwnerChanged CheckRefusal = "CONNECTION_CHECK_OWNER_CHANGED"
-	// CheckChallengeUsed: the connector holds no proof, and the settings do not
-	// hold the one challenge it was started with. Only a new start makes another.
+	// CheckChallengeUsed: the connector holds no proof, and the one challenge it
+	// was started with was used or is not the one the settings hold. Only a new
+	// start makes another.
 	CheckChallengeUsed CheckRefusal = "CONNECTION_CHECK_ALREADY_ATTEMPTED"
 )
 
@@ -38,7 +40,7 @@ type CheckFacts struct {
 	// RuntimeCurrent: the saved runtime is ready, and is of this build and of the
 	// current generations.
 	RuntimeCurrent bool
-	// Running: a tunnel client is under way.
+	// Running: a tunnel client is under way and was not seen to end.
 	Running bool
 	// AppChosen: the owner chose the ChatGPT app for this tunnel.
 	AppChosen bool
@@ -93,10 +95,10 @@ func (c Computer) CheckFolder() *string {
 
 // CheckEvidence is what the running connector can be checked by: the digest of
 // the challenge it was started with and, once that was answered, the proof and the
-// folder it is over.
+// folder it is over. Spent says that the challenge was used, whatever became of it.
 type CheckEvidence struct {
 	ChallengeSHA256 string
-	Proved          bool
+	Spent, Proved   bool
 	WorkspaceID     string
 }
 
@@ -110,7 +112,7 @@ func (s Settings) Confirmable(evidence CheckEvidence) error {
 	case evidence.Proved && (folder == nil) != (evidence.WorkspaceID == ""),
 		evidence.Proved && folder != nil && *folder != evidence.WorkspaceID:
 		return CheckOwnerChanged
-	case !evidence.Proved && (challenge == nil || challenge.ChallengeSHA256 != evidence.ChallengeSHA256):
+	case !evidence.Proved && (evidence.Spent || challenge == nil || challenge.ChallengeSHA256 != evidence.ChallengeSHA256):
 		return CheckChallengeUsed
 	}
 	return nil

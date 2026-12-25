@@ -76,7 +76,7 @@ const text = (state: State): string => {
     if (state.code === "CONNECTION_CHECK_SETUP_UNRESOLVED")
       return "A Setup connection step has an unconfirmed outcome. Nothing was sent. Resolve it in Setup first; pinging again will not clear it.";
     if (state.code === "CONNECTION_CHECK_ALREADY_ATTEMPTED")
-      return "This one-time setup challenge was already used by an earlier check. Nothing was sent. Reconnect to prepare a new challenge: choose Prepare new test in Setup under Add to ChatGPT. Then ping again.";
+      return "This one-time setup challenge was already used by an earlier check. Nothing was sent. In Setup under Connect this Mac, choose Disconnect, then Connect. Then ping again.";
     if (state.code === "CONNECTION_CHECK_BLOCKED")
       return "Farol's check record refused this ping. Nothing was sent. If this keeps happening, quit and reopen Farol.";
     return (

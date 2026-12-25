@@ -10,10 +10,7 @@ import (
 )
 
 func TestTheConnectionOfAFullCheckIsTheRunningOne(t *testing.T) {
-	owner, store, native, slot, ready := judging(t)
-	// It carries no challenge: neither a used one nor a silent connector counts.
-	ready.document = ready.document.With("connectors.secureMcp.challenge", nil)
-	native.silent = check.ErrUnknown
+	owner, store, _, slot, ready := judging(t)
 	asked := ready.document
 	first, err := owner.Current(ctx, connector.CurrentQuery{})
 	if err != nil || *first != (connector.CurrentResult{App: "app", RuntimeGeneration: "live", ConnectorGeneration: 1, ComputerGeneration: 1}) {
@@ -70,6 +67,37 @@ func TestAFullCheckIsRefusedByItsFirstCause(t *testing.T) {
 			row.change(ready)
 			if got, err := owner.Current(ctx, connector.CurrentQuery{}); got != nil || !errors.Is(err, row.want) {
 				t.Fatal(got, err)
+			}
+		})
+	}
+}
+
+// The rules of a Ping hold for it too: each state here refuses both by one code.
+func TestAFullCheckIsRefusedWhereAPingIs(t *testing.T) {
+	for name, row := range map[string]struct {
+		change func(*readyDouble, *checkNativeDouble)
+		want   error
+	}{
+		"a client that ended":               {func(d *readyDouble, _ *checkNativeDouble) { d.running = false }, check.CheckNotRunning},
+		"a connector that cannot answer":    {func(_ *readyDouble, n *checkNativeDouble) { n.silent = check.ErrUnknown }, check.CheckUnreadable},
+		"a verification that gave no proof": {func(_ *readyDouble, n *checkNativeDouble) { n.binding.ProofUnconfirmed = true }, check.CheckChallengeUsed},
+		"a claimed challenge":               {func(d *readyDouble, _ *checkNativeDouble) { d.claimed = checkDigest }, check.CheckChallengeUsed},
+		"claims that cannot be read":        {func(d *readyDouble, _ *checkNativeDouble) { d.unclaimable = errors.New("unsafe") }, check.CheckUnreadable},
+		"a proof over another folder": {func(_ *readyDouble, n *checkNativeDouble) {
+			n.binding.ProofCurrent, n.binding.ProofWorkspaceID = true, "other"
+		}, check.CheckOwnerChanged},
+	} {
+		t.Run(name, func(t *testing.T) {
+			owner, store, native, slot, ready := judging(t)
+			row.change(ready, native)
+			if got, err := owner.Current(ctx, connector.CurrentQuery{}); got != nil || !errors.Is(err, row.want) {
+				t.Fatal(got, err)
+			}
+			if _, first, err := owner.Claim(ctx, checkID, checkDigest); first || !errors.Is(err, row.want) {
+				t.Fatal("a Ping:", first, err)
+			}
+			if len(store.journal.Entries) != 0 || slot.count() != 0 {
+				t.Fatal("asking left something")
 			}
 		})
 	}

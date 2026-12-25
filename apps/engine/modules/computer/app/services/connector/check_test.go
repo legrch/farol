@@ -56,7 +56,10 @@ func (d *checkStoreDouble) ClaimConnectionCheck(_ context.Context, request check
 }
 func (d *checkStoreDouble) PrepareConnectionCheck(_ context.Context, id string, scope check.Scope) (check.Entry, string, error) {
 	prompt := check.Prompt(scope)
-	scope.CheckID, scope.PromptDigest = checkCall, checkDigest
+	scope.PromptDigest = checkDigest
+	if scope.Mode == check.Status {
+		scope.CheckID = checkCall
+	}
 	next := d.of(id)
 	next.Phase, next.Scope = check.Prepared, &scope
 	updated, err := d.journal.Advance(id, next)

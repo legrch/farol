@@ -5,14 +5,17 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	check "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 // CheckReadiness is what a connection check asks before an attempt is recorded:
-// the saved settings of the build BuildID and the connector process.
+// the saved settings of the build BuildID, the connector process and the claims
+// that consumed a challenge.
 type CheckReadiness struct {
 	Records capability.CheckRecords
 	Process capability.CheckProcess
+	Claims  capability.CheckClaims
 	BuildID string
 }
 
@@ -32,22 +35,38 @@ func (o *ConnectionCheckOwner) begin(ctx context.Context, id string) error {
 	if _, known, err := o.store.CheckStatus(ctx, id); err != nil || known {
 		return err
 	}
-	held, err := r.settings(ctx)
+	_, err := o.judged(ctx, r.Records.Current(ctx), false)
+	return err
+}
+
+// judged is the one judgement of every check, a Ping and a Full check: the first
+// cause that keeps the connector from carrying a check over the settings shown, or
+// from answering it. unresolved adds what only the caller waits for.
+func (o *ConnectionCheckOwner) judged(ctx context.Context, shown *document.Object, unresolved bool) (check.Settings, error) {
+	r := o.readiness
+	held, err := heldIn(shown)
 	if err != nil {
-		return err
+		return check.Settings{}, err
 	}
 	facts := check.SavedCheckFacts(held, r.BuildID)
-	facts.Running = r.Process.Running(ctx)
-	facts.Unresolved = facts.Unresolved || r.Process.Unconfirmed(ctx)
+	facts.Running = r.Process.Serving(ctx)
+	facts.Unresolved = facts.Unresolved || unresolved || r.Process.Unconfirmed(ctx)
 	if err = facts.Refusal(); err != nil {
-		return err
+		return check.Settings{}, err
 	}
 	current, err := o.native.CurrentConnectionCheck(ctx)
 	if err != nil {
 		// A connector that cannot say what it holds now could confirm nothing.
-		return check.CheckUnreadable
+		return check.Settings{}, check.CheckUnreadable
 	}
-	return held.Confirmable(check.CheckEvidence{ChallengeSHA256: current.ChallengeDigest,
+	spent := current.ProofUnconfirmed
+	if !current.ProofCurrent && !spent {
+		// A message may carry it already and wait for its answer.
+		if spent, err = r.Claims.Claimed(current.ChallengeDigest); err != nil {
+			return check.Settings{}, check.CheckUnreadable
+		}
+	}
+	return held, held.Confirmable(check.CheckEvidence{ChallengeSHA256: current.ChallengeDigest, Spent: spent,
 		Proved: current.ProofCurrent, WorkspaceID: current.ProofWorkspaceID})
 }
 
@@ -62,11 +81,14 @@ func (r *CheckReadiness) folder(ctx context.Context, asked string) (string, erro
 }
 
 func (r *CheckReadiness) settings(ctx context.Context) (check.Settings, error) {
-	current := r.Records.Current(ctx)
-	if current == nil {
+	return heldIn(r.Records.Current(ctx))
+}
+
+func heldIn(shown *document.Object) (check.Settings, error) {
+	if shown == nil {
 		return check.Settings{}, check.CheckUnreadable
 	}
-	held, err := settings.Held(current)
+	held, err := settings.Held(shown)
 	if err != nil {
 		return check.Settings{}, check.CheckUnreadable
 	}

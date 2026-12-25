@@ -46,6 +46,25 @@ func TestTheProcessIsWhatItsOwnersHold(t *testing.T) {
 	}
 }
 
+// A client that ended still runs for the owner of its starts, which has to settle
+// it, and carries no check.
+func TestAClientThatEndedServesNothing(t *testing.T) {
+	for name, held := range map[string]struct {
+		tunnel           client.TunnelState
+		serving, running bool
+	}{
+		"no client":         {},
+		"a running client":  {client.TunnelState{Running: true}, true, true},
+		"a known end":       {client.TunnelState{Running: true, Exit: &client.TunnelExit{Exited: true}}, false, true},
+		"an end nobody saw": {client.TunnelState{Running: true, Exit: &client.TunnelExit{}}, false, true},
+	} {
+		process := Process{Tunnel: func() client.TunnelState { return held.tunnel }}
+		if process.Serving(context.Background()) != held.serving || process.Running(context.Background()) != held.running {
+			t.Error(name)
+		}
+	}
+}
+
 func TestAnEndNobodySawIsUnconfirmed(t *testing.T) {
 	for name, held := range map[string]struct {
 		tunnel client.TunnelState

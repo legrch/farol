@@ -587,8 +587,8 @@ func TestOldSocketAfterCloseAndOpenCannotConfirmTheNewSlotStatus(t *testing.T) {
 // P6a pins: the connection-check read reports the current slot under the
 // admission, reading the Store and then the owner's proof while it holds
 // it. Every slot or Store refusal is the store-unavailable failure; a
-// pending proof returns the owner's own failure unchanged. A refusal on the
-// slot reads no Store.
+// verification that gave no proof is reported as such. A refusal on the slot
+// reads no Store.
 func TestCurrentConnectionCheckReportsTheCurrentSlotOrRefuses(t *testing.T) {
 	for _, verified := range []bool{false, true} {
 		f := newCheckNativeFixture(t, verified)
@@ -611,6 +611,12 @@ func TestCurrentConnectionCheckReportsTheCurrentSlotOrRefuses(t *testing.T) {
 			t.Fatalf("verified=%v: %+v %v held=%d reads=%d, want %+v", verified, got, err, held, f.status.reads, want)
 		}
 	}
+	f := newCheckNativeFixture(t, false)
+	f.pend()
+	if got, err := f.s.CurrentConnectionCheck(context.Background()); err != nil || !got.ProofUnconfirmed || got.ProofCurrent ||
+		got.ProofDigest != "" || got.ChallengeDigest != *f.input.ChallengeSha256 {
+		t.Fatalf("a verification without a proof: %+v %v", got, err)
+	}
 	for _, row := range []struct {
 		name, want string
 		reads      int
@@ -628,7 +634,6 @@ func TestCurrentConnectionCheckReportsTheCurrentSlotOrRefuses(t *testing.T) {
 		}},
 		{"status failure", "unavailable", 1, func(f *checkNativeFixture) func() { f.status.err = errors.New("status"); return nil }},
 		{"approval absent", "unavailable", 1, func(f *checkNativeFixture) func() { f.status.absent = true; return nil }},
-		{"pending proof", "authority COMPUTER_CONNECTOR_VERIFICATION_UNCONFIRMED connector-owner", 1, func(f *checkNativeFixture) func() { f.pend(); return nil }},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			f := newCheckNativeFixture(t, false)

@@ -129,10 +129,15 @@ record.
 
 - Measuring: folder identity and Git metadata, executable digests, the Codex
   route, and the dialogs that choose them.
-- Admission, and the host facts that only a first Setup Finish needs. Finish is
-  proven by the state at the click: the desktop judges the document shown then
-  with the live facts of that moment, and Go writes over that revision without
-  proving them again.
+- Admission, and the sign-in that only a first Setup Finish needs. The change
+  `journey` carries `signIn`: the ChatGPT page as it is at that moment and the
+  check the owner made in setup, or null where the page moved on or other work is
+  under way. Go judges the Finish over its own document and its own build
+  (`domain/settings.Complete`): the sign-in, every folder, the connection and the
+  app's answer over it. It refuses an incomplete one with `SETUP_INCOMPLETE` and
+  writes nothing. A finished setup stays finished and is not judged again. The
+  window shows the same steps from `src/ui/setup-completion.ts`, which decides
+  nothing.
 - The desktop's zod schema of the document, which checks what it shows.
 
 Go parses every input at the boundary, applies the rule and the invalidations of

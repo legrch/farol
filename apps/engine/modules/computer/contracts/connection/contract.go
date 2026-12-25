@@ -2,7 +2,8 @@
 // the owner of that check. It maps values only, and it is not registered with
 // desktop IPC or any tool.
 //
-// Asking changes nothing, so every failure is of kind failure.Refused and
+// Asking may renew the approval that the settings still grant, as every admission
+// does, and changes nothing else. So every failure is of kind failure.Refused and
 // carries the code the owner of the app is answered with.
 package connection
 

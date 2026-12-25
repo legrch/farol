@@ -82,6 +82,16 @@ function fixture() {
   const custody = vi.fn(async (call: string, body: object) => {
     if (call === "claim") await claim(body);
     if (call === "clear") await clearOld(body);
+    // No receipt ever arrives here: only a proof that already stands is answered.
+    if (call === "attach" && connector.attachment === null)
+      return {
+        result: {
+          ok: false,
+          error: "CONNECTOR_ATTACHMENT_NOT_FOUND",
+          snapshot: { status: "ready", settings },
+        },
+        answer: { status: "refused", code: "CONNECTOR_ATTACHMENT_NOT_FOUND" },
+      };
     return {
       result: { ok: true, snapshot: { status: "ready", settings } },
       answer: {
@@ -463,7 +473,10 @@ describe("actual separate-check desktop admission", () => {
       error: "CHATGPT_COMPOSER_DRAFT_PRESENT",
     });
     expect(f.send).not.toHaveBeenCalled();
-    expect(f.clearOld).not.toHaveBeenCalled();
+    // Go is asked about the settings and leaves the mark, which is not its own.
+    expect(f.clearOld).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ separate: true }),
+    );
     expect(f.settings.setup.connect.outcomeUnknown).toBe(true);
     expect(f.settings.connectors.secureMcp.appVerificationPending).toBe(true);
     expect(f.dispose).not.toHaveBeenCalled();

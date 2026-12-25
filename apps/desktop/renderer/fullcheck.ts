@@ -1,6 +1,8 @@
 import { chatGptPreSubmitRemedy } from "../../../src/ui/remedy";
 
 const connect = "Use Connect this Mac in Setup, then choose Full check again.";
+const again =
+  "In Setup under Connect this Mac, choose Disconnect, then Connect. Then choose Full check again.";
 const reopen = "Quit and reopen Farol, then choose Full check again.";
 // What stopped a Full check, and the one thing to do about it.
 const causes: Readonly<Record<string, string>> = {
@@ -18,7 +20,10 @@ const causes: Readonly<Record<string, string>> = {
     "the ChatGPT page was not on screen. Open the ChatGPT page, then choose Full check again.",
   CONNECTOR_APP_VERIFICATION_STATE_CHANGED:
     "the page or the connection changed while it was being prepared. Choose Full check again.",
-  CONNECTION_CHECK_HOST_NOT_READY: `Farol could not read its settings. ${reopen}`,
+  CONNECTION_CHECK_HOST_NOT_READY:
+    "Farol is not ready to send it right now, or its settings could not be read. Try again in a moment; if this keeps happening, open Setup.",
+  CONNECTION_CHECK_ALREADY_ATTEMPTED: `the challenge of this connection was already used. ${again}`,
+  CONNECTION_CHECK_OWNER_CHANGED: `the connection was proved for another folder. ${again}`,
   CHATGPT_TASK_JOURNAL_FAILED: `Farol could not record it. ${reopen}`,
   SETTINGS_UNAVAILABLE: `Farol could not read its settings. ${reopen}`,
 };
