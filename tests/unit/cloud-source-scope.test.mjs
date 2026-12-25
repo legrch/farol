@@ -66,12 +66,12 @@ describe("Cloud source scope", () => {
     const native = planTests("native", files).suites.flatMap(
       (suite) => suite.files,
     );
-    expect(nativeHelperFiles).toHaveLength(6);
+    expect(nativeHelperFiles).toHaveLength(1);
     for (const file of nativeHelperFiles) {
       expect(cloud).toContain(file);
       expect(native).toContain(file);
     }
-    const missing = "tests/integration/native-mutable-workspace.test.ts";
+    const missing = "tests/integration/core-profile-storage.test.ts";
     expect(() =>
       planTests(
         "native",

@@ -11,7 +11,7 @@ const effect = { change: { kind: "rename", now: "n", input: "{}" } };
 
 function harness(answer: object = { status: "done", answer: { state: {} } }) {
   const order: string[] = [];
-  const state = { told: true, agent: false };
+  const state = { told: true };
   const ask = vi.fn(async (method: string) => {
     order.push(method);
     return answer;
@@ -24,12 +24,7 @@ function harness(answer: object = { status: "done", answer: { state: {} } }) {
         order.push("facts");
         return state.told;
       },
-      again: async () => {
-        order.push("again");
-        return true;
-      },
     },
-    agentRunning: () => state.agent,
     warn,
   });
   return { authority, ask, order, state, warn };
@@ -63,7 +58,7 @@ describe("the desktop's change of the authority", () => {
       status: "refused",
       code: "SETTINGS_UNAVAILABLE",
     });
-    await expect(h.authority.hold("agent")).resolves.toMatchObject({
+    await expect(h.authority.hold("update")).resolves.toMatchObject({
       held: false,
       status: "refused",
     });
@@ -71,41 +66,36 @@ describe("the desktop's change of the authority", () => {
   });
 
   // A hold nobody waits for ends the way every other hold does.
-  it.each([true, false])(
-    "ends an Agent hold granted too late with whether one runs: %s",
-    async (running) => {
-      const h = harness();
-      let late: ((answer: object) => void) | undefined;
-      h.ask.mockImplementation((async (
-        method: string,
-        _body: unknown,
-        _shapes: unknown,
-        call: { late?: (answer: object) => void },
-      ) => {
-        h.order.push(method);
-        if (method !== "computer.authority.hold") return { status: "done" };
-        late = call.late;
-        return { status: "unknown" };
-      }) as never);
-      await expect(h.authority.hold("agent")).resolves.toMatchObject({
-        held: false,
-      });
-      // What runs is read when the grant arrives, not when it was asked.
-      h.state.agent = running;
-      late!({ status: "done", id: "hold-1" });
-      await vi.waitFor(() => expect(h.order).toContain("again"));
+  it("ends a hold granted too late", async () => {
+    const h = harness();
+    let late: ((answer: object) => void) | undefined;
+    h.ask.mockImplementation((async (
+      method: string,
+      _body: unknown,
+      _shapes: unknown,
+      call: { late?: (answer: object) => void },
+    ) => {
+      h.order.push(method);
+      if (method !== "computer.authority.hold") return { status: "done" };
+      late = call.late;
+      return { status: "unknown" };
+    }) as never);
+    await expect(h.authority.hold("update")).resolves.toMatchObject({
+      held: false,
+    });
+    late!({ status: "done", id: "hold-1" });
+    await vi.waitFor(() =>
       expect(h.order).toEqual([
         "facts",
         "computer.authority.hold",
         "computer.authority.release",
-        "again",
-      ]);
-      expect(h.ask.mock.calls[1]?.slice(0, 2)).toEqual([
-        "computer.authority.release",
-        { id: "hold-1", agentRunning: running },
-      ]);
-    },
-  );
+      ]),
+    );
+    expect(h.ask.mock.calls[1]?.slice(0, 2)).toEqual([
+      "computer.authority.release",
+      { id: "hold-1" },
+    ]);
+  });
 
   it("shows Go's own answer over a task of the connector", async () => {
     const h = harness({
@@ -259,21 +249,19 @@ describe("an owner's change that may not be saved", () => {
 describe("the desktop's hold of the authority", () => {
   const granted = { status: "done", answer: { id: "hold-1" } };
 
-  it("is released once, and Go is told of the Agent as it is then", async () => {
+  it("is released once", async () => {
     const h = harness(granted);
-    const held = await h.authority.hold("agent");
+    const held = await h.authority.hold("update");
     if (!held.held) throw new Error("not held");
-    h.state.agent = true;
     await Promise.all([held.release(), held.release()]);
     expect(h.order).toEqual([
       "facts",
       "computer.authority.hold",
       "computer.authority.release",
-      "again",
     ]);
     expect(h.ask.mock.calls[1]?.slice(0, 2)).toEqual([
       "computer.authority.release",
-      { id: "hold-1", agentRunning: true },
+      { id: "hold-1" },
     ]);
   });
 

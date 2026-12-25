@@ -39,12 +39,6 @@ func (d Desktop) Closed() bool { return d.facts().Closed }
 // AgentActive reports a native Agent.
 func (d Desktop) AgentActive() bool { return d.facts().Agent }
 
-// SetAgentActive records whether an Agent runs as its admission ends.
-func (d Desktop) SetAgentActive(running bool) {
-	// The owner holds it in memory and refuses nothing.
-	_, _ = d.Owner.Agent(context.Background(), app.AgentCommand{Running: running})
-}
-
 // Configuring reports a configuration request being served.
 func (d Desktop) Configuring() bool { return d.facts().Configuring }
 

@@ -2,54 +2,6 @@ import { z } from "zod";
 
 const ProductTaskIdentifierSchema = z.string().min(1).max(120);
 const ProductTaskCapabilityLabelSchema = z.string().trim().min(1).max(120);
-const ProductAgentObjectiveSchema = z
-  .string()
-  .trim()
-  .min(1)
-  .max(8_000)
-  .refine((value) => !value.includes("\0"));
-const ProductAgentRelativePathSchema = z
-  .string()
-  .min(1)
-  .max(4_096)
-  .refine(
-    (value) =>
-      !value.startsWith("/") &&
-      !value.endsWith("/") &&
-      !value.includes("\\") &&
-      !value.includes("\0") &&
-      !["*", "?", "[", "]", "{", "}"].some((symbol) =>
-        value.includes(symbol),
-      ) &&
-      value
-        .split("/")
-        .every((part) => part !== "" && part !== "." && part !== ".."),
-  );
-const ProductAgentExcludedPathsSchema = z
-  .array(ProductAgentRelativePathSchema)
-  .max(32)
-  .refine((paths) => new Set(paths).size === paths.length);
-
-export const ProductAgentScopeSelectionSchema = z.discriminatedUnion("mode", [
-  z.strictObject({
-    mode: z.literal("workspace"),
-    excludedPaths: ProductAgentExcludedPathsSchema,
-  }),
-  z.strictObject({
-    mode: z.literal("subtree"),
-    relativeRoot: ProductAgentRelativePathSchema,
-    excludedPaths: ProductAgentExcludedPathsSchema,
-  }),
-  z.strictObject({
-    mode: z.literal("exact"),
-    relativePaths: z
-      .array(ProductAgentRelativePathSchema)
-      .min(1)
-      .max(32)
-      .refine((paths) => new Set(paths).size === paths.length),
-  }),
-]);
-
 export const ProductTaskLifecycleSchema = z.enum([
   "event_driven",
   "idle",
@@ -76,8 +28,8 @@ export const ProductTaskAgentSchema = z.strictObject({
   parentDelivery: z.enum(["not_applicable", "pending", "acknowledged"]),
   workspaceEnforcement: z.enum(["not_applicable", "verified"]),
   resultAvailable: z.boolean(),
-  // A running child whose host could not be read: it may still be working,
-  // and only a rejoin of the same child observes it again.
+  // A running child whose host could not be read, as an earlier version
+  // recorded it.
   observation: z.enum(["current", "unavailable"]).optional(),
 });
 
@@ -152,17 +104,6 @@ export const ProductTaskCommandSchema = z.discriminatedUnion("kind", [
     kind: z.literal("task.cancel"),
     taskId: ProductTaskIdentifierSchema,
   }),
-  z.strictObject({
-    kind: z.literal("task.start-agent"),
-    taskId: ProductTaskIdentifierSchema,
-    workspaceId: ProductTaskIdentifierSchema,
-    objective: ProductAgentObjectiveSchema,
-    scope: ProductAgentScopeSelectionSchema,
-  }),
-  z.strictObject({
-    kind: z.literal("task.rejoin-agent"),
-    taskId: ProductTaskIdentifierSchema,
-  }),
 ]);
 
 export const ProductTaskCommandResultSchema = z.discriminatedUnion("ok", [
@@ -188,24 +129,14 @@ export const ProductTaskCommandResultSchema = z.discriminatedUnion("ok", [
       "TASK_CANCEL_FAILED",
       "TASK_CANCEL_PAGE_CHANGED",
       "TASK_CANCEL_NOT_YET_BOUND",
-      "AGENT_NOT_READY",
-      "AGENT_SCOPE_INVALID",
       "AGENT_ALREADY_RUNNING",
-      "AGENT_INPUT_STATE_UNAVAILABLE",
-      "AGENT_ASSIGNMENT_FAILED",
       "AGENT_ASSIGNMENT_OUTCOME_UNKNOWN",
-      "AGENT_CANCEL_RACED_COMPLETION",
-      "AGENT_DELIVERY_FAILED",
-      "AGENT_REJOIN_UNAVAILABLE",
     ]),
     state: ProductTasksStateSchema,
   }),
 ]);
 
 export type ProductTask = z.infer<typeof ProductTaskSchema>;
-export type ProductAgentScopeSelection = z.infer<
-  typeof ProductAgentScopeSelectionSchema
->;
 export type ProductTaskLifecycle = z.infer<typeof ProductTaskLifecycleSchema>;
 export type ProductTaskAgent = z.infer<typeof ProductTaskAgentSchema>;
 export type ProductTaskContext = z.infer<typeof ProductTaskContextSchema>;

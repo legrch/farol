@@ -44,9 +44,6 @@ func fact(body wire.TaskRegistryObserve) (owner.ObserveCommand, bool) {
 		}
 		cmd.Conversation, facts = &url, facts+1
 	}
-	if body.AgentStart != nil {
-		cmd.AgentStart, facts = summary(*body.AgentStart), facts+1
-	}
 	if body.Agent != nil {
 		cmd.Agent, facts = &registry.AgentSummary{Presence: registry.Cleared}, facts+1
 		if body.Agent.Summary != nil {

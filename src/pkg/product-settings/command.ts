@@ -82,7 +82,6 @@ export const ProductConfigurationCommandSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("host.clear-codex-tasks") }),
   z.strictObject({ kind: z.literal("host.remove-codex") }),
   z.strictObject({ kind: z.literal("host.run-codex-smoke") }),
-  z.strictObject({ kind: z.literal("host.run-codex-agent-check") }),
   z.strictObject({ kind: z.literal("host.run-route-b-check") }),
   z.strictObject({ kind: z.literal("connector.discover-client") }),
   z.strictObject({

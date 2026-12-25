@@ -71,7 +71,6 @@ export function composeAuthority(
   const desktopAuthority = createDesktopAuthority({
     link: () => cells.desk.goCore.get()?.documents ?? null,
     facts: desktopFacts,
-    agentRunning: later.codexAgentOperationActive,
     warn: (event, detail) => console.warn(event, detail),
   });
   return {

@@ -160,8 +160,8 @@ export async function recoverChat(
     // For each engine.
     await done.initializeLiveTaskState();
     proceed();
-    // Once for the run: the expiry timer of a product agent.
-    await done.recoverProductAgentExpiry();
+    // Once for the run: an Agent an earlier version left running.
+    await done.recoverAgentRecord();
   });
   proceed();
   await runDesktopStartupBoundary("context", async () => {

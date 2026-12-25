@@ -179,7 +179,7 @@ func (d *driver) step(r Registry) (string, Registry, error) {
 	var next Registry
 	var err error
 	op := d.pick("owner", "thread", "open", "launch", "settle", "start", "finish", "observe", "window",
-		"assign", "agent", "context", "conversation", "rename", "pin", "close")
+		"agent", "context", "conversation", "rename", "pin", "close")
 	if d.random.IntN(60) == 0 {
 		op = "restart"
 	}
@@ -215,9 +215,6 @@ func (d *driver) step(r Registry) (string, Registry, error) {
 		next, err = r.Observe(id, Activity(d.pick("idle", "running", "outcome_unknown")))
 	case "window":
 		next, err = r.Window(id, d.random.IntN(2) == 0)
-	case "assign":
-		agent.Phase = AgentRunning
-		next, err = r.StartAgent(id, agent)
 	case "agent":
 		if d.random.IntN(5) == 0 {
 			agent = AgentSummary{Presence: Cleared}
@@ -316,12 +313,12 @@ func TestRandomTransitionsKeepTheInvariants(t *testing.T) {
 		}
 	}
 	for _, op := range []string{"owner", "thread", "open", "launch", "settle", "start", "finish", "observe", "window",
-		"assign", "agent", "context", "conversation", "rename", "pin", "close", "restart"} {
+		"agent", "context", "conversation", "rename", "pin", "close", "restart"} {
 		if done[op] == 0 {
 			t.Errorf("no %s ever succeeded", op)
 		}
 	}
-	for _, want := range []error{ErrCapacity, ErrDuplicate, ErrMissing, ErrIdle, ErrStale, ErrBusy, ErrUnresolved, ErrValue} {
+	for _, want := range []error{ErrCapacity, ErrDuplicate, ErrMissing, ErrIdle, ErrStale, ErrBusy, ErrValue} {
 		if refusals[want] == 0 {
 			t.Errorf("never refused with %v", want)
 		}

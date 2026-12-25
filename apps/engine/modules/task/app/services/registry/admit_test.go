@@ -91,10 +91,6 @@ func TestABusyLeaseRefusesNewWorkAndWritesNothing(t *testing.T) {
 			_, err := w.s.Begin(background, BeginCommand{ID: "t", TurnID: w.turnOf("t"), Epoch: 2})
 			return err
 		},
-		"agent start": func() error {
-			_, err := w.s.Observe(background, ObserveCommand{ID: "t", TurnID: w.turnOf("t"), AgentStart: agent(registry.AgentRunning)})
-			return err
-		},
 	}
 	w.lease.busy = true
 	for name, call := range calls {

@@ -46,8 +46,8 @@ const task = (taskId: string): ProductTask => ({
  * page opened.
  *
  * `residue` is what those checks await: for a thread that is not yet a live
- * task they remove any Agent-input residue and then delete any retained
- * context, so there are two real filesystem round trips under the held gate.
+ * task they delete any retained context, so there is a real filesystem round
+ * trip under the held gate.
  */
 function compose(
   gate: TaskMutationGate,
@@ -69,11 +69,11 @@ function compose(
       opened.push(threadId);
       return { ok: true as const, surface };
     },
-    removeAgentInput: async () => {
-      await residue.promise;
-    },
     removeTask: async () => ({ status: "done", value: null }),
-    deleteContext,
+    deleteContext: async () => {
+      await residue.promise;
+      return deleteContext();
+    },
     disposeRoute: () => undefined,
   });
   return { opened, residue, lifecycle };
@@ -85,7 +85,7 @@ describe("S35-Q1 route B admission and the task mutation gate", () => {
     const { opened, residue, lifecycle } = compose(gate);
 
     const pending = lifecycle.admit(threadA);
-    // A task command — `task.start-agent`, say — finds the gate held while the
+    // A task command — `task.close`, say — finds the gate held while the
     // thread is parked in the residue removal.
     expect(gate.tryEnter()).toBeNull();
     residue.settle();
@@ -149,7 +149,6 @@ describe("a later turn's admission advances the route's page-turn epoch", () => 
       holdMutations: () => null,
       admissionReady: () => true,
       openTask: async () => ({ ok: false as const, code: "UNUSED" }),
-      removeAgentInput: async () => undefined,
       removeTask: async () => ({ status: "done", value: null }),
       deleteContext: async () => "none" as const,
       disposeRoute: () => undefined,

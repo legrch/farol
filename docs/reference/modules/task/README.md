@@ -126,8 +126,6 @@ those steps stay. The remote owner keeps no rule of its own:
   conversation address is still sent, and a page's activity unless the file holds
   the task's outcome as unknown; a command asked of the last core is answered
   `unavailable`.
-- A refused native Agent start removes the saved Agent input; an unknown or
-  unsent one keeps it.
 - A task's route reports the conversation its page shows and clears it on the
   home page only. A window closed on another page that is no conversation, such
   as a sign-in page, leaves the stored one.
@@ -148,10 +146,9 @@ answer only where it is one of that command's whole plans
 sent and the tasks it holds allow. It removes nothing private before the task's
 removal is done, and clears nothing of a thread under an open page, without its
 mutation or of a task it holds. A close is named whole, so a
-core lost after the removal leaves the context reported as kept while the input
-and the route still go; a removal that is not proven stops it there. The desktop
-keeps the mutation gate, the closing threads and the order of its own start and
-rejoin of an Agent. A turn or a summary that arrives while its thread's close is
+core lost after the removal leaves the context reported as kept while the
+route still goes; a removal that is not proven stops it there. The desktop
+keeps the mutation gate and the closing threads. A turn or a summary that arrives while its thread's close is
 under way first waits for Go's judgement: where the close goes on it is refused
 as `TASK_CLOSING` before anything is read, held or recorded for it, also when the
 close has ended meanwhile; where Go refused the close it goes on as any other.
@@ -298,13 +295,10 @@ written. Its consumer is the turn service of Chat's `chat.route` methods.
 | `settle`    | no    | yes         | revision and the task              |
 | `cancel`    | no    | yes         | revision and a ticket, no write    |
 | `cancelled` | no    | yes         | revision and the task              |
-| `observe`   | \*    | \*          | revision and the task              |
+| `observe`   | no    | yes         | revision and the task              |
 | `edit`      | no    | refused     | revision and the task              |
 | `close`     | no    | refused     | revision                           |
 | `drain`     | no    | yes         | revision and what is still running |
-
-\* `observe` with `agentStart` is new work: it holds the lease and a drained
-service refuses it. Its other facts take no lease and are still recorded.
 
 A change answer carries only the changed task. A pin can reorder the list, which
 `read` shows. `close` removes the task; ending the service is not on the wire.
@@ -322,26 +316,37 @@ is not, and anything else, a visible state that cannot be synced among it, fence
 the service, which then refuses every change until a restart and still answers
 `read`. A lease release that fails after a save is only logged.
 
-| Code                               | Meaning                                                    |
-| ---------------------------------- | ---------------------------------------------------------- |
-| `TASK_STATE_UNAVAILABLE`           | not open, fenced, not saved, or (as `unavailable`) no open |
-| `TASK_STATE_UNCONFIRMED`           | status `unknown`: the change may be stored; now fenced     |
-| `TASK_ROUTE_UNAVAILABLE`           | an update holds the lease; `admit`: the identity is taken  |
-| `TASK_OPERATION_IN_PROGRESS`       | the service is drained                                     |
-| `TASK_CAPACITY_REACHED`            | five tasks are live                                        |
-| `TASK_IDENTITY_INVALID`            | an identity cannot be a task's, or no frame can carry it   |
-| `TASK_TURN_STALE`                  | the admission, epoch or ticket was replaced or has ended   |
-| `TASK_NOT_FOUND`                   | no such task                                               |
-| `TASK_NOT_RUNNING`                 | nothing to cancel                                          |
-| `TASK_COMMAND_INVALID`             | a value the domain does not take                           |
-| `AGENT_ALREADY_RUNNING`            | the task has a running Agent                               |
-| `AGENT_ASSIGNMENT_OUTCOME_UNKNOWN` | an earlier Agent assignment is unresolved                  |
+| Code                         | Meaning                                                    |
+| ---------------------------- | ---------------------------------------------------------- |
+| `TASK_STATE_UNAVAILABLE`     | not open, fenced, not saved, or (as `unavailable`) no open |
+| `TASK_STATE_UNCONFIRMED`     | status `unknown`: the change may be stored; now fenced     |
+| `TASK_ROUTE_UNAVAILABLE`     | an update holds the lease; `admit`: the identity is taken  |
+| `TASK_OPERATION_IN_PROGRESS` | the service is drained                                     |
+| `TASK_CAPACITY_REACHED`      | five tasks are live                                        |
+| `TASK_IDENTITY_INVALID`      | an identity cannot be a task's, or no frame can carry it   |
+| `TASK_TURN_STALE`            | the admission, epoch or ticket was replaced or has ended   |
+| `TASK_NOT_FOUND`             | no such task                                               |
+| `TASK_NOT_RUNNING`           | nothing to cancel                                          |
+| `TASK_COMMAND_INVALID`       | a value the domain does not take                           |
+| `AGENT_ALREADY_RUNNING`      | an Agent runs, or its result was not acknowledged          |
 
 The file allows a string with half of a surrogate pair and no frame does. In an
 identity or the conversation address it is refused: a replacement could make two
 of them meet. A frame that carries one is `invalid_ingress_request`. In text that
 is only shown, the label, models, modes and context code, it is answered with
 U+FFFD in its place.
+
+### A task an earlier version gave a native Agent
+
+The desktop starts and rejoins no native Agent. A stored `agent` summary is still
+read. One that owes a result, `running` or `completed` with a result that was not
+acknowledged, is recorded `outcome_unknown` when the app starts, and by a Cancel,
+which answers `AGENT_ASSIGNMENT_OUTCOME_UNKNOWN`; the task then closes. Until that
+is saved, close answers `AGENT_ALREADY_RUNNING`, changes of folders, host and
+connection wait, and an update and Quit report the obligation. The assignment and
+input files that version stored are never read. The input file of a task goes once
+its removal is proven, unless it is a link or has more than one; the assignment
+files stay.
 
 ## Identity and effects
 
@@ -530,19 +535,19 @@ live inference, background session copy, alternate auth/HOME/model or retry.
 
 At base `1eb30bd23df22c9581d277280f8e0699612786b5`:
 
-| Existing owner / operation                           | Source behavior                                                                                                               | Production qualification / export                                                                                |
-| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `PersistentCodexHandoff.create/status/result`        | Saved project, physical writer, immutable model binding, exact thread/turn/final item; durable one-shot intents               | Computer MCP exports when an admitted route exists; fixture/source evidence is not live proof                    |
-| `PersistentCodexHandoff.message/continue/title`      | Exact active steer; same-thread follow-up; title CAS; independent intents                                                     | `AdmittedCodexTaskRoute` defaults control capabilities to false; tools are absent                                |
-| Project resolve/preference/discovery/adoption        | Canonical root differs from writer; missing/ambiguous/partial remain distinct; preferences and adoption grant no control      | Discovery needs a separate grant; normal desktop issuer omits it; selected-thread observe/adopt remain read-only |
-| `PersistentClaudeHandoff.create/status`              | Exact session, startup/init/final parsing, process exit and cleanup, recorded terminal, needs-input                           | Fixture-only grant; desktop issues no Claude grant; no separate result/resume/active control tool                |
-| `RunAgentAssignment` / `recordSpawnLineage` / rejoin | Staged parent thread/turn/child lineage, same-assignment correlation, retained delegation and separate parent acknowledgement | Independent Agent host; no saved-project binding; production start/rejoin gate is false                          |
-| Codex project ensure                                 | No implementation; the unwired TypeScript foundation was deleted                                                              | No production consumer/registration; not an exported capability                                                  |
+| Existing owner / operation                           | Source behavior                                                                                                          | Production qualification / export                                                                                |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `PersistentCodexHandoff.create/status/result`        | Saved project, physical writer, immutable model binding, exact thread/turn/final item; durable one-shot intents          | Computer MCP exports when an admitted route exists; fixture/source evidence is not live proof                    |
+| `PersistentCodexHandoff.message/continue/title`      | Exact active steer; same-thread follow-up; title CAS; independent intents                                                | `AdmittedCodexTaskRoute` defaults control capabilities to false; tools are absent                                |
+| Project resolve/preference/discovery/adoption        | Canonical root differs from writer; missing/ambiguous/partial remain distinct; preferences and adoption grant no control | Discovery needs a separate grant; normal desktop issuer omits it; selected-thread observe/adopt remain read-only |
+| `PersistentClaudeHandoff.create/status`              | Exact session, startup/init/final parsing, process exit and cleanup, recorded terminal, needs-input                      | Fixture-only grant; desktop issues no Claude grant; no separate result/resume/active control tool                |
+| `RunAgentAssignment` / `recordSpawnLineage` / rejoin | Deleted with the switched-off native Agent                                                                               | Stored assignment and input files are left on disk and never read                                                |
+| Codex project ensure                                 | No implementation; the unwired TypeScript foundation was deleted                                                         | No production consumer/registration; not an exported capability                                                  |
 
 Retain the existing physical-authority, catalogue completeness, deadline/revoke,
-full bounded Codex final-item scan, read-only adoption, journal crash-window,
-Claude startup/init/final plus exit/cleanup, and Agent correlation cases when
-adapters migrate. The current tests do not qualify these adapter behaviors.
+full bounded Codex final-item scan, read-only adoption, journal crash-window and
+Claude startup/init/final plus exit/cleanup cases when adapters migrate. The
+current tests do not qualify these adapter behaviors.
 Do not discard old unresolved journals or invoke the old executor as fallback.
 The old narrowly proven no-effect refusal/CAS behavior is inventoried above;
 this conservative slice does not automatically retry it.

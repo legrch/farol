@@ -40,7 +40,7 @@ func TestObserveTakesOneFactAtATime(t *testing.T) {
 	if got := observe(ObserveCommand{Activity: &idle}).Lifecycle; got != registry.Completed {
 		t.Fatal(got)
 	}
-	if got := observe(ObserveCommand{AgentStart: agent(registry.AgentRunning)}).Agent.Phase; got != registry.AgentRunning {
+	if got := observe(ObserveCommand{Agent: agent(registry.AgentRunning)}).Agent.Phase; got != registry.AgentRunning {
 		t.Fatal(got)
 	}
 	if got := observe(ObserveCommand{Agent: agent(registry.AgentCancelled)}).Agent.Phase; got != registry.AgentCancelled {
@@ -66,17 +66,13 @@ func TestObserveTakesOneFactAtATime(t *testing.T) {
 	}
 }
 
-func TestAnAgentStartHoldsTheLeaseAndOtherFactsDoNot(t *testing.T) {
+func TestAFactAboutAnAgentTakesNoLease(t *testing.T) {
 	w := opened(t)
 	w.thread("t")
 	held := map[bool]int{}
 	w.disk.during = func() { held[w.lease.holding()]++ }
-	must[*ObserveResult](t)(w.s.Observe(background, ObserveCommand{ID: "t", TurnID: w.turnOf("t"), AgentStart: agent(registry.AgentRunning)}))
-	if held[true] != 1 || held[false] != 0 {
-		t.Fatal(held)
-	}
-	must[*ObserveResult](t)(w.s.Observe(background, ObserveCommand{ID: "t", TurnID: w.turnOf("t"), Agent: agent(registry.AgentFailed)}))
-	if held[true] != 1 || held[false] != 1 {
+	must[*ObserveResult](t)(w.s.Observe(background, ObserveCommand{ID: "t", TurnID: w.turnOf("t"), Agent: agent(registry.AgentUnknown)}))
+	if held[true] != 0 || held[false] != 1 {
 		t.Fatal(held)
 	}
 }

@@ -14,7 +14,7 @@ const SAFE_PATH = [
   "/sbin",
 ].join(":");
 
-export type CodexAppServerToolProfile = "dynamic-only" | "native-agent";
+export type CodexAppServerToolProfile = "dynamic-only";
 
 const BOUNDED_DISABLED_FEATURES = [
   "apps",
@@ -53,7 +53,7 @@ const BOUNDED_DISABLED_FEATURES = [
 // These host capabilities are configured outside the feature registry. The
 // installed App Server otherwise advertises `request_user_input` and a
 // generic `skills` tool even with every execution/MCP feature below disabled.
-// The bounded check/Agent children have no interactive owner channel and no
+// The bounded check children have no interactive owner channel and no
 // skill authority, so both are removed at config parse time as well.
 const BOUNDED_CONFIG_ARGUMENTS = [
   "-c",
@@ -68,10 +68,7 @@ function record(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function boundedArguments(
-  profile: CodexAppServerToolProfile,
-  mcpServerNames: readonly string[],
-): string[] {
+function boundedArguments(mcpServerNames: readonly string[]): string[] {
   return [
     "--strict-config",
     ...BOUNDED_CONFIG_ARGUMENTS,
@@ -79,7 +76,7 @@ function boundedArguments(
     'web_search="disabled"',
     "--enable",
     "skip_host_skill_discovery",
-    profile === "native-agent" ? "--enable" : "--disable",
+    "--disable",
     "multi_agent",
     ...BOUNDED_DISABLED_FEATURES.flatMap((feature) => ["--disable", feature]),
     ...mcpServerNames.flatMap((name) => [
@@ -112,7 +109,6 @@ function configuredMcpServerNames(value: unknown): string[] {
 
 function verifyBoundedConfig(
   value: unknown,
-  profile: CodexAppServerToolProfile,
   expectedMcpServerNames: readonly string[],
 ): void {
   const config = effectiveConfig(value);
@@ -122,7 +118,7 @@ function verifyBoundedConfig(
   const features = config.features;
   if (
     features.skip_host_skill_discovery !== true ||
-    features.multi_agent !== (profile === "native-agent") ||
+    features.multi_agent !== false ||
     BOUNDED_DISABLED_FEATURES.some((feature) => features[feature] !== false)
   ) {
     throw new Error("CODEX_APP_SERVER_CAPABILITY_POLICY_UNVERIFIED");
@@ -222,9 +218,7 @@ export async function launchCodexAppServer(
     (input.codexHomePath !== undefined && !absolutePath(input.codexHomePath)) ||
     (input.providerRoute !== undefined &&
       !providerRouteValid(input.providerRoute)) ||
-    (input.toolProfile !== undefined &&
-      input.toolProfile !== "dynamic-only" &&
-      input.toolProfile !== "native-agent") ||
+    (input.toolProfile !== undefined && input.toolProfile !== "dynamic-only") ||
     !/^[0-9A-Za-z.+-]{1,80}$/u.test(input.clientVersion)
   ) {
     throw new Error("CODEX_APP_SERVER_LAUNCH_INPUT_INVALID");
@@ -292,7 +286,7 @@ export async function launchCodexAppServer(
         "app-server",
         "--stdio",
         ...provider,
-        ...boundedArguments(input.toolProfile, []),
+        ...boundedArguments([]),
       ]);
       try {
         await initialize(discovery, { deferReady: true });
@@ -311,9 +305,7 @@ export async function launchCodexAppServer(
       "app-server",
       "--stdio",
       ...provider,
-      ...(input.toolProfile
-        ? boundedArguments(input.toolProfile, mcpServerNames)
-        : []),
+      ...(input.toolProfile ? boundedArguments(mcpServerNames) : []),
     ]);
     try {
       await initialize(client, {
@@ -325,7 +317,6 @@ export async function launchCodexAppServer(
             cwd: input.cwd,
             includeLayers: false,
           }),
-          input.toolProfile,
           mcpServerNames,
         );
         client.markReady();

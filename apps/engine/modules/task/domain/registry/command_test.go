@@ -76,12 +76,10 @@ func orderAnswer(command Command, steps []Step, err error) string {
 	}
 	all := strings.Join(named, ",")
 	switch {
-	case command.Verb == ThreadTurn && all == "input,context,open":
+	case command.Verb == ThreadTurn && all == "context,open":
 		return "clean"
-	case command.Verb == CloseTask && all == "remove,input,context,route":
+	case command.Verb == CloseTask && all == "remove,context,route":
 		return "close"
-	case command.Verb == AgentTask && all == "":
-		return "pass"
 	case all == "":
 		return string(command.Verb)
 	}

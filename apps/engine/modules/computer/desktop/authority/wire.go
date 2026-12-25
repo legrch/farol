@@ -266,19 +266,15 @@ func (c Calls) change(ctx context.Context, body wire.ComputerAuthorityChange) (*
 	return c.changed(ctx, answer)
 }
 
-// holders are the reservations of the authority by the desktop's kinds. A check
-// takes the connector's slot instead: it changes nothing and excludes starts.
-var holders = map[string]service.Holder{
-	"agent": service.AgentAdmission, "update": service.AuthorityChange,
-}
-
+// hold takes the reservation of the authority for an update. A check takes the
+// connector's slot instead: it changes nothing and excludes starts.
 func (c Calls) hold(ctx context.Context, body wire.ComputerAuthorityHold) (*envelope.Outcome, error) {
 	answer := wire.ComputerAuthorityHeld{Status: "refused", Code: optional(codeTransition)}
-	var release func(service.Released)
+	var release func()
 	// An update that a Quit applies is held after the Quit closed admission.
 	if body.Kind == "update" || !c.Desktop.Facts().Closed {
-		if holder, reserves := holders[body.Kind]; reserves {
-			result, err := c.Authority.Hold(ctx, service.HoldCommand{Holder: holder})
+		if body.Kind == "update" {
+			result, err := c.Authority.Hold(ctx, service.HoldCommand{Holder: service.AuthorityChange})
 			if err != nil {
 				return nil, err
 			}
@@ -287,7 +283,7 @@ func (c Calls) hold(ctx context.Context, body wire.ComputerAuthorityHold) (*enve
 		} else if free, claimed := c.Slot.Hold(func() {}); claimed {
 			// Beside the checks that run under it. The owner's Stop or removal
 			// ends it, and then its release gives nothing back.
-			release = func(service.Released) { free() }
+			release = free
 		} else {
 			answer.Code = optional(string(connector.RefusedRunning))
 		}
@@ -306,7 +302,7 @@ func (c Calls) hold(ctx context.Context, body wire.ComputerAuthorityHold) (*enve
 }
 
 func (c Calls) release(ctx context.Context, body wire.ComputerAuthorityRelease) (*envelope.Outcome, error) {
-	c.Holds.Release(ctx, body.Id, body.AgentRunning == nil || *body.AgentRunning)
+	c.Holds.Release(ctx, body.Id)
 	return envelope.ShapedResult("ComputerAuthorityReleased", wire.ComputerAuthorityReleased{Status: "done"}, nil)
 }
 

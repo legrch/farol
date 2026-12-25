@@ -31,7 +31,9 @@ const CodexHostLocalVerificationSchema = z.strictObject({
   verifiedAt: CanonicalTimestampSchema,
 });
 
-export const CodexAgentVerificationFieldsSchema = z.strictObject({
+// The proof of a native Agent that an earlier version stored. Nothing writes
+// one any more; a settings file that holds one still opens.
+const CodexAgentVerificationSchema = z.strictObject({
   model: z.literal("gpt-6-astra"),
   executableSha256: Sha256Schema,
   schemaSha256: Sha256Schema,
@@ -52,9 +54,6 @@ export const CodexAgentVerificationFieldsSchema = z.strictObject({
   resultRetention: z.literal("durable"),
   parentDelivery: z.literal("acknowledged"),
   workspaceEnforcement: z.enum(["not_verified", "verified"]),
-});
-
-const CodexAgentVerificationSchema = CodexAgentVerificationFieldsSchema.extend({
   verifiedAt: CanonicalTimestampSchema,
 });
 

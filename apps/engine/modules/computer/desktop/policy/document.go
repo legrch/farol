@@ -78,12 +78,12 @@ const (
 // recordable are the changes this route reads from the desktop: what it measured
 // and what the owner prefers. Any other kind is refused, a new one too: a change
 // of the authority belongs to its owner (Applied), and the records of the key,
-// the connector and the edits to theirs. The Agent check records the host under
-// its own hold of the authority, so those two kinds have both ways.
+// the connector and the edits to theirs. The two kinds of a checked host have
+// both ways.
 var recordable = map[string]bool{
 	"general": true, "visitStep": true, "journey": true, "observeChatGpt": true, "capture": true,
 	"selectClient": true, "selectApp": true,
-	"codexHost": true, "codexHostFailure": true, "codexAgent": true, "codexAgentFailure": true,
+	"codexHost": true, "codexHostFailure": true,
 }
 
 var recorded = map[service.Status]capability.RecordStatus{

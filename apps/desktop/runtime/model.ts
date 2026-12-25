@@ -223,36 +223,6 @@ export function createModelHost(ports: ModelHostPorts) {
     return root;
   }
 
-  async function codexHostHomePath(): Promise<string> {
-    const root = activeDesktopIdentity.codexHome;
-    await mkdir(root, { recursive: true, mode: 0o700 });
-    const info = await lstat(root);
-    const effectiveUser = process.geteuid?.();
-    if (
-      !info.isDirectory() ||
-      info.isSymbolicLink() ||
-      (effectiveUser !== undefined && info.uid !== effectiveUser)
-    ) {
-      throw new Error("CODEX_HOST_HOME_UNSAFE");
-    }
-    if ((info.mode & 0o077) !== 0) await chmod(root, 0o700);
-    return root;
-  }
-
-  async function codexHostHomeOption(): Promise<
-    Readonly<{ codexHomePath?: string }>
-  > {
-    const { codexHomePath: selected } = desktopCodexChildHomes(
-      buildEnvironment,
-      activeDesktopIdentity,
-      app.getPath("home"),
-      env.CODEX_HOME,
-    );
-    if (selected === undefined) return {};
-    if (buildEnvironment !== "preview") await codexHostHomePath();
-    return { codexHomePath: selected };
-  }
-
   async function codexHostProcessHomePath(): Promise<string> {
     const { processHomePath: root } = desktopCodexChildHomes(
       buildEnvironment,
@@ -282,8 +252,6 @@ export function createModelHost(ports: ModelHostPorts) {
     farolModelProviderSpec,
     farolModelCodexHostPresence,
     codexHostRuntimeRoot,
-    codexHostHomePath,
-    codexHostHomeOption,
     codexHostProcessHomePath,
   };
 }

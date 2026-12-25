@@ -172,7 +172,7 @@ func TestAnAuthorityChangeIsMadeOnceAndRefusedUntilTheFactsAreKnown(t *testing.T
 func TestAHoldExcludesAChangeUntilItsReleaseOrTheEndOfItsConnection(t *testing.T) {
 	s := begin(t)
 	kind := func(kind string) wire.ComputerAuthorityHold { return wire.ComputerAuthorityHold{Kind: kind} }
-	if early := ask[wire.ComputerAuthorityHeld](s, "computer.authority.hold", kind("agent")); early.Status != "refused" || early.Id != nil {
+	if early := ask[wire.ComputerAuthorityHeld](s, "computer.authority.hold", kind("check")); early.Status != "refused" || early.Id != nil {
 		t.Fatal(early.Status, code(early.Id))
 	}
 	s.push("1", false, false)
@@ -192,7 +192,7 @@ func TestAHoldExcludesAChangeUntilItsReleaseOrTheEndOfItsConnection(t *testing.T
 	defer leave()
 	release := wire.ComputerAuthorityRelease{Id: *held.Id}
 	over[wire.ComputerAuthorityReleased](other, s, "computer.authority.release", release)
-	if second := ask[wire.ComputerAuthorityHeld](s, "computer.authority.hold", kind("agent")); second.Status != "refused" {
+	if second := ask[wire.ComputerAuthorityHeld](s, "computer.authority.hold", kind("update")); second.Status != "refused" {
 		t.Fatal(second.Status)
 	}
 	for range 2 {

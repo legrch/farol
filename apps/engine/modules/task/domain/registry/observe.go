@@ -1,9 +1,7 @@
 package registry
 
-import "slices"
-
-// The facts a page, a window, an Agent host and the context store report about
-// a task.
+// The facts a page, a window, the record of an earlier version's Agent and the
+// context store report about a task.
 
 // Activity is what a task's page shows.
 type Activity string
@@ -52,31 +50,8 @@ func (r Registry) Window(id string, opened bool) (Registry, error) {
 	})
 }
 
-// StartAgent marks a task as running an Agent. One Agent owes a result at a time
-// across all tasks, and an unknown assignment is never started over.
-func (r Registry) StartAgent(id string, agent AgentSummary) (Registry, error) {
-	if agent.Presence != Reported || agent.Phase != AgentRunning {
-		return r, ErrValue
-	}
-	i := r.find(id)
-	if i < 0 {
-		return r, ErrMissing
-	}
-	if slices.ContainsFunc(r.entries, func(e entry) bool { return e.task.ID != id && e.task.Agent.pending() }) {
-		return r, ErrBusy
-	}
-	current := r.entries[i].task.Agent
-	if current.Presence == Reported && current.Phase == AgentUnknown {
-		return r, ErrUnresolved
-	}
-	if current.pending() {
-		return r, ErrBusy
-	}
-	return r.SetAgent(id, agent)
-}
-
-// SetAgent replaces the Agent summary with what the Agent's owner reports, or
-// clears it.
+// SetAgent replaces the summary of the Agent an earlier version gave the task, or
+// clears it. Nothing starts one.
 func (r Registry) SetAgent(id string, agent AgentSummary) (Registry, error) {
 	if agent.Presence == Omitted || !agent.valid() {
 		return r, ErrValue

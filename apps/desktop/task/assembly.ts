@@ -10,57 +10,41 @@ import {
 import { channels } from "../../../src/pkg/ipc/channels";
 import type { ShellOverlay, SurfaceSection } from "../../../src/pkg/ipc/shell";
 import type { DesktopGoCore } from "../core/host";
-import type { agentCells } from "../host/state";
 import { observeOperation } from "../operations/observe";
 import { createProductTasksState } from "../shell/demo";
 import { tasksOf } from "./owner";
 import { assembleTaskDispatch, type DispatchAssemblyPorts } from "./dispatch";
-import { assembleProductAgent, type NativeAssemblyPorts } from "./native";
+import { createAgentRecords } from "./agent";
 import { createRemoteTaskOwner } from "./remote";
 import { createTaskRoutes, type TaskRoutesPorts } from "./route";
 import { createTaskSurface, type TaskSurfacePorts } from "./surface";
 import { assembleTaskThread, type ThreadAssemblyPorts } from "./thread";
 
 // The task state and its hosts: the task owner and the tasks' routes, the
-// route, surface and command owners (each built once on first use), the native
-// agent and the Codex thread side. Main lends its own owners, one it declares
-// later as a function, and takes back what its other code calls.
+// route, surface and command owners (each built once on first use) and the Codex
+// thread side. Main lends its own owners, one it declares later as a function,
+// and takes back what its other code calls.
 
 type RoutePorts = TaskRoutesPorts<ChatGptRoute>;
 type SurfacePorts = TaskSurfacePorts<ProductTaskCommandResult>;
 type DemoPorts = Parameters<typeof createProductTasksState>[0];
 export type TaskAssemblyPorts = Pick<
-  NativeAssemblyPorts,
-  | "authority"
-  | "agentChanged"
-  | "buildIdentity"
-  | "configuration"
-  | "nativeWorkspace"
-  | "tempPath"
-  | "codexHostRuntimeRoot"
-  | "codexHostProcessHomePath"
-  | "codexHostHomeOption"
-  | "CodexNativeAgentHost"
-  | "PrivateAssignmentStore"
-  | "CancelAgentAssignment"
-  | "AcknowledgeAgentResult"
+  ThreadAssemblyPorts,
+  | "contextOwnerId"
+  | "contextProviderProfileId"
+  | "contextModel"
+  | "callerRelay"
+  | "agentInputs"
 > &
-  Pick<
-    ThreadAssemblyPorts,
-    | "contextOwnerId"
-    | "contextProviderProfileId"
-    | "contextModel"
-    | "callerRelay"
-  > &
   Readonly<{
-    statePaths: NativeAssemblyPorts["statePaths"];
+    /** A task changed: Go is told whether one still owes an Agent's result. */
+    agentChanged: () => void;
     // The Go core, which owns the live tasks and the Route B turns; null while
     // there is none.
     desktopGoCore: () => Pick<
       DesktopGoCore,
       "liveTasks" | "connectRouteTurns" | "connectContextSession" | "lifetime"
     > | null;
-    agent: ReturnType<typeof agentCells>;
     env: Readonly<Record<string, string | undefined>>;
     demoMode: boolean;
     expectedTasks: DemoPorts["expectedTasks"];
@@ -93,15 +77,7 @@ export type TaskAssemblyPorts = Pick<
   }>;
 
 export function assembleTasks(ports: TaskAssemblyPorts) {
-  const {
-    agent,
-    env,
-    demoMode,
-    buildIdentity,
-    window,
-    chatGptHomeUrl,
-    statePaths,
-  } = ports;
+  const { env, demoMode, window, chatGptHomeUrl } = ports;
 
   const liveTaskRoutes = new Map<string, ChatGptRoute>();
   const managedChatGptRoutes = new Set<ChatGptRoute>();
@@ -118,16 +94,13 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
       ports.applyLayout();
       ports.publishLayout();
     },
-    // Every change of what is held passes here, an Agent's end and its
-    // acknowledgement included: Go is told whether one still works.
+    // Every change of what is held passes here, the record of an earlier
+    // version's Agent included: Go is told whether one still counts.
     publishTasksState: () => {
       ports.agentChanged();
       publishTasksState();
     },
     turnMark: (taskId) => thread.routeTurns.mark(taskId),
-    agentStartRolledBack: async (taskId) => {
-      await agent.store.get()?.remove(taskId);
-    },
   });
 
   // Not while the engine is lost, up to the end of its restart: the tasks are
@@ -266,27 +239,9 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
     return taskSurface().openLiveTaskSurface(taskId);
   }
 
-  const native = assembleProductAgent({
-    agent,
+  const agentRecords = createAgentRecords({
     owner: taskOwner,
-    taskMutations,
-    authority: ports.authority,
-    agentChanged: ports.agentChanged,
-    taskFailure,
-    taskSuccess,
     publishTasksState,
-    buildIdentity,
-    configuration: ports.configuration,
-    statePaths,
-    nativeWorkspace: ports.nativeWorkspace,
-    tempPath: ports.tempPath,
-    codexHostRuntimeRoot: ports.codexHostRuntimeRoot,
-    codexHostProcessHomePath: ports.codexHostProcessHomePath,
-    codexHostHomeOption: ports.codexHostHomeOption,
-    CodexNativeAgentHost: ports.CodexNativeAgentHost,
-    PrivateAssignmentStore: ports.PrivateAssignmentStore,
-    CancelAgentAssignment: ports.CancelAgentAssignment,
-    AcknowledgeAgentResult: ports.AcknowledgeAgentResult,
   });
 
   const thread = assembleTaskThread({
@@ -304,9 +259,9 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
     tasksLoaded: taskOwner.loaded,
     writable,
     liveTaskRoutes,
-    agent,
     admissionReady: ports.chatGptTaskAdmissionReady,
     callerRelay: ports.callerRelay,
+    agentInputs: ports.agentInputs,
     publishTasksState,
     openLiveTaskSurface,
     createLiveChatGptRoute,
@@ -327,19 +282,16 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
     setSection: ports.setSection,
     setShellOverlay: ports.setShellOverlay,
     setSetupOpen: ports.setSetupOpen,
-    agent,
-    configuration: ports.configuration,
     chatGptRoute: ports.chatGptRoute,
     routeBTaskLifecycle: thread.routeBTaskLifecycle,
     routeTurns: thread.routeTurns,
-    buildIdentity,
     applyLayout: ports.applyLayout,
     publishLayout: ports.publishLayout,
     publishTasksState,
     openLiveTaskSurface,
     chatGptTaskAdmissionReady: ports.chatGptTaskAdmissionReady,
     createLiveChatGptRoute,
-    native,
+    recordAgentUnknown: agentRecords.recordAgentUnknown,
     operationsStore: ports.operationsStore,
   });
 
@@ -348,7 +300,8 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
     liveTaskRoutes,
     managedChatGptRoutes,
     taskMutations,
-    ...native,
+    codexAgentOperationActive: agentRecords.agentResultOwed,
+    recoverAgentRecord: agentRecords.recoverAgentRecord,
     contextHost: thread.contextHost,
     productTasksState,
     initializeLiveTaskState,

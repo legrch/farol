@@ -27,9 +27,7 @@ export type AuthorityEffect =
 
 export type DesktopAuthorityPorts = Readonly<{
   link: () => AuthorityLink | null;
-  facts: Pick<DesktopFactsOwner, "changed" | "again">;
-  /** Whether a native Agent works now. */
-  agentRunning: () => boolean;
+  facts: Pick<DesktopFactsOwner, "changed">;
   warn: (event: string, detail: string) => void;
 }>;
 
@@ -111,23 +109,11 @@ export function createDesktopAuthority(ports: DesktopAuthorityPorts) {
 
   /** Work that excludes a change, or why it is not held. */
   async function hold(kind: HoldKind): Promise<Held | NotHeld> {
-    const end = async (release: Held["release"]): Promise<void> => {
-      if (kind !== "agent") return release();
-      // Go writes what the release says over what was pushed. The Agent may
-      // have ended since, so what is true now is pushed after the answer.
-      await release(ports.agentRunning());
-      await ports.facts.again();
-    };
     const held: Held | NotHeld = (await ports.facts.changed())
-      ? await holdAuthority(ports.link(), kind, (release) => void end(release))
+      ? await holdAuthority(ports.link(), kind, (release) => void release())
       : { held: false, status: "refused", code: "SETTINGS_UNAVAILABLE" };
-    if (!held.held) {
-      refused(kind, held);
-      return held;
-    }
-    const { release } = held;
-    let ended: Promise<void> | undefined;
-    return { ...held, release: () => (ended ??= end(release)) };
+    if (!held.held) refused(kind, held);
+    return held;
   }
 
   return Object.freeze({

@@ -1,4 +1,3 @@
-import type { ComputerApproval } from "../../src/modules/computer/domain/authority";
 import { identityBoundWorkspaces } from "../../src/modules/computer/infra/repo/workspaces";
 import type { ProductSettings } from "../../src/pkg/product-settings/contract";
 
@@ -12,7 +11,7 @@ const LIFETIME_MS = 12 * 60 * 60 * 1_000;
 export function ownerSettingsComputerApproval(
   settings: ProductSettings,
   now: number,
-): ComputerApproval {
+) {
   const workspaces = identityBoundWorkspaces(settings.computer.workspaces);
   const writeEnabled = workspaces.some(
     (workspace) => workspace.access === "write",

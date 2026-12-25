@@ -2,8 +2,7 @@
 
 This context-only source checkpoint preserves the existing TS
 `workspace.context` behavior from `service/readonly.ts`,
-`workspace-catalogue.ts` and `workspace-bootstrap.ts` (the last two were removed
-with the TypeScript MCP server on 2026-12-23). It adds no product route,
+`workspace-catalogue.ts` and `workspace-bootstrap.ts` (all since removed). It adds no product route,
 recursive context catalogue, instruction reader, consent, Task/Turn state or
 retry. The frozen search compatibility prerequisite is unrelated.
 

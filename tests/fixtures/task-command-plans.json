@@ -3,8 +3,7 @@
   "activate": [[]],
   "rename": [[]],
   "pin": [[]],
-  "close": [["remove", "input", "context", "route"]],
+  "close": [["remove", "context", "route"]],
   "cancel": [["agent"], ["turn"], ["page"]],
-  "agent": [[]],
-  "thread": [["surface"], ["open"], ["input", "context", "open"]]
+  "thread": [["surface"], ["open"], ["context", "open"]]
 }

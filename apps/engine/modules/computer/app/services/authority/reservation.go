@@ -7,15 +7,14 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
 )
 
-// Holder is what holds the reservation: a change of the authority, a connector
-// start or an Agent admission. When two interleave exactly one proceeds, so
-// that neither starts carrying the authority the other is about to replace.
+// Holder is what holds the reservation: a change of the authority or a
+// connector start. When two interleave exactly one proceeds, so that neither
+// starts carrying the authority the other is about to replace.
 type Holder string
 
 const (
 	AuthorityChange Holder = "authority-change"
 	ConnectorStart  Holder = "connector-start"
-	AgentAdmission  Holder = "agent-admission"
 )
 
 // Held names who holds the reservation that was asked for and, for a change,
@@ -25,24 +24,17 @@ type Held struct {
 	Running admission.Command
 }
 
-// HoldCommand asks for the reservation for a start or an admission.
+// HoldCommand asks for the reservation.
 type HoldCommand struct{ Holder Holder }
-
-// Released is what the end of a hold leaves behind.
-type Released struct {
-	// AgentRunning says whether an Agent runs now that its admission ends. The
-	// release of another holder carries nothing.
-	AgentRunning bool
-}
 
 // HoldResult carries the release of a reservation that was free; Release is nil
 // where it was held, and Held says by whom.
 type HoldResult struct {
-	Release func(Released)
+	Release func()
 	Held
 }
 
-// ErrHolder refuses a hold for none of the three holders.
+// ErrHolder refuses a hold for neither of the two holders.
 var ErrHolder = errors.New("no such holder of the authority")
 
 // Hold takes the reservation without waiting for it. It does not refuse over a
@@ -51,7 +43,7 @@ var ErrHolder = errors.New("no such holder of the authority")
 // the desktop itself.
 func (s *Service) Hold(_ context.Context, command HoldCommand) (*HoldResult, error) {
 	switch command.Holder {
-	case AuthorityChange, ConnectorStart, AgentAdmission:
+	case AuthorityChange, ConnectorStart:
 	default:
 		return &HoldResult{}, ErrHolder
 	}
@@ -77,7 +69,7 @@ func (s *Service) taken() bool {
 }
 
 // try takes the reservation where it is free.
-func (s *Service) try(holder Holder, command admission.Command) (func(Released), Held) {
+func (s *Service) try(holder Holder, command admission.Command) (func(), Held) {
 	s.mu.lock()
 	defer s.mu.unlock()
 	if s.current != 0 {
@@ -87,15 +79,11 @@ func (s *Service) try(holder Holder, command admission.Command) (func(Released),
 	token := s.holds
 	s.current, s.holder, s.running = token, holder, command
 	// The release of this hold alone: it clears no other.
-	return func(released Released) {
+	return func() {
 		s.mu.lock()
 		defer s.mu.unlock()
 		if s.current != token {
 			return
-		}
-		// The Agent is recorded and the reservation freed in one step.
-		if holder == AgentAdmission {
-			s.deps.Desktop.SetAgentActive(released.AgentRunning)
 		}
 		s.current, s.holder, s.running = 0, "", ""
 	}, Held{}

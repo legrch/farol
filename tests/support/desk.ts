@@ -308,7 +308,7 @@ export async function launch(mac: Machine) {
     chatGptWindowPresentationOption: () => ({}),
     applyLayout: none,
     initializeLiveTaskState: nothing,
-    recoverProductAgentExpiry: nothing,
+    recoverAgentRecord: nothing,
     installIpc: none,
     installApplicationMenu: none,
     nativeMenuBarEnabled: no,
@@ -439,10 +439,7 @@ export async function launch(mac: Machine) {
       } as never),
       ...createWorkspaceCommands({
         ...picked,
-        configuration: cells.desk.configuration.get,
         configurationFailure: failure,
-        desktopGoCore: cells.desk.goCore.get,
-        compiledGoCore: () => mac.engine.declaration,
       } as never),
       ...createExecutableHost({
         ...picked,

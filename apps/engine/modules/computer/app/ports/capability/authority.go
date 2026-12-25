@@ -142,8 +142,4 @@ type Admissions interface {
 	// on.
 	Closed() bool
 	AgentActive() bool
-	// SetAgentActive records whether an Agent runs as its admission ends. The
-	// owner of the authority calls it before it frees the reservation, so that
-	// no change sees the reservation free and the fact old.
-	SetAgentActive(running bool)
 }

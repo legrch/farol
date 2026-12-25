@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  agentCells,
   chatTaskCells,
   connectorCells,
   createSlot,
@@ -75,19 +74,6 @@ describe("recovery cells", () => {
     expect(recovery.observationPersisted.get()).toBe(false);
     expect(recovery.deepTests.get()).toEqual([]);
     expect(recovery.deepTestsReady.get()).toBe(false);
-  });
-});
-
-describe("agent cells", () => {
-  it("starts empty and lets each held owner be taken once", () => {
-    const agent = agentCells();
-    expect(agent.store.get()).toBeNull();
-    for (const slot of [agent.check, agent.session, agent.expiry])
-      expect(slot.take()).toBeNull();
-    const check = {} as never;
-    agent.check.set(check);
-    expect(agent.check.take()).toBe(check);
-    expect(agent.check.get()).toBeNull();
   });
 });
 

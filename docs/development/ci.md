@@ -59,11 +59,7 @@ allowlist.
   Cloud profile. The lock suites run in the Cloud profile too, but there they
   run over the Linux stand-in of the macOS `open(2)` lock
   ([Kernel locks on Linux](cloud-source-integration.md#kernel-locks-on-linux)),
-  so only this job exercises the lock the application ships. The Computer
-  helper suites are in both profiles for the same reason: in the Cloud profile
-  they run over a Linux stand-in of Apple's interpreter and its `renameatx_np`
-  ([Computer helper on Linux](cloud-source-integration.md#computer-helper-on-linux)),
-  so only this job exercises the helper as macOS runs it.
+  so only this job exercises the lock the application ships.
 
 ### The parts of the portable tests
 
