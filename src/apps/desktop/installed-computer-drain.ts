@@ -76,10 +76,11 @@ export async function drainInstalledComputer(
   // one is a grant of twelve hours at most: while the saved route runs, any task
   // may be under it, and without one the age of the task's newest record bounds
   // the grant. Until then the update waits. Afterwards no client of Farol serves
-  // the task and no window can give it one, so nothing is left to drain. The
-  // records stay and nothing is sent.
+  // the task and no window can give it one, so nothing is left to drain, whatever
+  // the records look like. They stay, and nothing is sent.
   const taskKeys = () => {
     const now = Date.now();
+    if (route && now - route.expiresAt >= CODEX_TASK_LIFETIME_MS) return [];
     return issuedCodexTasks(
       path.join(input.root, "codex-task-journal"),
       route && route.expiresAt > now

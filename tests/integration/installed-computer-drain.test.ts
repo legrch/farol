@@ -256,7 +256,7 @@ describe("a task an earlier release issued", () => {
     },
   );
   it("goes by the age of the newest record once the grant of the route is over", async () => {
-    const over = { hostGeneration: 1, expiresAt: 1 };
+    const over = { hostGeneration: 1, expiresAt: Date.now() - 60_000 };
     expect(await drain(over)).toEqual({
       drained: { ok: false, code: "UPDATE_TASK_ROUTE_NEEDS_DRAIN" },
       stopped: 0,
@@ -267,6 +267,36 @@ describe("a task an earlier release issued", () => {
           written(directory, aged()),
         ),
       ).toEqual({ drained: { ok: true }, stopped: 1 });
+  });
+  it.each([
+    [
+      "that cannot be read",
+      async (directory: string) => {
+        const journal = path.join(directory, "codex-task-journal");
+        const [task] = await fs.readdir(journal);
+        await fs.rename(
+          path.join(journal, task!),
+          path.join(directory, "moved"),
+        );
+        await fs.symlink(
+          path.join(directory, "moved"),
+          path.join(journal, task!),
+        );
+      },
+    ],
+    [
+      "in a folder others may read",
+      (directory: string) =>
+        fs.chmod(path.join(directory, "codex-task-journal"), 0o755),
+    ],
+  ])("does not wait for records %s long after the route", async (_, spoil) => {
+    const held = { hostGeneration: 1, expiresAt: Date.now() - 60_000 };
+    expect((await drain(held, 1, spoil)).drained.ok).toBe(false);
+    const long = { hostGeneration: 1, expiresAt: Date.now() - 13 * 3_600_000 };
+    expect(await drain(long, 1, spoil)).toEqual({
+      drained: { ok: true },
+      stopped: 1,
+    });
   });
   it.each([
     ["a folder others may read", 0o755],
