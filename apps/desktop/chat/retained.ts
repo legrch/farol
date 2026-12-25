@@ -84,7 +84,7 @@ export function createRetainedConversation(
   bridge: () => RetainedBridge | null,
   // Go set a record it could not use aside: the owner is told.
   setAside: () => void = () => {},
-  // The start could not read the record: the page opens without it.
+  // The start could not restore the conversation: the page opens without it.
   unread: () => void = () => {},
 ): RetainedConversation {
   let known = UNKNOWN;

@@ -164,7 +164,7 @@ describe("a saved conversation that was set aside", () => {
   });
 });
 
-describe("a saved conversation that was not read", () => {
+describe("a saved conversation that was not restored", () => {
   it("is said until dismissed, and nothing is told of it", () => {
     const h = subject();
     h.notice.conversationUnread();

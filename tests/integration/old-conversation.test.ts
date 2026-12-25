@@ -159,7 +159,7 @@ async function launch(state: string) {
   const bridge = new RetainedConversationBridge(core.client);
   // The window's notice that a file was kept aside.
   const notice = vi.fn();
-  // Its notice that the record was not read.
+  // Its notice that the conversation was not restored.
   const unread = vi.fn();
   const retained = createRetainedConversation(() => bridge, notice, unread);
   // What the start does before it opens the page.

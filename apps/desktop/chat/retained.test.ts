@@ -49,7 +49,7 @@ const shown = (owner: ReturnType<typeof createRetainedConversation>) => [
 ];
 const nothing = ["unavailable", "unavailable", failed];
 
-describe("a record that the start could not read", () => {
+describe("a conversation that the start could not restore", () => {
   it.each([
     ["refused", refused, 1],
     ["unknown", unknown, 1],

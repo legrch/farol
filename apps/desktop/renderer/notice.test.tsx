@@ -18,7 +18,7 @@ describe("the notice about the page", () => {
     [{ kind: "conversation-set-aside" }, "kept that file aside", undefined],
     [
       { kind: "conversation-unread" },
-      "tries again at the next start",
+      "could not restore the saved conversation",
       undefined,
     ],
   ] as const)("says %j and offers its one step", (notice, text, action) => {
