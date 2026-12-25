@@ -40,6 +40,8 @@ const (
 const (
 	codeStep    = "CONNECTOR_SETUP_STEP_UNCONFIRMED"
 	codeReceipt = "CONNECTOR_ATTACHMENT_INVALID"
+	// codeUnavailable: the settings cannot be read, so nothing is judged.
+	codeUnavailable = "SETTINGS_UNAVAILABLE"
 )
 
 const (
@@ -69,7 +71,11 @@ type Receipts interface{ Clear(context.Context) error }
 type Slot interface{ Stop() (release func()) }
 
 // Desktop is what only the desktop knows, from memory.
-type Desktop interface{ Closed() bool }
+type Desktop interface {
+	Closed() bool
+	// Configuring reports a command of the window that was not answered yet.
+	Configuring() bool
+}
 
 // Dependencies are the owners around the connection.
 type Dependencies struct {
@@ -87,7 +93,9 @@ type Dependencies struct {
 	Receipts Receipts
 	Desktop  Desktop
 	Timers   client.Timers
-	Now      func() time.Time
+	// BuildID is the build this process is.
+	BuildID string
+	Now     func() time.Time
 	// NewID names one update's drain.
 	NewID func() string
 }
@@ -114,6 +122,9 @@ type Service struct {
 	jobs   int
 	// checks counts the checks under way: one runs, one more is owed.
 	checks int
+	// due is one check owed over a transport that the owner's own check found
+	// failed.
+	due bool
 	// stopping counts the Stops under way, starts holds the withdrawal of each
 	// start of the owner under way, and connecting says that one of them is a
 	// save-and-connect.
@@ -200,7 +211,7 @@ type CloseResult struct{}
 // both. It stops no connector. Ending ctx ends the waiting, not the close.
 func (s *Service) Close(ctx context.Context, _ CloseCommand) (*CloseResult, error) {
 	s.mu.lock()
-	s.closed = true
+	s.closed, s.due = true, false
 	s.withdraw(false)
 	s.mu.unlock()
 	s.cancel()

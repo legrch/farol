@@ -18,4 +18,7 @@ const (
 	// ConnectorUnknown refuses a change that would clear a connector outcome
 	// which is still unknown.
 	ConnectorUnknown Refusal = "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN"
+	// HostIncompatible refuses a Codex that proves less than the saved one, which
+	// is still there.
+	HostIncompatible Refusal = "CODEX_HOST_INCOMPATIBLE"
 )

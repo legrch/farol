@@ -21,8 +21,10 @@ const owners = [
 const elsewhere = new Map([
   ["app/services/custody/claim.go", "the claim of the ChatGPT app's check"],
   ["app/services/custody/proof.go", "the proof of the ChatGPT app"],
+  ["app/services/connection/health.go", "the health check, a client's choice"],
   ["domain/connector/check.go", "the connection check"],
   ["domain/connector/close.go", "why a recovery starts nothing"],
+  ["domain/connector/health.go", "the health check of the window"],
   ["domain/connector/publication.go", "the publication of a session"],
   ["domain/connector/selection.go", "the choice of the ChatGPT app"],
   ["domain/connector/stop.go", "the saved mark of a drained runtime"],

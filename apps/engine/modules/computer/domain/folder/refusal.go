@@ -20,6 +20,7 @@ const (
 	CodeNotFound        = "WORKSPACE_NOT_FOUND"
 	CodeRootChanged     = "WORKSPACE_ROOT_CHANGED"
 	CodePathRefused     = "WORKSPACE_PATH_REFUSED"
+	CodePathExcluded    = "WORKSPACE_PATH_EXCLUDED"
 	CodeVerification    = "WORKSPACE_VERIFICATION_FAILED"
 	CodeUnverified      = "WORKSPACE_VERIFICATION_REQUIRED"
 	CodeReadFailed      = "WORKSPACE_READ_FAILED"
@@ -65,11 +66,25 @@ func (t Table) Code(code string) string {
 	return t.Fallback
 }
 
-// Reads maps the refusals of an inspection, a list, a search and a snapshot.
+// Reads maps the refusals of an inspection, a list, a search and a snapshot. An
+// approval that is not in force, or does not cover the read, is no failed read:
+// the folder was not looked into, and nothing is wrong with it. A path that the
+// owner excluded keeps its own code: that refusal is his, and it lasts.
 var Reads = Table{
 	Kept: []string{
-		CodePathRefused, CodeRootChanged, CodeNotFound, "WORKSPACE_NOT_A_FILE",
+		CodePathRefused, CodePathExcluded, CodeRootChanged, CodeNotFound, "WORKSPACE_NOT_A_FILE",
 		"WORKSPACE_FILE_TOO_LARGE", "WORKSPACE_NOT_TEXT", "WORKSPACE_SEARCH_TIMEOUT",
+	},
+	Renamed: map[string]string{
+		"COMPUTER_AUTHORITY_STORE_UNAVAILABLE": CodeUnavailable,
+		"COMPUTER_APPROVAL_STORE_UNAVAILABLE":  CodeUnavailable,
+		"COMPUTER_APPROVAL_NOT_FOUND":          CodeUnavailable,
+		"COMPUTER_APPROVAL_INVALID":            CodeUnavailable,
+		"AUTHORITY_OWNER_MISMATCH":             CodeUnavailable,
+		"AUTHORITY_COMPUTER_MISMATCH":          CodeUnavailable,
+		"AUTHORITY_EXPIRED":                    CodeUnavailable,
+		"AUTHORITY_CAPABILITY_DENIED":          CodeUnavailable,
+		"AUTHORITY_PATH_DENIED":                CodeUnavailable,
 	},
 	Fallback: CodeReadFailed,
 }
@@ -116,12 +131,20 @@ var Mutations = Table{
 var Causes = Table{
 	Kept: []string{
 		"COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "COMPUTER_APPROVAL_STORE_UNAVAILABLE",
+		"COMPUTER_APPROVAL_NOT_FOUND", "COMPUTER_APPROVAL_INVALID",
 		"AUTHORITY_OWNER_MISMATCH", "AUTHORITY_COMPUTER_MISMATCH", "AUTHORITY_EXPIRED",
-		"AUTHORITY_CAPABILITY_DENIED", "AUTHORITY_PATH_DENIED", CodePathRefused, CodeRootChanged, CodeNotFound,
+		"AUTHORITY_CAPABILITY_DENIED", "AUTHORITY_PATH_DENIED", CodePathRefused, CodePathExcluded, CodeRootChanged, CodeNotFound,
 		"WORKSPACE_RACE_DETECTED", "WORKSPACE_HELPER_FAILED", "WORKSPACE_REQUEST_CANCELLED",
 		"WORKSPACE_INVALID_REQUEST", "WORKSPACE_POLICY_TOO_LARGE",
 	},
 	Fallback: CodeReadFailed,
+}
+
+// Unapproved reports a read that the approval refused before it began: nothing
+// was learned about the folder.
+func Unapproved(code string) bool {
+	shown := Reads.Code(code)
+	return shown == CodeUnavailable || shown == CodePathExcluded
 }
 
 // Withdraws reports an inspection refusal after which the folder's saved check

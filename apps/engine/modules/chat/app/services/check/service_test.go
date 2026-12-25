@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/check"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 )
@@ -23,14 +24,21 @@ var (
 	unknown = failure.New(failure.Unknown, "LOST")
 )
 
-// effects is the ledger: it keeps the order of the steps and fails the named one.
+var running = peer.Connection{App: "Farol", Runtime: "live", Connector: 1, Computer: 1}
+
+// effects is the ledger and Computer's connection: it keeps the order of the
+// ledger's steps and fails the named one.
 type effects struct {
 	done     []string
 	fail     map[string]error
 	ungiven  bool
 	intended bool
 	result   operation.Result
+	over     peer.Connection
+	cause    error
 }
+
+func (e *effects) Current(context.Context) (peer.Connection, error) { return e.over, e.cause }
 
 func (e *effects) step(name string) error {
 	e.done = append(e.done, name)
@@ -52,8 +60,8 @@ func (e *effects) Retain(_ context.Context, id string, intended bool, result ope
 
 func made(t *testing.T) (*Service, *effects) {
 	t.Helper()
-	e := &effects{fail: map[string]error{}}
-	s, err := New(Dependencies{Gate: &sync.Mutex{}, Ledger: e})
+	e := &effects{fail: map[string]error{}, over: running}
+	s, err := New(Dependencies{Gate: &sync.Mutex{}, Ledger: e, Connections: e})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +92,11 @@ func did(t *testing.T, e *effects, want ...string) {
 }
 
 func TestEveryPortIsNeeded(t *testing.T) {
-	for _, parts := range []Dependencies{{}, {Gate: &sync.Mutex{}}, {Ledger: &effects{}}} {
+	for _, parts := range []Dependencies{
+		{Ledger: &effects{}, Connections: &effects{}},
+		{Gate: &sync.Mutex{}, Connections: &effects{}},
+		{Gate: &sync.Mutex{}, Ledger: &effects{}},
+	} {
 		if s, err := New(parts); s != nil || !errors.Is(err, ErrDependencies) {
 			t.Fatal(s, err)
 		}

@@ -4,7 +4,6 @@ import {
   runExplicitConnectionCheck,
   ConnectionCheckRefusal,
   connectionCheckDigest,
-  connectionCheckRuntimeReady,
   CONNECTION_CHECK_RECEIPT_WAIT_MS,
   type ConnectionCheckBrowser,
   type ConnectionCheckTiming,
@@ -16,28 +15,6 @@ import type {
   ComputerCheckAdvanceRequest,
   ComputerCheckAdvanceResponse,
 } from "../bridge/wire.ts";
-
-it("does not treat an unresolved connector start as a live connection", () => {
-  expect(connectionCheckRuntimeReady(null)).toBe(false);
-  expect(
-    connectionCheckRuntimeReady({
-      isRunning: () => false,
-      hasUnresolvedEffect: () => false,
-    }),
-  ).toBe(false);
-  expect(
-    connectionCheckRuntimeReady({
-      isRunning: () => true,
-      hasUnresolvedEffect: () => true,
-    }),
-  ).toBe(false);
-  expect(
-    connectionCheckRuntimeReady({
-      isRunning: () => true,
-      hasUnresolvedEffect: () => false,
-    }),
-  ).toBe(true);
-});
 
 // Real Desktop coordinator, scripted Go/browser ports. These tests qualify the
 // caller's ordering and single dispatch, not native storage or provider behavior.
@@ -255,6 +232,55 @@ it.each(["bootstrap", "status"] as const)(
     expect(f.sends()).toBe(1);
   },
 );
+// Go refuses before it records an attempt, so nothing is left to refuse or read.
+it.each([
+  ["CONNECTION_CHECK_HOST_NOT_READY", "CONNECTION_CHECK_HOST_NOT_READY"],
+  ["CONNECTION_CHECK_SETUP_UNRESOLVED", "CONNECTION_CHECK_SETUP_UNRESOLVED"],
+  [
+    "CONNECTION_CHECK_CONNECTOR_NOT_SET_UP",
+    "CONNECTION_CHECK_CONNECTOR_NOT_SET_UP",
+  ],
+  [
+    "CONNECTION_CHECK_RUNTIME_NOT_RUNNING",
+    "CONNECTION_CHECK_RUNTIME_NOT_RUNNING",
+  ],
+  ["CONNECTOR_APP_TARGET_REQUIRED", "CONNECTOR_APP_TARGET_REQUIRED"],
+  ["CONNECTION_CHECK_OWNER_CHANGED", "CONNECTION_CHECK_OWNER_CHANGED"],
+  ["CONNECTION_CHECK_ALREADY_ATTEMPTED", "CONNECTION_CHECK_ALREADY_ATTEMPTED"],
+  ["CHATGPT_TASK_IN_PROGRESS", "CONNECTION_CHECK_BLOCKED"],
+  ["computer_connection_check_refused", "CONNECTION_CHECK_BLOCKED"],
+])("a claim refused with %s ends as %s", async (cause, code) => {
+  const f = fixture();
+  f.go.claim.mockRejectedValueOnce(new BridgeError("refused", cause));
+  expect(await f.run()).toEqual({ state: "refused", operationId: id, code });
+  expect(f.events).toEqual([]);
+  expect(f.sends()).toBe(0);
+  // The same click may begin later, and is then sent once.
+  expect(await f.run()).toMatchObject({ state: "verified", retained: false });
+  expect(f.sends()).toBe(1);
+});
+it.each(["unknown", "unavailable"] as const)(
+  "an %s claim is no refusal, whatever cause it names",
+  async (state) => {
+    const f = fixture();
+    f.go.claim.mockRejectedValueOnce(
+      new BridgeError(state, "CONNECTION_CHECK_RUNTIME_NOT_RUNNING"),
+    );
+    expect((await f.run()).state).toBe("unknown");
+    expect(f.events).toEqual([]);
+  },
+);
+it("a claim this process refuses names its own cause", async () => {
+  const f = fixture();
+  f.go.claim.mockRejectedValueOnce(
+    new ConnectionCheckRefusal("CONNECTION_CHECK_PREREQUISITES_REQUIRED"),
+  );
+  expect(await f.run()).toMatchObject({
+    state: "refused",
+    code: "CONNECTION_CHECK_PREREQUISITES_REQUIRED",
+  });
+  expect(f.events).toEqual([]);
+});
 it("same UUID with changed caller input cannot select a new route", async () => {
   const f = fixture();
   await f.run();

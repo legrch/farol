@@ -106,6 +106,9 @@ func (r *nativeRuntime) startDocument(ctx context.Context, area *settingsArea, d
 	if err != nil {
 		return err
 	}
+	// The access store's lock makes this engine the only writer, and none of its
+	// writes has begun.
+	files.Sweep()
 	leases, err := computerlease.NewAdmission(directory, area.stores.buildID)
 	if err != nil {
 		return err
@@ -133,7 +136,7 @@ func (r *nativeRuntime) startDocument(ctx context.Context, area *settingsArea, d
 	if _, err := area.writer.Attach(ctx, settingssvc.AttachCommand{Authority: served}); err != nil {
 		return err
 	}
-	r.document = &policydesktop.Document{Owner: area.writer, Claim: policydesktop.Lifetime(), Measured: r.measured,
+	r.document = &policydesktop.Document{Owner: area.writer, BuildID: r.buildID, Claim: policydesktop.Lifetime(), Measured: r.measured,
 		Hold: func(ctx context.Context) (func(), string) { return r.reserving.HoldPublication(ctx) }}
 	// wire: the owner of the connector key, over that writer.
 	return r.startCustody(area, directory)
@@ -152,6 +155,7 @@ func (r *nativeRuntime) startCustody(area *settingsArea, directory string) error
 	if err != nil {
 		return err
 	}
+	r.claims = claims
 	r.custody = custodydesktop.Calls{State: r.document.Shown, Claim: r.document.Claim, Custody: custodysvc.New(custodysvc.Dependencies{
 		Authority: &r.reserving, Records: custodydesktop.Records{Settings: area.writer}, Keys: keys, Claims: claims,
 		Process: custodydesktop.Process{Tunnel: func() computerclient.TunnelState { return r.tunnel.State() }, Starts: &r.starting,
@@ -163,9 +167,10 @@ func (r *nativeRuntime) startCustody(area *settingsArea, directory string) error
 
 // Connect joins the backend's tunnel owner with this runtime before anything is
 // served: the key's owner asks what the tunnel holds and the folder commands
-// whether its client runs.
+// whether its client runs. The tunnel's own route asks the connection's owner.
 func (r *nativeRuntime) Connect(tunnel *tunneldesktop.Adapter) {
 	r.tunnel = tunnel
+	tunnel.Judged(r.judge)
 }
 
 // readShell verifies the launch's trusted Shell support, or on Linux the host's

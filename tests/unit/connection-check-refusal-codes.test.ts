@@ -1,85 +1,22 @@
 import { describe, expect, it } from "vitest";
-import {
-  connectionCheckRuntimeRefusal,
-  type ConnectionCheckCode,
-} from "../../apps/desktop/connector/connection";
+import { connectionCause } from "../../apps/desktop/connector/connection";
 import { mappedOperationOutcome } from "../../apps/desktop/renderer/operation-outcomes";
 import { ProductConfigurationResultSchema } from "../../src/pkg/product-settings/contract";
 import { readFileSync } from "node:fs";
 import { configurationEffectOutcome } from "../../src/ui/outcome";
 import { chatGptPreSubmitRemedy, generalCheckCodes } from "../../src/ui/remedy";
 
-const ready: Parameters<typeof connectionCheckRuntimeRefusal>[0] = {
-  appSelected: true,
-  workspaceKnown: true,
-  tunnelPresent: true,
-  runtimeState: "ready",
-  buildCurrent: true,
-  generationsCurrent: true,
-  running: true,
-  unresolvedEffect: false,
-};
-
-describe("Ping runtime refusal causes", () => {
-  it.each<[string, Partial<typeof ready>, ConnectionCheckCode | null]>([
-    // The Mac is connected; only the app is left to choose.
-    ["no app", { appSelected: false }, "CONNECTOR_APP_TARGET_REQUIRED"],
-    [
-      "no app and a stopped client",
-      { appSelected: false, running: false },
-      "CONNECTION_CHECK_RUNTIME_NOT_RUNNING",
-    ],
-    [
-      "no tunnel",
-      { tunnelPresent: false },
-      "CONNECTION_CHECK_CONNECTOR_NOT_SET_UP",
-    ],
-    // What a stopped connection leaves: no record to compare.
-    [
-      "no runtime record",
-      {
-        runtimeState: "missing",
-        buildCurrent: false,
-        generationsCurrent: false,
-        running: false,
-      },
-      "CONNECTION_CHECK_RUNTIME_NOT_RUNNING",
-    ],
-    [
-      "unreachable runtime",
-      { runtimeState: "unreachable" },
-      "CONNECTION_CHECK_RUNTIME_NOT_RUNNING",
-    ],
-    [
-      "unknown runtime outcome",
-      { runtimeState: "outcome_unknown" },
-      "CONNECTION_CHECK_SETUP_UNRESOLVED",
-    ],
-    [
-      "other build",
-      { buildCurrent: false },
-      "CONNECTION_CHECK_RUNTIME_NOT_RUNNING",
-    ],
-    [
-      "stale generation",
-      { generationsCurrent: false },
-      "CONNECTION_CHECK_RUNTIME_NOT_RUNNING",
-    ],
-    ["not running", { running: false }, "CONNECTION_CHECK_RUNTIME_NOT_RUNNING"],
-    [
-      "unresolved effect",
-      { unresolvedEffect: true },
-      "CONNECTION_CHECK_SETUP_UNRESOLVED",
-    ],
-    ["nothing wrong", {}, null],
-    [
-      "unresolved and not set up",
-      { unresolvedEffect: true, tunnelPresent: false },
-      "CONNECTION_CHECK_SETUP_UNRESOLVED",
-    ],
-  ])("maps %s", (_name, change, code) => {
-    expect(connectionCheckRuntimeRefusal({ ...ready, ...change })).toBe(code);
-  });
+// The rule and its order are Go's, with its tests: CheckFacts in
+// apps/engine/modules/computer/domain/connector/begin.go.
+it("takes over every cause Go names, and nothing else", () => {
+  const named = readFileSync(
+    "apps/engine/modules/computer/domain/connector/begin.go",
+    "utf8",
+  ).match(/(?<=CheckRefusal = ")[A-Z_]+(?=")/gu);
+  expect(named).toHaveLength(7);
+  for (const code of named!) expect(connectionCause(code)).toBe(code);
+  expect(connectionCause("CHATGPT_TASK_JOURNAL_FAILED")).toBeNull();
+  expect(connectionCause("")).toBeNull();
 });
 
 describe("Ping refusal codes", () => {

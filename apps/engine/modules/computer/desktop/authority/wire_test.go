@@ -30,6 +30,8 @@ type route struct {
 	held      service.HoldCommand
 	refuses   bool
 	released  []service.Released
+	// asked counts the changes that reached the owner of the authority.
+	asked int
 	// announces has a change announced and taken back before it is made.
 	announces bool
 }
@@ -37,6 +39,7 @@ type route struct {
 func (r *route) Facts() capability.ResumeFacts { return r.facts }
 
 func (r *route) Change(ctx context.Context, command service.ChangeCommand) (*service.ChangeResult, error) {
+	r.asked++
 	if r.announces && command.Announce != nil {
 		command.Announce(ctx)(true)
 	}
@@ -145,6 +148,38 @@ func TestOnlyAChangeOfTheSettingsIsAnnounced(t *testing.T) {
 	}
 	if strings.Join(announced, " ") != "rename retracted" {
 		t.Fatal(announced)
+	}
+}
+
+// A failed check that changes nothing is done at once, whatever the owner of the
+// authority would say of a change and while a desktop quits. Any other change is
+// the owner's to admit, one that changes nothing too.
+func TestAFailedCheckThatChangesNothingAsksForNoAdmission(t *testing.T) {
+	for name, row := range map[string]struct {
+		kind, command     string
+		unchanged, closed bool
+		status            string
+		asked             int
+	}{
+		"another file":                  {"codexHostFailure", "host.select-codex", true, false, "done", 0},
+		"another file as Farol quits":   {"codexHostFailure", "host.select-codex", true, true, "done", 0},
+		"the saved file":                {"codexHostFailure", "host.verify-codex", false, false, "unknown", 1},
+		"the saved file as Farol quits": {"codexHostFailure", "host.verify-codex", false, true, "refused", 0},
+		"a checked Codex":               {"codexHost", "host.select-codex", true, false, "unknown", 1},
+	} {
+		r := &route{facts: capability.ResumeFacts{Closed: row.closed}}
+		calls := r.calls()
+		calls.Settings = func(wire.SettingsDocumentChange) (func(context.Context) (capability.Recorded, error), error) {
+			return func(context.Context) (capability.Recorded, error) {
+				return capability.Recorded{Status: capability.RecordUnknown, Code: "LOST"}, nil
+			}, nil
+		}
+		calls.Unchanged = func(context.Context, wire.SettingsDocumentChange) bool { return row.unchanged }
+		got := ask[wire.ComputerAuthorityChanged](t, calls, "computer.authority.change",
+			`{"command":"{\"kind\":\"`+row.command+`\"}","change":{"kind":"`+row.kind+`","now":"n","input":"{}"}}`)
+		if got.Status != row.status || r.asked != row.asked || len(r.commanded) != 2*row.asked || got.Stopped != (row.asked > 0) || got.State.Sequence != "1" {
+			t.Errorf("%s: %+v, asked %d", name, got, r.asked)
+		}
 	}
 }
 

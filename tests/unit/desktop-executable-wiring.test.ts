@@ -30,9 +30,8 @@ async function lentTo(step: string, assembly: string): Promise<string> {
 describe("executable host wiring in main", () => {
   it("lends each cell as a late getter", async () => {
     const { body } = await read();
-    expect(body).toContain(
-      "secureMcpConnectorRuntime: cells.connector.runtime.get,",
-    );
+    // Go judges a client by the one that runs; no judge is lent here.
+    expect(body).not.toContain("secureMcpConnectorRuntime");
     expect(body).toContain(lends("configuration"));
     expect(body).toContain(lends("window"));
   });

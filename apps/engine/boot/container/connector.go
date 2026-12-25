@@ -13,6 +13,7 @@ import (
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	connectionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
+	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	hostservice "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	resumesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/resume"
@@ -20,6 +21,7 @@ import (
 	authoritydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/authority"
 	connectiondesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connection"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
+	custodydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/custody"
 	folderdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/folder"
 	hostdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/host"
 	memberdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/lifecycle"
@@ -160,6 +162,8 @@ type connectionOwners struct {
 	starting   lateStarts
 	client     tunneldesktop.Client
 	connection *connectionsvc.Service
+	// judge is connection as the tunnel's route asks it, nil without one.
+	judge      tunneldesktop.Judge
 	authority  authoritydesktop.Calls
 	connecting connectiondesktop.Calls
 	// log is the operations log of this backend.
@@ -182,6 +186,10 @@ func (r *nativeRuntime) startConnection(area *authorityArea) {
 	area.compose()
 	r.reserving.Authority, r.client, r.folders = area.authority, area.tunnel, area.route()
 	r.ingress.checkOwner.Holds(r.slot, systemclock.System{})
+	r.ingress.checkOwner.Judges(connectorsvc.CheckReadiness{
+		Records: startdesktop.Records{Settings: area.settings}, Process: custodydesktop.Process{Tunnel: area.tunnel.State, Starts: area.starts},
+		Claims: r.claims, BuildID: r.buildID,
+	})
 	reservation, slot := startdesktop.Reservation{Authority: area.authority}, resumedesktop.Slot{Owner: area.slot}
 	owner := area.starts.Service
 	resume := resumesvc.New(resumesvc.Dependencies{
@@ -198,8 +206,9 @@ func (r *nativeRuntime) startConnection(area *authorityArea) {
 		Reservation: authoritydesktop.Reservation{Authority: area.authority}, Slot: area.slot,
 		Taken: func() bool { return reservation.Held(context.Background()) }, Busy: area.slot.Busy,
 		Earlier:  func() bool { host, _ := area.host(); return tunnelinfra.Held(host.Root) },
-		Receipts: r.launch.receipts, Desktop: area.facts, Timers: systemclock.System{}, Now: time.Now, NewID: folderdesktop.NewID,
+		Receipts: r.launch.receipts, Desktop: area.facts, Timers: systemclock.System{}, BuildID: r.buildID, Now: time.Now, NewID: folderdesktop.NewID,
 	})
+	r.judge = r.connection
 	r.authority = area.calls(r.connectionCommanded)
 	// A settled read of the settings waits for a change under way too.
 	r.document.Changing = func() bool { return reservation.Held(context.Background()) }

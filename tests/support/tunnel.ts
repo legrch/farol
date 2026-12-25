@@ -140,7 +140,7 @@ async function parts(root: string, spawned: (client: Client) => void) {
       await connectStandIn(call, { root, home: root, executable });
       const { runtimeGeneration } = (await tunnel.observe({})).state;
       if (runtimeGeneration === undefined) throw new Error("no tunnel runs");
-      await runtime.observeTransport(runtimeGeneration);
+      await runtime.check(runtimeGeneration);
       return runtimeGeneration;
     },
     /** Stops it as the owner does, and returns once the core shows it ended and proven gone. */
@@ -155,7 +155,9 @@ async function parts(root: string, spawned: (client: Client) => void) {
         if (!state.running) break;
         await new Promise((resolve) => setTimeout(resolve, 20));
       }
-      await runtime.observeTransport("");
+      // The runtime's own watch reads the same end.
+      while (runtime.isRunning())
+        await new Promise((resolve) => setTimeout(resolve, 20));
     },
   };
 }

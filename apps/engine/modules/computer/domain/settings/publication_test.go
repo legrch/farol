@@ -218,3 +218,26 @@ func TestPublicationKeepsAConnectorNothingStopped(t *testing.T) {
 		t.Fatal("another change", err)
 	}
 }
+
+func TestAnUnfinishedStepIsNotOneOfTheConnector(t *testing.T) {
+	d := rich(t)
+	for path, value := range map[string]any{
+		"computer.pendingEdit":          document.New(),
+		"setup.computer.outcomeUnknown": true,
+		"setup.chatgpt.outcomeUnknown":  true,
+	} {
+		if !Unfinished(d.With(path, value)) {
+			t.Error(path)
+		}
+	}
+	for path, value := range map[string]any{
+		"setup.connect.outcomeUnknown":                true,
+		"connectors.secureMcp.runtime.state":          "outcome_unknown",
+		"connectors.secureMcp.appVerificationPending": true,
+		"computer.pendingEdit":                        nil,
+	} {
+		if Unfinished(d.With(path, value)) {
+			t.Error(path)
+		}
+	}
+}

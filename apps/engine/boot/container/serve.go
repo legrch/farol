@@ -28,6 +28,7 @@ import (
 	handoffrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/handoff"
 	chatrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
+	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/delivery"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/command/launch"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
@@ -82,6 +83,7 @@ type owners struct {
 	document                 *policydesktop.Document
 	measured                 *policydesktop.Measured
 	custody                  custodydesktop.Calls
+	claims                   computercapability.CheckClaims
 	folders                  *folderdesktop.Wire
 	tunnel                   *tunneldesktop.Adapter
 	mutationStore            *mutationrepo.Repository

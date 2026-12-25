@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	service "github.com/legrch/farol/apps/engine/modules/chat/app/services/check"
 	ledger "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
@@ -60,11 +61,19 @@ func (a attempts) Retain(ctx context.Context, id string, intended bool, result o
 	return got.Record, nil
 }
 
+// connected is Computer's connection, or the cause that there is none.
+type connected struct{ cause error }
+
+func (c *connected) Current(context.Context) (peer.Connection, error) {
+	return peer.Connection{App: "Farol"}, c.cause
+}
+
 // host drives the methods as the server does, over the real ledger of a
 // temporary state directory. A second host over one directory is a restart.
 type host struct {
 	t       *testing.T
 	ledger  *ledger.Service
+	over    *connected
 	methods map[string]envelope.Method
 }
 
@@ -97,11 +106,12 @@ func started(t *testing.T, directory string) (host, []operation.Record) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	checks, err := service.New(service.Dependencies{Gate: &sync.Mutex{}, Ledger: attempts{owner}})
+	over := &connected{}
+	checks, err := service.New(service.Dependencies{Gate: &sync.Mutex{}, Ledger: attempts{owner}, Connections: over})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return host{t, owner, Methods(checks, Mapping{Record: ledgerwire.Record})}, waiting.Outstanding
+	return host{t, owner, over, Methods(checks, Mapping{Record: ledgerwire.Record})}, waiting.Outstanding
 }
 
 func (h host) send(method, body string) *envelope.Outcome {

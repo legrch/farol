@@ -829,7 +829,7 @@ async function nativeScenario({
         assert.equal(outcome.computerGeneration, revision);
         assert.deepEqual(outcome.answer, {
           status: "refused",
-          code: "AUTHORITY_PATH_DENIED",
+          code: "WORKSPACE_PATH_EXCLUDED",
         });
       }
       assert.equal(site.driver.snapshot().attemptedSends, 2);

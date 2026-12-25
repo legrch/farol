@@ -1,6 +1,10 @@
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { ProductConfigurationCommand } from "../../src/pkg/product-settings/contract";
+import {
+  pingRefusalText,
+  runManualConnectionPrompt,
+} from "../../apps/desktop/renderer/probe";
 import { unavailableConnectionStatus } from "../../apps/desktop/renderer/status";
 import { bootstrap, deferred, settings } from "./fixture";
 import { change, mount, readySettings, workspaceId } from "./setup-fixture";
@@ -410,6 +414,50 @@ describe("Setup Connect this Mac page", () => {
     h.reply(async () => h.reflect());
     await h.click("Disconnect");
     expect(h.sent()).toEqual([{ kind: "connector.stop" }]);
+  });
+
+  // The settings hold the used challenge until the connector starts again, so
+  // "Prepare new test" is not offered in this state.
+  it.each([
+    "CONNECTION_CHECK_ALREADY_ATTEMPTED",
+    "CONNECTION_CHECK_OWNER_CHANGED",
+  ])("offers every control the refusal %s names", async (error) => {
+    const value = readySettings();
+    expect(value.connectors.secureMcp.challenge).not.toBeNull();
+    const h = await connection({ value });
+    h.reply(async () => ({ ok: false, error, snapshot: h.configuration() }));
+    await act(async () => {
+      expect(await runManualConnectionPrompt(h.c)).toMatchObject({
+        state: "refused",
+        code: error,
+      });
+    });
+    expect(pingRefusalText(error)).toContain(
+      "In Setup under Connect this Mac, choose Disconnect, then Connect.",
+    );
+    await h.navigate("attachment");
+    expect(h.button("Prepare new test")).toBeUndefined();
+    await h.navigate("connection");
+    expect(h.host.querySelector("h1")?.textContent).toBe("Connect this Mac");
+    expect(h.button("Disconnect")!.disabled).toBe(false);
+    h.reply(async () => h.reflect());
+    await h.click("Disconnect");
+    await h.publish({ ...stored("none"), revision: value.revision + 10 });
+    expect(h.button("Disconnect")).toBeUndefined();
+    expect(h.button("Connect")!.disabled).toBe(false);
+    await h.click("Connect");
+    expect(
+      h
+        .sent()
+        .map((command) => command.kind)
+        .filter((kind) => kind.startsWith("connector.")),
+    ).toEqual([
+      "connector.test-connection",
+      "connector.stop",
+      "connector.start",
+      // Connect ends with a look at the connection that it made.
+      "connector.check-health",
+    ]);
   });
 
   it("shows the connecting state and blocks the form while a command is pending", async () => {

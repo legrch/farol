@@ -23,7 +23,10 @@ export type SetupCompletionContext = Readonly<{
   }> | null;
 }>;
 
-/** Shared receipt predicate. Callers supply their own current host/UI state. */
+/**
+ * The steps as the window shows them, over its own current state. It decides
+ * nothing: Go judges a Finish (`domain/settings.Complete`).
+ */
 export function setupCompletionChecks(
   settings: ProductSettings | null,
   context: SetupCompletionContext,

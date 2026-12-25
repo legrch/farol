@@ -13,7 +13,12 @@ import { ProductConfigurationResultSchema } from "../../src/pkg/product-settings
 // These partial JS ports exercise health only; no native child, tunnel,
 // state writer or provider is reached by this regression fixture.
 const generation = "a".repeat(64);
-function harness(observation, healthy = false) {
+const samples = { cycles: "12", errors: "1", lastSuccessMillis: "123456789" };
+const healthy = {
+  healthy: true,
+  polling: { runtimeGeneration: generation, samples },
+};
+function harness(found) {
   const snapshot = {
     status: "ready",
     settings: {
@@ -39,24 +44,16 @@ function harness(observation, healthy = false) {
     operationsStore: () => ({ record() {} }),
     command: { kind: "connector.check-health" },
     secureMcpConnectorRuntime: {
-      checkHealth: vi.fn(async () => healthy),
-      getTunnelObservation: vi.fn(() => observation),
+      check: vi.fn(async () => found),
+      getTunnelObservation: vi.fn(() => null),
       isRunning: vi.fn(() => true),
-      observePolling: vi.fn(async () => ({
-        runtimeGeneration: generation,
-        samples: {
-          cycles: "12",
-          errors: "1",
-          lastSuccessMillis: "123456789",
-        },
-      })),
     },
     desktopGoCore: {
       backendAvailable: true,
-      // What the runtime then is, Go finds and records itself.
+      // Nothing asks Go for more: it follows a failed check up itself.
       connection: { signal: vi.fn(async () => ({ status: "done" })) },
       currentComputerConnectorBinding: () => ({ runtimeId: "runtime" }),
-      observeComputerConnectorPolling: vi.fn(async (samples) => ({
+      observeComputerConnectorPolling: vi.fn(async (read) => ({
         binding: {
           buildId: fixtureBuildId,
           profileId: "profile",
@@ -66,7 +63,7 @@ function harness(observation, healthy = false) {
         },
         state: "recent",
         observedAtMillis: "123456790",
-        ...samples,
+        ...read,
       })),
     },
     connectorTaskAdmission: false,
@@ -103,99 +100,63 @@ function harness(observation, healthy = false) {
   return { handle, context, snapshot };
 }
 
-it("retains exact-generation terminal UNKNOWN instead of publishing unreachable", async () => {
-  const h = harness({
-    state: "outcome_unknown",
-    runtimeGeneration: generation,
-  });
-  expect(await h.handle()).toEqual({
-    ok: false,
-    error: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
-  });
+// What Go judged is shown in its own code, and nothing more is asked.
+it.each([
+  [false, "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN"],
+  [false, "CONNECTOR_TUNNEL_EXITED"],
+  [false, "CONNECTOR_DOCTOR_FAILED"],
+  [null, "CONNECTOR_APP_VERIFICATION_NOT_READY"],
+  [null, "CONNECTOR_APP_VERIFICATION_STATE_CHANGED"],
+  [null, "SETTINGS_UNAVAILABLE"],
+])("shows Go's answer %s %s", async (healthy, code) => {
+  const h = harness({ healthy, code });
+  expect(await h.handle()).toEqual({ ok: false, error: code });
   expect(
-    h.context.desktopGoCore.connection.signal,
-  ).toHaveBeenCalledExactlyOnceWith("sample");
+    h.context.secureMcpConnectorRuntime.check,
+  ).toHaveBeenCalledExactlyOnceWith(generation);
+  expect(h.context.desktopGoCore.connection.signal).not.toHaveBeenCalled();
   expect(h.context.connectorTaskAdmission).toBe(false);
-  expect(
-    h.context.secureMcpConnectorRuntime.observePolling,
-  ).not.toHaveBeenCalled();
   expect(
     h.context.desktopGoCore.observeComputerConnectorPolling,
   ).not.toHaveBeenCalled();
 });
 
-it("classifies the dead tunnel without asserting anchor or process-group closure", async () => {
-  const h = harness({ state: "exited", runtimeGeneration: generation });
-  expect(await h.handle()).toEqual({
-    ok: false,
-    error: "CONNECTOR_TUNNEL_EXITED",
-  });
-  expect(
-    h.context.desktopGoCore.connection.signal,
-  ).toHaveBeenCalledExactlyOnceWith("sample");
-  expect(h.context.connectorTaskAdmission).toBe(false);
-  expect(
-    h.context.secureMcpConnectorRuntime.observePolling,
-  ).not.toHaveBeenCalled();
-  expect(
-    h.context.desktopGoCore.observeComputerConnectorPolling,
-  ).not.toHaveBeenCalled();
-});
-
-it("does not publish a different runtime's terminal observation into current Settings", async () => {
-  const h = harness({ state: "exited", runtimeGeneration: "b".repeat(64) });
+it.each([
+  ["a check that was never taken", null, undefined],
+  ["a code this window does not know", null, "connector_unavailable"],
+])("reads %s as no evidence", async (_name, healthy, code) => {
+  const h = harness({ healthy, ...(code ? { code } : {}) });
   expect(await h.handle()).toEqual({
     ok: false,
     error: "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
   });
-  expect(h.context.desktopGoCore.connection.signal).not.toHaveBeenCalled();
-  expect(
-    h.context.secureMcpConnectorRuntime.observePolling,
-  ).not.toHaveBeenCalled();
-  expect(
-    h.context.desktopGoCore.observeComputerConnectorPolling,
-  ).not.toHaveBeenCalled();
 });
 
-it("does not hide UNKNOWN behind a successful asynchronous health probe", async () => {
-  const h = harness(
-    { state: "outcome_unknown", runtimeGeneration: generation },
-    true,
-  );
+it("never reads a lost answer as healthy", async () => {
+  const h = harness({ healthy: false, code: "response_timeout" });
   expect(await h.handle()).toEqual({
     ok: false,
-    error: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
+    error: "CONNECTOR_DOCTOR_FAILED",
   });
-  expect(
-    h.context.desktopGoCore.connection.signal,
-  ).toHaveBeenCalledExactlyOnceWith("sample");
-  expect(
-    h.context.secureMcpConnectorRuntime.observePolling,
-  ).not.toHaveBeenCalled();
-  expect(
-    h.context.desktopGoCore.observeComputerConnectorPolling,
-  ).not.toHaveBeenCalled();
 });
 
-it("does not hide a late tunnel exit behind a successful health probe", async () => {
-  const h = harness({ state: "exited", runtimeGeneration: generation }, true);
+it("asks Go about a runtime the window does not show either", async () => {
+  const h = harness({
+    healthy: null,
+    code: "CONNECTOR_APP_VERIFICATION_NOT_READY",
+  });
+  h.snapshot.settings.connectors.secureMcp.runtime = null;
   expect(await h.handle()).toEqual({
     ok: false,
-    error: "CONNECTOR_TUNNEL_EXITED",
+    error: "CONNECTOR_APP_VERIFICATION_NOT_READY",
   });
   expect(
-    h.context.desktopGoCore.connection.signal,
-  ).toHaveBeenCalledExactlyOnceWith("sample");
-  expect(
-    h.context.secureMcpConnectorRuntime.observePolling,
-  ).not.toHaveBeenCalled();
-  expect(
-    h.context.desktopGoCore.observeComputerConnectorPolling,
-  ).not.toHaveBeenCalled();
+    h.context.secureMcpConnectorRuntime.check,
+  ).toHaveBeenCalledExactlyOnceWith("");
 });
 
-it("does not turn a healthy current endpoint into a terminal operation", async () => {
-  const h = harness(null, true);
+it("hands the samples of a healthy check on, once", async () => {
+  const h = harness(healthy);
   expect(await h.handle()).toMatchObject({
     ok: true,
     evidence: {
@@ -208,23 +169,45 @@ it("does not turn a healthy current endpoint into a terminal operation", async (
   });
   expect(h.context.desktopGoCore.connection.signal).not.toHaveBeenCalled();
   expect(
-    h.context.secureMcpConnectorRuntime.observePolling,
-  ).toHaveBeenCalledExactlyOnceWith();
-  expect(
     h.context.desktopGoCore.observeComputerConnectorPolling,
-  ).toHaveBeenCalledExactlyOnceWith({
-    cycles: "12",
-    errors: "1",
-    lastSuccessMillis: "123456789",
-  });
+  ).toHaveBeenCalledExactlyOnceWith(samples);
 });
 
-it("saves nothing for a health check that was never taken", async () => {
-  const h = harness(null);
-  h.context.secureMcpConnectorRuntime.checkHealth.mockResolvedValue(null);
+// Between Go's answer and the window the session may end or be replaced.
+it.each([
+  [
+    "a late exit",
+    (h) =>
+      h.context.secureMcpConnectorRuntime.getTunnelObservation.mockReturnValue({
+        state: "exited",
+        runtimeGeneration: generation,
+      }),
+  ],
+  [
+    "a stopped tunnel",
+    (h) => h.context.secureMcpConnectorRuntime.isRunning.mockReturnValue(false),
+  ],
+  [
+    "another runtime",
+    (h) => {
+      const { secureMcp } = h.snapshot.settings.connectors;
+      secureMcp.runtime = {
+        ...secureMcp.runtime,
+        runtimeGeneration: "b".repeat(64),
+      };
+    },
+  ],
+])("shows no healthy check over %s", async (_name, change) => {
+  const h = harness(healthy);
+  h.context.secureMcpConnectorRuntime.check.mockImplementation(async () => {
+    change(h);
+    return healthy;
+  });
   expect(await h.handle()).toEqual({
     ok: false,
     error: "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
   });
-  expect(h.context.desktopGoCore.connection.signal).not.toHaveBeenCalled();
+  expect(
+    h.context.desktopGoCore.observeComputerConnectorPolling,
+  ).not.toHaveBeenCalled();
 });

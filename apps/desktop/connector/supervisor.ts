@@ -1,6 +1,6 @@
 import { channels } from "../../../src/pkg/ipc/channels";
 import { ConnectionStatusTracker } from "./status";
-import type { SecureMcpConnectorRuntime } from "./remote";
+import type { ConnectorHealthCheck, SecureMcpConnectorRuntime } from "./remote";
 import { observeOperation } from "../operations/observe";
 import { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/uncertainty";
 import {
@@ -150,14 +150,21 @@ export function connectorHealth(host: ConnectorSupervisorPorts) {
     );
   }
 
-  function observedConnectorHealth(
-    connector: SecureMcpConnectorRuntime,
-  ): Promise<boolean | null> {
-    return observeOperation(
+  // The operations log is told how the check ended, not what it read.
+  async function observedConnectorHealth(
+    connector: Pick<SecureMcpConnectorRuntime, "check">,
+    runtimeGeneration: string,
+  ): Promise<ConnectorHealthCheck> {
+    let found: ConnectorHealthCheck = { healthy: null };
+    await observeOperation(
       host.operationsStore(),
       { source: "Setup", kind: "connection.health", target: {} },
-      () => connector.checkHealth(),
+      async () => {
+        found = await connector.check(runtimeGeneration);
+        return found.healthy;
+      },
     );
+    return found;
   }
 
   return {

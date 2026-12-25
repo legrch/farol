@@ -3,6 +3,7 @@ package engine
 import (
 	"encoding/json"
 	"fmt"
+	"hash/crc32"
 	"maps"
 	"os"
 	"path/filepath"
@@ -88,17 +89,6 @@ func (f settingsFile) access() map[string]string {
 	return granted
 }
 
-// saved is config.json as it is on the disk, nil where there is none.
-func (fx *fixture) saved(t *testing.T) []byte {
-	t.Helper()
-	raw, err := os.ReadFile(filepath.Join(fx.state, "config.json"))
-	if os.IsNotExist(err) {
-		return nil
-	}
-	must(t, err)
-	return raw
-}
-
 func parsed(raw []byte) (settingsFile, error) {
 	var out settingsFile
 	if raw == nil {
@@ -174,23 +164,6 @@ func (e *engine) commanded(operation string, change wire.ComputerAuthorityChange
 	return strings.TrimSpace(made.Status + " " + value(made.Code))
 }
 
-// command is a change of the authority by the command of that kind.
-func command(kind, change string, input map[string]any, members ...string) wire.ComputerAuthorityChange {
-	named := map[string]any{"kind": kind}
-	for _, member := range members {
-		named[member] = input[member]
-	}
-	encoded := func(value any) string {
-		raw, err := json.Marshal(value)
-		if err != nil {
-			panic(err)
-		}
-		return string(raw)
-	}
-	return wire.ComputerAuthorityChange{Command: encoded(named),
-		Change: &wire.SettingsDocumentChange{Kind: change, Now: "2026-12-23T00:00:00.000Z", Input: encoded(input)}}
-}
-
 // addition is the owner's choice of a folder, added with that right.
 func (e *engine) addition(folder, access string) wire.ComputerAuthorityChange {
 	device, inode := identity(e.t, folder)
@@ -198,15 +171,6 @@ func (e *engine) addition(folder, access string) wire.ComputerAuthorityChange {
 	return wire.ComputerAuthorityChange{Command: `{"kind":"computer.add-workspace"}`,
 		Add: &wire.ComputerAuthorityAdd{Access: &access, Picked: &wire.FolderPicked{Answer: "chosen", Root: &root, Label: &label,
 			Identity: &wire.FolderRootIdentity{Device: strconv.FormatUint(device, 10), Inode: strconv.FormatUint(inode, 10)}}}}
-}
-
-func codexChoice() wire.ComputerAuthorityChange { return codexAt("/usr/bin/true") }
-
-// codexAt is the owner's choice of that Codex file.
-func codexAt(path string) wire.ComputerAuthorityChange {
-	return command("host.select-codex", "codexHost", map[string]any{"executablePath": path,
-		"executableSha256": digest("codex"), "version": "1.2.3", "protocol": "codex-app-server/v2",
-		"schemaSha256": digest("schema"), "buildId": buildID, "taskSource": nil})
 }
 
 // started is a first engine that serves the folder of the fixture.
@@ -451,7 +415,7 @@ func (c *checks) press(e *engine, operation string) string {
 
 // asked is the owner's press of the button: pressed again for a moment while
 // another change is still under way. A re-check reads the folder under the
-// published approval, so before that is restored it is refused as unread, and it
+// published approval, so before that is restored it is refused without a read, and it
 // is pressed again once the window shows the approval. Not sooner: a press that
 // holds the authority has the restoring refused until the window asks again.
 func (c *checks) asked(e *engine) string {
@@ -460,7 +424,7 @@ func (c *checks) asked(e *engine) string {
 	for {
 		e.asks++
 		said := c.press(e, "change-"+strconv.Itoa(e.asks))
-		unread := c.f.name == "re-check" && said == "refused WORKSPACE_READ_FAILED"
+		unread := c.f.name == "re-check" && said == "refused SETTINGS_UNAVAILABLE"
 		if !unread && said != "refused AUTHORITY_CHANGE_IN_PROGRESS" || time.Now().After(deadline) {
 			return said
 		}
@@ -701,13 +665,24 @@ func together(t *testing.T, workers int, cases []string, one func(*testing.T, in
 }
 
 // ways are how a step is failed. Opening what is there changes nothing that
-// could be lost, and the errors of it are told apart by nothing, so each such
-// step takes one of them in turn.
-func ways(at step, index int) []failure {
+// could be lost.
+func ways(at step) []failure {
 	if at.kind == "open" {
-		return []failure{[]failure{noSpace, ioError, denied}[index%3]}
+		return []failure{noSpace, ioError, denied}
 	}
 	return []failure{noSpace, ioError, denied, lost}
+}
+
+// fewer are the ways of a table with thousands of cases: each opening takes one
+// of its ways. Which one follows from the flow and the step itself and not
+// from its place among the others, so a step more or less changes no other step's case.
+func fewer(flow string, at step) []failure {
+	all := ways(at)
+	if at.kind != "open" {
+		return all
+	}
+	turn := crc32.ChecksumIEEE([]byte(flow+" "+at.file)) + uint32(at.nth)
+	return []failure{all[turn%uint32(len(all))]}
 }
 
 func TestOneFailedFileStepOfASettingsFlow(t *testing.T) {
@@ -728,9 +703,9 @@ func TestOneFailedFileStepOfASettingsFlow(t *testing.T) {
 			continue
 		}
 		var listed []string
-		for index, at := range base.steps {
+		for _, at := range base.steps {
 			listed = append(listed, at.String())
-			for _, how := range ways(at, index) {
+			for _, how := range fewer(f.name, at) {
 				cases = append(cases, each{f, base, at, how})
 				names = append(names, fmt.Sprintf("%s: %s %s", f.name, at, how.name))
 			}
@@ -781,9 +756,9 @@ func TestOneFailedFileStepOfTheFirstStart(t *testing.T) {
 	}
 	var cases []each
 	var listed []string
-	for index, at := range steps {
+	for _, at := range steps {
 		listed = append(listed, at.String())
-		for _, how := range ways(at, index) {
+		for _, how := range ways(at) {
 			cases = append(cases, each{at, how})
 			names = append(names, fmt.Sprintf("%s %s", at, how.name))
 		}

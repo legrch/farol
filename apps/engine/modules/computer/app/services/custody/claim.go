@@ -120,7 +120,9 @@ func separated(asked Separate, challengeSHA256 string) bool {
 // ClearCommand reports a route that positively stopped before sending.
 type ClearCommand struct {
 	Scope connector.AppScope
-	// Separate leaves the earlier check's pending mark, which is not this one's.
+	// Separate leaves a pending mark that is not this attempt's: an earlier
+	// check's, or any where this one marked nothing. It still answers whether
+	// the settings moved.
 	Separate bool
 }
 

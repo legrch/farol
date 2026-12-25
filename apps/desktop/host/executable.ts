@@ -29,10 +29,6 @@ export type ExecutableHostPorts = Readonly<{
     "recordSecureMcpTunnelClient" | "snapshot"
   > | null;
   authorityCommands: () => AuthorityCommands;
-  secureMcpConnectorRuntime: () => Pick<
-    SecureMcpConnectorRuntime,
-    "isRunning"
-  > | null;
   window: () => BrowserWindow | null;
   showOpenDialog: (
     window: BrowserWindow,
@@ -49,11 +45,22 @@ export type ExecutableHostPorts = Readonly<{
   env: Readonly<Record<string, string | undefined>>;
 }>;
 
+// What Go refuses a tunnel client with, in the words of the window. It judges the
+// choice around its probe: over the saved settings and the client that runs.
+const clientRefusals = [
+  "SETTINGS_UNAVAILABLE",
+  "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
+  "CONNECTOR_STOP_REQUIRED",
+  "TUNNEL_CLIENT_DISCOVERY_CANDIDATE_STALE",
+  "TUNNEL_CLIENT_SELECTION_INVALID",
+  "TUNNEL_CLIENT_EXECUTABLE_UNSAFE",
+  "TUNNEL_CLIENT_INCOMPATIBLE",
+] as const;
+
 export function createExecutableHost(ports: ExecutableHostPorts) {
   const {
     configuration,
     authorityCommands,
-    secureMcpConnectorRuntime,
     window,
     showOpenDialog,
     statePaths,
@@ -94,36 +101,28 @@ export function createExecutableHost(ports: ExecutableHostPorts) {
       : "invalid";
   }
 
-  function savedCodex() {
+  // The saved Codex where no file is at its path any more. Any other failure to
+  // look at it says nothing, and Go is told nothing.
+  async function missingCodex(): Promise<string | undefined> {
     const current = configuration()?.snapshot();
-    return current?.status === "ready"
-      ? current.settings.nativeHosts.codex
-      : null;
-  }
-
-  // A saved Codex is disproven only by a check of its own file. A file picked in
-  // its place and refused says nothing about it, under whatever name it came.
-  async function ofAnotherFile(executablePath: string): Promise<boolean> {
-    const saved = savedCodex()?.executablePath;
-    if (saved === undefined || saved === executablePath) return false;
-    return saved !== (await realpath(executablePath).catch(() => null));
-  }
-
-  // A file without a proven handoff is refused where it would take the place of
-  // a proven one that is still there.
-  async function keepsProven(executablePath: string): Promise<boolean> {
-    const saved = savedCodex();
-    if (
-      !saved?.localVerification ||
-      saved.taskSource?.evidence.handoff.status !== "supported" ||
-      !(await ofAnotherFile(executablePath))
-    )
-      return false;
-    return (await realpath(saved.executablePath).catch(() => null)) !== null;
+    const saved =
+      current?.status === "ready"
+        ? current.settings.nativeHosts.codex?.executablePath
+        : undefined;
+    if (saved === undefined) return undefined;
+    try {
+      await realpath(saved);
+      return undefined;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      return code === "ENOENT" || code === "ENOTDIR" ? saved : undefined;
+    }
   }
 
   // What was just measured is the change of the owner's command: Go refuses it
-  // where that command would change the authority under other work.
+  // where that command would change the authority under other work, or where this
+  // Codex may not take the place of the saved one, and it says which check says
+  // something about the saved one.
   async function verifyCodexExecutable(
     command: CodexHostCommand,
     executablePath: string,
@@ -136,11 +135,12 @@ export function createExecutableHost(ports: ExecutableHostPorts) {
         scratchRoot: statePaths().codexHostProbe,
         ...(expectedDiscovery ? { expectedDiscovery } : {}),
       });
-      if (
-        probe.taskSource.handoff.status !== "supported" &&
-        (await keepsProven(executablePath))
-      )
-        return configurationFailure("CODEX_HOST_INCOMPATIBLE");
+      // Looked at only for a Codex without a proven handoff: a volume that hangs
+      // may not hold a proven one back.
+      const missing =
+        probe.taskSource.handoff.status === "supported"
+          ? undefined
+          : await missingCodex();
       const recorded = await authorityCommands().change(command, "codexHost", {
         executablePath: probe.executablePath,
         executableSha256: probe.executableSha256,
@@ -150,6 +150,8 @@ export function createExecutableHost(ports: ExecutableHostPorts) {
         taskSource: probe.taskSource,
         taskControls: probe.taskControls,
         buildId: buildIdentity.buildId,
+        selectedPath: executablePath,
+        ...(missing === undefined ? {} : { missingPath: missing }),
       });
       if (!recorded.ok) return recorded;
       return ProductConfigurationResultSchema.parse({
@@ -169,18 +171,19 @@ export function createExecutableHost(ports: ExecutableHostPorts) {
         return configurationFailure("CODEX_HOST_DISCOVERY_CANDIDATE_STALE");
       }
       const unsupported = code === "CODEX_HOST_INCOMPATIBLE";
-      if (!(await ofAnotherFile(executablePath))) {
-        const version = codexRefusal(error)?.version;
-        const recorded = await authorityCommands().change(
-          command,
-          "codexHostFailure",
-          {
-            failure: unsupported ? "unsupported" : "unreachable",
-            ...(version ? { version } : {}),
-          },
-        );
-        if (!recorded.ok) return recorded;
-      }
+      const version = codexRefusal(error)?.version;
+      const canonical = await realpath(executablePath).catch(() => undefined);
+      const recorded = await authorityCommands().change(
+        command,
+        "codexHostFailure",
+        {
+          failure: unsupported ? "unsupported" : "unreachable",
+          ...(version ? { version } : {}),
+          selectedPath: executablePath,
+          ...(canonical === undefined ? {} : { canonicalPath: canonical }),
+        },
+      );
+      if (!recorded.ok) return recorded;
       if (code === "CODEX_HOST_SELECTION_INVALID") {
         return configurationFailure("CODEX_HOST_SELECTION_INVALID");
       }
@@ -223,9 +226,6 @@ export function createExecutableHost(ports: ExecutableHostPorts) {
         executablePath,
         ...(expected ? { expectedDiscovery: expected } : {}),
       });
-      if (secureMcpConnectorRuntime()?.isRunning()) {
-        return configurationFailure("CONNECTOR_STOP_REQUIRED");
-      }
       const recorded = await settings.recordSecureMcpTunnelClient(probe);
       if (!recorded.ok) return ProductConfigurationResultSchema.parse(recorded);
       return ProductConfigurationResultSchema.parse({
@@ -239,19 +239,8 @@ export function createExecutableHost(ports: ExecutableHostPorts) {
       });
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
-      if (code === "TUNNEL_CLIENT_DISCOVERY_CANDIDATE_STALE") {
-        return configurationFailure("TUNNEL_CLIENT_DISCOVERY_CANDIDATE_STALE");
-      }
-      if (code === "TUNNEL_CLIENT_SELECTION_INVALID") {
-        return configurationFailure("TUNNEL_CLIENT_SELECTION_INVALID");
-      }
-      if (code === "TUNNEL_CLIENT_EXECUTABLE_UNSAFE") {
-        return configurationFailure("TUNNEL_CLIENT_EXECUTABLE_UNSAFE");
-      }
-      if (code === "TUNNEL_CLIENT_INCOMPATIBLE") {
-        return configurationFailure("TUNNEL_CLIENT_INCOMPATIBLE");
-      }
-      return configurationFailure("TUNNEL_CLIENT_PROBE_FAILED");
+      const told = clientRefusals.find((known) => known === code);
+      return configurationFailure(told ?? "TUNNEL_CLIENT_PROBE_FAILED");
     }
   }
 

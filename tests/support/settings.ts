@@ -1,5 +1,6 @@
 // One real `farol serve` over a state directory: the settings document as the
 // desktop's core serves it, with a disposable native profile of its own.
+import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -171,7 +172,6 @@ export const recordedChanges: ReadonlySet<string> = new Set([
   "capture",
   "selectClient",
   "selectApp",
-  "prepareChallenge",
   "codexHost",
   "codexHostFailure",
   "codexAgent",
@@ -203,6 +203,39 @@ export class OwnerConfigurationService extends ProductConfigurationService {
     this.clock = dependencies.now ?? (() => new Date().toISOString());
     this.newId = dependencies.id ?? randomUUID;
     this.home = dependencies.homeDirectory ?? os.homedir();
+  }
+
+  // The revision a change was decided over. The desktop sends none, so it is put
+  // in where the change leaves for its owner.
+  private readonly over = new AsyncLocalStorage<number | undefined>();
+
+  private askOver(
+    revision: number | undefined,
+    kind: string,
+    input: unknown,
+  ): Promise<MutationResult> {
+    return this.over.run(revision, () => this.ask(kind, input));
+  }
+
+  private revised(link: SettingsLink): SettingsLink {
+    return {
+      change: (kind, now, input) =>
+        link.change(kind, now, input, this.over.getStore()),
+      custody: (call, body) => link.custody(call, body),
+      settled: () => link.settled(),
+      follow: (...follower) => link.follow(...follower),
+    };
+  }
+
+  override attachDocuments(link: SettingsLink, announced?: () => void): void {
+    super.attachDocuments(this.revised(link), announced);
+  }
+
+  override replaceDocuments(
+    link: SettingsLink,
+    announced?: () => void,
+  ): Promise<void> {
+    return super.replaceDocuments(this.revised(link), announced);
   }
 
   private shownRevision(): number | undefined {
@@ -299,31 +332,29 @@ export class OwnerConfigurationService extends ProductConfigurationService {
     }>,
   ): Promise<MutationResult> {
     const at = this.clock();
-    return this.ask(
-      "verify",
-      {
-        ...members(input),
-        workspaceId,
-        checkId: observed.checkId,
-        checkedAt: at,
-        verifiedAt: at,
-        rootIdentity: observed.rootIdentity,
-        writableByOthers: observed.writableByOthers,
-        expectedGeneration: observed.expectedGeneration,
-        expectedRoot: observed.expectedRoot,
-        gitMetadata: observed.gitMetadata,
-      },
-      { revision: observed.expectedRevision },
-    );
+    return this.askOver(observed.expectedRevision, "verify", {
+      ...members(input),
+      workspaceId,
+      checkId: observed.checkId,
+      checkedAt: at,
+      verifiedAt: at,
+      rootIdentity: observed.rootIdentity,
+      writableByOthers: observed.writableByOthers,
+      expectedGeneration: observed.expectedGeneration,
+      expectedRoot: observed.expectedRoot,
+      gitMetadata: observed.gitMetadata,
+    });
   }
 
   async recordCodexTaskRoute(
     input: unknown,
     expectedRevision?: number,
   ): Promise<MutationResult> {
-    return this.ask("codexRoute", input, {
-      revision: expectedRevision ?? this.shownRevision(),
-    });
+    return this.askOver(
+      expectedRevision ?? this.shownRevision(),
+      "codexRoute",
+      input,
+    );
   }
 
   async clearCodexTaskRoute(): Promise<MutationResult> {
