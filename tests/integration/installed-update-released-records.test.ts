@@ -255,6 +255,9 @@ beforeEach(async () => {
   await fs.mkdir(userData, { recursive: true, mode: 0o700 });
   await fs.mkdir(updates, { mode: 0o700 });
   words = {
+    "<product>": builds.target.product,
+    "<bundleId>": builds.target.bundleId,
+    "<archiveName>": `Farol-${builds.target.version}-darwin-arm64.zip`,
     "<targetCommit>": builds.target.sourceCommit,
     "<targetTree>": builds.target.sourceTreeDigest,
     "<targetBuildId>": builds.target.buildId,
@@ -803,8 +806,10 @@ describe("a damaged record of a released version", () => {
         await ports.readAutomaticUpdatePreference!(),
         await ports.readInstallOnQuitPreference!(),
       ]) {
-        expect(choice.enabled).toBe(false);
-        expect(["blocked", "unknown"]).toContain(choice.status);
+        expect(choice).toMatchObject({
+          enabled: false,
+          status: expect.stringMatching(/^(?:blocked|unknown)$/u),
+        });
       }
       await updater.close();
     },

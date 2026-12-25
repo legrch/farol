@@ -1,12 +1,12 @@
 {
-  "about": "Durable updater records as Farol v0.5.29 to v0.5.34 wrote them, field for field (not byte for byte), taken from the writers at those tags; the download without a producer is one that their schema still admitted. Values are invented. A text in angle brackets is filled in by the reader of this file.",
+  "about": "Durable updater records as v0.5.29 to v0.5.34 wrote them, field for field (not byte for byte), taken from the writers at those tags; the download without a producer is one that their schema still admitted. Values are invented. A text in angle brackets is filled in by the reader of this file.",
   "parts": {
     "<manifest>": {
       "schema": "farol.github-release/1",
       "repository": "legrch/farol",
       "channel": "stable",
-      "product": "Farol",
-      "bundleId": "io.github.legrch.farol",
+      "product": "<product>",
+      "bundleId": "<bundleId>",
       "version": "0.5.35",
       "buildVersion": "90",
       "sourceCommit": "<targetCommit>",
@@ -14,7 +14,7 @@
       "buildId": "<targetBuildId>",
       "artifactSha256": "<targetDigest>",
       "archiveSha256": "<archiveDigest>",
-      "archiveName": "Farol-0.5.35-darwin-arm64.zip",
+      "archiveName": "<archiveName>",
       "archiveSize": 100,
       "platform": "darwin",
       "arch": "arm64",
