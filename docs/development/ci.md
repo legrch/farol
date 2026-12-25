@@ -582,6 +582,9 @@ tag, release, draft or publication, and no installed app can see its output.
   `verify-release-assets.mjs`, the same commands as the tag build.
 - It then writes a job summary with the source commit, version, build version,
   build ID, digests and per-step durations, and stops.
+- Its limit is 120 minutes, and so is that of the tag build, which runs the same
+  gate: on 25 December 2026 (run 51787983479) the gate failed 57 minutes in, with
+  steps of its own and the whole package still to come.
 - `warm` (Ubuntu, `contents: read`, only on `main`) runs the setup action and
   nothing else, to keep the Linux [downloads](#downloads-in-the-cache) cached.
 
