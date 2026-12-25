@@ -217,11 +217,15 @@ func (f *Failure) Kind() kernel.Kind {
 	return kernel.Refused
 }
 
+// VerificationUnconfirmed is the code of a connector's one verification that was
+// begun and holds no recorded proof. It stands until the connector starts again.
+const VerificationUnconfirmed = "COMPUTER_CONNECTOR_VERIFICATION_UNCONFIRMED"
+
 // unknownEffectCode is closed: each code says the effect may have happened or
 // could not be confirmed, so it is never a refusal (AGENTS.md, ADR-0002 section 9).
 func unknownEffectCode(code string) bool {
 	switch code {
-	case "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "COMPUTER_CONNECTOR_VERIFICATION_UNCONFIRMED",
+	case "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", VerificationUnconfirmed,
 		// A connector publication may have taken effect but could not be confirmed.
 		"COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN":
 		return true

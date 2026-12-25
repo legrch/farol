@@ -8,6 +8,9 @@ type ConnectionCheckBinding struct {
 	BuildID, BackendGeneration, RuntimeID, ConnectorGeneration, ComputerGeneration, ChallengeDigest string
 	ProofDigest, ProofWorkspaceID                                                                   string
 	ProofCurrent                                                                                    bool
+	// ProofUnconfirmed: the connector's one verification was begun and gave no
+	// proof. Nothing is prepared over it, so no scope covers it.
+	ProofUnconfirmed bool
 }
 
 // ConnectionCheckSelection is the exact selected app and original

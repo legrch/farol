@@ -4,7 +4,11 @@ package engine
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strconv"
+	"strings"
+	"syscall"
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -118,6 +122,15 @@ func TestTheDesktopReadsAndChecksOnlyTheConnectorThatRuns(t *testing.T) {
 	e.ok("computer.check.prepare", stale.selection(), "prepare")
 
 	e.close(first, "stop")
+	// The Stop settled that check, and no new one may begin without a connector.
+	if seen := data[wire.ComputerCheckClaimResponse](t, "ComputerCheckClaimResponse",
+		e.ok("computer.check.claim", wire.ComputerCheckClaimRequest{OperationId: attempt, Fingerprint: digest("check")}, attempt)); seen.First || seen.Phase != "refused_before_send" {
+		t.Fatalf("the stopped check: %+v", seen)
+	}
+	const later = "00000000-0000-4000-8000-0000000000d3"
+	if code := e.refused("computer.check.claim", wire.ComputerCheckClaimRequest{OperationId: later, Fingerprint: digest("check")}, later); code != "CONNECTION_CHECK_RUNTIME_NOT_RUNNING" {
+		t.Fatal("a check without a connector:", code)
+	}
 	if got := e.starts("start", "again"); got != "done" {
 		t.Fatal("the start after the Stop:", got)
 	}
@@ -173,6 +186,9 @@ func TestAConnectionCheckIsSentOnceAndConfirmed(t *testing.T) {
 	e := fx.start(t)
 	e.approve(fx.workspace, "read")
 	c := e.connect()
+	if code := e.refused("computer.check.claim", wire.ComputerCheckClaimRequest{OperationId: attempt, Fingerprint: digest("check")}, attempt); code != "CONNECTOR_APP_TARGET_REQUIRED" {
+		t.Fatal("a check without an app:", code)
+	}
 	now := e.app("select-app", c.opened.Endpoint.Binding.ConnectorGeneration)
 	if first := data[wire.ComputerCheckClaimResponse](t, "ComputerCheckClaimResponse",
 		e.ok("computer.check.claim", wire.ComputerCheckClaimRequest{OperationId: attempt, Fingerprint: digest("check")}, attempt)); !first.First {
@@ -200,4 +216,136 @@ func TestAConnectionCheckIsSentOnceAndConfirmed(t *testing.T) {
 	}
 	e.close(c, "stop")
 	e.stop(t)
+}
+
+// A running connector answers the challenge it was started with and no other. One
+// that is written into the settings later is refused by the tool the message asks
+// for, so a check that carried it could never be confirmed.
+func TestAChallengeMadeAfterTheStartIsNeverAnswered(t *testing.T) {
+	t.Parallel()
+	fx := newFixture(t)
+	e := fx.start(t)
+	e.approve(fx.workspace, "read")
+	c := e.connect()
+	own := e.app("select-app", c.opened.Endpoint.Binding.ConnectorGeneration)
+	const later = "00000000-0000-4000-8000-0000000000e1"
+	_, document := e.change("challenge-later", "prepareChallenge", map[string]any{"challenge": later,
+		"runtimeGeneration": own.Connectors.SecureMcp.Runtime.RuntimeGeneration, "computerGeneration": own.Computer.Generation, "buildId": buildID})
+	made := recorded(t, document)
+	if held := made.Connectors.SecureMcp; held.Challenge == nil || held.Challenge.Value != later ||
+		held.Runtime.RuntimeGeneration != own.Connectors.SecureMcp.Runtime.RuntimeGeneration {
+		t.Fatalf("the later challenge is not of this runtime: %+v", held)
+	}
+	verify := func(challenge string) wire.ComputerConnectorVerify {
+		return wire.ComputerConnectorVerify{Challenge: challenge, WorkspaceId: fx.folder, CallId: c.callID()}
+	}
+	c.refused("computer.connector.verify", verify(later), "")
+	c.refused("computer.connector.verify", verify(later), "")
+	// So no check begins with it, and none is recorded.
+	if code := e.refused("computer.check.claim", wire.ComputerCheckClaimRequest{OperationId: attempt, Fingerprint: digest("check")}, attempt); code != "CONNECTION_CHECK_ALREADY_ATTEMPTED" {
+		t.Fatal("a check with a later challenge:", code)
+	}
+	e.refused("computer.check.observe", wire.ComputerCheckObserveRequest{OperationId: attempt}, "")
+	// Its own is answered. The proof then needs no challenge, and a check may begin.
+	c.ok("computer.connector.verify", verify(own.Connectors.SecureMcp.Challenge.Value), "")
+	if first := data[wire.ComputerCheckClaimResponse](t, "ComputerCheckClaimResponse",
+		e.ok("computer.check.claim", wire.ComputerCheckClaimRequest{OperationId: attempt, Fingerprint: digest("check")}, attempt)); !first.First {
+		t.Fatalf("claim: %+v", first)
+	}
+	e.close(c, "stop")
+	e.stop(t)
+}
+
+// usedChallenges are the ways the one challenge of a start is used without a
+// proof. The settings hold the challenge all the same.
+var usedChallenges = map[string]func(e *engine, c *connector, now record){
+	// The message was sent and ChatGPT never called the tool.
+	"a message nobody answered": func(e *engine, _ *connector, now record) {
+		if sent := e.armed(attempt, now.selection()); !sent.SendAuthorized {
+			e.t.Fatalf("dispatch: %+v", sent)
+		}
+		e.ok("computer.check.advance", wire.ComputerCheckAdvanceRequest{OperationId: attempt, Stage: "sent"}, "advance-sent")
+	},
+	// The folder is away while ChatGPT calls the tool.
+	"a call that failed": func(e *engine, c *connector, now record) {
+		away := e.fx.workspace + ".away"
+		must(e.t, os.Rename(e.fx.workspace, away))
+		got := c.call("computer.connector.verify", wire.ComputerConnectorVerify{Challenge: now.Connectors.SecureMcp.Challenge.Value,
+			WorkspaceId: e.fx.folder, CallId: c.callID()}, "")
+		must(e.t, os.Rename(away, e.fx.workspace))
+		if got.Status == "ok" {
+			e.t.Fatalf("a folder that is away was read: %s", got.Data)
+		}
+		if got = e.call("computer.connector.verification", wire.ComputerConnectorVerificationQuery{Binding: c.opened.Endpoint.Binding}, ""); value(got.Code) != "COMPUTER_CONNECTOR_VERIFICATION_UNCONFIRMED" {
+			e.t.Fatalf("the failed call: %s %s", got.Status, value(got.Code))
+		}
+	},
+}
+
+// Whatever used the challenge, no check begins and none is recorded, until the
+// owner disconnects and connects again.
+func TestAUsedChallengeBeginsNoCheckUntilTheConnectorStartsAgain(t *testing.T) {
+	t.Parallel()
+	for name, use := range usedChallenges {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			fx := newFixture(t)
+			e := fx.start(t)
+			e.approve(fx.workspace, "read")
+			c := e.connect()
+			now := e.app("select-app", c.opened.Endpoint.Binding.ConnectorGeneration)
+			use(e, c, now)
+			const later = "00000000-0000-4000-8000-0000000000e2"
+			claim := wire.ComputerCheckClaimRequest{OperationId: later, Fingerprint: digest("check")}
+			if code := e.refused("computer.check.claim", claim, later); code != "CONNECTION_CHECK_ALREADY_ATTEMPTED" {
+				t.Fatal("a check with the used challenge:", code)
+			}
+			e.refused("computer.check.observe", wire.ComputerCheckObserveRequest{OperationId: later}, "")
+			raw, err := os.ReadFile(filepath.Join(fx.state, "config.json"))
+			must(t, err)
+			if held := recorded(t, raw).Connectors.SecureMcp.Challenge; held == nil || held.Value != now.Connectors.SecureMcp.Challenge.Value {
+				t.Fatalf("the settings no longer hold the challenge: %+v", held)
+			}
+			e.close(c, "stop")
+			if got := e.starts("start", "again"); got != "done" {
+				t.Fatal("the start after the Stop:", got)
+			}
+			c = e.joins()
+			if first := data[wire.ComputerCheckClaimResponse](t, "ComputerCheckClaimResponse", e.ok("computer.check.claim", claim, later)); !first.First {
+				t.Fatalf("claim: %+v", first)
+			}
+			e.close(c, "stop-again")
+			e.stop(t)
+		})
+	}
+}
+
+// The client ended and nothing has looked at it yet: a message would reach nobody.
+// The check is refused, nothing is recorded or held, and so the lost connector is
+// started again and carries the check.
+func TestACheckOverAClientThatEndedStoresNothing(t *testing.T) {
+	t.Parallel()
+	_, e, _ := serving(t)
+	binding := e.session("")
+	e.app("select-app", binding.ConnectorGeneration)
+	health, _ := e.reads(binding)
+	pid, err := strconv.Atoi(strings.TrimPrefix(health.ExpectedInstanceId, standInPrefix))
+	must(t, err)
+	must(t, syscall.Kill(pid, syscall.SIGKILL))
+	until(t, "the end of the client", func() bool {
+		exit := e.observe(wire.ComputerTunnelObserve{}).State.Exit
+		return exit != nil && exit.Exited
+	})
+	claim := wire.ComputerCheckClaimRequest{OperationId: attempt, Fingerprint: digest("check")}
+	if code := e.refused("computer.check.claim", claim, attempt); code != "CONNECTION_CHECK_RUNTIME_NOT_RUNNING" {
+		t.Fatal("a check over a client that ended:", code)
+	}
+	e.refused("computer.check.observe", wire.ComputerCheckObserveRequest{OperationId: attempt}, "")
+	if code := e.recoveryCode(1); code != "recovered_attachment_check_needed" {
+		t.Fatal("the recovery:", code)
+	}
+	if first := data[wire.ComputerCheckClaimResponse](t, "ComputerCheckClaimResponse", e.ok("computer.check.claim", claim, attempt)); !first.First {
+		t.Fatalf("claim: %+v", first)
+	}
+	e.end(t)
 }

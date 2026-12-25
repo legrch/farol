@@ -39,6 +39,8 @@ type Owner interface {
 // written in this process alone.
 type Document struct {
 	Owner Owner
+	// BuildID is the running build, over which a first Finish is judged.
+	BuildID string
 	// Claim consumes an effect's operation ID before the effect; see Lifetime.
 	Claim func(string) error
 	// Measured keeps what a recorded host says beside what is saved of it.
@@ -226,7 +228,7 @@ func (d Document) change(ctx context.Context, request envelope.Request) (*envelo
 	if !effected(request, "SettingsDocumentChange", &body) {
 		return envelope.InvalidRequest()
 	}
-	asked := Asked{Kind: body.Kind, Now: body.Now, Input: []byte(body.Input)}
+	asked := Asked{Kind: body.Kind, Now: body.Now, Input: []byte(body.Input), BuildID: d.BuildID}
 	if body.Revision != nil {
 		revision, err := strconv.ParseUint(*body.Revision, 10, 64)
 		if err != nil {

@@ -8,10 +8,7 @@ import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import { onboardingHelpUrl } from "../../../src/apps/desktop/onboarding-help";
 import type { ProductConfigurationService } from "./product";
 import type { SupportHostFacts } from "./facts";
-import {
-  setupCompletionAllowed,
-  type SetupCompletionContext,
-} from "../../../src/ui/setup-completion";
+import type { SetupCompletionContext } from "../../../src/ui/setup-completion";
 import { ExportUnsentError } from "../bridge/evidence";
 import type {
   SupportExportRequest,
@@ -212,28 +209,23 @@ export function createConfigurationSupport(ports: ConfigurationSupportPorts) {
         return ProductConfigurationResultSchema.parse(
           await configuration()!.setSetupJourney(
             { currentStep: command.currentStep, dismissed: command.dismissed },
-            (settings) =>
-              setupCompletionAllowed(settings, {
-                buildId: buildIdentity.buildId,
-                current:
-                  runtimeState() === "ready" &&
-                  !desktopAdmission.closed() &&
-                  !desktopAdmission.occupied("connector-task") &&
-                  !desktopAdmission.occupied("workspace-mutation") &&
-                  !authorityChanging() &&
-                  chatGptRoute() === route &&
-                  setupSignInCheck() === check &&
-                  observation != null &&
-                  route?.isCurrentSignInStatus(observation) === true,
-                signInObservation: observation
-                  ? {
-                      ...observation,
-                      buildId: buildIdentity.buildId,
-                      pending: false,
-                    }
-                  : null,
-                signInCheck: check,
-              }),
+            // A page that moved on, and one beside work under way, is not seen.
+            () =>
+              observation != null &&
+              runtimeState() === "ready" &&
+              !desktopAdmission.closed() &&
+              !desktopAdmission.occupied("connector-task") &&
+              !desktopAdmission.occupied("workspace-mutation") &&
+              !authorityChanging() &&
+              chatGptRoute() === route &&
+              setupSignInCheck() === check &&
+              route?.isCurrentSignInStatus(observation) === true
+                ? {
+                    state: observation.state,
+                    binding: observation.binding,
+                    check,
+                  }
+                : null,
           ),
         );
       }

@@ -53,3 +53,55 @@ func TestAPendingAppCheckIsNotAnUncertainConnector(t *testing.T) {
 		t.Fatal("an unknown process stays uncertain")
 	}
 }
+
+func TestRunningAndAnsweredAreOfOneBuild(t *testing.T) {
+	const build, runtime = "build", "runtime"
+	tunnel, folder := "tunnel-1", "folder"
+	proof := AttachmentProof{WorkspaceID: &folder, RuntimeGeneration: runtime, ComputerGeneration: 4, BuildID: build, ChallengeSHA256: "asked"}
+	settings := func() Settings {
+		return Settings{
+			Computer: Computer{Generation: 4, Workspaces: []Workspace{{WorkspaceID: folder}},
+				Verification: &Verification{ConfigRevision: 4, WorkspaceID: &folder}},
+			Connector: Connector{Generation: 3, TunnelID: &tunnel, TunnelClient: &TunnelClient{}, Credential: CredentialStored,
+				ChatGPTApp: &AppSelection{Name: "Farol", TunnelID: tunnel, ConnectorGeneration: 3},
+				Runtime: &Runtime{RuntimeObservation: RuntimeObservation{State: RuntimeReady, RuntimeGeneration: runtime,
+					ComputerGeneration: 4, BuildID: build}, ConnectorGeneration: 3},
+				Attachment: &Attachment{AttachmentProof: proof, TunnelID: tunnel, ConnectorGeneration: 3}},
+			Connect: Readiness{Verified: &Verification{ConfigRevision: 3, WorkspaceID: &folder, RuntimeGeneration: runtime, BuildID: build}},
+		}
+	}
+	if s := settings(); !s.Running(build) || !s.Answered(build) || s.Running("other") || s.Answered("other") {
+		t.Fatal("an answered connection")
+	}
+	// No folder at all is a selection of its own.
+	none := settings()
+	none.Computer = Computer{Generation: 4}
+	none.Connector.Attachment.WorkspaceID, none.Connect.Verified.WorkspaceID = nil, nil
+	if !none.Answered(build) {
+		t.Error("an answer without folders")
+	}
+	for name, change := range map[string]func(*Settings){
+		"drained":           func(s *Settings) { s.Connector.Runtime.State = RuntimeUnreachable },
+		"another Computer":  func(s *Settings) { s.Computer.Generation = 5 },
+		"another connector": func(s *Settings) { s.Connector.Generation = 4 },
+		"no key":            func(s *Settings) { s.Connector.Credential = CredentialMissing },
+	} {
+		s := settings()
+		if change(&s); s.Running(build) || s.Answered(build) {
+			t.Error("running while", name)
+		}
+	}
+	for name, change := range map[string]func(*Settings){
+		"no app chosen":    func(s *Settings) { s.Connector.ChatGPTApp = nil },
+		"no answer":        func(s *Settings) { s.Connector.Attachment = nil },
+		"an unknown check": func(s *Settings) { s.Connect.OutcomeUnknown = true },
+		"asked again": func(s *Settings) {
+			s.Connector.Challenge = &Challenge{ChallengeSHA256: "later", RuntimeGeneration: runtime, ComputerGeneration: 4, BuildID: build}
+		},
+	} {
+		s := settings()
+		if change(&s); !s.Running(build) || s.Answered(build) {
+			t.Error("answered with", name)
+		}
+	}
+}

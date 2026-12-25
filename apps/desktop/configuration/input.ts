@@ -15,6 +15,18 @@ export type ProductConfigurationDependencies = Readonly<{
   unanswered?: () => readonly SettingsDocumentChange[];
 }>;
 
+type PageReading = Readonly<{ documentGeneration: number; sequence: number }>;
+
+/**
+ * The sign-in at a Finish, which the desktop alone sees: the ChatGPT page as it
+ * is now, and the check the owner made in setup. Go judges it.
+ */
+export type SetupSignIn = Readonly<{
+  state: "authenticated" | "signed_out" | "unknown";
+  binding: PageReading | null;
+  check: Readonly<{ buildId: string; binding: PageReading }> | null;
+}>;
+
 export type MutationResult = Readonly<
   | {
       ok: true;
