@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -729,7 +730,54 @@ func TestRetireThatOutlastsAChangeStaysUnknown(t *testing.T) {
 	}
 }
 
-func TestRetireThatCannotJoinSaysSoAndStillEndsTheLifetime(t *testing.T) {
+// What is not under way needs no wait: neither an ended context nor a spent
+// budget makes the end of an idle handoff unknown. On one processor nothing that
+// the end starts aside runs before it looks.
+func TestAnEndWithNothingUnderWayIsKnownWhateverTheContextSays(t *testing.T) {
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
+	ended, cancel := context.WithCancel(context.Background())
+	cancel()
+	for _, called := range []bool{false, true} {
+		for range 50 {
+			r := composed(Rights{See: true, Control: true})
+			if called {
+				said(t, call(t, r.methods(), "task.handoff.create", "operation", creation(), nil), "ok", "")
+			}
+			r.ingress.total = 0
+			joined := false
+			r.ingress.retire = func(ctx context.Context, join func(context.Context) bool) error {
+				joined = ctx.Err() != nil && join(ctx)
+				return nil
+			}
+			r.ingress.Settle(ended)
+			if err := r.ingress.Retire(ended); err != nil || !joined {
+				t.Fatal("after a call:", called, "told:", err, "joined:", joined)
+			}
+		}
+	}
+}
+
+// A change under way is unknown under an ended context at once, and stays so
+// though it returned before the lifetime ended.
+func TestAChangeUnderWayIsUnknownToAnEndedContext(t *testing.T) {
+	r := composed(Rights{See: true, Control: true})
+	release, answered := held(t, r, "task.handoff.create", "operation", creation())
+	ended, cancel := context.WithCancel(context.Background())
+	cancel()
+	r.ingress.Settle(ended)
+	release()
+	<-answered
+	for range 2 {
+		if err := r.ingress.Retire(ended); !errors.Is(err, task.ErrUnknown) || r.retired.Load() != 1 {
+			t.Fatal(err, r.retired.Load())
+		}
+	}
+}
+
+// A read is no change: whether it was joined is the answer of the end of the
+// lifetime alone, which runs in its own time under an ended context too. What
+// Shared then says is TestTheScratchOfACallThatWasNotJoinedIsNotCalledJoined.
+func TestRetireThatCannotJoinAReadTellsWhatItsEndSaidAndStillEndsTheLifetime(t *testing.T) {
 	r := composed(Rights{See: true})
 	inside, release := make(chan struct{}), make(chan struct{})
 	defer close(release)
@@ -748,16 +796,21 @@ func TestRetireThatCannotJoinSaysSoAndStillEndsTheLifetime(t *testing.T) {
 		return task.ErrState
 	}
 	err := r.ingress.Retire(ended)
-	if !errors.Is(err, task.ErrUnknown) || !errors.Is(err, task.ErrState) || !ran {
+	if !errors.Is(err, task.ErrState) || errors.Is(err, task.ErrUnknown) || !ran {
 		t.Fatal(err, ran)
 	}
 }
 
+// shutting is a lifetime that shows its one end.
+type shutting struct{ shut chan struct{} }
+
+func (s *shutting) Close(context.Context) error { close(s.shut); return nil }
+
 // A call that Retire could not join may still use the scratch, which is then not
 // released as joined.
 func TestTheScratchOfACallThatWasNotJoinedIsNotCalledJoined(t *testing.T) {
-	directory := &working{}
-	shared := NewShared(directory, func() (*ending, error) { return &ending{}, nil })
+	directory, lifetime := &working{}, &shutting{shut: make(chan struct{})}
+	shared := NewShared(directory, func() (*shutting, error) { return lifetime, nil })
 	held, release := make(chan struct{}), make(chan struct{})
 	defer close(release)
 	tasks := &scripted{during: func(capability.HandoffCaller) { close(held); <-release }}
@@ -773,6 +826,11 @@ func TestTheScratchOfACallThatWasNotJoinedIsNotCalledJoined(t *testing.T) {
 	cancel()
 	if err := ingress.Retire(ended); !errors.Is(err, task.ErrUnknown) {
 		t.Fatal("a call that was not joined was not told", err)
+	}
+	select {
+	case <-lifetime.shut:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the lifetime did not end under it")
 	}
 	_ = shared.Scratch().Close(context.Background(), store.SelectedJoins{OriginalClientExit: true, ReadHandlersDrained: true})
 	if directory.closed[0].ReadHandlersDrained {

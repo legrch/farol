@@ -14,7 +14,7 @@ func TestEvidenceKeepsAnUnknownFileEffect(t *testing.T) {
 	if err != nil || check.Step.OutcomeUnknown != nil {
 		t.Fatal(check.Step, err)
 	}
-	if d := Load(state); d.Step.OutcomeUnknown != nil {
+	if d := settle(state, state); d.Step.OutcomeUnknown != nil {
 		t.Fatal(d.Step)
 	}
 	state.Computer.Workspaces[0].RootIdentity = nil

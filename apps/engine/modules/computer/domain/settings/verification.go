@@ -167,10 +167,6 @@ func Verify(state State, cmd VerifyCommand) (Delta, error) {
 	return settle(state, advance(state, next)), nil
 }
 
-// Load is the change a saved state needs before anything reads it: a
-// verification of a folder without identity is withdrawn.
-func Load(state State) Delta { return settle(state, state) }
-
 // settle ends every change. A verification stands only for a folder that
 // carries the identity it was made for, so no consumer can take a pathname for
 // the folder the owner approved.

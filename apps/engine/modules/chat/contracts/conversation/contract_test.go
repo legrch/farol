@@ -179,7 +179,7 @@ func TestFacadeRefusesForgedAndCrossOwnerHandles(t *testing.T) {
 		t.Fatalf("failure=%+v", failure)
 	}
 }
-func TestOwnerResumeDoesNotImplicitlySend(t *testing.T) {
+func TestATurnThatAwaitsItsOwnerNeverSends(t *testing.T) {
 	f, b, i := fixture(t)
 	b.ownerRequired = true
 	ctx := context.Background()
@@ -190,14 +190,10 @@ func TestOwnerResumeDoesNotImplicitlySend(t *testing.T) {
 	if _, err := f.PrepareNext(ctx, 100); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.Send(ctx, 100); err == nil || b.sends != 0 || b.verifies != 0 {
-		t.Fatal("await-owner sent")
-	}
-	if err := h.Resume(ctx); err != nil || b.sends != 0 {
-		t.Fatalf("resume=%v sends=%d", err, b.sends)
-	}
-	if err := h.Send(ctx, 100); err != nil || b.sends != 1 || b.verifies != 1 {
-		t.Fatalf("explicit Send=%v", err)
+	for range 2 {
+		if err := h.Send(ctx, 100); err == nil || b.sends != 0 || b.verifies != 0 {
+			t.Fatal("await-owner sent")
+		}
 	}
 }
 

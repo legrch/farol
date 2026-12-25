@@ -56,30 +56,6 @@ func read(t *testing.T, files []string) (number int) {
 	return number
 }
 
-// quiet is unread, held for a second: no engine runs now, so a read that shows
-// here is another program's or a late record of the killed engine's, and must
-// not be taken for one of the next engine.
-func quiet(t *testing.T, files []string) {
-	t.Helper()
-	unread(t, files)
-	dead := time.Now()
-	since := dead
-	until(t, "files that nobody reads", func() bool {
-		if read(t, files) != 0 {
-			for _, file := range files {
-				info, err := os.Lstat(file)
-				must(t, err)
-				if at := accessed(info); at.After(info.ModTime().Add(-time.Minute)) {
-					t.Logf("%s: read %v after the engine ended, seen %v after", file, at.Sub(dead), time.Since(dead))
-				}
-			}
-			unread(t, files)
-			since = time.Now()
-		}
-		return time.Since(since) >= time.Second
-	})
-}
-
 // The engine dies while a search of the connector reads the folder. The caller
 // gets no result, the next engine reads nothing of the folder by itself and
 // serves the search that is asked of it.
@@ -93,35 +69,48 @@ func TestAKillDuringAConnectorReadRepeatsNothing(t *testing.T) {
 	c := e.connect()
 	c.discover()
 	query := map[string]any{"workspaceId": fx.folder, "relativePath": "tree", "pattern": "needle"}
-	// The kill can come too late, after the search ended. That is a missed
-	// moment, not a fault of the engine: it is tried again over the next one.
-	for attempt := 1; ; attempt++ {
+	// An access time does not tell who read. On a hosted Mac these files were
+	// read while no engine ran, so there the whole of it is tried again: an engine
+	// that repeats a search by itself does so after each kill, a stranger does not.
+	rounds := 1
+	if runtime.GOOS == "darwin" {
+		rounds = 5
+	}
+	for round := 1; ; round++ {
+		// The kill can come too late, after the search ended. That is a missed
+		// moment, not a fault of the engine: it is tried again over the next one.
+		for attempt := 1; ; attempt++ {
+			unread(t, files)
+			searching := c.start("computer.workspace.search", c.target(query), "")
+			until(t, "a file of the search read", func() bool { return read(t, files) > 0 })
+			e.kill(t)
+			answer, answered := c.told(searching)
+			got := read(t, files)
+			if got < len(files) && !(answered && answer.Status == "ok") {
+				break
+			}
+			if attempt == 5 {
+				t.Fatalf("no search was killed under way in %d attempts: the last had read %d of %d files", attempt, got, len(files))
+			}
+			e, c = again(t, fx)
+		}
 		unread(t, files)
-		searching := c.start("computer.workspace.search", c.target(query), "")
-		until(t, "a file of the search read", func() bool { return read(t, files) > 0 })
-		e.kill(t)
-		answer, answered := c.told(searching)
+		e, c = again(t, fx)
 		got := read(t, files)
-		if got < len(files) && !(answered && answer.Status == "ok") {
+		if got == 0 {
 			break
 		}
-		if attempt == 5 {
-			t.Fatalf("no search was killed under way in %d attempts: the last had read %d of %d files", attempt, got, len(files))
+		if round == rounds {
+			t.Fatalf("%d files were read over the next engine, in each of %d rounds", got, rounds)
 		}
-		e, c = again(t, fx)
-	}
-	quiet(t, files)
-
-	next, joined := again(t, fx)
-	if got := read(t, files); got != 0 {
-		t.Fatalf("the next engine read %d files by itself", got)
+		t.Logf("round %d: %d files were read over the next engine", round, got)
 	}
 	found := data[wire.ComputerSearchResponse](t, "ComputerSearchResponse",
-		joined.ok("computer.workspace.search", joined.target(query), ""))
+		c.ok("computer.workspace.search", c.target(query), ""))
 	if string(found.Matches) != "[]" {
 		t.Fatalf("search: %s", found.Matches)
 	}
-	next.end(t)
+	e.end(t)
 }
 
 // opening starts the engine over a killed one and kills it, before anything was

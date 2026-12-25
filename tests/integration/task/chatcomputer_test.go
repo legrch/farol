@@ -219,13 +219,22 @@ func (f *chatComputerFixture) start(t *testing.T, operation string, input wire.C
 	return actual
 }
 
+// end observes the started turn to its whole reply, after which it is nobody's
+// parent. It takes no test: a provider's hook calls it on another goroutine.
+func (f *chatComputerFixture) end(h turndesktop.Handle) error {
+	for range 2 {
+		if err := h.Conversation.Observe(context.Background(), 10000); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (f *chatComputerFixture) finish(t *testing.T, h turndesktop.Handle) *conversation.Result {
 	t.Helper()
 	ctx := context.Background()
-	for n := 0; n < 2; n++ {
-		if err := h.Conversation.Observe(ctx, 10000); err != nil {
-			t.Fatal("observe after tool", err)
-		}
+	if err := f.end(h); err != nil {
+		t.Fatal("observe after tool", err)
 	}
 	result, err := h.Conversation.Result(ctx)
 	if err != nil || !result.Complete || result.Acknowledged {
@@ -437,7 +446,7 @@ func TestChatIngressMethodSetAndConcurrency(t *testing.T) {
 	}
 	slices.Sort(got)
 	want := []string{
-		"chat.conversation.account.revoke false", "chat.conversation.create false", "chat.conversation.dispatch true", "chat.conversation.events false",
+		"chat.conversation.create false", "chat.conversation.dispatch true", "chat.conversation.events false",
 		"chat.conversation.frame.ack false", "chat.conversation.observe true", "chat.conversation.result false",
 		"chat.conversation.result.ack false", "chat.conversation.start false",
 		"chat.conversation.state false",

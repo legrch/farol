@@ -264,15 +264,22 @@ export class SecureMcpConnectorRuntime {
     }>,
   ): Promise<TunnelClientProbe> {
     const expected = input.expectedDiscovery;
-    const done = await this.inspect({
-      executablePath: input.executablePath,
-      ...(expected
-        ? {
-            expectedPath: expected.canonicalPath,
-            expectedSha256: expected.sha256,
-          }
-        : {}),
-    });
+    const link = this.link();
+    if (!link) throw new Error("TUNNEL_CLIENT_PROBE_FAILED");
+    const done = await this.call(link, () =>
+      link.tunnel.probe({
+        host: this.host(),
+        executablePath: input.executablePath,
+        ...(expected
+          ? {
+              expectedPath: expected.canonicalPath,
+              expectedSha256: expected.sha256,
+            }
+          : {}),
+      }),
+    );
+    if (done.status !== "ok")
+      throw new Error(done.code ?? "TUNNEL_CLIENT_PROBE_FAILED");
     if (
       done.canonicalPath === undefined ||
       done.sha256 === undefined ||
@@ -285,35 +292,6 @@ export class SecureMcpConnectorRuntime {
       version: done.version,
       protocol: "openai-tunnel-client/v1",
     };
-  }
-
-  /** Confirms that a saved selection is still the same file. */
-  async verify(
-    input: Readonly<{ executablePath: string; executableSha256: string }>,
-  ): Promise<void> {
-    await this.inspect({
-      executablePath: input.executablePath,
-      expectedSha256: input.executableSha256,
-      verifyOnly: true,
-    });
-  }
-
-  private async inspect(
-    selection: Readonly<{
-      executablePath: string;
-      expectedPath?: string;
-      expectedSha256?: string;
-      verifyOnly?: boolean;
-    }>,
-  ): Promise<Ended> {
-    const link = this.link();
-    if (!link) throw new Error("TUNNEL_CLIENT_PROBE_FAILED");
-    const done = await this.call(link, () =>
-      link.tunnel.probe({ host: this.host(), ...selection }),
-    );
-    if (done.status !== "ok")
-      throw new Error(done.code ?? "TUNNEL_CLIENT_PROBE_FAILED");
-    return done;
   }
 
   private host() {

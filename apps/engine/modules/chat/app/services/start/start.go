@@ -12,7 +12,6 @@ import (
 // Account is what one authorized admission carries into the conversation.
 type Account struct {
 	Approved client.ApprovedAccount
-	Owner    client.AccountOwner
 	Model    capability.CapturedModel
 }
 
@@ -98,7 +97,7 @@ func (s *Service) Start(ctx context.Context, cmd StartCommand) (*StartResult, er
 	if grant == nil {
 		return nil, ErrUnanswered
 	}
-	account := &Account{Approved: client.ApprovedAccount{Grant: grant, ApprovalID: approvalID}, Owner: owner}
+	account := &Account{Approved: client.ApprovedAccount{Grant: grant, ApprovalID: approvalID}}
 	if s.consent == nil {
 		return nil, &Failure{Stage: Capturing, Err: errNoConsent}
 	}

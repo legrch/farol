@@ -9,9 +9,7 @@ import {
   CALLER_RELAY_MAX_FRAME_BYTES,
   CALLER_RELAY_PROTOCOL,
   CodexCallerRelayRequestSchema,
-  CodexCallerRelayWireResponseSchema,
-  type CodexCallerRelayReceipt,
-  type CodexCallerRelayWireResponse,
+  CodexCallerRelayResponseSchema,
   type CodexCallerRelayEndpoint,
   type CodexCallerRelayRequest,
   type CodexCallerRelayResponse,
@@ -36,54 +34,17 @@ type TurnIdentity = Readonly<{
   rootTurnId: string;
 }>;
 
-// Receipt state belongs to the existing bounded operation record. Unknown is
-// sticky; a duplicate request never invokes the trusted callback a second time.
-type OperationRecord = {
+// A duplicate request gets this answer and never invokes the tool again.
+type OperationRecord = Readonly<{
   fingerprint: string;
-  result: Promise<CodexCallerRelayWireResponse>;
-  owned: boolean;
-  receipt: CodexCallerRelayReceipt | null;
-  receiptState: "none" | "pending" | "receiving" | "acknowledged" | "unknown";
-  onReceived: CodexCallerRelayOwnedResult["onReceived"] | null;
-  // Taken at most once: by the parsed receipt, or by the first failure that
-  // makes one impossible.
-  onImpossible: CodexCallerRelayOwnedResult["onImpossible"] | null;
-  expiry: NodeJS.Timeout | null;
-};
-export type CodexCallerRelayInvocation = Readonly<
-  Pick<CodexCallerRelayReceipt, "operationId" | "binding" | "requestSHA256">
->;
-export type CodexCallerRelayOwnedResult = Readonly<{
-  status: "known";
-  output: string;
-  // Return acknowledged only after the original Go owner reports known Resolve.
-  // This callback performs no new tool execution; rejection/unknown is not retried.
-  onReceived(
-    receipt: Readonly<CodexCallerRelayReceipt>,
-  ): Promise<"acknowledged">;
-  // The receipt can no longer arrive, so onReceived will never run. Called at
-  // most once, with a content-free code; it settles and authorizes nothing.
-  onImpossible?(reason: CodexCallerRelayImpossibleReason): void;
+  result: Promise<CodexCallerRelayResponse>;
 }>;
-export type CodexCallerRelayImpossibleReason =
-  | "CALLER_RELAY_CLOSED"
-  | "CALLER_RELAY_NATIVE_TOOL_FAILED"
-  | "CALLER_RELAY_OUTPUT_INVALID"
-  | "CALLER_RELAY_OUTPUT_TOO_LARGE"
-  | "CALLER_RELAY_RECEIPT_INVALID"
-  | "CALLER_RELAY_RECEIPT_UNKNOWN"
-  | "CALLER_RELAY_TICKET_EXPIRED";
-type OwnedInvoke = (
-  request: ResolvedCodexNativeToolCall,
-  context: CodexCallerRelayInvocation,
-) => Promise<CodexCallerRelayOwnedResult>;
 
 type ActiveTurn = {
   readonly binding: string;
   readonly expiresAt: number;
   readonly registry: CodexNativeToolRegistry;
   readonly invoke: (request: ResolvedCodexNativeToolCall) => Promise<string>;
-  readonly invokeOwned: OwnedInvoke | undefined;
   readonly operations: Map<string, OperationRecord>;
   activeOperationId: string | null;
 };
@@ -116,9 +77,6 @@ export type CodexCallerRelayRuntime = Readonly<{
       identity: TurnIdentity;
       tools: readonly unknown[];
       invoke(request: ResolvedCodexNativeToolCall): Promise<string>;
-      // Explicit trusted opt-in. When present it is the only selected executor;
-      // no legacy invoke or fallback runs for this turn.
-      invokeOwned?: OwnedInvoke;
       lifetimeMs?: number;
     }>,
   ): CodexCallerRelayTurn;
@@ -282,58 +240,9 @@ export async function startCodexCallerRelay(
     return failed(code);
   };
 
-  // Consumes the callback, so neither the receipt nor a later failure can
-  // signal the same operation again.
-  const takeImpossible = (record: OperationRecord) => {
-    if (record.expiry) clearTimeout(record.expiry);
-    record.expiry = null;
-    const notify = record.onImpossible;
-    record.onImpossible = null;
-    return notify;
-  };
-  const abandon = (
-    record: OperationRecord,
-    reason: CodexCallerRelayImpossibleReason,
-  ) => {
-    // An arrived receipt owns the outcome; a late socket or close failure
-    // changes nothing.
-    if (
-      !record.owned ||
-      record.receiptState === "receiving" ||
-      record.receiptState === "acknowledged"
-    )
-      return;
-    record.receiptState = "unknown";
-    try {
-      takeImpossible(record)?.(reason);
-    } catch {
-      // The owner's failure cannot change what this relay reports.
-    }
-  };
-  const retire = (
-    key: string,
-    turn: ActiveTurn,
-    reason: CodexCallerRelayImpossibleReason,
-  ) => {
-    if (turns.get(key) === turn) turns.delete(key);
-    for (const record of turn.operations.values()) abandon(record, reason);
-  };
-  // A lost receipt sends no further request, so the lazy expiry check alone
-  // would never reach its owner.
-  const watchExpiry = (record: OperationRecord, expiresAt: number): boolean => {
-    const left = expiresAt - now();
-    if (left < 0) {
-      abandon(record, "CALLER_RELAY_TICKET_EXPIRED");
-      return false;
-    }
-    record.expiry = setTimeout(() => watchExpiry(record, expiresAt), left + 1);
-    record.expiry.unref();
-    return true;
-  };
-
   const dispatch = async (
     request: CodexCallerRelayRequest,
-  ): Promise<CodexCallerRelayWireResponse> => {
+  ): Promise<CodexCallerRelayResponse> => {
     if (!sameSecret(token, request.token)) {
       return refuse("CALLER_RELAY_UNAUTHORIZED");
     }
@@ -344,7 +253,7 @@ export async function startCodexCallerRelay(
       return refuse("CALLER_RELAY_BINDING_INVALID");
     }
     if (now() > turn.expiresAt) {
-      retire(key, turn, "CALLER_RELAY_TICKET_EXPIRED");
+      turns.delete(key);
       return refuse("CALLER_RELAY_TICKET_EXPIRED");
     }
     if (request.operation === "describe") {
@@ -353,57 +262,6 @@ export async function startCodexCallerRelay(
         operation: "describe",
         catalogue: turn.registry.describe(),
       };
-    }
-
-    if (request.operation === "received") {
-      const record = turn.operations.get(request.operationId);
-      if (!record?.owned || !record.receipt)
-        return refuse("CALLER_RELAY_RECEIPT_UNAVAILABLE");
-      if (record.receiptState !== "pending")
-        return refuse("CALLER_RELAY_RECEIPT_ALREADY_USED");
-      const expected = record.receipt;
-      if (
-        request.binding !== expected.binding ||
-        request.operationId !== expected.operationId ||
-        request.requestSHA256 !== record.fingerprint ||
-        request.requestSHA256 !== expected.requestSHA256 ||
-        !sameSecret(request.receiptId, expected.receiptId) ||
-        request.outputSHA256 !== expected.outputSHA256 ||
-        request.outputBytes !== expected.outputBytes
-      ) {
-        abandon(record, "CALLER_RELAY_RECEIPT_INVALID");
-        return refuse("CALLER_RELAY_RECEIPT_INVALID");
-      }
-      // Consume before unlocked callback IO. Duplicate, cancel/close or lost Go
-      // acknowledgement can never repeat this original callback or tool effect.
-      record.receiptState = "receiving";
-      // A receipt that arrived wins over any later failure, its own included.
-      takeImpossible(record);
-      try {
-        const outcome = await record.onReceived?.({ ...expected });
-        if (
-          outcome !== "acknowledged" ||
-          closed ||
-          turns.get(key) !== turn ||
-          now() > turn.expiresAt ||
-          turn.operations.get(request.operationId) !== record
-        ) {
-          record.receiptState = "unknown";
-          return refuse("CALLER_RELAY_RECEIPT_UNKNOWN");
-        }
-        record.receiptState = "acknowledged";
-        if (turn.activeOperationId === request.operationId)
-          turn.activeOperationId = null;
-        return {
-          ok: true,
-          operation: "received",
-          operationId: request.operationId,
-          receiptId: expected.receiptId,
-        };
-      } catch {
-        record.receiptState = "unknown";
-        return refuse("CALLER_RELAY_RECEIPT_UNKNOWN");
-      }
     }
 
     const operationFingerprint = digest(
@@ -418,8 +276,6 @@ export async function startCodexCallerRelay(
       if (previous.fingerprint !== operationFingerprint) {
         return refuse("CALLER_RELAY_OPERATION_CHANGED");
       }
-      if (previous.owned)
-        return refuse("CALLER_RELAY_OPERATION_ALREADY_DISPATCHED");
       return previous.result;
     }
 
@@ -444,115 +300,38 @@ export async function startCodexCallerRelay(
       return refuse("CALLER_RELAY_OPERATION_IN_PROGRESS");
     }
     turn.activeOperationId = request.operationId;
-    let record: OperationRecord;
     const result = Promise.resolve()
-      .then(async (): Promise<CodexCallerRelayWireResponse> => {
-        const context = {
-          operationId: request.operationId,
-          binding: turn.binding,
-          requestSHA256: operationFingerprint,
-        };
-        // Dispatch queued this original invocation. Recheck withdrawal at the
-        // actual callback boundary, before any owned Go effect can start. There
-        // is no await between this fence and invoking the selected callback.
-        if (
-          turn.invokeOwned &&
-          (closed ||
-            turns.get(key) !== turn ||
-            request.binding !== turn.binding ||
-            now() > turn.expiresAt ||
-            turn.operations.get(request.operationId) !== record ||
-            turn.activeOperationId !== request.operationId ||
-            record.fingerprint !== operationFingerprint ||
-            record.receiptState !== "pending" ||
-            !record.owned)
-        ) {
-          record.receiptState = "unknown";
-          return refuse("CALLER_RELAY_RECEIPT_UNKNOWN");
-        }
-        const owned = turn.invokeOwned
-          ? await turn.invokeOwned(resolved, context)
-          : null;
-        // Held before the result is examined: every refusal below must reach it.
-        record.onImpossible = owned?.onImpossible ?? null;
-        const reject = (code: CodexCallerRelayImpossibleReason) => {
-          abandon(record, code);
-          return refuse(code);
-        };
-        // An owned callback is explicitly selected, never followed by legacy execution.
-        const output = turn.invokeOwned
-          ? owned?.output
-          : await turn.invoke(resolved);
+      .then(async (): Promise<CodexCallerRelayResponse> => {
+        const output = await turn.invoke(resolved);
         if (
           typeof output !== "string" ||
           output.length > MAX_OUTPUT_CHARACTERS
         ) {
-          return reject("CALLER_RELAY_OUTPUT_INVALID");
+          return refuse("CALLER_RELAY_OUTPUT_INVALID");
         }
-        let receipt: CodexCallerRelayReceipt | null = null;
-        if (record.owned) {
-          if (
-            !owned ||
-            owned.status !== "known" ||
-            typeof owned.onReceived !== "function" ||
-            closed ||
-            turns.get(key) !== turn ||
-            now() > turn.expiresAt ||
-            Buffer.from(output, "utf8").toString("utf8") !== output
-          ) {
-            return reject("CALLER_RELAY_RECEIPT_UNKNOWN");
-          }
-          receipt = {
-            ...context,
-            receiptId: randomBytes(32).toString("hex"),
-            outputSHA256: digest(output),
-            outputBytes: Buffer.byteLength(output, "utf8"),
-          };
-        }
-        const response: CodexCallerRelayWireResponse = {
+        const response: CodexCallerRelayResponse = {
           ok: true,
           operation: "invoke",
           operationId: request.operationId,
           output,
-          ...(receipt ? { receipt } : {}),
         };
         if (
           Buffer.byteLength(`${JSON.stringify(response)}\n`, "utf8") >
           CALLER_RELAY_MAX_FRAME_BYTES
         ) {
-          return reject("CALLER_RELAY_OUTPUT_TOO_LARGE");
-        }
-        if (receipt && owned) {
-          record.receipt = receipt;
-          record.onReceived = owned.onReceived;
-          // The ticket may expire while the response is built: its receipt
-          // could not be returned any more, so it is not published.
-          if (!watchExpiry(record, turn.expiresAt))
-            return refuse("CALLER_RELAY_TICKET_EXPIRED");
+          return refuse("CALLER_RELAY_OUTPUT_TOO_LARGE");
         }
         return response;
       })
-      .catch(() => {
-        abandon(record, "CALLER_RELAY_NATIVE_TOOL_FAILED");
-        return refuse("CALLER_RELAY_NATIVE_TOOL_FAILED");
-      })
+      .catch(() => refuse("CALLER_RELAY_NATIVE_TOOL_FAILED"))
       .finally(() => {
-        // Owned work remains outstanding until the actual parsed-peer receipt
-        // AND known original Go callback settlement, not a queued socket write.
-        if (!record.owned && turn.activeOperationId === request.operationId)
+        if (turn.activeOperationId === request.operationId)
           turn.activeOperationId = null;
       });
-    record = {
+    turn.operations.set(request.operationId, {
       fingerprint: operationFingerprint,
       result,
-      owned: turn.invokeOwned !== undefined,
-      receipt: null,
-      receiptState: turn.invokeOwned ? "pending" : "none",
-      onReceived: null,
-      onImpossible: null,
-      expiry: null,
-    };
-    turn.operations.set(request.operationId, record);
+    });
     return result;
   };
 
@@ -560,29 +339,21 @@ export async function startCodexCallerRelay(
     sockets.add(socket);
     let buffer = Buffer.alloc(0);
     let handled = false;
-    const reply = (
-      response: CodexCallerRelayWireResponse,
-      undelivered?: () => void,
-    ) => {
-      if (socket.destroyed) {
-        undelivered?.();
-        return;
-      }
-      const parsed = CodexCallerRelayWireResponseSchema.parse(response);
+    const reply = (response: CodexCallerRelayResponse) => {
+      if (socket.destroyed) return;
+      const parsed = CodexCallerRelayResponseSchema.parse(response);
       const encoded = `${JSON.stringify(parsed)}\n`;
       if (Buffer.byteLength(encoded, "utf8") > CALLER_RELAY_MAX_FRAME_BYTES) {
         socket.end(
           `${JSON.stringify(
-            CodexCallerRelayWireResponseSchema.parse(
+            CodexCallerRelayResponseSchema.parse(
               refuse("CALLER_RELAY_RESPONSE_TOO_LARGE"),
             ),
           )}\n`,
         );
         return;
       }
-      socket.end(encoded, (error?: Error | null) => {
-        if (error) undelivered?.();
-      });
+      socket.end(encoded);
     };
     socket.on("data", (chunk: Buffer) => {
       if (handled) return;
@@ -617,19 +388,8 @@ export async function startCodexCallerRelay(
         reply(refuse("CALLER_RELAY_REQUEST_INVALID"));
         return;
       }
-      const request = parsed.data;
-      void dispatch(request).then(
-        (response) =>
-          reply(response, () => {
-            // The receipt id exists only in this reply: unsent, no receipt.
-            if (request.operation !== "invoke" || !("receipt" in response))
-              return;
-            const record = turns
-              .get(digest(request.ticket))
-              ?.operations.get(request.operationId);
-            if (record) abandon(record, "CALLER_RELAY_RECEIPT_UNKNOWN");
-          }),
-        () => reply(refuse("CALLER_RELAY_FAILED")),
+      void dispatch(parsed.data).then(reply, () =>
+        reply(refuse("CALLER_RELAY_FAILED")),
       );
     });
     socket.once("close", () => sockets.delete(socket));
@@ -685,20 +445,16 @@ export async function startCodexCallerRelay(
         expiresAt: now() + lifetimeMs,
         registry,
         invoke: input.invoke,
-        invokeOwned: input.invokeOwned,
         operations: new Map(),
         activeOperationId: null,
       };
       turns.set(key, turn);
-      let turnClosed = false;
       return {
         ticket,
         binding,
         inventory: registry.inventory(),
         close: () => {
-          if (turnClosed) return;
-          turnClosed = true;
-          retire(key, turn, "CALLER_RELAY_CLOSED");
+          turns.delete(key);
         },
       };
     },
@@ -714,7 +470,7 @@ export async function startCodexCallerRelay(
     close: async () => {
       if (closed) return;
       closed = true;
-      for (const [key, turn] of turns) retire(key, turn, "CALLER_RELAY_CLOSED");
+      turns.clear();
       for (const socket of sockets) socket.destroy();
       sockets.clear();
       if (server.listening) {

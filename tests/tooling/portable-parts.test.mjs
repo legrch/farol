@@ -86,6 +86,18 @@ describe("the parts of the portable tests", () => {
     ]);
   });
 
+  it("count a file that lasts minutes whole and another one half", () => {
+    // By its plain seconds one of the others would join the long one.
+    expect(
+      dividePortableFiles(["long", "a", "b", "c"], 2, {
+        long: 300,
+        a: 199,
+        b: 199,
+        c: 199,
+      }),
+    ).toEqual([["long"], ["a", "b", "c"]]);
+  });
+
   it("are refused when a file is missing or runs twice", () => {
     const plan = (...selected) => ({ suites: [{ files: selected }] });
     expect(() =>
@@ -102,20 +114,20 @@ describe("the parts of the portable tests", () => {
   });
 
   it("are named only as one of the parts there are", () => {
-    for (const part of ["0/2", "3/2", "1/3", "1/1", "1", "01/2", "1/2 ", ""])
+    for (const part of ["0/3", "4/3", "1/2", "1/1", "1", "01/3", "1/3 ", ""])
       expect(() => planPortablePart(files, part), part).toThrow(
         "TEST_PART_INVALID",
       );
-    expect(parseScopeArgs(["--scope=cloud", "--part=1/2"])).toEqual({
+    expect(parseScopeArgs(["--scope=cloud", "--part=1/3"])).toEqual({
       scope: "cloud",
       list: false,
-      part: "1/2",
+      part: "1/3",
     });
     for (const args of [
-      ["--scope=unit", "--part=1/2"],
+      ["--scope=unit", "--part=1/3"],
       ["--scope=cloud", "--part="],
-      ["--scope=cloud", "--part=1/2", "--part=2/2"],
-      ["--scope=cloud", "--part=1/2", "--only=list.json"],
+      ["--scope=cloud", "--part=1/3", "--part=2/3"],
+      ["--scope=cloud", "--part=1/3", "--only=list.json"],
     ])
       expect(() => parseScopeArgs(args), args.join(" ")).toThrow();
   });

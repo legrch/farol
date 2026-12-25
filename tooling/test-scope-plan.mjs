@@ -31,7 +31,7 @@ export const integrationUnitFiles = Object.freeze([
   "tests/unit/checkpoint-policy.test.mjs",
   "tests/unit/await-phases.test.mjs",
   "tests/unit/desktop-build-defines.test.mjs",
-  "tests/unit/codex-caller-relay-receipt.test.ts",
+  "tests/unit/codex-caller-relay.test.ts",
   "apps/desktop/bridge/browser.test.ts",
   "tests/unit/core-host-context.test.ts",
   "apps/desktop/core/host.test.ts",
@@ -104,7 +104,7 @@ export const unitIntegrationFiles = Object.freeze([
 ]);
 export const fastIntegrationFiles = Object.freeze([
   "tests/integration/agent-delivery.test.ts",
-  "tests/unit/codex-caller-relay-receipt.test.ts",
+  "tests/unit/codex-caller-relay.test.ts",
 ]);
 // One file that kills an update at every step: minutes alone, so it would take
 // the time of the group it stood in.
@@ -277,11 +277,14 @@ export function planTests(scope, files, only) {
     const mixed = new Map(cloud.mixedFiles.map((entry) => [entry.file, entry]));
     const ordinary = narrow(
       cloud.selected.filter((file) => !mixed.has(file) && file !== slowFile),
-    );
-    for (let start = 0; start < ordinary.length; start += 64) {
+    ).sort();
+    // Dealt out in turn: the long files are neighbours by name, and together
+    // they would come near the time limit of one group.
+    const groups = Math.ceil(ordinary.length / 64);
+    for (let group = 0; group < groups; group++) {
       vitest(
-        "node-cloud-" + String(start / 64 + 1).padStart(2, "0"),
-        ordinary.slice(start, start + 64),
+        "node-cloud-" + String(group + 1).padStart(2, "0"),
+        ordinary.filter((_, index) => index % groups === group),
       );
       plan.at(-1).timeoutMs = 300000;
       plan.at(-1).workers = 2;

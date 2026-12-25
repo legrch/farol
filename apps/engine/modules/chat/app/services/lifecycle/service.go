@@ -326,6 +326,7 @@ func (s *Service) transition(ctx context.Context, h *Handle, change Change) (*tu
 }
 
 // CancelCommand names the admitted turn and the result its cancellation takes.
+// Only tests cancel here: they write the entries that a stored journal can hold.
 type CancelCommand struct {
 	Admission *Handle
 	ResultID  string
