@@ -78,7 +78,7 @@ export async function drainInstalledComputer(
   // the grant. Until then the update waits. Afterwards no client of Farol serves
   // the task and no window can give it one, so nothing is left to drain, whatever
   // the records look like. They stay, and nothing is sent.
-  const taskKeys = () => {
+  const taskKeys = async () => {
     const now = Date.now();
     if (route && now - route.expiresAt >= CODEX_TASK_LIFETIME_MS) return [];
     return issuedCodexTasks(
