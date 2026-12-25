@@ -58,7 +58,9 @@ func declaredRefusals(t *testing.T) []string {
 func TestEveryRefusalHasARow(t *testing.T) {
 	// Withheld access and the owner's Disconnect over a folder change are Go's
 	// own: the desktop never decided over them.
-	recorded := []string{string(RefusedWithheld), string(RefusedDisconnected)}
+	// The health check and the choice of a client moved here with their own tables.
+	recorded := []string{string(RefusedWithheld), string(RefusedDisconnected),
+		string(RefusedAppNotReady), string(RefusedExited), string(RefusedStop)}
 	note := func(value any) {
 		if object, ok := value.(map[string]any); ok {
 			if code, ok := object["refusal"].(string); ok && !slices.Contains(recorded, code) {

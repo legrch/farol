@@ -222,6 +222,30 @@ func TestAChangeKeepsToTheUpdatesHoldAndOutlivesASleep(t *testing.T) {
 	e.end(t)
 }
 
+// The owner's health check samples the ready runtime of the present settings and
+// no other, and none once the owner stopped it.
+func TestAHealthCheckIsOfTheRunningConnectorAlone(t *testing.T) {
+	t.Parallel()
+	_, e, _ := serving(t)
+	yes := true
+	check := func(runtime string) wire.ComputerTunnelObserve {
+		return wire.ComputerTunnelObserve{Ready: &runtime, Polling: &yes}
+	}
+	running := value(e.connection().RuntimeGeneration)
+	seen := e.observe(check(running))
+	if seen.Ready == nil || !*seen.Ready || value(seen.Verdict) != "healthy" || seen.Polling == nil || seen.Polling.RuntimeGeneration != running {
+		t.Fatalf("the running connector: %+v", seen)
+	}
+	if other := e.call("computer.tunnel.observe", check("other"), ""); other.Status != "refused" || value(other.Code) != "CONNECTOR_APP_VERIFICATION_STATE_CHANGED" {
+		t.Fatalf("another runtime: %s %s", other.Status, value(other.Code))
+	}
+	e.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "owner"}, "stop")
+	if stopped := e.call("computer.tunnel.observe", check(running), ""); stopped.Status != "refused" || value(stopped.Code) != "CONNECTOR_APP_VERIFICATION_NOT_READY" {
+		t.Fatalf("the stopped connector: %s %s", stopped.Status, value(stopped.Code))
+	}
+	e.end(t)
+}
+
 // The client is killed: the next look at the transport closes its session as
 // lost. The recovery that follows finds no client to run, so nothing takes that
 // session's place until the owner starts the connector again.

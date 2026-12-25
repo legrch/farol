@@ -160,9 +160,10 @@ func (r *nativeRuntime) startCustody(area *settingsArea, directory string) error
 
 // Connect joins the backend's tunnel owner with this runtime before anything is
 // served: the key's owner asks what the tunnel holds and the folder commands
-// whether its client runs.
+// whether its client runs. The tunnel's own route asks the connection's owner.
 func (r *nativeRuntime) Connect(tunnel *tunneldesktop.Adapter) {
 	r.tunnel = tunnel
+	tunnel.Judged(r.judge)
 }
 
 // readShell verifies the launch's trusted Shell support, or on Linux the host's

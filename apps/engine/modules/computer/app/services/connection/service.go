@@ -40,6 +40,8 @@ const (
 const (
 	codeStep    = "CONNECTOR_SETUP_STEP_UNCONFIRMED"
 	codeReceipt = "CONNECTOR_ATTACHMENT_INVALID"
+	// codeUnavailable: the settings cannot be read, so nothing is judged.
+	codeUnavailable = "SETTINGS_UNAVAILABLE"
 )
 
 const (
@@ -87,7 +89,9 @@ type Dependencies struct {
 	Receipts Receipts
 	Desktop  Desktop
 	Timers   client.Timers
-	Now      func() time.Time
+	// BuildID is the build this process is.
+	BuildID string
+	Now     func() time.Time
 	// NewID names one update's drain.
 	NewID func() string
 }

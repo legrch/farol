@@ -310,7 +310,7 @@ func serve(t *testing.T, w *world) *Service {
 			defer w.mu.Unlock()
 			return w.earlier
 		},
-		Receipts: w, Desktop: w, Timers: w, Now: func() time.Time { return time.Unix(0, 0) },
+		Receipts: w, Desktop: w, Timers: w, BuildID: "build", Now: func() time.Time { return time.Unix(0, 0) },
 		NewID: func() string { names++; return "drain-" + string(rune('0'+names)) }})
 	t.Cleanup(func() {
 		if _, err := s.Close(context.Background(), CloseCommand{}); err != nil {

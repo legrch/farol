@@ -17,6 +17,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -25,6 +26,7 @@ import (
 const (
 	withdrawn = "CONNECTOR_ADMISSION_WITHDRAWN"
 	unusable  = "CONNECTOR_RUNTIME_OPTIONS_INVALID"
+	unjudged  = "SETTINGS_UNAVAILABLE"
 )
 
 // nextWait bounds one wait for the next item, so that the call ends by itself.
@@ -37,6 +39,14 @@ type Host struct{ Root, Home, Temp string }
 // Build makes the one tunnel owner of a backend.
 type Build func(Host, func(client.TunnelReport)) (client.Tunnel, error)
 
+// Judge is the connection's owner, which decides over the saved settings what the
+// desktop may ask of the tunnel and what a sample says.
+type Judge interface {
+	Client(context.Context, connection.ClientQuery) (*connection.ClientResult, error)
+	Admit(context.Context, connection.AdmitQuery) (*connection.AdmitResult, error)
+	Judge(context.Context, connection.JudgeCommand) (*connection.JudgeResult, error)
+}
+
 // Adapter is the desktop side of one backend's tunnel owner.
 type Adapter struct {
 	build  Build
@@ -48,6 +58,7 @@ type Adapter struct {
 	mutex sync.Mutex
 	owner client.Tunnel
 	host  Host
+	judge Judge
 	// stops counts the Stops received.
 	stops  uint64
 	number uint64
@@ -63,6 +74,20 @@ type Adapter struct {
 func New(build Build) *Adapter {
 	stop, cancel := context.WithCancel(context.Background())
 	return &Adapter{build: build, queue: newQueue(), stop: stop, cancel: cancel}
+}
+
+// Judged names who judges what the desktop asks. Until then, and where there is
+// none, a choice of a client and a health check are refused.
+func (a *Adapter) Judged(by Judge) {
+	a.mutex.Lock()
+	defer a.mutex.Unlock()
+	a.judge = by
+}
+
+func (a *Adapter) judged() Judge {
+	a.mutex.Lock()
+	defer a.mutex.Unlock()
+	return a.judge
 }
 
 // State is the observation of the one owner, zero before one is built and where
@@ -83,19 +108,9 @@ func (a *Adapter) State() client.TunnelState {
 // Methods exposes the tunnel owner and its queue.
 func (a *Adapter) Methods() map[string]envelope.Method {
 	return map[string]envelope.Method{
-		"computer.tunnel.probe":   read("ComputerTunnelProbe", a.probe),
+		"computer.tunnel.probe":   {Handle: a.probe},
 		"computer.tunnel.observe": {Concurrent: true, Handle: a.observe},
 	}
-}
-
-func read[T any](shape string, handle func(T) (*envelope.Outcome, error)) envelope.Method {
-	return envelope.Method{Handle: func(_ context.Context, r envelope.Request) (*envelope.Outcome, error) {
-		var body T
-		if !envelope.DecodeRead(r, shape, &body) {
-			return envelope.InvalidRequest()
-		}
-		return handle(body)
-	}}
 }
 
 func refused(code string) (*envelope.Outcome, error) {
@@ -143,9 +158,25 @@ func (a *Adapter) job(run func(context.Context) wire.ComputerTunnelDone) (*envel
 	return envelope.ShapedResult("ComputerTunnelJob", wire.ComputerTunnelJob{Job: number}, nil)
 }
 
-func (a *Adapter) probe(body wire.ComputerTunnelProbe) (*envelope.Outcome, error) {
+// probe asks a file for its version, for the choice of a new client, or only
+// confirms that a saved one is still the same. A choice is judged before the file
+// is run and again after it.
+func (a *Adapter) probe(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
+	var body wire.ComputerTunnelProbe
+	if !envelope.DecodeRead(r, "ComputerTunnelProbe", &body) {
+		return envelope.InvalidRequest()
+	}
 	owner, code := a.use(Host{Root: body.Host.Root, Home: body.Host.Home, Temp: body.Host.Temp})
 	if code != "" {
+		return refused(code)
+	}
+	if body.VerifyOnly != nil && *body.VerifyOnly {
+		return a.job(func(ctx context.Context) wire.ComputerTunnelDone {
+			return ended(owner.Verify(ctx, client.TunnelExecutable{Path: body.ExecutablePath, SHA256: value(body.ExpectedSha256)}))
+		})
+	}
+	judge := a.judged()
+	if code := chosen(ctx, judge, false); code != "" {
 		return refused(code)
 	}
 	selection := client.TunnelSelection{Path: body.ExecutablePath}
@@ -153,17 +184,30 @@ func (a *Adapter) probe(body wire.ComputerTunnelProbe) (*envelope.Outcome, error
 		selection.Expected = &client.TunnelExecutable{Path: value(body.ExpectedPath), SHA256: value(body.ExpectedSha256)}
 	}
 	return a.job(func(ctx context.Context) wire.ComputerTunnelDone {
-		if body.VerifyOnly != nil && *body.VerifyOnly {
-			return ended(owner.Verify(ctx, client.TunnelExecutable{Path: body.ExecutablePath, SHA256: value(body.ExpectedSha256)}))
-		}
 		probed, err := owner.Probe(ctx, selection)
 		if err != nil {
 			return ended(err)
+		}
+		if code := chosen(ctx, judge, true); code != "" {
+			return ended(failure.New(failure.Refused, code))
 		}
 		done := ended(nil)
 		done.CanonicalPath, done.Sha256, done.Version = text(probed.Executable.Path), text(probed.Executable.SHA256), text(probed.Version)
 		return done
 	})
+}
+
+// chosen is the code that refuses the choice of a client, empty where it may be
+// made. An answer that is lost refuses it.
+func chosen(ctx context.Context, judge Judge, probed bool) string {
+	if judge == nil {
+		return unjudged
+	}
+	answer, err := judge.Client(ctx, connection.ClientQuery{Probed: probed})
+	if err != nil {
+		return unjudged
+	}
+	return answer.Refused
 }
 
 // ended classifies the end of a call. An unclassified failure is unknown.
@@ -187,11 +231,15 @@ func ended(err error) wire.ComputerTunnelDone {
 }
 
 // observe answers the state, with what the caller asked for: the next item of
-// the queue, or one read of the running tunnel.
+// the queue, or one read of the running tunnel. Asked for the readiness and the
+// poll counters together it is the owner's health check, which is judged.
 func (a *Adapter) observe(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 	var body wire.ComputerTunnelObserve
 	if !envelope.DecodeRead(r, "ComputerTunnelObserve", &body) {
 		return envelope.InvalidRequest()
+	}
+	if body.Ready != nil && body.Polling != nil && *body.Polling {
+		return a.check(ctx, *body.Ready)
 	}
 	a.mutex.Lock()
 	owner := a.owner
@@ -213,7 +261,7 @@ func (a *Adapter) observe(ctx context.Context, r envelope.Request) (*envelope.Ou
 	}
 	answer.State = a.state(owner)
 	if body.Ready != nil {
-		*answer.Ready, answer.Verdict = judge(answer.State, *body.Ready, *answer.Ready)
+		*answer.Ready, answer.Verdict = sampled(answer.State, *body.Ready, *answer.Ready)
 	}
 	return envelope.ShapedResult("ComputerTunnelObservation", answer, nil)
 }
@@ -238,28 +286,18 @@ func (a *Adapter) state(owner client.Tunnel) wire.ComputerTunnelState {
 	return state
 }
 
-// judge reads one probe of the runtime the caller supervises. The probe asked
+// sampled reads one probe of the runtime the caller supervises. The probe asked
 // whatever runs now: another generation than the one sampled is never ready for
 // it.
-func judge(state wire.ComputerTunnelState, runtime string, ready bool) (bool, *string) {
+func sampled(state wire.ComputerTunnelState, runtime string, ready bool) (bool, *string) {
 	if running := value(state.RuntimeGeneration); running != "" && running != runtime {
 		ready = false
 	}
-	return ready, verdict(state, runtime, ready)
+	return ready, text(string(connector.TransportVerdict(seen(state), runtime, ready)))
 }
 
-// verdict judges one sample of the runtime the caller supervises.
-func verdict(state wire.ComputerTunnelState, runtime string, healthy bool) *string {
-	var seen *connector.TunnelObservation
-	if generation := value(state.RuntimeGeneration); generation != "" {
-		seen = &connector.TunnelObservation{State: "running", RuntimeGeneration: generation}
-		if exit := state.Exit; exit != nil && exit.Exited {
-			seen.State = "exited"
-		} else if exit != nil {
-			seen.State = "outcome_unknown"
-		}
-	}
-	return text(string(connector.TransportVerdict(seen, runtime, healthy)))
+func seen(state wire.ComputerTunnelState) *connector.TunnelObservation {
+	return connector.ObserveTunnel(value(state.RuntimeGeneration), state.Exit != nil, state.Exit != nil && state.Exit.Exited)
 }
 
 func (a *Adapter) reported(report client.TunnelReport) {

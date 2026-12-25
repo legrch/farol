@@ -1,17 +1,22 @@
 package tunnel
 
 import (
+	"context"
 	"encoding/json"
 	"strconv"
 	"strings"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // The reads of a running tunnel in the shapes the desktop hands on to the
-// connector's health and polling methods. Nothing is judged here.
+// connector's health and polling methods, and the check of it that the owner asks
+// for. Nothing is judged here.
 
 func polling(read *client.TunnelPolling) *wire.ComputerTunnelPolling {
 	if read == nil {
@@ -95,4 +100,47 @@ func snapshot(read *domain.ConnectionHealthSnapshot) *wire.ComputerConnectorHeal
 		}
 	}
 	return result
+}
+
+// check is one health check the owner asked for. The connection's owner says
+// whether the runtime may be sampled and what the sample is worth: refused says
+// nothing about the runtime, unavailable is what the sample found. The counters
+// are read only of a tunnel that is ready.
+func (a *Adapter) check(ctx context.Context, runtime string) (*envelope.Outcome, error) {
+	judge := a.judged()
+	if judge == nil {
+		return refused(unjudged)
+	}
+	admitted, err := judge.Admit(ctx, connection.AdmitQuery{Runtime: runtime})
+	if err != nil {
+		return nil, err
+	}
+	if admitted.Refused != "" {
+		return refused(admitted.Refused)
+	}
+	a.mutex.Lock()
+	owner := a.owner
+	a.mutex.Unlock()
+	var answer wire.ComputerTunnelObservation
+	ready := owner != nil && owner.Ready(ctx)
+	if ready {
+		answer.Polling = polling(owner.Polling(ctx))
+	}
+	answer.State = a.state(owner)
+	ready, answer.Verdict = sampled(answer.State, runtime, ready)
+	answer.Ready = &ready
+	sample := connector.HealthSample{Runtime: runtime, Seen: seen(answer.State), Ready: ready}
+	if answer.Polling != nil {
+		sample.Polled = answer.Polling.RuntimeGeneration
+	}
+	judged, err := judge.Judge(ctx, connection.JudgeCommand{Sample: sample})
+	switch {
+	case err != nil:
+		return nil, err
+	case judged.Refused == "":
+		return envelope.ShapedResult("ComputerTunnelObservation", answer, nil)
+	case judged.Evidence:
+		return &envelope.Outcome{Status: "unavailable", Code: judged.Refused}, nil
+	}
+	return refused(judged.Refused)
 }
