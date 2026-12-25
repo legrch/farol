@@ -18,10 +18,9 @@ installed app; "built" has the meaning of
 These are the moves still to make, largest first. Each needs an answer from Go
 that no method gives today, so each begins with a change of the wire.
 
-| Rule                                                   | Where                                                                              | Reached                 | What Go has                                                                                         |
-| ------------------------------------------------------ | ---------------------------------------------------------------------------------- | ----------------------- | --------------------------------------------------------------------------------------------------- |
-| Which folder a check is about when none is checked now | `connector/check.ts` `connectorCheckWorkspace`, for what is published after a Ping | Yes                     | `Computer.CheckFolder` chooses the folder a Ping is prepared for; no answer tells the desktop which |
-| What stands in the way of an update                    | `host/admission.ts` `updateBlocker`                                                | Yes, an installed build | The holds of `admission`; the desktop adds its own work                                             |
+| Rule                                | Where                               | Reached                 | What Go has                                             |
+| ----------------------------------- | ----------------------------------- | ----------------------- | ------------------------------------------------------- |
+| What stands in the way of an update | `host/admission.ts` `updateBlocker` | Yes, an installed build | The holds of `admission`; the desktop adds its own work |
 
 The binding rules exist on both sides until the second row moves:
 `tests/fixtures/app-scope-cases.json` is replayed by both, so that they cannot

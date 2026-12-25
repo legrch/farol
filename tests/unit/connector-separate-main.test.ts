@@ -290,6 +290,7 @@ describe("actual separate-check desktop admission", () => {
         operationId,
         mode: "status",
         checkId,
+        workspaceId: fixtureWorkspaceId,
         prompt: `Call computer_connection_status once. Use checkId "${checkId}".`,
       };
     });

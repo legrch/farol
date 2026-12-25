@@ -955,7 +955,7 @@ unknown outcome. Its answer names the app, the runtime and the generations.
 
 The folder of a check is the verified one, else the one verified last while it is
 still approved, else the first approved one. The preparation takes it from the
-settings and not from the request.
+settings and not from the request, and its answer names it.
 
 The connector answers the challenge of its own start and no other, so a challenge
 is never made for a check. It is used once its claim is written, which is before a

@@ -24,7 +24,6 @@ import {
   connectorAppBinding,
   connectorAppBindingCurrent,
   connectorAppScope,
-  connectorCheckWorkspace,
   createConnectorCheck,
   type ConnectorAppVerificationBinding,
 } from "./check";
@@ -39,7 +38,10 @@ import {
 // across each await, and publication of the attachment after a first check.
 type RunArguments = [
   { kind: string; operationId: string; taskId: string },
-  { claim(input: { operationId: string }): Promise<unknown> },
+  {
+    claim(input: { operationId: string }): Promise<unknown>;
+    prepare(input: object): Promise<unknown>;
+  },
   () => Promise<unknown>,
 ];
 const run = vi.hoisted(() => ({
@@ -143,7 +145,12 @@ function build(mode: "pending" | "attached" = "pending") {
     backendAvailable: true,
     observeComputerConnectorVerification: vi.fn(async () => state.observed),
     claimConnectionCheck: vi.fn(),
-    prepareConnectionCheck: vi.fn(),
+    // Go names the folder it chose, or none where none is configured.
+    prepareConnectionCheck: vi.fn(async (_input: object) =>
+      state.settings.computer.workspaces.length === 0
+        ? {}
+        : { workspaceId: fixtureWorkspaceId },
+    ),
     advanceConnectionCheck: vi.fn(),
     observeConnectionCheck: vi.fn(),
   };
@@ -230,6 +237,7 @@ function build(mode: "pending" | "attached" = "pending") {
     try {
       await go.claim({ operationId: cmd.operationId });
       await capture();
+      await go.prepare({});
     } catch (error) {
       const code =
         error instanceof ConnectionCheckRefusal
@@ -1026,28 +1034,21 @@ describe("testConnectionCommand prerequisites inside the first claim", () => {
 
   // Go chooses the folder of the check, also when none is verified now or none is
   // configured (CheckFolder in domain/connector/begin.go). This process names none
-  // and still reads the same one for what it may publish afterwards.
-  it.each<[string, (f: Fixture) => void, string | null]>([
-    ["the verified folder", () => {}, fixtureWorkspaceId],
+  // and learns it from the preparation.
+  it.each<[string, (f: Fixture) => void]>([
+    ["the verified folder", () => {}],
     [
       "the folder verified last",
       (f) => void (f.settings.setup.computer.verified!.configRevision = 999),
-      fixtureWorkspaceId,
     ],
     [
       "the first configured folder",
       (f) => void (f.settings.setup.computer.verified = null),
-      fixtureWorkspaceId,
     ],
-    [
-      "an empty catalogue",
-      (f) => void (f.settings.computer.workspaces = []),
-      null,
-    ],
-  ])("leaves %s to Go", async (_name, change, folder) => {
+    ["an empty catalogue", (f) => void (f.settings.computer.workspaces = [])],
+  ])("leaves %s to Go", async (_name, change) => {
     const f = build();
     change(f);
-    expect(connectorCheckWorkspace(f.settings)).toBe(folder);
     let browser: { selection: Record<string, unknown> } | null = null;
     run.impl = async (...values: unknown[]) => {
       browser = (await (values as RunArguments)[2]()) as never;
@@ -1149,6 +1150,24 @@ describe("testConnectionCommand after the coordinator", () => {
       }),
     );
     expect(publications(f)).toBe(1);
+  });
+
+  it.each([
+    ["the folder Go chose", { workspaceId: "chosen-by-go" }, "chosen-by-go"],
+    ["no folder where Go named none", {}, undefined],
+  ])("publishes over %s", async (_name, prepared, workspaceId) => {
+    const f = build();
+    f.core.prepareConnectionCheck.mockResolvedValue(prepared);
+    expect(await f.check.testConnectionCommand(command)).toMatchObject({
+      ok: true,
+    });
+    const named = workspaceId === undefined ? {} : { workspaceId };
+    const [asked] = f.owner.attach.mock.calls[0]!;
+    expect(asked["wanted"]).toEqual(named);
+    expect(asked["scope"]).toMatchObject(named);
+    expect("workspaceId" in (asked["scope"] as object)).toBe(
+      workspaceId !== undefined,
+    );
   });
 
   it("answers unknown, not success, when the fallback workspace changes before publication", async () => {

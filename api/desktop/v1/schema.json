@@ -1297,6 +1297,11 @@
         "phase": { "type": "text", "values": ["prepared"] },
         "mode": { "type": "text", "values": ["bootstrap", "status"] },
         "checkId": { "type": "id", "optional": true },
+        "workspaceId": {
+          "type": "id",
+          "optional": true,
+          "description": "The folder Go chose for the check. Absent where none is configured."
+        },
         "prompt": { "type": "string", "minBytes": 1, "maxBytes": 1600 },
         "promptDigest": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
         "scopeDigest": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
@@ -8201,7 +8206,13 @@
       "fields": {
         "operationId": { "type": "string", "minBytes": 36, "maxBytes": 36 },
         "test": { "type": "string", "values": ["connection", "deep"] },
-        "appName": { "type": "string", "minBytes": 1, "maxBytes": 64 }
+        "appName": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 64,
+          "optional": true,
+          "description": "The app the window shows as chosen. The check is refused where another one is."
+        }
       }
     },
     "ChatCheckBegun": {
@@ -8212,6 +8223,12 @@
           "minBytes": 1,
           "maxBytes": 8192,
           "description": "What the page is given. Nothing is sent before a granted intent."
+        },
+        "appName": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 64,
+          "description": "The app that the page is to pick."
         }
       }
     },

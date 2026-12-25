@@ -225,6 +225,7 @@ function fixture(mode: "bootstrap" | "status" = "bootstrap", empty = false) {
           phase,
           mode,
           ...(mode === "status" ? { checkId } : {}),
+          ...(empty ? {} : { workspaceId: fixtureWorkspaceId }),
           prompt,
           promptDigest: connectionCheckDigest(prompt),
           scopeDigest: digest,

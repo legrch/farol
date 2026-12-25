@@ -98,10 +98,11 @@ describe("the operation ledger bridge", () => {
   });
 
   it("begins a check, and permits only what Go granted", async () => {
-    const c = core(ok({ prompt: "message" }), ok({ granted: false }));
+    const begun = { prompt: "message", appName: "Farol" };
+    const c = core(ok(begun), ok({ granted: false }));
     expect(await c.bridge.begin(id, "deep", "Farol")).toEqual({
       status: "done",
-      value: { prompt: "message" },
+      value: begun,
     });
     expect(await c.bridge.intent(id)).toEqual({
       status: "done",
@@ -119,6 +120,21 @@ describe("the operation ledger bridge", () => {
         effect: true,
       },
     ]);
+  });
+
+  it("names no app where the window shows none, and needs Go's", async () => {
+    const c = core(
+      ok({ prompt: "message", appName: "Farol" }),
+      ok({ prompt: "message" }),
+    );
+    expect(await c.bridge.begin(id, "deep", null)).toMatchObject({
+      status: "done",
+      value: { appName: "Farol" },
+    });
+    expect(c.calls[0]!.body).toEqual({ operationId: id, test: "deep" });
+    expect(await c.bridge.begin(id, "deep", null)).toMatchObject({
+      status: "unknown",
+    });
   });
 
   it("reads without an operation identity and names an attempt", async () => {
@@ -248,7 +264,7 @@ describe("the operation ledger bridge", () => {
     try {
       const passing = core(
         new RequestNotSentError(),
-        ok({ prompt: "message" }),
+        ok({ prompt: "message", appName: "Farol" }),
       );
       const first = passing.bridge.begin(id, "deep", "Farol");
       await vi.advanceTimersByTimeAsync(20);

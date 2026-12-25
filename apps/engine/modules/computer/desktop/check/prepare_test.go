@@ -17,6 +17,12 @@ func prepareCases() []hostPipeCase {
 	var cases []hostPipeCase
 
 	const prepare = "computer.check.prepare"
+	// The answer names the folder the check is over, not the one that was asked.
+	over := func(folder string) *domain.Scope {
+		scope := pipeCheckScope(pipeCheckID)
+		scope.WorkspaceID = folder
+		return scope
+	}
 	body := pipeCheckPrepareBody(pipeParent)
 	cases = append(cases, pipeInvalidCases(prepare, true, body,
 		`{"operationId":"`+pipeParent+`"}`,
@@ -30,8 +36,8 @@ func prepareCases() []hostPipeCase {
 	)...)
 	cases = append(cases,
 		hostPipeCase{name: "prepare/with-check-id", method: prepare, operationID: pipeOp, body: body, prompt: "the prompt",
-			entry: domain.Entry{Request: domain.Request{OperationID: pipeParent}, Phase: domain.Prepared, Scope: pipeCheckScope(pipeCheckID)},
-			want: ok(`{"operationId":"` + pipeParent + `","phase":"prepared","mode":"status","checkId":"` + pipeCheckID + `","prompt":"the prompt","promptDigest":"` + pipeDigest("2") +
+			entry: domain.Entry{Request: domain.Request{OperationID: pipeParent}, Phase: domain.Prepared, Scope: over("ws-chosen")},
+			want: ok(`{"operationId":"` + pipeParent + `","phase":"prepared","mode":"status","checkId":"` + pipeCheckID + `","workspaceId":"ws-chosen","prompt":"the prompt","promptDigest":"` + pipeDigest("2") +
 				`","scopeDigest":"` + pipeDigest("1") + `","documentDigest":"` + pipeDigest("e") + `"}`)},
 		hostPipeCase{name: "prepare/without-check-id", method: prepare, operationID: pipeOp, body: body, prompt: "",
 			entry: domain.Entry{Request: domain.Request{OperationID: pipeParent}, Phase: domain.Prepared, Scope: pipeCheckScope("")},

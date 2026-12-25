@@ -52,16 +52,19 @@ export class OperationLedgerBridge {
     private readonly client: Pick<Client, "request" | "verifiedContext">,
   ) {}
 
-  /** Records a check in a journal of its own, and only then has its message. */
+  /**
+   * Records a check in a journal of its own, and only then has its message and
+   * the app that the page is to pick. `appName` is the one the window shows.
+   */
   begin(
     operationId: string,
     test: ChatCheckBegin["test"],
-    appName: string,
+    appName: string | null,
   ): Promise<LedgerAnswer<ChatCheckBegun>> {
     return this.check(
       "begin",
       "ChatCheckBegin",
-      { operationId, test, appName },
+      { operationId, test, ...(appName === null ? {} : { appName }) },
       "ChatCheckBegun",
       (data) => data as ChatCheckBegun,
     );
