@@ -171,7 +171,12 @@ func TestAWordThatIsNotSavedAndNotMarkedAgainIsSaid(t *testing.T) {
 					w.mark.write = errPort
 				}
 				outcome(t, owned(t, s, keep), Refused, codeNotSavedHeldHere)
-				withheld(t, s, w, true)
+				// Held here alone until the mark is written again.
+				synctest.Wait()
+				shown, err := s.Snapshot(t.Context(), SnapshotQuery{})
+				if err != nil || !shown.Withheld || w.served || !w.mark.held.None() {
+					t.Fatal(shown.Withheld, w.served, w.mark.held, err)
+				}
 				release()
 				synctest.Wait()
 				w.mark.write = nil
