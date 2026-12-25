@@ -304,7 +304,13 @@ func TestAnEffectWithoutAParentThatIsNotSentIsSettled(t *testing.T) {
 type steerable struct{ countingProvider }
 
 func (steerable) Supports(context.Context, task.Binding) (task.Capabilities, error) {
-	return task.Capabilities{Create: true, Continue: true, Message: true}, nil
+	return task.Capabilities{Create: true, Continue: true, Message: true, Cancel: true}, nil
+}
+func (p steerable) Dispatch(ctx context.Context, d client.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
+	if d.Intent.Action != task.Cancel {
+		return p.countingProvider.Dispatch(ctx, d, progress)
+	}
+	return task.Receipt{State: task.Known, Reference: d.Intent.Expected, Lifecycle: task.Running, CancelRequested: true}, nil
 }
 
 // The route closed while the intent was being written. It is stored and will never be
@@ -376,10 +382,22 @@ func TestAnEffectWithoutAParentWhoseRouteClosedDuringItsWriteIsSettled(t *testin
 			if op, err := j.Lookup(filesystemCtx, operation); err != nil || op == nil || !op.Settled {
 				t.Fatal(op, err)
 			}
-			if now, err := j.Read(filesystemCtx, "task"); err != nil || now.Pending != "" || now.Task.Lifecycle != after {
+			now, err := j.Read(filesystemCtx, "task")
+			if err != nil || now.Pending != "" || now.Task.Lifecycle != after {
 				t.Fatal(now, err)
 			}
 			reservationCurrent(t, r, false)
+			if action != task.Message {
+				return
+			}
+			// The turn runs on without its control: it takes no message, and a stop.
+			if out, err := s.MessageExact(filesystemCtx, tasksvc.MessageExactCommand{OperationID: "again", TaskID: "task", Message: "steer", ExpectedDispatchID: "create"}); err == nil || sent != want {
+				t.Fatal("a message over a closed route", out, sent)
+			}
+			out, err := s.CancelExact(filesystemCtx, tasksvc.CancelExactCommand{OperationID: "stop", TaskID: "task", ExpectedDispatchID: "create", ExpectedReference: now.Task.Reference})
+			if err != nil || out.Receipt.State != task.Known || !out.Receipt.CancelRequested {
+				t.Fatal("the turn cannot be stopped", out, err)
+			}
 		})
 	}
 }
