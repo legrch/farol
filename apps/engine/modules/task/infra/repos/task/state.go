@@ -18,6 +18,19 @@ const filesystemMaxBytes = 32 << 20
 const filesystemMaxTasks = 1024
 const filesystemMaxOperations = 8192
 
+// What a launch and a message leave free of both bounds, for the end of what they
+// start: a full journal would keep a running worker that nobody can stop.
+const filesystemEndBytes = 4 << 20
+const filesystemEndOperations = 64
+
+// filesystemBounds is how far an admission of the action may fill the journal.
+func filesystemBounds(action task.Action) (size, operations int) {
+	if action == task.Cancel || action == task.Deliver {
+		return filesystemMaxBytes, filesystemMaxOperations
+	}
+	return filesystemMaxBytes - filesystemEndBytes, filesystemMaxOperations - filesystemEndOperations
+}
+
 type filesystemImage struct {
 	ProfileID  string
 	Version    uint8

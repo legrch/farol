@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -622,6 +623,68 @@ func TestFilesystemLogicAStopReplacesAnUnknownControlInOneUpdate(t *testing.T) {
 	}
 	if _, err := j.AdmitStop(filesystemCtx, stop, admitted.Snapshot.Revision, prepared, "create"); !errors.Is(err, task.ErrUnknown) {
 		t.Fatal(err)
+	}
+}
+
+// A journal that takes no more launches and messages still takes the stop of the
+// turn that runs, and its end, whichever bound was reached.
+func TestFilesystemLogicAFullJournalStillStopsWhatRuns(t *testing.T) {
+	for name, full := range map[string]struct{ settled, path int }{
+		"operations": {filesystemMaxOperations - filesystemEndOperations - 1, 16},
+		"bytes":      {(filesystemMaxBytes - filesystemEndBytes) / (4 * 4096), 4096},
+	} {
+		t.Run(name, func(t *testing.T) {
+			image := filesystemEmpty("dev")
+			create, running := filesystemCreate(task.Codex)
+			path := "/" + strings.Repeat("p", full.path-1)
+			create.Binding.Project.Path, create.Binding.Project.GitCommonDirectory = path, path
+			create.Binding.Writer.Path, create.Binding.Writer.GitCommonDirectory = path, path
+			ref := filesystemReference(task.Codex, "create")
+			running.Binding, running.Reference, running.Lifecycle, running.DispatchID = create.Binding, ref, task.Running, "create"
+			image.Revision = 1
+			image.Tasks["task"] = repo.Snapshot{Task: running, Revision: 1}
+			image.Operations["create"] = filesystemOperation{Intent: create, Receipt: task.Receipt{State: task.Known, Reference: ref, Lifecycle: task.Running}, Settled: true}
+			message := create
+			message.Action, message.Expected = task.Message, ref
+			for n := range full.settled {
+				message.OperationID = "message-" + strconv.Itoa(n)
+				image.Operations[message.OperationID] = filesystemOperation{Intent: message, Receipt: task.Receipt{State: task.Rejected, Code: "REFUSED"}, Settled: true}
+			}
+			data, err := filesystemEncode(image)
+			if err != nil {
+				t.Fatal(err)
+			}
+			m := &filesystemMemory{data: data}
+			j, err := newFilesystem(m, "dev")
+			if err != nil {
+				t.Fatal(err)
+			}
+			message.OperationID = "one-more"
+			if _, err := j.Admit(filesystemCtx, message, 1, running); !errors.Is(err, task.ErrUnavailable) || m.writes != 0 || j.Fenced() {
+				t.Fatal("a message took the room of a stop", err)
+			}
+			stop := message
+			stop.OperationID, stop.Action = "stop", task.Cancel
+			running.Admission.State = task.AdmissionRevoked
+			admitted, err := j.Admit(filesystemCtx, stop, 1, running)
+			if err != nil || !admitted.Claimed {
+				t.Fatal("the running turn could not be stopped", err)
+			}
+			stopped := running
+			stopped.CancelRequested = true
+			if err := j.Finish(filesystemCtx, "stop", task.Receipt{State: task.Known, Reference: ref, Lifecycle: task.Running, CancelRequested: true}, stopped); err != nil {
+				t.Fatal(err)
+			}
+			before, err := j.Read(filesystemCtx, "task")
+			if err != nil {
+				t.Fatal(err)
+			}
+			ended := before.Task
+			ended.Lifecycle, ended.Result = task.Interrupted, strings.Repeat("r", 65536)
+			if err := j.Observe(filesystemCtx, *before, ended); err != nil {
+				t.Fatal("the end could not be stored", err)
+			}
+		})
 	}
 }
 

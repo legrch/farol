@@ -1782,7 +1782,7 @@
       ]
     },
     {
-      "why": "Codes of a stored refusal. The release takes any code there, so its journal opens (state.go, filesystemReceipt). TASK_NOT_SENT is a refusal there too. TASK_OUTCOME_NEVER_KNOWN is an unknown outcome that the release would call a refusal; only a task without a Chat turn gets it, and the release has no service that tells of such a task.",
+      "why": "Codes of a stored refusal. The release takes any code there, so its journal opens (state.go, filesystemReceipt). TASK_NOT_SENT is a refusal there too, and so is TASK_TURN_NOT_STARTED, which the handoff service stores and this check does not see. TASK_OUTCOME_NEVER_KNOWN is an unknown outcome that the release would call a refusal; only a task without a Chat turn gets it, and the release has no service that tells of such a task.",
       "added": ["TASK_NOT_SENT", "TASK_OUTCOME_NEVER_KNOWN"]
     }
   ],
