@@ -84,7 +84,7 @@ func record(taskID, operationID string, action control.Action, receipt control.R
 }
 func mutation(out *control.MutationResponse, err error, taskID, operationID string, action control.Action) (capability.WorkflowRecord, error) {
 	var failure *control.Failure
-	if errors.As(err, &failure) && failure.Code == task.ErrBusy.Error() {
+	if errors.As(err, &failure) && failure.Code == "TASK_PROJECT_BUSY" {
 		return capability.WorkflowRecord{}, task.ErrBusy
 	}
 	if err != nil {
