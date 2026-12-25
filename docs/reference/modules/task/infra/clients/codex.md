@@ -388,13 +388,15 @@ complete or absent parent), the turn between two reads of its thread, the
 dispatch hook, and the refusal of a turn whose completion was already reported.
 It proves less than Message, under every selection: exactly this thread and that
 exactly this turn runs. The thread's project, folder and model, the lists of
-models and projects, and any other turn of the thread refuse no Cancel, as they
-would refuse every later one too. The turn is looked for in at most 3200 turns of
-its thread. `Supports` still proves the whole selection. It then sends one `turn/interrupt` with `threadId` and `turnId`; the
-vendor's matching reply is the acknowledgement, and the client reads nothing
-from its body. A known receipt is `running` with `cancelRequested`: the stop was
-requested and acknowledged, and only a later observation says how the turn
-ended, which may be `completed`. A refusal before the write is a known no-effect
+models and projects, and a turn or a later page that the client cannot read
+refuse no Cancel, as they would refuse every later one too. Another turn of the
+thread that is listed as running does: one runs at a time, so the named one has
+ended. The turn is looked for in at most 3200 turns of its thread. `Supports`
+still proves the whole selection. It then sends one `turn/interrupt` with
+`threadId` and `turnId`; the vendor's matching reply is the acknowledgement, and
+the client reads nothing from its body. A known receipt is `running` with
+`cancelRequested`: the stop was requested and acknowledged, and only a later
+observation says how the turn ended, which may be `completed`. A refusal before the write is a known no-effect
 receipt. A lost reply, an RPC error, a failed persistence callback or a
 post-reply grant/account change is unknown and fences all later mutations, and
 so does a refusal at the write boundary, except for a handed off task. A client already fenced by an earlier

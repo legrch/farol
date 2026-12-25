@@ -210,31 +210,44 @@ func (c *Client) activeTurn(ctx context.Context, ref task.Reference) bool {
 	return false
 }
 
-// runningTurn finds the one turn in the vendor's pages and says whether it runs. An
-// interrupt names its turn, so another one of the thread, also one that runs or that
-// this client cannot read, says nothing against it.
+// runningTurn finds the one turn in the vendor's pages and says whether it runs. In
+// one thread one turn runs: where another one does, this one has ended, whatever is
+// listed of it. A turn that this client cannot read says nothing against it, nor does
+// a page after it that cannot be read: either would refuse every stop, for good.
 func (c *Client) runningTurn(ctx context.Context, ref task.Reference) bool {
 	var cursor any
+	runs := false
 	for range maxPages {
 		m, err := c.rpc(ctx, "thread/turns/list", map[string]any{"threadId": ref.ThreadID, "cursor": cursor, "limit": pageSize, "itemsView": "notLoaded"})
 		if err != nil {
-			return false
+			return runs
 		}
 		rows, ok := array(m, "data", pageSize)
 		if !ok {
-			return false
+			return runs
 		}
 		for _, raw := range rows {
-			if row, err := parse(raw); err == nil && equals(row, "id", ref.TurnID) {
-				lifecycle, valid := turnLifecycle(row)
-				return valid && lifecycle == task.Running
+			row, err := parse(raw)
+			id, named := str(row, "id")
+			if err != nil || !named || !providerID(id) {
+				continue
+			}
+			lifecycle, valid := turnLifecycle(row)
+			running := valid && lifecycle == task.Running
+			if id == ref.TurnID {
+				if !running {
+					return false
+				}
+				runs = true
+			} else if running {
+				return false
 			}
 		}
 		nextCursor, done, valid := next(m)
 		if done || !valid {
-			return false
+			return runs
 		}
 		cursor = nextCursor
 	}
-	return false
+	return runs
 }

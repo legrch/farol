@@ -274,10 +274,12 @@ connector cannot be configured with either.
   new operation ID for every press. It is the stop described above, with the same
   proofs of the task and the same rules for a lost answer. Over any way Codex is
   asked only for this thread and this running turn, so a thread that shows
-  another model, project or folder by now is stopped too. A stop that Codex or its
-  client refused costs that client, and the next press gets a new one. A stop that is stored
-  is never sent again. It is told as refused only when its stored receipt is a
-  refusal; when the answer cannot be shown it is `TASK_OUTCOME_UNKNOWN`.
+  another model, project or folder by now is stopped too. A thread in which
+  another turn runs is not: one runs at a time, so the named one has ended. A stop
+  that Codex or its client refused costs that client, and the next press gets a
+  new one. A stop that is stored is never sent again. It is told as refused only
+  when its stored receipt is a refusal; when the answer cannot be shown it is
+  `TASK_OUTCOME_UNKNOWN`.
 
 `startedAt` and `seenAt` are the first and last reports of Codex that the journal
 retains. It stores no other time, so either may be missing, and rows without one
@@ -400,3 +402,7 @@ fails, gives no proof, is not tried again and tells the owner nothing.
   the same: the outcome is rightly unknown, and the task keeps its folder for good.
   **This is a condition for switching the feature on:** the owner needs a way to
   release such a folder by an explicit act, and decides what that way is.
+- A proof on a real Codex that `turn/interrupt` honours its `turnId`, so that a stop
+  that comes just after its turn ended never ends the next turn of the thread. The
+  schema says that the field is there, not what Codex does with it. **This is a
+  condition for switching the feature on.**

@@ -107,7 +107,7 @@ func TestSourceOnlyCancelInterruptsExactActiveTurnOnce(t *testing.T) {
 }
 
 func TestSourceOnlyCancelRejectsBeforeEffect(t *testing.T) {
-	for _, mode := range []string{"wrong-action", "message", "no-operation", "no-admission", "wrong-task", "half-parent", "wrong-binding", "incomplete", "vendor-id", "no-progress", "thread", "missing", "completed", "failed", "interrupted", "unknown-status", "another-active", "grant", "physical", "expired", "capacity"} {
+	for _, mode := range []string{"wrong-action", "message", "no-operation", "no-admission", "wrong-task", "half-parent", "wrong-binding", "incomplete", "vendor-id", "no-progress", "thread", "missing", "completed", "failed", "interrupted", "unknown-status", "another-active", "two-active", "two-active-later-page", "grant", "physical", "expired", "capacity"} {
 		t.Run(mode, func(t *testing.T) {
 			c, f := newCancelFixture(t)
 			d := cancelDispatch(c.selection, "reject-cancel")
@@ -159,6 +159,14 @@ func TestSourceOnlyCancelRejectsBeforeEffect(t *testing.T) {
 						row["status"] = mode
 					case "another-active":
 						row["id"] = "another-turn"
+					case "two-active":
+						m["data"] = []any{row, map[string]any{"id": "another-turn", "status": "inProgress"}}
+					case "two-active-later-page":
+						if string(q.params["cursor"]) == "null" {
+							m["nextCursor"] = "more"
+						} else {
+							m["data"] = []any{map[string]any{"id": "another-turn", "status": "inProgress"}}
+						}
 					}
 				}
 				return v, drop
@@ -172,10 +180,10 @@ func TestSourceOnlyCancelRejectsBeforeEffect(t *testing.T) {
 }
 
 // The live selection of a running turn: whatever its thread says by now of the model,
-// the project and the folder, and whatever else the thread or Codex lists, a stop of
-// exactly this turn is sent. Refused, every later press would meet the same.
+// the project and the folder, and whatever Codex lists that this client cannot read, a
+// stop of exactly this turn is sent. Refused, every later press would meet the same.
 func TestSourceOnlyCancelOverALiveSelectionProvesOnlyTheThreadAndTheTurn(t *testing.T) {
-	for _, mode := range []string{"project", "writer", "model", "lists", "second-active", "unreadable-turn", "later-page"} {
+	for _, mode := range []string{"project", "writer", "model", "lists", "unreadable-turn", "later-page", "unreadable-later-page"} {
 		t.Run(mode, func(t *testing.T) {
 			c, f := newCancelFixture(t)
 			if c.selection.StopOnly {
@@ -205,13 +213,15 @@ func TestSourceOnlyCancelOverALiveSelectionProvesOnlyTheThreadAndTheTurn(t *test
 				case "thread/turns/list":
 					row := m["data"].([]any)[0]
 					switch mode {
-					case "second-active":
-						m["data"] = []any{map[string]any{"id": "another-turn", "status": "inProgress"}, row}
 					case "unreadable-turn":
 						m["data"] = []any{map[string]any{"id": "another-turn", "status": "of a later Codex"}, row}
 					case "later-page":
 						if string(q.params["cursor"]) == "null" {
 							m["data"], m["nextCursor"] = []any{map[string]any{"id": "another-turn", "status": "completed"}}, "more"
+						}
+					case "unreadable-later-page":
+						if m["nextCursor"] = "more"; string(q.params["cursor"]) != "null" {
+							m["data"] = "of a later Codex"
 						}
 					}
 				}
