@@ -909,62 +909,66 @@ describe("task.cancel", () => {
     );
   });
 
-  it("records an earlier version's running agent as unknown, says so and does nothing else", async () => {
-    const only = task(1, { agent: agentOf("running") });
-    const h = await build({ tasks: [only] });
-    expect(await h.run({ kind: "task.cancel", taskId: only.taskId })).toEqual(
-      h.failure("AGENT_ASSIGNMENT_OUTCOME_UNKNOWN"),
-    );
-    expect(h.events).toEqual(["admission", `agent-unknown:${only.taskId}`]);
-    expect(h.registry.get(only.taskId)?.lifecycle).toBe(only.lifecycle);
-    expect(h.gate.inFlight()).toBe(false);
-  });
+  it.each([
+    ["running agent", agentOf("running")],
+    ["agent whose result was never taken", agentOf("completed", "pending")],
+  ])(
+    "records an earlier version's %s as unknown, says so and does nothing else",
+    async (_name, agent) => {
+      const only = task(1, { agent });
+      const h = await build({ tasks: [only] });
+      expect(await h.run({ kind: "task.cancel", taskId: only.taskId })).toEqual(
+        h.failure("AGENT_ASSIGNMENT_OUTCOME_UNKNOWN"),
+      );
+      expect(h.events).toEqual(["admission", `agent-unknown:${only.taskId}`]);
+      expect(h.registry.get(only.taskId)?.lifecycle).toBe(only.lifecycle);
+      expect(h.gate.inFlight()).toBe(false);
+    },
+  );
 
-  it("on an idle chat records that agent unknown and permits Close, without the browser", async () => {
-    const only = task(1, { agent: agentOf("running") });
-    let records: ReturnType<typeof createAgentRecords> | undefined;
-    const h = await build({
-      tasks: [only],
-      overrides: {
-        recordAgentUnknown: (target) => records!.recordAgentUnknown(target),
-      },
-    });
-    records = createAgentRecords({
-      owner: h.owner,
-      publishTasksState: () => undefined,
-    });
-    const release = vi.fn();
-    const route = {
-      setTitle: vi.fn(),
-      holdSend: () => release,
-      cancelActiveTask: vi.fn(async () => "cancelled" as const),
-    };
-    h.routes.set(only.taskId, route);
+  it.each([
+    ["running", agentOf("running")],
+    ["finished", agentOf("completed", "pending")],
+  ])(
+    "on an idle chat records that %s agent unknown and permits Close, without the browser",
+    async (_name, agent) => {
+      const only = task(1, { agent });
+      let records: ReturnType<typeof createAgentRecords> | undefined;
+      const h = await build({
+        tasks: [only],
+        overrides: {
+          recordAgentUnknown: (target) => records!.recordAgentUnknown(target),
+        },
+      });
+      records = createAgentRecords({
+        owner: h.owner,
+        publishTasksState: () => undefined,
+      });
+      const release = vi.fn();
+      const route = {
+        setTitle: vi.fn(),
+        holdSend: () => release,
+        cancelActiveTask: vi.fn(async () => "cancelled" as const),
+      };
+      h.routes.set(only.taskId, route);
 
-    expect(await h.run({ kind: "task.cancel", taskId: only.taskId })).toEqual(
-      h.failure("AGENT_ASSIGNMENT_OUTCOME_UNKNOWN"),
-    );
-    expect(h.registry.get(only.taskId)?.agent?.phase).toBe("outcome_unknown");
-    // Every Cancel holds the sends of its page until Go has judged it.
-    expect(release).toHaveBeenCalledTimes(1);
-    expect(route.cancelActiveTask).not.toHaveBeenCalled();
-    expect(h.goCancel).not.toHaveBeenCalled();
-    // Saved and shown; no surface is opened and no route is built.
-    expect(h.events).toEqual(["admission", "persist", "publishTasks"]);
+      expect(await h.run({ kind: "task.cancel", taskId: only.taskId })).toEqual(
+        h.failure("AGENT_ASSIGNMENT_OUTCOME_UNKNOWN"),
+      );
+      expect(h.registry.get(only.taskId)?.agent?.phase).toBe("outcome_unknown");
+      // Every Cancel holds the sends of its page until Go has judged it.
+      expect(release).toHaveBeenCalledTimes(1);
+      expect(route.cancelActiveTask).not.toHaveBeenCalled();
+      expect(h.goCancel).not.toHaveBeenCalled();
+      // Saved and shown; no surface is opened and no route is built.
+      expect(h.events).toEqual(["admission", "persist", "publishTasks"]);
 
-    expect(
-      await h.run({ kind: "task.close", taskId: only.taskId }),
-    ).toMatchObject({ ok: true });
-    expect(h.registry.get(only.taskId)).toBeNull();
-  });
-
-  it("refuses a completed agent the parent has not taken", async () => {
-    const only = task(1, { agent: agentOf("completed", "pending") });
-    const h = await build({ tasks: [only] });
-    expect(await h.run({ kind: "task.cancel", taskId: only.taskId })).toEqual(
-      h.failure("AGENT_ALREADY_RUNNING"),
-    );
-  });
+      expect(
+        await h.run({ kind: "task.close", taskId: only.taskId }),
+      ).toMatchObject({ ok: true });
+      expect(h.registry.get(only.taskId)).toBeNull();
+    },
+  );
 
   it("refuses a task with no live route", async () => {
     const only = task(1, { lifecycle: "running" });

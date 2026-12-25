@@ -316,20 +316,19 @@ is not, and anything else, a visible state that cannot be synced among it, fence
 the service, which then refuses every change until a restart and still answers
 `read`. A lease release that fails after a save is only logged.
 
-| Code                               | Meaning                                                    |
-| ---------------------------------- | ---------------------------------------------------------- |
-| `TASK_STATE_UNAVAILABLE`           | not open, fenced, not saved, or (as `unavailable`) no open |
-| `TASK_STATE_UNCONFIRMED`           | status `unknown`: the change may be stored; now fenced     |
-| `TASK_ROUTE_UNAVAILABLE`           | an update holds the lease; `admit`: the identity is taken  |
-| `TASK_OPERATION_IN_PROGRESS`       | the service is drained                                     |
-| `TASK_CAPACITY_REACHED`            | five tasks are live                                        |
-| `TASK_IDENTITY_INVALID`            | an identity cannot be a task's, or no frame can carry it   |
-| `TASK_TURN_STALE`                  | the admission, epoch or ticket was replaced or has ended   |
-| `TASK_NOT_FOUND`                   | no such task                                               |
-| `TASK_NOT_RUNNING`                 | nothing to cancel                                          |
-| `TASK_COMMAND_INVALID`             | a value the domain does not take                           |
-| `AGENT_ALREADY_RUNNING`            | the task has a running Agent                               |
-| `AGENT_ASSIGNMENT_OUTCOME_UNKNOWN` | an earlier Agent assignment is unresolved                  |
+| Code                         | Meaning                                                    |
+| ---------------------------- | ---------------------------------------------------------- |
+| `TASK_STATE_UNAVAILABLE`     | not open, fenced, not saved, or (as `unavailable`) no open |
+| `TASK_STATE_UNCONFIRMED`     | status `unknown`: the change may be stored; now fenced     |
+| `TASK_ROUTE_UNAVAILABLE`     | an update holds the lease; `admit`: the identity is taken  |
+| `TASK_OPERATION_IN_PROGRESS` | the service is drained                                     |
+| `TASK_CAPACITY_REACHED`      | five tasks are live                                        |
+| `TASK_IDENTITY_INVALID`      | an identity cannot be a task's, or no frame can carry it   |
+| `TASK_TURN_STALE`            | the admission, epoch or ticket was replaced or has ended   |
+| `TASK_NOT_FOUND`             | no such task                                               |
+| `TASK_NOT_RUNNING`           | nothing to cancel                                          |
+| `TASK_COMMAND_INVALID`       | a value the domain does not take                           |
+| `AGENT_ALREADY_RUNNING`      | an Agent runs, or its result was not acknowledged          |
 
 The file allows a string with half of a surrogate pair and no frame does. In an
 identity or the conversation address it is refused: a replacement could make two
@@ -340,12 +339,14 @@ U+FFFD in its place.
 ### A task an earlier version gave a native Agent
 
 The desktop starts and rejoins no native Agent. A stored `agent` summary is still
-read. A `running` one is recorded `outcome_unknown` when the app starts, and by a
-Cancel, which answers `AGENT_ASSIGNMENT_OUTCOME_UNKNOWN`; the task then closes. A
-`completed` one whose result was not acknowledged refuses Cancel and close with
-`AGENT_ALREADY_RUNNING`. While a result is owed, changes of folders, host and
+read. One that owes a result, `running` or `completed` with a result that was not
+acknowledged, is recorded `outcome_unknown` when the app starts, and by a Cancel,
+which answers `AGENT_ASSIGNMENT_OUTCOME_UNKNOWN`; the task then closes. Until that
+is saved, close answers `AGENT_ALREADY_RUNNING`, changes of folders, host and
 connection wait, and an update and Quit report the obligation. The assignment and
-input files that version stored are left on disk and never read.
+input files that version stored are never read. The input file of a task goes once
+its removal is proven, unless it is a link or has more than one; the assignment
+files stay.
 
 ## Identity and effects
 

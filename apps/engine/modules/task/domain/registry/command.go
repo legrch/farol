@@ -65,8 +65,8 @@ const (
 	OpenStep Step = "open"
 	// SurfaceStep runs a thread's turn on the page it has.
 	SurfaceStep Step = "surface"
-	// AgentStep records that how the Agent an earlier version gave the task
-	// ended is not known.
+	// AgentStep records that what became of the Agent an earlier version gave
+	// the task is not known.
 	AgentStep Step = "agent"
 	// TurnStep cancels the turn Go runs; PageStep the page's own work.
 	TurnStep Step = "turn"
@@ -142,10 +142,8 @@ func (r Registry) Steps(c Command) ([]Step, error) {
 		switch {
 		case !found:
 			return nil, ErrMissing
-		case task.Agent.Presence == Reported && task.Agent.Phase == AgentRunning:
-			return []Step{AgentStep}, nil
 		case task.Agent.pending():
-			return nil, ErrBusy
+			return []Step{AgentStep}, nil
 		case !c.Route:
 			return nil, ErrMissing
 		case c.Turn == TurnAdmitting:

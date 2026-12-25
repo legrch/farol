@@ -130,7 +130,8 @@ it.each([
     expect(h.f.api.task).toHaveBeenCalledTimes(1);
   },
 );
-// Its record was refused at start, so an idle chat still names a running Agent.
+// Its record was refused at start, so an idle chat still names an Agent that owes
+// a result.
 const leftover = {
   phase: "running",
   workspaceId: WORKSPACE,
@@ -138,34 +139,53 @@ const leftover = {
   workspaceEnforcement: "not_applicable",
   resultAvailable: false,
 };
-it("offers Cancel for a leftover running Agent on an idle chat, and Close after it", async () => {
-  const h = await mount({ lifecycle: "idle", agent: leftover });
-  const waiting = deferred<unknown>();
-  vi.mocked(h.f.api.task).mockReturnValueOnce(waiting.promise);
-  expect(h.button("Cancel work").disabled).toBe(false);
-  await h.click("Cancel work");
-  expect(h.button("Cancel work").disabled).toBe(true);
-  expect(h.f.api.task).toHaveBeenCalledTimes(1);
-  expect(vi.mocked(h.f.api.task).mock.calls[0]?.[0]).toMatchObject({
-    kind: "task.cancel",
-    taskId: "task-1",
+const undelivered = {
+  ...leftover,
+  phase: "completed",
+  parentDelivery: "pending",
+  resultAvailable: true,
+};
+it.each([
+  ["running", leftover],
+  ["finished", undelivered],
+])(
+  "offers Cancel for a leftover %s Agent on an idle chat, and Close after it",
+  async (_name, agent) => {
+    const h = await mount({ lifecycle: "idle", agent });
+    const waiting = deferred<unknown>();
+    vi.mocked(h.f.api.task).mockReturnValueOnce(waiting.promise);
+    expect(h.button("Cancel work").disabled).toBe(false);
+    await h.click("Cancel work");
+    expect(h.button("Cancel work").disabled).toBe(true);
+    expect(h.f.api.task).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(h.f.api.task).mock.calls[0]?.[0]).toMatchObject({
+      kind: "task.cancel",
+      taskId: "task-1",
+    });
+    await act(async () =>
+      waiting.resolve({
+        ok: false,
+        error: "AGENT_ASSIGNMENT_OUTCOME_UNKNOWN",
+        state: {
+          revision: 2,
+          tasks: [
+            { ...task(), agent: { ...leftover, phase: "outcome_unknown" } },
+          ],
+        },
+      }),
+    );
+    expect(h.button("Cancel work").disabled).toBe(true);
+    expect(h.button("Close chat").disabled).toBe(false);
+    await h.click("Close chat");
+    expect(h.f.api.task).toHaveBeenCalledTimes(2);
+  },
+);
+it("offers no Cancel for an Agent whose result was taken", async () => {
+  const h = await mount({
+    lifecycle: "idle",
+    agent: { ...undelivered, parentDelivery: "acknowledged" },
   });
-  await act(async () =>
-    waiting.resolve({
-      ok: false,
-      error: "AGENT_ASSIGNMENT_OUTCOME_UNKNOWN",
-      state: {
-        revision: 2,
-        tasks: [
-          { ...task(), agent: { ...leftover, phase: "outcome_unknown" } },
-        ],
-      },
-    }),
-  );
   expect(h.button("Cancel work").disabled).toBe(true);
-  expect(h.button("Close chat").disabled).toBe(false);
-  await h.click("Close chat");
-  expect(h.f.api.task).toHaveBeenCalledTimes(2);
 });
 it("offers no Cancel for a leftover running Agent while the window is stale", async () => {
   const h = await mount({ lifecycle: "idle", agent: leftover });

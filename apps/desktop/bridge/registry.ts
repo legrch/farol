@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
+import { agentOwesResult } from "../../../src/modules/chat/contract/agent.ts";
 import {
   ProductTaskSchema,
   ProductTasksStateSchema,
@@ -111,12 +112,8 @@ function allows(
   if (query.closed || query.demo || query.pending) return false;
   if (query.command === "activate") return true;
   if (!query.writable) return false;
-  const phase = task?.agent?.phase;
-  if (step === "agent") return phase === "running";
-  // An Agent still running, or whose result its parent has not taken.
-  const owing =
-    phase === "running" ||
-    (phase === "completed" && task?.agent?.parentDelivery !== "acknowledged");
+  const owing = agentOwesResult(task?.agent);
+  if (step === "agent") return owing;
   switch (query.command) {
     case "create":
       return Boolean(query.ready && query.page);

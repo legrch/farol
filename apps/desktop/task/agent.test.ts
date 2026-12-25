@@ -87,15 +87,25 @@ describe("what a stored Agent of an earlier version is recorded as", () => {
     expect(h.publishTasksState).not.toHaveBeenCalled();
   });
 
-  it("at start records only the Agents stored as running", async () => {
-    const stopped = task("b", { ...running, phase: "cancelled" });
-    const value = task("a", running);
-    const h = records([task("c"), stopped, value]);
+  it("at start records only the Agents that still owe a result", async () => {
+    const undelivered: ProductTaskAgent = {
+      ...running,
+      phase: "completed",
+      parentDelivery: "pending",
+      resultAvailable: true,
+    };
+    const h = records([
+      task("a", running),
+      task("b", { ...running, phase: "cancelled" }),
+      task("c"),
+      task("d", undelivered),
+      task("e", { ...undelivered, parentDelivery: "acknowledged" }),
+    ]);
     await h.agent.recoverAgentRecord();
-    expect(h.observe).toHaveBeenCalledExactlyOnceWith(
-      { taskId: value.taskId, turnId: value.turnId },
-      unknown,
-    );
+    expect(h.observe.mock.calls).toEqual([
+      [{ taskId: "a", turnId: "turn-a" }, unknown],
+      [{ taskId: "d", turnId: "turn-d" }, unknown],
+    ]);
   });
 
   it("at start records nothing while the tasks are not open", async () => {

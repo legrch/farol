@@ -326,7 +326,7 @@ describe.each(points)("a change whose save is %s", (point) => {
 });
 
 // Go restores whatever the file holds, so a start can find several.
-it("at start records every Agent stored as running, one refused write stopping none", async () => {
+it("at start records every Agent that owes a result, one refused write stopping none", async () => {
   const given = (
     id: string,
     phase: "running" | "completed" | "cancelled",
@@ -358,11 +358,12 @@ it("at start records every Agent stored as running, one refused write stopping n
   await records.recoverAgentRecord();
   expect(await h.agents()).toEqual([
     ["a", "running"],
-    ["b", "completed"],
+    ["b", "outcome_unknown"],
     ["c", "outcome_unknown"],
     ["d", "cancelled"],
     ["e", "outcome_unknown"],
   ]);
+  expect(await h.owes()).toEqual(["AGENT_RUNNING:1"]);
   await expect(close("a")).resolves.toMatchObject({
     error: "AGENT_ALREADY_RUNNING",
   });
@@ -370,15 +371,45 @@ it("at start records every Agent stored as running, one refused write stopping n
   await records.recoverAgentRecord();
   expect(await h.agents()).toEqual([
     ["a", "outcome_unknown"],
-    ["b", "completed"],
+    ["b", "outcome_unknown"],
     ["c", "outcome_unknown"],
     ["d", "cancelled"],
     ["e", "outcome_unknown"],
   ]);
-  for (const taskId of ["a", "c", "d", "e"])
+  // Neither an update nor Quit waits for what nobody can take any more.
+  expect(records.agentResultOwed()).toBe(false);
+  expect(await h.owes()).toEqual([]);
+  for (const taskId of ["a", "b", "c", "d", "e"])
     await expect(close(taskId)).resolves.toMatchObject({ ok: true });
-  await expect(close("b")).resolves.toMatchObject({
-    error: "AGENT_ALREADY_RUNNING",
+  expect(await h.agents()).toEqual([]);
+});
+
+it("a Cancel gives a finished Agent's task its way out when the start could not record it", async () => {
+  const h = await started([
+    {
+      ...task("a"),
+      agent: {
+        phase: "completed",
+        workspaceId: "00000000-0000-4000-8000-000000000001",
+        parentDelivery: "pending",
+        workspaceEnforcement: "verified",
+        resultAvailable: true,
+      },
+    },
+  ]);
+  expect(await h.owes()).toEqual(["AGENT_RESULT_UNDELIVERED:1"]);
+  await expect(
+    h.commands.run({ kind: "task.close", taskId: "a" }),
+  ).resolves.toMatchObject({ ok: false, error: "AGENT_ALREADY_RUNNING" });
+  await expect(
+    h.commands.run({ kind: "task.cancel", taskId: "a" }),
+  ).resolves.toMatchObject({
+    ok: false,
+    error: "AGENT_ASSIGNMENT_OUTCOME_UNKNOWN",
   });
-  expect(await h.agents()).toEqual([["b", "completed"]]);
+  expect(await h.agents()).toEqual([["a", "outcome_unknown"]]);
+  expect(await h.owes()).toEqual([]);
+  await expect(
+    h.commands.run({ kind: "task.close", taskId: "a" }),
+  ).resolves.toMatchObject({ ok: true });
 });

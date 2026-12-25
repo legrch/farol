@@ -129,7 +129,7 @@ export type TaskCommandsPorts<Result> = Readonly<{
   openLiveTaskSurface: (taskId: string) => Promise<boolean>;
   chatGptTaskAdmissionReady: () => boolean;
   createLiveChatGptRoute: (taskId: string, label: string) => TaskRoute;
-  // Records that how an earlier version's running Agent ended is not known.
+  // Records that what became of an earlier version's Agent is not known.
   recordAgentUnknown: (task: ProductTask) => Promise<void>;
 }>;
 
@@ -329,9 +329,9 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
           // What the desktop holds no more of is nothing it can stop.
           if (!task || !ref) return taskFailure("TASK_NOT_FOUND");
           if (judged.steps[0] === "agent") {
-            // An earlier version's Agent: nothing is left to stop, and how it
-            // ended is not known. The record says so, and the task can be
-            // closed.
+            // An earlier version's Agent: nothing is left to stop or to take,
+            // and what became of it is not known. The record says so, and the
+            // task can be closed.
             await recordAgentUnknown(task);
             return taskFailure("AGENT_ASSIGNMENT_OUTCOME_UNKNOWN");
           }

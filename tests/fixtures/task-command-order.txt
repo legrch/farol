@@ -188,12 +188,12 @@ cancel task=running turn=running => agent
 cancel task=running route=0 => agent
 cancel task=running route=0 turn=admitting => agent
 cancel task=running route=0 turn=running => agent
-cancel task=undelivered => AGENT_ALREADY_RUNNING
-cancel task=undelivered turn=admitting => AGENT_ALREADY_RUNNING
-cancel task=undelivered turn=running => AGENT_ALREADY_RUNNING
-cancel task=undelivered route=0 => AGENT_ALREADY_RUNNING
-cancel task=undelivered route=0 turn=admitting => AGENT_ALREADY_RUNNING
-cancel task=undelivered route=0 turn=running => AGENT_ALREADY_RUNNING
+cancel task=undelivered => agent
+cancel task=undelivered turn=admitting => agent
+cancel task=undelivered turn=running => agent
+cancel task=undelivered route=0 => agent
+cancel task=undelivered route=0 turn=admitting => agent
+cancel task=undelivered route=0 turn=running => agent
 cancel task=delivered => page
 cancel task=delivered turn=admitting => TASK_CANCEL_NOT_YET_BOUND
 cancel task=delivered turn=running => turn

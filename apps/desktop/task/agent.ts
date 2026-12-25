@@ -1,3 +1,4 @@
+import { agentOwesResult } from "../../../src/modules/chat/contract/agent";
 import type {
   ProductTask,
   ProductTaskAgent,
@@ -5,10 +6,9 @@ import type {
 import { tasksOf, type TaskOwner } from "./owner";
 
 // What a task that an earlier version gave a Codex Agent still means. Nothing
-// here runs an Agent. A task that still names a running one cannot learn how it
-// ended, so it is recorded as an unknown outcome, which is what lets the owner
-// close it. A finished result that was never taken stays as it is, and so does
-// everything that version stored about the assignment.
+// here runs an Agent or takes its result. A task whose Agent still runs, or
+// finished with a result that was never taken, can learn no more of it, so it is
+// recorded as an unknown outcome, which is what lets the owner close it.
 
 export type AgentRecordPorts = Readonly<{
   owner: Pick<TaskOwner, "state" | "observe">;
@@ -32,7 +32,7 @@ function unknownAgent(agent: ProductTaskAgent): ProductTaskAgent {
 export function createAgentRecords(ports: AgentRecordPorts) {
   const { owner, publishTasksState } = ports;
 
-  // A record that was not kept leaves the task as it was: still running, still
+  // A record that was not kept leaves the task as it was: still owing, still
   // refused a close, and recorded again by the next Cancel or start.
   async function recordAgentUnknown(task: ProductTask): Promise<void> {
     if (!task.agent) return;
@@ -51,19 +51,14 @@ export function createAgentRecords(ports: AgentRecordPorts) {
   // each is recorded in turn, and one that was not kept stops none.
   async function recoverAgentRecord(): Promise<void> {
     for (const task of tasksOf(owner).tasks) {
-      if (task.agent?.phase === "running") await recordAgentUnknown(task);
+      if (agentOwesResult(task.agent)) await recordAgentUnknown(task);
     }
   }
 
   // A task that still owes an Agent's result holds off what would change the
   // folders, the host or the connection under it.
   function agentResultOwed(): boolean {
-    return tasksOf(owner).tasks.some(
-      (task) =>
-        task.agent?.phase === "running" ||
-        (task.agent?.phase === "completed" &&
-          task.agent.parentDelivery !== "acknowledged"),
-    );
+    return tasksOf(owner).tasks.some((task) => agentOwesResult(task.agent));
   }
 
   return { recordAgentUnknown, recoverAgentRecord, agentResultOwed };
