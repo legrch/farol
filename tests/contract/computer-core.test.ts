@@ -123,6 +123,7 @@ darwin("K1 real TS Client -> Go transport -> Computer native read", () => {
         text: "éZ",
         bytes: "3",
         sha256: "",
+        fileSha256: createHash("sha256").update(text).digest("hex"),
         page: { offset: "5", size: "9", nextOffset: "8" },
       });
       const final = await client.request(
@@ -134,6 +135,7 @@ darwin("K1 real TS Client -> Go transport -> Computer native read", () => {
         text: "\n",
         bytes: "1",
         sha256: "",
+        fileSha256: createHash("sha256").update(text).digest("hex"),
         page: { offset: "8", size: "9" },
       });
     } finally {
