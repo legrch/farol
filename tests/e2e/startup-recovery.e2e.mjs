@@ -38,7 +38,8 @@ import {
   freshChatNamespaces,
   selectFreshChatJournal,
   assertFreshReady,
-  assertPreservedEntries,
+  assertPreservedAcrossStart,
+  journalSaysNothing,
 } from "./fixtures/fresh-startup-witness.ts";
 import { reportRetiredJourney } from "../../tooling/setup-journey-retirement.mjs";
 import { assertArchivedMarker } from "./fixtures/startup-marker-evidence.mjs";
@@ -508,10 +509,14 @@ const preserved = async (includeStateFiles = true) => {
           return;
         }
         assert.ok(info.isFile(), `UNEXPECTED_RECOVERY_FIXTURE_ENTRY:${key}`);
-        result[key] = JSON.stringify({
-          bytes: hash(await fs.readFile(target)),
-          physical: physical(info),
-        });
+        const bytes = await fs.readFile(target);
+        result[key] = { sha256: hash(bytes), physical: physical(info) };
+        const session =
+          /^go-core\/chat\/(fresh-[a-f0-9]{64})\/chat\/chat-lifecycle\.json$/u.exec(
+            key,
+          )?.[1];
+        if (session)
+          result[key].saysNothing = journalSaysNothing(session, bytes);
       };
       await inspect(directory);
     }
@@ -542,7 +547,16 @@ const preserved = async (includeStateFiles = true) => {
         ([key]) => includeStateFiles || !retained.has(key),
       ),
     );
-    assertPreservedEntries(baseline, result);
+    // Every entry stays as it was, except a session in which nothing was said:
+    // a start removes all of it. Its owners name entries below their root.
+    const below = (entries) =>
+      Object.fromEntries(
+        Object.entries(entries).map(([key, value]) => [
+          key.replace(/^go-core\//u, ""),
+          value,
+        ]),
+      );
+    assertPreservedAcrossStart(below(baseline), below(result));
   }
   return result;
 };
