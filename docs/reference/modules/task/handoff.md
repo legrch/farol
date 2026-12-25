@@ -43,8 +43,8 @@ registered on the host pipe with every such launch, and are told under
 - The selected read and the handoff share one Task lifetime and one scratch
   directory, so the journal is opened once. It opens on the first call of either.
 - At the end of a run and before retirement the selected read takes no more
-  reads, then the handoff takes no more calls. It waits up to five seconds for a
-  change under way, ends the lifetime, which cuts the reads, and joins every
+  reads, then the handoff takes no more calls. A change under way sends nothing
+  further, except a stop. It waits up to five seconds for a change under way, ends the lifetime, which cuts the reads, and joins every
   call, all within nine seconds. Then the selected read ends and lets go of the
   scratch, and only then the publication is withdrawn and the connector shut
   down.
