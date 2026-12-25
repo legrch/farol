@@ -330,7 +330,10 @@ route or Task source that the core only withdrew in memory is still in it.
   `SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART`, or unknown with
   `SETTINGS_UNCONFIRMED_HELD_UNTIL_RESTART` where the save is not known. This core
   serves nothing of it, a restart of Farol may give the access back, and the
-  owner is asked to make the change again.
+  owner is asked to make the change again. A change that was not made because the
+  Stop before it ended unknown answers the second code too, in place of the Stop's
+  own: `Retract` says that the mark does not stand after it was tried once more.
+  Where the access may still be served, the Stop's own code stays.
 - The disk may hang under the mark, and a withdrawal does not wait for it. Each
   call to the mark runs beside the change, which waits for it at most 2 seconds;
   then the mark counts as not written, with the answers above. One call is under

@@ -210,6 +210,11 @@ func (s *Service) unkept(taken *settings.Reduction) bool {
 	return taken != nil && !s.recorded && s.named(*taken) && !s.mayServe()
 }
 
+// heldAlone reports the same of anything that the owner took away.
+func (s *Service) heldAlone() bool {
+	return !s.recorded && !s.kept(s.asked).None() && !s.mayServe()
+}
+
 // mayServe reports that the withdrawal failed and the engine's own hold did too,
 // so that nobody can say that the access is withheld.
 func (s *Service) mayServe() bool {
@@ -285,18 +290,35 @@ func (s *Service) unheard(ctx context.Context, change settings.Change) Outcome {
 type RetractCommand struct{ Unknown bool }
 
 // RetractResult is its answer.
-type RetractResult struct{}
+type RetractResult struct {
+	// Code is what the answer to the command has to say instead of its own code:
+	// what the owner took away is held by this engine alone, so that a restart of
+	// Farol may give it back. It is empty where the mark holds it, or nothing does.
+	Code string
+}
 
 // Retract takes the announced change off the mark, or holds it where the answer
 // to it is unknown. What was not saved before it stays.
 func (s *Service) Retract(ctx context.Context, command RetractCommand) (*RetractResult, error) {
 	s.turn.lock()
 	defer s.turn.unlock()
-	if announced := s.announced; command.Unknown && announced != nil {
-		s.announced = nil
-		s.retain(ctx, *announced)
-	} else {
+	announced := s.announced
+	if !command.Unknown || announced == nil {
 		s.finish()
+		// A lost writer took it as missed when it was announced. As there, the
+		// loss may have withdrawn nothing yet.
+		if command.Unknown && byOwner(ctx) && s.lost() {
+			_ = s.fence(ctx)
+			if s.heldAlone() {
+				return &RetractResult{Code: heldHere[Unknown]}, nil
+			}
+		}
+		return &RetractResult{}, nil
+	}
+	s.announced = nil
+	s.retain(ctx, *announced)
+	if s.unkept(announced) {
+		return &RetractResult{Code: heldHere[Unknown]}, nil
 	}
 	return &RetractResult{}, nil
 }

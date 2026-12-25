@@ -494,6 +494,55 @@ func TestAnAnnouncedChangeOfUnknownEndIsHeld(t *testing.T) {
 	withheld(t, s, w, false)
 }
 
+// Where the mark of such a change cannot be written, only this engine holds it,
+// and taking it back says so. A mark that is written by then, access that may
+// still be served, a refusal and a change that takes nothing away say nothing.
+func TestAnAnnouncedChangeOfUnknownEndSaysWhereItIsNotMarked(t *testing.T) {
+	for name, row := range map[string]struct {
+		change  ChangeCommand
+		later   func(*Service, *world)
+		unknown bool
+		code    string
+	}{
+		"not marked":      {removal, func(*Service, *world) {}, true, codeUnconfirmedHeldHere},
+		"a lost writer":   {removal, func(s *Service, _ *world) { s.lose() }, true, codeUnconfirmedHeldHere},
+		"marked by then":  {removal, func(_ *Service, w *world) { w.mark.write = nil }, true, ""},
+		"may be served":   {removal, func(_ *Service, w *world) { w.withdraw, w.hold = errPort, errPort }, true, ""},
+		"refused":         {removal, func(*Service, *world) {}, false, ""},
+		"takes none away": {another(true), func(*Service, *world) {}, true, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, w := open(t, verified(t))
+			mine := ByOwner(t.Context())
+			answer(t)(s.Publish(mine, PublishCommand{}))
+			w.mark.write, w.mark.remove = errPort, errPort
+			change := row.change.Rule
+			if change == nil {
+				change = row.change.Edit
+			}
+			answer(t)(s.Announce(mine, AnnounceCommand{Change: change}))
+			row.later(s, w)
+			got, err := s.Retract(mine, RetractCommand{Unknown: row.unknown})
+			if err != nil || got.Code != row.code {
+				t.Fatal(got, err)
+			}
+			if row.code != "" && (w.served || !w.mark.held.None()) {
+				t.Fatal(w.served, w.mark.held)
+			}
+		})
+	}
+	// The writer was lost before the change was announced.
+	s, w := open(t, verified(t))
+	mine := ByOwner(t.Context())
+	answer(t)(s.Publish(mine, PublishCommand{}))
+	w.mark.write, w.mark.remove = errPort, errPort
+	s.lose()
+	answer(t)(s.Announce(mine, AnnounceCommand{Change: removal.Rule}))
+	if got, err := s.Retract(mine, RetractCommand{Unknown: true}); err != nil || got.Code != codeUnconfirmedHeldHere || w.served {
+		t.Fatal(got, w.served, err)
+	}
+}
+
 // A write that was not read back leaves the file unread, and the next change
 // finds it so still. A reduction is held by the last document known, and a change
 // that only gives access holds nothing.
