@@ -21,6 +21,9 @@ const (
 	CheckAppRequired CheckRefusal = "CONNECTOR_APP_TARGET_REQUIRED"
 	// CheckOwnerChanged: the connector was proved over another folder.
 	CheckOwnerChanged CheckRefusal = "CONNECTION_CHECK_OWNER_CHANGED"
+	// CheckChallengeUsed: the connector holds no proof, and the settings do not
+	// hold the one challenge it was started with. Only a new start makes another.
+	CheckChallengeUsed CheckRefusal = "CONNECTION_CHECK_ALREADY_ATTEMPTED"
 )
 
 // CheckFacts is what decides whether the connector can carry a check. Whoever
@@ -88,11 +91,27 @@ func (c Computer) CheckFolder() *string {
 	return &c.Workspaces[0].WorkspaceID
 }
 
-// Challenged reports that the runtime waits for the answer to a challenge made
-// for it.
-func (c Connector) Challenged() bool {
-	runtime, challenge := c.Runtime, c.Challenge
-	return runtime != nil && challenge != nil && challenge.BuildID == runtime.BuildID &&
-		challenge.RuntimeGeneration == runtime.RuntimeGeneration &&
-		challenge.ComputerGeneration == runtime.ComputerGeneration
+// CheckEvidence is what the running connector can be checked by: the digest of
+// the challenge it was started with and, once that was answered, the proof and the
+// folder it is over.
+type CheckEvidence struct {
+	ChallengeSHA256 string
+	Proved          bool
+	WorkspaceID     string
+}
+
+// Confirmable is nil, or why no message could be confirmed with the evidence. A
+// proof has to be over the folder of the check. Without one the message carries
+// the saved challenge, and the connector answers its own alone.
+func (s Settings) Confirmable(evidence CheckEvidence) error {
+	folder := s.Computer.CheckFolder()
+	challenge := s.Connector.Challenge
+	switch {
+	case evidence.Proved && (folder == nil) != (evidence.WorkspaceID == ""),
+		evidence.Proved && folder != nil && *folder != evidence.WorkspaceID:
+		return CheckOwnerChanged
+	case !evidence.Proved && (challenge == nil || challenge.ChallengeSHA256 != evidence.ChallengeSHA256):
+		return CheckChallengeUsed
+	}
+	return nil
 }

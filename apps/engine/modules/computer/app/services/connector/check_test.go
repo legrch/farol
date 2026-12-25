@@ -94,10 +94,12 @@ type checkNativeDouble struct {
 	digest          string
 	// arming runs while the native arms.
 	arming func()
+	// silent makes the native unable to say what it holds.
+	silent error
 }
 
 func (d *checkNativeDouble) CurrentConnectionCheck(context.Context) (connector.ConnectionCheckBinding, error) {
-	return d.binding, nil
+	return d.binding, d.silent
 }
 func (d *checkNativeDouble) ArmOriginalStatusCheck(context.Context, string, string, check.Scope) error {
 	d.armed++

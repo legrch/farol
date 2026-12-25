@@ -2,7 +2,6 @@ package capability
 
 import (
 	"context"
-	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
@@ -16,8 +15,6 @@ type CheckRecords interface {
 	// Current is the document, nil where the settings cannot be shown. It waits
 	// for no turn.
 	Current(context.Context) *document.Object
-	// Challenge saves a new one-time challenge of the ready runtime.
-	Challenge(context.Context, connector.ChallengeRequest, time.Time) Recorded
 }
 
 // CheckProcess is the connector process as a connection check asks about it.

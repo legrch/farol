@@ -178,8 +178,6 @@ function build(mode: "pending" | "attached" = "pending") {
       (call: "attach" | "attempted", body: Record<string, unknown>): unknown =>
         owner[call](body),
     ),
-    // Shows what Go saved; a challenge it made with the claim is among it.
-    settled: vi.fn(async () => true),
   };
   const runtime = {
     isRunning: vi.fn(() => true),
@@ -796,6 +794,7 @@ describe("testConnectionCommand prerequisites inside the first claim", () => {
     "CONNECTION_CHECK_RUNTIME_NOT_RUNNING",
     "CONNECTOR_APP_TARGET_REQUIRED",
     "CONNECTION_CHECK_OWNER_CHANGED",
+    "CONNECTION_CHECK_ALREADY_ATTEMPTED",
   ])("shows the cause %s that Go refuses the claim with", async (code) => {
     const f = build();
     f.core.claimConnectionCheck.mockRejectedValue(
@@ -823,6 +822,7 @@ describe("testConnectionCommand prerequisites inside the first claim", () => {
     ["app", (f: Fixture) => void (f.connector.chatgptApp = undefined as never)],
     ["tunnel", (f: Fixture) => void (f.connector.tunnelId = null)],
     ["runtime", (f: Fixture) => void (f.connector.runtime = null as never)],
+    ["challenge", (f: Fixture) => void (f.connector.challenge = null)],
   ])(
     "asks to try again while the settings shown here lack the %s Go found",
     async (_name, change) => {
@@ -983,82 +983,6 @@ describe("testConnectionCommand prerequisites inside the first claim", () => {
     );
     await f.check.testConnectionCommand(command);
     expect(f.owner.attempted).not.toHaveBeenCalled();
-  });
-
-  /** The settings as Go saved them with a challenge it made. */
-  const made = (f: Fixture, change: object = {}) =>
-    f.replaceSettings((next) => {
-      const { runtime } = next.connectors.secureMcp;
-      next.connectors.secureMcp.challenge = {
-        value: "made-by-go",
-        challengeSha256: connectionCheckDigest("made-by-go"),
-        runtimeGeneration: runtime!.runtimeGeneration,
-        computerGeneration: runtime!.computerGeneration,
-        buildId: runtime!.buildId,
-        preparedAt: "2026-01-01T00:00:00.000Z",
-        ...change,
-      };
-    });
-
-  it("prepares with the challenge Go made with the claim, once the settings show it", async () => {
-    const f = build("attached");
-    f.owner.settled.mockImplementation(async () => {
-      expect(f.core.claimConnectionCheck).toHaveBeenCalledOnce();
-      made(f);
-      return true;
-    });
-    let browser: { selection: Record<string, unknown> } | null = null;
-    run.impl = async (...values: unknown[]) => {
-      const [, go, capture] = values as RunArguments;
-      await go.claim({ operationId });
-      browser = (await capture()) as never;
-      return {
-        state: "refused",
-        operationId,
-        code: "CONNECTION_CHECK_BLOCKED",
-      };
-    };
-    await f.check.testConnectionCommand(command);
-    expect(browser!.selection).toMatchObject({
-      mode: "bootstrap",
-      challenge: "made-by-go",
-      challengeDigest: connectionCheckDigest("made-by-go"),
-    });
-    expect(f.owner.settled).toHaveBeenCalledOnce();
-    expect(f.owner.attempted).toHaveBeenCalledExactlyOnceWith({
-      challengeSha256: connectionCheckDigest("made-by-go"),
-    });
-  });
-
-  it("waits for no challenge when the existing one is still current", async () => {
-    const f = build();
-    await f.check.testConnectionCommand(command);
-    expect(f.owner.settled).not.toHaveBeenCalled();
-  });
-
-  it.each<[string, (f: Fixture) => boolean]>([
-    ["no saved settings can be read", () => false],
-    [
-      "the settings are unavailable",
-      (f) => {
-        f.state.snapshotStatus = "error";
-        return true;
-      },
-    ],
-    ["Go saved no challenge", () => true],
-    [
-      "the challenge is for another runtime",
-      (f) => {
-        made(f, { runtimeGeneration: "someone-else" });
-        return true;
-      },
-    ],
-  ])("refuses with prerequisites when %s", async (_name, settled) => {
-    const f = build("attached");
-    f.owner.settled.mockImplementation(async () => settled(f));
-    const { result } = await refused(f);
-    expect(result).toEqual(prerequisites);
-    expect(f.route.runReadonlyTask).not.toHaveBeenCalled();
   });
 
   it("selects bootstrap with the challenge value when Go holds no proof", async () => {

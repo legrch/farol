@@ -360,17 +360,10 @@ export function createConnectorCheck(ports: ConnectorCheckPorts) {
           // A saved sign-in checkpoint is not the page. Ping sends from the
           // live ChatGPT document; prepareConnectorCheckDocument still requires
           // that document to read as signed in.
-          const { route, settings: admitted } = host();
-          let settings = admitted;
+          const { route, settings } = host();
           const connector = settings.connectors.secureMcp;
           const { runtime, tunnelId } = connector;
           const appName = selectedConnectorApp(connector);
-          // Go found all three in the settings it holds: these are older.
-          if (appName === null || tunnelId === null || !runtime)
-            return refusePrerequisites(
-              `settings behind ${seen(settings)}`,
-              "CONNECTION_CHECK_HOST_NOT_READY",
-            );
           // Go chooses the folder of the check by the same rule. This one says
           // only what may be published afterwards.
           workspace = connectorCheckWorkspace(settings);
@@ -378,24 +371,19 @@ export function createConnectorCheck(ports: ConnectorCheckPorts) {
             connectorWorkspaceSelection(settings) === undefined;
           const observed = await core.observeComputerConnectorVerification();
           const proof = connectorVerificationProof(observed);
-          const current = (
-            held: typeof connector.challenge,
-          ): held is NonNullable<typeof connector.challenge> =>
-            held?.buildId === runtime.buildId &&
-            held.runtimeGeneration === runtime.runtimeGeneration &&
-            held.computerGeneration === runtime.computerGeneration;
-          let challenge = connector.challenge;
-          // Without a proof and a current challenge Go made one with the claim.
-          // It is sent only once the saved settings show it.
-          if (!proof && !current(challenge)) {
-            const shown = (await config.settled()) ? config.snapshot() : null;
-            if (shown?.status !== "ready")
-              return refusePrerequisites("challenge-unshown");
-            settings = shown.settings;
-            challenge = settings.connectors.secureMcp.challenge;
-            if (!current(challenge))
-              return refusePrerequisites("challenge-stale");
-          }
+          const { challenge } = connector;
+          // Go found all of these in the settings it holds: the ones shown here
+          // are older. The preparation judges the challenge itself.
+          if (
+            appName === null ||
+            tunnelId === null ||
+            !runtime ||
+            (!proof && !challenge)
+          )
+            return refusePrerequisites(
+              `settings behind ${seen(settings)}`,
+              "CONNECTION_CHECK_HOST_NOT_READY",
+            );
           const challengeSha256 =
             proof?.receipt.challengeSha256 ?? challenge!.challengeSha256;
           const binding: ConnectorAppVerificationBinding = {

@@ -899,29 +899,29 @@ connection check, custody and the folder owner.
 ## Why a connection check may not begin
 
 `computer.check.claim` judges a new operation ID before it stores an attempt. A
-refusal carries its cause as the code of the outcome and leaves no attempt, no
-hold and no challenge, so the same ID may be claimed later. A known ID is
+refusal carries its cause as the code of the outcome and leaves no attempt and no
+hold, so the same ID may be claimed later. A known ID is
 answered from the journal and is not judged again. The first cause that holds is
 named (`domain/connector/begin.go`):
 
 | Cause                                                                               | Code                                    |
 | ----------------------------------------------------------------------------------- | --------------------------------------- |
-| The settings cannot be read                                                         | `CONNECTION_CHECK_HOST_NOT_READY`       |
+| The settings cannot be read, or the connector cannot say what it holds              | `CONNECTION_CHECK_HOST_NOT_READY`       |
 | A setup step, an app check or the end of the connector's process is unconfirmed     | `CONNECTION_CHECK_SETUP_UNRESOLVED`     |
 | No tunnel is saved                                                                  | `CONNECTION_CHECK_CONNECTOR_NOT_SET_UP` |
 | The saved runtime is not of this build and these settings, or the client is stopped | `CONNECTION_CHECK_RUNTIME_NOT_RUNNING`  |
 | No app is chosen                                                                    | `CONNECTOR_APP_TARGET_REQUIRED`         |
 | The retained proof is over another folder than the check                            | `CONNECTION_CHECK_OWNER_CHANGED`        |
+| There is no proof, and the saved challenge is not the one of the running start      | `CONNECTION_CHECK_ALREADY_ATTEMPTED`    |
 
 The folder of a check is the verified one, else the one verified last while it is
 still approved, else the first approved one. The preparation takes it from the
 settings and not from the request.
 
-When there is no proof and no challenge of the running runtime, an admitted claim
-saves a new challenge before it answers. The desktop reads it from the settings
-document and prepares only once the document shows it. The connector answers to
-the challenge of its own start alone, so a challenge made later is refused by the
-preparation and nothing is sent.
+The connector answers the challenge of its own start and no other, so a challenge
+is never made for a check. When that challenge is used and there is no proof, only
+a new start makes another: `Prepare new test` in Setup. The saved attachment stays
+as it is.
 
 ## A redelivered connector call
 

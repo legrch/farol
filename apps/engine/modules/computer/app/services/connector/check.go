@@ -66,8 +66,7 @@ func (o *ConnectionCheckOwner) Claim(ctx context.Context, id, fingerprint string
 		return check.Entry{}, false, err
 	}
 	defer release()
-	challenge, err := o.begin(ctx, id)
-	if err != nil {
+	if err = o.begin(ctx, id); err != nil {
 		return check.Entry{}, false, err
 	}
 	e, first, err := o.store.ClaimConnectionCheck(ctx, check.Request{
@@ -80,7 +79,6 @@ func (o *ConnectionCheckOwner) Claim(ctx context.Context, id, fingerprint string
 	case err != nil || ctx.Err() != nil:
 	case first:
 		o.holds.keep(id, claimed)
-		o.readiness.challenge(ctx, challenge)
 	default:
 		o.holds.ask(id)
 	}

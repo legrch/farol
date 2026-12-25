@@ -129,6 +129,7 @@ const causes: readonly string[] = [
   "CONNECTION_CHECK_RUNTIME_NOT_RUNNING",
   "CONNECTOR_APP_TARGET_REQUIRED",
   "CONNECTION_CHECK_OWNER_CHANGED",
+  "CONNECTION_CHECK_ALREADY_ATTEMPTED",
 ] satisfies ConnectionCheckCode[];
 /** The cause a refused claim names, or null for any other failure of it. */
 export const claimRefusal = (error: unknown): ConnectionCheckCode | null =>

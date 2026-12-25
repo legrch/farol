@@ -2,75 +2,54 @@ package connector_test
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	check "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
-// workDocument is a connector whose runtime waits for the answer to a challenge,
-// over the one verified folder "work".
+// workDocument is a connector that was not verified yet, over the one verified
+// folder "work". #C stands for the digest of the challenge it was started with.
 const workDocument = `{"revision":7,
 "computer":{"generation":1,"workspaces":[{"workspaceId":"work"}]},
 "connectors":{"secureMcp":{"generation":1,"profile":"farol","tunnelId":"tunnel","tunnelClient":{"protocol":"p"},"credential":"stored",
  "chatgptApp":{"name":"app","tunnelId":"tunnel","connectorGeneration":1},
  "runtime":{"state":"ready","runtimeGeneration":"live","computerGeneration":1,"buildId":"build","connectorGeneration":1,"observedAt":"t"},
- "challenge":{"value":"v","challengeSha256":"d","runtimeGeneration":"live","computerGeneration":1,"buildId":"build","preparedAt":"t"},
+ "challenge":{"value":"v","challengeSha256":"#C","runtimeGeneration":"live","computerGeneration":1,"buildId":"build","preparedAt":"t"},
  "attachment":null,"lastVerifiedAttachment":null}},
 "setup":{"computer":{"verified":{"configRevision":1,"workspaceId":"work"}},
  "connect":{"visited":true,"skipped":false,"configured":true,"reachable":"reachable","verified":null,"needsAction":null,"unavailable":null,"outcomeUnknown":false}}}`
 
-// readyDouble is the settings and the process a check asks. Its document changes
-// by the real rule. saving runs before a challenge is saved.
+// readyDouble is the settings and the process a check asks.
 type readyDouble struct {
 	document             *document.Object
 	running, unconfirmed bool
-	refused              bool
-	saved                int
-	saving               func()
 }
 
 func (d *readyDouble) Current(context.Context) *document.Object { return d.document }
 func (d *readyDouble) Running(context.Context) bool             { return d.running }
 func (d *readyDouble) Unconfirmed(context.Context) bool         { return d.unconfirmed }
-func (d *readyDouble) Challenge(_ context.Context, request check.ChallengeRequest, _ time.Time) capability.Recorded {
-	d.saved++
-	if d.saving != nil {
-		d.saving()
-	}
-	next, err := settings.Recorded(func(s check.Settings) (check.Delta, error) { return check.PrepareChallenge(s, request, "now") })(d.document)
-	if err != nil || d.refused {
-		return capability.Recorded{Status: capability.RecordRefused, Code: "SETTINGS_WRITE_FAILED", Document: d.document}
-	}
-	d.document = next
-	return capability.Recorded{Status: capability.RecordDone, Document: next}
-}
 
 // judging is holding over a connector that can carry a check and holds no proof.
 func judging(t *testing.T) (*connector.ConnectionCheckOwner, *checkStoreDouble, *checkNativeDouble, *slotDouble, *readyDouble) {
 	t.Helper()
 	owner, store, native, slot, _ := holding(t)
 	native.binding.ProofCurrent, native.binding.ProofDigest, native.binding.ProofWorkspaceID = false, "", ""
-	value, err := document.Decode([]byte(workDocument))
+	value, err := document.Decode([]byte(strings.ReplaceAll(workDocument, "#C", checkDigest)))
 	if err != nil {
 		t.Fatal(err)
 	}
 	object, _ := value.(*document.Object)
 	ready := &readyDouble{document: object, running: true}
-	owner.Judges(connector.CheckReadiness{Records: ready, Process: ready, BuildID: "build", Now: time.Now, NewID: func() string { return "minted" }})
+	owner.Judges(connector.CheckReadiness{Records: ready, Process: ready, BuildID: "build"})
 	return owner, store, native, slot, ready
 }
 
-// A refused check leaves nothing: no attempt, no hold and no challenge. So the
-// same click may begin later.
+// A refused check leaves nothing: no attempt, no hold and the settings as they
+// were. So the same click may begin later.
 func TestACheckThatMayNotBeginStoresNothing(t *testing.T) {
 	const secure = "connectors.secureMcp."
 	for name, row := range map[string]struct {
@@ -98,19 +77,27 @@ func TestACheckThatMayNotBeginStoresNothing(t *testing.T) {
 		"a proof over another folder": {func(_ *readyDouble, n *checkNativeDouble) {
 			n.binding.ProofCurrent, n.binding.ProofWorkspaceID = true, "other"
 		}, check.CheckOwnerChanged},
-		"a proof over no folder": {func(_ *readyDouble, n *checkNativeDouble) { n.binding.ProofCurrent = true }, check.CheckOwnerChanged},
+		"a proof over no folder":                    {func(_ *readyDouble, n *checkNativeDouble) { n.binding.ProofCurrent = true }, check.CheckOwnerChanged},
+		"a connector that cannot say what it holds": {func(_ *readyDouble, n *checkNativeDouble) { n.silent = check.ErrUnknown }, check.CheckUnreadable},
+		"no challenge and no proof": {func(d *readyDouble, _ *checkNativeDouble) {
+			d.document = d.document.With(secure+"challenge", nil)
+		}, check.CheckChallengeUsed},
+		"a challenge made after the start": {func(d *readyDouble, _ *checkNativeDouble) {
+			d.document = d.document.With(secure+"challenge.challengeSha256", strings.Repeat("e", 64))
+		}, check.CheckChallengeUsed},
 	} {
 		t.Run(name, func(t *testing.T) {
 			owner, store, native, slot, ready := judging(t)
-			usual, proofless := *ready, native.binding
+			usual, proofless := *ready, *native
 			row.change(ready, native)
+			asked := ready.document
 			if _, first, err := owner.Claim(ctx, checkID, checkDigest); !errors.Is(err, row.want) || first {
 				t.Fatal(first, err)
 			}
-			if len(store.journal.Entries) != 0 || slot.count() != 0 || ready.saved != 0 {
-				t.Fatal("it left something", store.journal.Entries, slot.count(), ready.saved)
+			if len(store.journal.Entries) != 0 || slot.count() != 0 || ready.document != asked {
+				t.Fatal("it left something", store.journal.Entries, slot.count())
 			}
-			*ready, native.binding = usual, proofless
+			*ready, *native = usual, proofless
 			if _, first, err := owner.Claim(ctx, checkID, checkDigest); err != nil || !first || slot.count() != 1 {
 				t.Fatal("the same click began nothing", first, err, slot.count())
 			}
@@ -130,76 +117,17 @@ func TestAKnownAttemptIsNotJudgedAgain(t *testing.T) {
 	if _, _, err := owner.Claim(ctx, checkID, strings.Repeat("f", 64)); err == nil || errors.Is(err, check.CheckUnreadable) {
 		t.Fatal(err)
 	}
-	if len(store.journal.Entries) != 1 || ready.saved != 0 {
-		t.Fatal(store.journal.Entries, ready.saved)
+	if len(store.journal.Entries) != 1 {
+		t.Fatal(store.journal.Entries)
 	}
 }
 
-func TestAChallengeIsMadeOnlyForANewCheckThatHasNone(t *testing.T) {
-	const challenge = "connectors.secureMcp.challenge"
-	for name, row := range map[string]struct {
-		change func(*readyDouble, *checkNativeDouble)
-		saved  int
-	}{
-		"a challenge of this runtime": {func(*readyDouble, *checkNativeDouble) {}, 0},
-		"no challenge":                {func(d *readyDouble, _ *checkNativeDouble) { d.document = d.document.With(challenge, nil) }, 1},
-		"a challenge of another runtime": {func(d *readyDouble, _ *checkNativeDouble) {
-			d.document = d.document.With(challenge+".runtimeGeneration", "earlier")
-		}, 1},
-		"no challenge and a proof": {func(d *readyDouble, n *checkNativeDouble) {
-			d.document = d.document.With(challenge, nil)
-			n.binding.ProofCurrent, n.binding.ProofWorkspaceID = true, "work"
-		}, 0},
-	} {
-		t.Run(name, func(t *testing.T) {
-			owner, store, native, _, ready := judging(t)
-			row.change(ready, native)
-			// The attempt is recorded first: a click that is lost here made none.
-			ready.saving = func() {
-				if store.entry().Phase != check.Claimed {
-					t.Error("saved before the attempt")
-				}
-			}
-			taken(t, owner, claiming, claiming)
-			if ready.saved != row.saved {
-				t.Fatal(ready.saved)
-			}
-			if row.saved == 0 {
-				return
-			}
-			// It is in the document when the claim answers, so before a preparation.
-			digest := sha256.Sum256([]byte("minted"))
-			if ready.document.Text(challenge+".value") != "minted" || ready.document.Text(challenge+".runtimeGeneration") != "live" ||
-				ready.document.Text(challenge+".challengeSha256") != hex.EncodeToString(digest[:]) {
-				t.Fatal(ready.document.Get(challenge))
-			}
-		})
-	}
-}
-
-// The attempt stays when its challenge was not saved: the desktop finds none and
-// refuses it before anything is sent.
-func TestAChallengeThatWasNotSavedIsNotShown(t *testing.T) {
-	owner, store, _, _, ready := judging(t)
-	ready.document, ready.refused = ready.document.With("connectors.secureMcp.challenge", nil), true
-	taken(t, owner, claiming, refusing)
-	if ready.saved != 1 || ready.document.Get("connectors.secureMcp.challenge") != nil || store.entry().Phase != check.RefusedBeforeSend {
-		t.Fatal(ready.saved, store.entry().Phase)
-	}
-}
-
-// The connector's own challenge is the one of its start. One made later is not
-// it, so such a check is refused before a Send.
-func TestAChallengeMadeAfterTheStartIsRefusedByThePreparation(t *testing.T) {
-	owner, store, native, _, ready := judging(t)
+// A proof is asked for again by a status call, which needs no challenge.
+func TestAProofNeedsNoChallenge(t *testing.T) {
+	owner, _, native, _, ready := judging(t)
+	native.binding.ProofCurrent, native.binding.ProofWorkspaceID = true, "work"
 	ready.document = ready.document.With("connectors.secureMcp.challenge", nil)
 	taken(t, owner, claiming)
-	selected := statusSelection()
-	selected.Mode, selected.Challenge = check.Bootstrap, "minted"
-	selected.ChallengeDigest = ready.document.Text("connectors.secureMcp.challenge.challengeSha256")
-	if _, _, err := owner.Prepare(ctx, checkID, selected); !errors.Is(err, check.ErrRefused) || store.entry().Phase != check.Claimed || native.armed != 0 {
-		t.Fatal(err, store.entry().Phase)
-	}
 }
 
 func TestTheSettingsNameTheFolderOfACheck(t *testing.T) {

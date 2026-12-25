@@ -2,7 +2,6 @@ package connector
 
 import (
 	"context"
-	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	check "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -15,58 +14,41 @@ type CheckReadiness struct {
 	Records capability.CheckRecords
 	Process capability.CheckProcess
 	BuildID string
-	Now     func() time.Time
-	NewID   func() string
 }
 
-// Judges makes this owner refuse a check that the connector cannot carry, choose
-// the folder a check is for and make the challenge that a check without a proof
-// needs. Composition calls it once, before the owner serves; an owner it was not
-// called on takes both from the desktop.
+// Judges makes this owner refuse a check that the connector cannot carry or
+// answer, and choose the folder a check is for. Composition calls it once, before
+// the owner serves; an owner it was not called on takes the folder from the
+// desktop.
 func (o *ConnectionCheckOwner) Judges(readiness CheckReadiness) { o.readiness = &readiness }
 
-// begin is asked before anything of the attempt id is recorded. It answers why a
-// new attempt may not begin, or the challenge that has to be made for it, nil
-// where none has. A known id is only read again, whatever holds now.
-func (o *ConnectionCheckOwner) begin(ctx context.Context, id string) (*check.ChallengeRequest, error) {
+// begin is asked before anything of the attempt id is recorded, and answers why a
+// new attempt may not begin. A known id is only read again, whatever holds now.
+func (o *ConnectionCheckOwner) begin(ctx context.Context, id string) error {
 	r := o.readiness
 	if r == nil {
-		return nil, nil
+		return nil
 	}
 	if _, known, err := o.store.CheckStatus(ctx, id); err != nil || known {
-		return nil, err
+		return err
 	}
 	held, err := r.settings(ctx)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	facts := check.SavedCheckFacts(held, r.BuildID)
 	facts.Running = r.Process.Running(ctx)
 	facts.Unresolved = facts.Unresolved || r.Process.Unconfirmed(ctx)
 	if err = facts.Refusal(); err != nil {
-		return nil, err
+		return err
 	}
-	// What the connector cannot say now, the preparation refuses.
 	current, err := o.native.CurrentConnectionCheck(ctx)
-	switch {
-	case err != nil:
-		return nil, nil
-	case current.ProofCurrent && current.ProofWorkspaceID != folderOf(held):
-		return nil, check.CheckOwnerChanged
-	case current.ProofCurrent || held.Connector.Challenged():
-		return nil, nil
+	if err != nil {
+		// A connector that cannot say what it holds now could confirm nothing.
+		return check.CheckUnreadable
 	}
-	runtime := held.Connector.Runtime
-	return &check.ChallengeRequest{Challenge: r.NewID(), RuntimeGeneration: runtime.RuntimeGeneration,
-		ComputerGeneration: runtime.ComputerGeneration, BuildID: runtime.BuildID}, nil
-}
-
-// challenge saves the challenge begin asked for. One that was not saved is not in
-// the document, and the desktop prepares nothing without it.
-func (r *CheckReadiness) challenge(ctx context.Context, request *check.ChallengeRequest) {
-	if request != nil {
-		_ = r.Records.Challenge(ctx, *request, r.Now())
-	}
+	return held.Confirmable(check.CheckEvidence{ChallengeSHA256: current.ChallengeDigest,
+		Proved: current.ProofCurrent, WorkspaceID: current.ProofWorkspaceID})
 }
 
 // folder is the folder a check is for, empty for none: the one the settings

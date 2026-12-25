@@ -94,19 +94,29 @@ func TestACheckIsForOneFolder(t *testing.T) {
 	}
 }
 
-func TestARuntimeIsChallengedByItsOwnChallengeOnly(t *testing.T) {
-	for name, change := range map[string]func(*Connector){
-		"no challenge":     func(c *Connector) { c.Challenge = nil },
-		"no runtime":       func(c *Connector) { c.Runtime = nil },
-		"another build":    func(c *Connector) { c.Challenge.BuildID = "other" },
-		"another runtime":  func(c *Connector) { c.Challenge.RuntimeGeneration = "other" },
-		"another computer": func(c *Connector) { c.Challenge.ComputerGeneration++ },
-		"":                 func(*Connector) {},
+func TestACheckIsConfirmedByAProofOrTheChallengeOfTheStart(t *testing.T) {
+	const own, another, folder = "own", "another", "folder"
+	saved := func(challenge string) *Challenge { return &Challenge{ChallengeSHA256: challenge} }
+	for _, row := range []struct {
+		name      string
+		challenge *Challenge
+		folders   []Workspace
+		evidence  CheckEvidence
+		want      error
+	}{
+		{"its own challenge", saved(own), nil, CheckEvidence{ChallengeSHA256: own}, nil},
+		{"no challenge", nil, nil, CheckEvidence{ChallengeSHA256: own}, CheckChallengeUsed},
+		{"a challenge made later", saved(another), nil, CheckEvidence{ChallengeSHA256: own}, CheckChallengeUsed},
+		{"a proof needs no challenge", nil, []Workspace{{WorkspaceID: folder}}, CheckEvidence{ChallengeSHA256: own, Proved: true, WorkspaceID: folder}, nil},
+		{"a proof beside a challenge made later", saved(another), []Workspace{{WorkspaceID: folder}}, CheckEvidence{ChallengeSHA256: own, Proved: true, WorkspaceID: folder}, nil},
+		{"a proof of no folder", nil, nil, CheckEvidence{ChallengeSHA256: own, Proved: true}, nil},
+		{"a proof over another folder", saved(own), []Workspace{{WorkspaceID: folder}}, CheckEvidence{ChallengeSHA256: own, Proved: true, WorkspaceID: another}, CheckOwnerChanged},
+		{"a proof of no folder, and a folder", saved(own), []Workspace{{WorkspaceID: folder}}, CheckEvidence{ChallengeSHA256: own, Proved: true}, CheckOwnerChanged},
+		{"a proof over a folder that is gone", saved(own), nil, CheckEvidence{ChallengeSHA256: own, Proved: true, WorkspaceID: folder}, CheckOwnerChanged},
 	} {
-		settings, _ := settled()
-		change(&settings.Connector)
-		if got := settings.Connector.Challenged(); got != (name == "") {
-			t.Error(name, got)
+		settings := Settings{Computer: Computer{Workspaces: row.folders}, Connector: Connector{Challenge: row.challenge}}
+		if got := settings.Confirmable(row.evidence); got != row.want {
+			t.Error(row.name, got, row.want)
 		}
 	}
 }

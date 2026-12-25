@@ -213,3 +213,41 @@ func TestAConnectionCheckIsSentOnceAndConfirmed(t *testing.T) {
 	e.close(c, "stop")
 	e.stop(t)
 }
+
+// A running connector answers the challenge it was started with and no other. One
+// that is written into the settings later is refused by the tool the message asks
+// for, so a check that carried it could never be confirmed.
+func TestAChallengeMadeAfterTheStartIsNeverAnswered(t *testing.T) {
+	t.Parallel()
+	fx := newFixture(t)
+	e := fx.start(t)
+	e.approve(fx.workspace, "read")
+	c := e.connect()
+	own := e.app("select-app", c.opened.Endpoint.Binding.ConnectorGeneration)
+	const later = "00000000-0000-4000-8000-0000000000e1"
+	_, document := e.change("challenge-later", "prepareChallenge", map[string]any{"challenge": later,
+		"runtimeGeneration": own.Connectors.SecureMcp.Runtime.RuntimeGeneration, "computerGeneration": own.Computer.Generation, "buildId": buildID})
+	made := recorded(t, document)
+	if held := made.Connectors.SecureMcp; held.Challenge == nil || held.Challenge.Value != later ||
+		held.Runtime.RuntimeGeneration != own.Connectors.SecureMcp.Runtime.RuntimeGeneration {
+		t.Fatalf("the later challenge is not of this runtime: %+v", held)
+	}
+	verify := func(challenge string) wire.ComputerConnectorVerify {
+		return wire.ComputerConnectorVerify{Challenge: challenge, WorkspaceId: fx.folder, CallId: c.callID()}
+	}
+	c.refused("computer.connector.verify", verify(later), "")
+	c.refused("computer.connector.verify", verify(later), "")
+	// So no check begins with it, and none is recorded.
+	if code := e.refused("computer.check.claim", wire.ComputerCheckClaimRequest{OperationId: attempt, Fingerprint: digest("check")}, attempt); code != "CONNECTION_CHECK_ALREADY_ATTEMPTED" {
+		t.Fatal("a check with a later challenge:", code)
+	}
+	e.refused("computer.check.observe", wire.ComputerCheckObserveRequest{OperationId: attempt}, "")
+	// Its own is answered. The proof then needs no challenge, and a check may begin.
+	c.ok("computer.connector.verify", verify(own.Connectors.SecureMcp.Challenge.Value), "")
+	if first := data[wire.ComputerCheckClaimResponse](t, "ComputerCheckClaimResponse",
+		e.ok("computer.check.claim", wire.ComputerCheckClaimRequest{OperationId: attempt, Fingerprint: digest("check")}, attempt)); !first.First {
+		t.Fatalf("claim: %+v", first)
+	}
+	e.close(c, "stop")
+	e.stop(t)
+}

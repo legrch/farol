@@ -44,6 +44,7 @@ func TestOutcomeMapsTheClosedConnectionCheckClasses(t *testing.T) {
 		{"not-running", domain.CheckNotRunning, "refused", "CONNECTION_CHECK_RUNTIME_NOT_RUNNING"},
 		{"no-app", domain.CheckAppRequired, "refused", "CONNECTOR_APP_TARGET_REQUIRED"},
 		{"owner-changed", domain.CheckOwnerChanged, "refused", "CONNECTION_CHECK_OWNER_CHANGED"},
+		{"challenge-used", domain.CheckChallengeUsed, "refused", "CONNECTION_CHECK_ALREADY_ATTEMPTED"},
 		{"unknown", domain.ErrUnknown, "unknown", pipeCheckUnknown},
 		{"send-unrecorded", domain.ErrSendUnrecorded, "unknown", pipeCheckUnrecorded},
 		{"unknown-with-unrecorded-send", errors.Join(domain.ErrUnknown, domain.ErrSendUnrecorded), "unknown", pipeCheckUnrecorded},
