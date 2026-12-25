@@ -172,7 +172,6 @@ export const recordedChanges: ReadonlySet<string> = new Set([
   "capture",
   "selectClient",
   "selectApp",
-  "prepareChallenge",
   "codexHost",
   "codexHostFailure",
   "codexAgent",

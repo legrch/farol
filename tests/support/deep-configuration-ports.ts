@@ -38,17 +38,12 @@ const defaults: ConfigurationDeepPorts = {
   desktopAdmission: trap("desktopAdmission"),
   authority: trap("authority"),
   operationLedger: trap("operationLedger"),
-  buildIdentity: trap("buildIdentity"),
   configurationFailure: fn("configurationFailure"),
   directChatStart: fn("directChatStart"),
   goReadonlyConversation: fn("goReadonlyConversation"),
   currentSurfaceLayout: fn("currentSurfaceLayout"),
-  connectorRuntimeUncertain: fn("connectorRuntimeUncertain"),
   computerConnectorAdmission: fn("computerConnectorAdmission"),
-  currentConnectorAttachment: fn("currentConnectorAttachment"),
   selectedConnectorApp: fn("selectedConnectorApp"),
-  connectorCheckWorkspace: fn("connectorCheckWorkspace"),
-  connectorAppBindingCurrent: fn("connectorAppBindingCurrent"),
 };
 
 export function scriptedDeepPorts(

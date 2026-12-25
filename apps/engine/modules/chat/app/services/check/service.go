@@ -1,7 +1,7 @@
 // Package check is the one owner of the check that the owner starts by hand: its
-// message, whether it may be sent and what is kept of it. The desktop app decides
-// that the page and the connector are ready, drives the page and says how it
-// ended.
+// message, whether it may be sent and what is kept of it. Computer says whether
+// its connection can carry the check. The desktop app decides that the page is
+// ready, drives the page and says how it ended.
 //
 // One check is held. A failure of kind failure.Refused wrote and permitted
 // nothing; one of kind failure.Unknown may have written. After one that may have
@@ -15,6 +15,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 )
 
@@ -23,6 +24,9 @@ var (
 	ErrUnavailable = failure.New(failure.Refused, "CHATGPT_TASK_JOURNAL_FAILED")
 	// ErrUnconfirmed: something may be stored, so no Send follows.
 	ErrUnconfirmed = failure.New(failure.Unknown, "CHATGPT_TASK_JOURNAL_FAILED")
+	// ErrChanged: the connection or its app is not the one the check is about.
+	// Nothing was done.
+	ErrChanged = failure.New(failure.Refused, "CONNECTOR_APP_VERIFICATION_STATE_CHANGED")
 	// ErrDependencies refuses a service without one of its ports.
 	ErrDependencies = errors.New("the check service needs all its ports")
 )
@@ -30,8 +34,9 @@ var (
 // Dependencies are a Service's ports; all are required.
 type Dependencies struct {
 	// Gate is held for one whole command, its ledger step included.
-	Gate   domainowner.Gate
-	Ledger client.Attempts
+	Gate        domainowner.Gate
+	Ledger      client.Attempts
+	Connections peer.Connections
 }
 
 // Service holds the check of one running core.
@@ -39,6 +44,8 @@ type Service struct {
 	parts Dependencies
 	// The gate guards the fields below.
 	held string
+	// over is the connection that the held check is about.
+	over peer.Connection
 	// intended: the intent of the held check is stored, and its Send permitted.
 	intended bool
 	// doubted: what the ledger holds of a check is not known.
@@ -47,7 +54,7 @@ type Service struct {
 
 // New is inert: it calls no port.
 func New(parts Dependencies) (*Service, error) {
-	if parts.Gate == nil || parts.Ledger == nil {
+	if parts.Gate == nil || parts.Ledger == nil || parts.Connections == nil {
 		return nil, ErrDependencies
 	}
 	return &Service{parts: parts}, nil
