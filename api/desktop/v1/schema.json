@@ -502,8 +502,7 @@
           "type": "string",
           "maxBytes": 64,
           "optional": true
-        },
-        "verifyOnly": { "type": "boolean", "optional": true }
+        }
       }
     },
     "ComputerMemberJoin": {
