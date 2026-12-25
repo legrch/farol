@@ -23,7 +23,7 @@ import (
 type checkReadyFixture struct{ document *document.Object }
 
 func (f checkReadyFixture) Current(context.Context) *document.Object { return f.document }
-func (checkReadyFixture) Running(context.Context) bool               { return true }
+func (checkReadyFixture) Serving(context.Context) bool               { return true }
 func (checkReadyFixture) Unconfirmed(context.Context) bool           { return false }
 func (checkReadyFixture) Claimed(string) (bool, error)               { return false, nil }
 

@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
+	"syscall"
 	"testing"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -316,4 +318,34 @@ func TestAUsedChallengeBeginsNoCheckUntilTheConnectorStartsAgain(t *testing.T) {
 			e.stop(t)
 		})
 	}
+}
+
+// The client ended and nothing has looked at it yet: a message would reach nobody.
+// The check is refused, nothing is recorded or held, and so the lost connector is
+// started again and carries the check.
+func TestACheckOverAClientThatEndedStoresNothing(t *testing.T) {
+	t.Parallel()
+	_, e, _ := serving(t)
+	binding := e.session("")
+	e.app("select-app", binding.ConnectorGeneration)
+	health, _ := e.reads(binding)
+	pid, err := strconv.Atoi(strings.TrimPrefix(health.ExpectedInstanceId, standInPrefix))
+	must(t, err)
+	must(t, syscall.Kill(pid, syscall.SIGKILL))
+	until(t, "the end of the client", func() bool {
+		exit := e.observe(wire.ComputerTunnelObserve{}).State.Exit
+		return exit != nil && exit.Exited
+	})
+	claim := wire.ComputerCheckClaimRequest{OperationId: attempt, Fingerprint: digest("check")}
+	if code := e.refused("computer.check.claim", claim, attempt); code != "CONNECTION_CHECK_RUNTIME_NOT_RUNNING" {
+		t.Fatal("a check over a client that ended:", code)
+	}
+	e.refused("computer.check.observe", wire.ComputerCheckObserveRequest{OperationId: attempt}, "")
+	if code := e.recoveryCode(1); code != "recovered_attachment_check_needed" {
+		t.Fatal("the recovery:", code)
+	}
+	if first := data[wire.ComputerCheckClaimResponse](t, "ComputerCheckClaimResponse", e.ok("computer.check.claim", claim, attempt)); !first.First {
+		t.Fatalf("claim: %+v", first)
+	}
+	e.end(t)
 }

@@ -40,7 +40,7 @@ type CheckFacts struct {
 	// RuntimeCurrent: the saved runtime is ready, and is of this build and of the
 	// current generations.
 	RuntimeCurrent bool
-	// Running: a tunnel client is under way.
+	// Running: a tunnel client is under way and was not seen to end.
 	Running bool
 	// AppChosen: the owner chose the ChatGPT app for this tunnel.
 	AppChosen bool

@@ -30,6 +30,13 @@ var (
 // Running reports a tunnel client under way.
 func (p Process) Running(context.Context) bool { return p.Tunnel().Running }
 
+// Serving is Running without a client whose end was seen: the tunnel still owns
+// that one, until a Stop.
+func (p Process) Serving(context.Context) bool {
+	held := p.Tunnel()
+	return held.Running && held.Exit == nil
+}
+
 // Absent reports that this process runs no client and that none was left.
 func (p Process) Absent(ctx context.Context) bool {
 	return !p.Running(ctx) && !p.Unresolved(ctx) && p.Left != nil && p.Left(ctx) == nil

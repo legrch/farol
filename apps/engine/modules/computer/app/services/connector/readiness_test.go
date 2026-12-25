@@ -35,7 +35,7 @@ type readyDouble struct {
 }
 
 func (d *readyDouble) Current(context.Context) *document.Object { return d.document }
-func (d *readyDouble) Running(context.Context) bool             { return d.running }
+func (d *readyDouble) Serving(context.Context) bool             { return d.running }
 func (d *readyDouble) Unconfirmed(context.Context) bool         { return d.unconfirmed }
 func (d *readyDouble) Claimed(challenge string) (bool, error) {
 	return d.claimed == challenge, d.unclaimable

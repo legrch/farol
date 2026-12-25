@@ -39,7 +39,7 @@ func (o *ConnectionCheckOwner) begin(ctx context.Context, id string) error {
 		return err
 	}
 	facts := check.SavedCheckFacts(held, r.BuildID)
-	facts.Running = r.Process.Running(ctx)
+	facts.Running = r.Process.Serving(ctx)
 	facts.Unresolved = facts.Unresolved || r.Process.Unconfirmed(ctx)
 	if err = facts.Refusal(); err != nil {
 		return err
