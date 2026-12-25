@@ -253,9 +253,6 @@ func TestASendWithNoAnswerStaysUnknownAndIsNeverSentAgain(t *testing.T) {
 	p.repeats(turn.HandleId, "send-again")
 	// What is left is read, and says that it is not known.
 	named := wire.ChatHandleRequest{HandleId: turn.HandleId}
-	if got := data[wire.ChatSubmissionState](t, "ChatSubmissionState", e.ok("chat.conversation.submission", named, "")); got.State != "unknown" {
-		t.Fatalf("submission: %s", got.State)
-	}
 	if got := data[wire.ChatState](t, "ChatState", e.ok("chat.conversation.state", named, "")); got.Phase != "unknown" || got.LifecycleSettled || got.FollowReady {
 		t.Fatalf("state: %+v", got)
 	}

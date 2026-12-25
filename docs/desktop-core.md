@@ -912,122 +912,31 @@ provider calls or admission changes. Completion, cancellation and a later Chat
 turn invalidate the old association. This supplies the parent check only; current
 host/account/model qualification and normal Task startup selection remain open.
 
-## Running Chat to Computer source join
+## Chat and Computer
 
-The conversation facade can capture the admission of its actual running owner,
-commit a correlated `RequestComputer`, and retain an opaque call until the exact
-host result-return acknowledgement. It uses the existing lifecycle journal and
-queue. The call context includes logical owner/turn identity, physical browser
-lease/document identity, observed user/reply IDs and the source watermark.
+A Chat turn has no Computer attachment of its own. ChatGPT reaches the Computer
+only through the connector, whose session admits one participant and leases each
+call ([who admits a participant](reference/modules/computer/access.md#who-admits-a-participant)).
+The former `chat.computer.*` methods, their relay and `ChatComputerBridge` had no
+desktop caller and are gone.
 
-The Computer relay service in `apps/engine/modules/computer/app/services/relay` attaches that
-same admitted owner to current Computer publication without creating a second Chat
-admission; `boot` only composes its owners. It narrows
-the first attachment to a read-only workspace, commits Computer membership once,
-and selects one bounded execution lease for the actual read. Independent new
-conversations receive distinct participants at their original admission; a
-same-conversation follow-up preserves its task and participant identity.
+What Chat still shares with Computer is its running owner: `ShareChat` in
+`apps/engine/boot/container` gives the read intents of a started root the Chat host
+of the same root, and refuses any other. `Handle.Admission()` is the live
+projection of one running turn; it is absent once the turn has ended. The
+lifecycle keeps the durable `request-computer` and `resolve-computer` journal
+entries, because an older journal can hold them.
 
-`tests/integration/task/chatcomputer_test.go` composes the real Chat owner, browser
-adapter, result retainer, admission facade, Computer policy, snapshot
-repository, execution lease and workspace service against controlled physical
-browser, native persistence and filesystem boundaries. Useful text precedes the
-read; an exact simulated host return ACK permits the next separately observed
-answer. Lost ACK, crossed identity, cancel, publication uncertainty, revoked
-authority and expired leases do not produce a duplicate read or Send. The
-participant collision regression is retained as a failing baseline and a passing
-corrected source witness.
-
-The inherited desktop registry now includes `chat.computer.read` and
-`chat.computer.return`. The relay service selects the existing Chat handle through
-`apps/engine/modules/computer/infra/peer/relay` and retains its opaque call;
-`apps/engine/modules/computer/desktop/relay` binds an original relay operation to the exact
-output UTF-8 digest and byte count. The read creates no return acknowledgement. Only a
-matching private receipt can resolve that original call, once. Unknown admission,
-lost Resolve acknowledgement or another transport operation cannot repeat the read
-or owner callback. Generated Go and TypeScript definitions share the same schema.
-
-`ChatComputerBridge` verifies the common response identity, closed payload, original
-operation correlation and exact output bytes. No desktop caller connects that
-bridge to the caller relay, so its `invokeOwned` callback has no Go-backed
-producer. The Computer relay service owns the attachment and the one-shot order,
-Computer's authority and execution services own the lease and the native read, and
-Chat owns the lifecycle settlement of its call.
-
-The relay's client (only `tests/support/relay.ts` has one) parses the complete
-original result before sending one private receipt through the same endpoint.
-The server checks its original bounded operation record and invokes the captured
-callback at most once; the callback sends only the captured opaque Go receipt.
-Socket write/end is not an acknowledgement. The queued original callback also
-rechecks turn closure and expiry before starting any owned effect. Private
-receipt fields and operations stay outside the public MCP schema and result.
-Lost receipt, callback uncertainty or lost final confirmation never triggers
-recovery reconnect, result replay or another tool execution. A lost confirmation
-after known Go settlement leaves the client uncertain; it does not undo the
-durable Go fact.
-
-CPU evidence covers the real framed Go Server/Chat/Computer composition,
-generated cross-language frames, the real relay server/client with in-memory
-network and filesystem boundaries, and `ChatComputerBridge` against a controlled
-Go transport. No desktop adapter selects it. These are separate controlled
-witnesses, not one launched native/provider journey. `Returned=true` by itself
-is not evidence: the trusted parsed-result producer supplies the return edge,
-and provider consumption requires its separate observation.
-
-After an exact known return, the same running Chat handle can issue another
-distinct whole-file read within its original workspace ceiling. The relay retains the
-original immutable route selected by that opaque handle and binding, then asks the
-existing Computer issuer for a fresh operation lease. It does not repeat membership
-admission, widen policy or reuse/extend the prior operation's deadline. The current
-Computer and Chat owners are checked on every lease and disclosure phase. A return
-attempt or an observed settled owner does not replace the original known Root
-receipt; missing/unknown receipt keeps that chain closed.
-
-This remains one attachment for one running turn. Product routing is not built:
-nothing in the desktop selects this read for a conversation. A new turn/backend
-or follow-up cannot inherit this route; multi-turn Computer attachment remains
-pending. No native storage, package, install or live-provider acceptance is
-claimed.
-
-## Internal Computer mutation source join
-
-The canonical desktop schema includes `chat.computer.write`,
-`chat.computer.edit` and the read-only `chat.computer.mutation.read` observer.
-The relay selects the actual running Chat handle before attaching Computer membership.
-The initial write attachment requires explicit existing write approval for the
-selected workspace and captures task mutation ownership in its original ceiling.
-A route first attached for reading cannot acquire write permission on a later call.
-
-Each mutation retains one copied request, one original execution lease and one
-Computer service. Chat's durable outstanding call precedes Computer admission;
-Computer's durable mutation intent precedes native execution. Repeated execution
-and new-key requests on an unsettled relay chain cannot dispatch another write.
-Only a known durable completed/failed result can produce an opaque relay receipt;
-the original parsed host return, rather than transport delivery or observation,
-settles that exact Chat call. A known `memory_only` completion remains readable
-under the original lease, but receives no usable relay receipt. Prepared or unknown
-outcomes remain fenced. Observations cannot admit, renew, Save, execute or ACK.
-
-The private Go mutation repository preserves the existing canonical v1 identity
-fingerprint and content-free records. A fresh permit requires this writer's
-confirmed create; an existing-name result can only observe Existing or fence
-unknown. Terminal publication is attempted once. New Go-only failure vocabulary
-that cannot fit v1 remains in memory instead of silently changing the stored
-schema. See [the mutation repository contract](reference/modules/computer/infra/repos/mutation.md) for the exact limits.
-
-Wire text is bounded to 256 KiB per field and existing typed arrays to 128 edits;
-empty edits are refused. `Mutation.Check` in
-`apps/engine/modules/computer/desktop/relay/mutation.go` additionally bounds the complete
-copied mutation to 512 KiB before durable intent. The native 8 MiB capability
-does not enlarge the 1 MiB framing envelope or authorize chunking/retry.
-
-A writable Chat/Computer relay join requires already qualified concrete journal
-and native workspace owners. It creates no roots and supplies no exclusive
-handoff from an old TypeScript writer. Ordinary `NewNativeRuntime` still selects
-its read-only join until that handoff and native qualification are accepted. The
-framed aggregate tests exercise real Go Chat/Computer services with explicitly
-controlled persistence and filesystem ports; they do not qualify native storage,
-installed startup, a live provider, or release acceptance.
+The Codex caller relay is a different thing and stays. Its client (only
+`tests/support/relay.ts` has one) parses the complete original result before it
+sends one private receipt through the same endpoint. The server checks its
+original bounded operation record and invokes the captured callback at most once;
+the queued callback rechecks turn closure and expiry before it starts any owned
+effect. Socket write/end is not an acknowledgement. Private receipt fields and
+operations stay outside the public MCP schema and result. A lost receipt, callback
+uncertainty or a lost final confirmation never triggers recovery reconnect, result
+replay or another tool execution. No production caller passes its `invokeOwned`
+callback.
 
 ## Controlled normal desktop Chat
 
@@ -1210,13 +1119,3 @@ Production translations and output profiles remain
 unqualified. External Responses new-user-turn delivery/settlement and selected
 Codex compatibility are separate from this UI journey. No second registry or
 model engine is added.
-
-## Chat submission observation
-
-`chat.conversation.submission` reports the actual owner snapshot as
-`not-dispatched`, `intent-committed` or `unknown`, bound to the exact handle and
-backend generation. None permits releasing an external replay guard. In
-particular, a queued or prepared handle can report `not-dispatched` and still
-perform its original Send later. Lost intent/Send replies remain unknown; even a
-known browser `NotSent` after durable intent remains `intent-committed`. These
-read methods cannot withdraw a handle or grant a replacement request.

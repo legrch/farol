@@ -59,7 +59,7 @@ func serve(ctx context.Context, profileID string, launch *launchcommand.Launch[*
 		return runtime, nil
 	}
 	return launchcommand.Host(ctx, launch, generation, compose, func(native map[string]envelope.Method) error {
-		methods, err := envelope.Merge(tasks, container.SettingsPolicyMethods(), tunnel.Methods(), native)
+		methods, err := envelope.Merge(tasks, tunnel.Methods(), native)
 		if err != nil {
 			return errors.New("native_method_conflict")
 		}

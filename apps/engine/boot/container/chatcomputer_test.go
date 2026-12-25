@@ -5,16 +5,18 @@ package container
 // This is not native storage, DOM, installed-provider or delivery acceptance.
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
-	chatct "github.com/legrch/farol/apps/engine/modules/chat/contracts/admission"
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
+	browserdesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/browser"
 	turndesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
@@ -23,19 +25,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/intent"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
-	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	relaysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/relay"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
-	relaydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/relay"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	relaypeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peer/relay"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	desktopserver "github.com/legrch/farol/pkg/server"
 )
-
-// ChatComputerIngress is the composed Chat/Computer join as these tests hold it.
-type ChatComputerIngress = relaydesktop.Adapter
 
 type chatComputerJournal struct {
 	revision uint64
@@ -342,21 +336,63 @@ func (f *chatComputerFixture) count(kind string) int {
 	return n
 }
 
-// joins builds a relay owner of this root for its joins alone, without a call
-// table of its own.
-func (s *ComputerIngress) joins(d computerMutationDependencies) relaysvc.Fixture {
-	owner, err := ComputerRelay(s.held, s.root, relaypeer.New(nil, workspacect.StoreUnavailable), computercapability.RelayMutations{Repository: d.Repository, Native: d.Native, Digester: d.Digester})
-	if err != nil {
-		panic(err)
+// chatComputerWireConnectOwned serves r once Chat is shared with the read
+// intents.
+func chatComputerWireConnectOwned(t *testing.T, f *chatComputerFixture, computer *ComputerIngress, r *owners) *taskWireTestPeer {
+	t.Helper()
+	if err := ShareChat(f.ingress, computer.held, computer.intents); err != nil {
+		t.Fatal(err)
 	}
-	return relaysvc.FixtureOf(owner)
+	return chatComputerWireServe(t, f, *r)
 }
 
-// relayBinding is the port identity of one Chat binding.
-func relayBinding(binding conversation.Binding) computerpeer.IntentBinding {
-	return relaypeer.NewTurn(binding, nil, nil).Binding()
+func chatComputerWireServe(t *testing.T, f *chatComputerFixture, served owners) *taskWireTestPeer {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	browser, err := browserdesktop.New(ctx, f.ingress.Peer())
+	if err != nil {
+		cancel()
+		t.Fatal(err)
+	}
+	served.browser = browser
+	runtime := &nativeRuntime{owners: served}
+	methods, err := runtime.Methods()
+	if err != nil {
+		cancel()
+		t.Fatal(err)
+	}
+	server, err := desktopserver.New(desktopserver.Config{BuildID: "chat-computer", ProfileID: "profile", Generation: "backend", Methods: methods})
+	if err != nil {
+		cancel()
+		t.Fatal(err)
+	}
+	input, send := io.Pipe()
+	receive, output := io.Pipe()
+	done := make(chan error, 1)
+	go func() { done <- server.Serve(ctx, input, output) }()
+	t.Cleanup(func() {
+		cancel()
+		send.Close()
+		receive.Close()
+		select {
+		case <-done:
+		case <-time.After(time.Second):
+			t.Error("CPU chat/computer server did not close")
+		}
+	})
+	p := &taskWireTestPeer{t: t, in: send, out: receive, scope: f.ingress.Peer()}
+	r := p.call("core.handshake", "", `{"protocolMajor":2,"protocolMinor":0,"buildId":"chat-computer","profileId":"profile"}`)
+	if r.Result == nil || r.Result.Status != "ok" {
+		t.Fatal(r)
+	}
+	return p
 }
 
-func (s *ComputerIngress) bindConversation(ctx context.Context, operation string, binding conversation.Binding, current *chatct.Current, workspaces []string) (computercapability.RelayRoute, error) {
-	return s.joins(computerMutationDependencies{}).Bind(ctx, operation, relayBinding(binding), relaypeer.NewAdmission(current, workspacect.StoreUnavailable), workspaces, false)
+func chatComputerWireJSON(t *testing.T, v any) string {
+	t.Helper()
+	b, e := json.Marshal(v)
+	if e != nil {
+		t.Fatal(e)
+	}
+	return string(b)
 }

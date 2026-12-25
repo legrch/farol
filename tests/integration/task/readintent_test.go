@@ -33,19 +33,13 @@ import (
 // Real app/facade/ingress composition with injected Computer, persistence and
 // physical browser ports. This is neither native storage nor a live provider.
 func readIntentUnapprovedFixture(t *testing.T) (*chatComputerFixture, *ComputerIngress, computerpeer.IntentReceipt) {
-	f, computer, admission, _ := readIntentUnapprovedWireFixture(t)
-	return f, computer, admission
-}
-
-func readIntentUnapprovedWireFixture(t *testing.T) (*chatComputerFixture, *ComputerIngress, computerpeer.IntentReceipt, *ChatComputerIngress) {
 	t.Helper()
 	f := newChatComputerFixture(t)
 	computer, _, native, _ := f.computer(t)
 	computer.known().Publication.SettingsRevision = "1"
 	computer.known().Publication.PublishOperationID = "publication"
 	computer.known().Publication.ApprovalDigest = strings.Repeat("a", 64)
-	relay, err := NewChatComputerIngress(f.ingress, computer)
-	if err != nil {
+	if err := shareChat(f.ingress, computer); err != nil {
 		t.Fatal(err)
 	}
 	a, err := computer.Admit(context.Background(), "original-read-admission", readIntentAdmission{
@@ -62,7 +56,7 @@ func readIntentUnapprovedWireFixture(t *testing.T) (*chatComputerFixture, *Compu
 	if read.Status != "ok" || native.calls != 1 || f.physical.sends != 0 {
 		t.Fatal("captured read", read, native.calls)
 	}
-	return f, computer, *a, relay
+	return f, computer, *a
 }
 
 func readIntentFixture(t *testing.T) (*chatComputerFixture, *ComputerIngress, computerpeer.IntentReceipt) {

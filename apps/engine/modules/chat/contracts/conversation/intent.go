@@ -59,3 +59,16 @@ func (f *Facade) WithdrawReadIntent(ctx context.Context, r *ReadIntent) error {
 	_, err := f.service.WithdrawReadIntent(ctx, lifecycle.WithdrawReadIntentCommand{Admission: r.actual})
 	return failure(err)
 }
+
+// Admission captures the existing current-owner projection from THIS handle.
+// It neither admits work nor supplies Computer's separate permissions/leases.
+func (h *Handle) Admission() (*admission.Current, error) {
+	if h == nil || h.current == nil {
+		return nil, failure(lifecycle.Invalid)
+	}
+	service, err := admissionsvc.New(h.current.AdmissionOwner())
+	if err != nil {
+		return nil, failure(lifecycle.Unavailable)
+	}
+	return admission.New(service), nil
+}

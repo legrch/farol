@@ -28,8 +28,9 @@ func admission(t *testing.T, s *Service, fence uint64, current peer.CurrentTaskA
 	return out.Admission
 }
 
+// activate commits an admission that installs nothing.
 func activate(s *Service, fence uint64) error {
-	_, err := s.Activate(context.Background(), ActivateCommand{Fence: fence})
+	_, err := s.Commit(context.Background(), CommitCommand{Fence: fence, Activate: true})
 	return err
 }
 
@@ -188,8 +189,8 @@ func TestActivationExhaustionAndInvalidCallbacksFailClosed(t *testing.T) {
 // Every state of the activation fence and every transition: withdraw
 // advances the revision and deactivates, inactive accepts only the exact
 // current nonzero revision while withdrawn, activate admits that revision
-// once, and the last revision exhausts the fence permanently. Every refusal
-// is the one Store refusal.
+// once, and the last revision exhausts the fence permanently. A withdrawal is
+// refused as the Store is, and an activation as a crossed fence.
 func TestActivationFenceStatesAndTransitions(t *testing.T) {
 	refused := errUnavailable
 	g := newHarness(t).svc
@@ -203,14 +204,14 @@ func TestActivationFenceStatesAndTransitions(t *testing.T) {
 	if err := activate(g, 1); err != nil || !g.active || inactive(g, 1) {
 		t.Fatal("exact activation", err)
 	}
-	if err := activate(g, 1); !errors.Is(err, refused) {
+	if err := activate(g, 1); !errors.Is(err, ErrCrossed) {
 		t.Fatal("second activation of one revision", err)
 	}
 	second, err := g.withdraw()
 	if err != nil || second != 2 || g.active || !inactive(g, 2) || inactive(g, 1) {
 		t.Fatal("withdrawal of an active fence", second, err)
 	}
-	if err := activate(g, 1); !errors.Is(err, refused) || g.active {
+	if err := activate(g, 1); !errors.Is(err, ErrCrossed) || g.active {
 		t.Fatal("stale activation", err)
 	}
 	g.revision = math.MaxUint64 - 1
@@ -224,7 +225,7 @@ func TestActivationFenceStatesAndTransitions(t *testing.T) {
 			t.Fatal("exhausted fence moved", next, err)
 		}
 	}
-	if inactive(g, math.MaxUint64) || !errors.Is(activate(g, math.MaxUint64), refused) {
+	if inactive(g, math.MaxUint64) || !errors.Is(activate(g, math.MaxUint64), ErrCrossed) {
 		t.Fatal("exhausted fence admitted")
 	}
 }

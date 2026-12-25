@@ -263,7 +263,7 @@ func TestNativeLaunchWithoutHostLifetimeHasNoHandoffOrHistory(t *testing.T) {
 	launch.HostLifetimeID, launch.ChildLaunchID = "", ""
 	runtime := role.Start(t, launch, role.Generation)
 	for name := range runtime.Methods() {
-		if strings.HasPrefix(name, "core.") || strings.HasPrefix(name, "chat.history.") || strings.HasPrefix(name, "chat.archive.") {
+		if strings.HasPrefix(name, "core.") || strings.HasPrefix(name, "chat.history.") || strings.HasPrefix(name, "chat.retired.") {
 			t.Fatal("a launch without a host lifetime serves", name)
 		}
 	}

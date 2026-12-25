@@ -1,38 +1,12 @@
 package turn
 
 import (
-	"context"
 	"errors"
 	"testing"
 
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
-
-// Cancel and resume answer the contract's own result; its failure is returned
-// unclassified, so the desktop reports it unknown.
-func TestCancelAndResumeReachTheExactHandle(t *testing.T) {
-	f, h := wired(t)
-	send(t, f, h)
-	writes := len(f.journal.entries)
-	out, err := chatStartWireCall(t, f.ingress, "chat.conversation.cancel", "cancel", wire.ChatHandleRequest{HandleId: h.HandleId})
-	decoded[wire.Empty](t, out, err)
-	if len(f.journal.entries) == writes {
-		t.Fatal("cancel never reached the conversation")
-	}
-	owned, err := f.ingress.Get(h.HandleId)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := owned.Conversation.Resume(context.Background())
-	out, err = chatStartWireCall(t, f.ingress, "chat.conversation.resume", "resume", wire.ChatHandleRequest{HandleId: h.HandleId})
-	var failure *conversation.Failure
-	if want == nil {
-		decoded[wire.Empty](t, out, err)
-	} else if out != nil || !errors.As(err, &failure) || err.Error() != want.Error() {
-		t.Fatal("resume failure was reshaped", out, err, want)
-	}
-}
 
 // An unknown result ID is the contract's failure, returned unclassified; an
 // unknown frame sequence is a status the contract answers itself.

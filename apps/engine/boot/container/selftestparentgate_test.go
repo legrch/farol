@@ -519,10 +519,9 @@ func TestIncompleteRuntimeOffersNoMethods(t *testing.T) {
 	for name, rt := range map[string]*nativeRuntime{
 		"absent":          nil,
 		"zero":            {},
-		"no ingress":      {owners: owners{conversations: chat.ingress, browser: exchange, chatComputer: &ChatComputerIngress{}}},
-		"no browser":      {owners: owners{conversations: chat.ingress, ingress: computer, chatComputer: &ChatComputerIngress{}}},
-		"no conversation": {owners: owners{ingress: computer, browser: exchange, chatComputer: &ChatComputerIngress{}}},
-		"no relay":        {owners: owners{conversations: chat.ingress, ingress: computer, browser: exchange}},
+		"no ingress":      {owners: owners{conversations: chat.ingress, browser: exchange}},
+		"no browser":      {owners: owners{conversations: chat.ingress, ingress: computer}},
+		"no conversation": {owners: owners{ingress: computer, browser: exchange}},
 	} {
 		if methods, err := rt.Methods(); methods != nil || err == nil || err.Error() != "native_runtime_unavailable" {
 			t.Fatal(name, len(methods), err)
@@ -543,15 +542,11 @@ func TestRuntimeCloseRefusesNewWorkFromItsStartAndAnotherCallerWaits(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	relay, err := NewChatComputerIngress(chat.ingress, computer)
-	if err != nil {
-		t.Fatal(err)
-	}
 	active := make(chan struct{})
 	release := sync.OnceFunc(func() { close(active) })
 	defer release()
 	owner := stageinfra.Fixture{Active: active}.Owner()
-	rt := &nativeRuntime{owners: owners{conversations: chat.ingress, ingress: computer, browser: exchange, chatComputer: relay, stageOwner: owner, journal: &chatrepo.Repository{}}}
+	rt := &nativeRuntime{owners: owners{conversations: chat.ingress, ingress: computer, browser: exchange, stageOwner: owner, journal: &chatrepo.Repository{}}}
 	if methods, err := rt.Methods(); err != nil || len(methods) == 0 {
 		t.Fatal("open runtime refused its methods", err)
 	}

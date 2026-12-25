@@ -14,7 +14,7 @@ import (
 // no state and no gate of its own.
 type Borrowed struct{ s *Service }
 
-var _ capability.RelayRoot = Borrowed{}
+var _ capability.IntentRoot = Borrowed{}
 
 // Borrow returns the view of s.
 func Borrow(s *Service) Borrowed { return Borrowed{s: s} }
@@ -73,12 +73,6 @@ func (b Borrowed) Admission(fence uint64, current peer.CurrentTaskAdmission) pee
 // Commit is Service.Commit.
 func (b Borrowed) Commit(fence uint64, activate bool, install func()) error {
 	_, err := b.s.Commit(context.Background(), CommitCommand{Fence: fence, Activate: activate, Install: install})
-	return err
-}
-
-// Activate is Service.Activate.
-func (b Borrowed) Activate(fence uint64) error {
-	_, err := b.s.Activate(context.Background(), ActivateCommand{Fence: fence})
 	return err
 }
 

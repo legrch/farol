@@ -12,7 +12,7 @@ import (
 func TestACheckIsRecordedBeforeItsMessageIsGiven(t *testing.T) {
 	s, e := made(t)
 	got, err := s.Begin(ctx, BeginCommand{ID: one, Kind: check.Connection, App: "Farol"})
-	if err != nil || got.Message != check.Message(check.Connection, "Farol", one) {
+	if err != nil || got.Message != check.Message(check.Connection, "Farol", one) || got.App != "Farol" {
 		t.Fatal(got, err)
 	}
 	did(t, e, "prepare")
@@ -27,12 +27,23 @@ func TestACheckIsRecordedBeforeItsMessageIsGiven(t *testing.T) {
 
 func TestAMalformedCheckIsNotRecorded(t *testing.T) {
 	s, e := made(t)
-	for _, cmd := range []BeginCommand{{ID: one, Kind: "attachment", App: "Farol"}, {ID: one, Kind: check.Deep}} {
+	for _, cmd := range []BeginCommand{{ID: one, Kind: "attachment", App: "Farol"}, {ID: one}} {
 		if got, err := s.Begin(ctx, cmd); got != nil || err != ErrUnavailable {
 			t.Fatal(got, err)
 		}
 	}
 	did(t, e)
+}
+
+// The window may show no app yet: the check goes through the one that Computer
+// names, and its answer says which.
+func TestACheckThatNamesNoAppGoesThroughTheChosenOne(t *testing.T) {
+	s, e := made(t)
+	got, err := s.Begin(ctx, BeginCommand{ID: one, Kind: check.Deep})
+	if err != nil || got.App != "Farol" || got.Message != check.Message(check.Deep, "Farol", one) {
+		t.Fatal(got, err)
+	}
+	did(t, e, "prepare")
 }
 
 // A refused record leaves nothing; one that may be stored ends the checks of this

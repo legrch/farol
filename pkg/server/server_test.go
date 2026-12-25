@@ -68,7 +68,7 @@ func TestIdentityAndAvailability(t *testing.T) {
 	s := server(t)
 	handshake(s)
 	ctx := s.context()
-	for _, method := range []string{"computer.workspace.read", "task.create", "chat.conversation.dispatch", "release.status"} {
+	for _, method := range []string{"computer.workspace.read", "task.create", "chat.conversation.dispatch", "task.status"} {
 		id := nextID(s)
 		raw := request(id, method, `{}`, &ctx)
 		if method == "task.create" || method == "chat.conversation.dispatch" {
@@ -367,7 +367,7 @@ func TestCanonicalMethodOperationIdentity(t *testing.T) {
 	for _, test := range []struct {
 		name   string
 		effect bool
-	}{{"task.create", true}, {"chat.conversation.dispatch", true}, {"computer.workspace.read", false}, {"release.status", false}} {
+	}{{"task.create", true}, {"chat.conversation.dispatch", true}, {"computer.workspace.read", false}, {"task.status", false}} {
 		for _, hasOperation := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/operation=%t", test.name, hasOperation), func(t *testing.T) {
 				calls := 0
@@ -415,7 +415,7 @@ func TestOperationIdentityBeforeAvailability(t *testing.T) {
 	for _, test := range []struct {
 		method    string
 		operation *string
-	}{{"computer.workspace.read", optional("op")}, {"release.status", optional("op")}, {"task.create", nil}, {"chat.conversation.dispatch", nil}} {
+	}{{"computer.workspace.read", optional("op")}, {"task.status", optional("op")}, {"task.create", nil}, {"chat.conversation.dispatch", nil}} {
 		s := server(t)
 		handshake(s)
 		bound := s.context()

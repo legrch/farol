@@ -36,7 +36,6 @@ import (
 	folderdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/folder"
 	memberdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/lifecycle"
 	policydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
-	relaydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/relay"
 	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
 	tunneldesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/tunnel"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
@@ -70,7 +69,6 @@ type nativeRuntime struct {
 type owners struct {
 	browser                  *browserdesktop.Exchange
 	conversations            *ChatIngress
-	chatComputer             *relaydesktop.Adapter
 	results                  *result.Native
 	profile                  *profile.Qualified
 	store                    *accessrepo.Store
@@ -223,11 +221,11 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 		if err != nil {
 			return err
 		}
-		// connect: the Stop and connection check owners and the one Chat/Computer
-		// join, which shares Chat with the read intents.
+		// connect: the Stop and connection check owners, and Chat shared with the
+		// read intents.
 		r.ingress.stopOwner = computers.stopOwner()
 		r.ingress.checkOwner = computers.checkOwner()
-		r.chatComputer, err = NewChatComputerIngress(r.conversations, r.ingress)
+		err = ShareChat(r.conversations, r.ingress.held, r.ingress.intents)
 		if err != nil {
 			return err
 		}
@@ -367,7 +365,7 @@ func (r *nativeRuntime) Methods() (map[string]envelope.Method, error) {
 }
 
 func (r *nativeRuntime) ready() bool {
-	return !r.lifetime.Closed() && r.ingress != nil && r.browser != nil && r.conversations != nil && r.chatComputer != nil
+	return !r.lifetime.Closed() && r.ingress != nil && r.browser != nil && r.conversations != nil
 }
 
 func (r *nativeRuntime) methods() (map[string]envelope.Method, error) {
@@ -381,7 +379,7 @@ func (r *nativeRuntime) methods() (map[string]envelope.Method, error) {
 		envelope.When(r.history != nil, func() map[string]envelope.Method { return conversation.Methods(conversationct.NewHistory(r.history)) }),
 		envelope.When(r.launch.pipe != nil, r.launch.pipe.Methods), r.ingress.Methods(), r.handoff.OwnerMethods(), taskregistry.Methods(r.liveTasks), r.turns.Methods(), r.contexts.Methods(), envelope.When(r.connector != nil, func() map[string]envelope.Method {
 			return r.ingress.selfTest(r.connector).Beside(r.connector.Methods())
-		}), r.browser.Methods(), r.conversations.Methods(), r.chatComputer.Methods(),
+		}), r.browser.Methods(), r.conversations.Methods(),
 		envelope.When(r.retirement != nil, r.retirementMethods),
 		envelope.When(r.fresh != nil, r.freshSessionMethods),
 		envelope.When(r.document != nil, func() map[string]envelope.Method { return r.document.Methods() }), envelope.When(r.document != nil && r.support != nil, r.support),

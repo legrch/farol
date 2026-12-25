@@ -479,7 +479,7 @@ func TestAppRetainsKnownCompletionAfterLostSaveAck(t *testing.T) {
 		if err != nil || result.Phase != "completed" || result.Publication != "memory_only" || native.calls != 1 || m.creates != 1 || m.replaces != 1 {
 			t.Fatalf("known fact lost: %#v %v", result, err)
 		}
-		read, err := service.Read(context.Background(), mutationsvc.ReadQuery(request))
+		read, err := service.Execute(context.Background(), request)
 		if err != nil || read.Phase != "completed" || read.Publication != "memory_only" || native.calls != 1 || m.replaces != 1 {
 			t.Fatal("memory result replayed native/save", err)
 		}

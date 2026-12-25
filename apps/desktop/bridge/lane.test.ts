@@ -26,7 +26,6 @@ describe("expiresAlone", () => {
       "core.fresh.status",
       "chat.operation.read",
       "computer.check.observe",
-      "computer.settings.policy",
       "task.registry.read",
     ])
       expect(expiresAlone(method), method).toBe(true);

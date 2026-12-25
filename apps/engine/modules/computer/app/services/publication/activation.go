@@ -103,28 +103,6 @@ func (s *Service) Active(_ context.Context, q ActiveQuery) (*ActiveResult, error
 	return &ActiveResult{Active: s.current(q.Fence)}, nil
 }
 
-// ActivateCommand activates one exact withdrawn revision.
-type ActivateCommand struct {
-	Fence uint64
-}
-
-// ActivateResult reports the activation.
-type ActivateResult struct{}
-
-// Activate activates fence when it is the current nonzero revision of a
-// withdrawn, unexhausted fence. Any other state refuses and changes nothing.
-// While a withdrawal is under way it activates nothing and reports no failure:
-// the admission that asks has settled, and no reader is served by it.
-func (s *Service) Activate(_ context.Context, cmd ActivateCommand) (*ActivateResult, error) {
-	s.fence.Lock()
-	defer s.fence.Unlock()
-	if s.active || s.exhausted || cmd.Fence == 0 || s.revision != cmd.Fence {
-		return nil, s.unavailable()
-	}
-	s.active = !s.withdrawing
-	return &ActivateResult{}, nil
-}
-
 // CommitCommand installs the result of one known publication or admission
 // at the fence revision it started from. Install runs with the fence and
 // the root state gates held and must not take either; Activate activates

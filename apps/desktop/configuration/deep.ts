@@ -77,10 +77,6 @@ export type ConfigurationDeepPorts = Readonly<{
   selectedConnectorApp: typeof selectedConnectorApp;
 }>;
 
-// What Go is told where no ChatGPT app is chosen. No app can have this name, and
-// Go names the first cause, which a missing app is the last of.
-const noApp = "-";
-
 // The cause that a refusal of Go names to the owner, or null for any other.
 const goCause = (code: string) =>
   code === "CONNECTOR_APP_VERIFICATION_STATE_CHANGED"
@@ -206,8 +202,7 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
       (routeTaskId === "" && !browserHomeSurfaceOpen())
     )
       return refuse("CHATGPT_ROUTE_UNAVAILABLE");
-    const appName =
-      selectedConnectorApp(snapshot.settings.connectors.secureMcp) ?? noApp;
+    const shown = selectedConnectorApp(snapshot.settings.connectors.secureMcp);
     const pageCurrent = () =>
       configuration() === owner &&
       desktopGoCore() === core &&
@@ -252,7 +247,7 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
       // Nothing is stored yet, so a change seen here is only a refusal.
       if (!pageCurrent())
         return refuse("CONNECTOR_APP_VERIFICATION_STATE_CHANGED");
-      const begun = await operationLedger.begin(operationId, test, appName);
+      const begun = await operationLedger.begin(operationId, test, shown);
       // An unknown answer may have stored the attempt: it is not a refusal.
       prepared = begun.status !== "refused";
       if (begun.status === "refused") {
@@ -260,7 +255,7 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
         if (cause) return refuse(cause);
       }
       if (begun.status !== "done") throw new Error("DEEP_TEST_UNAVAILABLE");
-      const { prompt } = begun.value;
+      const { prompt, appName } = begun.value;
       // The page or the session may have changed while the attempt was stored,
       // or the desktop may not have seen the session yet. Then the
       // route is not touched, and the attempt is kept as one that sent nothing.

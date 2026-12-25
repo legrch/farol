@@ -154,3 +154,60 @@ func TestOnlyAPreparedChallengeOfAReadyRuntimeIsClaimable(t *testing.T) {
 		}
 	}
 }
+
+func TestACheckBeginsOnlyOverWhatCouldBeClaimed(t *testing.T) {
+	settings, scope := verifying()
+	if got, ok := Beginning(settings, scope.BuildID); !ok || !got.Same(scope) {
+		t.Fatal("the scope of the prepared challenge", got, ok)
+	}
+	if _, ok := Beginning(settings, "other"); ok {
+		t.Error("another build began a check")
+	}
+	settings.Computer.Workspaces, settings.Computer.Verification = nil, nil
+	if got, ok := Beginning(settings, scope.BuildID); !ok || got.WorkspaceID != nil || got.Same(scope) {
+		t.Error("a connection without a folder has its own scope", got, ok)
+	}
+	for name, move := range map[string]func(*Settings){
+		"no app":              func(s *Settings) { s.Connector.ChatGPTApp = nil },
+		"no tunnel":           func(s *Settings) { s.Connector.TunnelID = nil },
+		"no runtime":          func(s *Settings) { s.Connector.Runtime = nil },
+		"no challenge":        func(s *Settings) { s.Connector.Challenge = nil },
+		"unverified folder":   func(s *Settings) { s.Computer.Verification = nil },
+		"runtime not ready":   func(s *Settings) { s.Connector.Runtime.State = RuntimeUnknown },
+		"runtime's computer":  func(s *Settings) { s.Connector.Runtime.ComputerGeneration++ },
+		"runtime's connector": func(s *Settings) { s.Connector.Runtime.ConnectorGeneration++ },
+		"challenge's build":   func(s *Settings) { s.Connector.Challenge.BuildID = "other" },
+	} {
+		settings, scope := verifying()
+		move(&settings)
+		if got, ok := Beginning(settings, scope.BuildID); ok {
+			t.Errorf("%s began a check over %+v", name, got)
+		}
+	}
+}
+
+func TestScopesAreTheSameOnlyWhenEveryPartIs(t *testing.T) {
+	_, scope := verifying()
+	folder := *scope.WorkspaceID
+	copied := scope
+	copied.WorkspaceID = &folder
+	if !scope.Same(copied) {
+		t.Fatal("equal folders are compared by value")
+	}
+	for name, move := range map[string]func(*AppScope){
+		"tunnel":    func(s *AppScope) { s.TunnelID = "other" },
+		"connector": func(s *AppScope) { s.ConnectorGeneration++ },
+		"computer":  func(s *AppScope) { s.ComputerGeneration++ },
+		"runtime":   func(s *AppScope) { s.RuntimeGeneration = "other" },
+		"challenge": func(s *AppScope) { s.ChallengeSHA256 = "other" },
+		"build":     func(s *AppScope) { s.BuildID = "other" },
+		"folder":    func(s *AppScope) { s.WorkspaceID = nil },
+		"app":       func(s *AppScope) { s.AppName = "Other" },
+	} {
+		moved := scope
+		move(&moved)
+		if scope.Same(moved) || moved.Same(scope) {
+			t.Errorf("another %s is the same scope", name)
+		}
+	}
+}

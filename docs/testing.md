@@ -6,7 +6,7 @@ Activate the pinned local toolchain and use the verified source checkout. With
 already-cached modules, this bounded read-only contract test needs no provider:
 
 ```sh
-GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local go test -mod=readonly ./apps/engine/modules/computer/contracts/mutation -run '^TestMutationContractReadCannotDispatchOrAcknowledge$' -count=1 -v
+GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local go test -mod=readonly ./apps/engine/modules/computer/contracts/mutation -run '^TestConnectorContractColdObservationUsesOriginalJournalOrigin$' -count=1 -v
 ```
 
 Record the actual source SHA/tree, command, platform and terminal result. This

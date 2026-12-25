@@ -115,8 +115,8 @@ func TestControlledFixtureUsesRealGoWireAndClassifiesLostSend(t *testing.T) {
 				if !found {
 					t.Fatal("unknown lacks actual Go failure event")
 				}
-				var snapshot wire.ChatSubmissionState
-				if json.Unmarshal(ok(call("chat.conversation.submission", wire.ChatHandleRequest{HandleId: handle.HandleId}, false)), &snapshot) != nil || snapshot.State != "unknown" {
+				var snapshot wire.ChatState
+				if json.Unmarshal(ok(call("chat.conversation.state", wire.ChatHandleRequest{HandleId: handle.HandleId}, false)), &snapshot) != nil || snapshot.Phase != "unknown" {
 					t.Fatal("lost send became known", snapshot)
 				}
 			} else {

@@ -14,14 +14,16 @@ import {
 } from "../../../tests/fixtures/guided-onboarding";
 import { connectorCheckHost } from "../../../tests/support/connector-check-ports";
 import { BridgeError } from "../bridge/client";
+import { validate } from "../bridge/wire";
 import {
   claimRefusal,
   ConnectionCheckRefusal,
   connectionCheckDigest,
 } from "./connection";
 import {
+  connectorAppBinding,
   connectorAppBindingCurrent,
-  connectorCheckWorkspace,
+  connectorAppScope,
   createConnectorCheck,
   type ConnectorAppVerificationBinding,
 } from "./check";
@@ -36,7 +38,10 @@ import {
 // across each await, and publication of the attachment after a first check.
 type RunArguments = [
   { kind: string; operationId: string; taskId: string },
-  { claim(input: { operationId: string }): Promise<unknown> },
+  {
+    claim(input: { operationId: string }): Promise<unknown>;
+    prepare(input: object): Promise<unknown>;
+  },
   () => Promise<unknown>,
 ];
 const run = vi.hoisted(() => ({
@@ -140,7 +145,12 @@ function build(mode: "pending" | "attached" = "pending") {
     backendAvailable: true,
     observeComputerConnectorVerification: vi.fn(async () => state.observed),
     claimConnectionCheck: vi.fn(),
-    prepareConnectionCheck: vi.fn(),
+    // Go names the folder it chose, or none where none is configured.
+    prepareConnectionCheck: vi.fn(async (_input: object) =>
+      state.settings.computer.workspaces.length === 0
+        ? {}
+        : { workspaceId: fixtureWorkspaceId },
+    ),
     advanceConnectionCheck: vi.fn(),
     observeConnectionCheck: vi.fn(),
   };
@@ -227,6 +237,7 @@ function build(mode: "pending" | "attached" = "pending") {
     try {
       await go.claim({ operationId: cmd.operationId });
       await capture();
+      await go.prepare({});
     } catch (error) {
       const code =
         error instanceof ConnectionCheckRefusal
@@ -337,6 +348,27 @@ describe("the binding rules this process shares with Go", () => {
       current: answer.current,
       separate: answer.separate,
     });
+  });
+});
+
+describe("connectorAppBinding", () => {
+  it.each([
+    ["a folder", { workspaceId: fixtureWorkspaceId, appName: "Farol Dev" }],
+    ["no folder", { workspaceId: null, appName: "Farol Dev" }],
+    ["no app", { workspaceId: fixtureWorkspaceId }],
+  ])("reads back the scope that was asked, with %s", (_name, part) => {
+    const binding: ConnectorAppVerificationBinding = {
+      tunnelId: "tunnel_fixture",
+      connectorGeneration: 3,
+      computerGeneration: 2,
+      runtimeGeneration: "b".repeat(64),
+      challengeSha256: "c".repeat(64),
+      buildId: fixtureBuildId,
+      ...part,
+    };
+    const scope = connectorAppScope(binding);
+    expect(validate("ComputerCustodyScope", scope)).toBe(true);
+    expect(connectorAppBinding(scope)).toEqual(binding);
   });
 });
 
@@ -1002,28 +1034,21 @@ describe("testConnectionCommand prerequisites inside the first claim", () => {
 
   // Go chooses the folder of the check, also when none is verified now or none is
   // configured (CheckFolder in domain/connector/begin.go). This process names none
-  // and still reads the same one for what it may publish afterwards.
-  it.each<[string, (f: Fixture) => void, string | null]>([
-    ["the verified folder", () => {}, fixtureWorkspaceId],
+  // and learns it from the preparation.
+  it.each<[string, (f: Fixture) => void]>([
+    ["the verified folder", () => {}],
     [
       "the folder verified last",
       (f) => void (f.settings.setup.computer.verified!.configRevision = 999),
-      fixtureWorkspaceId,
     ],
     [
       "the first configured folder",
       (f) => void (f.settings.setup.computer.verified = null),
-      fixtureWorkspaceId,
     ],
-    [
-      "an empty catalogue",
-      (f) => void (f.settings.computer.workspaces = []),
-      null,
-    ],
-  ])("leaves %s to Go", async (_name, change, folder) => {
+    ["an empty catalogue", (f) => void (f.settings.computer.workspaces = [])],
+  ])("leaves %s to Go", async (_name, change) => {
     const f = build();
     change(f);
-    expect(connectorCheckWorkspace(f.settings)).toBe(folder);
     let browser: { selection: Record<string, unknown> } | null = null;
     run.impl = async (...values: unknown[]) => {
       browser = (await (values as RunArguments)[2]()) as never;
@@ -1127,6 +1152,24 @@ describe("testConnectionCommand after the coordinator", () => {
     expect(publications(f)).toBe(1);
   });
 
+  it.each([
+    ["the folder Go chose", { workspaceId: "chosen-by-go" }, "chosen-by-go"],
+    ["no folder where Go named none", {}, undefined],
+  ])("publishes over %s", async (_name, prepared, workspaceId) => {
+    const f = build();
+    f.core.prepareConnectionCheck.mockResolvedValue(prepared);
+    expect(await f.check.testConnectionCommand(command)).toMatchObject({
+      ok: true,
+    });
+    const named = workspaceId === undefined ? {} : { workspaceId };
+    const [asked] = f.owner.attach.mock.calls[0]!;
+    expect(asked["wanted"]).toEqual(named);
+    expect(asked["scope"]).toMatchObject(named);
+    expect("workspaceId" in (asked["scope"] as object)).toBe(
+      workspaceId !== undefined,
+    );
+  });
+
   it("answers unknown, not success, when the fallback workspace changes before publication", async () => {
     const f = build();
     f.settings.setup.computer.verified = null;
@@ -1159,6 +1202,28 @@ describe("testConnectionCommand after the coordinator", () => {
           ...structuredClone(next.computer.workspaces[0]!),
           workspaceId: "inserted-workspace",
         }),
+      );
+      return verified;
+    };
+    expect(await f.check.testConnectionCommand(command)).toEqual(
+      failure("CONNECTION_CHECK_OUTCOME_UNKNOWN"),
+    );
+    expect(f.owner.attach).not.toHaveBeenCalled();
+  });
+
+  it("answers unknown when the folder verified last is another one, though none is verified now", async () => {
+    const f = build();
+    f.settings.setup.computer.verified!.configRevision = 999;
+    f.settings.computer.workspaces.push({
+      ...structuredClone(f.settings.computer.workspaces[0]!),
+      workspaceId: "second-workspace",
+    });
+    const dispatch = run.impl!;
+    run.impl = async (...values: unknown[]) => {
+      const verified = await dispatch(...values);
+      f.replaceSettings(
+        (next) =>
+          void (next.setup.computer.verified!.workspaceId = "second-workspace"),
       );
       return verified;
     };

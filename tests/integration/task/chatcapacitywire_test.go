@@ -44,8 +44,8 @@ func TestChatDispatchCapacityKeepsSixthQueuedBeforeAnyEffect(t *testing.T) {
 	if len(f.journal.entries) != before || f.physical.prepares != 5 || f.physical.sends != 5 || f.count("reserve") != 5 || f.count("dispatch") != 5 {
 		t.Fatal("sixth capacity check caused an effect")
 	}
-	state := taskWireTestData[wire.ChatSubmissionState](t, peer.call("chat.conversation.submission", "", chatComputerWireJSON(t, wire.ChatHandleRequest{HandleId: sixth.HandleId})), "ChatSubmissionState")
-	if state.Handle != sixth || state.State != "not-dispatched" {
+	state := taskWireTestData[wire.ChatState](t, peer.call("chat.conversation.state", "", chatComputerWireJSON(t, wire.ChatHandleRequest{HandleId: sixth.HandleId})), "ChatState")
+	if state.Handle != sixth || state.Phase != "pending" || state.HasResult {
 		t.Fatal("sixth queued identity lost", state)
 	}
 }

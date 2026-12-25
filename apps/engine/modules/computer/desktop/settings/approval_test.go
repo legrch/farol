@@ -325,7 +325,7 @@ func TestReadIntentUsesOnlyPublishedRootsAndOriginalExpiry(t *testing.T) {
 	}
 }
 
-// readIntentPolicy narrows an approval as the composed relay does, with the
+// readIntentPolicy narrows an approval as the composed read intent does, with the
 // desktop ID rule and the store's refusal.
 func readIntentPolicy(a authority.Approval, ids []string) (authority.Policy, error) {
 	return intentsvc.Policy(a, ids, envelope.ValidID, workspacect.StoreUnavailable)

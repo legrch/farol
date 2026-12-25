@@ -687,7 +687,7 @@ it("generates one immutable method effect authority for both peers", () => {
     "core.handshake",
     "core.status",
     "computer.workspace.read",
-    "release.status",
+    "task.status",
   ]) {
     expect(knownMethod(method)).toBe(true);
     expect(requiresOperationID(method)).toBe(false);
@@ -896,7 +896,7 @@ describe("recovery archive observations", () => {
   it("keeps stored data separate from accepted history and effect methods", () => {
     expect(validate("ChatArchiveReply", stored)).toBe(true);
     expect(validate("ChatHistoryResult", stored)).toBe(false);
-    for (const method of ["chat.archive.list", "chat.archive.read"]) {
+    for (const method of ["chat.retired.list", "chat.retired.read"]) {
       expect(knownMethod(method)).toBe(true);
       expect(requiresOperationID(method)).toBe(false);
     }

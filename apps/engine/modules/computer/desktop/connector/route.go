@@ -54,6 +54,23 @@ func Owned(present ...bool) error {
 	return nil
 }
 
+// ChatHost is what composition reads of the Chat host whose turns the read
+// intents of a root become.
+type ChatHost struct {
+	Facade bool
+	Peer   wire.Context
+	Owner  string
+}
+
+// Serves refuses a Chat host without its facade, or one of another backend or
+// owner than the Computer root.
+func (h ChatHost) Serves(peer wire.Context, owner string) error {
+	if !h.Facade || h.Peer != peer || h.Owner != owner {
+		return workspacect.StoreUnavailable()
+	}
+	return nil
+}
+
 // Holder keeps the one route an admission of a root installed, under that
 // root's state gate. A wire ID selects none of it.
 type Holder struct {

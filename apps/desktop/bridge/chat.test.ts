@@ -4,140 +4,141 @@ import type { Client } from "./client.ts";
 import {
   requiresOperationID,
   type ChatHandle,
-  type ChatSubmissionState,
-  type Outcome,
+  type ChatState,
   type Json,
+  type Outcome,
 } from "./wire.ts";
-// Controlled transport only. State cannot authorize replay or guard release.
+const context = { profileId: "profile", backendGeneration: "generation" };
 const handle: ChatHandle = {
-  handleId: "handle",
+  handleId: "h",
   binding: {
-    profileId: "profile",
-    backendGeneration: "backend",
+    ...context,
     ownerId: "owner",
     sessionId: "session",
     taskId: "task",
-    taskEpoch: "9007199254740993",
+    taskEpoch: "1",
     participantId: "participant",
     turnId: "turn",
-    operationId: "create",
-    turnGeneration: "18446744073709551615",
+    operationId: "operation",
+    turnGeneration: "1",
   },
 };
-function fixture(
-  state: ChatSubmissionState["state"] = "not-dispatched",
-  mutate: (o: Outcome) => Outcome = (o) => o,
-) {
-  const context = { profileId: "profile", backendGeneration: "backend" };
+const state: ChatState = {
+  handle,
+  conversationId: "conversation",
+  phase: "delivered",
+  hasResult: true,
+  deliveryAcknowledged: true,
+  lifecycleSettled: true,
+  released: true,
+  followReady: true,
+};
+function fixture(change: (o: Outcome) => Outcome = (o) => o) {
   const request = vi.fn<Client["request"]>(
     async (_method, _body, options = {}) =>
-      mutate({
+      change({
         status: "ok",
         requestId: options.id!,
         context: { ...context },
-        data: { handle: structuredClone(handle), state } as unknown as Json,
+        data: structuredClone(state) as unknown as Json,
       }),
   );
   return {
+    request,
     bridge: new ChatBridge({
       request,
       verifiedContext: context,
     } as unknown as Client),
-    request,
   };
 }
-describe("Chat submission observation bridge", () => {
-  it.each(["not-dispatched", "intent-committed", "unknown"] as const)(
-    "reads %s without issuing an effect",
-    async (state) => {
-      const f = fixture(state);
-      expect(await f.bridge.submission(handle)).toEqual({ handle, state });
-      expect(f.request.mock.calls).toHaveLength(1);
-      const [method, body, options] = f.request.mock.calls[0]!;
-      expect(method).toBe("chat.conversation.submission");
-      expect(body).toEqual({ handleId: handle.handleId });
-      expect(requiresOperationID(method)).toBe(false);
-      expect(options?.operationId).toBeUndefined();
-    },
-  );
-  it.each(["handleId", "taskId", "taskEpoch", "turnGeneration"])(
-    "refuses crossed %s",
-    async (field) => {
-      const f = fixture("not-dispatched", (o) => {
-        const crossed = { ...handle, binding: { ...handle.binding } };
-        if (field === "handleId") crossed.handleId = "other";
-        else
-          (crossed.binding as Record<string, string>)[field] =
-            field === "taskId" ? "other" : "2";
+describe("Go conversation state projection bridge", () => {
+  it("reads without an effect operation and preserves exact Go status", async () => {
+    const f = fixture();
+    expect(await f.bridge.state(handle)).toEqual(state);
+    expect(requiresOperationID("chat.conversation.state")).toBe(false);
+    const [method, body, options] = f.request.mock.calls[0]!;
+    expect(method).toBe("chat.conversation.state");
+    expect(body).toEqual({ handleId: handle.handleId });
+    expect(options?.operationId).toBeUndefined();
+  });
+  it.each([
+    "handle",
+    "task",
+    "turn",
+    "profile",
+    "generation",
+    "operation",
+    "request",
+  ])("rejects crossed %s", async (field) => {
+    const f = fixture((o) => {
+      if (field === "profile" || field === "generation")
         return {
           ...o,
-          data: { handle: crossed, state: "not-dispatched" } as unknown as Json,
+          context: {
+            ...context,
+            ...(field === "profile"
+              ? { profileId: "crossed" }
+              : { backendGeneration: "crossed" }),
+          },
         };
-      });
-      await expect(f.bridge.submission(handle)).rejects.toMatchObject({
-        state: "unknown",
-        code: "chat_submission_handle_crossed",
-      });
-      expect(f.request).toHaveBeenCalledTimes(1);
-    },
-  );
-  it.each(["requestId", "operationId", "profileId", "backendGeneration"])(
-    "refuses wrong common %s",
-    async (field) => {
-      const f = fixture("unknown", (o) =>
-        field === "profileId" || field === "backendGeneration"
-          ? { ...o, context: { ...o.context, [field]: "other" } }
-          : { ...o, [field]: "other" },
-      );
-      await expect(f.bridge.submission(handle)).rejects.toMatchObject({
-        state: "unknown",
-        code: "chat_response_context",
-      });
-      expect(f.request).toHaveBeenCalledTimes(1);
-    },
-  );
-  it.each(["released", "sent", "completed"])(
-    "rejects invented %s classification",
-    async (state) => {
-      const f = fixture("unknown", (o) => ({
-        ...o,
-        data: { handle, state } as unknown as Json,
-      }));
-      await expect(f.bridge.submission(handle)).rejects.toMatchObject({
-        state: "unknown",
-        code: "chat_response_invalid",
-      });
-      expect(f.request).toHaveBeenCalledTimes(1);
-    },
-  );
-  it("does not interpret transport failure as not-dispatched", async () => {
-    const f = fixture("unknown", (o) => ({
-      ...o,
-      status: "unknown",
-      code: "controlled-lost-reply",
-      data: null,
-    }));
-    await expect(f.bridge.submission(handle)).rejects.toMatchObject({
+      if (field === "operation") return { ...o, operationId: "unexpected" };
+      if (field === "request") return { ...o, requestId: "crossed" };
+      const h = structuredClone(handle);
+      const altered =
+        field === "handle"
+          ? { ...h, handleId: "crossed" }
+          : {
+              ...h,
+              binding: {
+                ...h.binding,
+                ...(field === "task"
+                  ? { taskId: "crossed" }
+                  : { turnId: "crossed" }),
+              },
+            };
+      return { ...o, data: { ...state, handle: altered } as unknown as Json };
+    });
+    await expect(f.bridge.state(handle)).rejects.toMatchObject({
       state: "unknown",
-      code: "controlled-lost-reply",
     });
     expect(f.request).toHaveBeenCalledTimes(1);
   });
-  it("captures nested handle identity before the transport await", async () => {
+  it("does not repair unavailable owning state", async () => {
+    const f = fixture((o) => ({
+      requestId: o.requestId,
+      context: o.context,
+      status: "unknown",
+      code: "CHAT_LIFECYCLE_UNSETTLED",
+    }));
+    await expect(f.bridge.state(handle)).rejects.toMatchObject({
+      state: "unknown",
+      code: "CHAT_LIFECYCLE_UNSETTLED",
+    });
+    expect(f.request).toHaveBeenCalledTimes(1);
+  });
+  it("rejects a data shape that Go does not have", async () => {
+    const f = fixture((o) => ({
+      ...o,
+      data: { ...state, invented: true } as unknown as Json,
+    }));
+    await expect(f.bridge.state(handle)).rejects.toMatchObject({
+      state: "unknown",
+      code: "chat_response_invalid",
+    });
+    expect(f.request).toHaveBeenCalledTimes(1);
+  });
+  it("captures the nested handle identity before the transport await", async () => {
     const selected = { ...handle, binding: { ...handle.binding } };
-    const f = fixture("intent-committed", (o) => {
+    const f = fixture((o) => {
       selected.binding.taskId = "changed";
       return o;
     });
-    expect(await f.bridge.submission(selected)).toEqual({
-      handle,
-      state: "intent-committed",
-    });
+    expect(await f.bridge.state(selected)).toEqual(state);
   });
   it("refuses an invalid authority-shaped handle before transport", async () => {
     const f = fixture();
     await expect(
-      f.bridge.submission({ ...handle, root: "/" } as ChatHandle),
+      f.bridge.state({ ...handle, root: "/" } as ChatHandle),
     ).rejects.toMatchObject({ state: "refused" });
     expect(f.request).not.toHaveBeenCalled();
   });

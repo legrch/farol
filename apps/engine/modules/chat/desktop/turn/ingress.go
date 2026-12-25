@@ -93,12 +93,9 @@ func (s *Ingress) Methods() map[string]envelope.Method {
 		"chat.conversation.create":         {Handle: s.serveCreate},
 		"chat.conversation.observe":        {Concurrent: true, Handle: s.serveObserve},
 		"chat.conversation.state":          {Handle: s.serveState},
-		"chat.conversation.submission":     {Handle: s.serveSubmission},
 		"chat.conversation.result":         {Handle: s.serveResult},
 		"chat.conversation.events":         {Handle: s.serveEvents},
 		"chat.conversation.result.ack":     {Handle: s.serveResultAck},
 		"chat.conversation.frame.ack":      {Handle: s.serveFrameAck},
-		"chat.conversation.cancel":         {Concurrent: true, Handle: s.serveCancel},
-		"chat.conversation.resume":         {Concurrent: true, Handle: s.serveResume},
 	}
 }

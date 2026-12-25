@@ -301,23 +301,34 @@ describe("the settings document bridge", () => {
       code: undefined,
       recovery: null,
       stored: undefined,
-      attempted: undefined,
+      begun: undefined,
       evidence: undefined,
     });
     expect(h.shown).toEqual(["2"]);
 
-    const asked = h.documents.custody("attempted", {
-      challengeSha256: "a".repeat(64),
-    });
-    expect(custody("attempted")[0]!.operationId).toBeUndefined();
-    custody("attempted")[0]!.answer({
+    const begun = {
+      scope: {
+        tunnelId: "t",
+        connectorGeneration: "1",
+        computerGeneration: "1",
+        runtimeGeneration: "b".repeat(64),
+        challengeSha256: "a".repeat(64),
+        buildId: "c".repeat(64),
+        appName: "Farol",
+      },
+      prompt: "Go's text",
+    };
+    const asked = h.documents.custody("begin", { scope: begun.scope });
+    expect(custody("begin")[0]!.body).toEqual({ scope: begun.scope });
+    expect(custody("begin")[0]!.operationId).toBeUndefined();
+    custody("begin")[0]!.answer({
       data: {
         status: "done",
         state: state("2"),
-        attempted: true,
+        begun,
       } as unknown as Json,
     });
-    await expect(asked).resolves.toMatchObject({ attempted: true });
+    await expect(asked).resolves.toMatchObject({ status: "done", begun });
 
     // A consumed operation says nothing about the key, and a lost answer
     // leaves the recovery unsaid.
@@ -333,9 +344,9 @@ describe("the settings document bridge", () => {
     }
     expect(custody("settle")).toHaveLength(2);
     await expect(
-      h.documents.custody("attempted", { challengeSha256: 1 } as never),
+      h.documents.custody("begin", { scope: 1 } as never),
     ).resolves.toEqual({ status: "refused", code: "SETTINGS_INPUT_INVALID" });
-    expect(custody("attempted")).toHaveLength(1);
+    expect(custody("begin")).toHaveLength(1);
   });
 
   it("refuses what the wire cannot carry, without a request", async () => {
