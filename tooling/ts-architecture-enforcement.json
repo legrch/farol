@@ -427,11 +427,6 @@
     },
     {
       "code": "TS_FOLDER_WORD",
-      "file": "src/pkg/caller-relay",
-      "detail": "Folder name is not one lowercase word: caller-relay"
-    },
-    {
-      "code": "TS_FOLDER_WORD",
       "file": "src/pkg/model-route",
       "detail": "Folder name is not one lowercase word: model-route"
     },
@@ -459,11 +454,6 @@
       "code": "TS_LAYER_FOLDER",
       "file": "src/modules/chat/contract",
       "detail": "Folder outside the TS1 module tree: contract (target contracts/<feature>)"
-    },
-    {
-      "code": "TS_LAYER_FOLDER",
-      "file": "src/modules/chat/infra/client",
-      "detail": "Folder outside the TS1 module tree: infra/client (target infra/clients/<system>)"
     },
     {
       "code": "TS_LAYER_FOLDER",

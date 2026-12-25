@@ -157,7 +157,7 @@ export function machine(engine: DeskEngine, parent: string) {
       ),
     { mode: 0o700 },
   );
-  const paths = desktopStatePaths({ userData: at("data"), tmpdir: at("t") });
+  const paths = desktopStatePaths({ userData: at("data") });
   fs.mkdirSync(paths.state, { mode: 0o700 });
   const calls = () =>
     (fs.existsSync(path.join(home, "client.log"))

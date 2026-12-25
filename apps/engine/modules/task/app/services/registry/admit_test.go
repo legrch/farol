@@ -18,7 +18,7 @@ func TestAdmitMakesTheIdentitiesItDoesNotHave(t *testing.T) {
 		t.Fatalf("%+v %+v", first.Revision, task)
 	}
 	w.ids.failure = errors.New("no entropy")
-	_, err = w.s.Admit(background, AdmitCommand{})
+	_, err := w.s.Admit(background, AdmitCommand{})
 	refused(t, err, ErrUnavailable)
 	if w.read().Revision != 1 || w.disk.saves != 1 || w.lease.holding() {
 		t.Fatal(w.read().Revision, w.disk.saves, w.lease.holding())

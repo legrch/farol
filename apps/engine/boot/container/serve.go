@@ -295,9 +295,8 @@ func (r *nativeRuntime) release() error {
 			_, err := s.FreezeAdmissions(context.Background(), chatlifecycle.FreezeAdmissionsCommand{})
 			return err
 		}),
-		// The contexts and the live tasks are given up once everything that works in
-		// this run is joined, and before the claim and the profile, which a
-		// successor takes first: it then finds them free.
+		// The contexts and the live tasks go once all work of the run is joined, and
+		// before the claim and the profile, which a successor takes first.
 		sealContexts(r.contexts),
 		desktoplifetime.Owned(r.liveTasks, func(s *registry.Service) error {
 			_, err := s.Close(context.Background(), registry.CloseCommand{})

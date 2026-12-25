@@ -38,8 +38,7 @@ async function run() {
   const build = json("build-identity.json");
   const declaration = json("core-artifact.json");
   const userData = app.getPath("userData");
-  const statePaths = () =>
-    desktopStatePaths({ userData, tmpdir: app.getPath("temp") });
+  const statePaths = () => desktopStatePaths({ userData });
   const none = () => undefined;
   const nothing = async () => undefined;
   const no = () => false;

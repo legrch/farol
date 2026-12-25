@@ -210,7 +210,7 @@ describe("privileged IPC registration contract", () => {
     // The kind each registration has always had: only the layout report is a
     // one-way send; every other channel answers its caller.
     expect(found.map((entry) => entry.kind)).toEqual([
-      ...Array<Kind>(13).fill("handle"),
+      ...Array<Kind>(12).fill("handle"),
       "on",
     ]);
 

@@ -130,7 +130,6 @@ it("records the MCP process into the log Desktop reads, under the owner's names"
   const desktop = new OperationsStore(() => log.link);
   ports.lifecycleRoot = desktopStatePaths({
     userData,
-    tmpdir: os.tmpdir(),
   }).secureMcpLaunch;
   const once = vi.spyOn(process, "once").mockReturnValue(process);
   vi.spyOn(process.stdin, "once").mockReturnValue(process.stdin);

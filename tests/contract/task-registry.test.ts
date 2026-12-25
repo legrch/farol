@@ -37,7 +37,7 @@ beforeAll(() => {
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
 const launch = (stateDirectory: string): Promise<Client> =>
-  spawnCore(executable, "profile", "task-registry-cpu", 15_000, {
+  spawnCore(executable, "profile", "task-registry-peer", 15_000, {
     profile: {
       beforeSpawn: () => ({
         state: "qualified",

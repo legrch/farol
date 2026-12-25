@@ -37,9 +37,8 @@ function fixture(owner: object = {}, agentInputs = "/nonexistent") {
 }
 
 describe("task thread assembly", () => {
-  it("builds with no controller", () => {
-    const { thread, connectContextSession } = fixture();
-    expect(thread.contextHost.controller.get()).toBeNull();
+  it("opens no context session by being built", () => {
+    const { connectContextSession } = fixture();
     expect(connectContextSession).not.toHaveBeenCalled();
   });
 
