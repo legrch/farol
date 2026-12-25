@@ -1,14 +1,18 @@
 package install
 
-import "encoding/json"
+import (
+	"encoding/json"
+
+	"github.com/legrch/farol/apps/engine/modules/release/domain/record"
+)
 
 // object decodes a JSON object with exactly the required keys and no key
-// outside required and optional. The installed startup consumer parses the
+// outside required and optional. No key is named twice at any depth. The installed startup consumer parses the
 // same shapes; keep these checks aligned with SavedReceipt, Journal and
 // parseRetainedGithubReleaseManifest.
 func object(raw []byte, required, optional []string) (map[string]json.RawMessage, bool) {
 	var value map[string]json.RawMessage
-	if json.Unmarshal(raw, &value) != nil || value == nil {
+	if json.Unmarshal(raw, &value) != nil || value == nil || !record.Readable(raw) || record.RepeatedKey(raw) {
 		return nil, false
 	}
 	allowed := make(map[string]bool, len(required)+len(optional))

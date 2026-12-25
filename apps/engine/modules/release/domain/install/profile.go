@@ -5,6 +5,8 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"strconv"
+
+	"github.com/legrch/farol/apps/engine/modules/release/domain/record"
 )
 
 // An empty slot may retain a completed update profile after the app was
@@ -172,7 +174,7 @@ func AdoptedBaseline(raw []byte, profile string, candidate Manifest) bool {
 		}
 	}
 	adoptedAt, valid := text(fields, "adoptedAt")
-	if !valid || len(adoptedAt) > 64 {
+	if !valid || !record.Fits(adoptedAt, 0, 64) {
 		return false
 	}
 	values, valid := ManifestValues(fields["manifest"], false)
@@ -237,16 +239,16 @@ func savedReceipt(raw []byte, saved Saved) bool {
 		}
 	}
 	handle, valid := text(fields, "handle")
-	if !valid || len(handle) == 0 || len(handle) > 4096 {
+	if !valid || !record.Fits(handle, 0, 4096) {
 		return false
 	}
 	observed, valid := text(fields, "observedAt")
-	if !valid || len(observed) > 64 {
+	if !valid || !record.Fits(observed, 0, 64) {
 		return false
 	}
 	if _, exists := fields["notes"]; exists {
 		notes, valid := text(fields, "notes")
-		if !valid || len(notes) > 4096 {
+		if !valid || !record.Fits(notes, 0, 4096) {
 			return false
 		}
 	}
@@ -274,7 +276,7 @@ func savedReceipt(raw []byte, saved Saved) bool {
 		return false
 	}
 	start, valid := text(helperFields, "processStart")
-	return valid && saved.Helper.ProcessStart != nil && start == *saved.Helper.ProcessStart && len(start) >= 1 && len(start) <= 128
+	return valid && saved.Helper.ProcessStart != nil && start == *saved.Helper.ProcessStart && record.Fits(start, 1, 128)
 }
 
 func savedJournal(raw []byte, journal Journal) bool {

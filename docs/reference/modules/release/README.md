@@ -331,8 +331,10 @@ journal has an encoder. All 77 independent record vectors agree with the frozen
 TS closed schemas plus exact operation binding. Parsing/encoding does not read a
 live profile, verify a package, acquire a lease, persist an intent or settle a child.
 Malformed UTF-8/unpaired UTF-16 escapes are refused rather than silently replacing
-identity bytes. The existing TS schemas' optional/null and UTF-16 string bounds
-remain explicit. The codec itself has no physical file access; the journal
+identity bytes, and a key repeated at any depth refuses the record, as in TS.
+The existing TS schemas' optional/null and string bounds, counted in code points,
+remain explicit. `domain/record` holds these checks for the codecs and for the
+installer's own parser in `domain/install`. The codec itself has no physical file access; the journal
 writer that publishes its bytes is described in [journal persistence](journal.md).
 Promotion and closed-repair receipt records are still later parity work.
 
