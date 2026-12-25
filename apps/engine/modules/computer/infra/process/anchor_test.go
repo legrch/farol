@@ -547,7 +547,7 @@ func TestWatchdogNamesNoDetailOfAFailedStart(t *testing.T) {
 // arrives before the close.
 func TestWatchdogStopsTheCommandAndThenItsGroup(t *testing.T) {
 	r := newAnchorRun(t, "")
-	r.shell(`/bin/sh -c 'trap "echo tail; exit 0" TERM; echo up; while :; do sleep 1; done' & wait`)
+	r.shell(`/bin/sh -c 'trap "echo tail; exit 0" TERM; echo up; while :; do sleep 0.05; done' & wait`)
 	r.printed("up")
 	must(t, r.order("stop"))
 	must(t, r.order("stop")) // Counts once.
