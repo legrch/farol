@@ -25,7 +25,6 @@ import {
 } from "./command-eligibility";
 import {
   actionFeedback,
-  connectRefusal,
   feedbackPage,
   intention,
   retainedSetupIntents,
@@ -437,10 +436,7 @@ export function Settings({
   };
   const pageFeedback = feedback.pages[feedbackPage(snapshot.destination)];
   const folderReason =
-    setupStep === "folders"
-      ? (connectRefusal(pageFeedback?.result) ??
-        folderRefusal(pageFeedback?.result))
-      : null;
+    setupStep === "folders" ? folderRefusal(pageFeedback?.result) : null;
   const gate =
     setupStep && !down
       ? setupStepCheck(

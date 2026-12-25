@@ -1,17 +1,12 @@
-import type {
-  ApprovedProductWorkspace,
-  WorkspaceRootIdentity,
-} from "../../pkg/product-settings/contract";
+import type { ApprovedProductWorkspace } from "../../pkg/product-settings/contract";
 
-// The composition every desktop Computer call goes through: which of the
-// workspace's paths are denied, and which folder identity the helper must still
-// find at the approved path.
+// Which of the workspace's paths are denied.
 //
 // S35-TA-4: this used to sit inline in `main.ts`, which exports nothing and
 // which no test loads, so its call sites were unpinnable by construction.
 // The adapters underneath are thoroughly tested — but they are tested against
 // descriptors the tests build themselves, so a composition that handed them
-// the wrong denied list or a stale identity would not have failed anything.
+// the wrong denied list would not have failed anything.
 // Same reason the registry's durable writes were moved out: a replica in a test
 // proves only that the replica is right.
 
@@ -25,8 +20,7 @@ import type {
  * "exclude nothing". `ApprovedProductWorkspaceSchema` used to exempt
  * `excluded === workspace.root` from "exclusion escapes root"; S35-TA-4
  * removed that exemption, so the one shape this function cannot express is
- * now invalid settings and never reaches it. `workspaceRootIsExcluded` below
- * remains as the detector for that shape.
+ * now invalid settings and never reaches it.
  */
 export function workspaceDeniedPaths(
   workspace: ApprovedProductWorkspace,
@@ -35,39 +29,4 @@ export function workspaceDeniedPaths(
   return workspace.excludedPaths.flatMap((excluded) =>
     excluded.startsWith(prefix) ? [excluded.slice(prefix.length)] : [],
   );
-}
-
-/**
- * Whether this workspace's exclusions name the approved root itself — the
- * one exclusion `workspaceDeniedPaths` cannot express as a relative prefix.
- * See the gap described above.
- */
-export function workspaceRootIsExcluded(
-  workspace: ApprovedProductWorkspace,
-): boolean {
-  return workspace.excludedPaths.includes(workspace.root);
-}
-
-/**
- * Every desktop helper call names the workspace's own exclusions and the
- * folder identity the owner verified, so a folder that has since replaced it
- * at the same path is refused instead of trusted. There is no call without
- * one: the identity is a required argument, not an optional field a caller
- * can forget.
- */
-// The return type is inferred on purpose: `exactOptionalPropertyTypes` makes
-// the conditional `gitMetadata` spread below mean "absent", and writing the
-// shape out by hand would widen it to "present or undefined", which the
-// readonly-workspace port refuses.
-export function workspaceDescriptor(
-  workspace: ApprovedProductWorkspace,
-  rootIdentity: WorkspaceRootIdentity,
-) {
-  return {
-    workspaceId: workspace.workspaceId,
-    root: workspace.root,
-    deniedPaths: workspaceDeniedPaths(workspace),
-    approvedRoot: { path: workspace.root, ...rootIdentity },
-    ...(workspace.gitMetadata ? { gitMetadata: workspace.gitMetadata } : {}),
-  };
 }
