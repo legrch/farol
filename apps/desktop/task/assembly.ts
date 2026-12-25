@@ -30,10 +30,14 @@ type SurfacePorts = TaskSurfacePorts<ProductTaskCommandResult>;
 type DemoPorts = Parameters<typeof createProductTasksState>[0];
 export type TaskAssemblyPorts = Pick<
   ThreadAssemblyPorts,
-  "contextOwnerId" | "contextProviderProfileId" | "contextModel" | "callerRelay"
+  | "contextOwnerId"
+  | "contextProviderProfileId"
+  | "contextModel"
+  | "callerRelay"
+  | "agentInputs"
 > &
   Readonly<{
-    /** A task changed: Go is told whether one still names a running Agent. */
+    /** A task changed: Go is told whether one still owes an Agent's result. */
     agentChanged: () => void;
     // The Go core, which owns the live tasks and the Route B turns; null while
     // there is none.
@@ -257,6 +261,7 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
     liveTaskRoutes,
     admissionReady: ports.chatGptTaskAdmissionReady,
     callerRelay: ports.callerRelay,
+    agentInputs: ports.agentInputs,
     publishTasksState,
     openLiveTaskSurface,
     createLiveChatGptRoute,

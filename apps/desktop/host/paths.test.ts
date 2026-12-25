@@ -44,6 +44,7 @@ describe("desktopStatePaths", () => {
       codexHostProbe: `${s}/codex-host-probe`,
       codexHostRuntime: `${s}/codex-host-runtime`,
       workspaceMutations: `${s}/workspace-mutations`,
+      productAgentInputs: `${s}/product-agent-inputs`,
       callerRelay: `/var/folders/t/farol-relay-${relay}`,
     });
   });

@@ -362,6 +362,7 @@ function main(
     contextProviderProfileId: "profile",
     contextModel: "model",
     callerRelay: () => null,
+    agentInputs: () => "/nonexistent/product-agent-inputs",
     window: () => ({
       webContents: {
         send: (
