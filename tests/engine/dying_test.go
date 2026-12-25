@@ -70,8 +70,9 @@ func TestAKillDuringAConnectorReadRepeatsNothing(t *testing.T) {
 	c.discover()
 	query := map[string]any{"workspaceId": fx.folder, "relativePath": "tree", "pattern": "needle"}
 	// An access time does not tell who read. On a hosted Mac these files were
-	// read while no engine ran, so there the whole of it is tried again: an engine
-	// that repeats a search by itself does so after each kill, a stranger does not.
+	// read while no engine ran, so there the whole of it is tried again.
+	// The Mac thus finds only a search repeated after every kill; Linux, which
+	// judges the first round, finds one that is repeated now and then.
 	rounds := 1
 	if runtime.GOOS == "darwin" {
 		rounds = 5
@@ -101,7 +102,7 @@ func TestAKillDuringAConnectorReadRepeatsNothing(t *testing.T) {
 			break
 		}
 		if round == rounds {
-			t.Fatalf("%d files were read over the next engine, in each of %d rounds", got, rounds)
+			t.Fatalf("%d files were read over the next engine, which was asked for nothing (rounds: %d)", got, rounds)
 		}
 		t.Logf("round %d: %d files were read over the next engine", round, got)
 	}
