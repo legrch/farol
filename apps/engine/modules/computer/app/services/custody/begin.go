@@ -40,6 +40,11 @@ func (s *Service) Begin(ctx context.Context, query BeginQuery) (*BeginResult, er
 	if err != nil {
 		return refused(codeUnavailable)
 	}
+	// The app is chosen for one connector generation, so a scope that moved can
+	// leave no app: a check that began says that it moved, not what is missing.
+	if query.Scope != nil && !query.Scope.Claimable(record) {
+		return refused(codeChanged)
+	}
 	if _, chosen := record.Connector.SelectedApp(); !chosen {
 		return refused(codeTarget)
 	}

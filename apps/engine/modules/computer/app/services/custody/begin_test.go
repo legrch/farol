@@ -107,17 +107,20 @@ func TestACheckThatBeganStopsWhenItsScopeMoved(t *testing.T) {
 			s, f := running(t)
 			scope := begin(t, s, BeginQuery{}).Scope
 			f.document = f.document.With(move.path, move.value)
-			if out := begin(t, s, BeginQuery{Scope: &scope}); out.Status != Refused {
-				t.Fatal(out.Status, out.Scope)
-			}
+			want(t, begin(t, s, BeginQuery{Scope: &scope}).Outcome, Refused, "CONNECTOR_APP_VERIFICATION_STATE_CHANGED")
 			if len(f.calls) != 0 {
 				t.Fatal(f.calls)
 			}
 		})
 	}
-	// Another tunnel client that is ready too is another check.
+	// A client that ended moved no setting.
 	s, f := running(t)
 	scope := begin(t, s, BeginQuery{}).Scope
+	f.running = false
+	want(t, begin(t, s, BeginQuery{Scope: &scope}).Outcome, Refused, "CONNECTOR_APP_VERIFICATION_NOT_READY")
+	// Another tunnel client that is ready too is another check.
+	s, f = running(t)
+	scope = begin(t, s, BeginQuery{}).Scope
 	f.document = f.document.With("connectors.secureMcp.runtime.runtimeGeneration", receipt).
 		With("connectors.secureMcp.challenge.runtimeGeneration", receipt)
 	want(t, begin(t, s, BeginQuery{Scope: &scope}).Outcome, Refused, "CONNECTOR_APP_VERIFICATION_STATE_CHANGED")

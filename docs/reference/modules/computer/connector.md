@@ -434,9 +434,10 @@ either.
 | `Begin` refuses, first cause first                                        | Code                                           |
 | ------------------------------------------------------------------------- | ---------------------------------------------- |
 | The settings cannot be read                                               | `SETTINGS_UNAVAILABLE`                         |
+| The check began over a scope that no longer stands                        | `CONNECTOR_APP_VERIFICATION_STATE_CHANGED`     |
 | No ChatGPT app is chosen                                                  | `CONNECTOR_APP_TARGET_REQUIRED`                |
 | No ready, running connector of this build over a prepared challenge       | `CONNECTOR_APP_VERIFICATION_NOT_READY`         |
-| The scope asked for, or the separate check's, is not the one that stands  | `CONNECTOR_APP_VERIFICATION_STATE_CHANGED`     |
+| The separate check's scope is not the one that stands                     | `CONNECTOR_APP_VERIFICATION_STATE_CHANGED`     |
 | An earlier check has no known outcome, and this one is not a separate one | `CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN`   |
 | The claims cannot be read                                                 | `CONNECTOR_APP_VERIFICATION_STATE_UNAVAILABLE` |
 | The challenge was claimed                                                 | `CONNECTOR_APP_VERIFICATION_ALREADY_ATTEMPTED` |

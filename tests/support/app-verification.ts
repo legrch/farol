@@ -30,8 +30,14 @@ export function appVerificationBegun(
   const { runtime, challenge, tunnelId } = connector;
   const appName = selectedConnectorApp(connector);
   const workspaceId = connectorWorkspaceSelection(settings);
+  // A check that began says that its scope moved, not what is missing now.
+  const missing = (said: Said) =>
+    asked.scope ? refused("STATE_CHANGED") : said;
   if (appName === null)
-    return { status: "refused", code: "CONNECTOR_APP_TARGET_REQUIRED" };
+    return missing({
+      status: "refused",
+      code: "CONNECTOR_APP_TARGET_REQUIRED",
+    });
   if (
     !runtime ||
     !challenge ||
@@ -39,7 +45,7 @@ export function appVerificationBegun(
     workspaceId === undefined ||
     challenge.runtimeGeneration !== runtime.runtimeGeneration
   )
-    return refused("NOT_READY");
+    return missing(refused("NOT_READY"));
   const scope = {
     tunnelId,
     connectorGeneration: String(connector.generation),

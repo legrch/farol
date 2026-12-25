@@ -19,6 +19,7 @@ const owners = [
 // The files of those packages that answer none of these commands, each with what
 // it answers instead. Every other file of theirs is read, a new one included.
 const elsewhere = new Map([
+  ["app/services/custody/begin.go", "whether the ChatGPT app's check goes on"],
   ["app/services/custody/claim.go", "the claim of the ChatGPT app's check"],
   ["app/services/custody/proof.go", "the proof of the ChatGPT app"],
   ["app/services/connection/health.go", "the health check, a client's choice"],
