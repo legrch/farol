@@ -399,7 +399,7 @@ it.each([
   [
     "refused",
     "CONNECTION_CHECK_ALREADY_ATTEMPTED",
-    "Reconnect to prepare a new challenge",
+    "Reconnect to prepare a new challenge: choose Prepare new test in Setup under Add to ChatGPT",
   ],
   ["refused", "CONNECTION_CHECK_BLOCKED", "quit and reopen Farol"],
 ] as const)(

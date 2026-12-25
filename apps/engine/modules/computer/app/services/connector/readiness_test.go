@@ -1,0 +1,156 @@
+package connector_test
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
+	check "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+)
+
+// workDocument is a connector that was not verified yet, over the one verified
+// folder "work". #C stands for the digest of the challenge it was started with.
+const workDocument = `{"revision":7,
+"computer":{"generation":1,"workspaces":[{"workspaceId":"work"}]},
+"connectors":{"secureMcp":{"generation":1,"profile":"farol","tunnelId":"tunnel","tunnelClient":{"protocol":"p"},"credential":"stored",
+ "chatgptApp":{"name":"app","tunnelId":"tunnel","connectorGeneration":1},
+ "runtime":{"state":"ready","runtimeGeneration":"live","computerGeneration":1,"buildId":"build","connectorGeneration":1,"observedAt":"t"},
+ "challenge":{"value":"v","challengeSha256":"#C","runtimeGeneration":"live","computerGeneration":1,"buildId":"build","preparedAt":"t"},
+ "attachment":null,"lastVerifiedAttachment":null}},
+"setup":{"computer":{"verified":{"configRevision":1,"workspaceId":"work"}},
+ "connect":{"visited":true,"skipped":false,"configured":true,"reachable":"reachable","verified":null,"needsAction":null,"unavailable":null,"outcomeUnknown":false}}}`
+
+// readyDouble is the settings and the process a check asks.
+type readyDouble struct {
+	document             *document.Object
+	running, unconfirmed bool
+}
+
+func (d *readyDouble) Current(context.Context) *document.Object { return d.document }
+func (d *readyDouble) Running(context.Context) bool             { return d.running }
+func (d *readyDouble) Unconfirmed(context.Context) bool         { return d.unconfirmed }
+
+// judging is holding over a connector that can carry a check and holds no proof.
+func judging(t *testing.T) (*connector.ConnectionCheckOwner, *checkStoreDouble, *checkNativeDouble, *slotDouble, *readyDouble) {
+	t.Helper()
+	owner, store, native, slot, _ := holding(t)
+	native.binding.ProofCurrent, native.binding.ProofDigest, native.binding.ProofWorkspaceID = false, "", ""
+	value, err := document.Decode([]byte(strings.ReplaceAll(workDocument, "#C", checkDigest)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	object, _ := value.(*document.Object)
+	ready := &readyDouble{document: object, running: true}
+	owner.Judges(connector.CheckReadiness{Records: ready, Process: ready, BuildID: "build"})
+	return owner, store, native, slot, ready
+}
+
+// A refused check leaves nothing: no attempt, no hold and the settings as they
+// were. So the same click may begin later.
+func TestACheckThatMayNotBeginStoresNothing(t *testing.T) {
+	const secure = "connectors.secureMcp."
+	for name, row := range map[string]struct {
+		change func(*readyDouble, *checkNativeDouble)
+		want   error
+	}{
+		"settings that cannot be shown": {func(d *readyDouble, _ *checkNativeDouble) { d.document = nil }, check.CheckUnreadable},
+		"settings that cannot be read": {func(d *readyDouble, _ *checkNativeDouble) {
+			d.document = d.document.With("computer.generation", "none")
+		}, check.CheckUnreadable},
+		"an unknown setup step": {func(d *readyDouble, _ *checkNativeDouble) {
+			d.document = d.document.With("setup.connect.outcomeUnknown", true)
+		}, check.CheckUnresolved},
+		"an unconfirmed process": {func(d *readyDouble, _ *checkNativeDouble) { d.unconfirmed, d.running = true, false }, check.CheckUnresolved},
+		"no tunnel": {func(d *readyDouble, _ *checkNativeDouble) {
+			d.document = d.document.With(secure+"tunnelId", nil)
+		}, check.CheckNotSetUp},
+		"a stopped client": {func(d *readyDouble, _ *checkNativeDouble) { d.running = false }, check.CheckNotRunning},
+		"another build": {func(d *readyDouble, _ *checkNativeDouble) {
+			d.document = d.document.With(secure+"runtime.buildId", "other")
+		}, check.CheckNotRunning},
+		"no app": {func(d *readyDouble, _ *checkNativeDouble) {
+			d.document = d.document.With(secure+"chatgptApp", nil)
+		}, check.CheckAppRequired},
+		"a proof over another folder": {func(_ *readyDouble, n *checkNativeDouble) {
+			n.binding.ProofCurrent, n.binding.ProofWorkspaceID = true, "other"
+		}, check.CheckOwnerChanged},
+		"a proof over no folder":                    {func(_ *readyDouble, n *checkNativeDouble) { n.binding.ProofCurrent = true }, check.CheckOwnerChanged},
+		"a connector that cannot say what it holds": {func(_ *readyDouble, n *checkNativeDouble) { n.silent = check.ErrUnknown }, check.CheckUnreadable},
+		"no challenge and no proof": {func(d *readyDouble, _ *checkNativeDouble) {
+			d.document = d.document.With(secure+"challenge", nil)
+		}, check.CheckChallengeUsed},
+		"a challenge made after the start": {func(d *readyDouble, _ *checkNativeDouble) {
+			d.document = d.document.With(secure+"challenge.challengeSha256", strings.Repeat("e", 64))
+		}, check.CheckChallengeUsed},
+	} {
+		t.Run(name, func(t *testing.T) {
+			owner, store, native, slot, ready := judging(t)
+			usual, proofless := *ready, *native
+			row.change(ready, native)
+			asked := ready.document
+			if _, first, err := owner.Claim(ctx, checkID, checkDigest); !errors.Is(err, row.want) || first {
+				t.Fatal(first, err)
+			}
+			if len(store.journal.Entries) != 0 || slot.count() != 0 || ready.document != asked {
+				t.Fatal("it left something", store.journal.Entries, slot.count())
+			}
+			*ready, *native = usual, proofless
+			if _, first, err := owner.Claim(ctx, checkID, checkDigest); err != nil || !first || slot.count() != 1 {
+				t.Fatal("the same click began nothing", first, err, slot.count())
+			}
+		})
+	}
+}
+
+// A known attempt is read again, whatever holds today, and changes nothing.
+func TestAKnownAttemptIsNotJudgedAgain(t *testing.T) {
+	owner, store, _, _, ready := judging(t)
+	taken(t, owner, claiming)
+	ready.document, ready.running, ready.unconfirmed = nil, false, true
+	if entry, first, err := owner.Claim(ctx, checkID, checkDigest); err != nil || first || entry.Phase != check.Claimed {
+		t.Fatal(entry.Phase, first, err)
+	}
+	// The identity is still judged by the journal.
+	if _, _, err := owner.Claim(ctx, checkID, strings.Repeat("f", 64)); err == nil || errors.Is(err, check.CheckUnreadable) {
+		t.Fatal(err)
+	}
+	if len(store.journal.Entries) != 1 {
+		t.Fatal(store.journal.Entries)
+	}
+}
+
+// A proof is asked for again by a status call, which needs no challenge.
+func TestAProofNeedsNoChallenge(t *testing.T) {
+	owner, _, native, _, ready := judging(t)
+	native.binding.ProofCurrent, native.binding.ProofWorkspaceID = true, "work"
+	ready.document = ready.document.With("connectors.secureMcp.challenge", nil)
+	taken(t, owner, claiming)
+}
+
+func TestTheSettingsNameTheFolderOfACheck(t *testing.T) {
+	owner, store, native, _, ready := judging(t)
+	native.binding.ProofCurrent, native.binding.ProofDigest, native.binding.ProofWorkspaceID = true, checkDigest, "work"
+	// Access that is not verified any more does not block the check.
+	ready.document = ready.document.With("setup.computer.verified.configRevision", uint64(9))
+	taken(t, owner, claiming)
+	selected := statusSelection()
+	selected.WorkspaceID = "chosen elsewhere"
+	if _, _, err := owner.Prepare(ctx, checkID, selected); err != nil || store.entry().Scope.WorkspaceID != "work" {
+		t.Fatal(err)
+	}
+	// A folder that changed since the claim is not the one of the proof.
+	owner, store, native, _, ready = judging(t)
+	native.binding.ProofCurrent, native.binding.ProofDigest, native.binding.ProofWorkspaceID = true, checkDigest, "work"
+	taken(t, owner, claiming)
+	ready.document = ready.document.With("computer.workspaces", []any{})
+	if _, _, err := owner.Prepare(ctx, checkID, statusSelection()); !errors.Is(err, check.ErrRefused) || store.entry().Phase != check.Claimed {
+		t.Fatal(err)
+	}
+	ready.document = nil
+	if _, _, err := owner.Prepare(ctx, checkID, statusSelection()); !errors.Is(err, check.ErrRefused) {
+		t.Fatal(err)
+	}
+}

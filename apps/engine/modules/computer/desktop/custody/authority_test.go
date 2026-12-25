@@ -45,3 +45,24 @@ func TestTheProcessIsWhatItsOwnersHold(t *testing.T) {
 		}
 	}
 }
+
+func TestAnEndNobodySawIsUnconfirmed(t *testing.T) {
+	for name, held := range map[string]struct {
+		tunnel client.TunnelState
+		starts starts
+		want   bool
+	}{
+		"no client":            {},
+		"a running client":     {tunnel: client.TunnelState{Running: true}},
+		"a known end":          {tunnel: client.TunnelState{Running: true, Exit: &client.TunnelExit{Exited: true, Signal: "SIGKILL"}}},
+		"an end nobody saw":    {tunnel: client.TunnelState{Running: true, Exit: &client.TunnelExit{}}, want: true},
+		"tunnel does not know": {tunnel: client.TunnelState{Unresolved: true}, want: true},
+		"a lost start":         {starts: starts{state: start.StateResult{Unresolved: true}}, want: true},
+		"no answer":            {starts: starts{err: errors.New("lost")}, want: true},
+	} {
+		process := Process{Tunnel: func() client.TunnelState { return held.tunnel }, Starts: held.starts}
+		if got := process.Unconfirmed(context.Background()); got != held.want {
+			t.Error(name, got)
+		}
+	}
+}

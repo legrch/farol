@@ -8,7 +8,6 @@ import {
   runExplicitConnectionCheck,
   ConnectionCheckRefusal,
   connectionCheckDigest,
-  connectionCheckRuntimeReady,
   type ExplicitConnectionCheck,
 } from "../../apps/desktop/connector/connection.ts";
 import { prepareConnectorCheckDocument } from "../../apps/desktop/bridge/readiness.ts";
@@ -21,6 +20,7 @@ import { connectorCheckHost } from "../support/connector-check-ports.ts";
 import { connectorVerifyHost } from "../support/connector-verify-ports.ts";
 import { connectorVerificationProof } from "../../apps/desktop/connector/proof.ts";
 import { currentConnectorAttachment } from "../../apps/desktop/connector/wait.ts";
+import { BridgeError } from "../../apps/desktop/bridge/errors.ts";
 import { ComputerBridge } from "../../apps/desktop/bridge/computer.ts";
 import { createGoComputerMcpServer } from "../../apps/desktop/bridge/mcp.ts";
 import { selectedConnectorApp } from "../../src/pkg/product-settings/connector-app-selection.ts";
@@ -298,7 +298,6 @@ function fixture(mode: "bootstrap" | "status" = "bootstrap", empty = false) {
       runExplicitConnectionCheck,
       ConnectionCheckRefusal,
       connectionCheckDigest,
-      connectionCheckRuntimeReady,
       prepareConnectorCheckDocument,
       connectorVerificationProof,
       currentConnectorAttachment,
@@ -528,12 +527,17 @@ it("Main refuses before Send when connector start remains unresolved", async () 
     getTunnelObservation: () => null,
     hasUnresolvedEffect: () => true,
   };
+  f.core.claimConnectionCheck.mockRejectedValueOnce(
+    new BridgeError("refused", "CONNECTION_CHECK_SETUP_UNRESOLVED"),
+  );
   expect(await f.run()).toMatchObject({
     ok: false,
     error: "CONNECTION_CHECK_SETUP_UNRESOLVED",
   });
   expect(f.sends()).toBe(0);
   expect(f.published()).toBe(0);
+  // Nothing was recorded, so there is no attempt to refuse and no page to open.
+  expect(f.events).toEqual([]);
 });
 it.each([false, true])(
   "Main bootstraps without attachment, empty catalogue=%s, one Send and later Settings",
@@ -562,7 +566,8 @@ it.each([false, true])(
     expect(input.challenge).toBe(
       f.settings.connectors.secureMcp.challenge!.value,
     );
-    expect(input.workspaceId).toBe(empty ? undefined : fixtureWorkspaceId);
+    // Go names the folder of the check itself.
+    expect(input).not.toHaveProperty("workspaceId");
     expect(input.documentDigest).toBe(
       connectionCheckDigest("retained-physical-document"),
     );
@@ -582,8 +587,12 @@ it.each(["legacy-claim", "pending-original"])(
   async (kind) => {
     const f = fixture();
     if (kind === "legacy-claim") f.legacyExists.mockResolvedValue(true);
-    if (kind === "pending-original")
+    if (kind === "pending-original") {
       f.settings.setup.connect.outcomeUnknown = true;
+      f.core.claimConnectionCheck.mockRejectedValueOnce(
+        new BridgeError("refused", "CONNECTION_CHECK_SETUP_UNRESOLVED"),
+      );
+    }
     expect(await f.run()).toMatchObject({
       ok: false,
       // An unconfirmed Setup step is persistent: name it, never "still finishing".
