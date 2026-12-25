@@ -67,7 +67,8 @@ export const LANES = Object.freeze([
   {
     id: "go-computer-mcp",
     args: ["tests/e2e/go-computer-mcp.e2e.mjs", "--run-native", "--tested-app"],
-    app: true,
+    // Without Electron. Its core puts the connector's socket below /tmp and
+    // refuses one that is not root's sticky directory, so it keeps the runner's.
   },
 ]);
 

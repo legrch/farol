@@ -161,9 +161,10 @@ describe("Linux Electron lanes", () => {
       "node tests/e2e/operations-log.e2e.mjs",
       "node tests/e2e/go-computer-mcp.e2e.mjs --run-native --tested-app",
     ]);
+    // Only the application wants a private /tmp. The core of go-computer-mcp
+    // refuses its connector's socket under any but root's sticky one.
     expect(LANES.filter(({ app }) => app).map(({ id }) => id)).toEqual([
       "operations-log",
-      "go-computer-mcp",
     ]);
     expect(new Set(LANES.map(({ id }) => id)).size).toBe(LANES.length);
     expect(JSON.stringify(LANES)).not.toContain("sandbox");
