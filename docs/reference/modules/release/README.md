@@ -119,8 +119,8 @@ outcome.
 `Cleanup` removes the folders of ended processes by the rules of `domain/lease`.
 One goes only if it is a private folder of this user in the update root or in the
 folder of a download, its lease holds together, and its owner and every child it
-names have ended. A lease that announces a child without naming it stays, whatever
-its age. Everything that stays is reported with its cause, and a cleanup that did
+names have ended. One that holds nothing, not even a lease, goes at once. A lease
+that announces a child without naming it stays, whatever its age. Everything that stays is reported with its cause, and a cleanup that did
 not see everything says so.
 
 The desktop's own verifier serves only the supervised route now. It and Go replay one

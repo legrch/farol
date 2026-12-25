@@ -56,6 +56,8 @@ const MUST = [
   /^serve1 request Farol-.*\.zip/u,
   /^serve1 body Farol-.*\.zip/u,
   /^serve1 rename ready\.json/u,
+  /^serve1 unlink lease\.json/u,
+  /^serve1 rmdir extraction/u,
   /^app1 rename installed-updates\/ready\.json/u,
   /^app1 spawned run-live-release-helper/u,
   /^publish-installed-slot-binding binding-link-after/u,
@@ -68,13 +70,15 @@ const MUST = [
 /**
  * Where a kill leaves an outcome that Farol does not guess at
  * (docs/installed-update-runtime.md): the old release stays, runs and says this
- * code, asks nothing of GitHub and starts no second helper. A folder in which
- * no lease was written yet is given up after a day; the others stay.
+ * code, asks nothing of GitHub and starts no second helper. A folder whose
+ * first lease was written and has no name yet is given up after a day; the others
+ * stay.
  */
 const FENCED = [
   {
-    // The extraction has no lease yet.
-    place: /^serve\d (write|rename) lease\.json\.0\.tmp /u,
+    // The extraction holds a lease that has no name yet. Before that it holds
+    // nothing, and goes at once.
+    place: /^serve\d rename lease\.json\.0\.tmp /u,
     code: "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
     day: true,
   },

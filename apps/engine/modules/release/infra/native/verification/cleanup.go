@@ -189,6 +189,11 @@ func (s *scan) parent(folders ...*folder) error {
 	removed := false
 	for _, each := range all {
 		if each.lease == nil && each.cause == lease.None {
+			if s.vacate(each.folder, folders...) {
+				s.report.Reclaimed = append(s.report.Reclaimed, each.folder.path)
+				removed = true
+				continue
+			}
 			each.cause = lease.JudgeLegacy(each.modified, s.now().UnixMilli(), shielded)
 		}
 		if each.cause != lease.None {
@@ -294,6 +299,15 @@ func (s *scan) liveness(record *lease.Lease) func(lease.Child) lease.Liveness {
 		}
 		return is
 	}
+}
+
+// vacate removes an extraction that holds nothing, not even a lease. A kill leaves
+// one before the first lease and after the last. Only the one owner of the profile
+// cleans up, so nobody is about to write in it, and rmdir takes an empty folder
+// only. Whatever hinders it leaves the folder to be judged as any other.
+func (s *scan) vacate(f *folder, above ...*folder) bool {
+	return unchanged(append(append([]*folder{}, above...), f)...) == nil &&
+		s.system.rmdir(above[len(above)-1].root, filepath.Base(f.path)) == nil
 }
 
 // remove takes one extraction away. False says that it stayed, or that it could

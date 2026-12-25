@@ -597,9 +597,11 @@ of `ready.json`, and with part of the archive received. A step that the app or i
 engine repeats is killed the first two times only, and what a sync or an acknowledgement adds is not tried, since a
 killed process loses nothing that it wrote. The owner then does only what the
 window offers. Every machine ends on the new release, or on the old one behind an
-unknown outcome in two windows: while an extractor is started (see Residual risk
+unknown outcome in three windows: between the first lease being written and being
+named (its extraction is given up after a day, see Extraction leases and startup
+reclaim), while an extractor is started (see Residual risk
 below), and between the dispatch intent in `ready.json` and the first record of
-the helper's PID. In the second one the startup says `UPDATE_HELPER_EXIT_UNCONFIRMED` at every launch, starts no
+the helper's PID. In the last one the startup says `UPDATE_HELPER_EXIT_UNCONFIRMED` at every launch, starts no
 second helper, and nothing in the window ends it. The suite also gives
 the engine an archive with another digest and one that is cut, and starts a second
 Farol over a profile whose engine is in the middle of a download. The Go binary is
@@ -755,8 +757,15 @@ inspected inode, and again before every removal step. Any change in any of
 them abandons the whole parent with reason `parent identity changed`: nothing more is read or
 removed beneath it, and the outcome is unknown, so the cleanup marker stays.
 
-An entry with no lease at all (an older build left it) is removed only when it
-is older than 24 hours and no entry in the same parent is live, unknown,
+An entry that holds nothing at all is what a kill leaves between the `mkdir` and
+the first lease, or between the removal of the lease and that of the directory.
+The engine takes it with one `rmdir`, whatever its age, once it is checked like
+any other: private, ours and unchanged. Only the one owner of the profile
+reclaims, so no process is about to write a lease there; the desktop's own
+reclaim leaves it to the rule below.
+
+Any other entry with no lease (an older build left it, or a kill before the first
+lease had its name) is removed only when it is older than 24 hours and no entry in the same parent is live, unknown,
 uninspectable or untrusted. A lease that is present but unreadable (corrupt,
 an unknown field or schema, not a regular file, owned by another user) is kept,
 reason `lease unreadable`; one that parses but is inconsistent is kept as

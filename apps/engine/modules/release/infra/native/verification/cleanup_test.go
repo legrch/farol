@@ -168,6 +168,71 @@ func TestAFailedRemovalKeepsTheLease(t *testing.T) {
 	}
 }
 
+// A kill can leave an extraction before its first lease or after its last.
+func TestAnExtractionThatHoldsNothingGoesAtOnce(t *testing.T) {
+	noZone(t)
+	for name, row := range map[string]struct {
+		prepare func(path string) error
+		gone    bool
+		cause   lease.Cause
+	}{
+		"empty":                {func(string) error { return nil }, true, lease.None},
+		"a lease half written": {func(path string) error { return os.WriteFile(filepath.Join(path, "lease.json.0.tmp"), nil, 0o600) }, false, lease.TooRecent},
+		"a folder in it":       {func(path string) error { return os.Mkdir(filepath.Join(path, "Farol.app"), 0o700) }, false, lease.TooRecent},
+		"open to others":       {func(path string) error { return os.Chmod(path, 0o755) }, false, lease.Mismatched},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := newBench(t, []byte("archive"), "", "")
+			parent := filepath.Join(b.root, "download-"+strings.Repeat("ab", 16))
+			path := filepath.Join(parent, lease.Prefix+"a")
+			if err := errors.Join(os.MkdirAll(path, 0o700), row.prepare(path)); err != nil {
+				t.Fatal(err)
+			}
+			report := b.Cleanup(t.Context(), b.root)
+			var reclaimed []string
+			var kept []lease.Kept
+			if row.gone {
+				reclaimed = []string{path}
+			} else {
+				kept = []lease.Kept{{Entry: path, Cause: row.cause}}
+			}
+			if !slices.Equal(report.Reclaimed, reclaimed) || !slices.Equal(report.Kept, kept) || report.Incomplete() {
+				t.Errorf("%+v", report)
+			}
+			if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) != row.gone {
+				t.Error(err)
+			}
+		})
+	}
+	t.Run("another folder took its place", func(t *testing.T) {
+		b := newBench(t, []byte("archive"), "", "")
+		path := filepath.Join(b.root, lease.Prefix+"a")
+		if err := os.Mkdir(path, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		s := &scan{Extractions: b.Extractions, ctx: t.Context(), path: b.root}
+		top, err := openFolder(b.root, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer top.close()
+		f, err := openFolder(path, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.close()
+		if err := errors.Join(os.Rename(path, path+".old"), os.Mkdir(path, 0o700)); err != nil {
+			t.Fatal(err)
+		}
+		if s.vacate(f, top) {
+			t.Error("another folder was removed")
+		}
+		if _, err := os.Stat(path); err != nil {
+			t.Error(err)
+		}
+	})
+}
+
 func TestAnExtractionThatVanishesIsRemoved(t *testing.T) {
 	noZone(t)
 	for name, row := range map[string]struct {

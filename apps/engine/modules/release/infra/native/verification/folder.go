@@ -12,6 +12,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/release/domain/download"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/lease"
+	"github.com/legrch/farol/pkg/trace"
 )
 
 var (
@@ -139,6 +140,7 @@ func (e *Extractions) empty(f *folder, above ...*folder) error {
 	if err := unchanged(all...); err != nil {
 		return err
 	}
+	trace.Step("unlink " + lease.File)
 	if err := e.system.remove(f.root, lease.File); err != nil {
 		return err
 	}
@@ -146,6 +148,7 @@ func (e *Extractions) empty(f *folder, above ...*folder) error {
 		return err
 	}
 	// Remove takes an empty folder only.
+	trace.Step("rmdir extraction")
 	return e.system.rmdir(above[len(above)-1].root, filepath.Base(f.path))
 }
 
