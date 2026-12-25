@@ -12,6 +12,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
@@ -608,5 +610,63 @@ func TestObservedFollowupPublicationFailuresStayUnknownWithoutReplay(t *testing.
 				t.Fatal("unknown retained route or repeated effect")
 			}
 		})
+	}
+}
+
+// The grant is checked under eventMu, which a control of the turn waits for: a
+// check that hangs ends with the call budget and counts as no grant, whichever
+// of the checks of one event it is.
+func TestAHungGrantCheckOfAnEventEndsWithTheCallBudget(t *testing.T) {
+	for name, tc := range map[string]struct{ hangs, recorded int }{
+		"before the event is read":   {hangs: 1},
+		"before it is recorded":      {hangs: 2},
+		"after it has been recorded": {hangs: 3, recorded: 1},
+	} {
+		for answer, late := range map[string]error{"refused": task.ErrIdentity, "granted too late": nil} {
+			t.Run(name+"/"+answer, func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					c, _ := newFixture(t)
+					asked, recorded := 0, 0
+					c.recheck = func(ctx context.Context, _ task.Binding) error {
+						if asked++; asked != tc.hangs {
+							return nil
+						}
+						<-ctx.Done()
+						return late
+					}
+					c.connection = &proxy{}
+					defer func() { c.connection = nil }()
+					c.events = &eventRoute{dispatch: dispatch(c.selection, "hung-check"), ref: completeRef(), stream: "stream-exact", generation: 1,
+						record: func(ctx context.Context, _ task.ExecutionEvent) error { recorded++; return ctx.Err() }}
+					raw, err := json.Marshal(map[string]any{"method": "turn/started", "params": turnParams("turn-exact", "inProgress")})
+					if err != nil {
+						t.Fatal(err)
+					}
+					event, err := parse(raw)
+					if err != nil {
+						t.Fatal(err)
+					}
+					started, done := time.Now(), make(chan error, 1)
+					go func() { done <- c.notification(event) }()
+					synctest.Wait()
+					if c.eventMu.TryLock() {
+						c.eventMu.Unlock()
+						t.Fatal("the check does not hang under the lock")
+					}
+					select {
+					case err := <-done:
+						if err == nil || time.Since(started) != callBudget {
+							t.Fatal(err, time.Since(started))
+						}
+					case <-time.After(2 * callBudget):
+						c.cancel()
+						t.Fatal("a control would wait past its budget", <-done)
+					}
+					if asked != tc.hangs || recorded != tc.recorded {
+						t.Fatal("asked", asked, "recorded", recorded)
+					}
+				})
+			})
+		}
 	}
 }

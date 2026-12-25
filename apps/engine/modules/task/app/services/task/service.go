@@ -96,6 +96,11 @@ func (s *Service) admissionFailure(ctx context.Context, intent task.Intent, err 
 	if errors.Is(err, task.ErrBusy) {
 		return task.ErrBusy // Refused inside the update, so nothing was stored.
 	}
+	if errors.Is(err, task.ErrFull) {
+		// Refused before the write too. Any other ErrUnavailable of the journal
+		// does not say that, and stays unknown.
+		return task.ErrUnavailable
+	}
 	if intent.ExactDispatchID != "" && errors.Is(err, task.ErrConflict) {
 		if original, lookupErr := s.journal.Lookup(ctx, intent.OperationID); lookupErr == nil && original != nil && original.Intent != intent {
 			return task.ErrConflict
@@ -139,12 +144,9 @@ func (s *Service) execute(ctx context.Context, req mutationCommand, intent task.
 	return s.executeWithDispatch(ctx, req, intent, before, "")
 }
 func (s *Service) executeWithDispatch(ctx context.Context, req mutationCommand, intent task.Intent, before repo.Snapshot, expectedDispatchID string) (*mutationResult, error) {
-	if err := s.recheck(ctx, intent.Binding); err != nil {
-		return nil, err
-	}
-	// Resolve/Supports may await external work. Recheck the original parent
-	// again before publishing any new launch/control intention.
-	if err := s.recheckParent(ctx, intent.Parent); err != nil {
+	// Resolve/Supports may await external work. Recheck the authority and the
+	// original parent again before publishing any new launch/control intention.
+	if err := s.admissible(ctx, intent.Action, intent.Binding, intent.Parent); err != nil {
 		return nil, err
 	}
 	prepared, err := s.prepareAdmission(before.Task, &intent)
@@ -152,7 +154,7 @@ func (s *Service) executeWithDispatch(ctx context.Context, req mutationCommand, 
 		return nil, err
 	}
 	intent.Digest = s.fingerprint(intent, req.Message, expectedDispatchID)
-	admitted, err := s.journal.Admit(ctx, intent, before.Revision, prepared)
+	admitted, err := s.admit(ctx, intent, before, prepared)
 	if err != nil {
 		return nil, s.admissionFailure(ctx, intent, err)
 	}
@@ -164,7 +166,7 @@ func (s *Service) executeWithDispatch(ctx context.Context, req mutationCommand, 
 		if !admitted.Operation.Settled {
 			receipt = task.Receipt{State: task.Uncertain}
 		}
-		err := s.recheck(ctx, intent.Binding)
+		err := s.permitted(ctx, intent.Action, intent.Binding, intent.Parent)
 		if err == nil {
 			err = s.recheckParent(ctx, intent.Parent)
 		}
@@ -175,7 +177,7 @@ func (s *Service) executeWithDispatch(ctx context.Context, req mutationCommand, 
 	}
 	unknown := response(intent, task.Receipt{State: task.Uncertain})
 	// Recheck after durable admission and directly before the one effect call.
-	if err := s.recheck(ctx, intent.Binding); err != nil {
+	if err := s.permitted(ctx, intent.Action, intent.Binding, intent.Parent); err != nil {
 		receipt := task.Receipt{State: task.Rejected, Code: "TASK_AUTHORITY_REFUSED"}
 		next := prepared
 		if req.Action == task.Create {
@@ -214,10 +216,14 @@ func (s *Service) executeWithDispatch(ctx context.Context, req mutationCommand, 
 	// authority. Check immediately before Dispatch, including observed dispatch.
 	// A withdrawal after publication retains the pending intent as unknown;
 	// never settle it as rejection, issue another admission or call the provider.
+	// A task without a parent has no such caller, and is told that nothing was sent.
 	// That read may also have waited while the journal broke or admission was
 	// withdrawn, so the owned route is asked last.
 	if s.recheckParent(ctx, intent.Parent) != nil || s.sendable(intent.Action) != nil {
 		_ = progress.Close(func() error { return nil })
+		if intent.Parent == (task.Parent{}) {
+			return s.unsent(ctx, intent, prepared), nil
+		}
 		return unknown, nil
 	}
 	var receipt task.Receipt
@@ -235,7 +241,7 @@ func (s *Service) executeWithDispatch(ctx context.Context, req mutationCommand, 
 	// A callback failure remains binding even if the provider ignores it.
 	progressErr := progress.Close(func() error {
 		if (receipt.State == task.Known && !lineage.Extend(receipt.Reference, intent.Binding.Provider)) ||
-			(receipt.State == task.Rejected && lineage != (task.Reference{})) {
+			(receipt.State == task.Rejected && !receipt.RefusesAfter(req.Action, lineage)) {
 			return task.ErrIdentity
 		}
 		return nil
@@ -256,7 +262,7 @@ func (s *Service) executeWithDispatch(ctx context.Context, req mutationCommand, 
 	// Retain the actual durable provider receipt even when the original parent
 	// withdrew during dispatch/Finish. Withhold this mutation disclosure; retained
 	// query APIs remain separate and do not dispatch or deliver to that parent.
-	err = s.recheck(ctx, intent.Binding)
+	err = s.permitted(ctx, intent.Action, intent.Binding, intent.Parent)
 	if err == nil {
 		err = s.recheckParent(ctx, intent.Parent)
 	}
@@ -264,6 +270,36 @@ func (s *Service) executeWithDispatch(ctx context.Context, req mutationCommand, 
 		return withheld(unknown, receipt, err)
 	}
 	return response(intent, receipt), nil
+}
+
+// unsent settles a stored effect that never reached its provider, so that it does
+// not hold the task and its folder. The caller may be gone by then. What the
+// journal cannot store stays unknown.
+func (s *Service) unsent(ctx context.Context, intent task.Intent, prepared task.Task) *mutationResult {
+	receipt := task.Receipt{State: task.Rejected, Code: task.NotSent}
+	next, err := apply(prepared, intent, receipt)
+	if err == nil {
+		closeAdmission(&next)
+		err = s.journal.Finish(context.WithoutCancel(ctx), intent.OperationID, receipt, next)
+	}
+	if err != nil {
+		s.fence()
+		return response(intent, task.Receipt{State: task.Uncertain})
+	}
+	return response(intent, receipt)
+}
+
+// admit stores the intent. An operation is pending here only when a stop takes its
+// place.
+func (s *Service) admit(ctx context.Context, intent task.Intent, before repo.Snapshot, prepared task.Task) (*repo.Admission, error) {
+	if before.Pending == "" {
+		return s.journal.Admit(ctx, intent, before.Revision, prepared)
+	}
+	journal, ok := s.journal.(repo.StopJournal)
+	if !ok {
+		return nil, task.ErrUnsupported
+	}
+	return journal.AdmitStop(ctx, intent, before.Revision, prepared, before.Pending)
 }
 
 // withheld answers a caller that lost authority after its operation, or the same
@@ -324,15 +360,39 @@ func classifiedRead(err error) error {
 }
 
 func (s *Service) recheck(ctx context.Context, binding task.Binding) error {
-	if err := ctx.Err(); err != nil {
-		s.fence()
-		return err
-	}
-	err := s.authority.Recheck(ctx, binding)
+	err := s.authorized(ctx, binding)
 	if err != nil {
 		s.fence()
 	}
 	return err
+}
+
+// authorized is recheck without its fence.
+func (s *Service) authorized(ctx context.Context, binding task.Binding) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return s.authority.Recheck(ctx, binding)
+}
+
+// permitted asks the authority of the binding for a mutation, before it is stored
+// and after. A refusal fences the route, except for a control of a task without a
+// parent: its caller is another one each time, and one that is gone must not cost
+// the running turn its control.
+func (s *Service) permitted(ctx context.Context, action task.Action, binding task.Binding, parent task.Parent) error {
+	if parent == (task.Parent{}) && (action == task.Message || action == task.Cancel) {
+		return s.authorized(ctx, binding)
+	}
+	return s.recheck(ctx, binding)
+}
+
+// admissible asks both authorities before an intent is stored. The write boundary
+// asks again.
+func (s *Service) admissible(ctx context.Context, action task.Action, binding task.Binding, parent task.Parent) error {
+	if err := s.permitted(ctx, action, binding, parent); err != nil {
+		return err
+	}
+	return s.recheckParent(ctx, parent)
 }
 
 // recheckParent is a negative fence for new effects and mutation acknowledgements,

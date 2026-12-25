@@ -4,7 +4,7 @@ import type { ProductConfigurationService } from "../configuration/product";
 import type { ConnectionBridge } from "../bridge/connection";
 import type { TaskMutationGate } from "../task/gate";
 import type { DesktopAuthority } from "../host/authority";
-import type { DesktopAdmission } from "../host/admission";
+import { handedOffBlocker, type DesktopAdmission } from "../host/admission";
 import type { OperationsRecorder } from "../renderer/operations-contract";
 import { createQuitUpdatePreparation } from "../quit/preparation";
 import { drainInstalledComputer } from "../../../src/apps/desktop/installed-computer-drain";
@@ -248,6 +248,7 @@ export function createInstalledUpdateHost(host: InstalledUpdateHostPorts) {
             host.applyLayout();
             return { ok: false, code: "UPDATE_WORK_PENDING" };
           }
+          const handedOff = handedOffBlocker(transition.handedOff);
           const browserAdmissions: Array<
             Extract<
               Awaited<ReturnType<ChatGptRoute["acquireUpdateIdle"]>>,
@@ -270,6 +271,11 @@ export function createInstalledUpdateHost(host: InstalledUpdateHostPorts) {
           // Go's name for the drain of this update, once it stopped the
           // connector and recorded that the connection is owed back.
           let drain: string | undefined;
+          // The connector may have handed a task off between the hold and its
+          // stop, so Go says it again with the stop.
+          const since: { by: ReturnType<typeof handedOffBlocker> } = {
+            by: null,
+          };
           // An update that is called off gives the connection back, once, after
           // everything it held is released: Go starts nothing under the hold.
           // Go refuses while it still takes the desktop as closed, and keeps the
@@ -336,6 +342,7 @@ export function createInstalledUpdateHost(host: InstalledUpdateHostPorts) {
               };
             }
           };
+          if (handedOff) return abort(handedOff);
           try {
             const routes = new Set(host.routes());
             for (const route of routes) {
@@ -395,6 +402,7 @@ export function createInstalledUpdateHost(host: InstalledUpdateHostPorts) {
                   .connection()
                   ?.stop("update", quit?.deadlineAt);
                 drain = stopped?.answer?.drain;
+                since.by = handedOffBlocker(stopped?.answer?.handedOff);
                 if (stopped?.status !== "done" || drain === undefined)
                   throw new Error("UPDATE_CONNECTOR_DRAIN_UNCONFIRMED");
                 if (!admissionCurrent())
@@ -404,6 +412,7 @@ export function createInstalledUpdateHost(host: InstalledUpdateHostPorts) {
             if (!drained.ok) {
               return abort(drained.code);
             }
+            if (since.by) return abort(since.by);
             if (!admissionCurrent()) return abort("UPDATE_WORK_PENDING");
             return { ok: true, release, recheck };
           } catch {

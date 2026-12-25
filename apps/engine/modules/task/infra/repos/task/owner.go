@@ -59,6 +59,7 @@ type Route struct {
 }
 
 var _ repo.SelectedJournal = (*Route)(nil)
+var _ repo.StopJournal = (*Route)(nil)
 
 func New(store repo.AdmissionJournal, taskID string) (*Owner, error) {
 	if store == nil {
@@ -184,6 +185,20 @@ func (r *Route) begin(launch, revoke, requireActive bool) (uint64, error) {
 		}
 	}
 	return o.version, nil
+}
+
+// unbegun gives the gate back to the turn before a launch that was not stored. A fence
+// that came meanwhile stands.
+func (r *Route) unbegun(version uint64, before task.AdmissionBinding) {
+	o := r.owner
+	defer o.change()()
+	if o.version != version || o.binding != r.binding {
+		return
+	}
+	o.binding, o.issued, o.state = before, false, closed
+	if before == (task.AdmissionBinding{}) {
+		o.state = absent
+	}
 }
 func (r *Route) published(version uint64, state task.AdmissionState, launch bool) bool {
 	o := r.owner

@@ -14,7 +14,12 @@
     },
     {
       "why": "Text of the implementation: a path segment, a set of characters, a layout or an operation name. No file holds it as a value.",
-      "added": ["computer", "go-core", "mutation-leftovers"]
+      "added": [
+        "computer",
+        "go-core",
+        "mutation-leftovers",
+        "retired-mutations"
+      ]
     },
     {
       "why": "The stored types reachable from the codec were compared with the release's: the process intent keeps its wire form, and its binding moved from app/port.TaskBinding to domain/authority.Binding with the same members. Names of the domain packages the codec imports, which declare more than it writes: refusals, inputs, hashed and in-memory types.",
@@ -518,7 +523,9 @@
         "CHECKPOINT_STATE",
         "CHECKPOINT_STORE_FAILED",
         "CHECKPOINT_SUMMARIZER_BINDING_MISMATCH",
+        "CODEX_HOST_INTERRUPT_UNAVAILABLE",
         "CODEX_HOST_MESSAGE_UNAVAILABLE",
+        "CODEX_MUTATION_NOT_WRITTEN",
         "CODEX_READ_LAUNCH_INVALID",
         "COMPUTER_ADMISSION_REFUSED",
         "COMPUTER_ADMISSION_UNKNOWN",
@@ -723,7 +730,10 @@
         "SUMMARY_ENGINE_NOT_SELECTED",
         "SUMMARY_OBSERVATION_FAILED",
         "SUPPORT_EXPORT_OUTCOME_UNKNOWN",
+        "TASK_DISPATCH_CHANGED",
+        "TASK_NOT_SENT",
         "TASK_OBSERVATION_PASSED",
+        "TASK_OUTCOME_NEVER_KNOWN",
         "TASK_PROJECT_BUSY",
         "TASK_READ_SCRATCH_CHANGED",
         "TASK_READ_SCRATCH_CLOSED",
@@ -751,6 +761,7 @@
         "TASK_RUNTIME_RESERVATION_UNKNOWN",
         "TASK_RUNTIME_UNAVAILABLE",
         "TASK_STATE_UNCONFIRMED",
+        "TASK_TURN_NOT_STARTED",
         "TASK_TURN_STALE",
         "TERMINATED_PROFILE_INSPECTION_INPUT_INVALID",
         "TERMINATED_PROFILE_INSPECTION_OUTPUT_UNCONFIRMED",
@@ -816,6 +827,8 @@
         "host.codex-base-schema",
         "host.codex-followup-schema",
         "host.codex-handoff-schema",
+        "host.codex-interrupt-schema",
+        "host.codex-message-schema",
         "host_context_confirmed",
         "host_readonly_task_unavailable",
         "host_settings_policy_changed",
@@ -844,6 +857,7 @@
         "tunnel_request_failed",
         "tunnel_response_invalid",
         "tunnel_unavailable",
+        "turn_not_seen_ended",
         "untouched",
         "validated",
         "verification-refused",
@@ -1780,6 +1794,10 @@
         "WORKFLOW_STATE_REFUSED",
         "WORKFLOW_UNAVAILABLE"
       ]
+    },
+    {
+      "why": "Codes of a stored refusal. The release takes any code there, so its journal opens (state.go, filesystemReceipt). TASK_NOT_SENT is a refusal there too, and so is TASK_TURN_NOT_STARTED, which the handoff service stores and this check does not see. TASK_OUTCOME_NEVER_KNOWN is an unknown outcome that the release would call a refusal; only a task without a Chat turn gets it, and the release has no service that tells of such a task.",
+      "added": ["TASK_NOT_SENT", "TASK_OUTCOME_NEVER_KNOWN"]
     }
   ],
   "quit-receipt": [
@@ -1845,6 +1863,10 @@
         "Unknown",
         "unresolved-"
       ]
+    },
+    {
+      "why": "A refusal or an error that is answered to the caller, and not written into the store.",
+      "added": ["COMPUTER_MUTATION_STORE_UNAVAILABLE", "UPDATE_WORK_PENDING"]
     }
   ],
   "release-journal": [

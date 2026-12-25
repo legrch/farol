@@ -272,11 +272,6 @@
     },
     {
       "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/installed-computer-drain.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/repo/private-workspace-mutation-store.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
       "file": "src/apps/desktop/main.ts",
       "detail": "Imports module internals: src/modules/agent/app/service/acknowledge-agent-result.ts"
     },
@@ -634,11 +629,6 @@
       "code": "TS_FILE_WORD",
       "file": "src/modules/computer/infra/repo/in-memory-authorities.ts",
       "detail": "File name is not one lowercase word: in-memory-authorities"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/computer/infra/repo/private-workspace-mutation-store.ts",
-      "detail": "File name is not one lowercase word: private-workspace-mutation-store"
     },
     {
       "code": "TS_FILE_WORD",
@@ -1119,11 +1109,6 @@
       "code": "TS_TEST_MISSING",
       "file": "src/modules/computer/infra/repo/in-memory-authorities.ts",
       "detail": "File with behavior has no co-located test: in-memory-authorities.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/computer/infra/repo/private-workspace-mutation-store.ts",
-      "detail": "File with behavior has no co-located test: private-workspace-mutation-store.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",

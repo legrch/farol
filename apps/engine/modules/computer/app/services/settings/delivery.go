@@ -117,7 +117,7 @@ func (s *Service) replace(ctx context.Context, command ReplaceCommand) *ReplaceR
 				return publication(repo.DocumentNotWritten), nil
 			}
 		}
-		changed, err := s.moves(ctx, original, candidate, original)
+		changed, err := s.moves(ctx, original, candidate, original, false)
 		if err != nil {
 			return nil, err
 		}
@@ -199,6 +199,9 @@ func (s *Service) replace(ctx context.Context, command ReplaceCommand) *ReplaceR
 		slot, err := settings.Project(written.Document, command.Scope)
 		if err != nil {
 			return nil, err
+		}
+		if publisher == nil {
+			s.amend(ctx)
 		}
 		return &ReplaceResult{Publication: repo.DocumentCommitted, Slot: slot}, nil
 	}()

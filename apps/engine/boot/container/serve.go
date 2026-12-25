@@ -29,7 +29,6 @@ import (
 	chatrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/delivery"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/command/launch"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	custodydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/custody"
@@ -46,8 +45,8 @@ import (
 	updatedesktop "github.com/legrch/farol/apps/engine/modules/release/desktop/update"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
-	"github.com/legrch/farol/apps/engine/modules/task/contracts/thread"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
+	handoffdesktop "github.com/legrch/farol/apps/engine/modules/task/desktop/handoff"
 	taskregistry "github.com/legrch/farol/apps/engine/modules/task/desktop/registry"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -81,6 +80,7 @@ type owners struct {
 	mutations                *settingsdesktop.Owner
 	settingsDelivery         *delivery.Delivery
 	document                 *policydesktop.Document
+	measured                 *policydesktop.Measured
 	custody                  custodydesktop.Calls
 	folders                  *folderdesktop.Wire
 	tunnel                   *tunneldesktop.Adapter
@@ -96,6 +96,7 @@ type owners struct {
 	history                  *chathandoff.HistoryReader
 	retiredArchive           *chatarchive.Service
 	codexRead                *selection.Service
+	handoff                  *handoffdesktop.Ingress
 	liveTasks                *registry.Service
 	operations               *chatoperation.Service
 	support                  func() map[string]envelope.Method // the support report over the connector's log
@@ -241,9 +242,7 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 		// wire and connect: the selected Codex read and its offer to the connector,
 		// when the launch selected one.
 		launch.CodexRead.Compose(func(read delegation.ReadLaunch) {
-			tasks.read = read
-			r.codexRead = tasks.codexRead()
-			r.ingress.codexRead = selectedRead(read.HostID, thread.ReaderFunc(r.ReadSelectedCodex))
+			tasks.compose(r, read)
 		})
 		// wire: the owner of the live tasks. Nothing is opened until the host asks.
 		// wire: with the Route B turns, which write nothing before an admission.
@@ -285,11 +284,7 @@ func (r *nativeRuntime) release() error {
 		desktoplifetime.Owned(r.mutations, (*settingsdesktop.Owner).StopSelfTest),
 		desktoplifetime.Owned(r.stageOwner, (*stageinfra.Owner).Close),
 		desktoplifetime.Owned(r.mutations, (*settingsdesktop.Owner).JoinSelfTest),
-		r.closeCodexRead,
-		desktoplifetime.Owned(r.ingress, func(s *ComputerIngress) error {
-			_, err := s.root.Withdraw(context.Background(), publication.WithdrawCommand{})
-			return err
-		}),
+		r.withdrawAndCloseRead,
 		desktoplifetime.Owned(r.connector, (*connectordesktop.Connector).Shutdown),
 		// The desktop is gone: a drain it held is given up.
 		desktoplifetime.Owned(r.launch.pipe, (*memberdesktop.Pipe).Close),
@@ -382,7 +377,7 @@ func (r *nativeRuntime) methods() (map[string]envelope.Method, error) {
 	// only through Go delivery policy: no second public edit/ACK path avoids it.
 	merged, err := envelope.Merge(append(r.oneShots(), typed,
 		envelope.When(r.history != nil, func() map[string]envelope.Method { return conversation.Methods(conversationct.NewHistory(r.history)) }),
-		envelope.When(r.launch.pipe != nil, r.launch.pipe.Methods), r.ingress.Methods(), taskregistry.Methods(r.liveTasks), r.turns.Methods(), r.contexts.Methods(), envelope.When(r.connector != nil, func() map[string]envelope.Method {
+		envelope.When(r.launch.pipe != nil, r.launch.pipe.Methods), r.ingress.Methods(), r.handoff.OwnerMethods(), taskregistry.Methods(r.liveTasks), r.turns.Methods(), r.contexts.Methods(), envelope.When(r.connector != nil, func() map[string]envelope.Method {
 			return r.ingress.selfTest(r.connector).Beside(r.connector.Methods())
 		}), r.browser.Methods(), r.conversations.Methods(), r.chatComputer.Methods(),
 		envelope.When(r.retirement != nil, r.retirementMethods),

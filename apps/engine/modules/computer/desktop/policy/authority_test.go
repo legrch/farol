@@ -10,6 +10,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
@@ -115,6 +116,47 @@ func TestAuthorityPublishesTheSavedApproval(t *testing.T) {
 	}
 }
 
+// An amendment tells the publication that serves the document what was measured
+// since, and nothing is withdrawn or published for it.
+func TestAnAmendmentTellsTheServingPublication(t *testing.T) {
+	m := new(Measured)
+	m.Enable(true)
+	var told []wire.ComputerAuthorityPublishRequest
+	var named []connector.Publication
+	amended, fail := true, error(nil)
+	a := &Authority{
+		Replace: func(_ context.Context, served connector.Publication, request wire.ComputerAuthorityPublishRequest) (bool, error) {
+			named, told = append(named, served), append(told, request)
+			return amended, fail
+		},
+		Now: func() time.Time { return time.UnixMilli(2000) }, Measured: m,
+	}
+	saved := kept(t, "")
+	m.read(checked("/bin/codex", strings.Repeat("a", 64)))
+	if err := a.Amend(t.Context(), saved); err != nil || len(told) != 0 || !m.behind() {
+		t.Fatal("nothing is served", err, len(told))
+	}
+	// Writes that moved nothing left it serving a later revision of the document.
+	a.serve(peer.Served{Kind: peer.ServedEmpty, Publication: &connector.Publication{Fence: "3", SettingsRevision: "0"}})
+	fail = errors.New("lost")
+	if err := a.Amend(t.Context(), saved); !errors.Is(err, fail) || !m.behind() {
+		t.Fatal("a failed amendment", err)
+	}
+	fail, amended = nil, false
+	if err := a.Amend(t.Context(), saved); err != nil || !m.behind() {
+		t.Fatal("a publication that is gone", err)
+	}
+	amended = true
+	if err := a.Amend(t.Context(), saved); err != nil || m.behind() {
+		t.Fatal("an amendment", err)
+	}
+	last := told[len(told)-1]
+	if named[len(named)-1].Fence != "3" || last.TaskCurrentSettings.NowMillis != "2000" ||
+		last.TaskCurrentSettings.Controls == nil || !strings.HasPrefix(last.TaskCurrentSettings.Snapshot, `{"status":"parsed"`) {
+		t.Fatalf("told %+v %+v", named, last)
+	}
+}
+
 // Holding asks nothing of the protected store: none is shown served and the
 // root's fence is withdrawn. Without one nothing can be proven.
 func TestAuthorityHoldsWithoutTheStore(t *testing.T) {
@@ -137,10 +179,10 @@ func TestAuthorityHoldsWithoutTheStore(t *testing.T) {
 func TestAStateCarriesWhatIsHeld(t *testing.T) {
 	none := peer.Served{Kind: peer.ServedNone}
 	held := "SETTINGS_SAVED_ACCESS_HELD"
-	if got := state(1, nil, "", held, false, none); got.Held == nil || *got.Held != held {
+	if got := (Document{}).state(1, nil, "", held, false, none); got.Held == nil || *got.Held != held {
 		t.Fatal(got.Held)
 	}
-	if got := state(1, nil, "", "", false, none); got.Held != nil {
+	if got := (Document{}).state(1, nil, "", "", false, none); got.Held != nil {
 		t.Fatal(*got.Held)
 	}
 }

@@ -16,29 +16,7 @@ import (
 	providerevents "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 )
 
-// Gap names one thing the stored items of a turn do not settle.
-type Gap string
-
-// The first three are in every answer: what is read here settles none of them.
-const (
-	// A command writes files without a file change item, and a change that failed
-	// can leave some written, so the paths given are never all that changed.
-	GapChangedPaths Gap = "changed_paths"
-	// What a command ran is not read, so which commands checked anything is not
-	// known.
-	GapCommandLines Gap = "command_lines"
-	// A command still running when the turn ends is listed only once it ends, and
-	// nothing proves that stored history keeps every command and change, so none
-	// counted does not mean none happened.
-	GapHistory Gap = "history_completeness"
-	// Some command has no exit code.
-	GapExitCodes Gap = "exit_codes"
-	// Some item of a kind not read here may have done work.
-	GapOtherItems Gap = "other_items"
-	// A bound was reached: counts are lower bounds or commands or paths are left
-	// out.
-	GapTruncated Gap = "truncated"
-)
+var _ clientport.EvidenceReader = (*Client)(nil)
 
 const (
 	maxCommands  = 64
@@ -49,85 +27,54 @@ const (
 	// bound, and for as many pages as reach the same number of items.
 	evidencePageLimit = 10
 	evidencePageCount = maxPages * pageSize / evidencePageLimit
+	// A read with less time than this is not started.
+	evidenceLeast = time.Second
 )
 
-// ReportedCommand is one command item. ReportedExitCode is what Codex stored and
-// means something only with HasExitCode.
-type ReportedCommand struct {
-	ReportedExitCode int
-	HasExitCode      bool
-}
-
-// Evidence is what stored history shows of the work of one ended turn. What it
-// calls reported is as Codex stored it: Farol has seen no process exit and has
-// looked at no file. A path is a file name of the owner's project, relative to
-// the writer root, and may name a file that a move or a delete took away. It
-// holds no other vendor text: no file content, diff, command line or output.
-type Evidence struct {
-	Reference        task.Reference
-	Lifecycle        task.Lifecycle
-	ReportedCommands []ReportedCommand // the first maxCommands, in stored order
-	CommandCount     int
-	// ReportedPaths holds the first maxPaths distinct names of completed file
-	// changes, in stored order. A move names both its old and its new one.
-	ReportedPaths []string
-	// UnnamedPathCount counts the mentions of a path that is not given: outside
-	// the writer root, no printable name of at most maxPathBytes, or past
-	// maxPaths.
-	UnnamedPathCount int
-	FileChangeCount  int // file change items, applied or not
-	OtherCount       int
-	Gaps             []Gap
-}
-
-// Evidence reads what stored history shows of one exact ended turn, on a client
-// of its own which it closes. A reply too large for the transport ends that
-// connection, and never the one that controls live work. grant is the check of
-// this read; the client has no dispatch check and sends no work.
-func (c *ProfileClients) Evidence(ctx context.Context, selection clientport.ProfileSelection, grant func(context.Context, task.Binding) error, b task.Binding, ref task.Reference) (Evidence, error) {
-	client, err := c.New(SelectedProfile(selection), grant, nil)
-	if err != nil || client == nil {
-		return Evidence{}, task.ErrUnknown
+// Evidence reads the items of one exact ended turn under the checks of Observe.
+// It only reads, admits and retains nothing, and is unknown when in doubt. One
+// reply too large for the transport ends this client's connection, so it is asked
+// of a client opened for the read alone.
+func (c *Client) Evidence(parent context.Context, b task.Binding, ref task.Reference) (clientport.TurnEvidence, error) {
+	// A read that hangs must not use up its caller: it gets three quarters of
+	// what the close of this client leaves.
+	if deadline, ok := parent.Deadline(); ok {
+		share := (time.Until(deadline) - closeBudget) * 3 / 4
+		if share < evidenceLeast {
+			return clientport.TurnEvidence{}, task.ErrUnknown
+		}
+		bounded, cancel := context.WithTimeout(parent, share)
+		defer cancel()
+		parent = bounded
 	}
-	out, err := client.evidence(ctx, b, ref)
-	// An exit that is not proven leaves a connection nobody owns.
-	if client.Close(context.WithoutCancel(ctx)) != nil {
-		return Evidence{}, task.ErrUnknown
-	}
-	return out, err
-}
-
-// evidence reads the items of one exact ended turn under the checks of Observe.
-// It only reads, admits and retains nothing, and is unknown when in doubt.
-func (c *Client) evidence(parent context.Context, b task.Binding, ref task.Reference) (Evidence, error) {
 	ctx, leave, err := c.enter(parent)
 	if err != nil {
-		return Evidence{}, task.ErrUnknown
+		return clientport.TurnEvidence{}, task.ErrUnknown
 	}
 	defer leave()
 	if b != c.selection.Binding || !ref.Complete(task.Codex) || !providerID(ref.ThreadID) || !providerID(ref.TurnID) {
-		return Evidence{}, task.ErrIdentity
+		return clientport.TurnEvidence{}, task.ErrIdentity
 	}
 	// The message witness covers the order the items are asked in.
 	if !c.message.valid(c.selection) {
-		return Evidence{}, task.ErrUnknown
+		return clientport.TurnEvidence{}, task.ErrUnknown
 	}
 	if err := c.verify(ctx); err != nil {
-		return Evidence{}, task.ErrUnknown
+		return clientport.TurnEvidence{}, task.ErrUnknown
 	}
 	if err := c.ensure(ctx); err != nil {
-		return Evidence{}, task.ErrUnknown
+		return clientport.TurnEvidence{}, task.ErrUnknown
 	}
 	epoch := c.connection.epoch.Load()
 	if err := readThread(ctx, c.rpc, b, ref.ThreadID); err != nil {
-		return Evidence{}, task.ErrUnknown
+		return clientport.TurnEvidence{}, task.ErrUnknown
 	}
 	lifecycle, err := readTurn(ctx, c.rpc, ref)
 	if err != nil {
-		return Evidence{}, task.ErrUnknown
+		return clientport.TurnEvidence{}, task.ErrUnknown
 	}
 	if lifecycle == task.Running {
-		return Evidence{}, task.ErrState
+		return clientport.TurnEvidence{}, task.ErrState
 	}
 	// Paging stops while there is still time to check what was read, so that a
 	// long turn is told as truncated and not as unknown.
@@ -135,53 +82,53 @@ func (c *Client) evidence(parent context.Context, b task.Binding, ref task.Refer
 	reserve := time.Until(deadline) / 4
 	out, err := readEvidence(ctx, c.rpc, ref, b.Writer.Path, func() bool { return time.Until(deadline) < reserve })
 	if err != nil {
-		return Evidence{}, task.ErrUnknown
+		return clientport.TurnEvidence{}, task.ErrUnknown
 	}
 	// As in Observe: the pages are not atomic, so membership and account are
 	// checked again before anything is disclosed.
 	if err := readThread(ctx, c.rpc, b, ref.ThreadID); err != nil {
-		return Evidence{}, task.ErrUnknown
+		return clientport.TurnEvidence{}, task.ErrUnknown
 	}
 	if err := c.current(ctx, epoch); err != nil {
-		return Evidence{}, task.ErrUnknown
+		return clientport.TurnEvidence{}, task.ErrUnknown
 	}
 	out.Reference, out.Lifecycle = ref, lifecycle
 	return out, nil
 }
 
 // readEvidence follows the pages until the turn ends, the page bound or spent.
-func readEvidence(ctx context.Context, read historyRead, ref task.Reference, root string, spent func() bool) (Evidence, error) {
+func readEvidence(ctx context.Context, read historyRead, ref task.Reference, root string, spent func() bool) (clientport.TurnEvidence, error) {
 	var cursor any
 	seen := map[string]bool{}
 	ids := map[string]bool{}
 	named := map[string]bool{}
-	out := Evidence{}
+	out := clientport.TurnEvidence{}
 	missingExit, leftOut, more := false, false, true
 	for page := 0; more && page < evidencePageCount && (page == 0 || !spent()); page++ {
 		m, err := read(ctx, "thread/items/list", map[string]any{"threadId": ref.ThreadID, "turnId": ref.TurnID, "cursor": cursor, "limit": evidencePageLimit, "sortDirection": "asc"})
 		if err != nil {
-			return Evidence{}, err
+			return clientport.TurnEvidence{}, err
 		}
 		rows, ok := array(m, "data", evidencePageLimit)
 		if !ok {
-			return Evidence{}, protocolError()
+			return clientport.TurnEvidence{}, protocolError()
 		}
 		for _, raw := range rows {
 			r, err := parse(raw)
 			if err != nil {
-				return Evidence{}, err
+				return clientport.TurnEvidence{}, err
 			}
 			item, ok := object(r, "item")
 			id, haveID := str(item, "id")
 			kind, haveKind := str(item, "type")
 			if !equals(r, "turnId", ref.TurnID) || !ok || !haveID || !providerID(id) || ids[id] || !haveKind {
-				return Evidence{}, protocolError()
+				return clientport.TurnEvidence{}, protocolError()
 			}
 			ids[id] = true
 			switch kind {
 			case "commandExecution":
 				if _, known := itemEnded(item); !known {
-					return Evidence{}, protocolError()
+					return clientport.TurnEvidence{}, protocolError()
 				}
 				command := commandExit(item)
 				missingExit = missingExit || !command.HasExitCode
@@ -192,15 +139,18 @@ func readEvidence(ctx context.Context, read historyRead, ref task.Reference, roo
 			case "fileChange":
 				completed, known := itemEnded(item)
 				if !known {
-					return Evidence{}, protocolError()
+					return clientport.TurnEvidence{}, protocolError()
 				}
 				out.FileChangeCount++
+				if equals(item, "status", "failed") {
+					out.FailedFileChangeCount++
+				}
 				if !completed {
 					continue
 				}
 				paths, err := changedPaths(item)
 				if err != nil {
-					return Evidence{}, err
+					return clientport.TurnEvidence{}, err
 				}
 				for _, path := range paths {
 					name, ok := projectName(root, path)
@@ -223,7 +173,7 @@ func readEvidence(ctx context.Context, read historyRead, ref task.Reference, roo
 		}
 		n, done, ok := next(m)
 		if !ok || seen[n] {
-			return Evidence{}, protocolError()
+			return clientport.TurnEvidence{}, protocolError()
 		}
 		if !done {
 			seen[n] = true
@@ -231,15 +181,15 @@ func readEvidence(ctx context.Context, read historyRead, ref task.Reference, roo
 		}
 		more = !done
 	}
-	out.Gaps = []Gap{GapChangedPaths, GapCommandLines, GapHistory}
+	out.Gaps = []clientport.EvidenceGap{clientport.GapChangedPaths, clientport.GapCommandLines, clientport.GapHistory}
 	if missingExit {
-		out.Gaps = append(out.Gaps, GapExitCodes)
+		out.Gaps = append(out.Gaps, clientport.GapExitCodes)
 	}
 	if out.OtherCount > 0 {
-		out.Gaps = append(out.Gaps, GapOtherItems)
+		out.Gaps = append(out.Gaps, clientport.GapOtherItems)
 	}
 	if more || leftOut || out.CommandCount > len(out.ReportedCommands) {
-		out.Gaps = append(out.Gaps, GapTruncated)
+		out.Gaps = append(out.Gaps, clientport.GapTruncated)
 	}
 	return out, nil
 }
@@ -258,9 +208,9 @@ func itemEnded(item map[string]json.RawMessage) (completed, known bool) {
 }
 
 // commandExit reads a stored command as execution events read an announced one.
-func commandExit(item map[string]json.RawMessage) ReportedCommand {
+func commandExit(item map[string]json.RawMessage) clientport.ReportedCommand {
 	code, ok := providerevents.CommandExit(item)
-	return ReportedCommand{ReportedExitCode: code, HasExitCode: ok}
+	return clientport.ReportedCommand{ReportedExitCode: code, HasExitCode: ok}
 }
 
 // changedPaths reads the paths of one file change item: path and, for a move,

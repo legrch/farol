@@ -4,10 +4,14 @@ import { PassThrough, Writable } from "node:stream";
 import { afterEach, expect, it, vi } from "vitest";
 import {
   BUDGETS,
+  JOURNEY_STEPS,
   Peer,
   WitnessDiagnostics,
   diagnosticCode,
+  differing,
+  expecting,
 } from "../e2e/go-computer-mcp.diagnostics.ts";
+import { profileParent } from "../support/settings";
 
 // Pure injected child streams, clock and in-memory persistence only. No spawn,
 // filesystem, Go, Electron, profile, socket, provider or native acceptance proof.
@@ -357,4 +361,81 @@ it("attempts owned host cleanup despite failed evidence and keeps a finite clean
   await failed;
   expect(report.persistenceError).toBe("WITNESS_FAILURE_REDACTED");
   expect(report.journeyError).toBe("MCP_REPLY_UNKNOWN");
+});
+
+it("names the step of the first failure by its fixed code alone", () => {
+  const f = fixture();
+  f.diagnostics.step("SETTINGS_CORE_START");
+  f.diagnostics.failed();
+  f.diagnostics.step("CLEANUP");
+  f.diagnostics.failed();
+  expect(f.report.failedStep).toBe("SETTINGS_CORE_START");
+  for (const name of JOURNEY_STEPS) expect(name).toMatch(/^[A-Z]+(_[A-Z]+)*$/u);
+});
+
+it("puts the disposable profile where a bundled journey names it", () => {
+  expect(profileParent("/named")).toBe("/named");
+});
+
+it("passes the machine codes of the connector and the link, and nothing alike", () => {
+  for (const code of [
+    "CONNECTOR_START_FAILED",
+    "TUNNEL_CLIENT_EXECUTABLE_UNSAFE",
+    "backend_closed",
+  ])
+    expect(diagnosticCode(new Error(code))).toBe(code);
+  for (const content of [
+    "CONNECTOR_START_FAILED: /home/someone",
+    "CONNECTOR_a1b2c3",
+    "backend_/tmp/x",
+    "PRIVATE_SENTINEL",
+  ])
+    expect(diagnosticCode(new Error(content))).toBe("WITNESS_FAILURE_REDACTED");
+});
+
+it("gives an assertion its own code and keeps its values out", () => {
+  let failure: unknown;
+  try {
+    expecting("MCP_REPLAY_DIFFERS", () => {
+      throw new Error("PRIVATE_VALUE");
+    });
+  } catch (error) {
+    failure = error;
+  }
+  expect(diagnosticCode(failure)).toBe("MCP_REPLAY_DIFFERS");
+  expect(() => expecting("MCP_REPLAY_DIFFERS", () => {})).not.toThrow();
+});
+
+it("names the members two answers differ in, never their values", () => {
+  expect(
+    differing(
+      {
+        phase: "completed",
+        origin: { callId: "PRIVATE_A", operation: "write" },
+      },
+      {
+        phase: "completed",
+        origin: { callId: "PRIVATE_B", operation: "write" },
+        receipt: null,
+      },
+    ),
+  ).toEqual(["origin.callId", "receipt"]);
+});
+
+it.each([
+  ["WORKSPACE_NOT_FOUND", "WORKSPACE_NOT_FOUND"],
+  ["PRIVATE_CODE", "MCP_ANSWER_UNEXPECTED"],
+])("answers an unexpected %s by its fixed code", async (code, reported) => {
+  const f = fixture();
+  const call = f.peer.call("computer_mutation_read", {});
+  const failed = expect(call).rejects.toMatchObject({ code: reported });
+  await flush();
+  f.stdout.write(
+    JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      result: { isError: true, structuredContent: { code } },
+    }) + "\n",
+  );
+  await failed;
 });

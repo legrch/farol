@@ -221,5 +221,11 @@ func (a admission) Do(ctx context.Context, parent wf.Parent, taskID string, call
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	return callback()
+	err = callback()
+	// The one refusal that says nothing was stored. Kept, the reservation would hold
+	// its slot for good: no operation would ever settle it.
+	if errors.Is(err, task.ErrBusy) && a.store.ReleaseWorkflow(context.WithoutCancel(ctx), reservation.WorkflowID, taskID, operationID) != nil {
+		return wf.ErrWorkflowUnknown
+	}
+	return err
 }

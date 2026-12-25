@@ -17,7 +17,7 @@ import (
 
 func guardedMutation(s *Service, c context.Context, action task.Action, operation, dispatch string, reference task.Reference) (*ControlResult, error) {
 	if action == task.Cancel {
-		out, err := s.CancelExact(c, CancelExactCommand{operation, "task-1", dispatch, reference})
+		out, err := s.CancelExact(c, CancelExactCommand{operation, "task-1", dispatch, reference, ""})
 		if out == nil {
 			return nil, err
 		}
@@ -337,7 +337,7 @@ func TestExactCancelSnapshotCASRejectsCompletionAndSuccessor(t *testing.T) {
 	loser := newService(j, a, map[task.Provider]client.Provider{task.Codex: blocked}, d)
 	done := make(chan error, 1)
 	go func() {
-		_, err := loser.CancelExact(ctx, CancelExactCommand{"old-cancel", "task-1", "create-1", reference(task.Codex, "turn-1")})
+		_, err := loser.CancelExact(ctx, CancelExactCommand{"old-cancel", "task-1", "create-1", reference(task.Codex, "turn-1"), ""})
 		done <- err
 	}()
 	await(t, blocked.entered)

@@ -181,6 +181,32 @@ describe("the settings document bridge", () => {
     expect(() => h.follow()).toThrow("host_settings_store_unavailable");
   });
 
+  it("names what is wanted checked and gives Go the check", async () => {
+    const h = harness();
+    expect(h.documents.unproven).toBeUndefined();
+    const reply = h.documents.publish();
+    const unproven = {
+      executablePath: "/fixture/codex",
+      executableSha256: "a".repeat(64),
+    };
+    h.call("document.publish")[0]!.answer({
+      data: {
+        status: "done",
+        state: { ...state("1"), unproven },
+      } as unknown as Json,
+    });
+    await reply;
+    expect(h.documents.unproven).toEqual(unproven);
+    const proven = h.documents.prove("{}");
+    expect(h.call("document.publish").map((call) => call.body)).toEqual([
+      {},
+      { measured: "{}" },
+    ]);
+    h.call("document.publish")[1]!.answer(done("2"));
+    await expect(proven).resolves.toMatchObject({ status: "done" });
+    expect(h.documents.unproven).toBeUndefined();
+  });
+
   it.each([
     [
       "a request that never left",

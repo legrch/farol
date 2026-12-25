@@ -22,13 +22,23 @@ func Published(in *peer.TaskPublication) *AuthoritySnapshot {
 		State: AuthorityReady, Selection: x,
 		HostGeneration: in.HostGeneration, ComputerGeneration: in.ComputerGeneration,
 		GrantHostGeneration: in.GrantHostGeneration, GrantComputerGeneration: in.GrantComputerGeneration,
-		Approved: true, Access: WorkspaceAccess(in.Access),
+		Approved: true, Access: WorkspaceAccess(in.Access), Measured: in.Measured,
 		VerifiedWorkspaceID: in.VerifiedWorkspaceID, VerifiedComputerGeneration: in.VerifiedComputerGeneration,
 		Handoff: HandoffQualification{ExecutablePath: in.ExecutablePath, ExecutableSHA256: in.ExecutableSHA256,
 			Protocol: in.Protocol, SchemaSHA256: in.SchemaSHA256, HostGeneration: in.HostGeneration, ProjectBoundCreateStatus: true},
 	}
 	if q := in.Followup; q != nil {
 		out.Followup = FollowupQualification{Selection: x, Witness: FollowupSchemaWitness{
+			Kind: q.Kind, Protocol: q.Protocol, BaseSchemaSHA256: q.BaseSchemaSHA256, SchemaSHA256: q.SchemaSHA256,
+		}}
+	}
+	if q := in.Message; q != nil {
+		out.Message = MessageQualification{Selection: x, Witness: MessageSchemaWitness{
+			Kind: q.Kind, Protocol: q.Protocol, BaseSchemaSHA256: q.BaseSchemaSHA256, SchemaSHA256: q.SchemaSHA256,
+		}}
+	}
+	if q := in.Interrupt; q != nil {
+		out.Interrupt = InterruptQualification{Selection: x, Witness: InterruptSchemaWitness{
 			Kind: q.Kind, Protocol: q.Protocol, BaseSchemaSHA256: q.BaseSchemaSHA256, SchemaSHA256: q.SchemaSHA256,
 		}}
 	}

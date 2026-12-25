@@ -2,6 +2,7 @@ package task
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"unicode/utf8"
 )
@@ -150,9 +151,18 @@ func (t Task) Allows(a Action, c Capabilities) bool {
 }
 
 // Occupies says that a worker of the task writes to the folder, or may: it runs,
-// or an operation of it is pending.
+// or an operation of it is pending. A worker writes below its folder too, so a
+// folder inside another one is occupied with it.
 func (t Task) Occupies(folder Root, pending string) bool {
-	return t.Binding.Writer.Path == folder.Path && (pending != "" || t.Lifecycle == Running || t.Lifecycle == Unknown)
+	return overlap(t.Binding.Writer.Path, folder.Path) && (pending != "" || t.Lifecycle == Running || t.Lifecycle == Unknown)
+}
+
+// overlap says that two folders are one, or that one contains the other. Paths are
+// compared by their parts and byte by byte, as a binding is: Farol does not guess
+// whether a volume tells letter case apart.
+func overlap(a, b string) bool {
+	a, b = strings.TrimRight(a, "/")+"/", strings.TrimRight(b, "/")+"/"
+	return strings.HasPrefix(a, b) || strings.HasPrefix(b, a)
 }
 
 type Intent struct {
@@ -184,11 +194,42 @@ type Receipt struct {
 	CancelRequested bool
 }
 
+// NeverKnown is the code of a message or a stop whose outcome nobody will learn:
+// its turn ended, or a later stop took its place. It is stored as a refusal, the
+// one settled form without evidence, and told as Told says.
+const NeverKnown = "TASK_OUTCOME_NEVER_KNOWN"
+
+// NotSent is the code of an effect that Farol itself kept back before its first
+// byte: Codex was never asked for it.
+const NotSent = "TASK_NOT_SENT"
+
+// RefusesAfter says whether a refusal can settle an effect that recorded at. What
+// the provider made speaks against one. A create that was NotSent may have its
+// thread: that alone runs nothing.
+func (r Receipt) RefusesAfter(action Action, at Reference) bool {
+	return r.State == Rejected && (at == (Reference{}) || r.Code == NotSent && action == Create && at == (Reference{ThreadID: at.ThreadID}))
+}
+
+// Told is what a stored receipt says to anybody. One that is NeverKnown may have
+// had its effect, so it is unknown and never a refusal. Its code says that asking
+// again brings no other answer.
+func (r Receipt) Told() Receipt {
+	if r.State == Rejected && r.Code == NeverKnown {
+		return Receipt{State: Uncertain, Code: NeverKnown}
+	}
+	return r
+}
+
 var ErrInvalid = errors.New("TASK_INVALID")
 var ErrConflict = errors.New("TASK_OPERATION_CONFLICT")
 var ErrUnavailable = errors.New("TASK_UNAVAILABLE")
 
-// ErrBusy refuses a second worker in a folder that a task occupies.
+// ErrFull refuses an intent that the journal has no room for: nothing was stored or
+// sent. It is told as ErrUnavailable.
+var ErrFull = fmt.Errorf("the task journal has no room: %w", ErrUnavailable)
+
+// ErrBusy refuses a second worker in a folder that a task occupies, or in one inside or
+// around it.
 var ErrBusy = errors.New("TASK_PROJECT_BUSY")
 var ErrUnsupported = errors.New("TASK_CAPABILITY_UNAVAILABLE")
 var ErrUnknown = errors.New("TASK_OUTCOME_UNKNOWN")

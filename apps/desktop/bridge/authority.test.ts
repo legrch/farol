@@ -162,6 +162,13 @@ describe("a hold of the authority on the pipe", () => {
     ]);
   });
 
+  it("carries what Go says of the tasks handed off", async () => {
+    const h = harness(answers({ ...granted, handedOff: "unknown" }));
+    await expect(
+      holdAuthority(h.link, "update", lapsed),
+    ).resolves.toMatchObject({ held: true, handedOff: "unknown" });
+  });
+
   it("says who holds it where Go refused", async () => {
     const h = harness(
       answers({

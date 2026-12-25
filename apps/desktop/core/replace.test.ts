@@ -216,6 +216,16 @@ describe("the restart of a lost engine", () => {
     expect(h.changed).not.toHaveBeenCalled();
   });
 
+  // So no press of the button ends an engine whose tasks still run, and nothing
+  // has to be asked of them before a lost one is started again.
+  it("starts nothing for the owner while an engine runs", async () => {
+    const h = build();
+    h.up();
+    h.replacement.retry();
+    expect(await h.after(600_000)).toEqual([]);
+    expect(h.state()).toBe("running");
+  });
+
   it("starts nothing before the end of the old one was seen", async () => {
     const h = build();
     const first = h.up();

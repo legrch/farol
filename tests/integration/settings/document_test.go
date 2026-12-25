@@ -210,6 +210,9 @@ func (d *desktop) Withdraw(context.Context) (peer.DocumentPublisher, error) {
 // Served is not part of the recorded calls.
 func (d *desktop) Served() peer.Served        { return peer.Served{Kind: peer.ServedNone} }
 func (d *desktop) Hold(context.Context) error { return nil }
+func (d *desktop) Behind() bool               { return false }
+
+func (d *desktop) Amend(context.Context, *document.Object) error { return nil }
 
 func (d *desktop) Publish(_ context.Context, saved *document.Object) error {
 	if d.step.Fault == "publish" {

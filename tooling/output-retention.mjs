@@ -75,6 +75,7 @@ export const CURRENT_OUTPUTS = Object.freeze([
   "evidence",
   "farol-state",
   "go-build-inputs.json",
+  "linux-app",
   "logs",
   "package",
   "preview",
