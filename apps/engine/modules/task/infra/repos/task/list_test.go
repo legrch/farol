@@ -217,6 +217,39 @@ func TestAContinueIsStoredOnlyInAFreeFolder(t *testing.T) {
 	}
 }
 
+// The next turn of a Chat's Claude task is a resume, and waits for the folder too.
+func TestAChatResumesNoTaskInAFolderOfAHandedOffTask(t *testing.T) {
+	for _, taken := range []bool{false, true} {
+		j, m := filesystemFixture(t)
+		launched := filesystemLaunch(t, j, task.Claude)
+		prepared := filesystemComplete(t, j)
+		if taken {
+			handed, next := filesystemCreate(task.Codex)
+			handed.OperationID, handed.TaskID, handed.Admission.TaskID, handed.Parent = "handed", "handed", "handed", task.Parent{}
+			next.ID, next.Admission.Binding, next.Parent = handed.TaskID, handed.Admission, handed.Parent
+			if _, err := j.Admit(filesystemCtx, handed, 0, next); err != nil {
+				t.Fatal(err)
+			}
+		}
+		before, err := j.Read(filesystemCtx, launched.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		i, _ := filesystemCreate(task.Claude)
+		i.OperationID, i.Action, i.Expected = "resume", task.Resume, launched.Reference
+		i.Admission.TaskEpoch, i.Admission.TurnID = 2, "next-turn"
+		prepared.Admission = task.ExecutionAdmission{Binding: i.Admission, State: task.AdmissionActive}
+		writes := m.writes
+		out, err := j.Admit(filesystemCtx, i, before.Revision, prepared)
+		if taken && (out != nil || !errors.Is(err, task.ErrBusy) || m.writes != writes) {
+			t.Fatal("resumed beside a handed off task", out, err)
+		}
+		if !taken && (err != nil || !out.Claimed) {
+			t.Fatal(out, err)
+		}
+	}
+}
+
 // The times are those of the retained events: of the create for the start, and
 // the last of any operation for what was heard last. A task without one has none.
 func TestListTellsWhenTheProviderFirstAndLastReported(t *testing.T) {
