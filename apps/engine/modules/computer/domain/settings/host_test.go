@@ -50,39 +50,17 @@ func TestAnotherBuildDropsWhatTheHostProved(t *testing.T) {
 	}
 }
 
-func TestALiveCheckIsRecorded(t *testing.T) {
+func TestAFailedCheckLeavesNothingUnknown(t *testing.T) {
 	d := rich(t)
-	host := d.At("nativeHosts.codex")
-	live := Live{Model: "gpt-6-astra", ExecutableSHA256: host.Text("executableSha256"), SchemaSHA256: host.Text("schemaSha256"), BuildID: strings.Repeat("c", 64)}
-	if !live.Names(d) || live.Names(d.With("nativeHosts.codex", nil)) {
-		t.Fatal("names")
-	}
-	next := made(t, RecordLive(live, docTime), d)
-	if next.Text("setup.hosts.verified.profile") != "codex.app-server.live/1" {
-		t.Fatal(string(document.Compact(next.At("setup.hosts"))))
-	}
-}
-
-func TestFailedChecksSayWhatTheyLeaveUnknown(t *testing.T) {
-	d := rich(t)
-	for _, row := range []struct {
-		change  Change
-		unknown bool
-	}{
-		{LiveFailed("outcome_unknown"), true},
-		{LiveFailed("model_unavailable"), false},
-		{HostFailed("unreachable", ""), false},
-	} {
-		next := made(t, row.change, d)
-		if next.Flag("setup.hosts.outcomeUnknown") != row.unknown || next.Text("setup.hosts.recovery") != "" || next.Count("revision") != 11 {
-			t.Errorf("%s", document.Compact(next.At("setup.hosts")))
-		}
+	next := made(t, HostFailed("unreachable", ""), d)
+	if next.Flag("setup.hosts.outcomeUnknown") || next.Text("setup.hosts.recovery") != "" || next.Count("revision") != 11 {
+		t.Errorf("%s", document.Compact(next.At("setup.hosts")))
 	}
 	cleared := made(t, ClearHost, d)
 	if cleared.Get("nativeHosts.codex") != nil || cleared.Count("nativeHosts.generation") != 3 {
 		t.Fatal("clear")
 	}
-	for _, change := range []Change{ClearHost, LiveFailed("failed"), ClearRoute, RecordLive(Live{}, docTime)} {
+	for _, change := range []Change{ClearHost, ClearRoute} {
 		empty := cleared
 		if same, err := change(empty); err != nil || same != empty {
 			t.Fatal("without a host there is nothing to record", err)

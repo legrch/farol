@@ -32,7 +32,10 @@ import { goCoreExecutable, RuledConfigurationService } from "../support/rules";
 import { scriptedSupportPorts } from "../support/support-configuration-ports";
 import { supportHostFacts } from "../../apps/desktop/configuration/facts";
 import { SecureMcpConnectorRuntime } from "../../apps/desktop/connector/remote";
-import { storedAgentVerification } from "../fixtures/agent-verification";
+import {
+  storedAgentVerification,
+  storedLiveVerification,
+} from "../fixtures/agent-verification";
 import { SYNTHETIC_ROOT_IDENTITY } from "../fixtures/root-identity";
 
 const roots: string[] = [];
@@ -191,7 +194,6 @@ async function scene(
       directChatStart: () => false,
       workspaceEdit: () => false,
       codexAgent: () => false,
-      hostCheck: () => false,
       connectorStart: () => false,
       engineRestart: () => false,
       engineDown: () => false,
@@ -266,11 +268,7 @@ describe("content-free support export", () => {
       version: "0.153.4",
       protocol: "codex-app-server/v2",
     });
-    await configuration.recordCodexHostLiveVerification({
-      ...host,
-      model: "gpt-6-astra",
-    });
-    // The proof an earlier version stored: nothing writes one any more.
+    // The proofs an earlier version stored: nothing writes one any more.
     const checked = configuration.snapshot();
     if (checked.status !== "ready") throw new Error("settings missing");
     await configuration.seed({
@@ -279,6 +277,7 @@ describe("content-free support export", () => {
         ...checked.settings.nativeHosts,
         codex: {
           ...checked.settings.nativeHosts.codex!,
+          liveVerification: storedLiveVerification(host),
           agentVerification: storedAgentVerification({
             ...host,
             workspaceId: workspace.workspaceId,

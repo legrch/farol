@@ -6,8 +6,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
-// The transforms of the Codex host, its live and Agent checks and the Task
-// route. Each takes values a caller measured, and the times it read.
+// The transforms of the Codex host and the Task route. Its live and Agent checks
+// are only read: nothing makes one any more. Each takes values a caller measured, and the times it read.
 
 // Host is what one check of the selected Codex executable found. A nil
 // TaskSource reports no source evidence.
@@ -169,66 +169,6 @@ func RecordHost(host Host, now string) Change {
 			next = waiting(next, agentNeeds, liveCheck != nil)
 		}
 		return next, nil
-	}
-}
-
-// Live is the answered live check of the selected host.
-type Live struct{ Model, ExecutableSHA256, SchemaSHA256, BuildID string }
-
-// Names reports that a live check is of the host now selected.
-func (l Live) Names(d *document.Object) bool {
-	host := d.At("nativeHosts.codex")
-	return host != nil && host.Text("executableSha256") == l.ExecutableSHA256 && host.Text("schemaSha256") == l.SchemaSHA256
-}
-
-// RecordLive saves a live check of the selected host.
-func RecordLive(live Live, now string) Change {
-	return func(d *document.Object) (*document.Object, error) {
-		host := d.At("nativeHosts.codex")
-		if host == nil {
-			return d, nil
-		}
-		next := bumped(d).With("nativeHosts.codex.liveVerification", document.New(
-			kv("model", live.Model), kv("executableSha256", live.ExecutableSHA256), kv("schemaSha256", live.SchemaSHA256),
-			kv("buildId", live.BuildID), kv("dynamicTool", "farol_ping"), kv("verifiedAt", now)))
-		next = step(next, "hosts", kv("visited", true), kv("skipped", false), kv("configured", true),
-			kv("reachable", "reachable"),
-			kv("verified", verification("codex.app-server.live/1", d.Count("nativeHosts.generation"), nil,
-				live.ExecutableSHA256, live.BuildID, host.Text("protocol"), now)),
-			kv("needsAction", nil), kv("unavailable", nil), kv("outcomeUnknown", false))
-		if host.At("agentVerification") == nil {
-			next = waiting(next, "Run the native Agent lineage check.", true)
-		}
-		return next, nil
-	}
-}
-
-// LiveFailed records how a live check ended without a proof: failed,
-// model_unavailable or outcome_unknown.
-func LiveFailed(failure string) Change {
-	return func(d *document.Object) (*document.Object, error) {
-		if d.At("nativeHosts.codex") == nil {
-			return d, nil
-		}
-		unknown := failure == "outcome_unknown"
-		reachable, needs, unavailable := "unreachable", "", ""
-		switch {
-		case failure == "model_unavailable":
-			reachable, unavailable = "reachable", "The selected host does not offer gpt-6-astra without provider fallback."
-		case unknown:
-			reachable, needs = "unknown", "Inspect the Codex host before deliberately running another live check."
-		case failure == "failed":
-			needs = "Recheck the selected Codex executable, then run the live check again."
-		}
-		next := bumped(d).With("nativeHosts.codex.liveVerification", nil).With("nativeHosts.codex.agentVerification", nil)
-		next = step(next, "hosts", kv("visited", true), kv("skipped", false), kv("configured", true),
-			kv("reachable", reachable), kv("verified", nil), kv("needsAction", optional(needs)),
-			kv("unavailable", optional(unavailable)), kv("outcomeUnknown", unknown))
-		agentNeeds := "Run the live Codex host check first."
-		if unknown {
-			agentNeeds = "Resolve the live Codex host outcome before checking Agent lineage."
-		}
-		return waiting(next, agentNeeds, false), nil
 	}
 }
 

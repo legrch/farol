@@ -364,10 +364,8 @@ func TestOnlyWhatTheDesktopRecordsIsReadFromIt(t *testing.T) {
 		"observeRuntime": `{"state":"ready","runtimeGeneration":"` + digest + `","computerGeneration":1,"buildId":"` + digest + `"}`,
 		"prepareChallenge": `{"challenge":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","runtimeGeneration":"` + digest +
 			`","computerGeneration":1,"buildId":"` + digest + `"}`,
-		"publishStop":      `{"purpose":"stop"}`,
-		"codexLive":        `{"model":"gpt-6-astra","executableSha256":"` + digest + `","schemaSha256":"` + digest + `","buildId":"` + digest + `"}`,
-		"codexLiveFailure": `{"failure":"failed"}`,
-		"selectTunnel":     `{"tunnelId":"tunnel_fixture"}`, "recordCredential": `{"credential":"stored"}`, "beginCredential": `{}`,
+		"publishStop":  `{"purpose":"stop"}`,
+		"selectTunnel": `{"tunnelId":"tunnel_fixture"}`, "recordCredential": `{"credential":"stored"}`, "beginCredential": `{}`,
 		"completeCredential": `{"tunnelId":"tunnel_fixture","generation":1,"revision":2}`, "releaseCredential": `{"generation":1,"revision":2}`,
 		"recordPending": `{"runtimeGeneration":"` + digest + `"}`, "clearPending": `{}`,
 		"attach": `{"workspaceId":null,"runtimeGeneration":"` + digest + `","computerGeneration":1,"buildId":"` + digest +
