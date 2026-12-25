@@ -282,7 +282,7 @@ func (c Calls) change(ctx context.Context, body wire.ComputerAuthorityChange) (*
 // connector's slot instead: it changes nothing and excludes starts.
 func (c Calls) hold(ctx context.Context, body wire.ComputerAuthorityHold) (*envelope.Outcome, error) {
 	answer := wire.ComputerAuthorityHeld{Status: "refused", Code: optional(codeTransition)}
-	var release func(service.Released)
+	var release func()
 	quiet, admitted := func() {}, false
 	if body.Kind != "update" {
 		admitted = !c.Desktop.Facts().Closed
@@ -308,7 +308,7 @@ func (c Calls) hold(ctx context.Context, body wire.ComputerAuthorityHold) (*enve
 			if result.Release == nil {
 				quiet()
 			} else {
-				release = func(done service.Released) { result.Release(done); quiet() }
+				release = func() { result.Release(); quiet() }
 			}
 			answer.HeldBy, answer.Running = optional(string(result.HeldBy)), optional(string(result.Running))
 		} else if free, claimed := c.Slot.Hold(func() {}); claimed {
