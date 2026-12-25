@@ -2,6 +2,7 @@ package task
 
 import (
 	"context"
+	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -67,6 +68,12 @@ func (r *Route) admit(ctx context.Context, intent task.Intent, revision uint64, 
 		return nil, err
 	}
 	admitted, err := store(ctx, intent, revision, prepared)
+	if intent.Action == task.Message && errors.Is(err, task.ErrFull) {
+		// Refused before the write, so the turn is as it was. The gate opens again
+		// only where begin found it open, and not once anything else closed it.
+		r.published(version, task.AdmissionActive, false)
+		return nil, err
+	}
 	if err != nil {
 		r.Fence()
 		return nil, err
