@@ -9,7 +9,6 @@ import {
   retainedReadyReclaimable,
 } from "../../apps/desktop/update/stage";
 import {
-  discoverGithubUpdate,
   findGithubReleaseManifest,
   parseGithubReleaseManifest,
   parseRetainedGithubReleaseManifest,
@@ -27,8 +26,10 @@ import {
 } from "../../src/modules/release/domain/version";
 
 // Replays the language-neutral table of the rules that choose an update. Go
-// replays the same file, so what a row means is stated in its `about` and this
-// runner adds no expectation of its own. No network, no profile, no package.
+// replays the whole file, so what a row means is stated in its `about` and this
+// runner adds no expectation of its own. The search for a newer release is Go's
+// alone: here only the searches for the running release are replayed. No network,
+// no profile, no package.
 
 const document = { json: z.unknown().optional(), text: z.string().optional() };
 const Channel = z.enum(["stable", "owner-beta"]);
@@ -278,31 +279,17 @@ describe("the shared rules that choose an update", () => {
     );
   });
 
-  it.each(table.searches)("search: $name", async (row) => {
+  const own = table.searches.filter((row) => row.find === "own");
+  it.each(own)("search: $name", async (row) => {
     const transport = scripted(row.answers);
-    if (row.find === "own") {
-      const found = await findGithubReleaseManifest(
-        row.installed,
-        row.channel,
-        transport,
-      );
-      expect(found.ok ? { own: found.value } : refused(found)).toEqual(
-        row.expect,
-      );
-    } else {
-      const found = await discoverGithubUpdate(
-        row.installed,
-        row.channel,
-        transport,
-      );
-      expect(
-        !found.ok
-          ? refused(found)
-          : found.value
-            ? { candidate: found.value }
-            : { none: true },
-      ).toEqual(row.expect);
-    }
+    const found = await findGithubReleaseManifest(
+      row.installed,
+      row.channel,
+      transport,
+    );
+    expect(found.ok ? { own: found.value } : refused(found)).toEqual(
+      row.expect,
+    );
     expect(transport.left).toEqual([]);
   });
 

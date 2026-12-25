@@ -1,14 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import {
-  lstat,
-  mkdtemp,
-  readdir,
-  readFile,
-  realpath,
-  rm,
-} from "node:fs/promises";
+import { mkdtemp, readdir, realpath, rm } from "node:fs/promises";
 import type { RequestOptions } from "node:https";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -23,7 +15,8 @@ import {
 import { createGithubUpdateTransport } from "../../src/modules/release/infra/native/transport";
 
 // Replays the language-neutral table of how an update request ends through the
-// real HTTPS client. Every name resolves to a local TLS server; its certificate
+// real HTTPS client. Go replays the whole file; only it downloads an archive, so
+// here the rows that leave one (`left`) are passed over. Every name resolves to a local TLS server; its certificate
 // is made here and trusted only by the options this file adds to a request.
 const local = vi.hoisted(() => ({
   ca: "",
@@ -196,23 +189,8 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-async function leftIn(folder: string, whole: string) {
-  let names: string[];
-  try {
-    names = await readdir(folder);
-  } catch {
-    return "none";
-  }
-  expect(names).toHaveLength(1);
-  const file = path.join(folder, names[0]!);
-  expect((await lstat(file)).mode & 0o777).toBe(0o600);
-  const text = await readFile(file, "utf8");
-  if (text === "") return "empty";
-  expect(text).toBe(whole);
-  return "whole";
-}
-
-it.each(table.cases)("$name", async (row) => {
+const documents = table.cases.filter((row) => row.left === undefined);
+it.each(documents)("$name", async (row) => {
   vi.spyOn(Date, "now").mockReturnValue(table.now);
   root = await realpath(await mkdtemp(path.join(tmpdir(), "release-stage-")));
   replies = [...row.replies];
@@ -222,39 +200,21 @@ it.each(table.cases)("$name", async (row) => {
     privateStateDirectory: root,
     verifyPackage: () => Promise.reject(new Error("no package here")),
   });
-  const whole = row.replies.at(-1)?.chunks.join("") ?? "";
-  if (row.left === undefined) {
-    const got = await transport.fetchJson(row.url, row.limit);
-    expect(got).toEqual(
-      expectedEnd(row.end, (end) => ({
-        value: JSON.parse(end.text!) as unknown,
-      })),
-    );
-  } else {
-    const got = await transport.download(row.url, row.limit);
-    expect(got).toEqual(
-      expectedEnd(row.end, () => ({
-        handle: expect.stringContaining(path.join(root, "github-updates")),
-        size: whole.length,
-        sha256: createHash("sha256").update(whole).digest("hex"),
-      })),
-    );
-    expect(await leftIn(path.join(root, "github-updates"), whole)).toBe(
-      row.left,
-    );
-  }
+  const got = await transport.fetchJson(row.url, row.limit);
+  expect(got).toEqual(expectedEnd(row.end));
+  expect(await readdir(root)).toEqual([]);
   expect(asked).toEqual(row.asked);
   expect(replies).toEqual([]);
   for (const headers of sent) expect(headers).toEqual(table.headers);
 });
 
 type End = z.infer<typeof Case>["end"];
-type Read = Extract<End, { finalUrl: string }>;
-function expectedEnd(end: End, value: (end: Read) => object) {
+function expectedEnd(end: End) {
   if ("refusal" in end) {
     const { refusal, ...rest } = end;
     return { ok: false, kind: refusal, certainty: "known", ...rest };
   }
-  const { finalUrl, redirects } = end;
-  return { ok: true, value: { ...value(end), finalUrl, redirects } };
+  const { finalUrl, redirects, text } = end;
+  const value = JSON.parse(text!) as unknown;
+  return { ok: true, value: { value, finalUrl, redirects } };
 }

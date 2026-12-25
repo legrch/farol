@@ -6,7 +6,6 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { diskFull } from "./failure";
 import { captureInstalledProcessStart } from "./helper";
-import { reclaimExtractions } from "./reclaim";
 import {
   createLeaseWriter,
   EXTRACTION_PREFIX,
@@ -557,11 +556,6 @@ export function createUpdatePackageVerifier(
         );
       }
     },
-    /**
-     * Remove extractions that a dead process left behind, by their lease. The
-     * app layer reaches the reclaim through this verifier, not past it.
-     */
-    reclaimAbandoned: reclaimExtractions,
     /** In-memory binding only. After restart, reverify the opaque handle. */
     verifiedAppPath(handle: string): string | null {
       return verified.get(handle)?.stagedAppPath ?? null;

@@ -23,15 +23,13 @@ import {
   type UpdateHandoff,
 } from "../../../src/modules/release/app/installed";
 import {
-  discoverGithubUpdate,
-  downloadAndVerifyGithubUpdate,
   packageMatchesRelease,
   parseGithubReleaseManifest,
   parseRetainedGithubReleaseManifest,
 } from "../../../src/modules/release/app/github-release";
 import type {
-  UpdateCandidate,
-  VerifiedGithubUpdate,
+  Outcome,
+  VerifiedPackage,
   ReleaseManifest,
   RetainedReleaseManifest,
 } from "../../../src/modules/release/domain/github";
@@ -151,7 +149,6 @@ import {
   downloadIntentConflicts,
   downloadRecoveryAtStartup,
   downloadStageIdentityChanged,
-  downloadStageScan,
   keptExtractionFencesVerification,
   emptyRecoveryOutcome,
   handoffAdmitted,
@@ -810,9 +807,6 @@ export type InstalledUpdateRuntimeOptions = Readonly<{
   resourcesOrigin?: InstalledUpdateResourcesOrigin;
   // Removal has the same physical ASAR boundary as copying a package.
   removeDirectory(directory: string, force: boolean): Promise<void>;
-  // Test seam for the startup extraction reclaim: called for each staging parent
-  // after discovery and before it is read. Production passes nothing.
-  reclaimAfterDiscovery?(parent: string): Promise<void>;
   // Evaluate this existing durable report while admission is held, before
   // stopping clients. The runtime also rechecks it after the drain.
   acquireAdmission(
@@ -1405,28 +1399,6 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
       : transport.reclaimRetained(handle, manifest);
   let transportOutcomeUnknown = false;
   let stagedDownloadHandle: string | null = null;
-  const checkedTransport = {
-    fetchJson: (url: string, maximum: number) =>
-      transport.fetchJson(url, maximum),
-    download: async (
-      url: string,
-      maximum: number,
-      onProgress?: (receivedBytes: number) => void,
-    ) => {
-      const result = await transport.download(url, maximum, onProgress);
-      if (result.ok) stagedDownloadHandle = result.value.handle;
-      if (transportUnknown(result)) transportOutcomeUnknown = true;
-      return result;
-    },
-    verifyPackage: async (
-      handle: string,
-      manifest: Parameters<typeof transport.verifyPackage>[1],
-    ) => {
-      const result = await transport.verifyPackage(handle, manifest);
-      if (transportUnknown(result)) transportOutcomeUnknown = true;
-      return result;
-    },
-  };
   const pendingDownloadFile = path.join(root, "download-pending.json");
   const preferencesFile = path.join(root, "preferences.json");
   const automaticPreferenceFile = path.join(
@@ -1464,14 +1436,13 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
   // this sibling record only; update staging/handoff authority stays independent.
   const noticeLane = createNoticeLane(UPDATE_NOTICE_TIMEOUT_MS);
   const serializeNotice = noticeLane.serialize;
-  // Go keeps the rest of what it found; only a search made here has all of it.
-  let candidate:
-    | (Pick<UpdateCandidate, "manifest" | "notes"> & Partial<UpdateCandidate>)
-    | null = null;
-  let verified: Pick<
-    VerifiedGithubUpdate,
-    "handle" | "manifest" | "stagedAppPath"
-  > | null = null;
+  // What Go found; it keeps the addresses of its files itself.
+  let candidate: Readonly<{
+    manifest: ReleaseManifest;
+    notes?: string;
+  }> | null = null;
+  let verified: Readonly<{ handle: string; stagedAppPath: string }> | null =
+    null;
   let stagingUncertain = false;
   let retained: z.infer<typeof Retained> | null = null;
   let operation: InstalledUpdateOperation | null = null;
@@ -1826,53 +1797,16 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
       throw error;
     }
   };
-  // Verifier extractions whose owner died are reclaimed at every launch, by
-  // their lease. Only the single-instance primary runs this (the lock is taken
-  // before the host builds this runtime); a supervised controller never does.
-  const reclaimStagedExtractions = async () => {
-    if (supervised) return null;
-    try {
-      return await verifier.reclaimAbandoned({
-        root,
-        uid: process.getuid?.(),
-        read: readInstalledProcess,
-        removeDirectory: options.removeDirectory,
-        now: () => Date.now(),
-        log: (message) => console.warn(message),
-        ...(options.reclaimAfterDiscovery
-          ? { afterDiscovery: options.reclaimAfterDiscovery }
-          : {}),
-      });
-    } catch (error) {
-      // A pass that rejected did not finish, and an unfinished pass fences
-      // like a partial one. It authorizes nothing: no root, no scanned parent.
-      return {
-        complete: false,
-        reclaimed: [],
-        kept: [],
-        unscanned: [root],
-        scanned: [],
-        root: null,
-        incomplete: true,
-        errors: [
-          {
-            entry: root,
-            code: String(
-              (error as NodeJS.ErrnoException | null)?.code ?? "unknown",
-            ),
-          },
-        ],
-      };
-    }
-  };
-  type StagedReclaim = Awaited<ReturnType<typeof reclaimStagedExtractions>>;
   // What the one cleanup of a start says to the recovery behind it.
-  type StartupReclaim = Pick<
-    NonNullable<StagedReclaim>,
-    "complete" | "incomplete" | "root"
-  > & { kept: readonly unknown[] };
+  type StartupReclaim = Readonly<{
+    complete: boolean;
+    incomplete: boolean;
+    kept: readonly unknown[];
+    root: Readonly<{ dev: bigint; ino: bigint }> | null;
+  }>;
+  // Go cleans up behind the app. A supervised controller never does.
   const reclaimAtStartup = async (): Promise<StartupReclaim | null> => {
-    if (!delivery) return reclaimStagedExtractions();
+    if (!delivery) return null;
     const cleaned = await delivery.cleanup();
     if (!cleaned.ok)
       return { complete: false, incomplete: true, kept: [], root: null };
@@ -1887,112 +1821,35 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
           : { dev: BigInt(device), ino: BigInt(inode) },
     };
   };
-  // The one place a download stage, or the tombstone it is moved to, is removed
-  // recursively. Nothing is deleted without the same judgment an extraction gets
-  // at startup: the reclaim runs first (its leases, named children and
-  // liveness), and a stage or tombstone is removed only if that pass scanned
-  // exactly that directory, kept nothing in it and found it to be the inode the
-  // intent recorded. A tombstone is just another name for the stage it came
-  // from, and the reclaim scans it as one. Anything else keeps the directory,
-  // the intent and the fence and reports why; nothing is deleted on a guess.
+  // The one place the supervised route, whose app is closed and which has no
+  // engine, removes the stage of a download. It judges no extraction, so it
+  // removes only what is certain to hold none: a stage that this very lifetime
+  // made, once every verifier it started there has settled (`settled`), and an
+  // allocation that was never recorded, which must be empty. Any other stage
+  // stays with its intent for the engine of the next ordinary start.
   //
-  // A path is not an identity, so the validated stage is not removed by name:
-  // it is renamed, atomically, to a tombstone sibling nothing else names, the
+  // A path is not an identity, so the stage is not removed by name: it is
+  // renamed, atomically, to a tombstone sibling nothing else names, the
   // tombstone's own inode is compared again, and only then is it removed. A
   // mismatch is never deleted: it goes back if its old path is free. The one
   // window left, between that last comparison and the removal call by the
   // tombstone's Farol-private name, is the same-user residual: a process of the
-  // same user that can race there can already write the stage itself, which is
-  // out of this design's scope.
-  //
-  // There are two authorizations, and exactly one applies:
-  //  - the reclaim scan above, required for any stage this process did not
-  //    create in the call that is removing it: recovery, startup, a leftover
-  //    tombstone;
-  //  - `settled`, the in-process proof that the call which created this stage
-  //    is cleaning it up after a known failure and every verifier or extraction
-  //    it started for it has settled (its promise resolved, the extraction
-  //    discarded), so no child of that call can still be writing. It is honored
-  //    only for a stage this lifetime created (`createdStages`), never for
-  //    recovery or a tombstone, and it still does the rename and the identity
-  //    comparison. A call that cannot prove settlement (an unknown verifier
-  //    outcome, a timed out child) never passes it.
-  //
-  // `startup` is the reclaim of the startup pass that is reconciling this
-  // download, when it ran. This call always scans again, and a second, empty
-  // census cannot see that the first one failed to finish (a removal it could
-  // not make durable, a lease it could not read), so an incomplete first pass
-  // keeps the stage as surely as an incomplete second one.
+  // same user that can race there can already write the stage itself.
   const removeDownloadStage = async (
     download: z.infer<typeof DownloadStage>,
-    authorization: "scan" | "settled" = "scan",
-    startup: Pick<StartupReclaim, "incomplete"> | null = null,
+    settled: boolean,
   ) => {
-    // Before any branch, whatever is or is not on disk: the caller records the
-    // interruption and unlinks its intent once this returns, and a startup
-    // pass that did not finish cannot say the stage was safe to leave behind.
-    if (startup?.incomplete === true)
-      throw new Error("UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED");
     const stage = downloadDirectory(download.id);
     const tombstone = `${stage}.removing`;
-    const proven =
-      authorization === "settled" && createdStages.has(download.id);
-    // Before anything is looked at: a directory that is absent now but present
-    // when it is reached was not scanned, and `authorized` says so. A proven
-    // call has nothing left to scan for; a leftover tombstone still needs it.
-    // An unfinished pass vetoes every branch below, the ones that return
-    // without judging a directory included: the caller settles the intent
-    // once this returns, and an unfinished census cannot say that is safe.
-    const finished = (pass: StagedReclaim) => {
-      if (pass?.incomplete === true)
-        throw new Error("UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED");
-      return pass;
-    };
-    let scan = proven ? undefined : finished(await reclaimStagedExtractions());
-    // The judgment for one existing directory: the identity the pass scanned,
-    // which must still be what is on disk. Unknown, kept, skipped, or a
-    // directory the pass never listed is not authorization.
-    const authorized = async (target: string) => {
-      const metadata = await lstatOrNull(target);
-      if (!metadata) return null;
-      // The settled proof stands for this call's own stage, not for a tombstone.
-      if (proven && target === stage)
-        return { dev: metadata.dev, ino: metadata.ino };
-      scan ??= finished(await reclaimStagedExtractions());
-      const judged = downloadStageScan(scan, root, target);
-      if (
-        judged === null ||
-        judged === "absent" ||
-        judged.dev !== metadata.dev ||
-        judged.ino !== metadata.ino
-      )
-        throw new Error("UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED");
-      return judged;
-    };
-    const matches = (
-      metadata: { dev: bigint; ino: bigint; birthtimeNs: bigint },
-      judged: { dev: bigint; ino: bigint },
-    ) =>
-      download.identity !== undefined &&
-      !downloadStageIdentityChanged(metadata, download.identity) &&
-      metadata.dev === judged.dev &&
-      metadata.ino === judged.ino;
-    // Only called with a directory `authorized` just cleared.
-    const deleteStageTree = (tree: string) =>
-      options.removeDirectory(tree, false);
-    // A crash after the rename leaves the tombstone. It is this stage only if
-    // its inode is the recorded one, and it is removed only if it is judged
-    // like the stage was.
+    // A crash after the rename leaves the tombstone.
     const leftover = await lstatOrNull(tombstone);
-    if (leftover) {
-      if (
+    if (leftover)
+      throw new Error(
         !download.identity ||
-        downloadStageIdentityChanged(leftover, download.identity)
-      )
-        throw new Error("UPDATE_DOWNLOAD_STAGE_DISPLACED");
-      await authorized(tombstone);
-      await deleteStageTree(tombstone);
-    }
+          downloadStageIdentityChanged(leftover, download.identity)
+          ? "UPDATE_DOWNLOAD_STAGE_DISPLACED"
+          : "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
+      );
     const metadata = await lstatOrNull(stage);
     if (!metadata) return;
     await canonicalOwnedDirectory(stage, true);
@@ -2004,10 +1861,8 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
     }
     if (downloadStageIdentityChanged(metadata, download.identity))
       throw new Error("UPDATE_DOWNLOAD_STAGE_CHANGED");
-    // The caller has reconciled the producer and every operation in this
-    // exclusive directory. Older retained packages and rollback stay outside.
-    const judged = await authorized(stage);
-    if (judged === null) return;
+    if (!settled || !createdStages.has(download.id))
+      throw new Error("UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED");
     try {
       await fs.rename(stage, tombstone);
     } catch (error) {
@@ -2019,7 +1874,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
     if (
       !moved.isDirectory() ||
       moved.isSymbolicLink() ||
-      !matches(moved, judged)
+      downloadStageIdentityChanged(moved, download.identity)
     ) {
       let restored = false;
       if ((await lstatOrNull(stage)) === null) {
@@ -2036,11 +1891,10 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
           : "UPDATE_DOWNLOAD_STAGE_DISPLACED",
       );
     }
-    await deleteStageTree(tombstone);
+    await options.removeDirectory(tombstone, false);
   };
   const reconcileInterruptedDownload = async (
     intent: z.infer<typeof DownloadIntent>,
-    startup: StartupReclaim | null,
   ) => {
     if (delivery) {
       const reconciled = await delivery.reconcile();
@@ -2054,9 +1908,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
       !(await originalHelperEnded({ helper: download.producer }))
     )
       throw new Error("UPDATE_DOWNLOAD_PRODUCER_UNCONFIRMED");
-    // The verifier extracts inside this directory, so a verifying stage may
-    // hold one the producer left behind: the removal below judges that first.
-    await removeDownloadStage(download, "scan", startup);
+    await removeDownloadStage(download, false);
     await writeRecord(
       path.join(root, "last-interrupted-download.json"),
       interruptedDownloadRecord(intent, new Date().toISOString()),
@@ -2168,8 +2020,8 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
   const stageSelectedUpdate = async (
     manifest: ReleaseManifest,
     produce: (
-      verify: typeof checkedTransport.verifyPackage,
-    ) => ReturnType<typeof downloadAndVerifyGithubUpdate>,
+      verify: typeof transport.verifyPackage,
+    ) => Promise<Outcome<VerifiedPackage & Readonly<{ handle: string }>>>,
   ): ReturnType<InstalledUpdaterPorts["download"]> => {
     let processStart: string;
     try {
@@ -2215,11 +2067,11 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
       await fs.unlink(pendingDownloadFile);
       return known("UPDATE_DOWNLOAD_CANCELLED");
     }
-    let downloaded: Awaited<ReturnType<typeof downloadAndVerifyGithubUpdate>>;
+    let downloaded: Awaited<ReturnType<typeof produce>>;
     try {
       downloaded = await produce(async (handle, expectedManifest) => {
         // Native verification may have its own child lifetime. A lost
-        // result must not be treated as an interrupted HTTP-only stage.
+        // result must not be treated as an interrupted import.
         download.phase = "verifying";
         try {
           await writeRecord(pendingDownloadFile, intent);
@@ -2233,7 +2085,9 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
             certainty: "known",
           };
         }
-        return checkedTransport.verifyPackage(handle, expectedManifest);
+        const checked = await transport.verifyPackage(handle, expectedManifest);
+        if (transportUnknown(checked)) transportOutcomeUnknown = true;
+        return checked;
       });
     } catch {
       return stagingUnknown();
@@ -2253,14 +2107,14 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
       // A known failed request has drained all its native work: the producer
       // returned a result (an unknown or lost one returned above) and any
       // staged extraction was discarded. That is the settlement proof.
-      await removeDownloadStage(download, "settled");
+      await removeDownloadStage(download, true);
       await fs.unlink(pendingDownloadFile);
       return known(downloadFailureCode(downloaded.code), downloaded.retryAt);
     }
     verified = downloaded.value;
     return {
       ok: true,
-      update: { handle: verified.handle, manifest: verified.manifest },
+      update: { handle: verified.handle, manifest },
     };
   };
 
@@ -2305,7 +2159,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
       return known("UPDATE_RESTORE_OUTCOME_UNKNOWN");
     if (downloadRecovery === "reconcile") {
       try {
-        await reconcileInterruptedDownload(downloadIntent!, scan);
+        await reconcileInterruptedDownload(downloadIntent!);
       } catch (error) {
         // These say why the stage was kept, and each is its own unknown
         // outcome; every other failure is the generic staging one.
@@ -3002,14 +2856,10 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         buildVersion: options.build.buildVersion!,
       };
       const channel = releaseChannel(options.build.updateChannel);
-      const found = delivery
-        ? await delivery.find(installed, channel)
-        : await discoverGithubUpdate(installed, channel, transport);
-      if (!found.ok)
-        return known(
-          delivery ? found.code : `UPDATE_${found.code.toUpperCase()}`,
-          found.retryAt,
-        );
+      // The supervised route brings its archive along and looks for none.
+      if (!delivery) throw new Error("the supervised route looks for none");
+      const found = await delivery.find(installed, channel);
+      if (!found.ok) return known(found.code, found.retryAt);
       let preferences: z.infer<typeof UpdatePreferences>;
       try {
         preferences = await readPreferences();
@@ -3030,54 +2880,27 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
       return discoveryView(candidate, declinedBuildId, preferences);
     },
     download: async (onProgress) => {
-      if (!candidate) return known("UPDATE_CANDIDATE_MISSING");
+      if (!delivery || !candidate) return known("UPDATE_CANDIDATE_MISSING");
       const selected = candidate;
-      if (delivery) {
-        const { archiveSize: totalBytes, buildId } = selected.manifest;
-        const got = await delivery.download(buildId, (progress) =>
-          onProgress?.(
-            progress.stage === "verifying"
-              ? progress
-              : { ...progress, totalBytes },
-          ),
-        );
-        if (!got.ok)
-          return got.unknown ? stagingUnknown() : known(got.code, got.retryAt);
-        downloadId = got.value.downloadId;
-        return {
-          ok: true as const,
-          update: {
-            handle: got.value.handle,
-            manifest: selected.manifest,
-            ...(selected.notes ? { notes: selected.notes } : {}),
-          },
-        };
-      }
-      const staged = await stageSelectedUpdate(
-        selected.manifest,
-        (verifyPackage) =>
-          downloadAndVerifyGithubUpdate(selected as UpdateCandidate, {
-            ...checkedTransport,
-            download: (url, maximum) =>
-              checkedTransport.download(url, maximum, (receivedBytes) =>
-                onProgress?.({
-                  stage: "transferring",
-                  receivedBytes,
-                  totalBytes: selected.manifest.archiveSize,
-                }),
-              ),
-            verifyPackage: (handle, manifest) => {
-              onProgress?.({ stage: "verifying" });
-              return verifyPackage(handle, manifest);
-            },
-          }),
+      const { archiveSize: totalBytes, buildId } = selected.manifest;
+      const got = await delivery.download(buildId, (progress) =>
+        onProgress?.(
+          progress.stage === "verifying"
+            ? progress
+            : { ...progress, totalBytes },
+        ),
       );
-      return staged.ok && selected.notes
-        ? {
-            ok: true as const,
-            update: { ...staged.update, notes: selected.notes },
-          }
-        : staged;
+      if (!got.ok)
+        return got.unknown ? stagingUnknown() : known(got.code, got.retryAt);
+      downloadId = got.value.downloadId;
+      return {
+        ok: true as const,
+        update: {
+          handle: got.value.handle,
+          manifest: selected.manifest,
+          ...(selected.notes ? { notes: selected.notes } : {}),
+        },
+      };
     },
     skip: async (buildId) => {
       if (!candidate || candidate.manifest.buildId !== buildId)
@@ -3165,7 +2988,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
                 return { ok: false, code: "package_mismatch" };
               return {
                 ok: true,
-                value: { handle: archive.handle, manifest, ...checked.value },
+                value: { handle: archive.handle, ...checked.value },
               };
             });
           },
@@ -3244,8 +3067,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         if (!cleanup.ok) throw new Error("UPDATE_STAGING_OUTCOME_UNKNOWN");
         // The verified stage's extraction was just discarded and its archive
         // released above: this lifetime's own call has settled.
-        if (pending.download)
-          await removeDownloadStage(pending.download, "settled");
+        if (pending.download) await removeDownloadStage(pending.download, true);
         await fs.unlink(pendingDownloadFile);
         stagedDownloadHandle = null;
         retained = null;
@@ -3566,7 +3388,6 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         }
         verified = {
           handle: update.handle,
-          manifest: update.manifest,
           stagedAppPath: check.stagedAppPath,
         };
         // The package is that of the release, so the release names it.

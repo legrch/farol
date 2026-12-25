@@ -21,9 +21,6 @@ export const MAX_RELEASES_JSON_BYTES = 4_194_304;
 export const MAX_MANIFEST_BYTES = 16_384;
 export const MAX_ARCHIVE_BYTES = 2_147_483_648;
 export const FAROL_BUNDLE_ID = "io.github.legrch.farol";
-// Discovery skips at most this many consecutive releases whose manifest is of a
-// newer format than this client understands before it stops looking lower.
-export const MAX_NEWER_FORMAT_SKIPS = 4;
 
 // The last four are causes outside the release, each with its own thing to do.
 export type GithubReleaseErrorCode =
@@ -117,26 +114,16 @@ export type ReleaseAsset = Readonly<{
   url: string;
   size: number;
 }>;
-export type UpdateCandidate = Readonly<{
-  manifest: ReleaseManifest;
-  manifestAsset: ReleaseAsset;
-  archiveAsset: ReleaseAsset;
-  tag: string;
-  notes?: string;
-}>;
-
 export type FetchedJson = Readonly<{
   value: unknown;
   finalUrl: string;
   redirects: readonly string[];
 }>;
 
-export type DownloadedArchive = Readonly<{
+export type ImportedArchive = Readonly<{
   handle: string;
   size: number;
   sha256: string;
-  finalUrl: string;
-  redirects: readonly string[];
 }>;
 
 export type PackageIdentity = Readonly<{
@@ -159,14 +146,6 @@ export type VerifiedPackage = Readonly<{
   stagingRoot: string;
 }>;
 
-export type VerifiedGithubUpdate = Readonly<{
-  handle: string;
-  manifest: RetainedReleaseManifest;
-  identity: PackageIdentity;
-  stagedAppPath: string;
-  stagingRoot: string;
-}>;
-
 export type PortFailure = Readonly<{
   ok: false;
   kind:
@@ -184,11 +163,6 @@ export type GithubReleasePorts = Readonly<{
     url: string,
     maxBytes: number,
   ): Promise<Readonly<{ ok: true; value: FetchedJson }> | PortFailure>;
-  download(
-    url: string,
-    maxBytes: number,
-    onProgress?: (receivedBytes: number) => void,
-  ): Promise<Readonly<{ ok: true; value: DownloadedArchive }> | PortFailure>;
   // Must rehash the staged bytes and verify the extracted package with the existing package verifier.
   verifyPackage(
     handle: string,
