@@ -83,12 +83,7 @@ the desktop tests' fake of the registry, to the real service through
 Every change of a task in the desktop goes through one interface, `TaskOwner`
 (`apps/desktop/task/owner.ts`), and `apps/desktop/task/remote.ts` implements the
 desktop's owner of it over that client. A caller names a task by the `taskId`
-and `turnId` it took before its first await and handles all four answers. The
-turn of a Codex thread is not written through it: Chat's turn service admits,
-begins, launches and settles it in the Go process (see
-[Route B turns](../chat/README.md#route-b-turns)), and this process reads the
-tasks again when that service says they may have changed. The wire methods for
-those steps stay. The remote owner keeps no rule of its own:
+and `turnId` it took before its first await and handles all four answers. The remote owner keeps no rule of its own:
 
 - One command is sent at a time, in call order; a display read does not wait.
   A command asked for after the client is lost, or after Quit took the last one,
@@ -133,9 +128,9 @@ those steps stay. The remote owner keeps no rule of its own:
 Whether a task command goes on is Go's (`domain/registry/command.go`,
 `task.registry.steps`). The desktop sends what only it knows: whether it takes
 work, shows fixtures, holds its one task mutation or can write tasks; for a
-create whether the connection is verified and a page can be made; for a close or
-a thread's first turn whether the thread is in use or closing and its page is
-open; for a Cancel the route and the turn it captured. Go judges them with the
+create whether the connection is verified and a page can be made; for a close
+whether the task's page is in use or already closing; for a Cancel whether the
+task has a page. Go judges them with the
 tasks it holds, in the order frozen in `tests/fixtures/task-command-order.txt`,
 and answers the refusal or the steps in order; it changes nothing. No answer is
 `TASK_STATE_UNAVAILABLE`, and no step is taken, except that an open desktop
@@ -144,14 +139,10 @@ stores nothing; a live core's unreadable answer shows none. The desktop takes an
 answer only where it is one of that command's whole plans
 (`tests/fixtures/task-command-plans.json`, held by both sides) that the facts it
 sent and the tasks it holds allow. It removes nothing private before the task's
-removal is done, and clears nothing of a thread under an open page, without its
-mutation or of a task it holds. A close is named whole, so a
+removal is done, and clears nothing of a task it holds. A close is named whole, so a
 core lost after the removal leaves the context reported as kept while the
 route still goes; a removal that is not proven stops it there. The desktop
-keeps the mutation gate and the closing threads. A turn or a summary that arrives while its thread's close is
-under way first waits for Go's judgement: where the close goes on it is refused
-as `TASK_CLOSING` before anything is read, held or recorded for it, also when the
-close has ended meanwhile; where Go refused the close it goes on as any other.
+keeps the mutation gate.
 
 An update takes the promotion lease, then waits for a `read` sent behind the
 earlier commands; a read that is not done, a report still owed or an answer Go
@@ -162,12 +153,10 @@ sends no change and does not hold an update, so that a build which cannot open
 the tasks can be replaced; `update/obligations.ts` still reads the file for
 owed work.
 
-Quit claims and starts no further Route B turn, then waits, within one deadline,
-for Go to answer the end of each claimed one and for the queued commands, sends
+Quit waits, within one deadline, for the queued commands, sends
 `task.registry.drain` as the last one, and only then closes the core. A save that
 did not end, a lost answer and a report still owed are recorded as unconfirmed,
-`live-task-saves`. A Cancel of a thread's running turn is Chat's
-`chat.route.cancel`. One of a page's own work takes a ticket of epoch 0 here; the
+`live-task-saves`. A Cancel of a page's work takes a ticket; the
 route is asked for the page-turn epoch the Cancel saw and clicks nothing at
 another one, nor, where no turn names the
 conversation, on a page that replaced the one it was asked on. While the ticket is out, the route
@@ -270,19 +259,8 @@ joined, Chat's admissions last, and before the stores, the profile claim and the
 profile are given up, so that the next owner of the profile finds the tasks free.
 `Close` waits for a running change and its save, and may be called again.
 
-`admit` with `origin: thread` also opens the turn that admission starts, at the
-`epoch` it is given, so that `launch` follows it directly; a later turn of a task
-starts with `begin`. `launch` takes only a turn that was opened and has not
-settled. Every command about a task names it by `taskId` and `turnId`, the value
-its admission answered with and keeps for as long as the task lives. A thread
-that was closed and admitted again has another, so a late command of the closed
-admission writes nothing.
-
-A Chat turn of a thread reaches the same service in the process through
-`contracts/turn`: find or admit the thread's task, `begin`, `launch`, `settle`,
-`cancel` and `cancelled`, with the contract's own types. A failure carries the
-registry code and `Unproven`, which is set unless it is certain that nothing was
-written. Its consumer is the turn service of Chat's `chat.route` methods.
+Every command about a task names it by `taskId` and `turnId`, the value
+its admission answered with and keeps for as long as the task lives.
 
 | Method      | Lease | After drain | Answer                             |
 | ----------- | ----- | ----------- | ---------------------------------- |
@@ -290,9 +268,6 @@ written. Its consumer is the turn service of Chat's `chat.route` methods.
 | `steps`     | no    | yes         | the steps of a command             |
 | `read`      | no    | yes         | the whole state                    |
 | `admit`     | yes   | refused     | revision and the new task          |
-| `begin`     | yes   | refused     | revision and the task              |
-| `launch`    | no    | refused     | revision and the task              |
-| `settle`    | no    | yes         | revision and the task              |
 | `cancel`    | no    | yes         | revision and a ticket, no write    |
 | `cancelled` | no    | yes         | revision and the task              |
 | `observe`   | no    | yes         | revision and the task              |
@@ -302,10 +277,8 @@ written. Its consumer is the turn service of Chat's `chat.route` methods.
 
 A change answer carries only the changed task. A pin can reorder the list, which
 `read` shows. `close` removes the task; ending the service is not on the wire.
-The epoch is Chat's: the service compares and stores it. Epoch 0 names no turn:
-a ticket of it is refused while a turn is open, records nothing of a turn, and its
-result is stale once a turn was opened since it was issued. A ticket
-names one `cancel`, is bound to the task, its admission and the epoch, is replaced
+A ticket
+names one `cancel`, is bound to the task and its admission, is replaced
 by the next one, is used up by the result it wrote and dies with the process.
 `drain` is not reversible in the process; it answers once the running save has
 ended.
@@ -324,7 +297,7 @@ the service, which then refuses every change until a restart and still answers
 | `TASK_OPERATION_IN_PROGRESS` | the service is drained                                     |
 | `TASK_CAPACITY_REACHED`      | five tasks are live                                        |
 | `TASK_IDENTITY_INVALID`      | an identity cannot be a task's, or no frame can carry it   |
-| `TASK_TURN_STALE`            | the admission, epoch or ticket was replaced or has ended   |
+| `TASK_TURN_STALE`            | the admission or ticket was replaced or has ended          |
 | `TASK_NOT_FOUND`             | no such task                                               |
 | `TASK_NOT_RUNNING`           | nothing to cancel                                          |
 | `TASK_COMMAND_INVALID`       | a value the domain does not take                           |

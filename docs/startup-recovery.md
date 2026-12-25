@@ -147,7 +147,7 @@ is its only list; `apps/desktop/boot/restart.ts` says what each step is over the
 owners of the run, and `apps/desktop/core/restart.ts` whether and when one is
 started. It runs in the startup sequence, so Quit waits for it as for startup.
 
-- Admission closes in the tick of the loss. A command, a Route B request and a
+- Admission closes in the tick of the loss. A command and a
   Cancel are refused with a code that says so; none of them becomes unknown. The
   bootstrap, layout, the support file, Quit and the owner's Try again still work.
 - Nothing starts before the end of the exact old process was seen. An end that
@@ -199,8 +199,7 @@ started. It runs in the startup sequence, so Quit waits for it as for startup.
   A Ping does not wait for its receipt any longer: only the lost engine could
   have had it, so the Ping ends not confirmed and holds nothing up.
 
-The ChatGPT page and the window are not opened again, nor is a Route B runtime
-that is open; one that startup could not open over the lost engine is opened. A
+The ChatGPT page and the window are not opened again. A
 loss during startup is not repaired: a startup that fails over it fails as before,
 and one that finishes is followed by a restart.
 

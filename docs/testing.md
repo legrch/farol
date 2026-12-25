@@ -29,8 +29,7 @@ not establish those capabilities. Keep original failures and unknown effects.
   tests, architecture and wire checks, transitional native-release Go tests, and
   the separate disposable ordinary-Git reference fixture. Whole mixed files stay
   here. Pure test files selected as unit are not repeated.
-- **Fast:** the complete unit selection plus exactly `codex-caller-relay`, a
-  production collaboration over protocol doubles, with no browser.
+- **Fast:** the complete unit selection.
 
 Discovery accounts for test files under the declared source roots. Reviewed
 exceptions correct legacy folder placement; unknown locations, missing declared
@@ -52,7 +51,7 @@ Standalone `.e2e.mjs` native/browser adapter witnesses retain their existing
 explicit entrypoints and are not yet part of these registered source scopes.
 Their further classification and inclusion remain part of the complete test
 contract; the new integration command does not claim to cover them implicitly.
-The [standalone entrypoint inventory](testing-standalone.md) records all 23
+The [standalone entrypoint inventory](testing-standalone.md) records these
 scripts, their distinct scenario selectors, required artifacts and known limits.
 
 The runner requires Node 24.20.0 or 26.7.0, Go 1.27.3 and already-installed local
@@ -169,7 +168,7 @@ started no runtime child.
 
 ## Removed Product Agent
 
-The production Model route remains disabled, and the Product Agent was removed. The
+The Product Agent and the model endpoint were removed. The
 complete development and sealed-package lanes require the current ChatGPT,
 Computer, task, context, Setup, and native-host verification cases, plus a refusal of
 the former `task.start-agent` and `task.rejoin-agent` commands on a real task. That

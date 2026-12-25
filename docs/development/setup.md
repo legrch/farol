@@ -157,7 +157,7 @@ the checkout's outputs are absent. This signing is confined to the Dev copy.
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | `task test:unit`        | Unit/component selection across TypeScript, React and Go.                                                                      |
 | `task test:integration` | Module, adapter, process and native tests, excluding the unit selection.                                                       |
-| `task test:fast`        | Unit/component plus four explicitly selected browser-free integration files.                                                   |
+| `task test:fast`        | Unit/component selection.                                                                                                      |
 | `task test:core`        | Generated wire/import checks, root and transitional nested Go race/vet checks, bridge tests and strict TypeScript compilation. |
 | `task test:core:native` | The Darwin part of `test:core` ([selection](ci.md#go-on-the-mac)).                                                             |
 | `task ci:fast`          | Complete deterministic source gate, including core, coverage, Hunt, output layout and secret scanning.                         |
