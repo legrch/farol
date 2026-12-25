@@ -591,17 +591,19 @@ require separate release/update receipts from the accepted packaged candidate.
 
 `tests/integration/update-kills.test.ts` runs a whole update on Linux: the
 desktop's own startup, updater and Quit as a process of its own, the real Go
-helper over an app in a disposable `~/Applications`, and a GitHub that is a
-folder. It kills the app and the helper, one kill a machine: at every record the
-Go half writes and every move it makes, at every write of `ready.json`, and with
-part of the archive received. A step that the app repeats is killed the first
-two times only, and what a sync or an acknowledgement adds is not tried, since a
+engine, the real Go helper over an app in a disposable `~/Applications`, and a
+GitHub that is a folder. It kills the app, its engine and the helper, one kill a
+machine: at every record the helper writes and every move it makes, at every write
+of `ready.json`, and with part of the archive received. A step that the app or its
+engine repeats is killed the first two times only, and what a sync or an acknowledgement adds is not tried, since a
 killed process loses nothing that it wrote. The owner then does only what the
 window offers. Every machine ends on the new release, or on the old one behind an
 unknown outcome in two windows: while an extractor is started (see Residual risk
 below), and between the dispatch intent in `ready.json` and the first record of
 the helper's PID. In the second one the startup says `UPDATE_HELPER_EXIT_UNCONFIRMED` at every launch, starts no
-second helper, and nothing in the window ends it. The Go binary is
+second helper, and nothing in the window ends it. The suite also gives
+the engine an archive with another digest and one that is cut, and starts a second
+Farol over a profile whose engine is in the middle of a download. The Go binary is
 built with the `farol_linux_desk` tag (`pkg/trace`), which has no effect on a
 macOS build and which the product's build refuses; the suite vets the seam and
 runs its tests first. Codesign, `open`,
@@ -698,6 +700,9 @@ crash) left it behind, and the cleanup marker `package-cleanup-pending.json`
 never named it. The marker's handle names the downloaded archive, not the
 extraction.
 
+The engine is the owner in the app (`infra/native/verification`), and the desktop's
+own process in the supervised route; both follow this section.
+
 **Lease.** Immediately after `mkdtemp` and before anything is extracted, the
 verifier writes `lease.json` (mode 0600) into the extraction. It holds the
 schema, the owner pid and its process start, the archive handle, a phase, the
@@ -712,7 +717,7 @@ time, so a text that is not exactly one instant (the repeated or skipped hour
 of a clock change) is recorded without an instant and reads as `unknown`.
 
 **Reclaim.** At every launch, before the updater reports its state, the
-primary desktop process reclaims abandoned extractions. The single-instance
+primary desktop process has its engine reclaim abandoned extractions. The single-instance
 lock is taken before the host builds the update runtime, and a supervised
 controller never reclaims. The scan covers the update root and each
 `download-<32 hex>` directory, each checked by `lstat` as a real directory

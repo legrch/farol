@@ -78,8 +78,10 @@ saved. `Search` names one document after another and is given each answer, so it
 does no request; `Readmit` judges a record that its reader decoded. The install swap
 reads its manifest through the same rules and narrows them.
 
-The desktop still decides with `src/modules/release/app/github-release.ts`:
-nothing in the app calls `Search` or `Readmit` yet. Both sides replay one
+The app searches with these rules. The supervised route, which runs while the app
+is closed and has no core, still uses `src/modules/release/app/github-release.ts`,
+and the desktop reads the saved manifest of a kept package itself. Both sides
+replay one
 [table of cases](../../../../tests/fixtures/release-selection-cases.json), which
 is no evidence of a live GitHub answer or a package.
 
@@ -99,7 +101,8 @@ directory, as the desktop's transport does:
 | The file or its folder was replaced, or could not be emptied or closed | unknown; nothing is removed                                               |
 | The process was killed                                                 | the part that was written; it is never continued or taken for the archive |
 
-Nothing calls these either. Both transports replay one
+The engine starts without those two variables (`engineEnvironment` of the desktop's
+bridge). Both transports replay one
 [table of requests](../../../../tests/fixtures/release-transport-cases.json) over
 a local TLS server.
 
@@ -120,10 +123,47 @@ names have ended. A lease that announces a child without naming it stays, whatev
 its age. Everything that stays is reported with its cause, and a cleanup that did
 not see everything says so.
 
-Nothing calls these either. The desktop and Go replay one
+The desktop's own verifier serves only the supervised route now. It and Go replay one
 [table of extractions](../../../../tests/fixtures/release-extraction-cases.json):
 the text of a lease, what a cleanup does with each folder, and which packages are
 taken. No real package and no real content verifier runs in it.
+
+## The update from its release to the offer
+
+`services/delivery` is the one owner of an update from the release that was found
+to the offer to restart. It composes the search, the archive and the package above
+through capability ports and keeps the records of `infra/repos/delivery`:
+
+| Work        | What it does                                                                                                                                           |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `cleanup`   | removes what ended processes left unpacked; the first work of a start                                                                                  |
+| `reconcile` | ends the download of an ended engine, if `cleanup` and a second one saw everything and kept nothing in its folder; then records it as interrupted      |
+| `find`      | searches, and keeps what it found for `download`                                                                                                       |
+| `download`  | writes `download-pending.json`, makes the private `download-<id>` folder, brings the archive and judges its package; a known failure removes all of it |
+| `retain`    | writes `ready.json` and only then removes `download-pending.json`                                                                                      |
+| `verify`    | judges a kept archive again, at a start and at Restart                                                                                                 |
+| `discard`   | removes the unpacked package. One that is not known to be gone leaves `package-cleanup-pending.json`                                                   |
+| `reclaim`   | empties a kept archive that the installed release no longer needs                                                                                      |
+
+The records and folders keep their form, so an older Farol reads what this one
+left and the other way round. The producer in `download-pending.json` is the
+engine. It has ended only when `ps` knows no such process: another engine at work,
+even a second one over the same profile, keeps its download.
+
+`desktop/delivery` serves it as `release.delivery.begin`, `wait` and `cancel`,
+because a download outlives the fifteen seconds of a request. `begin` names one
+work and its body and answers its identity; a second work while one runs is refused
+`update_delivery_busy`. `wait` answers the state when the work ended, when its
+progress moved, or at its deadline, and changes nothing. `cancel` ends what is on
+the network, for good; a package that arrived is judged to its end. A failure says
+its code, a reason, and `unknown` where what is on disk was not established.
+`apps/desktop/update/delivery.ts` is its one caller. It names the extractor, the
+content verifier and Electron in the captured image of the running application, and
+Go measures that image again before it starts them. A work whose answer was lost is
+never begun again: the engine of the next start judges what it left.
+
+The desktop keeps what follows the click on Restart: the copy beside the slot, the
+binding, the helper and Quit. It also keeps the update's operation in `ready.json`.
 
 ## Updater state machine
 
@@ -247,8 +287,9 @@ its methods: `release.update.` followed by `open` (initialize), `status`,
 `check`, `manual`, `scheduled`, `download`, `skip`, `later`, `prepare`,
 `restart`, `confirm`, `restore`, `acknowledge`, `automatic`, `onquit`, `quit`,
 `close`, `next`, `answer` and `progress`. Bodies and answers are the closed
-`ReleaseUpdate*` shapes of the protocol schema. Nothing about updates is written
-by Go.
+`ReleaseUpdate*` shapes of the protocol schema. The service writes nothing itself;
+[the update's own records](#the-update-from-its-release-to-the-offer) have another
+owner.
 
 **Open.** `open` names the optional ports the desktop has and builds the one
 service of the core lifetime; nothing runs before it, and every other method is
@@ -491,9 +532,9 @@ See the [native boundary](native.md) and [first-install/adoption contract](adopt
 | Current owner/source                                                | Prepared destination and remaining deletion exit                                                                                                                                                                                                                                                                                                                                                                              |
 | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/modules/release/app/installed.ts`                              | `domain/update` + `app/services/update` decide in the app. The class leaves when the supervised route does, or asks a core too.                                                                                                                                                                                                                                                                                               |
-| `apps/desktop/update/runtime.ts`                                    | Native journal/retention, work-admission and crash adapters remain pending. Current ready/download/restore/receipt schemas, durable write windows and same-child evidence must pass physical disposable parity before removing this slice.                                                                                                                                                                                    |
+| `apps/desktop/update/runtime.ts`                                    | Search, download, extraction, verification, their records and the cleanup of a start moved to `services/delivery`; the same steps stay here for the supervised route. The hand-off, work-admission and crash adapters remain pending. Current ready/download/restore/receipt schemas, durable write windows and same-child evidence must pass physical disposable parity before removing this slice.                          |
 | `resources/native/update_helper.py`                                 | Go install/exchange/restore implementation is selected by the desktop (no Python fallback); this file is no longer dispatched and leaves the package only under the [bridge rule](../../../installed-update-helper.md#retiring-the-python-helper-bridge-rule). Preserve no-follow descriptors, exact accepted pair, lease, normal Quit ACK, atomic swap and one-shot launch journal; native/package parity precedes deletion. |
-| `src/modules/release/app/github-release.ts` + domain release policy | The rules of discovery, eligibility and manifests are ready in `domain/selection`; the desktop does not ask them yet. Keep the current alpha version/build ordering, provenance, bounded download and reverified-package cases.                                                                                                                                                                                               |
+| `src/modules/release/app/github-release.ts` + domain release policy | The app uses `domain/selection`; this file serves the supervised route only and leaves with it. Keep the current alpha version/build ordering, provenance, bounded download and reverified-package cases.                                                                                                                                                                                                                     |
 
 Preparation's policy doubles correspond to existing
 `tests/unit/installed-updater.test.ts` intentions; its symbolic crash vectors
