@@ -2,11 +2,13 @@ package policy
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 // seen keeps the command a change reached the owner as.
@@ -61,6 +63,20 @@ func TestCommandRefusesBeforeTheOwner(t *testing.T) {
 	}
 }
 
+// provenCodex is a document whose saved Codex has a proven handoff.
+func provenCodex(t *testing.T) *document.Object {
+	t.Helper()
+	held, err := document.Default("00000000-0000-4000-8000-000000000001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	codex, err := document.Decode([]byte(`{"executablePath":"/x/codex","localVerification":{},"taskSource":{"evidence":{"handoff":{"status":"supported"}}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return held.With("nativeHosts.codex", codex)
+}
+
 func TestCommandAsksOfTheWrite(t *testing.T) {
 	revision := uint64(4)
 	digest := strings.Repeat("a", 64)
@@ -89,6 +105,31 @@ func TestCommandAsksOfTheWrite(t *testing.T) {
 			next, err := c.Rule(held)
 			return c.SkipUnchanged && next == held && err == nil
 		}},
+		// The paths of a check reach the rule that weighs them.
+		{"codexHost", `{"executablePath":"/y/codex","selectedPath":"/y/codex","executableSha256":"` + digest +
+			`","version":"1.2.4","protocol":"codex-app-server/v2","schemaSha256":"` + digest + `","buildId":"` + digest + `"}`,
+			func(c *service.ChangeCommand) bool {
+				_, err := c.Rule(provenCodex(t))
+				return c.Host && c.Edit == nil && errors.Is(err, settings.HostIncompatible)
+			}},
+		{"codexHost", `{"executablePath":"/y/codex","selectedPath":"/y/codex","missingPath":"/x/codex","executableSha256":"` + digest +
+			`","version":"1.2.4","protocol":"codex-app-server/v2","schemaSha256":"` + digest + `","buildId":"` + digest + `"}`,
+			func(c *service.ChangeCommand) bool {
+				next, err := c.Rule(provenCodex(t))
+				return err == nil && next.Text("nativeHosts.codex.executablePath") == "/y/codex"
+			}},
+		{"codexHostFailure", `{"failure":"unreachable","selectedPath":"/y/codex","canonicalPath":"/y/codex"}`,
+			func(c *service.ChangeCommand) bool {
+				held := provenCodex(t)
+				next, err := c.Rule(held)
+				return c.Host && c.SkipUnchanged && err == nil && next == held
+			}},
+		{"codexHostFailure", `{"failure":"unreachable","selectedPath":"/y/link","canonicalPath":"/x/codex"}`,
+			func(c *service.ChangeCommand) bool {
+				held := provenCodex(t)
+				next, err := c.Rule(held)
+				return err == nil && next != held
+			}},
 		{"clearCodexHost", `{}`, func(c *service.ChangeCommand) bool { return c.Host }},
 	} {
 		run, err := Command(Asked{Kind: row.kind, Revision: &revision, Input: []byte(row.input)})

@@ -54,6 +54,43 @@ func TestAHostCheckHoldsTheWithdrawnSourceUntilItIsSaved(t *testing.T) {
 	}
 }
 
+// A Codex that proves less is refused by its own code, and a failed check of
+// another file is none of the saved one: nothing is written or withdrawn.
+func TestAProvenCodexStaysOverACheckOfAnotherFile(t *testing.T) {
+	const now = "2026-10-04T10:00:00.000Z"
+	saved, err := rules.RecordHost(provenCodex(t), now)(verified(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := rules.Host{ExecutablePath: "/y/codex", SelectedPath: "/y/codex", ExecutableSHA256: hex("d"), Version: "1.2.4",
+		Protocol: "codex-app-server/v2", SchemaSHA256: hex("b"), BuildID: hex("c")}
+	gone := other
+	gone.MissingPath = "/x/codex"
+	failed := ChangeCommand{Rule: rules.OfSavedHost("/y/codex", "/y/codex", rules.HostFailed("unreachable", "")), SkipUnchanged: true, Host: true}
+	for name, row := range map[string]struct {
+		by      func(*testing.T, *Service, ChangeCommand) Outcome
+		command ChangeCommand
+		status  Status
+		code    string
+		written bool
+	}{
+		"it proves less":            {owned, ChangeCommand{Rule: rules.RecordHost(other, now), Host: true}, Refused, "CODEX_HOST_INCOMPATIBLE", false},
+		"the saved file is gone":    {owned, ChangeCommand{Rule: rules.RecordHost(gone, now), Host: true}, Done, "", true},
+		"its check failed":          {change, failed, Done, "", false},
+		"the saved one's check did": {change, ChangeCommand{Rule: rules.HostFailed("unreachable", ""), SkipUnchanged: true, Host: true}, Done, "", true},
+	} {
+		s, w := open(t, saved)
+		w.served = true
+		got := row.by(t, s, row.command)
+		if got.Status != row.status || got.Code != row.code || document.Same(w.file, saved) == row.written || s.floor != 0 {
+			t.Error(name, got.Status, got.Code, w.order())
+		}
+		if !row.written && (w.order() != "" || !w.served || got.Withheld || !w.mark.held.None()) {
+			t.Error(name, "touched what is served:", w.order(), got.Withheld)
+		}
+	}
+}
+
 func hex(c string) string {
 	out := ""
 	for range 64 {

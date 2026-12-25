@@ -149,6 +149,13 @@ changes nothing. So does another file whose handoff schema is not proven, where
 the saved one is proven and still there; where nothing proven is saved, or the
 saved file is gone, it takes its place.
 
+`domain/settings` decides both. The desktop states, beside what the check found,
+the path that was checked (`selectedPath`), the file it leads to and, where no
+file is at the saved path any more, that path (`missingPath`). The change
+`codexHost` is then refused with `CODEX_HOST_INCOMPATIBLE`, and
+`codexHostFailure` of another file writes nothing. A saved file that could not be
+looked at is not stated as gone, so it stays.
+
 The Task route is the owner's choice and is used only while it is of the current
 host generation. A check whose handoff schema is refused, or that could not run,
 moves the generation and leaves the saved route where it is: nothing reads it as

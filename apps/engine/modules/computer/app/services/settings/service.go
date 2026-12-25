@@ -58,7 +58,7 @@ var heldHere = map[Status]string{Refused: codeNotSavedHeldHere, Unknown: codeUnc
 var ruled = map[string]bool{
 	codeInvalid: true, codeAuthority: true, codeUncertain: true,
 	"WORKSPACE_SELECTION_PROTECTED": true, "WORKSPACE_NOT_FOUND": true, "WORKSPACE_ROOT_CHANGED": true,
-	"WORKSPACE_LIMIT_REACHED": true, "WORKSPACE_VERIFICATION_FAILED": true,
+	"WORKSPACE_LIMIT_REACHED": true, "WORKSPACE_VERIFICATION_FAILED": true, "CODEX_HOST_INCOMPATIBLE": true,
 	"CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN": true, "CONNECTOR_APP_VERIFICATION_STATE_CHANGED": true,
 }
 

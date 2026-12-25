@@ -16,6 +16,10 @@ type Host struct {
 	Version, Protocol, SchemaSHA256  string
 	BuildID                          string
 	TaskSource                       *document.Object
+	// SelectedPath is the path that was checked, which may lead to
+	// ExecutablePath, and MissingPath the saved one where no file was found at
+	// it. Empty is not measured, and allows nothing.
+	SelectedPath, MissingPath string
 }
 
 // Matches reports source evidence that describes this host and no other.
@@ -31,6 +35,18 @@ func (h Host) Matches() bool {
 		}
 	}
 	return h.TaskSource.Text("handoff.status") != "supported" || h.TaskSource.Text("handoff.contract.version") == h.Version
+}
+
+// replaces reports a host that may take the place of the saved one. One without
+// a proven handoff takes no place of a proven one: only the saved file itself may
+// be found to prove less, or another file taken where the saved one is gone.
+func (h Host) replaces(saved *document.Object) bool {
+	if h.TaskSource.Text("handoff.status") == "supported" || saved.At("localVerification") == nil ||
+		saved.Text("taskSource.evidence.handoff.status") != "supported" {
+		return true
+	}
+	path := saved.Text("executablePath")
+	return path == h.ExecutablePath || path == h.SelectedPath || path == h.MissingPath
 }
 
 // step writes the common members of one setup step.
@@ -77,10 +93,14 @@ func verification(profile string, revision uint64, workspaceID any, runtime, bui
 // owner's choice for one file: a version of it whose Task source is not proven
 // sets the route aside, and the next proven one takes it back, within the time
 // the owner approved. A proven host that replaces a proven one in use drops it,
-// and so does a check of another file.
+// and so does a check of another file. It refuses HostIncompatible for a host that
+// may not take the place of the saved one.
 func RecordHost(host Host, now string) Change {
 	return func(d *document.Object) (*document.Object, error) {
 		previous := d.At("nativeHosts.codex")
+		if !host.replaces(previous) {
+			return nil, HostIncompatible
+		}
 		contract := previous != nil && previous.Text("executablePath") == host.ExecutablePath &&
 			previous.Text("executableSha256") == host.ExecutableSHA256 && previous.Text("version") == host.Version &&
 			previous.Text("protocol") == host.Protocol && previous.Text("schemaSha256") == host.SchemaSHA256
@@ -309,6 +329,20 @@ func HostFailed(failure, version string) Change {
 			kv("reachable", reachable), kv("verified", nil), kv("needsAction", optional(needs)),
 			kv("unavailable", optional(unavailable)), kv("outcomeUnknown", false))
 		return waiting(next, "Run the live Codex host check first.", false), nil
+	}
+}
+
+// OfSavedHost makes failed, the record of a check, only where the saved file was
+// checked. A file picked in its place and refused says nothing about it. selected
+// is the path that was checked, empty for a check of the saved one, and canonical
+// the file it leads to, empty where that is not known.
+func OfSavedHost(selected, canonical string, failed Change) Change {
+	return func(d *document.Object) (*document.Object, error) {
+		saved := d.Text("nativeHosts.codex.executablePath")
+		if saved != "" && selected != "" && saved != selected && saved != canonical {
+			return d, nil
+		}
+		return failed(d)
 	}
 }
 
