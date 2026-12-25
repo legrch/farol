@@ -331,7 +331,7 @@ it("says when a model turn had conflicting terminal frames or lost its stream", 
 });
 
 it("maps every declared TS contract/producer code and Go result kind exactly once", () => {
-  expect(closedContractCoverage).toEqual([true, true, true, true]);
+  expect(closedContractCoverage).toEqual([true, true, true]);
   const declared = declaredOperationOutcomes();
   const entries = Object.values(operationCodesByOutcome).flat();
   expect(new Set(entries).size).toBe(entries.length);

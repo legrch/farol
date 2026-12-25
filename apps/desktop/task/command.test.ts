@@ -933,9 +933,10 @@ describe("task.cancel", () => {
       owner: h.owner,
       publishTasksState: () => undefined,
     });
+    const release = vi.fn();
     const route = {
       setTitle: vi.fn(),
-      holdSend: vi.fn(holdSend),
+      holdSend: () => release,
       cancelActiveTask: vi.fn(async () => "cancelled" as const),
     };
     h.routes.set(only.taskId, route);
@@ -944,7 +945,8 @@ describe("task.cancel", () => {
       h.failure("AGENT_ASSIGNMENT_OUTCOME_UNKNOWN"),
     );
     expect(h.registry.get(only.taskId)?.agent?.phase).toBe("outcome_unknown");
-    expect(route.holdSend).not.toHaveBeenCalled();
+    // Every Cancel holds the sends of its page until Go has judged it.
+    expect(release).toHaveBeenCalledTimes(1);
     expect(route.cancelActiveTask).not.toHaveBeenCalled();
     expect(h.goCancel).not.toHaveBeenCalled();
     // Saved and shown; no surface is opened and no route is built.

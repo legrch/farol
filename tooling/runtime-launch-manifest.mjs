@@ -141,30 +141,6 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
       "legacy-system-tool",
     ),
     launch(
-      "computer.measure-system-tool",
-      computer + "readonly.ts",
-      "runExact",
-      "spawn",
-      "executable",
-      "legacy-system-tool",
-    ),
-    launch(
-      "computer.verification-system-tool",
-      computer + "verification.ts",
-      "runExact",
-      "spawn",
-      "executable",
-      "legacy-system-tool",
-    ),
-    launch(
-      "computer.verification-sandbox",
-      computer + "verification.ts",
-      "runSandboxedGit",
-      "spawn",
-      "SANDBOX_EXEC",
-      "legacy-system-tool",
-    ),
-    launch(
       "release.helper-process-observation",
       release + "helper.ts",
       "captureInstalledProcessStart",
@@ -378,7 +354,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
   ],
   embedded: [
     {
-      file: computer + "watchdog.ts",
+      file: "src/modules/computer/infra/native/watchdog.ts",
       symbol: "SHELL_WATCHDOG_SOURCE",
       classification: "confined-user-command",
       expressions: ["selected.executable", "message.executable"],

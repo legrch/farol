@@ -326,7 +326,6 @@ export class WindowController implements RendererFacade {
         kind: "replace",
         destination,
       });
-      this.draft.select(taskId);
       value = { ...value, destination };
     }
     // Main's recovery statement is advisory and describes one document. It is

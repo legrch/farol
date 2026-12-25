@@ -33,10 +33,4 @@ describe("task state in the composition", () => {
     expect(cleaned).toBeGreaterThan(-1);
     expect(cleaned).toBeLessThan(source.indexOf("createManagedChatGptRoute("));
   });
-
-  it("lets Quit read and clear each claimed owner in one step", () => {
-    const source = composition("quit").replace(/\s+/g, " ");
-    for (const [port, slot] of [])
-      expect(source).toContain(` ${port}: cells.${slot}.take,`);
-  });
 });

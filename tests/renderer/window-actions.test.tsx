@@ -67,14 +67,7 @@ const chat = {
   },
 } as ProductTask;
 const taskCodes = ProductTaskCommandResultSchema.options[1].shape.error.options;
-const taskPresses = [
-  "Rename",
-  "Pin",
-  "Cancel work",
-  "Close chat",
-  "Run Agent",
-  "Observe same Agent",
-];
+const taskPresses = ["Rename", "Pin", "Cancel work", "Close chat"];
 
 async function taskSheet() {
   const h = await mount({
@@ -85,15 +78,6 @@ async function taskSheet() {
   await act(async () => h.f.emit("tasks", { revision: 1, tasks: [chat] }));
   await act(async () => h.c.navigate({ area: "chatgpt", taskId: chat.taskId }));
   await act(async () => h.c.overlay("task"));
-  const objective =
-    document.querySelector<HTMLTextAreaElement>("#agent-objective")!;
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(
-      HTMLTextAreaElement.prototype,
-      "value",
-    )!.set!.call(objective, "Read the project");
-    objective.dispatchEvent(new Event("input", { bubbles: true }));
-  });
   return h;
 }
 

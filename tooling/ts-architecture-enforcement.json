@@ -507,11 +507,6 @@
     },
     {
       "code": "TS_LAYER_FOLDER",
-      "file": "src/modules/computer/infra",
-      "detail": "Files directly in grouping folder: infra (target infra/<mechanism>/)"
-    },
-    {
-      "code": "TS_LAYER_FOLDER",
       "file": "src/modules/computer/infra/repo",
       "detail": "Folder outside the TS1 module tree: infra/repo (target infra/repos/<aggregate>)"
     },
@@ -694,11 +689,6 @@
       "code": "TS_TEST_MISSING",
       "file": "src/modules/chat/app/service/read-codex-thread-runtime.ts",
       "detail": "File with behavior has no co-located test: read-codex-thread-runtime.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/chat/contract/product-task.ts",
-      "detail": "File with behavior has no co-located test: product-task.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
