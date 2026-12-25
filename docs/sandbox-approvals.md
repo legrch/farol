@@ -165,8 +165,8 @@ latter continues to wait behind queued output before the existing self-stop.
 
 Six regression cases failed before this change and pass afterward. They cover
 exit codes 0/7/91, EPIPE without exit, output backpressure, and a subsequent real
-stdin error. The full prepared-watchdog VM suite passes 60 tests. The historical
-`stdin-epipe` decoder value remains compatible; legacy watchdog mode is unchanged.
+stdin error. The Go watchdog that has since taken the Node program's place keeps
+this rule; the historical `stdin-epipe` decoder value remains compatible.
 
 This is a demonstrated source bug, **not proof that it is the root cause of the
 Lead's earlier native failures**. A fresh authorized host run is still required.

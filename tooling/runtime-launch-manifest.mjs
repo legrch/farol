@@ -406,14 +406,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
       "legacy-system-tool",
     ),
   ],
-  embedded: [
-    {
-      file: computer + "watchdog.ts",
-      symbol: "SHELL_WATCHDOG_SOURCE",
-      classification: "confined-user-command",
-      expressions: ["selected.executable", "message.executable"],
-    },
-  ],
+  embedded: [],
   commands: [
     {
       id: "computer.folder.search",

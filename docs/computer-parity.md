@@ -561,15 +561,10 @@ the parent's one lost-watchdog cleanup attempt is distinct from permission denia
 The original root exit code/signal, when actually reported, remains separate from
 the controller's refusal status. Scratch and admission remain fail closed.
 
-The focused evidence executes the actual watchdog source in a VM with synthetic
-IPC, child, timers and signal functions, then the real shell service against a
-synthetic watchdog and disposable filesystem. A separate owned Node IPC fixture
-self-terminates, observes its actual exit84 and verifies both final receipts before
-public close with disconnected IPC. It uses no shell, OS signal, sandbox-exec,
-owner state or provider and has no kill/relaunch fallback. This does not repair a native EPERM,
-qualify native permissions, prove full detached-descendant cleanup or qualify the
-NEW connector. The full mandatory gate remains blocked; earlier source/package
-receipts do not apply to these new bytes.
+The watchdog is Farol's own Go program; [process ownership](reference/modules/computer/infra/process.md#the-watchdog-as-a-mode-of-the-engines-executable)
+says what its tests run and what is still owed on macOS. They do not repair a
+native EPERM, qualify native permissions, prove full detached-descendant cleanup or
+qualify the NEW connector.
 
 ## Ordinary Git native fixture, 12 October 2026
 

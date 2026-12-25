@@ -9,7 +9,6 @@ export const cloudDeferredFiles = Object.freeze(
       "update-archive.test.mjs",
       "update-package-resource-types.test.mjs",
       "native-verification-command.test.ts",
-      "shell-watchdog-native.test.ts",
     ].map((name) => ({
       file: "tests/integration/" + name,
       prerequisite:
