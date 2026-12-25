@@ -15,9 +15,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
-// What an update's hold of the authority keeps out, as the engine answers today.
-// A test whose name begins with TestP10 pins what P10 (what blocks an update) is
-// to turn around; the others stay as they are.
+// What an update's hold of the authority waits for and what it keeps out.
 
 const inProgress = "refused AUTHORITY_CHANGE_IN_PROGRESS"
 
@@ -69,24 +67,31 @@ func checked(t *testing.T) (*fixture, *engine, string) {
 	return fx, e, file
 }
 
-// Go counts each of these and grants the hold over all of them: only the desktop
-// refuses today. P10 turns every "done" of this test into a refusal.
-func TestP10TheEngineGrantsAnUpdateHoldOverTheWorkItCounts(t *testing.T) {
+// Go counts each of these and refuses the hold over any of them, until it ended.
+func TestTheEngineRefusesAnUpdateHoldOverTheWorkItCounts(t *testing.T) {
 	t.Parallel()
 	fx, e, _ := checked(t)
 	client := fx.standIn(t)
+	waits := func(over string) {
+		t.Helper()
+		if got := e.asksHold(over); got.Status != "refused" || value(got.Code) != "UPDATE_WORK_PENDING" || got.Id != nil || got.HeldBy != nil {
+			t.Fatalf("the hold %s: %s %s by %s", over, got.Status, value(got.Code), value(got.HeldBy))
+		}
+	}
 	for _, kind := range []string{"chatgpt-task", "codex-host-task", "workspace-mutation"} {
 		entered := data[wire.ComputerDesktopEnterResponse](t, "ComputerDesktopEnterResponse",
 			e.ok("computer.desktop.enter", wire.ComputerDesktopEnterRequest{Kind: kind, OperationId: kind}, "enter-"+kind))
 		if entered.Admission != "entered" {
 			t.Fatal(kind, entered.Admission)
 		}
-		e.held("over-" + kind)()
+		waits("over-" + kind)
 		e.ok("computer.desktop.leave", wire.ComputerDesktopLeaveRequest{OperationId: kind}, "leave-"+kind)
+		e.held("after-" + kind)()
 	}
 	e.pushed(client, false, true)
-	e.held("over-configuring")()
+	waits("over-configuring")
 	e.pushed(client, false, false)
+	e.held("after-configuring")()
 	e.end(t)
 }
 
@@ -153,11 +158,10 @@ func TestUnderAnUpdateHoldNothingThatNeedsTheAuthorityBegins(t *testing.T) {
 	e.end(t)
 }
 
-// An edit that the owner confirms in the window is kept out by the desktop's
-// push, and the refused one leaves the file, the journal and the preview as they
-// were: the same edit is made after the release. The hold alone keeps none out:
-// P10 turns the last part around.
-func TestP10AnEditOfTheWindowIsKeptOutByThePushAndNotByTheHold(t *testing.T) {
+// An edit that the owner confirms in the window is kept out by the hold, with the
+// desktop's push and without it. The refused one leaves the file, the journal and
+// the preview as they were: the same edit is made after the release.
+func TestAnEditOfTheWindowIsKeptOutByTheUpdateHold(t *testing.T) {
 	t.Parallel()
 	fx, e, file := checked(t)
 	client := fx.standIn(t)
@@ -198,19 +202,27 @@ func TestP10AnEditOfTheWindowIsKeptOutByThePushAndNotByTheHold(t *testing.T) {
 
 	edit = previews("second")
 	free = e.held("hold-alone")
-	if got := applies(edit, "published", "draft", "apply-hold-alone"); got != "done" {
+	kept, journal = fx.saved(t), fx.journal(t)
+	if got := applies(edit, "published", "draft", "apply-hold-alone"); got != "refused WORKSPACE_MUTATION_IN_PROGRESS" {
 		t.Fatalf("an edit under the hold alone: %q", got)
 	}
-	content(t, file, before)
+	content(t, file, after)
+	if !bytes.Equal(fx.saved(t), kept) || fx.journal(t) != journal {
+		t.Fatal("the edit refused by the hold alone left something")
+	}
 	free()
+	if got := applies(edit, "published", "draft", "apply-released"); got != "done" {
+		t.Fatalf("the second edit after the release: %q", got)
+	}
+	content(t, file, before)
 	e.end(t)
 }
 
 // The engine's one gap under a hold: neither the hold nor the closed desktop is
 // asked by the connector or by the record of the window's own preferences. Until
 // the update has stopped the connector, a chat's edits and commands run and are
-// written, and a preference is saved. P10 turns the first part around.
-func TestP10TheConnectorAndThePreferencesStillWriteUnderAnUpdateHold(t *testing.T) {
+// written, and a preference is saved.
+func TestTheConnectorAndThePreferencesStillWriteUnderAnUpdateHold(t *testing.T) {
 	t.Parallel()
 	fx, e, file := checked(t)
 	client := fx.standIn(t)
@@ -268,8 +280,8 @@ func TestP10TheConnectorAndThePreferencesStillWriteUnderAnUpdateHold(t *testing.
 }
 
 // A command that runs is not asked about: the hold is granted over it, and it
-// ends as it would without the hold. P10 turns this around.
-func TestP10AnUpdateHoldIsGrantedOverARunningCommand(t *testing.T) {
+// ends as it would without the hold: the update's own stop is what ends it.
+func TestAnUpdateHoldIsGrantedOverARunningCommand(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS != "linux" {
 		t.Skip("the fence of this test is the Linux one")

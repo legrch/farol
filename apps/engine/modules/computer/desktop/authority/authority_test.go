@@ -29,6 +29,14 @@ func (c counted) Facts() capability.ResumeFacts {
 	return capability.ResumeFacts{Closed: held.Closed, Agent: held.Agent, Editing: held.Editing, Task: held.Task}
 }
 
+func (c counted) QuietForUpdate() (func(), bool) {
+	held, err := c.owner.Quiet(context.Background(), host.QuietCommand{Update: true})
+	if err != nil || held.Release == nil {
+		return nil, false
+	}
+	return held.Release, true
+}
+
 // updating is the route over the real owners of the reservation, of the
 // connector's slot and of the desktop's counts.
 type updating struct {
@@ -114,10 +122,9 @@ func (u *updating) release(id string) {
 	ask[wire.ComputerAuthorityReleased](u.t, u.calls, "computer.authority.release", `{"id":"`+id+`"}`)
 }
 
-// Today the desktop alone refuses an update over its work (updateBlocker), and
-// the hold asks for none of the counts that a drain asks for. P10 turns each
-// "done" of this table around.
-func TestP10TheUpdateHoldIsGrantedOverTheWorkThatIsCounted(t *testing.T) {
+// The hold asks for the counts that a drain asks for: over any of them it is
+// refused, takes nothing and leaves the work alone. Once that ended it is granted.
+func TestTheUpdateHoldIsRefusedOverTheWorkThatIsCounted(t *testing.T) {
 	enters := func(kind host.Kind) func(*updating) func() {
 		return func(u *updating) func() {
 			if got := u.enter(kind); got != host.Entered {
@@ -141,16 +148,19 @@ func TestP10TheUpdateHoldIsGrantedOverTheWorkThatIsCounted(t *testing.T) {
 			t.Fatal("not counted:", name)
 		}
 		held := u.hold(context.Background())
-		if held.Status != "done" || held.Id == nil || held.Code != nil || !u.taken() {
+		if held.Status != "refused" || text(held.Code) != "UPDATE_WORK_PENDING" || held.Id != nil || held.HeldBy != nil || u.taken() {
 			t.Fatalf("over %s: %s %s", name, held.Status, text(held.Code))
 		}
-		// The work goes on under the hold and ends as it would without it.
+		// The work goes on and ends as it would have without the question.
 		if u.drained() {
-			t.Fatal("the hold ended", name)
+			t.Fatal("the refused hold ended", name)
 		}
 		end()
 		if !u.drained() {
 			t.Fatal("still counted:", name)
+		}
+		if held = u.hold(context.Background()); held.Status != "done" || held.Id == nil || !u.taken() {
+			t.Fatalf("after %s: %s %s", name, held.Status, text(held.Code))
 		}
 		u.release(*held.Id)
 		if u.taken() {
@@ -160,8 +170,9 @@ func TestP10TheUpdateHoldIsGrantedOverTheWorkThatIsCounted(t *testing.T) {
 }
 
 // The connector's one task is not asked for either: a check that lasts between
-// its calls, or a claim of the slot alone. P10 turns this around.
-func TestP10TheUpdateHoldIsGrantedOverTheConnectorsTask(t *testing.T) {
+// its calls, or a claim of the slot alone. The desktop refuses over it
+// (updateBlocker, UPDATE_CONNECTOR_ACTIVE).
+func TestTheUpdateHoldIsGrantedOverTheConnectorsTask(t *testing.T) {
 	for name, begin := range map[string]func(*admission.Slot) (func(), bool){
 		"a check": func(s *admission.Slot) (func(), bool) { return s.Hold(func() {}) },
 		"a claim": func(s *admission.Slot) (func(), bool) { return s.Claim() },
@@ -178,9 +189,9 @@ func TestP10TheUpdateHoldIsGrantedOverTheConnectorsTask(t *testing.T) {
 	}
 }
 
-// What has the reservation itself is refused, today and after P10: a start of
-// the connector and a change of the authority. The refusal names it, takes
-// nothing and leaves nothing.
+// Over what has the reservation itself, a start of the connector or a change of
+// the authority, the hold is refused too. The refusal names it, takes nothing and
+// leaves nothing.
 func TestTheUpdateHoldIsRefusedOverWhatHasTheReservation(t *testing.T) {
 	for _, holder := range []service.Holder{service.ConnectorStart, service.AuthorityChange} {
 		u := newUpdating(t)
@@ -202,20 +213,18 @@ func TestTheUpdateHoldIsRefusedOverWhatHasTheReservation(t *testing.T) {
 	}
 }
 
-// The hold keeps no task and no edit out by itself: the desktop's push does,
-// which an update sends before it asks for the hold. P10 turns the first half
-// around if the hold is to close admission.
-func TestP10OnlyThePushOfAnUpdateKeepsNewWorkOut(t *testing.T) {
+// The hold keeps every task and edit out by itself, and so does the push that an
+// update sends once it has the hold.
+func TestTheUpdateHoldKeepsNewWorkOut(t *testing.T) {
 	for _, kind := range []host.Kind{host.ChatTask, host.CodexTask, host.Edit} {
 		u := newUpdating(t)
 		held := u.hold(context.Background())
 		if held.Status != "done" {
 			t.Fatal(held.Status, text(held.Code))
 		}
-		if got := u.enter(kind); got != host.Entered {
+		if got := u.enter(kind); got != host.Busy {
 			t.Fatal("under the hold alone:", kind, got)
 		}
-		u.leave()
 
 		u.push(host.Snapshot{Update: true})
 		if got := u.enter(kind); got != host.Closed {
