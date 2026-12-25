@@ -783,6 +783,13 @@ group. The engine takes that status as unknown even when the message about it wa
 lost: the command's told exit and output stay, no cleanup is claimed, and the
 state reads `unknown`.
 
+The group gets one TERM. A member that is started after it, or loses it while it
+is being started, lives until the KILL. If it holds an output pipe, the watchdog
+never sees the end of that pipe and tells no `close`: the exit and the output stay,
+the drain and the cleanup are not claimed, and the state reads `unknown`. The
+watchdog on Node had the same limit. A failed transport test prints when each
+message came and who was in the group during the grace.
+
 The transport tests in `spawn_test.go` run that whole path on Linux and on macOS. On
 Linux they also run a confined command under it. There the Linux fence stands in for `/usr/bin/sandbox-exec`: the engine's half, the watchdog and the fence
 are the real ones, and the Seatbelt profile is not judged. This is a test of the

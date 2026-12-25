@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"os"
@@ -17,6 +18,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -88,6 +90,7 @@ type watchdogTransport struct {
 	waits     atomic.Int32
 	child     *watchdogChild
 	observed  *Child
+	witness   *witness
 }
 
 func (f *watchdogTransport) Wait() error {
@@ -132,15 +135,118 @@ func watchTransport(ctx context.Context, t *testing.T, command *exec.Cmd, channe
 	f.observed = &Child{handle: "transport", supervisor: processsvc.SupervisorRunning, root: processsvc.RootRunning,
 		group: processsvc.CleanupPending, descendants: processsvc.CleanupPending, done: make(chan struct{})}
 	deadline, _ := ctx.Deadline()
-	f.child = newWatchdogChild(f, channel, deadline, anchorClock{}, output{f.observed, false}, output{f.observed, true})
+	f.witness = &witness{watchdogChannel: channel, group: command.Process.Pid, over: make(chan struct{})}
+	f.child = newWatchdogChild(f, f.witness, deadline, anchorClock{}, output{f.observed, false}, output{f.observed, true})
 	f.child.id, f.observed.process = anchorID, f.child
 	go f.child.receive()
 	go f.observed.wait()
 	t.Cleanup(func() {
 		f.child.close()
 		f.settle()
+		f.witness.looking.Wait()
+		if t.Failed() {
+			t.Log(f.witness.story())
+		}
 	})
 	return f
+}
+
+// witness writes down when the engine heard each message, and who is in the
+// watchdog's group while that group is being stopped. A failed test tells it: a
+// close that never came has a holder of an output pipe, and this names it.
+type witness struct {
+	watchdogChannel
+	group   int
+	over    chan struct{} // Closed at the end of the channel.
+	looking sync.WaitGroup
+
+	mutex sync.Mutex
+	rest  []byte
+	stop  time.Time // The first sign that the group gets its TERM now.
+	seen  []sight
+}
+
+type sight struct {
+	from, to time.Time
+	text     string
+	members  []int
+}
+
+func (w *witness) Read(buffer []byte) (int, error) {
+	n, err := w.watchdogChannel.Read(buffer)
+	w.mutex.Lock()
+	defer w.mutex.Unlock()
+	now := time.Now()
+	w.rest = append(w.rest, buffer[:n]...)
+	for {
+		line, rest, whole := bytes.Cut(w.rest, []byte("\n"))
+		if !whole {
+			break
+		}
+		w.rest = rest
+		var event watchdogEvent
+		_ = json.Unmarshal(line, &event)
+		text := event.Type
+		if event.Data != nil {
+			text = fmt.Sprintf("%s, %d characters of base64", text, len(*event.Data))
+		}
+		w.seen = append(w.seen, sight{from: now, to: now, text: text})
+		if w.stop.IsZero() && (event.Type == "stop-requested" || event.Type == "exit") {
+			w.stop = now
+			w.looking.Add(1)
+			go w.look()
+		}
+	}
+	if err != nil {
+		w.seen = append(w.seen, sight{from: now, to: now, text: "end of the channel: " + err.Error()})
+		select {
+		case <-w.over:
+		default:
+			close(w.over)
+		}
+	}
+	return n, err
+}
+
+// look asks for the group at the stop and twice more within the grace, as long as
+// the watchdog is there.
+func (w *witness) look() {
+	defer w.looking.Done()
+	for _, after := range []time.Duration{0, 250 * time.Millisecond, 420 * time.Millisecond} {
+		select {
+		case <-w.over:
+			return
+		case <-time.After(time.Until(w.stop.Add(after))):
+		}
+		now := sight{from: time.Now()}
+		raw, err := exec.Command("/bin/sh", "-c", "uptime; ps -A -o pgid=,pid=,ppid=,stat=,etime=,args=").Output()
+		now.to = time.Now()
+		load, processes, _ := strings.Cut(string(raw), "\n")
+		now.text = fmt.Sprintf("the group (pgid pid ppid stat etime args), %s, %v", strings.TrimSpace(load), err)
+		for line := range strings.Lines(processes) {
+			fields := strings.Fields(line)
+			if len(fields) < 2 || fields[0] != strconv.Itoa(w.group) {
+				continue
+			}
+			pid, _ := strconv.Atoi(fields[1])
+			now.members = append(now.members, pid)
+			now.text += "\n\t\t" + strings.Join(fields[:min(len(fields), 14)], " ")
+		}
+		w.mutex.Lock()
+		w.seen = append(w.seen, now)
+		w.mutex.Unlock()
+	}
+}
+
+func (w *witness) story() string {
+	w.mutex.Lock()
+	defer w.mutex.Unlock()
+	text := fmt.Sprintf("watchdog %d, in milliseconds from its stop. Without a close, whoever is left beside it in the group at the last look held a pipe; "+
+		"with nobody left, the watchdog did not see the end of its pipes in time or the holder had left the group:", w.group)
+	for _, sight := range w.seen {
+		text += fmt.Sprintf("\n\t%d..%d %s", sight.from.Sub(w.stop).Milliseconds(), sight.to.Sub(w.stop).Milliseconds(), sight.text)
+	}
+	return text
 }
 
 func (f *watchdogTransport) settle() {
@@ -270,21 +376,39 @@ func TestStartedWatchdogClaimsNothingOfACommandThatNeverRan(t *testing.T) {
 	}
 }
 
+// holder starts a child that holds both output pipes and goes on only when that
+// child runs its own program. The stop signals the group once: a child that is
+// just being started may miss it, as TestWatchdogClaimsNoCloseOverALateHolder
+// tells, so nobody here says "ready" before.
+const holder = `mkfifo hold
+awk 'BEGIN { print "held" > "held"; close("held"); getline < "hold" }' &
+until [ -s held ]; do sleep 0.05; done
+`
+
 // member is a process of the command's group that says a last word on TERM.
-const member = `/bin/sh -c 'trap "echo final; echo final >&2; exit 0" TERM; echo ready; echo ready >&2; : > up; sleep 600 & wait' & `
+func (f *watchdogTransport) member(last string) string {
+	f.Helper()
+	must(f.T, os.WriteFile(filepath.Join(f.directory, "member.sh"), []byte(`trap "echo final; echo final >&2; `+last+`exit 0" TERM
+`+holder+`echo ready >&2; echo ready; : > up; wait`), 0o600))
+	return "/bin/sh member.sh & "
+}
 
 func TestStartedWatchdogEndsTheWholeGroup(t *testing.T) {
 	for name, test := range map[string]struct {
+		member         bool
 		script, output string
 		cancel         bool
 	}{
-		"cancelled":     {member + "wait", "ready\nfinal\n", true},
-		"left behind":   {member + "until [ -e up ]; do sleep 0.05; done; exit 7", "ready\nfinal\n", false},
-		"open pipe":     {"sleep 600 & echo done >&2; echo done; exit 7", "done\n", false},
-		"nobody behind": {"echo done >&2; echo done; exit 7", "done\n", false},
+		"cancelled":     {true, "wait", "ready\nfinal\n", true},
+		"left behind":   {true, "until [ -e up ]; do sleep 0.05; done; exit 7", "ready\nfinal\n", false},
+		"open pipe":     {false, "sleep 600 & echo done >&2; echo done; exit 7", "done\n", false},
+		"nobody behind": {false, "echo done >&2; echo done; exit 7", "done\n", false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newWatchdogTransport(t, startWatchdog)
+			if test.member {
+				test.script = f.member("") + test.script
+			}
 			f.run(f.shell(test.script))
 			if test.cancel {
 				f.printed("ready\n")
@@ -306,12 +430,56 @@ func TestStartedWatchdogEndsTheWholeGroup(t *testing.T) {
 	}
 }
 
+// A member that the group gets after its one TERM holds the pipes until the KILL.
+// The watchdog then never saw their end and tells no close, so the engine keeps
+// the exit and the output and claims neither a drain nor a cleanup.
+func TestWatchdogClaimsNoCloseOverALateHolder(t *testing.T) {
+	f := newWatchdogTransport(t, startWatchdog)
+	f.run(f.shell(f.member("sleep 600 & echo $! > late; ") + "wait"))
+	f.printed("ready\n")
+	begin := time.Now()
+	f.cancel()
+	f.settle()
+	if waited := time.Since(begin); waited < 500*time.Millisecond {
+		t.Errorf("no grace: %v", waited)
+	}
+	out := f.read(processsvc.Window{})
+	status := f.command.ProcessState.Sys().(syscall.WaitStatus)
+	f.child.mutex.Lock()
+	closed, uncertain, answered := f.child.rootClosed, f.child.uncertain, f.child.stopSeen
+	f.child.mutex.Unlock()
+	if !status.Signaled() || status.Signal() != syscall.SIGKILL || closed || !uncertain || !answered {
+		t.Errorf("watchdog %v: %v %v %v", f.command.ProcessState, closed, uncertain, answered)
+	}
+	if out.Root != processsvc.RootExited || !out.Waited || out.ExitCode != nil || out.ExitSignal != int(syscall.SIGKILL) || !out.CancelRequested ||
+		string(out.Stdout) != "ready\nfinal\n" || string(out.Stderr) != "ready\nfinal\n" {
+		t.Errorf("the told exit or output is lost: %+v", out)
+	}
+	if out.Supervisor != processsvc.SupervisorUnknown || out.OutputDrained || out.OutputLimitReached || out.TimedOut || out.AuthorityLost ||
+		out.GroupCleanup != processsvc.CleanupUnverified || out.DescendantCleanup != processsvc.CleanupUnverified {
+		t.Errorf("claimed without a close: %+v", out)
+	}
+	raw, err := os.ReadFile(filepath.Join(f.directory, "late"))
+	must(t, err)
+	late, err := strconv.Atoi(strings.TrimSpace(string(raw)))
+	must(t, err)
+	if !eventually(func() bool { return errors.Is(syscall.Kill(-f.command.Process.Pid, 0), syscall.ESRCH) }) {
+		t.Error("a member of the group is left")
+	}
+	// What a failed test tells names the holder.
+	f.witness.looking.Wait()
+	if !slices.ContainsFunc(f.witness.seen, func(sight sight) bool { return slices.Contains(sight.members, late) }) {
+		t.Errorf("the holder %d was not seen", late)
+	}
+	t.Log(f.witness.story())
+}
+
 // Every process is asked for by the number that it wrote itself and is only
 // looked at: the one stop goes through the engine's Child.
 func TestStartedWatchdogEndsAnOrdinaryTree(t *testing.T) {
 	f := newWatchdogTransport(t, startWatchdog)
 	must(t, os.WriteFile(filepath.Join(f.directory, "leaf.sh"), []byte(`trap "echo leaf-final; exit 0" TERM
-echo $$ > leaf; sleep 600 & wait`), 0o600))
+`+holder+`echo $$ > leaf; wait`), 0o600))
 	must(t, os.WriteFile(filepath.Join(f.directory, "middle.sh"), []byte(`trap : TERM
 /bin/sh leaf.sh & leaf=$!
 echo $$ > middle
