@@ -127,7 +127,9 @@ func (a *computerArea) connector() (*connectordesktop.Connector, error) {
 		if err != nil {
 			return nil, err
 		}
-		dial, err := DialConnector(a.owned.launch.members(hostdesktop.Desktop{Owner: a.owned.desktopFacts}.Work))
+		members := a.owned.launch.members()
+		members.Work = hostdesktop.Desktop{Owner: a.owned.desktopFacts}.Work
+		dial, err := DialConnector(members.Session)
 		if err != nil {
 			return nil, err
 		}

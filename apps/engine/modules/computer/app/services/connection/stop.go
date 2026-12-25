@@ -147,7 +147,8 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 	if command.By == Update {
 		taken.Stopped = recorded.Document
 		result.Drain = s.keep(taken)
-		if !s.commandsOver(ctx) && s.deps.Desktop.Quitting() {
+		// They end by themselves once the confirmed Stop took their authority.
+		if !s.deps.CommandsEnded(ctx, commandsEnd) && s.deps.Desktop.Quitting() {
 			// A Quit puts its update off. An update that the owner asked for was
 			// held over no command, and nothing keeps him from going back to the
 			// earlier version.
@@ -158,14 +159,6 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 		result.Outcome = Outcome{Status: Unknown, Code: codeReceipt}
 	}
 	return result, nil
-}
-
-// commandsOver waits for the commands of the connector, which end by themselves
-// once the confirmed Stop took their authority.
-func (s *Service) commandsOver(ctx context.Context) bool {
-	bounded, done := context.WithTimeout(ctx, commandsEnd)
-	defer done()
-	return s.deps.CommandsEnded(bounded)
 }
 
 // live reports a connector of this engine that nobody stopped: one that runs, one

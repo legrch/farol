@@ -116,12 +116,9 @@ func (l launchOwners) fences(string) (client.ContextFences, error) {
 }
 
 // members admits the connections of the connector to the launch root. A launch
-// without a state directory has the owners of no root, which admit none. work
-// begins each change and command of theirs, nil where no update asks for them.
-func (l launchOwners) members(work func() (func(), bool)) socket.Sessions {
-	admitted := memberdesktop.Admit(l.lifetime, l.fence)
-	admitted.Work = work
-	return admitted.Session
+// without a state directory has the owners of no root, which admit none.
+func (l launchOwners) members() memberdesktop.Members {
+	return memberdesktop.Admit(l.lifetime, l.fence)
 }
 
 // publishedMethods is the modules' closed list of what a connector's socket may serve.
@@ -147,7 +144,7 @@ func LaunchRoot(directory string) (memberdesktop.Owner, socket.Sessions, map[str
 	if err != nil {
 		return memberdesktop.Owner{}, nil, nil, err
 	}
-	return memberdesktop.Owner{Custody: launch.lifetime}, launch.members(nil), launch.pipe.Methods(), nil
+	return memberdesktop.Owner{Custody: launch.lifetime}, launch.members().Session, launch.pipe.Methods(), nil
 }
 
 // ContextFences is the execution fence of one state directory as the context

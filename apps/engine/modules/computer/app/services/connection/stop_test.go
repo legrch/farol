@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"testing"
-	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -91,32 +90,20 @@ func TestEachStopRecordsWhatItsAskerOwes(t *testing.T) {
 func TestTheStopOfAnUpdateWaitsForTheCommands(t *testing.T) {
 	for name, row := range map[string]struct {
 		commands, quitting bool
-		limit              time.Duration
 		status             Status
 		code               string
 	}{
-		"ended":                        {limit: time.Minute, status: Done},
-		"ended at Quit":                {quitting: true, limit: time.Minute, status: Done},
-		"left at Quit":                 {commands: true, quitting: true, limit: time.Minute, status: Unknown, code: "CONNECTOR_STOP_UNCONFIRMED"},
-		"left at the end of a Quit":    {commands: true, quitting: true, limit: time.Second, status: Unknown, code: "CONNECTOR_STOP_UNCONFIRMED"},
-		"left, the owner restores one": {commands: true, limit: time.Minute, status: Done},
+		"ended":         {status: Done},
+		"ended at Quit": {quitting: true, status: Done},
+		"left at Quit":  {commands: true, quitting: true, status: Unknown, code: "CONNECTOR_STOP_UNCONFIRMED"},
+		"left, without": {commands: true, status: Done},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := &world{stop: capability.ConnectionAnswer{Status: Done}, stopped: Done, commands: row.commands, quitting: row.quitting}
-			s := serve(t, w)
-			ctx, cancel := context.WithTimeout(context.Background(), row.limit)
-			defer cancel()
-			latest, _ := ctx.Deadline()
-			if bound := time.Now().Add(commandsEnd); bound.Before(latest) {
-				latest = bound.Add(time.Second)
-			}
-			got, err := s.Stop(ctx, StopCommand{By: Update})
+			got, err := serve(t, w).Stop(context.Background(), StopCommand{By: Update})
 			// The connection is owed back in any case.
-			if err != nil || got.Status != row.status || got.Code != row.code || got.Drain == "" {
-				t.Fatal(got, err)
-			}
-			if w.waits.IsZero() || w.waits.After(latest) {
-				t.Fatal("the wait ends", w.waits, "and not by", latest)
+			if err != nil || got.Status != row.status || got.Code != row.code || got.Drain == "" || w.waits != commandsEnd {
+				t.Fatal(got, err, w.waits)
 			}
 		})
 	}

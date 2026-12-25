@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -260,15 +261,17 @@ func (c *Connector) DrainProcesses(ctx context.Context) error {
 	return err
 }
 
-// CommandsEnded reports whether every command of the connector has ended; wait
-// waits for it until ctx is over. Commands that nobody can count have not.
-func (c *Connector) CommandsEnded(ctx context.Context, wait bool) bool {
+// CommandsEnded reports whether every command of the connector has ended, and
+// waits for it within the given time. Commands that nobody can count have not.
+func (c *Connector) CommandsEnded(ctx context.Context, within time.Duration) bool {
 	if w := c.writer(); w.Records != nil {
 		if _, err := w.Records.Processes(); err != nil {
 			return false
 		}
 	}
-	ended, err := c.ProcessConnector().Ended(ctx, processsvc.EndedQuery{Wait: wait})
+	bounded, done := context.WithTimeout(ctx, within)
+	defer done()
+	ended, err := c.ProcessConnector().Ended(bounded, processsvc.EndedQuery{Wait: within > 0})
 	return err == nil && ended.Ended
 }
 

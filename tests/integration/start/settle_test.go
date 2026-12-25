@@ -173,7 +173,7 @@ func (d *desktop) halts(by connection.Stopper) *connection.StopResult {
 		Records: adapter.Records{Settings: d.owner}, Starts: connectiondesktop.Starts{Owner: d.service},
 		Resume: quiet{}, Taken: func() bool { return false }, Busy: func() bool { return false },
 		Receipts: d, Desktop: d, Slot: slot{}, Timers: quiet{}, Now: time.Now, NewID: d.id,
-		CommandsEnded: func(context.Context) bool { return true },
+		CommandsEnded: func(context.Context, time.Duration) bool { return true },
 	})
 	defer func() {
 		_, err := around.Close(context.Background(), connection.CloseCommand{})

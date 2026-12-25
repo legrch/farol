@@ -95,8 +95,8 @@ type Dependencies struct {
 	Receipts Receipts
 	Desktop  Desktop
 	// CommandsEnded waits until every command of the connector has ended, and is
-	// false where that is not known when ctx is over.
-	CommandsEnded func(ctx context.Context) bool
+	// false where that is not known within the time or as ctx is over.
+	CommandsEnded func(ctx context.Context, within time.Duration) bool
 	Timers        client.Timers
 	// BuildID is the build this process is.
 	BuildID string

@@ -67,9 +67,9 @@ type world struct {
 	// withheld counts the Stops that let no check begin.
 	withheld int
 	// commands still run after the Stop of an update; quitting says for whom, and
-	// waits is when their wait ends.
+	// waits is how long they are waited for.
 	commands, quitting bool
-	waits              time.Time
+	waits              time.Duration
 	run                string
 	reports            chan []capability.ConnectionReport
 	times              chan time.Time
@@ -98,11 +98,11 @@ func (w *world) Closed() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.close
 func (w *world) Quitting() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.quitting }
 
 // commandsEnded notes how long the Stop of an update waits at most.
-func (w *world) commandsEnded(ctx context.Context) bool {
+func (w *world) commandsEnded(_ context.Context, within time.Duration) bool {
 	w.note("commands")
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	w.waits, _ = ctx.Deadline()
+	w.waits = within
 	return !w.commands
 }
 
