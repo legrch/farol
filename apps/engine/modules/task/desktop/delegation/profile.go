@@ -45,31 +45,35 @@ func Owed(child TaskChild, unfinished func(profile.Root) bool) func() bool {
 	}
 }
 
-// The answers of HandedOff that need no journal.
+// The three answers of HandedOff.
 const (
 	handedOffNone    = "none"
+	handedOffSome    = "some"
 	handedOffUnknown = "unknown"
 )
 
 // HandedOff says whether a handed off task is unfinished, for what must not go on
-// over one. look is asked of the profile's Task child, when it is called, with
-// whether serves says that this run turned the handoff on. A child that cannot be
-// named is unknown only there: elsewhere nothing tells that the handoff was ever
-// used, and nothing is held back for it.
-func HandedOff(child TaskChild, look func(root profile.Root, serves bool) string, serves func() bool) func() string {
+// over one. look tells of the journal in the profile's Task child: whether such a
+// task is there, whether any was ever handed off, and whether that is all there is
+// to know. What is not all, or a child that cannot be named, is unknown only where
+// serves says that this run turned the handoff on, or where a task was handed off
+// before: elsewhere nothing tells that the handoff was ever used, and nothing is
+// held back for it.
+func HandedOff(child TaskChild, look func(profile.Root) (unfinished, ever, whole bool), serves func() bool) func() string {
 	return func() string {
-		on, unread := serves(), handedOffNone
-		if on {
-			unread = handedOffUnknown
+		var unfinished, ever, whole bool
+		if !Missing(child) {
+			if root, err := child.TaskRoot(); err == nil {
+				unfinished, ever, whole = look(root)
+			}
 		}
-		if Missing(child) {
-			return unread
+		switch {
+		case unfinished:
+			return handedOffSome
+		case !whole && (ever || serves()):
+			return handedOffUnknown
 		}
-		root, err := child.TaskRoot()
-		if err != nil {
-			return unread
-		}
-		return look(root, on)
+		return handedOffNone
 	}
 }
 

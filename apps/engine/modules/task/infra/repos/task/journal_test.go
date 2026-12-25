@@ -228,11 +228,13 @@ func TestUnfinishedTellsOfAHandedOffTaskNotSeenAtItsEnd(t *testing.T) {
 	}
 	root := profile.Root{ProfileID: "dev", Path: directory, Device: uint64(stat.Dev), Inode: uint64(stat.Ino)}
 	image := filepath.Join(directory, filesystemImageName)
-	// off and on are the answers where the run serves no handoff and where it does.
-	answers := func(root profile.Root, off, on string) bool {
-		return HandedOff(root, false) == off && HandedOff(root, true) == on
+	type shown struct{ unfinished, ever, whole bool }
+	shows := func(root profile.Root) (s shown) {
+		s.unfinished, s.ever, s.whole = HandedOff(root)
+		return s
 	}
-	if got := HandedOff(root, true); Unfinished(root) || !answers(root, HandedOffNone, HandedOffNone) {
+	unread := shown{}
+	if got := shows(root); Unfinished(root) || got != (shown{whole: true}) {
 		t.Fatal("a journal that is not there holds a task", got)
 	}
 	publish := func(change func(*task.Task), parent task.Parent) {
@@ -276,9 +278,8 @@ func TestUnfinishedTellsOfAHandedOffTaskNotSeenAtItsEnd(t *testing.T) {
 		if got := Unfinished(root); got != tc.unfinished {
 			t.Fatal(name, got)
 		}
-		want := map[bool]string{false: HandedOffNone, true: HandedOffSome}[tc.unfinished]
-		if !answers(root, want, want) {
-			t.Fatal(name, HandedOff(root, false), HandedOff(root, true))
+		if got := shows(root); got != (shown{unfinished: tc.unfinished, ever: tc.parent == (task.Parent{}), whole: true}) {
+			t.Fatal(name, got)
 		}
 	}
 	publish(nil, task.Parent{})
@@ -286,28 +287,27 @@ func TestUnfinishedTellsOfAHandedOffTaskNotSeenAtItsEnd(t *testing.T) {
 		"another profile":   {ProfileID: "other", Path: root.Path, Device: root.Device, Inode: root.Inode},
 		"another directory": {ProfileID: root.ProfileID, Path: root.Path, Device: root.Device, Inode: root.Inode + 1},
 	} {
-		if Unfinished(other) || !answers(other, HandedOffNone, HandedOffUnknown) {
-			t.Fatal(name, HandedOff(other, false), HandedOff(other, true))
+		if got := shows(other); Unfinished(other) || got != unread {
+			t.Fatal(name, got)
 		}
 	}
 	if err := os.Chmod(image, 0644); err != nil {
 		t.Fatal(err)
 	}
-	if Unfinished(root) || !answers(root, HandedOffNone, HandedOffUnknown) {
-		t.Fatal("an image others could write was read", HandedOff(root, false), HandedOff(root, true))
+	if got := shows(root); Unfinished(root) || got != unread {
+		t.Fatal("an image others could write was read", got)
 	}
 	if err := os.Remove(image); err != nil {
 		t.Fatal(err)
 	}
-	// What is there is not the last write, or no image is there any more. A task
-	// that was handed off before counts also where the run serves no handoff.
+	// What is there is not the last write, or no image is there any more.
 	for name, tc := range map[string]struct {
 		change func(*task.Task)
 		parent task.Parent
-		off    string
+		ever   bool
 	}{
-		"handed off before": {change: ended(task.Completed), off: HandedOffUnknown},
-		"a Chat's alone":    {change: func(*task.Task) {}, parent: task.Parent{ThreadID: "parent", TurnID: "parent-turn"}, off: HandedOffNone},
+		"handed off before": {change: ended(task.Completed), ever: true},
+		"a Chat's alone":    {change: func(*task.Task) {}, parent: task.Parent{ThreadID: "parent", TurnID: "parent-turn"}},
 	} {
 		publish(tc.change, tc.parent)
 		for _, file := range []string{filesystemPendingName, filesystemNextName, filesystemLockName} {
@@ -315,18 +315,15 @@ func TestUnfinishedTellsOfAHandedOffTaskNotSeenAtItsEnd(t *testing.T) {
 			if err := os.WriteFile(left, nil, 0600); err != nil {
 				t.Fatal(err)
 			}
-			off, on := tc.off, HandedOffUnknown
-			if file == filesystemLockName { // Every journal has its lock.
-				off, on = HandedOffNone, HandedOffNone
-			}
-			if !answers(root, off, on) {
-				t.Fatal(name, file, "beside an image", HandedOff(root, false), HandedOff(root, true))
+			// Every journal has its lock.
+			if got := shows(root); got != (shown{ever: tc.ever, whole: file == filesystemLockName}) {
+				t.Fatal(name, file, "beside an image", got)
 			}
 			if err := os.Rename(image, image+".away"); err != nil {
 				t.Fatal(err)
 			}
-			if !answers(root, HandedOffNone, HandedOffUnknown) {
-				t.Fatal(name, file, "without an image", HandedOff(root, false), HandedOff(root, true))
+			if got := shows(root); got != unread {
+				t.Fatal(name, file, "without an image", got)
 			}
 			if err := errors.Join(os.Rename(image+".away", image), os.Remove(left)); err != nil {
 				t.Fatal(err)
@@ -336,7 +333,7 @@ func TestUnfinishedTellsOfAHandedOffTaskNotSeenAtItsEnd(t *testing.T) {
 	if err := os.WriteFile(image, []byte("{"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if !answers(root, HandedOffNone, HandedOffUnknown) {
-		t.Fatal("a damaged image", HandedOff(root, false), HandedOff(root, true))
+	if got := shows(root); got != unread {
+		t.Fatal("a damaged image", got)
 	}
 }

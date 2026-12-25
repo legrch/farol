@@ -94,45 +94,22 @@ func Unfinished(root profile.Root) bool {
 	return err == nil && image.ProfileID == selected.ProfileID && image.unfinished()
 }
 
-// The three answers of HandedOff.
-const (
-	HandedOffNone    = "none"
-	HandedOffSome    = "some"
-	HandedOffUnknown = "unknown"
-)
-
-// HandedOff says whether a task of Unfinished is there, for what must not go on
-// over one. A journal that cannot be read, or whose last write may not have
-// arrived, is unknown only where composed says that this run serves the handoff,
-// or where the image shows that a task was handed off before: elsewhere the
-// handoff was never used as far as anything tells, and nothing is held back for
-// it. The image is enough for that, for a task is in it before any of it is sent
-// to Codex. It takes no lease and makes nothing.
-func HandedOff(root profile.Root, composed bool) string {
+// HandedOff is what the journal shows of its handed off tasks: whether one of
+// Unfinished is there, whether any was ever handed off, and whether that is all
+// there is to know. A journal that cannot be read, or whose last write may not
+// have arrived, is not all. The image is enough, for a task is in it before any
+// of it is sent to Codex. It takes no lease and makes nothing.
+func HandedOff(root profile.Root) (unfinished, ever, whole bool) {
 	selected := selectedRoot(root)
 	bytes, unsettled, err := peekImage(selected)
-	if errors.Is(err, errNoJournal) {
-		return HandedOffNone
-	}
-	unread := HandedOffNone
-	if composed {
-		unread = HandedOffUnknown
-	}
 	if err != nil {
-		return unread
+		return false, false, errors.Is(err, errNoJournal)
 	}
 	image, err := filesystemDecode(bytes)
-	switch {
-	case err != nil || image.ProfileID != selected.ProfileID:
-		return unread
-	case image.unfinished():
-		return HandedOffSome
-	case unsettled && image.handedOff():
-		return HandedOffUnknown
-	case unsettled:
-		return unread
+	if err != nil || image.ProfileID != selected.ProfileID {
+		return false, false, false
 	}
-	return HandedOffNone
+	return image.unfinished(), image.handedOff(), !unsettled
 }
 
 // errNoJournal is a root in which no journal was ever begun.

@@ -275,21 +275,39 @@ func TestHandedOffLooksOnlyAtAChildThatCanBeNamed(t *testing.T) {
 	root := profile.Root{Path: "/fixture/task", ProfileID: "profile"}
 	for serves, unread := range map[bool]string{false: "none", true: "unknown"} {
 		var asked []profile.Root
-		look := func(r profile.Root, on bool) string {
-			if on != serves {
-				t.Fatal("the look was told", on)
-			}
-			asked = append(asked, r)
-			return "looked"
-		}
+		look := func(r profile.Root) (unfinished, ever, whole bool) { asked = append(asked, r); return true, true, true }
 		child := &profileTestChild{roots: []profile.Root{root, {}}, errs: []error{nil, errors.New("gone")}}
 		on := !serves
 		current := func() bool { return on }
 		handedOff := HandedOff(child, look, current)
 		on = serves // Known only once the start composed the handoff.
 		var absent *profileTestChild
-		if first, gone, none := handedOff(), handedOff(), HandedOff(absent, look, current)(); first != "looked" || gone != unread || none != unread || !slices.Equal(asked, []profile.Root{root}) {
+		if first, gone, none := handedOff(), handedOff(), HandedOff(absent, look, current)(); first != "some" || gone != unread || none != unread || !slices.Equal(asked, []profile.Root{root}) {
 			t.Fatal(serves, first, gone, none, asked)
+		}
+	}
+}
+
+// A journal that does not show everything holds an update back only where the run
+// serves the handoff, or where a task was handed off before.
+func TestHandedOffIsUnsureOnlyWhereTheHandoffWasUsed(t *testing.T) {
+	for name, tc := range map[string]struct {
+		unfinished, ever, whole bool
+		off, on                 string
+	}{
+		"no task, or no journal":      {whole: true, off: "none", on: "none"},
+		"all at their end":            {ever: true, whole: true, off: "none", on: "none"},
+		"one unfinished":              {unfinished: true, ever: true, whole: true, off: "some", on: "some"},
+		"one unfinished, not settled": {unfinished: true, ever: true, off: "some", on: "some"},
+		"handed off before":           {ever: true, off: "unknown", on: "unknown"},
+		"cannot be read":              {off: "none", on: "unknown"},
+	} {
+		look := func(profile.Root) (unfinished, ever, whole bool) { return tc.unfinished, tc.ever, tc.whole }
+		for serves, want := range map[bool]string{false: tc.off, true: tc.on} {
+			child := &profileTestChild{roots: []profile.Root{{}}, errs: []error{nil}}
+			if got := HandedOff(child, look, func() bool { return serves })(); got != want {
+				t.Error(name, serves, got)
+			}
 		}
 	}
 }
