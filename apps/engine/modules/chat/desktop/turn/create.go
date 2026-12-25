@@ -6,7 +6,6 @@ import (
 	"math"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/start"
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -62,7 +61,6 @@ func (s *Ingress) admit(ctx context.Context, operation string, input wire.ChatCr
 	}
 	binding := conversation.Binding{ProfileID: s.peer.ProfileId, BackendGeneration: s.peer.BackendGeneration, OwnerID: s.owner, SessionID: input.SessionId, TaskID: task, TaskEpoch: 1, ParticipantID: participant, TurnID: turn, OperationID: operation, TurnGeneration: 1}
 	var previous *conversation.Handle
-	var owner client.AccountOwner
 	var model capability.CapturedModel
 	if input.PreviousHandle != nil {
 		if account != nil {
@@ -77,7 +75,6 @@ func (s *Ingress) admit(ctx context.Context, operation string, input wire.ChatCr
 		binding.OperationID = operation
 		binding.TurnGeneration++
 		previous = old.Conversation
-		owner = old.account
 		model = old.model
 	}
 	in := conversation.Input{Required: conversation.RequiredControls{Model: input.Required.Model, Effort: input.Required.Effort, Mode: input.Required.Mode, Connector: input.Required.Connector}, Binding: binding, Selection: Selection(input.Selection), Resolution: Resolution(input.Resolution), Prompt: input.Prompt}
@@ -95,7 +92,6 @@ func (s *Ingress) admit(ctx context.Context, operation string, input wire.ChatCr
 			if e != nil {
 				return nil, e
 			}
-			owner = account.Owner
 			model = account.Model
 			handle, err = s.facade.CreateAuthorized(ctx, in, authorize)
 		}
@@ -104,7 +100,7 @@ func (s *Ingress) admit(ctx context.Context, operation string, input wire.ChatCr
 	}
 	// A handle returned together with an error may exist: keep it reachable.
 	if handle != nil {
-		s.handles[id] = Handle{ID: id, Binding: binding, Conversation: handle, account: owner, model: model}
+		s.handles[id] = Handle{ID: id, Binding: binding, Conversation: handle, model: model}
 	}
 	if err != nil {
 		return nil, err

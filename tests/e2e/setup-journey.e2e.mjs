@@ -194,7 +194,7 @@ async function runScenario(scenario) {
     const challenge = c.challenge;
     const workspaceId = current.setup.computer.verified.workspaceId;
     const statusCheckId = prompt.includes(
-      "call computer_connection_status once.",
+      "call computer_connection_status ONCE",
     );
     assert.ok(
       (statusCheckId ? current.connectors.secureMcp.attachment : challenge) &&
@@ -204,7 +204,7 @@ async function runScenario(scenario) {
     assert.equal(
       prompt,
       statusCheckId
-        ? `Use the selected ${appName} app to call computer_connection_status once. Do not read files or run commands. Reply briefly with the result.`
+        ? `Use the selected ${JSON.stringify(appName)} app to call computer_connection_status ONCE with no arguments ({}). Do not call any other tool. Report the observed result briefly.`
         : `Use the selected ${JSON.stringify(appName)} app to call farol_connector_verify ONCE with challenge "${challenge.value}" and workspaceId "${workspaceId}". Do not read file contents or run commands. Report the observed result briefly.`,
     );
     const connectorRoot = path.join(

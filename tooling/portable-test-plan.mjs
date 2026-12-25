@@ -6,7 +6,13 @@
 import { defaultFileSeconds, fileSeconds } from "./cloud-shards.mjs";
 import { planTests } from "./test-scope-plan.mjs";
 
-export const portableParts = 2;
+export const portableParts = 3;
+
+// Most groups run two files at a time, so one costs its part about half of its
+// seconds. One that lasts minutes outlives what runs beside it and costs all of
+// them. The renderer and mixed groups run one at a time, which this estimate
+// leaves out: it is off by less than half a minute.
+const aloneSeconds = 200;
 
 const filesOf = (plan) => plan.suites.flatMap((suite) => suite.files);
 
@@ -16,7 +22,10 @@ export function dividePortableFiles(
   parts = portableParts,
   seconds = fileSeconds,
 ) {
-  const weight = (file) => seconds[file] ?? defaultFileSeconds;
+  const weight = (file) => {
+    const own = seconds[file] ?? defaultFileSeconds;
+    return own < aloneSeconds ? own / 2 : own;
+  };
   const divided = Array.from({ length: parts }, () => ({
     seconds: 0,
     files: [],

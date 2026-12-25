@@ -192,17 +192,18 @@ func TestLongCallsAnswerAJobAndDeliverThroughTheQueue(t *testing.T) {
 	if *probed.CanonicalPath != "/client" || *probed.Version != "1.0.0" || s.owner.selected[0].Expected != nil {
 		t.Fatal(probed)
 	}
-	verify := true
-	digest := "digest"
-	s.done(s.call("computer.tunnel.probe", wire.ComputerTunnelProbe{Host: host, ExecutablePath: "/client", ExpectedSha256: &digest, VerifyOnly: &verify}))
-	if calls := s.owner.said(); !slices.Equal(calls, []string{"probe", "verify"}) || s.builds != 1 {
+	path, digest := "/client", "digest"
+	s.done(s.call("computer.tunnel.probe", wire.ComputerTunnelProbe{Host: host, ExecutablePath: path, ExpectedPath: &path, ExpectedSha256: &digest}))
+	if expected := s.owner.selected[1].Expected; expected == nil || *expected != (client.TunnelExecutable{Path: path, SHA256: digest}) {
+		t.Fatal(expected)
+	}
+	if calls := s.owner.said(); !slices.Equal(calls, []string{"probe", "probe"}) || s.builds != 1 {
 		t.Fatal(calls, s.builds)
 	}
 }
 
 // A client is chosen only where the connection's owner admits it: before its file
-// is run and once more after it. A lost answer and no owner admit nothing. To
-// confirm the saved file chooses none.
+// is run and once more after it. A lost answer and no owner admit nothing.
 func TestAChoiceOfAClientIsJudgedAroundItsProbe(t *testing.T) {
 	picked := wire.ComputerTunnelProbe{Host: host, ExecutablePath: "/picked"}
 	for name, row := range map[string]struct {
@@ -226,10 +227,6 @@ func TestAChoiceOfAClientIsJudgedAroundItsProbe(t *testing.T) {
 	s.adapter.Judged(nil)
 	if out := s.call("computer.tunnel.probe", picked); out.Status != "refused" || out.Code != "SETTINGS_UNAVAILABLE" {
 		t.Fatal(out)
-	}
-	verify, digest := true, "digest"
-	if done := s.done(s.call("computer.tunnel.probe", wire.ComputerTunnelProbe{Host: host, ExecutablePath: "/client", ExpectedSha256: &digest, VerifyOnly: &verify})); done.Status != "ok" {
-		t.Fatalf("%+v", done)
 	}
 }
 
@@ -333,6 +330,10 @@ func TestObserveJudgesTheSupervisedRuntime(t *testing.T) {
 		got := s.observe(wire.ComputerTunnelObserve{Ready: &row.Input.RuntimeGeneration})
 		if *got.Ready != ready || *got.Verdict != row.Answer.Verdict {
 			t.Error(row.Name, *got.Ready, *got.Verdict)
+		}
+		// The readiness is never told without the connection's owner.
+		if !slices.Equal(s.judge.asked, []string{row.Input.RuntimeGeneration}) || len(s.judge.samples) != 1 {
+			t.Error(row.Name, s.judge.asked, s.judge.samples)
 		}
 	}
 	if ran == 0 {

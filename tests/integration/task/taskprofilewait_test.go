@@ -44,7 +44,7 @@ func TestTaskProfileParentWithdrawalDuringTaskGateWaitPreventsSend(t *testing.T)
 				go func() {
 					err := taskProfileWaitForDispatchGate()
 					if err == nil {
-						err = f.parent.Conversation.Cancel(ctx)
+						err = f.chat.end(f.parent)
 					}
 					close(release)
 					monitorDone <- errors.Join(err, <-holderDone)
@@ -55,7 +55,7 @@ func TestTaskProfileParentWithdrawalDuringTaskGateWaitPreventsSend(t *testing.T)
 	}
 	g := f.selectTurn(t, 1)
 	route = f.route(t, f.input.Scope)
-	_, _ = g.Create(ctx, "create", TaskIngressCreateRequest{Message: "do not send after parent cancellation during Task wait"})
+	_, _ = g.Create(ctx, "create", TaskIngressCreateRequest{Message: "do not send after the parent ended during Task wait"})
 	select {
 	case err := <-monitorDone:
 		if err != nil {
@@ -118,7 +118,7 @@ func TestTaskProfileFinalRouteCheckDoesNotWaitForTheHeldTaskGate(t *testing.T) {
 					blocked, err := taskProfileRouteCheckOrWrite(f)
 					waited <- blocked
 					if cut == "parent" {
-						err = errors.Join(err, f.parent.Conversation.Cancel(ctx))
+						err = errors.Join(err, f.chat.end(f.parent))
 					} else {
 						f.task.store.unreadable.Store(true)
 					}
