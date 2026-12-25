@@ -20,7 +20,7 @@ const ready: Parameters<typeof connectionCheckRuntimeRefusal>[0] = {
   unresolvedEffect: false,
 };
 
-describe("Ping runtime refusal causes", () => {
+describe("Full check runtime refusal causes", () => {
   it.each<[string, Partial<typeof ready>, ConnectionCheckCode | null]>([
     // The Mac is connected; only the app is left to choose.
     ["no app", { appSelected: false }, "CONNECTOR_APP_TARGET_REQUIRED"],

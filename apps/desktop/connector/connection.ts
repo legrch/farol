@@ -120,19 +120,28 @@ const sendUnrecorded = (error: unknown) =>
 export const connectionCheckDigest = (value: string) =>
   createHash("sha256").update(value).digest("hex");
 
-// isRunning also fences an uncertain spawn; it alone is not live evidence.
-export function connectionCheckRuntimeReady(
-  runtime:
-    { isRunning(): boolean; hasUnresolvedEffect(): boolean } | null | undefined,
-): boolean {
-  return Boolean(runtime?.isRunning() && !runtime.hasUnresolvedEffect());
-}
+// Why Go lets no check begin (apps/engine/modules/computer/domain/connector/begin.go).
+// It answers so before it records an attempt, so there is none to refuse.
+const causes: readonly string[] = [
+  "CONNECTION_CHECK_HOST_NOT_READY",
+  "CONNECTION_CHECK_SETUP_UNRESOLVED",
+  "CONNECTION_CHECK_CONNECTOR_NOT_SET_UP",
+  "CONNECTION_CHECK_RUNTIME_NOT_RUNNING",
+  "CONNECTOR_APP_TARGET_REQUIRED",
+  "CONNECTION_CHECK_OWNER_CHANGED",
+] satisfies ConnectionCheckCode[];
+/** The cause a refused claim names, or null for any other failure of it. */
+export const claimRefusal = (error: unknown): ConnectionCheckCode | null =>
+  error instanceof BridgeError &&
+  error.state === "refused" &&
+  causes.includes(error.code)
+    ? (error.code as ConnectionCheckCode)
+    : null;
 
-/** Why the connector cannot carry a check: the one ordered list of causes that
- * Ping and Full check refuse through, so that one state has one name. An
- * unconfirmed outcome comes first, then a connection not set up, then one that
- * is down, then an app not chosen. Null where none of them holds; Ping keeps
- * PREREQUISITES_REQUIRED for the ChatGPT page. "Not set up" means no folder or
+/** Why the connector cannot carry a Full check. Ping asks Go, whose rule names
+ * the same causes in the same order (CheckFacts in domain/connector/begin.go):
+ * an unconfirmed outcome comes first, then a connection not set up, then one
+ * that is down, then an app not chosen. "Not set up" means no folder or
  * no tunnel: a connection that was stopped, or left by another build or
  * generation, is down and not never set up. */
 export function connectionCheckRuntimeRefusal(input: {
@@ -191,8 +200,9 @@ export async function runExplicitConnectionCheck(
   try {
     first = (await go.claim({ operationId, fingerprint })).first;
   } catch (error) {
+    if (error instanceof ConnectionCheckRefusal) return refused(error.code);
     if (error instanceof BridgeError && error.state === "refused")
-      return refused("CONNECTION_CHECK_BLOCKED");
+      return refused(claimRefusal(error) ?? "CONNECTION_CHECK_BLOCKED");
     return unknown();
   }
   if (!first) {
