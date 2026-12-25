@@ -1,7 +1,8 @@
 // An installed update on disposable Linux machines: the desktop's own code as a
-// process of its own, the real Go helper, a GitHub that is a folder. The app,
-// the helper and the engine's one short publisher are killed at the places that
-// docs/installed-update-runtime.md names, one kill a machine, alone and with the
+// process of its own, the real Go engine and helper, a GitHub that is a folder.
+// The app, its engine, the helper and the engine's one short publisher are killed
+// at the places that docs/installed-update-runtime.md names, one kill a machine,
+// alone and with the
 // other process right after. The owner then does only what the window offers,
 // and ends on the new release, or on the old one where Farol cannot know what an
 // ended process did. What the machines have in place of macOS is said in
@@ -26,14 +27,14 @@ type App = ReturnType<Machine["start"]>;
 const DURABLE =
   /(binding-(create|file-close|link|unlink)-after|publish-before|rename-after|exchange-before|exchange-after|rename-before|open-before|open-after) \d+$/u;
 
-/** One place of each kind a kill can leave behind: the first two of a step the
- * app repeats, but every write of the record that says how far it is, and every
- * one of the Go half, whose repeated step is the next phase of its journal. */
+/** One place of each kind a kill can leave behind: the first two of a step that
+ * the app or its engine repeats, but every write of the record that says how far
+ * it is, and every one of the helper, whose repeated step is the next phase of
+ * its journal. */
 const places = (trace: readonly string[]) =>
   trace.filter((line) => {
-    const app = line.startsWith("app");
     const count = Number(line.slice(line.lastIndexOf(" ") + 1));
-    if (app)
+    if (/^(app|serve)\d/u.test(line))
       return count <= 2 || / installed-updates\/ready\.json /u.test(line);
     return DURABLE.test(line);
   });
@@ -49,16 +50,18 @@ function together(found: readonly string[]) {
 
 /** What an undisturbed update must pass through, so that an empty list fails. */
 const MUST = [
-  /^app1 request releases/u,
-  /^app1 request Farol-.*\.zip/u,
-  /^app1 body Farol-.*\.zip/u,
+  /^serve1 request releases/u,
+  /^serve1 rename download-pending\.json/u,
+  /^serve1 request Farol-.*\.zip/u,
+  /^serve1 body Farol-.*\.zip/u,
+  /^serve1 rename ready\.json/u,
   /^app1 rename installed-updates\/ready\.json/u,
   /^app1 spawned run-live-release-helper/u,
   /^publish-installed-slot-binding binding-link-after/u,
   /^run-live-release-helper journal-rename-after 5$/u,
   /^run-live-release-helper exchange-after/u,
   /^run-live-release-helper open-before/u,
-  /^app2 request releases/u,
+  /^serve2 request releases/u,
 ];
 
 /**
@@ -70,19 +73,19 @@ const MUST = [
 const FENCED = [
   {
     // The extraction has no lease yet.
-    place: /\/lease\.json(\.0\.tmp \d+| 1)$/u,
+    place: /^serve\d (write|rename) lease\.json\.0\.tmp /u,
     code: "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
     day: true,
   },
   {
     // The lease says that an extractor is being started, and names none.
-    place: /\/lease\.json\.[25]\.tmp \d+$/u,
+    place: /^serve\d (write|rename) lease\.json\.[25]\.tmp /u,
     code: "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
     day: false,
   },
   {
     // The helper is wanted, and no record names its process yet.
-    place: / (spawn(ed)? run-live-release-helper|rename \S+\/ready\.json 4)/u,
+    place: / (spawn(ed)? run-live-release-helper|rename \S+\/ready\.json 3)/u,
     code: "UPDATE_HELPER_EXIT_UNCONFIRMED",
     day: false,
   },
@@ -131,17 +134,14 @@ function repeated(trace: readonly string[], askings: readonly Asking[]) {
   return askings.flatMap(({ who, launch, bare, from }, at) => {
     const next = askings[at + 1];
     const to = next?.launch === launch ? next.from : trace.length;
-    const app = `app${launch} `;
-    const adopted = trace.findIndex((line) =>
-      line.startsWith(`${app}rename installed-updates/adopted-baseline.json `),
-    );
-    const found = { lookups: 0, searches: 0 };
-    for (let place = from; place < to; place++) {
-      if (!trace[place]!.startsWith(`${app}request releases?`)) continue;
-      if (bare && (adopted < 0 || place < adopted)) found.lookups++;
-      else found.searches++;
-    }
-    return found.lookups > 1 || found.searches > 1
+    const asked = (by: string) =>
+      trace
+        .slice(from, to)
+        .filter((line) => line.startsWith(`${by}${launch} request releases?`))
+        .length;
+    // The desktop looks up what it is itself; the engine searches.
+    const found = { lookups: asked("app"), searches: asked("serve") };
+    return found.lookups > (bare ? 1 : 0) || found.searches > 1
       ? [
           `${who} asked GitHub again, trace ${from} to ${to}: ${JSON.stringify(found)}`,
         ]
@@ -180,7 +180,7 @@ async function owner(
   const settled = () =>
     kill
       ? !pending
-      : mac.trace().some((line) => /^app2 request releases/u.test(line));
+      : mac.trace().some((line) => /^serve2 request releases/u.test(line));
   const end = performance.now() + 60_000;
   let installed = "old";
   const press = (to: App, command: object) => {
@@ -206,7 +206,7 @@ async function owner(
       if (kill!.both) {
         // The other of the two, right after: the helper after the app, the app
         // after the helper.
-        if (kill!.place.startsWith("app")) killAll(helpers(mac));
+        if (/^app/u.test(kill!.place)) killAll(helpers(mac));
         else app?.kill();
         if (app) await Promise.race([app.exited, delay(2_000)]);
       }
@@ -279,7 +279,7 @@ async function owner(
         wrong.push(`still ready after three Restarts: ${view.blockedBy}`);
         break;
       }
-    } else if (view?.phase === "failed") {
+    } else if (view?.phase === "failed" || view?.phase === "unavailable") {
       said.push(`failed ${view.code} recovery=${view.recoveryRequired}`);
       if (
         fence &&
@@ -367,8 +367,8 @@ const desk_ = (release: "old" | "new") => built.images[release];
 
 // One search for every launch and check in all, and still launch 2 repeats one.
 it("sees a repeated search behind a launch that was killed before its own", () => {
-  const search = (launch: number, nth: number) =>
-    `app${launch} request releases?per_page=100 ${nth}`;
+  const search = (launch: number, nth: number, by = "serve") =>
+    `${by}${launch} request releases?per_page=100 ${nth}`;
   const record = "app2 rename installed-updates/adopted-baseline.json 1";
   const asking = (
     who: string,
@@ -383,10 +383,10 @@ it("sees a repeated search behind a launch that was killed before its own", () =
   });
   const trace = [
     "app1 mkdir installed-updates 1",
-    search(2, 1),
+    search(2, 1, "app"),
     record,
+    search(2, 1),
     search(2, 2),
-    search(2, 3),
     search(3, 1),
     search(3, 2),
   ];

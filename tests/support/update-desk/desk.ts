@@ -1,6 +1,7 @@
 // The disposable machines of the update suite. One build makes two releases of
 // Farol from this tree: the desktop's own code bundled around a stand-in for
-// Electron, and the Go binary built with the Linux desk seam (pkg/trace). Each
+// Electron, and the Go binary built with the Linux desk seam (pkg/trace), which
+// also stands in for GitHub and names the extractor. Each
 // machine is a home with the old release in ~/Applications, a profile, a GitHub
 // that publishes both, and a stand-in for PlistBuddy; the desk build writes down what
 // it would open and checks no signature. Nothing
@@ -47,10 +48,13 @@ async function go(verb: "build" | "test" | "vet", ...args: string[]) {
 
 /** No other gate builds with the tag, so the seam's own tests run here. */
 async function checkSeam() {
-  const release = "./apps/engine/modules/release/infra/native";
+  const release = "./apps/engine/modules/release/infra";
   const packages = [
     "./pkg/trace",
-    ...["move", "probe", "execution"].map((name) => `${release}/${name}`),
+    `${release}/clients/host`,
+    ...["move", "probe", "execution", "verification"].map(
+      (name) => `${release}/native/${name}`,
+    ),
   ];
   await go("vet", ...packages);
   const said = await go(
@@ -74,7 +78,7 @@ export const releases = {
 export type Release = keyof typeof releases;
 
 /** The desktop's Electron, GitHub and macOS lock, as this machine has them. */
-function seams(extractorSha256: string): Plugin {
+function seams(): Plugin {
   const at = (name: string) => path.join(support, name);
   return {
     name: "update-desk",
@@ -91,17 +95,6 @@ function seams(extractorSha256: string): Plugin {
       build.onResolve({ filter: /lock\/open(\.ts)?$/ }, () => ({
         path: path.join(repository, "src/pkg/lock/linux.ts"),
       }));
-      // The pinned extractor is the signed macOS build; here the Python oracle
-      // it replaced extracts.
-      build.onLoad({ filter: /native\/verifier\.ts$/ }, async (file) => {
-        const source = await fs.promises.readFile(file.path, "utf8");
-        const pinned = /(UPDATE_ARCHIVE_HELPER_SHA256 =\s*")[a-f0-9]{64}/u;
-        if (!pinned.test(source)) throw new Error("extractor pin not found");
-        return {
-          contents: source.replace(pinned, `$1${extractorSha256}`),
-          loader: "ts",
-        };
-      });
       // A startup boundary keeps only a code; a failed run has to say why.
       build.onLoad({ filter: /host\/reason\.ts$/ }, async (file) => {
         const source = await fs.promises.readFile(file.path, "utf8");
@@ -136,7 +129,7 @@ while (!deskExists(deskPath.join(deskAt, "desk.json")) && deskAt !== deskPath.di
 const deskPlistBuddy = deskPath.join(deskAt, "bin/PlistBuddy.cjs");
 `;
 
-async function bundles(into: string, extractorSha256: string) {
+async function bundles(into: string) {
   const common = {
     bundle: true,
     platform: "node" as const,
@@ -146,7 +139,7 @@ async function bundles(into: string, extractorSha256: string) {
       "process.env.WS_NO_BUFFER_UTIL": '"1"',
       "process.env.WS_NO_UTF_8_VALIDATE": '"1"',
     },
-    plugins: [seams(extractorSha256)],
+    plugins: [seams()],
   };
   await bundle({
     ...common,
@@ -178,6 +171,7 @@ async function image(
   directory: string,
   release: Release,
   shared: string,
+  extractorSha256: string,
 ): Promise<Readonly<{ app: string; identity: Identity; digest: string }>> {
   const app = path.join(directory, release, "Farol.app");
   const resources = path.join(app, "Contents/Resources/app");
@@ -197,7 +191,12 @@ async function image(
     "build",
     "-trimpath",
     "-ldflags",
-    `-X github.com/legrch/farol/apps/engine/boot.BuildID=${identity.buildId}`,
+    [
+      `-X github.com/legrch/farol/apps/engine/boot.BuildID=${identity.buildId}`,
+      // The pinned extractor is the signed macOS build; here the Python oracle
+      // it replaced extracts.
+      `-X github.com/legrch/farol/apps/engine/modules/release/infra/native/verification.deskExtractor=${extractorSha256}`,
+    ].join(" "),
     "-o",
     binary,
     "./apps/engine/cmd/farol",
@@ -349,9 +348,10 @@ export async function buildDesk(directory: string) {
     path.join(repository, "resources/native/update_archive.py"),
   );
   write(path.join(shared, "update-archive.py"), extractor, 0o755);
-  await bundles(shared, sha256(extractor));
-  const old = await image(directory, "old", shared);
-  const next = await image(directory, "new", shared);
+  await bundles(shared);
+  const pin = sha256(extractor);
+  const old = await image(directory, "old", shared, pin);
+  const next = await image(directory, "new", shared, pin);
   const github = path.join(directory, "github");
   const published = [old, next].map((made) =>
     publish(github, path.join(directory, "scratch"), made),
