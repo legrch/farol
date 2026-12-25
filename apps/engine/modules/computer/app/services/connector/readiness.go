@@ -1,0 +1,90 @@
+package connector
+
+import (
+	"context"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	check "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+)
+
+// CheckReadiness is what a connection check asks before an attempt is recorded:
+// the saved settings of the build BuildID, the connector process and the claims
+// that consumed a challenge.
+type CheckReadiness struct {
+	Records capability.CheckRecords
+	Process capability.CheckProcess
+	Claims  capability.CheckClaims
+	BuildID string
+}
+
+// Judges makes this owner refuse a check that the connector cannot carry or
+// answer, and choose the folder a check is for. Composition calls it once, before
+// the owner serves; an owner it was not called on takes the folder from the
+// desktop.
+func (o *ConnectionCheckOwner) Judges(readiness CheckReadiness) { o.readiness = &readiness }
+
+// begin is asked before anything of the attempt id is recorded, and answers why a
+// new attempt may not begin. A known id is only read again, whatever holds now.
+func (o *ConnectionCheckOwner) begin(ctx context.Context, id string) error {
+	r := o.readiness
+	if r == nil {
+		return nil
+	}
+	if _, known, err := o.store.CheckStatus(ctx, id); err != nil || known {
+		return err
+	}
+	held, err := r.settings(ctx)
+	if err != nil {
+		return err
+	}
+	facts := check.SavedCheckFacts(held, r.BuildID)
+	facts.Running = r.Process.Serving(ctx)
+	facts.Unresolved = facts.Unresolved || r.Process.Unconfirmed(ctx)
+	if err = facts.Refusal(); err != nil {
+		return err
+	}
+	current, err := o.native.CurrentConnectionCheck(ctx)
+	if err != nil {
+		// A connector that cannot say what it holds now could confirm nothing.
+		return check.CheckUnreadable
+	}
+	spent := current.ProofUnconfirmed
+	if !current.ProofCurrent && !spent {
+		// A message may carry it already and wait for its answer.
+		if spent, err = r.Claims.Claimed(current.ChallengeDigest); err != nil {
+			return check.CheckUnreadable
+		}
+	}
+	return held.Confirmable(check.CheckEvidence{ChallengeSHA256: current.ChallengeDigest, Spent: spent,
+		Proved: current.ProofCurrent, WorkspaceID: current.ProofWorkspaceID})
+}
+
+// folder is the folder a check is for, empty for none: the one the settings
+// name, or asked where no settings are composed.
+func (r *CheckReadiness) folder(ctx context.Context, asked string) (string, error) {
+	if r == nil {
+		return asked, nil
+	}
+	held, err := r.settings(ctx)
+	return folderOf(held), err
+}
+
+func (r *CheckReadiness) settings(ctx context.Context) (check.Settings, error) {
+	current := r.Records.Current(ctx)
+	if current == nil {
+		return check.Settings{}, check.CheckUnreadable
+	}
+	held, err := settings.Held(current)
+	if err != nil {
+		return check.Settings{}, check.CheckUnreadable
+	}
+	return held, nil
+}
+
+func folderOf(held check.Settings) string {
+	if folder := held.Computer.CheckFolder(); folder != nil {
+		return *folder
+	}
+	return ""
+}

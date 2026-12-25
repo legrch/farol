@@ -28,14 +28,19 @@ func New(service browser) *Contract {
 }
 
 type Root struct{ Path, Device, Inode string }
-type Failure struct{ Code, Source, Retry string }
+
+// Failure is a refusal. Excluded says that an exclusion refuses the path.
+type Failure struct {
+	Code, Source, Retry string
+	Excluded            bool
+}
 
 func (f *Failure) Error() string { return f.Code + " (" + f.Source + ")" }
 
 func failure(err error) error {
 	var classified *authority.Failure
 	if errors.As(err, &classified) && classified != nil && codes[classified.Code] && sources[classified.Source] {
-		return &Failure{Code: classified.Code, Source: classified.Source, Retry: "never"}
+		return &Failure{Code: classified.Code, Source: classified.Source, Retry: "never", Excluded: classified.Excluded}
 	}
 	return &Failure{Code: "WORKSPACE_HELPER_FAILED", Source: "native-workspace", Retry: "never"}
 }

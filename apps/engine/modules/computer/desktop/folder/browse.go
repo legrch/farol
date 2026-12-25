@@ -24,10 +24,13 @@ type Browse struct {
 
 var _ capability.FolderBrowser = Browse{}
 
-// lower keeps the code of a refusal; anything else leaves the read unknown.
+// lower keeps the code of a refusal, and names an exclusion as one; anything else leaves the read unknown.
 func lower(err error) error {
 	var refusal *browsect.Failure
 	if errors.As(err, &refusal) {
+		if refusal.Excluded {
+			return &rules.Failure{Code: rules.CodePathExcluded}
+		}
 		return &rules.Failure{Code: refusal.Code}
 	}
 	return &rules.Failure{Code: rules.CodeReadFailed, Unknown: true}

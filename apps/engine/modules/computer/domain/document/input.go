@@ -43,6 +43,16 @@ var chatGptSighting = either(
 	strict(nil, field{"state", oneOf("signed_out", "unreachable", "unsupported", "outcome_unknown")}),
 )
 
+// pageReading says which document of the ChatGPT page was read, and when among
+// its reads.
+var pageReading = strict(nil, field{"documentGeneration", integer()}, field{"sequence", integer()})
+
+// signInSeen is the sign-in as the desktop sees it at a Finish, beside the check
+// the owner made in setup.
+var signInSeen = strict(nil, field{"state", oneOf("authenticated", "signed_out", "unknown")},
+	field{"binding", nullable(pageReading)},
+	field{"check", nullable(strict(nil, field{"buildId", digest}, field{"binding", pageReading}))})
+
 // hostSource binds the reported Task source to the reported host.
 func hostSource(host *Object) bool {
 	source := host.At("taskSource")
@@ -107,7 +117,7 @@ var inputs = map[string]check{
 	"general":   strict(nil, generalFields...),
 	"visitStep": strict(nil, field{"step", stepID}),
 	"journey": strict(nil, field{"currentStep", stepID}, field{"dismissed", boolean()},
-		field{"complete", boolean()}),
+		field{"signIn", nullable(signInSeen)}),
 	"observeChatGpt": strict(nil, field{"observation", chatGptSighting}, field{"preserve", boolean()}),
 	"codexHost": strict(hostSource, field{"executablePath", anyText()}, field{"executableSha256", digest},
 		field{"version", version}, field{"protocol", exactly("codex-app-server/v2")},

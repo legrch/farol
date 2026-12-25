@@ -128,7 +128,6 @@ export function assembleConnector(ports: ConnectorAssemblyPorts) {
       liveTaskRoutes: ports.liveTaskRoutes(),
       desktopAdmission,
       buildIdentity,
-      randomUUID,
       connectorVerificationProof,
       configurationFailure,
       embeddedBrowserEnabled,

@@ -251,8 +251,9 @@ func (s *Service) serve(ctx context.Context) Outcome {
 
 // unpublish withdraws what is published over a document that is held back, and
 // may be there from before it was. A Stop that restricts refuses the call after
-// the engine has ended the publication for itself; it is asked again once that
-// Stop is over. The caller holds the turn and has found no withdrawal in doubt.
+// the engine has ended the publication for itself; the next publication or change
+// after that Stop asks it again, a restore does not. The caller holds the turn and
+// has found no withdrawal in doubt.
 func (s *Service) unpublish(ctx context.Context) error {
 	if !s.inherited || s.withdrawn {
 		return nil

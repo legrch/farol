@@ -38,6 +38,13 @@ func TestOutcomeMapsTheClosedConnectionCheckClasses(t *testing.T) {
 	}{
 		{"busy", domain.ErrBusy, "refused", "CHATGPT_TASK_IN_PROGRESS"},
 		{"refused", domain.ErrRefused, "refused", pipeCheckRefused},
+		{"unreadable", domain.CheckUnreadable, "refused", "CONNECTION_CHECK_HOST_NOT_READY"},
+		{"unresolved", domain.CheckUnresolved, "refused", "CONNECTION_CHECK_SETUP_UNRESOLVED"},
+		{"not-set-up", domain.CheckNotSetUp, "refused", "CONNECTION_CHECK_CONNECTOR_NOT_SET_UP"},
+		{"not-running", domain.CheckNotRunning, "refused", "CONNECTION_CHECK_RUNTIME_NOT_RUNNING"},
+		{"no-app", domain.CheckAppRequired, "refused", "CONNECTOR_APP_TARGET_REQUIRED"},
+		{"owner-changed", domain.CheckOwnerChanged, "refused", "CONNECTION_CHECK_OWNER_CHANGED"},
+		{"challenge-used", domain.CheckChallengeUsed, "refused", "CONNECTION_CHECK_ALREADY_ATTEMPTED"},
 		{"unknown", domain.ErrUnknown, "unknown", pipeCheckUnknown},
 		{"send-unrecorded", domain.ErrSendUnrecorded, "unknown", pipeCheckUnrecorded},
 		{"unknown-with-unrecorded-send", errors.Join(domain.ErrUnknown, domain.ErrSendUnrecorded), "unknown", pipeCheckUnrecorded},

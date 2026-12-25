@@ -32,7 +32,7 @@ func authorizePolicy(policy Policy, action Action, now time.Time, source string)
 		return Fail("AUTHORITY_COMMAND_DENIED", source)
 	}
 	if _, denied := deniedBy(policy.ExcludedPaths, op); denied {
-		return Fail("AUTHORITY_PATH_DENIED", source)
+		return excluded(source)
 	}
 	for _, scope := range policy.Workspaces {
 		if scope.WorkspaceID == op.WorkspaceID && containsPath(scope, op.Path) && (!(op.Kind == Write || (op.Kind == Shell && op.Write)) || scope.Access == WriteAccess) {
@@ -51,7 +51,7 @@ func AuthorizeTask(p Participant, action Action, now time.Time) error {
 	}
 	if op.Kind != NetworkUse {
 		if exclusion, denied := deniedBy(p.Grant.ExcludedPaths, op); denied {
-			return Fail("AUTHORITY_PATH_DENIED", DenialSource(exclusion.RestrictionSource))
+			return excluded(DenialSource(exclusion.RestrictionSource))
 		}
 	}
 	err := authorizePolicy(p.Grant.Policy, action, now, "task-grant")

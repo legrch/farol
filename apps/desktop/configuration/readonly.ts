@@ -218,7 +218,7 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
           if (connectorServing())
             return configurationFailure("CONNECTOR_STOP_REQUIRED");
           const core = desktopGoCore();
-          if (!core) return configurationFailure("WORKSPACE_READ_FAILED");
+          if (!core) return configurationFailure("SETTINGS_UNAVAILABLE");
           if (!operationLedger.open())
             return configurationFailure("CHATGPT_TASK_JOURNAL_FAILED");
           // The user selected this file for this new pending operation. Go

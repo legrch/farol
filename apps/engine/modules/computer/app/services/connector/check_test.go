@@ -56,7 +56,10 @@ func (d *checkStoreDouble) ClaimConnectionCheck(_ context.Context, request check
 }
 func (d *checkStoreDouble) PrepareConnectionCheck(_ context.Context, id string, scope check.Scope) (check.Entry, string, error) {
 	prompt := check.Prompt(scope)
-	scope.CheckID, scope.PromptDigest = checkCall, checkDigest
+	scope.PromptDigest = checkDigest
+	if scope.Mode == check.Status {
+		scope.CheckID = checkCall
+	}
 	next := d.of(id)
 	next.Phase, next.Scope = check.Prepared, &scope
 	updated, err := d.journal.Advance(id, next)
@@ -94,10 +97,12 @@ type checkNativeDouble struct {
 	digest          string
 	// arming runs while the native arms.
 	arming func()
+	// silent makes the native unable to say what it holds.
+	silent error
 }
 
 func (d *checkNativeDouble) CurrentConnectionCheck(context.Context) (connector.ConnectionCheckBinding, error) {
-	return d.binding, nil
+	return d.binding, d.silent
 }
 func (d *checkNativeDouble) ArmOriginalStatusCheck(context.Context, string, string, check.Scope) error {
 	d.armed++
