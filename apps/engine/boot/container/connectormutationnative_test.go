@@ -4,6 +4,8 @@ package container
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net"
@@ -151,15 +153,21 @@ func launchState(t *testing.T) string {
 	return directory
 }
 
-var nativeContract = strings.Repeat("b", 64)
+// nativeContract is the digest of the launch contract of one connection. A real
+// contract names its connection, so a later launch never brings the digest of an
+// earlier one, which stays revoked.
+func nativeContract(connectorGeneration string) string {
+	sum := sha256.Sum256([]byte(connectorGeneration))
+	return hex.EncodeToString(sum[:])
+}
 
-func prepareNativeLaunch(t *testing.T, runtime *nativeRuntime) {
+func prepareNativeLaunch(t *testing.T, runtime *nativeRuntime, connectorGeneration string) {
 	t.Helper()
 	now, err := runtime.launch.lifetime.Proof(context.Background(), app.ProofQuery{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := runtime.launch.lifetime.Prepare(context.Background(), app.PrepareCommand{Digest: nativeContract, Seen: now.Revision}); err != nil {
+	if _, err := runtime.launch.lifetime.Prepare(context.Background(), app.PrepareCommand{Digest: nativeContract(connectorGeneration), Seen: now.Revision}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -168,7 +176,7 @@ func prepareNativeLaunch(t *testing.T, runtime *nativeRuntime) {
 // has to do.
 func (p *nativeMutationPeer) join(t *testing.T) *nativeMutationPeer {
 	t.Helper()
-	if out := p.call(t, "computer.member.join", "", wire.ComputerMemberJoin{Digest: nativeContract}); out.Status != "ok" {
+	if out := p.call(t, "computer.member.join", "", wire.ComputerMemberJoin{Digest: nativeContract(p.opened.Endpoint.Binding.ConnectorGeneration)}); out.Status != "ok" {
 		t.Fatal("native member refused", out.Status, out.Code)
 	}
 	return p

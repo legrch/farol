@@ -82,7 +82,7 @@ func newShellFactoryFixtureWithApproval(t *testing.T, configure func(*authority.
 	}
 	f := &shellTestFactory{seam: shellinfra.Fixture{Lifetime: context.Background(), Clock: access.clock, Valid: envelope.ValidID, ProtectedState: &nativeprocess.ProtectedBundle{Path: "/Users/owner/.farol/computer", Identity: authority.RootIdentity{Device: "1", Inode: "9"}}, Config: shellinfra.Config{
 		RuntimeID: "shell-runtime", Home: "/Users/owner", Support: nativeprocess.RootScopedPlatformSupport{
-			Backend: pin("/app/Farol.app/Contents/Resources/backend"), Watchdog: pin("/app/Farol.app/Contents/MacOS/helper"),
+			Backend:   pin("/app/Farol.app/Contents/Resources/backend"),
 			Mechanism: pin("/usr/bin/sandbox-exec"), Executables: []nativeprocess.ExecutablePin{pin("/bin/bash"), pin("/usr/bin/git")},
 			ProtectedBundle: &nativeprocess.ProtectedBundle{Path: "/app/Farol.app", Identity: authority.RootIdentity{Device: "1", Inode: "8"}},
 		}}}}

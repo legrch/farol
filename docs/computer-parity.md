@@ -83,7 +83,7 @@ override that guard. The exact bounded operation evidence is retained privately.
 
 Current source contains a build-selected Shell route and Go factory. The exact
 platform expectations live in `tooling/shell-platform.json`: macOS `26A434`,
-ARM64, the complete process implementation source set, watchdog resource,
+ARM64, the complete process implementation source set,
 system mechanism/import/tool hashes and the independently pinned Electron
 runtime. The builder refuses changed inputs instead of updating these pins.
 After authenticating its Go output it compiles the resulting support into the
@@ -550,10 +550,10 @@ still do not qualify detached descendants or the owner's live connector.
 
 A failed process-group signal is sticky for that owned command. The watchdog
 reports refusal, schedules no escalation after a refused TERM, and never repeats
-an attempted KILL from a later close callback. It continues observing the actual
-root command; successful signal submission alone is not a terminal outcome. After
-that command closes, its reserved controller exit status preserves the refusal
-when IPC acknowledgement is unavailable. The parent retains unverified cleanup
+an attempted KILL. It then ends at once with its reserved exit status 84 and leaves
+the command and its group as they are; successful signal submission alone is not a
+terminal outcome. That status preserves the refusal when its message was lost: the
+parent reads it as an unknown end. The parent retains unverified cleanup
 without another signal or group probe after known refusal. Final controller close
 and disconnected IPC precede parent cleanup effects and terminal classification;
 exit alone cannot release a lease with pending receipts. Every group probe and
@@ -563,15 +563,10 @@ the parent's one lost-watchdog cleanup attempt is distinct from permission denia
 The original root exit code/signal, when actually reported, remains separate from
 the controller's refusal status. Scratch and admission remain fail closed.
 
-The focused evidence executes the actual watchdog source in a VM with synthetic
-IPC, child, timers and signal functions, then the real shell service against a
-synthetic watchdog and disposable filesystem. A separate owned Node IPC fixture
-self-terminates, observes its actual exit84 and verifies both final receipts before
-public close with disconnected IPC. It uses no shell, OS signal, sandbox-exec,
-owner state or provider and has no kill/relaunch fallback. This does not repair a native EPERM,
-qualify native permissions, prove full detached-descendant cleanup or qualify the
-NEW connector. The full mandatory gate remains blocked; earlier source/package
-receipts do not apply to these new bytes.
+The watchdog is Farol's own Go program; [process ownership](reference/modules/computer/infra/process.md#the-watchdog-as-a-mode-of-the-engines-executable)
+says what its tests run and what is still owed on macOS. They do not repair a
+native EPERM, qualify native permissions, prove full detached-descendant cleanup or
+qualify the NEW connector.
 
 ## Ordinary Git native fixture, 12 October 2026
 

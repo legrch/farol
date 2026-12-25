@@ -302,11 +302,7 @@ try {
       );
       for (const file of resources.files)
         assert.equal(file.sha256, manifest.entrySha256[file.path]);
-      shell = {
-        support: declaration.support,
-        watchdogSource: Buffer.from(declaration.watchdogSourceBase64, "base64"),
-        resources,
-      };
+      shell = { support: declaration.support, resources };
       report.limits = report.limits.filter(
         (v) => !v.startsWith("Not installed, shell/Git"),
       );

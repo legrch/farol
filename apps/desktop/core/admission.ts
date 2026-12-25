@@ -19,18 +19,6 @@ export function refuseUnconfirmedPreviousDrain(
     throw new BridgeError("refused", "previous_host_drain_unconfirmed");
 }
 
-export function refuseInvalidShellSource(
-  selectedShell: Readonly<{ watchdogSource: unknown }> | undefined,
-): void {
-  if (
-    selectedShell &&
-    (!(selectedShell.watchdogSource instanceof Uint8Array) ||
-      selectedShell.watchdogSource.byteLength === 0 ||
-      selectedShell.watchdogSource.byteLength > 64 * 1024)
-  )
-    throw new BridgeError("refused", "invalid_shell_launch_metadata");
-}
-
 export function refuseMissingShellResources(
   shellSelected: boolean,
   compiledResources: unknown,

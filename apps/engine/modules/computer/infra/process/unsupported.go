@@ -58,6 +58,6 @@ func recheckPythonAlias(context.Context, *pythonAliasMeasurement) error {
 
 type nativeWatchdogHost struct{}
 
-func (nativeWatchdogHost) Start(context.Context, WatchdogSelection, string, func() error) (watchdogProcess, watchdogChannel, error) {
+func (nativeWatchdogHost) Start(context.Context, ExecutablePin, string, func() error) (watchdogProcess, watchdogChannel, error) {
 	return nil, nil, &processsvc.NativeFailure{}
 }

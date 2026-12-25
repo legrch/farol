@@ -129,8 +129,6 @@ export async function attestShellRuntime(
     const hash = createHash("sha256");
     hash.update(Buffer.from(`${support.runtime.treeDigestVersion}\0`));
     let totalBytes = 0;
-    let helperSHA: string | undefined;
-    const helper = path.join(appRoot, support.watchdog.relativePath);
     const buffer = Buffer.alloc(1024 * 1024);
 
     async function fileHash(
@@ -233,21 +231,12 @@ export async function attestShellRuntime(
         } else if (stat.isDirectory()) {
           await walk(file, depth + 1);
         } else {
-          const digest = await fileHash(file, stat);
-          hash.update(digest);
-          if (file === helper) {
-            if ((stat.mode & 0o111n) === 0n) refuse();
-            helperSHA = digest.toString("hex");
-          }
+          hash.update(await fileHash(file, stat));
         }
       }
     }
     await walk(runtime, 0);
-    if (
-      hash.digest("hex") !== support.runtime.treeSHA256 ||
-      helperSHA !== support.watchdog.sha256
-    )
-      refuse();
+    if (hash.digest("hex") !== support.runtime.treeSHA256) refuse();
     // Recheck every earlier observation after the last read, including directory
     // entry-set changes and replacement of a previously hashed file/link.
     for (const [file, before] of observed) {

@@ -7,8 +7,6 @@ package shell
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"os"
 	"path/filepath"
@@ -38,7 +36,6 @@ var ErrUnavailable = errors.New("shell: preparation unavailable")
 type Config struct {
 	RuntimeID, Home string
 	Support         nativeprocess.RootScopedPlatformSupport
-	Watchdog        nativeprocess.WatchdogSelection
 	// fenced selects the platform's own kernel fence, which Host sets.
 	fenced bool
 }
@@ -78,20 +75,13 @@ func validProtectedState(state port.Root) bool {
 // operation-style identifier, as the desktop wire does.
 func New(ctx context.Context, config Config, clock port.Clock, state port.Root, valid func(string) bool) (*Factory, error) {
 	if ctx == nil || ctx.Err() != nil || clock == nil || valid == nil || !valid(config.RuntimeID) || strings.Contains(config.RuntimeID, "/") ||
-		!profile.ValidPath(config.Home) || !validProtectedState(state) || config.Support.ProtectedBundle == nil || config.Support.Architecture != "arm64" ||
-		config.Watchdog.Executable != config.Support.Watchdog || config.Watchdog.SourceSHA256 != config.Support.WatchdogSourceSHA256 ||
-		len(config.Watchdog.Source) == 0 || len(config.Watchdog.Source) > 64*1024 || !utf8.Valid(config.Watchdog.Source) {
-		return nil, ErrUnavailable
-	}
-	sourceHash := sha256.Sum256(config.Watchdog.Source)
-	if hex.EncodeToString(sourceHash[:]) != config.Watchdog.SourceSHA256 {
+		!profile.ValidPath(config.Home) || !validProtectedState(state) || config.Support.ProtectedBundle == nil || config.Support.Architecture != "arm64" {
 		return nil, ErrUnavailable
 	}
 	config.Support.Imports = slices.Clone(config.Support.Imports)
 	config.Support.Executables = slices.Clone(config.Support.Executables)
 	bundle := *config.Support.ProtectedBundle
 	config.Support.ProtectedBundle = &bundle
-	config.Watchdog.Source = slices.Clone(config.Watchdog.Source)
 	if _, ok := bash(config.Support); !ok {
 		return nil, ErrUnavailable
 	}
@@ -101,7 +91,7 @@ func New(ctx context.Context, config Config, clock port.Clock, state port.Root, 
 	}
 	f := &Factory{config: config, lifetime: ctx, clock: clock, valid: valid, protectedState: &nativeprocess.ProtectedBundle{Path: state.Path, Identity: authority.RootIdentity{Device: state.Device, Inode: state.Inode}}, scratch: newScratch, rootIdentity: nativeprocess.LiveRootIdentity}
 	f.prepare = func(ctx context.Context, command nativeprocess.Command, policy nativeprocess.SeatbeltSelection, invocation process.Invocation) (client.Selected, error) {
-		preparer, err := nativeprocess.NewRootScopedSupervisedPreparer(config.RuntimeID, command, policy, strategy, config.Watchdog, f.lifetime, clock)
+		preparer, err := nativeprocess.NewRootScopedSupervisedPreparer(config.RuntimeID, command, policy, strategy, f.lifetime, clock)
 		if err != nil {
 			return nil, err
 		}
@@ -248,7 +238,7 @@ func (f *Factory) Select(ctx context.Context, lease capability.Execution, reques
 	policy := nativeprocess.SeatbeltSelection{FilePolicy: authority.RootScopedFiles, Snapshot: snapshot, RuntimeID: f.config.RuntimeID,
 		WorkspaceID: workspace.WorkspaceID, Home: f.config.Home, Scratch: scratch.Path, ScratchIdentity: scratch.Identity,
 		MechanismSHA256: f.config.Support.Mechanism.SHA256, Executables: slices.Clone(f.config.Support.Executables),
-		ProtectedImages:     []nativeprocess.ExecutablePin{f.config.Support.Backend, f.config.Support.Watchdog},
+		ProtectedImages:     []nativeprocess.ExecutablePin{f.config.Support.Backend},
 		GitRuntimeResources: f.config.Support.GitRuntimeResources, ProtectedBundle: f.config.Support.ProtectedBundle, Network: authority.NoNetwork, Git: nativeprocess.RootScopedGit,
 		UserGitSettings: workspace.GitHistoryApproved, HostRuntime: hostRuntime, ProtectedState: f.protectedState}
 	invocation := process.Invocation{RuntimeID: f.config.RuntimeID, SessionID: lease.Binding().SessionID, ModelID: "chatgpt",

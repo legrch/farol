@@ -69,37 +69,6 @@ async function readPinned(
   }
 }
 
-// Extract only the pinned, non-executed resource literal. The one numeric
-// substitution is declared in the same pinned file; no eval/import executes it.
-function watchdogLiteral(bytes) {
-  const source = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-  const code =
-    /^export const SHELL_WATCHDOG_SIGNAL_REFUSED_EXIT_CODE = ([0-9]{1,3});$/mu.exec(
-      source,
-    )?.[1];
-  const body =
-    /export const SHELL_WATCHDOG_SOURCE = String.raw`([^`]*)`;\n$/u.exec(
-      source,
-    )?.[1];
-  const marker = "${SHELL_WATCHDOG_SIGNAL_REFUSED_EXIT_CODE}";
-  if (
-    !code ||
-    Number(code) < 1 ||
-    Number(code) > 255 ||
-    !body ||
-    body.split(marker).length !== 2
-  )
-    throw new Error("SHELL_WATCHDOG_RESOURCE_INVALID");
-  const result = Buffer.from(body.replace(marker, code));
-  if (
-    result.length > 64 * 1024 ||
-    result.includes("${") ||
-    hash(result) !== SHELL_PLATFORM.watchdogSource.sourceSHA256
-  )
-    throw new Error("SHELL_WATCHDOG_RESOURCE_INVALID");
-  return result;
-}
-
 // The checked-in resource closure is verified, never learned from current bytes.
 // Go repeats ownership, identities, listings, hashes and filesystem checks.
 export async function verifyHostShellResources() {
@@ -208,15 +177,8 @@ export async function declareShellSupport(repositoryRoot, core, identity) {
     throw new Error("SHELL_SUPPORT_COMPILER_CHANGED");
   for (const input of SHELL_PLATFORM.compilerInputs)
     await readPinned(root, input.path, input.sha256);
-  const source = watchdogLiteral(
-    await readPinned(
-      root,
-      SHELL_PLATFORM.watchdogSource.path,
-      SHELL_PLATFORM.watchdogSource.fileSHA256,
-    ),
-  );
   const support = {
-    schema: "farol-shell-support/1",
+    schema: "farol-shell-support/2",
     core: structuredClone(core),
     qualification: {
       releaseId: SHELL_PLATFORM.id,
@@ -237,13 +199,7 @@ export async function declareShellSupport(repositoryRoot, core, identity) {
     ...(SHELL_PLATFORM.gitRuntimeResources
       ? { gitRuntimeResources: SHELL_PLATFORM.gitRuntimeResources }
       : {}),
-    watchdog: {
-      relativePath:
-        "Contents/Frameworks/Electron Runtime.app/Contents/MacOS/Electron",
-      sha256: SHELL_PLATFORM.watchdogSHA256,
-      sourceSHA256: SHELL_PLATFORM.watchdogSource.sourceSHA256,
-    },
     runtime,
   };
-  return freeze({ support, watchdogSourceBase64: source.toString("base64") });
+  return freeze({ support });
 }

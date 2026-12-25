@@ -9,7 +9,7 @@ import {
 // issuer, runtime/provider, package, or Shell activation is exercised.
 function fixture(): ShellSupportDeclaration {
   return {
-    schema: "farol-shell-support/1",
+    schema: "farol-shell-support/2",
     core: {
       schema: "farol-core-artifact/1",
       build: {
@@ -42,12 +42,6 @@ function fixture(): ShellSupportDeclaration {
       { path: "/bin/bash", sha256: "3".repeat(64) },
       { path: "/usr/bin/git", sha256: "4".repeat(64) },
     ],
-    watchdog: {
-      relativePath:
-        "Contents/Frameworks/Electron Runtime.app/Contents/MacOS/Electron",
-      sha256: "5".repeat(64),
-      sourceSHA256: "6".repeat(64),
-    },
     runtime: {
       version: "44.4.2",
       treeDigestVersion: "farol.tree-digest/v2",
@@ -87,7 +81,6 @@ const records = [
   "imports.1",
   "executables.0",
   "executables.1",
-  "watchdog",
   "runtime",
 ];
 const leaves = records.flatMap((path) =>
@@ -105,8 +98,6 @@ const digestPaths = [
   "imports.1.sha256",
   "executables.0.sha256",
   "executables.1.sha256",
-  "watchdog.sha256",
-  "watchdog.sourceSHA256",
   "runtime.treeSHA256",
   "runtime.distributionSHA256",
 ];
@@ -265,7 +256,7 @@ describe("strict Shell support value parsing", () => {
       invalid(changed(path, value));
   });
   it.each([
-    ["schema", "farol-shell-support/2"],
+    ["schema", "farol-shell-support/1"],
     ["core.schema", "farol-core-artifact/2"],
     ["core.build.platform.goos", "linux"],
     ["core.build.platform.goarch", "amd64"],
@@ -283,7 +274,6 @@ describe("strict Shell support value parsing", () => {
     ["qualification.hostTrust", "other"],
     ["qualification.network", "approved"],
     ["mechanism.path", "/bin/sandbox-exec"],
-    ["watchdog.relativePath", "/" + fixture().watchdog.relativePath],
     ["runtime.treeDigestVersion", "farol.tree-digest/v1"],
   ])("rejects fixed class/range crossing %s %#", (path, value) =>
     invalid(changed(path as string, value)),

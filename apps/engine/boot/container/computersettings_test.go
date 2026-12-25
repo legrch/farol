@@ -564,7 +564,7 @@ func owedApproval(t *testing.T) (*nativeRuntime, *settingssvc.Service) {
 	t.Helper()
 	ctx := context.Background()
 	launch, runtime := retirementStorageFixtureAs(t, true, false, "owner-desktop", false, func(l *NativeLaunch) { l.StateDirectory = launchState(t) })
-	prepareNativeLaunch(t, runtime)
+	prepareNativeLaunch(t, runtime, "1")
 	// The authority is refused until the desktop said what only it knows.
 	offered, err := runtime.Methods()
 	if err != nil {

@@ -22,7 +22,7 @@ const hearingBound = time.Second
 // call is still answered, and the process leaves in time: the Stop is confirmed.
 func TestAMemberHearsAStopWhateverItHasUnderWay(t *testing.T) {
 	t.Parallel()
-	search := func(c *connector) string { return c.search("slow.txt", "a.{0,1000}z") }
+	search := func(c *connector) string { return c.search("slow.txt", slowPattern) }
 	for name, work := range map[string]func(*connector) []string{
 		"a large edit": func(c *connector) []string {
 			return []string{c.start("computer.workspace.edit", c.edit("large.txt", digest(largeText), "end", "END"), "edit")}
@@ -54,7 +54,7 @@ func TestAMemberHearsAStopWhateverItHasUnderWay(t *testing.T) {
 				fx := newFixture(t)
 				fx.write(t, "workspace/status.txt", before)
 				fx.write(t, "workspace/large.txt", largeText)
-				fx.write(t, "workspace/slow.txt", strings.Repeat(strings.Repeat("a", 1000)+"\n", 4000))
+				fx.write(t, "workspace/slow.txt", slowText())
 				e := fx.start(t)
 				e.approve(fx.workspace, "write")
 				if name == "a command" {
@@ -112,13 +112,13 @@ func TestAMembersWatchDoesNotWaitForWhatWasSentBeforeIt(t *testing.T) {
 	t.Parallel()
 	fx := newFixture(t)
 	file := fx.write(t, "workspace/status.txt", before)
-	fx.write(t, "workspace/slow.txt", strings.Repeat(strings.Repeat("a", 1000)+"\n", 4000))
+	fx.write(t, "workspace/slow.txt", slowText())
 	e := fx.start(t)
 	e.approve(fx.workspace, "write")
 	c := e.connect()
 	c.discover()
 
-	search := c.search("slow.txt", "a.{0,1000}z")
+	search := c.search("slow.txt", slowPattern)
 	edit := c.start("computer.workspace.edit", c.edit("status.txt", digest(before), "draft", "published"), operation)
 	watch := c.start("computer.member.observe", wire.Empty{}, "")
 	began := time.Now()

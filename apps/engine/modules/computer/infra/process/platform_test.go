@@ -2,9 +2,8 @@ package process
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
+	"fmt"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"os"
 	"slices"
@@ -62,7 +61,6 @@ type platformFixture struct {
 	clock      *testClock
 	policy     SeatbeltSelection
 	original   Command
-	watchdog   WatchdogSelection
 }
 
 func platformFixtureCPU(t *testing.T) platformFixture {
@@ -70,18 +68,15 @@ func platformFixtureCPU(t *testing.T) platformFixture {
 	policy, command := rootScopedFixture(t)
 	command.Executable = "/bin/bash"
 	policy.Executables = []ExecutablePin{{command.Executable, command.ExecutableSHA256}}
-	source := []byte("// explicit fake watchdog resource; not native evidence\n")
-	hash := sha256.Sum256(source)
 	descriptor := RootScopedPlatformSupport{
 		ReleaseID: "fake-release", QualificationSHA256: strings.Repeat("c", 64), CompilerSHA256: strings.Repeat("d", 64),
 		OS: "darwin", OSBuild: "25A123", Architecture: "arm64", Compiler: rootScopedPlatformCompiler,
 		FilesystemClass: rootScopedPlatformClass, HostTrust: rootScopedPlatformTrust,
 		Backend:   ExecutablePin{"/Users/owner/Applications/Farol.app/Contents/Resources/backend", strings.Repeat("e", 64)},
-		Watchdog:  ExecutablePin{"/Users/owner/Applications/Farol.app/Contents/MacOS/helper", strings.Repeat("f", 64)},
-		Mechanism: ExecutablePin{seatbeltExecutable, policy.MechanismSHA256}, WatchdogSourceSHA256: hex.EncodeToString(hash[:]),
-		Imports: []ExecutablePin{{"/usr/share/sandbox/dyld-support.sb", strings.Repeat("a", 64)}}, Executables: slices.Clone(policy.Executables),
+		Mechanism: ExecutablePin{seatbeltExecutable, policy.MechanismSHA256},
+		Imports:   []ExecutablePin{{"/usr/share/sandbox/dyld-support.sb", strings.Repeat("a", 64)}}, Executables: slices.Clone(policy.Executables),
 	}
-	policy.ProtectedImages = []ExecutablePin{descriptor.Backend, descriptor.Watchdog}
+	policy.ProtectedImages = []ExecutablePin{descriptor.Backend}
 	command.Environment = seatbeltEnvironment(policy, command.Write)
 	bound, err := (&Seatbelt{selection: policy}).bind(command)
 	if err != nil {
@@ -91,10 +86,10 @@ func platformFixtureCPU(t *testing.T) platformFixture {
 		backendPath: descriptor.Backend.Path, files: map[string]platformFileFacts{}, directories: map[string]platformDirectoryFacts{}}
 	for i, pin := range platformPins(descriptor) {
 		mode, uid := os.FileMode(0755), uint32(501)
-		if i == 2 {
+		if i == 1 {
 			uid = 0
 		}
-		if i >= 3 && i < 3+len(descriptor.Imports) {
+		if i >= 2 && i < 2+len(descriptor.Imports) {
 			mode, uid = 0644, 0
 		}
 		facts.files[pin.Path] = platformFileFacts{identity: authority.RootIdentity{Device: "1", Inode: pin.Path}, size: 4096, path: pin.Path, sha256: pin.SHA256, mode: mode, uid: uid, links: 1}
@@ -109,8 +104,7 @@ func platformFixtureCPU(t *testing.T) platformFixture {
 		}
 		facts.directories[path] = platformDirectoryFacts{path, "apfs", "/System/Volumes/Data", identity, true, false, ""}
 	}
-	return platformFixture{descriptor, facts, &testClock{time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)}, policy, bound,
-		WatchdogSelection{descriptor.Watchdog, source, descriptor.WatchdogSourceSHA256}}
+	return platformFixture{descriptor, facts, &testClock{time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)}, policy, bound}
 }
 func (f platformFixture) strategy(t *testing.T) *RootScopedPlatformStrategy {
 	t.Helper()
@@ -122,7 +116,7 @@ func (f platformFixture) strategy(t *testing.T) *RootScopedPlatformStrategy {
 }
 func (f platformFixture) selectCommand(t *testing.T) *RootScopedPlatformSelection {
 	t.Helper()
-	selection, err := f.strategy(t).Select(context.Background(), f.policy, f.original, f.watchdog)
+	selection, err := f.strategy(t).Select(context.Background(), f.policy, f.original)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,6 +131,45 @@ func (f platformFixture) qualify(t *testing.T) (*RootScopedPlatformSelection, *R
 		t.Fatal(err)
 	}
 	return s, q, deadline
+}
+
+// The profile's own arguments grow with the folders. They must leave the caller
+// the whole of the caller's own limits.
+func TestRootScopedPlatformAdmitsEveryFolderBesideTheLongestCommand(t *testing.T) {
+	f := platformFixtureCPU(t)
+	for i := len(f.policy.Snapshot.Participant.Grant.Workspaces); i < 64; i++ {
+		root := fmt.Sprintf("/Users/owner/Documents/clients/2030/archive/services/backend/project-%02d", i)
+		addRootScope(&f.policy, fmt.Sprintf("folder-%02d", i), root, authority.WriteAccess)
+		f.facts.directories[root] = platformDirectoryFacts{root, "apfs", "/System/Volumes/Data", authority.RootIdentity{Device: "1", Inode: "29"}, true, false, ""}
+	}
+	command := copyCommand(f.original)
+	command.Confinement = nil
+	command.Args = slices.Repeat([]string{"a"}, commandArguments)
+	size := 0
+	for _, text := range slices.Concat(command.Args, command.Environment) {
+		size += len(text)
+	}
+	command.Args[0] = strings.Repeat("a", commandTextBytes-size+1)
+	command, err := (&Seatbelt{selection: f.policy}).bind(command)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.original = command
+	selected, _, _ := f.qualify(t)
+	wrapped := selected.WrappedCommand()
+	if len(wrapped.Args) <= commandArguments || !slices.Equal(wrapped.Args[len(wrapped.Args)-commandArguments:], command.Args) {
+		t.Fatal("the fixture does not pass the caller's own limit", len(wrapped.Args))
+	}
+	for name, change := range map[string]func(*Command){
+		"one argument more": func(c *Command) { c.Args = append(c.Args, "") },
+		"one byte more":     func(c *Command) { c.Args[0] += "a" },
+	} {
+		longer := copyCommand(command)
+		change(&longer)
+		if validCommand(longer) {
+			t.Error("accepted", name)
+		}
+	}
 }
 
 func TestRootScopedPlatformDescriptorRefusesMissingUnknownOrMalformed(t *testing.T) {
@@ -157,9 +190,8 @@ func TestRootScopedPlatformDescriptorRefusesMissingUnknownOrMalformed(t *testing
 		"import-name":       func(d *RootScopedPlatformSupport) { d.Imports[0].Path = "/usr/share/sandbox/unrelated.sb" },
 		"import-outside-os": func(d *RootScopedPlatformSupport) { d.Imports[0].Path = "/Users/owner/dyld-support.sb" },
 		"exec-missing":      func(d *RootScopedPlatformSupport) { d.Executables = nil },
-		"pin-conflict":      func(d *RootScopedPlatformSupport) { d.Watchdog.Path = d.Backend.Path },
+		"pin-conflict":      func(d *RootScopedPlatformSupport) { d.Executables[0].Path = d.Backend.Path },
 		"uppercase-digest":  func(d *RootScopedPlatformSupport) { d.Backend.SHA256 = strings.Repeat("E", 64) },
-		"source-zero":       func(d *RootScopedPlatformSupport) { d.WatchdogSourceSHA256 = strings.Repeat("0", 64) },
 		"pin-count":         func(d *RootScopedPlatformSupport) { d.Executables = make([]ExecutablePin, 17) },
 	}
 	for name, change := range cases {
@@ -223,13 +255,13 @@ func TestRootScopedPlatformNativeFactsRefuseDriftAndWrongOwners(t *testing.T) {
 			f.facts.files[p] = v
 		},
 		"group-write": func(f platformFixture) {
-			p := f.descriptor.Watchdog.Path
+			p := f.descriptor.Backend.Path
 			v := f.facts.files[p]
 			v.mode = 0775
 			f.facts.files[p] = v
 		},
 		"world-write": func(f platformFixture) {
-			p := f.descriptor.Watchdog.Path
+			p := f.descriptor.Backend.Path
 			v := f.facts.files[p]
 			v.mode = 0757
 			f.facts.files[p] = v
@@ -310,9 +342,10 @@ func TestRootScopedPlatformOwnerInstallationHomeFirmlinksAndSharedRoles(t *testi
 	}
 	// Two attested roles may share one exact image; mismatching hashes refuse.
 	g := platformFixtureCPU(t)
-	g.descriptor.Watchdog = g.descriptor.Backend
-	g.watchdog.Executable = g.descriptor.Watchdog
-	g.policy.ProtectedImages = []ExecutablePin{g.descriptor.Backend}
+	g.descriptor.Executables = append(g.descriptor.Executables, g.descriptor.Backend)
+	g.policy.Executables = append(g.policy.Executables, g.descriptor.Backend)
+	g.policy.ProtectedImages = nil
+	g.original.Environment = seatbeltEnvironment(g.policy, g.original.Write)
 	g.original.Confinement = nil
 	g.original, err = (&Seatbelt{selection: g.policy}).bind(g.original)
 	if err != nil {
@@ -327,15 +360,12 @@ func TestRootScopedPlatformOwnerInstallationHomeFirmlinksAndSharedRoles(t *testi
 	f.qualify(t) // A fresh trusted constructor accepts the alternate system-owned class.
 }
 
-func TestRootScopedPlatformSelectionRequiresExactPolicyImagesAndResource(t *testing.T) {
+func TestRootScopedPlatformSelectionRequiresExactPolicyImages(t *testing.T) {
 	cases := map[string]func(*platformFixture){
 		"legacy":                func(f *platformFixture) { f.policy.FilePolicy = authority.LegacyProtectedFiles },
 		"network":               func(f *platformFixture) { f.policy.Network = authority.ApprovedNetwork },
 		"exec-pin":              func(f *platformFixture) { f.policy.Executables[0].SHA256 = strings.Repeat("9", 64) },
 		"mechanism":             func(f *platformFixture) { f.policy.MechanismSHA256 = strings.Repeat("9", 64) },
-		"resource":              func(f *platformFixture) { f.watchdog.Source[0] = '!' },
-		"resource-hash":         func(f *platformFixture) { f.watchdog.SourceSHA256 = strings.Repeat("9", 64) },
-		"helper":                func(f *platformFixture) { f.watchdog.Executable.Path = "/wrong/helper" },
 		"missing-protection":    func(f *platformFixture) { f.policy.ProtectedImages = nil },
 		"mismatched-protection": func(f *platformFixture) { f.policy.ProtectedImages[0].SHA256 = strings.Repeat("9", 64) },
 		"unsealed":              func(f *platformFixture) { f.original.Confinement = nil },
@@ -348,7 +378,7 @@ func TestRootScopedPlatformSelectionRequiresExactPolicyImagesAndResource(t *test
 			f := platformFixtureCPU(t)
 			strategy := f.strategy(t)
 			change(&f)
-			if _, err := strategy.Select(context.Background(), f.policy, f.original, f.watchdog); err == nil {
+			if _, err := strategy.Select(context.Background(), f.policy, f.original); err == nil {
 				t.Fatal("changed selection accepted")
 			}
 		})
@@ -370,7 +400,6 @@ func TestRootScopedPlatformImmutableSelectionAndInvocation(t *testing.T) {
 	f.original.Binding.SessionID = "changed"
 	f.original.Confinement.ProfileSHA256 = strings.Repeat("9", 64)
 	f.original.Environment[0] = "PATH=/changed"
-	f.watchdog.Source[0] = '!'
 	view := s.WrappedCommand()
 	view.Args[0] = "changed"
 	view.Input = append(view.Input, '!')
@@ -390,7 +419,7 @@ func TestRootScopedPlatformImmutableSelectionAndInvocation(t *testing.T) {
 func TestRootScopedPlatformCallerCannotReplaceSelectedStrategy(t *testing.T) {
 	f := platformFixtureCPU(t)
 	strategy := f.strategy(t)
-	selected, err := strategy.Select(context.Background(), f.policy, f.original, f.watchdog)
+	selected, err := strategy.Select(context.Background(), f.policy, f.original)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -524,8 +553,8 @@ func TestRootScopedPlatformRevalidatesDriftAndDirectoryClass(t *testing.T) {
 		},
 		"effective-owner": func(f platformFixture) { f.facts.owner++ },
 		"OS-update":       func(f platformFixture) { f.facts.actual.build = "25B124" },
-		"helper-bytes": func(f platformFixture) {
-			p := f.descriptor.Watchdog.Path
+		"backend-bytes": func(f platformFixture) {
+			p := f.descriptor.Backend.Path
 			v := f.facts.files[p]
 			v.sha256 = strings.Repeat("9", 64)
 			f.facts.files[p] = v

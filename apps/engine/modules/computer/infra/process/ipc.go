@@ -16,7 +16,9 @@ import (
 	"unicode/utf8"
 )
 
-const watchdogInputLimit = 2 * 1024 * 1024
+// JSON writes one byte of a command's text as up to six. The limit holds the
+// longest order anyway, because an order refused here is told as unknown.
+const watchdogInputLimit = 5 * 1024 * 1024
 const watchdogFrameLimit = 96 * 1024
 const watchdogChunkLimit = 48 * 1024
 
@@ -24,8 +26,8 @@ const watchdogChunkLimit = 48 * 1024
 // Allow that fragmentation plus controls, while bounding padded JSON work.
 const watchdogWireLimit = 512 * 1024 * 1024
 
-// Node's existing JSON serialization uses newline-delimited private IPC. These
-// values are resource-specific messages, not another public authority protocol.
+// Newline-delimited JSON over the private socket pair. These values are messages
+// between one engine and its watchdog, not another public authority protocol.
 type watchdogPrepare struct {
 	Type        string            `json:"type"`
 	ID          string            `json:"id"`
