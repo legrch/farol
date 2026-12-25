@@ -43,7 +43,7 @@ func newFenced(ctx context.Context, config Config, clock port.Clock, state port.
 func fencedFactory(ctx context.Context, config Config, clock port.Clock, state port.Root, valid func(string) bool, system fence.System) *Factory {
 	engine := nativeprocess.ExecutablePin(system.Engine)
 	// The engine is its own backend, supervisor and mechanism here.
-	config.Support = nativeprocess.RootScopedPlatformSupport{Backend: engine, Watchdog: engine, Mechanism: engine}
+	config.Support = nativeprocess.RootScopedPlatformSupport{Backend: engine, Mechanism: engine}
 	for _, tool := range system.Tools {
 		config.Support.Executables = append(config.Support.Executables, nativeprocess.ExecutablePin(tool))
 	}

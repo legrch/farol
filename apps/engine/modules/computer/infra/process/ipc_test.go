@@ -2,6 +2,7 @@ package process
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"io"
@@ -56,12 +57,16 @@ func TestWatchdogReceiveFragmentationStillBoundsOutput(t *testing.T) {
 
 // A deterministic stream with EOF; no host sockets or process execution.
 type fragmentedWatchdogChannel struct {
-	reader io.Reader
-	closed bool
+	reader  io.Reader
+	closed  bool
+	written int
 }
 
-func (c *fragmentedWatchdogChannel) Read(p []byte) (int, error)       { return c.reader.Read(p) }
-func (c *fragmentedWatchdogChannel) Write(p []byte) (int, error)      { return len(p), nil }
+func (c *fragmentedWatchdogChannel) Read(p []byte) (int, error) { return c.reader.Read(p) }
+func (c *fragmentedWatchdogChannel) Write(p []byte) (int, error) {
+	c.written += len(p)
+	return len(p), nil
+}
 func (c *fragmentedWatchdogChannel) Close() error                     { c.closed = true; return nil }
 func (c *fragmentedWatchdogChannel) SetReadDeadline(time.Time) error  { return nil }
 func (c *fragmentedWatchdogChannel) SetWriteDeadline(time.Time) error { return nil }
@@ -122,5 +127,32 @@ func TestWatchdogReceiveOriginalDeadline(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatal("stalled IPC exceeded its original deadline")
+	}
+}
+
+// An error of the watchdog, named or not, ends the exchange: nothing after it
+// is believed and nothing more is sent.
+func TestWatchdogErrorFencesTheDecoder(t *testing.T) {
+	id := strings.Repeat("a", 64)
+	for _, reason := range []string{"", `,"reason":"invalid-prepare"`, `,"reason":"stdin-epipe"`, `,"reason":"PRIVATE_UNKNOWN"`} {
+		channel := &fragmentedWatchdogChannel{reader: strings.NewReader(`{"type":"error","id":"` + id + `"` + reason + "}\n" +
+			`{"type":"close","id":"` + id + `","code":0,"signal":null}` + "\n")}
+		child := newWatchdogChild(nil, channel, time.Unix(123, 0), nil, io.Discard, io.Discard)
+		child.id, child.preparedSeen, child.readySeen, child.startSent = id, true, true, true
+		child.receive()
+		if !child.uncertain || child.rootExited || child.rootClosed || child.bytes != 0 || child.outputLimit || child.stopSeen || !channel.closed {
+			t.Fatal("an error became a fact of the command", reason)
+		}
+		select {
+		case <-child.failed:
+		default:
+			t.Fatal("no failure was published", reason)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		if child.send(ctx, watchdogControl{Type: "start", ID: id}) == nil || child.Kill() == nil || child.Kill() == nil || channel.written != 0 ||
+			child.event([]byte(`{"type":"ready","id":"`+id+`"}`)) == nil {
+			t.Fatal("a fenced decoder went on", reason)
+		}
 	}
 }

@@ -59,7 +59,7 @@ export async function run(input: {
   artifact: unknown;
   output: string;
   report: Record<string, unknown>;
-  shell?: { support: unknown; watchdogSource: Uint8Array; resources: unknown };
+  shell?: { support: unknown; resources: unknown };
   commandsDisabled?: true;
 }) {
   // The Shell journeys need macOS; the file journey runs on Linux too.
@@ -343,10 +343,7 @@ export async function run(input: {
           ...(input.shell
             ? {
                 compiledResources: input.shell.resources,
-                compiledShell: {
-                  support: input.shell.support,
-                  watchdogSource: input.shell.watchdogSource,
-                },
+                compiledShell: { support: input.shell.support },
               }
             : {}),
           build: input.build,

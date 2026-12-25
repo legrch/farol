@@ -39,8 +39,7 @@ func TestLaunchSharedHostProjection(t *testing.T) {
 	}
 	if config.RuntimeID != launch.ChildLaunchID || config.Home != launch.Home || config.Support.OS != "darwin" ||
 		config.Support.ProtectedBundle.Path != "/Applications/Farol.app" || config.Support.ProtectedBundle.Identity.Inode != "42" ||
-		config.Support.Backend.SHA256 != strings.Repeat("c", 64) || config.Watchdog.Executable != config.Support.Watchdog ||
-		string(config.Watchdog.Source) != "// Synthetic watchdog fixture; never executed.\n" || len(config.Support.Executables) != 2 {
+		config.Support.Backend.SHA256 != strings.Repeat("c", 64) || len(config.Support.Executables) != 2 {
 		t.Fatal("cross-language mapping changed")
 	}
 	for i := range raw {
@@ -71,16 +70,15 @@ func TestLaunchRefusesCrossedLifetimeAndMalformedValues(t *testing.T) {
 		{`"ProfileID": "fixture-profile"`, `"ProfileID": "other"`},
 		{`"HostLifetimeID": "fixture-host"`, `"HostLifetimeID": "other"`},
 		{`"ChildLaunchID": "fixture-child"`, `"ChildLaunchID": "other"`},
-		{`"Schema": "farol-shell-launch/1"`, `"Schema": "farol-shell-launch/2"`},
+		{`"Schema": "farol-shell-launch/2"`, `"Schema": "farol-shell-launch/1"`},
 		{`"BuildID":`, `"buildid":`},
 		{`"Support":`, `"support":`},
 		{`"Architecture":`, `"architecture":`},
 		{`"Inode": "42"`, `"Inode": 42`},
 		{`"BuildID": "development"`, `"BuildID": "development", "BuildID": "development"`},
 		{`"ReleaseID": "fixture-release"`, `"ReleaseID": "fixture-release", "Extra": true`},
-		{`"WatchdogSourceBase64":`, `"Extra": true, "WatchdogSourceBase64":`},
+		{`"Support":`, `"WatchdogSourceBase64": "", "Support":`},
 		{`Contents/Resources/app/farol-backend`, `Contents/Resources/app/other`},
-		{`Contents/Frameworks/Electron Runtime.app/Contents/MacOS/Electron`, `Contents/MacOS/other`},
 	} {
 		changed := strings.Replace(string(raw), pair[0], pair[1], 1)
 		if changed == string(raw) {
@@ -109,27 +107,19 @@ func TestLaunchRefusesCrossedLifetimeAndMalformedValues(t *testing.T) {
 	}
 }
 
-func TestLaunchRejectsMissingBundleAndChangedSource(t *testing.T) {
+func TestLaunchRejectsMissingBundle(t *testing.T) {
 	raw, launch := launchFixture(t)
-	for _, change := range []func(*launchPayload){
-		func(p *launchPayload) { p.Support.ProtectedBundle = nil },
-		func(p *launchPayload) { p.WatchdogSourceBase64 = "" },
-		func(p *launchPayload) { p.WatchdogSourceBase64 += "\n" },
-		func(p *launchPayload) { p.WatchdogSourceBase64 = "/w==" },
-		func(p *launchPayload) { p.Support.WatchdogSourceSHA256 = strings.Repeat("a", 64) },
-	} {
-		var payload launchPayload
-		if json.Unmarshal(raw, &payload) != nil {
-			t.Fatal("fixture")
-		}
-		change(&payload)
-		data, err := json.Marshal(payload)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if config, err := decodeFixture(data, launch); err == nil || config != nil {
-			t.Fatal("invalid source/bundle accepted")
-		}
+	var payload launchPayload
+	if json.Unmarshal(raw, &payload) != nil {
+		t.Fatal("fixture")
+	}
+	payload.Support.ProtectedBundle = nil
+	data, err := json.Marshal(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if config, err := decodeFixture(data, launch); err == nil || config != nil {
+		t.Fatal("missing bundle accepted")
 	}
 }
 

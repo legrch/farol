@@ -9,7 +9,7 @@ export interface ShellSupportPin {
   readonly sha256: string;
 }
 export interface ShellSupportDeclaration {
-  readonly schema: "farol-shell-support/1";
+  readonly schema: "farol-shell-support/2";
   readonly core: CoreArtifactDeclaration;
   readonly qualification: Readonly<{
     releaseId: string;
@@ -31,11 +31,6 @@ export interface ShellSupportDeclaration {
   readonly executables: readonly ShellSupportPin[];
   readonly gitRuntimeResources?: ShellGitRuntimeResources;
   readonly hostRuntimePolicy?: "installed-host-runtime-v1";
-  readonly watchdog: Readonly<{
-    relativePath: "Contents/Frameworks/Electron Runtime.app/Contents/MacOS/Electron";
-    sha256: string;
-    sourceSHA256: string;
-  }>;
   readonly runtime: Readonly<{
     version: string;
     treeDigestVersion: "farol.tree-digest/v2";
@@ -50,8 +45,6 @@ const idPattern = /^[A-Za-z0-9._:/-]{1,128}$/u;
 const releaseIdPattern = /^[A-Za-z0-9._:-]{1,160}$/u;
 // Keep identical to process/platform.go's platformBuildPattern.
 const osBuildPattern = /^[0-9]{1,3}[A-Z][0-9]{1,6}[a-z]?$/u;
-const watchdogPath =
-  "Contents/Frameworks/Electron Runtime.app/Contents/MacOS/Electron";
 const numeric = "(?:0|[1-9][0-9]*)";
 const prerelease = "(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)";
 const semverPattern = new RegExp(
@@ -421,7 +414,6 @@ export function parseShellSupportDeclaration(
       "mechanism",
       "imports",
       "executables",
-      "watchdog",
       "runtime",
       ...resourceKey,
       ...(value !== null &&
@@ -449,11 +441,6 @@ export function parseShellSupportDeclaration(
       "network",
     ]);
     const mechanism = record(support.mechanism, ["path", "sha256"]);
-    const watchdog = record(support.watchdog, [
-      "relativePath",
-      "sha256",
-      "sourceSHA256",
-    ]);
     const runtime = record(support.runtime, [
       "version",
       "treeDigestVersion",
@@ -461,7 +448,7 @@ export function parseShellSupportDeclaration(
       "distributionSHA256",
     ]);
     if (
-      support.schema !== "farol-shell-support/1" ||
+      support.schema !== "farol-shell-support/2" ||
       qualification.compiler !== "approved-roots-seatbelt-v1" ||
       (qualification.filesystemClass !== "local-apfs-no-nested-mounts-v1" &&
         qualification.filesystemClass !==
@@ -469,7 +456,6 @@ export function parseShellSupportDeclaration(
       qualification.hostTrust !== "protected-host-pathnames-v1" ||
       qualification.network !== "none" ||
       mechanism.path !== "/usr/bin/sandbox-exec" ||
-      watchdog.relativePath !== watchdogPath ||
       runtime.treeDigestVersion !== "farol.tree-digest/v2"
     )
       return refuse();
@@ -513,11 +499,6 @@ export function parseShellSupportDeclaration(
       ...(hostRuntimePolicy === "installed-host-runtime-v1"
         ? { hostRuntimePolicy }
         : {}),
-      watchdog: Object.freeze({
-        relativePath: watchdog.relativePath,
-        sha256: digest(watchdog.sha256),
-        sourceSHA256: digest(watchdog.sourceSHA256),
-      }),
       runtime: Object.freeze({
         version: text(runtime.version, semverPattern, 128),
         treeDigestVersion: runtime.treeDigestVersion,

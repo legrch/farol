@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { BridgeError } from "../bridge/client.ts";
 import {
   refuseInvalidFreshLaunch,
-  refuseInvalidShellSource,
   refuseMissingShellResources,
   refuseUnconfirmedPreviousDrain,
   shellAppRoot,
@@ -39,17 +38,6 @@ describe("start admission", () => {
     expect(
       codeOf(() => refuseUnconfirmedPreviousDrain("fresh", false)),
     ).toBeUndefined();
-  });
-  it("bounds the watchdog source", () => {
-    const bad = (watchdogSource: unknown) =>
-      codeOf(() => refuseInvalidShellSource({ watchdogSource }));
-    expect(bad("x")).toBe("invalid_shell_launch_metadata");
-    expect(bad(new Uint8Array(0))).toBe("invalid_shell_launch_metadata");
-    expect(bad(new Uint8Array(64 * 1024 + 1))).toBe(
-      "invalid_shell_launch_metadata",
-    );
-    expect(bad(new Uint8Array(64 * 1024))).toBeUndefined();
-    expect(codeOf(() => refuseInvalidShellSource(undefined))).toBeUndefined();
   });
   it("requires resources only when a shell is selected", () => {
     expect(codeOf(() => refuseMissingShellResources(true, null))).toBe(

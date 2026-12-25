@@ -18,17 +18,11 @@ import (
 	"unicode/utf8"
 )
 
-const watchdogMode = "go-prepared-v1"
-
-// WatchdogSelection is trusted root input, never a request or native certificate.
-// Source is the SAME SHELL_WATCHDOG_SOURCE resource, independently pinned by root.
-// The helper supervises one already confined command; it owns no admission,
-// policy, journal or public handle registry. Its image/source join the intent seal.
-type WatchdogSelection struct {
-	Executable   ExecutablePin
-	Source       []byte
-	SourceSHA256 string
-}
+// WatchdogCommand is the closed mode in which the engine's own image runs
+// Watchdog. The watchdog supervises one already confined command; it owns no
+// admission, policy, journal or public handle registry. The image and this mode
+// join the intent seal.
+const WatchdogCommand = "shell-watchdog"
 
 type SupervisedPreparer struct {
 	mutex    sync.Mutex
@@ -50,24 +44,19 @@ func (s *watchdogSelected) MatchesPolicy(snapshot port.AccessSnapshot) bool {
 
 // NewSupervisedPreparer executes nothing. The actual Seatbelt producer, native
 // measurement and independent Qualification remain mandatory at Spawn. Root
-// supplies a retained backend/execution lifetime, not one MCP response context.
+// supplies a retained backend/execution lifetime, not one MCP response context,
+// and the pin of its own running image, which becomes the watchdog.
 // No automatic route can select this adapter after another operation is unknown.
-func NewSupervisedPreparer(runtimeID string, template Command, policy *Seatbelt, selection WatchdogSelection, execution context.Context, clock port.Clock) (*SupervisedPreparer, error) {
+func NewSupervisedPreparer(runtimeID string, template Command, policy *Seatbelt, engine ExecutablePin, execution context.Context, clock port.Clock) (*SupervisedPreparer, error) {
 	if policy == nil || policy.qualification == nil || execution == nil || execution.Err() != nil ||
-		!absolutePolicyPath(selection.Executable.Path) || !digestValue(selection.Executable.SHA256) ||
-		len(selection.Source) == 0 || len(selection.Source) > 64*1024 || !utf8.Valid(selection.Source) || !digestValue(selection.SourceSHA256) {
-		return nil, &processsvc.NativeFailure{Reason: processsvc.RefusalAdmissionPolicy}
-	}
-	hash := sha256.Sum256(selection.Source)
-	if hex.EncodeToString(hash[:]) != selection.SourceSHA256 {
+		!absolutePolicyPath(engine.Path) || !digestValue(engine.SHA256) {
 		return nil, &processsvc.NativeFailure{Reason: processsvc.RefusalAdmissionPolicy}
 	}
 	base, err := NewPreparer(runtimeID, template, policy, clock)
 	if err != nil {
 		return nil, err
 	}
-	selection.Source = append([]byte(nil), selection.Source...)
-	return &SupervisedPreparer{base: base, boundary: &watchdogBoundary{policy: policy, selection: selection, execution: execution, clock: clock, measure: measureRetainedLaunch, host: nativeWatchdogHost{}}}, nil
+	return &SupervisedPreparer{base: base, boundary: &watchdogBoundary{policy: policy, engine: engine, execution: execution, clock: clock, measure: measureRetainedLaunch, host: nativeWatchdogHost{}}}, nil
 }
 
 func (p *SupervisedPreparer) Scope() processsvc.Scope { return p.base.Scope() }
@@ -90,7 +79,7 @@ func (p *SupervisedPreparer) Prepare(ctx context.Context, invocation processsvc.
 	var platform *RootScopedPlatformSelection
 	var platformBinding *PlatformStrategyBinding
 	if p.boundary.strategy != nil {
-		platform, err = p.boundary.strategy.Select(ctx, p.boundary.policy.selection, native.command, p.boundary.selection)
+		platform, err = p.boundary.strategy.Select(ctx, p.boundary.policy.selection, native.command)
 		if err != nil {
 			return nil, err
 		}
@@ -98,10 +87,10 @@ func (p *SupervisedPreparer) Prepare(ctx context.Context, invocation processsvc.
 		platformBinding = &binding
 	}
 	encoded, err := json.Marshal(struct {
-		CommandSHA256, Mode, SourceSHA256 string
-		Executable                        ExecutablePin
-		Platform                          *PlatformStrategyBinding `json:",omitempty"`
-	}{native.Seal().Digest, watchdogMode, p.boundary.selection.SourceSHA256, p.boundary.selection.Executable, platformBinding})
+		CommandSHA256, Mode string
+		Executable          ExecutablePin
+		Platform            *PlatformStrategyBinding `json:",omitempty"`
+	}{native.Seal().Digest, WatchdogCommand, p.boundary.engine, platformBinding})
 	if err != nil {
 		return nil, &processsvc.NativeFailure{Reason: processsvc.RefusalAdmissionPolicy}
 	}
@@ -154,7 +143,7 @@ type watchdogChannel interface {
 	SetWriteDeadline(time.Time) error
 }
 type watchdogHost interface {
-	Start(context.Context, WatchdogSelection, string, func() error) (watchdogProcess, watchdogChannel, error)
+	Start(context.Context, ExecutablePin, string, func() error) (watchdogProcess, watchdogChannel, error)
 }
 
 // Native and CPU hosts use this same final step after helper preflight. The
@@ -168,7 +157,7 @@ func startWatchdogHelper(ctx context.Context, check func() error, start func() (
 
 type watchdogBoundary struct {
 	policy    *Seatbelt
-	selection WatchdogSelection
+	engine    ExecutablePin
 	strategy  *RootScopedPlatformStrategy
 	platform  *RootScopedPlatformSelection
 	execution context.Context
@@ -231,7 +220,7 @@ func (b *watchdogBoundary) StartLease(ctx context.Context, command Command, requ
 		cancel()
 		return nil, err
 	}
-	process, channel, startErr := b.host.Start(bounded, b.selection, command.Cwd, check)
+	process, channel, startErr := b.host.Start(bounded, b.engine, command.Cwd, check)
 	if process == nil {
 		cancel()
 		if channel != nil {
@@ -297,7 +286,7 @@ var _ leaseBoundary = (*watchdogBoundary)(nil)
 // existing reservation, measurement and watchdog owners. It dispatches nothing.
 // Boot must authenticate the support descriptor before constructing strategy;
 // this constructor supplies neither a release qualification nor product wiring.
-func NewRootScopedSupervisedPreparer(runtimeID string, template Command, selection SeatbeltSelection, strategy *RootScopedPlatformStrategy, watchdog WatchdogSelection, execution context.Context, clock port.Clock) (*SupervisedPreparer, error) {
+func NewRootScopedSupervisedPreparer(runtimeID string, template Command, selection SeatbeltSelection, strategy *RootScopedPlatformStrategy, execution context.Context, clock port.Clock) (*SupervisedPreparer, error) {
 	if strategy == nil || strategy.frozen == nil || selection.FilePolicy != authority.RootScopedFiles {
 		return nil, &processsvc.NativeFailure{}
 	}
@@ -317,7 +306,7 @@ func NewRootScopedSupervisedPreparer(runtimeID string, template Command, selecti
 		return nil, &processsvc.NativeFailure{}
 	}
 	template.Environment = environment
-	preparer, err := NewSupervisedPreparer(runtimeID, template, policy, watchdog, execution, clock)
+	preparer, err := NewSupervisedPreparer(runtimeID, template, policy, strategy.frozen.descriptor.Backend, execution, clock)
 	if err != nil {
 		return nil, err
 	}

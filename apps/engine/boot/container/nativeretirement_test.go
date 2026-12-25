@@ -482,7 +482,7 @@ func TestNativeRuntimeLateStartStepsRunInOrder(t *testing.T) {
 
 // A launch with trusted Shell support connects its selection to the ingress;
 // one with unusable support starts without a Shell. The support names the test
-// binary as backend and watchdog: a start only verifies it and runs no Shell.
+// binary as backend: a start only verifies it and runs no Shell.
 func TestNativeRuntimeStartConnectsTheLaunchShell(t *testing.T) {
 	if goruntime.GOOS != "darwin" {
 		t.Skip("macOS: the Shell support pins Seatbelt, its profiles and the macOS build")
@@ -521,13 +521,11 @@ func TestNativeRuntimeStartConnectsTheLaunchShell(t *testing.T) {
 	if err := unix.Lstat(bundle, &st); err != nil {
 		t.Fatal(err)
 	}
-	source := []byte("fixture watchdog source; never run")
-	sum := sha256.Sum256(source)
-	sourceSHA := hex.EncodeToString(sum[:])
+	fixtureSHA := strings.Repeat("a", 64)
 	binary := pin(self)
-	support := nativeprocess.RootScopedPlatformSupport{ReleaseID: "native-fixture-not-release", QualificationSHA256: sourceSHA, CompilerSHA256: sourceSHA,
+	support := nativeprocess.RootScopedPlatformSupport{ReleaseID: "native-fixture-not-release", QualificationSHA256: fixtureSHA, CompilerSHA256: fixtureSHA,
 		OS: "darwin", OSBuild: build, Architecture: goruntime.GOARCH, Compiler: "approved-roots-seatbelt-v1", FilesystemClass: "system-apfs-kernel-mount-boundaries-v1", HostTrust: "protected-host-pathnames-v1",
-		Backend: binary, Watchdog: binary, Mechanism: pin("/usr/bin/sandbox-exec"), WatchdogSourceSHA256: sourceSHA,
+		Backend: binary, Mechanism: pin("/usr/bin/sandbox-exec"),
 		Imports: []nativeprocess.ExecutablePin{pin("/System/Library/Sandbox/Profiles/dyld-support.sb")}, Executables: []nativeprocess.ExecutablePin{pin("/bin/bash")},
 		ProtectedBundle: &nativeprocess.ProtectedBundle{Path: bundle, Identity: authority.RootIdentity{Device: fmt.Sprint(st.Dev), Inode: fmt.Sprint(st.Ino)}}}
 	for name, usable := range map[string]bool{"usable": true, "unusable": false} {
@@ -535,8 +533,7 @@ func TestNativeRuntimeStartConnectsTheLaunchShell(t *testing.T) {
 			launch := emptyProfileLaunch(t, seed)
 			launch.Shell = &shellinfra.Config{}
 			if usable {
-				launch.Shell = &shellinfra.Config{RuntimeID: launch.ChildLaunchID, Home: launch.Home, Support: support,
-					Watchdog: nativeprocess.WatchdogSelection{Executable: binary, Source: source, SourceSHA256: sourceSHA}}
+				launch.Shell = &shellinfra.Config{RuntimeID: launch.ChildLaunchID, Home: launch.Home, Support: support}
 			}
 			runtime, err := NewNativeRuntime(context.Background(), launch, "generation-1", BuildID)
 			if err != nil {
