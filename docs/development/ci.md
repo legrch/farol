@@ -18,7 +18,7 @@ Ubuntu `checks` job always runs type, lint, format, architecture, runtime and
 documentation checks, delivery-parity checks, and `scan:secrets`, in parallel
 with the heavy jobs.
 The heavy work runs as parallel jobs, so a pull request waits for the slowest
-one rather than their sum: the two parts of `portable`, the five parts of the
+one rather than their sum: the three parts of `portable`, the five parts of the
 Linux core gate and `native`. Together they run every command that the previous single
 `portable` and `native` jobs ran, with these differences: the Linux core gate runs
 apart, in [five parts](#the-parts-of-the-core-gate); the static checks and the
@@ -27,12 +27,12 @@ Go packages that differ by platform ([Go on the Mac](#go-on-the-mac)).
 Each may be skipped only when the changed paths match the strict docs-only
 allowlist.
 
-- `portable_tests_1` and `portable_tests_2` run on Ubuntu and execute
-  `task ci:portable:1` and `task ci:portable:2`: each its share of the
+- `portable_tests_1`, `portable_tests_2` and `portable_tests_3` run on Ubuntu and
+  execute `task ci:portable:1`, `task ci:portable:2` and `task ci:portable:3`: each its share of the
   Cloud-selected unit, integration and renderer files
   ([the parts of the portable tests](#the-parts-of-the-portable-tests)), the
   first also the release preflight and the tooling checks, the second the VM
-  isolation tests. `portable` then succeeds only when both did. Together with
+  isolation tests. `portable` then succeeds only when all of them did. Together with
   `checks` they run every command of `task ci:cloud:portable`, which is
   `task ci:cloud` without `task test:core`. `task ci:cloud` itself is that task
   followed by `task test:core`, so a local run keeps its full meaning and the two
@@ -41,7 +41,7 @@ allowlist.
   the red tests of the groups that write a Vitest report; for another group see
   its output. It stops early only after a group that was killed for its time
   limit or whose end is not known. The commands before and after the groups
-  still stop at their first failure, and the other part runs either way.
+  still stop at their first failure, and the other parts run either way.
 - `portable_core_computer`, `portable_core_modules`, `portable_core_engine`,
   `portable_core_lasting` and `portable_core_rest` run on Ubuntu and together execute `task test:core`: generated bindings, Go
   import enforcement, root and nested Go race/vet, protocol tests and strict
@@ -69,9 +69,10 @@ allowlist.
 
 `tooling/portable-test-plan.mjs` divides the files that `task test:cloud` runs.
 Nothing lists the files of a part: every file of the selection goes to one of
-them, the longest first onto the lighter, by the estimates of
+them, the longest first onto the lightest, by the estimates of
 `tooling/cloud-shards.mjs`; a file without an estimate, a new one included,
-counts as a short one. A part is `--scope=cloud --part=<number>/2` of the same
+counts as a short one. A file that lasts minutes costs its part its whole time,
+any other one half, because two run at a time. A part is `--scope=cloud --part=<number>/3` of the same
 entry point, with the same groups, time limits and name patterns. Before it runs,
 every part plans all of them and refuses a union that is not the whole selection,
 and `tests/tooling/portable-parts.test.mjs` asks the entry point for each part
@@ -256,7 +257,7 @@ gh workflow run linux.yml --ref <branch> -f scope=all
 ```
 
 `scope` is one of `all`, `checks`, `portable`, `core` and `electron`. The jobs
-`linux-dev checks`, the two `linux-dev portable <part>` and the five
+`linux-dev checks`, the three `linux-dev portable <part>` and the five
 `linux-dev core <part>` run the same steps as `checks`, the `portable_tests` parts
 and the `portable_core` parts above; the delivery policy fails if they differ.
 Scope `portable` runs `linux-dev checks` too, where the static checks are, and
