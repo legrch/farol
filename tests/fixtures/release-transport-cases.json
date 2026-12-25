@@ -1,0 +1,1294 @@
+{
+  "schema": "farol.release-transport-cases/1",
+  "about": [
+    "How an update request ends, replayed over a local TLS server by the TypeScript transport and by apps/engine/modules/release/infra/clients/host with its stage. A runner adds no expectation of its own to a row; no row reaches a network.",
+    "<page>, <manifest>, <archive> and <insecure> (the archive over plain HTTP) stand for the product's own addresses; the runner fills them in, and <product>.",
+    "headers: all that a request carries besides its host. now: the clock of every row, in milliseconds.",
+    "replies: what the server writes for each request, byte for byte, before it closes the connection; status 0 closes it unanswered. asked: every address requested, in order.",
+    "end: a refusal, its diagnostic reason and the end of a limit; or what was read and by which addresses. Go gives no reason for a document, so its runner compares that of archives only.",
+    "left: the archive folder afterwards: none (it was not made), empty (one private file without bytes) or whole (one private file of exactly the bytes)."
+  ],
+  "now": 1798113600000,
+  "headers": {
+    "user-agent": "<product>-Update/1",
+    "accept": "application/vnd.github+json",
+    "accept-encoding": "identity",
+    "connection": "close"
+  },
+  "cases": [
+    {
+      "name": "a page",
+      "url": "<page>",
+      "limit": 100,
+      "replies": [
+        {
+          "status": 200,
+          "headers": [["content-length", "2"]],
+          "chunks": ["[]"]
+        }
+      ],
+      "asked": ["<page>"],
+      "end": {
+        "finalUrl": "<page>",
+        "redirects": [],
+        "text": "[]"
+      }
+    },
+    {
+      "name": "a page of unannounced length",
+      "url": "<page>",
+      "limit": 100,
+      "replies": [
+        {
+          "status": 200,
+          "headers": [],
+          "chunks": ["[", "]"]
+        }
+      ],
+      "asked": ["<page>"],
+      "end": {
+        "finalUrl": "<page>",
+        "redirects": [],
+        "text": "[]"
+      }
+    },
+    {
+      "name": "a page in transfer chunks",
+      "url": "<page>",
+      "limit": 100,
+      "replies": [
+        {
+          "status": 200,
+          "headers": [["transfer-encoding", "chunked"]],
+          "chunks": ["2\r\n[]\r\n", "0\r\n\r\n"]
+        }
+      ],
+      "asked": ["<page>"],
+      "end": {
+        "finalUrl": "<page>",
+        "redirects": [],
+        "text": "[]"
+      }
+    },
+    {
+      "name": "a page of exactly the limit",
+      "url": "<page>",
+      "limit": 2,
+      "replies": [
+        {
+          "status": 200,
+          "headers": [["content-encoding", "identity"]],
+          "chunks": ["[]"]
+        }
+      ],
+      "asked": ["<page>"],
+      "end": {
+        "finalUrl": "<page>",
+        "redirects": [],
+        "text": "[]"
+      }
+    },
+    {
+      "name": "a manifest GitHub serves itself",
+      "url": "<manifest>",
+      "limit": 100,
+      "replies": [
+        {
+          "status": 200,
+          "headers": [],
+          "chunks": ["{}"]
+        }
+      ],
+      "asked": ["<manifest>"],
+      "end": {
+        "finalUrl": "<manifest>",
+        "redirects": [],
+        "text": "{}"
+      }
+    },
+    {
+      "name": "a manifest behind one 301",
+      "url": "<manifest>",
+      "limit": 100,
+      "replies": [
+        {
+          "status": 301,
+          "headers": [
+            [
+              "location",
+              "https://release-assets.githubusercontent.com/opaque?signature=fixture"
+            ]
+          ],
+          "chunks": []
+        },
+        {
+          "status": 200,
+          "headers": [],
+          "chunks": ["{}"]
+        }
+      ],
+      "asked": [
+        "<manifest>",
+        "https://release-assets.githubusercontent.com/opaque?signature=fixture"
+      ],
+      "end": {
+        "finalUrl": "https://release-assets.githubusercontent.com/opaque?signature=fixture",
+        "redirects": [
+          "<manifest>",
+          "https://release-assets.githubusercontent.com/opaque?signature=fixture"
+        ],
+        "text": "{}"
+      }
+    },
+    {
+      "name": "a manifest behind one 302",
+      "url": "<manifest>",
+      "limit": 100,
+      "replies": [
+        {
+          "status": 302,
+          "headers": [
+            [
+              "location",
+              "https://release-assets.githubusercontent.com/opaque?signature=fixture"
+            ]
+          ],
+          "chunks": []
+        },
+        {
+          "status": 200,
+          "headers": [],
+          "chunks": ["{}"]
+        }
+      ],
+      "asked": [
+        "<manifest>",
+        "https://release-assets.githubusercontent.com/opaque?signature=fixture"
+      ],
+      "end": {
+        "finalUrl": "https://release-assets.githubusercontent.com/opaque?signature=fixture",
+        "redirects": [
+          "<manifest>",
+          "https://release-assets.githubusercontent.com/opaque?signature=fixture"
+        ],
+        "text": "{}"
+      }
+    },
+    {
+      "name": "a manifest behind one 303",
+      "url": "<manifest>",
+      "limit": 100,
+      "replies": [
+        {
+          "status": 303,
+          "headers": [
+            [
+              "location",
+              "https://release-assets.githubusercontent.com/opaque?signature=fixture"
+            ]
+          ],
+          "chunks": []
+        },
+        {
+          "status": 200,
+          "headers": [],
+          "chunks": ["{}"]
+        }
+      ],
+      "asked": [
+        "<manifest>",
+        "https://release-assets.githubusercontent.com/opaque?signature=fixture"
+      ],
+      "end": {
+        "finalUrl": "https://release-assets.githubusercontent.com/opaque?signature=fixture",
+        "redirects": [
+          "<manifest>",
+          "https://release-assets.githubusercontent.com/opaque?signature=fixture"
+        ],
+        "text": "{}"
+      }
+    },
+    {
+      "name": "a manifest behind one 307",
+      "url": "<manifest>",
+      "limit": 100,
+      "replies": [
+        {
+          "status": 307,
+          "headers": [
+            [
+              "location",
+              "https://release-assets.githubusercontent.com/opaque?signature=fixture"
+            ]
+          ],
+          "chunks": []
+        },
+        {
+          "status": 200,
+          "headers": [],
+          "chunks": ["{}"]
+        }
+      ],
+      "asked": [
+        "<manifest>",
+        "https://release-assets.githubusercontent.com/opaque?signature=fixture"
+      ],
+      "end": {
+        "finalUrl": "https://release-assets.githubusercontent.com/opaque?signature=fixture",
+        "redirects": [
+          "<manifest>",
+          "https://release-assets.githubusercontent.com/opaque?signature=fixture"
+        ],
+        "text": "{}"
+      }
+    },
+    {
+      "name": "a manifest behind one 308",
+      "url": "<manifest>",
+      "limit": 100,
+      "replies": [
+        {
+          "status": 308,
+          "headers": [
+            [
+              "location",
+              "https://release-assets.githubusercontent.com/opaque?signature=fixture"
+            ]
+          ],
+          "chunks": []
+        },
+        {
+          "status": 200,
+          "headers": [],
+          "chunks": ["{}"]
+        }
+      ],
+      "asked": [
+        "<manifest>",
+        "https://release-assets.githubusercontent.com/opaque?signature=fixture"
+      ],
+      "end": {
+        "finalUrl": "https://release-assets.githubusercontent.com/opaque?signature=fixture",
+        "redirects": [
+          "<manifest>",
+          "https://release-assets.githubusercontent.com/opaque?signature=fixture"
+        ],
+        "text": "{}"
+      }
+    },
+    {
+      "name": "a page never redirects",
+      "url": "<page>",
+      "limit": 100,
+      "replies": [
+        {
+          "status": 302,
+          "headers": [
+            [
+              "location",
+              "https://release-assets.githubusercontent.com/opaque?signature=fixture"
+            ]
+          ],
+          "chunks": []
+        }
+      ],
+      "asked": ["<page>"],
+      "end": {
+        "refusal": "network_failure",
+        "reason": "redirect"
+      }
+    },
+    {
+      "name": "a redirect to the old repository",
+      "url": "<manifest>",
+      "limit": 100,
+      "replies": [
+        {
+          "status": 302,
+          "headers": [
+            [
+              "location",
+              "https://github.com/legrch/farol-releases/releases/download/v0.1.1/x.json"
+            ]
+          ],
+          "chunks": []
+        }
+      ],
+      "asked": ["<manifest>"],
+      "end": {
+        "refusal": "network_failure",
+        "reason": "redirect"
+      }
+    },
+    {
+      "name": "a redirect to GitHub again",
+      "url": "<manifest>",
+      "limit": 100,
+      "replies": [
+        {
+          "status": 302,
+          "headers": [["location", "<manifest>"]],
+          "chunks": []
+        }
+      ],
+      "asked": ["<manifest>"],
+      "end": {
+        "refusal": "network_failure",
+        "reason": "redirect"
+      }
+    },
+    {
+      "name": "a redirect to another host",
+      "url": "<manifest>",
+      "limit": 100,
+      "replies": [
+        {
+          "status": 302,
+          "headers": [["location", "https://evil.example/x"]],
+          "chunks": []
+        }
+      ],
+      "asked": ["<manifest>"],
+      "end": {
+        "refusal": "network_failure",
+        "reason": "redirect"
+      }
+    },
+    {
+      "name": "a redirect to plain HTTP",
+      "url": "<manifest>",
+      "limit": 100,
+      "replies": [
+        {
+          "status": 302,
+          "headers": [
+            [
+              "location",
+              "http://release-assets.githubusercontent.com/opaque?signature=fixture"
+            ]
+          ],
+          "chunks": []
+        }
+      ],
+      "asked": ["<manifest>"],
+      "end": {
+        "refusal": "network_failure",
+        "reason": "redirect"
+      }
+    },
+    {
+      "name": "a redirect to a user name",
+      "url": "<manifest>",
+      "limit": 100,
+      "replies": [
+        {
+          "status": 302,
+          "headers": [
+            [
+              "location",
+              "https://u@release-assets.githubusercontent.com/opaque?signature=fixture"
+            ]
+          ],
+          "chunks": []
+        }
+      ],
+      "asked": ["<manifest>"],
+      "end": {
+        "refusal": "network_failure",
+        "reason": "redirect"
+      }
+    },
+    {
+      "name": "a redirect to another port",
+      "url": "<manifest>",
+      "limit": 100,
+      "replies": [
+        {
+          "status": 302,
+          "headers": [
+            ["location", "https://release-assets.githubusercontent.com:444/x"]
+          ],
+          "chunks": []
+        }
+      ],
+      "asked": ["<manifest>"],
+      "end": {
+        "refusal": "network_failure",
+        "reason": "redirect"
+      }
+    },
+    {
+      "name": "a redirect to the bare host",
+      "url": "<manifest>",
+      "limit": 100,
+      "replies": [
+        {
+          "status": 302,
+          "headers": [
+            ["location", "https://release-assets.githubusercontent.com/"]
+          ],
+          "chunks": []
+        }
+      ],
+      "asked": ["<manifest>"],
+      "end": {
+        "refusal": "network_failure",
+        "reason": "redirect"
+      }
+    },
+    {
+      "name": "a redirect to a fragment",
+      "url": "<manifest>",
+      "limit": 100,
+      "replies": [
+        {
+          "status": 302,
+          "headers": [
+            [
+              "location",
+              "https://release-assets.githubusercontent.com/opaque?signature=fixture#x"
+            ]
+          ],
+          "chunks": []
+        }
+      ],
+      "asked": ["<manifest>"],
+      "end": {
+        "refusal": "network_failure",
+        "reason": "redirect"
+      }
+    },
+    {
+      "name": "a redirect to a relative address",
+      "url": "<manifest>",
+      "limit": 100,
+      "replies": [
+        {
+          "status": 302,
+          "headers": [["location", "/x"]],
+          "chunks": []
+        }
+      ],
+      "asked": ["<manifest>"],
+      "end": {
+        "refusal": "network_failure",
+        "reason": "redirect"
+      }
+    },
+    {
+      "name": "a redirect to nothing",
+      "url": "<manifest>",
+      "limit": 100,
+      "replies": [
+        {
+          "status": 302,
+          "headers": [["location", ""]],
+          "chunks": []
+        }
+      ],
+      "asked": ["<manifest>"],
+      "end": {
+        "refusal": "network_failure",
+        "reason": "redirect"
+      }
+    },
+    {
+      "name": "a redirect without an address",
+      "url": "<manifest>",
+      "limit": 100,
+      "replies": [
+        {
+          "status": 302,
+          "headers": [],
+          "chunks": []
+        }
+      ],
+      "asked": ["<manifest>"],
+      "end": {
+        "refusal": "network_failure",
+        "reason": "redirect"
+      }
+    },
+    {
+      "name": "a second redirect",
+      "url": "<manifest>",
+      "limit": 100,
+      "replies": [
+        {
+          "status": 302,
+          "headers": [
+            [
+              "location",
+              "https://release-assets.githubusercontent.com/opaque?signature=fixture"
+            ]
+          ],
+          "chunks": []
+        },
+        {
+          "status": 302,
+          "headers": [
+            [
+              "location",
+              "https://release-assets.githubusercontent.com/opaque?signature=fixture"
+            ]
+          ],
+          "chunks": []
+        }
+      ],
+      "asked": [
+        "<manifest>",
+        "https://release-assets.githubusercontent.com/opaque?signature=fixture"
+      ],
+      "end": {
+        "refusal": "network_failure",
+        "reason": "redirect"
+      }
+    },
+    {
+      "name": "not modified",
+      "url": "<manifest>",
+      "limit": 100,
+      "replies": [
+        {
+          "status": 304,
+          "headers": [],
+          "chunks": []
+        }
+      ],
+      "asked": ["<manifest>"],
+      "end": {
+        "refusal": "network_failure",
+        "reason": "http_status"
+      }
+    },
+    {
+      "name": "a server fault",
+      "url": "<page>",
+      "limit": 100,
+      "replies": [
+        {
+          "status": 500,
+          "headers": [],
+          "chunks": ["{}"]
+        }
+      ],
+      "asked": ["<page>"],
+      "end": {
+        "refusal": "network_failure",
+        "reason": "http_status"
+      }
+    },
+    {
+      "name": "a missing page is no withdrawn release",
+      "url": "<page>",
+      "limit": 100,
+      "replies": [
+        {
+          "status": 404,
+          "headers": [],
+          "chunks": []
+        }
+      ],
+      "asked": ["<page>"],
+      "end": {
+        "refusal": "network_failure",
+        "reason": "http_status"
+      }
+    },
+    {
+      "name": "a withdrawn manifest",
+      "url": "<manifest>",
+      "limit": 100,
+      "replies": [
+        {
+          "status": 404,
+          "headers": [],
+          "chunks": []
+        }
+      ],
+      "asked": ["<manifest>"],
+      "end": {
+        "refusal": "release_withdrawn",
+        "reason": "http_status"
+      }
+    },
+    {
+      "name": "a file the asset host no longer has",
+      "url": "<manifest>",
+      "limit": 100,
+      "replies": [
+        {
+          "status": 302,
+          "headers": [
+            [
+              "location",
+              "https://release-assets.githubusercontent.com/opaque?signature=fixture"
+            ]
+          ],
+          "chunks": []
+        },
+        {
+          "status": 404,
+          "headers": [],
+          "chunks": []
+        }
+      ],
+      "asked": [
+        "<manifest>",
+        "https://release-assets.githubusercontent.com/opaque?signature=fixture"
+      ],
+      "end": {
+        "refusal": "release_withdrawn",
+        "reason": "http_status"
+      }
+    },
+    {
+      "name": "an expired address is no limit",
+      "url": "<manifest>",
+      "limit": 100,
+      "replies": [
+        {
+          "status": 302,
+          "headers": [
+            [
+              "location",
+              "https://release-assets.githubusercontent.com/opaque?signature=fixture"
+            ]
+          ],
+          "chunks": []
+        },
+        {
+          "status": 403,
+          "headers": [],
+          "chunks": []
+        }
+      ],
+      "asked": [
+        "<manifest>",
+        "https://release-assets.githubusercontent.com/opaque?signature=fixture"
+      ],
+      "end": {
+        "refusal": "network_failure",
+        "reason": "http_status"
+      }
+    },
+    {
+      "name": "a limit of the asset host",
+      "url": "<manifest>",
+      "limit": 100,
+      "replies": [
+        {
+          "status": 302,
+          "headers": [
+            [
+              "location",
+              "https://release-assets.githubusercontent.com/opaque?signature=fixture"
+            ]
+          ],
+          "chunks": []
+        },
+        {
+          "status": 403,
+          "headers": [["retry-after", "90"]],
+          "chunks": []
+        }
+      ],
+      "asked": [
+        "<manifest>",
+        "https://release-assets.githubusercontent.com/opaque?signature=fixture"
+      ],
+      "end": {
+        "refusal": "rate_limited",
+        "reason": "http_status",
+        "retryAt": 1798113690000
+      }
+    },
+    {
+      "name": "a limit with a wait",
+      "url": "<page>",
+      "limit": 100,
+      "replies": [
+        {
+          "status": 429,
+          "headers": [["retry-after", "90"]],
+          "chunks": []
+        }
+      ],
+      "asked": ["<page>"],
+      "end": {
+        "refusal": "rate_limited",
+        "reason": "http_status",
+        "retryAt": 1798113690000
+      }
+    },
+    {
+      "name": "a limit with its end",
+      "url": "<page>",
+      "limit": 100,
+      "replies": [
+        {
+          "status": 403,
+          "headers": [
+            ["x-ratelimit-remaining", "0"],
+            ["x-ratelimit-reset", "1798114200"]
+          ],
+          "chunks": []
+        }
+      ],
+      "asked": ["<page>"],
+      "end": {
+        "refusal": "rate_limited",
+        "reason": "http_status",
+        "retryAt": 1798114200000
+      }
+    },
+    {
+      "name": "a limit that names no time",
+      "url": "<page>",
+      "limit": 100,
+      "replies": [
+        {
+          "status": 403,
+          "headers": [],
+          "chunks": []
+        }
+      ],
+      "asked": ["<page>"],
+      "end": {
+        "refusal": "rate_limited",
+        "reason": "http_status",
+        "retryAt": 1798113660000
+      }
+    },
+    {
+      "name": "a limit farther than an hour",
+      "url": "<page>",
+      "limit": 100,
+      "replies": [
+        {
+          "status": 429,
+          "headers": [["retry-after", "86400"]],
+          "chunks": []
+        }
+      ],
+      "asked": ["<page>"],
+      "end": {
+        "refusal": "rate_limited",
+        "reason": "http_status",
+        "retryAt": 1798117200000
+      }
+    },
+    {
+      "name": "a limit already over",
+      "url": "<page>",
+      "limit": 100,
+      "replies": [
+        {
+          "status": 403,
+          "headers": [
+            ["x-ratelimit-remaining", "0"],
+            ["x-ratelimit-reset", "1"]
+          ],
+          "chunks": []
+        }
+      ],
+      "asked": ["<page>"],
+      "end": {
+        "refusal": "rate_limited",
+        "reason": "http_status",
+        "retryAt": 1798113660000
+      }
+    },
+    {
+      "name": "a limit with a date",
+      "url": "<page>",
+      "limit": 100,
+      "replies": [
+        {
+          "status": 429,
+          "headers": [["retry-after", "Thu, 24 Dec 2026 13:00:00 GMT"]],
+          "chunks": []
+        }
+      ],
+      "asked": ["<page>"],
+      "end": {
+        "refusal": "rate_limited",
+        "reason": "http_status",
+        "retryAt": 1798113660000
+      }
+    },
+    {
+      "name": "an end of a limit not reached",
+      "url": "<page>",
+      "limit": 100,
+      "replies": [
+        {
+          "status": 403,
+          "headers": [
+            ["x-ratelimit-remaining", "5"],
+            ["x-ratelimit-reset", "1798114200"]
+          ],
+          "chunks": []
+        }
+      ],
+      "asked": ["<page>"],
+      "end": {
+        "refusal": "rate_limited",
+        "reason": "http_status",
+        "retryAt": 1798113660000
+      }
+    },
+    {
+      "name": "a compressed page",
+      "url": "<page>",
+      "limit": 100,
+      "replies": [
+        {
+          "status": 200,
+          "headers": [
+            ["content-encoding", "gzip"],
+            ["content-length", "2"]
+          ],
+          "chunks": ["[]"]
+        }
+      ],
+      "asked": ["<page>"],
+      "end": {
+        "refusal": "network_failure",
+        "reason": "content_encoding"
+      }
+    },
+    {
+      "name": "a length with a leading zero",
+      "url": "<page>",
+      "limit": 100,
+      "replies": [
+        {
+          "status": 200,
+          "headers": [["content-length", "02"]],
+          "chunks": ["[]"]
+        }
+      ],
+      "asked": ["<page>"],
+      "end": {
+        "refusal": "network_failure",
+        "reason": "content_length"
+      }
+    },
+    {
+      "name": "a length that is no number",
+      "url": "<page>",
+      "limit": 100,
+      "replies": [
+        {
+          "status": 200,
+          "headers": [["content-length", "two"]],
+          "chunks": ["[]"]
+        }
+      ],
+      "asked": ["<page>"],
+      "end": {
+        "refusal": "network_failure",
+        "reason": "network"
+      }
+    },
+    {
+      "name": "a page announced over the limit",
+      "url": "<page>",
+      "limit": 4,
+      "replies": [
+        {
+          "status": 200,
+          "headers": [["content-length", "5"]],
+          "chunks": ["12345"]
+        }
+      ],
+      "asked": ["<page>"],
+      "end": {
+        "refusal": "oversize",
+        "reason": "limit"
+      }
+    },
+    {
+      "name": "a page that grows over the limit",
+      "url": "<page>",
+      "limit": 4,
+      "replies": [
+        {
+          "status": 200,
+          "headers": [],
+          "chunks": ["123", "45"]
+        }
+      ],
+      "asked": ["<page>"],
+      "end": {
+        "refusal": "oversize",
+        "reason": "limit"
+      }
+    },
+    {
+      "name": "a page cut short",
+      "url": "<page>",
+      "limit": 100,
+      "replies": [
+        {
+          "status": 200,
+          "headers": [["content-length", "10"]],
+          "chunks": ["[]"]
+        }
+      ],
+      "asked": ["<page>"],
+      "end": {
+        "refusal": "interrupted",
+        "reason": "stream"
+      }
+    },
+    {
+      "name": "a page cut before its first byte",
+      "url": "<page>",
+      "limit": 100,
+      "replies": [
+        {
+          "status": 200,
+          "headers": [["content-length", "10"]],
+          "chunks": []
+        }
+      ],
+      "asked": ["<page>"],
+      "end": {
+        "refusal": "network_failure",
+        "reason": "stream"
+      }
+    },
+    {
+      "name": "a page cut inside a transfer chunk",
+      "url": "<page>",
+      "limit": 100,
+      "replies": [
+        {
+          "status": 200,
+          "headers": [["transfer-encoding", "chunked"]],
+          "chunks": ["9\r\n[]"]
+        }
+      ],
+      "asked": ["<page>"],
+      "end": {
+        "refusal": "interrupted",
+        "reason": "stream"
+      }
+    },
+    {
+      "name": "a connection closed without an answer",
+      "url": "<page>",
+      "limit": 100,
+      "replies": [
+        {
+          "status": 0,
+          "headers": [],
+          "chunks": []
+        }
+      ],
+      "asked": ["<page>"],
+      "end": {
+        "refusal": "network_failure",
+        "reason": "network"
+      }
+    },
+    {
+      "name": "an address of no release",
+      "url": "<page>&page=11",
+      "limit": 100,
+      "replies": [],
+      "asked": [],
+      "end": {
+        "refusal": "network_failure",
+        "reason": "invalid_url"
+      }
+    },
+    {
+      "name": "a page limit over the ceiling",
+      "url": "<page>",
+      "limit": 4194305,
+      "replies": [],
+      "asked": [],
+      "end": {
+        "refusal": "network_failure",
+        "reason": "invalid_url"
+      }
+    },
+    {
+      "name": "a manifest limit over the ceiling",
+      "url": "<manifest>",
+      "limit": 16385,
+      "replies": [],
+      "asked": [],
+      "end": {
+        "refusal": "network_failure",
+        "reason": "invalid_url"
+      }
+    },
+    {
+      "name": "no limit",
+      "url": "<page>",
+      "limit": 0,
+      "replies": [],
+      "asked": [],
+      "end": {
+        "refusal": "network_failure",
+        "reason": "invalid_url"
+      }
+    },
+    {
+      "name": "an archive",
+      "url": "<archive>",
+      "limit": 17,
+      "replies": [
+        {
+          "status": 302,
+          "headers": [
+            [
+              "location",
+              "https://release-assets.githubusercontent.com/opaque?signature=fixture"
+            ]
+          ],
+          "chunks": []
+        },
+        {
+          "status": 200,
+          "headers": [["content-length", "17"]],
+          "chunks": ["fixt", "ure ZIP bytes"]
+        }
+      ],
+      "asked": [
+        "<archive>",
+        "https://release-assets.githubusercontent.com/opaque?signature=fixture"
+      ],
+      "end": {
+        "finalUrl": "https://release-assets.githubusercontent.com/opaque?signature=fixture",
+        "redirects": [
+          "<archive>",
+          "https://release-assets.githubusercontent.com/opaque?signature=fixture"
+        ]
+      },
+      "left": "whole"
+    },
+    {
+      "name": "an archive GitHub serves itself",
+      "url": "<archive>",
+      "limit": 17,
+      "replies": [
+        {
+          "status": 200,
+          "headers": [],
+          "chunks": ["fixt", "ure ZIP bytes"]
+        }
+      ],
+      "asked": ["<archive>"],
+      "end": {
+        "finalUrl": "<archive>",
+        "redirects": []
+      },
+      "left": "whole"
+    },
+    {
+      "name": "an archive over plain HTTP",
+      "url": "<insecure>",
+      "limit": 17,
+      "replies": [],
+      "asked": [],
+      "end": {
+        "refusal": "network_failure",
+        "reason": "invalid_url"
+      },
+      "left": "none"
+    },
+    {
+      "name": "an archive limit over the ceiling",
+      "url": "<archive>",
+      "limit": 2147483649,
+      "replies": [],
+      "asked": [],
+      "end": {
+        "refusal": "network_failure",
+        "reason": "invalid_url"
+      },
+      "left": "none"
+    },
+    {
+      "name": "an archive redirected elsewhere",
+      "url": "<archive>",
+      "limit": 17,
+      "replies": [
+        {
+          "status": 302,
+          "headers": [["location", "https://evil.example/x"]],
+          "chunks": []
+        }
+      ],
+      "asked": ["<archive>"],
+      "end": {
+        "refusal": "network_failure",
+        "reason": "redirect"
+      },
+      "left": "none"
+    },
+    {
+      "name": "a withdrawn archive",
+      "url": "<archive>",
+      "limit": 17,
+      "replies": [
+        {
+          "status": 302,
+          "headers": [
+            [
+              "location",
+              "https://release-assets.githubusercontent.com/opaque?signature=fixture"
+            ]
+          ],
+          "chunks": []
+        },
+        {
+          "status": 404,
+          "headers": [],
+          "chunks": []
+        }
+      ],
+      "asked": [
+        "<archive>",
+        "https://release-assets.githubusercontent.com/opaque?signature=fixture"
+      ],
+      "end": {
+        "refusal": "release_withdrawn",
+        "reason": "http_status"
+      },
+      "left": "none"
+    },
+    {
+      "name": "an archive behind a limit",
+      "url": "<archive>",
+      "limit": 17,
+      "replies": [
+        {
+          "status": 429,
+          "headers": [["retry-after", "90"]],
+          "chunks": []
+        }
+      ],
+      "asked": ["<archive>"],
+      "end": {
+        "refusal": "rate_limited",
+        "reason": "http_status",
+        "retryAt": 1798113690000
+      },
+      "left": "none"
+    },
+    {
+      "name": "a compressed archive",
+      "url": "<archive>",
+      "limit": 17,
+      "replies": [
+        {
+          "status": 200,
+          "headers": [["content-encoding", "gzip"]],
+          "chunks": ["fixt", "ure ZIP bytes"]
+        }
+      ],
+      "asked": ["<archive>"],
+      "end": {
+        "refusal": "network_failure",
+        "reason": "content_encoding"
+      },
+      "left": "none"
+    },
+    {
+      "name": "an archive announced over its size",
+      "url": "<archive>",
+      "limit": 4,
+      "replies": [
+        {
+          "status": 200,
+          "headers": [["content-length", "5"]],
+          "chunks": ["12345"]
+        }
+      ],
+      "asked": ["<archive>"],
+      "end": {
+        "refusal": "oversize",
+        "reason": "limit"
+      },
+      "left": "none"
+    },
+    {
+      "name": "an archive that grows over its size",
+      "url": "<archive>",
+      "limit": 4,
+      "replies": [
+        {
+          "status": 200,
+          "headers": [],
+          "chunks": ["12", "345"]
+        }
+      ],
+      "asked": ["<archive>"],
+      "end": {
+        "refusal": "oversize",
+        "reason": "limit"
+      },
+      "left": "empty"
+    },
+    {
+      "name": "an archive cut short",
+      "url": "<archive>",
+      "limit": 17,
+      "replies": [
+        {
+          "status": 200,
+          "headers": [["content-length", "17"]],
+          "chunks": ["fixt"]
+        }
+      ],
+      "asked": ["<archive>"],
+      "end": {
+        "refusal": "interrupted",
+        "reason": "stream"
+      },
+      "left": "empty"
+    },
+    {
+      "name": "an archive cut before its first byte",
+      "url": "<archive>",
+      "limit": 17,
+      "replies": [
+        {
+          "status": 200,
+          "headers": [["content-length", "17"]],
+          "chunks": []
+        }
+      ],
+      "asked": ["<archive>"],
+      "end": {
+        "refusal": "network_failure",
+        "reason": "stream"
+      },
+      "left": "empty"
+    },
+    {
+      "name": "an archive without an answer",
+      "url": "<archive>",
+      "limit": 17,
+      "replies": [
+        {
+          "status": 0,
+          "headers": [],
+          "chunks": []
+        }
+      ],
+      "asked": ["<archive>"],
+      "end": {
+        "refusal": "network_failure",
+        "reason": "network"
+      },
+      "left": "none"
+    }
+  ]
+}

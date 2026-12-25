@@ -83,6 +83,26 @@ nothing in the app calls `Search` or `Readmit` yet. Both sides replay one
 [table of cases](../../../../tests/fixtures/release-selection-cases.json), which
 is no evidence of a live GitHub answer or a package.
 
+`services/search` runs a search over `infra/clients/host`, the HTTPS client.
+Each document is asked for once, without a proxy, a kept connection or a retry; a
+release's file may come by one redirect to GitHub's asset host. Only the system's
+certificates are trusted: while `SSL_CERT_FILE` or `SSL_CERT_DIR` is set no request
+is made, because Go would take its trust from them. `services/download` writes an
+archive through `infra/native/stage` into `github-updates/<uuid>.zip` of a private
+directory, as the desktop's transport does:
+
+| End                                                                    | What stays                                                                |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Refused before the first byte of the body                              | no file                                                                   |
+| Complete, of the exact size and digest, synced                         | the archive, mode 0600                                                    |
+| Cut, cancelled, out of time or room, too large, another size or digest | the file, emptied                                                         |
+| The file or its folder was replaced, or could not be emptied or closed | unknown; nothing is removed                                               |
+| The process was killed                                                 | the part that was written; it is never continued or taken for the archive |
+
+Nothing calls these either. Both transports replay one
+[table of requests](../../../../tests/fixtures/release-transport-cases.json) over
+a local TLS server.
+
 ## Updater state machine
 
 `domain/update` is the whole TypeScript updater controller as a reducer:

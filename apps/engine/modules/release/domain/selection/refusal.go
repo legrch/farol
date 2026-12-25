@@ -29,6 +29,7 @@ const (
 	DiskFull         Refusal = "disk_full"
 	DownloadTimedOut Refusal = "download_timed_out"
 	StageUnavailable Refusal = "stage_unavailable"
+	ChecksumMismatch Refusal = "checksum_mismatch"
 
 	// A kept package that is not offered again.
 	RetainedManifestInvalid Refusal = "UPDATE_RETAINED_MANIFEST_INVALID"

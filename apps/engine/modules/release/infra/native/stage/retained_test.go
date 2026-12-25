@@ -1,0 +1,152 @@
+//go:build unix
+
+package stage
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"golang.org/x/sys/unix"
+
+	"github.com/legrch/farol/apps/engine/modules/release/domain/download"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
+)
+
+const retainedName = "12345678-1234-4234-8234-123456789abc.zip"
+
+// retained is a file that an earlier process kept.
+func retained(t *testing.T, text string) (root, handle string) {
+	t.Helper()
+	root = privateRoot(t)
+	handle = filepath.Join(root, folder, retainedName)
+	if err := os.Mkdir(filepath.Dir(handle), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(handle, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return root, handle
+}
+
+func TestReclaimEmptiesExactlyTheArchive(t *testing.T) {
+	root, handle := retained(t, content)
+	// The second time it was given up already, and nothing is written.
+	for range 2 {
+		if err := New().Reclaim(root, handle, archiveOf(content)); err != nil {
+			t.Fatal(err)
+		}
+		holdsText(t, handle, "")
+	}
+	s := New()
+	s.system.truncate = func(int, int64) error { t.Error("wrote to an empty file"); return nil }
+	if err := s.Reclaim(root, handle, archiveOf(content)); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestReclaimRefusesAnyOtherArchive(t *testing.T) {
+	root, handle := retained(t, content)
+	folderPath := filepath.Dir(handle)
+	for name, row := range map[string]struct {
+		handle string
+		want   download.Archive
+	}{
+		"another digest":  {handle, archiveOf(strings.ToUpper(content))},
+		"another size":    {handle, archiveOf(content + ".")},
+		"no archive":      {handle, download.Archive{}},
+		"not there":       {filepath.Join(folderPath, "12345678-1234-4234-8234-123456789abd.zip"), archiveOf(content)},
+		"another folder":  {filepath.Join(root, retainedName), archiveOf(content)},
+		"another form":    {filepath.Join(folderPath, "12345678-1234-1234-8234-123456789abc.zip"), archiveOf(content)},
+		"an unclean path": {folderPath + "/../" + folder + "/" + retainedName, archiveOf(content)},
+		"a relative path": {folder + "/" + retainedName, archiveOf(content)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			expect(t, New().Reclaim(root, row.handle, row.want), selection.PackageMismatch, false)
+			holdsText(t, handle, content)
+		})
+	}
+}
+
+func TestReclaimRefusesAFileThatIsNotThisUsersAlone(t *testing.T) {
+	for name, change := range map[string]func(root, path string) error{
+		"shared": func(_, path string) error { return os.Chmod(path, 0o644) },
+		"linked": func(root, path string) error { return os.Link(path, filepath.Join(root, "second")) },
+		"a link": func(root, path string) error {
+			outside := filepath.Join(root, "outside")
+			if err := os.Rename(path, outside); err != nil {
+				return err
+			}
+			return os.Symlink(outside, path)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root, handle := retained(t, content)
+			if err := change(root, handle); err != nil {
+				t.Fatal(err)
+			}
+			expect(t, New().Reclaim(root, handle, archiveOf(content)), selection.PackageMismatch, false)
+			holdsText(t, handle, content)
+		})
+	}
+}
+
+func TestReclaimIsUnknownWhenItCannotTell(t *testing.T) {
+	// The new file is made while the old one exists, so it is never its inode.
+	replace := func(t *testing.T, handle string) {
+		if err := os.WriteFile(handle+".new", []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(handle+".new", handle); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, row := range map[string]struct {
+		left  string
+		fault func(*testing.T, *system, string)
+	}{
+		"replaced before it was opened": {content, func(t *testing.T, s *system, handle string) {
+			openat := s.openat
+			s.openat = func(fd int, name string, flags int, mode uint32) (int, error) {
+				replace(t, handle)
+				return openat(fd, name, flags, mode)
+			}
+		}},
+		"replaced while it was read": {content, func(t *testing.T, s *system, handle string) {
+			read := s.read
+			s.read = func(fd int, p []byte, at int64) (int, error) {
+				replace(t, handle)
+				return read(fd, p, at)
+			}
+		}},
+		"read short": {content, func(_ *testing.T, s *system, _ string) {
+			s.read = func(int, []byte, int64) (int, error) { return 0, nil }
+		}},
+		"not opened": {content, func(_ *testing.T, s *system, _ string) {
+			s.openat = func(int, string, int, uint32) (int, error) { return -1, unix.EACCES }
+		}},
+		"not emptied": {content, func(_ *testing.T, s *system, _ string) {
+			s.truncate = func(int, int64) error { return unix.EIO }
+		}},
+		"not durable": {"", func(_ *testing.T, s *system, _ string) {
+			s.sync = func(*os.File) error { return unix.EIO }
+		}},
+		"not closed": {"", func(_ *testing.T, s *system, _ string) {
+			s.close = func(file *os.File) error { _ = file.Close(); return unix.EIO }
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root, handle := retained(t, content)
+			s := New()
+			row.fault(t, &s.system, handle)
+			expect(t, s.Reclaim(root, handle, archiveOf(content)), selection.Interrupted, true)
+			holdsText(t, handle, row.left)
+		})
+	}
+	root, handle := retained(t, content)
+	if err := os.Chmod(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, New().Reclaim(root, handle, archiveOf(content)), selection.Interrupted, true)
+}
