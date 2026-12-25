@@ -592,7 +592,18 @@ func TestWatchdogStopsWhatTheCommandLeftBehind(t *testing.T) {
 }
 
 func TestWatchdogDeadlineBoundsTheCommandAndTheDrain(t *testing.T) {
+	// A command that was not started in time never is.
 	r := newAnchorRun(t, "")
+	must(t, r.send(anchorPrepare(r.directory, time.Second, nil, "/bin/sh", "-c", ": > started")))
+	r.expect("prepared")
+	r.drain()
+	r.told("deadline")
+	r.ended(watchdogUnused, 0)
+	if _, err := os.Lstat(filepath.Join(r.directory, "started")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the command ran: %v", err)
+	}
+
+	r = newAnchorRun(t, "")
 	r.launch(anchorPrepare(r.directory, 3*time.Second, nil, "/bin/sh", "-c", "sleep 600"))
 	r.drain()
 	r.told("deadline")
