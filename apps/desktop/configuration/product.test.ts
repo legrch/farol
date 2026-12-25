@@ -95,10 +95,9 @@ function core(answer: () => SettingsReply | Promise<SettingsReply>) {
         ...(error === undefined ? {} : { error }),
       }),
     asked: () =>
-      link.change.mock.calls.map(([kind, , input, revision]) => ({
+      link.change.mock.calls.map(([kind, , input]) => ({
         kind,
         input: JSON.parse(input) as unknown,
-        ...(revision === undefined ? {} : { revision }),
       })),
   };
 }

@@ -423,11 +423,7 @@ export class ProductConfigurationService {
   }
 
   // One change of the document, asked once.
-  protected ask(
-    kind: string,
-    input: unknown,
-    options: Readonly<{ revision?: number | undefined }> = {},
-  ): Promise<MutationResult> {
+  protected ask(kind: string, input: unknown): Promise<MutationResult> {
     return this.exclusive(async () => {
       if (!this.link) return this.failure("SETTINGS_UNAVAILABLE");
       return this.result(
@@ -435,7 +431,6 @@ export class ProductConfigurationService {
           kind,
           this.now(),
           JSON.stringify(input) ?? "null",
-          options.revision,
         ),
       );
     });
