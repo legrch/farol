@@ -630,7 +630,7 @@ func TestRetirementRecordsTurnsThatWereNeverQueued(t *testing.T) {
 			s, j, previous, replaced := strandedOwner(t)
 			ctx := context.Background()
 			if cancelled {
-				if err := replaced.Cancel(ctx); err != nil {
+				if _, err := cancelOn(s, ctx, replaced.handle, replaced.handle.fixed.OperationID); err != nil {
 					t.Fatal(err)
 				}
 			}

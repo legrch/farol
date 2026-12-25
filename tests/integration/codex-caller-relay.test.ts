@@ -269,22 +269,14 @@ describe("Farol Codex caller relay", () => {
     });
   });
 
-  it("tells the owner when the caller is gone before its receipt is sent", async () => {
+  it("keeps the one result of a caller that was gone before its reply", async () => {
     const relay = await start();
     const gate = signal();
     const invoked = signal();
-    const told = signal();
-    const onImpossible = vi.fn(() => told.raise());
-    const onReceived = vi.fn(async () => "acknowledged" as const);
-    const invokeOwned = vi.fn(async () => {
+    const invoke = vi.fn(async () => {
       invoked.raise();
       await gate.raised;
-      return {
-        status: "known" as const,
-        output: "late",
-        onReceived,
-        onImpossible,
-      };
+      return "late";
     });
     const turn = relay.openTurn({
       identity: {
@@ -294,32 +286,31 @@ describe("Farol Codex caller relay", () => {
         rootTurnId: "turn-gone",
       },
       tools: [command],
-      invoke: async () => "unused",
-      invokeOwned,
+      invoke,
     });
     const socket = createConnection({ path: relay.endpoint.socketPath });
+    const operation = {
+      operation: "invoke" as const,
+      ticket: turn.ticket,
+      binding: turn.binding,
+      operationId: "gone",
+      name: "get_goal",
+      namespace: null,
+      arguments: {},
+    };
     socket.write(
-      `${JSON.stringify({
-        operation: "invoke",
-        ticket: turn.ticket,
-        binding: turn.binding,
-        operationId: "gone",
-        name: "get_goal",
-        namespace: null,
-        arguments: {},
-        token: relay.endpoint.token,
-      })}\n`,
+      `${JSON.stringify({ ...operation, token: relay.endpoint.token })}\n`,
     );
     await invoked.raised;
-    expect(invokeOwned).toHaveBeenCalledTimes(1);
     await new Promise<void>((resolve) => {
       socket.once("close", () => resolve());
       socket.destroy();
     });
     gate.raise();
-    await told.raised;
-    expect(onImpossible.mock.calls).toEqual([["CALLER_RELAY_RECEIPT_UNKNOWN"]]);
-    expect(onReceived).not.toHaveBeenCalled();
+    await expect(
+      new CodexCallerRelayClient(relay.endpoint).request(operation),
+    ).resolves.toMatchObject({ ok: true, output: "late" });
+    expect(invoke).toHaveBeenCalledTimes(1);
   });
 
   it("rejects a client without the private launch credential", async () => {

@@ -31,7 +31,7 @@ export const integrationUnitFiles = Object.freeze([
   "tests/unit/checkpoint-policy.test.mjs",
   "tests/unit/await-phases.test.mjs",
   "tests/unit/desktop-build-defines.test.mjs",
-  "tests/unit/codex-caller-relay-receipt.test.ts",
+  "tests/unit/codex-caller-relay.test.ts",
   "apps/desktop/bridge/browser.test.ts",
   "tests/unit/core-host-context.test.ts",
   "apps/desktop/core/host.test.ts",
@@ -104,7 +104,7 @@ export const unitIntegrationFiles = Object.freeze([
 ]);
 export const fastIntegrationFiles = Object.freeze([
   "tests/integration/agent-delivery.test.ts",
-  "tests/unit/codex-caller-relay-receipt.test.ts",
+  "tests/unit/codex-caller-relay.test.ts",
 ]);
 // One file that kills an update at every step: minutes alone, so it would take
 // the time of the group it stood in.

@@ -158,9 +158,8 @@ func (a *Adapter) job(run func(context.Context) wire.ComputerTunnelDone) (*envel
 	return envelope.ShapedResult("ComputerTunnelJob", wire.ComputerTunnelJob{Job: number}, nil)
 }
 
-// probe asks a file for its version, for the choice of a new client, or only
-// confirms that a saved one is still the same. A choice is judged before the file
-// is run and again after it.
+// probe asks a file for its version, for the choice of a new client. The choice is
+// judged before the file is run and again after it.
 func (a *Adapter) probe(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 	var body wire.ComputerTunnelProbe
 	if !envelope.DecodeRead(r, "ComputerTunnelProbe", &body) {
@@ -169,11 +168,6 @@ func (a *Adapter) probe(ctx context.Context, r envelope.Request) (*envelope.Outc
 	owner, code := a.use(Host{Root: body.Host.Root, Home: body.Host.Home, Temp: body.Host.Temp})
 	if code != "" {
 		return refused(code)
-	}
-	if body.VerifyOnly != nil && *body.VerifyOnly {
-		return a.job(func(ctx context.Context) wire.ComputerTunnelDone {
-			return ended(owner.Verify(ctx, client.TunnelExecutable{Path: body.ExecutablePath, SHA256: value(body.ExpectedSha256)}))
-		})
 	}
 	judge := a.judged()
 	if code := chosen(ctx, judge, false); code != "" {
@@ -231,14 +225,14 @@ func ended(err error) wire.ComputerTunnelDone {
 }
 
 // observe answers the state, with what the caller asked for: the next item of
-// the queue, or one read of the running tunnel. Asked for the readiness and the
-// poll counters together it is the owner's health check, which is judged.
+// the queue, or one read of the running tunnel. Asked whether a runtime is ready
+// it is the owner's health check, which is judged.
 func (a *Adapter) observe(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 	var body wire.ComputerTunnelObserve
 	if !envelope.DecodeRead(r, "ComputerTunnelObserve", &body) {
 		return envelope.InvalidRequest()
 	}
-	if body.Ready != nil && body.Polling != nil && *body.Polling {
+	if body.Ready != nil {
 		return a.check(ctx, *body.Ready)
 	}
 	a.mutex.Lock()
@@ -249,10 +243,6 @@ func (a *Adapter) observe(ctx context.Context, r envelope.Request) (*envelope.Ou
 		next := a.queue.take(ctx, nextWait)
 		answer.Done, answer.Report = next.done, next.report
 	}
-	if body.Ready != nil {
-		ready := owner != nil && owner.Ready(ctx)
-		answer.Ready = &ready
-	}
 	if owner != nil && body.Health != nil && *body.Health {
 		answer.Health = health(owner.Health(ctx))
 	}
@@ -260,9 +250,6 @@ func (a *Adapter) observe(ctx context.Context, r envelope.Request) (*envelope.Ou
 		answer.Polling = polling(owner.Polling(ctx))
 	}
 	answer.State = a.state(owner)
-	if body.Ready != nil {
-		*answer.Ready, answer.Verdict = sampled(answer.State, *body.Ready, *answer.Ready)
-	}
 	return envelope.ShapedResult("ComputerTunnelObservation", answer, nil)
 }
 

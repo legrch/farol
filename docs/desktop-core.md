@@ -928,15 +928,9 @@ lifecycle keeps the durable `request-computer` and `resolve-computer` journal
 entries, because an older journal can hold them.
 
 The Codex caller relay is a different thing and stays. Its client (only
-`tests/support/relay.ts` has one) parses the complete original result before it
-sends one private receipt through the same endpoint. The server checks its
-original bounded operation record and invokes the captured callback at most once;
-the queued callback rechecks turn closure and expiry before it starts any owned
-effect. Socket write/end is not an acknowledgement. Private receipt fields and
-operations stay outside the public MCP schema and result. A lost receipt, callback
-uncertainty or a lost final confirmation never triggers recovery reconnect, result
-replay or another tool execution. No production caller passes its `invokeOwned`
-callback.
+`tests/support/relay.ts` has one) asks one operation at a time; the server keeps
+the answer of each and gives it again to a repeated request, so no tool runs
+twice.
 
 ## Controlled normal desktop Chat
 

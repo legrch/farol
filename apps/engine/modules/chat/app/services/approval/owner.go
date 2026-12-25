@@ -32,19 +32,3 @@ func (o owner) Approve(ctx context.Context, approvalID string, expectedRevision 
 	}
 	return approved.Grant, nil
 }
-
-func (o owner) Revision(ctx context.Context) (uint64, error) {
-	read, err := o.service.Revision(ctx, RevisionQuery{})
-	if err != nil {
-		return 0, err
-	}
-	return read.Revision, nil
-}
-
-func (o owner) Revoke(ctx context.Context, expectedRevision uint64) (uint64, error) {
-	revoked, err := o.service.Revoke(ctx, RevokeCommand{ExpectedRevision: expectedRevision})
-	if err != nil {
-		return 0, err
-	}
-	return revoked.Revision, nil
-}

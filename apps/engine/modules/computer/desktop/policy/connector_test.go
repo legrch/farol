@@ -3,6 +3,7 @@ package policy
 import (
 	"errors"
 	"reflect"
+	"slices"
 	"testing"
 
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -35,16 +36,12 @@ func TestConnectorRowsThroughTheAdapter(t *testing.T) {
 	read(t, "connector-record-cases.json", &table)
 	ran := map[string]bool{}
 	for _, row := range table.Cases {
-		// Invalidation is a step of apply, not a rule of its own.
-		if row.Differs != "" || row.Op == "invalidate" {
+		// These are steps of the other rules, which the domain replays; the
+		// desktop asks for none of them.
+		if row.Differs != "" || slices.Contains([]string{"apply", "invalidate", "retain"}, row.Op) {
 			continue
 		}
 		ran[row.Op] = true
-		for _, name := range []string{"next", "after"} {
-			if written, ok := row.Input[name].(map[string]any); ok {
-				row.Input[name] = widen(written)
-			}
-		}
 		delta, err := apply(t, widen(row.Settings), row.Op, row.Input)
 		answer := any(map[string]any{"delta": delta})
 		var refusal connector.Refusal

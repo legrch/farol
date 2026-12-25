@@ -132,12 +132,12 @@ var keeps = map[string]func(State) (Delta, error){
 		folder := s.Computer.Workspaces[1]
 		return Withdraw(s, []Observation{{WorkspaceID: "b", Root: folder.Root, RootIdentity: *folder.RootIdentity, AccessCheck: folder.AccessCheck, Verified: s.Step.Verified}}, Connector{})
 	},
-	"reload": func(s State) (Delta, error) { return Load(s), nil },
+	"reload": func(s State) (Delta, error) { return settle(s, s), nil },
 	"reload a verification of an unbound folder": func(s State) (Delta, error) {
 		s.Computer.Workspaces = slices.Clone(s.Computer.Workspaces)
 		s.Computer.Workspaces[0].RootIdentity = nil
 		s.Step.Verified = &snapshot.Verification{WorkspaceID: new("a")}
-		return Load(s), nil
+		return settle(s, s), nil
 	},
 }
 
