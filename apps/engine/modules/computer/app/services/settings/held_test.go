@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -542,6 +543,49 @@ func TestAnAnnouncedChangeOfUnknownEndSaysWhereItIsNotMarked(t *testing.T) {
 	answer(t)(s.Announce(mine, AnnounceCommand{Change: removal.Rule}))
 	if got, err := s.Retract(mine, RetractCommand{Unknown: true}); err != nil || got.Code != codeUnconfirmedHeldHere || w.served {
 		t.Fatal(got, w.served, err)
+	}
+}
+
+// The Stop of unknown end still restricts as the change before it is taken back.
+// What is published is withdrawn all the same, so that nothing is served then and
+// nothing is served again once the Stop is over and the hold stays.
+func TestAnAnnouncedChangeOfUnknownEndIsWithdrawnUnderTheStop(t *testing.T) {
+	for name, row := range map[string]struct {
+		mark error
+		code string
+	}{"marked": {nil, ""}, "not marked": {errPort, codeUnconfirmedHeldHere}} {
+		t.Run(name, func(t *testing.T) {
+			s, w := open(t, verified(t))
+			mine := ByOwner(t.Context())
+			answer(t)(s.Publish(mine, PublishCommand{}))
+			w.mark.write = row.mark
+			answer(t)(s.Announce(mine, AnnounceCommand{Change: removal.Rule}))
+			w.withdraw, w.restricted, w.asked = errStop, true, nil
+			got, err := s.Retract(mine, RetractCommand{Unknown: true})
+			if err != nil || got.Code != row.code {
+				t.Fatal(got, err)
+			}
+			nothing := func() {
+				t.Helper()
+				shown, err := s.Snapshot(t.Context(), SnapshotQuery{})
+				if err != nil || !shown.Withheld || shown.Served.Kind != peer.ServedNone || w.served {
+					t.Fatal(shown.Withheld, shown.Served, w.served, err)
+				}
+			}
+			nothing()
+			if asked := w.order(); asked != "withdraw" {
+				t.Fatal(asked)
+			}
+			w.withdraw, w.restricted = nil, false
+			w.now = w.now.Add(roomRetry)
+			answer(t)(s.Restore(t.Context(), RestoreCommand{}))
+			nothing()
+			answer(t)(s.Publish(mine, PublishCommand{}))
+			nothing()
+			if asked := w.order(); asked != "withdraw" {
+				t.Fatal(asked)
+			}
+		})
 	}
 }
 

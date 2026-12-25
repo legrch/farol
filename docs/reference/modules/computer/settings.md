@@ -334,6 +334,8 @@ route or Task source that the core only withdrew in memory is still in it.
   Stop before it ended unknown answers the second code too, in place of the Stop's
   own: `Retract` says that the mark does not stand after it was tried once more.
   Where the access may still be served, the Stop's own code stays.
+  `Retract` ends the publication also while that Stop restricts: the core then
+  refuses every read by its own fence, not only by the unfinished Stop.
 - The disk may hang under the mark, and a withdrawal does not wait for it. Each
   call to the mark runs beside the change, which waits for it at most 2 seconds;
   then the mark counts as not written, with the answers above. One call is under

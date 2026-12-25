@@ -336,8 +336,10 @@ func (s *Service) retain(ctx context.Context, taken settings.Reduction) {
 	if current := s.current(); s.lost() {
 		// The state says what came of it.
 		_ = s.fence(ctx)
-	} else if current != nil && !s.covered(s.floored(current)) {
-		s.serve(ctx)
+	} else if current != nil && !s.covered(s.floored(current)) && s.doubted == nil && s.authority != nil {
+		// Also while a Stop restricts: that refuses every read by itself, but only
+		// for as long as it lasts, and what is shown as served goes at once.
+		_ = s.unpublish(ctx)
 	}
 	s.judge()
 }

@@ -2,6 +2,7 @@ package engine
 
 import (
 	"encoding/json"
+	"net"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -352,6 +353,32 @@ func TestANarrowingWhoseStopIsNotRecordedOutlivesARelaunch(t *testing.T) {
 	next.end(t)
 }
 
+// withdrawable reads a file through the connector that runs and the folder through the
+// window, and answers a check that neither is served any more: the connector is
+// gone, and the publication the window held then opens nothing.
+func (e *engine) withdrawable(t *testing.T) (ended func()) {
+	t.Helper()
+	c := e.joins()
+	c.discover()
+	c.read("notes.txt")
+	c.ok("computer.member.leave", wire.ComputerMemberLeave{}, "")
+	shown := data[wire.SettingsDocumentState](t, "SettingsDocumentState",
+		e.ok("computer.settings.document.next", wire.SettingsDocumentNext{After: "0", DeadlineMillis: soon(time.Second)}, ""))
+	if shown.Publication == nil {
+		t.Fatalf("nothing is published: %+v", shown)
+	}
+	listing := wire.ComputerSettingsListRequest{Publication: *shown.Publication, WorkspaceId: e.fx.folder, RelativePath: "."}
+	e.ok("computer.settings.list", listing, "")
+	return func() {
+		t.Helper()
+		if stream, err := net.Dial("unix", c.opened.Endpoint.SocketPath); err == nil {
+			_ = stream.Close()
+			t.Fatal("the connector still answers")
+		}
+		e.refused("computer.settings.list", listing, "")
+	}
+}
+
 // The same narrowing where the disk takes neither the stopped settings nor the
 // mark: the answer says that a restart may give the access back, and the next
 // start knows nothing of the narrowing.
@@ -364,6 +391,7 @@ func TestANarrowingWhoseStopIsNeitherRecordedNorMarkedSaysSo(t *testing.T) {
 		return command("computer.update-file-policy", "policy", map[string]any{"filePolicy": policy}, "filePolicy")
 	}
 	fx := newFixture(t)
+	fx.write(t, "workspace/notes.txt", "kept\n")
 	client := fx.standIn(t)
 	e := fx.start(t)
 	e.approve(fx.workspace, "read")
@@ -371,6 +399,7 @@ func TestANarrowingWhoseStopIsNeitherRecordedNorMarkedSaysSo(t *testing.T) {
 	e.push(client, false)
 	e.choose(client)
 	e.connects("connect")
+	ended := e.withdrawable(t)
 	must(t, os.Chmod(fx.state, 0o500))
 	t.Cleanup(func() { _ = os.Chmod(fx.state, 0o700) })
 	made := e.changed(e.ok("computer.authority.change", policy(""), "narrow"))
@@ -379,6 +408,8 @@ func TestANarrowingWhoseStopIsNeitherRecordedNorMarkedSaysSo(t *testing.T) {
 		made.State.Withheld == nil || made.State.Served != "none" {
 		t.Fatalf("%s %s, %+v", made.Status, value(made.Code), made)
 	}
+	// The Stop is not finished and restricts for as long as this engine lives.
+	ended()
 	e.kill(t)
 	if !strings.Contains(string(fx.saved(t)), `"approved-roots-v1"`) || fx.marked(t) != "" {
 		t.Fatalf("the mark %q beside %s", fx.marked(t), fx.saved(t))
@@ -400,6 +431,7 @@ func TestANarrowingWhoseMarkHangsUnderAnUnrecordedStopSaysSo(t *testing.T) {
 	}
 	fx := newFixture(t)
 	faults := newDisk(t, fx)
+	fx.write(t, "workspace/notes.txt", "kept\n")
 	client := fx.standIn(t)
 	e := fx.start(t)
 	e.approve(fx.workspace, "read")
@@ -407,6 +439,7 @@ func TestANarrowingWhoseMarkHangsUnderAnUnrecordedStopSaysSo(t *testing.T) {
 	e.push(client, false)
 	e.choose(client)
 	e.connects("connect")
+	ended := e.withdrawable(t)
 	faults.arm(&saving, noSpace)
 	free := faults.hang(t, step{"rename", heldMark, 1})
 	made := e.changed(e.ok("computer.authority.change", policy(""), "narrow"))
@@ -414,6 +447,7 @@ func TestANarrowingWhoseMarkHangsUnderAnUnrecordedStopSaysSo(t *testing.T) {
 		made.Recorded || made.State.Withheld == nil || made.State.Served != "none" {
 		t.Fatalf("%s %s, %+v; %v", made.Status, value(made.Code), made, came)
 	}
+	ended()
 	if fx.marked(t) != "" {
 		t.Fatalf("the mark %q", fx.marked(t))
 	}
@@ -424,6 +458,7 @@ func TestANarrowingWhoseMarkHangsUnderAnUnrecordedStopSaysSo(t *testing.T) {
 	if again.State.Withheld == nil || again.State.Served != "none" {
 		t.Fatalf("%s %s, %+v", again.Status, value(again.Code), again.State)
 	}
+	ended()
 	e.kill(t)
 	next, answer := fx.relaunched(t)
 	closed(t, answer)
