@@ -152,7 +152,10 @@ beforeAll(async () => {
         );
         sent.push(rest);
         const reply = replies.shift();
-        if (!reply || reply.status === 0) return socket.destroy();
+        if (!reply || reply.status === 0) {
+          socket.destroy();
+          return;
+        }
         socket.write(
           [
             `HTTP/1.1 ${reply.status} Fixture`,
@@ -162,7 +165,8 @@ beforeAll(async () => {
           ].join("\r\n"),
         );
         for (const chunk of reply.chunks) socket.write(chunk);
-        socket.end();
+        if (reply.chunks.length === 0) socket.end();
+        else void taken.then(() => socket.end());
       });
     },
   );
@@ -207,11 +211,11 @@ it.each(table.cases)("$name", async (row) => {
     verifyPackage: () => Promise.reject(new Error("no package here")),
   });
   const whole = row.replies.at(-1)?.chunks.join("") ?? "";
-  let took = () => undefined as void;
-  taken =
-    row.left === "empty"
-      ? new Promise((resolve) => (took = resolve))
-      : new Promise((resolve) => setTimeout(resolve, 25));
+  let took: () => void = () => undefined;
+  taken = new Promise((resolve) => {
+    if (row.left === "empty") took = resolve;
+    else setTimeout(resolve, 25);
+  });
   if (row.left === undefined) {
     const got = await transport.fetchJson(row.url, row.limit);
     expect(got).toEqual(

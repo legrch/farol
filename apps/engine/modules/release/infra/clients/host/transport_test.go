@@ -121,7 +121,7 @@ func (g *github) requests() []string {
 // names lead, and that this one certificate is trusted.
 func trusting(address string, certificate []byte) *Client {
 	c := New()
-	c.http.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
+	c.dial = func(ctx context.Context, network, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, network, address)
 	}
 	if certificate != nil {

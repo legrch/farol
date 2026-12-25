@@ -73,7 +73,12 @@ func TestAPeerThatNeverAnswersEndsWithTheTime(t *testing.T) {
 				t.Errorf("answer = %+v after %v", got, took)
 			}
 			_ = listener.Close()
-			<-ended
+			// The request took its connection with it, unfinished handshake or not.
+			select {
+			case <-ended:
+			case <-time.After(10 * time.Second):
+				t.Error("the connection outlived its request")
+			}
 		})
 	}
 }

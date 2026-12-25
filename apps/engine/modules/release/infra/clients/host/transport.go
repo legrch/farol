@@ -37,6 +37,7 @@ var trustVariables = []string{"SSL_CERT_FILE", "SSL_CERT_DIR"}
 // have; its fields exist for the tests of this package.
 type Client struct {
 	http                      *http.Transport
+	dial                      func(ctx context.Context, network, address string) (net.Conn, error)
 	documentTime, archiveTime time.Duration
 	now                       func() time.Time
 }
@@ -45,20 +46,40 @@ type Client struct {
 func New() *Client {
 	var protocols http.Protocols
 	protocols.SetHTTP1(true)
-	return &Client{
+	c := &Client{
 		http: &http.Transport{
 			Proxy:                  nil,
-			DialContext:            (&net.Dialer{}).DialContext,
 			TLSClientConfig:        &tls.Config{MinVersion: tls.VersionTLS12},
 			DisableKeepAlives:      true,
 			DisableCompression:     true,
 			MaxResponseHeaderBytes: maxHeaderBytes,
 			Protocols:              &protocols,
 		},
+		dial:         (&net.Dialer{}).DialContext,
 		documentTime: documentTime,
 		archiveTime:  archiveTime,
 		now:          time.Now,
 	}
+	c.http.DialContext = c.connect
+	return c
+}
+
+// requestKey names the context of the request that a connection is made for.
+type requestKey struct{}
+
+// connect ends a connection with its one request. The transport lets a dial and
+// its TLS handshake outlive the request, for a next one to use; there is none,
+// and a peer that never completes a handshake would hold it for ever.
+func (c *Client) connect(ctx context.Context, network, address string) (net.Conn, error) {
+	if request, ok := ctx.Value(requestKey{}).(context.Context); ok {
+		ctx = request
+	}
+	connection, err := c.dial(ctx, network, address)
+	if err != nil {
+		return nil, err
+	}
+	context.AfterFunc(ctx, func() { _ = connection.Close() })
+	return connection, nil
 }
 
 func trusted() bool {
@@ -121,7 +142,7 @@ func (c *Client) ask(ctx context.Context, url string, whole time.Duration) (*ans
 		return nil, download.Refuse(selection.Interrupted, download.ReasonCancelled)
 	}
 	bounded, cancel := context.WithTimeout(ctx, whole)
-	request, err := http.NewRequestWithContext(bounded, http.MethodGet, url, nil)
+	request, err := http.NewRequestWithContext(context.WithValue(bounded, requestKey{}, bounded), http.MethodGet, url, nil)
 	if err != nil {
 		cancel()
 		return nil, download.Refuse(selection.NetworkFailure, download.ReasonAddress)
