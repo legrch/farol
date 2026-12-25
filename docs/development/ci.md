@@ -176,6 +176,8 @@ One macOS runner is used per pull request. The Darwin core gate stays in
 (a separate Mac job measured slower than the single job it replaced), and
 because every macOS job waits for runner capacity and counts against the
 account's concurrent macOS limit.
+Its limit is 60 minutes: at 25 the job was cut off within the Go checks of pull
+requests 594, 595 and 597 and gave no result.
 
 `checks`, `portable`, the core parts and `native` require, right after `setup-ci`, that the
 checked-out `HEAD` is `GITHUB_SHA` (for a pull request, the commit the checkout
