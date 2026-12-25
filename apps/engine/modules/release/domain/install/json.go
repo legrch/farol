@@ -7,7 +7,8 @@ import (
 )
 
 // object decodes a JSON object with exactly the required keys and no key
-// outside required and optional. No key is named twice at any depth. The installed startup consumer parses the
+// outside required and optional. The bytes are UTF-8 with paired surrogates, and
+// no key is named twice at any depth. The installed startup consumer parses the
 // same shapes; keep these checks aligned with SavedReceipt, Journal and
 // parseRetainedGithubReleaseManifest.
 func object(raw []byte, required, optional []string) (map[string]json.RawMessage, bool) {

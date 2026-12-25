@@ -304,8 +304,8 @@ from the real adapter (`release-update-wire.json`, written again with `-record`)
   A completed verified download still reaches Retain after Close. Caller wait
   expiry returns uncertainty; it cannot claim cleanup or helper termination.
   Retain owns its original bounded native budget, never a refreshed hop deadline.
-- Helper absence requires exact recorded PID/process-start observation. A null
-  original start cannot settle a present PID; absence alone without a recorded
+- Helper absence requires a fresh observation of the exact recorded PID. A present
+  PID never settles, whatever start it shows; absence alone without a recorded
   helper proves nothing. Unknown and permission errors remain blocked.
 
 `domain/testdata/recovery.json` contains symbolic, independent crash vectors;

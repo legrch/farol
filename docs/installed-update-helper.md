@@ -159,8 +159,10 @@ operation, ordinary installer/adoption authentication applies instead.
 
 Exact content means digest, version, and build ID together. The running process
 must match that accepted build ID and version, with its executable resources
-independently captured/verified. Clean process absence or verified PID reuse
-confirms that the recorded original helper has ended. Missing identity,
+independently captured/verified. Only a clean process absence
+confirms that the recorded original helper has ended: a present PID with another
+start text stays unknown, because `ps` prints the start in the reader's locale and
+zone. Missing identity,
 unreadable process status, or a live helper never permits settlement. A pending
 restore has its own helper: the ended original apply helper cannot stand in for
 it. A proved not-started restore is reconciled separately without replay.

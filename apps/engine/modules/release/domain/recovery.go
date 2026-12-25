@@ -1,5 +1,7 @@
 package domain
 
+import "github.com/legrch/farol/apps/engine/modules/release/domain/check"
+
 // Build is measured accepted bundle identity, never a version-label-only claim.
 type Build struct {
 	Digest  string
@@ -103,7 +105,7 @@ func validHex(s string, n int) bool {
 	return true
 }
 func validBuild(b Build) bool {
-	return b.Version != "" && len(b.Version) <= 128 && validHex(b.Digest, 64) && validHex(b.BuildID, 64)
+	return check.Fits(b.Version, 1, 128) && validHex(b.Digest, 64) && validHex(b.BuildID, 64)
 }
 func same(b *Build, expected Build) bool { return b != nil && *b == expected }
 
