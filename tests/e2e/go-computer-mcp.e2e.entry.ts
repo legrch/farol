@@ -19,7 +19,12 @@ import type { BrowserDriver } from "../../apps/desktop/bridge/browser.ts";
 import { parseCoreArtifactDeclaration } from "../../apps/desktop/bridge/attested.ts";
 import type { Client } from "../../apps/desktop/bridge/client.ts";
 import { loadConnectorLaunch } from "../../apps/desktop/bridge/connector-launch.ts";
-import { connectStandIn, launchFiles, standIn } from "../support/connect.ts";
+import {
+  connectStandIn,
+  launchFiles,
+  restoreLaunch,
+  standIn,
+} from "../support/connect.ts";
 import {
   approving,
   openSettingsCore,
@@ -826,6 +831,7 @@ export async function run(input: {
     );
     observations.push({ stage: "diagnostic-and-remove-original-observation" });
     diagnostics.step("ACCESS_WITHDRAWAL");
+    const launchBytes = await fs.readFile(launchFile);
     await diagnostics.stage(
       "go-withdraw",
       BUDGETS.request,
@@ -859,36 +865,76 @@ export async function run(input: {
       status: "connector-stopped",
     });
     await peer.close();
-    // No later call reaches the folder: while the core still runs, whoever starts
-    // the adapter again on the same launch file gets none that serves a tool.
+    // An adapter that is started again on the launch file of the connector that
+    // is gone. Go removes that file, and without it the adapter ends in its
+    // loader, which says nothing of the connector. So the very file is put back:
+    // the adapter ends where nothing serves the address, and a listener of the
+    // journey's own shows that it comes that far, once, and tries nothing else.
+    const refused = async (stage: string) => {
+      const again = spawnPeer(launchFile);
+      await diagnostics.stage(
+        stage,
+        BUDGETS.initialize,
+        "MCP_STARTUP_TERMINAL_UNKNOWN",
+        () => again.requireStartupFailure(),
+      );
+      await again.close(1);
+    };
+    const refusedAtItsAddress = async (stage: string) => {
+      const restored = await restoreLaunch(launchFile, launchBytes);
+      try {
+        expecting("RESTORED_LAUNCH_DIFFERS", () =>
+          assert.equal(loadConnectorLaunch(launchFile).sha256, launchSha256),
+        );
+        await refused(`${stage}-unserved`);
+        const came = await restored.witness();
+        await refused(`${stage}-witnessed`);
+        const reached = await came();
+        expecting("ADAPTER_REACHED_NO_ADDRESS", () =>
+          assert.deepEqual(reached, { connections: 1, hellos: 1 }),
+        );
+        return reached;
+      } finally {
+        await restored.remove();
+      }
+    };
     diagnostics.step("WITHDRAWN_CONNECTOR_REFUSAL");
-    const withdrawn = spawnPeer(launchFile);
-    await diagnostics.stage(
-      "mcp-withdrawn-refusal",
-      BUDGETS.initialize,
-      "MCP_STARTUP_TERMINAL_UNKNOWN",
-      () => withdrawn.requireStartupFailure(),
+    const left = async (name: string) =>
+      fs.lstat(name).then(
+        () => "kept",
+        (error: NodeJS.ErrnoException) => {
+          if (error.code === "ENOENT") return "removed";
+          throw error;
+        },
+      );
+    const withdrawn = {
+      stage: "withdrawn-launch",
+      launchFile: await left(launchFile),
+      root: await left(path.dirname(launchFile)),
+    };
+    observations.push(withdrawn);
+    // The Stop proved the tunnel's client gone, so Go keeps neither.
+    expecting("LAUNCH_ROOT_KEPT", () =>
+      assert.deepEqual(
+        [withdrawn.launchFile, withdrawn.root],
+        ["removed", "removed"],
+      ),
     );
-    await withdrawn.close(1);
-    observations.push({ stage: "withdrawn-connector-refused" });
+    // The core still runs.
+    observations.push({
+      stage: "withdrawn-connector-refused",
+      reached: await refusedAtItsAddress("mcp-withdrawn"),
+    });
     diagnostics.step("HOST_CLOSE");
     await closeHost();
     // One new connection to a known closed selected backend must fail. No tool
     // request/effect is submitted, and the legacy adapter cannot replace it.
     diagnostics.step("CLOSED_CORE_REFUSAL");
-    await diagnostics.checkpoint("mcp-unavailable-spawn-before");
-    const unavailable = spawnPeer(launchFile);
-    await diagnostics.checkpoint("mcp-unavailable-spawn-after");
-    await diagnostics.stage(
-      "mcp-startup-refusal",
-      BUDGETS.initialize,
-      "MCP_STARTUP_TERMINAL_UNKNOWN",
-      () => unavailable.requireStartupFailure(),
-    );
-    await unavailable.close(1);
+    const reached = await refusedAtItsAddress("mcp-closed-core");
     assert.equal(providerCalls, 0);
     observations.push({
       stage: "closed-backend-refused-no-fallback",
+      reached,
       providerCalls,
     });
     passed = true;
