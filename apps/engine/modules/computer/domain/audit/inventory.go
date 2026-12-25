@@ -2573,7 +2573,6 @@ unqualified
 unreachable
 unresolved
 unverified
-update_delivery_lost
 withdraw_intent
 wrong_backend_identity
 `

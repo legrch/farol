@@ -577,8 +577,6 @@ export const unknownCodes = [
   "UPDATE_STAGING_FAILED",
   "UPDATE_UNCLASSIFIED",
   "UPDATE_WRITE_REFUSED",
-  // The engine that brought an update in is gone, or its answer is.
-  "update_delivery_lost",
   // Context owner failures: what they asked of a page may have happened.
   "context_session_job_failed",
   // Launch root owners: a change or a command may have happened.

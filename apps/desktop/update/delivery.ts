@@ -233,7 +233,7 @@ const kept = ({ handle, downloadId, manifest }: KeptArchive) => ({
 
 const imageBody = (image: ReleaseDeliveryImage) => image as unknown as Json;
 
-const unanswered = () => new BridgeError("unknown", "update_delivery_lost");
+const unanswered = () => new BridgeError("unknown", "invalid_response");
 
 /** An effect that runs at most once; null when Go never had room for it. */
 async function once(core: Core, method: string, body: Json) {
