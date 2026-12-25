@@ -1856,7 +1856,6 @@ export const refusedCodes = [
   "timestamp_overflow",
   "too_large",
   "transport_unavailable",
-  "trust",
   // Asked evidence of a turn that is not seen to have ended: nothing was read.
   "turn_not_seen_ended",
   "type",

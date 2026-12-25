@@ -299,7 +299,7 @@ func TestOnlyTheSystemIsTrusted(t *testing.T) {
 	for _, name := range trustVariables {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv(name, certificate)
-			if _, failure := server.client().open(t.Context(), page, 100, time.Minute); failure == nil || failure.Reason != download.ReasonTrust {
+			if _, failure := server.client().open(t.Context(), page, 100, time.Minute); failure == nil || failure.Reason != download.ReasonNetwork {
 				t.Errorf("trust from the environment gave %v", failure)
 			}
 		})

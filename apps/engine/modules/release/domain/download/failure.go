@@ -12,7 +12,6 @@ const (
 	ReasonRedirect  Reason = "redirect"
 	ReasonStatus    Reason = "http_status"
 	ReasonNetwork   Reason = "network"
-	ReasonTrust     Reason = "trust"
 	ReasonCancelled Reason = "cancelled"
 	ReasonTimeout   Reason = "timeout"
 	ReasonLength    Reason = "content_length"
