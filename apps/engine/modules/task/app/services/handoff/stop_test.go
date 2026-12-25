@@ -221,6 +221,34 @@ func TestAStopOfATurnThatHasEndedSaysSo(t *testing.T) {
 	}
 }
 
+// Codex told that the turn ended, and still lists it as running. The journal has that
+// report also for a later run, and no way of a stop goes past it.
+func TestATurnReportedAsEndedIsNotStoppedWhateverCodexLists(t *testing.T) {
+	for _, restarted := range []bool{false, true} {
+		e := start(t)
+		id := e.created("op")
+		if s := e.status(id); !s.Capabilities.Cancel {
+			t.Fatal("a running turn takes no stop", s)
+		}
+		if err := e.codex.report("op", task.ExecutionEvent{EventID: "end", Kind: task.ProviderTerminal, ReportedLifecycle: task.Completed}); err != nil {
+			t.Fatal(err)
+		}
+		if restarted {
+			e = e.restart()
+		}
+		if s := e.status(id); s.Capabilities.Cancel || s.Row.Lifecycle != task.Running {
+			t.Fatal("a stop is offered", s)
+		}
+		stored := e.bytes()
+		if out, err := e.Stop(context.Background(), stopping(id, "op", "stop")); !errors.Is(err, task.ErrState) || e.codex.sent() != 1 || !bytes.Equal(stored, e.bytes()) {
+			t.Fatal(out, err)
+		}
+		if out, err := e.owner(&ownerWay{e: e}).Stop(context.Background(), pressing(id, "press")); !errors.Is(err, task.ErrState) || e.codex.sent() != 1 || !bytes.Equal(stored, e.bytes()) {
+			t.Fatal(out, err)
+		}
+	}
+}
+
 func TestATurnThatIsNotKnownCannotBeStopped(t *testing.T) {
 	e := start(t)
 	e.codex.lost = "thread"

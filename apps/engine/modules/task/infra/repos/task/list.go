@@ -36,17 +36,7 @@ func (j *Filesystem) List(ctx context.Context) ([]repo.ProfileTask, error) {
 	for _, id := range slices.Sorted(maps.Keys(image.Tasks)) {
 		snapshot := image.Tasks[id]
 		rows = append(rows, repo.ProfileTask{Snapshot: snapshot, Pending: image.Operations[snapshot.Pending].Intent.Action, Started: started[id], Seen: seen[id],
-			Reported: reported(image.Operations[snapshot.Task.DispatchID].Events.Events)})
+			Reported: image.Operations[snapshot.Task.DispatchID].Events.Reported()})
 	}
 	return rows, nil
-}
-
-// reported is the last end among the events of one turn.
-func reported(events []task.ExecutionEvent) (ended task.Lifecycle) {
-	for _, event := range events {
-		if event.Kind == task.ProviderTerminal {
-			ended = event.ReportedLifecycle
-		}
-	}
-	return ended
 }

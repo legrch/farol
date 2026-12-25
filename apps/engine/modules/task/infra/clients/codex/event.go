@@ -21,6 +21,7 @@ type eventRoute struct {
 }
 
 var _ client.ObservedProvider = (*Client)(nil)
+var _ client.EndWitness = (*Client)(nil)
 
 // DispatchObserved uses the same producer and RPC effects as Dispatch. The
 // pending turn's compact facts are released only AFTER durable exact lineage.
@@ -209,6 +210,13 @@ func (c *Client) notification(m map[string]json.RawMessage) error {
 		return err
 	}
 	return mapper.Record(c.lifetime, route.sequence, raw)
+}
+
+// Ended is the last turn whose end this client was told.
+func (c *Client) Ended() task.Reference {
+	c.eventMu.Lock()
+	defer c.eventMu.Unlock()
+	return c.ended
 }
 
 // Caller holds eventMu. This transient value-only check does not replace or

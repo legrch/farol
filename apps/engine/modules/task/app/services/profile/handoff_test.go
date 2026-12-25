@@ -73,6 +73,13 @@ func (f *handoffFixture) run(t *testing.T, scope capability.HandoffScope, action
 	return f.handoff.Dispatch(context.Background(), scope, capability.HandoffEffect{Action: action, OperationID: "operation", TaskID: scope.Turn.TaskID})
 }
 
+// stop dispatches one claimed stop of exactly this turn.
+func (f *handoffFixture) stop(t *testing.T, scope capability.HandoffScope, turn task.Reference) (task.Receipt, error) {
+	t.Helper()
+	defer f.claim(t, "operation")()
+	return f.handoff.Dispatch(context.Background(), scope, capability.HandoffEffect{Action: task.Cancel, OperationID: "operation", TaskID: scope.Turn.TaskID, Expected: turn})
+}
+
 // boundary calls the client's hook from inside a dispatch, where the client
 // stands before its first byte.
 func (f *handoffFixture) boundary(t *testing.T, action task.Action, change func(*fixtureRoute, *task.Intent)) error {
@@ -461,6 +468,64 @@ func TestAStopThatWasRefusedCostsItsClient(t *testing.T) {
 		if _, err := f.run(t, f.scope("task"), action); err != nil || len(f.opened) != 1+closes {
 			t.Fatal(action, "the next press met the same client", err, len(f.opened))
 		}
+	}
+}
+
+// A client was told that the turn ended, and the journal was not. Codex may list the
+// turn as running all the same: no press sends a stop for it, over that client or a
+// later one. The end of another turn holds no stop back.
+func TestAStopIsNotAskedForATurnWhoseEndAClientWasTold(t *testing.T) {
+	turn := task.Reference{ThreadID: "thread", TurnID: "turn"}
+	for name, c := range map[string]struct {
+		told    task.Reference
+		renewed bool
+		refused bool
+	}{
+		"the client is there":  {told: turn, refused: true},
+		"the grant is renewed": {told: turn, renewed: true, refused: true},
+		"another turn ended":   {told: task.Reference{ThreadID: "thread", TurnID: "before"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newHandoffFixture(t)
+			scope := f.scope("task")
+			if _, err := f.run(t, scope, task.Create); err != nil {
+				t.Fatal(err)
+			}
+			applied := 0
+			f.apply = func(context.Context, capability.HandoffEffect) (task.Receipt, error) {
+				applied++
+				return task.Receipt{State: task.Known}, nil
+			}
+			f.opened[0].ended = c.told
+			if c.renewed {
+				scope.Grant.Selection = fixtureSelection{binding: fixtureBinding(), socket: "renewed"}
+			}
+			for range 2 {
+				_, err := f.stop(t, scope, turn)
+				if c.refused && (err != task.ErrState || applied != 0) || !c.refused && (err != nil || applied == 0) {
+					t.Fatal(err, applied)
+				}
+			}
+		})
+	}
+}
+
+// The end is told while a stop is refused, and that refusal costs the client.
+func TestAClientGivenUpLeavesTheEndItWasTold(t *testing.T) {
+	f := newHandoffFixture(t)
+	scope, turn, applied := f.scope("task"), task.Reference{ThreadID: "thread", TurnID: "turn"}, 0
+	receipt := task.Receipt{State: task.Rejected, Code: "CODEX_ACTIVE_TURN_REQUIRED"}
+	f.apply = func(context.Context, capability.HandoffEffect) (task.Receipt, error) {
+		applied++
+		f.opened[0].ended, f.found = turn, &repo.Operation{Receipt: receipt, Settled: true}
+		return receipt, nil
+	}
+	if got, err := f.stop(t, scope, turn); err != nil || got != receipt || f.opened[0].closes != 1 {
+		t.Fatal(got, err, f.opened[0].closes)
+	}
+	f.found = nil
+	if _, err := f.stop(t, scope, turn); err != task.ErrState || applied != 1 {
+		t.Fatal("a stop of a turn known to have ended was asked", err, applied)
 	}
 }
 

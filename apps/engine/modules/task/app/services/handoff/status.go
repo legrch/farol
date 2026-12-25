@@ -87,7 +87,8 @@ func (s *Service) Status(ctx context.Context, q StatusQuery) (*StatusResult, err
 // while an outcome is unknown, no message after a restart or an unknown outcome,
 // which both end the admission, and none for a task of a volume that was
 // renumbered since: Codex is written to only under the binding the task was
-// started with.
+// started with. A turn whose end was reported takes no stop, although Codex may
+// still list it as running.
 func (s *Service) now(ctx context.Context, grant *capability.HandoffGrant, found *repo.Snapshot) task.Capabilities {
 	if found.Task.Binding != grant.Selection.Binding() {
 		return task.Capabilities{}
@@ -96,8 +97,15 @@ func (s *Service) now(ctx context.Context, grant *capability.HandoffGrant, found
 	return task.Capabilities{
 		Continue: settled && found.Task.Allows(task.Continue, granted),
 		Message:  settled && found.Task.Allows(task.Message, granted) && s.d.Lifetime.Standing(ctx, scope(grant, found.Task.Admission.Binding).Turn),
-		Cancel:   found.Task.Allows(task.Cancel, granted),
+		Cancel:   found.Task.Allows(task.Cancel, granted) && !s.reported(ctx, found.Task.DispatchID),
 	}
+}
+
+// reported says that the journal has the end of a turn, or cannot say that it has
+// not.
+func (s *Service) reported(ctx context.Context, dispatchID string) bool {
+	op, err := s.d.Journal.Lookup(ctx, dispatchID)
+	return err != nil || op != nil && op.Events.Reported().Terminal()
 }
 
 type ResultQuery struct {

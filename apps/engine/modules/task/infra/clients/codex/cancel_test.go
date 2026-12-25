@@ -565,6 +565,9 @@ func TestSourceOnlyControlOfATurnSeenToEndIsRefused(t *testing.T) {
 			if err != nil || r.State != task.Rejected || r.Code != "CODEX_ACTIVE_TURN_REQUIRED" || len(f.seen("turn/steer"))+len(f.seen("turn/interrupt")) != 0 {
 				t.Fatalf("control of an ended turn: %+v %v", r, err)
 			}
+			if err := c.Close(context.Background()); err != nil || c.Ended() != completeRef() {
+				t.Fatal("a closed client lost the end it was told", c.Ended(), err)
+			}
 		})
 	}
 }

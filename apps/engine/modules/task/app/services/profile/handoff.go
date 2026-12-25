@@ -36,6 +36,9 @@ type served struct {
 	grant *capability.HandoffGrant
 	// spent is the latest epoch of a turn that was forgotten.
 	spent uint64
+	// ended is the last turn whose end a closed client was told. The journal may
+	// lack that report, and Codex may list the turn as running for a while.
+	ended task.Reference
 }
 
 // observer is the client that may only read.
@@ -148,6 +151,9 @@ func (h *Handoff) Dispatch(ctx context.Context, in capability.HandoffScope, effe
 func (h *Handoff) effect(ctx context.Context, in capability.HandoffScope, record *owned, effect capability.HandoffEffect) (receipt task.Receipt, reused bool, err error) {
 	s := h.profile
 	s.retire(ctx, in, record)
+	if effect.Action == task.Cancel && s.over(record, effect.Expected) {
+		return task.Receipt{}, false, task.ErrState
+	}
 	s.d.Gate.Lock()
 	if s.d.Closed.Load() {
 		s.d.Gate.Unlock()
@@ -399,7 +405,34 @@ func (s *Service) drop(ctx context.Context, record *owned) {
 	client := record.client
 	record.client = nil
 	s.d.Gate.Unlock()
+	s.part(ctx, record, client)
+}
+
+// part closes a client its task has given up, and keeps what it was told of an end.
+func (s *Service) part(ctx context.Context, record *owned, client clientport.ProfileClient) {
 	_ = s.release(ctx, client)
+	if at := ended(client); at != (task.Reference{}) {
+		s.d.Gate.Lock()
+		record.served.ended = at
+		s.d.Gate.Unlock()
+	}
+}
+
+// ended is zero for a client that is told of no end.
+func ended(client clientport.ProfileClient) task.Reference {
+	if witness, ok := client.(clientport.EndWitness); ok {
+		return witness.Ended()
+	}
+	return task.Reference{}
+}
+
+// over says that a client of the task, this one or one before, was told that
+// exactly this turn ended.
+func (s *Service) over(record *owned, turn task.Reference) bool {
+	s.d.Gate.Lock()
+	client, before := record.client, record.served.ended
+	s.d.Gate.Unlock()
+	return turn != (task.Reference{}) && (before == turn || ended(client) == turn)
 }
 
 // retire closes, before an effect, this task's client when the grant was renewed
@@ -408,19 +441,19 @@ func (s *Service) drop(ctx context.Context, record *owned) {
 // passes the write boundary.
 func (s *Service) retire(ctx context.Context, in capability.HandoffScope, record *owned) {
 	s.d.Gate.Lock()
-	var idle []clientport.ProfileClient
+	idle := map[*owned]clientport.ProfileClient{}
 	for _, other := range s.tasks {
 		if other.client == nil || other.served == nil {
 			continue
 		}
 		if other == record && record.selection != in.Grant.Selection || other != record && other.served.operation == "" {
-			idle = append(idle, other.client)
+			idle[other] = other.client
 			other.client = nil
 		}
 	}
 	s.d.Gate.Unlock()
-	for _, client := range idle {
-		_ = s.release(ctx, client)
+	for other, client := range idle {
+		s.part(ctx, other, client)
 	}
 }
 
