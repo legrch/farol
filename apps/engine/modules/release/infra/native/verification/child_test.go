@@ -118,6 +118,44 @@ func TestACallerThatGivesUpEndsTheChild(t *testing.T) {
 	}
 }
 
+func TestACancelBetweenTheChildrenIsNoVerdict(t *testing.T) {
+	for name, change := range map[string]func(*extraction, context.CancelFunc){
+		"before the verifier": func(_ *extraction, cancel context.CancelFunc) { cancel() },
+		"while the tools are looked at again": func(x *extraction, cancel context.CancelFunc) {
+			x.tools.Recheck = func(ctx context.Context) error {
+				cancel()
+				return ctx.Err()
+			}
+		},
+		"as the verifier is started": func(x *extraction, cancel context.CancelFunc) {
+			// The announcement asks for the time, right before the start.
+			x.now = func() time.Time {
+				cancel()
+				return time.Now()
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := newBench(t, []byte("archive"), wrote, "")
+			x := b.begin(t)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			if _, err := x.Extract(ctx); err != nil {
+				t.Fatal(err)
+			}
+			change(x, cancel)
+			_, err := x.Measure(ctx, selection.Manifest{Version: "0.6.0", BuildVersion: "7", Channel: selection.Stable})
+			expect(t, err, selection.Interrupted, false)
+			if children := x.record(t).Children; len(children) != 1 {
+				t.Errorf("the verifier ran: %+v", children)
+			}
+			if err := x.Remove(); err != nil || len(b.left(t)) != 0 {
+				t.Errorf("%v, left %v", err, b.left(t))
+			}
+		})
+	}
+}
+
 func TestAChildThatIsNotKnownToHaveEndedKeepsItsFiles(t *testing.T) {
 	// What the script started outlives it and holds its output, so its end is not
 	// known when the grace is over.

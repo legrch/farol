@@ -3,6 +3,7 @@
 package verification
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -69,10 +70,16 @@ func observe(ctx context.Context, pid int64) (client.ProcessObservation, error) 
 	return p.Observe(ctx, time.Now().Add(3*time.Second))
 }
 
+// systemZone is the zone of the machine now, which every new ps prints in. The one
+// that Go loaded for this process stays what it was when the machine moves.
+func systemZone() ([]byte, error) { return os.ReadFile("/etc/localtime") }
+
 // start is what the lease says of a process that runs now; present is false when
-// there is none.
+// there is none. The start has no instant when the zone could not be read, or
+// changed around the reading.
 func (e *Extractions) start(ctx context.Context, pid int64) (child lease.Child, present bool, err error) {
 	child.PID = pid
+	before, unread := e.zone()
 	seen, err := e.observe(ctx, pid)
 	switch {
 	case err != nil:
@@ -83,8 +90,14 @@ func (e *Extractions) start(ctx context.Context, pid int64) (child lease.Child, 
 		return child, false, errStart
 	}
 	child.Started = &seen.Start
-	if at, ok := lease.Instant(seen.Start, e.zone); ok {
-		child.StartedAt = &at
+	after, unreadAfter := e.zone()
+	if unread != nil || unreadAfter != nil || !bytes.Equal(before, after) {
+		return child, true, nil
+	}
+	if zone, err := time.LoadLocationFromTZData("", after); err == nil {
+		if at, ok := lease.Instant(seen.Start, zone); ok {
+			child.StartedAt = &at
+		}
 	}
 	return child, true, nil
 }

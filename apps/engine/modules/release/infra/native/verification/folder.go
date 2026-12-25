@@ -146,7 +146,7 @@ func (e *Extractions) empty(f *folder, above ...*folder) error {
 		return err
 	}
 	// Remove takes an empty folder only.
-	return above[len(above)-1].root.Remove(filepath.Base(f.path))
+	return e.system.rmdir(above[len(above)-1].root, filepath.Base(f.path))
 }
 
 func (x *extraction) Remove() error {

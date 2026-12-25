@@ -17,9 +17,15 @@ type Seen struct {
 	StartedAt      *int64
 }
 
+// Every zone is a whole number of quarter hours from UTC, and no two of them are
+// more than twenty-six hours apart.
+const zoneStep, zoneSpan = 15 * 60_000, 26 * 3_600_000
+
 // Liveness compares instants, never texts, which move with the time zone. A later
 // start means that the process id was given again, but only sameZone: under
-// another TZ the very same process can read as later.
+// another TZ the very same process can read as later. So it can when one of the
+// two readers did not know the present zone of the machine, as the desktop after a
+// journey: a difference that a zone could make says nothing.
 func (c Child) Liveness(seen Seen, sameZone bool) Liveness {
 	switch {
 	case !seen.Known:
@@ -30,7 +36,9 @@ func (c Child) Liveness(seen Seen, sameZone bool) Liveness {
 		return Unknown
 	case *seen.StartedAt == *c.StartedAt:
 		return Live
-	case sameZone && *seen.StartedAt > *c.StartedAt:
+	}
+	later := *seen.StartedAt - *c.StartedAt
+	if sameZone && later > 0 && (later%zoneStep != 0 || later > zoneSpan) {
 		return Ended
 	}
 	return Unknown

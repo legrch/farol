@@ -44,6 +44,7 @@ func TestCleanupsDoWhatTheDesktopDoes(t *testing.T) {
 	for _, row := range all.Cleanups {
 		t.Run(row.Name, func(t *testing.T) {
 			b := newBench(t, []byte("archive"), "", "")
+			b.own = 1
 			b.now = func() time.Time { return time.UnixMilli(all.Now) }
 			b.observe = func(_ context.Context, pid int64) (client.ProcessObservation, error) {
 				switch start := row.Processes[strconv.FormatInt(pid, 10)]; start {
@@ -132,6 +133,7 @@ func TestCleanupsDoWhatTheDesktopDoes(t *testing.T) {
 func (b *bench) ended(t *testing.T, parent, name string) string {
 	t.Helper()
 	all := cases(t)
+	b.own = 1
 	b.now = func() time.Time { return time.UnixMilli(all.Now) }
 	b.observe = func(context.Context, int64) (client.ProcessObservation, error) {
 		return client.ProcessObservation{Presence: client.ProcessAbsent}, nil
@@ -163,6 +165,112 @@ func TestAFailedRemovalKeepsTheLease(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(path, lease.File)); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestAnExtractionThatVanishesIsRemoved(t *testing.T) {
+	noZone(t)
+	for name, row := range map[string]struct {
+		vanish func(path string) error
+		gone   bool
+		kept   bool
+	}{
+		"nothing is there": {os.RemoveAll, true, false},
+		"another folder is there": {func(path string) error {
+			if err := os.Rename(path, path+".old"); err != nil {
+				return err
+			}
+			return os.Mkdir(path, 0o700)
+		}, false, true},
+		"the folder above went too": {func(path string) error {
+			return os.Rename(filepath.Dir(path), filepath.Dir(path)+".old")
+		}, false, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := newBench(t, []byte("archive"), "", "")
+			path := b.ended(t, b.root, "a")
+			b.system.rmdir = func(root *os.Root, base string) error {
+				if err := row.vanish(path); err != nil {
+					t.Error(err)
+				}
+				if row.gone {
+					return root.Remove(base)
+				}
+				return &os.PathError{Op: "unlinkat", Path: base, Err: unix.ENOENT}
+			}
+			report := b.Cleanup(t.Context(), b.root)
+			var kept []lease.Kept
+			if row.kept {
+				kept = []lease.Kept{{Entry: path, Cause: lease.NotRemoved}}
+			}
+			if slices.Contains(report.Reclaimed, path) != row.gone || !slices.Equal(report.Kept, kept) || len(report.Faults) != 0 {
+				t.Fatalf("%+v", report)
+			}
+			if abandoned := slices.Contains(report.Unscanned, b.root); abandoned == (row.gone || row.kept) {
+				t.Fatalf("%+v", report)
+			}
+		})
+	}
+}
+
+// The machine changes its zone between the start of an extraction and a cleanup by
+// another process. ps prints the zone of the machine; what either process takes
+// for that zone may be older.
+func TestAProcessAtWorkOutlivesAChangeOfTheZone(t *testing.T) {
+	noZone(t)
+	born := time.Date(2026, time.November, 20, 10, 0, 0, 0, time.UTC)
+	printed := func(at time.Time, hours int) func(context.Context, int64) (client.ProcessObservation, error) {
+		text := at.Add(time.Duration(hours) * time.Hour).Format("Mon Jan _2 15:04:05 2006")
+		return func(context.Context, int64) (client.ProcessObservation, error) {
+			return client.ProcessObservation{Presence: client.ProcessPresent, Start: text}, nil
+		}
+	}
+	moving := func() func() ([]byte, error) {
+		reads := 0
+		return func() ([]byte, error) { reads++; return fixed(reads)() }
+	}
+	unread := func() ([]byte, error) { return nil, errors.New("no zone") }
+	for name, row := range map[string]struct {
+		wrote, read     func() ([]byte, error)
+		before, now     int
+		own, givenAgain bool
+		want            lease.Cause
+	}{
+		"to the east":                       {fixed(0), fixed(1), 0, 1, false, false, lease.LiveOwner},
+		"to the west":                       {fixed(1), fixed(0), 1, 0, false, false, lease.LiveOwner},
+		"to the east, unseen by the reader": {fixed(0), fixed(0), 0, 9, false, false, lease.UnknownLiveness},
+		"to the west, unseen by the reader": {fixed(1), fixed(1), 1, -8, false, false, lease.UnknownLiveness},
+		"to the east, unseen by the writer": {fixed(0), fixed(9), 9, 9, false, false, lease.UnknownLiveness},
+		"to the west, unseen by the writer": {fixed(1), fixed(-8), -8, -8, false, false, lease.UnknownLiveness},
+		"during the reading":                {fixed(0), moving(), 0, 1, false, false, lease.UnknownLiveness},
+		"during the writing":                {moving(), fixed(1), 0, 1, false, false, lease.UnknownLiveness},
+		"a zone that cannot be read":        {fixed(0), unread, 0, 0, false, false, lease.UnknownLiveness},
+		"another process has the id":        {fixed(0), fixed(1), 0, 1, false, true, lease.None},
+		"this process has the id":           {fixed(0), fixed(1), 0, 1, true, true, lease.UnknownLiveness},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := newBench(t, []byte("archive"), "", "")
+			b.zone, b.observe = row.wrote, printed(born, row.before)
+			x := b.begin(t)
+			if !row.own {
+				b.own = 1
+			}
+			at := born
+			if row.givenAgain {
+				at = born.Add(time.Hour + 7*time.Second)
+			}
+			b.zone, b.observe = row.read, printed(at, row.now)
+			report := b.Cleanup(t.Context(), b.root)
+			if row.want == lease.None {
+				if !slices.Equal(report.Reclaimed, []string{x.path}) {
+					t.Fatalf("%+v", report)
+				}
+				return
+			}
+			if !slices.Equal(report.Kept, []lease.Kept{{Entry: x.path, Cause: row.want}}) || len(b.left(t)) != 1 {
+				t.Fatalf("%+v", report)
+			}
+		})
 	}
 }
 

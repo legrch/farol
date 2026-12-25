@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"compress/flate"
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"hash/crc32"
@@ -17,7 +18,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -74,7 +74,7 @@ func newBench(t *testing.T, archive []byte, extractor, verifier string) *bench {
 	script(t, tools.Node, verifier)
 	b.Extractions = New(stage.New(), func(context.Context) (Tools, error) { return tools, nil })
 	b.digest = digestOf(t, tools.Extractor)
-	b.zone = time.UTC
+	b.zone = fixed(0)
 	b.observe = func(_ context.Context, pid int64) (client.ProcessObservation, error) {
 		if pid == int64(os.Getpid()) {
 			return client.ProcessObservation{Presence: client.ProcessPresent, Start: ownStart}, b.readFail
@@ -82,6 +82,15 @@ func newBench(t *testing.T, archive []byte, extractor, verifier string) *bench {
 		return b.children, b.readFail
 	}
 	return b
+}
+
+// fixed is a machine in a zone so many hours east.
+func fixed(hours int) func() ([]byte, error) {
+	data := append([]byte("TZif"), make([]byte, 40)...)
+	data[39], data[43] = 1, 4 // one kind of time, four bytes of names
+	data = binary.BigEndian.AppendUint32(data, uint32(int32(hours*3600)))
+	data = append(data, 0, 0, 'X', 'X', 'X', 0)
+	return func() ([]byte, error) { return data, nil }
 }
 
 func script(t *testing.T, path, body string) {
@@ -303,6 +312,36 @@ func TestBeginMakesNoFolderWhenItRefuses(t *testing.T) {
 			row.change(t, b)
 			_, err := b.Begin(t.Context(), b.root, b.handle, b.archive)
 			expect(t, err, row.want, false)
+			if left := b.left(t); len(left) != 0 {
+				t.Errorf("left %v", left)
+			}
+		})
+	}
+}
+
+func TestACancelledCallerIsNotToldThatThePackageIsWrong(t *testing.T) {
+	for name, change := range map[string]func(*bench, context.CancelFunc){
+		"before": func(_ *bench, cancel context.CancelFunc) { cancel() },
+		"while the tools are looked at": func(b *bench, cancel context.CancelFunc) {
+			b.tools = func(ctx context.Context) (Tools, error) {
+				cancel()
+				return Tools{}, ctx.Err()
+			}
+		},
+		"while its own start is read": func(b *bench, cancel context.CancelFunc) {
+			b.observe = func(context.Context, int64) (client.ProcessObservation, error) {
+				cancel()
+				return client.ProcessObservation{}, errors.New("ps was stopped")
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := newBench(t, []byte("archive"), wrote, "")
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			change(b, cancel)
+			_, err := b.Begin(ctx, b.root, b.handle, b.archive)
+			expect(t, err, selection.Interrupted, false)
 			if left := b.left(t); len(left) != 0 {
 				t.Errorf("left %v", left)
 			}

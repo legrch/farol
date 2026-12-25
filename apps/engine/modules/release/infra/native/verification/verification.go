@@ -58,7 +58,8 @@ type Extractions struct {
 	tools        func(context.Context) (Tools, error)
 	digest       string
 	limit, grace time.Duration
-	zone         *time.Location
+	own          int64
+	zone         func() ([]byte, error)
 	now          func() time.Time
 	observe      func(context.Context, int64) (client.ProcessObservation, error)
 	discovered   func(parent string)
@@ -71,6 +72,7 @@ type system struct {
 	free   func(string) (int64, error)
 	list   func(*os.File, int) ([]string, error)
 	remove func(*os.Root, string) error
+	rmdir  func(*os.Root, string) error
 	sync   func(*os.File) error
 }
 
@@ -81,18 +83,34 @@ var _ client.PackageStage = (*Extractions)(nil)
 func New(archives *stage.Stage, tools func(context.Context) (Tools, error)) *Extractions {
 	return &Extractions{
 		archives: archives, tools: tools, digest: extractorDigest, limit: childLimit, grace: childGrace,
-		zone: time.Local, now: time.Now, observe: observe, discovered: func(string) {},
+		own: int64(os.Getpid()), zone: systemZone, now: time.Now, observe: observe, discovered: func(string) {},
 		system: system{
 			write: (*os.File).Write, free: free, list: (*os.File).Readdirnames,
-			remove: (*os.Root).RemoveAll, sync: (*os.File).Sync,
+			remove: (*os.Root).RemoveAll, rmdir: (*os.Root).Remove, sync: (*os.File).Sync,
 		},
 	}
 }
 
 func full(err error) bool { return errors.Is(err, unix.ENOSPC) || errors.Is(err, unix.EDQUOT) }
 
-// refusal is why this package is not taken: the disk, or the package.
-func refusal(err error) error {
+// refusal is why a step with a context did not succeed. What is unknown stays so;
+// otherwise a caller that gave up is the reason of whatever failed, and says
+// nothing about the package.
+func refusal(ctx context.Context, err error) error {
+	var failure *download.Failure
+	switch {
+	case errors.Is(err, errLoose):
+		return download.Uncertain(download.ReasonCleanup)
+	case errors.As(err, &failure) && failure.Unknown:
+		return failure
+	case ctx.Err() != nil:
+		return download.Refuse(selection.Interrupted, download.ReasonCancelled)
+	}
+	return rejection(err)
+}
+
+// rejection is why this package is not taken: the disk, or the package.
+func rejection(err error) error {
 	var failure *download.Failure
 	switch {
 	case errors.As(err, &failure):
@@ -118,21 +136,24 @@ type extraction struct {
 
 // Begin makes the folder. Everything that can refuse without one goes first.
 func (e *Extractions) Begin(ctx context.Context, root, handle string, archive download.Archive) (client.PackageExtraction, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, refusal(ctx, err)
+	}
 	tools, err := e.tools(ctx)
 	if err != nil {
-		return nil, refusal(err)
+		return nil, refusal(ctx, err)
 	}
 	if err := tools.recheck(ctx); err != nil {
-		return nil, refusal(err)
+		return nil, refusal(ctx, err)
 	}
 	parent, err := openFolder(root, false)
 	if err != nil {
-		return nil, refusal(err)
+		return nil, refusal(ctx, err)
 	}
 	made, err := e.begin(ctx, parent, handle, archive, tools)
 	if err != nil {
 		parent.close()
-		return nil, refusal(err)
+		return nil, refusal(ctx, err)
 	}
 	return made, nil
 }
@@ -157,7 +178,7 @@ func (e *Extractions) begin(ctx context.Context, parent *folder, handle string, 
 	}
 	// The lease names this process, so its start is read before there is a
 	// folder: one that cannot be read leaves nothing behind.
-	owner, present, err := e.start(ctx, int64(os.Getpid()))
+	owner, present, err := e.start(ctx, e.own)
 	if err != nil || !present {
 		return nil, errors.Join(errStart, err)
 	}
@@ -220,7 +241,7 @@ func (x *extraction) Close() { x.held.Close() }
 func (x *extraction) Document(name string, limit int64, digest string) ([]byte, error) {
 	data, err := document(x.folder.root, name, limit)
 	if err != nil {
-		return nil, refusal(err)
+		return nil, rejection(err)
 	}
 	if digest != "" && sum(data) != digest {
 		return nil, download.Refuse(selection.PackageMismatch, download.ReasonVerify)

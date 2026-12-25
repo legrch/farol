@@ -46,6 +46,9 @@ func (o *output) Write(p []byte) (int, error) {
 // before there is one, and names it right after. An error that is errLoose says
 // that the child may still be there.
 func (x *extraction) run(ctx context.Context, command func(context.Context) *exec.Cmd, environment ...string) (stdout, stderr []byte, err error) {
+	if err := ctx.Err(); err != nil {
+		return nil, nil, err
+	}
 	if err := x.lease.revise(x.lease.lease.Announce(x.now().UnixMilli())); err != nil {
 		return nil, nil, err
 	}
@@ -81,9 +84,6 @@ func (x *extraction) run(ctx context.Context, command func(context.Context) *exe
 			return nil, nil, errLoose
 		}
 	}
-	if err != nil && ctx.Err() != nil {
-		err = download.Refuse(selection.Interrupted, download.ReasonCancelled)
-	}
 	return out.kept.Bytes(), complaint.kept.Bytes(), err
 }
 
@@ -99,12 +99,10 @@ func (x *extraction) Extract(ctx context.Context) ([]byte, error) {
 			x.held.Path(), x.path, strconv.FormatInt(archive.Size, 10), archive.SHA256)
 	}, "PATH=/usr/bin:/bin")
 	switch {
-	case errors.Is(err, errLoose):
-		return nil, download.Uncertain(download.ReasonCleanup)
 	case err != nil && x.outOfRoom(stderr):
-		return nil, download.Refuse(selection.DiskFull, download.ReasonDisk)
+		return nil, refusal(ctx, unix.ENOSPC)
 	case err != nil:
-		return nil, refusal(err)
+		return nil, refusal(ctx, err)
 	case !x.held.Unchanged():
 		return nil, download.Refuse(selection.PackageMismatch, download.ReasonVerify)
 	}
@@ -139,18 +137,15 @@ func free(path string) (int64, error) {
 // and the runtime inside. Nothing of the package is executed.
 func (x *extraction) Measure(ctx context.Context, m selection.Manifest) ([]byte, error) {
 	if err := x.tools.recheck(ctx); err != nil {
-		return nil, refusal(err)
+		return nil, refusal(ctx, err)
 	}
 	stdout, _, err := x.run(ctx, func(ctx context.Context) *exec.Cmd {
 		return exec.CommandContext(ctx, x.tools.Node,
 			x.tools.Verifier, filepath.Join(x.path, verification.Artifact), filepath.Join(x.path, verification.App),
 			m.Version, m.BuildVersion, verification.Channel(m.Channel))
 	}, "PATH=/usr/bin:/bin", "ELECTRON_RUN_AS_NODE=1", "ELECTRON_NO_ASAR=1")
-	switch {
-	case errors.Is(err, errLoose):
-		return nil, download.Uncertain(download.ReasonCleanup)
-	case err != nil:
-		return nil, refusal(err)
+	if err != nil {
+		return nil, refusal(ctx, err)
 	}
 	return stdout, nil
 }

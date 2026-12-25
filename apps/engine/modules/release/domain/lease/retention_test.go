@@ -18,6 +18,9 @@ func TestLiveness(t *testing.T) {
 		"the same start":             {child, Seen{Known: true, Present: true, StartedAt: at(1000)}, false, Live},
 		"a later start":              {child, Seen{Known: true, Present: true, StartedAt: at(2000)}, true, Ended},
 		"a later start, other zone":  {child, Seen{Known: true, Present: true, StartedAt: at(2000)}, false, Unknown},
+		"later by a quarter hour":    {child, Seen{Known: true, Present: true, StartedAt: at(1000 + zoneStep)}, true, Unknown},
+		"later by every zone":        {child, Seen{Known: true, Present: true, StartedAt: at(1000 + zoneSpan)}, true, Unknown},
+		"later than any zone":        {child, Seen{Known: true, Present: true, StartedAt: at(1000 + zoneSpan + zoneStep)}, true, Ended},
 		"a start before the process": {child, Seen{Known: true, Present: true, StartedAt: at(500)}, true, Unknown},
 	} {
 		if got := row.child.Liveness(row.seen, row.sameZone); got != row.want {

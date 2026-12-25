@@ -287,7 +287,12 @@ func (s *scan) liveness(record *lease.Lease) func(lease.Child) lease.Liveness {
 	same := set == (record.Zone != nil) && (!set || zone == *record.Zone)
 	return func(child lease.Child) lease.Liveness {
 		now, present, err := s.start(s.ctx, child.PID)
-		return child.Liveness(lease.Seen{Known: err == nil, Present: present, StartedAt: now.StartedAt}, same)
+		is := child.Liveness(lease.Seen{Known: err == nil, Present: present, StartedAt: now.StartedAt}, same)
+		if is == lease.Ended && child.PID == s.own {
+			// This process is not over, whatever its start reads like.
+			return lease.Unknown
+		}
+		return is
 	}
 }
 
@@ -295,17 +300,28 @@ func (s *scan) liveness(record *lease.Lease) func(lease.Child) lease.Liveness {
 // not be told; an error ends the folder it is in.
 func (s *scan) remove(f *folder, above ...*folder) (bool, error) {
 	err := s.empty(f, above...)
-	switch {
-	case err == nil:
+	if err == nil {
 		return true, nil
-	case errors.Is(err, errChanged):
-		var now unix.Stat_t
-		if errors.Is(unix.Lstat(f.path, &now), unix.ENOENT) && unchanged(above...) == nil {
-			// Already gone is what the removal wanted.
-			return true, nil
-		}
-		return false, err
 	}
-	s.fail(f.path, err)
+	changed := errors.Is(err, errChanged)
+	if !changed && !errors.Is(err, unix.ENOENT) {
+		s.fail(f.path, err)
+		return false, nil
+	}
+	var now unix.Stat_t
+	look := unix.Lstat(f.path, &now)
+	switch {
+	case errors.Is(look, unix.ENOENT):
+		// Already gone is what the removal wanted, if this is where it was.
+		if moved := unchanged(above...); moved != nil {
+			return false, moved
+		}
+		return true, nil
+	case changed:
+		return false, err
+	case look != nil:
+		// Whether it is gone could not be told.
+		s.fail(f.path, look)
+	}
 	return false, nil
 }
