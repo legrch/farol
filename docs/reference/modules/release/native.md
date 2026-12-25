@@ -35,8 +35,8 @@ until Release's separate accepted manifest/package verifier succeeds.
 
 The current persisted TS build schema permits an empty version syntactically;
 a decoder preserves that parsing distinction. Full operation binding and native
-verification still decide usability. UTF-16 string limits match the existing TS
-record schemas. Malformed UTF-8 or unpaired escaped surrogates are refused to
+verification still decide usability. String limits count code points, as the
+existing TS record schemas do. Malformed UTF-8 or unpaired escaped surrogates are refused to
 avoid Go JSON replacement changing retained identity. Ordinary closed-schema
 and binding parity is exercised by 77 synthetic vectors against frozen TS schemas.
 

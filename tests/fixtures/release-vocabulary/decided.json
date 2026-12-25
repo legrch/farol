@@ -1763,6 +1763,14 @@
     {
       "why": "The name of a step that the Linux test build of the updater traces (pkg/trace). No record holds it, and in a release the call does nothing.",
       "added": ["journal-"]
+    },
+    {
+      "why": "A field of ready.json and last-update.json, which every release writes from the desktop (record.ts). The Go reader takes it now; no Go file is written with it, and the journal is unchanged.",
+      "added": ["Notes", "notes"]
+    },
+    {
+      "why": "The release's journal type had this optional field, and no release ever set it: the helper told the note to its log only (releasehelperlive.go, execution/runtime.go at v0.5.29 to v0.5.34).",
+      "gone": ["Note", "note", "predecessor_drain_unconfirmed"]
     }
   ],
   "update-records": [

@@ -5,6 +5,7 @@ import "encoding/json"
 type Retained struct {
 	Handle          string
 	Manifest        json.RawMessage // opaque until accepted manifest/package verification
+	Notes           *string         // the release's own text, never an instruction; nil when absent
 	Operation       *Operation
 	DownloadID      string
 	Preparation     *Operation
@@ -22,7 +23,7 @@ type Receipt struct {
 
 func retained(m map[string]any, raw []byte, receipt bool) (*Retained, error) {
 	required := []string{"schema", "handle", "manifest", "operation"}
-	optional := []string{"downloadId", "preparation", "archiveReleased", "helper"}
+	optional := []string{"notes", "downloadId", "preparation", "archiveReleased", "helper"}
 	if receipt {
 		required = append(required, "observedAt", "phase", "runningBuildId")
 	}
@@ -39,6 +40,13 @@ func retained(m map[string]any, raw []byte, receipt bool) (*Retained, error) {
 		return nil, Invalid
 	}
 	r := &Retained{Handle: handle, Manifest: append(json.RawMessage(nil), fields["manifest"]...)}
+	if value, present := m["notes"]; present {
+		notes, ok := text(value, 0, 4096)
+		if !ok {
+			return nil, Invalid
+		}
+		r.Notes = &notes
+	}
 	if m["operation"] != nil {
 		op, ok := nestedOperation(m["operation"])
 		if !ok {

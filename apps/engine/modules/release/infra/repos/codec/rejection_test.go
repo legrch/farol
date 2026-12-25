@@ -47,7 +47,7 @@ func TestRejectedTargetEncoderRefusesInvalidClosedValues(t *testing.T) {
 			case "unicode":
 				value.Operation.Target.Version = string([]byte{0xff})
 			case "version":
-				value.Operation.Source.Version = strings.Repeat("😀", 65)
+				value.Operation.Source.Version = strings.Repeat("😀", 129)
 			}
 			if data, err := EncodeRejectedTarget(value); data != nil || err == nil {
 				t.Fatal("invalid encoding admitted")
@@ -77,5 +77,31 @@ func TestRejectedTargetEncoderCannotIntroduceUnknownOrDuplicateFields(t *testing
 	bad = bytes.Replace(data, []byte(`"version":`), []byte(`"version":"\ud800","extra":`), 1)
 	if _, err := DecodeRejectedTarget(bad, value.Operation); !errors.Is(err, EncodingInvalid) {
 		t.Fatal("invalid Unicode admitted")
+	}
+}
+
+func TestRejectedTargetBytesOfReleasedHelpersAreRead(t *testing.T) {
+	op := acceptedOperation()
+	want := RejectedTarget{Operation: op, Device: "16777233", Inode: "987654321"}
+	inOrder := func(b Build) string {
+		return `{"digest":"` + b.Digest + `","version":"` + b.Version + `","buildId":"` + b.BuildID + `"}`
+	}
+	sorted := func(b Build) string {
+		return `{"buildId":"` + b.BuildID + `","digest":"` + b.Digest + `","version":"` + b.Version + `"}`
+	}
+	identity := `"directoryIdentity":{"device":"16777233","inode":"987654321"}`
+	helper := `{"schema":"farol.rejected-update-target/1","operationId":"` + op.ID + `","source":` + inOrder(op.Source) + `,"target":` + inOrder(op.Target) + `,` + identity + "}\n"
+	python := `{` + identity + `,"operationId":"` + op.ID + `","schema":"farol.rejected-update-target/1","source":` + sorted(op.Source) + `,"target":` + sorted(op.Target) + "}\n"
+	for _, written := range []string{helper, python} {
+		if got, err := DecodeRejectedTarget([]byte(written), op); err != nil || *got != want {
+			t.Fatalf("%+v, %v", got, err)
+		}
+		twice := strings.Replace(written, `"device":`, `"device":"1","device":`, 1)
+		if got, err := DecodeRejectedTarget([]byte(twice), op); got != nil || !errors.Is(err, Invalid) {
+			t.Fatalf("a repeated key was read: %+v, %v", got, err)
+		}
+	}
+	if now, err := EncodeRejectedTarget(want); err != nil || string(now) != helper {
+		t.Fatalf("the helper's bytes changed: %s, %v", now, err)
 	}
 }

@@ -279,7 +279,7 @@ func record(value release.Journal) codec.Journal {
 	mapBuild := func(b release.Build) codec.Build {
 		return codec.Build{Digest: b.Digest, Version: b.Version, BuildID: b.BuildID}
 	}
-	return codec.Journal{Schema: "farol.installed-update-journal/1", Operation: codec.Operation{ID: value.Operation.ID, Source: mapBuild(value.Operation.Source), Target: mapBuild(value.Operation.Target)}, Phase: value.Phase, Note: value.Note}
+	return codec.Journal{Schema: "farol.installed-update-journal/1", Operation: codec.Operation{ID: value.Operation.ID, Source: mapBuild(value.Operation.Source), Target: mapBuild(value.Operation.Target)}, Phase: value.Phase}
 }
 
 func (r *Repo) revision(state *fileState, data []byte) string {

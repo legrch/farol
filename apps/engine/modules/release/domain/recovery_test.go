@@ -89,7 +89,8 @@ func TestHelperEndedNeedsBoundProcessEvidence(t *testing.T) {
 		{"same child", h, ProcessObservation{PID: 42, State: ProcessPresent, ProcessStart: h.ProcessStart}, false},
 		{"missing read start", h, ProcessObservation{PID: 42, State: ProcessPresent}, false},
 		{"confirmed absent", h, ProcessObservation{PID: 42, State: ProcessAbsent}, true},
-		{"pid reused", h, ProcessObservation{PID: 42, State: ProcessPresent, ProcessStart: "later"}, true},
+		{"another start", h, ProcessObservation{PID: 42, State: ProcessPresent, ProcessStart: "later"}, false},
+		{"same start in another zone", h, ProcessObservation{PID: 42, State: ProcessPresent, ProcessStart: "Fri Oct  2 21:00:00 2026"}, false},
 		{"null original start present", &Helper{PID: 42}, ProcessObservation{PID: 42, State: ProcessPresent, ProcessStart: "later"}, false},
 		{"null original start absent", &Helper{PID: 42}, ProcessObservation{PID: 42, State: ProcessAbsent}, true},
 	} {
@@ -98,6 +99,26 @@ func TestHelperEndedNeedsBoundProcessEvidence(t *testing.T) {
 				t.Fatalf("ended=%v want=%v", got, tc.want)
 			}
 		})
+	}
+}
+
+// Without a journal the desktop settles on the slot alone. Assess must not claim
+// more than that anywhere, and claims less where the copy or archive is missing.
+func TestNoJournalNeverClaimsMoreThanTheDesktop(t *testing.T) {
+	source := Build{Digest: strings.Repeat("a", 64), Version: "1", BuildID: strings.Repeat("b", 64)}
+	target := Build{Digest: strings.Repeat("c", 64), Version: "2", BuildID: strings.Repeat("d", 64)}
+	op := Operation{ID: strings.Repeat("e", 32), Source: source, Target: target}
+	places := []*Build{nil, &source, &target}
+	for i := range 3 * 3 * 3 * 3 * 4 {
+		o := Observation{Operation: op, Complete: true, Slot: places[i%3], Staged: places[i/3%3], Previous: places[i/9%3], Failed: places[i/27%3], HelperExited: i/81%2 == 1, ArchiveVerified: i/162 == 1}
+		ready := o.HelperExited && o.ArchiveVerified && o.Slot == &source && o.Staged == &target && o.Previous == nil && o.Failed == nil
+		want := Unresolved
+		if ready {
+			want = ReconcilePreparation
+		}
+		if got := Assess(o); got.Kind != want || got.Launch != NoLaunch || ready != (got.Code == "") {
+			t.Fatalf("%+v: got %+v", o, got)
+		}
 	}
 }
 
