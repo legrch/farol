@@ -15,6 +15,7 @@ import (
 	"os/signal"
 	"slices"
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -45,13 +46,18 @@ const (
 	watchdogDispatchProblem = "dispatch-exception"
 )
 
-// watchdogEffects are the only signals a watchdog can send, and how long it
-// waits between the two that go to its group.
+// watchdogEffects are the only signals a watchdog can send, how long it waits
+// between the two that go to its group, and the clock on the wall.
 type watchdogEffects struct {
 	root  func(*os.Process) error
 	group func(syscall.Signal) error
 	grace time.Duration
+	wall  func() time.Time
 }
+
+// watchdogWallPeriod is how often the clock on the wall is asked: timers stand
+// still while the machine sleeps, that clock does not.
+const watchdogWallPeriod = time.Second
 
 // Watchdog is the whole program of the process that owns one confined command.
 // It leads a process group of its own, which the command joins, and ends that
@@ -66,6 +72,7 @@ func Watchdog(arguments []string) int {
 		root:  (*os.Process).Kill,
 		group: func(signal syscall.Signal) error { return syscall.Kill(-os.Getpid(), signal) },
 		grace: 500 * time.Millisecond,
+		wall:  time.Now,
 	})
 }
 
@@ -87,7 +94,7 @@ func runWatchdog(arguments []string, effects watchdogEffects) int {
 		_ = syscall.Setrlimit(syscall.RLIMIT_NOFILE, &files)
 	}
 	a := &watchdogAnchor{channel: channel, effects: effects, orders: make(chan []byte), output: make(chan watchdogPart),
-		exited: make(chan *os.ProcessState), failed: make(chan string), interrupted: make(chan struct{})}
+		exited: make(chan *os.ProcessState), failed: make(chan string), interrupted: make(chan struct{}), expired: make(chan struct{})}
 	// Handlers, not an ignored disposition, which the command would inherit.
 	signals := make(chan os.Signal, 4)
 	signal.Notify(signals, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP, syscall.SIGQUIT)
@@ -151,10 +158,14 @@ type watchdogAnchor struct {
 	exited      chan *os.ProcessState
 	failed      chan string
 	interrupted chan struct{}
-	expired     <-chan time.Time
+	expired     chan struct{} // Closed when either clock has passed the deadline.
 	drained     <-chan time.Time
 
+	writes sync.Mutex
+	bound  time.Time // Of every write; it only ever moves closer.
+
 	order     *watchdogOrder
+	until     time.Time   // The order's deadline on the clock of the timers.
 	root      *os.Process // The command, from its one start on.
 	end       map[string]any
 	pipes     int // Output pipes that somebody can still write to.
@@ -223,11 +234,46 @@ func (a *watchdogAnchor) receive() {
 func (a *watchdogAnchor) interrupt(signals <-chan os.Signal) {
 	for range signals {
 		if !a.groupTold.Load() {
-			_ = a.channel.SetWriteDeadline(time.Unix(1, 0))
+			_ = a.limit(time.Unix(1, 0))
 			a.interrupted <- struct{}{}
 			return
 		}
 	}
+}
+
+// watch ends the wait for the deadline as soon as one of the two clocks has
+// passed it, also while the watchdog waits for the engine to take a message. A
+// clock that is set back changes nothing.
+func (a *watchdogAnchor) watch(until, deadline time.Time) {
+	timer, tick := time.NewTimer(time.Until(until)), time.NewTicker(watchdogWallPeriod)
+	defer timer.Stop()
+	defer tick.Stop()
+	for over := false; !over; {
+		select {
+		case <-timer.C:
+			over = true
+		case <-tick.C:
+			over = !a.effects.wall().Before(deadline)
+		}
+	}
+	_ = a.limit(time.Unix(1, 0))
+	close(a.expired)
+}
+
+func (a *watchdogAnchor) over() bool {
+	return !time.Now().Before(a.until) || !a.effects.wall().Before(a.order.deadline)
+}
+
+// limit bounds the present write and every later one. The earliest bound stays,
+// whichever goroutine set it.
+func (a *watchdogAnchor) limit(bound time.Time) error {
+	a.writes.Lock()
+	defer a.writes.Unlock()
+	if !a.bound.IsZero() && !bound.Before(a.bound) {
+		return nil
+	}
+	a.bound = bound
+	return a.channel.SetWriteDeadline(bound)
 }
 
 func (a *watchdogAnchor) take(raw []byte, open bool) int {
@@ -235,15 +281,16 @@ func (a *watchdogAnchor) take(raw []byte, open bool) int {
 		return a.finish()
 	}
 	if isWatchdogPrepare(watchdogFields(raw)) {
-		order, ok := parseWatchdogPrepare(raw, time.Now())
+		now := a.effects.wall()
+		order, ok := parseWatchdogPrepare(raw, now)
 		if !ok || a.order != nil {
 			return a.refuse(watchdogInvalidPrepare)
 		}
-		a.order = &order
-		a.expired = time.After(time.Until(order.deadline))
-		if a.channel.SetWriteDeadline(order.deadline) != nil {
+		a.order, a.until = &order, time.Now().Add(order.deadline.Sub(now))
+		if a.limit(a.until) != nil {
 			return a.finish()
 		}
+		go a.watch(a.until, order.deadline)
 		return a.emit("prepared", nil)
 	}
 	control, ok := parseWatchdogControl(raw)
@@ -260,7 +307,7 @@ func (a *watchdogAnchor) take(raw []byte, open bool) int {
 			return status
 		}
 		return a.stop()
-	case control.Type != "start" || a.started || a.stopping || !time.Now().Before(a.order.deadline):
+	case control.Type != "start" || a.started || a.stopping || a.over():
 		return a.refuse(watchdogInvalidStart)
 	}
 	return a.start()
@@ -286,7 +333,7 @@ func (a *watchdogAnchor) start() int {
 		return a.refuse(watchdogCommandError)
 	}
 	a.root, a.pipes = command.Process, 2
-	if !time.Now().Before(a.order.deadline) {
+	if a.over() {
 		return a.finish()
 	}
 	if status := a.emit("ready", nil); status != watchdogGoesOn {
@@ -399,7 +446,8 @@ func (a *watchdogAnchor) stop() int {
 }
 
 // stopGroup asks the group once. This living leader keeps the group's number, so
-// the one KILL after the grace still names the same group.
+// the one KILL after the grace still names the same group. An engine that takes
+// no message cannot prolong the grace.
 func (a *watchdogAnchor) stopGroup() int {
 	if a.groupTold.Swap(true) {
 		return watchdogGoesOn
@@ -408,6 +456,9 @@ func (a *watchdogAnchor) stopGroup() int {
 		return a.refused()
 	}
 	a.drained = time.After(a.effects.grace)
+	if a.limit(time.Now().Add(a.effects.grace)) != nil {
+		return a.finish()
+	}
 	return watchdogGoesOn
 }
 

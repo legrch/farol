@@ -9,7 +9,7 @@
   "compilerInputs": [
     {
       "path": "apps/engine/modules/computer/infra/process/anchor.go",
-      "sha256": "d08d7ab60d9e9f8913b053d5bb163508e807f7fb0cbcd1ce3fc76e2ec0f86726"
+      "sha256": "c964a1bf50cfda08d0de1ac5f5d56b4b5b652c239d28fde725f621ce40052de3"
     },
     {
       "path": "apps/engine/modules/computer/infra/process/audit.go",

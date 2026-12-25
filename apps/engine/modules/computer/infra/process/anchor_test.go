@@ -26,8 +26,8 @@ import (
 )
 
 // These tests run the real watchdog, this test binary in its mode, over real
-// commands that are not confined. Only a refused signal and a long grace are
-// made up, because nothing on a machine produces them to order.
+// commands that are not confined. Only a refused signal, a long grace and another
+// time of day are made up, because nothing on a machine produces them to order.
 func TestMain(m *testing.M) {
 	if len(os.Args) > 1 && os.Args[1] == WatchdogCommand {
 		if len(os.Args) == 2 {
@@ -52,10 +52,11 @@ const (
 	refuseTerm = "refuse-term"
 	refuseKill = "refuse-kill"
 	longGrace  = "long-grace"
+	noFault    = "no-fault"
 )
 
 // brokenWatchdog writes each signal that it attempts into the journal and
-// refuses the named one.
+// refuses the named one. Its clock on the wall is off by what setClock wrote.
 func brokenWatchdog(fault, journal string) int {
 	attempt := func(name string, refused bool, send func() error) error {
 		file, err := os.OpenFile(journal, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0600)
@@ -71,7 +72,11 @@ func brokenWatchdog(fault, journal string) int {
 		}
 		return send()
 	}
-	effects := watchdogEffects{grace: 500 * time.Millisecond}
+	effects := watchdogEffects{grace: 500 * time.Millisecond, wall: func() time.Time {
+		raw, _ := os.ReadFile(journal + ".clock")
+		change, _ := time.ParseDuration(string(raw))
+		return time.Now().Round(0).Add(change)
+	}}
 	if fault == longGrace {
 		effects.grace = time.Hour
 	}
@@ -310,6 +315,11 @@ func (r *anchorRun) ended(code int, signal syscall.Signal) {
 	if signal != 0 && (!status.Signaled() || status.Signal() != signal) || signal == 0 && (!status.Exited() || status.ExitStatus() != code) {
 		r.Errorf("watchdog status %v", r.command.ProcessState)
 	}
+}
+
+func (r *anchorRun) setClock(change time.Duration) {
+	r.Helper()
+	must(r.T, os.WriteFile(r.journal+".clock", []byte(change.String()), 0o600))
 }
 
 func (r *anchorRun) attempted(signals ...string) {
@@ -729,6 +739,67 @@ func TestWatchdogKeepsItsDeadlineWhileNobodyReads(t *testing.T) {
 	r.launch(anchorPrepare(r.directory, 3*time.Second, nil, "/bin/sh", "-c", "exec cat /dev/zero"))
 	r.waitUntilFull()
 	r.ended(0, syscall.SIGKILL)
+}
+
+// A Mac that slept: its timers stood still and only the time of day went on.
+func TestWatchdogEndsWhenTheTimeOfDayPassesTheDeadline(t *testing.T) {
+	r := newAnchorRun(t, noFault)
+	must(t, r.send(anchorPrepare(r.directory, 5*time.Minute, nil, "/bin/sh", "-c", ": > started")))
+	r.expect("prepared")
+	r.setClock(time.Hour)
+	r.drain()
+	r.told("deadline")
+	r.ended(watchdogUnused, 0)
+
+	r = newAnchorRun(t, noFault)
+	r.shell("echo up; sleep 600")
+	r.printed("up")
+	r.setClock(time.Hour)
+	r.drain()
+	r.told("deadline")
+	r.ended(0, syscall.SIGKILL)
+	r.attempted("KILL")
+
+	r = newAnchorRun(t, noFault)
+	r.shell("exec cat /dev/zero")
+	r.waitUntilFull()
+	r.setClock(time.Hour)
+	r.ended(0, syscall.SIGKILL)
+	r.attempted("KILL")
+}
+
+func TestWatchdogKeepsItsDeadlineWhenTheClockIsSetBack(t *testing.T) {
+	r := newAnchorRun(t, noFault)
+	prepare := anchorPrepare(r.directory, 4*time.Second, nil, "/bin/sh", "-c", "sleep 600")
+	must(t, r.send(prepare))
+	r.expect("prepared")
+	r.setClock(-time.Hour)
+	must(t, r.order("start"))
+	r.expect("ready")
+	r.drain()
+	r.told("deadline")
+	if early := time.Until(time.UnixMilli(prepare.Deadline)); early > 0 {
+		t.Fatalf("ended %v before the deadline", early)
+	}
+	r.ended(0, syscall.SIGKILL)
+}
+
+func TestWatchdogKeepsItsGraceWhileNobodyReads(t *testing.T) {
+	r := newAnchorRun(t, noFault)
+	r.shell(`/bin/sh -c 'trap "" TERM HUP INT QUIT; exec cat /dev/zero' & wait`)
+	r.printed("\x00")
+	begin := time.Now()
+	must(t, r.order("stop"))
+	for !slices.Contains(r.kinds, "stop-requested") {
+		if !r.take() {
+			t.Fatal("no answer to the stop")
+		}
+	}
+	r.ended(0, syscall.SIGKILL) // The deadline is minutes away.
+	if waited := time.Since(begin); waited < 500*time.Millisecond {
+		t.Fatalf("no grace: %v", waited)
+	}
+	r.attempted("root", "TERM", "KILL")
 }
 
 func TestWatchdogEndsACommandThatWritesTooMuch(t *testing.T) {
