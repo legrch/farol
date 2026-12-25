@@ -31,7 +31,9 @@ the exact source, including the watchdog cancellation and transport tests with
 `FAROL_TEST_WATCHDOG_NODE` pointing at the approved Node 24.20.0. It excluded only
 `TestNativeSeatbeltCredentialAliases`, the documented failing legacy-policy
 hardlink gate, which stays unqualified. `process.go` was the only drifted pinned
-input. Never refresh a pin from source measurements without such a native run.
+input. A pin refreshed from source measurements without such a native run is
+allowed only under an id that begins with `NOT-QUALIFIED`, which no release accepts
+([the last section](#the-watchdog-as-a-mode-of-the-engines-executable)).
 
 Platform record `macos-26A434-arm64-installed-runtime-v16` binds the protected
 Computer state deny to the original Shell selection. On macOS 27.0.1 build
@@ -364,8 +366,8 @@ refused/unknown operations are neither replayed nor replaced.
 The opt-in `approved-roots-v1` compiler is documented in [Root-scoped access and approvals](../../../../../docs/sandbox-approvals.md). It preserves the existing process/lease/journal owners; the compiler alone grants no execution authority. Current conditional product wiring is described above. The strict credential-alias gate below remains historical evidence for the legacy policy, not a qualification of the new root-scoped contract.
 
 This source slice owns one process operation in Go. Its controlled tests do not
-qualify native execution. The root-scoped product producer reuses the existing
-watchdog resource.
+qualify native execution. The root-scoped product producer uses the same
+watchdog.
 
 The opt-in Darwin test `TestNativeSeatbeltCredentialAliases` is an explicit
 native policy gate (`go test -tags farol_native_process
@@ -525,7 +527,9 @@ input. The required Qualification has no permissive default; NewPreparer itself
 executes nothing and never calls Qualify.
 
 The consumer supplies one exact runtime/session/model/admission plus bounded
-arguments (at most 256 / 64 KiB) and stdin (at most 1 MiB). The configured runtime
+arguments (at most 256 / 64 KiB) and stdin (at most 1 MiB). The profile and its path
+parameters, which `sandbox-exec` takes as arguments too, grow with the approved
+folders and have limits of their own (4,096 / 512 KiB with the command). The configured runtime
 ID must match. AdmissionID is checked against the SAME selected lease's
 Grant.AuthorityID under current owners; a body ID is never lookup/admission proof.
 Preparation retains independent copies and permanently rejects payload rebind.
@@ -754,4 +758,82 @@ requirements. Disposable native watchdog tests cover exit 0, inherited backgroun
 pipes, ordinary same-group child/grandchild cleanup and one Cancel; they are
 separate from package, installed and provider acceptance.
 
-Platform record `macos-26A434-arm64-installed-runtime-v29` pins the same sources under `apps/engine`: only their import paths, and the order of those imports, differ from `macos-26A434-arm64-installed-runtime-v28`. Its native qualification on macOS is NOT RUN and is owed before a release.
+Platform record `macos-26A434-arm64-installed-runtime-v29` pins the same sources under `apps/engine`: only their import paths, and the order of those imports, differ from `macos-26A434-arm64-installed-runtime-v28`. Its native qualification on macOS was never run.
+
+### The watchdog as a mode of the engine's executable
+
+The engine starts the shell watchdog from its own image: `spawn.go` runs the
+measured `Backend` pin as `farol shell-watchdog` (`anchor.go`, its messages in
+`message.go`), with an empty environment, the measured `cwd`, a group of its own
+and one end of a socket pair as descriptor 3. The pair is made under
+`syscall.ForkLock`, so no other process that the engine starts can inherit the
+engine's end and keep the watchdog from seeing the engine's death.
+
+The watchdog is an ordinary POSIX program: one goroutine that leads the group,
+takes one `prepare` and one `start`, and writes the messages that `ipc.go` reads.
+It refuses to run outside a group of its own or without that socket, opens no file
+of Farol and reads no environment. The launch metadata carries no program text and
+no separate helper image any more (`farol-shell-launch/2`,
+`farol-shell-support/2`).
+
+The deadline ends a command as soon as either clock has passed it: a timer, and
+the time of day, asked once a second, because timers stand still while a Mac
+sleeps. A clock that is set back neither ends nor prolongs a command. The deadline
+and the 500 ms between TERM and KILL also bound a message that the engine does not
+take. A watchdog that a signal was refused to ends with status 84 and leaves its
+group. The engine takes that status as unknown even when the message about it was
+lost: the command's told exit and output stay, no cleanup is claimed, and the
+state reads `unknown`.
+
+The group gets one TERM. A member that is started after it, or loses it while it
+is being started, lives until the KILL. If it holds an output pipe, the watchdog
+never sees the end of that pipe and tells no `close`: the exit and the output stay,
+the drain and the cleanup are not claimed, and the state reads `unknown`. The
+watchdog on Node had the same limit. A failed transport test prints when each
+message came and who was in the group during the grace.
+
+The last KILL goes to the whole group, the watchdog with it. macOS lists the
+members of a group first and signals them after that, so a member that is being
+forked at that moment is missed, and nobody in the group can repeat the signal. The
+engine does it: it sees the watchdog's end without reaping it (`waitid` with
+`WNOWAIT`), so the group's number cannot be given to anybody else, repeats the KILL
+until no living member is left, for one second at most, and only then reaps. It does
+so only when a signal ended the watchdog, never after status 84, and stops
+signalling when a KILL is refused to it. The members are looked at, because the
+answer of `kill` does not tell: for a group of zombies macOS gives the same `EPERM`
+as for a member that may not be signalled. Whoever outlives the second leaves the
+cleanup `unverified`. **A gap remains on macOS when the engine itself is dead:** the
+watchdog then ends the group alone, and a member that it misses lives on.
+
+The transport tests in `spawn_test.go` run that whole path on Linux and on macOS. On
+Linux they also run a confined command under it. There the Linux fence stands in for `/usr/bin/sandbox-exec`: the engine's half, the watchdog and the fence
+are the real ones, and the Seatbelt profile is not judged. This is a test of the
+macOS route on Linux, not the Linux product route, which keeps the fence's own
+supervisor.
+
+**Qualified on macOS 27.0.1, build `26A434`, arm64.** `tooling/shell-platform.json`
+pins these files as `macos-26A434-arm64-engine-watchdog-v30`. On 25 December 2026
+these commands passed on the owner's Mac outside any sandbox at `64f23fb22`, and so
+did `task dev:test:tools`, which runs Shell and Git through the built engine:
+
+```sh
+go test -count=1 -v ./apps/engine/modules/computer/infra/process -run 'Watchdog'
+go test -count=1 -v -tags farol_native_process -skip 'TestNativeSeatbeltCredentialAliases' ./apps/engine/modules/computer/infra/process
+go test -count=1 -v -tags farol_native_root_scoped,farol_native_process ./apps/engine/modules/computer/infra/process -run '^TestNativeRootScoped(SupervisorBash|PinnedSleepCancellation)$'
+go test -count=1 -v -tags farol_native_process ./apps/engine/boot/container -run '^TestNativeFreshShellQuitAndWritableReopen$' -ingress-native
+```
+
+The first two judge the program and the Seatbelt rules, the third a confined Bash
+under the watchdog with its output and its cancellation, the fourth two engines in
+turn with a real Shell command each. Without `-ingress-native` the fourth skips and
+still ends with `ok`. `TestNativeSeatbeltCredentialAliases` stays excluded and
+unqualified. Not covered: a real sleep of the Mac, a package and an installed
+application.
+
+A later change of a pinned file needs a new run. Until then the record takes an id
+that begins with `NOT-QUALIFIED`. The builder, the package gate, the desktop host and
+the engine accept such an id, because the native run and `task package` on the
+owner's Mac need them. A release does not: `tooling/release-candidate.mjs` reads the
+record of the exact commit first, both when a tag is prepared and when a draft is
+published, and refuses such an id (`RELEASE_CANDIDATE_SHELL_NOT_QUALIFIED`) and a
+record it cannot read. A release published by hand on GitHub passes no such step.

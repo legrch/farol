@@ -600,11 +600,6 @@
       "detail": "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
     },
     {
-      "code": "GO_INFRA_SERVICE",
-      "file": "apps/engine/modules/computer/infra/process/watchdog_darwin.go",
-      "detail": "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
-    },
-    {
       "code": "GO_OPERATION_SHAPE",
       "file": "apps/engine/modules/computer/app/services/process/port.go",
       "detail": "Application type SpawnRequest uses a wire suffix; use Command, Query or Result"
@@ -648,36 +643,6 @@
       "code": "GO_TEST_ORPHAN",
       "file": "apps/engine/modules/computer/infra/process/supervisedrootscopednative_test.go",
       "detail": "No supervisedrootscopednative.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "apps/engine/modules/computer/infra/process/watchdogcancelnative_test.go",
-      "detail": "No watchdogcancelnative.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "apps/engine/modules/computer/infra/process/watchdogdiagnostic_test.go",
-      "detail": "No watchdogdiagnostic.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "apps/engine/modules/computer/infra/process/watchdoggroupcancelnative_test.go",
-      "detail": "No watchdoggroupcancelnative.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "apps/engine/modules/computer/infra/process/watchdoggroupcleannative_test.go",
-      "detail": "No watchdoggroupcleannative.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "apps/engine/modules/computer/infra/process/watchdognative_test.go",
-      "detail": "No watchdognative.go beside this test"
-    },
-    {
-      "code": "GO_TEST_ORPHAN",
-      "file": "apps/engine/modules/computer/infra/process/watchdogownedtreenative_test.go",
-      "detail": "No watchdogownedtreenative.go beside this test"
     }
   ]
 }

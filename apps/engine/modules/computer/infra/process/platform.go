@@ -37,13 +37,13 @@ const (
 type RootScopedPlatformSupport struct {
 	ReleaseID, QualificationSHA256, CompilerSHA256                  string
 	OS, OSBuild, Architecture, Compiler, FilesystemClass, HostTrust string
-	Backend, Watchdog, Mechanism                                    ExecutablePin
-	WatchdogSourceSHA256                                            string
-	Imports                                                         []ExecutablePin
-	Executables                                                     []ExecutablePin
-	ProtectedBundle                                                 *ProtectedBundle     `json:",omitempty"`
-	GitRuntimeResources                                             *GitRuntimeResources `json:",omitempty"`
-	HostRuntimePolicy                                               string               `json:",omitempty"`
+	// Backend is the running engine. It is its own shell watchdog too.
+	Backend, Mechanism  ExecutablePin
+	Imports             []ExecutablePin
+	Executables         []ExecutablePin
+	ProtectedBundle     *ProtectedBundle     `json:",omitempty"`
+	GitRuntimeResources *GitRuntimeResources `json:",omitempty"`
+	HostRuntimePolicy   string               `json:",omitempty"`
 }
 
 // PlatformStrategyBinding is value-only input to the original supervised
@@ -143,19 +143,15 @@ func validPlatformSupport(s RootScopedPlatformSupport) bool {
 		s.OS != "darwin" || !platformBuildPattern.MatchString(s.OSBuild) ||
 		(s.Architecture != "arm64" && s.Architecture != "amd64") ||
 		s.Compiler != rootScopedPlatformCompiler || (s.FilesystemClass != rootScopedPlatformClass && s.FilesystemClass != rootScopedMountBoundaryClass) || s.HostTrust != rootScopedPlatformTrust ||
-		s.Mechanism.Path != seatbeltExecutable || !nonzero(s.WatchdogSourceSHA256) ||
+		s.Mechanism.Path != seatbeltExecutable ||
 		len(s.Imports) < 1 || len(s.Imports) > 16 || len(s.Executables) < 1 || len(s.Executables) > 16 {
 		return false
 	}
 	if !validProtectedBundle(s.ProtectedBundle) {
 		return false
 	}
-	if s.ProtectedBundle != nil {
-		for _, pin := range []ExecutablePin{s.Backend, s.Watchdog} {
-			if pin.Path == s.ProtectedBundle.Path || !insidePolicy(s.ProtectedBundle.Path, pin.Path) {
-				return false
-			}
-		}
+	if s.ProtectedBundle != nil && (s.Backend.Path == s.ProtectedBundle.Path || !insidePolicy(s.ProtectedBundle.Path, s.Backend.Path)) {
+		return false
 	}
 	seen := map[string]string{}
 	for _, pin := range platformPins(s) {
@@ -192,7 +188,7 @@ func platformExecutableLinksAllowed(path string, uid uint32, links uint64) bool 
 }
 
 func platformPins(s RootScopedPlatformSupport) []ExecutablePin {
-	return slices.Concat([]ExecutablePin{s.Backend, s.Watchdog, s.Mechanism}, s.Imports, s.Executables)
+	return slices.Concat([]ExecutablePin{s.Backend, s.Mechanism}, s.Imports, s.Executables)
 }
 
 func (s *RootScopedPlatformStrategy) Binding() PlatformStrategyBinding {
@@ -228,8 +224,8 @@ func (s *RootScopedPlatformStrategy) observe(ctx context.Context) ([]platformFil
 			return refuse()
 		}
 		actual, err := f.file(ctx, pin.Path)
-		imported := i >= 3 && i < 3+len(d.Imports)
-		system := imported || i == 2
+		imported := i >= 2 && i < 2+len(d.Imports)
+		system := imported || i == 1
 		ownerAllowed := actual.uid == 0 || (!system && actual.uid == s.frozen.ownerUID)
 		if err != nil || actual.path != pin.Path || actual.sha256 != pin.SHA256 ||
 			!actual.mode.IsRegular() || actual.mode&os.ModeSymlink != 0 || !ownerAllowed ||
@@ -237,7 +233,7 @@ func (s *RootScopedPlatformStrategy) observe(ctx context.Context) ([]platformFil
 			actual.identity.Device == "" || actual.identity.Inode == "" || (!imported && actual.mode.Perm()&0111 == 0) {
 			return refuse()
 		}
-		if d.ProtectedBundle != nil && i < 2 && actual.identity.Device != d.ProtectedBundle.Identity.Device {
+		if d.ProtectedBundle != nil && i == 0 && actual.identity.Device != d.ProtectedBundle.Identity.Device {
 			return refuse()
 		}
 		observed = append(observed, actual)
@@ -313,7 +309,7 @@ type platformOriginalDeadline struct {
 // Select requires the existing selected ORIGINAL command, already policy-bound.
 // It never edits argv/env/input or chooses another image. Trusted composition owns
 // the SAME authority snapshot, measurement, reservation and one-start lifecycle.
-func (s *RootScopedPlatformStrategy) Select(ctx context.Context, policy SeatbeltSelection, original Command, watchdog WatchdogSelection) (*RootScopedPlatformSelection, error) {
+func (s *RootScopedPlatformStrategy) Select(ctx context.Context, policy SeatbeltSelection, original Command) (*RootScopedPlatformSelection, error) {
 	refuse := func() (*RootScopedPlatformSelection, error) {
 		return nil, &processsvc.NativeFailure{Reason: processsvc.RefusalConfinementPolicy}
 	}
@@ -328,17 +324,7 @@ func (s *RootScopedPlatformStrategy) Select(ctx context.Context, policy Seatbelt
 		return refuse()
 	}
 	if !sameGitRuntime(policy.GitRuntimeResources, d.GitRuntimeResources) || !sameProtectedBundle(policy.ProtectedBundle, d.ProtectedBundle) || policy.MechanismSHA256 != d.Mechanism.SHA256 || !slices.Equal(policy.Executables, d.Executables) ||
-		watchdog.Executable != d.Watchdog || watchdog.SourceSHA256 != d.WatchdogSourceSHA256 ||
-		len(watchdog.Source) == 0 || len(watchdog.Source) > 64*1024 || !utf8.Valid(watchdog.Source) {
-		return refuse()
-	}
-	for _, required := range []ExecutablePin{d.Backend, d.Watchdog} {
-		if !slices.Contains(policy.Executables, required) && !slices.Contains(policy.ProtectedImages, required) {
-			return refuse()
-		}
-	}
-	source := sha256.Sum256(watchdog.Source)
-	if hex.EncodeToString(source[:]) != d.WatchdogSourceSHA256 {
+		(!slices.Contains(policy.Executables, d.Backend) && !slices.Contains(policy.ProtectedImages, d.Backend)) {
 		return refuse()
 	}
 	p, a := policy.Snapshot.Participant.Clone(), policy.Snapshot.Approval.Clone()
@@ -358,14 +344,14 @@ func (s *RootScopedPlatformStrategy) Select(ctx context.Context, policy Seatbelt
 	if err != nil {
 		return refuse()
 	}
-	// Broad approved roots (including HOME) remain eligible. Backend/helper pins
-	// above participate in compiler image/ancestor protection; mechanism/imports
+	// Broad approved roots (including HOME) remain eligible. The backend pin
+	// above participates in compiler image/ancestor protection; mechanism/imports
 	// additionally require protected system ownership. No implicit HOME ban.
 	digest, err := platformDigest(struct {
 		Support, Mode     string
 		Original, Wrapped Command
 		Selection         SeatbeltSelection
-	}{s.frozen.digest, watchdogMode, original, wrapped, policy})
+	}{s.frozen.digest, WatchdogCommand, original, wrapped, policy})
 	if err != nil {
 		return refuse()
 	}
@@ -388,13 +374,17 @@ func (s *RootScopedPlatformStrategy) Select(ctx context.Context, policy Seatbelt
 	return selected, nil
 }
 
-func platformCommandText(c Command) bool {
+func platformCommandText(c Command) bool { return plainText(c) && validCommand(c) }
+
+func platformWrappedText(c Command) bool { return plainText(c) && validWrappedCommand(c) }
+
+func plainText(c Command) bool {
 	for _, value := range slices.Concat(c.Args, c.Environment) {
 		if !utf8.ValidString(value) {
 			return false
 		}
 	}
-	return validCommand(c)
+	return true
 }
 
 func platformWrappedCommand(policy SeatbeltSelection, original Command) (Command, error) {
@@ -410,7 +400,7 @@ func platformWrappedCommand(policy SeatbeltSelection, original Command) (Command
 	wrapped := copyCommand(original)
 	wrapped.Executable, wrapped.ExecutableSHA256 = seatbeltExecutable, policy.MechanismSHA256
 	wrapped.Args = append(append(slices.Clone(plan.arguments), original.Executable), original.Args...)
-	if !platformCommandText(wrapped) {
+	if !platformWrappedText(wrapped) {
 		return Command{}, &processsvc.NativeFailure{Reason: processsvc.RefusalConfinementPolicy}
 	}
 	return wrapped, nil
@@ -624,7 +614,7 @@ func (q *RootScopedPlatformQualification) ValidateBound(ctx context.Context, ori
 }
 
 func samePlatformCommand(a, b Command) bool {
-	if !platformCommandText(a) || !platformCommandText(b) {
+	if !platformWrappedText(a) || !platformWrappedText(b) {
 		return false
 	}
 	left, e1 := nativeCommandDigest(a)

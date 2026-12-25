@@ -288,7 +288,7 @@ permission to retry. Unknown-effect results keep their original classification.
 | `directory_policy`        | Scratch privacy, protected bundle/state, metadata or scoped-directory measurement in `measure.go`.                                                                                    |
 | `filesystem_policy`       | Frozen mount-denial/topology policy mismatch in `mount.go` / `platform.go`. A measured unsupported filesystem still uses its separate existing `PROCESS_FILESYSTEM_UNSUPPORTED` code. |
 | `runtime_integrity`       | Installed host-runtime inventory recheck or qualified Git runtime resource/alias measurement in `measure.go`, `platform.go`, `git.go`, `git_darwin.go`.                               |
-| `helper_preflight`        | Watchdog socket-pair / connection setup before the helper start attempt in `watchdog_darwin.go`.                                                                                      |
+| `helper_preflight`        | Watchdog socket-pair / connection setup before the helper start attempt in `spawn.go`.                                                                                                |
 | `unclassified`            | Missing legacy classification or future/malformed native reason.                                                                                                                      |
 
 The allowlists reject arbitrary native text. Service/contract mappings and incoming

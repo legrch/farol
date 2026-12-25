@@ -31,24 +31,28 @@ import (
 )
 
 type freshShellNativeInput struct {
-	Launch                    NativeLaunch
-	Bundle, Workspace, Source string
-	Generation                int
+	Launch            NativeLaunch
+	Bundle, Workspace string
+	Generation        int
 }
 type freshShellNativeResult struct {
 	Group, Descendants, Receipt string
 	Drained                     bool
 }
 
+// TestMain also is the shell watchdog, as the farol binary is for its engine.
+func TestMain(m *testing.M) {
+	if len(os.Args) > 1 && os.Args[1] == nativeprocess.WatchdogCommand {
+		os.Exit(nativeprocess.Watchdog(os.Args[2:]))
+	}
+	os.Exit(m.Run())
+}
+
 // Two actual test-owned backend processes run native qualification, Seatbelt,
-// watchdog, framed connector calls and real mutation storage. Trusted release
+// their own watchdog mode, framed connector calls and real mutation storage. Trusted release
 // metadata and workspace consent are explicit fixture inputs, not package or
 // Electron/installed acceptance. No provider, Send or live profile is involved.
 func TestNativeFreshShellQuitAndWritableReopen(t *testing.T) {
-	node := os.Getenv("FAROL_TEST_WATCHDOG_NODE")
-	if !filepath.IsAbs(node) {
-		t.Fatal("explicit native Node selection required")
-	}
 	launch, workspace, _ := recoveryNativeFixture(t)
 	before := recoverySnapshot(t, launch.Profile.Root)
 	base, err := os.MkdirTemp(filepath.Dir(launch.Profile.Root), "fresh-shell-")
@@ -64,48 +68,31 @@ func TestNativeFreshShellQuitAndWritableReopen(t *testing.T) {
 	})
 	bundle := filepath.Join(base, "Farol.app")
 	backend := filepath.Join(bundle, "Contents/Resources/app/farol-backend")
-	watchdog := filepath.Join(bundle, "Contents/Frameworks/Electron Runtime.app/Contents/MacOS/Electron")
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, pair := range [][2]string{{self, backend}, {node, watchdog}} {
-		if err := os.MkdirAll(filepath.Dir(pair[1]), 0700); err != nil {
-			t.Fatal(err)
-		}
-		input, err := os.Open(pair[0])
-		if err != nil {
-			t.Fatal(err)
-		}
-		output, err := os.OpenFile(pair[1], os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0700)
-		if err != nil {
-			input.Close()
-			t.Fatal(err)
-		}
-		_, copyErr := io.Copy(output, input)
-		e1, e2 := input.Close(), output.Close()
-		if copyErr != nil || e1 != nil || e2 != nil {
-			t.Fatal("copy exact fixture bytes failed", copyErr, e1, e2)
-		}
+	if err := os.MkdirAll(filepath.Dir(backend), 0700); err != nil {
+		t.Fatal(err)
 	}
-	_, sourceFile, _, _ := runtime.Caller(0)
-	exporter := filepath.Clean(filepath.Join(filepath.Dir(sourceFile), "../../../../tests/fixtures/watchdog-source.mjs"))
-	export := exec.Command(watchdog, exporter)
-	export.Env = []string{}
-	raw, err := export.Output()
+	input, err := os.Open(self)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var source struct {
-		Source string `json:"source"`
+	output, err := os.OpenFile(backend, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0700)
+	if err != nil {
+		input.Close()
+		t.Fatal(err)
 	}
-	if json.Unmarshal(raw, &source) != nil || source.Source == "" {
-		t.Fatal("source export unavailable")
+	_, copyErr := io.Copy(output, input)
+	e1, e2 := input.Close(), output.Close()
+	if copyErr != nil || e1 != nil || e2 != nil {
+		t.Fatal("copy exact fixture bytes failed", copyErr, e1, e2)
 	}
 	launch.StartupMode, launch.SettingsMutations = "fresh", true
 	launch.StateDirectory = launchState(t)
 	for n := 1; n <= 2; n++ {
-		request := freshShellNativeInput{launch, bundle, workspace, source.Source, n}
+		request := freshShellNativeInput{launch, bundle, workspace, n}
 		input := filepath.Join(base, fmt.Sprintf("input-%d.json", n))
 		data, _ := json.Marshal(request)
 		if err := os.WriteFile(input, data, 0600); err != nil {
@@ -161,8 +148,7 @@ func TestNativeFreshShellChild(t *testing.T) {
 		sum := sha256.Sum256(data)
 		return nativeprocess.ExecutablePin{Path: path, SHA256: hex.EncodeToString(sum[:])}
 	}
-	hash := sha256.Sum256([]byte(f.Source))
-	sourceSHA := hex.EncodeToString(hash[:])
+	fixtureSHA := strings.Repeat("a", 64)
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -175,14 +161,13 @@ func TestNativeFreshShellChild(t *testing.T) {
 	if err := unix.Lstat(f.Bundle, &st); err != nil {
 		t.Fatal(err)
 	}
-	watchdog := pin(filepath.Join(f.Bundle, "Contents/Frameworks/Electron Runtime.app/Contents/MacOS/Electron"))
-	support := nativeprocess.RootScopedPlatformSupport{ReleaseID: "native-fixture-not-release", QualificationSHA256: sourceSHA, CompilerSHA256: sourceSHA,
+	support := nativeprocess.RootScopedPlatformSupport{ReleaseID: "native-fixture-not-release", QualificationSHA256: fixtureSHA, CompilerSHA256: fixtureSHA,
 		OS: "darwin", OSBuild: build, Architecture: runtime.GOARCH, Compiler: "approved-roots-seatbelt-v1", FilesystemClass: "system-apfs-kernel-mount-boundaries-v1", HostTrust: "protected-host-pathnames-v1",
-		Backend: pin(self), Watchdog: watchdog, Mechanism: pin("/usr/bin/sandbox-exec"), WatchdogSourceSHA256: sourceSHA,
+		Backend: pin(self), Mechanism: pin("/usr/bin/sandbox-exec"),
 		Imports: []nativeprocess.ExecutablePin{pin("/System/Library/Sandbox/Profiles/dyld-support.sb")}, Executables: []nativeprocess.ExecutablePin{pin("/bin/bash"), pin("/bin/sleep"), pin("/bin/rm")},
 		ProtectedBundle: &nativeprocess.ProtectedBundle{Path: f.Bundle, Identity: authority.RootIdentity{Device: fmt.Sprint(st.Dev), Inode: fmt.Sprint(st.Ino)}}}
 	f.Launch.HostLifetimeID, f.Launch.ChildLaunchID = fmt.Sprintf("shell-host-%d", f.Generation), fmt.Sprintf("shell-child-%d", f.Generation)
-	f.Launch.Shell = &shellinfra.Config{RuntimeID: f.Launch.ChildLaunchID, Home: f.Launch.Home, Support: support, Watchdog: nativeprocess.WatchdogSelection{Executable: watchdog, Source: []byte(f.Source), SourceSHA256: sourceSHA}}
+	f.Launch.Shell = &shellinfra.Config{RuntimeID: f.Launch.ChildLaunchID, Home: f.Launch.Home, Support: support}
 	if _, err := nativeprocess.NewRootScopedPlatformStrategy(context.Background(), support, accessrepo.Clock{}); err != nil {
 		t.Fatal("native platform facts refused before any Shell admission", err)
 	}
@@ -232,7 +217,7 @@ func TestNativeFreshShellChild(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	prepareNativeLaunch(t, r)
+	prepareNativeLaunch(t, r, strconv.Itoa(generation))
 	peer := openNativeMutationPeer(t, r, *publication, strconv.Itoa(generation)).join(t)
 	checkNativeSelfTestShell(t, r, f.Generation)
 	op := fmt.Sprintf("00000000-0000-4000-8000-%012d", f.Generation+100)

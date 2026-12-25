@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -29,7 +28,7 @@ async function fixture() {
   const resource = path.join(runtime, "Contents/Resources/data");
   await fs.mkdir(path.dirname(executable), { recursive: true, mode: 0o755 });
   await fs.mkdir(path.dirname(resource), { recursive: true, mode: 0o755 });
-  await fs.writeFile(executable, "synthetic helper bytes", { mode: 0o700 });
+  await fs.writeFile(executable, "synthetic executable bytes", { mode: 0o700 });
   await fs.writeFile(resource, "synthetic resource bytes", { mode: 0o600 });
   await fs.symlink("Contents/Resources", path.join(runtime, "Resources"));
   const { declaration } = JSON.parse(
@@ -38,9 +37,6 @@ async function fixture() {
       "utf8",
     ),
   );
-  declaration.watchdog.sha256 = createHash("sha256")
-    .update("synthetic helper bytes")
-    .digest("hex");
   declaration.runtime.treeSHA256 = await treeDigest(runtime);
   return { root, app, runtime, executable, resource, declaration };
 }
@@ -222,7 +218,7 @@ describe("Shell nested runtime qualification", () => {
       "writable directory",
       async (f) => fs.chmod(path.dirname(f.resource), 0o777),
     ],
-    ["non-executable helper", async (f) => fs.chmod(f.executable, 0o400)],
+    ["changed mode", async (f) => fs.chmod(f.executable, 0o400)],
     [
       "external hardlink",
       async (f) => fs.link(f.resource, path.join(f.root, "alias")),
@@ -260,11 +256,6 @@ describe("Shell nested runtime qualification", () => {
     expect(await treeDigest(f.runtime)).toBe(f.declaration.runtime.treeSHA256);
     await expect(run(f)).rejects.toMatchObject(refused);
   });
-  it("checks the helper hash independently of the whole runtime expectation", async () => {
-    const f = await fixture();
-    f.declaration.watchdog.sha256 = "9".repeat(64);
-    await expect(run(f)).rejects.toMatchObject(refused);
-  });
   it("detects a previously hashed file changed during later traversal", async () => {
     const f = await fixture();
     const original = fs.lstat.bind(fs);
@@ -272,14 +263,14 @@ describe("Shell nested runtime qualification", () => {
     vi.spyOn(fs, "lstat").mockImplementation(async (file, options) => {
       if (file === f.resource && !changed) {
         changed = true;
-        await fs.writeFile(f.executable, "changed after helper hash");
+        await fs.writeFile(f.executable, "changed after its hash");
       }
       return original(file, options);
     });
     await expect(run(f)).rejects.toMatchObject(refused);
     expect(changed).toBe(true);
     expect(await fs.readFile(f.executable, "utf8")).toBe(
-      "changed after helper hash",
+      "changed after its hash",
     );
   });
   it("refuses alias app roots and invalid original deadlines", async () => {

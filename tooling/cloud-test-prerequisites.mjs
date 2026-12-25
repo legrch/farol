@@ -8,7 +8,6 @@ export const cloudDeferredFiles = Object.freeze(
       "chat-operation-ledger.test.ts",
       "update-archive.test.mjs",
       "update-package-resource-types.test.mjs",
-      "shell-watchdog-native.test.ts",
     ].map((name) => ({
       file: "tests/integration/" + name,
       prerequisite:

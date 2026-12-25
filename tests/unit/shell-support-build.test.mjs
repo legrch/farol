@@ -10,7 +10,6 @@ import {
   SHELL_PLATFORM,
 } from "../../tooling/shell-support.mjs";
 import { parseShellSupportDeclaration } from "../../apps/desktop/bridge/support.ts";
-import { SHELL_WATCHDOG_SOURCE } from "../../src/modules/computer/infra/native/watchdog.ts";
 
 // Producer/consumer and source-input checks only. The copied source is not
 // compiled or executed; no native support, release or permission is issued.
@@ -46,11 +45,7 @@ async function fixture() {
     await fs.mkdtemp(path.join(os.tmpdir(), "farol-shell-build-fixture-")),
   );
   roots.push(root);
-  const inputs = [
-    ...SHELL_PLATFORM.compilerInputs,
-    SHELL_PLATFORM.watchdogSource,
-  ];
-  for (const input of inputs) {
+  for (const input of SHELL_PLATFORM.compilerInputs) {
     const target = path.join(root, input.path);
     await fs.mkdir(path.dirname(target), { recursive: true });
     // Immutable copy of the process source that the checked-in platform
@@ -66,15 +61,13 @@ async function fixture() {
 }
 
 describe("independent build Shell support", () => {
-  it("produces the exact runtime declaration and non-executed watchdog resource", async () => {
+  it("produces the exact runtime declaration", async () => {
     const { root, core, identity } = await fixture();
     const result = await declareShellSupport(root, core, identity);
     expect(parseShellSupportDeclaration(result.support)).toEqual(
       result.support,
     );
-    expect(Buffer.from(result.watchdogSourceBase64, "base64").toString()).toBe(
-      SHELL_WATCHDOG_SOURCE,
-    );
+    expect(Object.keys(result)).toEqual(["support"]);
     expect(result.support.qualification.sha256).toBe(
       createHash("sha256").update(JSON.stringify(SHELL_PLATFORM)).digest("hex"),
     );
@@ -145,15 +138,4 @@ describe("independent build Shell support", () => {
       ).rejects.toThrow(/SHELL_SUPPORT_/u);
     },
   );
-
-  it("refuses changed watchdog source even if the compiler is unchanged", async () => {
-    const f = await fixture();
-    await fs.appendFile(
-      path.join(f.root, SHELL_PLATFORM.watchdogSource.path),
-      "\n// changed source\n",
-    );
-    await expect(
-      declareShellSupport(f.root, f.core, f.identity),
-    ).rejects.toThrow("SHELL_SUPPORT_INPUT_CHANGED");
-  });
 });

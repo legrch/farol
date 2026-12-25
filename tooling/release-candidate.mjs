@@ -185,6 +185,21 @@ export function verifySource(identity, dispatchSha, git) {
     "SOURCE_MISMATCH",
   );
   git("merge-base", "--is-ancestor", dispatchSha, "refs/remotes/origin/main");
+  requireQualifiedShell(git, dispatchSha);
+}
+
+// The build and the package gate accept a platform record that still waits for
+// its native run on macOS, because that run needs them. No release does.
+function requireQualifiedShell(git, commit) {
+  let record;
+  try {
+    record = JSON.parse(git("show", `${commit}:tooling/shell-platform.json`));
+  } catch {
+    throw Error("RELEASE_CANDIDATE_SHELL_RECORD_INVALID");
+  }
+  requireThat(typeof record?.id === "string", "SHELL_RECORD_INVALID");
+  requireThat(!/not-qualified/iu.test(record.id), "SHELL_NOT_QUALIFIED");
+  requireThat(/^macos-./u.test(record.id), "SHELL_RECORD_INVALID");
 }
 
 function assetIdentities(assets, identity) {

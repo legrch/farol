@@ -68,7 +68,7 @@ their original order and one-attempt lifecycle:
   listings and metadata; or the separately qualified Git resource closure
   (`host.go`, `host_darwin.go`, `git.go`).
 - Watchdog image pin, socket-pair creation, IPC connection setup and final current
-  owner check (`watchdog_darwin.go`, `watchdog.go`).
+  owner check (`spawn_darwin.go`, `spawn.go`, `watchdog.go`).
 
 The direct adapter's OS `cmd.Start` error and any possible-start watchdog/IPC
 failure are already outcome unknown. A post-release sandbox denial, Git exit or

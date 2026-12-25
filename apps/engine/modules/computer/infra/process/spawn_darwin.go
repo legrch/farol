@@ -13,7 +13,23 @@ import (
 	"os/exec"
 	"syscall"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
+
+// livingMembers counts the processes of a group that are no zombies, whoever
+// they belong to.
+func livingMembers(group int) (int, error) {
+	const zombie = 5 // SZOMB of sys/proc.h.
+	members, err := unix.SysctlKinfoProcSlice("kern.proc.pgrp", group)
+	living := 0
+	for _, member := range members {
+		if member.Proc.P_stat != zombie {
+			living++
+		}
+	}
+	return living, err
+}
 
 func configure(cmd *exec.Cmd) error {
 	// A dedicated group prevents inheriting the backend's group. We never signal
@@ -128,4 +144,15 @@ func pinnedExecutable(pin ExecutablePin) (*os.File, error) {
 		return refuse()
 	}
 	return file, nil
+}
+
+type nativeWatchdogHost struct{}
+
+func (nativeWatchdogHost) Start(ctx context.Context, engine ExecutablePin, cwd string, check func() error) (watchdogProcess, watchdogChannel, error) {
+	image, err := pinnedExecutable(engine)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer image.Close() // Retain measured bytes through the single helper start.
+	return startWatchdog(ctx, engine.Path, cwd, check)
 }
