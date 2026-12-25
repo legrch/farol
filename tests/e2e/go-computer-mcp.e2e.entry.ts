@@ -727,11 +727,20 @@ export async function run(input: {
       workspaceId,
       relativePath: target,
     });
-    const { callId: originalCall, ...originalResult } = object(created.data);
-    const { callId: observationCall, ...observedResult } = object(replay.data);
-    expecting("MCP_REPLAY_CALL_REUSED", () =>
-      assert.notEqual(observationCall, originalCall),
-    );
+    const originalResult = object(created.data),
+      observedResult = object(replay.data);
+    // The adapter keeps the engine's call identity to itself; the request of
+    // each answer still tells the two calls apart.
+    expecting("MCP_REPLAY_CALL_REUSED", () => {
+      for (const { requestId } of [created, replay])
+        assert.ok(typeof requestId === "string" && requestId !== "");
+      assert.notEqual(replay.requestId, created.requestId);
+    });
+    expecting("MCP_ANSWER_ECHOES_THE_CALL", () => {
+      for (const data of [originalResult, observedResult])
+        for (const name of ["callId", "execution", "origin"])
+          assert.equal(Object.hasOwn(data, name), false);
+    });
     input.report.differs = differing(originalResult, observedResult);
     expecting("MCP_REPLAY_DIFFERS", () =>
       assert.deepEqual(observedResult, originalResult),
@@ -745,7 +754,6 @@ export async function run(input: {
       tools: names,
       createOperationId: createId,
       finalSha256: hash(finalBytes),
-      retainedOrigin: object(created.data).origin,
     });
     // Exercise a new, disposable refusal once, then look up its original
     // receipt without opening the refused target again.

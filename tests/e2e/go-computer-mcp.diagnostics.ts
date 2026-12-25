@@ -47,6 +47,7 @@ const codes = new Set([
   // expected one and names no code of its own.
   "MCP_ANSWER_UNEXPECTED",
   "MCP_REPLAY_CALL_REUSED",
+  "MCP_ANSWER_ECHOES_THE_CALL",
   "MCP_REPLAY_DIFFERS",
   "MCP_REPLAY_CHANGED_THE_FILE",
   "ADAPTER_END_UNEXPECTED",
