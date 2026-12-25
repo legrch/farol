@@ -44,10 +44,52 @@ func decode(data []byte) (map[string]any, error) {
 		return nil, Invalid
 	}
 	m, ok := value.(map[string]any)
-	if !ok {
+	if !ok || repeatedKey(data) {
 		return nil, Invalid
 	}
 	return m, nil
+}
+
+// repeatedKey reports an object at any depth that names a key twice, however
+// the key is spelled. Go's decoder keeps the last value without a word, so a
+// damaged or forged record would say something no writer of ours wrote. The
+// data has already decoded as one JSON value.
+func repeatedKey(data []byte) bool {
+	d := json.NewDecoder(bytes.NewReader(data))
+	d.UseNumber()
+	type frame struct {
+		keys  map[string]bool // nil for an array
+		value bool            // the next token of the object is a value
+	}
+	var open []frame
+	for {
+		token, err := d.Token()
+		if err != nil {
+			return err != io.EOF
+		}
+		if token == json.Delim('}') || token == json.Delim(']') {
+			open = open[:len(open)-1]
+			continue
+		}
+		if n := len(open); n > 0 && open[n-1].keys != nil {
+			top := &open[n-1]
+			if !top.value {
+				key, _ := token.(string)
+				if top.keys[key] {
+					return true
+				}
+				top.keys[key], top.value = true, true
+				continue
+			}
+			top.value = false
+		}
+		switch token {
+		case json.Delim('{'):
+			open = append(open, frame{keys: map[string]bool{}})
+		case json.Delim('['):
+			open = append(open, frame{})
+		}
+	}
 }
 
 // Go's JSON decoder replaces unpaired escaped UTF-16 surrogates. Such a
