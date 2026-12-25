@@ -145,6 +145,11 @@ func (j *Filesystem) load(ctx context.Context) (*filesystemImage, error) {
 	return image, nil
 }
 func (j *Filesystem) update(ctx context.Context, change func(*filesystemImage) (bool, error)) error {
+	return j.updateWithin(ctx, filesystemMaxBytes, change)
+}
+
+// updateWithin is update for a change that may leave no more than size bytes.
+func (j *Filesystem) updateWithin(ctx context.Context, size int, change func(*filesystemImage) (bool, error)) error {
 	image, err := j.load(ctx)
 	if err != nil {
 		return err
@@ -163,6 +168,9 @@ func (j *Filesystem) update(ctx context.Context, change func(*filesystemImage) (
 	bytes, err := filesystemEncode(image)
 	if err != nil {
 		return err
+	}
+	if len(bytes) > size {
+		return task.ErrUnavailable
 	}
 	if err := ctx.Err(); err != nil {
 		return err
@@ -254,7 +262,8 @@ func (j *Filesystem) admit(ctx context.Context, i task.Intent, revision uint64, 
 		return &repo.Admission{Operation: op.operation(), Snapshot: image.Tasks[i.TaskID]}, nil
 	}
 	var admitted *repo.Admission
-	err = j.update(ctx, func(image *filesystemImage) (bool, error) {
+	size, operations := filesystemBounds(i.Action)
+	err = j.updateWithin(ctx, size, func(image *filesystemImage) (bool, error) {
 		if !filesystemIntent(i) || prepared.ID != i.TaskID || prepared.Binding != i.Binding || prepared.Parent != i.Parent || prepared.Admission.Binding != i.Admission {
 			return false, task.ErrInvalid
 		}
@@ -265,7 +274,7 @@ func (j *Filesystem) admit(ctx context.Context, i task.Intent, revision uint64, 
 			admitted = &repo.Admission{Operation: op.operation(), Snapshot: image.Tasks[i.TaskID]}
 			return false, nil
 		}
-		if len(image.Operations) >= filesystemMaxOperations {
+		if len(image.Operations) >= operations {
 			return false, task.ErrUnavailable
 		}
 		before, found := image.Tasks[i.TaskID]
