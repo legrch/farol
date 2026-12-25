@@ -152,11 +152,11 @@ export const goSeconds = Object.freeze({
   "pkg/socket": 14,
 });
 // As measured on hosted Linux machines (2026-12); a file under 5 seconds is not
-// listed. The first two are a part's longest work by far, here with the slowest
-// time seen, so they must not meet in one.
+// listed. The first two are a part's longest work by far, so they must not meet
+// in one. Machines differ: they took 220 to 340 and 220 to 390 seconds.
 export const fileSeconds = Object.freeze({
-  "tests/integration/update-kills.test.ts": 340,
-  "tests/renderer/window-refusals.test.tsx": 390,
+  "tests/integration/update-kills.test.ts": 260,
+  "tests/renderer/window-refusals.test.tsx": 330,
   "apps/desktop/provider/owner.test.ts": 5,
   "apps/desktop/provider/probe.test.ts": 16,
   "apps/desktop/runtime/route.test.ts": 9,

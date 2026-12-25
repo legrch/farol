@@ -72,8 +72,11 @@ Nothing lists the files of a part: every file of the selection goes to one of
 them, the longest first onto the lightest, by the estimates of
 `tooling/cloud-shards.mjs`; a file without an estimate, a new one included,
 counts as a short one. A file that lasts minutes costs its part its whole time,
-any other one half, because two run at a time. A part is `--scope=cloud --part=<number>/3` of the same
-entry point, with the same groups, time limits and name patterns. Before it runs,
+any other one half, because two run at a time. Within a part the ordinary files
+are dealt out over groups of at most 64, so that long neighbours by name do not
+meet in one group and its time limit. A part is
+`--scope=cloud --part=<number>/3` of the same entry point, with the same time
+limits and name patterns. Before it runs,
 every part plans all of them and refuses a union that is not the whole selection,
 and `tests/tooling/portable-parts.test.mjs` asks the entry point for each part
 and requires each file once. To rebalance, correct an estimate; to change the

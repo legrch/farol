@@ -277,7 +277,7 @@ export function planTests(scope, files, only) {
     const mixed = new Map(cloud.mixedFiles.map((entry) => [entry.file, entry]));
     const ordinary = narrow(
       cloud.selected.filter((file) => !mixed.has(file) && file !== slowFile),
-    );
+    ).sort();
     // Dealt out in turn: the long files are neighbours by name, and together
     // they would come near the time limit of one group.
     const groups = Math.ceil(ordinary.length / 64);
