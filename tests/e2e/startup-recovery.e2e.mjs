@@ -8,13 +8,19 @@ import { execFileSync } from "node:child_process";
 import { randomUUID, createHash } from "node:crypto";
 import { once } from "node:events";
 import { createRequire } from "node:module";
-import { buildSync } from "esbuild";
+import { build as bundle } from "esbuild";
 import fs from "node:fs/promises";
 import { constants as fsConstants } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { sourceIdentity } from "../../tooling/source-identity.mjs";
-import { qualifyGoBuild } from "./qualified-go-build.mjs";
+import {
+  linuxConnectorParent,
+  linuxLock,
+  testedApp,
+} from "../support/linux-app/layout.mjs";
+import { displayEnvironment } from "../support/electron.mjs";
+import "../support/linuxlock.mjs";
 import { parseRecoveryArguments } from "./fixtures/startup-recovery-arguments.ts";
 import { readOwnedChildProcesses } from "./runtime-process.mjs";
 import {
@@ -22,8 +28,7 @@ import {
   observeElectronRuntime,
   assertRuntimeObservation,
 } from "../../tooling/runtime-contract.mjs";
-import { _electron as electron } from "playwright-core";
-import { isPromotionLeaseHeld } from "../../tooling/promotion-lease.mjs";
+import { _electron } from "playwright-core";
 import {
   startChatGptFixture,
   stopChatGptFixture,
@@ -37,6 +42,10 @@ import {
 } from "./fixtures/fresh-startup-witness.ts";
 import { reportRetiredJourney } from "../../tooling/setup-journey-retirement.mjs";
 import { assertArchivedMarker } from "./fixtures/startup-marker-evidence.mjs";
+
+// After the lock's substitution on Linux, which a static import would precede.
+const { isPromotionLeaseHeld } =
+  await import("../../tooling/promotion-lease.mjs");
 
 const {
   savedSettings,
@@ -53,17 +62,23 @@ if (backendCrash) {
   );
   process.exit(2);
 }
-assert.equal(process.platform, "darwin");
+const linux = process.platform === "linux";
+assert.ok(linux || process.platform === "darwin");
+// The other journeys of this file have not run on Linux.
+assert.ok(!linux || normalHostCrash, "STARTUP_RECOVERY_JOURNEY_IS_MACOS");
 const root = process.cwd(),
-  source = sourceIdentity(root),
-  buildRoot = path.join(root, "_output/build/app");
-const build = await qualifyGoBuild(buildRoot, source);
-assertRuntimeObservation(
-  await observeElectronRuntime(path.join(root, "node_modules/electron")),
-  ELECTRON_RUNTIME,
-);
+  source = sourceIdentity(root);
+const build = await testedApp(root, source),
+  { buildRoot } = build;
+// On Linux the binary is held to its archive's digest where it is unpacked.
+if (!linux)
+  assertRuntimeObservation(
+    await observeElectronRuntime(path.join(root, "node_modules/electron")),
+    ELECTRON_RUNTIME,
+  );
 const temp = await fs.realpath(os.tmpdir());
-assert.match(temp, /^\/private\/var\/folders\/[^/]+\/[^/]+\/T$/u);
+if (linux) assert.equal(temp, "/tmp");
+else assert.match(temp, /^\/private\/var\/folders\/[^/]+\/[^/]+\/T$/u);
 const profile = await fs.realpath(
   await fs.mkdtemp(path.join(temp, "farol-dev-onboarding-startup-")),
 );
@@ -330,13 +345,14 @@ try {
   if (savedSettings) {
     const fixture = path.join(root, "_output/tests/recovery-profile.cjs");
     await fs.mkdir(path.dirname(fixture), { recursive: true });
-    buildSync({
+    await bundle({
       entryPoints: [path.join(root, "tests/fixtures/recovery-profile.ts")],
       outfile: fixture,
       bundle: true,
       platform: "node",
       format: "cjs",
       logLevel: "silent",
+      plugins: linux ? [linuxLock(root), linuxConnectorParent(root)] : [],
     });
     const { seedRecoveryProfile, prepareRecoverySettings } = createRequire(
       import.meta.url,
@@ -539,21 +555,34 @@ async function assertOriginalMarkerArchive(launch) {
     retained.get("last-quit.json"),
   );
 }
+// Whether this process has ended. In a Linux lane the orphans of a killed host
+// go to a parent that does not reap them, and a zombie still takes a signal.
+async function ended(pid) {
+  try {
+    process.kill(pid, 0);
+  } catch (error) {
+    if (error?.code === "ESRCH") return true;
+    throw error;
+  }
+  if (!linux) return false;
+  try {
+    const stat = await fs.readFile(`/proc/${pid}/stat`, "utf8");
+    // The command name before the state may itself contain parentheses.
+    return ["Z", "X"].includes(stat[stat.lastIndexOf(")") + 2]);
+  } catch (error) {
+    if (["ENOENT", "ESRCH"].includes(error?.code)) return true;
+    throw error;
+  }
+}
 // Wait for these exact observed PIDs only; never kill a child to make the
 // assertion pass. Timeout retains the disposable profile and original evidence.
 async function waitForObservedChildrenExit(observed) {
   const deadline = performance.now() + 15000;
   let remaining;
   do {
-    remaining = observed.filter(({ pid }) => {
-      try {
-        process.kill(pid, 0);
-        return true;
-      } catch (error) {
-        if (error?.code === "ESRCH") return false;
-        throw error;
-      }
-    });
+    remaining = [];
+    for (const child of observed)
+      if (!(await ended(child.pid))) remaining.push(child);
     if (remaining.length === 0) return;
     await new Promise((resolve) => setTimeout(resolve, 50));
   } while (performance.now() < deadline);
@@ -566,8 +595,8 @@ async function waitForObservedChildrenExit(observed) {
 // after focus/media/size changes. Unthrottle only this test-owned document for
 // two paint frames, capture without making it visible, then restore its setting.
 
-function launchOptions(extra = {}) {
-  return {
+function launchHost(extra = {}) {
+  return _electron.launch({
     executablePath: createRequire(import.meta.url)("electron"),
     args: [path.join(buildRoot, "main.cjs"), "--preview-window-mode=hidden"],
     env: {
@@ -582,9 +611,11 @@ function launchOptions(extra = {}) {
       FAROL_E2E_APP_DATA: appData,
       FAROL_E2E_TEST_ROOT: profile,
       FAROL_E2E_TEST_PROOF: proof,
+      ...displayEnvironment(),
     },
+    chromiumSandbox: true,
     timeout: 15000,
-  };
+  });
 }
 
 async function crashNormalHost() {
@@ -594,9 +625,7 @@ async function crashNormalHost() {
   let application, ended;
   try {
     await save();
-    application = await electron.launch(
-      launchOptions({ FAROL_E2E_CHATGPT_URL: fixture.url }),
-    );
+    application = await launchHost({ FAROL_E2E_CHATGPT_URL: fixture.url });
     const child = application.process();
     original.pid = child.pid;
     ended = once(child, "exit");
@@ -875,8 +904,8 @@ try {
     report.launches.push(launch);
     await save();
     const namespacesBefore = await freshChatNamespaces(stateRoot);
-    app = await electron.launch(
-      launchOptions(freshSite ? { FAROL_E2E_CHATGPT_URL: freshSite.url } : {}),
+    app = await launchHost(
+      freshSite ? { FAROL_E2E_CHATGPT_URL: freshSite.url } : {},
     );
     const child = app.process();
     launch.pid = child.pid;
@@ -1004,6 +1033,7 @@ try {
     if (storedReplies) process.exitCode = 2;
   }
 } catch (error) {
+  console.error(error);
   report.status = "failed-or-unknown";
   report.error = String(error?.stack ?? error);
   if (app && launch && !launch.closeRequested) {
