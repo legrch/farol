@@ -341,7 +341,8 @@ route or Task source that the core only withdrew in memory is still in it.
   nor writes, and the next try after its end writes what is held then, so a late
   end never puts an older mark over a newer one and never removes a newer one.
   So a write that hangs through a whole change, a Stop of unknown end included,
-  costs it that limit once. The writes of `config.json` have no such limit.
+  costs it that limit once. One that fails just after the limit is tried again and
+  may cost it once more. The reads and writes of `config.json` have no such limit.
 - A start waits for the reading of the mark as long. Without an answer everything
   is held, in the core's memory alone, and the core starts. The mark is left as it
   is: what the late reading finds is added to what is held, the next start reads
@@ -349,7 +350,9 @@ route or Task source that the core only withdrew in memory is still in it.
 - "Use these settings" ends the mark before anything else. A mark that cannot be
   removed is replaced by one that holds nothing, which reads as none. Where that
   fails too, the word is refused as a change that was not saved and the hold
-  stays: it would come back after a restart.
+  stays: it would come back after a restart. A removal that the disk has not
+  answered in time may still take the mark away: the word is then refused with
+  `SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART`, until the next try has written the mark.
 - A mark beside a `config.json` that was deleted stays where an approval was ever
   published: the core starts without settings and serves nothing. Otherwise the
   first settings are written, which hold no folder, no commands and no Codex. A

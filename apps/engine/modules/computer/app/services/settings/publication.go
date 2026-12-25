@@ -265,7 +265,12 @@ func sameChoice(before, after *document.Object) bool {
 func (s *Service) commit(ctx context.Context, w writing) Outcome {
 	if w.keep && !s.unmark() {
 		s.settleMark()
-		return s.judged(s.refused(codeWriteFailed))
+		refused := s.refused(codeWriteFailed)
+		// A removal that the disk has not answered may still take the mark away.
+		if s.marking != nil && s.heldAlone() {
+			refused.Code = heldHere[Refused]
+		}
+		return s.judged(refused)
 	}
 	outcome := s.store(ctx, w)
 	var asked *settings.Reduction

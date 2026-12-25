@@ -294,7 +294,7 @@ const SAID_AFTER_SAVING: Readonly<Record<string, string>> = {
   SETTINGS_SAVED_ACCESS_UNPROVEN:
     "Saved, but Farol cannot confirm that the earlier access has ended. Quit Farol and open it again.",
   [MAY_NOT_OUTLIVE]:
-    "Farol could not confirm that this change was saved. It stopped serving your files now, but a restart of Farol may give back the access you took away. Make the change again.",
+    "Farol could not confirm that this change was saved. It stopped serving your files now, but a restart of Farol may give back the access you took away. Make the change again. If Farol refuses it, quit Farol, open it again and make the change at once.",
 };
 export function savedCaveat(result: Intent | null | undefined): string | null {
   // Unproven access and an unproven save are no success; the others are told of

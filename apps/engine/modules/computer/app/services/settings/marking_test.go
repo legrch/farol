@@ -129,6 +129,32 @@ func TestALateRemovalTakesNoNewerMark(t *testing.T) {
 	})
 }
 
+// The owner's word for the saved settings is refused while the removal of the mark
+// hangs. That removal may still succeed, so the answer says that a restart gives
+// the access back, until the mark is written again.
+func TestAHangingRemovalUnderTheOwnersWordIsSaid(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s, w := open(t, verified(t))
+		w.save = errPort
+		outcome(t, owned(t, s, removal), Refused, codeWriteFailed)
+		w.save = nil
+		release := w.mark.hangs("remove")
+		began := time.Now()
+		outcome(t, owned(t, s, keep), Refused, codeNotSavedHeldHere)
+		waited(t, began, markLimit)
+		withheld(t, s, w, true)
+		release()
+		synctest.Wait()
+		if !w.mark.held.None() {
+			t.Fatal(w.mark.held)
+		}
+		later(t, s, w)
+		marks(t, w, "write", "remove", "write")
+		withheld(t, s, w, true)
+		withheld(t, relaunch(t, w), w, true)
+	})
+}
+
 // A mark that gives no answer at the start holds everything, and Farol starts.
 // The mark itself is left as it is, and the owner's word ends the hold once the
 // disk answers.
