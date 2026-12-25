@@ -2,7 +2,7 @@
 
 The directories named `.codex` and `.claude` follow ordinary Computer
 workspace policy. Their names do not cause a mandatory denial in the Go file
-adapter, TypeScript native file adapter, workspace selection, or shell profile.
+adapter, workspace selection, or shell profile.
 This permits observing coding-agent worktrees and sessions, and editing files
 when the owner and task both grant write access.
 
@@ -32,10 +32,9 @@ agent directory alone is not a Git metadata approval.
 
 ## Verification
 
-`tests/unit/agent-store-access.test.ts` checks the exact remaining policies,
-ordinary authority and the generated shell profile with synthetic paths. The
-Go `agentstores_test.go` checks descriptor policy without opening any agent
-directory. These are not native filesystem or installed-runtime witnesses.
+The Go policy tests of agent stores
+(`apps/engine/modules/computer/infra/filesystem/policy_test.go`) check the descriptor
+policy without opening any agent directory. These are not native filesystem or installed-runtime witnesses.
 
 The existing native read, mutation and shell integration suites contain agent
 store cases using disposable synthetic directories. Run them in an authorized

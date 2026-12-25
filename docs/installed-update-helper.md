@@ -114,7 +114,7 @@ The desktop no longer dispatches `resources/native/update_helper.py`. Apply, rec
 
 The fix follows Sparkle's minimum-autoupdate-version practice: ship a bridge release first. The package verifier ([verify-package-content.mjs](../tooling/verify-package-content.mjs)) and the executable closure ([runtime-launch-manifest.mjs](../tooling/runtime-launch-manifest.mjs)) accept exactly two Go-core entry sets, from `bridgeEntrySets` in [build-contract.mjs](../tooling/build-contract.mjs): the full set, or the full set minus `update-helper.py`. Any other difference is still refused. The selected set binds the embedded entry list, its digests and the executable closure. Builds without the Go core keep their exact set, because they would still need the Python helper.
 
-A later release may drop `update-helper.py` and its build entry only after a release containing this tolerant verifier has shipped and been installed. An installation that predates it refuses such a target and can only be updated by hand. `computer-safe-open.py` is a separate resource and is unaffected: the readonly workspace, the Codex agent probe and the development MCP proof still dispatch it.
+A later release may drop `update-helper.py` and its build entry only after a release containing this tolerant verifier has shipped and been installed. An installation that predates it refuses such a target and can only be updated by hand. `computer-safe-open.py` is a separate resource and is unaffected: nothing dispatches it any more, and it stays packaged because the verifier of 0.5.29 pins its bytes.
 
 ## Retiring the runtime child (bridge rule)
 
