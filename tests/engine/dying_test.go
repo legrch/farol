@@ -70,13 +70,12 @@ func TestAKillDuringAConnectorReadRepeatsNothing(t *testing.T) {
 	c.discover()
 	query := map[string]any{"workspaceId": fx.folder, "relativePath": "tree", "pattern": "needle"}
 	// An access time does not tell who read, and on a hosted Mac something else
-	// reads these files. So a read found there is held against the same time
-	// without an engine: when the files are read then too, the round proves nothing
-	// and is tried again. When they are not, the engine read them.
-	rounds := 1
-	if runtime.GOOS == "darwin" {
-		rounds = 5
-	}
+	// reads these files. So a read found there is held against a time without an
+	// engine. When the files are read then too, the round proves nothing. When they
+	// are not, it is the engine's: an engine that reads by itself does so at every
+	// start, so the second such round fails and one burst of a stranger does not.
+	const rounds, quiet = 5, 3 * time.Second
+	blamed := 0
 	for round := 1; ; round++ {
 		// The kill can come too late, after the search ended. That is a missed
 		// moment, not a fault of the engine: it is tried again over the next one.
@@ -103,23 +102,33 @@ func TestAKillDuringAConnectorReadRepeatsNothing(t *testing.T) {
 		if got == 0 {
 			break
 		}
+		if runtime.GOOS != "darwin" {
+			t.Fatalf("the next engine was asked for nothing and read %d files", got)
+		}
+		e.kill(t)
+		unread(t, files)
 		alone := 0
-		if round < rounds {
-			e.kill(t)
-			unread(t, files)
-			for since := time.Now(); alone == 0 && time.Since(since) < max(took, 3*time.Second); time.Sleep(50 * time.Millisecond) {
-				alone = read(t, files)
-			}
+		for since := time.Now(); alone == 0 && time.Since(since) < max(took, quiet); time.Sleep(50 * time.Millisecond) {
+			alone = read(t, files)
 		}
-		told := fmt.Sprintf("%d files read with the next engine, %d without one", got, alone)
+		t.Logf("round %d: %d files read with the next engine in %v, %d without one", round, got, took, alone)
 		if alone == 0 {
-			t.Fatalf("the next engine was asked for nothing, round %d of %d: %s", round, rounds, told)
+			blamed++
 		}
-		t.Logf("round %d proves nothing: %s", round, told)
+		if blamed == 2 {
+			t.Fatal("the next engine was asked for nothing and read files in two rounds, and nobody read them without it")
+		}
+		if round == rounds {
+			t.Fatalf("no round of %d was free of another reader", rounds)
+		}
 		// The next round is worth something once the other reader is done.
-		for since := time.Now(); alone != 0 && time.Since(since) < time.Minute; alone = read(t, files) {
+		for since := time.Now(); alone != 0; alone = read(t, files) {
+			if time.Since(since) > time.Minute {
+				t.Log("the files are still read after a minute without an engine")
+				break
+			}
 			unread(t, files)
-			time.Sleep(time.Second)
+			time.Sleep(quiet)
 		}
 		e, c = again(t, fx)
 	}
