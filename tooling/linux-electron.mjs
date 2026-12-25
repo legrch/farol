@@ -65,6 +65,26 @@ export const LANES = Object.freeze([
     app: true,
   },
   {
+    id: "persistence-fault",
+    args: ["tests/e2e/persistence-fault.e2e.mjs"],
+    app: true,
+  },
+  {
+    id: "lifecycle-soak",
+    args: ["tests/e2e/lifecycle-soak.e2e.mjs", "--cycles=50"],
+    app: true,
+  },
+  {
+    id: "startup-recovery",
+    args: [
+      "tests/e2e/startup-recovery.e2e.mjs",
+      "--run-native",
+      "--saved-settings",
+      "--normal-host-crash",
+    ],
+    app: true,
+  },
+  {
     id: "go-computer-mcp",
     args: ["tests/e2e/go-computer-mcp.e2e.mjs", "--run-native", "--tested-app"],
     // Without Electron. Its core puts the connector's socket below /tmp and

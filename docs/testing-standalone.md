@@ -182,11 +182,11 @@ workflow or foreground OS focus.
 
 `preview.e2e.mjs` retains ordinary Dev and package runs, plus:
 
-- Dev soak: `--development --lifecycle-soak`; package soak: `--lifecycle-soak`.
-  Both retain 50 cycles. Optional seed is `--soak-seed=<integer>` in
-  `0..2147483647`; idle delay is `--soak-idle-ms=<integer>` in `0..120000`.
-- Dev persistence fault: `--development --persistence-fault`. The parser also
-  supports packaged `--persistence-fault`.
+- Package soak: `--lifecycle-soak`, which starts no workload and fails. The Dev
+  soak is `tests/e2e/lifecycle-soak.e2e.mjs`, with `--cycles=<integer>` (50, at
+  least 20), `--seed=<integer>` in `0..2147483647` and `--idle-ms=<integer>` in
+  `0..120000`.
+- Dev persistence fault: `tests/e2e/persistence-fault.e2e.mjs`, without options.
 - Predecessor/state compatibility:
   `--two-generation-state --predecessor-artifact=<absolute manifest>`.
   This requires two distinct sealed generations and the predecessor's own

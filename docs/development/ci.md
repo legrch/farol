@@ -315,17 +315,24 @@ only, so before any lane the runner builds `tests/support/linux-app` into
 `_output/linux-app`: the shipping desktop with a Go core built for Linux, no
 macOS Shell, the Linux file lock and the connector's root below `/tmp`. It is test input. Packaging reads only
 `_output/build/app`, and the builder fails unless the production build policy
-refuses what it built. The `operations-log` lane gets a `/tmp` of its own, because the
+refuses what it built. Every lane that starts it gets a `/tmp` of its own, because the
 application admits an E2E profile only directly under `/tmp` and only below
 directories that others cannot write. Its unshown windows
 render offscreen, because a hidden window of a virtual display may never paint
 the frame a screenshot waits for. The `go-computer-mcp` lane keeps the runner's
 `/tmp`: the core opens a connector's socket only below root's sticky directory.
 
-| Lane              | What it drives                                                     |
-| ----------------- | ------------------------------------------------------------------ |
-| `operations-log`  | the application, its Go core and a real folder, across two starts  |
-| `go-computer-mcp` | the desktop's host, Go and the built MCP adapter, without Electron |
+| Lane                | What it drives                                                     |
+| ------------------- | ------------------------------------------------------------------ |
+| `operations-log`    | the application, its Go core and a real folder, across two starts  |
+| `persistence-fault` | a live task whose registry directory becomes read-only             |
+| `lifecycle-soak`    | fifty live tasks opened and closed, across four starts, in bounds  |
+| `startup-recovery`  | two starts after the first host was killed, over what it left      |
+| `go-computer-mcp`   | the desktop's host, Go and the built MCP adapter, without Electron |
+
+The two live-task lanes sign in at a loopback ChatGPT page. `lifecycle-soak`
+prints its measurements on a `LINUX_ELECTRON_SOAK` line, which a passing lane
+keeps.
 
 - **Binary.** `setup-ci` with `electron: "true"` downloads the Linux x64 archive
   of the Electron version in `package-lock.json` and checks it against the
