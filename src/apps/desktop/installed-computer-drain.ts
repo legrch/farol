@@ -23,6 +23,9 @@ export type ComputerUpdateDrainPorts = Readonly<{
   /**
    * Holds the fence of the core around the work. The core refuses it with
    * UPDATE_WORK_PENDING over a mutation of an earlier release that is not settled.
+   * It judges those old records before any desktop work is asked about: where
+   * they cannot be read, the answer is UPDATE_WORK_DRAIN_UNCONFIRMED, also while
+   * desktop work is pending.
    */
   exclusive<T>(work: () => Promise<T>): Promise<T>;
   desktopWorkSettled(): Promise<boolean>;

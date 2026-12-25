@@ -211,6 +211,46 @@ func TestAnUpdateDrainsPastSearches(t *testing.T) {
 	}
 }
 
+// The composed drain reads the mutations an earlier release left in the launch
+// root itself: a record that may have run, or a name nobody knows, holds the
+// update off. A refusal keeps no fence, so the next drain is judged anew.
+func TestAnUpdateWaitsForAnEarlierMutation(t *testing.T) {
+	t.Parallel()
+	fx := newFixture(t)
+	e := fx.start(t)
+	records := filepath.Join(fx.state, "secure-mcp-connector", "computer-authority", "mutations")
+	must(t, os.MkdirAll(records, 0700))
+	prepared := `{"schemaVersion":1,"kind":"workspace_mutation","record":{"identity":{"operationId":"op","ownerId":"owner","sessionId":"session","taskId":"task","taskEpoch":7,"participantId":"participant"},"workspaceId":"work","requestDigest":"` +
+		strings.Repeat("a", 64) + `","phase":"prepared","outcome":null}}` + "\n"
+	refused := strings.Replace(prepared, `"phase":"prepared","outcome":null`,
+		`"phase":"failed","outcome":{"code":"WORKSPACE_NOT_FOUND","source":"native-workspace"}`, 1)
+	record := filepath.Join(records, digest(`["op","owner","session","task",7,"participant"]`)+".json")
+	foreign := filepath.Join(records, "notes.txt")
+
+	waits := func(operation string) {
+		t.Helper()
+		got := e.call("computer.launch.drain", wire.Empty{}, operation)
+		if got.Status != "refused" || value(got.Code) != "UPDATE_WORK_PENDING" {
+			t.Fatalf("%s: %s %s", operation, got.Status, value(got.Code))
+		}
+	}
+	passes := func(operation string) {
+		t.Helper()
+		e.ok("computer.launch.drain", wire.Empty{}, operation)
+		e.ok("computer.launch.release", wire.Empty{}, operation+"-release")
+	}
+	must(t, os.WriteFile(record, []byte(prepared), 0600))
+	waits("drain-prepared")
+	must(t, os.WriteFile(record, []byte(refused), 0600))
+	passes("drain-settled")
+	must(t, os.WriteFile(foreign, nil, 0600))
+	waits("drain-foreign")
+	must(t, os.Remove(foreign))
+	passes("drain-after")
+	must(t, os.Remove(record))
+	passes("drain-empty")
+}
+
 // The read goes through the typed contract, and its caller sees the wire it
 // always had: the whole file, a part of it, a refusal with what refused it, and
 // a body that is not the wire's told so without its contents.
