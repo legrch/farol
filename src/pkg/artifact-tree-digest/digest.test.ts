@@ -7,7 +7,7 @@ import { treeDigest } from "./digest";
 import fixture from "../../../tests/fixtures/installed-image-tree.json";
 
 // Go rechecks the private copy of the installed image against the digest that
-// this code authenticates; modules/computer/infra/peer/image builds the same
+// this code authenticates; apps/engine/modules/computer/infra/peer/image builds the same
 // tree and expects the same digest.
 it("digests the recorded image tree as recorded", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "farol-image-tree-"));

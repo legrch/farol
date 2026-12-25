@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BuildIdentity } from "../../../src/pkg/build-info/identity";
+import { StartAbandoned } from "../bridge/abandon";
 import type { DesktopCoreSelection, DesktopGoCore } from "./host";
 import { startGoCore, type GoCoreStartPorts } from "./start";
 
@@ -103,6 +104,7 @@ function build(init: Partial<Fixture> = {}) {
     reportOwnedBackendLifecycle,
     reportQualificationObservation,
     browser,
+    abandon: new AbortController().signal,
   };
   return {
     fixture,
@@ -124,6 +126,7 @@ describe("argument object", () => {
     expect(launch).toHaveBeenCalledTimes(1);
     const selection = selections[0]!;
     expect(Object.keys(selection)).toEqual([
+      "abandon",
       "compiledArtifact",
       "compiledResources",
       "compiledShell",
@@ -151,6 +154,28 @@ describe("argument object", () => {
     expect(selection.onLifecycleObservation).toBe(reportOwnedBackendLifecycle);
   });
 
+  it("asks a restart at the spawn and tells it of the end of a child", async () => {
+    const { ports, selections } = build();
+    const open = { kind: "remove", now: "n", input: "{}" };
+    const watch = { spawning: vi.fn(), exited: vi.fn(), unanswered: [open] };
+    reportOwnedBackendLifecycle.mockClear();
+    await startGoCore({ ...ports, watch });
+    const { beforeSpawn, onLifecycleObservation } = selections[0]!;
+    expect(beforeSpawn).toBe(watch.spawning);
+    expect(selections[0]!.unanswered).toEqual([open]);
+    expect(watch.spawning).not.toHaveBeenCalled();
+    const seen = [{ event: "pipe-lost" }, { event: "child-close" }] as never[];
+    onLifecycleObservation!(seen[0]!);
+    expect(watch.exited).not.toHaveBeenCalled();
+    onLifecycleObservation!(seen[1]!);
+    expect(watch.exited).toHaveBeenCalledOnce();
+    // Both are reported as those of any other engine.
+    expect(reportOwnedBackendLifecycle.mock.calls).toEqual([
+      [seen[0]],
+      [seen[1]],
+    ]);
+  });
+
   it("passes the previous drain confirmation only when not fresh", async () => {
     for (const ready of [true, false]) {
       const { ports, selections } = build({ ready });
@@ -165,6 +190,7 @@ describe("argument object", () => {
     await startGoCore(ports);
     const selection = selections[0]!;
     expect(Object.keys(selection)).toEqual([
+      "abandon",
       "compiledArtifact",
       "compiledResources",
       "compiledShell",
@@ -335,6 +361,22 @@ describe("observers", () => {
   });
 });
 
+describe("a start that still reads", () => {
+  it("hands the launch what says so, and none where nothing does", async () => {
+    const { ports, selections } = build();
+    const reading = () => {};
+    const watch = { spawning: vi.fn(), exited: vi.fn(), unanswered: [] };
+    await startGoCore({ ...ports, reading });
+    await startGoCore(ports);
+    // The splash is a launch's: a restart shows none.
+    await startGoCore({ ...ports, reading, watch });
+    expect(selections[0]!.onStartReading).toBe(reading);
+    expect("onStartReading" in selections[1]!).toBe(false);
+    expect("onStartReading" in selections[2]!).toBe(false);
+    expect(selections[2]!.abandon).toBe(ports.abandon);
+  });
+});
+
 describe("observed operation", () => {
   it("records the Setup start once the host start settles", async () => {
     const { ports, records, events } = build();
@@ -356,5 +398,18 @@ describe("observed operation", () => {
     expect(launch).toHaveBeenCalledTimes(1);
     expect(records).toHaveLength(1);
     expect(records[0]![1]).not.toBe("done");
+  });
+});
+
+describe("a start that is given up", () => {
+  it("answers no core once nothing is left, and fails otherwise", async () => {
+    const { ports, launch, selections } = build();
+    await startGoCore(ports);
+    expect(selections[0]!.abandon).toBe(ports.abandon);
+    launch.mockRejectedValueOnce(new StartAbandoned(true));
+    await expect(startGoCore(ports)).resolves.toBeNull();
+    const left = new StartAbandoned(false);
+    launch.mockRejectedValueOnce(left);
+    await expect(startGoCore(ports)).rejects.toBe(left);
   });
 });

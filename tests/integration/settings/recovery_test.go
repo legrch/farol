@@ -16,35 +16,35 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
+	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
+	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
+	publicationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
+	resumesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/resume"
+	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
+	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
+	authorityroute "github.com/legrch/farol/apps/engine/modules/computer/desktop/authority"
+	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
+	folderroute "github.com/legrch/farol/apps/engine/modules/computer/desktop/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
+	resumeroute "github.com/legrch/farol/apps/engine/modules/computer/desktop/resume"
+	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
+	startroute "github.com/legrch/farol/apps/engine/modules/computer/desktop/start"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	folderrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
+	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/port"
-	"github.com/legrch/farol/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/modules/computer/app/ports/repo"
-	authoritysvc "github.com/legrch/farol/modules/computer/app/services/authority"
-	foldersvc "github.com/legrch/farol/modules/computer/app/services/folder"
-	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
-	publicationsvc "github.com/legrch/farol/modules/computer/app/services/publication"
-	resumesvc "github.com/legrch/farol/modules/computer/app/services/resume"
-	service "github.com/legrch/farol/modules/computer/app/services/settings"
-	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
-	authorityroute "github.com/legrch/farol/modules/computer/desktop/authority"
-	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
-	folderroute "github.com/legrch/farol/modules/computer/desktop/folder"
-	"github.com/legrch/farol/modules/computer/desktop/policy"
-	resumeroute "github.com/legrch/farol/modules/computer/desktop/resume"
-	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
-	startroute "github.com/legrch/farol/modules/computer/desktop/start"
-	"github.com/legrch/farol/modules/computer/domain/authority"
-	"github.com/legrch/farol/modules/computer/domain/document"
-	journal "github.com/legrch/farol/modules/computer/domain/journal"
-	"github.com/legrch/farol/modules/computer/domain/settings"
-	"github.com/legrch/farol/modules/computer/infra/admission"
-	"github.com/legrch/farol/modules/computer/infra/filesystem"
-	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
-	folderrepo "github.com/legrch/farol/modules/computer/infra/repos/folder"
-	store "github.com/legrch/farol/modules/computer/infra/repos/settings"
 	systemclock "github.com/legrch/farol/pkg/clock"
-	transport "github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 const (
@@ -221,7 +221,7 @@ func compose(t *testing.T) *composed {
 	must(t, err)
 	t.Cleanup(func() { _ = held.Close() })
 	claims, err := operationsvc.New(operationsvc.Dependencies{Gate: new(sync.Mutex), Revoked: func() bool { return false },
-		Valid: transport.ValidID, Unavailable: workspacect.StoreUnavailable})
+		Valid: envelope.ValidID, Unavailable: workspacect.StoreUnavailable})
 	must(t, err)
 	c.root, err = publicationsvc.New(publicationsvc.Dependencies{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{},
 		Fence: &sync.Mutex{}, State: &sync.Mutex{},
@@ -236,7 +236,7 @@ func compose(t *testing.T) *composed {
 		Identity: func() repo.PublicationIdentity {
 			return repo.PublicationIdentity{ProfileID: scope.ProfileID, BackendGeneration: "backend", OwnerID: scope.OwnerID, ComputerID: composedComputer}
 		},
-		Clock: func() port.Clock { return accessrepo.Clock{} }, Timers: systemclock.System{}, NewID: transport.NewID,
+		Clock: func() port.Clock { return accessrepo.Clock{} }, Timers: systemclock.System{}, NewID: envelope.NewID,
 		Unavailable: workspacect.StoreUnavailable, PublicationUnknown: settingsdesktop.PublicationUnknown})
 	must(t, err)
 	publisher := settingsdesktop.Publisher{OwnerID: scope.OwnerID, ComputerID: composedComputer, Root: c.root,
@@ -246,7 +246,7 @@ func compose(t *testing.T) *composed {
 
 	d := &desktop{t: t}
 	var reservation authorityroute.Reservation
-	c.owner = service.New(service.Dependencies{Documents: c.file, History: d, Tasks: d, Models: d, Delivery: true,
+	c.owner = service.New(service.Dependencies{Documents: c.file, Held: file.Held(), Timers: systemclock.System{}, History: d, Tasks: d, Models: d, Delivery: true,
 		WithTimeout: context.WithTimeout, NewID: func() string { return composedComputer },
 		Hold: func(ctx context.Context) (func(), bool) { return reservation.HoldSettled(ctx) },
 		Now:  func() time.Time { return time.Now().Add(c.later) }})
@@ -256,7 +256,7 @@ func compose(t *testing.T) *composed {
 			requested wire.ComputerAuthorityPublishRequest) (*wire.ComputerAuthorityPublication, error) {
 			c.file.at("publish")
 			return publisher.Approved(ctx, operation, approval, requested)
-		}, NewID: transport.NewID, Now: time.Now}}))
+		}, NewID: envelope.NewID, Now: time.Now}}))
 
 	records := folderroute.Records{Settings: c.owner}
 	measured, err := folderrepo.Roots{}.Identity(work)
@@ -293,7 +293,7 @@ func compose(t *testing.T) *composed {
 		Lifecycle: beside, Connector: beside, Desktop: beside, Now: time.Now, NewID: folderroute.NewID})
 	reservation = authorityroute.Reservation{Authority: c.authority}
 	c.window = &policy.Document{Owner: c.owner, Claim: policy.Lifetime(), Hold: reservation.HoldPublication}
-	c.change = authorityroute.Calls{Authority: c.authority, Folders: c.folders, Settings: c.window.Applied, Desktop: beside,
+	c.change = authorityroute.Calls{Authority: c.authority, Folders: c.folders, Settings: c.window.Applied, Announced: c.window.Announced, Desktop: beside,
 		Slot: c.slot, Commanded: func(context.Context, bool) {}, Holds: authorityroute.NewHolds(), NewID: folderroute.NewID,
 		State: c.window.Shown, Claim: c.window.Claim}
 	c.resume = resumesvc.New(resumesvc.Dependencies{
@@ -315,7 +315,7 @@ func (c *composed) ask(after string, wait time.Duration) wire.SettingsDocumentSt
 	c.t.Helper()
 	deadline := strconv.FormatInt(time.Now().Add(wait).UnixMilli(), 10)
 	outcome, err := c.window.Methods()["computer.settings.document.next"].Handle(context.Background(),
-		transport.Request{Body: []byte(`{"after":"` + after + `","deadlineMillis":"` + deadline + `"}`)})
+		envelope.Request{Body: []byte(`{"after":"` + after + `","deadlineMillis":"` + deadline + `"}`)})
 	must(c.t, err)
 	var state wire.SettingsDocumentState
 	must(c.t, json.Unmarshal(outcome.Data, &state))
@@ -385,7 +385,7 @@ func TestAnApprovalComesBackByItselfAfterAFailedReadback(t *testing.T) {
 				"change": map[string]any{"kind": "access", "now": "2026-12-24T09:00:00.000Z",
 					"input": `{"workspaceId":"` + composedFolder + `","access":"write"}`}})
 			must(t, err)
-			outcome, err := c.change.Methods()["computer.authority.change"].Handle(ctx, transport.Request{OperationID: "access", Body: body})
+			outcome, err := c.change.Methods()["computer.authority.change"].Handle(ctx, envelope.Request{OperationID: "access", Body: body})
 			must(t, err)
 			var changed wire.ComputerAuthorityChanged
 			must(t, json.Unmarshal(outcome.Data, &changed))
@@ -481,7 +481,7 @@ func TestAnApprovalComesBackAfterAWriteTheDiskRefused(t *testing.T) {
 		"change": map[string]any{"kind": "access", "now": "2026-12-24T09:00:00.000Z",
 			"input": `{"workspaceId":"` + composedFolder + `","access":"write"}`}})
 	must(t, err)
-	outcome, err := c.change.Methods()["computer.authority.change"].Handle(ctx, transport.Request{OperationID: "access", Body: body})
+	outcome, err := c.change.Methods()["computer.authority.change"].Handle(ctx, envelope.Request{OperationID: "access", Body: body})
 	must(t, err)
 	var changed wire.ComputerAuthorityChanged
 	must(t, json.Unmarshal(outcome.Data, &changed))
@@ -518,7 +518,7 @@ func (c *composed) refused(operation string) {
 			"input": `{"workspaceId":"` + composedFolder + `","access":"write"}`}})
 	must(c.t, err)
 	outcome, err := c.change.Methods()["computer.authority.change"].Handle(context.Background(),
-		transport.Request{OperationID: operation, Body: body})
+		envelope.Request{OperationID: operation, Body: body})
 	must(c.t, err)
 	var changed wire.ComputerAuthorityChanged
 	must(c.t, json.Unmarshal(outcome.Data, &changed))
@@ -598,7 +598,7 @@ func TestARemovalTheDiskRefusedIsNotServedAgain(t *testing.T) {
 	body, err := json.Marshal(map[string]any{"command": `{"kind":"computer.remove-workspace","workspaceId":"` + composedFolder + `"}`,
 		"change": map[string]any{"kind": "remove", "now": "2026-12-24T09:00:00.000Z", "input": `{"workspaceId":"` + composedFolder + `"}`}})
 	must(t, err)
-	outcome, err := c.change.Methods()["computer.authority.change"].Handle(ctx, transport.Request{OperationID: "remove", Body: body})
+	outcome, err := c.change.Methods()["computer.authority.change"].Handle(ctx, envelope.Request{OperationID: "remove", Body: body})
 	must(t, err)
 	var changed wire.ComputerAuthorityChanged
 	must(t, json.Unmarshal(outcome.Data, &changed))

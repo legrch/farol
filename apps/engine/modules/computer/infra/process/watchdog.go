@@ -1,0 +1,334 @@
+package process
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"io"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+)
+
+const watchdogMode = "go-prepared-v1"
+
+// WatchdogSelection is trusted root input, never a request or native certificate.
+// Source is the SAME SHELL_WATCHDOG_SOURCE resource, independently pinned by root.
+// The helper supervises one already confined command; it owns no admission,
+// policy, journal or public handle registry. Its image/source join the intent seal.
+type WatchdogSelection struct {
+	Executable   ExecutablePin
+	Source       []byte
+	SourceSHA256 string
+}
+
+type SupervisedPreparer struct {
+	mutex    sync.Mutex
+	base     *Preparer
+	boundary *watchdogBoundary
+	selected *watchdogSelected
+}
+
+type watchdogSelected struct {
+	*Prepared
+	policy *Seatbelt
+	seal   processsvc.Seal
+}
+
+func (s *watchdogSelected) Seal() processsvc.Seal { return s.seal }
+func (s *watchdogSelected) MatchesPolicy(snapshot port.AccessSnapshot) bool {
+	return s.policy.matchesPolicy(s.command, snapshot)
+}
+
+// NewSupervisedPreparer executes nothing. The actual Seatbelt producer, native
+// measurement and independent Qualification remain mandatory at Spawn. Root
+// supplies a retained backend/execution lifetime, not one MCP response context.
+// No automatic route can select this adapter after another operation is unknown.
+func NewSupervisedPreparer(runtimeID string, template Command, policy *Seatbelt, selection WatchdogSelection, execution context.Context, clock port.Clock) (*SupervisedPreparer, error) {
+	if policy == nil || policy.qualification == nil || execution == nil || execution.Err() != nil ||
+		!absolutePolicyPath(selection.Executable.Path) || !digestValue(selection.Executable.SHA256) ||
+		len(selection.Source) == 0 || len(selection.Source) > 64*1024 || !utf8.Valid(selection.Source) || !digestValue(selection.SourceSHA256) {
+		return nil, &processsvc.NativeFailure{Reason: processsvc.RefusalAdmissionPolicy}
+	}
+	hash := sha256.Sum256(selection.Source)
+	if hex.EncodeToString(hash[:]) != selection.SourceSHA256 {
+		return nil, &processsvc.NativeFailure{Reason: processsvc.RefusalAdmissionPolicy}
+	}
+	base, err := NewPreparer(runtimeID, template, policy, clock)
+	if err != nil {
+		return nil, err
+	}
+	selection.Source = append([]byte(nil), selection.Source...)
+	return &SupervisedPreparer{base: base, boundary: &watchdogBoundary{policy: policy, selection: selection, execution: execution, clock: clock, measure: measureRetainedLaunch, host: nativeWatchdogHost{}}}, nil
+}
+
+func (p *SupervisedPreparer) Scope() processsvc.Scope { return p.base.Scope() }
+func (p *SupervisedPreparer) MatchesPolicy(snapshot port.AccessSnapshot) bool {
+	return p.base.MatchesPolicy(snapshot)
+}
+func (p *SupervisedPreparer) Prepare(ctx context.Context, invocation processsvc.Invocation) (processsvc.Selected, error) {
+	p.mutex.Lock()
+	defer p.mutex.Unlock()
+	prepared, err := p.base.Prepare(ctx, invocation)
+	if err != nil {
+		return nil, err
+	}
+	native := prepared.(*Prepared)
+	for _, value := range append(append([]string(nil), native.command.Args...), native.command.Environment...) {
+		if !utf8.ValidString(value) {
+			return nil, &processsvc.NativeFailure{Reason: processsvc.RefusalAdmissionPolicy}
+		}
+	}
+	var platform *RootScopedPlatformSelection
+	var platformBinding *PlatformStrategyBinding
+	if p.boundary.strategy != nil {
+		platform, err = p.boundary.strategy.Select(ctx, p.boundary.policy.selection, native.command, p.boundary.selection)
+		if err != nil {
+			return nil, err
+		}
+		binding := platform.Binding()
+		platformBinding = &binding
+	}
+	encoded, err := json.Marshal(struct {
+		CommandSHA256, Mode, SourceSHA256 string
+		Executable                        ExecutablePin
+		Platform                          *PlatformStrategyBinding `json:",omitempty"`
+	}{native.Seal().Digest, watchdogMode, p.boundary.selection.SourceSHA256, p.boundary.selection.Executable, platformBinding})
+	if err != nil {
+		return nil, &processsvc.NativeFailure{Reason: processsvc.RefusalAdmissionPolicy}
+	}
+	digest := sha256.Sum256(encoded)
+	seal := native.Seal()
+	seal.Digest = hex.EncodeToString(digest[:])
+	if p.selected != nil {
+		if p.selected.seal != seal {
+			return nil, &processsvc.NativeFailure{Unknown: true}
+		}
+		return p.selected, nil
+	}
+	p.boundary.platform = platform
+	native.boundary, native.execution = p.boundary, p.boundary.execution
+	p.selected = &watchdogSelected{Prepared: native, policy: p.boundary.policy, seal: seal}
+	return p.selected, nil
+}
+
+// RetainedHandle is cleanup correlation only, including possible-start unknown.
+// It never grants output access, reconstructs a PID or resets the selected Spawn.
+func (p *SupervisedPreparer) RetainedHandle() string {
+	p.mutex.Lock()
+	selected := p.selected
+	p.mutex.Unlock()
+	if selected == nil {
+		return ""
+	}
+	selected.mutex.Lock()
+	defer selected.mutex.Unlock()
+	if selected.retained == nil {
+		return ""
+	}
+	return selected.retained.Handle()
+}
+
+type watchdogProcess interface {
+	// Wait is called exactly once on the retained helper. It is NOT command Wait
+	// or group/descendant settlement; command exit comes only from its private IPC.
+	Wait() error
+}
+
+// Optional native observation of the original helper's group, after its one
+// successful Wait. It may query existence only, never signal a reused PGID.
+type watchdogGroupObservation interface {
+	GroupGone(time.Time) bool
+}
+type watchdogChannel interface {
+	io.ReadWriteCloser
+	SetReadDeadline(time.Time) error
+	SetWriteDeadline(time.Time) error
+}
+type watchdogHost interface {
+	Start(context.Context, WatchdogSelection, string, func() error) (watchdogProcess, watchdogChannel, error)
+}
+
+// Native and CPU hosts use this same final step after helper preflight. The
+// original selected owner guard must pass immediately before the one Start.
+func startWatchdogHelper(ctx context.Context, check func() error, start func() (watchdogProcess, watchdogChannel, error)) (watchdogProcess, watchdogChannel, error) {
+	if ctx == nil || ctx.Err() != nil || check == nil || check() != nil || ctx.Err() != nil {
+		return nil, nil, &processsvc.NativeFailure{Reason: processsvc.RefusalAdmissionPolicy}
+	}
+	return start()
+}
+
+type watchdogBoundary struct {
+	policy    *Seatbelt
+	selection WatchdogSelection
+	strategy  *RootScopedPlatformStrategy
+	platform  *RootScopedPlatformSelection
+	execution context.Context
+	clock     port.Clock
+	measure   func(context.Context, Command, *confinedLaunch) (launchMeasurement, error)
+	host      watchdogHost
+}
+
+func (*watchdogBoundary) Start(context.Context, Command, func(context.Context) error, io.Writer, io.Writer) (owned, error) {
+	return nil, &processsvc.NativeFailure{Reason: processsvc.RefusalAdmissionPolicy} // Only the original lease can select time.
+}
+func (b *watchdogBoundary) StartLease(ctx context.Context, command Command, request processsvc.SpawnRequest, stdout, stderr io.Writer) (owned, error) {
+	budget := authority.OrdinaryExecutionLifetime
+	if b.strategy != nil {
+		budget = authority.ProcessExecutionLifetime
+	}
+	if ctx == nil || ctx.Err() != nil || request.Check == nil || stdout == nil || stderr == nil || b.execution.Err() != nil ||
+		!b.clock.Now().Before(request.Deadline) || request.Deadline.After(b.clock.Now().Add(budget)) {
+		return nil, &processsvc.NativeFailure{Reason: processsvc.RefusalAdmissionPolicy}
+	}
+	launch, err := selectedLaunch(b.policy, command)
+	if err != nil {
+		return nil, err
+	}
+	id, err := nativeCommandDigest(command) // Immutable invocation on its exact private channel.
+	if err != nil {
+		return nil, &processsvc.NativeFailure{Reason: processsvc.RefusalAdmissionPolicy}
+	}
+	bounded, cancel := context.WithDeadline(b.execution, request.Deadline)
+	if b.strategy != nil {
+		qualification, err := b.platform.BindInvocation(bounded, command, launch.command, request.Deadline)
+		if err != nil {
+			cancel()
+			return nil, err
+		}
+		launch.qualification = qualification
+	}
+	check := func() error {
+		if ctx.Err() != nil || bounded.Err() != nil || !b.clock.Now().Before(request.Deadline) || request.Check(bounded) != nil {
+			return &processsvc.NativeFailure{Reason: processsvc.RefusalAdmissionPolicy}
+		}
+		if ctx.Err() != nil || bounded.Err() != nil || !b.clock.Now().Before(request.Deadline) {
+			return &processsvc.NativeFailure{Reason: processsvc.RefusalAdmissionPolicy}
+		}
+		return nil
+	}
+	measurement, err := b.measure(bounded, copyCommand(command), launch)
+	if measurement != nil {
+		defer measurement.Close()
+	}
+	if err != nil || measurement == nil {
+		cancel()
+		return nil, refusalAt(err, processsvc.RefusalDirectoryPolicy)
+	}
+	if err := launch.qualification.Qualify(bounded, copyCommand(launch.command)); err != nil {
+		cancel()
+		return nil, refusalAt(err, processsvc.RefusalConfinementPolicy)
+	}
+	if err := check(); err != nil {
+		cancel()
+		return nil, err
+	}
+	process, channel, startErr := b.host.Start(bounded, b.selection, command.Cwd, check)
+	if process == nil {
+		cancel()
+		if channel != nil {
+			channel.Close()
+		}
+		var failure *processsvc.NativeFailure
+		if errors.As(startErr, &failure) && !failure.Unknown {
+			return nil, failure // Known preflight refusal, before helper Start.
+		}
+		return nil, &processsvc.NativeFailure{Unknown: true}
+	}
+	child := newWatchdogChild(process, channel, request.Deadline, b.clock, stdout, stderr)
+	if writer, ok := stdout.(output); ok && b.policy.selection.FilePolicy == authority.RootScopedFiles {
+		writer.child.mutex.Lock()
+		writer.child.supervisor = processsvc.SupervisorRunning
+		writer.child.mutex.Unlock()
+	}
+	child.cancel = cancel
+	if startErr != nil || channel == nil {
+		child.fence()
+		close(child.done) // No receiver was started on this possible-start failure.
+		return child, &processsvc.NativeFailure{Unknown: true}
+	}
+	child.id = id
+	go child.receive()
+	go func() {
+		select {
+		case <-bounded.Done():
+			// Wait releases its context only after the original receiver ended.
+			// Do not turn that ordinary resource close into a late IPC failure.
+			select {
+			case <-child.done:
+				return
+			default:
+			}
+			child.fence() // Closing this exact IPC requests the helper's one stop.
+		case <-child.done:
+		}
+	}()
+	prepare := watchdogPrepare{Type: "prepare", ID: id, Executable: launch.command.Executable, Args: launch.command.Args, Cwd: command.Cwd,
+		Environment: map[string]string{}, Stdin: base64.StdEncoding.EncodeToString(command.Input), Deadline: request.Deadline.UnixMilli()}
+	for _, entry := range command.Environment {
+		name, value, _ := strings.Cut(entry, "=")
+		prepare.Environment[name] = value
+	}
+	if child.send(bounded, prepare) != nil || child.await(bounded, child.prepared) != nil ||
+		measurement.Recheck(bounded) != nil ||
+		launch.qualification.Qualify(bounded, copyCommand(launch.command)) != nil || check() != nil ||
+		child.send(bounded, watchdogControl{Type: "start", ID: id}) != nil || child.await(bounded, child.ready) != nil {
+		child.fence()
+		return child, &processsvc.NativeFailure{Unknown: true}
+	}
+	return child, nil
+}
+
+var _ processsvc.InvocationPreparer = (*SupervisedPreparer)(nil)
+var _ processsvc.PolicyBound = (*SupervisedPreparer)(nil)
+var _ processsvc.Selected = (*watchdogSelected)(nil)
+var _ processsvc.PolicyBound = (*watchdogSelected)(nil)
+var _ leaseBoundary = (*watchdogBoundary)(nil)
+
+// NewRootScopedSupervisedPreparer joins the explicitly qualified platform to the
+// existing reservation, measurement and watchdog owners. It dispatches nothing.
+// Boot must authenticate the support descriptor before constructing strategy;
+// this constructor supplies neither a release qualification nor product wiring.
+func NewRootScopedSupervisedPreparer(runtimeID string, template Command, selection SeatbeltSelection, strategy *RootScopedPlatformStrategy, watchdog WatchdogSelection, execution context.Context, clock port.Clock) (*SupervisedPreparer, error) {
+	if strategy == nil || strategy.frozen == nil || selection.FilePolicy != authority.RootScopedFiles {
+		return nil, &processsvc.NativeFailure{}
+	}
+	selection, err := strategy.selectMountBoundaries(execution, selection, template)
+	if err != nil {
+		return nil, err
+	}
+	policy, err := NewSeatbelt(selection, platformPendingQualification{})
+	if err != nil {
+		return nil, err
+	}
+	// The producer owns the explicit environment. An omitted template selects
+	// that environment; a supplied template must match it exactly. Neither path
+	// inherits host variables or lets boot duplicate the confinement policy.
+	environment := policy.Environment(template.Write)
+	if template.Environment != nil && !slices.Equal(template.Environment, environment) {
+		return nil, &processsvc.NativeFailure{}
+	}
+	template.Environment = environment
+	preparer, err := NewSupervisedPreparer(runtimeID, template, policy, watchdog, execution, clock)
+	if err != nil {
+		return nil, err
+	}
+	preparer.boundary.strategy = strategy
+	return preparer, nil
+}
+
+// The selection-time marker can never admit a native launch. Only the original
+// StartLease binds a real invocation qualification to its immutable deadline.
+type platformPendingQualification struct{}
+
+func (platformPendingQualification) Qualify(context.Context, Command) error {
+	return &processsvc.NativeFailure{}
+}

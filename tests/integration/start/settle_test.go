@@ -7,13 +7,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/modules/computer/app/services/connection"
-	owner "github.com/legrch/farol/modules/computer/app/services/settings"
-	connectiondesktop "github.com/legrch/farol/modules/computer/desktop/connection"
-	adapter "github.com/legrch/farol/modules/computer/desktop/start"
-	connector "github.com/legrch/farol/modules/computer/domain/connector"
-	"github.com/legrch/farol/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
+	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
+	connectiondesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connection"
+	adapter "github.com/legrch/farol/apps/engine/modules/computer/desktop/start"
+	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 const uncertain = "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN"
@@ -143,13 +143,18 @@ func (quiet) Launch(context.Context, capability.ConnectionLaunch) (string, error
 func (quiet) CalledOff(context.Context, capability.ConnectionDrain) (string, error) {
 	return "", nil
 }
-func (quiet) Answered()                                       {}
-func (quiet) Supersede()                                      {}
-func (quiet) Stop(context.Context) error                      { return nil }
-func (quiet) Stopped()                                        {}
-func (quiet) Suspend()                                        {}
-func (quiet) Wake()                                           {}
-func (quiet) View(context.Context) connector.FolderCheck      { return "" }
+func (quiet) Answered()                     {}
+func (quiet) Supersede()                    {}
+func (quiet) Started(context.Context)       {}
+func (quiet) Stop(context.Context) error    { return nil }
+func (quiet) Stopped(capability.StopRecord) {}
+func (quiet) Ended(bool)                    {}
+func (quiet) GivesBack() connector.Refusal  { return "" }
+func (quiet) Suspend()                      {}
+func (quiet) Wake()                         {}
+func (quiet) View(context.Context) (connector.FolderCheck, bool) {
+	return "", false
+}
 func (quiet) Close(context.Context) error                     { return nil }
 func (quiet) Ticker(time.Duration) (<-chan time.Time, func()) { return nil, func() {} }
 func (quiet) Timer(time.Duration) (<-chan time.Time, func() bool) {

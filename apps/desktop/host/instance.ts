@@ -85,6 +85,8 @@ export type InstancePorts = Readonly<{
   runtimeStopping: () => boolean;
   runtimeState: () => "starting" | "ready";
   window: () => Readonly<{ isDestroyed: () => boolean }> | null;
+  /** True once startup opened the window, also after the owner closed it. */
+  openedAtStartup: () => boolean;
   taskViewKinds: Pick<Map<string, "runtime" | "chatgpt">, "values">;
   expectedTasks: Readonly<{ length: number }>;
   ensureWindow: () => Promise<void>;
@@ -110,6 +112,7 @@ export function createInstance(ports: InstancePorts) {
     runtimeStopping,
     runtimeState,
     window,
+    openedAtStartup,
     taskViewKinds,
     expectedTasks,
     ensureWindow,
@@ -123,20 +126,34 @@ export function createInstance(ports: InstancePorts) {
     promotionLeaseHeld,
   } = ports;
 
-  function isPrimaryReady(): boolean {
-    const current = window();
+  function ready(windowReady: boolean): boolean {
     return primaryStartupReady({
       stopping:
         desktopAdmission.quitInProgress ||
         runtimeStopping() ||
         desktopAdmission.installedUpdateAdmission,
       runtimeState: runtimeState(),
-      windowReady: current !== null && !current.isDestroyed(),
+      windowReady,
       taskViewCount: [...taskViewKinds.values()].filter(
         (kind) => kind === "runtime",
       ).length,
       expectedTaskViewCount: expectedTasks.length,
     });
+  }
+
+  function hasWindow(): boolean {
+    const current = window();
+    return current !== null && !current.isDestroyed();
+  }
+
+  function isPrimaryReady(): boolean {
+    return ready(hasWindow());
+  }
+
+  // Startup owes an opened window, not one that still stands: the owner may
+  // close it while the last steps run, and that is not a failed start.
+  function isStartupComplete(): boolean {
+    return ready(openedAtStartup() || hasWindow());
   }
 
   // Quit or an update owns admission.
@@ -347,6 +364,7 @@ export function createInstance(ports: InstancePorts) {
 
   return {
     isPrimaryReady,
+    isStartupComplete,
     handleSecondInstance,
     listenForSecondInstance,
     refuseDevReopen,

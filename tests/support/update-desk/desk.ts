@@ -1,6 +1,6 @@
 // The disposable machines of the update suite. One build makes two releases of
 // Farol from this tree: the desktop's own code bundled around a stand-in for
-// Electron, and the Go binary built with the Linux desk seam (pkg/desk). Each
+// Electron, and the Go binary built with the Linux desk seam (pkg/trace). Each
 // machine is a home with the old release in ~/Applications, a profile, a GitHub
 // that publishes both, and a stand-in for PlistBuddy; the desk build writes down what
 // it would open and checks no signature. Nothing
@@ -156,10 +156,10 @@ async function image(
       "farol_linux_desk",
       "-trimpath",
       "-ldflags",
-      `-X github.com/legrch/farol/boot.BuildID=${identity.buildId}`,
+      `-X github.com/legrch/farol/apps/engine/boot.BuildID=${identity.buildId}`,
       "-o",
       binary,
-      "./cmd/farol",
+      "./apps/engine/cmd/farol",
     ],
     { cwd: repository },
   );

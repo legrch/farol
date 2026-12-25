@@ -13,6 +13,10 @@ export const ProductConfigurationResultSchema = z
       snapshot: ProductConfigurationSnapshotSchema,
       evidence: ProductConfigurationEvidenceSchema.optional(),
       connectorSetup: ConnectorSetupReceiptSchema.optional(),
+      // Saved, with something after it that was not confirmed or recorded.
+      caveat: z
+        .enum(["CONNECTOR_STOP_UNCONFIRMED", "SETTINGS_SAVED_ACCESS_HELD"])
+        .optional(),
     }),
     z.strictObject({
       ok: z.literal(false),
@@ -22,11 +26,15 @@ export const ProductConfigurationResultSchema = z
         "SETTINGS_INPUT_INVALID",
         "SETUP_INCOMPLETE",
         "SETTINGS_WRITE_FAILED",
+        "SETTINGS_READ_FAILED",
         "SETTINGS_CHANGE_NOT_SAVED",
+        "SETTINGS_SAVED_ACCESS_UNPROVEN",
         "SETTINGS_NOT_SAVED",
         "SETTINGS_NOT_SAVED_CONNECTION_STOPPED",
         "SETTINGS_NOT_SAVED_KEY_SAVED",
         "SETTINGS_NOT_SAVED_FOLDER_SAVED",
+        "SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART",
+        "SETTINGS_UNCONFIRMED_HELD_UNTIL_RESTART",
         "CHATGPT_ROUTE_UNAVAILABLE",
         "CHATGPT_CONVERSATION_UNCONFIRMED",
         "CHATGPT_CONVERSATION_REFUSED",
@@ -162,6 +170,9 @@ export const ProductConfigurationResultSchema = z
         "CONNECTOR_DOCTOR_FAILED",
         "CONNECTOR_TUNNEL_EXITED",
         "CONNECTOR_START_FAILED",
+        "CONNECTOR_START_LIMIT",
+        "CONNECTOR_STOPPED_BY_OWNER",
+        "CONNECTOR_EXECUTION_RESOURCES_UNCONFIRMED",
         "CONNECTOR_RUNTIME_UNREACHABLE",
         "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
         "CONNECTOR_RECOVERY_PENDING_OPERATION",
@@ -229,6 +240,11 @@ export const ProductConfigurationResultSchema = z
       snapshot: ProductConfigurationSnapshotSchema,
       connectorAttempt: ConnectorAttemptSchema.optional(),
       connectorSetup: ConnectorSetupReceiptSchema.optional(),
+      // When a start refused for the number made lately is admitted again.
+      retryAtMillis: z
+        .string()
+        .regex(/^[0-9]{1,15}$/u)
+        .optional(),
     }),
   ])
   .superRefine((result, context) => {

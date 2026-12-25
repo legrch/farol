@@ -84,9 +84,6 @@ describe("executable host wiring in main", () => {
       'function e2eTunnelClientExecutable(): string | "invalid" | undefined { return executableHost().e2eTunnelClientExecutable(); }',
     );
     expect(flat).toContain(
-      "return executableHost().selectedTunnelClientExecutable(); }",
-    );
-    expect(flat).toContain(
       "return executableHost().verifyTunnelClientExecutable( executablePath, expectedDiscovery, ); }",
     );
   });
@@ -117,7 +114,6 @@ describe("executable host wiring in main", () => {
       "assembleConfiguration",
     );
     for (const name of [
-      "selectedTunnelClientExecutable",
       "e2eTunnelClientExecutable",
       "verifyTunnelClientExecutable",
       "selectedCodexExecutable",

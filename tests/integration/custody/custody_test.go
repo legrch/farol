@@ -21,17 +21,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/modules/computer/app/ports/repo"
-	service "github.com/legrch/farol/modules/computer/app/services/custody"
-	owner "github.com/legrch/farol/modules/computer/app/services/settings"
-	adapter "github.com/legrch/farol/modules/computer/desktop/custody"
-	"github.com/legrch/farol/modules/computer/desktop/policy"
-	connector "github.com/legrch/farol/modules/computer/domain/connector"
-	"github.com/legrch/farol/modules/computer/domain/document"
-	"github.com/legrch/farol/modules/computer/domain/settings"
-	files "github.com/legrch/farol/modules/computer/infra/repos/custody"
-	store "github.com/legrch/farol/modules/computer/infra/repos/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
+	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
+	adapter "github.com/legrch/farol/apps/engine/modules/computer/desktop/custody"
+	"github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
+	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	files "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/custody"
+	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 )
 
 const (

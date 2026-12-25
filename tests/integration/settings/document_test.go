@@ -13,7 +13,11 @@
 //   - setup.hosts.unavailable: the sentence for an unsupported version names a
 //     version and not a build.
 //
-// The rows where that shows are listed in settings-document-differs.json with
+// It also holds what a refused change was to take away until that change is made
+// or the owner keeps the saved settings. The desktop ended that with his next
+// change, so the replay keeps the settings before it.
+//
+// The rows where the two places show are listed in settings-document-differs.json with
 // the digest of what Go does there. Each of them must still be the recorded row
 // once the two are undone. Every other row is the recording's.
 package settings_test
@@ -31,15 +35,16 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/modules/computer/app/ports/peer"
-	"github.com/legrch/farol/modules/computer/app/ports/repo"
-	service "github.com/legrch/farol/modules/computer/app/services/settings"
-	"github.com/legrch/farol/modules/computer/desktop/policy"
-	"github.com/legrch/farol/modules/computer/domain/admission"
-	"github.com/legrch/farol/modules/computer/domain/document"
-	"github.com/legrch/farol/modules/computer/domain/journal"
-	"github.com/legrch/farol/modules/computer/domain/settings"
-	store "github.com/legrch/farol/modules/computer/infra/repos/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
+	systemclock "github.com/legrch/farol/pkg/clock"
 )
 
 var scope = settings.Scope{ProfileID: "00000000-0000-4000-8000-00000000f00d", OwnerID: "owner-desktop"}
@@ -203,7 +208,8 @@ func (d *desktop) Withdraw(context.Context) (peer.DocumentPublisher, error) {
 }
 
 // Served is not part of the recorded calls.
-func (d *desktop) Served() peer.Served { return peer.Served{Kind: peer.ServedNone} }
+func (d *desktop) Served() peer.Served        { return peer.Served{Kind: peer.ServedNone} }
+func (d *desktop) Hold(context.Context) error { return nil }
 
 func (d *desktop) Publish(_ context.Context, saved *document.Object) error {
 	if d.step.Fault == "publish" {
@@ -232,7 +238,7 @@ func (d *desktop) start(ctx context.Context) service.Status {
 	}
 	d.file = file
 	d.service = service.New(service.Dependencies{
-		Documents: faults{file, d}, History: d, Tasks: d, Models: d, Delivery: true, WithTimeout: context.WithTimeout,
+		Documents: faults{file, d}, Held: file.Held(), Timers: systemclock.System{}, History: d, Tasks: d, Models: d, Delivery: true, WithTimeout: context.WithTimeout,
 		NewID: func() string { return d.newID },
 	})
 	loaded := answered(d.service.Initialize(ctx, service.InitializeCommand{})).Status
@@ -440,12 +446,18 @@ func (d *desktop) replace(ctx context.Context) string {
 		return n
 	}
 	expected := change.Expected
+	// The rows were recorded before the slot said that a folder has passed its
+	// check. What they expected of it is what the document held.
+	var shown settings.Slot
+	if held, _ := d.snapshot(ctx); held != nil {
+		shown, _ = settings.Project(held, scope)
+	}
 	return publications[answered(d.service.Replace(ctx, service.ReplaceCommand{
 		Scope: scope,
 		Expected: settings.Slot{Revision: number(expected.Revision), ProfileID: expected.Current.ProfileID,
 			OwnerID: expected.Current.OwnerID, ComputerID: expected.Current.ComputerID,
 			Generation: number(expected.Current.Generation), Pending: pending(d.t, expected.Pending),
-			Invalidated: expected.VerificationInvalidated},
+			Invalidated: expected.VerificationInvalidated, Checked: shown.Checked},
 		Next: pending(d.t, change.Next), Invalidate: change.InvalidateVerification,
 	})).Publication]
 }
@@ -515,6 +527,22 @@ func (d *desktop) stop(ctx context.Context) (string, service.Status) {
 	return map[service.Status]string{service.Done: "committed", service.Refused: "not_written", service.Unknown: "unknown"}[result.Status], result.Status
 }
 
+// keeps is the owner's word for the saved settings, where a refused change of his
+// is still held. The desktop took his next change for that.
+func (d *desktop) keeps(ctx context.Context) {
+	if !answered(d.service.Snapshot(ctx, service.SnapshotQuery{})).Withheld {
+		return
+	}
+	step, events, plain, file := d.step, d.events, d.plain, d.fileDigest()
+	d.step = row{}
+	kept := answered(d.service.Change(ctx, service.ChangeCommand{Keep: true,
+		Edit: func(held *document.Object) (*document.Object, error) { return held, nil }}))
+	if kept.Status != service.Done || kept.Withheld || d.fileDigest() != file {
+		d.t.Fatalf("keeping the saved settings: %v %s", kept.Status, kept.Code)
+	}
+	d.step, d.events, d.plain = step, events, plain
+}
+
 // run makes the row's call and answers the desktop's word for the result with
 // the service's status, where the call has one.
 func (d *desktop) run(ctx context.Context) (string, service.Status) {
@@ -546,11 +574,11 @@ func (d *desktop) run(ctx context.Context) (string, service.Status) {
 	case "clearPendingWorkspaceEdit":
 		return word(answered(d.service.Clear(ctx, service.ClearCommand{OperationID: d.text(0)})).Outcome)
 	}
-	// A change of the authority is the owner's write, which ends what a refused
-	// one held back. Where the recorded desktop asked nothing, the owner here
+	// A change of the authority is the owner's write. Where the recorded desktop asked nothing, the owner here
 	// would still publish an owed approval: the replay keeps to what was recorded.
 	if kind, _, _ := d.shape(); admission.Applied(kind) && len(d.step.E) > 0 {
 		ctx = service.ByOwner(ctx)
+		d.keeps(ctx)
 	}
 	run := d.command()
 	if run == nil {
@@ -670,11 +698,37 @@ func TestDocumentRows(t *testing.T) {
 			d := &desktop{t: t, root: prepare(t, c.Name, c.Setup, sources), dropped: map[string]bool{}}
 			ctx := t.Context()
 			last := d.fileDigest()
+			stopped := false
 			for at, step := range c.Steps {
+				if stopped = stopped && step.M != "initialize"; stopped {
+					continue
+				}
 				d.step, d.events, d.plain, d.armed = step, nil, nil, false
+				var before []byte
+				if step.Fault == "withdraw" {
+					if before, err = os.ReadFile(filepath.Join(d.root, "config.json")); err != nil {
+						t.Fatal(err)
+					}
+				}
 				got, answered := d.run(ctx)
 				file := d.fileDigest()
 				where := c.Name + " step " + strconv.Itoa(at) + " " + step.M
+				if strings.Join(d.events, " ") == "withdraw-failed" {
+					// After a failed withdrawal the desktop showed no settings and
+					// wrote nothing before its next start. Go shows them, and saves
+					// what only takes access away: the replay goes on at that start,
+					// from the file as it was.
+					saved := got == "ok" && file != last && (step.M == "updateComputerCommands" && d.text(0) == "none" ||
+						step.M == "recordComputerMutationOutcomeUnknown")
+					if held, fault := d.snapshot(ctx); held == nil || !saved && (got != step.R || file != last) {
+						t.Fatalf("%s: answered %s, the desktop %s; the file %s then %s; shown %q", where, got, step.R, last, file, fault)
+					}
+					if err := os.WriteFile(filepath.Join(d.root, "config.json"), before, 0o600); err != nil {
+						t.Fatal(err)
+					}
+					stopped = true
+					continue
+				}
 				if got != step.R {
 					t.Fatalf("%s: answered %s, the desktop %s", where, got, step.R)
 				}

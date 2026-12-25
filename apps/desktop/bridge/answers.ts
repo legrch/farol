@@ -53,21 +53,25 @@ const readsBack: Readonly<Record<string, readonly [string, string]>> = {
   ],
 };
 
-// A start or a change can be refused ahead of the check that knows its
-// operation ID ran before, so a refusal speaks of this call only.
-const sentBefore = "if this operationId was sent before,";
-const unstarted = `This call started nothing; ${sentBefore} that command may have run: read it with computer_shell_read by its handle.`;
-export const maybeChanged = `${sentBefore} that change may have been made: read it with computer_mutation_read.`;
-
-// Nothing happened, and it may have happened.
+// Nothing happened in this call, and it may have happened.
 const not: Readonly<Record<Exclude<Kind, "read">, string>> = {
-  change: `This call changed nothing; ${maybeChanged}`,
-  start: unstarted,
+  change: "This call changed nothing.",
+  start: "This call started nothing.",
   cancel:
     "This call cancelled nothing. Read the command with computer_shell_read for how it stands.",
-  task: `This call did not do what was asked; ${sentBefore} read what became of it with coding_task_operation_read.`,
+  task: "This call did not do what was asked.",
   check:
     "This call verified nothing: do not send it again. The owner can run the check again in Setup → Add to ChatGPT.",
+};
+// A start or a change can be refused ahead of the check that knows its
+// operation ID ran before: where this connection sent the ID before and that
+// call may have had its effect, the refusal points at it.
+export const before: Partial<Record<Kind, string>> = {
+  change:
+    "An earlier call with this operationId may have made the change: read it with computer_mutation_read.",
+  start:
+    "An earlier call with this operationId may have run the command: read it with computer_shell_read by its handle.",
+  task: "An earlier call with this operationId may have been carried out: read it with coding_task_operation_read.",
 };
 const stopRefused =
   "This call did not stop the turn. Read coding_task_status before any other request.";
@@ -125,7 +129,7 @@ const link = table([
 const causes = table([
   [
     stopping,
-    "Farol is stopping and takes no more calls until the owner connects this Mac again in Setup → Connect this Mac.",
+    "Farol is stopping this connection, for a Stop, a change of access or a quit. After a change of folders or access it connects again by itself once the folders pass their check, so wait a moment before the next call. If calls still fail, ask the owner to connect this Mac in Setup → Connect this Mac.",
   ],
   [
     "computer_mcp_aborted_before_dispatch computer_mcp_aborted_after_dispatch WORKSPACE_REQUEST_CANCELLED WORKSPACE_MUTATION_CANCELLED TASK_REQUEST_CANCELLED PROCESS_CANCELLED",
@@ -165,11 +169,11 @@ const causes = table([
   ],
   [
     denied,
-    "The owner's access does not allow this here. Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces.",
+    "The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces.",
   ],
   [
     "AUTHORITY_CHANGE_IN_PROGRESS",
-    "The owner is changing access: wait a moment before the next call.",
+    "The owner is changing access: wait a moment before the next call. The connection may drop meanwhile and come back by itself: if calls keep failing, ask the owner to connect this Mac in Setup → Connect this Mac.",
   ],
   [
     "AUTHORITY_STOP_UNFINISHED",
@@ -211,7 +215,7 @@ const causes = table([
   ["WORKSPACE_NOT_TEXT", "Not a UTF-8 text file: this tool cannot use it."],
   [
     "WORKSPACE_NOT_FOUND",
-    "Nothing at this path. List the folder for the exact name.",
+    'Nothing at this path. List the folder for the exact name. If the workspace\'s own "." is not found, its folder was moved or removed: ask the owner to check it in Setup → Workspaces.',
   ],
   [
     "WORKSPACE_NOT_A_FILE",
@@ -271,16 +275,25 @@ const causes = table([
     "macOS did not let the command run (see nativeRefusalReason): tell the owner.",
   ],
   [
-    "PROCESS_UNAVAILABLE PROCESS_ADMISSION_UNAVAILABLE PROCESS_PREPARATION_UNAVAILABLE PROCESS_PREPARATION_PENDING PROCESS_PREPARATION_DEADLINE PROCESS_START_PENDING PROCESS_NOT_PREPARED",
+    "PROCESS_PREPARATION_UNAVAILABLE",
+    "Farol could not prepare a command here. See with computer_workspace_list that the workspace and relativeCwd are still there; if they are, ask the owner.",
+  ],
+  [
+    "PROCESS_UNAVAILABLE PROCESS_ADMISSION_UNAVAILABLE PROCESS_PREPARATION_PENDING PROCESS_PREPARATION_DEADLINE PROCESS_START_PENDING PROCESS_NOT_PREPARED",
     "Farol cannot do this with a command now. If it happens again, ask the owner.",
   ],
   [
-    "PROCESS_PREPARATION_POLICY_MISMATCH PROCESS_PREPARATION_AUTHORIZATION_CHANGED PROCESS_PREPARATION_WORKSPACE_STALE",
+    "PROCESS_PREPARATION_POLICY_MISMATCH PROCESS_PREPARATION_AUTHORIZATION_CHANGED",
     "The workspace or its access changed meanwhile: call computer_workspace_catalogue again; if it fails the same way, ask the owner to check Commands for this workspace in Setup → Workspaces.",
+  ],
+  // Go refuses a command where any folder of the connection owes its check.
+  [
+    "PROCESS_PREPARATION_WORKSPACE_STALE",
+    "A command needs a passed check of every folder of this connection, not only the one it runs in. Ask the owner to open Setup → Workspaces and press Check access on each folder that has not passed, or to select Commands there if it is not selected.",
   ],
   [
     "PROCESS_PREPARATION_SCOPE_REFUSED",
-    "Commands may not run in this folder: use another relativeCwd, or ask the owner.",
+    "Commands may not run here: the folder may no longer be approved (computer_workspace_catalogue lists those that are), or a command may not start in this relativeCwd. Otherwise ask the owner.",
   ],
   [
     "PROCESS_FILESYSTEM_UNSUPPORTED",
@@ -371,13 +384,29 @@ const ofTool: Readonly<Record<string, string>> = {
     "The selected Codex turn cannot be read now: ask the owner.",
 };
 
+// Where Go says why macOS or the Linux fence refused, and it is the request
+// or the folder rather than the machine.
+const ofReason: Readonly<Record<string, string>> = {
+  cwd_fence:
+    "A command cannot start in this relativeCwd: see with computer_workspace_list that the folder is there, or use another.",
+  workspace_root_identity:
+    "The workspace folder was moved or replaced: ask the owner to check it in Setup → Workspaces.",
+};
+
 // What Go answers to write=true in a Read only workspace.
 const readOnlyStart = new Set([
   "AUTHORITY_PATH_DENIED",
   "AUTHORITY_MUTATION_OWNERSHIP_DENIED",
 ]);
 
-function cause(tool: string, code: string, write: boolean): string | undefined {
+function cause(
+  tool: string,
+  code: string,
+  write: boolean,
+  reason: string,
+): string | undefined {
+  if (code === "PROCESS_NATIVE_REFUSED" && Object.hasOwn(ofReason, reason))
+    return ofReason[reason];
   if (tool === "computer_shell_start" && write && readOnlyStart.has(code))
     return "Farol refused writing here. If the workspace is Read only, use write=false, or ask the owner to set its Access to Read & write in Setup → Workspaces.";
   const key = `${tool} ${code}`;
@@ -387,16 +416,18 @@ function cause(tool: string, code: string, write: boolean): string | undefined {
 }
 
 /** The words for an answer of `tool` that is not ok. `write` is what a command
- * start asked for; `recorded` says that the answer carries what Farol holds. */
+ * start asked for; `recorded` says that the answer carries what Farol holds;
+ * `resent` that the operation ID may already have had its effect; `reason` is
+ * why the system refused a command. */
 export function explainFailure(
   tool: string,
   status: string,
   code: string,
-  { write = false, recorded = false } = {},
+  { write = false, recorded = false, reason = "", resent = false } = {},
 ): string {
   // A tool that is not listed is taken for the one that can leave most open.
   const kind = Object.hasOwn(toolKinds, tool) ? toolKinds[tool]! : "change";
-  const why = cause(tool, code, write);
+  const why = cause(tool, code, write, reason);
   const join = (...parts: (string | undefined)[]) =>
     parts.filter(Boolean).join(" ");
   // Said first: it holds whatever the step is.
@@ -444,7 +475,10 @@ export function explainFailure(
   if (status === "unknown")
     return join(first, maybe[kind], link.has(code) ? after : undefined);
   if (recordFirst.has(code)) return why!;
-  const state = tool === "coding_task_stop" ? stopRefused : not[kind];
+  const state = [
+    tool === "coding_task_stop" ? stopRefused : not[kind],
+    resent ? before[kind] : undefined,
+  ];
   // A stopping Farol takes no new attempt.
-  return join(first, state, after, first ? undefined : retry(kind));
+  return join(first, ...state, after, first ? undefined : retry(kind));
 }

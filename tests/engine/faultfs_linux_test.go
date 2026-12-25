@@ -12,8 +12,10 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/unix"
@@ -43,7 +45,7 @@ func filtered() {
 			return err
 		}
 		program := noticing(unix.SYS_OPENAT, unix.SYS_WRITE, unix.SYS_PWRITE64, unix.SYS_FSYNC, unix.SYS_FDATASYNC,
-			unix.SYS_RENAMEAT, unix.SYS_RENAMEAT2)
+			unix.SYS_RENAMEAT, unix.SYS_RENAMEAT2, unix.SYS_UNLINKAT)
 		table := unix.SockFprog{Len: uint16(len(program)), Filter: &program[0]}
 		// Killable waits only: a signal of the Go runtime would otherwise start
 		// an interrupted call again, after it was already answered for.
@@ -88,6 +90,9 @@ type failure struct {
 	name  string
 	errno unix.Errno
 	lost  bool
+	// then, where it is set, runs while the step waits; without an errno the step
+	// is not failed.
+	then func(thread int)
 }
 
 var (
@@ -111,6 +116,14 @@ type disk struct {
 	fail    *step
 	how     failure
 	fired   bool
+	// hung is a step that waits, beside the one to fail, until freed is closed.
+	hung  *step
+	freed chan struct{}
+	// slow is how long each call of a slow volume takes. An engine that left may
+	// still be served when it changes.
+	slow atomic.Int64
+	// served ends once no process of the engines holds the filter any more.
+	served sync.WaitGroup
 }
 
 func newDisk(t *testing.T, fx *fixture) *disk {
@@ -127,6 +140,19 @@ func (d *disk) arm(fail *step, how failure) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.armed, d.seen, d.order, d.fail, d.how, d.fired = true, map[string]int{}, nil, fail, how, false
+}
+
+// hang has that step of an armed disk wait until it is freed, at the latest as the
+// test ends. It is then carried out, and every other step goes on meanwhile.
+func (d *disk) hang(t *testing.T, at step) (free func()) {
+	t.Helper()
+	freed := make(chan struct{})
+	free = sync.OnceFunc(func() { close(freed) })
+	t.Cleanup(free)
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.hung, d.freed = &at, freed
+	return free
 }
 
 // disarm ends it: the steps in the order they came, and whether the one to fail
@@ -156,7 +182,7 @@ func (d *disk) wrap(t *testing.T, command *exec.Cmd) func() {
 		if err != nil {
 			t.Fatal("no filter for the engine: ", err)
 		}
-		go d.serve(listener)
+		d.served.Go(func() { d.serve(listener) })
 	}
 }
 
@@ -208,6 +234,8 @@ type verdict struct {
 // serve answers until no process holds the filter any more.
 func (d *disk) serve(listener int) {
 	defer unix.Close(listener)
+	var hanging sync.WaitGroup
+	defer hanging.Wait()
 	control := func(request uintptr, argument unsafe.Pointer) unix.Errno {
 		_, _, errno := unix.Syscall(unix.SYS_IOCTL, uintptr(listener), request, uintptr(argument))
 		return errno
@@ -218,7 +246,10 @@ func (d *disk) serve(listener int) {
 			return
 		}
 		if ready[0].Revents&unix.POLLIN == 0 {
-			if ready[0].Revents != 0 {
+			// The kernel answers POLLERR where a signal met its lock: only a
+			// hang-up says that no process holds the filter. A listener closed
+			// before that fails every later call of the engine with ENOSYS.
+			if ready[0].Revents&(unix.POLLHUP|unix.POLLNVAL) != 0 {
 				return
 			}
 			continue
@@ -228,12 +259,26 @@ func (d *disk) serve(listener int) {
 			continue // The caller died.
 		}
 		reply := verdict{ID: n.ID, Flags: unix.SECCOMP_USER_NOTIF_FLAG_CONTINUE}
-		if errno := d.due(n); errno != 0 {
+		errno, freed := d.due(n)
+		if errno != 0 {
 			reply = verdict{ID: n.ID, Error: -int32(errno)}
 		}
-		_ = control(unix.SECCOMP_IOCTL_NOTIF_SEND, unsafe.Pointer(&reply))
+		send := func() {
+			// A signal that met the lock left the caller unanswered.
+			for control(unix.SECCOMP_IOCTL_NOTIF_SEND, unsafe.Pointer(&reply)) == unix.EINTR {
+			}
+		}
+		if freed != nil {
+			hanging.Go(func() { <-freed; send() })
+			continue
+		}
+		time.Sleep(time.Duration(d.slow.Load()))
+		send()
 	}
 }
+
+// heldMark is the mark of access that was taken away and may not be saved.
+const heldMark = "state/resume-held"
 
 // varying are the parts of a file's name that differ between runs.
 var varying = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|host-[0-9a-z]+|[0-9a-f]{12,}|[0-9]{4,}`)
@@ -299,6 +344,8 @@ func (c trapped) what() (kind, file string) {
 			return "dirsync", file
 		}
 		return "sync", file
+	case unix.SYS_UNLINKAT:
+		return "remove", c.named(0, 1)
 	}
 	return "rename", c.named(2, 3)
 }
@@ -317,35 +364,45 @@ func (d *disk) own(file string) (string, bool) {
 }
 
 // due records the call and answers the error it is to fail with, or nothing.
-func (d *disk) due(n notice) unix.Errno {
+// A call that is to hang answers what it waits for.
+func (d *disk) due(n notice) (unix.Errno, <-chan struct{}) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if !d.armed {
-		return 0
+		return 0, nil
 	}
 	c := trapped{notice: n, thread: strconv.Itoa(int(n.Process))}
 	// The processes the engine starts keep the filter and are left alone.
 	if program, err := os.Stat("/proc/" + c.thread + "/exe"); err != nil || !os.SameFile(program, d.program) {
-		return 0
+		return 0, nil
 	}
 	kind, file := c.what()
 	name, own := d.own(file)
-	if !own {
-		return 0
+	// Of the removals only that of the mark is a step: the others are not faulted.
+	if !own || kind == "remove" && name != heldMark {
+		return 0, nil
 	}
 	d.seen[kind+" "+name]++
 	at := step{kind, name, d.seen[kind+" "+name]}
 	d.order = append(d.order, at)
+	if d.hung != nil && *d.hung == at {
+		d.hung = nil
+		return 0, d.freed
+	}
 	if d.fail == nil || d.fired || *d.fail != at {
-		return 0
+		return 0, nil
 	}
 	d.fired = true
+	if d.how.then != nil {
+		d.how.then(int(n.Process))
+		return d.how.errno, nil
+	}
 	if d.how.lost {
 		if err := c.carryOut(); err != nil {
 			fmt.Fprintln(os.Stderr, "faults: the call was not carried out:", at, err)
 		}
 	}
-	return d.how.errno
+	return d.how.errno, nil
 }
 
 // carryOut does for the waiting thread what it asked.
@@ -386,6 +443,8 @@ func (c trapped) carryOut() error {
 			return err
 		}
 		return errors.Join(unix.Fsync(fd), unix.Close(fd))
+	case unix.SYS_UNLINKAT:
+		return unix.Unlinkat(unix.AT_FDCWD, c.named(0, 1), int(c.Arguments[2]))
 	}
 	var flags uint
 	if uintptr(c.Call) == unix.SYS_RENAMEAT2 {

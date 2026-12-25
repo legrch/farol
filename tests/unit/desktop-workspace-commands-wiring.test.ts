@@ -28,12 +28,10 @@ async function read(): Promise<{ source: string; flat: string; body: string }> {
 }
 
 const wrapped = [
-  "verifiedProductWorkspace",
   "pickedWorkspaceFile",
   "selectedWorkspaceFile",
   "workspaceReadFailure",
   "codexAgentCheckWorkspace",
-  "workspaceCommandFailure",
 ] as const;
 
 describe("workspace commands wiring in main", () => {
@@ -96,23 +94,6 @@ describe("workspace commands wiring in main", () => {
       expect(source).not.toContain(moved);
   });
 
-  it("builds the verification authority in the task step and lends it on", async () => {
-    const { source } = await read();
-    expect(source).toContain(
-      "const verificationWorkspaceAction =\n  createVerificationWorkspaceAction(nativeWorkspace);",
-    );
-    const authority = await readFile(
-      path.resolve(
-        import.meta.dirname,
-        "../../src/apps/desktop/verification.ts",
-      ),
-      "utf8",
-    );
-    expect(authority).toMatch(
-      /\n  return function verificationWorkspaceAction\(/,
-    );
-  });
-
   it("still lends the wrappers to every consumer by their old names", async () => {
     // The configuration step takes them: the composition lends each to the
     // configuration assembly, which hands it on under the same name.
@@ -124,12 +105,8 @@ describe("workspace commands wiring in main", () => {
       "selectedWorkspace",
       "pickedWorkspaceFile",
       "workspaceReadFailure",
-      "verifiedProductWorkspace",
-      "verificationWorkspaceAction",
       "selectedWorkspaceFile",
-      "workspaceCommandFailure",
       "codexAgentCheckWorkspace",
-      "selectedChatGptAttachmentPaths",
     ]) {
       expect(lent).toContain(` ${name}: done.${name},`);
       expect(configuration).toContain(` ${name}: ports.${name},`);

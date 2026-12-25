@@ -234,6 +234,7 @@ describe("Route B runtime composed as the product composes it", () => {
         ok: false as const,
         code: "TASK_STATE_UNAVAILABLE",
       }));
+      const asked = vi.fn();
       const {
         root,
         controller,
@@ -244,6 +245,11 @@ describe("Route B runtime composed as the product composes it", () => {
         undefined,
         undefined,
         owner.writable,
+        (turns) =>
+          wrapped(turns, (method, question, args) => {
+            asked(method);
+            return question(...args);
+          }),
       );
       const prepare = vi.spyOn(controller.continuity, "prepareTurn");
 
@@ -260,6 +266,7 @@ describe("Route B runtime composed as the product composes it", () => {
       expect(route.provider.diagnostics().lastRefusalCode).toBe(
         "TASK_STATE_UNAVAILABLE",
       );
+      expect(asked).not.toHaveBeenCalled();
       expect(prepare).not.toHaveBeenCalled();
       expect(surfaceFor).not.toHaveBeenCalled();
       expect(route.owns(threadId)).toBe(false);
@@ -277,12 +284,18 @@ describe("Route B runtime composed as the product composes it", () => {
     async (endpoint, trigger) => {
       const { owner } = remoteOwner({ closed: true });
       const task = new TaskConversation();
+      const asked = vi.fn();
       const { controller, runtime: route } = await compose(
         claimedSurfaces(vi.fn()),
         task,
         undefined,
         undefined,
         owner.writable,
+        (turns) =>
+          wrapped(turns, (method, question, args) => {
+            asked(method);
+            return question(...args);
+          }),
       );
       const compact = vi.spyOn(controller.continuity, "compact");
       const message = {
@@ -305,6 +318,7 @@ describe("Route B runtime composed as the product composes it", () => {
         error: { code: "TASK_STATE_UNAVAILABLE" },
       });
       expect(compact).not.toHaveBeenCalled();
+      expect(asked).not.toHaveBeenCalled();
       expect(task.prompts).toEqual([]);
       expect(route.owns(threadId)).toBe(false);
     },

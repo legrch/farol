@@ -20,7 +20,8 @@ identity, Git metadata, scopes/exact paths, exclusions and capabilities remain
 the sealed ceiling. Current approval must equal the sealed approval policy,
 ignoring expiry alone. Even newly approved roots or capabilities refuse renewal
 under that ceiling rather than being imported. The native owner separately
-retains generation and participant-lineage tombstones across restart.
+retains the approval generation across restart, and a participant's revocation
+while the participant is saved (see [access](access.md)).
 
 `execution.Service.Admit` observes current state and derives through existing
 policy rules. It does not write a new durable participant, update consent,

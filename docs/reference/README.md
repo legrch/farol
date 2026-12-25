@@ -6,6 +6,7 @@ These pages explain source contracts and evidence. They are separate from the [u
 
 - [Current status](status.md) — public release, installed observations, source candidates and planned work.
 - [What a shipped launch reaches](reachable.md) — surfaces, who reaches them and what switches them on.
+- [TypeScript policy: settings, connector and host](typescript-policy-connector.md) — what the desktop still decides and where it belongs.
 - [First-install readiness](install-readiness.md) — concrete blockers for a supported recipient installation.
 - [Documentation verification](documentation-verification.md) — audit pins, checked journeys, limitations and screenshot requirements.
 - [Acceptance history](acceptance-history.md) — preserved previous documentation index with dated OTA and File witnesses.

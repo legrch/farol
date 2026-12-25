@@ -7,6 +7,8 @@ describe("configuration command schema", () => {
   it("accepts bare and parameterised commands", () => {
     for (const command of [
       { kind: "connector.start" },
+      { kind: "connector.start", resume: true },
+      { kind: "connector.stop", resume: true },
       { kind: "computer.remove-workspace", workspaceId: id },
       { kind: "onboarding.open-help", destination: "chatgpt" },
     ])
@@ -19,6 +21,8 @@ describe("configuration command schema", () => {
     for (const command of [
       { kind: "unknown" },
       { kind: "connector.start", extra: 1 },
+      { kind: "connector.start", resume: false },
+      { kind: "connector.repair", resume: true },
       { kind: "computer.remove-workspace", workspaceId: "x" },
       { kind: "onboarding.open-help", destination: "elsewhere" },
       {

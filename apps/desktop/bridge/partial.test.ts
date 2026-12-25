@@ -91,7 +91,11 @@ it("leaves an answer that already says what happened", () => {
 const said = (
   tool: string,
   code: string,
-  { write = false, data }: { write?: boolean; data?: object } = {},
+  {
+    write = false,
+    resent = false,
+    data,
+  }: { write?: boolean; resent?: boolean; data?: object } = {},
 ) => {
   const answer: {
     status: string;
@@ -99,17 +103,16 @@ const said = (
     data?: object;
     message?: string;
   } = { status: "refused", code, ...(data ? { data } : {}) };
-  return explainAnswer(tool, answer, write).message;
+  return explainAnswer(tool, answer, { write, resent }).message;
 };
 const changes = ["write", "edit", "remove"].map(
   (kind) => `computer_workspace_${kind}`,
 );
 // A repeat of an operation that ran before can be refused too, at a Stop's
-// fence or ahead of the check that knows it: a refusal speaks of its own call.
-const unchanged =
-  "This call changed nothing; if this operationId was sent before, that change may have been made: read it with computer_mutation_read.";
-const unstarted =
-  "This call started nothing; if this operationId was sent before, that command may have run: read it with computer_shell_read by its handle.";
+// fence or ahead of the check that knows it: only then does a refusal speak of
+// anything but its own call.
+const unchanged = "This call changed nothing.";
+const unstarted = "This call started nothing.";
 const another = "A new attempt needs a new operationId.";
 
 it.each([false, true])(
@@ -118,6 +121,15 @@ it.each([false, true])(
     const text = said("computer_shell_start", "PROCESS_UNAVAILABLE", { write });
     expect(text).toContain(unstarted);
     expect(text).toContain(another);
+    expect(text).not.toContain("earlier");
+    expect(
+      said("computer_shell_start", "PROCESS_UNAVAILABLE", {
+        write,
+        resent: true,
+      }),
+    ).toContain(
+      `${unstarted} An earlier call with this operationId may have run the command: read it with computer_shell_read by its handle.`,
+    );
   },
 );
 
@@ -135,6 +147,10 @@ it.each(changes)(
       const text = said(tool, code);
       expect(text).toContain(unchanged);
       expect(text).toContain(another);
+      expect(text).not.toContain("earlier");
+      expect(said(tool, code, { resent: true })).toContain(
+        `${unchanged} An earlier call with this operationId may have made the change: read it with computer_mutation_read.`,
+      );
     }
     expect(said(tool, "WORKSPACE_MUTATION_CONFLICT")).toContain(
       "The file already exists or is not what expectedSha256 says.",
@@ -157,7 +173,7 @@ it.each(["write", "edit", "remove"])(
 );
 
 const stopped =
-  "Farol is stopping and takes no more calls until the owner connects this Mac again in Setup → Connect this Mac.";
+  "Farol is stopping this connection, for a Stop, a change of access or a quit. After a change of folders or access it connects again by itself once the folders pass their check, so wait a moment before the next call. If calls still fail, ask the owner to connect this Mac in Setup → Connect this Mac.";
 
 it.each([...changes, "computer_shell_start"])(
   "says that Farol is stopping where a Stop refused %s",
@@ -226,6 +242,76 @@ it("adds nothing to a task's state seen now", () => {
   );
 });
 
+const none = {
+  links: 0,
+  hardLinks: 0,
+  special: 0,
+  unnamed: 0,
+  tooLarge: 0,
+  notText: 0,
+  stoppedEarly: false,
+};
+const noted = (tool: string, data: object) => {
+  const answer: { status: string; data: object; message?: string } = {
+    status: "ok",
+    data,
+  };
+  return explainAnswer(tool, answer).message;
+};
+
+it.each([
+  [
+    { links: 3, special: 1 },
+    false,
+    "3 links and 1 special file are not shown.",
+  ],
+  [{ links: 1 }, false, "1 link is not shown."],
+  [{ hardLinks: 2 }, false, "2 hard-linked files are not shown."],
+  [
+    { links: 1, hardLinks: 1, unnamed: 2 },
+    false,
+    "1 link, 1 hard-linked file and 2 entries with names Farol does not take are not shown.",
+  ],
+  [{ links: 2 }, true, "At least 2 links are not shown."],
+])("counts what a listing leaves out: %j", (counts, truncated, said) => {
+  const message = noted("computer_workspace_list", {
+    entries: [],
+    truncated,
+    unshown: { ...none, ...counts },
+  });
+  expect(message).toContain(said);
+  expect(message?.includes("Partial:") ?? false).toBe(truncated);
+});
+
+const searched = (counts: object, limits: object = {}) =>
+  noted("computer_workspace_search", {
+    matches: [],
+    resultLimited: false,
+    scanLimited: false,
+    ...limits,
+    unshown: { ...none, ...counts },
+  });
+
+it("counts what a search passed over", () => {
+  expect(searched({ notText: 1, links: 2 })).toContain(
+    "Not searched: 2 links and 1 file that is not UTF-8 text.",
+  );
+  const stopped = searched({ stoppedEarly: true }, { scanLimited: true });
+  expect(stopped).toContain("stopped at its time or size limit");
+  expect(stopped).not.toContain("Not searched:");
+});
+
+it.each([
+  // An entry, directory, depth or ignore-rule limit says no more than this.
+  ["a bound of the walk", {}, { scanLimited: true }],
+  ["time or bytes", { stoppedEarly: true }, { scanLimited: true }],
+  ["a full result", {}, { resultLimited: true }],
+])("does not count a total where the walk met %s", (_, counts, limits) => {
+  expect(searched({ ...counts, tooLarge: 2 }, limits)).toContain(
+    "Not searched: at least 2 files over 8 MiB.",
+  );
+});
+
 it.each([
   ["computer_shell_start", {}, "computer_shell_read by this operationId"],
   [
@@ -264,4 +350,44 @@ it.each([
   expect(explainAnswer(tool, { status: "ok", data })).not.toHaveProperty(
     "message",
   );
+});
+
+it("says that Farol ended what a command left running", () => {
+  const data = {
+    state: "exited",
+    rootState: "exited",
+    stdoutBase64: "",
+    stdoutOffset: "0",
+    stdoutNext: "0",
+    stdoutBytes: "0",
+    stderrBase64: "",
+    stderrOffset: "0",
+    stderrNext: "0",
+    stderrBytes: "0",
+  };
+  const message = (more: object) =>
+    (
+      explainAnswer("computer_shell_read", {
+        status: "ok",
+        data: { ...data, ...more },
+      }) as { message?: string }
+    ).message;
+  expect(message({ endedLeftRunning: true })).toContain("Farol ended them");
+  expect(message({})).toBeUndefined();
+});
+
+it.each([
+  "fatal: gitfile does not point to a valid repository: /w/tree/.git\n",
+  "warning: x\nfatal: not a git repository: /elsewhere/.git/worktrees/tree\n",
+])("says why Git may not open a repository named by a .git file", (said) => {
+  const answer = read([...Buffer.from(said)]);
+  expect(answer.message).toContain("the .git file is not broken");
+});
+
+it.each([
+  "fatal: not a git repository (or any of the parent directories): .git\n",
+  "fatal: not a git repository: '.git'\n",
+  "fatal: not a git repository: '/w/elsewhere'\n",
+])("says nothing of a .git file where Git was not sent by one", (said) => {
+  expect(read([...Buffer.from(said)]).message).toBeUndefined();
 });

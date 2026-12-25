@@ -36,20 +36,14 @@ function harness(fixture?: string, running = false) {
     configurationFailure: (code: string) => ({ ok: false, code }),
   };
   const host = createExecutableHost(ports as unknown as ExecutableHostPorts);
-  const select = host.selectedTunnelClientExecutable;
   const verify = host.verifyTunnelClientExecutable;
   return {
-    select,
     verify,
     probeTunnelClient,
     recordSecureMcpTunnelClient,
     directory,
   };
 }
-it("selects the app resource without a file picker or host discovery", async () => {
-  const h = harness();
-  expect(await h.select()).toBe(path.join(h.directory, TUNNEL_CLIENT.entry));
-});
 it("refuses an external selection before probing or recording it", async () => {
   const h = harness();
   expect(await h.verify("/opt/homebrew/bin/tunnel-client")).toEqual({
@@ -75,10 +69,9 @@ it("pins app-owned bytes independently of a supplied discovery expectation", asy
   });
   expect(h.recordSecureMcpTunnelClient).toHaveBeenCalledTimes(1);
 });
-it("keeps the guarded exact E2E fixture selection without accepting another path", async () => {
+it("verifies the guarded exact E2E fixture without accepting another path", async () => {
   const fixture = "/test-owned/tunnel-client";
   const h = harness(fixture);
-  expect(await h.select()).toBe(fixture);
   await h.verify(fixture);
   expect(h.probeTunnelClient).toHaveBeenCalledWith({ executablePath: fixture });
   h.probeTunnelClient.mockClear();

@@ -15,7 +15,10 @@ type Environment = Readonly<Record<string, string | undefined>>;
 const opened = (environment: Environment): boolean =>
   FAROL_MODEL_ENABLED || environment.FAROL_E2E === "1";
 
-/** Once for an engine: the context owner starts over it and settles the last. */
+/**
+ * Once for an engine: the context owner starts over it and settles the last.
+ * `moved` runs in between, where a later engine takes over the route's turns.
+ */
 export async function startEngineContext(
   done: Readonly<{
     contextHost: Pick<
@@ -28,6 +31,7 @@ export async function startEngineContext(
   }>,
   environment: Environment,
   proceed: () => void,
+  moved: () => void = () => undefined,
 ): Promise<void> {
   if (!opened(environment)) {
     const recorded = await done.contextHost.fenceRecorded();
@@ -39,6 +43,7 @@ export async function startEngineContext(
   }
   await done.contextHost.initializeCodexContextController();
   proceed();
+  moved();
   await done.contextHost.reconcileContextAfterRestart();
   proceed();
 }
@@ -55,5 +60,12 @@ export async function startModelRoute(
   if (!opened(environment)) return;
   await done.bridge.initializeCallerRelay();
   proceed();
+  await startRouteRuntime(done);
+}
+
+/** The runtime, asked again over a later engine: one that is there stays. */
+export async function startRouteRuntime(
+  done: Readonly<{ contextHost: Pick<ContextHost, "initializeRouteBRuntime"> }>,
+): Promise<void> {
   if (FAROL_MODEL_ENABLED) await done.contextHost.initializeRouteBRuntime();
 }

@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,7 +19,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/boot"
+	"github.com/legrch/farol/apps/engine/boot"
 )
 
 // These tests pin the one-shot command dispatch of boot.Run: which first tokens are
@@ -187,7 +189,7 @@ func applicationCases() []applicationCase {
 		&applicationCase{code: 2, diagnostics: "INSTALL_INPUT_INVALID\n"},
 		&applicationCase{code: 2, diagnostics: "INSTALL_INPUT_INVALID\n"},
 		&applicationCase{code: 2, diagnostics: applicationUnknownFlag("run-install-release-swap", "-evidence string\n    \tprivate attempt evidence\n  -installed string\n    \tcanonical installation slot\n  -manifest string\n    \tverified release manifest\n  -staged-app string\n    \tprivate staged bundle\n") + "INSTALL_INPUT_INVALID\n"})
-	// serve is a table entry too, owned by modules/computer/command/launch.
+	// serve is a table entry too, owned by apps/engine/modules/computer/command/launch.
 	refuse("serve", silent, silentExtra,
 		&applicationCase{code: 2, diagnostics: applicationUnknownFlag("serve", applicationServeFlags)})
 	return cases
@@ -506,7 +508,7 @@ func TestInstalledSlotBindingChildProcess(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer read.Close()
-	data, err := os.ReadFile("../../../modules/release/infra/native/slot/testdata/slot-binding.bytes")
+	data, err := os.ReadFile("../../../apps/engine/modules/release/infra/native/slot/testdata/slot-binding.bytes")
 	if err != nil {
 		write.Close()
 		t.Fatal(err)
@@ -995,6 +997,10 @@ func TestApplicationRunServesAPrivateProfile(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, step := range sequence.steps {
+				var before map[string]string
+				if sequence.keeps && step.code != 0 {
+					before = profileFiles(t, root)
+				}
 				args := append([]string{"serve", "--profile=p1", "--profile-root=" + root,
 					fmt.Sprintf("--profile-device=%d", uint64(stat.Dev)), fmt.Sprintf("--profile-inode=%d", uint64(stat.Ino)),
 					"--home=" + root}, strings.Fields(step.args)...)
@@ -1002,7 +1008,12 @@ func TestApplicationRunServesAPrivateProfile(t *testing.T) {
 				var diagnostics bytes.Buffer
 				code := boot.Run(args, in, out, &diagnostics)
 				if code != step.code || diagnostics.String() != step.diagnostics || out.Len() != 0 {
-					t.Errorf("%s: serve = %d, %q, %q; want %d, %q", step.args, code, out.String(), diagnostics.String(), step.code, step.diagnostics)
+					t.Errorf("%s (%s): serve = %d, %q, %q; want %d, %q", step.name, step.args, code, out.String(), diagnostics.String(), step.code, step.diagnostics)
+				}
+				if before != nil {
+					if after := profileFiles(t, root); !maps.Equal(before, after) {
+						t.Errorf("%s (%s): the refused start changed the profile: %q, now %q", step.name, step.args, before, after)
+					}
 				}
 			}
 		})
@@ -1010,6 +1021,7 @@ func TestApplicationRunServesAPrivateProfile(t *testing.T) {
 }
 
 type serveStep struct {
+	name        string
 	args        string
 	code        int
 	diagnostics string
@@ -1017,34 +1029,77 @@ type serveStep struct {
 
 const (
 	serveStoreRefused   = "farol backend: COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store)\n"
+	serveJournalRefused = "farol backend: CHAT_JOURNAL_REFUSED\n"
 	serveHandoffRefused = "farol backend: CHAT_HANDOFF_REFUSED\n"
 	serveCreate         = "--owner=owner --computer=computer --store-mode=create "
 	serveOpen           = "--owner=owner --computer=computer --store-mode=open "
 )
 
 var serveSequences = []struct {
-	name  string
+	name string
+	// keeps says that no refused step of the sequence changes a file.
+	keeps bool
 	steps []serveStep
 }{
-	{"binding and store mode", []serveStep{
-		{serveOpen, 1, serveStoreRefused},
-		{serveCreate, 0, ""},
+	{"binding and store mode", true, []serveStep{
+		{"open before any store", serveOpen, 1, serveStoreRefused},
+		{"first create", serveCreate, 0, ""},
 		// The access store opens; the strict journal owner does not reopen.
-		{serveOpen, 1, "farol backend: CHAT_JOURNAL_REFUSED\n"},
-		{serveCreate, 1, serveStoreRefused},
-		{"--owner=other --computer=computer --store-mode=open", 1, serveStoreRefused},
-		{"--owner=owner --computer=other --store-mode=open", 1, serveStoreRefused},
+		{"reopen", serveOpen, 1, serveJournalRefused},
+		// The store is still what a create would publish, so the access store
+		// takes it and the journal owner refuses as above.
+		{"create over an untouched store", serveCreate, 1, serveJournalRefused},
+		{"create over another owner's store", "--owner=other --computer=computer --store-mode=create", 1, serveStoreRefused},
+		{"open by another owner", "--owner=other --computer=computer --store-mode=open", 1, serveStoreRefused},
+		{"open by another computer", "--owner=owner --computer=other --store-mode=open", 1, serveStoreRefused},
 	}},
-	{"host lifetime", []serveStep{
-		{serveCreate + "--host-lifetime=host-1 --child-launch=child-1", 0, ""},
-		{serveOpen + "--host-lifetime=host-2 --child-launch=child-2", 1, serveHandoffRefused},
-		{serveOpen + "--host-lifetime=host-3 --child-launch=child-3 --previous-host-drain-confirmed", 1, serveHandoffRefused},
-		{serveOpen + "--host-lifetime=host-4 --child-launch=child-4 --startup-mode=fresh", 0, ""},
+	{"host lifetime", false, []serveStep{
+		{"first create", serveCreate + "--host-lifetime=host-1 --child-launch=child-1", 0, ""},
+		{"successor without a drain", serveOpen + "--host-lifetime=host-2 --child-launch=child-2", 1, serveHandoffRefused},
+		{"successor with a drain confirmed", serveOpen + "--host-lifetime=host-3 --child-launch=child-3 --previous-host-drain-confirmed", 1, serveHandoffRefused},
+		{"fresh session", serveOpen + "--host-lifetime=host-4 --child-launch=child-4 --startup-mode=fresh", 0, ""},
 	}},
-	// The fixture has no mutation storage directory.
-	{"mutation storage", []serveStep{
-		{serveCreate + "--host-lifetime=host-1 --child-launch=child-1 --settings-mutations", 1, "farol backend: COMPUTER_MUTATION_STORE_UNAVAILABLE\n"},
+	// The fixture has no mutation storage directory. The start makes its stores
+	// before it refuses.
+	{"mutation storage", false, []serveStep{
+		{"create with mutations", serveCreate + "--host-lifetime=host-1 --child-launch=child-1 --settings-mutations", 1, "farol backend: COMPUTER_MUTATION_STORE_UNAVAILABLE\n"},
 	}},
+}
+
+// profileFiles is every entry below root: a file with its bytes, a link with its
+// target. An empty lock file is left out, as a start makes it to take its lock.
+func profileFiles(t *testing.T, root string) map[string]string {
+	t.Helper()
+	files := map[string]string{}
+	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		held := entry.Type().String()
+		switch {
+		case entry.Type().IsRegular():
+			raw, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			if len(raw) == 0 && strings.HasSuffix(path, ".lock") {
+				return nil
+			}
+			held += string(raw)
+		case entry.Type()&fs.ModeSymlink != 0:
+			target, err := os.Readlink(path)
+			if err != nil {
+				return err
+			}
+			held += target
+		}
+		files[path] = held
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return files
 }
 
 // serveProfile creates a private profile root under the repository's

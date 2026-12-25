@@ -162,6 +162,7 @@ async function outcome(command: string, facts: Facts): Promise<string> {
     taskSuccess: () => "done",
     desktopAdmission: {
       closed: () => facts.closed === "1",
+      engineDown: () => false,
       hurry: () => () => undefined,
     },
     demoMode: facts.demo === "1",

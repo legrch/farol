@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -259,6 +260,41 @@ func TestAKilledClientsSessionIsToldAsLost(t *testing.T) {
 	e.end(t)
 }
 
+// The engine that follows a killed one has a fresh session: it owned no tunnel
+// before it. A start whose doctor fails leaves its connector session open with
+// no tunnel, and the repair halts that session without the ordinary Stop of the
+// client. The endpoint's directory goes with the session all the same.
+func TestARepairInAFreshSessionTakesTheEndpointsDirectory(t *testing.T) {
+	t.Parallel()
+	fx, e, client := serving(t)
+	e.kill(t)
+	gone(t, fx.runs(t)[0])
+
+	next := fx.start(t)
+	next.publish("publish-next")
+	next.push(client, false)
+	if resumed := next.resumes("launch", false); resumed.Status != "done" || value(resumed.Outcome) != "skipped" {
+		t.Fatalf("the launch after a kill: %s %s", resumed.Status, value(resumed.Outcome))
+	}
+	sick := filepath.Join(fx.home, sickName)
+	must(t, os.WriteFile(sick, nil, 0600))
+	if got := next.starts("start", "owner"); got == "done" {
+		t.Fatal("the start over a failing doctor:", got)
+	}
+	contracts := fx.contracts(t)
+	private := filepath.Dir(contracts[len(contracts)-1])
+	_, err := os.Lstat(private)
+	must(t, err)
+	must(t, os.Remove(sick))
+	if got := next.starts("repair", "again"); got != "done" {
+		t.Fatal("the repair:", got)
+	}
+	if _, err := os.Lstat(private); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal("the halted session's directory stayed", private, err)
+	}
+	next.end(t)
+}
+
 // serving is a run whose connector serves one approved folder.
 func serving(t *testing.T) (*fixture, *engine, tunnel) {
 	t.Helper()
@@ -425,12 +461,15 @@ func TestTheNextEngineAfterAKillIsClosedUntilTheDesktopSpeaks(t *testing.T) {
 }
 
 // The engine that takes the place of a killed one is told so, and gives the
-// connection back, unless the owner had stopped it.
+// connection back, unless the owner had stopped it. A Stop the killed one never
+// answered is made anew by the next one, which runs nothing: it leaves nothing to
+// give back either, to this engine or to a later clean launch.
 func TestTheSuccessorOfAKilledEngineGivesBackWhatWasNotStopped(t *testing.T) {
 	t.Parallel()
-	for name, stopped := range map[string]bool{"running": false, "stopped by the owner": true} {
+	for name, by := range map[string]string{"running": "", "stopped by the owner": "killed", "stopped by the next one": "next"} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
+			stopped := by != ""
 			fx := newFixture(t)
 			client := fx.standIn(t)
 			e := fx.start(t)
@@ -441,13 +480,13 @@ func TestTheSuccessorOfAKilledEngineGivesBackWhatWasNotStopped(t *testing.T) {
 			e.push(client, false)
 			e.choose(client)
 			e.connects("connect")
-			if stopped {
-				until := deadline()
-				halted := data[wire.ComputerConnectorStopped](t, "ComputerConnectorStopped",
-					e.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "owner", DeadlineMillis: &until}, "stop"))
-				if halted.Status != "done" {
-					t.Fatalf("the stop: %s %s", halted.Status, value(halted.Code))
+			stops := func(e *engine) {
+				if got := e.stops("stop"); got != "done" {
+					t.Fatal("the stop:", got)
 				}
+			}
+			if by == "killed" {
+				stops(e)
 			}
 			e.kill(t)
 			gone(t, fx.runs(t)[0])
@@ -455,6 +494,9 @@ func TestTheSuccessorOfAKilledEngineGivesBackWhatWasNotStopped(t *testing.T) {
 			next := fx.start(t)
 			next.publish("publish-next")
 			next.push(client, false)
+			if by == "next" {
+				stops(next)
+			}
 			want, runs := "started", 2
 			if stopped {
 				want, runs = "skipped", 1
@@ -466,6 +508,16 @@ func TestTheSuccessorOfAKilledEngineGivesBackWhatWasNotStopped(t *testing.T) {
 			}
 			next.end(t)
 			gone(t, fx.runs(t)[runs-1])
+			if !stopped {
+				return
+			}
+			later := fx.start(t)
+			later.publish("publish-later")
+			later.push(client, false)
+			if got := later.resumes("launch", true); got.Status != "done" || value(got.Outcome) != "skipped" || len(fx.runs(t)) != runs {
+				t.Fatalf("a later clean launch: %s %s, %d runs", got.Status, value(got.Outcome), len(fx.runs(t)))
+			}
+			later.end(t)
 		})
 	}
 }
@@ -664,26 +716,63 @@ func TestAQuitBesideALeftClientWaitsForItsLockOnce(t *testing.T) {
 	}
 }
 
+// savedRuntime is the state of the connector the settings name, empty for none.
+func (e *engine) savedRuntime(operation string) string {
+	e.t.Helper()
+	_, document := e.publish(operation)
+	var recorded struct {
+		Connectors struct {
+			SecureMcp struct{ Runtime *struct{ State string } }
+		}
+	}
+	must(e.t, json.Unmarshal(document, &recorded))
+	if runtime := recorded.Connectors.SecureMcp.Runtime; runtime != nil {
+		return runtime.State
+	}
+	return ""
+}
+
 // The next engine after a kill owns no tunnel and has tried no start. While a
-// client that was left holds the lock its Stop is unknown, and no restart is
-// needed for the next one to be done.
-func TestTheNextEnginesStopAsksAboutAClientThatWasLeft(t *testing.T) {
+// client that was left holds the lock its Stop is unknown, but the settings name
+// no connector any more: a start waits for that client, and one that waited in
+// vain is settled by the next Stop. No other engine is needed for either.
+func TestTheNextEngineIsNotBoundByAClientThatWasLeft(t *testing.T) {
 	t.Parallel()
-	fx, e, client := serving(t)
-	e.kill(t)
-	gone(t, fx.runs(t)[0])
-	held := fx.left(t)
-	next := fx.start(t)
-	next.publish("publish-next")
-	next.push(client, false)
-	if got := next.stops("stop-held"); got != "unknown CONNECTOR_EARLIER_CLIENT_ENDING" {
-		t.Fatal("the stop beside the client:", got)
+	for name, waited := range map[string]bool{"it ends before the start": false, "it outlasts a start": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			fx, e, client := serving(t)
+			e.kill(t)
+			gone(t, fx.runs(t)[0])
+			held := fx.left(t)
+			next := fx.start(t)
+			if state := next.savedRuntime("publish-next"); state != "ready" {
+				t.Fatalf("the kill left the saved runtime %q", state)
+			}
+			next.push(client, false)
+			if got := next.stops("stop-held"); got != "unknown CONNECTOR_EARLIER_CLIENT_ENDING" {
+				t.Fatal("the stop beside the client:", got)
+			}
+			if state := next.savedRuntime("publish-held"); state != "" {
+				t.Fatalf("after the stop the saved runtime is %q", state)
+			}
+			if waited {
+				if got := next.starts("start", "start-held"); !strings.HasPrefix(got, "unknown ") || len(fx.runs(t)) != 1 {
+					t.Fatal("the start beside the client:", got)
+				}
+			}
+			must(t, held.Close())
+			if waited {
+				if got := next.stops("stop-after"); got != "done" {
+					t.Fatal("the stop after the client ended:", got)
+				}
+			}
+			if got := next.starts("start", "start-after"); got != "done" {
+				t.Fatal("the start after the client ended:", got)
+			}
+			next.end(t)
+		})
 	}
-	must(t, held.Close())
-	if got := next.stops("stop-after"); got != "done" {
-		t.Fatal("the stop after the client ended:", got)
-	}
-	next.end(t)
 }
 
 // cutKeyChange leaves the settings as an engine does that ended between the two
@@ -734,6 +823,10 @@ func TestANewKeyReopensTheConnectionAfterALostKeyChange(t *testing.T) {
 	e.kill(t)
 	gone(t, fx.runs(t)[0])
 	fence := fx.cutKeyChange(t)
+	// The key of that change is still in the file it was written to first.
+	lost := strings.Repeat("l", 32)
+	must(t, os.WriteFile(filepath.Join(filepath.Dir(fx.state), "farol-private", "secure-mcp-connector",
+		".control-plane-api-key.0f8fad5b-d9cb-469f-a165-70867728950e.tmp"), []byte(lost), 0o600))
 
 	next := fx.start(t)
 	next.publish("publish-next")
@@ -765,6 +858,11 @@ func TestANewKeyReopensTheConnectionAfterALostKeyChange(t *testing.T) {
 	gone(t, fx.runs(t)[1])
 	content(t, filepath.Join(filepath.Dir(fx.state), "farol-private", "secure-mcp-connector", "control-plane-api-key"), entered)
 	fx.absent(t, entered)
+	entries, err := os.ReadDir(filepath.Join(filepath.Dir(fx.state), "farol-private", "secure-mcp-connector"))
+	must(t, err)
+	if len(entries) != 1 {
+		t.Fatal("a copy of the lost key was left", entries)
+	}
 }
 
 // A client that was left goes on with the key it read: no new one is saved
@@ -896,6 +994,234 @@ func TestAnUpdateCalledOffGivesBackOnlyWhatRan(t *testing.T) {
 	e.end(t)
 }
 
+// heldLock is the client's lock in the hands of a child the client left behind.
+type heldLock struct {
+	t    *testing.T
+	home string
+}
+
+// Close ends the child and returns once the lock is free.
+func (l heldLock) Close() error {
+	l.t.Helper()
+	if err := os.Remove(filepath.Join(l.home, childName)); err != nil {
+		return err
+	}
+	l.stands(false)
+	return nil
+}
+
+func (l heldLock) stands(wanted bool) {
+	l.t.Helper()
+	for end := time.Now().Add(answerBound); ; time.Sleep(5 * time.Millisecond) {
+		if _, err := os.Lstat(filepath.Join(l.home, childReady)); (err == nil) == wanted {
+			return
+		}
+		if time.Now().After(end) {
+			l.t.Fatal("the client's child holds the lock:", !wanted)
+		}
+	}
+}
+
+// outlives lets the running client leave a child outside its group, which keeps
+// the client's lock from before the client ends until it is closed.
+func (fx *fixture) outlives(t *testing.T) heldLock {
+	t.Helper()
+	held := heldLock{t, fx.home}
+	must(t, os.WriteFile(filepath.Join(fx.home, childName), nil, 0600))
+	t.Cleanup(func() { _ = os.Remove(filepath.Join(fx.home, childName)) })
+	held.stands(true)
+	return held
+}
+
+// A recovery that meets a client which was left is settled like a start: Farol
+// asks by itself, and the owner's start then works.
+func TestARecoveryThatMetALeftClientIsSettled(t *testing.T) {
+	t.Parallel()
+	fx, e, _ := serving(t)
+	health, _ := e.reads(e.session(""))
+	pid, err := strconv.Atoi(strings.TrimPrefix(health.ExpectedInstanceId, standInPrefix))
+	must(t, err)
+	held := fx.outlives(t)
+	must(t, syscall.Kill(pid, syscall.SIGKILL))
+	for end, number := time.Now().Add(answerBound), 0; value(e.connection().EarlierClient) != "closing"; number++ {
+		e.ok("computer.connector.signal", wire.ComputerConnectorSignal{Kind: "sample"}, "sample-"+strconv.Itoa(number))
+		if time.Now().After(end) {
+			t.Fatalf("the recovery: %+v", e.connection())
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	must(t, held.Close())
+	for end := time.Now().Add(45 * time.Second); value(e.connection().EarlierClient) != "closed"; time.Sleep(time.Second) {
+		if time.Now().After(end) {
+			t.Fatal("Farol did not settle it:", value(e.connection().EarlierClient))
+		}
+	}
+	if _, document := e.publish("publish-settled"); strings.Contains(string(document), "outcome_unknown") || len(fx.runs(t)) != 1 {
+		t.Fatalf("after the settling: %d runs", len(fx.runs(t)))
+	}
+	if got := e.starts("start", "again"); got != "done" {
+		t.Fatal("the owner's start after it:", got)
+	}
+	e.end(t)
+}
+
+// An owner's Stop that a left client held is never given back, also after the
+// app ended cleanly since. The runtime is saved as unknown at once. Quit records
+// the Stop where the client is gone by then; where it is not, the next start
+// finds the unknown.
+func TestAnOwnersStopOverALeftClientIsNotResumed(t *testing.T) {
+	t.Parallel()
+	for name, released := range map[string]bool{"closed by Quit": true, "open at Quit": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			fx := newFixture(t)
+			client := fx.standIn(t)
+			e := fx.start(t)
+			e.approve(fx.workspace, "write")
+			// Only a verified folder is given back without the owner.
+			e.authority("verify-folder", wire.ComputerAuthorityChange{Command: `{"kind":"computer.verify-workspace","workspaceId":"` + fx.folder + `"}`,
+				Verify: &wire.ComputerAuthorityVerify{WorkspaceId: fx.folder}})
+			e.push(client, false)
+			e.choose(client)
+			e.connects("connect")
+			held := fx.outlives(t)
+			if got := e.stops("stop-held"); got != "unknown CONNECTOR_EARLIER_CLIENT_ENDING" {
+				t.Fatal("the stop beside the client:", got)
+			}
+			if _, document := e.publish("publish-held"); !strings.Contains(string(document), "outcome_unknown") {
+				t.Fatal("the held stop left the runtime as it was")
+			}
+			if released {
+				must(t, held.Close())
+			}
+			until := soon(30 * time.Second)
+			quit := data[wire.ComputerConnectorStopped](t, "ComputerConnectorStopped",
+				e.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "quit", DeadlineMillis: &until}, "quit"))
+			if (quit.Status == "done") != released {
+				t.Fatalf("the quit: %s %s", quit.Status, value(quit.Code))
+			}
+			e.end(t)
+
+			next := fx.start(t)
+			next.publish("publish-next")
+			next.push(client, false)
+			if got := next.resumes("launch", true); value(got.Outcome) != "skipped" || len(fx.runs(t)) != 1 {
+				t.Fatalf("the launch after it: %s %s, %d runs", got.Status, value(got.Outcome), len(fx.runs(t)))
+			}
+			if !released {
+				must(t, held.Close())
+				if got := next.stops("stop-after"); got != "done" {
+					t.Fatal("the stop after the client ended:", got)
+				}
+			}
+			if got := next.starts("start", "again"); got != "done" {
+				t.Fatal("the owner's start:", got)
+			}
+			next.end(t)
+		})
+	}
+}
+
+// lose kills the running stand-in and asks the supervision to look until it has
+// told of what it did about it.
+func (e *engine) lose(sequence int) string {
+	e.t.Helper()
+	health, _ := e.reads(e.session(""))
+	pid, err := strconv.Atoi(strings.TrimPrefix(health.ExpectedInstanceId, standInPrefix))
+	must(e.t, err)
+	must(e.t, syscall.Kill(pid, syscall.SIGKILL))
+	return e.recoveryCode(sequence)
+}
+
+// recoveryCode is the code of the recovery number sequence, once there is one.
+func (e *engine) recoveryCode(sequence int) string {
+	e.t.Helper()
+	for end, number := time.Now().Add(answerBound), 0; ; number++ {
+		for _, report := range e.connection().Reports {
+			if report.Sequence == strconv.Itoa(sequence) {
+				return report.Code
+			}
+		}
+		e.ok("computer.connector.signal", wire.ComputerConnectorSignal{Kind: "sample"},
+			"look-"+strconv.Itoa(sequence)+"-"+strconv.Itoa(number))
+		if time.Now().After(end) {
+			e.t.Fatalf("no recovery %d: %+v", sequence, e.connection())
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+}
+
+// A client that keeps ending is started again three times and then no more: the
+// connection stays stopped, and the owner's start is what tries again.
+func TestAClientThatKeepsEndingIsNotStartedWithoutEnd(t *testing.T) {
+	t.Parallel()
+	fx, e, _ := serving(t)
+	for number := 1; number <= 3; number++ {
+		if code := e.lose(number); code != "recovered_attachment_check_needed" {
+			t.Fatal("recovery", number, code)
+		}
+	}
+	if code := e.lose(4); code != "CONNECTOR_RECOVERY_UNAVAILABLE" || len(fx.runs(t)) != 4 {
+		t.Fatalf("the fourth loss: %s, %d runs", code, len(fx.runs(t)))
+	}
+	if seen := e.connection(); seen.Running || !seen.KeepsStopping {
+		t.Fatalf("after the last loss: %+v", seen)
+	}
+	if got := e.starts("start", "again"); got != "done" || len(fx.runs(t)) != 5 {
+		t.Fatal("the owner's start after it:", got)
+	}
+	if e.connection().KeepsStopping {
+		t.Fatal("still said over the owner's start")
+	}
+	e.end(t)
+}
+
+// The limit is one, whichever engine starts the client: the engine that takes the
+// place of a killed one counts on, also the start by which it gives the
+// connection back.
+func TestTheNextEngineCountsTheRestartsOn(t *testing.T) {
+	t.Parallel()
+	fx := newFixture(t)
+	client := fx.standIn(t)
+	e := fx.start(t)
+	e.approve(fx.workspace, "write")
+	// Only a verified folder is given back without the owner.
+	e.authority("verify-folder", wire.ComputerAuthorityChange{Command: `{"kind":"computer.verify-workspace","workspaceId":"` + fx.folder + `"}`,
+		Verify: &wire.ComputerAuthorityVerify{WorkspaceId: fx.folder}})
+	e.push(client, false)
+	e.choose(client)
+	e.connects("connect")
+	for number := 1; number <= 2; number++ {
+		if code := e.lose(number); code != "recovered_attachment_check_needed" {
+			t.Fatal("recovery", number, code)
+		}
+	}
+	successor := true
+	for kill, want := range []string{"started", "start-refused"} {
+		taken := e.connection().Restarts
+		if len(taken) != kill+2 {
+			t.Fatalf("told before kill %d: %+v", kill, taken)
+		}
+		e.kill(t)
+		runs := fx.runs(t)
+		gone(t, runs[len(runs)-1])
+		e = fx.start(t)
+		e.publish("publish-" + strconv.Itoa(kill))
+		e.push(client, false)
+		got := e.launches("launch", wire.ComputerResumeLaunch{Successor: &successor, Restarts: &taken})
+		if seen := e.connection(); value(got.Outcome) != want || seen.Running != (kill == 0) || seen.KeepsStopping != (kill == 1) {
+			t.Fatalf("the launch after kill %d: %s %s, %+v", kill, got.Status, value(got.Outcome), seen)
+		}
+	}
+	if len(fx.runs(t)) != 4 {
+		t.Fatal("runs:", fx.runs(t))
+	}
+	if got := e.starts("start", "again"); got != "done" {
+		t.Fatal("the owner's start:", got)
+	}
+	e.end(t)
+}
+
 // The preview of a picked file publishes the approval again, and a connector
 // serves only the publication its session was opened with. From the start on that
 // is refused with nothing withdrawn, so the connector that comes up serves.
@@ -939,4 +1265,44 @@ func TestAPreviewPublishesNothingUnderAConnector(t *testing.T) {
 		t.Fatalf("a preview over a stopped connector: %+v", state)
 	}
 	e.end(t)
+}
+
+// A client whose check fails, or which ends before it is ready, is gone and
+// recorded so: Go says that beside its answer, and the next start works. The
+// window's test reads the same answers.
+func TestAFailedClientIsSaidToBeGone(t *testing.T) {
+	t.Parallel()
+	raw, err := os.ReadFile(filepath.Join("..", "fixtures", "connect-failed-client.json"))
+	must(t, err)
+	var answers map[string]struct {
+		Status, Step, Code string
+		ClientGone         bool
+	}
+	must(t, json.Unmarshal(raw, &answers))
+	for command, want := range answers {
+		t.Run(command, func(t *testing.T) {
+			t.Parallel()
+			fx := newFixture(t)
+			client := fx.standIn(t)
+			e := fx.start(t)
+			e.approve(fx.workspace, "read")
+			e.push(client, false)
+			e.choose(client)
+			fail := fx.write(t, filepath.Join("home", failName), command)
+			made := data[wire.ComputerConnectorConnected](t, "ComputerConnectorConnected",
+				e.ok("computer.connector.connect", saved, "connect"))
+			gone := made.ClientGone != nil && *made.ClientGone
+			if made.Status != want.Status || made.Step != want.Step || value(made.Code) != want.Code || gone != want.ClientGone {
+				t.Fatalf("connect: %s at %s: %s, gone %v", made.Status, made.Step, value(made.Code), gone)
+			}
+			if got := e.starts("start", "again"); got != want.Status+" "+want.Code {
+				t.Fatal("the start after it:", got)
+			}
+			must(t, os.Remove(fail))
+			if got := e.starts("start", "after"); got != "done" {
+				t.Fatal("the start once the client works:", got)
+			}
+			e.end(t)
+		})
+	}
 }

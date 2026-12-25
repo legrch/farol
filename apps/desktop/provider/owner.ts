@@ -1,6 +1,6 @@
 // The one owner of the decisions of a Route B turn: thread holds, one turn or
 // summary per thread, the limit, tool calls and how a turn settles. It follows
-// the transitions of the Go rules (modules/chat/domain/turn, `Route`), so that
+// the transitions of the Go rules (apps/engine/modules/chat/domain/turn, `Route`), so that
 // their owner can replace today's one here and nowhere else. What only an owner
 // elsewhere has is optional: the number of a response, the epoch and admission
 // of a claimed turn and the grant of each Send.

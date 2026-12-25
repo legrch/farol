@@ -7,7 +7,6 @@ import {
 } from "./operation.ts";
 import { coherent, type RetainedAnswer } from "./retained.ts";
 import type {
-  ChatTaskCancelled,
   ChatTaskCurrent,
   ChatTaskFinish,
   ChatTaskFinished,
@@ -147,19 +146,6 @@ export class PreparedTaskBridge {
       true,
       (data) => ended(command, data as ChatTaskFinished),
       finishLimitMs,
-    );
-  }
-
-  cancel(
-    operationId: string,
-    keepRecord: boolean,
-  ): Promise<LedgerAnswer<ChatTaskCancelled>> {
-    return this.send(
-      "cancel",
-      "ChatTaskCancel",
-      { operationId, keepRecord },
-      "ChatTaskCancelled",
-      true,
     );
   }
 

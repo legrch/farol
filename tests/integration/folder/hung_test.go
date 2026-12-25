@@ -11,21 +11,21 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	authorityowner "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
+	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
+	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
+	authorityroute "github.com/legrch/farol/apps/engine/modules/computer/desktop/authority"
+	adapter "github.com/legrch/farol/apps/engine/modules/computer/desktop/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	slots "github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
+	measure "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
+	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/ports/capability"
-	authorityowner "github.com/legrch/farol/modules/computer/app/services/authority"
-	service "github.com/legrch/farol/modules/computer/app/services/folder"
-	owner "github.com/legrch/farol/modules/computer/app/services/settings"
-	authorityroute "github.com/legrch/farol/modules/computer/desktop/authority"
-	adapter "github.com/legrch/farol/modules/computer/desktop/folder"
-	"github.com/legrch/farol/modules/computer/desktop/policy"
-	"github.com/legrch/farol/modules/computer/domain/authority"
-	journal "github.com/legrch/farol/modules/computer/domain/journal"
-	"github.com/legrch/farol/modules/computer/domain/settings"
-	slots "github.com/legrch/farol/modules/computer/infra/admission"
-	measure "github.com/legrch/farol/modules/computer/infra/repos/folder"
-	store "github.com/legrch/farol/modules/computer/infra/repos/settings"
-	transport "github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 const hungFolder = "00000000-0000-4000-8000-000000000001"
@@ -75,6 +75,7 @@ func (quiet) HasUnconfirmedStop(context.Context) (bool, error) { return false, n
 func (quiet) Status(context.Context) (journal.StopLedger, error) {
 	return journal.StopLedger{}, nil
 }
+func (quiet) Missed(context.Context) {}
 func (quiet) Stop(context.Context, capability.StoppedPublication) (capability.Recorded, journal.StopSettingsReceipt) {
 	panic("nothing runs that a change would stop")
 }
@@ -119,7 +120,7 @@ func TestAFolderIsRemovedWhileItsCheckHangs(t *testing.T) {
 	route := authorityroute.Calls{
 		Authority: authorityowner.New(authorityowner.Dependencies{Records: beside, Stops: beside, Lifecycle: beside,
 			Connector: beside, Desktop: beside}),
-		Folders: folders, Settings: document.Applied, Desktop: beside, Slot: slot, Commanded: func(context.Context, bool) {},
+		Folders: folders, Settings: document.Applied, Announced: document.Announced, Desktop: beside, Slot: slot, Commanded: func(context.Context, bool) {},
 		Holds: authorityroute.NewHolds(), NewID: adapter.NewID, State: document.Shown, Claim: document.Claim,
 	}
 	operations := 0
@@ -134,7 +135,7 @@ func TestAFolderIsRemovedWhileItsCheckHangs(t *testing.T) {
 		answered := make(chan wire.ComputerAuthorityChanged, 1)
 		go func() {
 			var out wire.ComputerAuthorityChanged
-			got, err := route.Methods()["computer.authority.change"].Handle(ctx, transport.Request{OperationID: operation, Body: body})
+			got, err := route.Methods()["computer.authority.change"].Handle(ctx, envelope.Request{OperationID: operation, Body: body})
 			if err != nil || got.Status != "ok" || json.Unmarshal(got.Data, &out) != nil {
 				t.Error(got, err)
 			}

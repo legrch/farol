@@ -1,0 +1,86 @@
+package connector
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+)
+
+func TestParseGenerationAcceptsOnlyPositiveDecimal(t *testing.T) {
+	for text, want := range map[string]uint64{"1": 1, "9007199254740993": 9007199254740993, "18446744073709551615": 18446744073709551615} {
+		if got, ok := ParseGeneration(text); !ok || got != want {
+			t.Fatal(text, got, ok)
+		}
+	}
+	for _, text := range []string{"", "0", "-1", "+1", "1.0", "x", "18446744073709551616"} {
+		if _, ok := ParseGeneration(text); ok {
+			t.Fatal("accepted", text)
+		}
+	}
+}
+
+func TestPublicationFenceReadsDecimalOrZero(t *testing.T) {
+	for text, want := range map[string]uint64{"7": 7, "0": 0, "": 0, "x": 0, "18446744073709551616": 18446744073709551615} {
+		if got := PublicationFence(Publication{Fence: text}); got != want {
+			t.Fatal(text, got)
+		}
+	}
+}
+
+func TestParseChallengeNeedsExactlyThirtyTwoHexBytes(t *testing.T) {
+	text := strings.Repeat("0a", 32)
+	got, ok := ParseChallenge(text)
+	if !ok || got[0] != 0x0a || got[31] != 0x0a {
+		t.Fatal("valid challenge", got, ok)
+	}
+	for _, text := range []string{"", strings.Repeat("0a", 31), strings.Repeat("0a", 33), strings.Repeat("zz", 32), strings.Repeat("a", 63)} {
+		if value, ok := ParseChallenge(text); ok || value != ([32]byte{}) {
+			t.Fatal("accepted", text)
+		}
+	}
+}
+
+func TestLaunchPolicyFollowsTheComposedProducers(t *testing.T) {
+	expires := time.UnixMilli(1900000000000)
+	exclusion := []authority.Exclusion{{WorkspaceID: "work", Path: "secret"}}
+	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3, FilePolicy: "files",
+		Workspaces:    []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/w", Access: authority.WriteAccess}, {WorkspaceID: "docs", Root: "/d", Access: authority.ReadAccess}},
+		ExcludedPaths: exclusion,
+		Capabilities:  []authority.Capability{authority.List, authority.Read, authority.Search, authority.Verify, authority.Write, authority.Shell, authority.NetworkUse},
+		Network:       authority.ApprovedNetwork, Commands: authority.WorkspaceCommands, ExpiresAt: expires}
+	scopes := func(first authority.Access) []authority.Scope {
+		return []authority.Scope{{WorkspaceID: "work", Root: "/w", Mode: authority.Subtree, Access: first}, {WorkspaceID: "docs", Root: "/d", Mode: authority.Subtree, Access: authority.ReadAccess}}
+	}
+	readOnly := []authority.Capability{authority.List, authority.Read, authority.Search, authority.Verify}
+	for _, test := range []struct {
+		name         string
+		write, shell bool
+		access       authority.Access
+		capabilities []authority.Capability
+		commands     authority.Commands
+		ownership    authority.Ownership
+	}{
+		{"read only", false, false, authority.ReadAccess, readOnly, authority.NoCommands, authority.NoOwnership},
+		{"write", true, false, authority.WriteAccess, append(readOnly[:4:4], authority.Write), authority.NoCommands, authority.TaskOwnership},
+		{"write and shell", true, true, authority.WriteAccess, append(readOnly[:4:4], authority.Write, authority.Shell), authority.WorkspaceCommands, authority.TaskOwnership},
+	} {
+		policy, ownership := LaunchPolicy(approval, test.write, test.shell)
+		want := authority.Policy{FilePolicy: "files", Workspaces: scopes(test.access), ExcludedPaths: exclusion, Capabilities: test.capabilities,
+			Network: authority.NoNetwork, Commands: test.commands, ExpiresAt: expires}
+		if !reflect.DeepEqual(policy, want) || ownership != test.ownership {
+			t.Fatalf("%s: %+v %s", test.name, policy, ownership)
+		}
+	}
+	policy, ownership := LaunchPolicy(authority.Approval{Capabilities: []authority.Capability{authority.Write}, ExpiresAt: expires}, false, false)
+	if len(policy.Capabilities) != 0 || ownership != authority.NoOwnership || policy.Commands != authority.NoCommands {
+		t.Fatal("write without the composed owner", policy, ownership)
+	}
+	policy, _ = LaunchPolicy(approval, true, false)
+	policy.ExcludedPaths[0].Path = "changed"
+	if approval.ExcludedPaths[0].Path != "secret" {
+		t.Fatal("the policy shares the approval's exclusions")
+	}
+}

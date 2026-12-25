@@ -496,6 +496,31 @@ describe("preflight has no native/allocation capability", () => {
     expect(f.counts.helper).toBe(0);
     expect(f.counts.electron).toBe(0);
   });
+  // Newer candidates keep the engine in apps/engine, older ones at the root.
+  async function moveEngine(root) {
+    await fs.mkdir(path.join(root, "apps/engine"), { recursive: true });
+    for (const name of ["boot", "modules"])
+      await fs.rename(
+        path.join(root, name),
+        path.join(root, "apps/engine", name),
+      );
+  }
+  it("checks a target whose engine lives in apps/engine", async () => {
+    const f = await pairFixture();
+    await moveEngine(f.target.root);
+    const result = await preflightWithoutEffects(f.selection, f);
+    expect(result.status).toBe("checked");
+  });
+  it("refuses a target with an engine in both places", async () => {
+    const f = await pairFixture();
+    f.selection.mode = "--run-native";
+    await moveEngine(f.target.root);
+    await fs.mkdir(path.join(f.target.root, "boot"));
+    await expect(preflightWithoutEffects(f.selection, f)).rejects.toThrow(
+      "OWNER_BETA_HELPER_PROTOCOL_UNSUPPORTED",
+    );
+    expect(f.counts.allocation).toBe(0);
+  });
   it("checks a target that still carries the helperinput request service", async () => {
     const f = await pairFixture();
     const services = path.join(f.target.root, "modules/release/app/services");
@@ -540,12 +565,16 @@ describe("preflight has no native/allocation capability", () => {
     const result = await preflightWithoutEffects(f.selection, f);
     expect(result.status).toBe("checked");
   });
-  it("checks a target whose boot entry defers the registration", async () => {
+  it.each([
+    deferredEntry,
+    "command.Defer(slotcommand.New, slot),",
+    "deferred(slotcommand.New, slot),",
+  ])("checks a target whose boot entry has %s", async (entry) => {
     const f = await pairFixture();
     await writePublicationAdapter(
       f.target.root,
       adapterSource,
-      deferredEntry,
+      entry,
       "boot/boot.go",
     );
     await fs.rm(path.join(f.target.root, "boot/application.go"));

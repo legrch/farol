@@ -14,7 +14,7 @@ export async function discoverCodex(repository: string) {
   );
   try {
     const binary = path.join(root, "farol");
-    execFileSync("go", ["build", "-o", binary, "./cmd/farol"], {
+    execFileSync("go", ["build", "-o", binary, "./apps/engine/cmd/farol"], {
       cwd: repository,
     });
     const client = await spawnCore(

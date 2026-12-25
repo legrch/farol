@@ -1,5 +1,5 @@
 // What a turn's end and a Cancel of it may write to a task, for a test with no
-// registry. The rules are Go's (`modules/task/domain/registry/turn.go`, and its
+// registry. The rules are Go's (`apps/engine/modules/task/domain/registry/turn.go`, and its
 // tests).
 type SettledLifecycle = "idle" | "outcome_unknown";
 

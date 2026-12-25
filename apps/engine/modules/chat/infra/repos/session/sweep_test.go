@@ -1,0 +1,73 @@
+//go:build darwin || linux
+
+package session
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+)
+
+// swept holds a live task, a closed one, one of another product binding, one
+// that may not be deleted and a directory no session explains.
+func swept(t *testing.T) (*Store, map[string]session.Binding) {
+	t.Helper()
+	s := opened(t, root(t))
+	bound := map[string]session.Binding{}
+	for _, task := range []string{"live", "closed", "foreign", "held"} {
+		bound[task] = otherBinding(task)
+		check(t, s.Save(ctx, session.New(bound[task]), nil))
+	}
+	got, err := s.Admit(ctx, bound["held"], 1, asked)
+	check(t, err)
+	if got.Grant == nil {
+		t.Fatal(got)
+	}
+	check(t, s.directory(s.layout.Tasks()+"/"+strings.Repeat("0", 64)))
+	return s, bound
+}
+
+// An unread registry is not an empty one.
+func TestSweepsNothingWithoutALoadedRegistry(t *testing.T) {
+	s, bound := swept(t)
+	before := files(t, s.layout.Root)
+	for _, unread := range []Inventory{{}, {Tasks: []string{"live"}}} {
+		got, err := s.Sweep(ctx, unread, func(task string) session.Binding { return bound[task] })
+		check(t, err)
+		if len(got.Deleted) != 0 || got.Unreadable != 0 || len(got.Failed) != 0 {
+			t.Errorf("%+v", got)
+		}
+	}
+	if len(files(t, s.layout.Root)) != len(before) {
+		t.Error("records are gone")
+	}
+}
+
+func TestSweepsOnlyTheExactContextOfAClosedTask(t *testing.T) {
+	s, bound := swept(t)
+	product := func(task string) session.Binding {
+		out := bound[task]
+		if task == "foreign" {
+			out.ProviderProfileID = "this-product"
+		}
+		return out
+	}
+	live := Inventory{Loaded: true, Tasks: []string{"live"}}
+	got, err := s.Sweep(ctx, live, product)
+	check(t, err)
+	if !slices.Equal(got.Deleted, []string{"closed"}) || !slices.Equal(got.Failed, []string{"held"}) || got.Unreadable != 1 {
+		t.Errorf("%+v", got)
+	}
+	for _, task := range []string{"live", "foreign", "held"} {
+		if _, found, err := s.Load(ctx, bound[task]); !found || err != nil {
+			t.Error(task, found, err)
+		}
+	}
+	again, err := s.Sweep(ctx, live, product)
+	check(t, err)
+	if len(again.Deleted) != 0 {
+		t.Errorf("%+v", again)
+	}
+}

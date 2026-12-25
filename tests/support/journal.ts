@@ -1,6 +1,6 @@
 // The turn records of the stand-in owner below the tests that run no Go core:
 // one durable file per admitted request. The product's records are Go's
-// (modules/chat/infra/repos/admission), which holds the format, retention and
+// (apps/engine/modules/chat/infra/repos/admission), which holds the format, retention and
 // every failure; this keeps only what a test of the provider observes.
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";

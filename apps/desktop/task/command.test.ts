@@ -24,6 +24,7 @@ import {
 } from "../../../src/modules/chat/contract/product-task";
 import type { RouteCancellation } from "../provider/remote";
 import { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
+import { scriptedLink } from "../../../tests/support/link";
 import { remoteOwner, TestRegistry } from "../../../tests/support/tasks";
 import {
   createTaskCommands,
@@ -31,6 +32,7 @@ import {
   type TaskCommandsPorts,
 } from "./command";
 import { taskSteps } from "./owner";
+import { createRouteTurns } from "./turns";
 import { BridgeError } from "../bridge/client";
 import { TaskRegistryBridge } from "../bridge/registry";
 import type { Context, Outcome } from "../bridge/wire";
@@ -268,6 +270,7 @@ async function build(
     session: null as Readonly<{ taskId: string }> | null,
     settings: settingsOf() as ProductSettings | null,
     admissionClosed: false,
+    engineDown: false,
     admissionReady: true,
     route: {} as unknown,
     pending: null as string | null,
@@ -319,6 +322,7 @@ async function build(
         log("admission");
         return state.admissionClosed;
       },
+      engineDown: () => state.engineDown,
       hurry,
     },
     demoMode: false,
@@ -601,6 +605,25 @@ describe("the refusal guards at the top", () => {
       expect(h.gate.inFlight()).toBe(false);
     },
   );
+
+  it("refuses every command itself while the engine is not there", async () => {
+    const h = await build({ tasks: [task(1)] });
+    const steps = vi.spyOn(h.owner, "steps");
+    h.state.engineDown = true;
+    const taskId = h.state.selected;
+    for (const command of [
+      { kind: "task.create-chatgpt" },
+      { kind: "task.activate", taskId },
+      { kind: "task.cancel", taskId },
+      { kind: "task.close", taskId },
+    ])
+      await expect(h.run(command)).resolves.toEqual(
+        h.failure("TASK_OPERATION_IN_PROGRESS"),
+      );
+    expect(steps).not.toHaveBeenCalled();
+    expect(h.events).toEqual([]);
+    expect(h.gate.inFlight()).toBe(false);
+  });
 
   it("shows no page over a lost judgement where the desktop takes no command", async () => {
     const h = await build({ tasks: [task(1)] });
@@ -1236,6 +1259,60 @@ describe("task.cancel", () => {
       expect(h.registry.get(only.taskId)?.lifecycle).toBe("outcome_unknown");
     },
   );
+
+  // The route ends only a turn its thread's admission began, never a summary.
+  it("does not end a summary that a Go core that is gone left on a thread's page", async () => {
+    const only = task(1, { lifecycle: "outcome_unknown" });
+    const { route, page } = sendingRoute();
+    let running = true;
+    const go = scriptedLink();
+    const turns = createRouteTurns({
+      connect: () => go.link,
+      closeUnderWay: () => null,
+      leftSummary: () => running,
+      desktop: {
+        stop: async () => "outcome_unknown",
+        tasksChanged: () => undefined,
+      },
+    });
+    const h = await build({
+      tasks: [only],
+      overrides: {
+        turnEpoch: () => route.pageTurnEpoch(),
+        routeTurns: turns,
+      },
+    });
+    h.routes.set(only.taskId, route);
+    // The thread had a turn on this page before.
+    route.admitRouteBTurn(1);
+    route.endRouteBAdmission();
+    const intent = deferred();
+    const reached = deferred();
+    const summary = route
+      .runReadonlyTask("summary", [], {
+        onDispatchIntent: () => {
+          reached.resolve();
+          return intent.promise;
+        },
+      })
+      .finally(() => (running = false));
+    await reached.promise;
+
+    expect(await h.run({ kind: "task.cancel", taskId: only.taskId })).toEqual(
+      h.failure("TASK_CANCEL_PAGE_CHANGED"),
+    );
+    expect(go.sent).toEqual([]);
+    expect(page.sends).toBe(0);
+    expect(h.events).toEqual(["admission"]);
+    expect(h.registry.get(only.taskId)?.lifecycle).toBe("outcome_unknown");
+    expect(turns.owner().held(only.taskId)).toBe(true);
+
+    // The summary was not stopped: it goes on to its Send.
+    intent.resolve();
+    await summary;
+    expect(page.sends).toBe(1);
+    expect(turns.owner().held(only.taskId)).toBe(false);
+  });
 
   it("refuses a second Cancel of the same task at once, cancelling once", async () => {
     const only = task(1, { lifecycle: "running" });

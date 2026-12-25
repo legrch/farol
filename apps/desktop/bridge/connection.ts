@@ -94,6 +94,7 @@ export class ConnectionBridge {
   private wake: (() => void) | undefined;
   private signals: Promise<unknown> = Promise.resolve();
   private held: Readonly<ComputerConnectorSession> | undefined;
+  private wanted: boolean | undefined;
 
   constructor(
     private readonly client: Pick<Client, "request" | "verifiedContext">,
@@ -134,6 +135,15 @@ export class ConnectionBridge {
     return this.held;
   }
 
+  /**
+   * Whether the connector ran under this core and no Stop of the owner or of the
+   * folder flow was done since. It stays true while a lost client is recovered.
+   * Undefined where the core ran none and stopped none.
+   */
+  get ran(): boolean | undefined {
+    return this.wanted;
+  }
+
   // Shows every newer state and each recovery report once, from now on.
   follow(
     changed: (seen: ConnectionSeen) => void,
@@ -161,26 +171,31 @@ export class ConnectionBridge {
     return this.shown;
   }
 
+  /** To resume is the folder flow's start, which no owner pressed. */
   start(
-    kind: "start" | "repair",
+    kind: "start" | "repair" | "resume",
   ): Promise<ConnectionReply<ComputerConnectorStarted>> {
     return this.command(
       "computer.connector.start",
-      { kind },
+      kind === "resume" ? { kind: "start", resume: true } : { kind },
       "ComputerConnectorStart",
       "ComputerConnectorStarted",
     );
   }
 
-  /** A deadline bounds only the waiting: the halt runs all the same. */
-  stop(
-    kind: "owner" | "quit" | "update",
+  /**
+   * A deadline bounds only the waiting: the halt runs all the same. A renewed
+   * one is the owner's, asked by Farol for a Stop of his without an answer. A
+   * change is the folder flow's, which may be given back.
+   */
+  async stop(
+    kind: "owner" | "quit" | "update" | "renewed" | "change",
     deadlineAt?: number,
   ): Promise<ConnectionReply<ComputerConnectorStopped>> {
-    return this.command(
+    const reply = await this.command<ComputerConnectorStopped>(
       "computer.connector.stop",
       {
-        kind,
+        ...(kind === "change" ? { kind: "owner", resume: true } : { kind }),
         ...(deadlineAt === undefined
           ? {}
           : { deadlineMillis: String(Math.max(0, Math.round(deadlineAt))) }),
@@ -189,6 +204,13 @@ export class ConnectionBridge {
       "ComputerConnectorStopped",
       deadlineAt,
     );
+    if (
+      (kind === "owner" || kind === "renewed" || kind === "change") &&
+      reply.status === "done" &&
+      !this.shown?.running
+    )
+      this.wanted = false;
+    return reply;
   }
 
   /** Saves what was entered and connects. The key crosses once. */
@@ -397,6 +419,7 @@ export class ConnectionBridge {
     if (sequence <= this.sequence) return false;
     this.sequence = sequence;
     const shown = (this.shown = Object.freeze(seen));
+    if (shown.running) this.wanted = true;
     told(() => this.listener?.changed(shown));
     return true;
   }

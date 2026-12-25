@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 // The record shape `chatgpt-task-journal.json` has on disk, as the desktop
-// reads it. Go owns the file and is its only writer (modules/chat); these
+// reads it. Go owns the file and is its only writer (apps/engine/modules/chat); these
 // objects judge what its bridge answers and what the update reader
 // (`tooling/promotion-obligations.mjs`) finds on disk without a core.
 //

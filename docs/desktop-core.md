@@ -12,7 +12,7 @@ K0 is an additive backend foundation. The installed Electron application still u
 
 The accepted Go migration layout places the Core-owned host client, framed decoder and generated TypeScript wire under `apps/desktop/bridge`. This is the explicit migration exception to the legacy `src/` source layout. `tooling/tsconfig.desktop-core.json` makes these modules direct strict compiler roots, independently of test imports. Desktop owns the trusted Electron host integration point and its frontend directory move; K0 supplies the importable client and disposable process witness. Lead owns reconciliation of repository-wide layout instructions during integration.
 
-Run `go build ./cmd/farol`, then `farol serve --profile <id>`. [`modules/computer/command/launch`](../modules/computer/command/launch/serve.go) parses and checks the trusted launch flags and the one optional descriptor; `boot` registers it and composes the server. The build owns `boot.BuildID`, set with `-ldflags "-X github.com/legrch/farol/boot.BuildID=<accepted-build-id>"`; development defaults to `development`. The host launches the exact accepted executable with inherited stdin/stdout pipes. Each process generates a fresh 128-bit random incarnation. The Go serve API owns closable input/output pipes and closes both exactly once on every terminal return; context cancellation closes those exact endpoints to interrupt idle reads and blocked writes, and passes the same context to the module handler. Module journals still decide OS/provider cancellation outcomes. The CLI lifetime follows its inherited pipes. K0 does not implement an endpoint discovery service, global per-profile lock, app installation, automatic restart, or MCP socket attachment.
+Run `go build ./apps/engine/cmd/farol`, then `farol serve --profile <id>`. [`apps/engine/modules/computer/command/launch`](../apps/engine/modules/computer/command/launch/serve.go) parses and checks the trusted launch flags and the one optional descriptor; `boot` registers it and composes the server. The build owns `boot.BuildID`, set with `-ldflags "-X github.com/legrch/farol/apps/engine/boot.BuildID=<accepted-build-id>"`; development defaults to `development`. The host launches the exact accepted executable with inherited stdin/stdout pipes. Each process generates a fresh 128-bit random incarnation. The Go serve API owns closable input/output pipes and closes both exactly once on every terminal return; context cancellation closes those exact endpoints to interrupt idle reads and blocked writes, and passes the same context to the module handler. Module journals still decide OS/provider cancellation outcomes. The CLI lifetime follows its inherited pipes. K0 does not implement an endpoint discovery service, global per-profile lock, app installation, automatic restart, or MCP socket attachment.
 
 ## Normal startup and empty-profile reopen candidate
 
@@ -112,12 +112,12 @@ retirement, cross-build recovery and result-body persistence remain open.
 
 The current regression map keeps lower and higher boundaries separate:
 
-| Case                         | Executable evidence                                                                                                                                                                                                 | Layer and scope                                                                                                      | Remaining boundary                                                                      |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| C06 useful output            | `TestReadIntentPromotionRetainsActualOwnerThroughUsefulResultAndFollow` in `modules/chat/app/services/lifecycle/intent_test.go`; `TestReadIntentSameOwnerPromotionAndFollow` in `boot/container/readintent_test.go` | Real Go owners with controlled ports; useful output, retained result and same-conversation follow-up                 | Normal provider browser and selected Responses client                                   |
-| C07 independent expectations | `tests/e2e/fixtures/go-read-discard-witness.mjs` self-tests plus the pinned packaged harness above                                                                                                                  | Independently observed journals, preview metadata and physical Send ledger                                           | Duplicate actual Send/browser-generation sensitivity belongs to the Send journey        |
-| C08 policy ownership         | `TestAReadOnlyTaskIsSentOnceOverTheRealOwners` in `boot/container/readintent_test.go`; packaged read/Discard above                                                                                                  | Framed Go composition and actual normal host/Go lifecycle                                                            | Full browser-used queue/cancel/release journey                                          |
-| C12 one active owner         | `TestReadIntentRevokedDuringVerifyNeverPhysicallySends` in `boot/container/readintent_test.go`; no-fallback branch in normal preview and packaged Go journal witness                                                | Ingress/direct-handle revocation test; final guard removal fails owning regressions; normal read succeeds through Go | Other Computer mutations and explicit legacy-build implementation have not been retired |
+| Case                         | Executable evidence                                                                                                                                                                                                                     | Layer and scope                                                                                                      | Remaining boundary                                                                      |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| C06 useful output            | `TestReadIntentPromotionRetainsActualOwnerThroughUsefulResultAndFollow` in `apps/engine/modules/chat/app/services/lifecycle/intent_test.go`; `TestReadIntentSameOwnerPromotionAndFollow` in `tests/integration/task/readintent_test.go` | Real Go owners with controlled ports; useful output, retained result and same-conversation follow-up                 | Normal provider browser and selected Responses client                                   |
+| C07 independent expectations | `tests/e2e/fixtures/go-read-discard-witness.mjs` self-tests plus the pinned packaged harness above                                                                                                                                      | Independently observed journals, preview metadata and physical Send ledger                                           | Duplicate actual Send/browser-generation sensitivity belongs to the Send journey        |
+| C08 policy ownership         | `TestAReadOnlyTaskIsSentOnceOverTheRealOwners` in `apps/engine/boot/container/readintent_test.go`; packaged read/Discard above                                                                                                          | Framed Go composition and actual normal host/Go lifecycle                                                            | Full browser-used queue/cancel/release journey                                          |
+| C12 one active owner         | `TestReadIntentRevokedDuringVerifyNeverPhysicallySends` in `tests/integration/task/readintent_test.go`; no-fallback branch in normal preview and packaged Go journal witness                                                            | Ingress/direct-handle revocation test; final guard removal fails owning regressions; normal read succeeds through Go | Other Computer mutations and explicit legacy-build implementation have not been retired |
 
 These rows map only the current slice. They do not mark the complete C01–C12,
 M01–M12 or React R01–R45 obligations accepted. Local native execution also does
@@ -164,11 +164,11 @@ Go race/vet, generated/import/type/style/Hunt/output and secret checks. Independ
 source review closed two Settings findings after their regression-backed fixes;
 this is not formal acceptance of the complete outstanding migration range.
 
-| Obligation                               | Executable evidence                                                                                                                                                                                           | Boundary and remaining witness                                                                                                                                                                               |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| C08/C12 owner policy and normal Go route | `TestSettingsListUsesPublishedOwnerWithoutChatAdmission` and `TestSettingsListWireWithdrawalWhileNativeWaits` in `boot/container/computersettings_test.go`; exact package above                               | Real framed Go owner plus normal packaged host. Removing concurrent dispatch makes the withdrawal test fail. Other Computer operations remain separate cutovers.                                             |
-| Final current authority                  | `TestFinalWithdrawalAndPolicyChanges` in `modules/computer/app/services/browse/list_test.go`; `discards a completed listing if host withdrawal crossed its response` in `apps/desktop/core/authority.test.ts` | Pure app and host boundary; omission of the final owner callback fails the owning regressions. Native withdrawal during a packaged List remains a higher-boundary witness.                                   |
-| C07 independent expectations             | `tests/e2e/lib/computer-settings-witness.mjs` plus exact packaged report above                                                                                                                                | Independently read durable state, physical roots and fixture ledger. No transient admission counter or reply-level executor attestation is claimed; source mapping and package identity establish the route. |
+| Obligation                               | Executable evidence                                                                                                                                                                                                       | Boundary and remaining witness                                                                                                                                                                               |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| C08/C12 owner policy and normal Go route | `TestSettingsListUsesPublishedOwnerWithoutChatAdmission` and `TestSettingsListWireWithdrawalWhileNativeWaits` in `tests/integration/computerroot/computersettings_test.go`; exact package above                           | Real framed Go owner plus normal packaged host. Removing concurrent dispatch makes the withdrawal test fail. Other Computer operations remain separate cutovers.                                             |
+| Final current authority                  | `TestFinalWithdrawalAndPolicyChanges` in `apps/engine/modules/computer/app/services/browse/list_test.go`; `discards a completed listing if host withdrawal crossed its response` in `apps/desktop/core/authority.test.ts` | Pure app and host boundary; omission of the final owner callback fails the owning regressions. Native withdrawal during a packaged List remains a higher-boundary witness.                                   |
+| C07 independent expectations             | `tests/e2e/lib/computer-settings-witness.mjs` plus exact packaged report above                                                                                                                                            | Independently read durable state, physical roots and fixture ledger. No transient admission counter or reply-level executor attestation is claimed; source mapping and package identity establish the route. |
 
 Older unbound folders require explicit binding before
 inspection; binding alone never records successful verification. This witness
@@ -237,13 +237,13 @@ legacy-profile migration, cross-build update, all conflict/revocation/failure pa
 create/write/shell/Git journeys, native focus or hermetic network containment.
 Normal Chat Send still requires qualified model/control composition.
 
-| Obligation                                   | Executable evidence                                                                                                                      | Exact layer                                                                                | Remaining boundary                                                |
-| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------- |
-| Exact-hash edit and retained receipt         | `TestNativeSettingsMutation*` in `boot/container/settingsmutationnative_test.go`; `mutationEffectWitness` and `--settings-edit-mutation` | Native Go module plus this exact packaged React/Go happy path                              | Packaged conflict, revocation and uncertain publication witnesses |
-| No repeated edit after transport uncertainty | `tests/unit/go-settings-mutation.test.ts`; `tests/unit/core-host-context.test.ts`                                                        | Closed transport and serialized in-memory pipes; branded-proof sensitivity failure         | Broader native timeout/cancel/reconnect matrix                    |
-| Result retention versus UI delivery          | `mutationReplyWitness`, `mutationUiAckWitness`, `mutationTerminalWitness` in `tests/e2e/lib/settings-mutation-witness.mjs`               | Same-package ordinary Quit/reopen and actual UI ACK; independent file/journal/config reads | Go-owned pending/ACK and cross-build recovery                     |
-| C07 independent expectations, partial        | `mutationEffectWitness` self-tests reject changed identity, hash, journal, duplicate records and fabricated task metadata                | Browser-free oracle sensitivity plus independently read packaged facts                     | Provider generation/DOM variants remain separate                  |
-| C12 one active owner, partial                | Normal source-selected Go Apply/Observe, host no-fallback tests and no TS record in this packaged witness                                | Source/transport plus normal packaged Go route                                             | Go-owned delivery policy and remaining shared Computer routes     |
+| Obligation                                   | Executable evidence                                                                                                                                  | Exact layer                                                                                | Remaining boundary                                                |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------- |
+| Exact-hash edit and retained receipt         | `TestNativeSettingsMutation*` in `apps/engine/boot/container/settingsmutationnative_test.go`; `mutationEffectWitness` and `--settings-edit-mutation` | Native Go module plus this exact packaged React/Go happy path                              | Packaged conflict, revocation and uncertain publication witnesses |
+| No repeated edit after transport uncertainty | `tests/unit/go-settings-mutation.test.ts`; `tests/unit/core-host-context.test.ts`                                                                    | Closed transport and serialized in-memory pipes; branded-proof sensitivity failure         | Broader native timeout/cancel/reconnect matrix                    |
+| Result retention versus UI delivery          | `mutationReplyWitness`, `mutationUiAckWitness`, `mutationTerminalWitness` in `tests/e2e/lib/settings-mutation-witness.mjs`                           | Same-package ordinary Quit/reopen and actual UI ACK; independent file/journal/config reads | Go-owned pending/ACK and cross-build recovery                     |
+| C07 independent expectations, partial        | `mutationEffectWitness` self-tests reject changed identity, hash, journal, duplicate records and fabricated task metadata                            | Browser-free oracle sensitivity plus independently read packaged facts                     | Provider generation/DOM variants remain separate                  |
+| C12 one active owner, partial                | Normal source-selected Go Apply/Observe, host no-fallback tests and no TS record in this packaged witness                                            | Source/transport plus normal packaged Go route                                             | Go-owned delivery policy and remaining shared Computer routes     |
 
 ### Retired Settings TS execution
 
@@ -284,12 +284,12 @@ routes and complete cutover review remain open.
 ### Go-owned Settings delivery
 
 The TypeScript bridge bounds only live work. In
-`modules/computer/app/services/delivery`, `Delivery` owns the backend
+`apps/engine/modules/computer/app/services/delivery`, `Delivery` owns the backend
 lifetime's publications and receipts and its `Service` owns the attempts; both
 admit at most 4096 Apply operation IDs (`delivery.MaxAttempts`). Beyond
 that they refuse a new Apply and never execute one twice. Removing that lifetime
-cap is separate work. `modules/computer/desktop/settings` owns the wire routes
-and the mutation owner they run over; `boot/container/settings.go` only composes that owner.
+cap is separate work. `apps/engine/modules/computer/desktop/settings` owns the wire routes
+and the mutation owner they run over; `apps/engine/boot/container/settings.go` only composes that owner.
 
 Packaged source `bef6d56dba4dab91743a9a00a450b91bca451094` passed the normal
 React edit, unacknowledged Quit, same-profile reopen, retained Observe and
@@ -325,8 +325,11 @@ or another mutation engine. The writer preserves unrelated fields and enforces
 the original deadline immediately before publication. Lost, late or crossed
 storage outcomes permanently fence that lifetime. An acknowledged uncertainty
 warning can clear the UI obligation but cannot settle execution or retirement
-uncertainty. Normal retirement freezes delivery, reconciles original pending
-work, then quiesces the storage pump before the existing handoff.
+uncertainty. An edit stays fenced until its own folder, and retirement until the
+folder of the uncertain edit, has passed a check after the warning; the check of
+another folder settles nothing of that one. The uncertain edit stays unknown and
+is never sent again. Normal retirement freezes delivery, reconciles original
+pending work, then quiesces the storage pump before the existing handoff.
 
 Existing profile/1 is not migrated and cannot enable the new writer. Historical
 TS pending records retain their existing-only observer and ACK path. Cross-build
@@ -343,13 +346,13 @@ change in `bef6d56` corrects the harness's millisecond-only timestamp assumption
 fails the nanosecond regression. These results do not replace formal review of
 the complete outstanding cutover range.
 
-| Obligation                                       | Executable evidence                                                                                                                                                                                                                                                                       | Layer and source                                                                                                               | Remaining boundary                                                              |
-| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
-| One pending admission and one original effect    | `TestConcurrentBeginOnePending`, `TestOriginalEditAndSingleConsumedAttempt`, `TestRestoredPendingObserverOnlyAndOriginalGeneration` in `modules/computer/app/services/delivery/service_test.go`; `TestSettingsDeliveryRootApplyThenExactACK` in `boot/container/settingsdelivery_test.go` | Pure/injected ports and framed root at `8644de8`; exact packaged happy path at `bef6d56`                                       | Full packaged conflict/revocation/cancellation matrix                           |
-| Exact result offer/ACK and permanent uncertainty | `TestOfferAndACKExactReceipt`, `TestACKNeverClearsNewOrForeignPending`, `TestLostACKPermanentlyFencesDespiteLaterReadback`, `TestOutcomeRetentionAndUIACKCannotSettleEffectFence`                                                                                                         | Pure Go app at `8644de8`; real-process rejoin in `tests/integration/go-core-startup.test.ts`; packaged normal ACK at `bef6d56` | Cross-build migration and storage/power-failure qualification                   |
-| Typed mechanical adapter, C08 partial            | `apps/desktop/bridge/settings.test.ts`                                                                                                                                                                                                                                                    | A scripted peer only: no core, no file and no crossed ACK                                                                      | Browser worker allocation and provider Send policy are separate C08 obligations |
-| Independent evidence, C07 partial                | `mutationEffectWitness`, `mutationUiAckWitness`, `mutationTerminalWitness` and their self-tests in `tests/e2e/lib/settings-mutation-witness.mjs`                                                                                                                                          | Independent file/journal/config reads and exact `bef6d56` package, not an independent Go RPC counter                           | Streaming oracle, DOM corpus and provider generation remain separate            |
-| One normal Settings owner, C12 partial           | `TestSettingsDeliveryRootRestoredMissingRecordNeverExecutes`, bridge no-repeat tests and source-bound `--settings-edit-mutation`                                                                                                                                                          | Normal Go pending/offer/ACK route plus negative source tests                                                                   | Packaged qualification                                                          |
+| Obligation                                       | Executable evidence                                                                                                                                                                                                                                                                                                   | Layer and source                                                                                                               | Remaining boundary                                                              |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| One pending admission and one original effect    | `TestConcurrentBeginOnePending`, `TestOriginalEditAndSingleConsumedAttempt`, `TestRestoredPendingObserverOnlyAndOriginalGeneration` in `apps/engine/modules/computer/app/services/delivery/service_test.go`; `TestSettingsDeliveryRootApplyThenExactACK` in `tests/integration/computerroot/settingsdelivery_test.go` | Pure/injected ports and framed root at `8644de8`; exact packaged happy path at `bef6d56`                                       | Full packaged conflict/revocation/cancellation matrix                           |
+| Exact result offer/ACK and permanent uncertainty | `TestOfferAndACKExactReceipt`, `TestACKNeverClearsNewOrForeignPending`, `TestLostACKPermanentlyFencesDespiteLaterReadback`, `TestOutcomeRetentionAndUIACKCannotSettleEffectFence`                                                                                                                                     | Pure Go app at `8644de8`; real-process rejoin in `tests/integration/go-core-startup.test.ts`; packaged normal ACK at `bef6d56` | Cross-build migration and storage/power-failure qualification                   |
+| Typed mechanical adapter, C08 partial            | `apps/desktop/bridge/settings.test.ts`                                                                                                                                                                                                                                                                                | A scripted peer only: no core, no file and no crossed ACK                                                                      | Browser worker allocation and provider Send policy are separate C08 obligations |
+| Independent evidence, C07 partial                | `mutationEffectWitness`, `mutationUiAckWitness`, `mutationTerminalWitness` and their self-tests in `tests/e2e/lib/settings-mutation-witness.mjs`                                                                                                                                                                      | Independent file/journal/config reads and exact `bef6d56` package, not an independent Go RPC counter                           | Streaming oracle, DOM corpus and provider generation remain separate            |
+| One normal Settings owner, C12 partial           | `TestSettingsDeliveryRootRestoredMissingRecordNeverExecutes`, bridge no-repeat tests and source-bound `--settings-edit-mutation`                                                                                                                                                                                      | Normal Go pending/offer/ACK route plus negative source tests                                                                   | Packaged qualification                                                          |
 
 ## Owner Settings edit snapshot through Go
 
@@ -407,12 +410,12 @@ Go-adapted regression was preserved. The harness has 838 browser-free checks,
 including 68 snapshot checks. Independent bounded source review found no actionable
 defects in the snapshot cutover; full-range formal acceptance remains open.
 
-| Required boundary                      | Executable evidence                                                                                                                                                                                                                      | Layer and remaining witness                                                                                                                                                                                      |
-| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Full metadata and no Chat admission    | In process: `TestSnapshotFullReadMetadata` and `TestSnapshotPreservesNativeDigest` in `modules/computer/app/services/browse/snapshot_test.go`. Removed route: `settingsSnapshotWitness` in `tests/e2e/lib/settings-snapshot-witness.mjs` | App service tests. The physical file/hash observations are of the removed route in the package above; native size/BOM edges remain separate.                                                                     |
-| Current authority before disclosure    | In process: `TestSnapshotFinalPolicyChanges` and `TestSnapshotCancellationAndDependencies` in `modules/computer/app/services/browse/snapshot_test.go`                                                                                    | App service evidence. The framed withdrawal tests of the removed route, and the 13 regressions that removing its final authority gate caused, are history; real mid-read revocation is not this package witness. |
-| Exact host correlation and no fallback | Removed route. `apps/desktop/core/authority.test.ts` covers the Settings listing, not the snapshot.                                                                                                                                      | History: closed request/backend/publication/workspace/root/generation checks, one request, no legacy dispatch.                                                                                                   |
-| Normal Prepare/Cancel/reopen           | Opt-in `--edit-snapshot --read-account` with the pinned package/harness above                                                                                                                                                            | Packaged preload + real Go/file system and React account controls. This older snapshot-only witness does not cover Apply; the newer guarded-edit witness above does.                                             |
+| Required boundary                      | Executable evidence                                                                                                                                                                                                                                  | Layer and remaining witness                                                                                                                                                                                      |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Full metadata and no Chat admission    | In process: `TestSnapshotFullReadMetadata` and `TestSnapshotPreservesNativeDigest` in `apps/engine/modules/computer/app/services/browse/snapshot_test.go`. Removed route: `settingsSnapshotWitness` in `tests/e2e/lib/settings-snapshot-witness.mjs` | App service tests. The physical file/hash observations are of the removed route in the package above; native size/BOM edges remain separate.                                                                     |
+| Current authority before disclosure    | In process: `TestSnapshotFinalPolicyChanges` and `TestSnapshotCancellationAndDependencies` in `apps/engine/modules/computer/app/services/browse/snapshot_test.go`                                                                                    | App service evidence. The framed withdrawal tests of the removed route, and the 13 regressions that removing its final authority gate caused, are history; real mid-read revocation is not this package witness. |
+| Exact host correlation and no fallback | Removed route. `apps/desktop/core/authority.test.ts` covers the Settings listing, not the snapshot.                                                                                                                                                  | History: closed request/backend/publication/workspace/root/generation checks, one request, no legacy dispatch.                                                                                                   |
+| Normal Prepare/Cancel/reopen           | Opt-in `--edit-snapshot --read-account` with the pinned package/harness above                                                                                                                                                                        | Packaged preload + real Go/file system and React account controls. This older snapshot-only witness does not cover Apply; the newer guarded-edit witness above does.                                             |
 
 ## React read-preview and explicit account confirmation
 
@@ -471,12 +474,12 @@ or a Chat Send. Normal Go Send still refuses until that composition is qualified
 Window receipts survive component remounts, not host restarts. Provider-used turn
 retirement, persisted result bodies and cross-build recovery remain open.
 
-| Obligation                                   | Executable evidence                                                                                                                                                                                                                                            | Boundary and remaining witness                                                                                                                               |
-| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| M03 current account approval                 | `separates inspection, explicit confirmation, fresh observation and Go approval` in `apps/desktop/chat/verification.test.ts`; `TestReadIntentAccountExplicitApprovalIsRequiredAndRetained` in `boot/container/readintentaccount_test.go`; pinned package above | Injected host/Go policy plus real packaged confirmation. Live account change at actual Send remains unqualified.                                             |
-| M09 retained outcome, account-command subset | `retains an unknown approval before fresh current checks after expiry/retirement` in `apps/desktop/chat/commands.test.ts`; known duplicate commands in `--read-account`                                                                                        | Exact IPC outcome retention and zero extra physical account reads. This does not qualify Responses replay or unknown provider Send recovery.                 |
-| M11 truthful confirmation                    | `never upgrades inspection to approval without explicit confirmation` and `does not display approval until its evidence intention is settled applied` in `src/ui/renderer/readonly.test.tsx`; pinned React confirmation/remount witness                        | Component guards have pre-fix failure evidence; actual package displays only the correlated confirmation. This is not model or entitlement attestation.      |
-| C07 independent expectations                 | `accountLedgerWitness` / `accountUiWitness` in `tests/e2e/lib/read-account-ui-witness.mjs`, exercised by the pinned packaged harness                                                                                                                           | Separate fixture ledger, UI metadata and journal observations; no production expected-answer injection. Zero Sends does not test duplicate-Send sensitivity. |
+| Obligation                                   | Executable evidence                                                                                                                                                                                                                                                    | Boundary and remaining witness                                                                                                                               |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| M03 current account approval                 | `separates inspection, explicit confirmation, fresh observation and Go approval` in `apps/desktop/chat/verification.test.ts`; `TestReadIntentAccountExplicitApprovalIsRequiredAndRetained` in `tests/integration/task/readintentaccount_test.go`; pinned package above | Injected host/Go policy plus real packaged confirmation. Live account change at actual Send remains unqualified.                                             |
+| M09 retained outcome, account-command subset | `retains an unknown approval before fresh current checks after expiry/retirement` in `apps/desktop/chat/commands.test.ts`; known duplicate commands in `--read-account`                                                                                                | Exact IPC outcome retention and zero extra physical account reads. This does not qualify Responses replay or unknown provider Send recovery.                 |
+| M11 truthful confirmation                    | `never upgrades inspection to approval without explicit confirmation` and `does not display approval until its evidence intention is settled applied` in `src/ui/renderer/readonly.test.tsx`; pinned React confirmation/remount witness                                | Component guards have pre-fix failure evidence; actual package displays only the correlated confirmation. This is not model or entitlement attestation.      |
+| C07 independent expectations                 | `accountLedgerWitness` / `accountUiWitness` in `tests/e2e/lib/read-account-ui-witness.mjs`, exercised by the pinned packaged harness                                                                                                                                   | Separate fixture ledger, UI metadata and journal observations; no production expected-answer injection. Zero Sends does not test duplicate-Send sensitivity. |
 
 ## Wire and generation
 
@@ -491,6 +494,23 @@ Every response echoes request and operation IDs. Outcomes are `ok`, `unavailable
 PID, uint64 counters and sequences use canonical decimal strings (0..18446744073709551615). JSON numbers use IEEE-754 binary64 value semantics in both peers. Bounded integer fields validate the decoded integer value and its range; `1`, `1.0` and `1e0` decode identically. JSON number token precision is not retained: a sub-ULP fraction such as `1.00000000000000001` also decodes to `1`. Decoded non-integers and out-of-range values are refused. Exact uint64 values use decimal strings, independent of JSON number rounding. Timestamps are UTC RFC3339 with up to nine fractional digits. File ranges are UTF-8 byte offsets, never JS UTF-16 indexes. Transport does not add raw filesystem byte-name support. Module adapters own their independent app/contract DTO conversion.
 
 K0 events admit only `changed` and `gap`, binding context, stream and decimal sequence. Authoritative snapshot events are unsupported until the owning module defines the complete snapshot/acknowledgement contract; a generic payload cannot clear staleness. The client rejects old incarnations/regressions and marks gaps stale; an event cannot change its trusted incarnation. A throwing event observer is unsubscribed; remaining observers and frame parsing continue without changing transport or pending outcomes. No event-producing business service is enabled in K0. Authoritative resnapshot/retention, cancellation, durable operation binding and delivery acknowledgement remain module-owned integration work.
+
+## Quit while the engine starts
+
+A start can take long: a large store, a volume that answers late, a predecessor
+that still holds the store. Quit ends it instead of waiting it out. While the
+desktop checks its own resources nothing was written and nothing was spawned, so
+the start ends at once ([`abandon.ts`](../apps/desktop/bridge/abandon.ts)). A
+spawned engine that has not answered the handshake is sent SIGTERM, also while it
+still reads or has not taken its Shell metadata. The engine does not handle that
+signal: it ends where it is. Nothing was asked of it, and what
+its start had written the next start finishes or removes, as after any kill,
+also on a profile no engine served yet. So Quit's receipt and the run marker say
+what they said before the start. An engine that had failed by itself, or had to
+be killed after the ordinary close's five seconds, leaves the start unconfirmed,
+and the trace of the Quit names why: the engine's own failure code, or
+one that says that the cleanup is unconfirmed.
+Once the handshake answered, Quit drains the engine as before.
 
 ## Composition and next read slice
 
@@ -508,7 +528,7 @@ the target workspace is Read only. The original `AUTHORITY_CAPABILITY_DENIED`
 or `AUTHORITY_PATH_DENIED` code, refused status and never-retry semantics stay;
 the desktop bridge drops the field on any other code.
 
-`cmd/farol` is thin; `boot` wires concrete adapters. `transport/desktop.New` accepts only explicitly named methods from the canonical schema. A module-owned adapter maps `desktop.Request` to independent module contracts and supplies `desktop.Outcome`. Module ownership follows the approved package dependencies and explicitly wired owning contracts. The method registry carries read/effect admission only and makes no runtime owner claim. The canonical schema classifies each method as read or effect; generated immutable lookup functions enforce operation identity, and registrations supply only a handler. Effect methods require an operation ID and read methods reject one, but Core supplies no generic durable operation journal: module owners must bind intent durably before effects and reconcile uncertainty. K0 registers no effects.
+`apps/engine/cmd/farol` is thin; `boot` wires concrete adapters. `server.New` accepts only explicitly named methods from the canonical schema. A module-owned adapter maps `envelope.Request` to independent module contracts and supplies `desktop.Outcome`. With its methods a module gives what the shared code would otherwise have to know of them: the lane of a read that waits long (`Method.Lane`), and the list of the methods a connector's socket may serve, each with those it needs beside it (`Published`). `boot` joins the lists and hands them to the listener, which refuses a shared method that is not on them. Each connection also serves its own `computer.member.join`, `computer.member.leave` and `computer.member.observe`, which the lists do not check. Module ownership follows the approved package dependencies and explicitly wired owning contracts. The method registry carries read/effect admission only and makes no runtime owner claim. The canonical schema classifies each method as read or effect; generated immutable lookup functions enforce operation identity, and registrations supply only a handler. Effect methods require an operation ID and read methods reject one, but Core supplies no generic durable operation journal: module owners must bind intent durably before effects and reconcile uncertainty. K0 registers no effects.
 
 Computer owns `computer.workspace.read` and all filesystem authority. K1 adds its typed read body/result only after the Computer contract is agreed, then injects disposable trusted repositories through composition. Core supplies the common boundary and never recreates filesystem policy. The existing desktop host chooses the integrated executable; this file does not claim that production uses Go.
 
@@ -641,37 +661,39 @@ doubt stays until another engine has read the files.
 
 ### What an ended engine leaves unknown
 
-Nothing starts a lost engine again yet. This is what a successor in the same app
-run can answer by reading, and what it cannot. A request that was written to the
-old pipe is never written to the new one, so the outcome of that one click stays
-unknown in every row; the table is about the state behind it. Paths are below
-`apps/desktop`.
+Main starts another engine in the place of a lost one
+([the order of it](startup-recovery.md#an-engine-lost-while-the-app-runs)). This is
+what that one can answer by reading, and what it cannot. A request that was
+written to the old pipe is never written to the new one, so the outcome of that
+one click stays unknown in every row; the table is about the state behind it.
+Paths are below `apps/desktop`.
 
-| Place                                            | Unknown for the owner                         | After the restart                                                                                                            |
-| ------------------------------------------------ | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| **Resolved by reading**                          |                                               |                                                                                                                              |
-| `task/remote.ts`                                 | whether a task command was saved              | `open` reads the registry and ends every doubt about what it holds                                                           |
-| `chat/ledger.ts`, `chat/prepared.ts`             | whether an operation record was stored        | `reopen`, once both journals were recovered; an intent without a result is the exception below                               |
-| `chat/retained.ts`                               | the saved conversation                        | `reopen` reads the record                                                                                                    |
-| `configuration/product.ts`, `bridge/settings.ts` | whether a settings change was saved           | the document of the new link shows it                                                                                        |
-| `connector/{command,remote}.ts`                  | whether the tunnel client runs or stopped     | it ended with its engine; Go settles a saved unknown runtime as it starts, `reset` clears the view                           |
-| `configuration/folder.ts`                        | an edit whose result was not delivered        | `observe` reads the journal: written, failed, or never admitted. One only prepared stays unknown                             |
-| `task/context.ts`                                | the context of a task                         | `restore` reads the store; a summary it does not prove over keeps its fence                                                  |
-| **Stays unknown**                                |                                               |                                                                                                                              |
-| `task/turns.ts`, `provider/remote.ts`            | a running turn or compaction                  | Go stores the turn as unknown; the thread is held until the old page ends                                                    |
-| `configuration/{attachment,readonly,deep}.ts`    | a one-shot Send with a stored intent          | not sent again; the shared journal stays closed until the owner resets the conversation, a deep test is kept as unknown      |
-| `connector/connection.ts`                        | a connection check                            | its record is never advanced by another engine; the owner runs a new check                                                   |
-| `connector/verify.ts`                            | an app check that may have been sent          | the saved mark stays until the owner allows another attempt                                                                  |
-| `configuration/product.ts` (key)                 | a key change that ended between its two saves | the fence over the change stays, as after an app relaunch, until the owner enters a key again in Setup                       |
-| `operations/interrupted.ts`                      | a command or connector call under way         | no result; the notice in Activity is asked of each engine, but not written beside an earlier one that is still kept          |
-| `operations/store.ts`                            | Activity entries sent without an answer       | counted as lost; those not sent go to the new engine                                                                         |
-| `bridge/evidence.ts`                             | a support report                              | the file may be there; only the owner can look                                                                               |
-| `update/host.ts`, `connector/lifetime.ts`        | an update that was under way                  | the restart waits until the update let go; its outcome is its own journal's                                                  |
-| `quit/drain.ts`                                  | whether the engine closed in order            | with a successor its close counts; without one Quit stays unconfirmed                                                        |
-| **Held for the dead engine**                     |                                               | let go in the desktop host by `engineReplaced()` of its owner, before Chat and updates are admitted again; not in the window |
-| `chat/lost.ts` (a conversation)                  | whether its last message left                 | the host admits other ChatGPT tasks and updates; every command of it answers `CHATGPT_CONVERSATION_UNCONFIRMED`              |
-| `chat/lost.ts` (a preview, an account check)     | nothing: neither sent anything                | the host admits another one; a discard of the lost preview succeeds, a Send of it is refused                                 |
-| `connector/lifetime.ts`                          | nothing: the fence went with its process      | an update asks the new engine for the fence                                                                                  |
+| Place                                            | Unknown for the owner                         | After the restart                                                                                                                                         |
+| ------------------------------------------------ | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Resolved by reading**                          |                                               |                                                                                                                                                           |
+| `task/remote.ts`                                 | whether a task command was saved              | `open` reads the registry and ends every doubt about what it holds                                                                                        |
+| `chat/ledger.ts`                                 | whether an operation record was stored        | `reopen`, once both journals were recovered; an intent without a result is the exception below                                                            |
+| `chat/retained.ts`                               | the saved conversation                        | `reopen` reads the record                                                                                                                                 |
+| `configuration/product.ts`, `bridge/settings.ts` | whether a settings change was saved           | the document of the new link shows it                                                                                                                     |
+| `connector/{command,remote}.ts`                  | whether the tunnel client runs or stopped     | it ended with its engine; Go settles a saved unknown runtime as it starts, `reset` clears the view                                                        |
+| `connector/stops.ts`                             | whether an owner's Stop was done              | the new engine is asked for a Stop of its own; until one is done it resumes nothing and Quit stays unconfirmed                                            |
+| `configuration/folder.ts`                        | an edit whose result was not delivered        | `observe` reads the journal: written, failed, or never admitted. One only prepared stays unknown                                                          |
+| `task/context.ts`                                | the context of a task                         | `restore` reads the store; a summary it does not prove over keeps its fence                                                                               |
+| **Stays unknown**                                |                                               |                                                                                                                                                           |
+| `task/turns.ts`, `provider/remote.ts`            | a running turn or compaction                  | Go stores the turn as unknown; the thread is held until the old page ends                                                                                 |
+| `configuration/{readonly,deep}.ts`               | a one-shot Send with a stored intent          | not sent again; the shared journal stays closed until the owner resets the conversation, a deep test is kept as unknown                                   |
+| `connector/connection.ts`                        | a connection check                            | its record is never advanced by another engine; the owner runs a new check                                                                                |
+| `connector/verify.ts`                            | an app check that may have been sent          | the saved mark stays until the owner allows another attempt                                                                                               |
+| `configuration/product.ts` (key)                 | a key change that ended between its two saves | the fence over the change stays, as after an app relaunch, until the owner enters a key again in Setup                                                    |
+| `operations/interrupted.ts`                      | a command or connector call under way         | no result; the notice in Activity is asked of each engine, but not written beside an earlier one that is still kept                                       |
+| `operations/store.ts`                            | Activity entries sent without an answer       | counted as lost; those not sent go to the new engine                                                                                                      |
+| `bridge/evidence.ts`                             | a support report                              | the file may be there; only the owner can look                                                                                                            |
+| `update/host.ts`, `connector/lifetime.ts`        | an update that was under way                  | the restart waits until the update let go; its outcome is its own journal's                                                                               |
+| `quit/drain.ts`                                  | whether the engine closed in order            | with a successor its close counts; without one Quit stays unconfirmed                                                                                     |
+| **Held for the dead engine**                     |                                               | let go in the desktop host by `engineReplaced()` of its owner, once that engine is gone and before Chat and updates are admitted again; not in the window |
+| `chat/lost.ts` (a conversation)                  | whether its last message left                 | the host admits other ChatGPT tasks and updates; every command of it answers `CHATGPT_CONVERSATION_UNCONFIRMED`                                           |
+| `chat/lost.ts` (a preview, an account check)     | nothing: neither sent anything                | the host admits another one; a discard of the lost preview succeeds, a Send of it is refused                                                              |
+| `connector/lifetime.ts`                          | nothing: the fence went with its process      | an update asks the new engine for the fence                                                                                                               |
 
 The window is not told of any of this. It keeps the old conversation, its preview and
 the intent that holds a new one off until it is loaded again, so in the same window no
@@ -686,13 +708,27 @@ Facts (`host/facts.ts`), holds and plain reads leave nothing: they end with thei
 engine and are pushed or asked anew. `bridge/update.ts`, whose loss is final, is
 not used by the app yet; it needs a new driver for each engine once it is.
 
+## Typed contracts
+
+The workspace calls `computer.workspace.read`, `list`, `search`, `catalogue` and `bootstrap` are methods of a protobuf contract, `api/proto/computer/v1/workspace.proto`. `apps/engine/modules/computer/rpc/workspace` registers them on a `connect.Server` that has no listener, and `boot` opens them there with `rpc.Bind` from an explicit list of procedures. A method that is registered and not listed is served nowhere and is no capability. The option `outer_name` of a method, `api/proto/method/v1/name.proto`, is its name on the desktop wire; two opened methods with one name fail the start.
+
+`api/desktop/v1/schema.json` stays the authority of the wire. The adapter checks a body against it before protobuf decodes it and an answer before it is written, so field names, decimal strings, refusals and their order are those of the wire. An interceptor given to the server in `boot` runs once around every opened method. `envelope.Result` maps a classified error to its outcome, and the module gives a refusal its details; any other error stays unknown. A caller that left is refused until the factory is asked for a lease, also when an interceptor waited in between.
+
+The schema says `json` for `entries`, `matches`, `workspaces`, `instructions` and `complete`. The contract has fields for them, and the adapter checks each value before it is written: an entry by its rules, a match, a workspace and an instruction by its own shape in the schema.
+
+`pkg/invocation` holds what every typed call needs: the body is admitted by its shape, the method is asked once and its answer is checked. A call that ended before its method had the request is refused with the code of the module; after that the method's own answer stands. For a lost answer, or one that does not fit its shape, the kit returns the error, and the module names the outcome: the operation ledger leaves it unknown, and the two archive reads, which have no effect, answer `CHAT_ARCHIVE_UNAVAILABLE`. No error asks a method again.
+
+The stored replies `chat.retired.list` and `read` (`api/proto/chat/v1/archive.proto`) and the ledger `chat.operation.read`, `acknowledge` and `recover` (`operation.proto`) are typed the same way, in `apps/engine/modules/chat/rpc`. `apps/engine/boot/bind/<module>.go` lists the procedures of a module that are opened; the workspace list stands in `boot/container/connector.go`, beside the connector that takes it.
+
+Run `node tooling/generate-rpc.mjs` after a change of a contract. It needs `buf` and builds the two plugins from the versions in `go.mod`; `--check` compares the committed code with the digests in `api/proto/generated.json` and needs neither. Only `apps/engine/modules/*/rpc`, `pkg/invocation`, `boot` and generated code may import these libraries.
+
 ## K1 disposable Computer read checkpoint
 
-`ComputerReadRequest`, `ComputerReadResponse`, `ComputerReadRefusal`, range and page types are authored only in the canonical schema and generated in both languages. The adapter in `transport/desktop/read.go` explicitly converts to Computer's final independent workspace contract and checks exact result correlation. Owner/session/task/participant/turn/call/workspace/path values are preserved; task epoch, request generation, byte counts and all page offsets/sizes use uint64 decimal strings. Range length is a bounded JSON integer, 4..262144. The native contract still refuses offsets above its existing safe bound; lossless wire encoding does not broaden filesystem admission.
+`ComputerReadRequest`, `ComputerReadResponse`, `ComputerReadRefusal`, range and page types of the wire are authored only in the canonical schema and generated in both languages. The adapter in `apps/engine/modules/computer/rpc/workspace` checks a body and an answer against that schema, converts to Computer's final independent workspace contract and checks exact result correlation; [Typed contracts](#typed-contracts) says how it is opened. Owner/session/task/participant/turn/call/workspace/path values are preserved; task epoch, request generation, byte counts and all page offsets/sizes use uint64 decimal strings. Range length is a bounded JSON integer, 4..262144. The native contract still refuses offsets above its existing safe bound; lossless wire encoding does not broaden filesystem admission.
 
 A refusal preserves Computer's classified code and source with `retry: never`; malformed typed bodies use `invalid_read_request`/`transport`. A valid refusal includes the exact request correlation. Neither requests nor methods carry roots, grants, trusted home or revocation commands. Core adds no Computer policy, filesystem implementation, command execution or journal.
 
-`ReadMethod` receives the trusted context of its owning server. After native disclosure, it measures the complete encoded response with that exact context before the server writes a frame. HTML/control escaping can expand a 256 KiB native result beyond the unchanged 1 MiB frame ceiling. That case returns typed `refused`/`output_bound` from `transport`, with no content, widening or retry; the pipe remains usable.
+The read receives the trusted context of its owning server. After native disclosure, it measures the complete encoded response with that exact context before the server writes a frame. HTML/control escaping can expand a 256 KiB native result beyond the unchanged 1 MiB frame ceiling. That case returns typed `refused`/`output_bound` from `transport`, with no content, widening or retry; the pipe remains usable.
 
 `tests/native/core/read.go` is a Darwin-only test executable. Its trusted startup composes `accessrepo.New`, privileged Put methods, `filesystem.New(trustedHome)`, `service.New(access, native, clock)` and `contract.New(service)` for a disposable physical root. Test-only startup flags revoke the participant after native IO and drop a read response after handshake. These seams are absent from production modes and the wire. Production `farol serve` continues to leave Computer unavailable. The TS tests run the actual Client through this executable, verify full/ranged UTF-8 bytes and correlations beyond JS precision, root escape, post-read revocation, output expansion, malformed input, stale backend generation, absent backend and response loss without replay.
 
@@ -703,7 +739,7 @@ K1's Unicode regression supplies a malformed path while an explicitly named U+FF
 ## Selected Task common-wire source checkpoint
 
 The source candidate includes generated Task DTOs and `Ingress.Methods()` in
-`modules/task/desktop/delegation`.
+`apps/engine/modules/task/desktop/delegation`.
 The facade captures one trusted Task Owner, current turn, provider/model binding
 and parent identity. Request bodies cannot select or renew that authority.
 Construction does not open a journal, connect to a provider or admit work.
@@ -731,7 +767,7 @@ text. Cursors use decimal uint64 strings. A page contains at most 32 events; the
 owning module reports missing history explicitly. A retained unknown receipt is
 an observation, not permission to send again.
 
-`boot/container/taskwire_test.go` composes the real framed server, facade, Task
+`tests/integration/task/taskwire_test.go` composes the real framed server, facade, Task
 Service, Owner and concrete Codex client against an in-memory storage boundary
 and strict RPC peer. `tests/unit/task-wire.test.ts` covers the generated
 TypeScript boundary. They qualify source composition only. Native
@@ -764,16 +800,16 @@ profile without this child fails instead of repairing or migrating it. Its
 physical metadata creates no task, active admission or process permission.
 Existing profile update/recovery must be qualified separately before deployment.
 
-`boot/container/taskclaude_test.go` exercises that complete Go composition with
+`tests/integration/task/taskclaude_test.go` exercises that complete Go composition with
 controlled native boundaries: useful text precedes terminal output, the result
 is retained, and later result reads neither renew an expired lease nor start
-another child. `boot/container/taskprogress_test.go` checks Codex metadata
+another child. `tests/integration/task/taskprogress_test.go` checks Codex metadata
 before completion and across same-thread follow-up, including notifications
 arriving before the new turn ACK. Failed event publication stays uncertain
 without another Send. These CPU scenarios preserve the separate native/provider
 and installed-product gates.
 
-`boot/container/taskclauderesume_test.go` extends the controlled chain through
+`tests/integration/task/taskclauderesume_test.go` extends the controlled chain through
 `ResumeExact` and the framed `task.resume` method. The parent dispatch is
 checked in the same Task snapshot/journal CAS; the request cannot supply a
 provider session or choose latest state. A fresh trusted Root turn composes the
@@ -884,7 +920,7 @@ host result-return acknowledgement. It uses the existing lifecycle journal and
 queue. The call context includes logical owner/turn identity, physical browser
 lease/document identity, observed user/reply IDs and the source watermark.
 
-The Computer relay service in `modules/computer/app/services/relay` attaches that
+The Computer relay service in `apps/engine/modules/computer/app/services/relay` attaches that
 same admitted owner to current Computer publication without creating a second Chat
 admission; `boot` only composes its owners. It narrows
 the first attachment to a read-only workspace, commits Computer membership once,
@@ -892,7 +928,7 @@ and selects one bounded execution lease for the actual read. Independent new
 conversations receive distinct participants at their original admission; a
 same-conversation follow-up preserves its task and participant identity.
 
-`boot/container/chatcomputer_test.go` composes the real Chat owner, browser
+`tests/integration/task/chatcomputer_test.go` composes the real Chat owner, browser
 adapter, result retainer, admission facade, Computer policy, snapshot
 repository, execution lease and workspace service against controlled physical
 browser, native persistence and filesystem boundaries. Useful text precedes the
@@ -904,8 +940,8 @@ corrected source witness.
 
 The inherited desktop registry now includes `chat.computer.read` and
 `chat.computer.return`. The relay service selects the existing Chat handle through
-`modules/computer/infra/peer/relay` and retains its opaque call;
-`modules/computer/desktop/relay` binds an original relay operation to the exact
+`apps/engine/modules/computer/infra/peer/relay` and retains its opaque call;
+`apps/engine/modules/computer/desktop/relay` binds an original relay operation to the exact
 output UTF-8 digest and byte count. The read creates no return acknowledgement. Only a
 matching private receipt can resolve that original call, once. Unknown admission,
 lost Resolve acknowledgement or another transport operation cannot repeat the read
@@ -981,7 +1017,7 @@ schema. See [the mutation repository contract](reference/modules/computer/infra/
 
 Wire text is bounded to 256 KiB per field and existing typed arrays to 128 edits;
 empty edits are refused. `Mutation.Check` in
-`modules/computer/desktop/relay/mutation.go` additionally bounds the complete
+`apps/engine/modules/computer/desktop/relay/mutation.go` additionally bounds the complete
 copied mutation to 512 KiB before durable intent. The native 8 MiB capability
 does not enlarge the 1 MiB framing envelope or authorize chunking/retry.
 
@@ -1133,12 +1169,13 @@ Exact terminal publications enter journal v3 and clean-retirement receipts;
 retirement re-reads the original bytes and metadata before publication. No
 result, ACK, settled worker or Send authority is inferred from orphan files.
 
-`boot/container/retainednative_test.go` exercises actual Go startup, two
+`tests/engine/history_test.go` exercises actual Go startup, two
 completed and acknowledged turns, retirement/ACK and two successor boots,
 including an empty intervening retirement. Both original results remain exactly
 readable from storage; successor browser-command count is zero. Browser
-observations and host terminal/drain facts are explicit fixtures.
-Missing/corrupt stores refuse startup without repair. These tests also exercise
+observations are an explicit fixture; the processes and their exits are real. A
+missing or corrupt store refuses startup without repair
+(`tests/integration/retirement`). These tests also exercise
 current-authorized lookup and read through normal boot and the typed Desktop
 API. The actual app witness above supplies the separate Electron restart and
 React read boundary. Open never creates an absent result store, so older
@@ -1162,9 +1199,9 @@ same context. History actions remain explicit; remount does not issue reads.
 
 | Layer                                    | Executable evidence                                                                                                                        | Covered source or artifact / remaining boundary                                                                                                                                                        |
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Pure authority and closed history policy | `modules/chat/app/services/handoff/history_test.go`, `modules/chat/app/services/history/authority_test.go`                                 | Current reader scope, guard-wait revocation, late outcomes, original receipt identity; no native host claim                                                                                            |
-| Native repository                        | `modules/chat/infra/repos/handoff/disk_test.go`                                                                                            | Real disposable files, roots, complete chain, missing/corrupt/unknown fences; no Electron process claim                                                                                                |
-| Normal Go boot and wire                  | `boot/container/retainednative_test.go`, `modules/chat/desktop/conversation/`, `gen/desktop/v1/wire_test.go`                               | Two original results through two successors and exact typed mapping; host terminal/browser facts are fixtures                                                                                          |
+| Pure authority and closed history policy | `apps/engine/modules/chat/app/services/handoff/history_test.go`, `apps/engine/modules/chat/app/services/history/authority_test.go`         | Current reader scope, guard-wait revocation, late outcomes, original receipt identity; no native host claim                                                                                            |
+| Native repository                        | `apps/engine/modules/chat/infra/repos/handoff/disk_test.go`                                                                                | Real disposable files, roots, complete chain, missing/corrupt/unknown fences; no Electron process claim                                                                                                |
+| Normal Go boot and wire                  | `tests/engine/history_test.go`, `apps/engine/modules/chat/desktop/conversation/`, `gen/desktop/v1/wire_test.go`                            | Two original results through two successors and exact typed mapping; browser facts are fixtures                                                                                                        |
 | Desktop and React                        | `tests/unit/chat-history-{bridge,view,wire}.test.ts`, `src/ui/renderer/history.test.tsx`, `tests/renderer/chat-history-controller.test.ts` | Current context, bounded payloads, no effect commands, cache/late-reply invalidation; no native focus claim                                                                                            |
 | Assembled native                         | `go-core-startup.e2e.mjs --chat-two-turn --chat-history-reopen --run-native`                                                               | Exact `e31c636` Dev candidate, two physical Sends, both clean Quits and React historical reads; installation, cross-build recovery and live-provider qualification remain open                         |
 | Assembled typed Chat                     | Same command with `--chat-typed` and exact source/build pins                                                                               | Exact `56ed3941` Dev candidate: typed first message, two physical Sends, retained command replay/refusal, zero Computer authority, both Quits and historical reads; same higher boundaries remain open |

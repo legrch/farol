@@ -140,6 +140,10 @@ export function createShellChrome(ports: ShellChromePorts) {
     splash?.close();
   }
 
+  function startupReading(): void {
+    startupSplash?.reading();
+  }
+
   function showStartupSplash(): void {
     if (startupSplash) return;
     openOwnerStartupSplash({
@@ -173,6 +177,7 @@ export function createShellChrome(ports: ShellChromePorts) {
     requestSettings,
     installApplicationMenu,
     showStartupSplash,
+    startupReading,
     closeStartupSplash,
     nativeMenuBarEnabled,
   };

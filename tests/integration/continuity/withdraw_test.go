@@ -9,9 +9,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/modules/chat/app/ports/client"
-	chat "github.com/legrch/farol/modules/chat/app/services/session"
-	"github.com/legrch/farol/modules/chat/domain/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	chat "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
 
 var errDisk = errors.New("input/output error")

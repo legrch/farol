@@ -14,10 +14,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/legrch/farol/modules/chat/app/ports/store"
-	"github.com/legrch/farol/modules/chat/domain/journal"
-	"github.com/legrch/farol/modules/chat/domain/turn"
-	"github.com/legrch/farol/modules/chat/infra/result"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
 	"golang.org/x/sys/unix"
 )
 

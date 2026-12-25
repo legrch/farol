@@ -1,4 +1,7 @@
-import { OperationsSnapshotSchema } from "../../../apps/desktop/renderer/operations-contract";
+import {
+  OperationsSnapshotSchema,
+  rebuiltRows,
+} from "../../../apps/desktop/renderer/operations-contract";
 import { operationsPatch, operationsReadFailure } from "./activity";
 import type { ActivityEntry, WindowSnapshot } from "./contract";
 
@@ -39,20 +42,66 @@ function marked(
   return rest;
 }
 
+/** What names the rows of a reply, and the rows themselves where it has any. */
+type Named = Readonly<{
+  revision?: unknown;
+  since?: unknown;
+  delta?: unknown;
+  entries?: unknown;
+}>;
+
 /**
- * The window reads the whole operations log every 1.5 seconds. A reply that
- * repeats the last one publishes nothing, and only the entries that changed are
- * checked and projected: the others keep the row they had.
+ * The window reads the operations log every 1.5 seconds. It names the revision
+ * it holds: while that stands the reply carries no rows, and after a change
+ * only what the window lacks. A reply that repeats the last one publishes
+ * nothing, and only the entries that changed are checked and projected: the
+ * others keep the row they had.
  */
 export function journalReader() {
   let published: unknown;
   let rows = new Map<unknown, Readonly<{ raw: unknown; row: ActivityEntry }>>();
   let listed: ActivityEntry[] = [];
   let unread = false;
+  // The revision of what was last published, or none, and its rows in the
+  // places a delta names them by, one that cannot be read left empty.
+  let held = "";
+  let base: readonly unknown[] = [];
   return {
+    /** The revision to ask from. */
+    known: (): string => held,
     /** What one reply changes; null when it says what the last one did. */
-    read(reply: unknown): Partial<WindowSnapshot> | null {
-      if (published !== undefined && same(published, reply)) return null;
+    read(answer: unknown): Partial<WindowSnapshot> | null {
+      let reply = answer;
+      let revision = "";
+      let places = base;
+      if (answer && typeof answer === "object") {
+        const { revision: name, since, delta, ...log } = answer as Named;
+        if (typeof name === "string") {
+          // A reply without its rows, or with a delta of them, stands only on
+          // the rows held: else all of them are asked for.
+          const stands = Array.isArray(delta)
+            ? since === held
+            : Boolean(log.entries) || name === held;
+          if (!stands) {
+            held = "";
+            return null;
+          }
+          if (Array.isArray(delta)) places = rebuiltRows(base, delta);
+          else if (Array.isArray(log.entries)) places = log.entries;
+          revision = name;
+          reply = {
+            ...log,
+            entries:
+              places === base
+                ? (published as { entries: unknown }).entries
+                : places.filter((row) => row !== null),
+          };
+        }
+      }
+      if (published !== undefined && same(published, reply)) {
+        [held, base] = [revision, places];
+        return null;
+      }
       const entries = (reply as { entries?: unknown } | null)?.entries;
       // Not a log the window can take: the schema throws and says why.
       if (!Array.isArray(entries) || entries.length > MOST_ENTRIES)
@@ -85,6 +134,7 @@ export function journalReader() {
       )
         listed = activity;
       published = reply;
+      [held, base] = [revision, places];
       unread = false;
       return { ...patch, activity: listed };
     },
@@ -94,6 +144,7 @@ export function journalReader() {
      */
     fail(): Partial<WindowSnapshot> | null {
       published = undefined;
+      held = "";
       if (unread) return null;
       unread = true;
       return operationsReadFailure();

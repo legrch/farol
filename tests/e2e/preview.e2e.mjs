@@ -1169,8 +1169,6 @@ async function launch(
   const workspaceFile = path.join(workspaceRoot, "README.md");
   const supportExport = path.join(isolatedHome, "Farol-Support.json");
   const codexFixture = path.join(isolatedHome, "codex-fixture.cjs");
-  const attachmentImage = path.join(isolatedHome, "evidence.png");
-  const attachmentDocument = path.join(isolatedHome, "notes.md");
   await fs.writeFile(workspaceFile, "Farol workspace verification fixture\n", {
     mode: 0o600,
   });
@@ -1208,21 +1206,6 @@ async function launch(
     { encoding: "utf8" },
   );
   assert.equal(gitCommit.status, 0, gitCommit.stderr);
-  await fs.writeFile(
-    attachmentImage,
-    Buffer.from(
-      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
-      "base64",
-    ),
-    { mode: 0o600 },
-  );
-  await fs.writeFile(
-    attachmentDocument,
-    "Farol attachment document fixture\n",
-    {
-      mode: 0o600,
-    },
-  );
   await fs.writeFile(
     codexFixture,
     `#!${process.execPath}
@@ -1572,10 +1555,6 @@ if (args[0] === "app-server" && args[1] === "--stdio") {
     FAROL_E2E_WORKSPACE_FILE: workspaceFile,
     FAROL_E2E_WORKSPACE_ROOT: workspaceRoot,
     FAROL_E2E_SUPPORT_EXPORT: supportExport,
-    FAROL_E2E_ATTACHMENTS: JSON.stringify([
-      attachmentImage,
-      attachmentDocument,
-    ]),
     FAROL_E2E_CHATGPT_URL: chatGptFixture.url,
     FAROL_E2E_CODEX_EXECUTABLE: codexFixture,
     HOME: isolatedHome,
@@ -1680,8 +1659,6 @@ if (args[0] === "app-server" && args[1] === "--stdio") {
     workspaceRoot,
     supportExport,
     codexFixture,
-    attachmentImage,
-    attachmentDocument,
     expectedTaskViewCount,
     windowMode,
     presentation,
@@ -8018,92 +7995,6 @@ demoMainSegment: try {
     normal.expectedTaskViewCount,
   );
   cases.push("chatgpt-readonly-task-incremental-result");
-  const reviewAttachments = normal.window
-    .locator("#connection-readiness")
-    .getByRole("button", { name: "Review attachments…", exact: true });
-  await reviewAttachments.click();
-  await contextPreview.waitFor({ state: "visible" });
-  const attachmentPreview = await contextPreview.innerText();
-  assert.match(attachmentPreview, /evidence\.png, notes\.md/u);
-  assert.match(attachmentPreview, /Owner-selected · 2 attachments/u);
-  assert.match(attachmentPreview, /image\/png/u);
-  assert.match(attachmentPreview, /text\/markdown/u);
-  assert.match(attachmentPreview, /Only exact private staged copies/u);
-  assert.doesNotMatch(attachmentPreview, /attachment document fixture/u);
-  const attachmentTaskWindow = normal.application.waitForEvent("window", {
-    timeout: 15_000,
-  });
-  await contextPreview
-    .getByRole("button", { name: "Send once", exact: true })
-    .click();
-  const attachmentTaskPage = await attachmentTaskWindow;
-  await attachmentTaskPage.waitForURL(retainedConversationUrl);
-  await normal.window
-    .locator("#computer-feedback")
-    .getByText(/2 attachments delivered intact · \d+ incremental updates/u)
-    .waitFor({ timeout: 10_000 });
-  const attachmentProof = await attachmentTaskPage.evaluate(
-    () => window.__farolAttachmentProof,
-  );
-  assert.deepEqual(
-    attachmentProof,
-    await Promise.all(
-      [normal.attachmentImage, normal.attachmentDocument].map(
-        async (attachmentPath) => {
-          const bytes = await fs.readFile(attachmentPath);
-          return {
-            name: path.basename(attachmentPath),
-            type: attachmentPath.endsWith(".png")
-              ? "image/png"
-              : "text/markdown",
-            size: bytes.byteLength,
-            base64: bytes.toString("base64"),
-          };
-        },
-      ),
-    ),
-  );
-  assert.equal(
-    await attachmentTaskPage.evaluate(() => window.__farolSubmitCount),
-    1,
-  );
-  assert.deepEqual(
-    await fs.readdir(
-      path.join(normal.userData, "farol-state", "attachment-staging"),
-    ),
-    [],
-  );
-  const acknowledgedTaskJournal = await waitForChatGptJournalPhase(
-    normal.userData,
-    "delivery_acknowledged",
-  );
-  assert.deepEqual(acknowledgedTaskJournal.record.result, {
-    state: "completed",
-    code: null,
-    deltaCount: acknowledgedTaskJournal.record.result.deltaCount,
-    observedCharacters:
-      acknowledgedTaskJournal.record.result.observedCharacters,
-    attachmentCount: 2,
-    totalBytes:
-      (await fs.stat(normal.attachmentImage)).size +
-      (await fs.stat(normal.attachmentDocument)).size,
-    stagingCleanup: "removed",
-  });
-  assert.ok(acknowledgedTaskJournal.record.result.deltaCount >= 1);
-  assert.ok(acknowledgedTaskJournal.record.result.observedCharacters > 0);
-  assert.doesNotMatch(
-    acknowledgedTaskJournal.serialized,
-    /evidence\.png|notes\.md|README\.md|approved-workspace|attachment document fixture|workspace verification fixture|Bearer|cookie|secret|token/iu,
-  );
-  assert.equal(
-    (await fs.stat(path.dirname(acknowledgedTaskJournal.journalPath))).mode &
-      0o777,
-    0o700,
-  );
-  assert.equal(
-    (await fs.stat(acknowledgedTaskJournal.journalPath)).mode & 0o777,
-    0o600,
-  );
   const conversationPath = path.join(
     normal.userData,
     "farol-state",
@@ -8116,28 +8007,14 @@ demoMainSegment: try {
   assert.equal(savedConversation.conversationUrl, retainedConversationUrl);
   assert.doesNotMatch(
     savedConversationText,
-    /evidence\.png|notes\.md|README\.md|approved-workspace|attachment document fixture|workspace verification fixture|Bearer|cookie|secret|token/iu,
+    /evidence\.png|notes\.md|README\.md|approved-workspace|workspace verification fixture|Bearer|cookie|secret|token/iu,
   );
   assert.equal(
     (await fs.stat(path.dirname(conversationPath))).mode & 0o777,
     0o700,
   );
   assert.equal((await fs.stat(conversationPath)).mode & 0o777, 0o600);
-  await attachmentTaskPage.close();
-  await waitForWindowCount(normal.application, 1);
-  await waitForShellVisibility(
-    normal.application,
-    normal.windowMode === "secondary-visible",
-    normal.expectedTaskViewCount,
-  );
-  cases.push(
-    "chatgpt-attachment-image-and-document",
-    "chatgpt-attachment-staging-cleanup",
-    "chatgpt-task-result-delivery-acknowledged",
-    "chatgpt-task-journal-content-free",
-    "chatgpt-same-conversation-after-window-close",
-    "chatgpt-conversation-binding-content-free",
-  );
+  cases.push("chatgpt-conversation-binding-content-free");
   await invokeApplicationMenu(normal.application, "app.settings");
   await normal.window.locator('[data-panel="settings"].active').waitFor();
   const settingsPanel = normal.window.locator('[data-panel="settings"]');
@@ -8239,118 +8116,6 @@ demoMainSegment: try {
     .waitFor();
   cases.push("workspace-app-list-search");
 
-  const workspaceId =
-    renamedConfiguration.configuration.settings.computer.workspaces[0]
-      .workspaceId;
-  const deniedCommand = await normal.window.evaluate(
-    async ({ selectedWorkspaceId }) =>
-      window.farol.configure({
-        kind: "computer.run-git-status",
-        workspaceId: selectedWorkspaceId,
-      }),
-    { selectedWorkspaceId: workspaceId },
-  );
-  assert.equal(deniedCommand.ok, false);
-  assert.equal(deniedCommand.error, "WORKSPACE_COMMAND_APPROVAL_REQUIRED");
-  const commandPolicy = normal.window.locator("#computer-command-policy");
-  await commandPolicy
-    .getByText("Off · no command authority is granted", { exact: true })
-    .waitFor();
-  assert.equal(
-    await workspaceCard
-      .getByRole("button", { name: "Git status", exact: true })
-      .isDisabled(),
-    true,
-  );
-  await commandPolicy
-    .getByLabel("Computer command authority", { exact: true })
-    .selectOption("verification");
-  await commandPolicy
-    .getByRole("button", { name: "Apply", exact: true })
-    .click();
-  await normal.window
-    .locator("#settings-feedback")
-    .getByText(
-      "Command authority changed. Verify the workspace again before use.",
-      { exact: true },
-    )
-    .waitFor();
-  await workspaceCard.getByText(/read-only · not verified/u).waitFor();
-  assert.equal(
-    await workspaceCard
-      .getByRole("button", { name: "Git status", exact: true })
-      .isDisabled(),
-    true,
-  );
-  await workspaceCard
-    .getByRole("button", { name: "Verify folder", exact: true })
-    .click();
-  await workspaceCard.getByText(/read-only · verified/u).waitFor();
-  const gitStatus = workspaceCard.getByRole("button", {
-    name: "Git status",
-    exact: true,
-  });
-  assert.equal(await gitStatus.isEnabled(), true);
-  await gitStatus.click();
-  // N02: Git runs over a private point-in-time clone of the approved folder,
-  // never the folder itself; both fixed verifications are unconditional
-  // positive cases.
-  const gitHead = workspaceCard.getByRole("button", {
-    name: "Git HEAD",
-    exact: true,
-  });
-  await workspaceCard
-    .locator(".workspace-query-evidence")
-    .getByText(/Git status · exit 0 · \d+ bytes · network none/u)
-    .waitFor();
-  await workspaceCard
-    .locator(".workspace-query-evidence")
-    .getByText(/## main/u)
-    .waitFor();
-  await normal.window
-    .locator("#settings-feedback")
-    .getByText(
-      /^Fixed Git status completed · exit 0 · \d+ bytes · network none\.$/u,
-    )
-    .waitFor();
-  const expectedHeadResult = spawnSync(
-    "/usr/bin/xcrun",
-    ["git", "-C", normal.workspaceRoot, "rev-parse", "--verify", "HEAD"],
-    { encoding: "utf8" },
-  );
-  assert.equal(expectedHeadResult.status, 0, expectedHeadResult.stderr);
-  assert.equal(await gitHead.isEnabled(), true);
-  await gitHead.click();
-  await workspaceCard
-    .locator(".workspace-query-evidence")
-    .getByText(/Git HEAD · exit 0 · \d+ bytes · network none/u)
-    .waitFor();
-  await workspaceCard
-    .locator(".workspace-query-evidence")
-    .getByText(expectedHeadResult.stdout.trim(), { exact: true })
-    .waitFor();
-  await normal.window
-    .locator("#settings-feedback")
-    .getByText(
-      /^Fixed Git HEAD completed · exit 0 · \d+ bytes · network none\.$/u,
-    )
-    .waitFor();
-  cases.push(
-    "workspace-command-fixed-no-network",
-    "workspace-command-exact-head",
-  );
-  const commandConfiguration = await normal.window.evaluate(() =>
-    window.farol.bootstrap(),
-  );
-  assert.equal(
-    commandConfiguration.configuration.settings.computer.commands,
-    "verification",
-  );
-  cases.push(
-    "workspace-command-disabled-by-default",
-    "workspace-command-authority-explicit",
-  );
-
   const exclusionInput = normal.window.getByLabel(
     "Excluded paths for approved-workspace",
     { exact: true },
@@ -8448,24 +8213,6 @@ demoMainSegment: try {
     await fs.readFile(normal.workspaceFile, "utf8"),
     "Farol guarded workspace mutation fixture\n",
   );
-  await workspaceCard
-    .getByRole("button", { name: "Git status", exact: true })
-    .click();
-  // N02: the guarded edit above changed README.md through the owner's own
-  // path; the status rendered over the private clone must carry that exact
-  // record -- a raw `--short`-style line, no quoting.
-  const changedStatusEvidence = workspaceCard
-    .locator(".workspace-query-evidence")
-    .filter({ hasText: /Git status · exit 0/u });
-  await changedStatusEvidence.getByText(/README\.md/u).waitFor();
-  const changedStatusOutput =
-    (await changedStatusEvidence.locator("pre").textContent()) ?? "";
-  assert.match(
-    changedStatusOutput,
-    /(?:^|\n) M README\.md(?:\n|$)/u,
-    `Git status output ${JSON.stringify(changedStatusOutput)}`,
-  );
-  cases.push("workspace-command-observes-real-change");
   await markActivation(normal.application, "after the workspace stretch");
   cases.push(
     "workspace-write-access-explicit",
@@ -8968,23 +8715,8 @@ demoMainSegment: try {
     restartedSettings.setup.hosts.verified.configRevision,
     restartedSettings.nativeHosts.generation,
   );
-  assert.equal(restartedSettings.computer.commands, "verification");
-  const restartedWorkspaceCard = normal.window
-    .locator("#computer-workspaces .workspace-card")
-    .filter({ hasText: "approved-workspace" });
-  const restartedGitStatus = restartedWorkspaceCard.getByRole("button", {
-    name: "Git status",
-    exact: true,
-  });
-  assert.equal(await restartedGitStatus.isEnabled(), true);
-  await restartedGitStatus.click();
-  await restartedWorkspaceCard
-    .locator(".workspace-query-evidence")
-    .getByText(/README\.md/u)
-    .waitFor();
   await invokeApplicationMenu(normal.application, "app.settings");
   await normal.window.locator('[data-panel="settings"].active').waitFor();
-  cases.push("workspace-command-persists-and-runs-after-restart");
   await normal.window.locator("#open-connections").click();
   await normal.window.locator('[data-panel="computer"].active').waitFor();
   await normal.window

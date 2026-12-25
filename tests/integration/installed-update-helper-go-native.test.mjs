@@ -12,7 +12,7 @@ import {
 import { nativeGoExecutable } from "./fixtures/installed-update-go-helper.ts";
 
 // Native lane, off by default: FAROL_DESKTOP_GO_HELPER_NATIVE=1 compiles
-// `./cmd/farol` (or uses FAROL_DESKTOP_GO_HELPER_BIN) and drives the REAL TS
+// `./apps/engine/cmd/farol` (or uses FAROL_DESKTOP_GO_HELPER_BIN) and drives the REAL TS
 // launcher against it over a disposable home with digest-matching inert trees,
 // the same oracle images as the boot native lanes. The "live app" is a scratch
 // /bin/cat this test starts and ends by exact pid. relaunch is false, so
@@ -21,7 +21,7 @@ import { nativeGoExecutable } from "./fixtures/installed-update-go-helper.ts";
 const native = process.env["FAROL_DESKTOP_GO_HELPER_NATIVE"] === "1";
 const testdata = path.join(
   process.cwd(),
-  "modules/release/infra/native/identity/testdata",
+  "apps/engine/modules/release/infra/native/identity/testdata",
 );
 const BUILD_ID = "a".repeat(64);
 const VERSION = "1.2.3-preview.4";

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { AuthorityReply } from "../bridge/authority";
 import {
   authorityFailure,
+  changesComputerAuthority,
   createAuthorityCommands,
   type AuthorityCommand,
 } from "./authority";
@@ -9,6 +10,29 @@ import {
 const failure = (error: string) => ({ ok: false, error }) as never;
 
 describe("the owner's commands over the authority", () => {
+  it("know the commands that change what the Computer authorizes", () => {
+    for (const kind of [
+      "computer.rename",
+      "computer.add-workspace",
+      "computer.verify-workspace",
+      "computer.update-commands",
+      "host.verify-codex",
+      "host.remove-codex",
+      "host.clear-codex-tasks",
+    ])
+      expect(changesComputerAuthority(kind)).toBe(true);
+    for (const kind of [
+      "computer.choose-workspace",
+      "computer.apply-workspace-edit",
+      "connector.start",
+      "connector.stop",
+      "connector.configure",
+      "chatgpt.verify",
+      "setup.progress",
+    ])
+      expect(changesComputerAuthority(kind)).toBe(false);
+  });
+
   it.each([
     ["refused", "CONNECTOR_STOP_REQUIRED", "CONNECTOR_STOP_REQUIRED"],
     ["refused", "WORKSPACE_LIMIT_REACHED", "WORKSPACE_LIMIT_REACHED"],
@@ -22,6 +46,23 @@ describe("the owner's commands over the authority", () => {
     ["unknown", "CONNECTOR_STOP_UNCONFIRMED", "CONNECTOR_STOP_UNCONFIRMED"],
     ["unknown", "SETTINGS_WRITE_FAILED", "SETTINGS_WRITE_FAILED"],
     ["unknown", undefined, "SETTINGS_WRITE_FAILED"],
+    // Saved, and the earlier access may be served: its own word.
+    [
+      "unknown",
+      "SETTINGS_SAVED_ACCESS_UNPROVEN",
+      "SETTINGS_SAVED_ACCESS_UNPROVEN",
+    ],
+    // Neither saved nor marked: each keeps its own word.
+    [
+      "refused",
+      "SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART",
+      "SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART",
+    ],
+    [
+      "unknown",
+      "SETTINGS_UNCONFIRMED_HELD_UNTIL_RESTART",
+      "SETTINGS_UNCONFIRMED_HELD_UNTIL_RESTART",
+    ],
     // Withdrawn after its stop was admitted: that is no plain busy.
     ["unknown", "AUTHORITY_CHANGE_IN_PROGRESS", "SETTINGS_WRITE_FAILED"],
     ["unknown", "SETTINGS_UNAVAILABLE", "SETTINGS_WRITE_FAILED"],
@@ -46,6 +87,14 @@ describe("the owner's commands over the authority", () => {
         answer,
       }),
     ).toBe(shown);
+    // A restart that gives the access back is said before what was stopped.
+    expect(
+      authorityFailure({
+        status: "refused",
+        code: "SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART",
+        answer,
+      }),
+    ).toBe("SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART");
     // Any other refusal keeps its own word.
     expect(
       authorityFailure({
@@ -54,6 +103,31 @@ describe("the owner's commands over the authority", () => {
         answer,
       }),
     ).toBe("WORKSPACE_NOT_FOUND");
+  });
+
+  // A success keeps what was not confirmed or recorded after the write.
+  it.each([
+    ["CONNECTOR_STOP_UNCONFIRMED", "CONNECTOR_STOP_UNCONFIRMED"],
+    ["SETTINGS_SAVED_ACCESS_HELD", "SETTINGS_SAVED_ACCESS_HELD"],
+    ["SOMETHING_ELSE", undefined],
+    [undefined, undefined],
+  ])("show a done %s", async (code, caveat) => {
+    const commands = createAuthorityCommands({
+      configuration: () =>
+        ({
+          snapshot: () => ({ status: "error", error: "SETTINGS_CORRUPT" }),
+        }) as never,
+      configurationFailure: failure,
+      authority: {
+        change: async (): Promise<AuthorityReply> => ({ status: "done", code }),
+      },
+    });
+    const result = await commands.change(
+      { kind: "computer.rename", name: "a" } as AuthorityCommand,
+      "rename",
+      { name: "a" },
+    );
+    expect(result.ok && result.caveat).toBe(caveat);
   });
 
   it("ask one change of the document as the command's own", async () => {

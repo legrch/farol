@@ -49,11 +49,12 @@ function harness() {
     {
       chatGptReadonlyTask: busy,
       directChatStart: busy,
-      chatGptAttachmentTask: busy,
       workspaceEdit: busy,
       codexAgent: busy,
       hostCheck: busy,
       connectorStart: busy,
+      engineRestart: () => false,
+      engineDown: () => false,
     },
     undefined,
     () => {
@@ -157,6 +158,38 @@ describe("the owner's connector commands", () => {
     expect(h.link.start).toHaveBeenCalledOnce();
   });
 
+  it("tells the start limit by its own code, to Start, Repair and Save-and-connect", async () => {
+    const h = harness();
+    const limit = { status: "refused", code: "CONNECTOR_START_LIMIT" };
+    h.link.start.mockResolvedValue(limit);
+    expect(failure(await h.commands.start(false))).toBe(
+      "CONNECTOR_START_LIMIT",
+    );
+    expect(failure(await h.commands.start(true))).toBe("CONNECTOR_START_LIMIT");
+    // The time Go named for the next start reaches the window.
+    const named = { ...limit, retryAtMillis: "1900000600000" };
+    h.link.start.mockResolvedValue({ ...limit, answer: { ...named, state } });
+    expect(await h.commands.start(false)).toMatchObject({
+      error: "CONNECTOR_START_LIMIT",
+      retryAtMillis: "1900000600000",
+    });
+    h.link.connect.mockResolvedValue({
+      ...limit,
+      answer: { ...named, step: "connection", state },
+    });
+    const saved = await h.commands.saveAndConnect(save, () => {});
+    expect(failure(saved)).toBe("CONNECTOR_START_LIMIT");
+    expect(saved).toMatchObject({ retryAtMillis: "1900000600000" });
+    // A certain refusal: the key is saved and nothing was started.
+    expect(saved.connectorSetup).toMatchObject({
+      credentials: "saved",
+      connection: "refused",
+      stoppedAt: "connection",
+      state: "refused",
+      code: "CONNECTOR_START_LIMIT",
+    });
+  });
+
   it("asks the owner's Stop at once, whatever this window runs", async () => {
     const h = harness();
     h.link.stop.mockResolvedValue({ status: "done" });
@@ -188,6 +221,44 @@ describe("the owner's connector commands", () => {
     h.link.stop.mockResolvedValueOnce({ status: "unknown" });
     expect(failure(await h.commands.stop())).toBe("CONNECTOR_STOP_UNCONFIRMED");
     expect(h.link.stop).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks for the folder flow by its own words", async () => {
+    const h = harness();
+    h.link.stop.mockResolvedValue({ status: "done" });
+    h.link.start.mockResolvedValue({
+      status: "refused",
+      code: "CONNECTOR_STOPPED_BY_OWNER",
+    });
+    expect((await h.commands.stop(true)).ok).toBe(true);
+    expect(failure(await h.commands.start(false, true))).toBe(
+      "CONNECTOR_STOPPED_BY_OWNER",
+    );
+    expect(h.link.stop.mock.calls).toEqual([["change"]]);
+    expect(h.link.start.mock.calls).toEqual([["resume"]]);
+  });
+
+  it("sends the owner's Disconnect during the folder flow's Stop", async () => {
+    const h = harness();
+    const flows = deferred<object>();
+    const his = deferred<object>();
+    h.link.stop
+      .mockReturnValueOnce(flows.promise)
+      .mockReturnValueOnce(his.promise);
+    const flow = h.commands.stop(true);
+    const owner = h.commands.stop();
+    // The flow's next one joins his.
+    const joined = h.commands.stop(true);
+    expect(h.link.stop.mock.calls).toEqual([["change"], ["owner"]]);
+    flows.resolve({ status: "done" });
+    expect((await flow).ok).toBe(true);
+    expect(failure(await h.commands.start(false, true))).toBe(
+      "CONNECTOR_ALREADY_RUNNING",
+    );
+    his.resolve({ status: "unknown" });
+    expect(failure(await owner)).toBe("CONNECTOR_STOP_UNCONFIRMED");
+    expect(await joined).toBe(await owner);
+    expect(h.link.start).not.toHaveBeenCalled();
   });
 
   describe("a start that a Stop withdrew", () => {
@@ -415,6 +486,12 @@ describe("save and connect as one command of Go", () => {
       ["not-started", "not-started"],
     ],
     [
+      "refused",
+      "credential-admission",
+      "AUTHORITY_STOP_UNFINISHED",
+      ["not-started", "not-started"],
+    ],
+    [
       "unknown",
       "credentials",
       "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN",
@@ -427,6 +504,12 @@ describe("save and connect as one command of Go", () => {
       ["saved", "not-started"],
     ],
     ["refused", "connection", "CONNECTOR_DOCTOR_FAILED", ["saved", "refused"]],
+    [
+      "refused",
+      "connection",
+      "CONNECTOR_RUNTIME_UNREACHABLE",
+      ["saved", "refused"],
+    ],
     [
       "unknown",
       "connection",

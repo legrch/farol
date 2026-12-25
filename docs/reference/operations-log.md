@@ -10,7 +10,7 @@ The desktop records content-free operation observations in the current profile's
 `farol-state/operations/` directory. It never uses a global state directory.
 Production, Dev, Owner Preview and disposable test profiles keep their existing
 identity isolation. The Go core of the launch is the only reader and writer of
-that directory: `modules/computer` holds the rules (`domain/audit`), the files
+that directory: `apps/engine/modules/computer` holds the rules (`domain/audit`), the files
 (`infra/repos/audit`), the use cases (`app/services/audit`) and the pipe methods
 (`desktop/audit`). File names, bytes, modes and limits are those of the earlier
 TypeScript writer, so existing history opens and an earlier build reads what the
@@ -331,8 +331,11 @@ without a relative path or retained identity. Ambiguous duplicate configured IDs
 also fail closed. Caller-supplied identity fields cannot override exact adapter-ID
 resolution, including at settlement.
 
-The core's reads, and Desktop's returned snapshots including cached deadline
-fallbacks, reapply identity resolution (`apps/desktop/operations/target.ts`). Legacy label-only records cannot establish identity: their
+The core reapplies identity resolution to every read and says with every answer
+under which names it did, as a digest of them. Desktop applies it itself
+(`apps/desktop/operations/target.ts`) only to rows answered under other names
+than the owner holds now, as when a read stalls after a rename. Names the core
+could not save are still the ones it resolves under while it runs. Legacy label-only records cannot establish identity: their
 workspace becomes `[unknown workspace]` and their relative path is omitted while
 the operation and outcome remain visible. Historical segments are never rewritten.
 
@@ -466,6 +469,19 @@ something did or a row or count ages out of the window. A log that did not read
 whole, with a file that did not open or an append that may be in flight, is read
 every time.
 
+Nor do rows that have not changed cross again, from the core to the desktop or
+from the desktop to the window. The core names the revision of the rows it
+answers. A reader that names the revision answered last is told only that the
+rows stand or, after a change, a delta: in the order of the log, the stretches of
+its rows that stand as they were and the rows that are new or changed, in pages
+within the frame limit. It is answered in full when it names none, an older one
+or one of another run of the core, and when a delta would be no shorter than the
+rows. The desktop checks only the rows that crossed, puts the delta on the rows
+it holds and passes the same delta to a window that holds the same revision; any
+other window is told every row. Counts, diagnostics and what runs are told with
+every answer. The window reads every 1.5 seconds while it can be seen and when it
+is shown again, and never while a read is still out.
+
 Activity reads the same durable snapshot as Home's Recent activity. It offers
 source/outcome filters, search and expandable details. It renders the newest 100
 entries and adds 100 older ones on request; filters and search read all of them,
@@ -563,7 +579,7 @@ write is stalled does not wait for it, which can leave the staged
 
 ## Evidence limits
 
-The Go tests of `modules/computer` cover admission, names, retention, rotation,
+The Go tests of `apps/engine/modules/computer` cover admission, names, retention, rotation,
 torn and corrupt lines, unsafe files, two writers, a full disk, paging, lookup
 and process ends, with golden rows frozen from the earlier TypeScript writer
 read and written byte for byte.

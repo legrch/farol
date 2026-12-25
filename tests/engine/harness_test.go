@@ -79,8 +79,8 @@ func run(m *testing.M) int {
 			return 1
 		}
 	}
-	arguments := append([]string{"build", "-trimpath", "-ldflags", "-X github.com/legrch/farol/boot.BuildID=" + buildID, "-o", binary}, engineFlags...)
-	build := exec.Command("go", append(arguments, "./cmd/farol")...)
+	arguments := append([]string{"build", "-trimpath", "-ldflags", "-X github.com/legrch/farol/apps/engine/boot.BuildID=" + buildID, "-o", binary}, engineFlags...)
+	build := exec.Command("go", append(arguments, "./apps/engine/cmd/farol")...)
 	build.Dir = filepath.Join("..", "..")
 	if out, err := build.CombinedOutput(); err != nil {
 		fmt.Fprintf(os.Stderr, "build the engine: %v\n%s", err, out)
@@ -97,6 +97,8 @@ type fixture struct {
 	// before is how the last engine over this profile ended, which decides how
 	// the desktop launches the next one.
 	before ending
+	// mode, where set, is the store mode the desktop asks for.
+	mode string
 	// client is the stand-in, once it was placed.
 	client *tunnel
 	// folder is the approved folder's name, which the engine gave it.
@@ -104,6 +106,9 @@ type fixture struct {
 	// wrap changes how the engine's process is started, and answers what is to
 	// be done once it was.
 	wrap func(*testing.T, *exec.Cmd) func()
+	// starter, where set, starts an engine's process in the stead of watched and
+	// closes its exited once the process left.
+	starter func(*testing.T, *engine)
 }
 
 type ending int
@@ -342,6 +347,9 @@ func (fx *fixture) serve(lifetime string) *exec.Cmd {
 	case dirty:
 		flags = []string{"--startup-mode", "fresh"}
 	}
+	if fx.mode != "" {
+		mode = fx.mode
+	}
 	arguments := []string{"serve", "--profile", profileID,
 		"--profile-root", fx.profile, "--profile-device", strconv.FormatUint(fx.device, 10), "--profile-inode", strconv.FormatUint(fx.inode, 10),
 		"--owner", ownerID, "--computer", computerID, "--home", fx.home, "--store-mode", mode,
@@ -380,11 +388,14 @@ func (fx *fixture) launch(t *testing.T) *engine {
 	if fx.wrap != nil {
 		begun = fx.wrap(t, e.command)
 	}
-	must(t, e.command.Start())
+	starter := fx.starter
+	if starter == nil {
+		starter = watched
+	}
+	starter(t, e)
 	begun()
 	must(t, send.Close())
 	e.input = input
-	go func() { e.exit = e.command.Wait(); close(e.exited) }()
 	e.peer, e.output = newPeer(t, input, receive), receive
 	t.Cleanup(func() {
 		// Also when ending it fails: why an engine left is in its standard error.
@@ -403,6 +414,13 @@ func (fx *fixture) launch(t *testing.T) *engine {
 		}
 	})
 	return e
+}
+
+// watched starts an engine's process and waits for it to leave.
+func watched(t *testing.T, e *engine) {
+	t.Helper()
+	must(t, e.command.Start())
+	go func() { e.exit = e.command.Wait(); close(e.exited) }()
 }
 
 func greeting() wire.Handshake {
@@ -430,6 +448,13 @@ func (e *engine) stop(t *testing.T) {
 	handoff := "handoff-" + e.context.BackendGeneration
 	prepared := data[wire.CoreRetirementPrepared](t, "CoreRetirementPrepared",
 		e.ok("core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: handoff}, "retire-"+handoff))
+	e.leave(t, prepared)
+}
+
+// leave is the rest of that Quit, once the retirement was prepared.
+func (e *engine) leave(t *testing.T, prepared wire.CoreRetirementPrepared) {
+	t.Helper()
+	handoff := prepared.HandoffId
 	acknowledged := data[wire.CoreRetirementAcknowledged](t, "CoreRetirementAcknowledged",
 		e.ok("core.retirement.ack", wire.CoreRetirementACK{HandoffId: handoff, ReceiptDigest: prepared.ReceiptDigest}, "ack-"+handoff))
 	e.end(t)
@@ -629,6 +654,15 @@ func (e *engine) reconnect() *connector {
 // file its client was given names the socket, and its digest is the member's.
 func (e *engine) joins() *connector {
 	e.t.Helper()
+	c, member := e.attaches()
+	c.ok("computer.member.join", wire.ComputerMemberJoin{Digest: member}, "")
+	return c
+}
+
+// attaches is a connection that has shaken hands and not joined, with the digest
+// it joins under.
+func (e *engine) attaches() (*connector, string) {
+	e.t.Helper()
 	contracts := e.fx.contracts(e.t)
 	if len(contracts) == 0 {
 		e.t.Fatal("the client was given no launch file")
@@ -667,8 +701,7 @@ func (e *engine) joins() *connector {
 	if code := c.refused("computer.workspace.catalogue", c.target(nil), ""); code != "COMPUTER_MCP_MEMBER_UNJOINED" {
 		e.t.Fatalf("a call before the join: %q", code)
 	}
-	c.ok("computer.member.join", wire.ComputerMemberJoin{Digest: digest(string(raw))}, "")
-	return c
+	return c, digest(string(raw))
 }
 
 // callID names the next tool call.

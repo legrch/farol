@@ -11,12 +11,12 @@ import (
 	"testing"
 	"time"
 
-	storeport "github.com/legrch/farol/modules/computer/app/ports/store"
-	workspacesvc "github.com/legrch/farol/modules/computer/app/services/workspace"
-	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
-	"github.com/legrch/farol/modules/computer/domain/authority"
-	"github.com/legrch/farol/modules/computer/infra/filesystem"
-	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
+	storeport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
+	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	"golang.org/x/sys/unix"
 )
 

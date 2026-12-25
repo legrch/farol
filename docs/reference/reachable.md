@@ -27,9 +27,22 @@ no setting, command or environment variable changes.
 | Route B listener and runtime                                                                           | Nobody                                        | Loopback port with a token           | `apps/desktop/task/launch.ts:58`, `apps/desktop/provider/chatgpt.ts:1424`          | `FAROL_MODEL_ENABLED`                                                         |
 | Route B host check                                                                                     | No screen; refused `ROUTE_B_UNAVAILABLE`      | `host.run-route-b-check`             | `apps/desktop/configuration/host.ts:690`                                           | `FAROL_MODEL_ENABLED`                                                         |
 | Caller relay for Route B host tools                                                                    | Nobody: no product client                     | Unix socket with a token             | `apps/desktop/task/launch.ts:56`, `src/apps/desktop/codex-caller-relay.ts:639`     | `FAROL_MODEL_ENABLED`, or `FAROL_E2E=1`; no ChatGPT tool serves it either way |
-| Context store, its compaction and the start reconciliation                                             | The start where a fence record stands; Close  | Launch, task close                   | `apps/desktop/task/launch.ts:33`, `boot/container/chat.go:328`                     | `FAROL_MODEL_ENABLED` or `FAROL_E2E=1`; else a fence record, or a closed task |
-| Fences an earlier build's summaries raised                                                             | Every Computer tool call                      | Refused while a record stays         | `modules/computer/domain/fence/admission.go:31`                                    | A record on disk, whatever the flag says                                      |
+| Context store, its compaction and the start reconciliation                                             | The start where a fence record stands; Close  | Launch, task close                   | `apps/desktop/task/launch.ts:33`, `apps/engine/boot/container/chat.go:328`         | `FAROL_MODEL_ENABLED` or `FAROL_E2E=1`; else a fence record, or a closed task |
+| Fences an earlier build's summaries raised                                                             | Every Computer tool call                      | Refused while a record stays         | `apps/engine/modules/computer/domain/fence/admission.go:31`                        | A record on disk, whatever the flag says                                      |
 | Product agent                                                                                          | Nobody                                        | Task dispatch                        | `apps/desktop/task/dispatch.ts:81`                                                 | `FAROL_BACKED_PRODUCT_AGENT_ENABLED`                                          |
+
+## Commands no control sends that are kept
+
+| Command                       | What holds it                                                                            |
+| ----------------------------- | ---------------------------------------------------------------------------------------- |
+| `chatgpt.reset-conversation`  | a stored `dispatch_intent` without a result: only its Dismiss opens the shared journal   |
+| `chatgpt.verification-return` | the policy test `tests/unit/shell-action-policy.test.ts`                                 |
+| `computer.search-workspace`   | the launch manifest `tooling/runtime-launch-manifest.mjs` pins its route to Go           |
+| `computer.list-workspace`     | the disclosure journey in `tests/e2e/go-core-startup.e2e.mjs`: Go lists no excluded name |
+
+The workspace rename, `computer.update-exclusions`, `general.update`, the guarded
+edit of a file, `model.*` and `host.*` are abilities with no control in this
+window; keeping or removing them is the owner's decision.
 
 Sheet names live in `apps/desktop/renderer/navigation-destinations.ts`. A sheet
 nothing opens is listed there as closed, and

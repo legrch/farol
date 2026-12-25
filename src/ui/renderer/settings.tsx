@@ -1,5 +1,7 @@
 import { UnresolvedActionsContent } from "../../../apps/desktop/renderer/unresolved";
 import { folderRefusal, setupStepCheck } from "./setup-gate";
+import { connectionPresentation } from "../../../apps/desktop/renderer/connection-presentation";
+import { connectionWords } from "../../../apps/desktop/renderer/tone";
 import { useEffect, useRef, useState } from "react";
 import {
   ProductConfigurationCommandSchema,
@@ -12,9 +14,13 @@ import {
   fencesNothing,
   folderCheck,
   onlyFileMark,
+  anyStopUnconfirmed,
+  FLOW_STOP_INTENT,
+  isStop,
   STOP_INTENT,
   STOP_UNCONFIRMED,
   takesAway,
+  toMakeAgain,
   unconfirmedStop,
 } from "./command-eligibility";
 import {
@@ -101,10 +107,16 @@ export function Settings({
     commandAllowed(current, kind, workspaceId, retained(current), reduces);
   const allowed: Actions["allowed"] = (kind, workspaceId, reduces) =>
     permitted(snapshot, kind, workspaceId, reduces);
+  const holding: Intent[] = [];
   const computerFences = dependencyFences(
     snapshot,
     "computer",
     retained(snapshot),
+    false,
+    false,
+    false,
+    false,
+    (intent) => holding.push(intent),
   );
   // Once Farol's check of a saved unknown file outcome has failed, the folders
   // hold no check, like every folder that has not passed one, and nothing here
@@ -124,11 +136,14 @@ export function Settings({
           [...Object.values(snapshot.intents), ...retained(snapshot)],
           snapshot,
         ) ??
-        ([snapshot.intents[STOP_INTENT], feedback.intents[STOP_INTENT]].some(
-          unconfirmedStop,
-        )
+        (anyStopUnconfirmed(snapshot) ||
+        Object.values(feedback.intents).some(unconfirmedStop)
           ? STOP_UNCONFIRMED
-          : "The last action could not be confirmed. Refresh its saved result before continuing; do not repeat it."))
+          : !feedback.unretained &&
+              holding.length > 0 &&
+              holding.every(toMakeAgain)
+            ? "Refresh status before you give more access."
+            : "The last action could not be confirmed. Refresh its saved result before continuing; do not repeat it."))
       : computerFences.pending
         ? "Wait for the current check to finish."
         : snapshot.status !== "current" ||
@@ -253,7 +268,9 @@ export function Settings({
           ? command.workspaceId
           : "operationId" in command
             ? command.operationId
-            : undefined,
+            : command.kind === "connector.stop" && command.resume
+              ? "folders"
+              : undefined,
       );
       if (
         composing.current ||
@@ -318,12 +335,18 @@ export function Settings({
         // request owns the page message. Refresh/remount cannot settle it.
         feedback.intents[id] = result;
         // A folder change keeps its own lost Stop, which this one settles.
-        if (command.kind === "connector.stop" && result.state === "applied")
+        if (id === STOP_INTENT && result.state === "applied") {
           folderSetupByWindow.get(facade)?.access.stopConfirmed();
+          if (feedback.intents[FLOW_STOP_INTENT]?.state === "unknown")
+            delete feedback.intents[FLOW_STOP_INTENT];
+        }
         report(
           command.kind === "onboarding.open-help" && result.state === "applied"
             ? "Opened in your default browser. Return to Farol to continue setup."
-            : actionFeedback(result),
+            : command.kind === "onboarding.open-help" &&
+                result.state === "refused"
+              ? "Farol could not open that page in your browser."
+              : actionFeedback(result),
           result,
         );
         return { state: "attempted", result };
@@ -332,7 +355,7 @@ export function Settings({
         // intent; an export fences nothing even then. A lost Stop is held by
         // its own receipt alone, which a confirmed second Stop replaces.
         const lost: Intent = { id, state: "unknown", code: null };
-        const holds = !fencesNothing(id) && id !== STOP_INTENT;
+        const holds = !fencesNothing(id) && !isStop(id);
         feedback.unretained ||= holds;
         feedback.intents[id] = lost;
         report(
@@ -363,7 +386,9 @@ export function Settings({
     : !said?.result
       ? undefined
       : unconfirmedStop(said.result) ||
-          (said.result.state === "unknown" && !fencesNothing(said.result.id))
+          (said.result.state === "unknown" &&
+            !fencesNothing(said.result.id) &&
+            !toMakeAgain(said.result))
         ? "Farol could not confirm the last action; do not repeat it."
         : said.text;
   if (!displayedSettings)
@@ -422,6 +447,18 @@ export function Settings({
           retainedSetupIntents(facade, snapshot),
         )
       : null;
+  // A saved connection that is not live still lets the owner go on; its result
+  // says what every other place says, not that this Mac is connected.
+  const notLive =
+    setupStep === "connection" &&
+    gate?.state === "success" &&
+    connectionPresentation(snapshot, retainedSetupIntents(facade, snapshot))
+      .transportNeedsAttention;
+  const stepAction = notLive
+    ? ({ kind: "refresh", label: "Refresh status" } as const)
+    : gate?.action;
+  const keepSettings = () =>
+    void actions.run({ kind: "computer.keep-settings" });
   // On the overview the step's panel is mounted and hidden.
   const hidden = snapshot.destination.setupStep !== setupStep;
   // The folder change whose reason nothing else on the page says.
@@ -469,41 +506,63 @@ export function Settings({
               failures={gate.actionError || refusedChange ? [] : gate.failures}
               unseen={hidden}
               className="setup-gate-status setup-result"
-              state={gate.state}
+              state={notLive ? "refused" : gate.state}
             >
               <strong>
-                {gate.state === "success"
-                  ? setupStep === "signin"
-                    ? "✓ Sign-in checked"
-                    : "Ready to continue"
-                  : gate.state === "pending"
-                    ? "Checking…"
-                    : gate.state === "unknown" && gate.action
-                      ? "Check the last result"
-                      : gate.state === "refused"
-                        ? "This step needs attention"
-                        : "Your next step"}
+                {notLive
+                  ? connectionWords["needs-attention"]
+                  : gate.state === "success" &&
+                      (gate.actionError || refusedChange)
+                    ? // The saved step still passes; an action over it did not.
+                      "An action was refused"
+                    : gate.state === "success"
+                      ? setupStep === "signin"
+                        ? "✓ Sign-in checked"
+                        : "Ready to continue"
+                      : gate.state === "pending"
+                        ? "Checking…"
+                        : gate.state === "unknown" && gate.action
+                          ? "Check the last result"
+                          : gate.state === "refused"
+                            ? "This step needs attention"
+                            : "Your next step"}
               </strong>
-              <p id="setup-gate-cause">{gate.cause}</p>
-              {gate.action && (
+              <p id="setup-gate-cause">
+                {notLive
+                  ? `The connection is saved, but Farol cannot confirm that it is live. ${snapshot.connectionStatus?.detail ?? ""}`
+                  : gate.cause}
+              </p>
+              {stepAction && (
                 <button
                   type="button"
                   className="text-button"
+                  disabled={
+                    stepAction.kind === "keep" &&
+                    !allowed("computer.keep-settings")
+                  }
                   onClick={() => {
-                    if (gate.action?.kind === "refresh") void actions.refresh();
-                    else if (gate.action?.kind === "chatgpt") openChatGpt();
+                    if (stepAction.kind === "refresh") void actions.refresh();
+                    else if (stepAction.kind === "keep") keepSettings();
+                    else if (stepAction.kind === "chatgpt") openChatGpt();
                     else
                       void actions.run({
                         kind: "onboarding.open-help",
-                        destination: gate.action?.destination ?? "setup-guide",
+                        destination: stepAction.destination ?? "setup-guide",
                       });
                   }}
                 >
-                  {gate.action.label}
+                  {stepAction.label}
                 </button>
               )}
             </GateNotice>
           )}
+          {/* A page that did not open leaves no mark on the step's check. */}
+          {said?.result?.id === intention("onboarding.open-help") &&
+            said.result.state === "refused" && (
+              <p className="description" role="alert">
+                {saidText}
+              </p>
+            )}
           {/* Over a result that is still unknown the gate cannot say why the
               owner's next change was refused. */}
           <GateNotice
@@ -535,8 +594,14 @@ export function Settings({
             <button
               type="button"
               className="text-button"
+              disabled={
+                gate?.actionError?.action.kind === "keep" &&
+                !allowed("computer.keep-settings")
+              }
               onClick={() => {
                 if (gate?.actionError?.action.kind === "chatgpt") openChatGpt();
+                else if (gate?.actionError?.action.kind === "keep")
+                  keepSettings();
                 else
                   void actions.run({
                     kind: "onboarding.open-help",

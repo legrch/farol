@@ -41,7 +41,6 @@ describe("task state in the composition", () => {
   it("lets Quit read and clear each claimed owner in one step", () => {
     const source = composition("quit").replace(/\s+/g, " ");
     for (const [port, slot] of [
-      ["takeAttachmentTask", "chatTask.attachmentTask"],
       ["takeAgentCheck", "agent.check"],
       ["takeProductAgent", "agent.session"],
       ["takePersistedProductAgentExpiry", "agent.expiry"],

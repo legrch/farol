@@ -89,7 +89,10 @@ function fixture(overrides: Partial<ShellChromePorts> = {}) {
     placement: () => ({ bounds }),
     openSplash: (options) => {
       log.push(`splash:${options.title}`);
-      return { close: () => void log.push("splash:close") };
+      return {
+        reading: () => void log.push("splash:reading"),
+        close: () => void log.push("splash:close"),
+      };
     },
     navigationShortcuts: () => ({ sidebar: state.sidebar }) as never,
     publisher: () => (action, source) =>
@@ -254,6 +257,20 @@ describe("shell chrome", () => {
       "splash:Farol title",
       "splash:close",
       "splash:Farol title",
+    ]);
+  });
+
+  it("tells the splash it owns that the start still reads", () => {
+    const { chrome, log } = fixture();
+    chrome.startupReading();
+    chrome.showStartupSplash();
+    chrome.startupReading();
+    chrome.closeStartupSplash();
+    chrome.startupReading();
+    expect(log).toEqual([
+      "splash:Farol title",
+      "splash:reading",
+      "splash:close",
     ]);
   });
 

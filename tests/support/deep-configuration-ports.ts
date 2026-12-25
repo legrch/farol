@@ -32,7 +32,6 @@ const defaults: ConfigurationDeepPorts = {
   recoverableDeepTests: fn("recoverableDeepTests"),
   setRecoverableDeepTests: fn("setRecoverableDeepTests"),
   pendingChatGptReadonlyTask: fn("pendingChatGptReadonlyTask"),
-  pendingChatGptAttachmentTask: fn("pendingChatGptAttachmentTask"),
   recoverableChatGptTask: fn("recoverableChatGptTask"),
   connectorStartInFlight: fn("connectorStartInFlight"),
   summaryFenceRecovery: fn("summaryFenceRecovery"),
@@ -41,15 +40,14 @@ const defaults: ConfigurationDeepPorts = {
   operationLedger: trap("operationLedger"),
   buildIdentity: trap("buildIdentity"),
   configurationFailure: fn("configurationFailure"),
-  chatGptConversationAdmissionFailure: fn(
-    "chatGptConversationAdmissionFailure",
-  ),
+  directChatStart: fn("directChatStart"),
+  goReadonlyConversation: fn("goReadonlyConversation"),
   currentSurfaceLayout: fn("currentSurfaceLayout"),
   connectorRuntimeUncertain: fn("connectorRuntimeUncertain"),
   computerConnectorAdmission: fn("computerConnectorAdmission"),
   currentConnectorAttachment: fn("currentConnectorAttachment"),
   selectedConnectorApp: fn("selectedConnectorApp"),
-  connectorWorkspaceSelection: fn("connectorWorkspaceSelection"),
+  connectorCheckWorkspace: fn("connectorCheckWorkspace"),
   connectorAppBindingCurrent: fn("connectorAppBindingCurrent"),
 };
 

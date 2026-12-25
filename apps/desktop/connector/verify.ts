@@ -158,9 +158,7 @@ export function createConnectorVerify(ports: ConnectorVerifyPorts) {
     const chatAdmission = desktopAdmission.reserveAdmitted("chatgpt-task");
     const connectorAdmission =
       desktopAdmission.reserveAdmitted("connector-task");
-    let requestedWorkspaceId: string | null | undefined;
-    let receiptPending = false;
-    let expectedBinding: ConnectorAppVerificationBinding | null = null;
+    let expectedBinding: ConnectorAppVerificationBinding;
     let verificationRoute: ChatGptRoute | null = null;
     try {
       // Go holds tasks off while it stops the connector: then nothing is claimed.
@@ -195,11 +193,7 @@ export function createConnectorVerify(ports: ConnectorVerifyPorts) {
       ) {
         return configurationFailure("CONNECTOR_APP_VERIFICATION_NOT_READY");
       }
-      if (connector.tunnelId === null) {
-        return configurationFailure("CONNECTOR_APP_VERIFICATION_NOT_READY");
-      }
-      requestedWorkspaceId = workspaceId;
-      expectedBinding = {
+      const binding: ConnectorAppVerificationBinding = {
         tunnelId: connector.tunnelId,
         connectorGeneration: connector.generation,
         computerGeneration: settings.computer.generation,
@@ -209,6 +203,7 @@ export function createConnectorVerify(ports: ConnectorVerifyPorts) {
         workspaceId,
         appName,
       };
+      expectedBinding = binding;
       let separateAttempt: SeparateAppVerification | undefined;
       if (separate) {
         if (
@@ -347,8 +342,7 @@ export function createConnectorVerify(ports: ConnectorVerifyPorts) {
             !desktopAdmission.closed() &&
             desktopGoCore() === verificationCore &&
             latest.status === "ready" &&
-            expectedBinding !== null &&
-            connectorAppBindingCurrent(latest.settings, expectedBinding)
+            connectorAppBindingCurrent(latest.settings, binding)
           );
         },
       );
@@ -391,8 +385,7 @@ export function createConnectorVerify(ports: ConnectorVerifyPorts) {
             if (
               !claimed ||
               current.status !== "ready" ||
-              expectedBinding === null ||
-              !connectorAppBindingCurrent(current.settings, expectedBinding)
+              !connectorAppBindingCurrent(current.settings, binding)
             )
               return false;
             const observed =
@@ -403,39 +396,30 @@ export function createConnectorVerify(ports: ConnectorVerifyPorts) {
             const afterRead = configuration()!.snapshot();
             if (
               afterRead.status !== "ready" ||
-              !connectorAppBindingCurrent(afterRead.settings, expectedBinding)
+              !connectorAppBindingCurrent(afterRead.settings, binding)
             )
               return false;
             return (
-              receipt.challengeSha256 === expectedBinding.challengeSha256 &&
-              workspaceId === expectedBinding.workspaceId &&
-              receipt.binding.buildId === expectedBinding.buildId &&
+              receipt.challengeSha256 === binding.challengeSha256 &&
+              workspaceId === binding.workspaceId &&
+              receipt.binding.buildId === binding.buildId &&
               receipt.binding.connectorGeneration ===
-                String(expectedBinding.connectorGeneration)
+                String(binding.connectorGeneration)
             );
           },
           onDispatchIntent: async () => {
             if (claimed) return;
-            const admitted = configuration()!.snapshot();
             if (
               desktopAdmission.closed() ||
-              desktopGoCore() !== verificationCore ||
-              admitted.status !== "ready" ||
-              expectedBinding === null ||
-              (separateAttempt &&
-                !separateAppVerificationScopeCurrent(
-                  admitted.settings,
-                  separateAttempt.expected,
-                  buildIdentity.buildId,
-                )) ||
-              !connectorAppBindingCurrent(admitted.settings, expectedBinding)
+              desktopGoCore() !== verificationCore
             )
               throw new Error("CONNECTOR_APP_VERIFICATION_STATE_CHANGED");
-            // Go consumes the challenge and records the check as pending,
-            // both before the Send. Only a claim answered done grants it.
+            // Go judges the binding over the saved document, consumes the
+            // challenge and records the check as pending, all before the Send.
+            // Only a claim answered done grants it.
             const separated = separateAttempt?.expected;
             const { answer } = await configuration()!.custody("claim", {
-              scope: connectorAppScope(expectedBinding),
+              scope: connectorAppScope(binding),
               ...(separateAttempt && separated
                 ? {
                     separate: {
@@ -478,7 +462,7 @@ export function createConnectorVerify(ports: ConnectorVerifyPorts) {
         const beforeSubmit = configuration()!.snapshot();
         if (
           beforeSubmit.status !== "ready" ||
-          !connectorAppBindingCurrent(beforeSubmit.settings, expectedBinding)
+          !connectorAppBindingCurrent(beforeSubmit.settings, binding)
         )
           return configurationFailure(
             "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
@@ -487,7 +471,7 @@ export function createConnectorVerify(ports: ConnectorVerifyPorts) {
         // there is one.
         if (!separateAttempt && marked) {
           const { result: cleared } = await configuration()!.custody("clear", {
-            scope: connectorAppScope(expectedBinding),
+            scope: connectorAppScope(binding),
             separate: false,
           });
           if (!cleared.ok)
@@ -511,12 +495,10 @@ export function createConnectorVerify(ports: ConnectorVerifyPorts) {
             : "CONNECTOR_APP_VERIFICATION_STATE_UNAVAILABLE",
         );
       }
-      receiptPending = true;
       const current = configuration()!.snapshot();
       if (
         current.status !== "ready" ||
-        expectedBinding === null ||
-        !connectorAppBindingCurrent(current.settings, expectedBinding)
+        !connectorAppBindingCurrent(current.settings, binding)
       ) {
         return configurationFailure("CONNECTOR_APP_VERIFICATION_STATE_CHANGED");
       }
@@ -547,16 +529,6 @@ export function createConnectorVerify(ports: ConnectorVerifyPorts) {
       } catch {
         // A closing renderer cannot change the original check result.
       }
-    }
-    if (requestedWorkspaceId === undefined || expectedBinding === null) {
-      return configurationFailure(
-        "CONNECTOR_APP_VERIFICATION_STATE_UNAVAILABLE",
-      );
-    }
-    if (!receiptPending) {
-      return configurationFailure(
-        "CONNECTOR_APP_VERIFICATION_STATE_UNAVAILABLE",
-      );
     }
     type ReceiptProbe = Readonly<
       | { state: "changed" }
@@ -591,7 +563,7 @@ export function createConnectorVerify(ports: ConnectorVerifyPorts) {
         (probe) =>
           probe.state === "changed" ||
           (probe.challengeSha256 === expectedBinding.challengeSha256 &&
-            probe.workspaceId === requestedWorkspaceId),
+            probe.workspaceId === expectedBinding.workspaceId),
       );
     } catch {
       return configurationFailure("CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN");
@@ -603,7 +575,7 @@ export function createConnectorVerify(ports: ConnectorVerifyPorts) {
       return configurationFailure("CONNECTOR_APP_VERIFICATION_STATE_CHANGED");
     }
     return connectorCheck().checkSecureMcpAttachment(
-      requestedWorkspaceId,
+      expectedBinding.workspaceId,
       expectedBinding,
     );
   }

@@ -14,11 +14,13 @@ import {
   coreTestSteps,
   dividedStep,
   divideCorePackages,
+  lastingEngineTests,
 } from "../../tooling/core-test-plan.mjs";
 
 const TIMEOUT = 300_000;
 const parts = Object.keys(coreParts);
 const root = "github.com/legrch/farol";
+const engine = `${root}/tests/engine`;
 const whole = (nested) => coreTestSteps({ nested, node: "node", go: "go" });
 const stepIds = [
   ...new Set([...whole(true), ...whole(false)].map((step) => step.id)),
@@ -51,20 +53,76 @@ describe("the parts of the core gate", () => {
     expect(stepIds).toContain(dividedStep);
   });
 
-  it("puts every package of the root module in exactly one part", () => {
-    expect(packages).toContain(`${root}/boot`);
+  it("puts every package of the root module in exactly one part, the engine in two", () => {
+    expect(packages).toContain(`${root}/apps/engine/boot`);
     const divided = divideCorePackages(packages);
     expect(Object.keys(divided)).toEqual(parts);
-    expect(Object.values(divided).flat().sort()).toEqual([...packages].sort());
+    expect(Object.values(divided).flat().sort()).toEqual(
+      [...packages, engine].sort(),
+    );
     // Every prefix of a part still names something, so none is left stale.
     for (const part of parts)
       for (const prefix of coreParts[part].packages ?? [])
         expect(
-          divided[part].some((name) => name.startsWith(`${root}/${prefix}/`)),
+          divided[part].some((name) =>
+            `${name}/`.startsWith(`${root}/${prefix}/`),
+          ),
           prefix,
         ).toBe(true);
-    const added = `${root}/modules/new/domain/thing`;
+    const added = `${root}/apps/engine/modules/new/domain/thing`;
     expect(divideCorePackages([...packages, added]).rest).toContain(added);
+  });
+
+  it("runs each test of the engine in exactly one of its two parts", () => {
+    expect(divideCorePackages(packages).engine).toEqual([engine]);
+    expect(divideCorePackages(packages).lasting).toEqual([engine]);
+    // One pattern is what the one part runs and the other skips.
+    const { skip } = coreParts.engine.tests;
+    expect(coreParts.engine.tests).toEqual({ skip });
+    expect(coreParts.lasting.tests).toEqual({ run: skip });
+    const directory = "tests/engine";
+    const tests = fs
+      .readdirSync(directory)
+      .filter((file) => file.endsWith("_test.go"))
+      .flatMap((file) => [
+        ...fs
+          .readFileSync(path.join(directory, file), "utf8")
+          .matchAll(/^func (Test\w+)\(t \*testing\.T\)/gmu),
+      ])
+      .map(([, name]) => name);
+    expect(tests.filter((name) => new RegExp(skip, "u").test(name))).toEqual(
+      tests.filter((name) => lastingEngineTests.includes(name)),
+    );
+    // None is left stale: each name is a test of the package.
+    expect(lastingEngineTests.filter((name) => !tests.includes(name))).toEqual(
+      [],
+    );
+  });
+
+  it("refuses two parts of one package that do not divide its tests", () => {
+    const shared = (one, two) => ({
+      a: { packages: ["tests/engine"], tests: one },
+      b: { packages: ["tests/engine"], tests: two },
+      c: { packages: null },
+    });
+    for (const [one, two] of [
+      [undefined, undefined],
+      [{ run: "^A$" }, undefined],
+      [{ run: "^A$" }, { skip: "^B$" }],
+      [{ run: "^A$" }, { run: "^A$" }],
+      [{ skip: "^A$" }, { skip: "^A$" }],
+    ])
+      expect(() => divideCorePackages(packages, shared(one, two))).toThrow(
+        "CORE_PACKAGE_IN_TWO_PARTS",
+      );
+    // A part that narrows a package which no other part completes.
+    for (const tests of [{ run: "^A$" }, { skip: "^A$" }])
+      expect(() =>
+        divideCorePackages(packages, {
+          a: { packages: ["tests/engine"], tests },
+          c: { packages: null },
+        }),
+      ).toThrow("CORE_TESTS_NOT_DIVIDED");
   });
 
   it("refuses a step or a package of no part or of two", () => {
@@ -78,15 +136,15 @@ describe("the parts of the core gate", () => {
       }),
     ).toThrow("CORE_STEP_NOT_IN_ONE_PART:protocol:a,b");
     const two = {
-      a: { packages: ["modules/chat"] },
-      b: { packages: ["modules/chat/app"] },
+      a: { packages: ["apps/engine/modules/chat"] },
+      b: { packages: ["apps/engine/modules/chat/app"] },
       c: { packages: null },
     };
     expect(() =>
-      divideCorePackages([`${root}/modules/chat/app/x`], two),
+      divideCorePackages([`${root}/apps/engine/modules/chat/app/x`], two),
     ).toThrow("CORE_PACKAGE_IN_TWO_PARTS");
     for (const rest of [
-      { a: { packages: ["boot"] } },
+      { a: { packages: ["apps/engine/boot"] } },
       { a: { packages: null }, b: { packages: null } },
     ])
       expect(() => divideCorePackages(packages, rest)).toThrow(
@@ -96,7 +154,7 @@ describe("the parts of the core gate", () => {
       "CORE_PACKAGE_FOREIGN",
     );
     // `go test` without a package would test one directory and pass.
-    expect(() => divideCorePackages([`${root}/boot`])).toThrow(
+    expect(() => divideCorePackages([`${root}/apps/engine/boot`])).toThrow(
       "CORE_PART_WITHOUT_PACKAGES",
     );
     expect(() => corePartSteps(whole(true), "other", () => packages)).toThrow(
@@ -133,14 +191,16 @@ describe("the entry point of the core gate", () => {
       write(
         file,
         fsModule +
-          'fs.appendFileSync(process.env.LOG, JSON.stringify(["node", ...process.argv.slice(1)]) + "\\n");\n',
+          'fs.appendFileSync(process.env.LOG, JSON.stringify(["node", ...process.argv.slice(1)]) + "\\n");\n' +
+          "if (process.env.RED && process.argv.join(' ').includes(process.env.RED)) process.exit(1);\n",
       );
     }
   }, TIMEOUT);
   afterAll(() => fs.rmSync(directory, { recursive: true, force: true }));
 
-  // What one run of the entry point executed, `go list` aside.
-  const run = (args) => {
+  // What one run of the entry point executed, `go list` aside. `red` is a
+  // pattern: every tool whose command line holds it fails.
+  const run = (args, red = "") => {
     const log = path.join(directory, "log");
     fs.rmSync(log, { force: true });
     write("packages", packages.join("\n") + "\n");
@@ -151,6 +211,7 @@ if [ "$1" = list ]; then cat "${directory}/packages"; exit; fi
 printf '["go","%s"' "$PWD" >> "$LOG"
 for arg in "$@"; do printf ',"%s"' "$arg" >> "$LOG"; done
 printf ']\\n' >> "$LOG"
+case "go $*" in *"$RED"*) [ -z "$RED" ] || exit 1;; esac
 `,
       0o755,
     );
@@ -160,7 +221,7 @@ printf ']\\n' >> "$LOG"
       {
         cwd: directory,
         encoding: "utf8",
-        env: { PATH: `${directory}/bin:/usr/bin:/bin`, LOG: log },
+        env: { PATH: `${directory}/bin:/usr/bin:/bin`, LOG: log, RED: red },
       },
     );
     return {
@@ -187,7 +248,7 @@ printf ']\\n' >> "$LOG"
         whole(true).filter((step) => step.executable).length,
       );
       expect(all.commands.filter(isRootRace)).toEqual([
-        ["go", directory, "test", "-p=2", "-race", "./..."],
+        ["go", directory, "test", "-p=2", "-race", "-timeout=20m", "./..."],
       ]);
       // The whole gate prints its receipt and nothing of its own besides.
       expect(all.output.replace(/^Nested release.*\n/mu, "")).toBe(
@@ -217,21 +278,47 @@ printf ']\\n' >> "$LOG"
         );
         const race = one.commands.filter(isRootRace);
         expect(race).toHaveLength(1);
-        expect(race[0].slice(0, 5)).toEqual([
-          "go",
-          directory,
-          "test",
-          "-p=2",
-          "-race",
-        ]);
-        raced.push(...race[0].slice(5));
+        const narrowed = Object.entries(coreParts[part].tests ?? {}).map(
+          ([flag, pattern]) => `-${flag}=${pattern}`,
+        );
+        const flags = ["-p=2", "-race", "-timeout=20m", ...narrowed];
+        const head = ["go", directory, "test", ...flags];
+        expect(race[0].slice(0, head.length)).toEqual(head);
+        raced.push(...race[0].slice(head.length));
         others.push(...one.commands.filter((command) => !isRootRace(command)));
       }
-      expect(raced.sort()).toEqual([...packages].sort());
+      expect(raced.sort()).toEqual([...packages, engine].sort());
       const sorted = (commands) => commands.map((c) => c.join(" ")).sort();
       expect(sorted(others)).toEqual(
         sorted(all.commands.filter((command) => !isRootRace(command))),
       );
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "runs every step of a part after a red one, and then fails",
+    () => {
+      const green = run(["--part=rest"]);
+      expect(green.status, green.output).toBe(0);
+      // The first step and the root race run are red.
+      for (const [red, id] of [
+        ["generate-desktop-wire", "generated-wire"],
+        ["go test -p=2 -race", "root-go-race"],
+      ]) {
+        const one = run(["--part=rest"], red);
+        expect(one.status, one.output).not.toBe(0);
+        expect(one.commands).toHaveLength(green.commands.length);
+        expect(one.output).toContain(`core-step ${id} FAIL `);
+        expect(one.output).toMatch(
+          new RegExp(`^core-steps failed: .*${id}`, "mu"),
+        );
+        expect(one.output).not.toContain("completion");
+      }
+      // The whole gate still stops at its first red step.
+      const all = run([], "generate-desktop-wire");
+      expect(all.status, all.output).not.toBe(0);
+      expect(all.commands).toHaveLength(1);
     },
     TIMEOUT,
   );

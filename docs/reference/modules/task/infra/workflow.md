@@ -1,7 +1,7 @@
 # Existing Task owner workflow runtime
 
-The package is `modules/task/infra/workflow` (formerly `workflowruntime`); the
-consumer-owned workflow ports and DTOs live in `modules/task/app/ports`
+The package is `apps/engine/modules/task/infra/workflow` (formerly `workflowruntime`); the
+consumer-owned workflow ports and DTOs live in `apps/engine/modules/task/app/ports`
 (`capability`, with the store in `repo` and the Chat turn in `peer`).
 
 This adapter joins the finite Workflow application to the same Task profile

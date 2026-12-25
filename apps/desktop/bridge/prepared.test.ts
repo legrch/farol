@@ -4,7 +4,7 @@ import { PreparedTaskBridge } from "./prepared.ts";
 import type { ChatTaskFinish, Json, Outcome } from "./wire.ts";
 
 // The client over a scripted core. The real Go owner answers these methods in
-// modules/chat/desktop/task.
+// apps/engine/modules/chat/desktop/task.
 
 const context = { profileId: "profile", backendGeneration: "1" };
 const operationId = "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90";
@@ -91,12 +91,6 @@ const methods = [
     true,
     permit,
     (b: PreparedTaskBridge) => b.submit({ operationId, facts, saved: true }),
-  ],
-  [
-    "cancel",
-    true,
-    { removed: true },
-    (b: PreparedTaskBridge) => b.cancel(operationId, true),
   ],
 ] as const;
 
@@ -270,15 +264,9 @@ describe("the prepared task bridge", () => {
       },
     });
     await bridge.current({ kind: "attachment", facts });
-    await bridge.cancel(operationId, true);
+    await bridge.submit({ operationId, facts, saved: true });
     // It keeps three things one after another.
     await bridge.finish(command);
     expect(limits).toEqual([15_000, 8_000, 24_000]);
-  });
-
-  it("sends the preview that was left to the next start as such", async () => {
-    const c = core(ok({ removed: true }));
-    await c.bridge.cancel(operationId, true);
-    expect(c.calls[0]!.body).toEqual({ operationId, keepRecord: true });
   });
 });

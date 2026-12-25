@@ -2,8 +2,8 @@
 
 Base: `99aca15ffe16b435e59b19c20ff48e06bd56960d`, tree
 `92047a064fede82658c37cf0f0a76004f6ce291c`. Branch:
-`feature/agent-workflows`. Only `modules/task/domain/workflow`,
-`modules/task/app/services/workflow` and `docs/agent-workflows` change.
+`feature/agent-workflows`. Only `apps/engine/modules/task/domain/workflow`,
+`apps/engine/modules/task/app/services/workflow` and `docs/agent-workflows` change.
 
 ## Exact owner wiring requests
 

@@ -102,6 +102,9 @@ const seen = (
   starting: false,
   busy: false,
   reserved: false,
+  restoring: false,
+  keepsStopping: false,
+  restarts: [],
   reports: [],
   ...over,
 });
@@ -154,6 +157,16 @@ describe("the connection client", () => {
     });
     expect(h.refreshed()).toBe(1);
     expect(h.of("connector.start")).toHaveLength(1);
+  });
+
+  it("marks what the folder flow asks", () => {
+    const h = harness();
+    void h.connection.start("resume");
+    void h.connection.stop("change");
+    expect(h.calls.map(({ body }) => body)).toEqual([
+      { kind: "start", resume: true },
+      { kind: "owner", resume: true },
+    ]);
   });
 
   it("reads the state after a lost answer and never asks again", async () => {
@@ -406,5 +419,34 @@ describe("the connection client", () => {
     expect(h.connection.session).toBeDefined();
     h.end();
     expect(h.connection.session).toBeUndefined();
+  });
+});
+
+describe("whether the connector ran", () => {
+  it("holds while a lost client is recovered, until a Stop of the owner is done", async () => {
+    const h = harness();
+    expect(h.connection.ran).toBeUndefined();
+    let sequence = 0;
+    const asks = async (work: Promise<unknown>, running: boolean) => {
+      h.calls.at(-1)!.answer(started());
+      await settle();
+      sequence += 1;
+      h.of("connector.observe")
+        .at(-1)!
+        .answer(seen(String(sequence), { running }));
+      await work;
+    };
+    await asks(h.connection.start("start"), true);
+    expect(h.connection.ran).toBe(true);
+    const read = h.connection.read();
+    sequence += 1;
+    h.calls.at(-1)!.answer(seen(String(sequence), { starting: true }));
+    await read;
+    expect(h.connection.ran).toBe(true);
+    // An update gives it back; the owner's Stop does not.
+    await asks(h.connection.stop("update"), false);
+    expect(h.connection.ran).toBe(true);
+    await asks(h.connection.stop("owner"), false);
+    expect(h.connection.ran).toBe(false);
   });
 });

@@ -1,19 +1,18 @@
 import { app, session } from "electron";
 import type { GracefulQuitSignals } from "../quit/signal";
 import { e2eDrainedExitObservation } from "../bridge/bootstrap";
+import type { ComputerConnectorRestart } from "../bridge/wire";
 import { startConnectorResume } from "../connector/launch";
 import { assembleQuit } from "../host/quit";
 import type { Sequence } from "../host/sequence";
-import { quitOnLastWindow } from "../window/listen";
 import type { DesktopBase } from "./base";
 import type { DesktopSteps } from "./steps";
 import type { Admission } from "./steps";
 
 // Quit is assembled right after admission, before any owner opens. Farol's own
-// signal handling, its last-window Quit, the update check and the connector's
-// launch resume keep their later moment, the window. Electron's default
-// handlers may ask to quit before that, on a signal or when the last window
-// closes, and that Quit already starts the drain.
+// signal handling, the update check and the connector's launch resume keep their
+// later moment, the window. Electron's default handler may ask to quit before
+// that, on a signal, and that Quit already starts the drain.
 
 export function armQuit(
   base: DesktopBase,
@@ -52,8 +51,6 @@ export function armQuit(
     connectorStatusTimer: connectorHost.connectorStatusTimer,
     installedUpdates: done.installedUpdates,
     operationsLog: done.openedOperationsStore,
-    takeAttachmentTask: cells.chatTask.attachmentTask.take,
-    preparedTasks: done.preparedTasks,
     stagingCleanups: cells.chatTask.stagingCleanups,
     takeAgentCheck: cells.agent.check.take,
     takeProductAgent: cells.agent.session.take,
@@ -80,6 +77,8 @@ export function armQuit(
       ),
     commandsEnded: (deadlineAt) =>
       done.operationLedger.ended(deadlineAt, Promise.resolve()),
+    settleConnectorStops: done.connectorStops.settle,
+    connectorStopsEnded: done.connectorStops.ended,
     connectorStartInFlight: cells.connector.startInFlight.get,
     startupConnectionChecking: cells.connector.startupChecking.get,
     takeModelLifecycle: cells.desk.modelLifecycle.take,
@@ -91,10 +90,7 @@ export function armQuit(
   });
 }
 
-/**
- * The window exists: Farol's signal handling, its last-window Quit and the
- * update check begin.
- */
+/** The window exists: Farol's signal handling and the update check begin. */
 export function armSignals(
   base: DesktopBase,
   done: DesktopSteps,
@@ -102,22 +98,30 @@ export function armSignals(
 ): void {
   const { cells } = base;
   cells.quit.tracePhase.set("running");
-  quitOnLastWindow(app, process.platform);
   quitSignals.ready();
   void done.installedUpdates.initialize();
 }
 
-/** Shows what Go shows of the connector and tells it the launch is done. */
+/**
+ * Shows what Go shows of the connector and tells it the launch is done, or that
+ * a lost engine was replaced. `replaced` says more of the second. A Stop of the
+ * owner that has no answer is made first.
+ */
 export function resumeConnector(
   base: DesktopBase,
   done: DesktopSteps,
   admission: Admission,
   driftSettled: boolean,
+  replaced?: Readonly<{
+    ran: boolean;
+    restarts: readonly ComputerConnectorRestart[];
+    cancelled: () => boolean;
+  }>,
 ): void {
   const { cells } = base;
   const { buildEnvironment, runtimeEnvironment } = base.environment;
-  const { connectorHost } = done;
-  connectorHost.followConnection();
+  const { connectorHost, connectorStops } = done;
+  connectorHost.followConnection(connectorStops.look);
   void startConnectorResume({
     connection: () => cells.desk.goCore.get()?.connection ?? null,
     launch: {
@@ -126,7 +130,11 @@ export function resumeConnector(
       previousRunClean: admission.previousHostAdmissionReady,
       settled: driftSettled,
     },
-    cancelled: cells.connector.startupResumeCancelled.get,
+    stops: connectorStops,
+    replaced: replaced ?? null,
+    restarts: replaced?.restarts ?? [],
+    cancelled:
+      replaced?.cancelled ?? cells.connector.startupResumeCancelled.get,
     desktopAdmission: done.desktopAdmission,
     startupStage: done.startupStage,
     window: cells.view.window.get,

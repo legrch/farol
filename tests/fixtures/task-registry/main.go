@@ -16,18 +16,18 @@ import (
 	"sync"
 	"time"
 
-	owner "github.com/legrch/farol/modules/task/app/services/registry"
-	desktopadapter "github.com/legrch/farol/modules/task/desktop/registry"
-	"github.com/legrch/farol/modules/task/infra/id"
-	"github.com/legrch/farol/modules/task/infra/lease"
-	repository "github.com/legrch/farol/modules/task/infra/repos/registry"
+	owner "github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
+	desktopadapter "github.com/legrch/farol/apps/engine/modules/task/desktop/registry"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/id"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/lease"
+	repository "github.com/legrch/farol/apps/engine/modules/task/infra/repos/registry"
 	"github.com/legrch/farol/pkg/clock"
-	"github.com/legrch/farol/transport/desktop"
+	desktopserver "github.com/legrch/farol/pkg/server"
 )
 
 const fixtureBuild = "task-registry-cpu"
 
-func compose(profile, directory string, diagnostic io.Writer) (*desktop.Server, *owner.Service, error) {
+func compose(profile, directory string, diagnostic io.Writer) (*desktopserver.Server, *owner.Service, error) {
 	files, err := repository.New(filepath.Join(directory, "live-tasks"))
 	if err != nil {
 		return nil, nil, err
@@ -37,7 +37,7 @@ func compose(profile, directory string, diagnostic io.Writer) (*desktop.Server, 
 		return nil, nil, err
 	}
 	service := owner.New(owner.Dependencies{Repository: files, Lease: admission, Clock: clock.System{}, IDs: id.Random{}, Log: log.New(diagnostic, "", 0), Gate: &sync.Mutex{}})
-	server, err := desktop.New(desktop.Config{BuildID: fixtureBuild, ProfileID: profile, Generation: "task-registry-generation", Methods: desktopadapter.Methods(service)})
+	server, err := desktopserver.New(desktopserver.Config{BuildID: fixtureBuild, ProfileID: profile, Generation: "task-registry-generation", Methods: desktopadapter.Methods(service)})
 	if err != nil {
 		return nil, nil, err
 	}

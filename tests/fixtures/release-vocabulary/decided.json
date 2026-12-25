@@ -50,6 +50,7 @@
         "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
         "CONNECTOR_RUNTIME_UNREACHABLE",
         "CONNECTOR_START_FAILED",
+        "CONNECTOR_STOPPED_BY_OWNER",
         "CONNECTOR_STOP_UNCONFIRMED",
         "CONNECTOR_UPDATE_DRAINED",
         "CONNECTOR_WORKSPACE_LIMIT",
@@ -89,6 +90,7 @@
         "RuntimeGeneration",
         "SECURE_MCP_WORKSPACE_LIMIT",
         "SECURE_MCP_WORKSPACE_REQUIRED",
+        "SETTINGS_CHANGE_NOT_SAVED",
         "SETTINGS_INPUT_INVALID",
         "SettingsRevision",
         "Slot",
@@ -236,6 +238,7 @@
         "waiting",
         "wasRunning",
         "withdrawn",
+        "withheld",
         "workspace_root_identity",
         "workspaces"
       ]
@@ -243,6 +246,10 @@
     {
       "why": "Answers of the process service, declared with its types and written into no record.",
       "gone": ["already_terminal", "existing", "requested"]
+    },
+    {
+      "why": "A fact of a live command's observation that no record holds: the stored result is written member by member (result.go, terminalMetadata).",
+      "added": ["EndedLeftRunning"]
     }
   ],
   "computer-access": [
@@ -288,6 +295,7 @@
         "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
         "CONNECTOR_RUNTIME_UNREACHABLE",
         "CONNECTOR_START_FAILED",
+        "CONNECTOR_STOPPED_BY_OWNER",
         "CONNECTOR_STOP_UNCONFIRMED",
         "CONNECTOR_UPDATE_DRAINED",
         "CONNECTOR_WORKSPACE_LIMIT",
@@ -330,6 +338,7 @@
         "RuntimeID",
         "SECURE_MCP_WORKSPACE_LIMIT",
         "SECURE_MCP_WORKSPACE_REQUIRED",
+        "SETTINGS_CHANGE_NOT_SAVED",
         "SETTINGS_INPUT_INVALID",
         "Slot",
         "SocketPath",
@@ -445,8 +454,13 @@
         "visited",
         "waiting",
         "wasRunning",
-        "withdrawn"
+        "withdrawn",
+        "withheld"
       ]
+    },
+    {
+      "why": "The private name of a first write, which an opening finishes or removes. The release neither reads nor removes it: what a downgrade over one does is in docs/reference/modules/computer/access.md.",
+      "added": ["first.tmp"]
     }
   ],
   "config": [
@@ -524,6 +538,8 @@
         "COMPUTER_SUMMARY_PHASE_ACTIVE",
         "COMPUTER_UPDATE_DRAIN_ACTIVE",
         "CONNECTOR_EARLIER_CLIENT_ENDING",
+        "CONNECTOR_START_LIMIT",
+        "CONNECTOR_STOPPED_BY_OWNER",
         "CONNECTOR_VERIFICATION_CLEANUP_INVALID",
         "CONNECTOR_VERIFICATION_CLEANUP_UNCONFIRMED",
         "CONNECTOR_VERIFICATION_RECEIPT_UNAVAILABLE",
@@ -687,8 +703,12 @@
         "SETTINGS_NOT_SAVED",
         "SETTINGS_NOT_SAVED_CONNECTION_STOPPED",
         "SETTINGS_NOT_SAVED_FOLDER_SAVED",
+        "SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART",
         "SETTINGS_NOT_SAVED_KEY_SAVED",
         "SETTINGS_POLICY_REQUEST_INVALID",
+        "SETTINGS_SAVED_ACCESS_HELD",
+        "SETTINGS_SAVED_ACCESS_UNPROVEN",
+        "SETTINGS_UNCONFIRMED_HELD_UNTIL_RESTART",
         "SHELL_LAUNCH_METADATA_INVALID",
         "SUMMARY_CHECKPOINT_REFUSED",
         "SUMMARY_CHECK_REFUSED",
@@ -770,6 +790,7 @@
         "coding_task_operation_read",
         "coding_task_status",
         "coding_task_stop",
+        "computer.keep-settings",
         "confinement_policy",
         "context_session_job_failed",
         "context_upload_refused",
@@ -1401,6 +1422,17 @@
         "Terminal",
         "committed"
       ]
+    },
+    {
+      "why": "Names Chat's recovery admits in a closed profile's Computer root, which the release's Access Store writes itself. Recovery reads none of them and writes nothing.",
+      "added": [
+        "computer-connection-check-history.json",
+        "computer-connection-check-history.present",
+        "computer-connection-check.json",
+        "computer-connection-check.present",
+        "computer-stop-prerequisite.json",
+        "computer-stop-prerequisite.present"
+      ]
     }
   ],
   "chat-handoff": [
@@ -1751,6 +1783,19 @@
     {
       "why": "Text of the implementation: a path segment, a set of characters, a layout or an operation name. No file holds it as a value.",
       "added": ["linux"]
+    },
+    {
+      "why": "Text of the implementation: error codes a failed call is compared with, states of the marker read, identifiers, and the name of the Access Store's lock, which the desktop only reads and the release writes itself.",
+      "added": [
+        "ENOENT",
+        "ENOTDIR",
+        "absent",
+        "computer-access.lock",
+        "directory",
+        "parent",
+        "partial",
+        "written"
+      ]
     }
   ],
   "file-names": [
@@ -1765,6 +1810,14 @@
     {
       "why": "A method of the pipe, not a file.",
       "added": ["computer.custody.claim"]
+    },
+    {
+      "why": "The name of a saved conversation that was set aside and not yet told of. The release reads only the record's own name and leaves this file where it is.",
+      "added": [".untold.json"]
+    },
+    {
+      "why": "The mark of access that the owner took away and that is not known as saved. It is stored beside config.json as a version, a flag and copies of the settings document. The release opens config.json by its own name, neither reads nor removes this file, and copies it with its folder in a backup.",
+      "added": ["resume-held"]
     }
   ],
   "computer-fence": [

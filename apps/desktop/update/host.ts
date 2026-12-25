@@ -93,6 +93,8 @@ export type InstalledUpdateHostPorts = Readonly<{
   taskMutations(): Pick<TaskMutationGate, "tryEnter">;
   /** Go's owner of the connector; null where no core runs. */
   connection(): Pick<ConnectionBridge, "stop" | "resume"> | null;
+  /** No Stop of the owner is without a done answer. */
+  stopsAnswered(): boolean;
   routes(): Iterable<UpdateRoute>;
   // Every task change sent so far has ended and none is in doubt.
   saved(): Promise<boolean>;
@@ -274,6 +276,11 @@ export function createInstalledUpdateHost(host: InstalledUpdateHostPorts) {
           // drain: it is told again and asked once more.
           const callOff = async (told: boolean): Promise<void> => {
             if (drain === undefined) return;
+            // The owner wants no connector, whatever became of his Stop.
+            if (!host.stopsAnswered()) {
+              host.stage("update-abort-connector-resume-refused");
+              return;
+            }
             if (!told) await host.admission.told();
             const asked = drain;
             const ask = async () =>
@@ -488,6 +495,8 @@ export async function withInstalledStartupFence<Update, T>(
     update: Update,
     verify: () => Promise<boolean>,
     lease: PromotionLeaseHandle,
+    // False for a relaunch: it is observed before the lease is held.
+    observedInLease: boolean,
   ) => Promise<T>,
   promotion: typeof withStartupPromotionLease = withStartupPromotionLease,
 ): Promise<T> {
@@ -499,6 +508,6 @@ export async function withInstalledStartupFence<Update, T>(
   );
   const relaunch = explicit ? await observe() : undefined;
   return promotion(userData, generation, async (verify, lease) =>
-    start(explicit ? relaunch! : await observe(), verify, lease),
+    start(explicit ? relaunch! : await observe(), verify, lease, !explicit),
   );
 }

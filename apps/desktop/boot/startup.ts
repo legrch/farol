@@ -7,14 +7,16 @@ import { createConfigurationService } from "../configuration/service";
 import { createSequence } from "../host/sequence";
 import { createStartup } from "../host/startup";
 import { traceStartupQuit } from "../quit/listen";
-import { presentLaunch } from "../shell/present";
+import { admitBehindSplash, presentLaunch } from "../shell/present";
+import { quitOnLastWindow } from "../window/listen";
 import { withInstalledStartupFence } from "../update/host";
 import { createUpdateRelaunchObserver } from "../update/relaunch";
 import type { DesktopBase } from "./base";
 import type { Admission, DesktopSteps } from "./steps";
 import { startOwners } from "./owners";
-import { followWindow, presentDesktop } from "./present";
+import { presentDesktop, warmBrowser } from "./present";
 import { recoverChat } from "./recover";
+import { composeRestart } from "./restart";
 import { armQuit, armSignals, resumeConnector } from "./quit";
 
 // The primary instance's startup, in order: admission behind the promotion
@@ -61,12 +63,13 @@ async function admitStartup(
   };
 }
 
-async function openConfiguration(base: DesktopBase) {
+async function openConfiguration(base: DesktopBase, done: DesktopSteps) {
   const { cells } = base;
   const { statePaths } = base.environment;
   const configuration = createConfigurationService({
     root: statePaths().state,
     desktopGoCore: cells.desk.goCore.get,
+    unanswered: done.desktopAuthority.unanswered,
   });
   cells.desk.configuration.set(configuration);
   await runDesktopStartupBoundary("configuration", () =>
@@ -93,25 +96,34 @@ export async function startDesktop(
     phase: cells.quit.tracePhase.get,
   });
   done.instance().listenForSecondInstance();
-  // Admission has no window and can take minutes after an update: a launch of
-  // the running app in that time shows that Farol is starting.
-  const answerLaunch = () => done.showStartupSplash();
-  app.on("activate", answerLaunch);
-  const admission = await admitStartup(base, done, primaryInstanceLock);
-  app.removeListener("activate", answerLaunch);
+  // Stands before anything is shown: until someone listens, Electron quits when
+  // the last window closes.
+  quitOnLastWindow(app, process.platform);
+  // The splash comes first. It is presentation alone and needs neither the lease
+  // nor admission, which measures the whole installed package and can take
+  // minutes after an update.
+  await app.whenReady();
+  presentLaunch({
+    platform: process.platform,
+    setDockIcon: () => {
+      app.dock?.setIcon(done.desktopBrandImage());
+    },
+    showStartupSplash: done.showStartupSplash,
+  });
+  const admission = await admitBehindSplash({
+    platform: process.platform,
+    admit: () => admitStartup(base, done, primaryInstanceLock),
+    closeStartupSplash: done.closeStartupSplash,
+  });
+  done.connectorStops.previousRun(admission.previousHostAdmissionReady);
   // Armed before the first owner opens: from here a Quit drains them instead of
   // exiting under them, and `proceed` ends startup at its next step.
   const startup = createSequence(() => done.desktopAdmission.quitInProgress);
   const { proceed } = startup;
   armQuit(base, done, startup, admission);
+  // A restart of a lost engine runs in the same sequence, once startup ended.
+  const engine = composeRestart(base, done, admission, startup);
   await startup.run(async () => {
-    presentLaunch({
-      platform: process.platform,
-      setDockIcon: () => {
-        app.dock?.setIcon(done.desktopBrandImage());
-      },
-      showStartupSplash: done.showStartupSplash,
-    });
     // N03/D2: the run marker is this generation's first durable runtime obligation and the
     // last thing it removes — only after a quit whose drain was confirmed (see
     // the quit drain's `record` below and `run-marker.ts`). A promotion that
@@ -123,9 +135,16 @@ export async function startDesktop(
     // unnoticed.
     // The startup lease has been released before configuration and ordinary
     // admission take the same lease. No nested owner or second lock is used.
-    const configuration = await openConfiguration(base);
+    const configuration = await openConfiguration(base, done);
     proceed();
-    await startOwners(base, done, admission, configuration, proceed);
+    await startOwners(
+      base,
+      done,
+      admission,
+      configuration,
+      engine.follow,
+      proceed,
+    );
     proceed();
     await recoverChat(base, done, admission, configuration, proceed);
     proceed();
@@ -134,7 +153,7 @@ export async function startDesktop(
     // The recovery of the execution fence and the local runtime are there now.
     await done.desktopFacts.changed();
     proceed();
-    followWindow(base, done);
+    warmBrowser(base);
     armSignals(base, done, quitSignals);
     // A reboot can renumber the startup volume; with path-bound approval that
     // no longer refuses calls, so the connector resumes normally. A folder that
@@ -144,4 +163,5 @@ export async function startDesktop(
     proceed();
     resumeConnector(base, done, admission, driftSettled);
   });
+  engine.startupFinished();
 }

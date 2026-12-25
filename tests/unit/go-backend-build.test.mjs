@@ -69,7 +69,7 @@ catch (error) { process.stdout.write(JSON.stringify({ error: error.message })); 
 }
 
 const MODULE = "github.com/legrch/farol";
-const SYMBOL = `${MODULE}/boot.BuildID`;
+const SYMBOL = `${MODULE}/apps/engine/boot.BuildID`;
 const platform = { goos: "darwin", goarch: "arm64" };
 const owned = [];
 const quote = (text) => `'${text.replaceAll("'", "'\\''")}'`;
@@ -87,7 +87,19 @@ function git(root, ...args) {
 }
 
 const moduleVersions = [
-  ["github.com/google/go-cmp", "v0.6.0", "1.13"],
+  [
+    "connectrpc.com/connect/v2",
+    "v2.2.0",
+    "1.26.0",
+    "require github.com/google/go-cmp v0.7.0\n",
+  ],
+  ["github.com/google/go-cmp", "v0.7.0", "1.21"],
+  [
+    "github.com/legrch/netgex",
+    "v1.12.0",
+    "1.27.0",
+    "require (\n\tconnectrpc.com/connect/v2 v2.2.0\n\tgo.opentelemetry.io/otel v1.47.0\n)\n",
+  ],
   [
     "github.com/m-mizutani/gt",
     "v0.1.0",
@@ -100,8 +112,9 @@ const moduleVersions = [
     "1.24",
     "require (\n\tgithub.com/google/go-cmp v0.6.0\n\tgithub.com/m-mizutani/gt v0.1.0\n)\n",
   ],
-  ["golang.org/x/sys", "v0.35.0", "1.23.0"],
-  ["golang.org/x/text", "v0.28.0", "1.23.0"],
+  ["golang.org/x/sys", "v0.50.0", "1.26.0"],
+  ["golang.org/x/text", "v0.44.0", "1.26.0"],
+  ["google.golang.org/protobuf", "v1.36.12", "1.23"],
 ];
 // Test input construction, with a published .mod h1 vector below as an
 // independent anchor. Synthetic ZIP contents are NOT the real Go modules.
@@ -227,7 +240,7 @@ async function moduleFixture(base, options = {}) {
 function binaryInfo(overrides = {}) {
   return {
     GoVersion: "go1.27.3",
-    Path: `${MODULE}/cmd/farol`,
+    Path: `${MODULE}/apps/engine/cmd/farol`,
     Main: { Path: MODULE, Version: "(devel)" },
     Settings: [
       { Key: "-compiler", Value: "gc" },
@@ -246,7 +259,7 @@ function binaryInfo(overrides = {}) {
 // environment, snapshots and refusal/cleanup paths without building/executing
 // Farol. No injected production runner or authentication bypass is exported.
 async function fixture(options = {}) {
-  const entry = options.devControl ? "dev" : "farol";
+  const entry = options.devControl ? "cmd/dev" : "apps/engine/cmd/farol";
   const base = await fs.realpath(
     await fs.mkdtemp(path.join(os.tmpdir(), "farol-go-builder-")),
   );
@@ -254,8 +267,8 @@ async function fixture(options = {}) {
   const root = path.join(base, "repository");
   const sdk = path.join(base, "sdk");
   const log = path.join(base, "commands");
-  await fs.mkdir(path.join(root, "cmd/farol"), { recursive: true });
-  await fs.mkdir(path.join(root, "boot"));
+  await fs.mkdir(path.join(root, "apps/engine/cmd/farol"), { recursive: true });
+  await fs.mkdir(path.dirname(path.join(root, "apps/engine/boot/boot.go")));
   await fs.mkdir(path.join(sdk, "bin"), { recursive: true });
   await fs.mkdir(path.join(sdk, "pkg/tool"), { recursive: true });
   await fs.writeFile(path.join(root, ".gitignore"), "_output/\nignored.go\n");
@@ -264,18 +277,18 @@ async function fixture(options = {}) {
     `module ${MODULE}\n\ngo 1.27.3\n\nrequire (\n${moduleVersions.map(([modulePath, version]) => `\t${modulePath} ${version}\n`).join("")})\n`,
   );
   await fs.writeFile(
-    path.join(root, "cmd/farol/main.go"),
+    path.join(root, "apps/engine/cmd/farol/main.go"),
     "package main\n// committed production entry\n",
   );
   if (options.devControl) {
-    await fs.mkdir(path.join(root, "cmd/dev"));
+    await fs.mkdir(path.join(root, "cmd/dev"), { recursive: true });
     await fs.writeFile(
       path.join(root, "cmd/dev/main.go"),
       "package main\n// committed Dev entry\n",
     );
   }
   await fs.writeFile(
-    path.join(root, "boot/boot.go"),
+    path.join(root, "apps/engine/boot/boot.go"),
     'package boot\nvar BuildID = "development"\n',
   );
   await fs.writeFile(path.join(root, "README.md"), "whole HEAD input\n");
@@ -342,7 +355,7 @@ case "$1" in
       printf '%s\\n' ${quote(options.version ?? "go version go1.27.3 darwin/arm64")}
     else
       ${options.identityAction ?? ""}
-      printf '%s\\n' ${quote(options.rawInfo ?? JSON.stringify(options.info ?? binaryInfo({ Path: `${MODULE}/cmd/${entry}`, Deps: modules.inputs.map(({ modulePath, version }, index) => ({ Path: modulePath, Version: version, Sum: testH1(modules.filesByModule[index]) })) })))}
+      printf '%s\\n' ${quote(options.rawInfo ?? JSON.stringify(options.info ?? binaryInfo({ Path: `${MODULE}/${entry}`, Deps: modules.inputs.map(({ modulePath, version }, index) => ({ Path: modulePath, Version: version, Sum: testH1(modules.filesByModule[index]) })) })))}
     fi ;;
   build)
     [ "$GOTOOLCHAIN" = local ] && [ "$GOENV" = off ] && [ "$GOWORK" = off ]
@@ -351,7 +364,7 @@ case "$1" in
     [ "$GOAUTH" = off ] && [ "$GOVCS" = '*:off' ]
     [ -z "\${GOCACHEPROG:-}" ] && [ -z "\${LD_PRELOAD:-}" ] && [ -z "\${DYLD_INSERT_LIBRARIES:-}" ]
     [ ! -e ignored.go ] && [ ! -e .git ]
-    [ -f cmd/${entry}/main.go ]
+    [ -f ${entry}/main.go ]
     [ -d "$GOMODCACHE" ] && [ -d "$GOCACHE" ] && [ -z "$(ls -A "$GOCACHE")" ]
     [ ! -e "$GOMODCACHE/foreign" ]
     ${modules.inputs
@@ -362,7 +375,7 @@ case "$1" in
     [ "$(stat ${process.platform === "darwin" ? "-f %Lp" : "-c %a"} "$GOMODCACHE/${modulePath}@${version}/go.mod")" = 400 ]`,
       )
       .join("\n")}
-    [ "$*" = ${quote(`build -p=2 -compiler=gc -buildmode=exe -trimpath -buildvcs=false -mod=readonly${options.devControl ? "" : ` -ldflags=-X=${SYMBOL}=${identity.buildId}`}`)}" -o $(dirname \"$TMPDIR\")/${options.devControl ? "dev-control" : "farol-backend"} ./cmd/${entry}" ]
+    [ "$*" = ${quote(`build -p=2 -compiler=gc -buildmode=exe -trimpath -buildvcs=false -mod=readonly${options.devControl ? "" : ` -ldflags=-X=${SYMBOL}=${identity.buildId}`}`)}" -o $(dirname \"$TMPDIR\")/${options.devControl ? "dev-control" : "farol-backend"} ./${entry}" ]
     ${
       options.canonicalizeModuleInfo
         ? modules.inputs
@@ -461,7 +474,7 @@ describe("candidate-local Go backend build contract", () => {
       sourceCommit: f.identity.sourceCommit,
       sourceTreeDigest: f.identity.sourceTreeDigest,
       inputExact: true,
-      entry: "./cmd/farol",
+      entry: "./apps/engine/cmd/farol",
       goVersion: "go1.27.3",
       goToolchainSha256: f.toolchain.treeSha256,
       ...platform,
@@ -597,13 +610,15 @@ describe("candidate-local Go backend build contract", () => {
   it("refuses mutated source snapshot bytes even after compiler success", async () => {
     const f = await fixture({
       buildAction:
-        "chmod 600 cmd/farol/main.go; printf 'changed' >> cmd/farol/main.go",
+        "chmod 600 apps/engine/cmd/farol/main.go; printf 'changed' >> apps/engine/cmd/farol/main.go",
     });
     await refuses(f, "GO_BACKEND_SOURCE_SNAPSHOT_MOVED");
   });
 
   it("refuses additional snapshot files that could change compilation", async () => {
-    const f = await fixture({ buildAction: "printf 'new' > cmd/farol/new.go" });
+    const f = await fixture({
+      buildAction: "printf 'new' > apps/engine/cmd/farol/new.go",
+    });
     await refuses(f, "GO_BACKEND_SOURCE_SNAPSHOT_MOVED");
   });
 
@@ -638,7 +653,7 @@ describe("candidate-local Go backend build contract", () => {
       ],
     },
     { Settings: [...binaryInfo().Settings, { Key: "GOOS", Value: "darwin" }] },
-    // A tagged build, the updater's Linux desk seam among them (pkg/desk).
+    // A tagged build, the updater's Linux desk seam among them (pkg/trace).
     {
       Settings: [
         ...binaryInfo().Settings,
@@ -831,10 +846,10 @@ describe("explicit committed-sum-bound offline module inputs", () => {
       ),
     ).toMatchObject({
       modulePath: "golang.org/x/sys",
-      version: "v0.35.0",
+      version: "v0.50.0",
       fileCount: 5,
-      // Published Go .mod vector for v0.35.0, not a caller ziphash claim.
-      modH1: "h1:BJP2sWEmIv4KK5OTEluFJCKSidICx8ciO85XgH3Ak8k=",
+      // Published Go .mod vector for v0.50.0, not a caller ziphash claim.
+      modH1: "h1:hNLxWAXmnKAxqDtdwIYC4bM9oQPEecfsnNMuSxOs3og=",
     });
     for (const [i, input] of f.modules.inputs.entries()) {
       expect(first.dependencies[i].zipSha256).toBe(
@@ -877,7 +892,7 @@ describe("explicit committed-sum-bound offline module inputs", () => {
   it("needs no caller ziphash and derives the owned cache claim from authenticated ZIP bytes", async () => {
     const f = await fixture();
     for (const input of f.options.moduleInputs) delete input.zipHashPath;
-    expect((await buildGoBackend(f.options)).dependencies).toHaveLength(5);
+    expect((await buildGoBackend(f.options)).dependencies).toHaveLength(8);
   });
 
   it.each([undefined, [], [{}]])(
@@ -890,7 +905,7 @@ describe("explicit committed-sum-bound offline module inputs", () => {
   );
   it.each([
     { modulePath: "golang.org/x/tools" },
-    { version: "v0.36.0" },
+    { version: "v2.3.0" },
     { zipPath: "relative.zip" },
     { contentRoot: "/some/../redirect" },
     { ziphash: "forged unbound claim" },
@@ -917,8 +932,8 @@ describe("explicit committed-sum-bound offline module inputs", () => {
       f,
       "go.mod",
       (await fs.readFile(path.join(f.root, "go.mod"), "utf8")).replace(
-        "v0.35.0",
-        "v0.36.0",
+        "v0.50.0",
+        "v0.51.0",
       ),
     );
     await inputRefuses(f, "MODULE_GRAPH_UNSUPPORTED");
@@ -1158,9 +1173,9 @@ describe("explicit committed-sum-bound offline module inputs", () => {
       const otherVersion = goVersion === "1.23.0" ? "1.24" : "1.23.0";
       for (const directive of [
         `go ${otherVersion}`,
-        "go 1.27.0",
+        "go 1.28.0",
         "",
-        `go ${goVersion}\ngo 1.27.0`,
+        `go ${goVersion}\ngo 1.28.0`,
       ]) {
         const f = await fixture({
           modOverrides: { [index]: `module ${modulePath}\n\n${directive}\n` },
@@ -1171,11 +1186,11 @@ describe("explicit committed-sum-bound offline module inputs", () => {
   );
   it.each([
     { Path: "golang.org/x/tools", Version: "v0.35.0", Sum: "forged" },
-    { Path: "golang.org/x/sys", Version: "v0.36.0", Sum: "forged" },
-    { Path: "golang.org/x/sys", Version: "v0.35.0", Sum: "forged" },
+    { Path: "golang.org/x/sys", Version: "v0.51.0", Sum: "forged" },
+    { Path: "golang.org/x/sys", Version: "v0.50.0", Sum: "forged" },
     {
       Path: "golang.org/x/sys",
-      Version: "v0.35.0",
+      Version: "v0.50.0",
       Replace: { Path: "/outside" },
     },
   ])(
@@ -1188,11 +1203,11 @@ describe("explicit committed-sum-bound offline module inputs", () => {
   it.each([
     "printf moved >> @MOD@/lib/source.go",
     "printf moved >> @ZIP@",
-    'chmod 600 "$GOMODCACHE/golang.org/x/sys@v0.35.0/lib/source.go"; printf moved >> "$GOMODCACHE/golang.org/x/sys@v0.35.0/lib/source.go"',
+    'chmod 600 "$GOMODCACHE/golang.org/x/sys@v0.50.0/lib/source.go"; printf moved >> "$GOMODCACHE/golang.org/x/sys@v0.50.0/lib/source.go"',
     'printf foreign > "$GOMODCACHE/foreign"',
-    'printf moved > "$GOMODCACHE/cache/download/golang.org/x/sys/@v/v0.35.0.info.tmp"; mv "$GOMODCACHE/cache/download/golang.org/x/sys/@v/v0.35.0.info.tmp" "$GOMODCACHE/cache/download/golang.org/x/sys/@v/v0.35.0.info"',
-    'rm "$GOMODCACHE/cache/download/golang.org/x/sys/@v/v0.35.0.info"',
-    'touch "$GOMODCACHE/cache/download/golang.org/x/sys/@v/v0.35.0.lock"',
+    'printf moved > "$GOMODCACHE/cache/download/golang.org/x/sys/@v/v0.50.0.info.tmp"; mv "$GOMODCACHE/cache/download/golang.org/x/sys/@v/v0.50.0.info.tmp" "$GOMODCACHE/cache/download/golang.org/x/sys/@v/v0.50.0.info"',
+    'rm "$GOMODCACHE/cache/download/golang.org/x/sys/@v/v0.50.0.info"',
+    'touch "$GOMODCACHE/cache/download/golang.org/x/sys/@v/v0.50.0.lock"',
   ])(
     "refuses original input or owned cache movement after compiler success: %s",
     async (buildAction) => {
@@ -1251,7 +1266,7 @@ describe("explicit committed-sum-bound offline module inputs", () => {
   it("allows authenticated upstream metadata requirements without provisioning extra modules", async () => {
     const f = await fixture({
       modOverrides: {
-        4: "module golang.org/x/text\n\ngo 1.23.0\nrequire golang.org/x/tools v0.35.0 // unused tool-only graph in this fixture\n",
+        6: "module golang.org/x/text\n\ngo 1.26.0\nrequire golang.org/x/tools v0.35.0 // unused tool-only graph in this fixture\n",
       },
     });
     expect(

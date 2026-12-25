@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 
 // Independent observations of native Go JSON, not DTO inputs, boot authority,
 // journal replay or an import of a production adapter. Zero values below follow
-// modules/chat/{domain/turn,app/port}; a changed raw schema fails closed.
+// apps/engine/modules/chat/{domain/turn,app/port}; a changed raw schema fails closed.
 const uuid =
   /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u;
 const id = (value) =>

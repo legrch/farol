@@ -5,7 +5,6 @@ import type {
 import type {
   DirectChatStart,
   GoReadonlyConversation,
-  PendingChatGptAttachmentTask,
   PendingChatGptReadonlyTask,
 } from "../configuration/ports";
 import type { Cell } from "../host/cell";
@@ -32,19 +31,16 @@ const naming: ReadonlySet<ProductConfigurationCommand["kind"]> = new Set([
   "chatgpt.approve-readonly-account",
   "chatgpt.submit-readonly-task",
   "chatgpt.cancel-readonly-task",
-  "chatgpt.cancel-attachment-task",
 ]);
 // What gives a preview up, which its engine did by ending.
 const giving: ReadonlySet<ProductConfigurationCommand["kind"]> = new Set([
   "chatgpt.cancel-readonly-task",
-  "chatgpt.cancel-attachment-task",
 ]);
 
 export type LostChatPorts = Readonly<{
   conversation: Cell<GoReadonlyConversation | null>;
   directStart: Cell<DirectChatStart | null>;
   readonlyTask: Cell<PendingChatGptReadonlyTask | null>;
-  attachmentTask: Cell<PendingChatGptAttachmentTask | null>;
   configurationFailure: (
     error: "CHATGPT_CONVERSATION_UNCONFIRMED",
   ) => ProductConfigurationResult;
@@ -52,7 +48,7 @@ export type LostChatPorts = Readonly<{
 }>;
 
 export function createLostChat(ports: LostChatPorts) {
-  const { conversation, directStart, readonlyTask, attachmentTask } = ports;
+  const { conversation, directStart, readonlyTask } = ports;
   // For the whole run: a late copy of a command may come at any time.
   const sent = new Set<string>();
   const unsent = new Set<string>();
@@ -67,14 +63,12 @@ export function createLostChat(ports: LostChatPorts) {
     engineReplaced(): void {
       const held = conversation.get()?.operationId;
       if (held !== undefined) sent.add(held);
-      // An attachment preview leaves its place before anything of it is sent.
-      for (const preview of [readonlyTask.get(), attachmentTask.get()])
-        if (preview && !sent.has(preview.operationId))
-          unsent.add(preview.operationId);
+      const preview = readonlyTask.get();
+      if (preview && !sent.has(preview.operationId))
+        unsent.add(preview.operationId);
       conversation.set(null);
       directStart.set(null);
       readonlyTask.set(null);
-      attachmentTask.set(null);
     },
     /** The answer to a command about what went with its engine; else null. */
     answer(

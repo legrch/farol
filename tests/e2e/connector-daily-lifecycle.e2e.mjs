@@ -700,17 +700,12 @@ async function ownTunnel(run, receipt) {
   return run.tunnels.at(-1);
 }
 async function setup(run) {
-  await configure(run, { kind: "connector.select-client" });
+  await configure(run, { kind: "connector.discover-client" });
   const selected = await settings(run);
   assert.equal(
     selected.connectors.secureMcp.tunnelClient.executablePath,
     run.tunnelExecutable,
   );
-  await configure(run, {
-    kind: "connector.configure",
-    tunnelId: "daily_owned_fixture",
-    runtimeKey: "synthetic-daily-owned-runtime-key",
-  });
   const added = await configure(run, {
     kind: "computer.add-workspace",
     access: "read",
@@ -719,7 +714,13 @@ async function setup(run) {
     kind: "computer.verify-workspace",
     workspaceId: added.evidence.workspaceId,
   });
-  await configure(run, { kind: "connector.start" });
+  await configure(run, {
+    kind: "connector.save-and-connect",
+    operationId: randomUUID(),
+    buildId: build.buildId,
+    tunnelId: "daily_owned_fixture",
+    runtimeKey: "synthetic-daily-owned-runtime-key",
+  });
   const current = await settings(run);
   assert.equal(current.computer.workspaces.length, 1);
   assert.equal(current.computer.workspaces[0].root, run.workspace);

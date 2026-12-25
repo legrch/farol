@@ -32,11 +32,14 @@ export async function provisionGoInputs() {
   if ((await measureGoToolchain(root)) !== approval.treeSha256)
     throw Error("CI_GO_SDK_DIGEST_MISMATCH");
   const moduleInputs = [
-    ["github.com/google/go-cmp", "v0.6.0"],
+    ["connectrpc.com/connect/v2", "v2.2.0"],
+    ["github.com/google/go-cmp", "v0.7.0"],
+    ["github.com/legrch/netgex", "v1.12.0"],
     ["github.com/m-mizutani/gt", "v0.1.0"],
     ["github.com/m-mizutani/masq", "v0.2.3"],
-    ["golang.org/x/sys", "v0.35.0"],
-    ["golang.org/x/text", "v0.28.0"],
+    ["golang.org/x/sys", "v0.50.0"],
+    ["golang.org/x/text", "v0.44.0"],
+    ["google.golang.org/protobuf", "v1.36.12"],
   ].map(([modulePath, version]) => {
     const result = JSON.parse(
       go("mod", "download", "-json", `${modulePath}@${version}`),

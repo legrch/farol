@@ -192,7 +192,7 @@ describe("installer custody lock", () => {
 // file of bytes stands between them: custody_test.go reads the same one.
 describe("a settled installer record", () => {
   const fixture = new URL(
-    "../../../modules/release/infra/native/install/testdata/installer-custody-record.json",
+    "../../engine/modules/release/infra/native/install/testdata/installer-custody-record.json",
     import.meta.url,
   );
   const profile =

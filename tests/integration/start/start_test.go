@@ -3,7 +3,8 @@
 // tests/integration/connector-start-cases.test.ts: every command must answer the
 // same code, send and record in the same order and leave the same settings
 // bytes. The settings owner and its file are the real ones; every other port is
-// scripted by the row.
+// scripted by the row. One row was since edited by hand: the owner's start over
+// an original stop is answered AUTHORITY_STOP_UNFINISHED.
 package start_test
 
 import (
@@ -20,18 +21,18 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/modules/computer/app/ports/client"
-	"github.com/legrch/farol/modules/computer/app/ports/repo"
-	owner "github.com/legrch/farol/modules/computer/app/services/settings"
-	service "github.com/legrch/farol/modules/computer/app/services/start"
-	adapter "github.com/legrch/farol/modules/computer/desktop/start"
-	connector "github.com/legrch/farol/modules/computer/domain/connector"
-	"github.com/legrch/farol/modules/computer/domain/document"
-	journal "github.com/legrch/farol/modules/computer/domain/journal"
-	"github.com/legrch/farol/modules/computer/domain/settings"
-	store "github.com/legrch/farol/modules/computer/infra/repos/settings"
-	"github.com/legrch/farol/pkg/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
+	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
+	adapter "github.com/legrch/farol/apps/engine/modules/computer/desktop/start"
+	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 )
 
 const (
@@ -350,6 +351,7 @@ func (s session) Binding() (connector.Binding, bool) {
 	}
 	return *s.d.binding, true
 }
+func (session) LimitReached(context.Context) (time.Time, bool) { return time.Time{}, false }
 
 func (s session) Last() connector.Session {
 	binding, open := s.Binding()
