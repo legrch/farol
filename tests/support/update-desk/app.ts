@@ -103,6 +103,7 @@ async function run() {
     taskMutations: { inFlight: no, tryEnter: () => ({ release: none }) },
     taskOwner: { saved: async () => true },
     startupStage: (stage: string) => tell({ stage }),
+    recentEnds: () => [],
     instance: () => ({ listenForSecondInstance: none }),
     showStartupSplash: none,
     reportOwnedBackendLifecycle: none,
@@ -169,7 +170,13 @@ async function run() {
       e2eTunnelClientExecutable: () => undefined,
     }),
   );
-  Object.assign(done, composeServices(base, done, { applyLayout: none }));
+  Object.assign(
+    done,
+    composeServices(base, done, {
+      applyLayout: none,
+      stopsAnswered: () => done.connectorStops.answered(),
+    }),
+  );
   Object.assign(done, composeConfiguration(base, done));
 
   let shown = "";
