@@ -813,7 +813,7 @@ supervisor.
 
 **Qualified on macOS 27.0.1, build `26A434`, arm64.** `tooling/shell-platform.json`
 pins these files as `macos-26A434-arm64-engine-watchdog-v30`. On 25 December 2026
-these commands passed on the owner's Mac outside any sandbox at `26d80cda8`, and so
+these commands passed on the owner's Mac outside any sandbox at `64f23fb22`, and so
 did `task dev:test:tools`, which runs Shell and Git through the built engine:
 
 ```sh
