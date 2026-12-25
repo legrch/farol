@@ -1210,13 +1210,3 @@ Production translations and output profiles remain
 unqualified. External Responses new-user-turn delivery/settlement and selected
 Codex compatibility are separate from this UI journey. No second registry or
 model engine is added.
-
-## Chat submission observation
-
-`chat.conversation.submission` reports the actual owner snapshot as
-`not-dispatched`, `intent-committed` or `unknown`, bound to the exact handle and
-backend generation. None permits releasing an external replay guard. In
-particular, a queued or prepared handle can report `not-dispatched` and still
-perform its original Send later. Lost intent/Send replies remain unknown; even a
-known browser `NotSent` after durable intent remains `intent-committed`. These
-read methods cannot withdraw a handle or grant a replacement request.

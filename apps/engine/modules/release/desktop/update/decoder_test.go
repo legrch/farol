@@ -78,13 +78,15 @@ func TestEveryKindHasItsOwnClosedAnswer(t *testing.T) {
 func TestAnswersWithTheFieldsOfAnotherResultAreRefused(t *testing.T) {
 	refused := map[rules.EffectKind][]string{
 		rules.Publish:         {`{"result":"done","code":"X"}`},
-		rules.Retain:          {`{"result":"done","code":"UPDATE_OFFLINE"}`, `{"result":"lost","recovery":"required"}`, `{"result":"refused","code":"UPDATE_OFFLINE"}`, `{"result":"refused","recovery":"required"}`},
+		rules.Retain:          {`{"result":"done","code":"UPDATE_OFFLINE"}`, `{"result":"lost","recovery":"required"}`, `{"result":"refused","code":"UPDATE_OFFLINE"}`, `{"result":"refused","recovery":"required"}`, `{"result":"refused","code":"UPDATE_OFFLINE","recovery":"unstated","retryAt":"1900000600000"}`},
 		rules.RecoverRetained: {`{"result":"restored"}`, `{"result":"restored","restored":{},"code":"X"}`, `{"result":"lost","restored":{}}`, `{"result":"refused","code":"UPDATE_OFFLINE","recovery":"unstated","restored":{}}`},
 		rules.Discover: {
 			`{"result":"found"}`, `{"result":"lost","found":{"available":false}}`, `{"result":"found","found":{"available":true}}`,
 			`{"result":"found","found":{"available":false,"version":"2.0.0"}}`, `{"result":"found","found":{"available":false,"notes":"n"}}`,
+			`{"result":"found","found":{"available":false},"retryAt":"1900000600000"}`, `{"result":"lost","retryAt":"1900000600000"}`,
+			`{"result":"refused","code":"UPDATE_OFFLINE","recovery":"unstated","retryAt":1900000600000}`,
 		},
-		rules.Transfer:        {`{"result":"staged"}`, `{"result":"staged","package":{"handle":"h"}}`, `{"result":"lost","code":"X"}`},
+		rules.Transfer:        {`{"result":"staged"}`, `{"result":"staged","package":{"handle":"h"}}`, `{"result":"lost","code":"X"}`, `{"result":"lost","retryAt":"1900000600000"}`},
 		rules.Apply:           {`{"result":"accepted","code":"UPDATE_OFFLINE"}`, `{"result":"blocked"}`, `{"result":"unknown"}`, `{"result":"lost","code":"UPDATE_OFFLINE"}`},
 		rules.DescribeNotice:  {`{"result":"notice"}`, `{"result":"lost","notice":{"key":"k","seen":true}}`},
 		rules.ReadAutomatic:   {`{"result":"confirmed"}`, `{"result":"confirmed","enabled":true,"code":"UPDATE_OFFLINE"}`, `{"result":"blocked"}`, `{"result":"refused","code":"UPDATE_WRITE_REFUSED"}`},
@@ -98,6 +100,16 @@ func TestAnswersWithTheFieldsOfAnotherResultAreRefused(t *testing.T) {
 			if answer, ok := decodeAnswer(kind, json.RawMessage(body)); ok {
 				t.Errorf("%s admits %s as %#v", kind, body, answer)
 			}
+		}
+	}
+}
+
+// A refused search or download may say when to ask again.
+func TestARefusalMayNameItsEnd(t *testing.T) {
+	for _, kind := range []rules.EffectKind{rules.Discover, rules.Transfer, rules.Import} {
+		answer, ok := decodeAnswer(kind, json.RawMessage(`{"result":"refused","code":"UPDATE_OFFLINE","recovery":"unstated","retryAt":"1900000600000"}`))
+		if !ok || answer != (rules.Refused{Code: "UPDATE_OFFLINE", Recovery: rules.Unstated}) {
+			t.Errorf("%s: %#v %v", kind, answer, ok)
 		}
 	}
 }

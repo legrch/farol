@@ -104,8 +104,5 @@ the shape of `connector.configure`, though it never sends it.
   `WORKSPACE_COMMAND_UNAVAILABLE` and never reaches them. They were kept for that
   build on purpose.
 - The Agent, the model endpoint and the Codex task route.
-- `computer.settings.policy`: no part of the product asks it. It replays the
-  recorded rows for the contract tests, and leaves the wire when those tests ask
-  Go in another way.
 
 [References](README.md) · [Documentation](../README.md)

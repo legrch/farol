@@ -118,7 +118,8 @@ func discovery(raw json.RawMessage) (rules.Answer, bool) {
 	if !read("ReleaseUpdateDiscoverAnswer", raw, &body) {
 		return nil, false
 	}
-	said := body.Code != nil || body.Recovery != nil
+	// Only a refusal names when to ask again. No rule reads it yet.
+	said := body.Code != nil || body.Recovery != nil || body.RetryAt != nil
 	switch {
 	case body.Result == "refused":
 		return refusal(body.Code, body.Recovery, body.Found != nil)
@@ -146,7 +147,7 @@ func staging(raw json.RawMessage) (rules.Answer, bool) {
 	if !read("ReleaseUpdateStageAnswer", raw, &body) {
 		return nil, false
 	}
-	said := body.Code != nil || body.Recovery != nil
+	said := body.Code != nil || body.Recovery != nil || body.RetryAt != nil
 	switch {
 	case body.Result == "refused":
 		return refusal(body.Code, body.Recovery, body.Package != nil)

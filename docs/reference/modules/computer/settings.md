@@ -26,8 +26,8 @@ The approval rows in `tests/fixtures/computer-approval-cases.json` and the
 settings rows in `tests/fixtures/computer-settings-cases.json` were recorded while
 TypeScript still decided and are frozen; only the
 guidance text of an unknown outcome has changed since. The
-domain tests replay both, and `tests/contract/settings-policy.test.ts` asks the
-settings and connector rows of a real `farol serve`.
+domain tests replay both, and `desktop/policy` replays the settings and connector
+rows through its own decoding and spelling.
 
 ## How the desktop asks
 
@@ -117,10 +117,6 @@ back by a Quit that claims after it: a withdrawal of drifted folder checks sent
 just before may still be written. A guarded edit and the updater
 exclude each other through the kernel lock of `promotion.lease` in the state
 directory.
-
-`computer.settings.policy` remains a read of these rules over facts the caller
-sends. The desktop asks nothing of it: only the contract tests do, to replay the
-recorded rows over the wire.
 
 The approval derivation and consent digest are not on this wire: they change no
 record.

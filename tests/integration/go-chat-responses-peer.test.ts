@@ -187,7 +187,7 @@ describe("controlled real-Go Chat peer", () => {
           expect(
             frames.some((frame) => frame.kind === "response.completed"),
           ).toBe(false);
-          expect((await peer.chat.submission(handle)).state).toBe("unknown");
+          expect((await peer.chat.state(handle)).phase).toBe("unknown");
         }
       } finally {
         const receipt = await peer.close();

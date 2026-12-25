@@ -15,13 +15,8 @@ export class RecoveryArchiveReader {
   constructor(
     private readonly client: Pick<Client, "request">,
     context: Context,
-    private readonly namespace:
-      "chat.archive" | "chat.retired" = "chat.archive",
   ) {
-    if (
-      (namespace !== "chat.archive" && namespace !== "chat.retired") ||
-      !validate("Context", context)
-    )
+    if (!validate("Context", context))
       throw new BridgeError("refused", "invalid_archive_context");
     this.context = Object.freeze({ ...context });
   }
@@ -57,7 +52,7 @@ export class RecoveryArchiveReader {
   }
   async list(after: string): Promise<ChatArchivePage> {
     const page = (await this.query(
-      `${this.namespace}.list`,
+      "chat.retired.list",
       "ChatArchiveListRequest",
       "ChatArchivePage",
       { after },
@@ -77,7 +72,7 @@ export class RecoveryArchiveReader {
   }
   async read(key: string, digest: string): Promise<ChatArchiveReply> {
     const reply = (await this.query(
-      `${this.namespace}.read`,
+      "chat.retired.read",
       "ChatArchiveReadRequest",
       "ChatArchiveReply",
       { key, digest },
