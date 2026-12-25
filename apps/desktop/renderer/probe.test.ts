@@ -399,7 +399,12 @@ it.each([
   [
     "refused",
     "CONNECTION_CHECK_ALREADY_ATTEMPTED",
-    "Reconnect to prepare a new challenge: choose Prepare new test in Setup under Add to ChatGPT",
+    "In Setup under Connect this Mac, choose Disconnect, then Connect.",
+  ],
+  [
+    "refused",
+    "CONNECTION_CHECK_OWNER_CHANGED",
+    "In Setup under Connect this Mac, choose Disconnect, then Connect.",
   ],
   ["refused", "CONNECTION_CHECK_BLOCKED", "quit and reopen Farol"],
 ] as const)(
