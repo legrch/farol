@@ -847,6 +847,14 @@ func TestReadRangeOfALargeFile(t *testing.T) {
 		t.Fatalf("%+v %v", out, err)
 	}
 
+	// A mark is one only at the start of the file.
+	put(t, d, "mark.txt", []byte("\ufeffab\ufeffcd"))
+	for offset, want := range map[uint64]string{0: "ab\ufeffcd", 5: "\ufeffcd"} {
+		if out, err = read("mark.txt", offset, 16); err != nil || out.Text != want {
+			t.Fatalf("%d: %+v %v", offset, out, err)
+		}
+	}
+
 	put(t, d, "binary", []byte("a\x00b"))
 	put(t, d, "cut.txt", []byte("ab\xc3"))
 	put(t, d, ".env", []byte("synthetic"))
