@@ -8,10 +8,13 @@ import "github.com/legrch/farol/apps/engine/modules/release/domain/selection"
 type Reason string
 
 const (
-	ReasonAddress   Reason = "invalid_url"
-	ReasonRedirect  Reason = "redirect"
-	ReasonStatus    Reason = "http_status"
-	ReasonNetwork   Reason = "network"
+	ReasonAddress  Reason = "invalid_url"
+	ReasonRedirect Reason = "redirect"
+	ReasonStatus   Reason = "http_status"
+	ReasonNetwork  Reason = "network"
+	// ReasonTrust is a request not made, because the environment names other
+	// certificates to trust than the system's.
+	ReasonTrust     Reason = "trust"
 	ReasonCancelled Reason = "cancelled"
 	ReasonTimeout   Reason = "timeout"
 	ReasonLength    Reason = "content_length"

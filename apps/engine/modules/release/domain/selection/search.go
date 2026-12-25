@@ -22,13 +22,15 @@ type Read struct {
 }
 
 // Answer is what became of a Read: the bytes and where they came from, or the
-// refusal the request ended with. RetryAt is when GitHub's limit ends, in
+// refusal the request ended with. Reason is the diagnostic word beside it, and
+// nothing is decided from it. RetryAt is when GitHub's limit ends, in
 // milliseconds, zero without one.
 type Answer struct {
 	Body      []byte
 	FinalURL  string
 	Redirects []string
 	Refusal   Refusal
+	Reason    string
 	RetryAt   int64
 }
 
@@ -43,8 +45,10 @@ type Candidate struct {
 
 // Result is the end of a search. Without a refusal, a search for an update that
 // has no Candidate found none; a search for the installed release has Own.
+// Reason is the word that a request which ended the search gave.
 type Result struct {
 	Refusal   Refusal
+	Reason    string
 	RetryAt   int64
 	Candidate *Candidate
 	Own       *Manifest
@@ -112,7 +116,7 @@ func (s *Search) Take(answer Answer) {
 		return
 	}
 	if answer.Refusal != "" {
-		s.result = &Result{Refusal: ended(answer.Refusal), RetryAt: answer.RetryAt}
+		s.result = &Result{Refusal: ended(answer.Refusal), Reason: answer.Reason, RetryAt: answer.RetryAt}
 		return
 	}
 	value, ok := decode(answer.Body)

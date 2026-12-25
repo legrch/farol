@@ -107,7 +107,7 @@ func (c *Client) open(ctx context.Context, url string, limit int64, whole time.D
 		return nil, download.Refuse(selection.NetworkFailure, download.ReasonAddress)
 	}
 	if !trusted() {
-		return nil, download.Refuse(selection.NetworkFailure, download.ReasonNetwork)
+		return nil, download.Refuse(selection.NetworkFailure, download.ReasonTrust)
 	}
 	got, failure := c.ask(ctx, url, whole)
 	if failure != nil {

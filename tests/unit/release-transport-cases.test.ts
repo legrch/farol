@@ -25,7 +25,12 @@ import { createGithubUpdateTransport } from "../../src/modules/release/infra/nat
 // Replays the language-neutral table of how an update request ends through the
 // real HTTPS client. Every name resolves to a local TLS server; its certificate
 // is made here and trusted only by the options this file adds to a request.
-const local = vi.hoisted(() => ({ ca: "", port: 0 }));
+const local = vi.hoisted(() => ({
+  ca: "",
+  port: 0,
+  // Called when the reader takes bytes of an answer.
+  took: () => undefined as void,
+}));
 vi.mock("node:https", async (original) => {
   const actual = await original<typeof import("node:https")>();
   type Get = (
@@ -45,7 +50,15 @@ vi.mock("node:https", async (original) => {
             ? found(null, [{ address: "127.0.0.1", family: 4 }])
             : found(null, "127.0.0.1", 4),
       },
-      answered,
+      (response) => {
+        const read = response.read.bind(response);
+        response.read = (size) => {
+          const bytes: unknown = read(size);
+          if (bytes !== null) local.took();
+          return bytes;
+        };
+        answered?.(response);
+      },
     );
   return { ...actual, get };
 });
@@ -102,9 +115,6 @@ let server: Server;
 let replies: z.infer<typeof Case>["replies"] = [];
 let asked: string[] = [];
 let sent: Record<string, string>[] = [];
-// A cut must reach a reader that already took the bytes before it: Node drops
-// what is still buffered, and then the same cut reads as a lost request.
-let taken: Promise<void> = Promise.resolve();
 
 beforeAll(async () => {
   const folder = mkdtempSync(path.join(tmpdir(), "release-transport-"));
@@ -164,9 +174,11 @@ beforeAll(async () => {
             "\r\n",
           ].join("\r\n"),
         );
+        // A cut must reach a reader that already took the bytes before it: Node
+        // drops what is still buffered, and the cut then reads as a lost request.
+        local.took = () => void socket.end();
         for (const chunk of reply.chunks) socket.write(chunk);
         if (reply.chunks.length === 0) socket.end();
-        else void taken.then(() => socket.end());
       });
     },
   );
@@ -211,11 +223,6 @@ it.each(table.cases)("$name", async (row) => {
     verifyPackage: () => Promise.reject(new Error("no package here")),
   });
   const whole = row.replies.at(-1)?.chunks.join("") ?? "";
-  let took: () => void = () => undefined;
-  taken = new Promise((resolve) => {
-    if (row.left === "empty") took = resolve;
-    else setTimeout(resolve, 25);
-  });
   if (row.left === undefined) {
     const got = await transport.fetchJson(row.url, row.limit);
     expect(got).toEqual(
@@ -224,7 +231,7 @@ it.each(table.cases)("$name", async (row) => {
       })),
     );
   } else {
-    const got = await transport.download(row.url, row.limit, () => took());
+    const got = await transport.download(row.url, row.limit);
     expect(got).toEqual(
       expectedEnd(row.end, () => ({
         handle: expect.stringContaining(path.join(root, "github-updates")),

@@ -30,5 +30,5 @@ func (c *Client) Read(ctx context.Context, read selection.Read) selection.Answer
 }
 
 func refused(failure *download.Failure) selection.Answer {
-	return selection.Answer{Refusal: failure.Refusal, RetryAt: failure.RetryAt}
+	return selection.Answer{Refusal: failure.Refusal, Reason: string(failure.Reason), RetryAt: failure.RetryAt}
 }

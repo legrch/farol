@@ -22,8 +22,8 @@ func TestSearchKeepsItsResult(t *testing.T) {
 func TestSearchTakesNoOtherRefusalFromARequest(t *testing.T) {
 	for given, want := range map[Refusal]Refusal{RateLimited: RateLimited, PackageMismatch: PackageMismatch, FormatNewer: NetworkFailure, "lost": NetworkFailure} {
 		search := Own(Installed{Version: "0.5.9", BuildVersion: "9"}, Stable)
-		search.Take(Answer{Refusal: given, RetryAt: 7})
-		if result, _ := search.Result(); result.Refusal != want || result.RetryAt != 7 {
+		search.Take(Answer{Refusal: given, Reason: "word", RetryAt: 7})
+		if result, _ := search.Result(); result.Refusal != want || result.Reason != "word" || result.RetryAt != 7 {
 			t.Fatalf("%q: %+v", given, result)
 		}
 	}

@@ -247,7 +247,7 @@ func TestSharedCases(t *testing.T) {
 			c.now = func() time.Time { return time.UnixMilli(table.Now) }
 			if row.Left == "" {
 				got := c.Read(t.Context(), selection.Read{URL: row.URL, Limit: row.Limit, Redirected: selection.SourceOf(row.URL) == selection.SourceAsset})
-				if got.Refusal != row.End.Refusal || got.RetryAt != row.End.RetryAt || got.FinalURL != row.End.FinalURL ||
+				if got.Refusal != row.End.Refusal || got.Reason != string(row.End.Reason) || got.RetryAt != row.End.RetryAt || got.FinalURL != row.End.FinalURL ||
 					!slices.Equal(got.Redirects, row.End.Redirects) || string(got.Body) != row.End.Text {
 					t.Errorf("answer = %+v (%s), want %+v", got, got.Body, row.End)
 				}
@@ -299,8 +299,11 @@ func TestOnlyTheSystemIsTrusted(t *testing.T) {
 	for _, name := range trustVariables {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv(name, certificate)
-			if _, failure := server.client().open(t.Context(), page, 100, time.Minute); failure == nil || failure.Reason != download.ReasonNetwork {
+			if _, failure := server.client().open(t.Context(), page, 100, time.Minute); failure == nil || failure.Refusal != selection.NetworkFailure || failure.Reason != download.ReasonTrust {
 				t.Errorf("trust from the environment gave %v", failure)
+			}
+			if got := server.client().Read(t.Context(), read); got.Refusal != selection.NetworkFailure || got.Reason != string(download.ReasonTrust) {
+				t.Errorf("the document request gave %+v", got)
 			}
 		})
 	}
