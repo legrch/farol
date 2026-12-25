@@ -136,9 +136,6 @@ var choices = map[string]choice{
 	}) (settings.Delta, error) {
 		return drift(f, in.Drifted)
 	}),
-	"load": over(func(f facts, _ struct{}) (settings.Delta, error) {
-		return settings.Load(f.saved()), nil
-	}),
 }
 
 func verify(f facts, in verified) (settings.Delta, error) {
