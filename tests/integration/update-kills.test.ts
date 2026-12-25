@@ -133,6 +133,7 @@ async function owner(
   let pending = kill !== undefined;
   let app: App | null = null;
   let consumed = 0;
+  let launches = 0;
   let downloads = 0;
   let restarts = 0;
   let checks = 0;
@@ -181,7 +182,11 @@ async function owner(
         consumed++;
         app = mac.start(opened.slice(opened.indexOf("--args") + 1));
       } else if (helpers(mac).length === 0) app = mac.start();
-      else await delay(20);
+      else {
+        await delay(20);
+        continue;
+      }
+      launches++;
       continue;
     }
     if (!app.messages.some((message) => message.started)) {
@@ -288,6 +293,13 @@ async function owner(
     wrong.push(`${exchanges.length} exchanges for ${restarts} Restarts`);
   if (mac.opened().length > restarts)
     wrong.push(`${mac.opened().length} opens for ${restarts} Restarts`);
+  // A launch searches once, and after that only the owner's check does.
+  const searches = mac.requests().filter((url) => /\/releases\?/u.test(url));
+  const wanted = said.filter((command) => command === '{"kind":"check"}');
+  if (searches.length > launches + wanted.length)
+    wrong.push(
+      `${searches.length} searches for ${launches} launches and ${wanted.length} checks`,
+    );
   const fetched = mac.requests().filter((url) => url.endsWith(".zip")).length;
   if (fetched > downloads)
     wrong.push(`${fetched} downloads, ${downloads} asked for`);

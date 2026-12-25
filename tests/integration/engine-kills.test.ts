@@ -799,7 +799,8 @@ it(
   60_000,
 );
 
-// The ports are scripted, and Go decides on both sides of the kill.
+// The ports are scripted, and Go decides on both sides of the kill. Whether the
+// records hold a package is all that the next engine learns of the lost one.
 it(
   "begins the updater again over the next engine, from the records",
   () =>
@@ -841,6 +842,54 @@ it(
       await next.check(true);
       await searched(next);
       expect(discover).toHaveBeenCalledTimes(2);
+      await next.close();
+      await back(mac, desk);
+      return desk;
+    }),
+  60_000,
+);
+
+it(
+  "asks GitHub nothing over the next engine while the records hold a package",
+  () =>
+    connectedMac(async (mac, desk) => {
+      const digest = (of: string) => of.repeat(64);
+      const update = {
+        handle: "stage-a",
+        manifest: {
+          version: "2.0.0",
+          buildId: digest("a"),
+          archiveSha256: digest("b"),
+          artifactSha256: digest("c"),
+        },
+      };
+      const discover = vi.fn(async () => ({ ok: true, available: false }));
+      const first = new UpdateDriver(desk.core().updates, {
+        now: Date.now,
+        publish: () => undefined,
+        cancelPending: () => undefined,
+        recover: async () => ({ ok: true, update }),
+        discover,
+      } as unknown as InstalledUpdaterPorts);
+      const asksNothing = async (driver: UpdateDriver) => {
+        await driver.initialize();
+        await driver.scheduledCheck();
+        await driver.check(true);
+        await waitFor("the updater at rest", () => driver.ownerHandoffSafe());
+        expect(driver.snapshot()).toMatchObject({
+          phase: "ready",
+          version: "2.0.0",
+        });
+        expect(discover).not.toHaveBeenCalled();
+      };
+      await asksNothing(first);
+      desk.link.kill();
+      await desk.restarted(1);
+      await waitFor("the engine it is given", () =>
+        desk.updates.cores.includes(desk.core().updates),
+      );
+      const next = first.successor(desk.updates.cores[0]!)!;
+      await asksNothing(next);
       await next.close();
       await back(mac, desk);
       return desk;
