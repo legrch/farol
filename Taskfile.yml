@@ -362,17 +362,17 @@ tasks:
       - /usr/bin/python3 -I ./scripts/assert-owner-untouched.py -- npm run test:e2e:dev -- {{.CLI_ARGS}}
 
   test:soak:
-    desc: Run the hidden deterministic 50-cycle Farol lifecycle and resource soak
+    desc: "NOT RUN: the lifecycle soak needs the removed Setup dialog; starts nothing and fails"
     cmds:
       - /usr/bin/python3 -I ./scripts/assert-owner-untouched.py -- npm run test:e2e:soak -- {{.CLI_ARGS}}
 
   test:persistence-fault:
-    desc: Prove live task persistence failure remains visible and fails closed
+    desc: "NOT RUN: the persistence fault journey needs the removed Setup dialog; starts nothing and fails"
     cmds:
       - /usr/bin/python3 -I ./scripts/assert-owner-untouched.py -- npm run test:e2e:persistence-fault -- {{.CLI_ARGS}}
 
   test:two-generation-state:
-    desc: Prove owner state across the predecessor and this package (pass --predecessor-artifact=<its manifest>)
+    desc: "NOT RUN: the two-generation journey needs the removed Setup dialog; starts nothing and fails"
     cmds:
       - /usr/bin/python3 -I ./scripts/assert-owner-untouched.py -- npm run test:e2e:two-generation-state -- {{.CLI_ARGS}}
 
