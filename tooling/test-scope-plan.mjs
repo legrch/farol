@@ -289,7 +289,8 @@ export function planTests(scope, files, only) {
     const slow = narrow(cloud.selected.filter((file) => file === slowFile));
     if (slow.length) {
       vitest("node-slow", slow);
-      plan.at(-1).timeoutMs = 600000;
+      // Longer than the limits inside the file together.
+      plan.at(-1).timeoutMs = 660000;
     }
     for (const entry of cloud.mixedFiles) {
       if (!narrow([entry.file]).length) continue;

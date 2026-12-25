@@ -592,15 +592,19 @@ require separate release/update receipts from the accepted packaged candidate.
 `tests/integration/update-kills.test.ts` runs a whole update on Linux: the
 desktop's own startup, updater and Quit as a process of its own, the real Go
 helper over an app in a disposable `~/Applications`, and a GitHub that is a
-folder. It kills the app and the helper at each durable step, one kill a
-machine, and the owner then does only what the window offers. Every machine ends
-on the new release, or on the old one behind an unknown outcome in two windows:
-while an extractor is started (see Residual risk below), and between the dispatch
-intent in `ready.json` and the first record of the helper's PID. In the second
-one the startup says `UPDATE_HELPER_EXIT_UNCONFIRMED` at every launch, starts no
+folder. It kills the app and the helper, one kill a machine: at every record the
+Go half writes and every move it makes, at every write of `ready.json`, and with
+part of the archive received. A step that the app repeats is killed the first
+two times only, and what a sync or an acknowledgement adds is not tried, since a
+killed process loses nothing that it wrote. The owner then does only what the
+window offers. Every machine ends on the new release, or on the old one behind an
+unknown outcome in two windows: while an extractor is started (see Residual risk
+below), and between the dispatch intent in `ready.json` and the first record of
+the helper's PID. In the second one the startup says `UPDATE_HELPER_EXIT_UNCONFIRMED` at every launch, starts no
 second helper, and nothing in the window ends it. The Go binary is
 built with the `farol_linux_desk` tag (`pkg/trace`), which has no effect on a
-macOS build and which the product's build refuses. Codesign, `open`,
+macOS build and which the product's build refuses; the suite vets the seam and
+runs its tests first. Codesign, `open`,
 `renamex_np`, LaunchServices and `lsof` are stand-ins or absent there, so none
 of them is shown by it.
 

@@ -5,10 +5,11 @@
 // that publishes both, and a stand-in for PlistBuddy; the desk build writes down what
 // it would open and checks no signature. Nothing
 // outside the machine's folder is written.
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { promisify } from "node:util";
 
 import { build as bundle, type Plugin } from "esbuild";
 
@@ -21,6 +22,50 @@ const repository = path.resolve(import.meta.dirname, "../../..");
 const support = import.meta.dirname;
 const sha256 = (bytes: Buffer | string) =>
   createHash("sha256").update(bytes).digest("hex");
+
+const goarch = process.arch === "x64" ? "amd64" : process.arch;
+
+/** The Go tool over the desk seam. A failure says which command it was. */
+async function go(verb: "build" | "test" | "vet", ...args: string[]) {
+  const command = [verb, "-tags", "farol_linux_desk", ...args];
+  try {
+    const { stdout } = await promisify(execFile)("go", command, {
+      cwd: repository,
+      env: { ...process.env, GOARCH: goarch },
+      timeout: 130_000,
+      maxBuffer: 16 * 1024 * 1024,
+    });
+    return stdout;
+  } catch (error) {
+    const { stdout, stderr } = error as { stdout?: string; stderr?: string };
+    throw new Error(
+      `failed: go ${command.join(" ")}\n${stdout ?? ""}${stderr ?? ""}`,
+      { cause: error },
+    );
+  }
+}
+
+/** No other gate builds with the tag, so the seam's own tests run here. */
+async function checkSeam() {
+  const release = "./apps/engine/modules/release/infra/native";
+  const packages = [
+    "./pkg/trace",
+    ...["move", "probe", "execution"].map((name) => `${release}/${name}`),
+  ];
+  await go("vet", ...packages);
+  const said = await go(
+    "test",
+    "-count=1",
+    "-run",
+    "TestTheDesk|TestTheMachine",
+    ...packages,
+  );
+  const ran = said
+    .split("\n")
+    .filter((line) => /^ok\s/u.test(line) && !line.includes("no tests to run"));
+  if (ran.length !== packages.length)
+    throw new Error(`the desk seam's tests did not all run:\n${said}`);
+}
 
 export const releases = {
   old: { version: "0.4.0-owner.beta.1", buildVersion: "1" },
@@ -148,20 +193,14 @@ async function image(
     sourceDirty: false,
   }) as Identity;
   const binary = path.join(resources, "farol-backend");
-  execFileSync(
-    "go",
-    [
-      "build",
-      "-tags",
-      "farol_linux_desk",
-      "-trimpath",
-      "-ldflags",
-      `-X github.com/legrch/farol/apps/engine/boot.BuildID=${identity.buildId}`,
-      "-o",
-      binary,
-      "./apps/engine/cmd/farol",
-    ],
-    { cwd: repository },
+  await go(
+    "build",
+    "-trimpath",
+    "-ldflags",
+    `-X github.com/legrch/farol/apps/engine/boot.BuildID=${identity.buildId}`,
+    "-o",
+    binary,
+    "./apps/engine/cmd/farol",
   );
   fs.chmodSync(binary, 0o755);
   const bytes = fs.readFileSync(binary);
@@ -174,7 +213,7 @@ async function image(
         buildId: identity.buildId,
         sourceSHA: identity.sourceCommit,
         sourceTreeDigest: identity.sourceTreeDigest,
-        platform: { goos: "linux", goarch: "amd64" },
+        platform: { goos: "linux", goarch },
       },
       binary: {
         path: "farol-backend",
@@ -304,6 +343,7 @@ function publish(
 
 /** Both releases, built once. */
 export async function buildDesk(directory: string) {
+  await checkSeam();
   const shared = path.join(directory, "shared");
   const extractor = fs.readFileSync(
     path.join(repository, "resources/native/update_archive.py"),

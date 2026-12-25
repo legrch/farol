@@ -1,11 +1,12 @@
 // An installed update on disposable Linux machines: the desktop's own code as a
 // process of its own, the real Go helper, a GitHub that is a folder. The app,
-// the helper and the engine's one short publisher are killed at every durable
-// step, one kill a machine, alone and with the other process right after. The
-// owner then does only what the window offers, and ends on the new release, or
-// on the old one where Farol cannot know what an ended process did. What the machines have in place
-// of macOS is said in tests/support/update-desk/desk.ts, so codesign, open,
-// renamex_np, LaunchServices and lsof are not shown here.
+// the helper and the engine's one short publisher are killed at the places that
+// docs/installed-update-runtime.md names, one kill a machine, alone and with the
+// other process right after. The owner then does only what the window offers,
+// and ends on the new release, or on the old one where Farol cannot know what an
+// ended process did. What the machines have in place of macOS is said in
+// tests/support/update-desk/desk.ts, so codesign, open, renamex_np,
+// LaunchServices and lsof are not shown here.
 import fs from "node:fs";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -23,19 +24,18 @@ type App = ReturnType<Machine["start"]>;
 /** The steps of the Go half that leave a disk of their own: what a sync or an
  * acknowledgement adds, a killed process cannot show. */
 const DURABLE =
-  /(binding-create-after|publish-before|rename-after|exchange-before|exchange-after|rename-before|open-before|open-after) \d+$/u;
+  /(binding-(create|file-close|link|unlink)-after|publish-before|rename-after|exchange-before|exchange-after|rename-before|open-before|open-after) \d+$/u;
 
 /** One place of each kind a kill can leave behind: the first two of a step the
- * app repeats, but every write of the record that says how far it is, and the
- * first four of one the helper repeats, its writes of the same record among
- * them. */
+ * app repeats, but every write of the record that says how far it is, and every
+ * one of the Go half, whose repeated step is the next phase of its journal. */
 const places = (trace: readonly string[]) =>
   trace.filter((line) => {
     const app = line.startsWith("app");
     const count = Number(line.slice(line.lastIndexOf(" ") + 1));
     if (app)
       return count <= 2 || / installed-updates\/ready\.json /u.test(line);
-    return DURABLE.test(line) && count <= 4;
+    return DURABLE.test(line);
   });
 
 /** The places where the other process is alive too, to be killed right after. */
@@ -51,10 +51,11 @@ function together(found: readonly string[]) {
 const MUST = [
   /^app1 request releases/u,
   /^app1 request Farol-.*\.zip/u,
+  /^app1 body Farol-.*\.zip/u,
   /^app1 rename installed-updates\/ready\.json/u,
   /^app1 spawned run-live-release-helper/u,
-  /^publish-installed-slot-binding binding-/u,
-  /^run-live-release-helper journal-rename-after/u,
+  /^publish-installed-slot-binding binding-link-after/u,
+  /^run-live-release-helper journal-rename-after 5$/u,
   /^run-live-release-helper exchange-after/u,
   /^run-live-release-helper open-before/u,
   /^app2 /u,
@@ -286,6 +287,15 @@ async function owner(
   return { wrong, said };
 }
 
+// Together shorter than the group's own limit (tooling/test-scope-plan.mjs), so
+// that this suite ends itself and says what it did not run.
+const BUILD_MS = 140_000;
+const FIRST_MS = 75_000;
+const KILLS_MS = 420_000;
+/** No kill starts later: one that never rests takes its minute and a Quit. */
+const LAST_KILL_MS = KILLS_MS - 90_000;
+const ENOUGH_FAILURES = 5;
+
 let built: Desk;
 const desk_ = (release: "old" | "new") => built.images[release];
 
@@ -295,68 +305,84 @@ describe.runIf(process.platform === "linux")("an installed update", () => {
   beforeAll(async () => {
     directory = scratch("desk-");
     built = await buildDesk(directory);
-  }, 600_000);
+  }, BUILD_MS);
   afterAll(() => {
     fs.rmSync(directory, { recursive: true, force: true, maxRetries: 5 });
   });
 
-  it("goes through check, download, Restart, exchange and first start", async () => {
-    const mac = createMachine(built);
-    try {
-      const { wrong, said } = await owner(mac);
-      found = places(mac.trace());
-      console.log(found.join("\n"));
-      // The launch checks by itself; the owner may come before its answer.
-      const pressed = said.filter((command) => !command.includes("check"));
-      expect({ wrong, pressed }).toEqual({
-        wrong: [],
-        pressed: ['{"kind":"download"}', '{"kind":"restart"}'],
-      });
-      for (const step of MUST)
-        expect(
-          found.some((place) => step.test(place)),
-          `${step}`,
-        ).toBe(true);
-    } catch (error) {
-      console.log(mac.story());
-      throw error;
-    } finally {
-      mac.remove();
-    }
-  }, 300_000);
+  it(
+    "goes through check, download, Restart, exchange and first start",
+    async () => {
+      const mac = createMachine(built);
+      try {
+        const { wrong, said } = await owner(mac);
+        found = places(mac.trace());
+        console.log(found.join("\n"));
+        // The launch checks by itself; the owner may come before its answer.
+        const pressed = said.filter((command) => !command.includes("check"));
+        expect({ wrong, pressed }).toEqual({
+          wrong: [],
+          pressed: ['{"kind":"download"}', '{"kind":"restart"}'],
+        });
+        for (const step of MUST)
+          expect(
+            found.some((place) => step.test(place)),
+            `${step}`,
+          ).toBe(true);
+      } catch (error) {
+        console.log(mac.story());
+        throw error;
+      } finally {
+        mac.remove();
+      }
+    },
+    FIRST_MS,
+  );
 
-  it("holds after a kill at each durable step, alone and in both orders", async () => {
-    expect(found.length).toBeGreaterThan(MUST.length);
-    const kills = [
-      ...found.map((place) => ({ place, both: false })),
-      ...together(found).map((place) => ({ place, both: true })),
-    ];
-    const wrong: string[] = [];
-    let story = "";
-    let next = 0;
-    await Promise.all(
-      Array.from({ length: 6 }, async () => {
-        while (next < kills.length) {
-          const kill = kills[next++]!;
-          const mac = createMachine(built);
-          try {
-            const result = await owner(mac, kill);
-            if (fs.existsSync(mac.at("kill")))
-              result.wrong.push("the step was not reached");
-            if (result.wrong.length) {
-              wrong.push(
-                `${kill.place}${kill.both ? " (both)" : ""}: ${result.wrong.join("; ")} [${result.said.join(" ")}]`,
-              );
-              story ||= mac.story();
+  it(
+    "holds after a kill at each place, alone and in both orders",
+    async () => {
+      expect(found.length).toBeGreaterThan(MUST.length);
+      const kills = [
+        ...found.map((place) => ({ place, both: false })),
+        ...together(found).map((place) => ({ place, both: true })),
+      ];
+      const wrong: string[] = [];
+      let story = "";
+      let next = 0;
+      const began = performance.now();
+      const goesOn = () =>
+        next < kills.length &&
+        wrong.length < ENOUGH_FAILURES &&
+        performance.now() - began < LAST_KILL_MS;
+      await Promise.all(
+        Array.from({ length: 8 }, async () => {
+          while (goesOn()) {
+            const kill = kills[next++]!;
+            const mac = createMachine(built);
+            try {
+              const result = await owner(mac, kill);
+              if (fs.existsSync(mac.at("kill")))
+                result.wrong.push("the step was not reached");
+              if (result.wrong.length) {
+                wrong.push(
+                  `${kill.place}${kill.both ? " (both)" : ""}: ${result.wrong.join("; ")} [${result.said.join(" ")}]`,
+                );
+                story ||= mac.story();
+              }
+            } finally {
+              mac.remove();
             }
-          } finally {
-            mac.remove();
           }
-        }
-      }),
-    );
-    console.log(`${kills.length} kills`);
-    if (wrong.length) console.log(story);
-    expect(wrong.sort()).toEqual([]);
-  }, 1_200_000);
+        }),
+      );
+      if (next < kills.length)
+        wrong.push(`not run: ${kills.length - next} kills`);
+      const seconds = Math.round((performance.now() - began) / 1000);
+      console.log(`${next} of ${kills.length} kills in ${seconds} s`);
+      if (wrong.length) console.log(story);
+      expect(wrong.sort()).toEqual([]);
+    },
+    KILLS_MS,
+  );
 });
