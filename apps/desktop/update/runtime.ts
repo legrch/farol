@@ -3572,8 +3572,19 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         // The package is that of the release, so the release names it.
         const target = manifestTarget(update.manifest);
         const firstRecheck = await wait(() => recheckAdmission(admitted));
-        if (!firstRecheck.ok)
+        if (!firstRecheck.ok) {
+          // The next Restart of this launch unpacks the package again.
+          if (
+            !(await wait(() =>
+              discardVerifiedStage(update.handle, ensureActive),
+            ))
+          )
+            return {
+              status: "unknown",
+              code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
+            };
           return { status: "blocked", code: firstRecheck.code };
+        }
         const operationId = randomBytes(16).toString("hex");
         const operationRoot = path.join(root, operationId);
         const preparing = { operationId, source, target };

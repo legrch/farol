@@ -1513,9 +1513,12 @@ describe("installed updater composition (disposable filesystem and mocked native
   });
 
   // The class decides here as Go's updater does; the core brings the update in.
-  const overCore = (core: ReturnType<typeof scriptedCore>["core"]) =>
+  const overCore = (
+    core: ReturnType<typeof scriptedCore>["core"],
+    selected: Partial<InstalledUpdateRuntimeOptions> = {},
+  ) =>
     composeInstalledUpdates(
-      options(),
+      { ...options(), ...selected },
       (ports) => new InstalledUpdater(ports),
       undefined,
       core,
@@ -1685,6 +1688,70 @@ describe("installed updater composition (disposable filesystem and mocked native
       ).rejects.toMatchObject({ code: "ENOENT" });
       expect(release).toHaveBeenCalledOnce();
       expect(mocks.helper).not.toHaveBeenCalled();
+      await controller.close();
+    },
+  );
+
+  it.each(["is discarded", "cannot be discarded"] as const)(
+    "blocks a Restart before the copy, whose package %s",
+    async (end) => {
+      const first = await prepared();
+      await first.close();
+      // Go keeps one package open, and takes no other until it is discarded.
+      let opened = false;
+      let stays = false;
+      const go = scriptedCore({
+        get verify() {
+          if (opened)
+            return {
+              state: "failed",
+              code: "UPDATE_PACKAGE_MISMATCH",
+              unknown: false,
+            };
+          opened = true;
+          return { state: "done", result: { app: staging } };
+        },
+        get discard() {
+          if (stays)
+            return {
+              state: "failed",
+              code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
+              unknown: true,
+            };
+          opened = false;
+          return { state: "done", result: {} };
+        },
+      });
+      let rechecks = 0;
+      const recheck = async () =>
+        ++rechecks === 1
+          ? { ok: false as const, code: "UPDATE_BROWSER_BUSY" }
+          : { ok: true as const };
+      const controller = (await overCore(go.core, {
+        acquireAdmission: async () => ({ ok: true, release, recheck }),
+      }))!;
+      await controller.initialize();
+      expect(controller.snapshot().phase).toBe("ready");
+      stays = end === "cannot be discarded";
+      await controller.restart();
+      expect(mocks.copyApp).not.toHaveBeenCalled();
+      if (stays) {
+        expect(controller.snapshot()).toMatchObject({
+          phase: "failed",
+          code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
+          recoveryRequired: true,
+        });
+        expect(mocks.helper).not.toHaveBeenCalled();
+      } else {
+        expect(controller.snapshot()).toMatchObject({
+          phase: "ready",
+          blockedBy: "UPDATE_BROWSER_BUSY",
+        });
+        expect(opened).toBe(false);
+        await controller.restart();
+        expect(mocks.helper).toHaveBeenCalledOnce();
+        expect(quit).toHaveBeenCalledOnce();
+      }
       await controller.close();
     },
   );
