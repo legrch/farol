@@ -380,25 +380,15 @@ export function createConnectorVerify(ports: ConnectorVerifyPorts) {
                   );
                 },
               }),
+          // Whether the receipt of this attempt is here, never whether it may be
+          // recorded: Go judges the settings again before it records it.
           readConnectorReceipt: async () => {
-            const current = configuration()!.snapshot();
-            if (
-              !claimed ||
-              current.status !== "ready" ||
-              !connectorAppBindingCurrent(current.settings, binding)
-            )
-              return false;
+            if (!claimed) return false;
             const observed =
               await verificationCore.observeComputerConnectorVerification();
             const proof = connectorVerificationProof(observed);
             if (!proof || desktopGoCore() !== verificationCore) return false;
             const { receipt, workspaceId } = proof;
-            const afterRead = configuration()!.snapshot();
-            if (
-              afterRead.status !== "ready" ||
-              !connectorAppBindingCurrent(afterRead.settings, binding)
-            )
-              return false;
             return (
               receipt.challengeSha256 === binding.challengeSha256 &&
               workspaceId === binding.workspaceId &&
@@ -459,26 +449,25 @@ export function createConnectorVerify(ports: ConnectorVerifyPorts) {
         result.state === "failed_before_submit" ||
         result.state === "not_authenticated"
       ) {
-        const beforeSubmit = configuration()!.snapshot();
+        // Nothing was sent: Go says whether the settings still are what this
+        // attempt was asked over, and withdraws the mark of exactly this attempt,
+        // if there is one. A mark that is not its own stays.
+        const withdraws = !separateAttempt && marked;
+        const { answer: cleared } = await configuration()!.custody("clear", {
+          scope: connectorAppScope(binding),
+          separate: !withdraws,
+        });
         if (
-          beforeSubmit.status !== "ready" ||
-          !connectorAppBindingCurrent(beforeSubmit.settings, binding)
+          cleared.status === "refused" &&
+          cleared.code === "CONNECTOR_APP_VERIFICATION_STATE_CHANGED"
         )
           return configurationFailure(
             "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
           );
-        // Nothing was sent: Go withdraws the mark of exactly this attempt, if
-        // there is one.
-        if (!separateAttempt && marked) {
-          const { result: cleared } = await configuration()!.custody("clear", {
-            scope: connectorAppScope(binding),
-            separate: false,
-          });
-          if (!cleared.ok)
-            return configurationFailure(
-              "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
-            );
-        }
+        if (withdraws && cleared.status !== "done")
+          return configurationFailure(
+            "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
+          );
         const preSubmitCode = result.code;
         return configurationFailure(
           preSubmitCode === "CHATGPT_TEMPORARY_CHAT_REQUIRED" ||
@@ -494,13 +483,6 @@ export function createConnectorVerify(ports: ConnectorVerifyPorts) {
             ? "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN"
             : "CONNECTOR_APP_VERIFICATION_STATE_UNAVAILABLE",
         );
-      }
-      const current = configuration()!.snapshot();
-      if (
-        current.status !== "ready" ||
-        !connectorAppBindingCurrent(current.settings, binding)
-      ) {
-        return configurationFailure("CONNECTOR_APP_VERIFICATION_STATE_CHANGED");
       }
     } finally {
       chatAdmission.release();
@@ -538,17 +520,10 @@ export function createConnectorVerify(ports: ConnectorVerifyPorts) {
           workspaceId: string | null;
         }
     >;
-    let observed: ReceiptProbe | null;
+    let observed: ReceiptProbe | null = null;
     try {
       observed = await waitForConnectorAppReceipt<ReceiptProbe>(
         async () => {
-          const current = configuration()?.snapshot();
-          if (
-            current?.status !== "ready" ||
-            !connectorAppBindingCurrent(current.settings, expectedBinding)
-          ) {
-            return { state: "changed" };
-          }
           if (desktopGoCore() !== verificationCore) return { state: "changed" };
           const state =
             await verificationCore.observeComputerConnectorVerification();
@@ -566,18 +541,25 @@ export function createConnectorVerify(ports: ConnectorVerifyPorts) {
             probe.workspaceId === expectedBinding.workspaceId),
       );
     } catch {
-      return configurationFailure("CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN");
+      // A wait that cannot be read saw no receipt.
     }
-    if (observed === null) {
-      return configurationFailure("CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN");
-    }
-    if (observed.state === "changed") {
+    if (observed?.state === "changed") {
       return configurationFailure("CONNECTOR_APP_VERIFICATION_STATE_CHANGED");
     }
-    return connectorCheck().checkSecureMcpAttachment(
+    // The message may be sent and is never sent again. Go judges the settings and
+    // the proof together, also where no receipt was seen: then only what it says
+    // of the settings, or a proof it recorded, is more than an unknown outcome.
+    const recorded = await connectorCheck().checkSecureMcpAttachment(
       expectedBinding.workspaceId,
       expectedBinding,
     );
+    if (
+      observed === null &&
+      !recorded.ok &&
+      recorded.error !== "CONNECTOR_APP_VERIFICATION_STATE_CHANGED"
+    )
+      return configurationFailure("CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN");
+    return recorded;
   }
   return { verifySecureMcpApp };
 }

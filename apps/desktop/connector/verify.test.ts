@@ -311,6 +311,17 @@ function build(options: Options = {}) {
 }
 
 type Built = ReturnType<typeof build>;
+// What Go answers once the settings moved from under a check, and where the
+// connector holds no proof.
+const moved = {
+  ok: false,
+  error: "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
+};
+const unproven = { ok: false, error: "CONNECTOR_ATTACHMENT_NOT_FOUND" };
+const clearsMoved = (f: Built, service = f.owner.configuration!) =>
+  service.clear.mockImplementation(async () =>
+    f.answered({ code: moved.error }, "refused"),
+  );
 const free = (f: Built) =>
   expect([
     f.admission.occupied("chatgpt-task"),
@@ -727,17 +738,19 @@ describe("the claim and the single message", () => {
   });
 
   it.each([
-    ["refused", 0],
-    ["unknown", 1],
+    ["refused", true],
+    ["unknown", false],
   ] as const)(
     "sends nothing over a claim answered %s",
-    async (status, withdrawals) => {
+    async (status, leavesMark) => {
       const f = fresh();
       f.claim.mockImplementation(async () => f.answered({}, status));
       expect(await f.verifySecureMcpApp()).toMatchObject({ ok: false });
       expect(f.send).not.toHaveBeenCalled();
       // A refused claim marked nothing; an unknown one may have.
-      expect(f.owner.configuration!.clear).toHaveBeenCalledTimes(withdrawals);
+      expect(f.owner.configuration!.clear).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ separate: leavesMark }),
+      );
     },
   );
 
@@ -758,11 +771,15 @@ describe("the claim and the single message", () => {
         return { state: "failed_before_submit", code: "SOMETHING" };
       },
     );
+    clearsMoved(f);
     expect(await f.verifySecureMcpApp()).toMatchObject({
       error: "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
     });
     expect(f.claim).toHaveBeenCalledTimes(1);
-    expect(f.owner.configuration!.clear).not.toHaveBeenCalled();
+    // Go is asked about the settings alone: a refused claim marked nothing.
+    expect(f.owner.configuration!.clear).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ separate: true }),
+    );
     expect(f.send).not.toHaveBeenCalled();
   });
 
@@ -885,9 +902,33 @@ describe("the claim and the single message", () => {
       f.connector.generation++;
       return { state: "failed_before_submit", code: "X" };
     });
+    clearsMoved(f);
     expect(await f.verifySecureMcpApp()).toMatchObject({
       error: "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
     });
+    // It asks over what the check began with, not over what is saved now.
+    expect(f.owner.configuration!.clear).toHaveBeenCalledExactlyOnceWith({
+      scope: expect.objectContaining({
+        connectorGeneration: "1",
+        challengeSha256,
+      }),
+      separate: true,
+    });
+  });
+
+  it("names the page's refusal when nothing was claimed and Go's answer is lost", async () => {
+    const f = fresh();
+    f.live.route!.runReadonlyTask.mockImplementation(async () => ({
+      state: "failed_before_submit",
+      code: "CHATGPT_COMPOSER_DRAFT_PRESENT",
+    }));
+    f.owner.configuration!.clear.mockImplementation(async () =>
+      f.answered({}, "unknown"),
+    );
+    expect(await f.verifySecureMcpApp()).toMatchObject({
+      error: "CHATGPT_COMPOSER_DRAFT_PRESENT",
+    });
+    expect(f.send).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -912,16 +953,20 @@ describe("the claim and the single message", () => {
         return { state: "receipt_confirmed" };
       },
     );
-    expect(await f.verifySecureMcpApp()).toMatchObject({
-      error: "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
-    });
+    f.state.checked = moved;
+    expect(await f.verifySecureMcpApp()).toEqual(moved);
     expect(f.send).toHaveBeenCalledTimes(1);
-    expect(f.check.checkSecureMcpAttachment).not.toHaveBeenCalled();
+    // Go judges the binding the message was sent for, once.
+    expect(f.check.checkSecureMcpAttachment).toHaveBeenCalledExactlyOnceWith(
+      fixtureWorkspaceId,
+      expect.objectContaining({ connectorGeneration: 1, challengeSha256 }),
+    );
   });
 
   it("never sends a second message while it waits for the receipt", async () => {
     const f = fresh();
     f.state.waitResult = "null";
+    f.state.checked = unproven;
     expect(await f.verifySecureMcpApp()).toMatchObject({
       error: "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
     });
@@ -932,6 +977,7 @@ describe("the claim and the single message", () => {
   it("answers an unreadable receipt wait as an unknown outcome", async () => {
     const f = fresh();
     f.state.waitResult = "throw";
+    f.state.checked = unproven;
     expect(await f.verifySecureMcpApp()).toMatchObject({
       error: "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
     });
@@ -944,11 +990,27 @@ describe("the claim and the single message", () => {
       f.connector.generation++;
       return read();
     });
-    expect(await f.verifySecureMcpApp()).toMatchObject({
-      error: "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
-    });
-    expect(f.check.checkSecureMcpAttachment).not.toHaveBeenCalled();
+    f.state.checked = moved;
+    expect(await f.verifySecureMcpApp()).toEqual(moved);
+    expect(f.check.checkSecureMcpAttachment).toHaveBeenCalledExactlyOnceWith(
+      fixtureWorkspaceId,
+      expect.objectContaining({ connectorGeneration: 1, challengeSha256 }),
+    );
+    expect(f.send).toHaveBeenCalledTimes(1);
   });
+
+  it.each(["null", "throw"] as const)(
+    "lets Go speak after a wait that saw nothing (%s)",
+    async (waited) => {
+      for (const answer of [moved, { ok: true, evidence: "recorded" }]) {
+        const f = fresh();
+        f.state.waitResult = waited;
+        f.state.checked = answer;
+        expect(await f.verifySecureMcpApp()).toEqual(answer);
+        expect(f.send).toHaveBeenCalledTimes(1);
+      }
+    },
+  );
 
   it("is only read as the receipt of this challenge and workspace", async () => {
     const f = fresh();
@@ -1122,6 +1184,7 @@ describe("owners are read at the moment of use, after every await", () => {
         "refused",
       ),
     );
+    clearsMoved(f, later);
     later.snapshot.mockImplementation(() => ({
       status: "ready" as const,
       settings: {
@@ -1233,11 +1296,14 @@ describe("owners are read at the moment of use, after every await", () => {
         expect(await hooks.readConnectorReceipt?.()).toBe(false);
         await hooks.onDispatchIntent?.();
         f.state.sent = true;
+        // A receipt is evidence of the Send, whatever the settings say now.
+        f.connector.generation++;
         received = (await hooks.readConnectorReceipt?.()) ?? null;
         return { state: "receipt_confirmed" };
       },
     );
-    await f.verifySecureMcpApp();
+    f.state.checked = moved;
+    expect(await f.verifySecureMcpApp()).toEqual(moved);
     expect(received).toBe(true);
   });
 
