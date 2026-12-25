@@ -15,6 +15,7 @@ import {
 
 import * as hostContracts from "./contract";
 import * as schemaReader from "../hostschema/read";
+import { CodexTaskSourceSchema } from "../../../src/pkg/product-settings/codex";
 
 const roots: string[] = [];
 
@@ -1073,6 +1074,24 @@ describe("Task source witnesses from the original generated schema run", () => {
       code: "CODEX_HOST_TASK_SOURCE_CHANGED",
     });
     expect(result.taskSource.followup).toEqual(result.taskSource.handoff);
+  });
+
+  it("withdraws both witnesses when only the follow-up saw the files move", async () => {
+    vi.spyOn(
+      hostContracts,
+      "inspectCodexFollowupHostContract",
+    ).mockRejectedValueOnce(new Error("CODEX_HOST_TASK_SOURCE_CHANGED"));
+    const { result } = await taskProbe((root) => writeTaskSchema(root, true));
+    expect(result.taskSource.handoff).toMatchObject({
+      status: "unavailable",
+      code: "CODEX_HOST_TASK_SOURCE_CHANGED",
+    });
+    expect(result.taskSource.followup).toEqual(result.taskSource.handoff);
+    expect(result.taskControls).toEqual({});
+    // The settings refuse a host with only one of the two withdrawn.
+    expect(CodexTaskSourceSchema.safeParse(result.taskSource).success).toBe(
+      true,
+    );
   });
 
   it("contains unexpected parser diagnostics in an unavailable source result", async () => {
