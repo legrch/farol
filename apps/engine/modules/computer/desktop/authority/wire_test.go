@@ -271,8 +271,8 @@ func TestAnUpdateIsHeldOverNothingUnderWay(t *testing.T) {
 	if got.Status != "refused" || text(got.Code) != "UPDATE_WORK_PENDING" || got.Id != nil || got.HeldBy != nil || got.HandedOff != nil || r.held.Holder != "" {
 		t.Fatal(got.Status, text(got.Code), r.held)
 	}
-	// The others ask for no quiet and take none.
-	if got := ask[wire.ComputerAuthorityHeld](t, calls, "computer.authority.hold", `{"kind":"agent"}`); got.Status != "done" || r.quiets != 0 {
+	// A check asks for no quiet and takes none.
+	if got := ask[wire.ComputerAuthorityHeld](t, calls, "computer.authority.hold", `{"kind":"check"}`); got.Status != "done" || r.quiets != 0 {
 		t.Fatal(got.Status, r.quiets)
 	}
 	ask[wire.ComputerAuthorityReleased](t, calls, "computer.authority.release", `{"id":"hold"}`)
@@ -281,7 +281,7 @@ func TestAnUpdateIsHeldOverNothingUnderWay(t *testing.T) {
 		t.Fatal(got.Status, r.quiets)
 	}
 	ask[wire.ComputerAuthorityReleased](t, calls, "computer.authority.release", `{"id":"hold"}`)
-	if r.quiets != 0 || len(r.released) != 2 {
+	if r.quiets != 0 || r.released != 1 {
 		t.Fatal(r.quiets, r.released)
 	}
 	// The reservation is another's: the work it kept off goes on.
