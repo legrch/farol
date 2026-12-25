@@ -338,6 +338,8 @@ export class UpdateDriver {
   private cancelled = false;
   private noticeTimedOut = false;
   private handedOff = false;
+  // Lost with nothing under way: there is nothing left to wait for.
+  private restartRequired = false;
   private writing = false;
   private commands = 0;
   private readonly taken = new Set<string>();
@@ -404,7 +406,9 @@ export class UpdateDriver {
   }
 
   ownerHandoffSafe(): boolean {
-    return this.safe && !this.lost && !this.isClosing() && !this.noticeTimedOut;
+    // A window opened after the loss binds to the view that asks for a restart.
+    const owned = this.restartRequired || (this.safe && !this.lost);
+    return owned && !this.isClosing() && !this.noticeTimedOut;
   }
 
   automaticUpdatePreference(): AutomaticUpdatePreference {
@@ -828,7 +832,8 @@ export class UpdateDriver {
   private async drain(): Promise<void> {
     if (!this.started) return this.cancel();
     await this.serving;
-    let confirmed = false;
+    // Go is gone, and it had nothing under way whose end could be unknown.
+    let confirmed = this.restartRequired;
     let refusals = 0;
     while (!this.lost) {
       const reply = await this.call(
@@ -866,7 +871,7 @@ export class UpdateDriver {
 
   private async call(
     method: string,
-    body: Json,
+    body: Json | (() => Json),
     operationId?: string,
   ): Promise<Reply> {
     // Giving up on these would leave an update unknown for a busy moment.
@@ -877,10 +882,14 @@ export class UpdateDriver {
       let outcome: Outcome | "gone" | "busy";
       try {
         outcome = await this.unlessLost(
-          this.client.request(method, body, {
-            ...(operationId ? { operationId } : {}),
-            timeoutMs: REPLY_MS,
-          }),
+          this.client.request(
+            method,
+            typeof body === "function" ? body() : body,
+            {
+              ...(operationId ? { operationId } : {}),
+              timeoutMs: REPLY_MS,
+            },
+          ),
         );
       } catch (error) {
         outcome =
@@ -1016,9 +1025,10 @@ export class UpdateDriver {
   private async poll(): Promise<void> {
     let refusals = 0;
     while (!this.lost) {
-      const reply = await this.call("release.update.next", {
+      // Backpressure can outlast a deadline, so each attempt names its own.
+      const reply = await this.call("release.update.next", () => ({
         deadlineMillis: deadline(),
-      });
+      }));
       // A reply already resolved is not taken back by a loss in the same turn.
       // Busy is given only once the driver has closed.
       if (this.lost || reply.kind === "busy") return;
@@ -1393,9 +1403,19 @@ export class UpdateDriver {
     this.waiting.clear();
     this.serve();
     this.cancel();
+    // Go never asked for anything: no core, or one that refused this updater.
+    const untouched =
+      !this.initialized && this.taken.size === 0 && this.publications === 0;
     const before = JSON.stringify(this.snapshot());
-    this.forget();
-    if (this.isClosing() || JSON.stringify(this.snapshot()) === before) return;
+    this.forget(untouched);
+    const idle = untouched || JSON.stringify(this.snapshot()) === before;
+    if (this.isClosing()) return;
+    // Where the loss left nothing unknown and no helper took over, a shown
+    // button would do nothing and settle as applied.
+    if (idle && !this.handedOff && reconciled(this.view)) {
+      this.view = { phase: "unavailable", code: "UPDATE_RESTART_REQUIRED" };
+      this.restartRequired = true;
+    } else if (idle) return;
     try {
       this.ports.publish(this.snapshot());
     } catch {
@@ -1403,13 +1423,14 @@ export class UpdateDriver {
     }
   }
 
-  private forget(): void {
+  private forget(untouched: boolean): void {
     const open = new Set<Kind>([...this.held.values(), ...this.unshown]);
     const any = (...kinds: Kind[]) => kinds.some((kind) => open.has(kind));
     // A handoff Go took stays applying: there is nothing unknown about it.
-    const failure = this.handedOff
-      ? null
-      : unfinished(any, this.view.phase, this.initialized);
+    const failure =
+      this.handedOff || untouched
+        ? null
+        : unfinished(any, this.view.phase, this.initialized);
     if (failure) this.view = { phase: "failed", ...failure };
 
     const view = this.view;
@@ -1457,6 +1478,24 @@ export class UpdateDriver {
       "UPDATE_QUIT_PREFERENCE_UNREADABLE",
     ) as InstallOnQuitPreference;
   }
+}
+
+/** A view that holds no outcome still to be reconciled. */
+function reconciled(view: UpdateView): boolean {
+  if (view.phase === "applying" || view.phase === "recovery") return false;
+  if (
+    view.phase === "failed" &&
+    (view.recoveryRequired || updateOutcomeUnresolved(view.code))
+  )
+    return false;
+  // The browser's state is not an outcome of the updater.
+  if (
+    view.phase === "ready" &&
+    view.blockedBy !== "UPDATE_BROWSER_STATE_UNKNOWN" &&
+    updateOutcomeUnresolved(view.blockedBy)
+  )
+    return false;
+  return !("notice" in view && updateOutcomeUnresolved(view.notice?.blockedBy));
 }
 
 // What is left unknown of an operation. The outstanding effect tells which one,

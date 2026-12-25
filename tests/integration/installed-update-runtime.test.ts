@@ -19,6 +19,10 @@ import {
 } from "../../src/pkg/build-info/identity";
 import type { ReleaseManifest } from "../../src/modules/release/domain/github";
 import { RestoreIntent } from "../../apps/desktop/update/record";
+import { BridgeError } from "../../apps/desktop/bridge/errors";
+import { UpdateDriver } from "../../apps/desktop/bridge/update";
+import type { Outcome } from "../../apps/desktop/bridge/wire";
+import { InstalledUpdater } from "../../src/modules/release/app/installed";
 
 const mocks = vi.hoisted(() => ({
   discover: vi.fn(),
@@ -96,6 +100,7 @@ vi.mock("../../src/modules/release/infra/native/helper", async (original) => ({
   publishInstalledOperationBinding: mocks.publishBinding,
 }));
 import {
+  composeInstalledUpdates,
   createInstalledUpdateRuntime,
   createSupervisedInstalledUpdateRuntime,
   observeSupervisedReadyUpdate,
@@ -105,6 +110,11 @@ import { installedSlotBindingBytes } from "../../src/modules/release/infra/nativ
 import { drainInstalledComputerWork } from "../../src/apps/desktop/installed-computer-drain";
 import { writeSettings } from "../support/settings";
 import { ProductSettingsSchema } from "../../src/pkg/product-settings/contract";
+
+// The effects under the TypeScript rules, as the supervised route and an older
+// build decide. The app itself asks Go: createInstalledUpdateRuntime.
+const createClassRuntime = (options: InstalledUpdateRuntimeOptions) =>
+  composeInstalledUpdates(options, (ports) => new InstalledUpdater(ports));
 
 const manifest: ReleaseManifest = {
   schema: "farol.github-release/1",
@@ -223,7 +233,7 @@ function options() {
   };
 }
 async function prepared(selectedBuild = build, goCoreArtifact?: unknown) {
-  const controller = await createInstalledUpdateRuntime({
+  const controller = await createClassRuntime({
     ...options(),
     build: selectedBuild,
     goCoreArtifact: goCoreArtifact ?? compiledFor(selectedBuild),
@@ -585,8 +595,14 @@ describe("supervised installed updater (native files/lease, mocked package/proce
   it("binds the exact compatible beta3 Settings bytes preserved by the closed-pair owner", async () => {
     const f = await beta3Selected();
     const before = await fs.readFile(f.file);
-    const controller = await createSupervisedInstalledUpdateRuntime(f.input);
-    expect(controller).not.toBeNull();
+    const request = vi.fn();
+    const controller = await createSupervisedInstalledUpdateRuntime({
+      ...f.input,
+      // Not part of this route's options: the app is closed, so is its core.
+      ...{ updateCore: { request } },
+    });
+    expect(controller).toBeInstanceOf(InstalledUpdater);
+    expect(request).not.toHaveBeenCalled();
     expect(await fs.readFile(f.file)).toEqual(before);
     expect(mocks.helper).not.toHaveBeenCalled();
     await controller!.close();
@@ -1177,7 +1193,7 @@ describe("supervised installed updater (native files/lease, mocked package/proce
   it("does not relax the ordinary installed-slot guard for a controller app", async () => {
     const input = await selected();
     expect(
-      await createInstalledUpdateRuntime({
+      await createClassRuntime({
         ...options(),
         directory: input.directory,
       }),
@@ -1309,7 +1325,7 @@ describe("installed updater composition (disposable filesystem and mocked native
       build: updatedBuild,
       goCoreArtifact: compiledFor(updatedBuild),
     };
-    const updated = (await createInstalledUpdateRuntime(updatedOptions))!;
+    const updated = (await createClassRuntime(updatedOptions))!;
     await updated.initialize();
     expect(updated.snapshot()).toMatchObject({
       phase: "idle",
@@ -1333,13 +1349,146 @@ describe("installed updater composition (disposable filesystem and mocked native
     };
   }
 
+  // Go plays only its part of the exchange here: it asks for one effect.
+  function scriptedCore() {
+    const methods: string[] = [];
+    const answers: unknown[] = [];
+    let held: ((reply: Outcome) => void) | undefined;
+    const reply = (value: object) =>
+      ({
+        requestId: "request",
+        context: { profileId: "profile", backendGeneration: "1" },
+        ...value,
+      }) as unknown as Outcome;
+    const ok = (data: object = {}) => reply({ status: "ok", data });
+    const state = ok({
+      initializing: false,
+      view: { phase: "idle" },
+      quit: { status: "idle" },
+      handoffSafe: true,
+      pending: 0,
+      lost: false,
+    });
+    const request = async (name: string, body: unknown): Promise<Outcome> => {
+      const method = name.slice("release.update.".length);
+      methods.push(method);
+      if (method === "open" || method === "status") return state;
+      if (method === "answer") answers.push(body);
+      if (method === "close")
+        held?.(reply({ status: "unavailable", code: "update_closed" }));
+      if (method !== "next") return ok();
+      if (methods.filter((sent) => sent === "next").length === 1)
+        return ok({ effect: { effect: "1", kind: "recover" } });
+      return new Promise<Outcome>((resolve) => {
+        held = resolve;
+      });
+    };
+    return { core: { request }, methods, answers };
+  }
+
+  // No core at all, and one that is gone before it asked for anything.
+  it.each([
+    ["no core started", {}],
+    [
+      "the core is lost",
+      {
+        updateCore: {
+          request: async () => {
+            throw new BridgeError("unavailable", "backend_unavailable");
+          },
+        },
+      },
+    ],
+  ])("never decides itself where %s", async (_name, core) => {
+    const publish = vi.fn();
+    const controller = (await createInstalledUpdateRuntime({
+      ...options(),
+      ...core,
+      publish,
+    }))!;
+    expect(controller).toBeInstanceOf(UpdateDriver);
+    await controller.initialize();
+    await controller.check(true);
+    await controller.scheduledCheck();
+    await controller.download();
+    await controller.restart();
+    await controller.restore("recover");
+    for (let turn = 0; turn < 10; turn++) await nextTurn();
+    expect(mocks.discover).not.toHaveBeenCalled();
+    expect(mocks.download).not.toHaveBeenCalled();
+    expect(mocks.helper).not.toHaveBeenCalled();
+    const said = { phase: "unavailable", code: "UPDATE_RESTART_REQUIRED" };
+    expect(controller.snapshot()).toMatchObject(said);
+    expect(publish).toHaveBeenLastCalledWith(expect.objectContaining(said));
+    // Nothing was under way, so a Quit has nothing to wait for.
+    await controller.close();
+  });
+
+  it("asks Go where a core started, and runs nothing before Go asks", async () => {
+    const request = vi.fn(
+      (_method: string) => new Promise<Outcome>(() => undefined),
+    );
+    const published = vi.fn();
+    const controller = (await createInstalledUpdateRuntime({
+      ...options(),
+      publish: published,
+      updateCore: { request },
+    }))!;
+    expect(controller).toBeInstanceOf(UpdateDriver);
+    expect(request).not.toHaveBeenCalled();
+    void controller.initialize();
+    void controller.check(true);
+    void controller.scheduledCheck();
+    void controller.download();
+    void controller.restart();
+    for (let turn = 0; turn < 10; turn++) await nextTurn();
+    expect(request.mock.calls.map(([method]) => method)).toStrictEqual([
+      "release.update.open",
+      "release.update.next",
+    ]);
+    expect(mocks.discover).not.toHaveBeenCalled();
+    expect(mocks.download).not.toHaveBeenCalled();
+    expect(mocks.helper).not.toHaveBeenCalled();
+    expect(published).not.toHaveBeenCalled();
+  });
+
+  it("reads one profile's records in a start each owner decides", async () => {
+    const first = await prepared();
+    await first.close();
+    const record = await fs.readFile(ready, "utf8");
+    const downloads = mocks.download.mock.calls.length;
+
+    const go = scriptedCore();
+    const second = (await createInstalledUpdateRuntime({
+      ...options(),
+      updateCore: go.core,
+    }))!;
+    expect(second).toBeInstanceOf(UpdateDriver);
+    expect(go.methods).toStrictEqual([]);
+    await second.initialize();
+    await vi.waitFor(() => expect(go.answers).toHaveLength(1));
+    expect(go.answers[0]).toMatchObject({ effect: "1" });
+    expect(JSON.stringify(go.answers[0])).toContain(manifest.buildId);
+    await second.close();
+    expect(await fs.readFile(ready, "utf8")).toBe(record);
+    expect(mocks.download).toHaveBeenCalledTimes(downloads);
+
+    // An older build decides for itself.
+    const third = (await createClassRuntime(options()))!;
+    expect(third).toBeInstanceOf(InstalledUpdater);
+    await third.initialize();
+    expect(third.snapshot()).toMatchObject({
+      phase: "ready",
+      version: manifest.version,
+    });
+    await third.close();
+  });
+
   it.each(["initialize", "manual next discovery"] as const)(
     "preserves completed OTA evidence during %s",
     async (stage) => {
       const history = await completedOtaHistory();
-      const next = (await createInstalledUpdateRuntime(
-        history.updatedOptions,
-      ))!;
+      const next = (await createClassRuntime(history.updatedOptions))!;
       await next.initialize();
       if (stage === "manual next discovery") {
         const beforeDiscovery = await fs.readFile(history.receiptFile);
@@ -1439,9 +1588,7 @@ describe("installed updater composition (disposable filesystem and mocked native
           ),
         };
       });
-      const next = (await createInstalledUpdateRuntime(
-        history.updatedOptions,
-      ))!;
+      const next = (await createClassRuntime(history.updatedOptions))!;
       await next.initialize();
       await next.check(true);
       expect(next.snapshot()).toMatchObject({
@@ -1533,7 +1680,7 @@ describe("installed updater composition (disposable filesystem and mocked native
             return fd;
           })
         : null;
-      const successor = (await createInstalledUpdateRuntime(successorOptions))!;
+      const successor = (await createClassRuntime(successorOptions))!;
       await successor.initialize();
       openSpy?.mockRestore();
       if (syncFault) expect(injected).toBe(1);
@@ -1616,7 +1763,7 @@ describe("installed updater composition (disposable filesystem and mocked native
         ),
       };
     });
-    const next = (await createInstalledUpdateRuntime(history.updatedOptions))!;
+    const next = (await createClassRuntime(history.updatedOptions))!;
     await next.initialize();
     await next.check(true);
     expect(next.snapshot()).toMatchObject({
@@ -1649,9 +1796,7 @@ describe("installed updater composition (disposable filesystem and mocked native
         ? Promise.reject(new Error("process observation unavailable"))
         : measured(file, args),
     );
-    const reopened = (await createInstalledUpdateRuntime(
-      history.updatedOptions,
-    ))!;
+    const reopened = (await createClassRuntime(history.updatedOptions))!;
     await reopened.initialize();
     expect(reopened.snapshot()).toMatchObject({
       phase: "failed",
@@ -1728,7 +1873,7 @@ describe("installed updater composition (disposable filesystem and mocked native
           throw Object.assign(new Error(errno), { code: errno });
         return open(...args);
       });
-      const controller = (await createInstalledUpdateRuntime(options()))!;
+      const controller = (await createClassRuntime(options()))!;
       await controller.initialize();
       await controller.check();
       await controller.download();
@@ -1753,7 +1898,7 @@ describe("installed updater composition (disposable filesystem and mocked native
       ok: true,
       value: { manifest, notes: "A clearer Setup.\nNo automatic restart." },
     });
-    const first = await createInstalledUpdateRuntime(options());
+    const first = await createClassRuntime(options());
     await first!.initialize();
     await first!.check();
     expect(first!.snapshot()).toMatchObject({
@@ -1769,7 +1914,7 @@ describe("installed updater composition (disposable filesystem and mocked native
       notes: "A clearer Setup.\nNo automatic restart.",
     });
     await first!.close();
-    const second = await createInstalledUpdateRuntime(options());
+    const second = await createClassRuntime(options());
     await second!.initialize();
     expect(second!.snapshot()).toMatchObject({
       phase: "ready",
@@ -1780,9 +1925,7 @@ describe("installed updater composition (disposable filesystem and mocked native
   });
 
   function noticeKey(
-    controller: NonNullable<
-      Awaited<ReturnType<typeof createInstalledUpdateRuntime>>
-    >,
+    controller: NonNullable<Awaited<ReturnType<typeof createClassRuntime>>>,
   ) {
     const view = controller.snapshot();
     if (!("notice" in view) || !view.notice) throw new Error("NOTICE_MISSING");
@@ -1790,7 +1933,7 @@ describe("installed updater composition (disposable filesystem and mocked native
   }
 
   it("persists a version notice through relaunch and Ready without Skip or Later, and surfaces a newer version", async () => {
-    const first = await createInstalledUpdateRuntime(options());
+    const first = await createClassRuntime(options());
     await first!.initialize();
     await first!.check(true);
     const key = noticeKey(first!);
@@ -1817,7 +1960,7 @@ describe("installed updater composition (disposable filesystem and mocked native
     expect(mocks.helper).not.toHaveBeenCalled();
     expect(quit).not.toHaveBeenCalled();
     await first!.close();
-    const second = await createInstalledUpdateRuntime(options());
+    const second = await createClassRuntime(options());
     await second!.initialize();
     await second!.check(true);
     expect(second!.snapshot()).toMatchObject({
@@ -1832,7 +1975,7 @@ describe("installed updater composition (disposable filesystem and mocked native
       notice: { key, seen: true },
     });
     await second!.close();
-    const third = await createInstalledUpdateRuntime(options());
+    const third = await createClassRuntime(options());
     await third!.initialize();
     expect(third!.snapshot()).toMatchObject({
       phase: "ready",
@@ -1851,7 +1994,7 @@ describe("installed updater composition (disposable filesystem and mocked native
         },
       },
     });
-    const fourth = await createInstalledUpdateRuntime(options());
+    const fourth = await createClassRuntime(options());
     await fourth!.initialize();
     await fourth!.check(true);
     expect(fourth!.snapshot()).toMatchObject({
@@ -1874,7 +2017,7 @@ describe("installed updater composition (disposable filesystem and mocked native
     expect(mocks.helper).not.toHaveBeenCalled();
     expect(quit).not.toHaveBeenCalled();
     await controller.close();
-    const next = await createInstalledUpdateRuntime(options());
+    const next = await createClassRuntime(options());
     await next!.initialize();
     expect(next!.snapshot()).toMatchObject({
       phase: "ready",
@@ -1884,7 +2027,7 @@ describe("installed updater composition (disposable filesystem and mocked native
   });
 
   it("deduplicates consecutive failures but starts a new notice after a successful check", async () => {
-    const controller = await createInstalledUpdateRuntime(options());
+    const controller = await createClassRuntime(options());
     await controller!.initialize();
     await controller!.check(true);
     await controller!.acknowledgeNotice(noticeKey(controller!));
@@ -1948,7 +2091,7 @@ describe("installed updater composition (disposable filesystem and mocked native
   });
 
   it("retains a dismissed failure across restart until a successful check ends the streak", async () => {
-    const first = await createInstalledUpdateRuntime(options());
+    const first = await createClassRuntime(options());
     await first!.initialize();
     await first!.check(true);
     mocks.discover.mockResolvedValue({ ok: false, code: "network_failure" });
@@ -1957,7 +2100,7 @@ describe("installed updater composition (disposable filesystem and mocked native
     await first!.acknowledgeNotice(dismissed);
     await first!.close();
 
-    const second = await createInstalledUpdateRuntime(options());
+    const second = await createClassRuntime(options());
     await second!.initialize();
     await second!.check(true);
     expect(second!.snapshot()).toMatchObject({
@@ -1976,7 +2119,7 @@ describe("installed updater composition (disposable filesystem and mocked native
     await second!.close();
 
     mocks.discover.mockResolvedValue({ ok: false, code: "network_failure" });
-    const third = await createInstalledUpdateRuntime(options());
+    const third = await createClassRuntime(options());
     await third!.initialize();
     await third!.check(true);
     expect(third!.snapshot()).toMatchObject({
@@ -1988,7 +2131,7 @@ describe("installed updater composition (disposable filesystem and mocked native
   });
 
   it("fences a lost failure-resolution write without retrying or losing successful check truth", async () => {
-    const controller = await createInstalledUpdateRuntime(options());
+    const controller = await createClassRuntime(options());
     await controller!.initialize();
     mocks.discover.mockResolvedValue({ ok: false, code: "network_failure" });
     await controller!.check(true);
@@ -2021,7 +2164,7 @@ describe("installed updater composition (disposable filesystem and mocked native
   });
 
   it("keeps a lost notice acknowledgment fenced while a fresh lifetime reads the persisted mark", async () => {
-    const controller = await createInstalledUpdateRuntime(options());
+    const controller = await createClassRuntime(options());
     await controller!.initialize();
     await controller!.check(true);
     const key = noticeKey(controller!);
@@ -2046,7 +2189,7 @@ describe("installed updater composition (disposable filesystem and mocked native
     expect(mocks.download).toHaveBeenCalledTimes(1);
     vi.mocked(fs.rename).mockRestore();
     await controller!.close();
-    const next = await createInstalledUpdateRuntime(options());
+    const next = await createClassRuntime(options());
     await next!.initialize();
     await next!.check(true);
     expect(next!.snapshot()).toMatchObject({
@@ -2061,7 +2204,7 @@ describe("installed updater composition (disposable filesystem and mocked native
     await fs.writeFile(ready, JSON.stringify({ invalid: true }), {
       mode: 0o600,
     });
-    const first = await createInstalledUpdateRuntime(options());
+    const first = await createClassRuntime(options());
     await first!.initialize();
     expect(first!.snapshot()).toMatchObject({
       phase: "failed",
@@ -2077,7 +2220,7 @@ describe("installed updater composition (disposable filesystem and mocked native
       notice: { seen: true },
     });
     await first!.close();
-    const second = await createInstalledUpdateRuntime(options());
+    const second = await createClassRuntime(options());
     await second!.initialize();
     expect(second!.snapshot()).toMatchObject({
       phase: "failed",
@@ -2095,7 +2238,7 @@ describe("installed updater composition (disposable filesystem and mocked native
   });
 
   it("fences malformed notice preferences without blocking download or rewriting preferences", async () => {
-    const controller = await createInstalledUpdateRuntime(options());
+    const controller = await createClassRuntime(options());
     const noticeFile = path.join(
       userData,
       "installed-updates/notice-preferences.json",
@@ -2124,7 +2267,7 @@ describe("installed updater composition (disposable filesystem and mocked native
   });
 
   it("preserves existing Later/Skip preferences and notice marks without changing the legacy preference schema", async () => {
-    const controller = await createInstalledUpdateRuntime(options());
+    const controller = await createClassRuntime(options());
     await controller!.initialize();
     await controller!.check(true);
     await controller!.later();
@@ -2158,7 +2301,7 @@ describe("installed updater composition (disposable filesystem and mocked native
   });
 
   it("persists Later for the available version without suppressing it or a newer release", async () => {
-    const first = await createInstalledUpdateRuntime(options());
+    const first = await createClassRuntime(options());
     await first!.initialize();
     await first!.check();
     await first!.later();
@@ -2178,7 +2321,7 @@ describe("installed updater composition (disposable filesystem and mocked native
     expect(mocks.download).not.toHaveBeenCalled();
     await first!.close();
 
-    const second = await createInstalledUpdateRuntime(options());
+    const second = await createClassRuntime(options());
     await second!.initialize();
     await second!.check(true);
     expect(second!.snapshot()).toMatchObject({
@@ -2205,7 +2348,7 @@ describe("installed updater composition (disposable filesystem and mocked native
   });
 
   it("persists an exact skipped build across lifetimes without downloading or hiding a newer build", async () => {
-    const first = await createInstalledUpdateRuntime(options());
+    const first = await createClassRuntime(options());
     await first!.initialize();
     await first!.check();
     await first!.later();
@@ -2226,7 +2369,7 @@ describe("installed updater composition (disposable filesystem and mocked native
     });
     await first!.close();
 
-    const second = await createInstalledUpdateRuntime(options());
+    const second = await createClassRuntime(options());
     await second!.initialize();
     await second!.check(true);
     expect(second!.snapshot().phase).toBe("idle");
@@ -2263,7 +2406,7 @@ describe("installed updater composition (disposable filesystem and mocked native
       JSON.stringify({ skipped: manifest.buildId }),
       { mode: 0o600 },
     );
-    const controller = await createInstalledUpdateRuntime(options());
+    const controller = await createClassRuntime(options());
     await controller!.initialize();
     await controller!.check();
     expect(controller!.snapshot()).toMatchObject({
@@ -2280,7 +2423,7 @@ describe("installed updater composition (disposable filesystem and mocked native
       userData,
       "installed-updates/preferences.json",
     );
-    const first = await createInstalledUpdateRuntime(options());
+    const first = await createClassRuntime(options());
     await first!.initialize();
     await first!.check();
     const rename = fs.rename.bind(fs);
@@ -2300,7 +2443,7 @@ describe("installed updater composition (disposable filesystem and mocked native
     });
     await first!.close();
     vi.mocked(fs.rename).mockImplementation(rename);
-    const second = await createInstalledUpdateRuntime(options());
+    const second = await createClassRuntime(options());
     await second!.initialize();
     await second!.check(true);
     expect(second!.snapshot().phase).toBe("idle");
@@ -2323,7 +2466,7 @@ describe("installed updater composition (disposable filesystem and mocked native
             throw new Error("fixture observation failed");
           return { ok: false, code: "UPDATE_BROWSER_DRAFT" };
         });
-      const controller = await createInstalledUpdateRuntime({
+      const controller = await createClassRuntime({
         ...options(),
         acquireAdmission: async () => ({ ok: true, release, recheck }),
       });
@@ -2366,7 +2509,7 @@ describe("installed updater composition (disposable filesystem and mocked native
   );
   it("holds admission through helper handoff after two fresh idle observations", async () => {
     const recheck = vi.fn(async () => ({ ok: true as const }));
-    const controller = await createInstalledUpdateRuntime({
+    const controller = await createClassRuntime({
       ...options(),
       acquireAdmission: async () => ({ ok: true, release, recheck }),
     });
@@ -2434,7 +2577,7 @@ describe("installed updater composition (disposable filesystem and mocked native
       });
       const stopOwnedClients = vi.fn(async () => undefined);
       const openTaskReader = vi.fn();
-      const controller = await createInstalledUpdateRuntime({
+      const controller = await createClassRuntime({
         ...options(),
         build: { ...build, version: current.version, buildId: current.buildId },
         acquireAdmission: async (desktopWorkSettled) => {
@@ -2540,7 +2683,7 @@ describe("installed updater composition (disposable filesystem and mocked native
         });
       }
       let leaseWitness: WeakRef<PromotionLeaseHandle> | undefined;
-      const controller = await createInstalledUpdateRuntime({
+      const controller = await createClassRuntime({
         ...options(),
         build: { ...build, version: current.version, buildId: current.buildId },
         acquireAdmission: async () => {
@@ -2624,7 +2767,7 @@ describe("installed updater composition (disposable filesystem and mocked native
   );
 
   it("does not start a request when Quit races durable download allocation", async () => {
-    const controller = await createInstalledUpdateRuntime(options());
+    const controller = await createClassRuntime(options());
     await controller!.initialize();
     const rename = fs.rename.bind(fs);
     let closing: Promise<void> | null = null;
@@ -2650,7 +2793,7 @@ describe("installed updater composition (disposable filesystem and mocked native
     "reconciles a crashed download as %s without another request",
     async (scenario) => {
       mocks.download.mockRejectedValue(new Error("fixture process crash"));
-      const first = await createInstalledUpdateRuntime(options());
+      const first = await createClassRuntime(options());
       await first!.initialize();
       await first!.check();
       await first!.download();
@@ -2696,7 +2839,7 @@ describe("installed updater composition (disposable filesystem and mocked native
             code: "EIO",
           });
         });
-        const interrupted = await createInstalledUpdateRuntime(options());
+        const interrupted = await createClassRuntime(options());
         await interrupted!.initialize();
         expect(interrupted!.snapshot()).toMatchObject({
           phase: "failed",
@@ -2705,7 +2848,7 @@ describe("installed updater composition (disposable filesystem and mocked native
         await interrupted!.close();
         vi.mocked(fs.unlink).mockImplementation(unlink);
       }
-      const recovered = await createInstalledUpdateRuntime(options());
+      const recovered = await createClassRuntime(options());
       await recovered!.initialize();
       expect(recovered!.snapshot()).toMatchObject({
         phase: "failed",
@@ -2761,7 +2904,7 @@ describe("installed updater composition (disposable filesystem and mocked native
       );
       return completed;
     });
-    const controller = await createInstalledUpdateRuntime(opts);
+    const controller = await createClassRuntime(opts);
     await controller!.initialize();
     await controller!.check();
     await controller!.download();
@@ -2775,7 +2918,7 @@ describe("installed updater composition (disposable filesystem and mocked native
     "reconciles unbound allocation only when empty (contents=%s)",
     async (hasContents) => {
       mocks.download.mockRejectedValue(new Error("fixture crash"));
-      const first = await createInstalledUpdateRuntime(options());
+      const first = await createClassRuntime(options());
       await first!.initialize();
       await first!.check();
       await first!.download();
@@ -2796,7 +2939,7 @@ describe("installed updater composition (disposable filesystem and mocked native
       if (hasContents)
         await fs.writeFile(path.join(stage, "unclaimed"), "keep");
       mocks.exec.mockRejectedValue({ code: 1, stdout: "", stderr: "" });
-      const recovered = await createInstalledUpdateRuntime(options());
+      const recovered = await createClassRuntime(options());
       await recovered!.initialize();
       expect(recovered!.snapshot()).toMatchObject({
         phase: "failed",
@@ -2818,7 +2961,7 @@ describe("installed updater composition (disposable filesystem and mocked native
     "retains a crashed download when its producer or stage is %s",
     async (scenario) => {
       mocks.download.mockRejectedValue(new Error("fixture process crash"));
-      const first = await createInstalledUpdateRuntime(options());
+      const first = await createClassRuntime(options());
       await first!.initialize();
       await first!.check();
       await first!.download();
@@ -2851,7 +2994,7 @@ describe("installed updater composition (disposable filesystem and mocked native
         }
         return native(file, args);
       });
-      const recovered = await createInstalledUpdateRuntime(options());
+      const recovered = await createClassRuntime(options());
       await recovered!.initialize();
       await recovered!.check(true);
       expect(recovered!.snapshot()).toMatchObject({
@@ -3053,7 +3196,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
             })
           : measured(file, args),
       );
-      const controller = await createInstalledUpdateRuntime(options());
+      const controller = await createClassRuntime(options());
       await controller!.initialize();
       await controller!.check();
       if (scenario === "accepted") {
@@ -3098,7 +3241,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
         mocks.exec.mockResolvedValue({
           stdout: JSON.stringify({ ...source, digest: "0".repeat(64) }),
         });
-      const controller = await createInstalledUpdateRuntime(options());
+      const controller = await createClassRuntime(options());
       await controller!.initialize();
       await controller!.check();
       expect(controller!.snapshot()).toMatchObject({ phase: "failed" });
@@ -3130,7 +3273,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
   it.each(["unreadable", "changed-build"] as const)(
     "refuses %s installed identity before GitHub discovery or download",
     async (scenario) => {
-      const controller = await createInstalledUpdateRuntime(options());
+      const controller = await createClassRuntime(options());
       await controller!.initialize();
       if (scenario === "unreadable")
         mocks.exec.mockRejectedValue(new Error("UPDATE_SLOT_IDENTITY_INVALID"));
@@ -3167,7 +3310,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
       await fs.symlink(outside, replaced);
       const before = await fs.readdir(outside, { recursive: true });
       const read = vi.spyOn(fs, "open");
-      await expect(createInstalledUpdateRuntime(options())).rejects.toThrow(
+      await expect(createClassRuntime(options())).rejects.toThrow(
         "UPDATE_PRIVATE_STATE_INVALID",
       );
       expect(read).not.toHaveBeenCalled();
@@ -3190,7 +3333,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
             finish = resolve;
           }),
       );
-      const controller = await createInstalledUpdateRuntime(options());
+      const controller = await createClassRuntime(options());
       await controller!.initialize();
       await controller!.check();
       const checking = controller!.download();
@@ -3211,7 +3354,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
       await Promise.all([checking, closing]);
       expect(mocks.cancelPending).toHaveBeenCalledTimes(1);
       await expect(fs.stat(pending)).rejects.toMatchObject({ code: "ENOENT" });
-      const restarted = await createInstalledUpdateRuntime(options());
+      const restarted = await createClassRuntime(options());
       await restarted!.initialize();
       expect(restarted!.snapshot().phase).toBe(
         outcome === "completed" ? "ready" : "idle",
@@ -3237,14 +3380,14 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
           ok: false,
           certainty: "unknown",
         });
-      const first = await createInstalledUpdateRuntime(options());
+      const first = await createClassRuntime(options());
       await first!.initialize();
       await first!.check();
       await first!.download();
       const state = first!.snapshot();
       vi.mocked(fs.rename).mockImplementation(rename);
       await first!.close();
-      const second = await createInstalledUpdateRuntime(options());
+      const second = await createClassRuntime(options());
       await second!.initialize();
       if (fault === "before-commit") {
         expect(state).toMatchObject({
@@ -3358,7 +3501,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
           throw new Error("fixture ready commit failure");
         }),
       );
-      const first = await createInstalledUpdateRuntime(options());
+      const first = await createClassRuntime(options());
       await first!.initialize();
       await first!.check();
       await first!.download();
@@ -3396,7 +3539,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
       }
       return rename(from, to);
     });
-    const first = await createInstalledUpdateRuntime(options());
+    const first = await createClassRuntime(options());
     await first!.initialize();
     await first!.check();
     await first!.download();
@@ -3427,7 +3570,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
   ])(
     "refuses a ready record with %s at startup and keeps it",
     async (_name, damage) => {
-      const first = await createInstalledUpdateRuntime(options());
+      const first = await createClassRuntime(options());
       await first!.initialize();
       await first!.check();
       await first!.download();
@@ -3435,7 +3578,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
       await first!.close();
       const damaged = damage(await fs.readFile(ready, "utf8"));
       await fs.writeFile(ready, damaged, { mode: 0o600 });
-      const second = await createInstalledUpdateRuntime(options());
+      const second = await createClassRuntime(options());
       await second!.initialize();
       expect(second!.snapshot()).toMatchObject({
         phase: "failed",
@@ -3478,7 +3621,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
         ),
       };
     });
-    const second = await createInstalledUpdateRuntime(options());
+    const second = await createClassRuntime(options());
     await second!.initialize();
     expect(second!.snapshot()).toMatchObject({
       phase: "failed",
@@ -3551,7 +3694,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
           ),
         };
       });
-      const second = await createInstalledUpdateRuntime(options());
+      const second = await createClassRuntime(options());
       await second!.initialize();
       expect(second!.snapshot()).toMatchObject({
         phase: "failed",
@@ -3600,7 +3743,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
         await ports.download("fixture", 100);
         return { ok: false, code };
       });
-      const controller = await createInstalledUpdateRuntime(options());
+      const controller = await createClassRuntime(options());
       await controller!.initialize();
       await controller!.check();
       await controller!.download();
@@ -3630,7 +3773,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
       certainty: "unknown",
       reason: "stage_cleanup",
     });
-    const controller = await createInstalledUpdateRuntime(options());
+    const controller = await createClassRuntime(options());
     await controller!.initialize();
     await controller!.check();
     await controller!.download();
@@ -3648,7 +3791,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
   });
   it("never enables updates for a task-run copy or redirected installed slot", async () => {
     expect(
-      await createInstalledUpdateRuntime({
+      await createClassRuntime({
         ...options(),
         directory: path.join(root, "temporary/Contents/Resources/app"),
       }),
@@ -3662,7 +3805,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
     const retained = JSON.parse(await fs.readFile(ready, "utf8"));
     expect(retained.operation).toBeNull();
     expect(retained.manifest.buildId).toBe(manifest.buildId);
-    const second = await createInstalledUpdateRuntime(options());
+    const second = await createClassRuntime(options());
     await second!.initialize();
     expect(second!.snapshot()).toMatchObject({
       phase: "ready",
@@ -3688,7 +3831,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
       archiveName: `Farol-${build.version}-darwin-arm64.zip`,
     };
     await fs.writeFile(ready, JSON.stringify(record), { mode: 0o600 });
-    const second = await createInstalledUpdateRuntime(options());
+    const second = await createClassRuntime(options());
     await second!.initialize();
     expect(second!.snapshot()).not.toMatchObject({
       phase: "failed",
@@ -3715,7 +3858,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
       archiveName: "Farol-0.0.9-owner.beta.1-darwin-arm64.zip",
     };
     await fs.writeFile(ready, JSON.stringify(record), { mode: 0o600 });
-    const second = await createInstalledUpdateRuntime(options());
+    const second = await createClassRuntime(options());
     await second!.initialize();
     expect(second!.snapshot()).toMatchObject({ phase: "idle" });
     expect(mocks.reclaimArchive).toHaveBeenCalledExactlyOnceWith(
@@ -3741,7 +3884,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
     record.helper = { pid: 12345, processStart: "fixture-start" };
     await fs.writeFile(ready, JSON.stringify(record), { mode: 0o600 });
     const original = await fs.readFile(ready);
-    const second = await createInstalledUpdateRuntime(options());
+    const second = await createClassRuntime(options());
     await second!.initialize();
     expect(second!.snapshot()).toMatchObject({
       phase: "failed",
@@ -3776,7 +3919,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
     };
     await fs.writeFile(pending, JSON.stringify(intent), { mode: 0o600 });
     const original = await fs.readFile(ready);
-    const second = await createInstalledUpdateRuntime(options());
+    const second = await createClassRuntime(options());
     await second!.initialize();
     expect(second!.snapshot()).toMatchObject({
       phase: "failed",
@@ -3829,7 +3972,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
         });
       await fs.writeFile(ready, JSON.stringify(record), { mode: 0o600 });
       const original = await fs.readFile(ready);
-      const second = await createInstalledUpdateRuntime(options());
+      const second = await createClassRuntime(options());
       await second!.initialize();
       expect(second!.snapshot()).toMatchObject({
         phase: "failed",
@@ -3866,7 +4009,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
       const originalReady = await fs.readFile(ready);
       const originalArchive = await fs.readFile(record.handle);
       mocks.discardPackage.mockClear();
-      const second = await createInstalledUpdateRuntime(options());
+      const second = await createClassRuntime(options());
       await second!.initialize();
       expect(second!.snapshot()).toMatchObject({
         phase: "failed",
@@ -3954,7 +4097,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
         mocks.exec.mockResolvedValue({
           stdout: JSON.stringify({ ...source, digest: "0".repeat(64) }),
         });
-      const second = await createInstalledUpdateRuntime(options());
+      const second = await createClassRuntime(options());
       await second!.initialize();
       expect(second!.snapshot()).toMatchObject({
         phase: "failed",
@@ -3986,7 +4129,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
       mocks.discardPackage.mockClear();
       mocks.discardArchive.mockClear();
       mocks.download.mockClear();
-      const second = await createInstalledUpdateRuntime(options());
+      const second = await createClassRuntime(options());
       await second!.initialize();
       expect(second!.snapshot()).toMatchObject({
         phase: "failed",
@@ -4048,7 +4191,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
     );
     mocks.discover.mockClear();
     mocks.download.mockClear();
-    const second = await createInstalledUpdateRuntime(options());
+    const second = await createClassRuntime(options());
     await second!.initialize();
     await second!.check(true);
     expect(second!.snapshot()).toMatchObject({
@@ -4106,7 +4249,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
       const retainedBytes = await fs.readFile(ready);
       mocks.discover.mockClear();
       mocks.download.mockClear();
-      const second = await createInstalledUpdateRuntime(options());
+      const second = await createClassRuntime(options());
       await second!.initialize();
       await second!.check(true);
       expect(second!.snapshot()).toMatchObject({
@@ -4133,13 +4276,13 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
       // Freeze this lifetime at the crash boundary. It never resumes effects.
       await new Promise(() => undefined);
     });
-    const first = await createInstalledUpdateRuntime(options());
+    const first = await createClassRuntime(options());
     await first!.initialize();
     await first!.check();
     void first!.download();
     await atCleanup;
     first!.close();
-    const recovered = await createInstalledUpdateRuntime(options());
+    const recovered = await createClassRuntime(options());
     await recovered!.initialize();
     expect(recovered!.snapshot()).toMatchObject({
       phase: "ready",
@@ -4175,7 +4318,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
       const recorded = JSON.parse(await fs.readFile(ready, "utf8"));
       expect(recorded.preparation).toMatchObject({ source, target });
       expect(recorded.operation).toBeNull();
-      const recovered = await createInstalledUpdateRuntime(options());
+      const recovered = await createClassRuntime(options());
       await recovered!.initialize();
       expect(recovered!.snapshot()).toMatchObject({
         phase: "ready",
@@ -4230,7 +4373,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
           mode: 0o600,
         });
       else mocks.exec.mockResolvedValue({ stdout: JSON.stringify(target) });
-      const recovered = await createInstalledUpdateRuntime(options());
+      const recovered = await createClassRuntime(options());
       await recovered!.initialize();
       expect(recovered!.snapshot()).toMatchObject({
         phase: "failed",
@@ -4257,7 +4400,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
         code: "EIO",
       });
     });
-    const first = await createInstalledUpdateRuntime(options());
+    const first = await createClassRuntime(options());
     await first!.initialize();
     await first!.check();
     await first!.download();
@@ -4269,7 +4412,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
     await fs.access(pending);
     vi.mocked(fs.unlink).mockImplementation(unlink);
     first!.close();
-    const recovered = await createInstalledUpdateRuntime(options());
+    const recovered = await createClassRuntime(options());
     await recovered!.initialize();
     expect(recovered!.snapshot()).toMatchObject({
       phase: "ready",
@@ -4296,7 +4439,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
         }),
         { mode: 0o600 },
       );
-      const recovered = await createInstalledUpdateRuntime(options());
+      const recovered = await createClassRuntime(options());
       await recovered!.initialize();
       expect(recovered!.snapshot()).toMatchObject({
         phase: "failed",
@@ -4312,7 +4455,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
     const handle = path.join(root, "archive.zip");
     expect(mocks.discardPackage).toHaveBeenCalledExactlyOnceWith(handle);
     first.close();
-    const second = await createInstalledUpdateRuntime(options());
+    const second = await createClassRuntime(options());
     await second!.initialize();
     expect(mocks.discardPackage).toHaveBeenCalledTimes(2);
     mocks.copyApp.mockImplementationOnce(async (from: string, to: string) => {
@@ -4335,7 +4478,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
     mocks.discardPackage.mockRejectedValue(
       new Error("fixture cleanup uncertainty"),
     );
-    const first = await createInstalledUpdateRuntime(options());
+    const first = await createClassRuntime(options());
     await first!.initialize();
     await first!.check();
     await first!.download();
@@ -4348,7 +4491,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
     );
     await fs.access(ready);
     first!.close();
-    const recovered = await createInstalledUpdateRuntime(options());
+    const recovered = await createClassRuntime(options());
     await recovered!.initialize();
     await recovered!.check(true);
     expect(mocks.download).toHaveBeenCalledTimes(1);
@@ -4367,7 +4510,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
       code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
     });
     await controller.restart();
-    const recovered = await createInstalledUpdateRuntime(options());
+    const recovered = await createClassRuntime(options());
     await recovered!.initialize();
     await recovered!.restart();
     expect(recovered!.snapshot()).toMatchObject({
@@ -4403,7 +4546,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
         },
       });
     });
-    const second = await createInstalledUpdateRuntime(options());
+    const second = await createClassRuntime(options());
     await second!.initialize();
     expect(second!.snapshot()).toMatchObject({
       phase: "ready",
@@ -4415,7 +4558,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
   });
   it("retains an uncertain download across restart and never compensates with another download", async () => {
     mocks.download.mockRejectedValue(new Error("lost stage cleanup receipt"));
-    const first = await createInstalledUpdateRuntime(options());
+    const first = await createClassRuntime(options());
     await first!.initialize();
     await first!.check();
     await first!.download();
@@ -4424,7 +4567,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
       recoveryRequired: true,
     });
     first!.close();
-    const second = await createInstalledUpdateRuntime(options());
+    const second = await createClassRuntime(options());
     await second!.initialize();
     await second!.check(true);
     expect(second!.snapshot()).toMatchObject({
@@ -4548,7 +4691,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
     const acquireAdmission = vi.fn(async () => {
       throw new Error("fixture admission release unconfirmed");
     });
-    const controller = await createInstalledUpdateRuntime({
+    const controller = await createClassRuntime({
       ...options(),
       acquireAdmission,
     });
@@ -4640,7 +4783,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
     await first.restart();
     expect(mocks.copyApp).toHaveBeenCalledTimes(1);
     first.close();
-    const second = await createInstalledUpdateRuntime(options());
+    const second = await createClassRuntime(options());
     await second!.initialize();
     await second!.restart();
     expect(second!.snapshot()).toMatchObject({
@@ -4711,7 +4854,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
         expect(release).toHaveBeenCalledTimes(1);
       }
       first.close();
-      const next = await createInstalledUpdateRuntime(options());
+      const next = await createClassRuntime(options());
       await next!.initialize();
       expect(next!.snapshot()).toMatchObject({
         phase: "ready",
@@ -4744,7 +4887,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
       recoveryRequired: true,
     });
     controller.close();
-    const next = await createInstalledUpdateRuntime(options());
+    const next = await createClassRuntime(options());
     await next!.initialize();
     expect(next!.snapshot()).toMatchObject({
       phase: "failed",
@@ -4798,7 +4941,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
       code: "process_identity",
     });
     controller.close();
-    const next = await createInstalledUpdateRuntime(options());
+    const next = await createClassRuntime(options());
     await next!.initialize();
     expect(next!.snapshot()).toMatchObject({ phase: "ready" });
     expect(mocks.helper).toHaveBeenCalledTimes(1);
@@ -4847,7 +4990,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
     ).rejects.toMatchObject({ code: "ENOENT" });
     first.close();
     vi.mocked(fs.rename).mockImplementation(rename);
-    const next = await createInstalledUpdateRuntime(options());
+    const next = await createClassRuntime(options());
     await next!.initialize();
     expect(next!.snapshot()).toMatchObject({ phase: "ready", deferred: true });
     expect(mocks.helper).toHaveBeenCalledTimes(1);
@@ -4895,7 +5038,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
       expect(quit).not.toHaveBeenCalled();
       expect(JSON.parse(await fs.readFile(ready, "utf8")).operation).toBeNull();
       first.close();
-      const next = await createInstalledUpdateRuntime(options());
+      const next = await createClassRuntime(options());
       await next!.initialize();
       expect(next!.snapshot()).toMatchObject({
         phase: "ready",
@@ -4943,7 +5086,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
     expect(quit).not.toHaveBeenCalled();
     controller.close();
     removal.mockRestore();
-    const next = await createInstalledUpdateRuntime(options());
+    const next = await createClassRuntime(options());
     await next!.initialize();
     expect(next!.snapshot()).toMatchObject({
       phase: "ready",
@@ -5065,7 +5208,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
         ...options(),
         build: { ...build, version: target.version, buildId: target.buildId },
       };
-      const next = await createInstalledUpdateRuntime(updatedOptions);
+      const next = await createClassRuntime(updatedOptions);
       await next!.initialize();
       mocks.helper.mockResolvedValueOnce({
         status,
@@ -5125,7 +5268,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
                 ? `\ufeff${JSON.stringify(journal)}\n`
                 : JSON.stringify(journal).replace("{", '{"schema":"x",'),
           );
-        const recovered = await createInstalledUpdateRuntime(updatedOptions);
+        const recovered = await createClassRuntime(updatedOptions);
         await recovered!.initialize();
         expect(mocks.helper).toHaveBeenCalledTimes(2);
         if (damaged) {
@@ -5176,7 +5319,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
           await fs.readFile(path.join(opRoot, "journal.json"), "utf8"),
         ),
       ).toEqual(journal);
-      const restarted = await createInstalledUpdateRuntime(updatedOptions);
+      const restarted = await createClassRuntime(updatedOptions);
       await restarted!.initialize();
       expect(restarted!.snapshot()).toMatchObject({
         phase: "idle",
@@ -5264,7 +5407,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
             buildId: current.buildId,
           },
         };
-        const second = await createInstalledUpdateRuntime(currentOptions);
+        const second = await createClassRuntime(currentOptions);
         await second!.initialize();
         expect(second!.snapshot().phase).toBe(
           action === "rollback" ? "idle" : "recovery",
@@ -5320,7 +5463,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
               throw new Error("fixture interrupted cleanup");
             return unlink(file);
           });
-        const next = await createInstalledUpdateRuntime(currentOptions);
+        const next = await createClassRuntime(currentOptions);
         await next!.initialize();
         if (scenario === "absent" || scenario === "capture-failed") {
           expect(next!.snapshot()).toMatchObject(
@@ -5377,8 +5520,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
         await next!.close();
         if (scenario === "cleanup-interrupted") {
           vi.mocked(fs.unlink).mockImplementation(unlink);
-          const retryReadback =
-            await createInstalledUpdateRuntime(currentOptions);
+          const retryReadback = await createClassRuntime(currentOptions);
           await retryReadback!.initialize();
           expect(retryReadback!.snapshot().phase).toBe(
             action === "rollback" ? "idle" : "recovery",
@@ -5431,7 +5573,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
           ),
         };
       });
-      const second = await createInstalledUpdateRuntime(options());
+      const second = await createClassRuntime(options());
       await second!.initialize();
       if (observation === "absent") {
         expect(second!.snapshot()).toMatchObject({
@@ -5486,7 +5628,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
       kind: "interrupted",
       reason: "stage_cleanup",
     });
-    const second = await createInstalledUpdateRuntime(options());
+    const second = await createClassRuntime(options());
     await second!.initialize();
     expect(second!.snapshot()).toMatchObject({
       phase: "failed",
@@ -5496,7 +5638,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
       JSON.parse(await fs.readFile(ready, "utf8")).operation,
     ).toMatchObject({ source, target });
     second!.close();
-    const third = await createInstalledUpdateRuntime(options());
+    const third = await createClassRuntime(options());
     await third!.initialize();
     expect(third!.snapshot()).toMatchObject({
       phase: "failed",
@@ -5521,7 +5663,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
       recoveryRequired: true,
     });
     expect(quit).not.toHaveBeenCalled();
-    const second = await createInstalledUpdateRuntime(options());
+    const second = await createClassRuntime(options());
     await second!.initialize();
     await second!.check(true);
     await second!.restart();
@@ -5598,7 +5740,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
           throw new Error("Rejected target is not an accepted build");
         return measured(file, args);
       });
-      const next = await createInstalledUpdateRuntime(options());
+      const next = await createClassRuntime(options());
       await next!.initialize();
       if (scenario !== "alive") {
         expect(next!.snapshot()).toMatchObject({
@@ -5684,7 +5826,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
             ),
           };
         });
-        const next = await createInstalledUpdateRuntime({
+        const next = await createClassRuntime({
           ...options(),
           build: {
             ...build,
@@ -5729,7 +5871,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
         await next!.close();
         if (installed !== "neither") {
           for (let restart = 0; restart < 2; restart++) {
-            const reopened = await createInstalledUpdateRuntime({
+            const reopened = await createClassRuntime({
               ...options(),
               build: {
                 ...build,
@@ -5784,7 +5926,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
         if (file === "/bin/ps") throw { code: 1, stdout: "", stderr: "" };
         return { stdout: JSON.stringify(current) };
       });
-      const next = await createInstalledUpdateRuntime({
+      const next = await createClassRuntime({
         ...options(),
         build: { ...build, version: current.version, buildId: current.buildId },
       });
@@ -5853,7 +5995,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
         return { stdout: JSON.stringify(source) };
       });
       for (let restart = 0; restart < 3; restart++) {
-        const next = await createInstalledUpdateRuntime(options());
+        const next = await createClassRuntime(options());
         await next!.initialize();
         expect(next!.snapshot()).toMatchObject({ phase: "idle" });
         expect(JSON.parse(await fs.readFile(journalFile, "utf8")).phase).toBe(
@@ -5918,7 +6060,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
         version: target.version,
         buildId: target.buildId,
       };
-      const next = await createInstalledUpdateRuntime({
+      const next = await createClassRuntime({
         ...options(),
         build: updatedBuild,
         // The running target's own declaration selects its Go helper.
@@ -5981,7 +6123,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
           ok: true as const,
           release,
         }));
-        const controller = (await createInstalledUpdateRuntime({
+        const controller = (await createClassRuntime({
           ...options(),
           acquireAdmission,
         }))!;
@@ -6021,7 +6163,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
         ok: true as const,
         release,
       }));
-      const controller = (await createInstalledUpdateRuntime({
+      const controller = (await createClassRuntime({
         ...options(),
         acquireAdmission,
       }))!;
@@ -6064,7 +6206,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
         ok: true as const,
         release,
       }));
-      const controller = (await createInstalledUpdateRuntime({
+      const controller = (await createClassRuntime({
         ...options(),
         acquireAdmission,
       }))!;
@@ -6121,7 +6263,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
         if (file === "/bin/ps") throw { code: 1, stdout: "", stderr: "" };
         return { stdout: JSON.stringify(source) };
       });
-      const next = await createInstalledUpdateRuntime(options());
+      const next = await createClassRuntime(options());
       await next!.initialize();
       expect(op).toBeDefined();
       expect(next!.snapshot()).toMatchObject({
@@ -6180,7 +6322,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
         kind: "interrupted",
         reason: "stage_cleanup",
       });
-      const interrupted = await createInstalledUpdateRuntime(currentOptions);
+      const interrupted = await createClassRuntime(currentOptions);
       await interrupted!.initialize();
       expect(interrupted!.snapshot()).toMatchObject({
         phase: "failed",
@@ -6191,7 +6333,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
       );
       await interrupted!.close();
       for (let restart = 0; restart < 3; restart++) {
-        const next = await createInstalledUpdateRuntime(currentOptions);
+        const next = await createClassRuntime(currentOptions);
         await next!.initialize();
         expect(next!.snapshot()).toMatchObject({ phase: "idle" });
         expect(next!.snapshot()).not.toHaveProperty("rollbackVersion");
@@ -6253,7 +6395,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
         };
       });
       for (const lifetime of [0, 1]) {
-        const next = (await createInstalledUpdateRuntime(options()))!;
+        const next = (await createClassRuntime(options()))!;
         await next.initialize();
         expect(next.automaticUpdatePreference()).toMatchObject({
           status: "confirmed",
@@ -6330,7 +6472,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
       kind: "interrupted",
       reason: "stage_cleanup",
     });
-    const uncertain = await createInstalledUpdateRuntime(updatedOptions);
+    const uncertain = await createClassRuntime(updatedOptions);
     await uncertain!.initialize();
     expect(uncertain!.snapshot()).toMatchObject({
       phase: "failed",
@@ -6339,7 +6481,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
     });
     await fs.access(ready);
     expect(mocks.helper).toHaveBeenCalledTimes(1);
-    const next = await createInstalledUpdateRuntime(updatedOptions);
+    const next = await createClassRuntime(updatedOptions);
     await next!.initialize();
     expect(next!.snapshot()).toMatchObject({
       phase: "idle",
@@ -6432,7 +6574,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
         ),
       };
     });
-    const rolledBack = await createInstalledUpdateRuntime(options());
+    const rolledBack = await createClassRuntime(options());
     await rolledBack!.initialize();
     expect(rolledBack!.snapshot()).toMatchObject({ phase: "idle" });
     expect(rolledBack!.snapshot()).not.toHaveProperty("rollbackVersion");
@@ -6528,7 +6670,7 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
           ),
         };
       });
-      const current = await createInstalledUpdateRuntime({
+      const current = await createClassRuntime({
         ...options(),
         build: {
           ...build,
@@ -6609,7 +6751,7 @@ describe("selected local update composition (disposable state, native ports doub
       ).toBe("verifying");
       return verify(...args);
     });
-    const controller = await createInstalledUpdateRuntime(selected);
+    const controller = await createClassRuntime(selected);
     await controller!.initialize();
     await controller!.prepareLocal();
     expect(controller!.snapshot()).toMatchObject({
@@ -6651,7 +6793,7 @@ describe("selected local update composition (disposable state, native ports doub
   ])(
     "refuses an ineligible local selection before archive effects: %j",
     async (change) => {
-      const controller = await createInstalledUpdateRuntime(
+      const controller = await createClassRuntime(
         localOptions({ ...manifest, ...change } as ReleaseManifest),
       );
       await controller!.initialize();
@@ -6671,7 +6813,7 @@ describe("selected local update composition (disposable state, native ports doub
   it("captures the selected path and manifest before its first await", async () => {
     const original = { ...manifest };
     const selected = localOptions(original);
-    const constructing = createInstalledUpdateRuntime(selected);
+    const constructing = createClassRuntime(selected);
     original.archiveSha256 = "0".repeat(64);
     selected.localArchive.path = path.join(root, "replacement.zip");
     const controller = await constructing;
@@ -6692,7 +6834,7 @@ describe("selected local update composition (disposable state, native ports doub
       reason: "stage_cleanup",
       certainty: "unknown",
     });
-    const controller = await createInstalledUpdateRuntime(localOptions());
+    const controller = await createClassRuntime(localOptions());
     await controller!.initialize();
     await controller!.prepareLocal();
     expect(controller!.snapshot()).toMatchObject({
@@ -6724,7 +6866,7 @@ describe("selected local update composition (disposable state, native ports doub
         sha256: "0".repeat(64),
       },
     });
-    const controller = await createInstalledUpdateRuntime(localOptions());
+    const controller = await createClassRuntime(localOptions());
     await controller!.initialize();
     await controller!.prepareLocal();
     expect(controller!.snapshot()).toMatchObject({
@@ -6755,7 +6897,7 @@ describe("automatic update preference (disposable files; native/provider ports d
   const confirmed = (enabled: boolean) => ({ status: "confirmed", enabled });
 
   it("scheduled default OFF discovers without allocating a download or preference record", async () => {
-    const controller = (await createInstalledUpdateRuntime(options()))!;
+    const controller = (await createClassRuntime(options()))!;
     await controller.initialize();
     await Promise.all([
       controller.scheduledCheck(),
@@ -6780,11 +6922,11 @@ describe("automatic update preference (disposable files; native/provider ports d
 
   it("scheduled persisted ON retains the verified archive once and restores Ready on reopen", async () => {
     const selected = options();
-    const controller = (await createInstalledUpdateRuntime(selected))!;
+    const controller = (await createClassRuntime(selected))!;
     await controller.initialize();
     await controller.setAutomaticUpdatePreference(true);
     await controller.close();
-    const reopened = (await createInstalledUpdateRuntime(selected))!;
+    const reopened = (await createClassRuntime(selected))!;
     await reopened.initialize();
     await Promise.all([reopened.scheduledCheck(), reopened.scheduledCheck()]);
     expect(reopened.snapshot()).toMatchObject({
@@ -6803,7 +6945,7 @@ describe("automatic update preference (disposable files; native/provider ports d
     ).rejects.toMatchObject({ code: "ENOENT" });
     await reopened.scheduledCheck();
     await reopened.close();
-    const restored = (await createInstalledUpdateRuntime(selected))!;
+    const restored = (await createClassRuntime(selected))!;
     await restored.initialize();
     await restored.scheduledCheck();
     expect(restored.snapshot()).toMatchObject({
@@ -6820,7 +6962,7 @@ describe("automatic update preference (disposable files; native/provider ports d
   it.each(["skip", "later"] as const)(
     "scheduled ON respects persisted %s and downloads a newer candidate",
     async (choice) => {
-      const controller = (await createInstalledUpdateRuntime(options()))!;
+      const controller = (await createClassRuntime(options()))!;
       await controller.initialize();
       await controller.setAutomaticUpdatePreference(true);
       await controller.check(true);
@@ -6828,7 +6970,7 @@ describe("automatic update preference (disposable files; native/provider ports d
       const legacy = path.join(userData, "installed-updates/preferences.json");
       const preferenceBytes = await fs.readFile(legacy, "utf8");
       await controller.close();
-      const reopened = (await createInstalledUpdateRuntime(options()))!;
+      const reopened = (await createClassRuntime(options()))!;
       await reopened.initialize();
       await reopened.scheduledCheck();
       expect(reopened.snapshot()).toMatchObject(
@@ -6859,7 +7001,7 @@ describe("automatic update preference (disposable files; native/provider ports d
           stagingRoot: path.dirname(staging),
         },
       });
-      const next = (await createInstalledUpdateRuntime(options()))!;
+      const next = (await createClassRuntime(options()))!;
       await next.initialize();
       await next.scheduledCheck();
       expect(next.snapshot()).toMatchObject({
@@ -6880,7 +7022,7 @@ describe("automatic update preference (disposable files; native/provider ports d
   it.each(["offline", "known", "unknown"])(
     "scheduled ON preserves %s failures and durable uncertainty",
     async (fault) => {
-      const controller = (await createInstalledUpdateRuntime(options()))!;
+      const controller = (await createClassRuntime(options()))!;
       await controller.initialize();
       await controller.setAutomaticUpdatePreference(true);
       if (fault === "offline")
@@ -6916,7 +7058,7 @@ describe("automatic update preference (disposable files; native/provider ports d
         });
       await controller.close();
       if (fault === "unknown") {
-        const reopened = (await createInstalledUpdateRuntime(options()))!;
+        const reopened = (await createClassRuntime(options()))!;
         await reopened.initialize();
         await reopened.scheduledCheck();
         expect(reopened.snapshot()).toMatchObject({
@@ -6933,7 +7075,7 @@ describe("automatic update preference (disposable files; native/provider ports d
   );
 
   it("defaults OFF without creating a record, persists both choices and reopens", async () => {
-    const controller = (await createInstalledUpdateRuntime(options()))!;
+    const controller = (await createClassRuntime(options()))!;
     await controller.initialize();
     expect(controller.automaticUpdatePreference()).toEqual(confirmed(false));
     await expect(fs.lstat(preferenceFile())).rejects.toMatchObject({
@@ -6952,14 +7094,14 @@ describe("automatic update preference (disposable files; native/provider ports d
       automaticUpdatePreference: confirmed(true),
     });
     await controller.close();
-    const reopened = (await createInstalledUpdateRuntime(options()))!;
+    const reopened = (await createClassRuntime(options()))!;
     await reopened.initialize();
     expect(reopened.automaticUpdatePreference()).toEqual(confirmed(true));
     expect(await reopened.setAutomaticUpdatePreference(false)).toEqual(
       confirmed(false),
     );
     await reopened.close();
-    const off = (await createInstalledUpdateRuntime(options()))!;
+    const off = (await createClassRuntime(options()))!;
     await off.initialize();
     expect(off.automaticUpdatePreference()).toEqual(confirmed(false));
     expect(mocks.discover).not.toHaveBeenCalled();
@@ -6970,7 +7112,7 @@ describe("automatic update preference (disposable files; native/provider ports d
   });
 
   it("isolates both legacy schemas and keeps the choice across Skip/Later/notices and a newer release", async () => {
-    const controller = (await createInstalledUpdateRuntime(options()))!;
+    const controller = (await createClassRuntime(options()))!;
     await controller.initialize();
     await controller.check(true);
     await controller.later();
@@ -6995,7 +7137,7 @@ describe("automatic update preference (disposable files; native/provider ports d
     await controller.skip();
     expect(await fs.readFile(preferenceFile())).toEqual(preference);
     await controller.close();
-    const reopened = (await createInstalledUpdateRuntime(options()))!;
+    const reopened = (await createClassRuntime(options()))!;
     await reopened.initialize();
     await reopened.check(true);
     expect(reopened.snapshot()).toMatchObject({
@@ -7049,7 +7191,7 @@ describe("automatic update preference (disposable files; native/provider ports d
   ])(
     "refuses a malformed record without replacing it or affecting discovery: %s",
     async (invalid) => {
-      const controller = (await createInstalledUpdateRuntime(options()))!;
+      const controller = (await createClassRuntime(options()))!;
       await fs.writeFile(preferenceFile(), invalid, { mode: 0o600 });
       await controller.initialize();
       expect(controller.automaticUpdatePreference()).toEqual({
@@ -7072,7 +7214,7 @@ describe("automatic update preference (disposable files; native/provider ports d
   it.each(["symlink", "mode", "hardlink"])(
     "refuses unsafe preference metadata: %s",
     async (fault) => {
-      const controller = (await createInstalledUpdateRuntime(options()))!;
+      const controller = (await createClassRuntime(options()))!;
       const other = path.join(root, "foreign-preference.json");
       await fs.writeFile(other, JSON.stringify(record(true)), { mode: 0o600 });
       if (fault === "symlink") await fs.symlink(other, preferenceFile());
@@ -7097,7 +7239,7 @@ describe("automatic update preference (disposable files; native/provider ports d
   );
 
   it("refuses a changed unreadable record before attempting write", async () => {
-    const controller = (await createInstalledUpdateRuntime(options()))!;
+    const controller = (await createClassRuntime(options()))!;
     await controller.initialize();
     await fs.writeFile(preferenceFile(), "unreadable", { mode: 0o600 });
     const rename = vi.spyOn(fs, "rename");
@@ -7113,7 +7255,7 @@ describe("automatic update preference (disposable files; native/provider ports d
   it.each(["before-rename", "after-rename", "parent-sync", "readback"])(
     "keeps %s uncertainty sticky and permits only fresh-lifetime observation",
     async (fault) => {
-      const controller = (await createInstalledUpdateRuntime(options()))!;
+      const controller = (await createClassRuntime(options()))!;
       await controller.initialize();
       const rename = fs.rename.bind(fs);
       const open = fs.open.bind(fs);
@@ -7165,7 +7307,7 @@ describe("automatic update preference (disposable files; native/provider ports d
       await controller.close();
       renames.mockRestore();
       vi.mocked(fs.open).mockRestore?.();
-      const reopened = (await createInstalledUpdateRuntime(options()))!;
+      const reopened = (await createClassRuntime(options()))!;
       await reopened.initialize();
       expect(reopened.automaticUpdatePreference()).toEqual(
         confirmed(fault === "after-rename" || fault === "parent-sync"),
@@ -7179,7 +7321,7 @@ describe("automatic update preference (disposable files; native/provider ports d
 
   it("returns no ACK until parent sync finishes, and preserves it when publication fails", async () => {
     const selected = options();
-    const controller = (await createInstalledUpdateRuntime(selected))!;
+    const controller = (await createClassRuntime(selected))!;
     await controller.initialize();
     const open = fs.open.bind(fs);
     let syncReached!: () => void;
@@ -7253,7 +7395,7 @@ describe("normal Quit runtime (disposable files; helper and native ports doubled
   const optedIn = async (
     selected: InstalledUpdateRuntimeOptions = options(),
   ) => {
-    const controller = (await createInstalledUpdateRuntime(selected))!;
+    const controller = (await createClassRuntime(selected))!;
     await controller.initialize();
     await controller.check();
     await controller.download();
@@ -7279,7 +7421,7 @@ describe("normal Quit runtime (disposable files; helper and native ports doubled
       code: "UPDATE_QUIT_NOT_OPTED_IN",
     });
     await first.close();
-    const fresh = (await createInstalledUpdateRuntime(options()))!;
+    const fresh = (await createClassRuntime(options()))!;
     await fresh.initialize();
     expect(fresh.installOnQuitPreference()).toEqual({
       status: "confirmed",
@@ -7308,7 +7450,7 @@ describe("normal Quit runtime (disposable files; helper and native ports doubled
   ])(
     "refuses malformed separately scoped consent without replacing bytes: %s",
     async (invalid) => {
-      const controller = (await createInstalledUpdateRuntime(options()))!;
+      const controller = (await createClassRuntime(options()))!;
       await fs.writeFile(preferenceFile(), invalid, { mode: 0o600 });
       await controller.initialize();
       expect(controller.installOnQuitPreference()).toMatchObject({
@@ -7327,7 +7469,7 @@ describe("normal Quit runtime (disposable files; helper and native ports doubled
   it.each(["symlink", "hardlink", "mode"])(
     "refuses unsafe quit consent metadata: %s",
     async (fault) => {
-      const controller = (await createInstalledUpdateRuntime(options()))!;
+      const controller = (await createClassRuntime(options()))!;
       const other = path.join(root, "quit-consent.json");
       await fs.writeFile(other, JSON.stringify(record(true)), { mode: 0o600 });
       if (fault === "symlink") await fs.symlink(other, preferenceFile());
@@ -7361,7 +7503,7 @@ describe("normal Quit runtime (disposable files; helper and native ports doubled
         enabled,
       });
       await first.close();
-      const fresh = (await createInstalledUpdateRuntime(options()))!;
+      const fresh = (await createClassRuntime(options()))!;
       await fresh.initialize();
       expect(fresh.installOnQuitPreference()).toEqual({
         status: "confirmed",
@@ -7432,7 +7574,7 @@ describe("normal Quit runtime (disposable files; helper and native ports doubled
         mode: 0o600,
       });
       for (let lifetime = 0; lifetime < 2; lifetime++) {
-        const fresh = (await createInstalledUpdateRuntime(options()))!;
+        const fresh = (await createClassRuntime(options()))!;
         await fresh.initialize();
         expect(fresh.installOnQuitPreference()).toEqual({
           ...unknown,
@@ -7755,7 +7897,7 @@ describe("normal Quit runtime (disposable files; helper and native ports doubled
       await controller.close();
       if (boundary === "copy") {
         const originalBytes = await fs.readFile(ready, "utf8");
-        const fresh = (await createInstalledUpdateRuntime(options()))!;
+        const fresh = (await createClassRuntime(options()))!;
         await fresh.initialize();
         expect(fresh.snapshot()).toMatchObject({
           phase: "failed",
@@ -7846,7 +7988,7 @@ describe("normal Quit runtime (disposable files; helper and native ports doubled
       await first.close();
       unlinkSpy.mockRestore();
       openSpy.mockRestore();
-      const fresh = (await createInstalledUpdateRuntime(options()))!;
+      const fresh = (await createClassRuntime(options()))!;
       await fresh.initialize();
       expect(fresh.installOnQuitPreference()).toEqual({
         status: "confirmed",
@@ -7891,7 +8033,7 @@ describe("normal Quit runtime (disposable files; helper and native ports doubled
     expect(unlinkSpy).toHaveBeenCalledTimes(1);
     await first.close();
     unlinkSpy.mockRestore();
-    const fresh = (await createInstalledUpdateRuntime(options()))!;
+    const fresh = (await createClassRuntime(options()))!;
     await fresh.initialize();
     expect(fresh.installOnQuitPreference()).toEqual({
       ...unknown,
@@ -7948,7 +8090,7 @@ describe("normal Quit runtime (disposable files; helper and native ports doubled
       ).toBe(false);
       await first.close();
       renameSpy.mockRestore();
-      const fresh = (await createInstalledUpdateRuntime(options()))!;
+      const fresh = (await createClassRuntime(options()))!;
       await fresh.initialize();
       expect(fresh.installOnQuitPreference()).toEqual(
         fault === "after-rename"
@@ -7970,7 +8112,7 @@ describe("confirmed updates and unified preference (disposable state, native por
       ok: true as const,
       release,
     }));
-    const controller = (await createInstalledUpdateRuntime({
+    const controller = (await createClassRuntime({
       ...options(),
       acquireAdmission,
     }))!;
@@ -7993,7 +8135,7 @@ describe("confirmed updates and unified preference (disposable state, native por
     await controller.close();
   });
   it("persists unified consent and OFF supersedes old install-on-quit", async () => {
-    const controller = (await createInstalledUpdateRuntime(options()))!;
+    const controller = (await createClassRuntime(options()))!;
     await controller.initialize();
     await controller.setInstallOnQuitPreference(true);
     expect(
@@ -8007,7 +8149,7 @@ describe("confirmed updates and unified preference (disposable state, native por
       scope: "download-and-install",
     });
     await controller.close();
-    const reopened = (await createInstalledUpdateRuntime(options()))!;
+    const reopened = (await createClassRuntime(options()))!;
     await reopened.initialize();
     expect(reopened.automaticUpdatePreference()).toEqual({
       status: "confirmed",
@@ -8026,7 +8168,7 @@ describe("confirmed updates and unified preference (disposable state, native por
     await reopened.close();
   });
   it("preserves lost unified consent ACK across a new lifetime without enabling install", async () => {
-    const controller = (await createInstalledUpdateRuntime(options()))!;
+    const controller = (await createClassRuntime(options()))!;
     await controller.initialize();
     const preference = path.join(
       userData,
@@ -8046,7 +8188,7 @@ describe("confirmed updates and unified preference (disposable state, native por
     ).toMatchObject({ status: "unknown" });
     fault.mockRestore();
     await controller.close();
-    const reopened = (await createInstalledUpdateRuntime(options()))!;
+    const reopened = (await createClassRuntime(options()))!;
     await reopened.initialize();
     expect(reopened.automaticUpdatePreference()).toMatchObject({
       status: "unknown",
@@ -8060,7 +8202,7 @@ describe("confirmed updates and unified preference (disposable state, native por
 });
 
 it("projects legacy choices OFF for the unified stable UI without rewriting them", async () => {
-  const old = (await createInstalledUpdateRuntime(options()))!;
+  const old = (await createClassRuntime(options()))!;
   await old.initialize();
   await old.setAutomaticUpdatePreference(true);
   await old.setInstallOnQuitPreference(true);
@@ -8071,7 +8213,7 @@ it("projects legacy choices OFF for the unified stable UI without rewriting them
   );
   const before = await fs.readFile(file, "utf8");
   const selected = options();
-  const controller = (await createInstalledUpdateRuntime({
+  const controller = (await createClassRuntime({
     ...selected,
     build: {
       ...selected.build,
@@ -8190,7 +8332,7 @@ describe("selected shared slot (redirected disposable filesystem, mocked helper)
       { mode: 0o600 },
     );
     mocks.exec.mockResolvedValue({ stdout: JSON.stringify(expected) });
-    const controller = (await createInstalledUpdateRuntime({
+    const controller = (await createClassRuntime({
       ...options(),
       build: current,
       goCoreArtifact: compiledFor(current),
@@ -8208,7 +8350,7 @@ describe("selected shared slot (redirected disposable filesystem, mocked helper)
     async (mode) => {
       await shared();
       let allowed = true;
-      const controller = (await createInstalledUpdateRuntime({
+      const controller = (await createClassRuntime({
         ...options(),
         canStartNormalQuitEffect: () => allowed,
       }))!;
@@ -8291,7 +8433,7 @@ describe("selected shared slot (redirected disposable filesystem, mocked helper)
     const updateRecheck = vi.fn(async () => {
       if (changed) throw new Error("UPDATE_ACCEPTED_SOURCE_CHANGED");
     });
-    const controller = await createInstalledUpdateRuntime({
+    const controller = await createClassRuntime({
       ...options(),
       resourcesOrigin: {
         kind: "shared-slot",
@@ -8345,7 +8487,7 @@ describe("selected shared slot (redirected disposable filesystem, mocked helper)
     mocks.captureExecution.mockRejectedValue(
       new Error("UPDATE_EXECUTION_RESOURCES_UNCONFIRMED"),
     );
-    const controller = await createInstalledUpdateRuntime(options());
+    const controller = await createClassRuntime(options());
     await controller!.initialize();
     await controller!.check();
     await controller!.download();
@@ -8389,7 +8531,7 @@ describe("selected shared slot (redirected disposable filesystem, mocked helper)
         ),
       };
     });
-    const updated = await createInstalledUpdateRuntime({
+    const updated = await createClassRuntime({
       ...options(),
       build: {
         ...build,
@@ -8450,7 +8592,7 @@ describe("selected shared slot (redirected disposable filesystem, mocked helper)
           ),
         };
       });
-      const old = (await createInstalledUpdateRuntime({
+      const old = (await createClassRuntime({
         ...options(),
         build: { ...build, version: target.version, buildId: target.buildId },
       }))!;
@@ -8532,7 +8674,7 @@ describe("selected shared slot (redirected disposable filesystem, mocked helper)
           }),
         };
       });
-      const current = (await createInstalledUpdateRuntime({
+      const current = (await createClassRuntime({
         ...options(),
         build: manualBuild,
         goCoreArtifact: compiledFor(manualBuild),
@@ -8643,7 +8785,7 @@ describe("selected shared slot (redirected disposable filesystem, mocked helper)
           buildVersion: nextManifest.buildVersion,
           buildId: nextManifest.buildId,
         };
-        const successor = (await createInstalledUpdateRuntime({
+        const successor = (await createClassRuntime({
           ...options(),
           build: nextBuild,
           goCoreArtifact: compiledFor(nextBuild),
@@ -8677,7 +8819,7 @@ describe("selected shared slot (redirected disposable filesystem, mocked helper)
       { mode: 0o600 },
     );
     slot = fixture.physical;
-    const legacy = await createInstalledUpdateRuntime(options());
+    const legacy = await createClassRuntime(options());
     await legacy!.initialize();
     expect(legacy!.snapshot()).toMatchObject({
       phase: "failed",
@@ -8692,7 +8834,7 @@ describe("selected shared slot (redirected disposable filesystem, mocked helper)
   it("does not fall back to a valid legacy copy after selected resources displacement", async () => {
     await shared();
     vi.mocked(fs.realpath).mockResolvedValueOnce("/displaced/Farol.app");
-    expect(await createInstalledUpdateRuntime(options())).toBeNull();
+    expect(await createClassRuntime(options())).toBeNull();
     expect(mocks.helper).not.toHaveBeenCalled();
     expect(mocks.download).not.toHaveBeenCalled();
   });
@@ -8709,7 +8851,7 @@ describe("selected shared slot (redirected disposable filesystem, mocked helper)
         if (file === "/Applications") Object.assign(value, { mode, gid });
         return value;
       });
-      const controller = await createInstalledUpdateRuntime(options());
+      const controller = await createClassRuntime(options());
       await controller!.initialize();
       await controller!.check();
       await controller!.download();
@@ -8760,7 +8902,7 @@ describe("selected shared slot (redirected disposable filesystem, mocked helper)
       return fixture;
     }
     async function checked() {
-      const controller = (await createInstalledUpdateRuntime(options()))!;
+      const controller = (await createClassRuntime(options()))!;
       await controller.initialize();
       await controller.check();
       return controller;
@@ -8775,7 +8917,7 @@ describe("selected shared slot (redirected disposable filesystem, mocked helper)
       await dragged();
       await writeAdopted(recordFor());
       const baseline = await fs.readFile(adoptedFile());
-      const controller = (await createInstalledUpdateRuntime(options()))!;
+      const controller = (await createClassRuntime(options()))!;
       await controller.initialize();
       expect(controller.snapshot()).toMatchObject({ phase: "idle" });
       expect(mocks.reclaimArchive).toHaveBeenCalledExactlyOnceWith(
@@ -8928,7 +9070,7 @@ describe("first-launch adoption in the user slot (disposable files; GitHub and n
     mocks.find.mockResolvedValue(value);
   }
   async function checked(manual = false) {
-    const controller = (await createInstalledUpdateRuntime(options()))!;
+    const controller = (await createClassRuntime(options()))!;
     await controller.initialize();
     await controller.check(manual);
     return controller;
@@ -9238,7 +9380,7 @@ describe("first-launch adoption in the user slot (disposable files; GitHub and n
       buildVersion: manifest.buildVersion,
       buildId: manifest.buildId,
     };
-    const updated = (await createInstalledUpdateRuntime({
+    const updated = (await createClassRuntime({
       ...options(),
       build: updatedBuild,
       goCoreArtifact: compiledFor(updatedBuild),
@@ -9318,7 +9460,7 @@ describe("first-launch adoption in the user slot (disposable files; GitHub and n
     }));
   }
   async function checkedNext() {
-    const controller = (await createInstalledUpdateRuntime({
+    const controller = (await createClassRuntime({
       ...options(),
       build: next,
       goCoreArtifact: compiledFor(next),
@@ -9563,7 +9705,7 @@ describe("immutable operation binding recovery (disposable bytes, mocked effects
       if (variant === "public") await fs.chmod(file, 0o644);
       if (variant === "oversized")
         await fs.writeFile(file, Buffer.alloc(8193, 120));
-      const next = await createInstalledUpdateRuntime(options());
+      const next = await createClassRuntime(options());
       await next!.initialize();
       expect(next!.snapshot()).toMatchObject({
         phase: "failed",
@@ -9713,7 +9855,7 @@ describe("immutable operation binding recovery (disposable bytes, mocked effects
 describe("attested Go update helper (no Python alternative; mocked launch seam)", () => {
   it("keeps a verified download ready when the running seed has no lifetime guardian", async () => {
     const { helperLifetime: _omitted, ...rest } = options();
-    const controller = await createInstalledUpdateRuntime(rest);
+    const controller = await createClassRuntime(rest);
     await controller!.initialize();
     await controller!.check();
     await controller!.download();
@@ -9731,7 +9873,7 @@ describe("attested Go update helper (no Python alternative; mocked launch seam)"
   });
   async function legacy() {
     const { goCoreArtifact: _omitted, ...rest } = options();
-    const controller = await createInstalledUpdateRuntime(rest);
+    const controller = await createClassRuntime(rest);
     expect(controller).not.toBeNull();
     await controller!.initialize();
     await controller!.check();
@@ -9792,7 +9934,7 @@ describe("attested Go update helper (no Python alternative; mocked launch seam)"
           },
     );
     const { goCoreArtifact: _omitted, ...rest } = options();
-    const next = await createInstalledUpdateRuntime(rest);
+    const next = await createClassRuntime(rest);
     await next!.initialize();
     expect(next!.snapshot()).toMatchObject({
       phase: "failed",
@@ -9932,7 +10074,7 @@ describe("startup reclaim of leaked verifier extractions (disposable state, nati
       () => false,
     );
   const lifetime = async () => {
-    const controller = (await createInstalledUpdateRuntime(options()))!;
+    const controller = (await createClassRuntime(options()))!;
     await controller.initialize();
     return controller;
   };
@@ -10270,7 +10412,7 @@ describe("startup reclaim of leaked verifier extractions (disposable state, nati
       await leak("a");
       await writeMarker(handleMarker());
       const real = options().removeDirectory;
-      const controller = (await createInstalledUpdateRuntime({
+      const controller = (await createClassRuntime({
         ...options(),
         removeDirectory: async (directory: string, force: boolean) => {
           await real(directory, force);
@@ -10417,7 +10559,7 @@ describe("startup reclaim of leaked verifier extractions (disposable state, nati
         await ports.verifyPackage(path.join(root, "archive.zip"), manifest);
         throw new Error("fixture lost verifier result");
       });
-      const first = await createInstalledUpdateRuntime(options());
+      const first = await createClassRuntime(options());
       await first!.initialize();
       await first!.check();
       await first!.download();
@@ -10427,7 +10569,7 @@ describe("startup reclaim of leaked verifier extractions (disposable state, nati
       return path.join(installed(), `download-${intent.download.id}`);
     };
     const recovered = async () => {
-      const controller = (await createInstalledUpdateRuntime(options()))!;
+      const controller = (await createClassRuntime(options()))!;
       await controller.initialize();
       return controller;
     };
@@ -10613,7 +10755,7 @@ describe("startup reclaim of leaked verifier extractions (disposable state, nati
       // the removal is bound to what the scan actually covered.
       const extraction = await leak("unscanned", {}, stage);
       let rootPasses = 0;
-      const controller = (await createInstalledUpdateRuntime({
+      const controller = (await createClassRuntime({
         ...options(),
         // The first pass (the startup reclaim) moves the stage away after its
         // own discovery, so it cannot finish. That alone keeps the stage, the
@@ -10663,7 +10805,7 @@ describe("startup reclaim of leaked verifier extractions (disposable state, nati
         // The owner died between spawning a child and recording its pid.
         const extraction = await leak("spawning", { phase: "spawning" }, stage);
         const race = toTombstone(stage);
-        const controller = (await createInstalledUpdateRuntime({
+        const controller = (await createClassRuntime({
           ...options(),
           reclaimAfterDiscovery: race.hook,
         }))!;
@@ -10685,7 +10827,7 @@ describe("startup reclaim of leaked verifier extractions (disposable state, nati
         table.set(4242, OWNER_START);
         const extraction = await leak("live", {}, stage);
         const race = toTombstone(stage);
-        const controller = (await createInstalledUpdateRuntime({
+        const controller = (await createClassRuntime({
           ...options(),
           reclaimAfterDiscovery: race.hook,
         }))!;
@@ -10720,7 +10862,7 @@ describe("startup reclaim of leaked verifier extractions (disposable state, nati
               ? await leak("spawning", { phase: "spawning" }, stage)
               : (table.set(4242, OWNER_START), await leak("live", {}, stage));
           await fs.rename(stage, tombstone);
-          const controller = (await createInstalledUpdateRuntime(options()))!;
+          const controller = (await createClassRuntime(options()))!;
           await controller.initialize();
           expect(controller.snapshot()).toMatchObject({
             phase: "failed",
@@ -10756,7 +10898,7 @@ describe("startup reclaim of leaked verifier extractions (disposable state, nati
         // scans it as a stage and finishes, so it may authorize its removal. A
         // stage moved during that pass would leave the pass unfinished.
         await fs.rename(stage, `${stage}.removing`);
-        const controller = (await createInstalledUpdateRuntime(options()))!;
+        const controller = (await createClassRuntime(options()))!;
         await controller.initialize();
         expect(controller.snapshot()).toMatchObject({
           phase: "failed",
@@ -10777,7 +10919,7 @@ describe("startup reclaim of leaked verifier extractions (disposable state, nati
       // pass finishes too, so only the per-directory judgment can refuse.
       await fs.rename(stage, `${stage}.away`);
       let rootPasses = 0;
-      const controller = (await createInstalledUpdateRuntime({
+      const controller = (await createClassRuntime({
         ...options(),
         reclaimAfterDiscovery: async (parent) => {
           if (parent !== installed()) return;
@@ -10890,7 +11032,7 @@ describe("startup reclaim of leaked verifier extractions (disposable state, nati
       });
       it("binds a downloading stage's removal the same way", async () => {
         mocks.download.mockRejectedValue(new Error("fixture crash"));
-        const first = await createInstalledUpdateRuntime(options());
+        const first = await createClassRuntime(options());
         await first!.initialize();
         await first!.check();
         await first!.download();
@@ -11087,7 +11229,7 @@ describe("startup reclaim of leaked verifier extractions (disposable state, nati
           const stage = await interrupted();
           await fs.rm(stage, { recursive: true });
           const other = await otherParent();
-          const controller = (await createInstalledUpdateRuntime(
+          const controller = (await createClassRuntime(
             unfinishedStartup(other),
           ))!;
           await controller.initialize();
@@ -11120,7 +11262,7 @@ describe("startup reclaim of leaked verifier extractions (disposable state, nati
           const stage = await interrupted();
           await unbind(stage);
           const other = await otherParent();
-          const controller = (await createInstalledUpdateRuntime(
+          const controller = (await createClassRuntime(
             unfinishedStartup(other),
           ))!;
           await controller.initialize();
@@ -11157,7 +11299,7 @@ describe("startup reclaim of leaked verifier extractions (disposable state, nati
             if (shape === "gone") await fs.rm(stage, { recursive: true });
             else await unbind(stage);
             const other = await otherParent();
-            const controller = (await createInstalledUpdateRuntime(
+            const controller = (await createClassRuntime(
               unfinishedSecond(other),
             ))!;
             await controller.initialize();
@@ -11203,9 +11345,7 @@ describe("startup reclaim of leaked verifier extractions (disposable state, nati
             await writeMarker(handleMarker());
             const other = await otherParent();
             const run = counting(other, () => true);
-            const controller = (await createInstalledUpdateRuntime(
-              run.runtime,
-            ))!;
+            const controller = (await createClassRuntime(run.runtime))!;
             await controller.initialize();
             expect(run.visits.count).toBe(1);
             expect(controller.snapshot()).toMatchObject({
@@ -11228,9 +11368,7 @@ describe("startup reclaim of leaked verifier extractions (disposable state, nati
             await writeMarker(handleMarker());
             const other = await otherParent();
             const run = counting(other, (visit) => visit === 1);
-            const controller = (await createInstalledUpdateRuntime(
-              run.runtime,
-            ))!;
+            const controller = (await createClassRuntime(run.runtime))!;
             await controller.initialize();
             expect(controller.snapshot()).toMatchObject({
               phase: "failed",
@@ -11252,9 +11390,7 @@ describe("startup reclaim of leaked verifier extractions (disposable state, nati
             await writeMarker(handleMarker());
             const other = await otherParent();
             const run = counting(other, () => false);
-            const controller = (await createInstalledUpdateRuntime(
-              run.runtime,
-            ))!;
+            const controller = (await createClassRuntime(run.runtime))!;
             await controller.initialize();
             expect(controller.snapshot().phase).not.toBe("failed");
             expect(
@@ -11272,7 +11408,7 @@ describe("startup reclaim of leaked verifier extractions (disposable state, nati
       it("keeps an otherwise clear stage when the pass could not finish elsewhere", async () => {
         const stage = await interrupted();
         const other = await otherParent();
-        const controller = (await createInstalledUpdateRuntime({
+        const controller = (await createClassRuntime({
           ...options(),
           reclaimAfterDiscovery: async (parent) => {
             if (parent === other)
@@ -11307,7 +11443,7 @@ describe("startup reclaim of leaked verifier extractions (disposable state, nati
     };
     const reopened = async () => {
       mocks.verify.mockClear();
-      const controller = (await createInstalledUpdateRuntime(options()))!;
+      const controller = (await createClassRuntime(options()))!;
       await controller.initialize();
       return controller;
     };
@@ -11472,7 +11608,7 @@ describe("startup reclaim of leaked verifier extractions (disposable state, nati
         const stage = await readyStage();
         const record = await fs.readFile(readyFile());
         let swapped = false;
-        const controller = (await createInstalledUpdateRuntime({
+        const controller = (await createClassRuntime({
           ...options(),
           reclaimAfterDiscovery: async (parent) => {
             if (parent !== stage || swapped) return;
@@ -11500,7 +11636,7 @@ describe("startup reclaim of leaked verifier extractions (disposable state, nati
         const stage = await readyStage();
         const other = await otherParent();
         const record = await fs.readFile(readyFile());
-        const controller = (await createInstalledUpdateRuntime({
+        const controller = (await createClassRuntime({
           ...options(),
           reclaimAfterDiscovery: async (parent) => {
             if (parent === other)
@@ -11546,7 +11682,7 @@ describe("startup reclaim of leaked verifier extractions (disposable state, nati
     const pendingFile = () => path.join(installed(), "download-pending.json");
     const readyFile = () => path.join(installed(), "ready.json");
     const downloaded = async () => {
-      const first = (await createInstalledUpdateRuntime(options()))!;
+      const first = (await createClassRuntime(options()))!;
       await first.initialize();
       await first.check();
       await first.download();
@@ -11558,7 +11694,7 @@ describe("startup reclaim of leaked verifier extractions (disposable state, nati
         await ports.verifyPackage(path.join(root, "archive.zip"), manifest);
         throw new Error("fixture lost verifier result");
       });
-      const first = await createInstalledUpdateRuntime(options());
+      const first = await createClassRuntime(options());
       await first!.initialize();
       await first!.check();
       await first!.download();
@@ -11672,7 +11808,7 @@ describe("startup reclaim of leaked verifier extractions (disposable state, nati
     let deadlineAt: number;
     const request = () => ({ kind: "ordinary-quit" as const, deadlineAt });
     const optedIn = async () => {
-      const controller = (await createInstalledUpdateRuntime(options()))!;
+      const controller = (await createClassRuntime(options()))!;
       await controller.initialize();
       await controller.check();
       await controller.download();

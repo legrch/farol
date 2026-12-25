@@ -110,6 +110,7 @@ export function composeServices(
     directory: base.directory,
     build: buildIdentity,
     goCoreArtifact: base.declarations.compiledGoCore,
+    desktopGoCore: cells.desk.goCore.get,
     physicalFiles: rawFs,
     createRuntime: createInstalledUpdateRuntime,
     idleCheckMs: parts.updateIdleCheckMs,

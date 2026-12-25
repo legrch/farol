@@ -1646,6 +1646,43 @@ it("waits for the quiesced Settings poll before closing the fresh child pipe", a
   expect(host.close()).toBe(closing);
 });
 
+it("waits for the updater's poll before quiescing the core", async () => {
+  const f = transport();
+  const original = f.request.getMockImplementation()!;
+  let deliver!: () => void;
+  f.request.mockImplementation((method, body, options) => {
+    if (method !== "release.update.next")
+      return original(method, body, options);
+    f.events.push(method);
+    return new Promise<Outcome>((resolve) => {
+      deliver = () =>
+        resolve({ status: "ok", requestId: options!.id!, context, data: {} });
+    });
+  });
+  const host = new DesktopGoCore(
+    f.client,
+    () => settings,
+    undefined,
+    true,
+    undefined,
+    false,
+    true,
+  );
+  const poll = host.updates.request("release.update.next", {}, {});
+  const closing = host.close();
+  await new Promise((resolve) => setImmediate(resolve));
+  expect(f.events).not.toContain("core.fresh.close");
+  expect(f.closeAndObserve).not.toHaveBeenCalled();
+  deliver();
+  await expect(poll).resolves.toMatchObject({ status: "ok" });
+  await closing;
+  expect(f.events).toContain("core.fresh.close");
+  await expect(
+    host.updates.request("release.update.status", {}),
+  ).rejects.toMatchObject({ code: "backend_unavailable" });
+  expect(f.events).not.toContain("release.update.status");
+});
+
 it("forwards qualified Shell resources in fresh admission without a prior drain ACK", async () => {
   const f = transport();
   start.mockResolvedValueOnce(f.client);

@@ -1,4 +1,7 @@
 import { recordedUpdaterPorts } from "../operations/updater";
+import type { Client } from "../bridge/client";
+import { BridgeError } from "../bridge/errors";
+import { UpdateDriver } from "../bridge/update";
 import type { OperationsRecorder } from "../renderer/operations-contract";
 import { execFile } from "node:child_process";
 import { constants } from "node:fs";
@@ -765,6 +768,20 @@ async function confirmedNoEffect(
 }
 
 export type InstalledUpdateAdmission = Admission;
+
+/** What the desktop asks of an updater, whoever decides for it. */
+export type UpdateOwner = Pick<InstalledUpdater, keyof InstalledUpdater>;
+
+/** A started Go core's updater methods. */
+export type UpdateCore = Pick<Client, "request">;
+
+// Where no core started nobody decides: the driver finds its channel lost
+// before anything was asked, and says that updates need the engine.
+const absentCore: UpdateCore = {
+  request: () =>
+    Promise.reject(new BridgeError("unavailable", "backend_unavailable")),
+};
+
 export type InstalledUpdateRuntimeOptions = Readonly<{
   /** Explicit test presentation from trusted process argv only. */
   relaunchPresentation?: "sidecar-only";
@@ -805,6 +822,8 @@ export type InstalledUpdateRuntimeOptions = Readonly<{
   canStartNormalQuitEffect?(): boolean;
   quit(): void;
   publish(view: InstalledUpdateView): void;
+  // Present where the Go core of this run started.
+  updateCore?: UpdateCore;
 }>;
 
 /**
@@ -857,7 +876,8 @@ export function createNoticeLane(timeoutMs: number): NoticeLane {
 }
 
 /**
- * Returns the single release owner. After initialize(), composition uses
+ * Returns the single release owner, whose rules are Go's: with no started core
+ * it asks and performs nothing. After initialize(), composition uses
  * scheduledCheck() for startup/periodic checks and check(true) for explicit
  * checks. Only explicit download-and-install consent permits scheduled idle
  * installation; legacy automatic-download consent never does. close() drains
@@ -865,13 +885,16 @@ export function createNoticeLane(timeoutMs: number): NoticeLane {
  */
 export async function createInstalledUpdateRuntime(
   options: InstalledUpdateRuntimeOptions,
-): Promise<InstalledUpdater | null> {
-  return createRuntime(options);
+): Promise<UpdateOwner | null> {
+  return composeInstalledUpdates(
+    options,
+    (ports) => new UpdateDriver(options.updateCore ?? absentCore, ports),
+  );
 }
 
 export type SupervisedInstalledUpdateOptions = Omit<
   InstalledUpdateRuntimeOptions,
-  "build" | "acquireAdmission" | "quit"
+  "build" | "acquireAdmission" | "quit" | "updateCore"
 > &
   Readonly<{
     // Trusted controller selection of the captured installed slot; no discovery.
@@ -937,7 +960,7 @@ export async function observeSupervisedReadyUpdate(
 /** Explicit external control after a captured predecessor's confirmed Quit. */
 export async function createSupervisedInstalledUpdateRuntime(
   options: SupervisedInstalledUpdateOptions,
-): Promise<InstalledUpdater | null> {
+): Promise<UpdateOwner | null> {
   const slot =
     options.installedResourcesDirectory === undefined
       ? installedFarolSlot()
@@ -1057,7 +1080,7 @@ export async function createSupervisedInstalledUpdateRuntime(
       return { ok: false as const, code: "UPDATE_SUPERVISOR_UNCONFIRMED" };
     }
   };
-  return createRuntime(
+  return composeInstalledUpdates(
     {
       ...options,
       build,
@@ -1076,6 +1099,8 @@ export async function createSupervisedInstalledUpdateRuntime(
         throw new Error("UPDATE_SUPERVISOR_PREDECESSOR_ALREADY_CLOSED");
       },
     },
+    // The app is closed, so no core runs that could decide.
+    (ports) => new InstalledUpdater(ports),
     {
       app: resources.app,
       slot,
@@ -1106,10 +1131,16 @@ const STAGE_OUTCOME_CODES: ReadonlySet<string> = new Set([
   "UPDATE_DOWNLOAD_STAGE_CHANGED",
   "UPDATE_DOWNLOAD_STAGE_DISPLACED",
 ]);
-async function createRuntime(
+/**
+ * The effects of an update over this installation, given to whoever decides.
+ * The app gives them to Go's driver; only the supervised route, which runs with
+ * the app closed, still gives them to the TypeScript rules.
+ */
+export async function composeInstalledUpdates(
   options: InstalledUpdateRuntimeOptions,
+  decide: (ports: InstalledUpdaterPorts) => UpdateOwner,
   supervised?: SupervisedExecution,
-): Promise<InstalledUpdater | null> {
+): Promise<UpdateOwner | null> {
   const selectedLocal = options.localArchive;
   const parsedLocal = selectedLocal
     ? parseGithubReleaseManifest(selectedLocal.manifest)
@@ -3249,7 +3280,7 @@ async function createRuntime(
     reportsSelfInstall: true,
     applyOnQuit: (update, context) => apply(update, context),
   };
-  const controller = new InstalledUpdater(
+  const controller = decide(
     recordedUpdaterPorts(options.operations, updaterPorts),
   );
   const apply = async (

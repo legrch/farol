@@ -100,7 +100,7 @@ export function Update({
                     update.retryAt,
                   )
               : update.phase === "unavailable"
-                ? updateResultMessage("unavailable")
+                ? updateResultMessage("unavailable", false, update.code)
                 : update.phase === "recovery"
                   ? "The update didn’t finish. Farol checks it again the next time it starts."
                   : update.phase === "applying"

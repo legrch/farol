@@ -39,6 +39,9 @@ const messages: Readonly<Record<string, string>> = {
   UPDATE_RELEASE_FORMAT_NEWER:
     "A newer Farol is available that this version can’t install by itself. Download it from the releases page.",
   UPDATE_STATE_UNREADABLE: "Farol couldn’t read its update status.",
+  // The way out where the engine stays away: the owner is never held here.
+  UPDATE_RESTART_REQUIRED:
+    "Updates need Farol’s engine, which stopped or did not start. Quit Farol and open it again. If that does not help, download Farol from its releases page.",
   UPDATE_VERIFICATION_RECOVERY_REQUIRED:
     "An earlier package check did not finish. Its files are saved. Farol checks them again the next time it starts.",
   UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED:
@@ -129,6 +132,7 @@ export function updateResultMessage(
   code?: string,
   retryAt?: number,
 ): string {
+  if (code === "UPDATE_RESTART_REQUIRED") return messages[code]!;
   if (phase === "unavailable")
     return "Farol cannot confirm update availability in this session.";
   if (code === "UPDATE_NETWORK_FAILURE")

@@ -21,6 +21,7 @@ export function collectFromContext(
     quitCollect({
       startupConfirmed: () => true,
       installedUpdates: context.installedUpdates,
+      coreCloseReserveMs: 0,
       stagingCleanups: createCleanups(),
       takeAgentCheck: () => take(context, "activeCodexAgentCheck"),
       takeProductAgent: () => take(context, "activeProductAgentSession"),

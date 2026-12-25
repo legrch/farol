@@ -97,7 +97,7 @@ const awaitedPerMethod = 16;
 // How long an owned child has to end by itself once its input is closed, and by
 // when its end must have been seen.
 const exitMillis = 5_000;
-const exitSeenMillis = 6_000;
+export const exitSeenMillis = 6_000;
 
 // A final call is one whose loss ends the client. The question is the client's
 // own: whether the engine answers at all. A plain call waits as long as asked.

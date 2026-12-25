@@ -202,6 +202,13 @@ const UNLISTED_NOTICE: StartupNotice = {
   message:
     "Something went wrong while Farol was starting, so it closed. Your folders were not changed. Open Farol again. If this happens again, report the code below.",
 };
+// Updates need the engine, so one that never starts must name the way past this
+// version.
+const ENGINE_NOTICE: StartupNotice = {
+  title: "Farol could not start",
+  message:
+    "Farol's engine did not start, so Farol closed. Your folders were not changed. Open Farol again. If this happens again, download Farol from its releases page and report the code below.",
+};
 const UNCONFIRMED_NOTICE: StartupNotice = {
   title: "Farol could not confirm its start",
   message:
@@ -215,6 +222,15 @@ const BESIDE_AN_UPDATE_CODES = new Set([
   "STARTUP_PROMOTION_BUSY",
   "UPDATE_HELPER_EXIT_UNCONFIRMED",
 ]);
+
+// Not where an earlier engine may still run: another copy would not help there.
+function engineRefused(code: string): boolean {
+  return (
+    code.startsWith("GO_CORE_") &&
+    code !== "GO_CORE_STARTUP_CLEANUP_UNCONFIRMED" &&
+    !PREVIOUS_DRAIN_FAILURE_CODES.has(code)
+  );
+}
 
 // GitHub's limit is named with the time it ends when the failure carries one.
 function userNotice(code: string, error: unknown): StartupNotice | undefined {
@@ -245,7 +261,8 @@ export function desktopStartupFailureNotice(
   if (BESIDE_AN_UPDATE_CODES.has(code)) return null;
   const { title, message } = outcomeUnknown
     ? UNCONFIRMED_NOTICE
-    : (userNotice(code, error) ?? UNLISTED_NOTICE);
+    : (userNotice(code, error) ??
+      (engineRefused(code) ? ENGINE_NOTICE : UNLISTED_NOTICE));
   return { title, message: `${message}\n\nCode: ${code}` };
 }
 

@@ -97,6 +97,19 @@ describe("update block messages", () => {
     },
   );
 
+  // The engine decides updates, so without it only another copy helps.
+  it("names the way out where updates have no engine", () => {
+    const message = updateResultMessage(
+      "unavailable",
+      false,
+      "UPDATE_RESTART_REQUIRED",
+    );
+    expect(message).toBe(updateBlockMessage("UPDATE_RESTART_REQUIRED"));
+    expect(message).toMatch(/need Farol’s engine/u);
+    expect(message).toMatch(/Quit Farol and open it again/u);
+    expect(message).toMatch(/releases page/u);
+  });
+
   it("tells the owner a newer Farol needs a manual download", () => {
     const message = updateBlockMessage("UPDATE_RELEASE_FORMAT_NEWER");
     expect(message).toBe(

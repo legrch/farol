@@ -261,6 +261,43 @@ describe("update intent", () => {
     );
   });
 
+  // A window may still hold the view from before the owner was lost.
+  it.each([
+    ["a download choice", "setAutomaticDownloads"],
+    ["a quit choice", "setInstallOnQuitPreference"],
+    ["a seen notice", "notice"],
+  ])("refuses %s the updater cannot take any more", async (_name, kind) => {
+    const notice = { key: "version:1.2.3", seen: false, blockedBy: null };
+    const { intents } = harness(
+      snapshotWith({
+        ...available,
+        notice,
+        automaticUpdatePreference: autoOff,
+        installOnQuitPreference: quitOff,
+      }),
+      {
+        reply: () => ({
+          phase: "unavailable",
+          code: "UPDATE_RESTART_REQUIRED",
+          automaticUpdatePreference: autoOff,
+          installOnQuitPreference: quitOff,
+        }),
+      },
+    );
+    const sent =
+      kind === "notice"
+        ? intents.update("notice-seen", notice.key)
+        : kind === "setAutomaticDownloads"
+          ? intents.setAutomaticDownloads(true)
+          : intents.setInstallOnQuitPreference(true, {
+              setInstallOnQuitPreference: () => undefined,
+            } as unknown as RendererFacade);
+    await expect(sent).resolves.toMatchObject({
+      state: "refused",
+      code: "UPDATE_RESTART_REQUIRED",
+    });
+  });
+
   it("reports an unparsable reply as unknown and adopts nothing", async () => {
     const { world, intents } = harness(snapshotWith(idle), {
       reply: () => ({ phase: "bogus" }),

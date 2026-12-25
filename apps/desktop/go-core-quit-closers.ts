@@ -10,6 +10,10 @@ export function goCoreQuitClosers(
   // The live tasks' saves. They wait for the dependent, whose drain may still
   // report a turn's end, and the core closes only after them.
   saves: OwnedCloser | null = null,
+  // The installed updater's close, cut off by its caller. The core is killed
+  // some seconds after its input closes, so Go has answered and the desktop has
+  // done what Go asked before that.
+  updater: (() => Promise<void>) | null = null,
 ): readonly OwnedCloser[] {
   let dependentClose: Promise<void> | undefined;
   let savesClose: Promise<void> | undefined;
@@ -37,7 +41,8 @@ export function goCoreQuitClosers(
               (coreClose ??= (async () => {
                 // Failure still requires exact host cleanup, but never upgrades
                 // a separately named outcome to confirmed drain.
-                if (beforeCore) await beforeCore().catch(() => undefined);
+                if (beforeCore || updater)
+                  await Promise.allSettled([beforeCore?.(), updater?.()]);
                 if (!canCloseCore())
                   throw new Error("GO_CORE_QUIT_DEADLINE_EXPIRED");
                 await closeCore();
