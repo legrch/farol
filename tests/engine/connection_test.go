@@ -29,10 +29,16 @@ var saved = wire.ComputerConnectorConnect{TunnelId: "tunnel_" + strings.Repeat("
 // kept fence, and where the app has what the client runs.
 func (e *engine) push(client tunnel, quit bool) {
 	e.t.Helper()
+	e.pushed(client, quit, false)
+}
+
+// pushed is push, which also says whether a command of the window is served.
+func (e *engine) pushed(client tunnel, quit, configuring bool) {
+	e.t.Helper()
 	e.pushes++
 	held := true
 	applied := data[wire.ComputerDesktopFactsResponse](e.t, "ComputerDesktopFactsResponse",
-		e.ok("computer.desktop.facts", wire.ComputerDesktopFactsRequest{Counter: strconv.Itoa(e.pushes), Quit: quit,
+		e.ok("computer.desktop.facts", wire.ComputerDesktopFactsRequest{Counter: strconv.Itoa(e.pushes), Quit: quit, Configuring: configuring,
 			Fresh: e.fresh, Fence: &wire.ComputerDesktopFence{Status: "kept", Held: &held},
 			Resources: &wire.ComputerDesktopResources{Executable: client.executable.Path, Directory: filepath.Join(e.fx.root, "tmp"),
 				Home: &client.host.Home, Temp: &client.host.Temp, Client: &client.executable}}, "push-"+strconv.Itoa(e.pushes)))
@@ -242,6 +248,52 @@ func TestAHealthCheckIsOfTheRunningConnectorAlone(t *testing.T) {
 	e.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "owner"}, "stop")
 	if stopped := e.call("computer.tunnel.observe", check(running), ""); stopped.Status != "refused" || value(stopped.Code) != "CONNECTOR_APP_VERIFICATION_NOT_READY" {
 		t.Fatalf("the stopped connector: %s %s", stopped.Status, value(stopped.Code))
+	}
+	e.end(t)
+}
+
+// The owner's health check finds the client gone while it still holds the
+// connector, as the window asks it: the loss is followed up once the command was
+// answered, and not only by the timer of the supervision.
+func TestALossThatTheOwnersCheckFoundIsFollowedUpAtOnce(t *testing.T) {
+	t.Parallel()
+	fx, e, client := serving(t)
+	first := e.session("")
+	health, _ := e.reads(first)
+	pid, err := strconv.Atoi(strings.TrimPrefix(health.ExpectedInstanceId, standInPrefix))
+	must(t, err)
+	// The recovery that follows finds no client to run.
+	must(t, os.Rename(client.executable.Path, client.executable.Path+".away"))
+	e.pushed(client, false, true)
+	held := data[wire.ComputerAuthorityHeld](t, "ComputerAuthorityHeld",
+		e.ok("computer.authority.hold", wire.ComputerAuthorityHold{Kind: "check"}, "hold"))
+	if held.Status != "done" {
+		t.Fatalf("the hold: %s %s", held.Status, value(held.Code))
+	}
+	running, yes := value(e.connection().RuntimeGeneration), true
+	must(t, syscall.Kill(pid, syscall.SIGKILL))
+	gone(t, fx.runs(t)[0])
+	until(t, "the check that finds the exit", func() bool {
+		found := e.call("computer.tunnel.observe", wire.ComputerTunnelObserve{Ready: &running, Polling: &yes}, "")
+		return found.Status == "unavailable" && value(found.Code) == "CONNECTOR_TUNNEL_EXITED"
+	})
+	if seen := e.connection().Session; seen == nil || !seen.Open {
+		t.Fatalf("under the check: %+v", seen)
+	}
+	e.ok("computer.authority.release", wire.ComputerAuthorityRelease{Id: *held.Id}, "release")
+	e.pushed(client, false, false)
+	e.ok("computer.resume.signal", wire.ComputerResumeSignal{Kind: "answered"}, "answered")
+	for over := time.Now(); ; time.Sleep(20 * time.Millisecond) {
+		if seen := e.connection(); !seen.Running && !seen.Starting && seen.Session != nil && !seen.Session.Open {
+			break
+		}
+		// The timer's next look may be thirty seconds away.
+		if time.Since(over) > 10*time.Second {
+			t.Fatalf("the loss was not followed up: %+v", e.connection())
+		}
+	}
+	if ended := e.session("lost"); ended != first {
+		t.Fatalf("the lost session: %+v, opened as %+v", ended, first)
 	}
 	e.end(t)
 }

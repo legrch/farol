@@ -70,7 +70,8 @@ type JudgeResult struct {
 }
 
 // Judge reads the sample. What a failed one makes of the runtime the supervision
-// finds and records itself: its check begins now and is not waited for.
+// finds and records itself: its check begins once this one no longer holds the
+// connector, and is not waited for.
 func (s *Service) Judge(ctx context.Context, command JudgeCommand) (*JudgeResult, error) {
 	held, readable := s.saved(ctx)
 	if !readable {
@@ -79,7 +80,7 @@ func (s *Service) Judge(ctx context.Context, command JudgeCommand) (*JudgeResult
 	err := connector.JudgeHealth(held, command.Sample)
 	evidence := !errors.Is(err, connector.RefusedAppChanged)
 	if err != nil && evidence {
-		s.check()
+		s.failed()
 	}
 	return &JudgeResult{Refused: refusalOf(err), Evidence: evidence}, nil
 }

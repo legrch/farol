@@ -1375,7 +1375,9 @@ build and of the present folders and connector. The tunnel is then asked once, i
 poll counters only where it is ready, and `JudgeHealth` of `domain/connector` reads
 the sample against the settings as they stand after it. A healthy one is answered
 with its counters. `unavailable` names what the sample found: an unknown end, an
-exit or a client that is not ready; a check of the supervision then begins by itself.
+exit or a client that is not ready; a check of the supervision is then owed. It
+begins when the slot is free and no command is served, so with the `answered` that
+follows the owner's command, or at the next tick where that word is lost.
 `refused` says that there is no evidence about the runtime. When the counters are
 recent, stale or say nothing is `JudgePolling`, behind `computer.connector.polling`.
 
