@@ -30,6 +30,14 @@ const unresolved = refusal("CONNECTION_CHECK_SETUP_UNRESOLVED");
 const unreadable = refusal("SETTINGS_UNAVAILABLE");
 const journalFailed = { ok: false, error: "CHATGPT_TASK_JOURNAL_FAILED" };
 
+// What the page answers when nothing was clicked.
+const unsent: DeepRouteResult = {
+  state: "failed_before_submit",
+  code: "CHATGPT_SUBMIT_UNAVAILABLE",
+  deltaCount: 0,
+  observedCharacters: 0,
+};
+
 function expectNoSend(f: DeepFixture) {
   expect(f.send).not.toHaveBeenCalled();
   expect(f.route.runReadonlyTask).not.toHaveBeenCalled();
@@ -411,6 +419,11 @@ describe("runManualDeepTest", () => {
       ["no session", (f) => void (f.state.binding = null as never)],
       ["no connector", (f) => void (f.state.connector = null)],
       ["a stopped connector", (f) => void (f.state.running = false)],
+      [
+        "a client that exited",
+        (f) => void (f.state.tunnelObservation = { state: "exited" }),
+      ],
+      ["an unresolved effect", (f) => void (f.state.unresolvedEffect = true)],
     ])(
       "keeps a check that began while the desktop sees %s as one that sent nothing",
       async (_name, arrange) => {
@@ -421,11 +434,23 @@ describe("runManualDeepTest", () => {
           ok: true,
           evidence: {
             state: "failed_before_submit",
+            code: "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
+          },
+        });
+        expect(consoleError).toHaveBeenCalledExactlyOnceWith(
+          expect.stringContaining(
+            "FAROL_DEEP_TEST_REFUSED CONNECTOR_APP_VERIFICATION_STATE_CHANGED ",
+          ),
+        );
+        expectNoSend(f);
+        expect(f.ledger.calls).toEqual(["begin", "finish"]);
+        expect(f.ledger.record(id)).toMatchObject({
+          phase: "result_retained",
+          result: {
+            state: "failed_before_submit",
             code: "CHATGPT_SUBMIT_UNAVAILABLE",
           },
         });
-        expectNoSend(f);
-        expect(f.ledger.calls).toEqual(["begin", "finish"]);
       },
     );
   });
@@ -496,6 +521,98 @@ describe("runManualDeepTest", () => {
       });
       expect(f.ledger.calls).toEqual(["begin", "finish"]);
     });
+
+    // The tunnel still counts as running until a Stop settles the client.
+    it.each<[string, (f: DeepFixture) => unknown]>([
+      [
+        "the client exits",
+        (f) => void (f.state.tunnelObservation = { state: "exited" }),
+      ],
+      [
+        "an effect is unresolved",
+        (f) => void (f.state.unresolvedEffect = true),
+      ],
+    ])(
+      "sends nothing when %s between the intent and the click",
+      async (_name, change) => {
+        const f = await deepFixture();
+        const id = randomUUID();
+        let last: boolean | undefined;
+        f.route.runReadonlyTask.mockImplementationOnce(
+          async (prompt, _a, observer) => {
+            await observer.onDispatchIntent();
+            change(f);
+            last = observer.beforeSend();
+            if (last) f.send(prompt);
+            return last ? sendRequested : unsent;
+          },
+        );
+        expect(await f.run(id)).toMatchObject({
+          ok: true,
+          evidence: { state: "failed_before_submit" },
+        });
+        expect(last).toBe(false);
+        expect(f.state.running).toBe(true);
+        expect(f.send).not.toHaveBeenCalled();
+        expect(f.ledger.calls).toEqual(["begin", "intent", "finish"]);
+      },
+    );
+
+    // The page answers every failure before its click alike.
+    it.each([
+      [
+        "CONNECTION_CHECK_RUNTIME_NOT_RUNNING",
+        "CONNECTION_CHECK_RUNTIME_NOT_RUNNING",
+      ],
+      [
+        "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
+        "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
+      ],
+      ["CHATGPT_TASK_JOURNAL_TRANSITION", "CHATGPT_TASK_JOURNAL_FAILED"],
+    ])(
+      "answers an intent that Go refused with %s as %s, and sends nothing",
+      async (code, told) => {
+        const f = await deepFixture();
+        const id = randomUUID();
+        const intent = vi.fn(async () => ({
+          status: "refused" as const,
+          code,
+        }));
+        f.ledger.bridge.intent = intent;
+        f.route.runReadonlyTask.mockImplementationOnce(
+          async (prompt, _a, observer) => {
+            try {
+              await observer.onDispatchIntent();
+            } catch {
+              return unsent;
+            }
+            f.send(prompt);
+            return sendRequested;
+          },
+        );
+        expect(await f.run(id)).toMatchObject({
+          ok: true,
+          evidence: {
+            operationId: id,
+            state: "failed_before_submit",
+            code: told,
+          },
+        });
+        expect(consoleError).toHaveBeenCalledExactlyOnceWith(
+          expect.stringContaining(`FAROL_DEEP_TEST_REFUSED ${told} `),
+        );
+        expect(intent).toHaveBeenCalledOnce();
+        expect(f.send).not.toHaveBeenCalled();
+        expect(f.ledger.record(id)).toMatchObject({
+          phase: "result_retained",
+          result: {
+            state: "failed_before_submit",
+            code: "CHATGPT_SUBMIT_UNAVAILABLE",
+          },
+        });
+        expect(f.state.recoveryReady).toBe(true);
+      },
+    );
 
     it("retains a refusal after intent when the session changes before the click", async () => {
       const f = await deepFixture();

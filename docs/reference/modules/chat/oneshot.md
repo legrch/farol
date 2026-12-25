@@ -126,8 +126,8 @@ no challenge, so a used one or a proof over another folder does not refuse it. I
 refused as changed (`CONNECTOR_APP_VERIFICATION_STATE_CHANGED`) when the app it names
 is not the chosen one; without a chosen app the desktop names `-`. `intent` is
 refused the same way when the connection is no longer the one the check began over:
-the check then ends as one that sent nothing. The settings are only read. The desktop
-makes no challenge, because a running connector answers only the one of its start.
+the check then ends as one that sent nothing, and the owner is told the cause, which
+the record does not hold. The settings are only read. The desktop makes no challenge, because a running connector answers only the one of its start.
 
 An intent that may be stored permits no Send and is given no result: the next
 start reads it. After such an answer, or a result that was not kept, neither Go

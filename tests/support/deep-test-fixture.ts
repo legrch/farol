@@ -65,6 +65,8 @@ export async function deepFixture() {
     targetValid: true,
     binding: { buildId: fixtureBuildId, connectorGeneration: "1" },
     running: true,
+    tunnelObservation: null as unknown,
+    unresolvedEffect: false,
     backendAvailable: true,
   };
   // The check only reads the settings: a change it asked for would throw.
@@ -75,7 +77,11 @@ export async function deepFixture() {
     },
     currentComputerConnectorBinding: () => state.binding,
   };
-  const connector = { isRunning: () => state.running };
+  const connector = {
+    isRunning: () => state.running,
+    getTunnelObservation: () => state.tunnelObservation,
+    hasUnresolvedEffect: () => state.unresolvedEffect,
+  };
   const send = vi.fn<(prompt: string) => void>();
   const route = {
     captureManualTaskTarget: vi.fn(() => () => state.targetValid),

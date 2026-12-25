@@ -41,7 +41,7 @@ export type ConfigurationDeepPorts = Readonly<{
   > | null;
   secureMcpConnectorRuntime: () => Pick<
     SecureMcpConnectorRuntime,
-    "isRunning"
+    "isRunning" | "getTunnelObservation" | "hasUnresolvedEffect"
   > | null;
   chatGptRoute: () => DeepRoute | null;
   liveTaskRoutes: ReadonlyMap<string, DeepRoute>;
@@ -80,6 +80,12 @@ export type ConfigurationDeepPorts = Readonly<{
 // What Go is told where no ChatGPT app is chosen. No app can have this name, and
 // Go names the first cause, which a missing app is the last of.
 const noApp = "-";
+
+// The cause that a refusal of Go names to the owner, or null for any other.
+const goCause = (code: string) =>
+  code === "CONNECTOR_APP_VERIFICATION_STATE_CHANGED"
+    ? code
+    : connectionCause(code);
 
 export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
   const {
@@ -155,12 +161,13 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
     const binding = core?.currentComputerConnectorBinding();
     // Each cause answers as itself, so that the owner is told the one thing to
     // do about it. Other work comes first: it ends by itself.
-    const refuse = (
-      code: Extract<ProductConfigurationResult, { ok: false }>["error"],
-    ): ProductConfigurationResult => {
+    type Code = Extract<ProductConfigurationResult, { ok: false }>["error"];
+    const log = (code: Code) =>
       console.error(
         `FAROL_DEEP_TEST_REFUSED ${code} chatgpt=${desktopAdmission.occupied("chatgpt-task")} connector=${desktopAdmission.occupied("connector-task")} running=${connector?.isRunning() ?? false} page=${currentSurfaceLayout()?.pageVisible === true} section=${section()} overlay=${shellOverlay()} home=${browserHomeSurfaceOpen()} task=${routeTaskId}`,
       );
+    const refuse = (code: Code): ProductConfigurationResult => {
+      log(code);
       return configurationFailure(code);
     };
     if (
@@ -216,14 +223,16 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
       currentSurfaceLayout()?.pageVisible === true;
     // Go judges the connection at the begin and once more at the permit. This is
     // the look that no call can take: the same session, still running, directly
-    // before the click.
+    // before the click. A client that exited runs on until a Stop settles it.
     const isCurrent = () =>
       pageCurrent() &&
       binding != null &&
       core.currentComputerConnectorBinding() === binding &&
       connector !== null &&
       secureMcpConnectorRuntime() === connector &&
-      connector.isRunning();
+      connector.isRunning() &&
+      connector.getTunnelObservation() === null &&
+      !connector.hasUnresolvedEffect();
     const chatAdmission = desktopAdmission.reserveAdmitted("chatgpt-task");
     const connectorAdmission = desktopAdmission.reserveAdmitted(
       "connector-task",
@@ -233,6 +242,8 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
     let prepared = false;
     let intent = false;
     let unproven = false;
+    // Why nothing was sent, where the page only knows that it was not.
+    let unsent: Code | null = null;
     try {
       const refused = await chatAdmission.refusal();
       if (refused) return configurationFailure(refused);
@@ -245,10 +256,7 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
       // An unknown answer may have stored the attempt: it is not a refusal.
       prepared = begun.status !== "refused";
       if (begun.status === "refused") {
-        const cause =
-          begun.code === "CONNECTOR_APP_VERIFICATION_STATE_CHANGED"
-            ? begun.code
-            : connectionCause(begun.code);
+        const cause = goCause(begun.code);
         if (cause) return refuse(cause);
       }
       if (begun.status !== "done") throw new Error("DEEP_TEST_UNAVAILABLE");
@@ -270,6 +278,11 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
                 const permit = await operationLedger.permit(operationId);
                 if (permit.status !== "done") {
                   unproven ||= permit.status === "unknown";
+                  if (permit.status === "refused") {
+                    unsent =
+                      goCause(permit.code) ?? "CHATGPT_TASK_JOURNAL_FAILED";
+                    log(unsent);
+                  }
                   throw new Error("DEEP_TEST_UNAVAILABLE");
                 }
                 intent = true;
@@ -280,7 +293,12 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
           "ordinary",
           { name: appName },
         );
-      const result = isCurrent()
+      const current = isCurrent();
+      if (!current) {
+        unsent = "CONNECTOR_APP_VERIFICATION_STATE_CHANGED";
+        log(unsent);
+      }
+      const result = current
         ? await run()
         : ({
             state: "failed_before_submit",
@@ -307,7 +325,10 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
           kind: "chatgpt.deep-test-result",
           operationId,
           state: result.state,
-          code: result.code,
+          code:
+            result.state === "failed_before_submit"
+              ? (unsent ?? result.code)
+              : result.code,
         },
       });
     } catch {

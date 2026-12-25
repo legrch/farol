@@ -36,7 +36,7 @@ const root = ${JSON.stringify(scratch)};
 app.setPath('userData', root); app.dock?.hide();
 const binding = { buildId:fixtureBuildId, connectorGeneration:'1' };
 const desktopGoCore = { backendAvailable:true, currentComputerConnectorBinding: () => binding };
-const secureMcpConnectorRuntime = { isRunning: () => true };
+const secureMcpConnectorRuntime = { isRunning: () => true, getTunnelObservation: () => null, hasUnresolvedEffect: () => false };
 const snapshot = { status:'ready', settings:guidedSettingsFixture() };
 const configuration = {snapshot:()=>snapshot};
 let sends=0, observedOverlay='';
