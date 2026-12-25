@@ -81,7 +81,10 @@ export function sha256(file) {
 /** A release's three files, as github.mjs lists and serves them. */
 export function releaseOf(tag, folder, listed, notes) {
   const files = fs
-    .readdirSync(folder)
+    .readdirSync(folder, { withFileTypes: true })
+    // The producer also leaves a folder of private evidence there.
+    .filter((entry) => entry.isFile())
+    .map(({ name }) => name)
     .sort()
     .map((name) => {
       const file = path.join(folder, name);

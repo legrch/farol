@@ -133,9 +133,11 @@ async function runs(window, version, except) {
   return app;
 }
 
-/** Shows every change of Farol's processes until the version is running. */
-async function watchRestart(before) {
+/** Shows every change of Farol's processes and of what its window says, until
+ * another desktop runs. */
+async function watchRestart(window, before, seconds = 900) {
   let shown = "";
+  let said = "";
   const from = Date.now();
   for (;;) {
     const all = mac.farolProcesses();
@@ -149,7 +151,10 @@ async function watchRestart(before) {
       say(`the new desktop came after ${(Date.now() - from) / 1000} s`);
       return app;
     }
-    if (Date.now() - from > 900_000) throw new Error("NO_NEW_DESKTOP");
+    const words = app ? mac.aboutUpdates(window.tree()).join(" | ") : "";
+    if (words && words !== said) say(`  says ${words.replaceAll("\t", " ")}`);
+    said = words || said;
+    if (Date.now() - from > seconds * 1000) return null;
     await mac.pause(250);
   }
 }
@@ -198,12 +203,12 @@ async function settled(window, from, to) {
   await runs(window, to);
   await until("the records are settled", 180, () => {
     const last = mac.readRecord("last-update.json");
-    return last?.phase === "completed" && last.target?.version === to;
+    return last?.phase === "completed" && last.operation?.target.version === to;
   });
   const last = mac.readRecord("last-update.json");
-  const kept = path.join(mac.updates, last.operationId, mac.PREVIOUS);
+  const kept = path.join(mac.updates, last.operation.operationId, mac.PREVIOUS);
   const previous = mac.installedVersion(kept);
-  say(`kept: ${previous} at ${last.operationId}/${mac.PREVIOUS}`);
+  say(`kept: ${previous} at ${last.operation.operationId}/${mac.PREVIOUS}`);
   if (!previous.startsWith(`${from} `)) throw new Error("PREVIOUS_NOT_KEPT");
   if (fs.existsSync(path.join(mac.updates, "download-pending.json")))
     throw new Error("DOWNLOAD_RECORD_LEFT");
@@ -232,7 +237,13 @@ async function update(context, from, to, { killRestart = false } = {}) {
   const before = mac.desktop();
   await window.press("AXButton", "Install and Relaunch");
   if (killRestart) await killOnceTheHelperRuns();
-  await watchRestart(before);
+  let after = await watchRestart(window, before, killRestart ? 240 : 900);
+  if (!after && killRestart) {
+    say("nothing opened Farol after the kill, so the user opens it");
+    mac.open();
+    after = await watchRestart(window, before);
+  }
+  if (!after) throw new Error("NO_NEW_DESKTOP");
   await settled(window, from, to);
   mac.sayProcesses();
   mac.sayInstalled();
@@ -325,6 +336,17 @@ async function updates() {
     .sort((left, right) => left.localeCompare(right, "en", { numeric: true }));
   const context = await prepare();
   const { work, window, releases } = context;
+  // Every release can be downloaded; the list names it when its turn comes.
+  for (const version of versions)
+    releases.push(
+      mac.releaseOf(
+        `v${version}`,
+        path.join(folder, version),
+        false,
+        `The journey of a real update, ${version}.`,
+      ),
+    );
+  mac.publish(work, { releases });
   mac.sessionVariable("NODE_EXTRA_CA_CERTS", path.join(work, "ca.pem"));
   mac.open();
   let now = OLD.tag.slice(1);
@@ -334,17 +356,14 @@ async function updates() {
     say(`==== ${name}: ${now} to ${next}${name === "C" ? ", with kills" : ""}`);
     try {
       if (name !== "A" && failed.length) {
+        // A copy that is new here looks for its own release in the list.
+        releases.find(({ tag }) => tag === `v${now}`).listed = true;
+        mac.publish(work, { releases });
         await installAnew(window, now);
         mac.open();
       }
       await runs(window, now);
-      const release = mac.releaseOf(
-        `v${next}`,
-        path.join(folder, next),
-        true,
-        `The journey of a real update, ${next}.`,
-      );
-      releases.push(release);
+      releases.find(({ tag }) => tag === `v${next}`).listed = true;
       mac.publish(work, { releases });
       await update(context, now, next, { killRestart: name === "C" });
       say(`==== ${name} PASSED`);
