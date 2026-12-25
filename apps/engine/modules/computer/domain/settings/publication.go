@@ -128,3 +128,10 @@ func Uncertain(d *document.Object) bool {
 	return d.Text("connectors.secureMcp.runtime.state") == "outcome_unknown" ||
 		d.Flag("setup.connect.outcomeUnknown") && !d.Flag("connectors.secureMcp.appVerificationPending")
 }
+
+// Unfinished reports a Setup step or a folder edit of unknown outcome that says
+// nothing of the connector itself.
+func Unfinished(d *document.Object) bool {
+	return d.Get("computer.pendingEdit") != nil ||
+		d.Flag("setup.computer.outcomeUnknown") || d.Flag("setup.chatgpt.outcomeUnknown")
+}

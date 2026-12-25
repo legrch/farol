@@ -315,7 +315,7 @@ func (r *owners) openOperations(state func(func(string) error) error, buildID st
 	if err != nil {
 		return err
 	}
-	r.checks, err = manualCheck(state, r.operations)
+	r.checks, err = manualCheck(state, r.operations, r.ingress)
 	if err != nil {
 		return err
 	}
@@ -349,9 +349,9 @@ func (l attemptLedger) Retain(ctx context.Context, id string, intended bool, res
 
 // manualCheck is the one owner of the check that the owner of the app starts by
 // hand. A launch without a state directory has none, and its calls are refused.
-func manualCheck(state func(func(string) error) error, ledger *chatoperation.Service) (owned *check.Service, err error) {
+func manualCheck(state func(func(string) error) error, ledger *chatoperation.Service, computer *ComputerIngress) (owned *check.Service, err error) {
 	err = state(func(string) error {
-		owned, err = check.New(check.Dependencies{Gate: gate.New(), Ledger: attemptLedger{ledger}})
+		owned, err = check.New(check.Dependencies{Gate: gate.New(), Ledger: attemptLedger{ledger}, Connections: computer.connection()})
 		return err
 	})
 	return owned, err

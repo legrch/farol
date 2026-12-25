@@ -9,6 +9,7 @@ import (
 
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
+	connectionpeer "github.com/legrch/farol/apps/engine/modules/chat/infra/peer/connection"
 	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
@@ -22,6 +23,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	relaysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/relay"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/command/launch"
+	connectionct "github.com/legrch/farol/apps/engine/modules/computer/contracts/connection"
 	publicationct "github.com/legrch/farol/apps/engine/modules/computer/contracts/publication"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/desktop/check"
@@ -168,6 +170,11 @@ func (a *computerArea) checkOwner() *connectorsvc.ConnectionCheckOwner {
 			},
 		)
 	})
+}
+
+// connection is what the checks' owner says of its connection, as Chat asks it.
+func (s *ComputerIngress) connection() *connectionpeer.Peer {
+	return connectionpeer.New(connectionct.New(s.checkOwner))
 }
 
 // newComputerIngress composes one backend's root and attaches its Chat. Owner
