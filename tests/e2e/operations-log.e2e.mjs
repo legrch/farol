@@ -313,8 +313,12 @@ try {
   report.checks.push(
     "every enumerated lifecycle, including both final hub.stop observations, is durable after normal Quit",
   );
+  // A Linux lane has a /tmp of its own, which ends with it.
   report.cleanup =
-    "both exact hidden Electron instances exited 0; disposable profile retained as local evidence";
+    "both exact hidden Electron instances exited 0; " +
+    (process.platform === "linux"
+      ? "disposable profile ends with the private /tmp of its lane"
+      : "disposable profile retained as local evidence");
 } catch (error) {
   // Closing may fail as well, and would then hide what failed first.
   console.error(error);
