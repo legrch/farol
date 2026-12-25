@@ -527,7 +527,9 @@ input. The required Qualification has no permissive default; NewPreparer itself
 executes nothing and never calls Qualify.
 
 The consumer supplies one exact runtime/session/model/admission plus bounded
-arguments (at most 256 / 64 KiB) and stdin (at most 1 MiB). The configured runtime
+arguments (at most 256 / 64 KiB) and stdin (at most 1 MiB). The profile and its path
+parameters, which `sandbox-exec` takes as arguments too, grow with the approved
+folders and have limits of their own (4,096 / 512 KiB with the command). The configured runtime
 ID must match. AdmissionID is checked against the SAME selected lease's
 Grant.AuthorityID under current owners; a body ID is never lookup/admission proof.
 Preparation retains independent copies and permanently rejects payload rebind.

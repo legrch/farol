@@ -3,6 +3,7 @@ package process
 import (
 	"context"
 	"errors"
+	"fmt"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"os"
 	"slices"
@@ -130,6 +131,45 @@ func (f platformFixture) qualify(t *testing.T) (*RootScopedPlatformSelection, *R
 		t.Fatal(err)
 	}
 	return s, q, deadline
+}
+
+// The profile's own arguments grow with the folders. They must leave the caller
+// the whole of the caller's own limits.
+func TestRootScopedPlatformAdmitsEveryFolderBesideTheLongestCommand(t *testing.T) {
+	f := platformFixtureCPU(t)
+	for i := len(f.policy.Snapshot.Participant.Grant.Workspaces); i < 64; i++ {
+		root := fmt.Sprintf("/Users/owner/Documents/clients/2030/archive/services/backend/project-%02d", i)
+		addRootScope(&f.policy, fmt.Sprintf("folder-%02d", i), root, authority.WriteAccess)
+		f.facts.directories[root] = platformDirectoryFacts{root, "apfs", "/System/Volumes/Data", authority.RootIdentity{Device: "1", Inode: "29"}, true, false, ""}
+	}
+	command := copyCommand(f.original)
+	command.Confinement = nil
+	command.Args = slices.Repeat([]string{"a"}, commandArguments)
+	size := 0
+	for _, text := range slices.Concat(command.Args, command.Environment) {
+		size += len(text)
+	}
+	command.Args[0] = strings.Repeat("a", commandTextBytes-size+1)
+	command, err := (&Seatbelt{selection: f.policy}).bind(command)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.original = command
+	selected, _, _ := f.qualify(t)
+	wrapped := selected.WrappedCommand()
+	if len(wrapped.Args) <= commandArguments || !slices.Equal(wrapped.Args[len(wrapped.Args)-commandArguments:], command.Args) {
+		t.Fatal("the fixture does not pass the caller's own limit", len(wrapped.Args))
+	}
+	for name, change := range map[string]func(*Command){
+		"one argument more": func(c *Command) { c.Args = append(c.Args, "") },
+		"one byte more":     func(c *Command) { c.Args[0] += "a" },
+	} {
+		longer := copyCommand(command)
+		change(&longer)
+		if validCommand(longer) {
+			t.Error("accepted", name)
+		}
+	}
 }
 
 func TestRootScopedPlatformDescriptorRefusesMissingUnknownOrMalformed(t *testing.T) {

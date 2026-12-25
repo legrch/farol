@@ -134,11 +134,33 @@ func newPrepared(command Command, native boundary, clock port.Clock, scheduler s
 	seal := processsvc.Seal{Digest: hex.EncodeToString(digest[:]), WorkspaceID: command.WorkspaceID, Root: command.Root, Cwd: command.Cwd, RootIdentity: command.RootIdentity, Write: command.Write}
 	return &Prepared{command: command, seal: seal, boundary: native, clock: clock, schedule: scheduler}, nil
 }
-func validCommand(c Command) bool {
+
+// The limits of a caller's own command.
+const (
+	commandArguments = 256
+	commandTextBytes = 64 * 1024
+)
+
+// The limits of the same command inside sandbox-exec. The profile and its path
+// parameters are arguments too, and they grow with the approved folders and the
+// depth of their paths: they must not use up the caller's own limits. Both stay
+// below the megabyte that macOS allows one start.
+const (
+	wrappedArguments = 4096
+	wrappedTextBytes = 512 * 1024
+)
+
+func validCommand(c Command) bool { return boundedCommand(c, commandArguments, commandTextBytes) }
+
+func validWrappedCommand(c Command) bool {
+	return boundedCommand(c, wrappedArguments, wrappedTextBytes)
+}
+
+func boundedCommand(c Command, arguments, text int) bool {
 	plain := func(v string) bool {
 		return filepath.IsAbs(v) && filepath.Clean(v) == v && len(v) <= 4096 && !strings.ContainsRune(v, 0)
 	}
-	if c.WorkspaceID == "" || !plain(c.Root) || !plain(c.Cwd) || !plain(c.Executable) || !(c.Cwd == c.Root || strings.HasPrefix(c.Cwd, strings.TrimSuffix(c.Root, "/")+"/")) || c.RootIdentity.Device == "" || c.RootIdentity.Inode == "" || len(c.Args) > 256 || len(c.Environment) > 64 || len(c.Input) > 1024*1024 {
+	if c.WorkspaceID == "" || !plain(c.Root) || !plain(c.Cwd) || !plain(c.Executable) || !(c.Cwd == c.Root || strings.HasPrefix(c.Cwd, strings.TrimSuffix(c.Root, "/")+"/")) || c.RootIdentity.Device == "" || c.RootIdentity.Inode == "" || len(c.Args) > arguments || len(c.Environment) > 64 || len(c.Input) > 1024*1024 {
 		return false
 	}
 	if c.Binding != nil && (!bindingID(c.Binding.RuntimeID) || !bindingID(c.Binding.SessionID) || !bindingID(c.Binding.ModelID) || !bindingID(c.Binding.AdmissionID)) {
@@ -169,7 +191,7 @@ func validCommand(c Command) bool {
 		names[name] = true
 		bytes += len(entry)
 	}
-	return bytes <= 64*1024
+	return bytes <= text
 }
 func (p *Prepared) Seal() processsvc.Seal { return p.seal }
 func (p *Prepared) Spawn(ctx context.Context, request processsvc.SpawnRequest) (processsvc.Child, error) {

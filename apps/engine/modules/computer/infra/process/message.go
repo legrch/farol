@@ -10,8 +10,8 @@ import (
 
 // The limits of one prepare. They hold here whatever the engine checked before.
 const (
-	watchdogArguments      = 256
-	watchdogArgumentBytes  = 64 * 1024
+	watchdogArguments      = wrappedArguments
+	watchdogArgumentBytes  = wrappedTextBytes
 	watchdogVariables      = 64
 	watchdogVariableBytes  = 64 * 1024
 	watchdogStdinBytes     = 1024 * 1024

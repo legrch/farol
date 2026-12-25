@@ -313,12 +313,18 @@ func TestSeatbeltRequiresEvidenceAndBoundsWrappedArguments(t *testing.T) {
 		t.Fatal(err)
 	}
 	tooMany := copyCommand(bound)
-	tooMany.Args = make([]string, 256)
-	for i := range tooMany.Args {
-		tooMany.Args[i] = "arg"
-	}
+	tooMany.Args = slices.Repeat([]string{"arg"}, commandArguments+1)
 	if _, err := selectedLaunch(selected, tooMany); err == nil || evidence.calls != 0 {
-		t.Fatal("unbounded wrapped argv reached evidence")
+		t.Fatal("unbounded argv reached evidence")
+	}
+	for name, args := range map[string][]string{
+		"arguments": slices.Repeat([]string{""}, wrappedArguments+1),
+		"text":      {strings.Repeat("a", wrappedTextBytes+1)},
+	} {
+		tooMany.Args = args
+		if validWrappedCommand(tooMany) {
+			t.Fatal("unbounded wrapped argv accepted", name)
+		}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()

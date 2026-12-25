@@ -166,7 +166,7 @@ func (s *Seatbelt) bind(command Command) (Command, error) {
 	wrapped := copyCommand(command)
 	wrapped.Executable, wrapped.ExecutableSHA256 = seatbeltExecutable, s.selection.MechanismSHA256
 	wrapped.Args = append(append(append([]string(nil), plan.arguments...), command.Executable), command.Args...)
-	if !validCommand(wrapped) {
+	if !validWrappedCommand(wrapped) {
 		return Command{}, &processsvc.NativeFailure{Reason: processsvc.RefusalConfinementPolicy}
 	}
 	binding := ConfinementBinding{ProfileSHA256: plan.digest, MechanismSHA256: s.selection.MechanismSHA256}
@@ -197,7 +197,7 @@ func selectedLaunch(qualification Qualification, command Command) (*confinedLaun
 	wrapped.ExecutableSHA256 = selected.selection.MechanismSHA256
 	wrapped.Args = append(append([]string(nil), plan.arguments...), command.Executable)
 	wrapped.Args = append(wrapped.Args, command.Args...)
-	if !validCommand(wrapped) {
+	if !validWrappedCommand(wrapped) {
 		return nil, &processsvc.NativeFailure{Reason: processsvc.RefusalConfinementPolicy}
 	}
 	return &confinedLaunch{command: wrapped, pins: slices.Concat([]ExecutablePin{{seatbeltExecutable, selected.selection.MechanismSHA256}}, selected.selection.Executables, selected.selection.ProtectedImages),

@@ -374,13 +374,17 @@ func (s *RootScopedPlatformStrategy) Select(ctx context.Context, policy Seatbelt
 	return selected, nil
 }
 
-func platformCommandText(c Command) bool {
+func platformCommandText(c Command) bool { return plainText(c) && validCommand(c) }
+
+func platformWrappedText(c Command) bool { return plainText(c) && validWrappedCommand(c) }
+
+func plainText(c Command) bool {
 	for _, value := range slices.Concat(c.Args, c.Environment) {
 		if !utf8.ValidString(value) {
 			return false
 		}
 	}
-	return validCommand(c)
+	return true
 }
 
 func platformWrappedCommand(policy SeatbeltSelection, original Command) (Command, error) {
@@ -396,7 +400,7 @@ func platformWrappedCommand(policy SeatbeltSelection, original Command) (Command
 	wrapped := copyCommand(original)
 	wrapped.Executable, wrapped.ExecutableSHA256 = seatbeltExecutable, policy.MechanismSHA256
 	wrapped.Args = append(append(slices.Clone(plan.arguments), original.Executable), original.Args...)
-	if !platformCommandText(wrapped) {
+	if !platformWrappedText(wrapped) {
 		return Command{}, &processsvc.NativeFailure{Reason: processsvc.RefusalConfinementPolicy}
 	}
 	return wrapped, nil
@@ -610,7 +614,7 @@ func (q *RootScopedPlatformQualification) ValidateBound(ctx context.Context, ori
 }
 
 func samePlatformCommand(a, b Command) bool {
-	if !platformCommandText(a) || !platformCommandText(b) {
+	if !platformWrappedText(a) || !platformWrappedText(b) {
 		return false
 	}
 	left, e1 := nativeCommandDigest(a)

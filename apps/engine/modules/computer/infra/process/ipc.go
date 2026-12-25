@@ -16,7 +16,7 @@ import (
 	"unicode/utf8"
 )
 
-const watchdogInputLimit = 2 * 1024 * 1024
+const watchdogInputLimit = 3 * 1024 * 1024
 const watchdogFrameLimit = 96 * 1024
 const watchdogChunkLimit = 48 * 1024
 

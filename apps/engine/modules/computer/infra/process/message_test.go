@@ -40,8 +40,8 @@ func TestWatchdogPrepareIsCheckedFieldByField(t *testing.T) {
 	}
 	zeros := func(size int) string { return base64.StdEncoding.EncodeToString(make([]byte, size)) }
 	for name, change := range map[string]map[string]any{
-		"most arguments":      {"args": slices.Repeat([]any{""}, 256)},
-		"longest arguments":   {"args": []any{strings.Repeat("a", 65535), "b"}},
+		"most arguments":      {"args": slices.Repeat([]any{""}, 4096)},
+		"longest arguments":   {"args": []any{strings.Repeat("a", 512*1024-1), "b"}},
 		"most variables":      {"environment": variables(64)},
 		"longest environment": {"environment": map[string]any{"A": strings.Repeat("a", 65534)}},
 		"longest input":       {"stdinBase64": zeros(1024 * 1024)},
@@ -67,8 +67,8 @@ func TestWatchdogPrepareIsCheckedFieldByField(t *testing.T) {
 		"a null argument":     {"args": []any{nil}},
 		"a number argument":   {"args": []any{1}},
 		"NUL in an argument":  {"args": []any{"a\x00"}},
-		"too many arguments":  {"args": slices.Repeat([]any{""}, 257)},
-		"too long arguments":  {"args": []any{strings.Repeat("a", 65536), "b"}},
+		"too many arguments":  {"args": slices.Repeat([]any{""}, 4097)},
+		"too long arguments":  {"args": []any{strings.Repeat("a", 512*1024), "b"}},
 		"no environment":      {"environment": nil},
 		"environment list":    {"environment": []any{}},
 		"variable name":       {"environment": map[string]any{"1A": ""}},
