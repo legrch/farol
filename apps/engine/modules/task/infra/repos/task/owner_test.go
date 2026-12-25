@@ -300,6 +300,90 @@ func TestAnEffectWithoutAParentThatIsNotSentIsSettled(t *testing.T) {
 	}
 }
 
+// steerable can do with a turn all that a handed off task asks for.
+type steerable struct{ countingProvider }
+
+func (steerable) Supports(context.Context, task.Binding) (task.Capabilities, error) {
+	return task.Capabilities{Create: true, Continue: true, Message: true}, nil
+}
+
+// The route closed while the intent was being written. It is stored and will never be
+// sent, and pending it would hold a turn or a folder that no look at Codex frees.
+func TestAnEffectWithoutAParentWhoseRouteClosedDuringItsWriteIsSettled(t *testing.T) {
+	for action, after := range map[task.Action]task.Lifecycle{task.Create: task.Refused, task.Message: task.Running, task.Continue: task.Completed} {
+		t.Run(string(action), func(t *testing.T) {
+			j, m := filesystemFixture(t)
+			o, _ := New(j, "task")
+			sent, want := 0, 0
+			providers := map[task.Provider]client.Provider{task.Codex: steerable{countingProvider{filesystemProvider{filesystemReference(task.Codex, "create")}, &sent}}}
+			open := func(epoch uint64) (*Route, *tasksvc.Service) {
+				scope := ownerSelection()
+				if scope.TaskEpoch = epoch; epoch > 1 {
+					scope.TurnID = "next-turn"
+				}
+				r, err := o.Select(scope)
+				if err != nil {
+					t.Fatal(err)
+				}
+				s, err := tasksvc.NewOwned(r, filesystemAuthority{filesystemBinding(task.Codex)}, providers, nil, intent.Fingerprint, providerclient.NewProgress)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return r, s
+			}
+			r, s := open(1)
+			create := func() (task.Receipt, error) {
+				out, err := s.Create(filesystemCtx, tasksvc.CreateCommand{OperationID: "create", TaskID: "task", Message: "send once",
+					Selection: task.Selection{Provider: task.Codex, ProjectID: "project", WorkspaceID: "writer", ModelAlias: "selected", Effort: "high"}})
+				if err != nil {
+					return task.Receipt{}, err
+				}
+				return out.Receipt, nil
+			}
+			operation, apply := "create", create
+			if action != task.Create {
+				operation, want = "next", 1
+				if receipt, err := create(); err != nil || receipt.State != task.Known {
+					t.Fatal(receipt, err)
+				}
+			}
+			switch action {
+			case task.Message:
+				apply = func() (task.Receipt, error) {
+					out, err := s.MessageExact(filesystemCtx, tasksvc.MessageExactCommand{OperationID: operation, TaskID: "task", Message: "steer", ExpectedDispatchID: "create"})
+					if err != nil {
+						return task.Receipt{}, err
+					}
+					return out.Receipt, nil
+				}
+			case task.Continue:
+				if seen, err := s.Status(filesystemCtx, tasksvc.StatusQuery{TaskID: "task"}); err != nil || seen.Task.Lifecycle != task.Completed {
+					t.Fatal(seen, err)
+				}
+				r, s = open(2)
+				apply = func() (task.Receipt, error) {
+					out, err := s.ContinueExact(filesystemCtx, tasksvc.ContinueExactCommand{OperationID: operation, TaskID: "task", Message: "go on", ExpectedDispatchID: "create"})
+					if err != nil {
+						return task.Receipt{}, err
+					}
+					return out.Receipt, nil
+				}
+			}
+			m.publishing = r.Fence
+			if receipt, err := apply(); err != nil || receipt != (task.Receipt{State: task.Rejected, Code: task.NotSent}) || sent != want {
+				t.Fatal(receipt, err, sent)
+			}
+			if op, err := j.Lookup(filesystemCtx, operation); err != nil || op == nil || !op.Settled {
+				t.Fatal(op, err)
+			}
+			if now, err := j.Read(filesystemCtx, "task"); err != nil || now.Pending != "" || now.Task.Lifecycle != after {
+				t.Fatal(now, err)
+			}
+			reservationCurrent(t, r, false)
+		})
+	}
+}
+
 func TestSendableRefusesOnlyWhatCannotBeUndone(t *testing.T) {
 	admitted := func(t *testing.T) (*Filesystem, *filesystemMemory, *Owner, *Route) {
 		j, m := filesystemFixture(t)

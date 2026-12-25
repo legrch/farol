@@ -155,9 +155,9 @@ grant is over.
 
 Farol asks the caller and the grant once more right before it writes to Codex. An
 effect that it keeps back there, or on the way there once it is stored, is refused
-with `TASK_NOT_SENT`: no byte of it left. After a create or a continue the folder and the task are free again, and
-after a message or a stop the turn runs on and takes another one, also when the
-caller is gone for good by then. A create may
+with `TASK_NOT_SENT`: no byte of it left. After a create or a continue the folder
+and the task are free again, and after a message or a stop the turn runs on and
+takes another one, also when the caller is gone for good by then. A create may
 leave an empty Codex thread, which nothing names any more. From the first byte on
 an answer that does not come is unknown.
 

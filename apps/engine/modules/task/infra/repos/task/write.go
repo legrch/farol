@@ -97,8 +97,10 @@ func (r *Route) admit(ctx context.Context, intent task.Intent, revision uint64, 
 	}
 	// A cancellation is claimed even when its route was fenced or revoked during
 	// this write, as Sendable sends it over such a route: withheld here, it would
-	// stay pending while the provider keeps running.
-	if admitted.Claimed && !r.published(version, prepared.Admission.State, launch) && intent.Action != task.Cancel {
+	// stay pending while the provider keeps running. An effect without a parent is
+	// claimed too: Sendable refuses it over this route, and its service then settles it
+	// as not sent, where the pending intent of a Chat keeps its fence.
+	if admitted.Claimed && !r.published(version, prepared.Admission.State, launch) && intent.Action != task.Cancel && intent.Parent != (task.Parent{}) {
 		return nil, task.ErrUnknown
 	}
 	return admitted, nil
