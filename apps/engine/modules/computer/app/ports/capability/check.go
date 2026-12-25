@@ -25,6 +25,13 @@ type CheckProcess interface {
 	Unconfirmed(context.Context) bool
 }
 
+// CheckClaims are the single-use claims of the challenges as a connection check
+// asks them.
+type CheckClaims interface {
+	// Claimed reports whether the challenge is consumed.
+	Claimed(challengeSHA256 string) (bool, error)
+}
+
 // VerificationOwner is a slot's participant owner as its verification and
 // connection check use it: the challenge preflight, the one-shot attempt and
 // its recorded proof, and the current proof.

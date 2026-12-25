@@ -19,12 +19,13 @@ import (
 )
 
 // checkReadyFixture is saved settings and a client that can carry a check of the
-// challenge the connector was opened with.
+// challenge the connector was opened with, which nothing consumed.
 type checkReadyFixture struct{ document *document.Object }
 
 func (f checkReadyFixture) Current(context.Context) *document.Object { return f.document }
 func (checkReadyFixture) Running(context.Context) bool               { return true }
 func (checkReadyFixture) Unconfirmed(context.Context) bool           { return false }
+func (checkReadyFixture) Claimed(string) (bool, error)               { return false, nil }
 
 func newCheckReadyFixture(t *testing.T, challenge string) checkReadyFixture {
 	t.Helper()
@@ -88,7 +89,7 @@ func TestACheckClaimedPastTheApprovalRenewsOnlyStandingAccess(t *testing.T) {
 			owner := connectorsvc.NewConnectionCheckOwner(attempts, s, connectordesktop.Digest{},
 				connectorsvc.ConnectionCheckScope{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"})
 			ready := newCheckReadyFixture(t, challenge)
-			owner.Judges(connectorsvc.CheckReadiness{Records: ready, Process: ready, BuildID: "build"})
+			owner.Judges(connectorsvc.CheckReadiness{Records: ready, Process: ready, Claims: ready, BuildID: "build"})
 
 			store.clock.now = store.approval.ExpiresAt.Add(time.Millisecond)
 			row.change(s, store)

@@ -25,15 +25,21 @@ const workDocument = `{"revision":7,
 "setup":{"computer":{"verified":{"configRevision":1,"workspaceId":"work"}},
  "connect":{"visited":true,"skipped":false,"configured":true,"reachable":"reachable","verified":null,"needsAction":null,"unavailable":null,"outcomeUnknown":false}}}`
 
-// readyDouble is the settings and the process a check asks.
+// readyDouble is the settings, the process and the claims a check asks. claimed is
+// the digest of the one consumed challenge.
 type readyDouble struct {
 	document             *document.Object
 	running, unconfirmed bool
+	claimed              string
+	unclaimable          error
 }
 
 func (d *readyDouble) Current(context.Context) *document.Object { return d.document }
 func (d *readyDouble) Running(context.Context) bool             { return d.running }
 func (d *readyDouble) Unconfirmed(context.Context) bool         { return d.unconfirmed }
+func (d *readyDouble) Claimed(challenge string) (bool, error) {
+	return d.claimed == challenge, d.unclaimable
+}
 
 // judging is holding over a connector that can carry a check and holds no proof.
 func judging(t *testing.T) (*connector.ConnectionCheckOwner, *checkStoreDouble, *checkNativeDouble, *slotDouble, *readyDouble) {
@@ -46,7 +52,7 @@ func judging(t *testing.T) (*connector.ConnectionCheckOwner, *checkStoreDouble, 
 	}
 	object, _ := value.(*document.Object)
 	ready := &readyDouble{document: object, running: true}
-	owner.Judges(connector.CheckReadiness{Records: ready, Process: ready, BuildID: "build"})
+	owner.Judges(connector.CheckReadiness{Records: ready, Process: ready, Claims: ready, BuildID: "build"})
 	return owner, store, native, slot, ready
 }
 
@@ -82,6 +88,8 @@ func TestACheckThatMayNotBeginStoresNothing(t *testing.T) {
 		"a proof over no folder":                    {func(_ *readyDouble, n *checkNativeDouble) { n.binding.ProofCurrent = true }, check.CheckOwnerChanged},
 		"a connector that cannot say what it holds": {func(_ *readyDouble, n *checkNativeDouble) { n.silent = check.ErrUnknown }, check.CheckUnreadable},
 		"a verification that gave no proof":         {func(_ *readyDouble, n *checkNativeDouble) { n.binding.ProofUnconfirmed = true }, check.CheckChallengeUsed},
+		"a challenge that was claimed":              {func(d *readyDouble, _ *checkNativeDouble) { d.claimed = checkDigest }, check.CheckChallengeUsed},
+		"claims that cannot be read":                {func(d *readyDouble, _ *checkNativeDouble) { d.unclaimable = errors.New("unsafe") }, check.CheckUnreadable},
 		"no challenge and no proof": {func(d *readyDouble, _ *checkNativeDouble) {
 			d.document = d.document.With(secure+"challenge", nil)
 		}, check.CheckChallengeUsed},
@@ -125,11 +133,13 @@ func TestAKnownAttemptIsNotJudgedAgain(t *testing.T) {
 	}
 }
 
-// A proof is asked for again by a status call, which needs no challenge.
+// A proof is asked for again by a status call, which needs no challenge: no claim
+// of it is asked for.
 func TestAProofNeedsNoChallenge(t *testing.T) {
 	owner, _, native, _, ready := judging(t)
 	native.binding.ProofCurrent, native.binding.ProofWorkspaceID = true, "work"
 	ready.document = ready.document.With("connectors.secureMcp.challenge", nil)
+	ready.claimed, ready.unclaimable = checkDigest, errors.New("unsafe")
 	taken(t, owner, claiming)
 }
 

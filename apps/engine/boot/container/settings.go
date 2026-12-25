@@ -152,6 +152,7 @@ func (r *nativeRuntime) startCustody(area *settingsArea, directory string) error
 	if err != nil {
 		return err
 	}
+	r.claims = claims
 	r.custody = custodydesktop.Calls{State: r.document.Shown, Claim: r.document.Claim, Custody: custodysvc.New(custodysvc.Dependencies{
 		Authority: &r.reserving, Records: custodydesktop.Records{Settings: area.writer}, Keys: keys, Claims: claims,
 		Process: custodydesktop.Process{Tunnel: func() computerclient.TunnelState { return r.tunnel.State() }, Starts: &r.starting,

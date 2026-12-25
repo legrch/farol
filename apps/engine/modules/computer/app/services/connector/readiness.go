@@ -9,10 +9,12 @@ import (
 )
 
 // CheckReadiness is what a connection check asks before an attempt is recorded:
-// the saved settings of the build BuildID and the connector process.
+// the saved settings of the build BuildID, the connector process and the claims
+// that consumed a challenge.
 type CheckReadiness struct {
 	Records capability.CheckRecords
 	Process capability.CheckProcess
+	Claims  capability.CheckClaims
 	BuildID string
 }
 
@@ -47,7 +49,14 @@ func (o *ConnectionCheckOwner) begin(ctx context.Context, id string) error {
 		// A connector that cannot say what it holds now could confirm nothing.
 		return check.CheckUnreadable
 	}
-	return held.Confirmable(check.CheckEvidence{ChallengeSHA256: current.ChallengeDigest, Spent: current.ProofUnconfirmed,
+	spent := current.ProofUnconfirmed
+	if !current.ProofCurrent && !spent {
+		// A message may carry it already and wait for its answer.
+		if spent, err = r.Claims.Claimed(current.ChallengeDigest); err != nil {
+			return check.CheckUnreadable
+		}
+	}
+	return held.Confirmable(check.CheckEvidence{ChallengeSHA256: current.ChallengeDigest, Spent: spent,
 		Proved: current.ProofCurrent, WorkspaceID: current.ProofWorkspaceID})
 }
 

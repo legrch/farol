@@ -397,20 +397,6 @@ export function createConnectorCheck(ports: ConnectorCheckPorts) {
             appName,
           };
           expected = binding;
-          // Ask whether the app verification consumed this challenge; this check
-          // claims nothing. Go performs its own exclusive publication immediately
-          // before dispatch intent.
-          if (!proof) {
-            const { answer } = await config.custody("attempted", {
-              challengeSha256,
-            });
-            if (answer.status !== "done")
-              throw new Error("CONNECTOR_APP_VERIFICATION_STATE_UNAVAILABLE");
-            if (answer.attempted)
-              throw new ConnectionCheckRefusal(
-                "CONNECTION_CHECK_ALREADY_ATTEMPTED",
-              );
-          }
           return {
             selection: {
               mode: proof ? ("status" as const) : ("bootstrap" as const),

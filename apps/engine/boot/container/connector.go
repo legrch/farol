@@ -186,7 +186,7 @@ func (r *nativeRuntime) startConnection(area *authorityArea) {
 	r.ingress.checkOwner.Holds(r.slot, systemclock.System{})
 	r.ingress.checkOwner.Judges(connectorsvc.CheckReadiness{
 		Records: startdesktop.Records{Settings: area.settings}, Process: custodydesktop.Process{Tunnel: area.tunnel.State, Starts: area.starts},
-		BuildID: r.buildID,
+		Claims: r.claims, BuildID: r.buildID,
 	})
 	reservation, slot := startdesktop.Reservation{Authority: area.authority}, resumedesktop.Slot{Owner: area.slot}
 	owner := area.starts.Service

@@ -5,6 +5,7 @@ package engine
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"strconv"
 	"testing"
 
@@ -256,6 +257,13 @@ func TestAChallengeMadeAfterTheStartIsNeverAnswered(t *testing.T) {
 // usedChallenges are the ways the one challenge of a start is used without a
 // proof. The settings hold the challenge all the same.
 var usedChallenges = map[string]func(e *engine, c *connector, now record){
+	// The message was sent and ChatGPT never called the tool.
+	"a message nobody answered": func(e *engine, _ *connector, now record) {
+		if sent := e.armed(attempt, now.selection()); !sent.SendAuthorized {
+			e.t.Fatalf("dispatch: %+v", sent)
+		}
+		e.ok("computer.check.advance", wire.ComputerCheckAdvanceRequest{OperationId: attempt, Stage: "sent"}, "advance-sent")
+	},
 	// The folder is away while ChatGPT calls the tool.
 	"a call that failed": func(e *engine, c *connector, now record) {
 		away := e.fx.workspace + ".away"
@@ -291,7 +299,9 @@ func TestAUsedChallengeBeginsNoCheckUntilTheConnectorStartsAgain(t *testing.T) {
 				t.Fatal("a check with the used challenge:", code)
 			}
 			e.refused("computer.check.observe", wire.ComputerCheckObserveRequest{OperationId: later}, "")
-			if held := recorded(t, fx.saved(t)).Connectors.SecureMcp.Challenge; held == nil || held.Value != now.Connectors.SecureMcp.Challenge.Value {
+			raw, err := os.ReadFile(filepath.Join(fx.state, "config.json"))
+			must(t, err)
+			if held := recorded(t, raw).Connectors.SecureMcp.Challenge; held == nil || held.Value != now.Connectors.SecureMcp.Challenge.Value {
 				t.Fatalf("the settings no longer hold the challenge: %+v", held)
 			}
 			e.close(c, "stop")
