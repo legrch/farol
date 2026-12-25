@@ -45,18 +45,31 @@ func Owed(child TaskChild, unfinished func(profile.Root) bool) func() bool {
 	}
 }
 
-// HandedOff asks look of the profile's Task child, and unnamed where the child
-// cannot be named.
-func HandedOff(child TaskChild, look func(profile.Root) string, unnamed func() string) func() string {
+// The answers of HandedOff that need no journal.
+const (
+	handedOffNone    = "none"
+	handedOffUnknown = "unknown"
+)
+
+// HandedOff says whether a handed off task is unfinished, for what must not go on
+// over one. look is asked of the profile's Task child, when it is called, with
+// whether serves says that this run turned the handoff on. A child that cannot be
+// named is unknown only there: elsewhere nothing tells that the handoff was ever
+// used, and nothing is held back for it.
+func HandedOff(child TaskChild, look func(root profile.Root, serves bool) string, serves func() bool) func() string {
 	return func() string {
+		on, unread := serves(), handedOffNone
+		if on {
+			unread = handedOffUnknown
+		}
 		if Missing(child) {
-			return unnamed()
+			return unread
 		}
 		root, err := child.TaskRoot()
 		if err != nil {
-			return unnamed()
+			return unread
 		}
-		return look(root)
+		return look(root, on)
 	}
 }
 
