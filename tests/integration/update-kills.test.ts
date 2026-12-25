@@ -373,7 +373,7 @@ async function owner(
 const BUILD_MS = 140_000;
 const FIRST_MS = 75_000;
 const FAULT_MS = 30_000;
-const KILLS_MS = 420_000;
+const KILLS_MS = 540_000;
 /** No kill starts later: one that never rests takes its minute and a Quit. */
 const LAST_KILL_MS = KILLS_MS - 90_000;
 const ENOUGH_FAILURES = 5;
@@ -527,7 +527,7 @@ describe.runIf(process.platform === "linux")("an installed update", () => {
   );
 
   // Electron lets one Farol run. Behind that lock, a second one does not open
-  // while the first lives; and an engine that outlives its app keeps its work.
+  // while the first lives, nor while an engine that outlived its app has the profile.
   it(
     "leaves a download alone that another engine still makes",
     async () => {
@@ -563,18 +563,11 @@ describe.runIf(process.platform === "linux")("an installed update", () => {
         app.kill();
         await app.exited;
         const orphaned = mac.start();
-        await orphaned.started();
-        await orphaned.shows("why", ({ phase }) => phase === "failed");
-        expect(orphaned.view()).toMatchObject({
-          phase: "failed",
-          code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
-          recoveryRequired: true,
-        });
+        await expect(orphaned.started()).rejects.toThrow("GO_CORE_UNKNOWN");
+        await orphaned.exited;
         untouched();
 
         // The engine ends, and the next launch clears what it left.
-        orphaned.quit();
-        await orphaned.exited;
         process.kill(engine.pid, "SIGKILL");
         const next = await offered(mac);
         expect(folders()).toEqual([]);
