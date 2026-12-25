@@ -45,7 +45,8 @@ type ChangeCommand struct {
 	Proof     func(*document.Object) bool
 	// Beside takes what the change states and the document does not save, once
 	// the turn is this change's, so that its publication can carry it. undo takes
-	// it back under the same turn where the change is not done.
+	// it back under the same turn where the change is not done, which is shown as
+	// a state of its own; it is nil where the change stated nothing.
 	Beside func() (undo func())
 	// Keep is the owner's word that the saved settings are what he wants: it ends
 	// every hold, once it is saved. No other change does.
@@ -59,15 +60,33 @@ type ChangeResult struct{ Outcome }
 func (s *Service) Change(ctx context.Context, command ChangeCommand) (*ChangeResult, error) {
 	s.turn.lock()
 	defer s.turn.unlock()
-	lost, undo := s.lost(), func() {}
+	lost := s.lost()
+	var undo func()
 	if command.Beside != nil {
 		undo = command.Beside()
 	}
 	outcome := s.change(ctx, command)
-	if outcome.Status != Done {
-		undo()
+	if outcome.Status == Done || undo == nil {
+		return &ChangeResult{s.ended(ctx, lost, command.change(), outcome)}, nil
 	}
-	return &ChangeResult{s.ended(ctx, lost, command.change(), outcome)}, nil
+	undo()
+	s.mu.lock()
+	undone := s.sequence
+	s.mu.unlock()
+	return &ChangeResult{s.takenBack(undone, s.ended(ctx, lost, command.change(), outcome))}, nil
+}
+
+// takenBack shows the state without what a change stated beside the document: a
+// reader that the change itself woke may have seen it still. undone is the state
+// it was taken back over. A later one was shown without it, so none is added.
+func (s *Service) takenBack(undone uint64, outcome Outcome) Outcome {
+	s.mu.lock()
+	defer s.mu.unlock()
+	if s.sequence == undone {
+		s.mark()
+	}
+	outcome.Sequence, outcome.Withheld, outcome.Served = s.sequence, s.withheld, s.served
+	return outcome
 }
 
 // change is what the command makes of a document.

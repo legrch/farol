@@ -100,28 +100,27 @@ func (m *Measured) recheck(saved *document.Object, asked Asked) bool {
 
 // read takes what the input of a host record says was proven of it, so that the
 // publication of that record carries it. An input that says nothing of the
-// controls changes nothing. The measurement counts only if the record is
-// written: undo takes it back otherwise.
+// controls changes nothing, and undo is nil. The measurement counts only if the
+// record is written: undo takes it back otherwise.
 func (m *Measured) read(asked Asked) (undo func()) {
-	undo = func() {}
 	if m == nil || asked.Kind != hostKind {
-		return undo
+		return nil
 	}
 	value, err := document.Decode(asked.Input)
 	if err != nil {
-		return undo
+		return nil
 	}
 	input, err := document.Input(asked.Kind, value)
 	if err != nil {
-		return undo
+		return nil
 	}
 	stated := input.At("taskControls")
 	if stated == nil {
-		return undo
+		return nil
 	}
 	next := &wire.TaskSourceControls{}
 	if json.Unmarshal(document.Compact(stated), next) != nil {
-		return undo
+		return nil
 	}
 	next.ExecutableSha256 = input.Text("executableSha256")
 	m.mu.Lock()
