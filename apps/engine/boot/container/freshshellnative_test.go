@@ -217,7 +217,7 @@ func TestNativeFreshShellChild(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	prepareNativeLaunch(t, r)
+	prepareNativeLaunch(t, r, strconv.Itoa(generation))
 	peer := openNativeMutationPeer(t, r, *publication, strconv.Itoa(generation)).join(t)
 	checkNativeSelfTestShell(t, r, f.Generation)
 	op := fmt.Sprintf("00000000-0000-4000-8000-%012d", f.Generation+100)
