@@ -32,18 +32,8 @@ const COMMANDS: Readonly<Record<string, readonly Choice[]>> = {
   rename: [PRESENT],
   pin: [PRESENT],
   close: [TASK, flag("busy")],
-  cancel: [TASK, cleared("route"), ["turn", ["none", "admitting", "running"]]],
+  cancel: [TASK, cleared("route")],
 };
-const THREAD = [
-  flag("closing"),
-  cleared("writable"),
-  flag("surface"),
-  flag("pending"),
-  cleared("ready"),
-  cleared("identity"),
-  flag("live"),
-];
-
 const product = (choices: readonly Choice[]): Facts[] =>
   choices.reduce<Facts[]>(
     (rows, [name, values]) =>
@@ -52,9 +42,10 @@ const product = (choices: readonly Choice[]): Facts[] =>
   );
 
 const DEFAULTS: Facts = Object.fromEntries(
-  [...PREAMBLE, ...THREAD, ...Object.values(COMMANDS).flat()].map(
-    ([name, values]) => [name, values[0]!],
-  ),
+  [...PREAMBLE, ...Object.values(COMMANDS).flat()].map(([name, values]) => [
+    name,
+    values[0]!,
+  ]),
 );
 
 export type OrderRow = Readonly<{
@@ -78,18 +69,15 @@ const row = (command: string, facts: Facts): OrderRow => ({
 // best and the worst of them, which shows that it is answered first.
 export function orderRows(): OrderRow[] {
   const preambles = product(PREAMBLE);
-  return [
-    ...Object.entries(COMMANDS).flatMap(([command, choices]) => {
-      const cases = product(choices);
-      return preambles.flatMap((preamble, index) =>
-        (index === 0 || cases.length === 1
-          ? cases
-          : [cases[0]!, cases.at(-1)!]
-        ).map((facts) => row(command, { ...preamble, ...facts })),
-      );
-    }),
-    ...product(THREAD).map((facts) => row("thread", facts)),
-  ];
+  return Object.entries(COMMANDS).flatMap(([command, choices]) => {
+    const cases = product(choices);
+    return preambles.flatMap((preamble, index) =>
+      (index === 0 || cases.length === 1
+        ? cases
+        : [cases[0]!, cases.at(-1)!]
+      ).map((facts) => row(command, { ...preamble, ...facts })),
+    );
+  });
 }
 
 // The frozen answer of each row, under the row's own spelling.
@@ -113,10 +101,7 @@ export function orderAnswer(
   asked: Facts,
 ): string {
   const facts = { ...DEFAULTS, ...asked };
-  const choices = command === "thread" ? THREAD : COMMANDS[command]!;
-  const names = [...(command === "thread" ? [] : PREAMBLE), ...choices].map(
-    ([name]) => name,
-  );
+  const names = [...PREAMBLE, ...COMMANDS[command]!].map(([name]) => name);
   const spelled = (kept: readonly string[]) =>
     [
       command,

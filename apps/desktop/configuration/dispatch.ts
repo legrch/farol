@@ -226,14 +226,9 @@ export function createConfigurationDispatch(ports: ConfigurationDispatchPorts) {
       case "host.refresh-codex-task-models":
       case "host.configure-codex-tasks":
       case "host.clear-codex-tasks":
-      case "host.run-route-b-check":
       case "host.remove-codex":
         return configurationHost().configureAdmittedHost(command);
-      case "model.status":
-      case "model.preview":
-      case "model.apply":
       case "model.rollback":
-      case "model.rotate-token":
         return configurationModel().configureAdmittedModel(command);
     }
     return configurationFailure("SETTINGS_INPUT_INVALID");

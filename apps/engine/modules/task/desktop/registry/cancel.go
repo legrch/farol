@@ -11,8 +11,8 @@ import (
 
 // cancel issues the ticket a Cancel needs before it touches the page.
 func cancel(service *owner.Service) envelope.Method {
-	return effect("TaskRegistryTurn", func(ctx context.Context, body wire.TaskRegistryTurn) (*envelope.Outcome, error) {
-		result, err := service.Cancel(ctx, owner.CancelCommand{ID: body.TaskId, TurnID: body.TurnId, Epoch: envelope.Uint(body.Epoch)})
+	return effect("TaskRegistryRef", func(ctx context.Context, body wire.TaskRegistryRef) (*envelope.Outcome, error) {
+		result, err := service.Cancel(ctx, owner.CancelCommand{ID: body.TaskId, TurnID: body.TurnId})
 		if err != nil {
 			return refusal(err)
 		}
@@ -22,7 +22,7 @@ func cancel(service *owner.Service) envelope.Method {
 
 func cancelled(service *owner.Service) envelope.Method {
 	return effect("TaskRegistryCancelled", func(ctx context.Context, body wire.TaskRegistryCancelled) (*envelope.Outcome, error) {
-		result, err := service.Cancelled(ctx, owner.CancelledCommand{Ticket: body.Ticket, Epoch: envelope.Uint(body.Epoch), Result: registry.CancelResult(body.Result)})
+		result, err := service.Cancelled(ctx, owner.CancelledCommand{Ticket: body.Ticket, Result: registry.CancelResult(body.Result)})
 		if err != nil {
 			return refusal(err)
 		}

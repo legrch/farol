@@ -2,14 +2,10 @@ import {
   desktopCodexChildHomes,
   desktopCodexConfigPath,
 } from "../host/settings";
-import { detectCodexHostPresence } from "./presence";
-import { FAROL_MODEL_ENABLED } from "../host/features";
-import { ROUTE_B_MODEL } from "../runtime/route";
-import { FAROL_PROVIDER_ID } from "../../../src/pkg/model-route/contract";
 import { createModelHost, type ModelHostPorts } from "../runtime/model";
 
-// Binds the model host of apps/desktop/runtime/model.ts to the build's fixed
-// route constants and pure readers. Main lends only its own owners.
+// Binds the model host of apps/desktop/runtime/model.ts to the pure
+// readers. Main lends only its own owners.
 
 export type ModelAssemblyPorts = Pick<
   ModelHostPorts,
@@ -18,9 +14,6 @@ export type ModelAssemblyPorts = Pick<
   | "dialog"
   | "os"
   | "window"
-  | "configuration"
-  | "modelLifecycle"
-  | "statePaths"
   | "buildIdentity"
   | "buildEnvironment"
   | "activeDesktopIdentity"
@@ -29,11 +22,7 @@ export type ModelAssemblyPorts = Pick<
 export function assembleModelHost(ports: ModelAssemblyPorts) {
   return createModelHost({
     ...ports,
-    FAROL_MODEL_ENABLED,
-    FAROL_PROVIDER_ID,
-    ROUTE_B_MODEL,
     desktopCodexConfigPath,
     desktopCodexChildHomes,
-    detectCodexHostPresence,
   });
 }

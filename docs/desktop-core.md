@@ -680,7 +680,6 @@ Paths are below `apps/desktop`.
 | `configuration/folder.ts`                        | an edit whose result was not delivered        | `observe` reads the journal: written, failed, or never admitted. One only prepared stays unknown                                                          |
 | `task/context.ts`                                | the context of a task                         | `restore` reads the store; a summary it does not prove over keeps its fence                                                                               |
 | **Stays unknown**                                |                                               |                                                                                                                                                           |
-| `task/turns.ts`, `provider/remote.ts`            | a running turn or compaction                  | Go stores the turn as unknown; the thread is held until the old page ends                                                                                 |
 | `configuration/{readonly,deep}.ts`               | a one-shot Send with a stored intent          | not sent again; the shared journal stays closed until the owner resets the conversation, a deep test is kept as unknown                                   |
 | `connector/connection.ts`                        | a connection check                            | its record is never advanced by another engine; the owner runs a new check                                                                                |
 | `connector/verify.ts`                            | an app check that may have been sent          | the saved mark stays until the owner allows another attempt                                                                                               |
@@ -926,11 +925,6 @@ of the same root, and refuses any other. `Handle.Admission()` is the live
 projection of one running turn; it is absent once the turn has ended. The
 lifecycle keeps the durable `request-computer` and `resolve-computer` journal
 entries, because an older journal can hold them.
-
-The Codex caller relay is a different thing and stays. Its client (only
-`tests/support/relay.ts` has one) asks one operation at a time; the server keeps
-the answer of each and gives it again to a repeated request, so no tool runs
-twice.
 
 ## Controlled normal desktop Chat
 

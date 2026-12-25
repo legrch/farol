@@ -9,31 +9,20 @@ import type { DesktopGoCore } from "../core/host";
 import type { DesktopAdmission } from "../host/admission";
 import type { DesktopAuthority } from "../host/authority";
 import { changesComputerAuthority, type AuthorityCommands } from "./authority";
-import type { desktopStatePaths } from "../host/paths";
 import type { OperationsStore } from "../operations/store";
 import { ReadConversationClient } from "../bridge/conversation";
 import type { ConnectorHost } from "../connector/assembly";
 import { ConnectorSetupReplies } from "../connector/setup";
 import type { connectorCells } from "../host/state";
 import type { recoveryCells, signInCells } from "../host/state";
-import { runCodexChatGptHostRoute } from "../provider/route";
-import { recordedCodexProbe } from "../operations/codex";
-import { probeCodexHost } from "../provider/probe";
-import { launchCodexAppServer } from "../provider/process";
 import { answeredCommands } from "../connector/launch";
 import { createConnectorStops } from "../connector/stops";
 import { createConfigurationReplyFault } from "./fault";
 import { discoverExecutables } from "../host/discovery";
 import {
-  applyFarolModelConfigBlock,
-  applyFarolModelProviderSelection,
-  previewFarolModelConfigBlock,
-  previewFarolModelProviderSelection,
   rollbackFarolModelConfigBlock,
   rollbackFarolModelProviderSelection,
 } from "../model/block";
-import { runRouteBHostCheck } from "../runtime/check";
-import { ROUTE_B_MODEL } from "../runtime/route";
 import { computerConnectorAdmission } from "../recovery/fence";
 import { channels } from "../../../src/pkg/ipc/channels";
 import type {
@@ -105,14 +94,10 @@ export type ConfigurationAssemblyPorts = Readonly<
     Pick<Chatgpt, "selectedWorkspaceFile" | "workspaceReadFailure"> &
     Pick<
       Host,
-      | "hostCheckClients"
       | "selectedCodexExecutable"
       | "e2eCodexExecutable"
       | "verifyCodexExecutable"
       | "reverifyDiscoveredCandidate"
-      | "codexHostRuntimeRoot"
-      | "codexHostProcessHomePath"
-      | "tempPath"
       | "SharedCodexProxyHost"
       | "ReadCodexModelCatalogue"
       | "PhysicalCodexHandoffAuthority"
@@ -123,13 +108,7 @@ export type ConfigurationAssemblyPorts = Readonly<
       Connector,
       "e2eTunnelClientExecutable" | "verifyTunnelClientExecutable" | "directory"
     > &
-    Pick<
-      Model,
-      | "modelLifecycle"
-      | "farolModelProviderSpec"
-      | "farolModelCodexConfigPath"
-      | "farolModelCodexHostPresence"
-    > &
+    Pick<Model, "farolModelCodexConfigPath"> &
     Pick<
       Support,
       | "selectedSupportExportTarget"
@@ -172,17 +151,12 @@ export type ConfigurationAssemblyPorts = Readonly<
       browserHomeSurfaceOpen: () => boolean;
       setBrowserHomeSurfaceOpen: (value: boolean) => void;
       summaryFenceRecovery: () => ReturnType<Deep["summaryFenceRecovery"]>;
-      routeBRuntime: () => ReturnType<Host["routeBRuntime"]> &
-        ReturnType<Support["routeBRuntime"]>;
       desktopAdmission: DesktopAdmission;
       liveTaskRoutes: Map<string, ChatGptRoute>;
-      buildIdentity: Chatgpt["buildIdentity"] &
-        ReturnType<Host["buildIdentity"]> &
-        Support["buildIdentity"];
+      buildIdentity: Chatgpt["buildIdentity"] & Support["buildIdentity"];
       runtimeEnvironment: Chatgpt["runtimeEnvironment"];
       activeDesktopIdentity: Chatgpt["activeDesktopIdentity"];
       operationsStore: () => OperationsStore;
-      statePaths: () => ReturnType<typeof desktopStatePaths>;
       configurationFailure: (
         code: Extract<ProductConfigurationResult, { ok: false }>["error"],
         connectorAttempt?: Extract<
@@ -191,7 +165,6 @@ export type ConfigurationAssemblyPorts = Readonly<
         >["connectorAttempt"],
       ) => ProductConfigurationResult;
       codexAgentOperationActive: () => boolean;
-      chatGptTaskAdmissionReady: () => boolean;
       embeddedBrowserEnabled: () => boolean;
       chatGptConversationAdmissionFailure: () => ProductConfigurationResult | null;
     }
@@ -200,7 +173,7 @@ export type ConfigurationAssemblyPorts = Readonly<
 export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
   const { connector, connectorState, recovery, signIn } = ports;
   const { configuration, desktopGoCore, configurationFailure } = ports;
-  const { desktopAdmission, operationsStore, statePaths } = ports;
+  const { desktopAdmission, operationsStore } = ports;
   const secureMcpConnectorRuntime = connectorState.runtime.get;
   const connectorStartInFlight = connectorState.startInFlight.get;
   const buildIdentity = () => ports.buildIdentity;
@@ -314,9 +287,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       configuration,
       desktopGoCore,
       compiledGoCore: ports.compiledGoCore,
-      routeBRuntime: ports.routeBRuntime,
-      hostCheckClients: ports.hostCheckClients,
-      buildIdentity,
       desktopAdmission,
       authorityCommands: ports.authorityCommands,
       connectorRunning,
@@ -327,16 +297,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       verifyCodexExecutable: ports.verifyCodexExecutable,
       reverifyDiscoveredCandidate: ports.reverifyDiscoveredCandidate,
       discoverExecutables,
-      probeCodexHost: recordedCodexProbe(operationsStore, probeCodexHost),
-      statePaths,
-      chatGptTaskAdmissionReady: ports.chatGptTaskAdmissionReady,
-      runRouteBHostCheck,
-      runCodexChatGptHostRoute,
-      launchCodexAppServer,
-      codexHostRuntimeRoot: ports.codexHostRuntimeRoot,
-      codexHostProcessHomePath: ports.codexHostProcessHomePath,
-      tempPath: ports.tempPath,
-      ROUTE_B_MODEL,
       SharedCodexProxyHost: ports.SharedCodexProxyHost,
       ReadCodexModelCatalogue: ports.ReadCodexModelCatalogue,
       PhysicalCodexHandoffAuthority: ports.PhysicalCodexHandoffAuthority,
@@ -352,15 +312,8 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
   function configurationModel() {
     return (configurationModelCache ??= createConfigurationModel({
       configuration,
-      modelLifecycle: ports.modelLifecycle,
       configurationFailure,
-      farolModelProviderSpec: ports.farolModelProviderSpec,
       farolModelCodexConfigPath: ports.farolModelCodexConfigPath,
-      farolModelCodexHostPresence: ports.farolModelCodexHostPresence,
-      previewFarolModelConfigBlock,
-      previewFarolModelProviderSelection,
-      applyFarolModelConfigBlock,
-      applyFarolModelProviderSelection,
       rollbackFarolModelConfigBlock,
       rollbackFarolModelProviderSelection,
     }));
@@ -383,7 +336,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       buildIdentity: ports.buildIdentity,
       runtimeState: ports.runtimeState,
       runtime: ports.runtime,
-      routeBRuntime: ports.routeBRuntime,
       taskSurfaceFailures: ports.taskSurfaceFailures,
       chatGptRoute: ports.chatGptRoute,
       setupSignInCheck: signIn.check.get,

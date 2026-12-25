@@ -30,7 +30,6 @@ const defaults: ConfigurationSupportPorts = {
   runtime: fn("runtime"),
   // It reaches no state: a report that knows of no fault.
   hostFacts: () => ({}),
-  routeBRuntime: fn("routeBRuntime"),
   taskSurfaceFailures: trap("taskSurfaceFailures"),
   chatGptRoute: fn("chatGptRoute"),
   setupSignInCheck: fn("setupSignInCheck"),

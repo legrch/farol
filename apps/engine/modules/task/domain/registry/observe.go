@@ -13,9 +13,7 @@ const (
 )
 
 // Observe records page activity. An idle page completes a running task and says
-// nothing about any other: it never resolves an unknown outcome. It says nothing
-// either while a turn Farol admitted is open: the turn's own end says how it
-// ended.
+// nothing about any other: it never resolves an unknown outcome.
 func (r Registry) Observe(id string, activity Activity) (Registry, error) {
 	if activity != ActivityIdle && activity != ActivityRunning && activity != ActivityUnknown {
 		return r, ErrValue
@@ -26,8 +24,6 @@ func (r Registry) Observe(id string, activity Activity) (Registry, error) {
 			return e.move(Running), nil
 		case activity == ActivityUnknown:
 			return e.move(Unknown), nil
-		case e.turn.opened && !e.turn.settled && !e.turn.cancelled:
-			return 0, nil
 		case e.task.Lifecycle == Running:
 			return e.move(Completed), nil
 		}

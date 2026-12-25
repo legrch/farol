@@ -23,7 +23,6 @@ export const scopes = Object.freeze([
 export const integrationUnitFiles = Object.freeze([
   "tests/unit/go-backend-build.test.mjs",
   "tests/unit/renderer-foundation.test.mjs",
-  "tests/unit/farol-model-report-identity.test.mjs",
   "apps/desktop/bridge/attested.test.ts",
   "tests/unit/go-core-artifact.test.mjs",
   "tests/unit/github-release-transport.test.ts",
@@ -31,7 +30,6 @@ export const integrationUnitFiles = Object.freeze([
   "tests/unit/checkpoint-policy.test.mjs",
   "tests/unit/await-phases.test.mjs",
   "tests/unit/desktop-build-defines.test.mjs",
-  "tests/unit/codex-caller-relay.test.ts",
   "apps/desktop/bridge/browser.test.ts",
   "tests/unit/core-host-context.test.ts",
   "apps/desktop/core/host.test.ts",
@@ -46,14 +44,9 @@ export const integrationUnitFiles = Object.freeze([
   "apps/desktop/host/build.test.ts",
   "apps/desktop/host/peer.test.ts",
   "apps/desktop/operations/interrupted.test.ts",
-  "apps/desktop/provider/process.test.ts",
-  "apps/desktop/provider/chatgpt.test.ts",
   "apps/desktop/provider/contract.test.ts",
   "apps/desktop/provider/probe.test.ts",
   "apps/desktop/model/block.test.ts",
-  "apps/desktop/provider/owner.test.ts",
-  "apps/desktop/runtime/check.test.ts",
-  "apps/desktop/runtime/route.test.ts",
   "apps/desktop/runtime/lifecycle.test.ts",
   "apps/desktop/recovery/admission.test.ts",
   "apps/desktop/update/execution.test.ts",
@@ -92,12 +85,8 @@ export const unitIntegrationFiles = Object.freeze([
   "tests/integration/evidence-cases-contract.test.mjs",
   "tests/integration/ipc-registration-contract.test.ts",
   "tests/integration/resource-manifest.test.mjs",
-  "tests/integration/route-b-check-admission-contract.test.mjs",
   "tests/integration/fixture-socket-failures.test.mjs",
   "tests/integration/owner-fixture-supervisor.test.mjs",
-]);
-export const fastIntegrationFiles = Object.freeze([
-  "tests/unit/codex-caller-relay.test.ts",
 ]);
 // One file that kills an update at every step: minutes alone, so it would take
 // the time of the group it stood in.
@@ -184,15 +173,10 @@ export function classifyTests(files) {
     ...integrationUnitFiles,
     ...unitIntegrationFiles,
     ...propertyUnitFiles,
-    ...fastIntegrationFiles,
     ...nodeSelftests,
   ]) {
     if (!all.includes(file))
       throw Error("TEST_SCOPE_DECLARATION_MISSING:" + file);
-  }
-  for (const file of fastIntegrationFiles) {
-    if (!integration.includes(file))
-      throw Error("TEST_FAST_SCOPE_INVALID:" + file);
   }
   return {
     all,
@@ -309,11 +293,7 @@ export function planTests(scope, files, only) {
         timeoutMs: 60000,
       });
   } else if (scope === "unit" || scope === "fast") {
-    const selected =
-      scope === "fast"
-        ? [...new Set([...classified.nodeUnit, ...fastIntegrationFiles])]
-        : classified.nodeUnit;
-    vitest("node-" + scope, selected);
+    vitest("node-" + scope, classified.nodeUnit);
     vitest("renderer-unit", classified.renderer, "vitest.renderer.config.ts");
     plan.at(-1).timeoutMs = 300000;
     go("go-unit", classified.goUnit);
@@ -364,7 +344,7 @@ export function planTests(scope, files, only) {
       scope === "cloud"
         ? "Portable source selection only; deferred native/resource and mixed coverage is NOT RUN"
         : scope === "fast"
-          ? "unit/component plus explicitly fast browser-free integration"
+          ? "unit/component selection"
           : scope + " only",
     limits: [
       "No assembled-product E2E, installed or live qualification",

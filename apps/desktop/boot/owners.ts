@@ -1,14 +1,7 @@
 import { app } from "electron";
 import { realpathSync } from "node:fs";
 import { runDesktopStartupBoundary } from "../host/reason";
-import { FarolModelLifecycle } from "../../../src/apps/desktop/farol-model-lifecycle";
-import {
-  routeBModelCompactionHandler,
-  routeBModelTurnHandler,
-} from "../../../src/apps/desktop/farol-model-endpoint";
-import { FAROL_MODEL_ENABLED } from "../host/features";
 import type { ProductConfigurationService } from "../configuration/product";
-import { ROUTE_B_MODEL } from "../runtime/route";
 import { SecureMcpConnectorRuntime } from "../connector/remote";
 import { channels } from "../../../src/pkg/ipc/channels";
 import { selectChatGptHome } from "../chat/home";
@@ -22,14 +15,12 @@ import { createDesktopChatBrowser } from "../chat/host";
 import { startDesktopGoCore, type DesktopGoCore } from "../core/host";
 import { captureChatStartupProfile } from "../chat/startup";
 import { noticeInterruptedCommand } from "../operations/interrupted";
-import { recordedCompaction, recordedModelTurn } from "../operations/turn";
-import { openModelEndpoint } from "../runtime/endpoint";
 import type { DesktopBase } from "./base";
 import type { DesktopSteps } from "./steps";
 import type { Admission } from "./steps";
 
 // The owners startup builds over ready settings: the chat home and profile, the
-// Go core, the connector's stores and the model endpoint.
+// Go core and the connector's stores.
 
 /**
  * Starts the engine over the profile and the state of this launch, the first
@@ -178,36 +169,4 @@ export async function startOwners(
   // that is not answered leaves Go closed: it refuses, and the next one opens it.
   await done.openDesktopFacts(homePath);
   proceed();
-  // Starts with the app, on the persisted port, and never autospawns a
-  // host: see Decisions.md N04, item 1. The real chat-turn route (packet
-  // N04c) is the already-running Route B provider: `routeBModelTurnHandler`
-  // reads `routeBRuntime` at call time (it starts after this endpoint does,
-  // via `contextHost.initializeRouteBRuntime()` below, and can also close before it), so
-  // a request before start or after close still answers
-  // FAROL_MODEL_ROUTE_UNAVAILABLE, never silently dropped or fabricated.
-  // The one exception is this exact E2E seam: with FAROL_E2E=1 *and*
-  // FAROL_MODEL_E2E_SYNTHETIC_REPLY set, requests get a synthetic
-  // completed reply instead — proof that the "connected" indicator only
-  // lights up once a request is actually served, with no real Codex or
-  // ChatGPT account involved. It never activates outside that double gate.
-  await openModelEndpoint({
-    enabled: FAROL_MODEL_ENABLED,
-    env: process.env,
-    stateRoot: statePaths().modelEndpoint,
-    model: ROUTE_B_MODEL,
-    createLifecycle: (options) => new FarolModelLifecycle(options),
-    publish: cells.desk.modelLifecycle.set,
-    recordTurn: (handler) => recordedModelTurn(done.operationsStore(), handler),
-    recordCompaction: (handler) =>
-      recordedCompaction(done.operationsStore(), handler),
-    syntheticTurn: done.modelHost.syntheticModelTurnHandler,
-    routeBTurn: () =>
-      routeBModelTurnHandler(
-        () => done.contextHost.routeB.get()?.endpoint ?? null,
-      ),
-    routeBCompaction: () =>
-      routeBModelCompactionHandler(
-        () => done.contextHost.routeB.get()?.endpoint ?? null,
-      ),
-  });
 }

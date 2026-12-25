@@ -1,8 +1,8 @@
 import type { ChatGptRouteOptions } from "../../../src/apps/desktop/chatgpt/route";
 import type { TaskOwner } from "./owner";
 
-// The three ChatGPT route builders: the managed route every ChatGPT surface
-// shares, the live route a saved task owns and the context-summary fallback.
+// The two ChatGPT route builders: the managed route every ChatGPT surface
+// shares and the live route a saved task owns.
 // Main keeps every owner and the window; each `let` there is a late getter
 // here, so a change made while a route is built is seen at use.
 // The route class itself is the `openRoute` port, so what is built is the
@@ -134,35 +134,8 @@ export function createTaskRoutes<Route>(ports: TaskRoutesPorts<Route>) {
     });
   }
 
-  function createContextSummaryFallbackRoute(
-    binding: Readonly<{ taskId: string }>,
-    recoveredConversationUrl?: string,
-  ): Route {
-    let initialUrl = recoveredConversationUrl ?? chatGptHomeUrl();
-    if (recoveredConversationUrl === undefined && chatGptE2eOrigin() !== null) {
-      const fixtureUrl = new URL(initialUrl);
-      fixtureUrl.searchParams.set(
-        "farol-e2e-task",
-        `context-${binding.taskId}`,
-      );
-      initialUrl = fixtureUrl.href;
-    }
-    return createManagedChatGptRoute({
-      homeUrl: chatGptHomeUrl(),
-      initialUrl,
-      e2eOrigin: chatGptE2eOrigin(),
-      parent: () => window(),
-      ...chatGptWindowPresentationOption(),
-      title: `Context recovery · ${displayProductName}`,
-      ...(env.FAROL_E2E === "1" && chatGptE2eOrigin() !== null
-        ? { taskTimeoutMs: 5_000, taskPollMs: 50 }
-        : {}),
-    });
-  }
-
   return {
     managed: createManagedChatGptRoute,
     live: createLiveChatGptRoute,
-    contextSummaryFallback: createContextSummaryFallbackRoute,
   };
 }

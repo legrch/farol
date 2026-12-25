@@ -19,7 +19,8 @@ func TestOpenAnswersTheWholeState(t *testing.T) {
 	if state.Revision != "0" || state.Tasks == nil || len(state.Tasks) != 0 {
 		t.Fatalf("%+v", state)
 	}
-	first.change("task.registry.admit", `{"origin":"thread","threadId":"t","epoch":"1"}`)
+	first.admit()
+	first.change("task.registry.observe", first.of(`{"taskId":"t","activity":"running"}`))
 	second := serve(t, directory)
 	// One owner at a time.
 	if out := second.send("task.registry.open", `{}`); out.Status != "unavailable" || out.Code != "TASK_STATE_UNAVAILABLE" {
@@ -27,11 +28,11 @@ func TestOpenAnswersTheWholeState(t *testing.T) {
 	}
 	first.stop()
 	second.ok("task.registry.open", `{}`, "TaskRegistryState", &state)
-	if state.Revision != "2" || len(state.Tasks) != 1 || state.Tasks[0].Lifecycle != "outcome_unknown" {
+	if state.Revision != "3" || len(state.Tasks) != 1 || state.Tasks[0].Lifecycle != "outcome_unknown" {
 		t.Fatalf("%+v", state)
 	}
 	second.ok("task.registry.open", `{}`, "TaskRegistryState", &state)
-	if state.Revision != "2" {
+	if state.Revision != "3" {
 		t.Fatal(state.Revision)
 	}
 }

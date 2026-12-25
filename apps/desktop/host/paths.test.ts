@@ -10,27 +10,24 @@ const identities = [
     name: "production",
     userData:
       "/Users/example/Library/Application Support/io.github.legrch.farol",
-    relay: "b732cb9adb0946a8",
   },
   {
     name: "dev",
     userData:
       "/Users/example/Library/Application Support/io.github.legrch.farol.dev",
-    relay: "cec719020ba24ac0",
   },
   {
     name: "owner preview",
     userData:
       "/Users/example/Library/Application Support/io.github.legrch.farol.preview",
-    relay: "cfa41e05977a03e8",
   },
 ] as const;
 
 describe("desktopStatePaths", () => {
-  it.each(identities)("pins every path for $name", ({ userData, relay }) => {
+  it.each(identities)("pins every path for $name", ({ userData }) => {
     const s = `${userData}/farol-state`;
     const p = `${userData}/farol-private`;
-    expect(desktopStatePaths({ userData, tmpdir: "/var/folders/t" })).toEqual({
+    expect(desktopStatePaths({ userData })).toEqual({
       state: s,
       private: p,
       chatGptTaskJournal: `${s}/chatgpt-task-journal`,
@@ -40,18 +37,15 @@ describe("desktopStatePaths", () => {
       secureMcpConnector: `${s}/secure-mcp-connector`,
       secureMcpLaunch: `${s}/secure-mcp-connector/computer-authority`,
       secureMcpCredential: `${p}/secure-mcp-connector`,
-      modelEndpoint: `${p}/model-endpoint`,
       codexHostProbe: `${s}/codex-host-probe`,
-      codexHostRuntime: `${s}/codex-host-runtime`,
       workspaceMutations: `${s}/workspace-mutations`,
       productAgentInputs: `${s}/product-agent-inputs`,
-      callerRelay: `/var/folders/t/farol-relay-${relay}`,
     });
   });
 
   it("keeps identities isolated and the layout frozen", () => {
     const [a, b] = identities.map(({ userData }) =>
-      desktopStatePaths({ userData, tmpdir: "/tmp" }),
+      desktopStatePaths({ userData }),
     );
     expect(Object.isFrozen(a)).toBe(true);
     for (const [key, value] of Object.entries(a!)) {

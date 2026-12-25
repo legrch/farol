@@ -46,7 +46,7 @@ describe("one Settings request", () => {
       error: "SETTINGS_INPUT_INVALID",
     });
     h.state.ready = false;
-    await expect(h.ask({ kind: "model.status" })).resolves.toEqual({
+    await expect(h.ask({ kind: "model.rollback" })).resolves.toEqual({
       ok: false,
       error: "SETTINGS_UNAVAILABLE",
     });
@@ -59,11 +59,11 @@ describe("one Settings request", () => {
       expect(h.state.counted).toBe(1);
       return { ok: true } as never;
     });
-    await expect(h.ask({ kind: "model.status" })).resolves.toEqual({
+    await expect(h.ask({ kind: "model.rollback" })).resolves.toEqual({
       ok: true,
     });
     expect(h.run).toHaveBeenCalledTimes(1);
-    expect(h.deliver).toHaveBeenCalledWith("model.status", { ok: true });
+    expect(h.deliver).toHaveBeenCalledWith("model.rollback", { ok: true });
     expect(h.state.counted).toBe(0);
   });
 
@@ -91,7 +91,7 @@ describe("one Settings request", () => {
     await expect(h.ask({ kind: "support.export" })).resolves.toEqual({
       ok: true,
     });
-    await expect(h.ask({ kind: "model.status" })).resolves.toMatchObject({
+    await expect(h.ask({ kind: "model.rollback" })).resolves.toMatchObject({
       error: "AUTHORITY_CHANGE_IN_PROGRESS",
     });
     h.state.leaving = true;

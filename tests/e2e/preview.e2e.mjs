@@ -3760,9 +3760,6 @@ async function waitForSetup(instance, predicate, arg) {
       home,
       capturedAtMs: Date.now(),
       activation: activationSamples,
-      codexHostRuntime: await readJsonTree(
-        path.join(stateRoot, "codex-host-runtime"),
-      ),
       summaryFenceRecovery: await fs
         .readFile(path.join(stateRoot, "summary-fence-recovery.json"), "utf8")
         .then((text) => text.slice(0, 4_096))
@@ -8160,10 +8157,9 @@ legacyStartOrderSegment: try {
   await closeLegacyAppFixture(legacyFirst);
 }
 
-// The "held:false desktop witness": at startup, `initializeCodexContextController`,
-// `reconcileContextAfterRestart` (which recovers and records the summary
-// execution fence) and `initializeRouteBRuntime` all run before `installIpc()`
-// installs the `connector.start` handler, so no request can reach the
+// The "held:false desktop witness": at startup `reconcileContextAfterRestart`
+// (which recovers and records the summary execution fence) runs before
+// `installIpc()` installs the `connector.start` handler, so no request can reach the
 // connector before recovery has already settled. A recovery that could hold
 // no record at all — reconciliation failed and the sentinel could not be
 // raised either — must refuse the real connector start before any connector

@@ -159,11 +159,11 @@ describe("configuration dispatch", () => {
 
     it("observes a parsed command and runs it on the raw value", async () => {
       const f = build();
-      const value = { kind: "model.status" };
+      const value = { kind: "model.rollback" };
       const result = await f.dispatch.configureProduct(value);
       expect(f.store.begin).toHaveBeenCalledExactlyOnceWith({
         source: "Codex",
-        kind: "model.status",
+        kind: "model.rollback",
         target: {},
       });
       expect(f.configureProductObserved).toHaveBeenCalledExactlyOnceWith(value);
@@ -299,7 +299,7 @@ describe("configuration dispatch", () => {
         "connector.test-connection",
         "chatgpt.deep-test-status",
         "computer.rename",
-        "model.status",
+        "model.rollback",
         "unknown.kind",
       ]) {
         await expect(
@@ -460,16 +460,9 @@ describe("configuration dispatch", () => {
       "host.refresh-codex-task-models",
       "host.configure-codex-tasks",
       "host.clear-codex-tasks",
-      "host.run-route-b-check",
       "host.remove-codex",
     ];
-    const modelLabels = [
-      "model.status",
-      "model.preview",
-      "model.apply",
-      "model.rollback",
-      "model.rotate-token",
-    ];
+    const modelLabels = ["model.rollback"];
     const routes: ReadonlyArray<readonly [string, string, readonly string[]]> =
       [
         [
@@ -542,8 +535,8 @@ describe("configuration dispatch", () => {
 
     it("reads each owner afresh for every command, never a cached copy", async () => {
       const f = build();
-      await f.dispatch.configureAdmittedProduct(command("model.status"));
-      await f.dispatch.configureAdmittedProduct(command("model.apply"));
+      await f.dispatch.configureAdmittedProduct(command("model.rollback"));
+      await f.dispatch.configureAdmittedProduct(command("model.rollback"));
       expect(f.owners.configurationModel.get).toHaveBeenCalledTimes(2);
       expect(f.ports.configuration).toHaveBeenCalledTimes(2);
     });

@@ -133,15 +133,6 @@ async function quit() {
     refreshNativePreviewIsolation(witness, application),
     "FIRST_LAUNCH_PRE_QUIT_ISOLATION_TIMEOUT",
   );
-  current.preQuitRelayObserved = witness.relayObserved;
-  assert.equal(witness.relayObserved, true, "FIRST_LAUNCH_RELAY_NOT_OBSERVED");
-  const relay = await fs.lstat(witness.relayRoot);
-  current.relayBeforeQuit = {
-    dev: relay.dev,
-    ino: relay.ino,
-    mode: relay.mode,
-    uid: relay.uid,
-  };
   const child = application.process();
   const windowBefore = await bounded(
     application.evaluate(({ app }) =>
@@ -188,16 +179,6 @@ async function quit() {
   await assert.rejects(fs.lstat(path.join(state, "running.json")), {
     code: "ENOENT",
   });
-  const afterRelay = await fs.lstat(witness.relayRoot);
-  current.relayAfterQuit = {
-    dev: afterRelay.dev,
-    ino: afterRelay.ino,
-    mode: afterRelay.mode,
-    uid: afterRelay.uid,
-  };
-  assert.deepEqual(current.relayAfterQuit, current.relayBeforeQuit);
-  current.relayEntriesAfterQuit = await fs.readdir(witness.relayRoot);
-  assert.deepEqual(current.relayEntriesAfterQuit, []);
   current.exit = { code: child.exitCode, signal: child.signalCode };
   // Preserve the same original endpoint until its final metadata recheck.
   witness = await recheckNativePreviewIsolation(witness, current.actual, child);

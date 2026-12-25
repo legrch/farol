@@ -16,8 +16,7 @@ Native Go tests also cover exact stored answers across two successor boots,
 including an intervening empty retirement; browser/host terminal facts are
 fixtures at that lower layer. Installation, cross-build recovery and live-provider
 qualification remain open. Production
-control/output profiles and ordinary
-next-user-turn support in the external Responses adapter remain open. Existing
+control/output profiles remain open. Existing
 TypeScript routes outside this accepted slice retain their separate consumers.
 
 ## Reference documents
@@ -53,7 +52,7 @@ replay them.
 it replaced wrote them, with the same operations in the same order of writes:
 session, admission lease, checkpoints and their retention, original sources,
 summaries and summary attempts, publication, retirement, deletion and the sweep
-of closed tasks. `app/ports/repo.ContextStore` is what compaction needs of it.
+of closed tasks. `app/ports/repo.ContextStore` is what the end of a compaction needs of it.
 Only the core opens that root: the desktop holds no reader or writer of it.
 
 Every change is done, refused with nothing changed (`failure.Refused`), or
@@ -70,96 +69,39 @@ verdicts, the bytes and one whole tree recorded from the replaced TypeScript
 store; the files are frozen, and Go rewrites that tree unchanged and writes it
 again from the same calls.
 
-`app/services/session` decides what happens to a context. Compaction uses the
-provider, the host compaction codec, the clock and checkpoint names behind
-`app/ports/client/context.go`. Each step of the session is durable before the
-effect it announces; a summary or a handoff that may have left is only observed,
-also after a restart. A turn carrying the exact marker finishes a compaction
-that stopped after the offer, a failed retirement included. Calls about one task
-run one at a time; a turn that arrives while its thread is compacted is refused
-before anything is sent. Which checkpoints reached a conversation is kept in
-memory only, so the first turn after a restart repeats the context once.
-`tests/integration/continuity` ends a process after each write and effect and
-finishes the compaction in another.
+Earlier versions compacted these conversations for a Codex host. Nothing starts
+a compaction, asks for a summary or reads a page of one any more. What they left
+is met by `app/services/session` at two events only: a start (`Continuity.Restore`)
+and the close of the task (`Continuity.Delete`). Each step of the session is
+durable before the next, and the calls about one task run one at a time.
 
-A process that ends, or a step that fails, leaves a compaction where it stood.
-This is what its thread gets for what comes next. Before reading that state, a
-turn, a new compaction, a close and a start first settle it: one of which
-nothing was asked is taken back, and a kept summary is stored as its
-checkpoint. Settling reads the session again under its lease; it never asks,
-reads a page or hands off, and what it cannot read or prove it leaves. Proof
-that nothing left also takes back one whose answer was recorded without a
-result. A kept summary ends its send: the record of the send goes with its
-fence, and a start fences nothing for a result the session holds.
+Before either event reads a stored compaction it settles it: one of which
+nothing was asked is taken back, and a kept summary is stored as its checkpoint.
+What it cannot read or prove it leaves. A send that may have left stays unknown,
+with its fence raised, and is never repeated.
 
-| left as                                                            | a turn                                                     | a new compaction                              | the task closed             | a start                  |
-| ------------------------------------------------------------------ | ---------------------------------------------------------- | --------------------------------------------- | --------------------------- | ------------------------ |
-| no session stored                                                  | goes                                                       | runs                                          | deleted                     | the fence is reconciled  |
-| quiescing, or requested with nothing sent                          | taken back, goes                                           | taken back, runs                              | taken back, deleted         | taken back               |
-| requested with a kept summary                                      | stored, goes                                               | stored, given up, runs                        | stored, given up, deleted   | stored                   |
-| validated, or durably stored                                       | goes on the earlier checkpoint                             | given up, runs                                | given up, deleted           | kept                     |
-| offered                                                            | goes on the earlier checkpoint; its own marker finishes it | naming it, finished; otherwise given up; runs | given up, deleted           | kept                     |
-| confirmed, retired, or a retirement that failed                    | finished, goes                                             | finished, runs                                | counted as retired, deleted | kept                     |
-| requested with a send that may have left; blocked; outcome unknown | refused                                                    | refused                                       | refused, context kept       | kept, its attempt fenced |
+| left as                                                            | the task closed             | a start                  |
+| ------------------------------------------------------------------ | --------------------------- | ------------------------ |
+| no session stored                                                  | deleted                     | the fence is reconciled  |
+| quiescing, or requested with nothing sent                          | taken back, deleted         | taken back               |
+| requested with a kept summary                                      | stored, given up, deleted   | stored                   |
+| validated, durably stored, or offered                              | given up, deleted           | kept                     |
+| confirmed, retired, or a retirement that failed                    | counted as retired, deleted | kept                     |
+| requested with a send that may have left; blocked; outcome unknown | refused, context kept       | kept, its attempt fenced |
 
-A compaction is given up with its summary and its checkpoint before the next one
-is begun, so no host sees two checkpoints of one epoch. A closed task's
-confirmed compaction counts as retired without the desktop's retirement: its
-stored conversation went with the task, and what was made for its summary, the
-page and the fence included, is concluded. The same request asked
-again takes its compaction up where it stands and is offered the same
-checkpoint; one left unsent is first answered `SUMMARY_NOT_SUBMITTED`. A stored
-checkpoint is never offered to another request, as both the replacement and the
-completion evidence are bound to the request that made it. A start meets the
-compaction of a closed task as its close does, and then sweeps the context. A
-retirement that fails again when it is finished stays failed, and refused.
+A compaction is given up with its summary and its checkpoint before its session
+lets it go, so a run that ends between the two gives it up again. A closed task's
+confirmed compaction counts as retired: its stored conversation went with the
+task. A start meets the compaction of a closed task as its close does, and then
+sweeps the context. `tests/integration/continuity/table_test.go` lays each of
+these states and ends a process at each step of both events.
 
-A page that says nothing was pressed, while the record of the send cannot be
-removed, is remembered by that process: the next event removes the record and
-takes the compaction back. A restart before that loses the proof, and the record
-reads as a send that may have left.
-`tests/integration/continuity/table_test.go` holds one row of runs for each
-reachable cell.
-
-`SummaryTurns`, in the same package, drives the pages of summaries through
-`ContextPages` and the connector's execution fence through `ContextFence`,
-which boot serves with [computer's fence owner](../computer/connector.md). A
-prompt leaves only after `possible_send` is stored, and a recorded request is
-only observed. The fence comes down only when the turn is known to be over. A
-page sends into the conversation the reference names and no other, and resets
-it only while it still shows that one. A note of a send is granted only for the
-address the attempt was prepared from and the turn it already recorded, and the
-page is looked at once more right before the click. A record that cannot be
-read or removed concludes nothing: the compaction stays where it is and the
-same ask takes it up again. An ask the desktop
-never took, any lost before the submit, a page that cannot be had and a record
-that cannot be written before it leave the summary unsent and the session open.
-A submit that ends without a granted note is one of them, as the page presses
-Send only after one and none is granted once the ask has ended; after a granted
-note it stays unknown. Such a session holds no compaction, so the
-admission of that epoch holds nothing either: the next one the host asks for,
-under its new turn, withdraws the two records and the kept history and is
-admitted, and the task can be closed. The same holds for a first compaction that ended before its session
-was ever stored, as that write comes before anything is asked; a kept attempt or
-summary of it keeps the admission. A completed turn with no usable output is stored blocked first, then
-its attempt goes, then its fence. Only a completed turn stores a code that says
-so: the desktop's check of a history sees no turn, and where it refuses with
-such a code `SUMMARY_CHECK_REFUSED` is stored in its place. A source is retired
-only once the desktop says the stored conversation address is cleared.
-
-What a summary may claim is read from the original history the store holds
-(`domain/session/evidence.go`): the receipts, the calls with no result and what
-the checkpoint the history carries had proven. The desktop reads that checkpoint
-off the host's wire and uploads it beside the page's answer. It counts only where
-the stored history names its id in a transport marker: a history that names none
-carries none, as the replaced TypeScript had it, and one bound elsewhere or
-another than the history names blocks the compaction with
-`SUMMARY_CHECKPOINT_REFUSED`, as an unreadable one does. Where the store has
-its own record of it, that record counts, and the uploaded copy only once the
-store has proven it has none. A record that cannot be read concludes nothing: the
-turn's attempt and fence stay and it is observed again. `tests/fixtures/history-facts.json`
-holds what the replaced TypeScript answered. The ceilings of a handoff are Go's
-too: `chat.session.open` answers them and the desktop's codec applies them.
+`SummaryTurns`, in the same package, reads what became of a summary and holds the
+connector's execution fence through `ContextFence`, which boot serves with
+[computer's fence owner](../computer/connector.md). The fence comes down only
+when the turn is known to be over: a summary is kept, or nothing was sent. A kept summary
+was judged against its original history when it was stored. A
+record that cannot be read concludes nothing: the attempt and the fence stay.
 
 `Recover` is what a start makes of the store for the fence: every summary past
 `prepared` is fenced, a store that cannot be read keeps every fence, and a
@@ -173,121 +115,21 @@ in the state directory, for diagnostics only; a write that fails decides
 nothing. `Shown` is what a restored task shows. The orphan sweep removes only contexts whose every
 operation is over.
 
-`desktop/continuity` serves this as `chat.session.*`. The desktop keeps what
-only it can do: it parses the host's compaction wire shapes and writes its
-handoff (`apps/desktop/provider/continuity.ts`), and types a summary prompt into
-a page and reads the answer (`apps/desktop/chat/summary.ts`). Go asks for those
-over a queue the desktop polls
-(`chat.session.next`, `answer`, `note`); a lost channel makes every open ask
-unknown. A history travels in parts of at most 256 KiB, checked by length and
-digest before use. The connector's fence crosses no queue: Go raises and lowers
-it itself, a close ends the wait for the right to raise, and a raise that has
-that right is finished. A call that outlives a client deadline answers with a job
-number and its result comes on the queue. From the Quit claim no compaction
-starts, the open ones are waited for inside the drain limit, and what is still
-open stays unknown with its fence raised. Without the core nothing is compacted,
-prepared or deleted. Tests that drive the bridge against it on any platform
-use `tests/fixtures/context-session`: `farol serve` takes a state directory only
-with a macOS profile.
+`desktop/continuity` serves this as `chat.session.open`, `restore`, `delete` and
+`next`. A `restore` or a `delete` answers with a job number at once and its
+result comes on the queue that the desktop polls with `next`, as does each stored
+state that a task shows. A lost channel leaves the call unknown: what it stored
+stays for the next start. The close waits for the calls under way. Without the
+core nothing is restored or deleted. Tests that drive the bridge against it on
+any platform use `tests/fixtures/context-session`: `farol serve` takes a state
+directory only with a macOS profile.
 
-While `FAROL_MODEL_ENABLED` is false a launch starts no listener and no caller
-relay (`apps/desktop/task/launch.ts`; the E2E lanes get the relay, for their
-fixture). It asks Go whether a record stands in the fence
+A launch asks Go whether a record stands in the fence
 (`computer.launch.observe`). Where none does, no context session is opened and
 the store stays as an earlier build left it, until a task is closed: the session
 is then opened and that task's context deleted. Where one does, or Go does not
 say, the context owner starts and reconciles as above, so only a summary that
 may have left stays fenced.
-
-### Codex compaction forms
-
-Measured against a loopback fake, without an account, on Codex 0.177.4 (every
-row), and for the second row also on 0.179.0, 0.180.0 and 0.180.0-alpha.5.1.
-All requests are streamed `/v1/responses` with `request_kind: "compaction"` and
-`strategy: "memento"`, the same in the header and the body.
-
-| Provider table                                | `implementation`; trigger, reason, phase                                                                                                  | Answer Codex takes                                                                            | Next request holds                                      | Farol   |
-| --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------- | ------- |
-| no capability                                 | `responses`; manual, `user_requested`, `standalone_turn`; auto, `context_limit`, `pre_turn` or `mid_turn`                                 | assistant text; a compaction item is dropped and the thread's last answer becomes the summary | every user message, the summary as one more, no answers | refuses |
-| `capabilities = { remote_compaction = "v2" }` | `responses_compaction_v2`, last item `compaction_trigger`; manual, `user_requested`, `standalone_turn`; auto, `context_limit`, `pre_turn` | exactly one `compaction` item                                                                 | user messages and that item                             | takes   |
-| same                                          | same, `mid_turn`                                                                                                                          | the same item                                                                                 | the item, without the waiting tool result               | refuses |
-
-The unary `/responses/compact` was asked for by none of these versions; its
-answer keeps its form, with the user messages as they were sent, and is
-unmeasured. `model_downshift` and `comp_hash_changed` were not provoked and are
-refused.
-
-A failed manual compaction leaves the thread as it was and it goes on. A failed
-automatic one fails that turn and every later one until a compaction succeeds;
-no answer skips it. After `context_length_exceeded` Codex compacts before a
-later turn, with the whole history. Farol sends no token usage, so Codex has no
-other reason to compact on its own, and `mid_turn` does not arise here.
-
-A Codex that does not know a key under `model_providers` does not start: 0.179.0
-and 0.180.0 always, 0.177.4 under `--strict-config`, which the bounded children
-use. Older versions could not be measured. One literal,
-`apps/desktop/model/build.ts`, declares the capability in both places. The
-managed block in the owner's Codex config carries it when the selected, verified
-Codex is 0.177.4 or later; otherwise the preview says that long threads cannot be
-compacted there, and a block written without it previews as an update. The host
-Farol launches is started with it, and once more without it only when the process
-exited before it answered `initialize`; `remoteCompaction` on the client says
-which it was.
-
-A compaction request may be 16 MiB, a turn 3 MiB, and one compaction above the
-turn bound is held at a time, until it has been read into its bounded form. Of
-its history the codec keeps what the record of an original holds (960 KiB, 4000
-items), the same for the same request. A history that fits and has no base64
-data URL or attachment part is kept as it is. Otherwise attachments are
-replaced, long texts cut, and the newest items kept beside every unanswered call,
-the earlier checkpoint and a stub of each answered call that fits (its name, and
-an output that could be a receipt); texts are cut down to 256 characters before a
-history is refused, and one marker stands for the rest. The source boundary is
-still the digest of the history as sent. The summary prompt takes the newest
-items that fit, in a retained conversation too, which may never have had the
-older ones.
-
-Codex sends the message of a failed turn again, under the same item id. The
-provider keeps, in memory and per thread, the ids of the messages a page proved
-it received (an answer's text, a tool call or a completed turn) together with
-the conversation that holds them, and leaves them out of a prompt that goes into
-that same conversation; the newest is still typed when nothing else is left. In
-any other conversation, when the proof or the conversation's address is missing,
-and after a restart, the message is typed again. A prompt that left one out is
-sent only while the page still shows that conversation; otherwise nothing is
-typed. A message left out of a prompt for its length is not marked.
-
-## Route B turn records
-
-`infra/repos/admission` implements the passive `TurnAdmissionStore` port
-(`app/ports/repo/admission.go`): the durable guard against submitting one Route B
-turn twice. Only the `chat.route` methods open it, so in the product Go admits
-every turn. It keeps the directory, file names, bytes and modes of the
-TypeScript journal that earlier versions wrote, so their records are read here
-and a rollback keeps every one of them. `tests/fixtures/provider-turn-records.json` states that format.
-
-The caller canonicalizes and hashes the turn identity and its intent; the store
-takes the two digests only. `Admit` answers exactly one of `admitted`,
-`replayed`, `conflict`, `unknown` (a record exists but cannot be read back, or
-this call may have created one and could not make it durable) and `unavailable`
-(this call certainly created nothing). Only `admitted` permits submission, and a
-record is never removed because a sync failed. `Release` answers `released`,
-`unknown` or `unavailable`, and is called only for a turn that provably never
-reached the provider.
-
-The record directory must be an absolute path to a private directory of the
-current user; another mode is repaired, and a directory swapped during a call is
-noticed. At its first admission a repository removes regular record files whose
-modification time is strictly older than 30 days.
-
-Every `Admit` and `Release` holds an exclusive kernel lock (`flock`) on the
-opened directory, the sweep included, so that repositories in one process or in
-several cannot remove each other's new records. A call waits for it for at most
-two seconds, or until its context ends, and then answers `unavailable`; there is
-no lock file. Darwin and Linux have the adapter; other systems admit
-nothing. As in the TypeScript journal, the entry of a newly created record
-directory in its parent is not synced. The tests inject faults and kill
-processes; they are no power-loss or installed evidence.
 
 ## Saved conversation record
 
@@ -393,370 +235,6 @@ load; `host.go` restates the cases where a browser's parser refuses them. It is
 stricter for a web host with non-ASCII characters or an `xn--` label: such a
 record was read by the TypeScript store and never opened, and Go reports it as
 corrupt, with the same result: unavailable, and the file stays.
-
-## Route B turns
-
-A Codex host's turns on the Farol model route (Route B) are a second product
-with its own rules, kept as the pure value `turn.Route` in `domain/turn` and
-owned by `route.Service` in `app/services/route`. The service is served as the
-`chat.route` methods and is the one owner of those turns: it decides each and
-writes its task, and the provider and runtime in TypeScript ask it (see
-[The desktop side](#the-desktop-side)).
-`tests/fixtures/route-turn-cases.json` is the behaviour it is held to, as is the
-stand-in owner of the TypeScript tests (`tests/support/turns.ts`), which no
-product code reaches.
-
-The provider takes no new initial request while Farol's tasks are not
-open. It answers 503 `TASK_STATE_UNAVAILABLE` and gives the turn up before the
-turn record or the thread's private context is touched; the Farol model
-provider of a Codex host retries no request, so that turn ends there. A repeat
-answered from an active turn is not affected. A summary is refused with the same
-code, before the private context is touched. A lost Go core counts as not open.
-
-`Route` and `Queue` do not share state because their rules are opposite:
-
-| Rule                    | `Queue` (connected Go chat)   | `Route` (Route B)                       |
-| ----------------------- | ----------------------------- | --------------------------------------- |
-| Capacity                | five views, the sixth waits   | eight open turns, the ninth is refused  |
-| Turn that ended unknown | keeps its view for good       | the thread's next turn runs             |
-| Cancel after a Send     | always unknown                | cancelled when the page proves the stop |
-| Who numbers a turn      | the caller's `TurnGeneration` | `Route` mints the page-turn epoch       |
-
-`Route` owns thread holds, one turn or summary per thread, the limit, the epoch,
-the one outstanding Send grant, the one outstanding Stop, tool calls and how a
-turn settles. A transition
-returns the next value and a closed answer and leaves its input unchanged. It
-holds IDs, digests and facts only; parsing, canonical JSON, digests, stream
-numbering and text comparison stay in the adapter.
-
-An admission runs `Receive`, `Admit` (the durable record's answer), `Claim`,
-`Advance` (the epoch), then `Start` or `Refuse`. A started turn takes `Grant`,
-`Report`, `Call`, `Output`, `Deliver`, `Break`, `Cancel` and `Stopped`, and ends
-with `Settle`. `Lost`, `Expire`, `Drain` and `Close` end the host side only: the
-slot is freed while the thread stays held until the page returns.
-
-An answer can arrive twice, late or for a replaced turn. Each names the question
-it answers, and any other one changes nothing:
-
-| Answer                                | What identifies it                                |
-| ------------------------------------- | ------------------------------------------------- |
-| `Admit`, `Abandon`                    | the turn's `ID`, never reused, while it is held   |
-| `Claim`, `Advance`, `Start`, `Refuse` | the turn's `ID` and the step it has reached       |
-| `Report`                              | the `ID`, the epoch and the outstanding `GrantID` |
-| `Stopped`                             | the thread and the outstanding `StopID`           |
-| `Output`                              | the `ID`, the pending call and every earlier one  |
-| `Lost`                                | the `ID` and the open response's `RoundID`        |
-| `Summarized`                          | the thread and the running `SummaryID`            |
-| `Settle`                              | the `ID`, once: a turn has one page run           |
-| `Deliver`, `Break`                    | the `ID`: they state facts, which repeating keeps |
-
-At most one Stop of a turn is out. A `Cancel` meanwhile answers `join`, and no
-Send is granted until the answer. A Stop stays out when its turn settles and is
-dropped when the thread's next turn is numbered. A Stop whose click may have run
-is the turn's only one: a later `Cancel` of the same epoch answers
-`outcome_unknown` and asks the page nothing, also after the turn settled. A new
-Stop is asked only when the last one provably clicked nothing (`not_yet_bound`,
-`page_changed`, `not_running`).
-
-`Settle` believes a page only as far as the turn supports it. A claim it does not
-support is unknown for the host, the record and the task. A record is released
-only when nothing can have been sent: a page that says nothing was submitted is
-believed only if every grant was reported as withheld, declined or nothing to
-press. A grant still unreported under a drain or a close leaves the task unknown.
-
-### Stricter on purpose
-
-`Route` differs from today's behaviour in these answers, always towards safety.
-[`route-turn-stricter.json`](../../../../tests/fixtures/route-turn-stricter.json)
-names each row and event with the answer the shared table has and the one `Route`
-gives:
-
-- a completion the rules reject, or a `not_submitted` the turn contradicts,
-  leaves the task unknown, where today's task is idle (`KNOWN` in the table);
-- that includes a completion that arrives after an expiry or a close;
-- a record that could not be made durable answers
-  `FAROL_TURN_STATE_UNKNOWN`, not `FAROL_TURN_JOURNAL_UNAVAILABLE`: it may have
-  been written.
-
-### The owner
-
-`route.Service` holds one `Route` behind one gate. A transition is taken and
-published under the gate, every port is called outside it, and after a call only
-the answer of the next transition is believed. It takes IDs, digests and facts
-only: no prompt, argument, output or answer text enters it. A refusal is a
-`turn.Code`.
-
-| Port                          | What the service asks of it                                 |
-| ----------------------------- | ----------------------------------------------------------- |
-| `repo.TurnAdmissionStore`     | the durable record: admit and release                       |
-| `peer.Tasks`                  | the task registry: begin, launch, settle, and a Cancel      |
-| `client.Page`                 | ask a thread's page to stop its turn                        |
-| `client.Host`                 | hear an expiry, a close or an unannounced task change       |
-| `client.Clock`                | the time, an alarm per admitted turn and per owing thread   |
-| `client.CallEntropy`          | what makes a tool call ID unguessable                       |
-| `client.Log`, the domain gate | fixed words about a failed effect; serialize the transition |
-
-An admission is `Receive`, `Admit`, `Begin`, then `Start` or `Refuse`, so that
-the adapter can do its own work between the steps:
-
-- `Admit` writes the record. Only a record proven written admits the turn.
-- `Begin` claims the thread, numbers the turn and asks the registry to mark its
-  task running. A registry that refuses, or does not prove the mark, refuses the
-  turn and its record is released, since nothing was sent. After an unproven
-  answer that names the admission, the service also asks the registry to settle
-  that epoch. An admission that is still being written is named later: the
-  service then settles it, and the thread takes no turn until it has. A thread
-  that still owes the registry a write begins nothing either, and the refused
-  turn takes no epoch, so a Stop still out for the turn before keeps counting.
-- `Start` asks the registry to launch the turn. No Send is granted before the
-  launch is proven, and one that is not ends the turn as a page run that
-  submitted nothing.
-- A lost host, an expiry or a `Close` once `Begin` was called ends the host side
-  and denies every grant, but does not undo the admission: `Start` still
-  launches. The caller, which hears of all three, can `Refuse` instead.
-- `Refuse` is for a claimed turn that is not run, because its page did not open
-  or for the reason the caller names. Its task was admitted by `Begin`, so the
-  registry is asked to settle that epoch as idle, owed like any settlement, and
-  a Cancel's result already recorded stands.
-
-A grant to press Send cannot be revoked from the owner's process. Only the page
-can fence its own dispatch, so `client.Page.Stop` answers `cancelled` only as a
-promise: the page proved the stop, fenced the epoch, uses no grant of it
-afterwards, also none already given, and reported the outcome of every grant it
-used before it answered. A page that cannot promise that answers
-`outcome_unknown`. A report that may have sent and arrives after such a proof is
-logged as `FAROL_ROUTE_B_SEND_AFTER_STOP`; the task is unknown again where the
-registry has not recorded the Cancel, and the record stays.
-
-A `Grant` that a Stop denied stays denied, whatever the Stop comes to. `Cancel`
-before `Start` answers `page_changed`. A Cancel of a turn that cannot have sent is
-written to the registry without touching the page. Otherwise the service takes
-the registry's ticket, asks the page once and writes the result under the ticket;
-every Cancel that joined hears that answer, also when the one who asked gave up
-and heard `outcome_unknown`. Without a ticket nothing is clicked and the answer is
-`page_changed`; nor is the page of a successor turn clicked.
-
-`Settle` releases the record when the rules say so, then writes the registry, and
-only then answers the host, with whether the delivered context is to be
-acknowledged. A write that fails does not change that answer: a record that stays
-refuses a repeat of the turn, and a registry write is owed or given up as below.
-The registry gets every settled turn, as unknown where the rules leave the task
-untouched.
-
-A settlement or a Cancel's result refused with `TASK_STATE_UNAVAILABLE` was not
-stored and may be later. Nobody else can ask for it again, so the service owes it:
-
-- it is sent before anything else the thread would write, and a later write that
-  cannot pass it waits behind it in order. While something is owed, `Begin` and
-  `Start` are refused with that code, and while a Cancel's result is owed no
-  ticket is taken and no Stop asked, since a newer ticket makes the registry
-  refuse the result;
-- an alarm sends it again after 2 seconds, then after twice as long each time, up
-  to 30 seconds, and `Close` sends it once;
-- every other refusal is final, and a write that may have been stored is never
-  sent again;
-- a thread owes at most the settlement and the Cancel's result of its ended turn.
-
-What is still owed when the process ends is lost: a task left running is restored
-as unknown at a later start.
-
-`Lost` takes only the response that is open: a report after its `Finish` changes
-nothing. An admitted turn is published with its deadline before its alarm is
-armed, and one already due expires at once.
-
-`Drain` refuses new work and answers whether a write to the task registry is
-still to come: one owed, one in its thread's line or one behind a Stop that is
-out. `Close` drains, ends the open host sides, ends the page
-attempts, which then count as unknown, disarms the alarms and sends once what is
-owed. It returns once
-that is done or its context has ended, and says which: a registry call that is
-out or waiting its turn is neither cancelled nor overtaken, so an unconfirmed
-`Close` leaves the service closed and can be asked again. A call that was still
-in the service may start one more late write, which the next `Close` waits for.
-`Close` cannot promise
-that no click follows a grant given before it: such a turn keeps its record and
-settles as unknown, and one that never settles leaves its task running, which a
-later start restores as unknown. Both are safe to repeat and to call at once.
-
-What the service needs of the task registry:
-
-- Every call answers in finite time, as unreadable if it must, and as refused
-  only when it will write nothing, also later.
-- A settlement or a Cancel's result it did not store, and may store later, is
-  refused with `TASK_STATE_UNAVAILABLE`, and the same one is taken when it comes
-  again.
-- The calls of one thread reach it one at a time, in the order of the transitions
-  that decided them.
-- `Begin` admits the task when the thread has none and names that admission;
-  every later call names it, so that a late write of a closed task cannot reach
-  the task admitted again for the same thread. A launch without a proven begin is
-  refused.
-- Epochs start at 1 for each thread of a process, only increase and are not reset
-  when a thread's task is closed and admitted again. A registry therefore must
-  take a higher epoch for a new admission, and one `Service` must live as long as
-  the registry it writes to: a second one would offer epochs already passed.
-
-What the caller of the service must still do:
-
-- answer every new turn of `Receive` with `Admit` or `Abandon`, every `Begin`
-  with `Start` or `Refuse`, and every `Start` with one `Settle`;
-- hash the request, its intent and each tool call, and keep the call's digest free
-  of the call ID, which the service mints;
-- name the page's own request in `Call`;
-- `Finish` each response written to its end, and report one that could not be
-  written with `Lost` and its `RoundID`;
-- report `Deliver` only for output it accepted, `answer` only for non-empty answer
-  text, and `Break` when the page's stream does not continue it;
-- `Grant` before every Send and `Report` what came back under the number `Grant`
-  gave, before it settles the turn or answers a Stop as proven;
-- reject the pending call that `Lost` or `Host.Ended` names;
-- implement `Page.Stop` with the promise above, so that it ends with its context
-  and bounds itself, and `Host` so that it does not call the service before it
-  returns.
-
-### Over the desktop protocol
-
-`desktop/route` serves one `chat.route.*` method for each service method, with
-IDs, digests, counts and closed words only. There is no method for a pending
-call: nothing asks for it. `inspect` and `next` are reads. `admit`, `begin`,
-`start`, `refuse`, `settle`, `lost`, `cancel` and `next` write to the disk or
-wait for the desktop and run beside the pipe reader.
-`apps/desktop/bridge/route.ts` is the typed client.
-
-A `turn.Code` answers under that code, in one of two ways:
-
-| Answer                                                                      | Status    | The bridge reads | What it says                                                      |
-| --------------------------------------------------------------------------- | --------- | ---------------- | ----------------------------------------------------------------- |
-| a proven refusal                                                            | `refused` | `refused`        | the step left nothing that is not proven                          |
-| a record or task write not proven either way (`admit`, `begin` and `start`) | `unknown` | `lost`           | the turn is refused; a record may stay, a task may still be moved |
-
-A lost answer is never resent, and the package comment of `desktop/route` says
-for each method what Go then still holds and what frees it.
-
-The service is the `Page` and the `Host` of one queue, which the desktop polls
-with `chat.route.next`: a `stop` to answer with `chat.route.stopped`, or an
-`ended` or a `changed`, which need no answer. An item is handed out once. One
-Stop waits at most 150 seconds, the longest Cancel of the desktop app and a
-margin, and is otherwise unknown; one `chat.route.cancel` waits at most 25
-seconds of that. `changed` says that the task registry may hold a change no
-answer announced: after the write of a Cancel, after an owed write, and after any
-task write that outlasted its bound. At most one is queued.
-
-The turn service lives over the live task service of the run, through
-`apps/engine/modules/task/contracts/turn` and `infra/peer/task`, which gives each registry
-call five seconds. A Begin still waiting when they pass is refused and never
-writes; one already writing is unproven and finishes on its own. The records are
-in `provider-turns` below the launch's state directory, where the desktop app's
-journal has them; without that launch argument every method is refused as
-unavailable.
-
-After a confirmed seal the queue hands out what it still holds and then answers
-every `next` empty at once, so that a close that follows can join the one poll
-the desktop keeps out.
-
-The turns close before the live tasks are given up, and at retirement before
-Chat is frozen. The close refuses further mutations, closes the service, and
-waits for the handlers it admitted and for every registry call, also one past its
-five seconds, for at most 30 seconds. Something left then fails the step: nothing
-is retired cleanly. Giving up the live tasks is bounded the same way.
-
-### The desktop side
-
-The product builds one owner of this process (`apps/desktop/task/turns.ts`) over
-the one bridge of its Go core (`DesktopGoCore.connectRouteTurns`) and gives it
-to the Route B runtime. With no Go core every call of it is a lost answer; no
-request reaches one, since Farol's tasks are not open then.
-`apps/desktop/provider/remote.ts` is that `RouteTurnOwner` over the bridge, and
-the provider adapter knows it only by that port.
-
-A Go core counts its turns and epochs from 1, so `task/turns.ts` hands out its
-own numbers, which only grow, and knows the current core's from them. When
-another core replaces one (`contextHost.replaceRouteTurns`; nothing calls it
-yet), the runtime keeps its address and token. Each host of the old core's turns
-hears `FAROL_TURN_STATE_UNKNOWN`, and nothing about those turns is sent to
-either core. A thread whose old page or summary page still runs takes no request,
-no summary and no close until that page ends, although the compaction was given up
-with its core: `task/context.ts` counts the pages, across controllers. What such a
-page shows is not written to its task, which stays unknown. A Cancel stops the
-page of an old turn at its own epoch and writes nothing either; like any summary
-on a Codex host thread's page, an old one is not ended by a Cancel. The context
-controller is read at each compaction and is replaced before the turns are.
-
-The task of a thread's turn is Go's to write, and `Begin` writes it, so the
-runtime runs a turn in this order (`apps/desktop/runtime/route.ts`,
-`runtime/lifecycle.ts`):
-
-1. Every check that can refuse the thread comes before the claim: closing, the
-   tasks writable and, for a thread with no route yet, the task mutation, which
-   is then held, the admission readiness, the length of the identity and the
-   removal of a closed task's residue. A refusal claims nothing, and the turn
-   ends as not submitted, which releases its record.
-2. The claim is `Begin`. Then the page's surface is opened under the claim's
-   epoch; a first turn reads the registry for the task `Begin` admitted and
-   takes it only under the claim's admission. A surface that does not open
-   refuses the claim.
-3. The mutation is released, `Start` is asked, the page runs under `Start`'s Send
-   grant, and `Settle` ends the turn.
-
-The owner says that the tasks may have changed, and the desktop then reads them
-again and publishes, so that a turn that starts, ends or is cancelled is shown
-without a command.
-
-A task's Cancel asks which turn the thread is on and holds the page's Send while
-its answer is out. A turn whose claim or start is not answered is
-`TASK_CANCEL_NOT_YET_BOUND`. A started turn is one `chat.route.cancel`; Go takes
-the ticket, asks the page through the `stop` item and writes the result. With no
-turn, the Cancel is of the page's own work (a Browser task, a summary, a manual
-or restored page): the desktop takes a registry ticket of epoch 0 and writes the
-result only while the page is still at the page-turn epoch it was asked at.
-
-Quit claims and starts no further turn and waits, within its deadline, for Go to
-answer the `Settle` or `Refuse` of every claimed one, which is when its task is
-written. The saves count as unconfirmed where one of those answers was lost,
-where Go's drain says that it is still `owing` a task a write, or where the
-registry's drain still names the task of a claimed turn as running.
-
-The remote owner keeps only what has to be answered at once or what Go cannot
-see: the held threads, the response each turn is on, the epoch a Stop and a
-Cancel name and the codes the wire takes.
-
-- A lost answer is thrown, never turned into a refusal, and its call is not sent
-  again. A thread stays held unless an answer proves the hold gone, so it can
-  stay held until the app restarts. A turn whose `begin` answer was lost is left
-  to Go.
-- A call that ends or frees something (`refuse`, `settle`, `lost`, `summarized`,
-  `abandon`) is asked again only while the transport had no room to run it, five
-  times in under two seconds. Under any other transport refusal, or when the
-  tries run out, it counts as lost and the thread stays held.
-- A Stop for a thread this process never heard of is `not_running`; one whose
-  epoch it has not heard is `outcome_unknown`; any other goes to the page with a
-  bound of 140 seconds.
-- Once the channel is lost no turn or summary is taken, a running page gets no
-  grant, also not one Go answers afterwards, its response ends unknown and its
-  thread stays held.
-  `tests/contract/engine-restart.test.ts` ends a real engine with work under way,
-  starts a second one over the same files, and reads from what each received that
-  nothing was sent twice.
-- Go's `Settle` takes only a started turn. One that no page was asked for ends
-  with `lost`, one claimed and never started with `refuse`; both release the
-  record.
-- A close sends `drain` and a `lost` for each turn before it waits. A response
-  already written is not ended by it; Go's own close ends those.
-
-A page run given a grant port (`ChatGptTaskObserver.grant`) asks before every
-press of Send, in the step that records the intent, and reports each permitted
-press once: `pressed`, `nothing`, `declined`, `withheld` when it did not press,
-`lost` or `unreadable` when the click's effect is not proven. A refused, lost or
-late answer presses nothing. The run reports nothing submitted only when the
-owner took every report. A Stop of such a turn answers `cancelled` only once
-every grant asked for it is reported, waiting at most one page call, and
-`outcome_unknown` otherwise. A run without the port makes the same page calls as
-before.
-
-The page numbers every page turn with its own epoch, which never leaves the
-desktop. An admitted turn may also carry the owner's epoch;
-`cancelActiveTask({ owner })` compares only with that one, and a plain number
-only with the page's.
 
 ## ChatGPT operation ledger
 
@@ -1067,28 +545,16 @@ The tests subscribe successfully before simulating blocked live publish, then
 exercise drain, timeout, disconnect, retention, gap and stale incarnation paths.
 These are pure writer-outcome fixtures, not socket/drain or live-provider evidence.
 
-The existing Responses model server is a separate adapter awaiting its owned
-post-K0 cutover:
-message/commentary/answer and reasoning status items share FIFO with tool calls;
-a tool-call response terminates a round, not its conversation. Continuation must
-validate the complete issued call and canonical previous outputs. Semantic-source
-sequence is contiguous, unlike the older Turn's merely increasing delta sequence.
-Source observer failures, cancellation and inconsistent final answer are sticky.
-The relay must drain the original upstream after downstream disconnect without
-retrying it. UTF-16 prompt limits cannot be replaced by Go byte/rune lengths.
-
-This slice does not implement Responses HTTP framing, semantic-source validation,
-model authentication, tool continuation, SSE socket cancellation or journal restore.
+This slice does not implement SSE socket cancellation or journal restore.
 The browser port proposal also needs explicit Computer-call/semantic-block payload
 agreement with Desktop/Core; no generic invoke/eval route may fill that gap.
 
 ## Parity map
 
-| Existing source/test family                                                                     | Go preparation evidence                                                                                          | Remaining cutover evidence                                                                                                  |
-| ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `task/remote.ts`, `runtime/lifecycle.test.ts`                                                   | Five leases; sixth waits; same task cannot own two views; release needs settled lifecycle and exact delivery ACK | Real WebContentsView creation, navigation, document observation and close/drain                                             |
-| `domain/operation`, `app/services/operation`, `chat-operation-ledger.test.ts`                   | Known result metadata survives undelivered observation; unknown is non-retryable and not reusable                | None: the Go ledger owns the format, private-file bounds, atomic writes and recovery                                        |
-| `provider/chatgpt.test.ts`, `farol-model-streaming-transport.test.ts`, `chatgpt/output.test.ts` | Source behavior vectors documented above; no Responses parity claim                                              | FIFO semantic/tool rounds, exact continuations, final-output validation, body/framing/UTF-16 bounds and same-upstream drain |
+| Existing source/test family                                                   | Go preparation evidence                                                                                          | Remaining cutover evidence                                                           |
+| ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `task/remote.ts`                                                              | Five leases; sixth waits; same task cannot own two views; release needs settled lifecycle and exact delivery ACK | Real WebContentsView creation, navigation, document observation and close/drain      |
+| `domain/operation`, `app/services/operation`, `chat-operation-ledger.test.ts` | Known result metadata survives undelivered observation; unknown is non-retryable and not reusable                | None: the Go ledger owns the format, private-file bounds, atomic writes and recovery |
 
 The queue deliberately adds waiting where the current registry returns capacity.
 The Go Turn also rejects previously used Computer call IDs, which the hunt model
@@ -1115,4 +581,4 @@ Lead. On this accepted base it includes `task test:core` (root Go race/vet,
 generated bridge and import checks, transitional nested Go checks, protocol and
 strict desktop bridge checks). Targeted tests or prior pre-K0 gate evidence do
 not replace that exact new-range gate or its independent review. A source build
-still does not prove that Go owns production admission or the shipped model route.
+still does not prove that Go owns production admission.

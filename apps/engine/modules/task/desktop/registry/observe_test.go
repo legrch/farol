@@ -11,12 +11,11 @@ const agentBody = `{"phase":"running","workspaceId":"w","parentDelivery":"pendin
 
 func TestObserveRoundTripsEveryFact(t *testing.T) {
 	h := opened(t)
-	h.change("task.registry.admit", `{"origin":"thread","threadId":"t","epoch":"1"}`)
+	h.admit()
 	observe := func(fact string) *wire.TaskRegistryTask {
 		t.Helper()
 		return h.change("task.registry.observe", h.of(`{"taskId":"t",`+fact+`}`)).Task
 	}
-	h.change("task.registry.settle", h.of(`{"taskId":"t","epoch":"1","result":"completed"}`))
 	if got := observe(`"window":"failed"`).Lifecycle; got != "failed" {
 		t.Fatal(got)
 	}
@@ -61,7 +60,7 @@ func TestObserveRoundTripsEveryFact(t *testing.T) {
 
 func TestATaskWithARunningAgentIsNotClosed(t *testing.T) {
 	h := opened(t)
-	h.change("task.registry.admit", `{"origin":"thread","threadId":"t","epoch":"1"}`)
+	h.admit()
 	h.change("task.registry.observe", h.of(`{"taskId":"t","agent":{"summary":`+agentBody+`}}`))
 	h.refused("task.registry.close", h.of(`{"taskId":"t"}`), "AGENT_ALREADY_RUNNING")
 }

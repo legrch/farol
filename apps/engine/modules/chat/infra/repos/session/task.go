@@ -51,10 +51,10 @@ func (s *Store) DeleteTask(ctx context.Context, binding session.Binding) error {
 	if err := begin(ctx); err != nil {
 		return err
 	}
-	return s.deleteTask(binding)
+	return s.deleteTask(ctx, binding)
 }
 
-func (s *Store) deleteTask(binding session.Binding) error {
+func (s *Store) deleteTask(ctx context.Context, binding session.Binding) error {
 	defer s.owner(binding)()
 	if err := s.directory(s.layout.Tasks()); err != nil {
 		return err
@@ -67,7 +67,7 @@ func (s *Store) deleteTask(binding session.Binding) error {
 	if !present {
 		return s.settled(directory)
 	}
-	if err := s.over(binding); err != nil {
+	if err := s.over(ctx, binding); err != nil {
 		return err
 	}
 	s.durable.Range(func(path, _ any) bool {
@@ -84,7 +84,7 @@ func (s *Store) deleteTask(binding session.Binding) error {
 }
 
 // over requires every publication and operation of a context to be proven over.
-func (s *Store) over(binding session.Binding) error {
+func (s *Store) over(ctx context.Context, binding session.Binding) error {
 	publications, err := s.publications(binding)
 	if err != nil {
 		return err
@@ -101,7 +101,9 @@ func (s *Store) over(binding session.Binding) error {
 	if _, leased, err := s.held(binding); err != nil {
 		return err
 	} else if leased {
-		return refused(taskRetained)
+		if err := s.vacated(ctx, binding); err != nil {
+			return err
+		}
 	}
 	traced, err := s.operations(binding, true)
 	if err != nil {
@@ -117,4 +119,17 @@ func (s *Store) over(binding session.Binding) error {
 		}
 	}
 	return nil
+}
+
+// vacated takes back the lease of a process that is gone, which no later
+// compaction does any more. One that somebody holds keeps the context.
+func (s *Store) vacated(ctx context.Context, binding session.Binding) error {
+	grant, err := s.acquire(ctx, binding)
+	switch {
+	case err != nil:
+		return err
+	case grant == nil:
+		return refused(taskRetained)
+	}
+	return s.release(ctx, *grant)
 }

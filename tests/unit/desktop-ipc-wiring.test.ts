@@ -75,8 +75,6 @@ describe("IPC table wiring in main", () => {
       "runProductTaskCommand: done.runProductTaskCommand",
       "taskFailure: done.taskFailure",
       "installApplicationMenu: done.installApplicationMenu",
-      "controlSchema",
-      "runContextFixtureControl",
       "liveTaskRoutes: done.liveTaskRoutes",
       "applyRendererLayout: done.applyRendererLayout",
       "pageNotice: answerPageNotice",

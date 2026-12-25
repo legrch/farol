@@ -40,11 +40,6 @@ import type {
 // not lent, so no caller can swap the check a handler makes. Nothing here
 // retries: a refused or failed command answers once with its classified error.
 
-type ControlCommand = Readonly<{
-  taskId: string;
-  action: "compact-context-fixture" | "confirm-context-fixture";
-}>;
-
 type InstalledUpdateCommand = Readonly<{ kind: string }>;
 
 export type IpcPorts = Readonly<{
@@ -116,17 +111,6 @@ export type IpcPorts = Readonly<{
   taskFailure: (error: "TASKS_UNAVAILABLE") => unknown;
   setNavigationShortcuts: (value: NavigationShortcuts) => void;
   installApplicationMenu: () => void;
-  controlSchema: Readonly<{
-    safeParse: (
-      value: unknown,
-    ) =>
-      | Readonly<{ success: true; data: ControlCommand }>
-      | Readonly<{ success: false }>;
-  }>;
-  runContextFixtureControl: (
-    taskId: string,
-    action: "compact-context-fixture" | "confirm-context-fixture",
-  ) => Promise<unknown>;
   section: () => SurfaceSection;
   setupOpen: () => boolean;
   shellOverlay: () => ShellOverlay;
@@ -171,8 +155,6 @@ export function createIpc(ports: IpcPorts) {
     taskFailure,
     setNavigationShortcuts,
     installApplicationMenu,
-    controlSchema,
-    runContextFixtureControl,
     section,
     setupOpen,
     shellOverlay,
@@ -332,14 +314,6 @@ export function createIpc(ports: IpcPorts) {
       setNavigationShortcuts(parsed);
       installApplicationMenu();
       return { ok: true };
-    });
-    ipcMain.handle(channels.control, async (event, value: unknown) => {
-      if (desktopAdmission.closed()) return { error: "UPDATE_IN_PROGRESS" };
-      if (!isTrustedIpcSender(event, window()))
-        return { error: "IPC_SENDER_DENIED" };
-      const parsed = controlSchema.safeParse(value);
-      if (!parsed.success) return { error: "IPC_CONTROL_INVALID" };
-      return runContextFixtureControl(parsed.data.taskId, parsed.data.action);
     });
     ipcMain.handle(channels.browserHistory, (event, value: unknown) => {
       const request = z

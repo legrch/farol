@@ -65,7 +65,6 @@ function fixture(
     status: "refused" as const,
     code: "AUTHORITY_CHANGE_IN_PROGRESS",
   }));
-  const unused = vi.fn() as never;
   const ports = {
     connector: {},
     connectorState,
@@ -83,7 +82,6 @@ function fixture(
     desktopAdmission,
     operationsStore: () =>
       ({ begin: async () => null, finish: async () => {} }) as never,
-    statePaths: unused,
     preparedTasks: createPreparedTasks(() => preparedBridge(), stagingCleanups),
     compiledGoCore: () => null,
     configurationFailure: failure,
@@ -156,15 +154,17 @@ describe("configuration assembly", () => {
     expect(createConfigurationDispatch).not.toHaveBeenCalled();
     expect(createConfigurationRequest).not.toHaveBeenCalled();
     expect(made.host.credentialRecovery()).toBeNull();
-    await made.host.configureProduct({ kind: "model.status" });
-    await made.host.configureProduct({ kind: "model.status" });
+    await made.host.configureProduct({ kind: "model.rollback" });
+    await made.host.configureProduct({ kind: "model.rollback" });
     expect(createConfigurationDispatch).toHaveBeenCalledTimes(1);
     expect(createConfigurationRequest).toHaveBeenCalledTimes(1);
   });
 
   it("refuses a command while the settings are not there", async () => {
     const made = fixture({ settings: false });
-    expect(await made.host.configureProduct({ kind: "model.status" })).toEqual({
+    expect(
+      await made.host.configureProduct({ kind: "model.rollback" }),
+    ).toEqual({
       ok: false,
       error: "SETTINGS_UNAVAILABLE",
       snapshot: { status: "error" },
@@ -173,7 +173,7 @@ describe("configuration assembly", () => {
 
   it("cancels the launch resume on an owner's connector command only", async () => {
     const made = fixture({ settings: false });
-    await made.host.configureProduct({ kind: "model.status" });
+    await made.host.configureProduct({ kind: "model.rollback" });
     expect(made.connectorState.startupResumeCancelled.get()).toBe(false);
     await made.host.configureProduct({ kind: "connector.stop" });
     expect(made.connectorState.startupResumeCancelled.get()).toBe(true);

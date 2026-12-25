@@ -8,7 +8,6 @@ import {
 } from "../../apps/desktop/renderer/operation-outcomes";
 import { observeOperation } from "../../apps/desktop/operations/observe";
 import { createTotalOperationsRecorder } from "../../apps/desktop/operations/recorder";
-import { recordedModelTurn } from "../../apps/desktop/operations/turn";
 import { declaredOperationOutcomes } from "./operations-outcome-inventory";
 import { recordableOperationCode } from "../../apps/desktop/renderer/operations-vocabulary";
 import type { ProductConfigurationResult } from "../../src/pkg/product-settings/contract";
@@ -287,47 +286,6 @@ it("clamps a long rejection path to the persisted schema bound", async () => {
   expect(path.endsWith("…")).toBe(true);
   // The store re-parses its persisted diagnostics with this schema.
   expect(() => OperationsDiagnosticsSchema.parse(diagnostics)).not.toThrow();
-});
-
-it("says when a model turn had conflicting terminal frames or lost its stream", async () => {
-  const record = vi.fn();
-  const recorder = createTotalOperationsRecorder({ record });
-  const frames = [
-    { event: "response.failed", data: { error: "UNLISTED_FRAME_CODE" } },
-    { event: "response.completed", data: {} },
-  ];
-  await recordedModelTurn(recorder, async () => ({ ok: true, events: frames }))(
-    { body: {}, headers: {} },
-  );
-  const original = Error("opaque stream failure");
-  const result = await recordedModelTurn(recorder, async () => ({
-    ok: true,
-    stream: (async function* () {
-      yield frames[1]!;
-      throw original;
-    })(),
-  }))({ body: {}, headers: {} });
-  if (!result.ok || !("stream" in result)) throw Error("fixture");
-  const consume = async () => {
-    for await (const frame of result.stream) expect(frame).toBe(frames[1]);
-  };
-  await expect(consume()).rejects.toBe(original);
-  expect(record.mock.calls.map(([, said]) => said)).toEqual([
-    {
-      stream: {
-        first: { outcome: "response.failed", error: "?" },
-        repeated: true,
-        broken: false,
-      },
-    },
-    {
-      stream: {
-        first: { outcome: "response.completed" },
-        repeated: false,
-        broken: true,
-      },
-    },
-  ]);
 });
 
 it("maps every declared TS contract/producer code and Go result kind exactly once", () => {

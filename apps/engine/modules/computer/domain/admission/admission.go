@@ -61,7 +61,6 @@ var rules = map[Command]Rule{
 	"host.clear-codex-tasks":                guarded,
 	"host.remove-codex":                     stopped,
 	"host.run-codex-smoke":                  free,
-	"host.run-route-b-check":                free,
 	"connector.select-client":               free,
 	"connector.discover-client":             free,
 	"connector.select-discovered-client":    free,
@@ -116,11 +115,7 @@ var rules = map[Command]Rule{
 	"computer.observe-workspace-edit":       free,
 	"computer.ack-workspace-edit":           free,
 	"setup.progress":                        free,
-	"model.status":                          free,
-	"model.preview":                         free,
-	"model.apply":                           free,
 	"model.rollback":                        free,
-	"model.rotate-token":                    free,
 }
 
 // Of is the rule of a command; false for a command there is not.

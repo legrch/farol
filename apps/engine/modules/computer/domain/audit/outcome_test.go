@@ -58,24 +58,6 @@ func TestAnAnswerEndsAnOperationAsTheDesktopSaid(t *testing.T) {
 	recorded.Thrown.check(t, got, true, "thrown")
 }
 
-func TestAModelTurnEndsByItsTerminalFramesAsTheDesktopSaid(t *testing.T) {
-	var recorded []struct {
-		recordedVerdict
-		Stream struct {
-			First            json.RawMessage
-			Repeated, Broken bool
-		}
-	}
-	fixture(t, "desktop-streams.json", &recorded)
-	if len(recorded) != 120 {
-		t.Fatal(len(recorded))
-	}
-	for _, each := range recorded {
-		got := streamed(each.Stream.First, each.Stream.Repeated, each.Stream.Broken)
-		each.check(t, got, got.code != "", each.Stream)
-	}
-}
-
 func TestACodeSaysWhatItsListSays(t *testing.T) {
 	for code, want := range map[string]string{"server_error": outcomes["server_error"], "OPERATION_SYNC_THROW": unknown, unmapped: unknown, "not a code": ""} {
 		if outcomes[code] != want {
@@ -87,8 +69,8 @@ func TestACodeSaysWhatItsListSays(t *testing.T) {
 			t.Error("a system code outside the vocabulary", code)
 		}
 	}
-	for _, code := range []string{providerError, unmapped, outcomeUnknown, resultUnconfirmed, modelUnconfirmed, "OPERATION_SYNC_THROW",
-		"CONNECTION_HEALTH_FAILED", "CHATGPT_SEND_REQUESTED", "HTTP_OPERATION_FAILED", "HTTP_OPERATION_REJECTED", "MODEL_RESPONSE_FAILED"} {
+	for _, code := range []string{providerError, unmapped, outcomeUnknown, resultUnconfirmed, "OPERATION_SYNC_THROW",
+		"CONNECTION_HEALTH_FAILED", "CHATGPT_SEND_REQUESTED", "HTTP_OPERATION_FAILED", "HTTP_OPERATION_REJECTED"} {
 		if outcomes[code] == "" {
 			t.Error("a code of the rules outside the vocabulary", code)
 		}

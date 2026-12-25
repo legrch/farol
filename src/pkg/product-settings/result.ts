@@ -145,10 +145,6 @@ export const ProductConfigurationResultSchema = z
         "AUTHORITY_STOP_UNFINISHED",
         "CODEX_HOST_DISCOVERY_FAILED",
         "CODEX_HOST_DISCOVERY_CANDIDATE_STALE",
-        "ROUTE_B_UNAVAILABLE",
-        "ROUTE_B_HOST_START_FAILED",
-        "ROUTE_B_OUTCOME_UNKNOWN",
-        "ROUTE_B_CHECK_TOOL_USED",
         "SUPPORT_EXPORT_TOO_LARGE",
         "CODEX_HOST_MODEL_UNAVAILABLE",
         "TUNNEL_CLIENT_PICKER_CANCELLED",
@@ -217,22 +213,9 @@ export const ProductConfigurationResultSchema = z
         "CHATGPT_UI_UNRECOGNIZED",
         "CHATGPT_TEMPORARY_CHAT_REQUIRED",
         "CHATGPT_INSTANT_MODEL_REQUIRED",
-        "MODEL_ENDPOINT_UNAVAILABLE",
-        "MODEL_CONFIG_CONFLICT",
-        "MODEL_CONFIG_INSECURE_PERMISSIONS",
-        "MODEL_CONFIG_APPLY_FAILED",
         "MODEL_CONFIG_ROLLBACK_FAILED",
         "MODEL_CONFIG_SYMLINK",
         "MODEL_CONFIG_MALFORMED",
-        "MODEL_TOKEN_ROTATE_FAILED",
-        // S35-H2-1: the installed Codex block could not be rewritten with
-        // the new literal, so the token was not moved (or was put back);
-        // the owner's config still authenticates.
-        "FAROL_MODEL_ROTATE_BLOCK_NOT_UPDATED",
-        // S35-H2-1R: the rewrite failed AND the previous token could not be
-        // put back, so the endpoint was left accepting nothing rather than a
-        // literal the owner's config does not carry.
-        "FAROL_MODEL_ROTATE_RESTORE_FAILED",
       ]),
       snapshot: ProductConfigurationSnapshotSchema,
       connectorAttempt: ConnectorAttemptSchema.optional(),

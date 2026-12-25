@@ -115,7 +115,6 @@ export function Settings({
     false,
     false,
     false,
-    false,
     (intent) => holding.push(intent),
   );
   // Once Farol's check of a saved unknown file outcome has failed, the folders

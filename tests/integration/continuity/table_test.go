@@ -3,315 +3,359 @@
 package continuity_test
 
 import (
+	"errors"
+	"os"
+	"os/exec"
 	"slices"
+	"strconv"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	chat "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	store "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session"
 )
 
-// The table of the reference page: what a thread gets for each event after its
-// compaction was left somewhere, by a process that ended or a step that failed.
-
-type event string
-
-const (
-	onTurn    event = "a turn without a marker"
-	onEarlier event = "a turn with the earlier marker"
-	onMarker  event = "a turn with its marker"
-	onNew     event = "a new compaction"
-	onNamed   event = "a new compaction naming it"
-	onAgain   event = "the same request"
-	onClose   event = "the task closed"
-	onSweep   event = "a start after the close"
-)
-
-var second = later("turn-3", "message-3")
+// The table of the reference page: what a start and the close of its task make
+// of a compaction, by where an earlier version left it.
 
 // left is one way a compaction is left.
 type left struct {
-	name    string
-	arrange func(*testing.T, *flaky, *chat.Continuity)
-	phase   session.Phase
-	// offered: the host was given the checkpoint and may carry its marker.
-	// confirmed: its history then holds no earlier one.
-	offered, confirmed bool
+	name  string
+	phase session.Phase
+	// observed: the page was seen to answer.
+	observed bool
+	// code is what a blocked compaction, or one of unknown outcome, stopped for.
+	code string
+	// attempt is how far the record of the send came; summary, that its result
+	// is kept.
+	attempt session.Progress
+	summary bool
 	// started is the phase a start leaves.
 	started session.Phase
-	refused []event
-	// resends: the same request is the first to type the summary.
-	resends bool
+	// retained: a summary that may still be running, or one that gave nothing,
+	// keeps its context when the task is closed.
+	retained bool
 	// unresolved counts the fences a start leaves up.
 	unresolved int
-	// restarts limits the runs: by default an event meets both the process that
-	// left the compaction and a later one.
-	restarts []bool
 }
-
-func asks(c *flaky, continuity *chat.Continuity) {
-	_ = replace(continuity, second)
-}
-
-func confirming(fail func(*flaky)) func(*testing.T, *flaky, *chat.Continuity) {
-	return func(t *testing.T, c *flaky, continuity *chat.Continuity) {
-		if err := replace(continuity, second); err != nil {
-			t.Fatal(err)
-		}
-		fail(c)
-		_ = c.shows(t, continuity, "checkpoint-2")
-	}
-}
-
-func active(s session.Session) bool { return s.Phase == session.Active && s.Operation == nil }
-
-func observed(s session.Session) bool {
-	return s.Phase == session.CheckpointRequested && s.Operation.SummaryDispatch == session.Observed
-}
-
-func lost() (client.PageAnswer, error) { return client.PageAnswer{}, client.ErrAskLost }
-
-func unpressed() (client.PageAnswer, error) {
-	return client.PageAnswer{State: client.PageNotSubmitted}, nil
-}
-
-// unresolved is what stays refused: a summary that may have left and was not
-// seen to end, which nothing may send again.
-var unresolved = []event{onTurn, onEarlier, onNew, onAgain, onClose, onSweep}
 
 var table = []left{
-	{name: "quiescing", phase: session.Quiescing, started: session.Active, resends: true,
-		arrange: func(_ *testing.T, c *flaky, continuity *chat.Continuity) {
-			c.save = phase(session.CheckpointRequested)
-			asks(c, continuity)
-		}},
-	{name: "requested, nothing asked", phase: session.CheckpointRequested, started: session.Active,
-		// The request that asks again is told it was not submitted, and its
-		// retry sends.
-		refused: []event{onAgain},
-		arrange: func(_ *testing.T, c *flaky, continuity *chat.Continuity) {
-			c.open, c.save = true, active
-			asks(c, continuity)
-		}},
-	{name: "requested, summary kept", phase: session.CheckpointRequested, started: session.DurablyStored,
-		arrange: func(_ *testing.T, c *flaky, continuity *chat.Continuity) {
-			c.save = observed
-			asks(c, continuity)
-		}},
-	{name: "observed, summary kept", phase: session.CheckpointRequested, started: session.DurablyStored,
-		arrange: func(_ *testing.T, c *flaky, continuity *chat.Continuity) {
-			c.save = phase(session.Validated)
-			asks(c, continuity)
-		}},
-	{name: "requested, summary and its send kept", phase: session.CheckpointRequested,
-		started: session.DurablyStored,
-		arrange: func(_ *testing.T, c *flaky, continuity *chat.Continuity) {
-			c.attempt, c.save = true, observed
-			asks(c, continuity)
-		}},
-	// The refusal of a check, and the failure of a send before its note, are
-	// recorded in two writes: the second one is lost.
-	{name: "refused by the check, block not stored", phase: session.CheckpointRequested, started: session.Active,
-		refused: []event{onAgain},
-		arrange: func(_ *testing.T, c *flaky, continuity *chat.Continuity) {
-			c.refuses, c.save = true, phase(session.Blocked)
-			asks(c, continuity)
-		}},
-	{name: "send failed unnoted, unknown not stored", phase: session.CheckpointRequested, started: session.Active,
-		refused: []event{onAgain},
-		arrange: func(_ *testing.T, c *flaky, continuity *chat.Continuity) {
-			c.breaks, c.save = true, phase(session.OutcomeUnknown)
-			asks(c, continuity)
-		}},
-	{name: "validated", phase: session.Validated, started: session.Validated,
-		arrange: func(_ *testing.T, c *flaky, continuity *chat.Continuity) {
-			c.unwritten = true
-			asks(c, continuity)
-		}},
-	{name: "durably stored", phase: session.DurablyStored, started: session.DurablyStored,
-		arrange: func(_ *testing.T, c *flaky, continuity *chat.Continuity) {
-			c.unbuilt = true
-			asks(c, continuity)
-		}},
-	{name: "offered", phase: session.HandoffOffered, started: session.HandoffOffered, offered: true,
-		arrange: func(_ *testing.T, c *flaky, continuity *chat.Continuity) { asks(c, continuity) }},
-	{name: "offered, send kept", phase: session.HandoffOffered, started: session.HandoffOffered, offered: true,
-		arrange: func(_ *testing.T, c *flaky, continuity *chat.Continuity) {
-			c.attempt = true
-			asks(c, continuity)
-		}},
-	{name: "confirmed", phase: session.HostContextConfirmed, started: session.HostContextConfirmed,
-		offered: true, confirmed: true,
-		arrange: confirming(func(c *flaky) { c.save = phase(session.OldEpochRetired) })},
-	{name: "retirement failed", phase: session.OutcomeUnknown, started: session.OutcomeUnknown,
-		offered: true, confirmed: true,
-		arrange: confirming(func(c *flaky) { c.unreset = true })},
-	{name: "retired", phase: session.OldEpochRetired, started: session.OldEpochRetired,
-		offered: true, confirmed: true,
-		arrange: confirming(func(c *flaky) { c.save = active })},
-	// The page said nothing was pressed, and the record of the send could not
-	// be removed. Only the process that heard it knows.
-	{name: "unsent, attempt kept", phase: session.CheckpointRequested, started: session.Active,
-		refused: []event{onAgain}, restarts: []bool{false},
-		arrange: func(_ *testing.T, c *flaky, continuity *chat.Continuity) {
-			c.ends, c.attempt = unpressed, true
-			asks(c, continuity)
-		}},
-	{name: "unsent, attempt kept, after a restart", phase: session.CheckpointRequested,
-		started: session.CheckpointRequested, refused: unresolved, restarts: []bool{true}, unresolved: 1,
-		arrange: func(_ *testing.T, c *flaky, continuity *chat.Continuity) {
-			c.ends, c.attempt = unpressed, true
-			asks(c, continuity)
-		}},
-	{name: "may have left", phase: session.CheckpointRequested, started: session.CheckpointRequested,
-		refused: unresolved, unresolved: 1,
-		arrange: func(_ *testing.T, c *flaky, continuity *chat.Continuity) {
-			c.ends, c.save = lost, observed
-			asks(c, continuity)
-		}},
-	{name: "outcome unknown", phase: session.OutcomeUnknown, started: session.OutcomeUnknown,
-		refused: unresolved, unresolved: 1,
-		arrange: func(_ *testing.T, c *flaky, continuity *chat.Continuity) {
-			c.ends = lost
-			asks(c, continuity)
-		}},
+	{name: "quiescing", phase: session.Quiescing, started: session.Active},
+	{name: "requested, nothing asked", phase: session.CheckpointRequested, started: session.Active},
+	{name: "requested, send only prepared", phase: session.CheckpointRequested, attempt: session.Prepared, started: session.Active},
+	{name: "requested, summary kept", phase: session.CheckpointRequested, summary: true, started: session.DurablyStored},
+	{name: "observed, summary kept", phase: session.CheckpointRequested, observed: true, summary: true, started: session.DurablyStored},
+	{name: "requested, summary and its send kept", phase: session.CheckpointRequested, attempt: session.PossibleSend, summary: true,
+		started: session.DurablyStored},
+	{name: "validated", phase: session.Validated, started: session.Validated},
+	{name: "durably stored", phase: session.DurablyStored, started: session.DurablyStored},
+	{name: "offered", phase: session.HandoffOffered, started: session.HandoffOffered},
+	{name: "offered, send kept", phase: session.HandoffOffered, attempt: session.PossibleSend, summary: true, started: session.HandoffOffered},
+	{name: "confirmed", phase: session.HostContextConfirmed, started: session.HostContextConfirmed},
+	{name: "retirement failed", phase: session.OutcomeUnknown, code: "SOURCE_RETIREMENT_UNKNOWN", started: session.OutcomeUnknown},
+	{name: "retired", phase: session.OldEpochRetired, started: session.OldEpochRetired},
+	{name: "gave nothing usable", phase: session.Blocked, observed: true, code: "CHECKPOINT_CONTENT_INVALID", attempt: session.PossibleSend,
+		started: session.Blocked, retained: true},
+	{name: "may have left", phase: session.CheckpointRequested, attempt: session.PossibleSend,
+		started: session.CheckpointRequested, retained: true, unresolved: 1},
+	{name: "outcome unknown", phase: session.OutcomeUnknown, observed: true, code: "SUMMARY_OUTCOME_UNKNOWN", attempt: session.PossibleSend,
+		started: session.OutcomeUnknown, retained: true, unresolved: 1},
 }
 
-// arranged is a thread that stands on the checkpoint of a first compaction, with
-// its second one left as the row says, met by that process or a later one.
-func arranged(t *testing.T, row left, restarted bool) (*flaky, *chat.Continuity) {
+// lay writes what an earlier version left: the checkpoint of a first
+// compaction, and its second one as the row says.
+func lay(t *testing.T, root string, row left) {
 	t.Helper()
-	c := faulty(t)
-	continuity := begun(t, c)
-	if err := replace(continuity, compaction); err != nil {
-		t.Fatal(err)
+	s := kept(t, root)
+	compact(t, s, session.New(binding), 1, left{phase: session.Active})
+	current, _, err := s.Load(ctx, binding)
+	if err != nil || current.Phase != session.Active || current.Epoch != 2 {
+		t.Fatal("the first compaction", current.Phase, current.Epoch, err)
 	}
-	c.takes(t, continuity, "checkpoint-1")
-	row.arrange(t, c, continuity)
-	c.stands(t, row.phase, 2)
-	if restarted {
-		continuity = begun(t, c)
+	compact(t, s, current, 2, row)
+	if current, _, err = s.Load(ctx, binding); err != nil || current.Phase != row.phase {
+		t.Fatal("the second compaction", current.Phase, err)
 	}
-	return c, continuity
 }
 
-func (c *flaky) closed(t *testing.T) bool {
+// compact stores the steps of one compaction up to the phase of the row, in the
+// order the product stored them.
+func compact(t *testing.T, s *store.Store, current session.Session, number int, row left) {
 	t.Helper()
-	_, found, err := c.Load(ctx, binding)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return !found
-}
-
-func TestEveryLeftCompactionMeetsEveryEvent(t *testing.T) {
-	restored := func(t *testing.T, continuity *chat.Continuity, tasks ...string) *chat.RestoreResult {
+	check := func(err error) {
 		t.Helper()
-		result, err := continuity.Restore(ctx, chat.RestoreCommand{Tasks: tasks, Loaded: true, ModelID: binding.ModelID})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if result.Fence.Status != chat.FenceReconciled {
-			t.Fatal(result.Fence)
-		}
-		return result
 	}
-	for _, row := range table {
-		events := []event{onTurn, onNew, onAgain, onClose, onSweep}
-		if !row.confirmed {
-			events = append(events, onEarlier)
+	request := requested(number)
+	check(s.PutSource(ctx, original(request)))
+	admitted, err := s.Admit(ctx, binding, current.Epoch, request)
+	check(err)
+	if admitted.Grant == nil {
+		t.Fatal("not admitted", admitted.Conflict)
+	}
+	save := func(next session.Session, err error) {
+		t.Helper()
+		check(err)
+		check(s.Save(ctx, next, admitted.Grant))
+		current = next
+	}
+	stop := func() {
+		t.Helper()
+		switch row.phase {
+		case session.Blocked:
+			save(current.BlockContext(row.code))
+		case session.OutcomeUnknown:
+			save(current.MarkOutcomeUnknown(row.code))
 		}
-		if row.offered {
-			events = append(events, onMarker, onNamed)
+		check(s.Release(ctx, *admitted.Grant))
+	}
+	provider, cursor := "provider-"+strconv.Itoa(number), "cursor-"+strconv.Itoa(number)
+	save(current.BeginCompaction(request))
+	if row.phase == session.Quiescing {
+		stop()
+		return
+	}
+	save(current.RequestCheckpoint())
+	if row.attempt != "" {
+		check(s.PutAttempt(ctx, session.Attempt{OperationID: request.OperationID, Binding: binding, Source: request.Source,
+			SourceBoundary: request.SourceBoundary, Phase: row.attempt}))
+	}
+	if row.summary {
+		check(s.PutSummary(ctx, session.Summary{OperationID: request.OperationID, Binding: binding,
+			ProviderOperationID: provider, SourceCursor: cursor, Content: summary}))
+	}
+	finishes := row.code == "SOURCE_RETIREMENT_UNKNOWN"
+	if row.phase == session.CheckpointRequested || row.code != "" && !finishes {
+		if row.observed {
+			save(current.MarkSummaryDispatchObserved())
 		}
-		restarts := row.restarts
-		if restarts == nil {
-			restarts = []bool{false, true}
+		stop()
+		return
+	}
+	save(current.MarkSummaryDispatchObserved())
+	checkpoint, err := session.NewEnvelope(current, summary, session.Metadata{CheckpointID: "checkpoint-" + strconv.Itoa(number),
+		ProviderOperationID: provider, ParentCheckpointID: current.LastCheckpointID, SourceCursor: cursor, CreatedAt: 1_790_000_000_000})
+	check(err)
+	for _, step := range []struct {
+		phase session.Phase
+		take  func() (session.Session, error)
+	}{
+		{session.Validated, func() (session.Session, error) { return current.RecordValidatedCheckpoint(checkpoint.Identity()) }},
+		{session.DurablyStored, func() (session.Session, error) {
+			check(s.PutCheckpoint(ctx, checkpoint))
+			return current.MarkCheckpointStored()
+		}},
+		{session.HandoffOffered, func() (session.Session, error) { return current.OfferCheckpointHandoff() }},
+		{session.HostContextConfirmed, func() (session.Session, error) { return current.ConfirmHostContext("host-context") }},
+		{session.OldEpochRetired, func() (session.Session, error) { return current.MarkOldEpochRetired() }},
+		{session.Active, func() (session.Session, error) { return current.ActivateNextEpoch() }},
+	} {
+		save(step.take())
+		if step.phase == row.phase || finishes && step.phase == session.HostContextConfirmed {
+			break
 		}
-		for _, restarted := range restarts {
-			process := "the same process"
-			if restarted {
-				process = "after a restart"
-			}
-			for _, what := range events {
-				t.Run(row.name+"/"+string(what)+"/"+process, func(t *testing.T) {
-					c, continuity := arranged(t, row, restarted)
-					sent := c.sends()
-					var err error
-					switch what {
-					case onTurn:
-						err = ordinary(continuity)
-					case onEarlier:
-						err = c.shows(t, continuity, "checkpoint-1")
-					case onMarker:
-						err = c.shows(t, continuity, "checkpoint-2")
-					case onNew:
-						err = replace(continuity, later("turn-4", "message-4"))
-					case onNamed:
-						err = replace(continuity, naming(later("turn-4", "message-4"), "checkpoint-2"))
-					case onAgain:
-						err = replace(continuity, second)
-					case onClose:
-						_, err = continuity.Delete(ctx, chat.DeleteCommand{TaskID: binding.TaskID, ModelID: binding.ModelID})
-					case onSweep:
-						restored(t, continuity)
-					}
-					refused := slices.Contains(row.refused, what)
-					if what == onSweep {
-						if gone := c.closed(t); gone == refused {
-							t.Fatalf("context gone %v", gone)
-						}
-					} else if (err != nil) != refused {
-						t.Fatalf("refused %v, want %v: %v %v", err != nil, refused, err, c.effects())
-					}
-					want := sent
-					if !refused && (what == onNew || what == onNamed || (what == onAgain && row.resends)) {
-						want++
-					}
-					if got := c.sends(); got != want {
-						t.Fatalf("sent %d times, want %d: %v", got, want, c.effects())
-					}
-					if what == onClose && !refused && !c.closed(t) {
-						t.Fatal("the context is still there")
-					}
-					if refused || what == onClose || what == onSweep {
-						return
-					}
-					// The thread goes on: it takes a turn and compacts again.
-					if err := ordinary(continuity); err != nil {
-						t.Fatal(err)
-					}
-					if err := replace(continuity, later("turn-8", "message-8")); err != nil {
-						t.Fatal(err, c.effects())
-					}
-				})
-			}
-			t.Run(row.name+"/a start/"+process, func(t *testing.T) {
-				c, continuity := arranged(t, row, restarted)
-				sent := c.sends()
-				result := restored(t, continuity, binding.TaskID)
-				current, _, err := c.Load(ctx, binding)
-				if err != nil || current.Phase != row.started || c.sends() != sent {
-					t.Fatal(current.Phase, err, c.effects())
-				}
-				if result.Fence.Unresolved != row.unresolved {
-					t.Fatalf("%d fences up, want %d", result.Fence.Unresolved, row.unresolved)
-				}
-			})
-		}
+	}
+	stop()
+}
+
+func requested(number int) session.Request {
+	return session.Request{OperationID: "operation-" + strconv.Itoa(number), Source: session.CanonicalHistory,
+		SourceBoundary: "message-" + strconv.Itoa(number)}
+}
+
+func original(request session.Request) session.Original {
+	return session.Original{OperationID: request.OperationID, Binding: binding, Source: request.Source,
+		SourceBoundary: request.SourceBoundary, Variant: session.CompactionItem,
+		History: []any{session.Object{{Name: "text", Value: "invented history"}}}}
+}
+
+func start(t *testing.T, c *chat.Continuity, tasks ...string) *chat.RestoreResult {
+	t.Helper()
+	result, err := c.Restore(ctx, chat.RestoreCommand{Tasks: tasks, Loaded: true, ModelID: binding.ModelID})
+	if err != nil || result.Fence.Status != chat.FenceReconciled {
+		t.Fatal(result, err)
+	}
+	return result
+}
+
+func remove(c *chat.Continuity) error {
+	_, err := c.Delete(ctx, chat.DeleteCommand{TaskID: binding.TaskID, ModelID: binding.ModelID})
+	return err
+}
+
+// ended requires that the context went with its task, or was kept for what may
+// still be running in it.
+func (row left) ended(t *testing.T, p *product) {
+	t.Helper()
+	current, found, err := p.Load(ctx, binding)
+	if err != nil || found != row.retained || found && current.Phase != row.phase {
+		t.Fatalf("after the close: found %v %s %v", found, current.Phase, err)
 	}
 }
 
-// A first compaction that ended before its session was stored leaves no binding
-// to read: a start still concludes the fence.
-func TestAStartReconcilesPastAThreadThatWasNeverStored(t *testing.T) {
-	c := faulty(t)
-	c.save = phase(session.Quiescing)
-	if replace(begun(t, c), compaction) == nil {
-		t.Fatal("compacted")
+func TestAStartBringsEveryLeftCompactionToWhereItCanStay(t *testing.T) {
+	for _, row := range table {
+		t.Run(row.name, func(t *testing.T) {
+			root := private(t)
+			lay(t, root, row)
+			// A second start finds nothing more to do.
+			for range 2 {
+				p, c := begun(t, root, 0)
+				row.stands(t, p, start(t, c, binding.TaskID), row.started)
+			}
+			p, c := begun(t, root, 0)
+			if err := remove(c); (err != nil) != row.retained {
+				t.Fatal("the close after a start", err)
+			}
+			row.ended(t, p)
+		})
 	}
-	result, err := begun(t, c).Restore(ctx, chat.RestoreCommand{Loaded: true, ModelID: binding.ModelID})
-	if err != nil || result.Fence.Status != chat.FenceReconciled {
-		t.Fatal(result, err)
+}
+
+// stands requires the phase a start leaves, that it is shown, and the fences and
+// the records of a send that belong to it.
+func (row left) stands(t *testing.T, p *product, result *chat.RestoreResult, phase session.Phase) {
+	t.Helper()
+	current, found, err := p.Load(ctx, binding)
+	if err != nil || !found || current.Phase != phase {
+		t.Fatalf("a start left %s %v, want %s", current.Phase, err, phase)
+	}
+	if len(result.Views) != 1 || result.Views[0].View.Phase != phase || len(result.Swept) != 0 {
+		t.Fatalf("a start shows %+v", result)
+	}
+	if up := (fences{p}).raised(); result.Fence.Unresolved != row.unresolved || len(up) != row.unresolved {
+		t.Fatalf("%d fences up, told %d, want %d", len(up), result.Fence.Unresolved, row.unresolved)
+	}
+	if attempts, err := p.Attempts(ctx, binding); err != nil || row.unresolved == 0 && phase == session.Blocked && len(attempts) != 0 {
+		t.Fatal("the send of a turn that is over is still recorded", attempts, err)
+	}
+}
+
+func TestTheCloseOfATaskTakesWhatIsLeftOfItsCompaction(t *testing.T) {
+	for _, row := range table {
+		t.Run(row.name, func(t *testing.T) {
+			root := private(t)
+			lay(t, root, row)
+			p, c := begun(t, root, 0)
+			if err := remove(c); (err != nil) != row.retained {
+				t.Fatal(err)
+			}
+			row.ended(t, p)
+		})
+	}
+}
+
+// A task that was closed while nothing ran, or whose close failed, is not among
+// the tasks of the next start.
+func TestAStartTakesTheContextOfATaskThatIsGone(t *testing.T) {
+	for _, row := range table {
+		t.Run(row.name, func(t *testing.T) {
+			root := private(t)
+			lay(t, root, row)
+			p, c := begun(t, root, 0)
+			result := start(t, c)
+			if slices.Contains(result.Swept, binding.TaskID) == row.retained || result.Fence.Unresolved != row.unresolved ||
+				len((fences{p}).raised()) != row.unresolved {
+				t.Fatalf("%+v", result)
+			}
+			row.ended(t, p)
+		})
+	}
+}
+
+// A first compaction that ended before its session was stored leaves only its
+// admission: nothing was asked, so a start reconciles past it and the close
+// takes it.
+func TestACompactionWhoseSessionWasNeverStoredBlocksNothing(t *testing.T) {
+	root := private(t)
+	s, request := kept(t, root), requested(1)
+	if err := s.PutSource(ctx, original(request)); err != nil {
+		t.Fatal(err)
+	}
+	admitted, err := s.Admit(ctx, binding, 1, request)
+	if err != nil || admitted.Grant == nil || s.Release(ctx, *admitted.Grant) != nil {
+		t.Fatal(admitted, err)
+	}
+	_, c := begun(t, root, 0)
+	if result := start(t, c, binding.TaskID); len(result.Views) != 0 || result.Fence.Unresolved != 0 {
+		t.Fatalf("%+v", result)
+	}
+	if err := remove(c); err != nil {
+		t.Fatal(err)
+	}
+	if tasks, err := kept(t, root).Tasks(ctx); err != nil || len(tasks) != 0 {
+		t.Fatal(tasks, err)
+	}
+}
+
+const (
+	rootName  = "FAROL_CONTINUITY_ROOT"
+	crashName = "FAROL_CONTINUITY_CRASH"
+	eventName = "FAROL_CONTINUITY_EVENT"
+	onStart   = "start"
+	onClose   = "close"
+)
+
+// Crashing is not a test: the run below starts it to end part way.
+func TestCrashing(t *testing.T) {
+	root := os.Getenv(rootName)
+	if root == "" {
+		t.Skip("run by TestAStartOrACloseThatEndsPartWayIsFinishedByTheNextOne")
+	}
+	remaining, err := strconv.Atoi(os.Getenv(crashName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, c := begun(t, root, remaining)
+	if os.Getenv(eventName) == onStart {
+		start(t, c, binding.TaskID)
+	} else {
+		_ = remove(c)
+	}
+}
+
+func TestAStartOrACloseThatEndsPartWayIsFinishedByTheNextOne(t *testing.T) {
+	for _, row := range table {
+		for _, event := range []string{onStart, onClose} {
+			t.Run(row.name+"/"+event, func(t *testing.T) {
+				t.Parallel()
+				for n := 1; ; n++ {
+					root := private(t)
+					lay(t, root, row)
+					child := exec.Command(os.Args[0], "-test.run=^TestCrashing$", "-test.count=1")
+					child.Env = append(os.Environ(), rootName+"="+root, crashName+"="+strconv.Itoa(n), eventName+"="+event)
+					out, err := child.CombinedOutput()
+					if err == nil {
+						t.Logf("%d writes", n-1)
+						return
+					}
+					var exit *exec.ExitError
+					if !errors.As(err, &exit) || exit.ExitCode() != crashed {
+						t.Fatalf("write %d: %v\n%s", n, err, out)
+					}
+					// The process that ended still holds the lease of the session.
+					if event == onStart {
+						p, c := begun(t, root, 0)
+						result, phase := start(t, c, binding.TaskID), row.started
+						// The checkpoint is named before it is written: one
+						// that ended between the two stays named.
+						if current, _, _ := p.Load(ctx, binding); phase == session.DurablyStored && current.Phase == session.Validated {
+							phase = session.Validated
+						}
+						row.stands(t, p, result, phase)
+					}
+					p, c := begun(t, root, 0)
+					if err := remove(c); (err != nil) != row.retained {
+						t.Fatalf("the close after write %d: %v", n, err)
+					}
+					row.ended(t, p)
+					if up := (fences{p}).raised(); !row.retained && len(up) != 0 {
+						t.Fatal("the closed task keeps a fence", up)
+					}
+				}
+			})
+		}
 	}
 }

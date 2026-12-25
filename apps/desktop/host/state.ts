@@ -9,10 +9,8 @@ import type { EngineState } from "../../../src/pkg/ipc/runtime";
 import type { BrowserWindow, WebContentsView } from "electron";
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import { CHATGPT_HOME } from "../../../src/apps/desktop/chatgpt/policy";
-import type { FarolModelLifecycle } from "../../../src/apps/desktop/farol-model-lifecycle";
 import type { ProductConfigurationService } from "../configuration/product";
 import { shellGeometry } from "../../../src/apps/desktop/surface-layout";
-import type { launchCodexAppServer } from "../provider/process";
 import {
   defaultNavigationShortcuts,
   type NavigationShortcuts,
@@ -214,22 +212,18 @@ export function desktopCells() {
   return {
     goCore: createCell<DesktopGoCore | null>(null),
     configuration: createCell<ProductConfigurationService | null>(null),
-    modelLifecycle: createSlot<FarolModelLifecycle>(),
   };
 }
 
 /**
- * The owner's pending workspace choice and edit, and what a one-off host check
- * started: an App Server, or the check the desktop makes by itself. Each is
- * otherwise known only to its own caller, so Quit can wait for it only through
- * this set.
+ * The owner's pending workspace choice and edit, and the host check that the
+ * desktop makes by itself. It is otherwise known only to its own caller, so Quit
+ * can wait for it only through this set.
  */
 export function workspaceCells() {
   return {
     edit: createCell<PreviewedEdit | null>(null),
-    hostCheckClients: new Set<
-      Pick<Awaited<ReturnType<typeof launchCodexAppServer>>, "close">
-    >(),
+    hostCheckClients: new Set<Readonly<{ close: () => Promise<void> }>>(),
   };
 }
 

@@ -935,7 +935,6 @@ async function quit(run) {
     refreshNativePreviewIsolation(admission, run.application),
     "POLLING_PRE_QUIT_ISOLATION_UNKNOWN",
   );
-  run.preQuitRelayObserved = admission.relayObserved;
   assert.ok(
     run.isolated || run.pathIdentityConfirmed,
     "POLLING_CLEANUP_STORAGE_UNCONFIRMED",

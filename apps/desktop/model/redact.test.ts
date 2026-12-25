@@ -3,14 +3,12 @@ import { describe, expect, it } from "vitest";
 import {
   FAROL_MODEL_TOKEN_PLACEHOLDER,
   FAROL_MODEL_UNTERMINATED_PLACEHOLDER,
-  newRedactionRegistry,
-  redactBearerTokenLiterals,
   redactConfigText,
 } from "./redact";
 
-describe("redactBearerTokenLiterals", () => {
+describe("redactConfigText", () => {
   it("replaces the literal on a token line and keeps the diff prefix", () => {
-    const result = redactBearerTokenLiterals(
+    const result = redactConfigText(
       '+experimental_bearer_token = "s3cret"\n-other = 1',
     );
     expect(result).toEqual({
@@ -20,40 +18,26 @@ describe("redactBearerTokenLiterals", () => {
   });
 
   it("handles single-quoted literals and escaped quotes", () => {
-    expect(
-      redactBearerTokenLiterals("experimental_bearer_token='a'").text,
-    ).toBe(
+    expect(redactConfigText("experimental_bearer_token='a'").text).toBe(
       `experimental_bearer_token = "${FAROL_MODEL_TOKEN_PLACEHOLDER}"`.replace(
         " = ",
         "=",
       ),
     );
-    expect(
-      redactBearerTokenLiterals('  experimental_bearer_token = "a\\"b"').text,
-    ).toBe(`  experimental_bearer_token = "${FAROL_MODEL_TOKEN_PLACEHOLDER}"`);
-  });
-
-  it("scrubs a known literal wherever it appears", () => {
-    const result = redactBearerTokenLiterals(
-      "see tok-123 and tok-123",
-      "tok-123",
+    expect(redactConfigText('  experimental_bearer_token = "a\\"b"').text).toBe(
+      `  experimental_bearer_token = "${FAROL_MODEL_TOKEN_PLACEHOLDER}"`,
     );
-    expect(result).toEqual({
-      text: `see ${FAROL_MODEL_TOKEN_PLACEHOLDER} and ${FAROL_MODEL_TOKEN_PLACEHOLDER}`,
-      redacted: true,
-    });
   });
 
-  it("leaves text without a token alone and ignores an empty literal", () => {
-    expect(redactBearerTokenLiterals("a = 1", "")).toEqual({
+  it("leaves text without a token alone", () => {
+    expect(redactConfigText("a = 1")).toEqual({
       text: "a = 1",
       redacted: false,
     });
-    expect(redactBearerTokenLiterals("a = 1", "zzz").redacted).toBe(false);
   });
 });
 
-describe("redactBearerTokenLiterals under every key spelling", () => {
+describe("redactConfigText under every key spelling", () => {
   const P = FAROL_MODEL_TOKEN_PLACEHOLDER;
   const cases: ReadonlyArray<readonly [string, string, string]> = [
     [
@@ -119,7 +103,7 @@ describe("redactBearerTokenLiterals under every key spelling", () => {
   ];
 
   it.each(cases)("redacts %s", (_name, input, expected) => {
-    const result = redactBearerTokenLiterals(input);
+    const result = redactConfigText(input);
     expect(result.text).toBe(expected);
     expect(result.text).not.toContain("fixture");
     expect(result.redacted).toBe(true);
@@ -127,7 +111,7 @@ describe("redactBearerTokenLiterals under every key spelling", () => {
 
   it("does not touch the env-var delivery key or unrelated keys", () => {
     const text = 'env_key = "FAROL_TOKEN"\nname = "farol"';
-    expect(redactBearerTokenLiterals(text)).toEqual({ text, redacted: false });
+    expect(redactConfigText(text)).toEqual({ text, redacted: false });
   });
 });
 
@@ -185,14 +169,6 @@ describe("redactConfigText fails closed on values it cannot delimit", () => {
     }
   });
 
-  it("scrubs the escaped form of a known literal", () => {
-    const literal = 'fixture"mark\\value';
-    const escaped = JSON.stringify(literal).slice(1, -1);
-    const result = redactBearerTokenLiterals(`x ${escaped} y`, literal);
-    expect(result.text).toBe(`x ${FAROL_MODEL_TOKEN_PLACEHOLDER} y`);
-    expect(result.redacted).toBe(true);
-  });
-
   it.each([
     [
       "[ closed by }",
@@ -226,15 +202,15 @@ describe("redactConfigText fails closed on values it cannot delimit", () => {
     );
   });
 
-  it("numbers distinct values consistently across texts sharing a registry", () => {
-    const registry = newRedactionRegistry();
+  it("numbers distinct values and gives an equal one the same number", () => {
     const line = (value: string) => `experimental_bearer_token = "${value}"`;
-    const old = redactConfigText(line("fixture-a"), registry);
-    const same = redactConfigText(line("fixture-a"), registry);
-    const other = redactConfigText(line("fixture-b"), registry);
-    expect(same.text).toBe(old.text);
-    expect(other.text).not.toBe(old.text);
-    expect(other.text).not.toContain("fixture");
+    const { text } = redactConfigText(
+      ["fixture-a", "fixture-b", "fixture-a"].map(line).join("\n"),
+    );
+    const [first, other, same] = text.split("\n");
+    expect(same).toBe(first);
+    expect(other).not.toBe(first);
+    expect(text).not.toContain("fixture");
   });
 });
 

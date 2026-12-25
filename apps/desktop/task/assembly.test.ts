@@ -9,24 +9,6 @@ vi.mock("electron", () => ({
   WebContentsView: class {},
 }));
 
-// The turns' end, held by a test; otherwise the real tracker.
-const turnsEnded = vi.hoisted(() => ({
-  close: null as null | (() => Promise<import("./remote").WritersEnded>),
-}));
-vi.mock("./turns", async (original) => {
-  const real = await original<typeof import("./turns")>();
-  return {
-    ...real,
-    createRouteTurns: (...args: Parameters<typeof real.createRouteTurns>) => {
-      const turns = real.createRouteTurns(...args);
-      return {
-        ...turns,
-        close: () => turnsEnded.close?.() ?? turns.close(),
-      };
-    },
-  };
-});
-
 import { createDesktopFacts, measureFacts } from "../host/facts";
 import type { ProductTaskAgent } from "../../../src/modules/chat/contract/product-task";
 import { assembleTasks, type TaskAssemblyPorts } from "./assembly";
@@ -52,7 +34,6 @@ function fixture(registry = fakeRegistry({ closed: true })) {
     env: {},
     demoMode: false,
     expectedTasks: [],
-    runtimeTasks: () => undefined,
     window: () => ({
       webContents: {
         send: (channel: string) => {
@@ -77,16 +58,15 @@ describe("task assembly", () => {
     const tasks = assembleTasks(ports);
     expect(later).toEqual([]);
     expect(tasks.liveTaskRoutes.size).toBe(0);
-    expect(tasks.contextHost.routeB.get()).toBeNull();
   });
 
   it("publishes what the Go registry answered through one surface, built once", async () => {
     const { ports, later, sent } = fixture();
     const tasks = assembleTasks(ports);
     await tasks.initializeLiveTaskState();
-    await expect(
-      tasks.taskOwner.admit({ origin: "owner" }),
-    ).resolves.toMatchObject({ status: "done" });
+    await expect(tasks.taskOwner.admit()).resolves.toMatchObject({
+      status: "done",
+    });
     expect(tasks.taskOwner.state?.tasks).toHaveLength(1);
     expect(later.filter((name) => name === "taskSurfaceFailures")).toHaveLength(
       1,
@@ -148,7 +128,7 @@ describe("task assembly", () => {
     });
     await tasks.initializeLiveTaskState();
     await facts.changed();
-    const admitted = await tasks.taskOwner.admit({ origin: "owner" });
+    const admitted = await tasks.taskOwner.admit();
     if (admitted.status !== "done") throw new Error(admitted.status);
     const { taskId, turnId } = admitted.value;
     const ref = { taskId, turnId };
@@ -187,100 +167,11 @@ describe("task assembly", () => {
     const { ports } = fixture();
     const tasks = assembleTasks({ ...ports, desktopGoCore: () => null });
     await tasks.initializeLiveTaskState();
-    await expect(tasks.taskOwner.admit({ origin: "owner" })).resolves.toEqual({
+    await expect(tasks.taskOwner.admit()).resolves.toEqual({
       status: "unavailable",
       code: "TASK_STATE_UNAVAILABLE",
     });
     expect(tasks.taskOwner.state).toBeNull();
     expect(tasks.taskOwner.writable()).toBe(false);
-  });
-
-  it("asks nothing of the turns for Route B while the engine is not there", async () => {
-    const { ports } = fixture();
-    const receive = vi.fn(async () => ({
-      status: "refused" as const,
-      code: "FAROL_PROVIDER_BUSY",
-    }));
-    const liveTasks = fakeRegistry({ closed: true });
-    let down = true;
-    const tasks = assembleTasks({
-      ...ports,
-      desktopGoCore: () => ({
-        liveTasks,
-        connectRouteTurns: () => ({ poll: async () => undefined, receive }),
-      }),
-      callerRelay: () => null,
-      desktopAdmission: () => ({
-        closed: () => down,
-        engineDown: () => down,
-      }),
-    } as unknown as TaskAssemblyPorts);
-    // The tasks are open on the new engine before its restart is over.
-    await tasks.initializeLiveTaskState();
-    tasks.contextHost.controller.set({ continuity: {} } as never);
-    await tasks.contextHost.initializeRouteBRuntime();
-    const { endpoint, close } = tasks.contextHost.routeB.get()!;
-    const ask = async () => {
-      const answer = await fetch(`${endpoint.baseUrl}/responses`, {
-        method: "POST",
-        headers: {
-          authorization: `Bearer ${endpoint.token}`,
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({
-          model: "chatgpt",
-          stream: true,
-          store: false,
-          input: [
-            {
-              type: "message",
-              role: "user",
-              content: [{ type: "input_text", text: "Say hello." }],
-            },
-          ],
-          tools: [],
-          client_metadata: {
-            session_id: "thread",
-            thread_id: "thread",
-            turn_id: "turn",
-            root_turn_id: "turn",
-          },
-        }),
-      });
-      return (await answer.json()) as unknown;
-    };
-    try {
-      await expect(ask()).resolves.toMatchObject({
-        error: { code: "TASK_STATE_UNAVAILABLE" },
-      });
-      expect(receive).not.toHaveBeenCalled();
-      down = false;
-      await expect(ask()).resolves.toMatchObject({
-        error: { code: "FAROL_PROVIDER_BUSY" },
-      });
-      expect(receive).toHaveBeenCalledOnce();
-    } finally {
-      await close();
-    }
-  });
-
-  it("stops the turns' admission for Quit and closes the saves behind their end", async () => {
-    let end!: () => void;
-    const ended = new Promise<import("./remote").WritersEnded>((resolve) => {
-      end = () => resolve({ tasks: new Set(), unconfirmed: false });
-    });
-    const close = vi.fn(() => ended);
-    turnsEnded.close = close;
-    const tasks = assembleTasks(fixture().ports);
-    tasks.stopTaskAdmission();
-    expect(close).toHaveBeenCalledOnce();
-    const closed = vi.fn();
-    const closing = tasks.closeLiveTaskSaves(Date.now() + 5_000).then(closed);
-    await new Promise((resolve) => setImmediate(resolve));
-    expect(closed).not.toHaveBeenCalled();
-    end();
-    await closing;
-    expect(closed).toHaveBeenCalledOnce();
-    turnsEnded.close = null;
   });
 });

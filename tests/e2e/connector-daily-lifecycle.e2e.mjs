@@ -895,7 +895,6 @@ async function normalQuit(run) {
     refreshNativePreviewIsolation(run.admission, run.application),
     "DAILY_PRE_QUIT_ISOLATION_TIMEOUT",
   );
-  assert.equal(run.admission.relayObserved, true, "DAILY_RELAY_UNCONFIRMED");
   const configHash = hash(
     await fs.readFile(path.join(run.state, "config.json")),
   );
@@ -1175,24 +1174,6 @@ async function dispose(run) {
           kind: "owned-go-socket-root-disposed",
           path: record.path,
           identity: record.identity,
-        });
-      }
-      // The admission names this profile-derived private relay root. No scan.
-      const relay = run.admission.relayRoot;
-      const relayIdentity = await fs.lstat(relay).then(
-        () => identity(relay),
-        (error) => {
-          if (error.code === "ENOENT") return null;
-          throw error;
-        },
-      );
-      if (relayIdentity) {
-        await sameRoot({ path: relay, identity: relayIdentity });
-        await fs.rm(relay, { recursive: true });
-        run.evidence.disposal.push({
-          kind: "owned-relay-root-disposed",
-          path: relay,
-          identity: relayIdentity,
         });
       }
       for (const record of [run.home, run.auxiliary]) {

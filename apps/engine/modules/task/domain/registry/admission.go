@@ -8,27 +8,18 @@ import (
 // accountDefault is what a new task asks for until a page says otherwise.
 const accountDefault = "Account default"
 
-// AdmitOwner admits the task the owner asks for, with identities the caller
-// made.
+// AdmitOwner admits the task the owner asks for, with identities the caller made
+// and the first label no live task has.
 func (r Registry) AdmitOwner(id, session, turn string) (Registry, error) {
-	return r.admit(r.fresh(Task{ID: id, SessionID: session, TurnID: turn, Lifecycle: Idle}, "ChatGPT task "))
-}
-
-// AdmitThread admits the task of a Codex host thread's first turn. The thread is
-// both its task and its session identity, and the turn is already running.
-func (r Registry) AdmitThread(thread, turn string) (Registry, error) {
-	return r.admit(r.fresh(Task{ID: thread, SessionID: thread, TurnID: turn, Lifecycle: Running}, "Codex task "))
-}
-
-// fresh completes a new task with the first label no live task has.
-func (r Registry) fresh(t Task, prefix string) Task {
+	const prefix = "ChatGPT task "
 	ordinal := 1
 	for slices.ContainsFunc(r.entries, func(e entry) bool { return e.task.Label == prefix+strconv.Itoa(ordinal) }) {
 		ordinal++
 	}
-	t.Label = prefix + strconv.Itoa(ordinal)
-	t.RequestedModel, t.RequestedMode = accountDefault, accountDefault
-	return t
+	return r.admit(Task{
+		ID: id, SessionID: session, TurnID: turn, Label: prefix + strconv.Itoa(ordinal),
+		RequestedModel: accountDefault, RequestedMode: accountDefault, Lifecycle: Idle,
+	})
 }
 
 // The limit is checked before the identities, so a full registry answers with

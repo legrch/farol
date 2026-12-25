@@ -122,7 +122,6 @@ func TestAnEventSaysOneThingInAClosedShape(t *testing.T) {
 		head + `,"thrown":false}`,
 		head + `,"answered":{}}`,
 		head + `,"answered":{"value":{},"rejected":"yes"}}`,
-		head + `,"stream":{"repeated":false}}`,
 		head + `,"stated":{"outcome":"done","code":null},"execution":{"operationRef":null}}`,
 		`{"at":1,"durationMs":1,"source":"You","kind":"general.update","target":{"workspace":"Named"},"stated":{"outcome":"done","code":null}}`,
 	} {

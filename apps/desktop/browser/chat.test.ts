@@ -1,7 +1,6 @@
 import type { OperationsRecorder } from "../renderer/operations-contract";
 import { OperationEntrySchema } from "../renderer/operations-contract";
 import { createTotalOperationsRecorder } from "../operations/recorder";
-import { recordedModelTurn } from "../operations/turn";
 import { createGoComputerMcpServer } from "../bridge/mcp";
 import { ComputerBridge } from "../bridge/computer";
 import { BridgeError } from "../bridge/client";
@@ -1778,14 +1777,13 @@ const recorderCases = (
   ["sync", "rejected", "invalid-metadata"] as const
 ).flatMap((fault) =>
   (["begin", "finish", "record"] as const).flatMap((phase) =>
-    (["mcp", "model-events", "model-stream", "browser"] as const).flatMap(
-      (adapter) =>
-        ([false, true] as const).map((refused) => ({
-          fault,
-          phase,
-          adapter,
-          refused,
-        })),
+    (["mcp", "browser"] as const).flatMap((adapter) =>
+      ([false, true] as const).map((refused) => ({
+        fault,
+        phase,
+        adapter,
+        refused,
+      })),
     ),
   ),
 );
@@ -1880,7 +1878,7 @@ it.each(recorderCases)(
         read.mockRestore();
         await server.close();
       }
-    } else if (adapter === "browser") {
+    } else {
       const f = fixture({ operations });
       expect(await f.start()).toMatchObject({
         status: "submitted",
@@ -1913,41 +1911,6 @@ it.each(recorderCases)(
       }
       expect(f.api.observe).toHaveBeenCalledOnce();
       dispatched++;
-    } else {
-      const frames = [
-        { event: "response.completed", data: { original: true } },
-      ];
-      const original = { ok: true as const, events: frames };
-      const handler = recordedModelTurn(operations, async () => {
-        dispatched++;
-        if (adapter === "model-events") {
-          if (refused) throw originalError;
-          return original;
-        }
-        return {
-          ok: true,
-          stream: (async function* () {
-            yield* frames;
-            if (refused) throw originalError;
-          })(),
-        };
-      });
-      const result = handler({ body: "", headers: {} });
-      if (adapter === "model-events") {
-        if (refused) await expect(result).rejects.toBe(originalError);
-        else expect(await result).toBe(original);
-      } else {
-        const response = await result;
-        if (!response.ok || !("stream" in response))
-          throw Error("EXPECTED_STREAM");
-        const consume = async () => {
-          const received = [];
-          for await (const event of response.stream) received.push(event);
-          return received;
-        };
-        if (refused) await expect(consume()).rejects.toBe(originalError);
-        else expect(await consume()).toEqual(frames);
-      }
     }
     // Drain observer rejection handlers; Vitest also fails unhandled rejections.
     await new Promise<void>((resolve) => setImmediate(resolve));

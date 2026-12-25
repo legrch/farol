@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { liveTaskRecordSchemas } from "../../apps/desktop/task/record";
-import type { TaskRegistryBridge } from "../../apps/desktop/bridge/registry";
 import type {
   RegistryAnswer,
   TaskFact,
@@ -36,28 +35,10 @@ import {
 // `apps/engine/modules/task/{domain,app,desktop}/registry`. `tests/contract/task-registry`
 // runs one script over it and over the built Go service and compares them.
 
-// A turn of this run; it is never stored.
-type Turn = {
-  epoch: number;
-  opened: boolean;
-  settled: boolean;
-  cancelled: boolean;
-  cancelUnknown: boolean;
-};
-
-const newTurn = (epoch: number): Turn => ({
-  epoch,
-  opened: false,
-  settled: false,
-  cancelled: false,
-  cancelUnknown: false,
-});
-
 type Held = Readonly<{
   revision: number;
   tasks: ProductTask[];
   urls: Map<string, string | null>;
-  turns: Map<string, Turn>;
 }>;
 
 const pending = (agent: ProductTaskAgent | null | undefined): boolean =>
@@ -70,7 +51,7 @@ const same = (a: unknown, b: unknown): boolean =>
 // What the file would hold.
 const stored = (held: Held) => ({
   revision: held.revision,
-  tasks: held.tasks.map(({ turnInFlight: _, ...task }) => ({
+  tasks: held.tasks.map((task) => ({
     ...task,
     provider: "chatgpt" as const,
     conversationUrl: held.urls.get(task.taskId) ?? null,
@@ -83,7 +64,6 @@ export class TestRegistry {
     revision: 0,
     tasks: [],
     urls: new Map(),
-    turns: new Map(),
   };
 
   constructor(
@@ -160,12 +140,6 @@ export class TestRegistry {
   rename(taskId: string, label: string): boolean {
     return this.write(taskId, { label });
   }
-  setTurnInFlight(taskId: string, inFlight: boolean): boolean {
-    const current = this.get(taskId);
-    if (!current) return false;
-    if ((current.turnInFlight === true) === inFlight) return false;
-    return this.write(taskId, { turnInFlight: inFlight });
-  }
   setPinned(taskId: string, pinned: boolean): boolean {
     if (!this.write(taskId, { pinned })) return false;
     this.held = {
@@ -214,15 +188,7 @@ export type FakeOptions = Readonly<{
   closed?: boolean;
 }>;
 
-// What the registry's client also asks for. The desktop's owner does not: Go
-// writes the task of a thread's turn in its own process.
-export type WireTurns = Pick<
-  TaskRegistryBridge,
-  "admit" | "begin" | "launch" | "settle"
->;
-
-export type FakeRegistry = Omit<TaskOwner, "admit"> &
-  WireTurns &
+export type FakeRegistry = TaskOwner &
   Readonly<{
     usable: boolean;
     giveUp: () => void;
@@ -240,7 +206,6 @@ function judgedFacts(
   task: ProductTask | null,
 ): Record<string, string> {
   const facts: Record<string, string> = {
-    turn: query.turn ?? "none",
     task: !task
       ? "none"
       : task.agent?.phase === "running"
@@ -260,27 +225,18 @@ function judgedFacts(
     "ready",
     "page",
     "route",
-    "closing",
-    "surface",
   ] as const) {
     facts[name] = query[name] ? "1" : "0";
-  }
-  if (query.command === "thread") {
-    const length = query.task?.length ?? 0;
-    facts.identity = length >= 1 && length <= 120 ? "1" : "0";
-    facts.live = task ? "1" : "0";
   }
   return facts;
 }
 
 const NAMED_STEPS: Readonly<Record<string, readonly string[]>> = {
   close: ["remove", "context", "route"],
-  clean: ["context", "open"],
   create: [],
   activate: [],
   rename: [],
   pin: [],
-  pass: [],
 };
 export const orderSteps = (answer: string): readonly string[] =>
   NAMED_STEPS[answer] ?? [answer];
@@ -348,10 +304,6 @@ export function fakeRegistry(options: FakeOptions = {}): FakeRegistry {
     Readonly<{
       name: string;
       turnId: string;
-      epoch: number;
-      inFlight: boolean;
-      settled: boolean;
-      after: number;
     }>
   >();
   let gate: Promise<unknown> = Promise.resolve();
@@ -360,7 +312,6 @@ export function fakeRegistry(options: FakeOptions = {}): FakeRegistry {
     revision: held.revision,
     tasks: held.tasks.map((task) => ({ ...task })),
     urls: new Map(held.urls),
-    turns: new Map([...held.turns].map(([id, turn]) => [id, { ...turn }])),
   });
 
   type Draft = {
@@ -386,17 +337,6 @@ export function fakeRegistry(options: FakeOptions = {}): FakeRegistry {
   };
   const move = (draft: Draft, index: number, to: ProductTaskLifecycle) =>
     patch(draft, index, { lifecycle: to });
-  const flight = (draft: Draft, index: number, on: boolean): void => {
-    if ((draft.tasks[index]!.turnInFlight === true) === on) return;
-    const { turnInFlight: _, ...rest } = draft.tasks[index]!;
-    draft.tasks[index] = on ? { ...rest, turnInFlight: true } : rest;
-    draft.revision += 1;
-  };
-  const turnOf = (draft: Draft, taskId: string): Turn =>
-    draft.turns.get(taskId) ?? newTurn(0);
-  const at = (turn: Turn, epoch: number): Turn =>
-    turn.epoch === epoch ? turn : newTurn(epoch);
-
   function closed(): boolean {
     return !opened || fenced;
   }
@@ -481,11 +421,8 @@ export function fakeRegistry(options: FakeOptions = {}): FakeRegistry {
         )
           move(draft, index, "failed");
       } else if ("activity" in fact) {
-        const turn = turnOf(draft, ref.taskId);
-        const open = turn.opened && !turn.settled && !turn.cancelled;
         if (fact.activity !== "idle") move(draft, index, fact.activity);
-        else if (!open && lifecycle === "running")
-          move(draft, index, "completed");
+        else if (lifecycle === "running") move(draft, index, "completed");
       } else if ("conversation" in fact) {
         draft.urls.set(ref.taskId, fact.conversation);
       } else if ("agent" in fact) {
@@ -563,20 +500,19 @@ export function fakeRegistry(options: FakeOptions = {}): FakeRegistry {
     },
     steps: async (query) =>
       dead ? lost() : judge((id) => registry.get(id))(query),
-    admit: (request) => {
-      const thread = request.origin === "thread" ? request : null;
+    admit: () => {
       let taskId = "";
       return change("admit", { leased: true }, (draft) => {
         const ids = [newId(), newId(), newId()];
-        const prefix = thread ? "Codex task " : "ChatGPT task ";
+        const prefix = "ChatGPT task ";
         let ordinal = 1;
         while (draft.tasks.some((task) => task.label === prefix + ordinal))
           ordinal += 1;
         if (draft.tasks.length >= registry.capacity)
           refuse("TASK_CAPACITY_REACHED");
         const task: ProductTask = {
-          taskId: thread?.threadId ?? ids[0]!,
-          sessionId: thread?.threadId ?? ids[1]!,
+          taskId: ids[0]!,
+          sessionId: ids[1]!,
           turnId: ids[2]!,
           label: prefix + ordinal,
           provider: "chatgpt",
@@ -586,7 +522,7 @@ export function fakeRegistry(options: FakeOptions = {}): FakeRegistry {
           observedMode: null,
           hasComputer: false,
           pinned: false,
-          lifecycle: thread ? "running" : "idle",
+          lifecycle: "idle",
         };
         if (!ProductTaskSchema.safeParse(task).success)
           refuse("TASK_IDENTITY_INVALID");
@@ -602,61 +538,11 @@ export function fakeRegistry(options: FakeOptions = {}): FakeRegistry {
         draft.tasks.push(task);
         draft.revision += 1;
         draft.urls.set(task.taskId, null);
-        if (thread)
-          draft.turns.set(task.taskId, {
-            ...newTurn(thread.epoch),
-            opened: true,
-          });
-        else draft.turns.delete(task.taskId);
         taskId = task.taskId;
         return answered(taskId);
       });
     },
-    begin: (ref, epoch) =>
-      change("begin", { leased: true }, (draft) => {
-        const index = find(draft, ref);
-        if (epoch === 0) refuse("TASK_COMMAND_INVALID");
-        const turn = turnOf(draft, ref.taskId);
-        if (epoch < turn.epoch) refuse("TASK_TURN_STALE");
-        if (epoch === turn.epoch) turn.opened = true;
-        else {
-          draft.turns.set(ref.taskId, { ...newTurn(epoch), opened: true });
-          move(draft, index, "running");
-        }
-        return answered(ref.taskId);
-      }),
-    launch: (ref, epoch) =>
-      change("launch", {}, (draft) => {
-        const index = find(draft, ref);
-        const turn = turnOf(draft, ref.taskId);
-        if (epoch === 0) refuse("TASK_COMMAND_INVALID");
-        if (epoch !== turn.epoch || !turn.opened || turn.settled)
-          refuse("TASK_TURN_STALE");
-        flight(draft, index, true);
-        return answered(ref.taskId);
-      }),
-    settle: (ref, epoch, result) =>
-      change("settle", { drained: true }, (draft) => {
-        const index = find(draft, ref);
-        let turn = turnOf(draft, ref.taskId);
-        if (epoch < turn.epoch) refuse("TASK_TURN_STALE");
-        flight(draft, index, false);
-        if (epoch !== 0) {
-          turn = at(turn, epoch);
-          turn.settled = true;
-          draft.turns.set(ref.taskId, turn);
-          if (turn.cancelled) return answered(ref.taskId);
-        }
-        move(
-          draft,
-          index,
-          result === "outcome_unknown" || turn.cancelUnknown
-            ? "outcome_unknown"
-            : "idle",
-        );
-        return answered(ref.taskId);
-      }),
-    cancel: async (ref, epoch) => {
+    cancel: async (ref) => {
       sent.push("cancel");
       if (dead) return lost();
       await gate;
@@ -666,34 +552,19 @@ export function fakeRegistry(options: FakeOptions = {}): FakeRegistry {
       const task = registry.get(ref.taskId);
       if (!task) return refused("TASK_NOT_FOUND");
       if (task.turnId !== ref.turnId) return refused("TASK_TURN_STALE");
-      const turn = registry.held.turns.get(ref.taskId) ?? newTurn(0);
-      // A Cancel of no turn: an open turn has its own.
-      const open = turn.opened && !turn.settled;
-      if (epoch === 0 ? open : epoch < turn.epoch)
-        return refused("TASK_TURN_STALE");
-      const settled = epoch !== 0 && at(turn, epoch).settled;
-      const inFlight = epoch !== 0 && !settled;
       if (pending(task.agent)) return refused("AGENT_ALREADY_RUNNING");
-      if (
-        task.lifecycle !== "running" &&
-        !(task.lifecycle === "outcome_unknown" && inFlight)
-      )
-        return refused("TASK_NOT_RUNNING");
+      if (task.lifecycle !== "running") return refused("TASK_NOT_RUNNING");
       const name = randomUUID();
       tickets.set(ref.taskId, {
         name,
         turnId: ref.turnId,
-        epoch,
-        inFlight,
-        settled,
-        after: turn.epoch,
       });
       return lose(published(), {
         status: "done",
         value: { revision: registry.held.revision, ticket: name },
       } as const);
     },
-    cancelled: (name, epoch, result) => {
+    cancelled: (name, result) => {
       let taskId = "";
       return change(
         "cancelled",
@@ -705,23 +576,8 @@ export function fakeRegistry(options: FakeOptions = {}): FakeRegistry {
           taskId = id;
           const index = draft.tasks.findIndex((task) => task.taskId === id);
           if (index < 0) refuse("TASK_NOT_FOUND");
-          let turn = turnOf(draft, id);
-          if (
-            draft.tasks[index]!.turnId !== ticket.turnId ||
-            epoch !== ticket.epoch ||
-            (epoch === 0
-              ? (turn.opened && !turn.settled) || turn.epoch !== ticket.after
-              : epoch < turn.epoch) ||
-            ticket.settled
-          )
+          if (draft.tasks[index]!.turnId !== ticket.turnId)
             refuse("TASK_TURN_STALE");
-          if (ticket.inFlight) {
-            turn = at(turn, epoch);
-            draft.turns.set(id, turn);
-            if (result === "cancelled") turn.cancelled = true;
-            else if (turn.settled) refuse("TASK_TURN_STALE");
-            else turn.cancelUnknown = true;
-          }
           move(draft, index, result);
           return answered(id);
         },
@@ -754,7 +610,6 @@ export function fakeRegistry(options: FakeOptions = {}): FakeRegistry {
             refuse("AGENT_ALREADY_RUNNING");
           draft.tasks.splice(index, 1);
           draft.urls.delete(ref.taskId);
-          draft.turns.delete(ref.taskId);
           draft.revision += 1;
           return () => null;
         },
@@ -766,18 +621,9 @@ export function fakeRegistry(options: FakeOptions = {}): FakeRegistry {
       await gate;
       if (!opened) return { status: "refused", code: "TASK_STATE_UNAVAILABLE" };
       draining = true;
-      const { revision, tasks } = snapshot();
       return lose(published(), {
         status: "done",
-        value: {
-          revision,
-          running: tasks.filter(
-            (task) =>
-              task.lifecycle === "running" ||
-              task.turnInFlight === true ||
-              task.agent?.phase === "running",
-          ),
-        },
+        value: registry.held.revision,
       } as const);
     },
   };
@@ -799,7 +645,6 @@ export function remoteOwner(
     setSelectedTaskId: () => undefined,
     selectionMoved: () => undefined,
     publishTasksState: () => undefined,
-    turnMark: () => 0,
     ...options.ports,
   });
   return { owner, registry: go.registry, go };
