@@ -1,7 +1,6 @@
 package container
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"time"
@@ -255,12 +254,13 @@ func (a *taskArea) handoff(measured *policydesktop.Measured) *handoffdesktop.Ing
 
 // closeCodexRead shuts the read before the handoff ends the lifetime they share,
 // ends the handoff, which joins its calls, and then ends the read, which lets go
-// of the scratch.
+// of the scratch. Each is asked whatever the one before it said, and what every
+// one of them left is told.
 func (r *nativeRuntime) closeCodexRead() error {
 	_, shut := r.codexRead.Shut(context.Background(), selection.ShutCommand{})
 	retired := r.handoff.Retire(context.Background())
 	_, err := r.codexRead.Close(context.Background(), selection.CloseCommand{})
-	return cmp.Or(shut, retired, err)
+	return errors.Join(shut, retired, err)
 }
 
 // closeOwnWork ends the selected Codex read and then what Farol does by itself

@@ -28,6 +28,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/intent"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
 	policydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	storeport "github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
 	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
@@ -312,6 +313,23 @@ func TestNativeLaunchWithoutACodexReadComposesNoHandoff(t *testing.T) {
 	}
 	if err := r.closeCodexRead(); err != nil {
 		t.Fatal("the end of nothing", err)
+	}
+}
+
+// The end of the read and of the handoff can each leave something, and neither
+// hides the other.
+func TestNativeCodexReadCloseTellsEveryFailure(t *testing.T) {
+	f := newNativeCodexReadFixture(t)
+	f.profiles.open = func() (*TaskProfile, error) { return f.source.publication.f.profile, task.ErrUnknown }
+	out, err := f.run.ReadSelectedCodex(context.Background(), thread.Request{})
+	nativeReadCode(t, out, err, "TASK_OBSERVATION_UNKNOWN")
+	left := errors.New("the handoff left a call")
+	f.run.handoff = handoffdesktop.New(handoffdesktop.Config{Rights: handoffdesktop.Rights{See: true},
+		Grants: struct{ capability.HandoffGrants }{}, Budget: budget.New(time.Now, context.WithDeadline),
+		Tasks:  func() (handoffdesktop.Tasks, error) { return nil, task.ErrUnavailable },
+		Retire: func(context.Context, func(context.Context) bool) error { return left }})
+	if err := f.close(); !errors.Is(err, left) || !errors.Is(err, task.ErrUnknown) {
+		t.Fatal("a failure of the end was lost", err)
 	}
 }
 
