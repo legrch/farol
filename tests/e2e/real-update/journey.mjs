@@ -261,8 +261,8 @@ function kill({ pid, command }) {
 async function downloadKilledOnce(context, from, to) {
   const { window, work, releases } = context;
   mac.publish(work, { releases, bytesPerSecond: 8_000_000 });
-  await window.press("AXButton", "Download Update");
   const started = mac.archivesOnDisk();
+  await window.press("AXButton", "Download Update");
   await until("a part of the archive is on the disk", 60, () =>
     Object.entries(mac.archivesOnDisk()).some(
       ([name, size]) => !(name in started) && size > 16_000_000,
@@ -303,15 +303,20 @@ const restartKills = [
 ];
 
 /** Presses the button, kills once at the moment given, and returns when a
- * desktop runs again. The user opens Farol where nothing else does. */
+ * desktop runs again, with whether it was killed. The user opens Farol where
+ * nothing else does. */
 async function restart(window, [what, seen] = []) {
   const before = mac.desktop();
+  let killed = false;
   await window.press("AXButton", "Install and Relaunch");
   if (seen) {
     await until(what, 300, seen, 20);
     const app = mac.desktop();
-    if (app) kill(app);
-    else say("NOT KILLED: the desktop had already ended");
+    // Only the desktop that was asked to restart: a new one is not to be killed.
+    if (app?.pid === before.pid) {
+      kill(app);
+      killed = true;
+    } else say("NOT KILLED: the desktop had already ended");
   }
   let after = await watchRestart(window, before, seen ? 120 : 900);
   if (!after && seen) {
@@ -320,15 +325,21 @@ async function restart(window, [what, seen] = []) {
     after = await watchRestart(window, before);
   }
   if (!after) throw new Error("NO_NEW_DESKTOP");
+  return killed;
 }
 
 /** A killed restart leaves one whole version. While it is the old one, the user
  * goes on with what the window offers. */
 async function restartKilled(context, from, to) {
   const { window, work } = context;
+  const killed = [];
   for (const moment of [...restartKills, undefined]) {
-    await restart(window, moment);
-    if (mac.installedVersion().startsWith(`${to} `)) return;
+    if (await restart(window, moment)) killed.push(moment[0]);
+    if (mac.installedVersion().startsWith(`${to} `)) {
+      if (!killed.length) throw new Error("NO_KILL_IN_THE_RESTART");
+      say(`killed in the restart when: ${killed.join("; ")}`);
+      return;
+    }
     await runs(window, from);
     mac.sayRecords();
     await openUpdates(window);
@@ -370,6 +381,8 @@ async function updates() {
   const versions = fs
     .readdirSync(folder)
     .sort((left, right) => left.localeCompare(right, "en", { numeric: true }));
+  if (versions.length !== 3)
+    throw new Error(`THREE_PACKAGES_REQUIRED: ${versions.length}`);
   const context = await prepare();
   const { work, window, releases } = context;
   // Every release can be downloaded; the list names it when its turn comes.

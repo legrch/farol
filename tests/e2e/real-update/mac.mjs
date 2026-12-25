@@ -19,9 +19,12 @@ const profile = path.join(
 );
 export const updates = path.join(profile, "installed-updates");
 
-export function requireDisposableMac(env = process.env) {
+export function requireDisposableMac(
+  env = process.env,
+  platform = process.platform,
+) {
   if (
-    process.platform !== "darwin" ||
+    platform !== "darwin" ||
     env.GITHUB_ACTIONS !== "true" ||
     env.RUNNER_ENVIRONMENT !== "github-hosted"
   )
@@ -100,26 +103,32 @@ export function releaseOf(tag, folder, listed, notes) {
 
 /** The answers of the real GitHub, read before this machine takes its names. */
 export function recordGithub(work, tag) {
-  const curl = (name, url, ...more) => {
+  const curl = (name, url, more = [], config = "") => {
     const headers = path.join(work, `${name}.headers`);
     const body = path.join(work, `${name}.body`);
-    run("/usr/bin/curl", [
-      ...["--fail", "--silent", "--show-error", "--http1.1"],
-      ...["--dump-header", headers, "--output", body, ...more, url],
-    ]);
+    run(
+      "/usr/bin/curl",
+      [
+        ...["--fail", "--silent", "--show-error", "--http1.1"],
+        ...["--config", "-", "--dump-header", headers, "--output", body],
+        ...[...more, url],
+      ],
+      { input: config },
+    );
     return { headers: fs.readFileSync(headers, "utf8"), body };
   };
   const token = process.env.GITHUB_TOKEN;
   const api = curl(
     "api",
     "https://api.github.com/repos/legrch/farol/releases?per_page=100",
-    ...["--header", "Accept: application/vnd.github+json"],
+    ["--header", "Accept: application/vnd.github+json"],
     // The runner shares its address, so an anonymous read can be over the limit.
-    ...(token ? ["--header", `Authorization: Bearer ${token}`] : []),
+    // The token goes by the standard input: a failed command is printed whole.
+    token ? `header = "Authorization: Bearer ${token}"\n` : "",
   );
   const manifest = `https://github.com/legrch/farol/releases/download/${tag}/farol-release.json`;
   const site = curl("site", manifest);
-  const asset = curl("asset", manifest, "--location");
+  const asset = curl("asset", manifest, ["--location"]);
   const recorded = {
     list: JSON.parse(fs.readFileSync(api.body, "utf8")),
     api: recordedHeaders(api.headers),
@@ -182,8 +191,12 @@ export function trustOwnAuthority(work) {
   say("this machine trusts the authority of this job (system keychain)");
 }
 
-export const publish = (work, state) =>
-  fs.writeFileSync(path.join(work, "state.json"), JSON.stringify(state));
+/** The server reads this file for every request, so it is replaced whole. */
+export function publish(work, state) {
+  const file = path.join(work, "state.json");
+  fs.writeFileSync(`${file}.new`, JSON.stringify(state));
+  fs.renameSync(`${file}.new`, file);
+}
 
 const serverLog = (work) => path.join(work, "server.log");
 
@@ -407,12 +420,26 @@ export function sayInstalled() {
   );
 }
 
+/** What a read gives, or `gone` where Farol removed the entry meanwhile. */
+function unlessGone(read, gone) {
+  try {
+    return read();
+  } catch (error) {
+    if (error.code === "ENOENT") return gone;
+    throw error;
+  }
+}
+
 /** Names three levels deep, and the small records whole. */
 export function sayRecords() {
   if (!fs.existsSync(updates)) return say("records: none");
   say("records:");
   const visit = (folder, depth) => {
-    for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
+    const entries = unlessGone(
+      () => fs.readdirSync(folder, { withFileTypes: true }),
+      [],
+    );
+    for (const entry of entries) {
       const file = path.join(folder, entry.name);
       const name = path.relative(updates, file);
       if (entry.isDirectory()) {
@@ -422,12 +449,15 @@ export function sayRecords() {
         if (depth < 3 && !entry.name.endsWith(".app")) visit(file, depth + 1);
         continue;
       }
-      const { size } = fs.lstatSync(file);
-      const text =
-        /\.json(?:l)?$/u.test(name) && size <= 8192
-          ? ` ${fs.readFileSync(file, "utf8").trim().replaceAll("\n", " ⏎ ")}`
-          : "";
-      say(`  ${name} ${size} B${text}`);
+      const line = unlessGone(() => {
+        const { size } = fs.lstatSync(file);
+        const text =
+          /\.json(?:l)?$/u.test(name) && size <= 8192
+            ? ` ${fs.readFileSync(file, "utf8").trim().replaceAll("\n", " ⏎ ")}`
+            : "";
+        return `${size} B${text}`;
+      }, "went away meanwhile");
+      say(`  ${name} ${line}`);
     }
   };
   visit(updates, 1);
@@ -436,12 +466,22 @@ export function sayRecords() {
 /** Every archive that Farol keeps or is writing, by its path, with its size.
  * Each search has a download folder of its own. */
 export function archivesOnDisk(folder = updates) {
-  if (!fs.existsSync(folder)) return {};
+  const list = (...names) =>
+    unlessGone(() => fs.readdirSync(path.join(folder, ...names)), []);
   return Object.fromEntries(
-    fs
-      .readdirSync(folder, { recursive: true })
-      .filter((name) => /^download-[^/]+\/github-updates\/[^/]+$/u.test(name))
-      .map((name) => [name, fs.statSync(path.join(folder, name)).size]),
+    list()
+      // `download-pending.json` lies beside the folders.
+      .filter((name) => /^download-[^.]+$/u.test(name))
+      .flatMap((name) =>
+        list(name, "github-updates").map(
+          (archive) => `${name}/github-updates/${archive}`,
+        ),
+      )
+      .map((name) => [
+        name,
+        fs.statSync(path.join(folder, name), { throwIfNoEntry: false })?.size,
+      ])
+      .filter(([, size]) => size !== undefined),
   );
 }
 

@@ -42,6 +42,8 @@ describe("the hosted Mac of the real update", () => {
       write("download-a/github-updates/one.zip", 0);
       write("download-b/github-updates/two.zip", 7);
       write("operation/journal.json", 9);
+      write("download-pending.json", 5);
+      fs.mkdirSync(path.join(folder, "download-c"));
       expect(archivesOnDisk(folder)).toEqual({
         "download-a/github-updates/one.zip": 0,
         "download-b/github-updates/two.zip": 7,
@@ -52,13 +54,20 @@ describe("the hosted Mac of the real update", () => {
   });
 
   it("starts on no machine but a disposable hosted one", () => {
-    for (const env of [
-      {},
-      { GITHUB_ACTIONS: "true" },
-      { GITHUB_ACTIONS: "true", RUNNER_ENVIRONMENT: "self-hosted" },
+    const hosted = {
+      GITHUB_ACTIONS: "true",
+      RUNNER_ENVIRONMENT: "github-hosted",
+    };
+    for (const [env, platform] of [
+      [{}, "darwin"],
+      [{ GITHUB_ACTIONS: "true" }, "darwin"],
+      [{ ...hosted, RUNNER_ENVIRONMENT: "self-hosted" }, "darwin"],
+      [{ ...hosted, GITHUB_ACTIONS: undefined }, "darwin"],
+      [hosted, "linux"],
     ])
-      expect(() => requireDisposableMac(env)).toThrow(
+      expect(() => requireDisposableMac(env, platform)).toThrow(
         "DISPOSABLE_HOSTED_MAC_REQUIRED",
       );
+    expect(() => requireDisposableMac(hosted, "darwin")).not.toThrow();
   });
 });
