@@ -3,7 +3,9 @@
 Status: Proposed.
 Date: 2026-12-24
 Scope: the owner's stop of [a handed off task](../reference/modules/task/handoff.md#the-owner).
-Nothing here is built.
+Nothing of the two options is built. The engine has the owner's list and stop,
+which reach Codex only through a route that this run of the engine has read, and
+no window calls them yet. The desktop's own check of Codex after a start is built.
 
 ## Question
 
@@ -14,12 +16,12 @@ to stop it, or should the owner stop it in Codex?
 
 ## What is missing after a restart
 
-| Needed for a stop                        | After a restart with the route gone                            |
-| ---------------------------------------- | -------------------------------------------------------------- |
-| Folder, model, thread and turn           | Stored in the Task journal                                     |
-| Codex executable, its digest and schema  | Stored in the settings; withdrawing the route keeps them       |
-| Socket path and Codex home               | Not available: they are part of the route                      |
-| Proof that this Codex takes an interrupt | Never stored: the desktop's host check has to measure it again |
+| Needed for a stop                        | After a restart with the route gone                                                                                                                                   |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Folder, model, thread and turn           | Stored in the Task journal                                                                                                                                            |
+| Codex executable, its digest and schema  | Stored in the settings; withdrawing the route keeps them                                                                                                              |
+| Socket path and Codex home               | Not available: they are part of the route                                                                                                                             |
+| Proof that this Codex takes an interrupt | Never stored: the desktop measures it again by itself only while the settings still have the route, expired or not; once it is withdrawn, only the owner's check does |
 
 ## Option A: keep the socket and home with each unfinished task
 
