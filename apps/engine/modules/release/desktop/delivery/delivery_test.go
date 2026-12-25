@@ -90,7 +90,7 @@ func (machine) Drop(string, string) error                        { return nil }
 func (machine) Retire(string, string, delivery.Identity) error   { return nil }
 func (machine) Remove(string, string, delivery.Identity) error   { return nil }
 func (machine) Self(context.Context) (delivery.Producer, error)  { return delivery.Producer{}, nil }
-func (machine) Ended(context.Context, int64) bool                { return true }
+func (machine) Ended(context.Context, int64, int64) bool         { return true }
 func (machine) Select(delivery.Image)                            {}
 func (machine) Milliseconds() (int64, bool)                      { return 1, true }
 

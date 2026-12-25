@@ -1748,7 +1748,8 @@ describe("installed updater composition (disposable filesystem and mocked native
           blockedBy: "UPDATE_BROWSER_BUSY",
         });
         expect(opened).toBe(false);
-        await controller.restart();
+        // The owner confirms a Restart over the busy browser.
+        await controller.restartConfirmed(manifest.version);
         expect(mocks.helper).toHaveBeenCalledOnce();
         expect(quit).toHaveBeenCalledOnce();
       }
