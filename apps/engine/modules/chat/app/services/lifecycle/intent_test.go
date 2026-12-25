@@ -581,9 +581,8 @@ func TestReadIntentStagedTurnTakesNoOtherTransition(t *testing.T) {
 		},
 		"send":            func() error { return staged.Send(ctx, 100) },
 		"raw cancel":      func() error { _, err := cancelOn(s, ctx, h, "cancelled"); return err },
-		"cancel":          func() error { return staged.Cancel(ctx) },
 		"withdraw":        func() error { return withdrawOn(s, ctx, h) },
-		"resume":          func() error { return staged.Resume(ctx) },
+		"resume":          func() error { _, err := applyOn(s, ctx, h, Change{Action: Resume}); return err },
 		"acknowledge":     func() error { return staged.Acknowledge(ctx, "operation-1") },
 		"events":          func() error { _, err := staged.Events(ctx, 0); return err },
 		"acknowledge one": func() error { _, err := staged.AcknowledgeFrame(ctx, 1); return err },
@@ -716,7 +715,7 @@ func TestReadIntentLostConfirmationStaysFencedAndIsNeverRepeated(t *testing.T) {
 			default:
 				// Another conversation's Cancel overtakes the held writer.
 				live = func() bool {
-					if err := other.Cancel(ctx); !errors.Is(err, Unsettled) {
+					if _, err := cancelOn(s, ctx, other.handle, other.handle.fixed.OperationID); !errors.Is(err, Unsettled) {
 						t.Error(err)
 					}
 					return fault == "fenced kept"
@@ -730,7 +729,7 @@ func TestReadIntentLostConfirmationStaysFencedAndIsNeverRepeated(t *testing.T) {
 			if err := staged.Confirm(ctx, keepPromotion); !errors.Is(err, Unsettled) || j.count() != writes || h.conversation != nil {
 				t.Fatal("lost write repeated", err)
 			}
-			if err := staged.Cancel(ctx); !errors.Is(err, Unsettled) || j.count() != writes {
+			if _, err := cancelOn(s, ctx, h, h.fixed.OperationID); !errors.Is(err, Unsettled) || j.count() != writes {
 				t.Fatal("unknown owner answered a transition", err)
 			}
 			if _, err := prepareOn(s, ctx, 100); !errors.Is(err, Unsettled) || len(b.prepares) != 0 {
@@ -834,7 +833,7 @@ func TestReadIntentConfirmHoldsTheWriterUntilItsConsumerAnswers(t *testing.T) {
 				if _, err := prepareOn(s, ctx, 100); !errors.Is(err, Busy) {
 					t.Error("preparation before the answer", err)
 				}
-				if err := staged.Cancel(ctx); !errors.Is(err, turn.Transition) || s.unknown {
+				if _, err := cancelOn(s, ctx, h, h.fixed.OperationID); !errors.Is(err, turn.Transition) || s.unknown {
 					t.Error("unpublished turn moved", err)
 				}
 				return keep

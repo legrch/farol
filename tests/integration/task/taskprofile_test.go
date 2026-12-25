@@ -198,13 +198,13 @@ func TestTaskProfileRejectsSubstitutedSelectionBeforeProvider(t *testing.T) {
 	}
 }
 
-func TestTaskProfileCurrentChatCancellationAndHostRecheckRemainIndependent(t *testing.T) {
+func TestTaskProfileCurrentChatEndAndHostRecheckRemainIndependent(t *testing.T) {
 	for _, cut := range []string{"parent-before-selection", "parent-after-selection", "host-after-selection"} {
 		t.Run(cut, func(t *testing.T) {
 			f := taskProfileTestSetup(t, false)
 			ctx := context.Background()
 			if cut == "parent-before-selection" {
-				if err := f.parent.Conversation.Cancel(ctx); err != nil {
+				if err := f.chat.end(f.parent); err != nil {
 					t.Fatal(err)
 				}
 				if _, err := f.profile.SelectCodex(ctx, f.input.turn()); err == nil {
@@ -215,7 +215,7 @@ func TestTaskProfileCurrentChatCancellationAndHostRecheckRemainIndependent(t *te
 			g := f.selectTurn(t, 1)
 			if cut == "host-after-selection" {
 				f.task.authority.errorRead = task.ErrIdentity
-			} else if err := f.parent.Conversation.Cancel(ctx); err != nil {
+			} else if err := f.chat.end(f.parent); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := g.Create(ctx, "create-1", TaskIngressCreateRequest{Message: "must not send"}); err == nil {
@@ -349,8 +349,8 @@ func TestTaskProfileParentWithdrawalDuringProviderQualificationPreventsSend(t *t
 		// First catalogue is Service.Resolve/Supports. The second is inside
 		// concrete Client.Create after Task's durable admission and final check.
 		if q.Method == "model/list" && catalogues.Add(1) == 2 {
-			if err := f.parent.Conversation.Cancel(context.Background()); err != nil {
-				t.Errorf("controlled parent cancellation: %v", err)
+			if err := f.chat.end(f.parent); err != nil {
+				t.Errorf("controlled parent end: %v", err)
 			}
 		}
 		return nil
@@ -369,8 +369,8 @@ func TestTaskProfileParentWithdrawalBetweenCreateWritesRetainsOriginalThread(t *
 	g := f.selectTurn(t, 1)
 	f.task.pipe.notifications = func(q taskIngressTestRPC) [][]byte {
 		if q.Method == "thread/start" {
-			if err := f.parent.Conversation.Cancel(context.Background()); err != nil {
-				t.Errorf("controlled parent cancellation: %v", err)
+			if err := f.chat.end(f.parent); err != nil {
+				t.Errorf("controlled parent end: %v", err)
 			}
 		}
 		return nil
@@ -403,8 +403,8 @@ func TestTaskProfileParentWithdrawalDuringContinueHistoryPreventsNewTurn(t *test
 	second := f.selectTurn(t, 2)
 	f.task.pipe.notifications = func(q taskIngressTestRPC) [][]byte {
 		if q.Method == "thread/turns/list" {
-			if err := f.parent.Conversation.Cancel(ctx); err != nil {
-				t.Errorf("controlled parent cancellation: %v", err)
+			if err := f.chat.end(f.parent); err != nil {
+				t.Errorf("controlled parent end: %v", err)
 			}
 		}
 		return nil

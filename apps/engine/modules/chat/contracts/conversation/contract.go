@@ -266,20 +266,6 @@ func (h *Handle) Confirm(ctx context.Context, live func() bool) error {
 	return failure(h.current.Confirm(ctx, live))
 }
 
-func (h *Handle) Cancel(ctx context.Context) error {
-	if h == nil || h.current == nil {
-		return failure(lifecycle.Invalid)
-	}
-	return failure(h.current.Cancel(ctx))
-}
-
-func (h *Handle) Resume(ctx context.Context) error {
-	if h == nil || h.current == nil {
-		return failure(lifecycle.Invalid)
-	}
-	return failure(h.current.Resume(ctx))
-}
-
 type ModelResolution struct {
 	RequestedAlias, RequestedExecutor, RequestedEffort, RequestedMode string
 	Resolved                                                          Selection
