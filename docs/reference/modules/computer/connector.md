@@ -743,8 +743,8 @@ yet told, and keeps what Go last showed once the core is gone.
 - `connector/supervisor.ts` passes sleep and wake on, from the moment it follows
   the connection, so also during the launch resume, and projects what Go shows.
   It follows one connection: that of a core started in place of a lost one
-  instead of the old one. `check-health` records nothing: over an ended or
-  unhealthy tunnel it asks Go to sample.
+  instead of the old one. `check-health` records nothing: Go
+  [judges it](#the-desktop-calls) and follows a failed one up itself.
 - `connector/remote.ts` reads the tunnel Go owns. It configures and starts none.
   `reset` forgets what an ended core showed; nothing composed calls it yet.
 - `host/collect.ts` asks `stop` of kind `quit` once, whenever a core runs, with the
@@ -1367,6 +1367,24 @@ again. An unknown one says that it may have. Each Stop is counted.
 Go decides whether the process may be configured, started or stopped, how it ended
 and what a sample says of the transport; a sample of another generation than the
 running one is unknown.
+
+`observe` with `ready` and `polling` together is the owner's health check of the
+runtime the window shows. The connection's owner (`app/services/connection`) admits
+it by the saved settings before anything is sampled: only the ready runtime of this
+build and of the present folders and connector. The tunnel is then asked once, its
+poll counters only where it is ready, and `JudgeHealth` of `domain/connector` reads
+the sample against the settings as they stand after it. A healthy one is answered
+with its counters. `unavailable` names what the sample found: an unknown end, an
+exit or a client that is not ready; a check of the supervision then begins by itself.
+`refused` says that there is no evidence about the runtime. When the counters are
+recent, stale or say nothing is `JudgePolling`, behind `computer.connector.polling`.
+
+A `probe` that does not only verify is the choice of another client. `AdmitClient`
+refuses it over a key change or a start of unknown outcome, before the file is run,
+and after it where a client runs. A pending app check alone refuses nothing: it is
+marked over no other unknown outcome and no other begins under it, `SelectClient`
+keeps its mark, and a start asks the tunnel and the client's lock, not the record.
+Without readable settings both are refused.
 
 A `computer.tunnel.observe` that outlasts its deadline ends alone: at most sixteen
 such reads are awaited, and a late answer is still taken, because it may carry the

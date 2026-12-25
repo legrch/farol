@@ -77,7 +77,6 @@ async function fixture() {
   const directory = await scratch();
   const state = {
     present: true,
-    running: false as boolean | null,
     window: { id: "window" } as { id: string } | null,
     env: {} as Record<string, string | undefined>,
     // The Codex the settings hold, where they hold one.
@@ -149,8 +148,6 @@ async function fixture() {
   const ports = {
     configuration: () => (state.present ? configuration : null),
     authorityCommands: () => authorityCommands,
-    secureMcpConnectorRuntime: () =>
-      state.running === null ? null : { isRunning: () => state.running },
     window: () => state.window,
     showOpenDialog,
     statePaths: () => ({ codexHostProbe: path.join(directory, "probe") }),
@@ -622,27 +619,6 @@ describe("verifyTunnelClientExecutable", () => {
     expect(s.state.tunnelProbe).not.toHaveBeenCalled();
   });
 
-  it("does not replace a running connector's saved client, after the probe and before the record", async () => {
-    const s = await fixture();
-    s.state.tunnelProbe.mockResolvedValue(tunnelProbe(s.bundled));
-    s.state.running = true;
-    expect(await s.subject.verifyTunnelClientExecutable(s.bundled)).toEqual(
-      failed("CONNECTOR_STOP_REQUIRED"),
-    );
-    expect(s.state.tunnelProbe).toHaveBeenCalledOnce();
-    expect(s.state.recordTunnel).not.toHaveBeenCalled();
-    // The runtime is read at the check, so a connector that stopped meanwhile
-    // no longer blocks, and a missing runtime never does.
-    s.state.running = false;
-    expect((await s.subject.verifyTunnelClientExecutable(s.bundled)).ok).toBe(
-      true,
-    );
-    s.state.running = null;
-    expect((await s.subject.verifyTunnelClientExecutable(s.bundled)).ok).toBe(
-      true,
-    );
-  });
-
   it("returns a refused record unchanged", async () => {
     const s = await fixture();
     s.state.tunnelProbe.mockResolvedValue(tunnelProbe(s.bundled));
@@ -663,6 +639,10 @@ describe("verifyTunnelClientExecutable", () => {
     ["TUNNEL_CLIENT_SELECTION_INVALID", "TUNNEL_CLIENT_SELECTION_INVALID"],
     ["TUNNEL_CLIENT_EXECUTABLE_UNSAFE", "TUNNEL_CLIENT_EXECUTABLE_UNSAFE"],
     ["TUNNEL_CLIENT_INCOMPATIBLE", "TUNNEL_CLIENT_INCOMPATIBLE"],
+    // What Go judged of the choice itself, before the probe and after it.
+    ["CONNECTOR_RUNTIME_OUTCOME_UNKNOWN", "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN"],
+    ["CONNECTOR_STOP_REQUIRED", "CONNECTOR_STOP_REQUIRED"],
+    ["SETTINGS_UNAVAILABLE", "SETTINGS_UNAVAILABLE"],
     ["TUNNEL_CLIENT_PROBE_FAILED", "TUNNEL_CLIENT_PROBE_FAILED"],
     ["SOMETHING_ELSE", "TUNNEL_CLIENT_PROBE_FAILED"],
   ])("maps a probe error %s to the refusal %s", async (thrown, refusal) => {

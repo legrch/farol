@@ -20,6 +20,8 @@ import {
 
 const context = { profileId: "p", backendGeneration: "g" };
 const sha = (digit: string) => digit.repeat(64);
+const polled = { runtimeGeneration: sha("d"), samples: { cycles: "1" } };
+const healthy = { ready: true, verdict: "healthy", polling: polled } as const;
 
 type Script = Readonly<{
   // What a submitted call answers: a job result, a refusal, or nothing.
@@ -48,6 +50,8 @@ function core() {
   const hooks = { pause: () => {} };
   // Reads that the core has no room for.
   let busy = 0;
+  // What Go answers a health check with, where it is not healthy.
+  let refusal: { status: "refused" | "unavailable"; code: string } | undefined;
   // Whether the next read of the queue expires, and is answered late.
   let expiring = false;
   // Whether every read of the queue expires and is never answered.
@@ -81,6 +85,12 @@ function core() {
           code: "handler_backpressure",
         };
       }
+      if (
+        method === "computer.tunnel.observe" &&
+        refusal &&
+        (body as ComputerTunnelObserve).ready !== undefined
+      )
+        return { ...outcome, ...refusal };
       if (method === "computer.tunnel.observe") {
         const ask = body as unknown as ComputerTunnelObserve;
         const next = ask.next ? queue.shift() : undefined;
@@ -166,6 +176,8 @@ function core() {
     answers,
     hooks,
     busy: (reads: number) => (busy = reads),
+    refuse: (status: "refused" | "unavailable", code: string) =>
+      (refusal = { status, code }),
     expire: () => (expiring = true),
     silence: () => (silent = true),
     delay: (until: Promise<void>) => (delayed = until),
@@ -237,27 +249,22 @@ describe("what the desktop reads of Go's tunnel", () => {
     await expect(
       tunnel.probe({ executablePath: "/app/tunnel-client" }),
     ).rejects.toThrow("TUNNEL_CLIENT_PROBE_FAILED");
-    expect(await tunnel.observeTransport(sha("d"))).toEqual({
-      healthy: false,
-      verdict: "unknown",
-    });
+    expect(await tunnel.check(sha("d"))).toEqual({ healthy: false });
     expect(host.calls).toEqual([]);
   });
 
   it.each([
-    ["no room in the core", 4, null],
-    ["room on a later try", 2, { healthy: true, verdict: "healthy" }],
-  ] as const)("samples the transport with %s", async (_name, busy, answer) => {
+    ["no room in the core", 4, { healthy: null }],
+    ["room on a later try", 2, { healthy: true, polling: polled }],
+  ] as const)("checks the health with %s", async (_name, busy, answer) => {
     vi.useFakeTimers();
     try {
       const host = core();
       const tunnel = runtime(host);
-      Object.assign(host.answers, { ready: true, verdict: "healthy" });
+      Object.assign(host.answers, healthy);
       host.busy(busy);
       let settled = false;
-      const sample = tunnel
-        .observeTransport(sha("d"))
-        .finally(() => (settled = true));
+      const sample = tunnel.check(sha("d")).finally(() => (settled = true));
       // A pause may be set only after the timers so far have run.
       while (!settled) await vi.advanceTimersByTimeAsync(1_000);
       expect(await sample).toEqual(answer);
@@ -314,13 +321,13 @@ describe("what the desktop reads of Go's tunnel", () => {
     const tunnel = runtime(host);
     // Without an owner's state the tunnel's own says what runs.
     Object.assign(host.state, { running: true, runtimeGeneration: sha("d") });
-    Object.assign(host.answers, { ready: true, verdict: "healthy" });
-    await tunnel.observeTransport(sha("d"));
+    Object.assign(host.answers, healthy);
+    await tunnel.check(sha("d"));
     expect(tunnel.isRunning()).toBe(true);
     let release!: () => void;
     host.delay(new Promise<void>((resolve) => (release = resolve)));
     // Read while the tunnel runs, answered only after the Stop ended it.
-    const early = tunnel.observeTransport(sha("d"));
+    const early = tunnel.check(sha("d"));
     host.end();
     await vi.waitFor(() => expect(tunnel.isRunning()).toBe(false));
     // No later read can put a wrong state right.
@@ -339,12 +346,12 @@ describe("what the desktop reads of Go's tunnel", () => {
       { core: () => current.link },
     );
     old.run();
-    Object.assign(old.answers, { ready: true, verdict: "healthy" });
-    await tunnel.observeTransport(sha("d"));
+    Object.assign(old.answers, healthy);
+    await tunnel.check(sha("d"));
     expect(tunnel.isRunning()).toBe(true);
     let release!: () => void;
     old.delay(new Promise<void>((resolve) => (release = resolve)));
-    const sample = tunnel.observeTransport(sha("d"));
+    const sample = tunnel.check(sha("d"));
     old.kill();
     // The host has not yet put the successor in the old core's place.
     tunnel.reset(old.link);
@@ -443,9 +450,9 @@ describe("what the desktop reads of Go's tunnel", () => {
     const observed: ConnectorRuntimeLifecycleObservation[] = [];
     const tunnel = runtime(host, observed);
     host.run();
-    Object.assign(host.answers, { ready: true, verdict: "healthy" });
+    Object.assign(host.answers, healthy);
     // A read of a running tunnel starts the watch over its queue.
-    await tunnel.observeTransport(sha("d"));
+    await tunnel.check(sha("d"));
     const report: ComputerTunnelReport = {
       source: "connector-tunnel",
       event: "exit",
@@ -466,28 +473,42 @@ describe("what the desktop reads of Go's tunnel", () => {
       runtimeGeneration: sha("d"),
     });
     expect(tunnel.isRunning()).toBe(true);
-    Object.assign(host.answers, { ready: false, verdict: "exited" });
-    expect(await tunnel.observeTransport(sha("d"))).toEqual({
+    host.refuse("unavailable", "CONNECTOR_TUNNEL_EXITED");
+    expect(await tunnel.check(sha("d"))).toEqual({
       healthy: false,
-      verdict: "exited",
+      code: "CONNECTOR_TUNNEL_EXITED",
     });
-    expect(await tunnel.checkHealth()).toBe(false);
     host.end();
   });
 
-  it("reads health and polling only of a running tunnel", async () => {
+  it("passes on why Go took no check as no evidence", async () => {
+    const host = core();
+    host.refuse("refused", "CONNECTOR_APP_VERIFICATION_NOT_READY");
+    expect(await runtime(host).check("")).toEqual({
+      healthy: null,
+      code: "CONNECTOR_APP_VERIFICATION_NOT_READY",
+    });
+    // One read, with both asked at once, whatever the answer was.
+    expect(host.sent("observe").map((call) => call.body)).toEqual([
+      { ready: "", polling: true },
+    ]);
+  });
+
+  it("reads an answer without its counters as a check that failed", async () => {
+    const host = core();
+    Object.assign(host.answers, { ready: true });
+    expect(await runtime(host).check(sha("d"))).toEqual({ healthy: false });
+  });
+
+  it("reads health only of a running tunnel", async () => {
     const host = core();
     const tunnel = runtime(host);
     expect(await tunnel.observeHealth()).toBeNull();
-    expect(await tunnel.observePolling()).toBeNull();
-    expect(await tunnel.checkHealth()).toBe(false);
     host.run();
     Object.assign(host.answers, {
       health: { runtimeGeneration: sha("d"), expectedInstanceId: "i" },
-      polling: { runtimeGeneration: sha("d"), samples: { cycles: "1" } },
     });
     expect(await tunnel.observeHealth()).toEqual(host.answers.health);
-    expect(await tunnel.observePolling()).toEqual(host.answers.polling);
     host.end();
   });
 
