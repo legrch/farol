@@ -117,8 +117,9 @@ it("answers the calls under way when a Stop closes the process", async () => {
   await model.ended;
 }, 20_000);
 
-// A close that no Stop caused: the client ends the process, or its stdin.
-it.each(["SIGTERM", "the end of stdin"])(
+// The process that left as a member ends with 0, whether a Stop, the client or
+// the end of its stdin closed it. On a Stop nobody ends it: it does so itself.
+it.each(["a Stop", "SIGTERM", "the end of stdin"])(
   "leaves as a member on %s during a read of a running command",
   async (how) => {
     let looks = 0;
@@ -163,7 +164,8 @@ it.each(["SIGTERM", "the end of stdin"])(
     });
     await waiting;
     const exited = once(child, "exit");
-    if (how === "SIGTERM") child.kill("SIGTERM");
+    if (how === "a Stop") engine.stop();
+    else if (how === "SIGTERM") child.kill("SIGTERM");
     else child.stdin.end();
     expect(await exited).toEqual([0, null]);
     expect(engine.asked).toContain("computer.member.leave");

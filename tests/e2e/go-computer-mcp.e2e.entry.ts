@@ -839,22 +839,38 @@ export async function run(input: {
         );
       },
     );
-    // The adapter of the stopped connector ends by itself: no later call can
-    // reach the folder.
+    // The adapter of the stopped connector ends by itself: nothing here has
+    // ended its input.
+    assert.equal(peer.child.stdin.writableEnded, false);
     const revoked = await diagnostics.stage(
       "mcp-revoked-terminal",
       BUDGETS.mcpCleanup,
       "MCP_CLEANUP_UNCONFIRMED",
       () => peer.terminal,
     );
+    // Go asks its members to leave before it closes the connector, so an adapter
+    // that heard the Stop, answered its calls and left ends with 0. It ends with
+    // 1 where the connection was lost or it could not leave.
     expecting("ADAPTER_END_UNEXPECTED", () =>
-      assert.deepEqual(revoked, { code: 1, signal: null }),
+      assert.deepEqual(revoked, { code: 0, signal: null }),
     );
     observations.push({
       stage: "current-authority-withdrawal",
       status: "connector-stopped",
     });
-    await peer.close(1);
+    await peer.close();
+    // No later call reaches the folder: while the core still runs, whoever starts
+    // the adapter again on the same launch file gets none that serves a tool.
+    diagnostics.step("WITHDRAWN_CONNECTOR_REFUSAL");
+    const withdrawn = spawnPeer(launchFile);
+    await diagnostics.stage(
+      "mcp-withdrawn-refusal",
+      BUDGETS.initialize,
+      "MCP_STARTUP_TERMINAL_UNKNOWN",
+      () => withdrawn.requireStartupFailure(),
+    );
+    await withdrawn.close(1);
+    observations.push({ stage: "withdrawn-connector-refused" });
     diagnostics.step("HOST_CLOSE");
     await closeHost();
     // One new connection to a known closed selected backend must fail. No tool
