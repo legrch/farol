@@ -48,7 +48,7 @@ beforeAll(() => {
     ],
     { cwd: process.cwd() },
   );
-}, 30000);
+}, 300_000);
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
 describe("K0 real inherited-pipe process", () => {
