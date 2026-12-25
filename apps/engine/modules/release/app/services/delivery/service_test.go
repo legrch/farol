@@ -127,7 +127,13 @@ type unpacked struct {
 
 func (u unpacked) Remove() error { return u.machine.step("remove package") }
 
-func (m *machine) Pending(string) (*delivery.Intent, error) { return m.pending, m.fails["pending"] }
+// Pending has its own failure while there is no record yet.
+func (m *machine) Pending(string) (*delivery.Intent, error) {
+	if m.pending == nil {
+		return nil, m.fails["no pending"]
+	}
+	return m.pending, m.fails["pending"]
+}
 
 func (m *machine) Begin(_ string, intent delivery.Intent) error {
 	step := "begin " + string(intent.Folder.Step)

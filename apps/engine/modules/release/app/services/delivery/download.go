@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/download"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
 )
 
@@ -30,6 +31,14 @@ func (s *Service) Download(ctx context.Context, command DownloadCommand) (*Downl
 	chosen := s.candidate
 	if chosen == nil || chosen.Manifest.BuildID != command.BuildID {
 		return nil, delivery.Refuse(delivery.CandidateMissing)
+	}
+	if s.opened != nil {
+		return nil, &delivery.Failure{Code: delivery.PackageRefused, Reason: string(download.ReasonHandle)}
+	}
+	// A record that is there is all that names the folder of its download. It is
+	// Reconcile's, and never written over.
+	if pending, err := s.Records.Pending(command.Root); err != nil || pending != nil {
+		return nil, delivery.Uncertain(delivery.StagingUnknown)
 	}
 	m := chosen.Manifest
 	producer, err := s.Processes.Self(ctx)

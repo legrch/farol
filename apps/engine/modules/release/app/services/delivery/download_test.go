@@ -98,3 +98,49 @@ func TestAProducerThatCannotNameItselfDownloadsNothing(t *testing.T) {
 	fails(t, err, delivery.ProducerUnidentified, false)
 	m.took(t)
 }
+
+func TestADownloadLeavesTheRecordOfAnotherAlone(t *testing.T) {
+	m := newMachine()
+	s := m.found(t)
+	m.fails["bring"], m.fails["retire"] = download.Refuse(selection.NetworkFailure, ""), errDisk
+	_, err := s.Download(t.Context(), DownloadCommand{Root: root, BuildID: "build"})
+	fails(t, err, delivery.StagingUnknown, true)
+	first := m.pending
+	if first == nil || len(m.folders) != 1 {
+		t.Fatal("the first download left nothing to protect")
+	}
+	clear(m.fails)
+	m.steps = nil
+	s.ID = func() string { return "fedcba9876543210fedcba9876543210" }
+	_, err = s.Download(t.Context(), DownloadCommand{Root: root, BuildID: "build"})
+	fails(t, err, delivery.StagingUnknown, true)
+	m.took(t)
+	if m.pending != first || len(m.folders) != 1 {
+		t.Errorf("the first download's record is gone: %+v, %v", m.pending, m.folders)
+	}
+}
+
+func TestADownloadNeedsACertainAbsenceOfARecord(t *testing.T) {
+	m := newMachine()
+	s := m.found(t)
+	m.fails["no pending"] = errDisk
+	_, err := s.Download(t.Context(), DownloadCommand{Root: root, BuildID: "build"})
+	fails(t, err, delivery.StagingUnknown, true)
+	m.took(t)
+}
+
+func TestADownloadWaitsForTheOpenedPackage(t *testing.T) {
+	m := newMachine()
+	s := m.found(t)
+	if _, err := s.Verify(t.Context(), VerifyCommand{Root: root, Handle: root + "/kept", Manifest: release}); err != nil {
+		t.Fatal(err)
+	}
+	held := s.opened
+	m.steps = nil
+	_, err := s.Download(t.Context(), DownloadCommand{Root: root, BuildID: "build"})
+	fails(t, err, delivery.PackageRefused, false)
+	m.took(t)
+	if s.opened != held {
+		t.Error("the opened package is no longer held")
+	}
+}
