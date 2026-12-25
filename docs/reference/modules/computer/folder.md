@@ -128,6 +128,11 @@ Decided differences:
   `WORKSPACE_ROOT_CHANGED`. Nothing below them refuses for the saved pair: the
   browsing contract, the edit delivery and the native mutation only require it to
   be well formed.
+- A read that the approval does not let through, because none is published, it
+  ended or it does not cover the folder, answers `SETTINGS_UNAVAILABLE`: the
+  folder was not looked into. The desktop answered `WORKSPACE_READ_FAILED`, which
+  sent the owner to a folder with nothing wrong. A time-out, a lost answer and a
+  helper that failed are still failed reads.
 - An inspection that may not have reached its end can have renewed the approval.
   A check or a verification that meets one is unknown and records and withdraws
   nothing; the desktop recorded a failed check. List, search and the preview of

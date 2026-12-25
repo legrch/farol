@@ -24,9 +24,18 @@ func TestTheRefusalTablesAreTheDesktopsOwn(t *testing.T) {
 	if len(table.Cases) < 30 {
 		t.Fatal("rows are missing", len(table.Cases))
 	}
+	// Decided since: a read that the approval refuses is no failed read.
+	unapproved := map[string]bool{"AUTHORITY_CAPABILITY_DENIED": true, "AUTHORITY_PATH_DENIED": true}
 	for _, row := range table.Cases {
-		if got := Reads.Code(row.Name); got != row.Read {
-			t.Errorf("read %q: %s, the desktop %s", row.Name, got, row.Read)
+		want := row.Read
+		if unapproved[row.Name] {
+			if want != CodeReadFailed {
+				t.Fatal("the desktop no longer folds", row.Name, want)
+			}
+			want = CodeUnavailable
+		}
+		if got := Reads.Code(row.Name); got != want {
+			t.Errorf("read %q: %s, want %s", row.Name, got, want)
 		}
 		if got := Commands.Code(row.Name); got != row.Command {
 			t.Errorf("command %q: %s, the desktop %s", row.Name, got, row.Command)
@@ -53,6 +62,25 @@ func TestOnlyAKnownCauseKeepsItsCode(t *testing.T) {
 	}
 	if (&Failure{Code: CodeNotFound}).Error() != CodeNotFound {
 		t.Fatal("a failure does not name its code")
+	}
+}
+
+// Whatever the approval's owner refuses a read with, it is not told as a folder
+// that could not be read. A failure of the read itself is.
+func TestOnlyAFailedReadIsToldAsOne(t *testing.T) {
+	for _, code := range []string{
+		"COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "COMPUTER_APPROVAL_STORE_UNAVAILABLE", "COMPUTER_APPROVAL_NOT_FOUND",
+		"COMPUTER_APPROVAL_INVALID", "AUTHORITY_OWNER_MISMATCH", "AUTHORITY_COMPUTER_MISMATCH", "AUTHORITY_EXPIRED",
+		"AUTHORITY_CAPABILITY_DENIED", "AUTHORITY_PATH_DENIED",
+	} {
+		if got := Reads.Code(Causes.Code(code)); got != CodeUnavailable {
+			t.Error(code, got)
+		}
+	}
+	for _, code := range []string{"WORKSPACE_HELPER_FAILED", "WORKSPACE_RACE_DETECTED", "WORKSPACE_REQUEST_CANCELLED", CodeReadFailed} {
+		if got := Reads.Code(Causes.Code(code)); got != CodeReadFailed {
+			t.Error(code, got)
+		}
 	}
 }
 

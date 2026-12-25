@@ -191,6 +191,24 @@ describe("failure mappers", () => {
       error: code,
     });
   });
+  const unapproved = [
+    "COMPUTER_AUTHORITY_STORE_UNAVAILABLE",
+    "COMPUTER_APPROVAL_STORE_UNAVAILABLE",
+    "COMPUTER_APPROVAL_NOT_FOUND",
+    "COMPUTER_APPROVAL_INVALID",
+    "AUTHORITY_OWNER_MISMATCH",
+    "AUTHORITY_COMPUTER_MISMATCH",
+    "AUTHORITY_EXPIRED",
+    "AUTHORITY_CAPABILITY_DENIED",
+    "AUTHORITY_PATH_DENIED",
+  ];
+  it.each(unapproved)("no read was tried under %s", (code) => {
+    const { commands } = build();
+    expect(commands.workspaceReadFailure(code)).toEqual({
+      ok: false,
+      error: "SETTINGS_UNAVAILABLE",
+    });
+  });
   it.each(["", "WORKSPACE_MUTATION_CONFLICT", "anything"])(
     "a read folds %j into WORKSPACE_READ_FAILED",
     (code) => {
@@ -215,7 +233,9 @@ describe("failure mappers", () => {
     const accepted = new Set<string>(failure.shape.error.options);
     const { commands } = build();
     const emitted = [
-      ...read.map((code) => commands.workspaceReadFailure(code)),
+      ...[...read, ...unapproved].map((code) =>
+        commands.workspaceReadFailure(code),
+      ),
       ...["", "WORKSPACE_MUTATION_CONFLICT", "anything"].map((code) =>
         commands.workspaceReadFailure(code),
       ),
@@ -417,11 +437,11 @@ describe("list", () => {
     const { commands } = build({ settings: settingsAt(root) });
     await expect(
       commands.listOwnerWorkspace(5, target(root), null, "."),
-    ).resolves.toEqual({ ok: false, code: "WORKSPACE_READ_FAILED" });
+    ).resolves.toEqual({ ok: false, code: "SETTINGS_UNAVAILABLE" });
     expect(warn).not.toHaveBeenCalled();
     await expect(
       commands.listOwnerWorkspace(5, target(root), null, ".", "settings.list"),
-    ).resolves.toEqual({ ok: false, code: "WORKSPACE_READ_FAILED" });
+    ).resolves.toEqual({ ok: false, code: "SETTINGS_UNAVAILABLE" });
     expect(JSON.parse(String(warn.mock.calls[0]![1]))).toMatchObject({
       action: "settings.list",
       stage: "go-unavailable",

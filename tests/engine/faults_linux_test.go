@@ -451,7 +451,7 @@ func (c *checks) press(e *engine, operation string) string {
 
 // asked is the owner's press of the button: pressed again for a moment while
 // another change is still under way. A re-check reads the folder under the
-// published approval, so before that is restored it is refused as unread, and it
+// published approval, so before that is restored it is refused without a read, and it
 // is pressed again once the window shows the approval. Not sooner: a press that
 // holds the authority has the restoring refused until the window asks again.
 func (c *checks) asked(e *engine) string {
@@ -460,7 +460,7 @@ func (c *checks) asked(e *engine) string {
 	for {
 		e.asks++
 		said := c.press(e, "change-"+strconv.Itoa(e.asks))
-		unread := c.f.name == "re-check" && said == "refused WORKSPACE_READ_FAILED"
+		unread := c.f.name == "re-check" && said == "refused SETTINGS_UNAVAILABLE"
 		if !unread && said != "refused AUTHORITY_CHANGE_IN_PROGRESS" || time.Now().After(deadline) {
 			return said
 		}

@@ -65,11 +65,24 @@ func (t Table) Code(code string) string {
 	return t.Fallback
 }
 
-// Reads maps the refusals of an inspection, a list, a search and a snapshot.
+// Reads maps the refusals of an inspection, a list, a search and a snapshot. An
+// approval that is not in force, or does not cover the read, is no failed read:
+// the folder was not looked into, and nothing is wrong with it.
 var Reads = Table{
 	Kept: []string{
 		CodePathRefused, CodeRootChanged, CodeNotFound, "WORKSPACE_NOT_A_FILE",
 		"WORKSPACE_FILE_TOO_LARGE", "WORKSPACE_NOT_TEXT", "WORKSPACE_SEARCH_TIMEOUT",
+	},
+	Renamed: map[string]string{
+		"COMPUTER_AUTHORITY_STORE_UNAVAILABLE": CodeUnavailable,
+		"COMPUTER_APPROVAL_STORE_UNAVAILABLE":  CodeUnavailable,
+		"COMPUTER_APPROVAL_NOT_FOUND":          CodeUnavailable,
+		"COMPUTER_APPROVAL_INVALID":            CodeUnavailable,
+		"AUTHORITY_OWNER_MISMATCH":             CodeUnavailable,
+		"AUTHORITY_COMPUTER_MISMATCH":          CodeUnavailable,
+		"AUTHORITY_EXPIRED":                    CodeUnavailable,
+		"AUTHORITY_CAPABILITY_DENIED":          CodeUnavailable,
+		"AUTHORITY_PATH_DENIED":                CodeUnavailable,
 	},
 	Fallback: CodeReadFailed,
 }
@@ -116,6 +129,7 @@ var Mutations = Table{
 var Causes = Table{
 	Kept: []string{
 		"COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "COMPUTER_APPROVAL_STORE_UNAVAILABLE",
+		"COMPUTER_APPROVAL_NOT_FOUND", "COMPUTER_APPROVAL_INVALID",
 		"AUTHORITY_OWNER_MISMATCH", "AUTHORITY_COMPUTER_MISMATCH", "AUTHORITY_EXPIRED",
 		"AUTHORITY_CAPABILITY_DENIED", "AUTHORITY_PATH_DENIED", CodePathRefused, CodeRootChanged, CodeNotFound,
 		"WORKSPACE_RACE_DETECTED", "WORKSPACE_HELPER_FAILED", "WORKSPACE_REQUEST_CANCELLED",
