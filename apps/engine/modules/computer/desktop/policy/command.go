@@ -28,6 +28,8 @@ type Asked struct {
 	Kind, Now string
 	Revision  *uint64
 	Input     []byte
+	// BuildID is the running build, which no request names.
+	BuildID string
 }
 
 // routeKind approves one Task route.
@@ -65,64 +67,70 @@ func shown(c *service.ChangeCommand) { c.Require = func(*document.Object) bool {
 func hasHost(held *document.Object) bool { return held.At("nativeHosts.codex") != nil }
 
 // edits are the kinds the write makes itself, from the parsed input.
-var edits = map[string]func(input *document.Object, now string) (service.ChangeCommand, error){
+var edits = map[string]func(input *document.Object, asked Asked) (service.ChangeCommand, error){
 	// The owner's word that the saved settings are what he wants.
-	"keep": func(*document.Object, string) (service.ChangeCommand, error) {
+	"keep": func(*document.Object, Asked) (service.ChangeCommand, error) {
 		same := func(held *document.Object) (*document.Object, error) { return held, nil }
 		return service.ChangeCommand{Rule: same, SkipUnchanged: true, Keep: true}, nil
 	},
-	"general": func(in *document.Object, _ string) (service.ChangeCommand, error) {
+	"general": func(in *document.Object, _ Asked) (service.ChangeCommand, error) {
 		return service.ChangeCommand{Edit: settings.General(in)}, nil
 	},
-	"visitStep": func(in *document.Object, _ string) (service.ChangeCommand, error) {
+	"visitStep": func(in *document.Object, _ Asked) (service.ChangeCommand, error) {
 		return service.ChangeCommand{Edit: settings.Visit(in.Text("step"))}, nil
 	},
-	// The desktop measures whether setup is complete: it holds the live proof.
-	"journey": func(in *document.Object, _ string) (service.ChangeCommand, error) {
-		complete, dismissed := in.Flag("complete"), in.Flag("dismissed")
-		return service.ChangeCommand{Edit: settings.Journey(in.Text("currentStep"), dismissed),
-			Finishing: dismissed, Proof: func(*document.Object) bool { return complete }}, nil
+	// The desktop states the sign-in it saw; the document says the rest.
+	"journey": func(in *document.Object, asked Asked) (service.ChangeCommand, error) {
+		var seen settings.SignIn
+		if stated := in.At("signIn"); stated != nil {
+			if err := onto(stated, &seen); err != nil {
+				return service.ChangeCommand{}, err
+			}
+		}
+		dismissed := in.Flag("dismissed")
+		return service.ChangeCommand{Edit: settings.Journey(in.Text("currentStep"), dismissed), Finishing: dismissed,
+			Proof: func(held *document.Object) bool { return settings.Complete(held, seen, asked.BuildID) }}, nil
 	},
-	"observeChatGpt": func(in *document.Object, now string) (service.ChangeCommand, error) {
+	"observeChatGpt": func(in *document.Object, asked Asked) (service.ChangeCommand, error) {
 		var seen settings.Sighting
 		if err := onto(in.At("observation"), &seen); err != nil {
 			return service.ChangeCommand{}, err
 		}
-		return service.ChangeCommand{Edit: settings.Observe(seen, now, in.Flag("preserve"))}, nil
+		return service.ChangeCommand{Edit: settings.Observe(seen, asked.Now, in.Flag("preserve"))}, nil
 	},
-	"codexHost": func(in *document.Object, now string) (service.ChangeCommand, error) {
+	"codexHost": func(in *document.Object, asked Asked) (service.ChangeCommand, error) {
 		var host settings.Host
 		// The controls go to the publications and into no saved record.
 		if err := onto(in.Without("taskSource").Without("taskControls"), &host); err != nil {
 			return service.ChangeCommand{}, err
 		}
 		host.TaskSource = in.At("taskSource")
-		return service.ChangeCommand{Edit: settings.RecordHost(host, now), Host: true}, nil
+		return service.ChangeCommand{Edit: settings.RecordHost(host, asked.Now), Host: true}, nil
 	},
-	"codexHostFailure": func(in *document.Object, _ string) (service.ChangeCommand, error) {
+	"codexHostFailure": func(in *document.Object, _ Asked) (service.ChangeCommand, error) {
 		return service.ChangeCommand{Edit: settings.HostFailed(in.Text("failure"), in.Text("version")), Host: true}, nil
 	},
-	"clearCodexHost": func(*document.Object, string) (service.ChangeCommand, error) {
+	"clearCodexHost": func(*document.Object, Asked) (service.ChangeCommand, error) {
 		return service.ChangeCommand{Edit: settings.ClearHost, Host: true}, nil
 	},
-	"codexLive": func(in *document.Object, now string) (service.ChangeCommand, error) {
+	"codexLive": func(in *document.Object, asked Asked) (service.ChangeCommand, error) {
 		var live settings.Live
 		if err := onto(in, &live); err != nil {
 			return service.ChangeCommand{}, err
 		}
-		return service.ChangeCommand{Edit: settings.RecordLive(live, now), Require: live.Names}, nil
+		return service.ChangeCommand{Edit: settings.RecordLive(live, asked.Now), Require: live.Names}, nil
 	},
-	"codexAgent": func(in *document.Object, now string) (service.ChangeCommand, error) {
-		return service.ChangeCommand{Edit: settings.RecordAgent(in, now),
+	"codexAgent": func(in *document.Object, asked Asked) (service.ChangeCommand, error) {
+		return service.ChangeCommand{Edit: settings.RecordAgent(in, asked.Now),
 			Require: func(held *document.Object) bool { return settings.Lineage(held, in) }}, nil
 	},
-	"codexAgentFailure": func(in *document.Object, _ string) (service.ChangeCommand, error) {
+	"codexAgentFailure": func(in *document.Object, _ Asked) (service.ChangeCommand, error) {
 		return service.ChangeCommand{Edit: settings.AgentFailed(in.Text("failure")), Require: hasHost}, nil
 	},
-	"codexLiveFailure": func(in *document.Object, _ string) (service.ChangeCommand, error) {
+	"codexLiveFailure": func(in *document.Object, _ Asked) (service.ChangeCommand, error) {
 		return service.ChangeCommand{Edit: settings.LiveFailed(in.Text("failure")), Require: hasHost}, nil
 	},
-	"clearCodexRoute": func(*document.Object, string) (service.ChangeCommand, error) {
+	"clearCodexRoute": func(*document.Object, Asked) (service.ChangeCommand, error) {
 		return service.ChangeCommand{Edit: settings.ClearRoute}, nil
 	},
 }
@@ -172,7 +180,7 @@ func Command(asked Asked) (Run, error) {
 		if option != nil {
 			option(&command)
 		}
-	} else if command, err = edit(input, asked.Now); err != nil {
+	} else if command, err = edit(input, asked); err != nil {
 		return nil, err
 	}
 	command.Revision = asked.Revision
