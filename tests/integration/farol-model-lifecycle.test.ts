@@ -15,6 +15,7 @@ import {
   type FarolModelLifecycleOptions,
   type FarolModelRotatePorts,
 } from "../../src/apps/desktop/farol-model-lifecycle";
+import { FarolModelRuntimeState } from "../../src/apps/desktop/farol-model-runtime-state";
 
 const roots: string[] = [];
 const lifecycles: FarolModelLifecycle[] = [];
@@ -95,6 +96,30 @@ async function postTurn(
 }
 
 /**
+ * A state root whose recorded port only this file uses. A port that a listener
+ * on port 0 was given goes to any other process as soon as it is closed, and the
+ * test files run beside each other. This one lies below every range that the
+ * system hands out by itself (32768 up on Linux, 49152 up on macOS), so once
+ * closed it stays closed.
+ */
+async function stateRootWithOwnPort(): Promise<
+  Readonly<{ stateRoot: string; port: number }>
+> {
+  const stateRoot = await disposableStateRoot();
+  for (;;) {
+    const port = 20_000 + Math.floor(Math.random() * 10_000);
+    try {
+      await closeServer(await occupyPortWithForeignHttp(port));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "EADDRINUSE") continue;
+      throw error;
+    }
+    await new FarolModelRuntimeState(stateRoot).persistPort(port);
+    return { stateRoot, port };
+  }
+}
+
+/**
  * A silent occupant: accepts connections and never answers. Its accepted
  * sockets are tracked so the test can close it promptly afterwards — an
  * aborted probe leaves its socket open on the occupant's side, and
@@ -157,29 +182,23 @@ describe("Farol Model endpoint lifecycle", () => {
   });
 
   it("starts and stops with the caller's own lifecycle, never autospawning in between", async () => {
-    const stateRoot = await disposableStateRoot();
+    const { stateRoot, port } = await stateRootWithOwnPort();
     const lifecycle = newLifecycle(stateRoot);
 
     await lifecycle.start();
     const listening = lifecycle.status();
     expect(listening.state).toBe("listening");
-    if (
-      listening.state !== "not_running" &&
-      listening.state !== "port_conflict"
-    ) {
-      expect(listening.port).toBeGreaterThan(0);
-    }
+    expect(lifecycleExpectedPort(lifecycle)).toBe(port);
     expect(await lifecycle.checkStatus()).toEqual(listening);
 
     await lifecycle.stop();
     expect(lifecycle.status()).toEqual({ state: "not_running" });
 
     // Stopped means stopped: nothing is listening on the persisted port.
-    const port = await lifecycle.runtimeState.persistedPort();
-    expect(port).toBeDefined();
+    expect(await lifecycle.runtimeState.persistedPort()).toBe(port);
     await expect(
       new Promise((resolve, reject) => {
-        const socket = net.connect({ host: "127.0.0.1", port: port! });
+        const socket = net.connect({ host: "127.0.0.1", port });
         socket.once("connect", () => {
           socket.destroy();
           reject(new Error("expected the port to be closed"));
@@ -233,12 +252,7 @@ describe("Farol Model endpoint lifecycle", () => {
   });
 
   it("tells a port held by something that is not this Farol from one that has since been vacated", async () => {
-    const stateRoot = await disposableStateRoot();
-    const warm = newLifecycle(stateRoot);
-    await warm.start();
-    const port = lifecycleExpectedPort(warm);
-    await warm.stop();
-
+    const { stateRoot, port } = await stateRootWithOwnPort();
     const occupier = await occupyPortWithForeignHttp(port);
     try {
       const lifecycle = newLifecycle(stateRoot, undefined, {
@@ -270,12 +284,7 @@ describe("Farol Model endpoint lifecycle", () => {
   });
 
   it("reports a silent occupant that accepts the connection but never answers as not this Farol", async () => {
-    const stateRoot = await disposableStateRoot();
-    const warm = newLifecycle(stateRoot);
-    await warm.start();
-    const port = lifecycleExpectedPort(warm);
-    await warm.stop();
-
+    const { stateRoot, port } = await stateRootWithOwnPort();
     const occupier = await occupyPort(port);
     try {
       const lifecycle = newLifecycle(stateRoot, undefined, {
@@ -1064,6 +1073,9 @@ describe("Farol Model endpoint lifecycle", () => {
     const lifecycle = newLifecycle(stateRoot);
     await lifecycle.start();
     const first = lifecycleExpectedPort(lifecycle);
+    expect(first).toBeGreaterThan(0);
+    // The first run records the port it was given.
+    expect(await lifecycle.runtimeState.persistedPort()).toBe(first);
     await lifecycle.start();
     expect(lifecycleExpectedPort(lifecycle)).toBe(first);
   });
