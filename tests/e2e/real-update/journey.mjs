@@ -269,15 +269,12 @@ async function downloadKilledOnce(context, from, to) {
   const { window, work, releases } = context;
   mac.publish(work, { releases, bytesPerSecond: 8_000_000 });
   await window.press("AXButton", "Download Update");
-  await until("a part of the archive is on the disk", 60, () => {
-    const folder = path.join(mac.updates, "github-updates");
-    return (
-      fs.existsSync(folder) &&
-      fs
-        .readdirSync(folder)
-        .some((name) => fs.statSync(path.join(folder, name)).size > 16_000_000)
-    );
-  });
+  const started = mac.archivesOnDisk();
+  await until("a part of the archive is on the disk", 60, () =>
+    Object.entries(mac.archivesOnDisk()).some(
+      ([name, size]) => !(name in started) && size > 16_000_000,
+    ),
+  );
   mac.sayRecords();
   kill(mac.desktop());
   for (const seconds of [1, 4, 10]) {

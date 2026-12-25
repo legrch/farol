@@ -1,5 +1,13 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { desktopIn, farolIn, requireDisposableMac } from "./mac.mjs";
+import {
+  archivesOnDisk,
+  desktopIn,
+  farolIn,
+  requireDisposableMac,
+} from "./mac.mjs";
 
 const app = "/Applications/Farol.app/Contents";
 const row = (pid, parent, command) => ({ pid, parent, command });
@@ -20,6 +28,27 @@ describe("the hosted Mac of the real update", () => {
     });
     expect(desktopIn(table.filter(({ pid }) => pid !== 1712))).toBeUndefined();
     expect(farolIn(table).map(({ pid }) => pid)).toEqual([1703, 1712, 1719]);
+  });
+
+  it("finds the archive of each search in its own download folder", () => {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), "real-update-"));
+    try {
+      expect(archivesOnDisk(path.join(folder, "absent"))).toEqual({});
+      const write = (name, bytes) => {
+        const file = path.join(folder, name);
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, Buffer.alloc(bytes));
+      };
+      write("download-a/github-updates/one.zip", 0);
+      write("download-b/github-updates/two.zip", 7);
+      write("operation/journal.json", 9);
+      expect(archivesOnDisk(folder)).toEqual({
+        "download-a/github-updates/one.zip": 0,
+        "download-b/github-updates/two.zip": 7,
+      });
+    } finally {
+      fs.rmSync(folder, { recursive: true, force: true });
+    }
   });
 
   it("starts on no machine but a disposable hosted one", () => {

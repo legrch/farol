@@ -433,6 +433,18 @@ export function sayRecords() {
   visit(updates, 1);
 }
 
+/** Every archive that Farol keeps or is writing, by its path, with its size.
+ * Each search has a download folder of its own. */
+export function archivesOnDisk(folder = updates) {
+  if (!fs.existsSync(folder)) return {};
+  return Object.fromEntries(
+    fs
+      .readdirSync(folder, { recursive: true })
+      .filter((name) => /^download-[^/]+\/github-updates\/[^/]+$/u.test(name))
+      .map((name) => [name, fs.statSync(path.join(folder, name)).size]),
+  );
+}
+
 export function readRecord(name) {
   try {
     return JSON.parse(fs.readFileSync(path.join(updates, name), "utf8"));
