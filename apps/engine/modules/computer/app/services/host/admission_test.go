@@ -97,6 +97,63 @@ func TestQuietStandsOnlyOverNothingUnderWay(t *testing.T) {
 	}
 }
 
+// An update asks as it closes the desktop or after a Quit closed it, and the
+// desktop answers for an Agent. What is entered, a configuration request and
+// facts that nobody told keep it back all the same.
+func TestTheQuietOfAnUpdate(t *testing.T) {
+	asks := func(s *Service) func() {
+		t.Helper()
+		result, err := s.Quiet(context.Background(), QuietCommand{Update: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result.Release
+	}
+	if asks(New(Dependencies{})) != nil {
+		t.Fatal("quiet before the first push")
+	}
+	for name, row := range map[string]struct {
+		snapshot Snapshot
+		entered  Kind
+		waits    bool
+	}{
+		"a ChatGPT task":     {entered: ChatTask, waits: true},
+		"a Codex host task":  {entered: CodexTask, waits: true},
+		"an edit":            {entered: Edit, waits: true},
+		"a settings request": {snapshot: Snapshot{Configuring: true}, waits: true},
+		"a Quit":             {snapshot: Snapshot{Quit: true}},
+		"a task at Quit":     {snapshot: Snapshot{Quit: true}, entered: ChatTask, waits: true},
+		"the update itself":  {snapshot: Snapshot{Update: true}},
+		"an Agent":           {snapshot: Snapshot{Agent: true}},
+	} {
+		s := open(t)
+		if row.entered != "" && enter(t, s, "one", row.entered) != Entered {
+			t.Fatal(name)
+		}
+		push(t, s, 2, row.snapshot)
+		// Quit alone never opens again.
+		under, after := Busy, Entered
+		if row.snapshot.Quit {
+			under, after = Closed, Closed
+		}
+		release := asks(s)
+		if (release == nil) != row.waits {
+			t.Fatal(name)
+		}
+		push(t, s, 3, Snapshot{})
+		if !row.waits {
+			if got := enter(t, s, "two", ChatTask); got != under {
+				t.Fatal(name, got)
+			}
+			release()
+		}
+		leave(t, s, "one")
+		if got := enter(t, s, "two", ChatTask); got != after {
+			t.Fatal("after", name, got)
+		}
+	}
+}
+
 func TestNothingEntersWhileAQuietStands(t *testing.T) {
 	s := open(t)
 	first, second := quiet(t, s), quiet(t, s)

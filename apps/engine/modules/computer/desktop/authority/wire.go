@@ -45,8 +45,14 @@ type Calls struct {
 	// Unchanged reports a change that would leave the settings as they are shown.
 	Unchanged func(context.Context, wire.SettingsDocumentChange) bool
 	// Desktop is what only the desktop knows, and Slot the connector's one task.
-	Desktop capability.ResumeDesktop
-	Slot    interface {
+	Desktop interface {
+		capability.ResumeDesktop
+		// QuietForUpdate holds every task and edit off until release; false where
+		// one of them or a configuration request is under way, or where that is
+		// not known. It never waits.
+		QuietForUpdate() (release func(), ok bool)
+	}
+	Slot interface {
 		capability.CheckSlot
 		Busy() bool
 	}
@@ -70,6 +76,8 @@ const (
 	codeRepeated   = "computer_authority_repeated"
 	codeInput      = "SETTINGS_INPUT_INVALID"
 	codeTransition = "AUTHORITY_CHANGE_IN_PROGRESS"
+	// codeWork refuses an update over work that is under way.
+	codeWork = "UPDATE_WORK_PENDING"
 )
 
 var names = map[capability.RecordStatus]string{
@@ -275,14 +283,28 @@ var holders = map[string]service.Holder{
 func (c Calls) hold(ctx context.Context, body wire.ComputerAuthorityHold) (*envelope.Outcome, error) {
 	answer := wire.ComputerAuthorityHeld{Status: "refused", Code: optional(codeTransition)}
 	var release func(service.Released)
-	// An update that a Quit applies is held after the Quit closed admission.
-	if body.Kind == "update" || !c.Desktop.Facts().Closed {
+	quiet, admitted := func() {}, false
+	if body.Kind != "update" {
+		admitted = !c.Desktop.Facts().Closed
+	} else if still, ok := c.Desktop.QuietForUpdate(); ok {
+		// Nothing begins until the update gives its hold back. One that a Quit
+		// applies is held after the Quit closed admission.
+		quiet, admitted = still, true
+	} else {
+		answer.Code = optional(codeWork)
+	}
+	if admitted {
 		if holder, reserves := holders[body.Kind]; reserves {
 			result, err := c.Authority.Hold(ctx, service.HoldCommand{Holder: holder})
 			if err != nil {
+				quiet()
 				return nil, err
 			}
-			release = result.Release
+			if result.Release == nil {
+				quiet()
+			} else {
+				release = func(done service.Released) { result.Release(done); quiet() }
+			}
 			answer.HeldBy, answer.Running = optional(string(result.HeldBy)), optional(string(result.Running))
 		} else if free, claimed := c.Slot.Hold(func() {}); claimed {
 			// Beside the checks that run under it. The owner's Stop or removal

@@ -67,7 +67,7 @@ type Service struct {
 	quit bool
 	// entries are the tasks and edits under way, by the desktop's operation.
 	entries map[string]Kind
-	// quiet counts the drains that hold every task and edit off.
+	// quiet counts the drains and updates that hold every task and edit off.
 	quiet int
 }
 

@@ -226,6 +226,15 @@ installed update holds it, `Change`, `Reserve` and a choice of a folder answer
 to its end, and an update that is called off opens the admission again. `Hold`
 does not refuse, because an update that a Quit applies is held after it.
 
+The hold of an update asks first for what Go counts of the desktop: over a task,
+an edit or a settings request under way, and before the first push, it is refused
+with `UPDATE_WORK_PENDING` and takes nothing. Granted, it admits no task and no
+edit until it is released. The desktop asks before it closes, so an update that
+has to wait disturbs no work, and tells Go before that of all that ended. Only the
+desktop knows, and refuses itself, a request in flight, an open preview, a start
+or a check of the Codex host or the connector, an Agent and an engine that is
+being replaced (`updateBlocker`).
+
 The desktop keeps no reservation of its own. What stays there admits its own work
 only: Quit and an installed update close it, and the window sends one connector
 command at a time.
@@ -284,7 +293,9 @@ same.
   answer is `entered`, `busy` or `closed`; only `entered` entered anything.
 - A quiet drain takes `Quiet` under the same lock as the entries: only where
   nothing is entered and no Agent or configuration request is under way, and
-  until the stop and its record end every new entry is `busy`.
+  until the stop and its record end every new entry is `busy`. The hold of an
+  update takes the same quiet, also over a closed desktop; the desktop answers
+  for an Agent itself.
 - The three methods are not `Concurrent`: they are served in the order they were
   sent and never refused for backpressure. Their handlers never block, but each is
   served after every earlier request that is not `Concurrent`, so a long call must

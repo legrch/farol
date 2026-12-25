@@ -707,6 +707,66 @@ describe("installed update host", () => {
     expect(h.reached).toHaveBeenCalled();
   });
 
+  it("closes and disturbs nothing while Go has work under way", async () => {
+    const f = fixture();
+    const order: string[] = [];
+    vi.spyOn(f.admission, "settled").mockImplementation(async () => {
+      order.push("settled");
+    });
+    const enters = vi.spyOn(f.admission, "enterUpdate");
+    const claims = vi.spyOn(f.tasks, "tryEnter");
+    vi.spyOn(f.ports.authority, "hold").mockImplementation(async (kind) => {
+      order.push(kind);
+      return { held: false, status: "refused", code: "UPDATE_WORK_PENDING" };
+    });
+    const host = createInstalledUpdateHost(f.ports);
+    hosts.push(host);
+    await host.initialize();
+    vi.mocked(f.ports.applyLayout).mockClear();
+    await expect(
+      f.runtime().acquireAdmission(async () => true),
+    ).resolves.toEqual({ ok: false, code: "UPDATE_WORK_PENDING" });
+    // What ended here is told before Go is asked.
+    expect(order).toEqual(["settled", "update"]);
+    expect(enters).not.toHaveBeenCalled();
+    expect(claims).not.toHaveBeenCalled();
+    expect(f.ports.applyLayout).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a settings request began", "UPDATE_WORK_PENDING"],
+    ["a task change began", "UPDATE_WORK_PENDING"],
+    ["Quit began", "UPDATE_WORK_PENDING"],
+    ["the settings became unreadable", "UPDATE_STATE_UNREADABLE"],
+  ])("gives the hold back where %s while Go was asked", async (what, code) => {
+    const f = fixture();
+    const release = vi.fn(async () => undefined);
+    let readable = true;
+    const configuration = f.ports.configuration;
+    const host = createInstalledUpdateHost({
+      ...f.ports,
+      configuration: () => (readable ? configuration() : null),
+    });
+    hosts.push(host);
+    vi.spyOn(f.ports.authority, "hold").mockImplementation(async () => {
+      if (what.startsWith("a settings"))
+        void f.admission.withConfigurationRequest(
+          () => new Promise<never>(() => undefined),
+        );
+      if (what.startsWith("a task")) f.tasks.tryEnter();
+      if (what.startsWith("Quit")) f.admission.beginQuit();
+      if (what.startsWith("the settings")) readable = false;
+      return { held: true, release };
+    });
+    const enters = vi.spyOn(f.admission, "enterUpdate");
+    await host.initialize();
+    await expect(
+      f.runtime().acquireAdmission(async () => true),
+    ).resolves.toEqual({ ok: false, code });
+    expect(release).toHaveBeenCalledOnce();
+    expect(enters).not.toHaveBeenCalled();
+  });
+
   it.each(["hold", "told"] as const)(
     "gives everything back where the question of %s is lost",
     async (lost) => {

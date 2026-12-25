@@ -34,9 +34,21 @@ type route struct {
 	asked int
 	// announces has a change announced and taken back before it is made.
 	announces bool
+	// working has something under way that an update waits for, and quiets counts
+	// what the updates that were let in still hold off.
+	working bool
+	quiets  int
 }
 
 func (r *route) Facts() capability.ResumeFacts { return r.facts }
+
+func (r *route) QuietForUpdate() (func(), bool) {
+	if r.working {
+		return nil, false
+	}
+	r.quiets++
+	return func() { r.quiets-- }, true
+}
 
 func (r *route) Change(ctx context.Context, command service.ChangeCommand) (*service.ChangeResult, error) {
 	r.asked++
@@ -246,6 +258,37 @@ func TestEachKindHoldsItsOwn(t *testing.T) {
 	}
 	if r.slot.Busy() {
 		t.Fatal("a refused check holds the slot")
+	}
+}
+
+// An update waits for what the desktop has under way before it takes anything,
+// and keeps new work off for as long as it is held.
+func TestAnUpdateIsHeldOverNothingUnderWay(t *testing.T) {
+	const update = `{"kind":"update"}`
+	r := &route{working: true}
+	calls := r.calls()
+	calls.HandedOff = func() string { return "some" }
+	got := ask[wire.ComputerAuthorityHeld](t, calls, "computer.authority.hold", update)
+	if got.Status != "refused" || text(got.Code) != "UPDATE_WORK_PENDING" || got.Id != nil || got.HeldBy != nil || got.HandedOff != nil || r.held.Holder != "" {
+		t.Fatal(got.Status, text(got.Code), r.held)
+	}
+	// The others ask for no quiet and take none.
+	if got := ask[wire.ComputerAuthorityHeld](t, calls, "computer.authority.hold", `{"kind":"agent"}`); got.Status != "done" || r.quiets != 0 {
+		t.Fatal(got.Status, r.quiets)
+	}
+	ask[wire.ComputerAuthorityReleased](t, calls, "computer.authority.release", `{"id":"hold"}`)
+	r.working = false
+	if got := ask[wire.ComputerAuthorityHeld](t, calls, "computer.authority.hold", update); got.Status != "done" || r.quiets != 1 {
+		t.Fatal(got.Status, r.quiets)
+	}
+	ask[wire.ComputerAuthorityReleased](t, calls, "computer.authority.release", `{"id":"hold"}`)
+	if r.quiets != 0 || len(r.released) != 2 {
+		t.Fatal(r.quiets, r.released)
+	}
+	// The reservation is another's: the work it kept off goes on.
+	r.refuses = true
+	if got := ask[wire.ComputerAuthorityHeld](t, calls, "computer.authority.hold", update); got.Status != "refused" || text(got.Code) != codeTransition || r.quiets != 0 {
+		t.Fatal(got.Status, text(got.Code), r.quiets)
 	}
 }
 

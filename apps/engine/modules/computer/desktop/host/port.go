@@ -100,8 +100,14 @@ func (d Desktop) Facts() capability.ResumeFacts {
 
 // Quiet holds tasks and edits off until release; false where something is under
 // way or nothing is admitted.
-func (d Desktop) Quiet() (func(), bool) {
-	held, err := d.Owner.Quiet(context.Background(), app.QuietCommand{})
+func (d Desktop) Quiet() (func(), bool) { return d.quiet(app.QuietCommand{}) }
+
+// QuietForUpdate is Quiet as an installed update asks for it: also over a closed
+// desktop, and without asking about an Agent.
+func (d Desktop) QuietForUpdate() (func(), bool) { return d.quiet(app.QuietCommand{Update: true}) }
+
+func (d Desktop) quiet(command app.QuietCommand) (func(), bool) {
+	held, err := d.Owner.Quiet(context.Background(), command)
 	if err != nil || held.Release == nil {
 		return nil, false
 	}
