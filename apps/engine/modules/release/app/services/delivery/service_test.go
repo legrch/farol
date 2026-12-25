@@ -218,7 +218,9 @@ func (m *machine) Self(context.Context) (delivery.Producer, error) {
 	return delivery.Producer{PID: 9, Start: "start"}, m.fails["self"]
 }
 
-func (m *machine) Ended(context.Context, int64) bool { return !m.alive }
+func (m *machine) Ended(_ context.Context, pid, written int64) bool {
+	return !m.alive && pid == m.pending.Folder.Producer.PID && written == m.pending.Written
+}
 
 func (m *machine) Select(delivery.Image) { _ = m.step("select") }
 

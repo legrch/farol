@@ -75,10 +75,12 @@ func (f *Folder) Claimable() bool {
 
 // Intent is the record that a download began. It is written before anything is
 // made or asked, and goes when the update is ready or nothing is left of it.
-// Folder is nil in the record of an old release.
+// Folder is nil in the record of an old release. Written is when the record that
+// was read had been written, in milliseconds; the record itself does not say it.
 type Intent struct {
 	BuildID, ArchiveSHA256 string
 	Folder                 *Folder
+	Written                int64
 }
 
 // For is whether the intent is that of the release.

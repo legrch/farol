@@ -38,7 +38,7 @@ func (s *Service) Reconcile(ctx context.Context, command ReconcileCommand) (*Rec
 	if err != nil || intent == nil {
 		return nil, delivery.Uncertain(delivery.StagingUnknown)
 	}
-	if !intent.Folder.Claimable() || !s.Processes.Ended(ctx, intent.Folder.Producer.PID) {
+	if !intent.Folder.Claimable() || !s.Processes.Ended(ctx, intent.Folder.Producer.PID, intent.Written) {
 		return nil, delivery.Uncertain(delivery.ProducerUnconfirmed)
 	}
 	if err := s.remove(ctx, command.Root, *intent.Folder); err != nil {

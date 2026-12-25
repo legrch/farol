@@ -61,7 +61,7 @@ func encode(value any) ([]byte, error) {
 
 // Pending is the record of the download that began.
 func (r *Repo) Pending(root string) (*delivery.Intent, error) {
-	data, err := r.read(root, intentFile)
+	data, written, err := r.read(root, intentFile)
 	if err != nil || data == nil {
 		return nil, err
 	}
@@ -69,7 +69,7 @@ func (r *Repo) Pending(root string) (*delivery.Intent, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := &delivery.Intent{BuildID: record.BuildID, ArchiveSHA256: record.ArchiveSHA256}
+	out := &delivery.Intent{BuildID: record.BuildID, ArchiveSHA256: record.ArchiveSHA256, Written: written.UnixMilli()}
 	if d := record.Download; d != nil {
 		if d.Producer.ProcessStart == nil {
 			return nil, codec.Invalid

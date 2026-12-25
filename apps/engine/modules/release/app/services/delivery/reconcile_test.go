@@ -17,7 +17,7 @@ const (
 func abandoned() *machine {
 	m := newMachine()
 	is := made
-	m.pending = &delivery.Intent{Folder: &delivery.Folder{Step: delivery.Verifying, ID: name, Producer: delivery.Producer{PID: 9}, Identity: &is}}
+	m.pending = &delivery.Intent{Written: 5, Folder: &delivery.Folder{Step: delivery.Verifying, ID: name, Producer: delivery.Producer{PID: 9}, Identity: &is}}
 	m.folders[folderName] = repo.DeliveryFound{Identity: made, Private: true}
 	return m
 }

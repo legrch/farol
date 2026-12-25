@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 )
@@ -36,7 +37,13 @@ func TestADownloadIsRecordedAsTheDesktopReadsIt(t *testing.T) {
 		if got := content(t, root, intentFile); got != step.want {
 			t.Errorf("record = %s", got)
 		}
-		if got, err := r.Pending(root); err != nil || !reflect.DeepEqual(*got, intent) {
+		at := time.Date(2026, time.November, 20, 10, 0, 0, 0, time.UTC)
+		if err := os.Chtimes(filepath.Join(root, intentFile), at, at); err != nil {
+			t.Fatal(err)
+		}
+		want := intent
+		want.Written = at.UnixMilli()
+		if got, err := r.Pending(root); err != nil || !reflect.DeepEqual(*got, want) {
 			t.Errorf("read back %+v, %v", got, err)
 		}
 	}

@@ -29,6 +29,24 @@ func TestLiveness(t *testing.T) {
 	}
 }
 
+func TestAProcessBeganAfterAFileInEveryZone(t *testing.T) {
+	for name, row := range map[string]struct {
+		seen Seen
+		want bool
+	}{
+		"a failed look":       {Seen{Present: true, StartedAt: at(1000 + 2*zoneSpan)}, false},
+		"no such process":     {Seen{Known: true, StartedAt: at(1000 + 2*zoneSpan)}, false},
+		"no start":            {Seen{Known: true, Present: true}, false},
+		"before it":           {Seen{Known: true, Present: true, StartedAt: at(500)}, false},
+		"later by every zone": {Seen{Known: true, Present: true, StartedAt: at(1000 + zoneSpan)}, false},
+		"later than any zone": {Seen{Known: true, Present: true, StartedAt: at(1001 + zoneSpan)}, true},
+	} {
+		if got := row.seen.StartedAfter(1000); got != row.want {
+			t.Errorf("%s = %v", name, got)
+		}
+	}
+}
+
 func TestJudgeLetsGoOnlyWhatHasEnded(t *testing.T) {
 	for _, step := range []Step{Announced, Listed} {
 		for _, owner := range []Liveness{Unknown, Live, Ended} {

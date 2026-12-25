@@ -8,6 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/lease"
 )
 
 var _ client.DeliveryProcesses = (*Extractions)(nil)
@@ -21,9 +22,13 @@ func (e *Extractions) Self(ctx context.Context) (delivery.Producer, error) {
 	return delivery.Producer{PID: own.PID, Start: *own.Started}, nil
 }
 
-// Ended is whether there is no process of that id. A start that reads otherwise
-// proves nothing: it may have been written in another zone.
-func (e *Extractions) Ended(ctx context.Context, pid int64) bool {
-	_, present, err := e.start(ctx, pid)
-	return err == nil && !present && pid != e.own
+// Ended is whether the process of that id that wrote a record is no more: there is
+// none, or one that began after it. A start that only reads otherwise proves
+// nothing: it may have been written in another zone.
+func (e *Extractions) Ended(ctx context.Context, pid, written int64) bool {
+	now, present, err := e.start(ctx, pid)
+	if err != nil || pid == e.own {
+		return false
+	}
+	return !present || lease.Seen{Known: true, Present: true, StartedAt: now.StartedAt}.StartedAfter(written)
 }

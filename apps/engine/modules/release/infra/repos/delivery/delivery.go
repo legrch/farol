@@ -13,6 +13,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -89,42 +90,43 @@ func (r *Repo) write(root, name string, data []byte) error {
 }
 
 // read is the record of that name; nil without an error only when there is none.
-func (r *Repo) read(root, name string) ([]byte, error) {
+// The time is when those bytes were written.
+func (r *Repo) read(root, name string) ([]byte, time.Time, error) {
 	directory, err := stage.Private(root)
 	if err != nil {
-		return nil, err
+		return nil, time.Time{}, err
 	}
 	defer func() { _ = directory.Close() }()
 	at := int(directory.Fd())
 	fd, err := unix.Openat(at, name, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if errors.Is(err, unix.ENOENT) {
-		return nil, nil
+		return nil, time.Time{}, nil
 	} else if err != nil {
-		return nil, err
+		return nil, time.Time{}, err
 	}
 	file := os.NewFile(uintptr(fd), name)
 	// It was only read.
 	defer func() { _ = file.Close() }()
 	var before, after, named unix.Stat_t
 	if err := unix.Fstat(fd, &before); err != nil {
-		return nil, err
+		return nil, time.Time{}, err
 	}
 	if before.Mode&unix.S_IFMT != unix.S_IFREG || before.Mode&0o077 != 0 || before.Nlink != 1 ||
 		int(before.Uid) != os.Getuid() || before.Size > codec.MaxRecordBytes {
-		return nil, codec.Invalid
+		return nil, time.Time{}, codec.Invalid
 	}
 	// One byte more shows a file that grew.
 	data, err := io.ReadAll(io.LimitReader(file, before.Size+1))
 	if err != nil {
-		return nil, err
+		return nil, time.Time{}, err
 	}
 	if err := errors.Join(unix.Fstat(fd, &after), unix.Fstatat(at, name, &named, unix.AT_SYMLINK_NOFOLLOW)); err != nil {
-		return nil, err
+		return nil, time.Time{}, err
 	}
 	if int64(len(data)) != before.Size || !same(before, after) || !same(before, named) {
-		return nil, codec.Invalid
+		return nil, time.Time{}, codec.Invalid
 	}
-	return data, nil
+	return data, time.Unix(before.Mtim.Unix()), nil
 }
 
 func same(a, b unix.Stat_t) bool {

@@ -117,14 +117,14 @@ func TestOnlyOnesOwnRecordIsRead(t *testing.T) {
 		if err := prepare(filepath.Join(root, "a.json")); err != nil {
 			t.Fatal(err)
 		}
-		if data, err := r.read(root, "a.json"); err == nil {
+		if data, _, err := r.read(root, "a.json"); err == nil {
 			t.Errorf("%s was read: %q", name, data)
 		}
 		if r.absent(root, "a.json") {
 			t.Errorf("%s is absent", name)
 		}
 	}
-	if data, err := New().read(updateRoot(t), "a.json"); data != nil || err != nil {
+	if data, _, err := New().read(updateRoot(t), "a.json"); data != nil || err != nil {
 		t.Errorf("no record: %q, %v", data, err)
 	}
 }
