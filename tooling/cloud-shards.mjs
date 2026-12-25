@@ -193,7 +193,6 @@ export const fileSeconds = Object.freeze({
   "tests/unit/farol-model-report-identity.test.mjs": 6,
   "tests/unit/go-backend-build.test.mjs": 54,
   "tests/unit/operations-log.test.ts": 12,
-  "tests/unit/owner-beta-update-pair.test.mjs": 4,
 });
 
 function laneOf(name) {

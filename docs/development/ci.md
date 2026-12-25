@@ -72,7 +72,7 @@ Nothing lists the files of a part: every file of the selection goes to one of
 them, the longest first onto the lightest, by the estimates of
 `tooling/cloud-shards.mjs`; a file without an estimate, a new one included,
 counts as a short one. A file that lasts minutes costs its part its whole time,
-any other one half, because two run at a time. Within a part the ordinary files
+any other one half, because most groups run two at a time. Within a part the ordinary files
 are dealt out over groups of at most 64, so that long neighbours by name do not
 meet in one group and its time limit. A part is
 `--scope=cloud --part=<number>/3` of the same entry point, with the same time
