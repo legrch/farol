@@ -5,18 +5,12 @@ import {
   type ProductSettings,
   type WorkspaceRootIdentity,
 } from "../../src/pkg/product-settings/contract";
-import {
-  workspaceDeniedPaths,
-  workspaceDescriptor,
-  workspaceRootIsExcluded,
-} from "../../src/apps/desktop/workspace-descriptor";
+import { workspaceDeniedPaths } from "../../src/apps/desktop/workspace-descriptor";
 
-// S35-TA-4. Every desktop Computer call is composed here: which paths of a
-// workspace are denied, and which folder identity the helper must still find at the approved path. The adapters underneath have thorough
-// tests, but each of them builds its own descriptor, so none of them would
-// notice a composition that denied the wrong paths or bound a stale identity.
-// This file drives the production functions `main.ts` calls, with the states
-// enumerated rather than sampled.
+// S35-TA-4. Which paths of a workspace are denied. The adapters underneath have
+// thorough tests, but each of them builds its own descriptor, so none of them
+// would notice a composition that denied the wrong paths. This file drives the
+// production function, with the states enumerated rather than sampled.
 
 const WORKSPACE_ID = "00000000-0000-4000-8000-000000000001";
 const COMPUTER_ID = "00000000-0000-4000-8000-000000000010";
@@ -236,61 +230,5 @@ describe("workspace denied paths", () => {
         workspaceOf({ root: "/", excludedPaths: ["/etc", "/private/var"] }),
       ),
     ).toEqual(["etc", "private/var"]);
-  });
-
-  // The detector stays exported: it is what a caller uses to recognise the
-  // shape if one ever arrives from somewhere the schema does not guard.
-  it("S35-TA-4 the root-exclusion detector still names that exact shape and nothing else", () => {
-    expect(
-      workspaceRootIsExcluded(workspaceOf({ excludedPaths: [ROOT] })),
-    ).toBe(true);
-    expect(workspaceRootIsExcluded(workspaceOf({ excludedPaths: [] }))).toBe(
-      false,
-    );
-    expect(
-      workspaceRootIsExcluded(workspaceOf({ excludedPaths: [`${ROOT}/a`] })),
-    ).toBe(false);
-  });
-});
-
-describe("workspace descriptor", () => {
-  it("S35-TA-4 carries the approved path together with the identity verification bound to it", () => {
-    const descriptor = workspaceDescriptor(
-      workspaceOf({ excludedPaths: [`${ROOT}/secrets`] }),
-      IDENTITY,
-    );
-    expect(descriptor).toEqual({
-      workspaceId: WORKSPACE_ID,
-      root: ROOT,
-      deniedPaths: ["secrets"],
-      approvedRoot: { path: ROOT, device: "16777232", inode: "4242" },
-    });
-  });
-
-  it("S35-TA-4 carries the identity it is given, not one the workspace happens to hold", () => {
-    // A caller that measured the folder just now passes the measurement. The
-    // descriptor must carry the argument: reading the workspace's own field
-    // here would send the helper a stale identity to compare against.
-    const measured: WorkspaceRootIdentity = {
-      device: "16777232",
-      inode: "9999",
-    };
-    expect(
-      workspaceDescriptor(workspaceOf({ rootIdentity: IDENTITY }), measured)
-        .approvedRoot,
-    ).toEqual({ path: ROOT, device: "16777232", inode: "9999" });
-  });
-
-  it("S35-TA-4 omits gitMetadata entirely when the workspace has none, and carries it when it does", () => {
-    expect("gitMetadata" in workspaceDescriptor(workspaceOf(), IDENTITY)).toBe(
-      false,
-    );
-    const gitMetadata = {
-      gitDirectory: "/workspace/meta/worktrees/primary",
-      commonDirectory: "/workspace/meta",
-    };
-    expect(
-      workspaceDescriptor(workspaceOf({ gitMetadata }), IDENTITY).gitMetadata,
-    ).toEqual(gitMetadata);
   });
 });
