@@ -203,7 +203,7 @@ func (r *nativeRuntime) startConnection(area *authorityArea) {
 	r.authority = area.calls(r.connectionCommanded)
 	// A settled read of the settings waits for a change under way too.
 	r.document.Changing = func() bool { return reservation.Held(context.Background()) }
-	r.connecting = connectiondesktop.Calls{Connection: r.connection, State: r.document.Shown, Claim: r.document.Claim}
+	r.connecting = connectiondesktop.Calls{Connection: r.connection, State: r.document.Shown, HandedOff: r.handedOff(), Claim: r.document.Claim}
 }
 
 // connectionMoved ends the waits of the window: a file mark moved.

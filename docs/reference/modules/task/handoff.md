@@ -298,6 +298,28 @@ journal until a current route reads it. Nothing of it is saved. Without a grant
 read in this run, as after a restart of the engine with the route already gone,
 there is no way: `canStop` is false and a stop answers `TASK_UNAVAILABLE`.
 
+## Updates and restarts
+
+An installed update waits for a task that no Chat turn started and that is not
+seen at its end. The engine reads the journal and answers one of three with the
+hold of an update, and again once it stopped the connector for it (`handedOff`):
+
+- `none`: no such task is there, or no journal was ever begun;
+- `some`: one has a pending operation, runs, or its lifecycle is not known;
+- `unknown`: the journal cannot be read, or its last write may not have arrived.
+
+The last two refuse the update with `UPDATE_TASK_ROUTE_NEEDS_DRAIN`, which says
+that a task was not idle or its state could not be read. Nothing is installed, a
+connector that was stopped is given back, and the update may be asked for again.
+A journal that stays unreadable therefore keeps holding updates back. A Chat task
+is not among these and keeps its own rules. An engine that says nothing of them
+holds nothing back.
+
+The owner cannot restart an engine that runs: his button starts one that was lost
+and given up on. No start of a lost engine asks for these tasks or waits for
+them, for the journal belongs to the engine that is gone. A Quit does not wait
+for them either.
+
 ## What the grant offers
 
 Create and continue need the message proof of the published Codex, stop needs its

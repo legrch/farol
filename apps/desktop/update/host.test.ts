@@ -504,6 +504,52 @@ describe("installed update host", () => {
       expect(h.transition.current()).not.toBeNull();
     });
 
+    it.each(["some", "unknown"] as const)(
+      "is not stopped while a handed-off task is %s under the hold",
+      async (handedOff) => {
+        const h = await admitted(done);
+        const release = vi.fn(async () => undefined);
+        vi.spyOn(h.ports.authority, "hold").mockResolvedValue({
+          held: true,
+          release,
+          handedOff,
+        });
+        expect(await h.acquire()).toEqual({
+          ok: false,
+          code: "UPDATE_TASK_ROUTE_NEEDS_DRAIN",
+        });
+        expect(h.order).toEqual([]);
+        expect(release).toHaveBeenCalledOnce();
+        expect(h.admission.installedUpdateAdmission).toBe(false);
+      },
+    );
+
+    it("is given back where a task was handed off before it stopped", async () => {
+      const h = await admitted({
+        status: "done",
+        answer: { drain: "drain-1", handedOff: "some" },
+      });
+      expect(await h.acquire()).toEqual({
+        ok: false,
+        code: "UPDATE_TASK_ROUTE_NEEDS_DRAIN",
+      });
+      expect(h.order.at(-1)).toBe("resume:false:false");
+      expect(h.connection.resume).toHaveBeenCalledOnce();
+    });
+
+    it("stops for the update where Go says that none is unfinished", async () => {
+      const h = await admitted({
+        status: "done",
+        answer: { drain: "drain-1", handedOff: "none" },
+      });
+      vi.spyOn(h.ports.authority, "hold").mockResolvedValue({
+        held: true,
+        release: async () => undefined,
+        handedOff: "none",
+      });
+      expect(await h.acquire()).toMatchObject({ ok: true });
+    });
+
     it("is given back once, for the drain Go named, after everything is released", async () => {
       const h = await admitted(done);
       const result = await h.acquire();

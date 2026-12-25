@@ -9068,6 +9068,12 @@
           "optional": true
         },
         "running": { "type": "text", "optional": true },
+        "handedOff": {
+          "type": "text",
+          "values": ["none", "some", "unknown"],
+          "description": "Of an update: whether a task handed off to Codex is unfinished. A journal that cannot be read is unknown.",
+          "optional": true
+        },
         "state": { "type": "SettingsDocumentState" }
       }
     },
@@ -9155,6 +9161,12 @@
         "drain": {
           "type": "id",
           "description": "Of an update: names this drain to calledoff.",
+          "optional": true
+        },
+        "handedOff": {
+          "type": "text",
+          "values": ["none", "some", "unknown"],
+          "description": "Of an update: whether a task handed off to Codex is unfinished. A journal that cannot be read is unknown.",
           "optional": true
         }
       }

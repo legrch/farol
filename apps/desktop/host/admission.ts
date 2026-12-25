@@ -1,3 +1,4 @@
+import type { HandedOff } from "../bridge/authority";
 import type { DesktopFactsOwner, Entry } from "./facts";
 
 export type DesktopWork =
@@ -28,6 +29,19 @@ export type DesktopPendingWork = Readonly<{
   /** It is lost and none has its place, also where none is started any more. */
   engineDown(): boolean;
 }>;
+
+/**
+ * What an unfinished handed-off task keeps back, by what the engine said of them
+ * under the update's hold. One that is not known does too. A Chat task is never
+ * among them, and an engine that says nothing has none.
+ */
+export function handedOffBlocker(
+  handedOff: HandedOff,
+): "UPDATE_TASK_ROUTE_NEEDS_DRAIN" | null {
+  return handedOff === undefined || handedOff === "none"
+    ? null
+    : "UPDATE_TASK_ROUTE_NEEDS_DRAIN";
+}
 
 export class DesktopAdmission {
   private quitting = false;

@@ -2,6 +2,7 @@ package task
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"sync/atomic"
 
@@ -85,15 +86,52 @@ func selectedRoot(root profile.Root) FilesystemRoot {
 // it is wrong: a journal that is not there or cannot be read holds none.
 func Unfinished(root profile.Root) bool {
 	selected := selectedRoot(root)
-	bytes, err := peekImage(selected)
+	bytes, _, err := peekImage(selected)
 	if err != nil {
 		return false
 	}
 	image, err := filesystemDecode(bytes)
-	if err != nil || image.ProfileID != selected.ProfileID {
-		return false
+	return err == nil && image.ProfileID == selected.ProfileID && image.unfinished()
+}
+
+// The three answers of HandedOff.
+const (
+	HandedOffNone    = "none"
+	HandedOffSome    = "some"
+	HandedOffUnknown = "unknown"
+)
+
+// HandedOff says whether a task of Unfinished is there, for what must not go on
+// over one: a journal that cannot be read, or whose last write may not have
+// arrived, is unknown. A root that never had a journal holds none. It takes no
+// lease and makes nothing.
+func HandedOff(root profile.Root) string {
+	selected := selectedRoot(root)
+	bytes, unsettled, err := peekImage(selected)
+	if errors.Is(err, errNoJournal) {
+		return HandedOffNone
 	}
-	for _, s := range image.Tasks {
+	if err != nil {
+		return HandedOffUnknown
+	}
+	image, err := filesystemDecode(bytes)
+	switch {
+	case err != nil || image.ProfileID != selected.ProfileID:
+		return HandedOffUnknown
+	case image.unfinished():
+		return HandedOffSome
+	case unsettled:
+		return HandedOffUnknown
+	}
+	return HandedOffNone
+}
+
+// errNoJournal is a root in which no journal was ever begun.
+var errNoJournal = errors.New("task: no journal")
+
+// unfinished reports a task of the handoff that is not seen at its end.
+func (i *filesystemImage) unfinished() bool {
+	for _, s := range i.Tasks {
 		handedOff := s.Task.Parent == (task.Parent{}) && s.Task.Admission != (task.ExecutionAdmission{})
 		if handedOff && (s.Pending != "" || s.Task.Lifecycle == task.Running || s.Task.Lifecycle == task.Unknown) {
 			return true

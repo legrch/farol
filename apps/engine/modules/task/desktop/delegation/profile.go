@@ -45,6 +45,21 @@ func Owed(child TaskChild, unfinished func(profile.Root) bool) func() bool {
 	}
 }
 
+// HandedOff asks look of the profile's Task child, and answers unknown for a
+// child that cannot be named.
+func HandedOff(child TaskChild, look func(profile.Root) string, unknown string) func() string {
+	return func() string {
+		if Missing(child) {
+			return unknown
+		}
+		root, err := child.TaskRoot()
+		if err != nil {
+			return unknown
+		}
+		return look(root)
+	}
+}
+
 // OpenChild opens the journal of the selected profile's Task child and never
 // creates a missing one. The child is read before and after opening: a journal
 // over a child that changed is released and never used.

@@ -189,6 +189,19 @@ func TestEachKindHoldsItsOwn(t *testing.T) {
 	if got := ask[wire.ComputerAuthorityHeld](t, calls, "computer.authority.hold", `{"kind":"update"}`); got.Status != "refused" || got.Id != nil || text(got.HeldBy) != "authority-change" || text(got.Running) != "computer.rename" {
 		t.Fatal(got)
 	}
+	// Only a granted hold of an update tells of the tasks handed off.
+	calls.HandedOff = func() string { return "some" }
+	for kind, told := range map[string]string{"agent": "", "check": "", "update": "some"} {
+		r.refuses = false
+		if got := ask[wire.ComputerAuthorityHeld](t, calls, "computer.authority.hold", `{"kind":"`+kind+`"}`); got.Status != "done" || text(got.HandedOff) != told {
+			t.Fatal(kind, got.Status, text(got.HandedOff))
+		}
+		ask[wire.ComputerAuthorityReleased](t, calls, "computer.authority.release", `{"id":"hold"}`)
+	}
+	r.refuses = true
+	if got := ask[wire.ComputerAuthorityHeld](t, calls, "computer.authority.hold", `{"kind":"update"}`); got.HandedOff != nil {
+		t.Fatal("told without a hold", *got.HandedOff)
+	}
 	// Once closed only the update that closed it still holds.
 	r.refuses, r.facts.Closed = false, true
 	for kind, status := range map[string]string{"agent": "refused", "check": "refused", "update": "done"} {

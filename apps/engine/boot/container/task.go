@@ -325,6 +325,12 @@ func (a *taskArea) compose(r *nativeRuntime, read delegation.ReadLaunch) {
 	r.measured.Owe(delegation.Owed(a.owned.profile, taskrepo.Unfinished))
 }
 
+// handedOff looks for an unfinished task of the handoff in the journal, also in a
+// launch that composes none: an earlier one may have left it.
+func (r *nativeRuntime) handedOff() func() string {
+	return delegation.HandedOff(r.profile, taskrepo.HandedOff, taskrepo.HandedOffUnknown)
+}
+
 func (a *taskArea) codexOf() taskCodex {
 	return a.codex.Get(func() taskCodex {
 		read, native := SelectedCodex(a.read.HostID)

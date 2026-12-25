@@ -228,8 +228,8 @@ func TestUnfinishedTellsOfAHandedOffTaskNotSeenAtItsEnd(t *testing.T) {
 	}
 	root := profile.Root{ProfileID: "dev", Path: directory, Device: uint64(stat.Dev), Inode: uint64(stat.Ino)}
 	image := filepath.Join(directory, filesystemImageName)
-	if Unfinished(root) {
-		t.Fatal("a journal that is not there holds a task")
+	if got := HandedOff(root); Unfinished(root) || got != HandedOffNone {
+		t.Fatal("a journal that is not there holds a task", got)
 	}
 	publish := func(change func(*task.Task), parent task.Parent) {
 		t.Helper()
@@ -272,20 +272,52 @@ func TestUnfinishedTellsOfAHandedOffTaskNotSeenAtItsEnd(t *testing.T) {
 		if got := Unfinished(root); got != tc.unfinished {
 			t.Fatal(name, got)
 		}
+		if got := HandedOff(root); got != map[bool]string{false: HandedOffNone, true: HandedOffSome}[tc.unfinished] {
+			t.Fatal(name, got)
+		}
 	}
 	publish(nil, task.Parent{})
 	for name, other := range map[string]profile.Root{
 		"another profile":   {ProfileID: "other", Path: root.Path, Device: root.Device, Inode: root.Inode},
 		"another directory": {ProfileID: root.ProfileID, Path: root.Path, Device: root.Device, Inode: root.Inode + 1},
 	} {
-		if Unfinished(other) {
-			t.Fatal(name)
+		if got := HandedOff(other); Unfinished(other) || got != HandedOffUnknown {
+			t.Fatal(name, got)
 		}
 	}
 	if err := os.Chmod(image, 0644); err != nil {
 		t.Fatal(err)
 	}
-	if Unfinished(root) {
-		t.Fatal("an image others could write was read")
+	if got := HandedOff(root); Unfinished(root) || got != HandedOffUnknown {
+		t.Fatal("an image others could write was read", got)
+	}
+	// What is there is not the last write, or no image is there any more.
+	if err := os.Remove(image); err != nil {
+		t.Fatal(err)
+	}
+	publish(ended(task.Completed), task.Parent{})
+	for _, name := range []string{filesystemPendingName, filesystemNextName, filesystemLockName} {
+		left := filepath.Join(directory, name)
+		if err := os.WriteFile(left, nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+		if got := HandedOff(root); (got == HandedOffUnknown) != (name != filesystemLockName) {
+			t.Fatal(name, "beside an image", got)
+		}
+		if err := os.Rename(image, image+".away"); err != nil {
+			t.Fatal(err)
+		}
+		if got := HandedOff(root); got != HandedOffUnknown {
+			t.Fatal(name, "without an image", got)
+		}
+		if err := errors.Join(os.Rename(image+".away", image), os.Remove(left)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(image, []byte("{"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got := HandedOff(root); got != HandedOffUnknown {
+		t.Fatal("a damaged image", got)
 	}
 }

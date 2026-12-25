@@ -51,6 +51,9 @@ type Calls struct {
 	// Commanded is told as a change begins, and as it was answered.
 	Commanded func(ctx context.Context, answered bool)
 	Holds     *Holds
+	// HandedOff says whether a handed-off task is unfinished: none, some or
+	// unknown. An update is told it with its hold.
+	HandedOff func() string
 	// NewID names a hold.
 	NewID func() string
 	// State is the settings document as its owner now shows it.
@@ -285,6 +288,9 @@ func (c Calls) hold(ctx context.Context, body wire.ComputerAuthorityHold) (*enve
 		id := c.NewID()
 		c.Holds.Keep(ctx, id, release)
 		answer.Status, answer.Code, answer.Id = "done", nil, &id
+		if body.Kind == "update" && c.HandedOff != nil {
+			answer.HandedOff = optional(c.HandedOff())
+		}
 	}
 	var err error
 	answer.State, err = c.shown(ctx)
