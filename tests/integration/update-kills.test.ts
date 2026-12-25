@@ -169,6 +169,9 @@ async function owner(
   let met = 0;
   let asked = 0;
   let pending = kill !== undefined;
+  // The launch whose engine is killed while the app goes on.
+  const lostEngine = Number(/^serve(\d+) /u.exec(kill?.place ?? "")?.[1] ?? 0);
+  let reopened = false;
   let app: App | null = null;
   let consumed = 0;
   const askings: Asking[] = [];
@@ -269,7 +272,12 @@ async function owner(
         break;
       }
     } else if (view?.phase === "ready") {
-      if (restarts++ < 3) {
+      if (view.blockedBy === "UPDATE_WORK_PENDING" && lostEngine && !reopened) {
+        // The Quit without an engine confirmed no drain. One with it does.
+        reopened = true;
+        app.quit();
+        await Promise.race([app.exited, delay(10_000)]);
+      } else if (restarts++ < 3) {
         await press(app, { kind: "restart" });
         if (!app.ended && app.view()?.phase === "ready")
           await press(app, {
@@ -282,6 +290,12 @@ async function owner(
       }
     } else if (view?.phase === "failed" || view?.phase === "unavailable") {
       said.push(`failed ${view.code} recovery=${view.recoveryRequired}`);
+      if (lostEngine && askings.at(-1)!.launch === lostEngine && !pending) {
+        // What the lost engine left is judged at the next launch, not here.
+        app.quit();
+        await Promise.race([app.exited, delay(10_000)]);
+        continue;
+      }
       if (
         fence &&
         view.code === fence.code &&
