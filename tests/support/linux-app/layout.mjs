@@ -14,8 +14,30 @@ import { qualifyGoBuild } from "../../e2e/qualified-go-build.mjs";
 export const LINUX_APP = "_output/linux-app";
 
 /**
- * The one substitution in what is compiled for Linux, as an esbuild plugin: the
- * macOS lock flags do not exist there.
+ * The core makes a connector's root below the system's shared temporary
+ * directory, which Linux has at /tmp, as an esbuild plugin. The adapter and
+ * whoever reads a launch file accept a root nowhere else.
+ */
+export function linuxConnectorParent(root) {
+  const seam = path.join(root, "apps/desktop/bridge/parent.ts");
+  return {
+    name: "farol-linux-connector-parent",
+    setup(context) {
+      context.onLoad({ filter: /\/bridge\/parent\.ts$/ }, ({ path: file }) =>
+        file === seam
+          ? {
+              contents: 'export const connectorParent = "/tmp";\n',
+              loader: "ts",
+            }
+          : undefined,
+      );
+    },
+  };
+}
+
+/**
+ * The lock's substitution in what is compiled for Linux, as an esbuild plugin:
+ * the macOS lock flags do not exist there.
  */
 export function linuxLock(root) {
   const seam = path.join(root, "src/pkg/lock/open.ts");

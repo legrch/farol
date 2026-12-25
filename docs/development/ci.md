@@ -311,7 +311,7 @@ The journeys that start the application drive a test application on Linux.
 `tooling/build.mjs` compiles the Go core and its native resources for macOS
 only, so before any lane the runner builds `tests/support/linux-app` into
 `_output/linux-app`: the shipping desktop with a Go core built for Linux, no
-macOS Shell and the Linux file lock. It is test input. Packaging reads only
+macOS Shell, the Linux file lock and the connector's root below `/tmp`. It is test input. Packaging reads only
 `_output/build/app`, and the builder fails unless the production build policy
 refuses what it built. The `operations-log` lane gets a `/tmp` of its own, because the
 application admits an E2E profile only directly under `/tmp` and only below
