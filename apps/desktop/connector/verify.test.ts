@@ -639,6 +639,23 @@ describe("the separate-app check", () => {
     free(f);
   });
 
+  it("leaves the earlier mark when it was claimed and then not submitted", async () => {
+    const f = build();
+    f.state.routeResult = {
+      state: "failed_before_submit",
+      code: "CHATGPT_APP_SELECTION_LOST",
+    };
+    expect(await f.verifySecureMcpApp(f.expected)).toMatchObject({
+      error: "CHATGPT_APP_SELECTION_LOST",
+    });
+    expect(f.claim).toHaveBeenCalledTimes(1);
+    expect(f.send).not.toHaveBeenCalled();
+    // The mark is the earlier check's: withdrawing it would lose its outcome.
+    expect(f.owner.configuration!.clear).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ separate: true }),
+    );
+  });
+
   it("keeps the earlier unknown outcome for a legacy Test, with no dialog", async () => {
     const f = build();
     expect(await f.verifySecureMcpApp()).toMatchObject({
