@@ -68,7 +68,7 @@ const { clean } = await runLiveTaskLane(
         surface.id,
         `(() => {
         const composer = document.querySelector("#prompt-textarea");
-        composer.textContent = "Farol live persistence failure canary";
+        composer.textContent = "Live task persistence failure canary";
         composer.dispatchEvent(new Event("input", { bubbles: true }));
         document.querySelector('[data-testid="send-button"]').click();
       })()`,
