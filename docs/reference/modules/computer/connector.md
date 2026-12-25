@@ -398,6 +398,9 @@ either.
   done answer grants the Send. A claim of unknown outcome stays consumed and
   never grants a second one. `Clear` withdraws the mark of an attempt that
   stopped before sending; `Attempted` answers whether a challenge is consumed.
+  The desktop judges the settings no more once the page is prepared: `Claim`,
+  `Clear` and `Attach` each say that they moved. `Clear` with `separate` says it
+  and leaves the mark, for an attempt that made none.
 - `Attach` records the answered challenge from the connector's own proof and
   looks at the document again after reading it.
 - `Reference` names the key file to the tunnel client, never the key. The
