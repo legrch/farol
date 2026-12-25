@@ -390,6 +390,46 @@ func TestANarrowingWhoseStopIsNeitherRecordedNorMarkedSaysSo(t *testing.T) {
 	next.kill(t)
 }
 
+// The same narrowing where the disk hangs under the mark instead: the answer does
+// not wait for it and says the same. The mark that arrives late gives nothing
+// back, and the next start holds what it names.
+func TestANarrowingWhoseMarkHangsUnderAnUnrecordedStopSaysSo(t *testing.T) {
+	t.Parallel()
+	policy := func(policy string) wire.ComputerAuthorityChange {
+		return command("computer.update-file-policy", "policy", map[string]any{"filePolicy": policy}, "filePolicy")
+	}
+	fx := newFixture(t)
+	faults := newDisk(t, fx)
+	client := fx.standIn(t)
+	e := fx.start(t)
+	e.approve(fx.workspace, "read")
+	e.authority("widen", policy("approved-roots-v1"))
+	e.push(client, false)
+	e.choose(client)
+	e.connects("connect")
+	faults.arm(&saving, noSpace)
+	free := faults.hang(t, step{"rename", heldMark, 1})
+	made := e.changed(e.ok("computer.authority.change", policy(""), "narrow"))
+	if came, fired := faults.disarm(); !fired || made.Status != "unknown" || value(made.Code) != "SETTINGS_UNCONFIRMED_HELD_UNTIL_RESTART" ||
+		made.Recorded || made.State.Withheld == nil || made.State.Served != "none" {
+		t.Fatalf("%s %s, %+v; %v", made.Status, value(made.Code), made, came)
+	}
+	if fx.marked(t) != "" {
+		t.Fatalf("the mark %q", fx.marked(t))
+	}
+	free()
+	until(t, "the late mark", func() bool { return fx.marked(t) != "" })
+	// Whatever becomes of another change over that Stop, its state says it.
+	again := e.changed(e.ok("computer.authority.change", command("computer.rename", "rename", map[string]any{"name": "Studio"}), "rename"))
+	if again.State.Withheld == nil || again.State.Served != "none" {
+		t.Fatalf("%s %s, %+v", again.Status, value(again.Code), again.State)
+	}
+	e.kill(t)
+	next, answer := fx.relaunched(t)
+	closed(t, answer)
+	next.kill(t)
+}
+
 // Whatever the mark holds, Farol starts. One that is not read as it was written
 // withholds everything until the owner's word.
 func TestADamagedMarkHoldsAndNeverKeepsFarolFromStarting(t *testing.T) {
