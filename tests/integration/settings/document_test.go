@@ -17,6 +17,9 @@
 // or the owner keeps the saved settings. The desktop ended that with his next
 // change, so the replay keeps the settings before it.
 //
+// The desktop also judged whether setup was complete. Go judges it now, over the
+// document and the sign-in; the replay keeps the judgement that was recorded.
+//
 // The rows where the two places show are listed in settings-document-differs.json with
 // the digest of what Go does there. Each of them must still be the recorded row
 // once the two are undone. Every other row is the recording's.
@@ -342,9 +345,7 @@ func (d *desktop) shape() (kind string, input []byte, revision *uint64) {
 	case "markSetupVisited":
 		return "visitStep", object(document.Pair{Key: "step", Value: d.text(0)}), nil
 	case "setSetupJourney":
-		var complete bool
-		d.arg(1, &complete)
-		return "journey", document.Compact(d.object(0).With("complete", complete)), nil
+		return "journey", document.Compact(d.object(0).With("signIn", nil)), nil
 	case "recordCodexHost":
 		return "codexHost", raw(0), nil
 	case "recordCodexHostFailure":
@@ -590,11 +591,30 @@ func (d *desktop) run(ctx context.Context) (string, service.Status) {
 		_, _, revision := d.shape()
 		return word(answered(d.service.Change(ctx, service.ChangeCommand{Rule: d.rule(), Revision: revision})).Outcome)
 	}
-	outcome, err := run(ctx, d.service)
+	var writes policy.Writes = d.service
+	if d.step.M == "setSetupJourney" {
+		writes = judged{d}
+	}
+	outcome, err := run(ctx, writes)
 	if err != nil {
 		d.t.Fatal(err)
 	}
 	return word(outcome)
+}
+
+// judged gives a first Finish the desktop's own judgement, as it was recorded:
+// Go took it then, and the row does not hold the sign-in Go judges by now.
+type judged struct{ d *desktop }
+
+func (j judged) Change(ctx context.Context, command service.ChangeCommand) (*service.ChangeResult, error) {
+	var complete bool
+	j.d.arg(1, &complete)
+	command.Proof = func(*document.Object) bool { return complete }
+	return j.d.service.Change(ctx, command)
+}
+
+func (j judged) Route(ctx context.Context, command service.RouteCommand) (*service.RouteResult, error) {
+	return j.d.service.Route(ctx, command)
 }
 
 // status is what a recorded answer means: a call the desktop refused after the
