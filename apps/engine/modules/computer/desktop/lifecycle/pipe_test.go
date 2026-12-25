@@ -17,14 +17,14 @@ import (
 	execution "github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 	markers "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
-	records "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
+	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
 // pipe is the desktop's side of one composed launch root.
 func (p *product) pipe(t *testing.T) (*Pipe, func(name string, body any) (string, string)) {
 	t.Helper()
-	return p.over(t, mutation.Retired{Records: records.Retired{Root: p.root}})
+	return p.over(t, mutation.Retired{Records: mutationrepo.Retired{Root: p.root}})
 }
 
 func (p *product) over(t *testing.T, left Records) (*Pipe, func(name string, body any) (string, string)) {
