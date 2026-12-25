@@ -463,6 +463,16 @@ describe("the restore of an earlier release that a released version began", () =
     },
   );
 
+  it("is closed when its helper was never started", async () => {
+    await write("restore-pending.json", "restore, never started");
+    expect(await recovered()).toMatchObject({ phase: "idle" });
+    expect(await exists(file("restore-pending.json"))).toBe(false);
+    expect(await read(file("last-update.json"))).toBe(
+      text("receipt, completed"),
+    );
+    nothingStarted();
+  });
+
   // Today's behaviour, not a wish: see the window of the helper below.
   it("stays blocked when no record names its helper", async () => {
     await write("restore-pending.json", "restore, helper wanted");
@@ -506,6 +516,16 @@ describe("a download that a released version did not finish", () => {
       recoveryRequired: false,
     });
     expect(await exists(stage())).toBe(false);
+    nothingStarted();
+  });
+
+  it("stays when its record names no producer", async () => {
+    const name = "download of an older version, no producer";
+    await write("download-pending.json", name);
+    expect(await recovered()).toMatchObject(
+      blocked("UPDATE_STAGING_OUTCOME_UNKNOWN"),
+    );
+    expect(await read(file("download-pending.json"))).toBe(text(name));
     nothingStarted();
   });
 
@@ -744,6 +764,23 @@ describe("a damaged record of a released version", () => {
       });
       for (const [name, record] of saved)
         expect(await read(file(name))).toBe(damage(text(record)));
+      await updater.close();
+    },
+  );
+
+  it.each(damages)(
+    "shows a notice again, and says why, when what was seen is %s",
+    async (_name, damage) => {
+      const damaged = damage(text("seen notice"));
+      await put(file("notice-preferences.json"), damaged);
+      const { updater } = await launch();
+      await updater.initialize();
+      await updater.check(true);
+      expect(updater.snapshot()).toMatchObject({
+        phase: "available",
+        notice: { seen: false, blockedBy: "UPDATE_PREFERENCES_UNREADABLE" },
+      });
+      expect(await read(file("notice-preferences.json"))).toBe(damaged);
       await updater.close();
     },
   );
