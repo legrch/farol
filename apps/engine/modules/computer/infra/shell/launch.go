@@ -2,15 +2,11 @@ package shell
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
 	"path/filepath"
 	"reflect"
-	"unicode/utf8"
 
 	nativeprocess "github.com/legrch/farol/apps/engine/modules/computer/infra/process"
 	"github.com/legrch/farol/pkg/ipc"
@@ -36,7 +32,6 @@ type Launch struct {
 type launchPayload struct {
 	Schema, BuildID, ProfileID, HostLifetimeID, ChildLaunchID string
 	Support                                                   nativeprocess.RootScopedPlatformSupport
-	WatchdogSourceBase64                                      string
 }
 
 // DecodeLaunch turns the payload of one launch into shell Config. It performs no
@@ -50,24 +45,14 @@ func DecodeLaunch(raw []byte, launch Launch, valid func(string) bool) (*Config, 
 	var payload launchPayload
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
-	if decoder.Decode(&payload) != nil || decoder.Decode(new(any)) != io.EOF || payload.Schema != "farol-shell-launch/1" ||
+	if decoder.Decode(&payload) != nil || decoder.Decode(new(any)) != io.EOF || payload.Schema != "farol-shell-launch/2" ||
 		payload.BuildID != launch.BuildID || payload.ProfileID != launch.ProfileID || payload.HostLifetimeID != launch.HostLifetimeID || payload.ChildLaunchID != launch.ChildLaunchID ||
 		payload.Support.ProtectedBundle == nil {
 		return nil, ErrLaunch
 	}
 	bundle := payload.Support.ProtectedBundle
-	if !profile.ValidPath(bundle.Path) || payload.Support.Backend.Path != filepath.Join(bundle.Path, "Contents/Resources/app/farol-backend") ||
-		payload.Support.Watchdog.Path != filepath.Join(bundle.Path, "Contents/Frameworks/Electron Runtime.app/Contents/MacOS/Electron") {
+	if !profile.ValidPath(bundle.Path) || payload.Support.Backend.Path != filepath.Join(bundle.Path, "Contents/Resources/app/farol-backend") {
 		return nil, ErrLaunch
 	}
-	source, err := base64.StdEncoding.Strict().DecodeString(payload.WatchdogSourceBase64)
-	if err != nil || len(source) == 0 || len(source) > 64*1024 || !utf8.Valid(source) || base64.StdEncoding.EncodeToString(source) != payload.WatchdogSourceBase64 {
-		return nil, ErrLaunch
-	}
-	digest := sha256.Sum256(source)
-	if hex.EncodeToString(digest[:]) != payload.Support.WatchdogSourceSHA256 {
-		return nil, ErrLaunch
-	}
-	return &Config{RuntimeID: launch.ChildLaunchID, Home: launch.Home, Support: payload.Support,
-		Watchdog: nativeprocess.WatchdogSelection{Executable: payload.Support.Watchdog, Source: source, SourceSHA256: payload.Support.WatchdogSourceSHA256}}, nil
+	return &Config{RuntimeID: launch.ChildLaunchID, Home: launch.Home, Support: payload.Support}, nil
 }

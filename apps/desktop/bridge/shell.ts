@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import path from "node:path";
 import { BridgeError } from "./client.ts";
 import { bindShellSupportDeclaration } from "./support.ts";
@@ -9,7 +8,6 @@ export interface ShellLaunchHost {
   readonly childLaunchId: string;
   // The host must separately qualify this exact app bundle and its full bytes.
   readonly appRoot: Readonly<{ path: string; device: string; inode: string }>;
-  readonly watchdogSource: Uint8Array;
 }
 
 // Pure projection of already trusted host selections. Equality is not an issuer
@@ -49,30 +47,13 @@ export function encodeShellLaunch(
       BigInt(value) > 18446744073709551615n
     )
       refuse();
-  if (
-    !(host.watchdogSource instanceof Uint8Array) ||
-    host.watchdogSource.byteLength === 0 ||
-    host.watchdogSource.byteLength > 64 * 1024
-  )
-    refuse();
-  const source = Buffer.from(host.watchdogSource);
-  try {
-    new TextDecoder("utf-8", { fatal: true }).decode(source);
-  } catch {
-    refuse();
-  }
-  if (
-    createHash("sha256").update(source).digest("hex") !==
-    support.watchdog.sourceSHA256
-  )
-    refuse();
   const pin = (value: Readonly<{ path: string; sha256: string }>) => ({
     Path: value.path,
     SHA256: value.sha256,
   });
   const bytes = Buffer.from(
     JSON.stringify({
-      Schema: "farol-shell-launch/1",
+      Schema: "farol-shell-launch/2",
       BuildID: support.core.build.buildId,
       ProfileID: host.profileId,
       HostLifetimeID: host.hostLifetimeId,
@@ -94,12 +75,7 @@ export function encodeShellLaunch(
           Path: path.join(root, "Contents/Resources/app/farol-backend"),
           SHA256: support.core.binary.sha256,
         },
-        Watchdog: {
-          Path: path.join(root, support.watchdog.relativePath),
-          SHA256: support.watchdog.sha256,
-        },
         Mechanism: pin(support.mechanism),
-        WatchdogSourceSHA256: support.watchdog.sourceSHA256,
         Imports: support.imports.map(pin),
         Executables: support.executables.map(pin),
         ...(support.gitRuntimeResources
@@ -133,7 +109,6 @@ export function encodeShellLaunch(
           },
         },
       },
-      WatchdogSourceBase64: source.toString("base64"),
     }),
   );
   if (bytes.length > 256 * 1024) refuse();

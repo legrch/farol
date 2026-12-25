@@ -52,7 +52,7 @@ func TestMountBoundaryCompilerDeniesOnlyMeasuredSubtrees(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	selected, err := strategy.Select(context.Background(), policy, command, f.watchdog)
+	selected, err := strategy.Select(context.Background(), policy, command)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +114,7 @@ func TestMountBoundaryMalformedAndOverlappingSelectionsRefuse(t *testing.T) {
 func TestMountBoundaryLegacyClassStillRefusesMountedRoot(t *testing.T) {
 	f := mountedPlatformFixture(t)
 	f.descriptor.FilesystemClass = rootScopedPlatformClass
-	if selected, err := f.strategy(t).Select(context.Background(), f.policy, f.original, f.watchdog); err == nil || selected != nil {
+	if selected, err := f.strategy(t).Select(context.Background(), f.policy, f.original); err == nil || selected != nil {
 		t.Fatal("legacy class gained mounted-root support")
 	}
 }

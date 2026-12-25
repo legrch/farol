@@ -4,8 +4,6 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
@@ -24,7 +22,7 @@ import (
 )
 
 // CPU only: injected image/physical measurement, evidence, socket and owning
-// helper Wait. No os/exec, actual Node, shell, sandbox, native signal or endpoint.
+// helper Wait. No os/exec, actual watchdog, shell, sandbox, native signal or endpoint.
 type watchdogTestProcess struct {
 	ended   chan error
 	waiting chan struct{}
@@ -47,7 +45,7 @@ type watchdogTestHost struct {
 	process        *watchdogTestProcess
 	peer           net.Conn
 	frames         chan map[string]any
-	selection      WatchdogSelection
+	engine         ExecutablePin
 	beforeStart    func()
 	beforePrepared func()
 	beforeStop     func()
@@ -57,17 +55,17 @@ type watchdogTestHost struct {
 	lease          *watchdogLease
 }
 
-func (h *watchdogTestHost) Start(ctx context.Context, selection WatchdogSelection, cwd string, check func() error) (watchdogProcess, watchdogChannel, error) {
+func (h *watchdogTestHost) Start(ctx context.Context, engine ExecutablePin, cwd string, check func() error) (watchdogProcess, watchdogChannel, error) {
 	h.preflights.Add(1)
 	if h.beforeStart != nil {
 		h.beforeStart()
 	}
 	return startWatchdogHelper(ctx, check, func() (watchdogProcess, watchdogChannel, error) {
-		return h.start(selection, cwd)
+		return h.start(engine, cwd)
 	})
 }
 
-func (h *watchdogTestHost) start(selection WatchdogSelection, cwd string) (watchdogProcess, watchdogChannel, error) {
+func (h *watchdogTestHost) start(engine ExecutablePin, cwd string) (watchdogProcess, watchdogChannel, error) {
 	if h.lease.inspecting.Load() || h.reservation.calls != 1 {
 		panic("helper before reservation/outside owner gate")
 	}
@@ -75,7 +73,7 @@ func (h *watchdogTestHost) start(selection WatchdogSelection, cwd string) (watch
 		panic("cwd drift")
 	}
 	h.calls.Add(1)
-	h.selection = selection
+	h.engine = engine
 	client, peer := net.Pipe()
 	h.peer = peer
 	go func() {
@@ -160,6 +158,11 @@ type watchdogFixture struct {
 func newWatchdogFixture(t *testing.T) *watchdogFixture {
 	t.Helper()
 	_, selection, command, evidence := confinementFixture(t)
+	return newWatchdogFixtureFor(t, selection, command, evidence)
+}
+
+func newWatchdogFixtureFor(t *testing.T, selection SeatbeltSelection, command Command, evidence *confinementEvidenceDouble) *watchdogFixture {
+	t.Helper()
 	clock := &watchdogClock{now: time.Now()}
 	binding := peerport.TaskBinding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7}, ParticipantID: "participant", TurnID: "turn"}
 	selection.Snapshot.Participant.Grant.Identity = binding.Identity
@@ -174,12 +177,10 @@ func newWatchdogFixture(t *testing.T) *watchdogFixture {
 	command.Binding = nil
 	lease := &watchdogLease{binding: binding, deadline: clock.Now().Add(15 * time.Second), snapshot: selection.Snapshot}
 	reservation := &watchdogReservation{lease: lease}
-	source := []byte("synthetic trusted watchdog source, NOT executed")
-	digest := sha256.Sum256(source)
-	wd := WatchdogSelection{Executable: ExecutablePin{"/selected/node", strings.Repeat("c", 64)}, Source: source, SourceSHA256: hex.EncodeToString(digest[:])}
+	engine := ExecutablePin{"/selected/farol-backend", strings.Repeat("c", 64)}
 	execution, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	preparer, err := NewSupervisedPreparer("cli", command, policy, wd, execution, clock)
+	preparer, err := NewSupervisedPreparer("cli", command, policy, engine, execution, clock)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -266,7 +267,7 @@ func TestWatchdogServiceRetainsUsefulForkingRootFactsWithoutTerminal(t *testing.
 		t.Fatal("launch/qualification/lease drift", prepare, release)
 	}
 	env := prepare["environment"].(map[string]any)
-	if env["HOME"] == nil || env["NODE_OPTIONS"] != nil || f.host.selection.Executable.Path != "/selected/node" {
+	if env["HOME"] == nil || env["NODE_OPTIONS"] != nil || f.host.engine.Path != "/selected/farol-backend" {
 		t.Fatal("environment/image drift")
 	}
 	id := prepare["id"]
@@ -640,15 +641,14 @@ func TestWatchdogRetainsSameInvocationAndSealsHelper(t *testing.T) {
 	if _, err := f.preparer.Prepare(context.Background(), invalid); err == nil {
 		t.Fatal("lossy JSON command selection")
 	}
-	for _, change := range []func(*WatchdogSelection){func(s *WatchdogSelection) { s.Source[0] = 'X' }, func(s *WatchdogSelection) { s.Executable.SHA256 = "bad" }, func(s *WatchdogSelection) { s.Source = nil }} {
-		selection := f.preparer.boundary.selection
-		selection.Source = bytes.Clone(selection.Source)
-		change(&selection)
-		if _, err := NewSupervisedPreparer("cli", f.preparer.base.template, f.preparer.boundary.policy, selection, context.Background(), f.clock); err == nil {
+	for _, change := range []func(*ExecutablePin){func(p *ExecutablePin) { p.SHA256 = "bad" }, func(p *ExecutablePin) { p.Path = "farol-backend" }, func(p *ExecutablePin) { *p = ExecutablePin{} }} {
+		engine := f.preparer.boundary.engine
+		change(&engine)
+		if _, err := NewSupervisedPreparer("cli", f.preparer.base.template, f.preparer.boundary.policy, engine, context.Background(), f.clock); err == nil {
 			t.Fatal("unpinned helper")
 		}
 	}
-	if _, err := NewSupervisedPreparer("cli", f.preparer.base.template, nil, f.preparer.boundary.selection, context.Background(), f.clock); err == nil {
+	if _, err := NewSupervisedPreparer("cli", f.preparer.base.template, nil, f.preparer.boundary.engine, context.Background(), f.clock); err == nil {
 		t.Fatal("nil Seatbelt")
 	}
 }
@@ -813,7 +813,7 @@ func TestRootScopedSupervisedEnvironmentComesFromFrozenPolicy(t *testing.T) {
 			if explicit {
 				template.Environment = slices.Clone(expected)
 			}
-			preparer, err := NewRootScopedSupervisedPreparer("cli", template, f.policy, f.strategy(t), f.watchdog, context.Background(), f.clock)
+			preparer, err := NewRootScopedSupervisedPreparer("cli", template, f.policy, f.strategy(t), context.Background(), f.clock)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -851,7 +851,7 @@ func TestRootScopedSupervisedEnvironmentRejectsCallerOverrides(t *testing.T) {
 			case "write-mode":
 				template.Environment = seatbeltEnvironment(f.policy, !template.Write)
 			}
-			preparer, err := NewRootScopedSupervisedPreparer("cli", template, f.policy, f.strategy(t), f.watchdog, context.Background(), f.clock)
+			preparer, err := NewRootScopedSupervisedPreparer("cli", template, f.policy, f.strategy(t), context.Background(), f.clock)
 			if err == nil || preparer != nil {
 				t.Fatal("caller environment override accepted")
 			}
@@ -873,7 +873,7 @@ func newPlatformWatchdogFixture(t *testing.T) (*watchdogFixture, platformFixture
 	template := copyCommand(pf.original)
 	template.Binding, template.Confinement = nil, nil
 	template.Args, template.Input = nil, nil
-	preparer, err := NewRootScopedSupervisedPreparer("cli", template, pf.policy, pf.strategy(t), pf.watchdog, context.Background(), f.clock)
+	preparer, err := NewRootScopedSupervisedPreparer("cli", template, pf.policy, pf.strategy(t), context.Background(), f.clock)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -892,7 +892,7 @@ func newPlatformWatchdogFixture(t *testing.T) (*watchdogFixture, platformFixture
 }
 
 func TestRootScopedPlatformWatchdogUsesOriginalReservationAndOneRelease(t *testing.T) {
-	f, _ := newPlatformWatchdogFixture(t)
+	f, pf := newPlatformWatchdogFixture(t)
 	f.prepare(t)
 	if f.reservation.calls != 0 || f.host.calls.Load() != 0 || f.measurements.Load() != 0 {
 		t.Fatal("selection caused execution effects")
@@ -903,6 +903,9 @@ func TestRootScopedPlatformWatchdogUsesOriginalReservationAndOneRelease(t *testi
 	}
 	start := f.start(t)
 	prepare, release := <-f.host.frames, <-f.host.frames
+	if f.host.engine != pf.descriptor.Backend {
+		t.Fatal("the watchdog is not the engine's own measured image", f.host.engine)
+	}
 	if f.reservation.calls != 1 || f.host.starts.Load() != 1 || f.measurements.Load() != 1 ||
 		prepare["executable"] != seatbeltExecutable || prepare["deadlineAt"] != float64(f.lease.deadline.UnixMilli()) || release["type"] != "start" ||
 		!selected.frozen.deadline.value.Equal(f.lease.deadline) {

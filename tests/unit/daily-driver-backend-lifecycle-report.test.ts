@@ -338,10 +338,7 @@ it("passes the shell-owning directory and executable through the actual desktop 
 });
 
 it("passes compiled Shell and the protected root through the actual desktop caller", async () => {
-  const compiledShell = {
-    support: "controlled",
-    watchdogSource: new Uint8Array([1]),
-  };
+  const compiledShell = { support: "controlled" };
   for (const runtimeEnvironment of [
     "dev",
     "preview",
@@ -379,10 +376,7 @@ it("passes compiled Shell and the protected root through the actual desktop call
 
 it("uses the authenticated private image for the actual Go and Shell caller", async () => {
   const privateRoot = "/owner-private/Farol.app/Contents/Resources/app";
-  const compiledShell = {
-    support: "controlled",
-    watchdogSource: new Uint8Array([1]),
-  };
+  const compiledShell = { support: "controlled" };
   for (const runtimeEnvironment of [
     "dev",
     "preview",

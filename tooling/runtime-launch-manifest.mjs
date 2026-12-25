@@ -267,11 +267,22 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "computer.go-watchdog",
-      "apps/engine/modules/computer/infra/process/watchdog_darwin.go",
-      "nativeWatchdogHost.Start",
+      "apps/engine/modules/computer/infra/process/spawn.go",
+      "startWatchdog",
       "go.Command",
-      "selection.Executable.Path",
-      "app-bundled-electron",
+      "path",
+      "app-owned-go-executable",
+      ["farol-backend"],
+    ),
+    // That watchdog, a mode of the same binary, starts the one confined command
+    // that the engine prepared.
+    launch(
+      "computer.go-watchdog-command",
+      "apps/engine/modules/computer/infra/process/anchor.go",
+      "watchdogAnchor.start",
+      "go.Command",
+      "a.order.executable",
+      "confined-user-command",
     ),
     // The Go connector tunnel: this application's own binary as the group
     // anchor, and the tunnel-client it runs.
@@ -336,14 +347,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
       "legacy-system-tool",
     ),
   ],
-  embedded: [
-    {
-      file: "src/modules/computer/infra/native/watchdog.ts",
-      symbol: "SHELL_WATCHDOG_SOURCE",
-      classification: "confined-user-command",
-      expressions: ["selected.executable", "message.executable"],
-    },
-  ],
+  embedded: [],
   commands: [
     {
       id: "computer.folder.search",

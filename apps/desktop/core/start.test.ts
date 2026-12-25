@@ -34,10 +34,7 @@ type Fixture = {
   realpathError?: unknown;
 };
 
-const compiledShell = {
-  support: "controlled",
-  watchdogSource: new Uint8Array([1]),
-};
+const compiledShell = { support: "controlled" };
 const buildIdentity = { buildId: "b".repeat(64) } as unknown as BuildIdentity;
 const settings = (() => {
   throw Error("SETTINGS_NOT_CALLED");

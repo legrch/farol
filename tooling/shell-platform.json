@@ -1,12 +1,16 @@
 {
   "schema": "farol-shell-platform/1",
-  "id": "macos-26A434-arm64-installed-runtime-v29",
+  "id": "macos-26A434-arm64-engine-watchdog-v30",
   "osBuild": "26A434",
   "compiler": "approved-roots-seatbelt-v1",
   "filesystemClass": "system-apfs-kernel-mount-boundaries-v1",
   "hostTrust": "protected-host-pathnames-v1",
   "network": "none",
   "compilerInputs": [
+    {
+      "path": "apps/engine/modules/computer/infra/process/anchor.go",
+      "sha256": "c964a1bf50cfda08d0de1ac5f5d56b4b5b652c239d28fde725f621ce40052de3"
+    },
     {
       "path": "apps/engine/modules/computer/infra/process/audit.go",
       "sha256": "b7e4dd85307b542441edc374948d18cb0c40dddc103e5955c9a80f7b169d00d2"
@@ -17,7 +21,7 @@
     },
     {
       "path": "apps/engine/modules/computer/infra/process/confinement.go",
-      "sha256": "a6a267caf304619bcb4cf3770b4cbe883a7658c24f0f85352ed79c2f35d1b6fc"
+      "sha256": "83fd8e5b7a972e7a5158202cea56c69f3d1f1aa65daa1425f5d7cfb0712389f8"
     },
     {
       "path": "apps/engine/modules/computer/infra/process/drain.go",
@@ -41,7 +45,7 @@
     },
     {
       "path": "apps/engine/modules/computer/infra/process/ipc.go",
-      "sha256": "26e03e5a4b267ff14af9487f26fd50c1be365b767f67eade05e825856d22d9c9"
+      "sha256": "42514933e28666ce31aa5dab84e91011cc25c243247578b71ee05ad8f10e6e43"
     },
     {
       "path": "apps/engine/modules/computer/infra/process/macho.go",
@@ -54,6 +58,10 @@
     {
       "path": "apps/engine/modules/computer/infra/process/measure_darwin.go",
       "sha256": "c346df077c0f334ae19cf3067be87b44589f8a65f93e0953aaf14b1b8987c6cf"
+    },
+    {
+      "path": "apps/engine/modules/computer/infra/process/message.go",
+      "sha256": "fb321745e986af49645febf3723104957ef64abbfc625b2e86c6b4239124d8e5"
     },
     {
       "path": "apps/engine/modules/computer/infra/process/mount.go",
@@ -73,7 +81,7 @@
     },
     {
       "path": "apps/engine/modules/computer/infra/process/platform.go",
-      "sha256": "e2b075ca921a2ee30cd953aaf7bd7e8af98483262fb50ed7dd7e1045cf618371"
+      "sha256": "339cb1057b588d25881fbb6922aae9d66d31872a4bfca59ab5215e2f4d1f3d92"
     },
     {
       "path": "apps/engine/modules/computer/infra/process/platform_darwin.go",
@@ -85,7 +93,7 @@
     },
     {
       "path": "apps/engine/modules/computer/infra/process/process.go",
-      "sha256": "9bf6c2283166f7fbc8a08e76c6f210af34cb59a27657efea5811a36dfd6f2cbc"
+      "sha256": "82c19713389ee589b1e1c77316730806daeed4c73c4e711785e225b3df0a2c58"
     },
     {
       "path": "apps/engine/modules/computer/infra/process/python.go",
@@ -100,27 +108,26 @@
       "sha256": "fbaee291344d7194bd34dbe4b97d9165512e37c2de170f2c6d9e7b88a3ebf8a0"
     },
     {
+      "path": "apps/engine/modules/computer/infra/process/spawn.go",
+      "sha256": "a0ea95a250d268124e67fe46802bfad7066e7036ede09176da9dab121ee46ce4"
+    },
+    {
       "path": "apps/engine/modules/computer/infra/process/spawn_darwin.go",
-      "sha256": "63b1bdb2991aceb835768f1d6bd99912133dea71e6b7c391575daf240b7ff1f0"
+      "sha256": "c3b6b8ee177d95967141eea6ed78ed5543b28500214f74637da5234db529e987"
+    },
+    {
+      "path": "apps/engine/modules/computer/infra/process/spawn_linux.go",
+      "sha256": "a41841514b61f83dd9a28638fbb5e24838f00560b6517d2039cd06313c238338"
     },
     {
       "path": "apps/engine/modules/computer/infra/process/unsupported.go",
-      "sha256": "cb3eba0024934035d81363a56bff27455601b27ffe3803ccded55ca24e96b686"
+      "sha256": "fae9d45d050ae519935dd2c0e0128e825ab58712915ac34e4d7992b4847a6412"
     },
     {
       "path": "apps/engine/modules/computer/infra/process/watchdog.go",
-      "sha256": "60028c661edb8dc7dfb909ceaccf85eeecb6d5a1f5ed1da7479dcdd325c68ca6"
-    },
-    {
-      "path": "apps/engine/modules/computer/infra/process/watchdog_darwin.go",
-      "sha256": "f48e73862cce4078d4533da080519e6eed6b266d54d650bd021a6264007b0856"
+      "sha256": "72e9276da0f230877990ccc2c3cab63d8426468f26ba99ee2fa9d8634f896729"
     }
   ],
-  "watchdogSource": {
-    "path": "src/modules/computer/infra/native/watchdog.ts",
-    "fileSHA256": "fd9ab143f959faece257ce9d2cdc1b862a0585c41ce41e3d5750ffc2cb1ec5f9",
-    "sourceSHA256": "48c1f613543ab960ac712f4718b83eb9732a81db9f678ee6e4f5a7b3877dc1a1"
-  },
   "mechanism": {
     "path": "/usr/bin/sandbox-exec",
     "sha256": "58839ef01b4eef8aac0d2aa8f9d1c074ae45aafe3533965b030672450064acc8"
@@ -177,7 +184,6 @@
       "sha256": "e58a03fdaa8f8016ed4ab361ae24aa41067bf729085b231cb22412e31a7bd846"
     }
   ],
-  "watchdogSHA256": "ad321e34b2795d1910ff1a24f2b4249269f556dc7184ea64f353a851339f1582",
   "runtime": {
     "version": "44.4.2",
     "treeDigestVersion": "farol.tree-digest/v2",

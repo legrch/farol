@@ -3,10 +3,7 @@ import fixture from "../../../tests/fixtures/shell-launch.json";
 import gitResourceFixture from "../../../tests/fixtures/shell-launch-git-resources.json";
 import { encodeShellLaunch } from "./shell.ts";
 
-const host = () => ({
-  ...structuredClone(fixture.host),
-  watchdogSource: Buffer.from(fixture.host.watchdogSource),
-});
+const host = () => structuredClone(fixture.host);
 // Shared synthetic cross-language values. No issuer, filesystem or child.
 describe("private Shell launch projection", () => {
   it("matches the exact payload independently decoded by Go", () => {
@@ -17,7 +14,6 @@ describe("private Shell launch projection", () => {
       fixture.declaration.core,
       input,
     );
-    input.watchdogSource.fill(0);
     input.appRoot.path = "/changed";
     expect(JSON.parse(Buffer.from(encoded).toString("utf8"))).toEqual(
       fixture.payload,
@@ -39,14 +35,11 @@ describe("private Shell launch projection", () => {
       ),
     ).toThrow("shell_support_binding_mismatch");
   });
-  it("rejects changed source and malformed host bindings", () => {
+  it("rejects malformed host bindings", () => {
     const inputs = [
       { ...host(), profileId: "other\n" },
       { ...host(), hostLifetimeId: "" },
       { ...host(), childLaunchId: "child/alias" },
-      { ...host(), watchdogSource: Buffer.from("changed source") },
-      { ...host(), watchdogSource: Buffer.from([255]) },
-      { ...host(), watchdogSource: Buffer.alloc(65537) },
       ...[
         "/",
         "/Applications/../Farol.app",
@@ -76,10 +69,12 @@ describe("private Shell launch projection", () => {
 
 it("projects the same finite Git data group decoded by Go", () => {
   const input = structuredClone(gitResourceFixture.declaration);
-  const actual = encodeShellLaunch(input, structuredClone(input), input.core, {
-    ...structuredClone(gitResourceFixture.host),
-    watchdogSource: Buffer.from(gitResourceFixture.host.watchdogSource),
-  });
+  const actual = encodeShellLaunch(
+    input,
+    structuredClone(input),
+    input.core,
+    structuredClone(gitResourceFixture.host),
+  );
   expect(JSON.parse(Buffer.from(actual).toString("utf8"))).toEqual(
     gitResourceFixture.payload,
   );
