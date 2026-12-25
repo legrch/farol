@@ -331,6 +331,17 @@ route or Task source that the core only withdrew in memory is still in it.
   `SETTINGS_UNCONFIRMED_HELD_UNTIL_RESTART` where the save is not known. This core
   serves nothing of it, a restart of Farol may give the access back, and the
   owner is asked to make the change again.
+- The disk may hang under the mark, and a withdrawal does not wait for it. Each
+  call to the mark runs beside the change, which waits for it at most 2 seconds;
+  then the mark counts as not written, with the answers above. One call is under
+  way at a time. A change that finds an earlier one still under way neither waits
+  nor writes, and the next try after its end writes what is held then, so a late
+  end never puts an older mark over a newer one and never removes a newer one.
+  The writes of `config.json` have no such limit.
+- A start waits for the reading of the mark as long. Without an answer everything
+  is held, in the core's memory alone, and the core starts. The mark is left as it
+  is: what the late reading finds is added to what is held, the next start reads
+  it again, and "Use these settings" is refused until the reading has ended.
 - "Use these settings" ends the mark before anything else. A mark that cannot be
   removed is replaced by one that holds nothing, which reads as none. Where that
   fails too, the word is refused as a change that was not saved and the hold

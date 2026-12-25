@@ -162,7 +162,7 @@ func (s *Service) Withhold(ctx context.Context, command WithholdCommand) (*Withh
 			s.inherit(ByOwner(ctx), before, change)
 		}
 	}
-	s.record(s.asked)
+	s.record()
 	s.judge()
 	return &WithholdResult{}, nil
 }
@@ -349,7 +349,7 @@ func (s *Service) StartRestore(ctx context.Context, _ StartRestoreCommand) (*Sta
 		}()
 		if late {
 			s.turn.lock()
-			s.record(s.asked)
+			s.record()
 			s.turn.unlock()
 		}
 		_, _ = s.Restore(context.WithoutCancel(ctx), RestoreCommand{})

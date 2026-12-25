@@ -87,12 +87,48 @@ type mark struct {
 	held          settings.HeldAccess
 	write, remove error
 	asked         []string
+	hang          map[string]chan struct{}
 }
 
-func (m *mark) Read() settings.HeldAccess { return m.held }
+// systemTimers are the runtime's timers; inside a synctest bubble they follow its
+// clock.
+type systemTimers struct{}
+
+func (systemTimers) Timer(d time.Duration) (<-chan time.Time, func() bool) {
+	t := time.NewTimer(d)
+	return t.C, t.Stop
+}
+
+func (systemTimers) Ticker(d time.Duration) (<-chan time.Time, func()) {
+	t := time.NewTicker(d)
+	return t.C, t.Stop
+}
+
+// hangs has the next such call wait until the test lets it go.
+func (m *mark) hangs(call string) (release func()) {
+	gate := make(chan struct{})
+	if m.hang == nil {
+		m.hang = map[string]chan struct{}{}
+	}
+	m.hang[call] = gate
+	return func() { close(gate) }
+}
+
+func (m *mark) reached(call string) {
+	if gate := m.hang[call]; gate != nil {
+		delete(m.hang, call)
+		<-gate
+	}
+}
+
+func (m *mark) Read() settings.HeldAccess {
+	m.reached("read")
+	return m.held
+}
 
 func (m *mark) Write(held settings.HeldAccess) error {
 	m.asked = append(m.asked, "write")
+	m.reached("write")
 	if m.write == nil {
 		m.held = held
 	}
@@ -101,6 +137,7 @@ func (m *mark) Write(held settings.HeldAccess) error {
 
 func (m *mark) Remove() error {
 	m.asked = append(m.asked, "remove")
+	m.reached("remove")
 	if m.remove == nil {
 		m.held = settings.HeldAccess{}
 	}
@@ -291,7 +328,7 @@ func open(t *testing.T, saved *document.Object) (*Service, *world) {
 // started is an owner over what the world holds, as the next start finds it.
 func started(t *testing.T, w *world) (*Service, *world) {
 	t.Helper()
-	s := New(Dependencies{Documents: w, Held: &w.mark, History: w, Stops: w, Tasks: w, Models: w, Leases: w, Delivery: true, NewID: func() string { return computerID },
+	s := New(Dependencies{Documents: w, Held: &w.mark, Timers: systemTimers{}, History: w, Stops: w, Tasks: w, Models: w, Leases: w, Delivery: true, NewID: func() string { return computerID },
 		WithTimeout: context.WithTimeout, Hold: (&holds{}).Hold, Now: func() time.Time { return w.now }})
 	answer(t)(s.Initialize(context.Background(), InitializeCommand{}))
 	if result, err := s.Attach(context.Background(), AttachCommand{Authority: w}); err != nil || result.Status != Done {

@@ -303,7 +303,7 @@ func (s *Service) store(ctx context.Context, w writing) Outcome {
 		}
 	}
 	if !w.keep {
-		s.record(s.asked)
+		s.record()
 	}
 	var publisher peer.DocumentPublisher
 	// written: the change is saved and published, or said as held.
