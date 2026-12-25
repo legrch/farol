@@ -3,6 +3,7 @@
 package engine
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"strconv"
 	"testing"
@@ -225,14 +226,7 @@ func TestOnlyTheChallengeOfTheStartIsAnswered(t *testing.T) {
 	c := e.connect()
 	own := e.app("select-app", c.opened.Endpoint.Binding.ConnectorGeneration)
 	const later = "00000000-0000-4000-8000-0000000000e1"
-	input, err := json.Marshal(map[string]any{"challenge": later, "runtimeGeneration": own.Connectors.SecureMcp.Runtime.RuntimeGeneration,
-		"computerGeneration": own.Computer.Generation, "buildId": buildID})
-	must(t, err)
-	if answer := data[wire.SettingsDocumentAnswer](t, "SettingsDocumentAnswer", e.ok("computer.settings.document.change",
-		wire.SettingsDocumentChange{Kind: "prepareChallenge", Now: "2026-12-23T00:00:00.000Z", Input: string(input)}, "challenge-later")); answer.Status != "refused" || value(answer.Code) != "SETTINGS_INPUT_INVALID" {
-		t.Fatalf("a later challenge: %s %s", answer.Status, value(answer.Code))
-	}
-	if held := e.saved(t, "after-challenge"); *held.Connectors.SecureMcp.Challenge != *own.Connectors.SecureMcp.Challenge {
+	if held := e.unchallenged("challenge-later", own, later); *held.Connectors.SecureMcp.Challenge != *own.Connectors.SecureMcp.Challenge {
 		t.Fatalf("the saved challenge moved: %+v", held.Connectors.SecureMcp.Challenge)
 	}
 	verify := func(challenge string) wire.ComputerConnectorVerify {
@@ -250,11 +244,21 @@ func TestOnlyTheChallengeOfTheStartIsAnswered(t *testing.T) {
 	e.stop(t)
 }
 
-// saved is what the settings document says of the connector now.
-func (e *engine) saved(t *testing.T, operation string) record {
-	t.Helper()
-	_, document := e.publish(operation)
-	return recorded(t, document)
+// unchallenged asks, as the desktop, for another challenge of the running start. It
+// is refused, and what the settings then hold is returned.
+func (e *engine) unchallenged(operation string, of record, challenge string) record {
+	e.t.Helper()
+	input, err := json.Marshal(map[string]any{"challenge": challenge, "runtimeGeneration": of.Connectors.SecureMcp.Runtime.RuntimeGeneration,
+		"computerGeneration": of.Computer.Generation, "buildId": buildID})
+	must(e.t, err)
+	answer := data[wire.SettingsDocumentAnswer](e.t, "SettingsDocumentAnswer", e.ok("computer.settings.document.change",
+		wire.SettingsDocumentChange{Kind: "prepareChallenge", Now: "2026-12-23T00:00:00.000Z", Input: string(input)}, operation))
+	if answer.Status != "refused" || value(answer.Code) != "SETTINGS_INPUT_INVALID" || answer.State.Document == nil {
+		e.t.Fatalf("%s: %s %s", operation, answer.Status, value(answer.Code))
+	}
+	document, err := base64.StdEncoding.DecodeString(*answer.State.Document)
+	must(e.t, err)
+	return recorded(e.t, document)
 }
 
 // A Full check is refused by its first cause before anything of it is stored, so
@@ -297,7 +301,7 @@ func TestAFullCheckBeginsOnlyOverAConnectorThatCanCarryIt(t *testing.T) {
 		t.Fatal("the Send of a check over a running connector")
 	}
 	e.ok("chat.check.finish", wire.ChatCheckFinish{OperationId: full, State: "send_requested", DeltaCount: "0", ObservedCharacters: "0"}, "finish")
-	if after := e.saved(t, "after-check"); *after.Connectors.SecureMcp.Challenge != *before.Connectors.SecureMcp.Challenge {
+	if after := e.unchallenged("challenge-after", before, attempt); *after.Connectors.SecureMcp.Challenge != *before.Connectors.SecureMcp.Challenge {
 		t.Fatalf("the check moved the challenge: %+v", after.Connectors.SecureMcp.Challenge)
 	}
 	if first := data[wire.ComputerCheckClaimResponse](t, "ComputerCheckClaimResponse",
