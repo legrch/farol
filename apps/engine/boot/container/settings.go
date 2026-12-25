@@ -51,6 +51,7 @@ import (
 	taskid "github.com/legrch/farol/apps/engine/modules/task/infra/id"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/assembly"
+	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/progress"
 )
@@ -111,7 +112,7 @@ func (r *nativeRuntime) startDocument(ctx context.Context, area *settingsArea, d
 	}
 	// wire: the writer over Task's readers. A first run names this computer.
 	tasks, models := taskReaders()
-	area.writer = settingssvc.New(settingssvc.Dependencies{Documents: files, Held: files.Held(), History: r.store, Stops: r.store, Tasks: tasks, Models: models, Leases: leases,
+	area.writer = settingssvc.New(settingssvc.Dependencies{Documents: files, Held: files.Held(), Timers: systemclock.System{}, History: r.store, Stops: r.store, Tasks: tasks, Models: models, Leases: leases,
 		NewID: func() string { return area.launch.ComputerID }, Delivery: area.launch.SettingsMutations, WithTimeout: context.WithTimeout,
 		// An owed publication is made under the reservation, which the owner of
 		// the authority takes once it is composed; before that it is refused.

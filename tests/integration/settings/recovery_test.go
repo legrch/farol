@@ -246,7 +246,7 @@ func compose(t *testing.T) *composed {
 
 	d := &desktop{t: t}
 	var reservation authorityroute.Reservation
-	c.owner = service.New(service.Dependencies{Documents: c.file, Held: file.Held(), History: d, Tasks: d, Models: d, Delivery: true,
+	c.owner = service.New(service.Dependencies{Documents: c.file, Held: file.Held(), Timers: systemclock.System{}, History: d, Tasks: d, Models: d, Delivery: true,
 		WithTimeout: context.WithTimeout, NewID: func() string { return composedComputer },
 		Hold: func(ctx context.Context) (func(), bool) { return reservation.HoldSettled(ctx) },
 		Now:  func() time.Time { return time.Now().Add(c.later) }})

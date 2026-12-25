@@ -167,16 +167,11 @@ func (s *Service) serve(ctx context.Context) Outcome {
 		if s.restricted(ctx) {
 			return s.refused(codeAuthority)
 		}
-		// What the engine before this one published may still be there.
-		if s.inherited && !s.withdrawn {
-			switch _, err := s.withdraw(ctx); {
-			case refusedByStop(err):
-				return s.refused(codeAuthority)
-			case err != nil:
-				s.doubt(err)
-				return s.unknown(codeUnavailable)
-			}
-			s.withdrawn = true
+		switch err := s.unpublish(ctx); {
+		case refusedByStop(err):
+			return s.refused(codeAuthority)
+		case err != nil:
+			return s.unknown(codeUnavailable)
 		}
 		return s.refused(codeUnavailable)
 	}
@@ -208,6 +203,24 @@ func (s *Service) serve(ctx context.Context) Outcome {
 	s.mark()
 	s.mu.unlock()
 	return s.done()
+}
+
+// unpublish withdraws what is published over a document that is held back, and
+// may be there from before it was. A Stop that restricts refuses the call after
+// the engine has ended the publication for itself; it is asked again once that
+// Stop is over. The caller holds the turn and has found no withdrawal in doubt.
+func (s *Service) unpublish(ctx context.Context) error {
+	if !s.inherited || s.withdrawn {
+		return nil
+	}
+	_, err := s.withdraw(ctx)
+	switch {
+	case err == nil:
+		s.withdrawn = true
+	case !refusedByStop(err):
+		s.doubt(err)
+	}
+	return err
 }
 
 // takes reports a candidate that only takes access away. The computer's name
@@ -265,7 +278,12 @@ func sameChoice(before, after *document.Object) bool {
 func (s *Service) commit(ctx context.Context, w writing) Outcome {
 	if w.keep && !s.unmark() {
 		s.settleMark()
-		return s.judged(s.refused(codeWriteFailed))
+		refused := s.refused(codeWriteFailed)
+		// A removal that the disk has not answered may still take the mark away.
+		if s.marking != nil && s.heldAlone() {
+			refused.Code = heldHere[Refused]
+		}
+		return s.judged(refused)
 	}
 	outcome := s.store(ctx, w)
 	var asked *settings.Reduction
@@ -273,7 +291,8 @@ func (s *Service) commit(ctx context.Context, w writing) Outcome {
 		asked, s.announced = s.announced, nil
 	}
 	s.settleMark()
-	if outcome.Status != Done && s.unkept(asked) {
+	// His word took the mark off before the save that failed.
+	if outcome.Status != Done && (s.unkept(asked) || w.keep && s.heldAlone()) {
 		outcome.Code = heldHere[outcome.Status]
 	}
 	return s.judged(outcome)
@@ -303,7 +322,7 @@ func (s *Service) store(ctx context.Context, w writing) Outcome {
 		}
 	}
 	if !w.keep {
-		s.record(s.asked)
+		s.record()
 	}
 	var publisher peer.DocumentPublisher
 	// written: the change is saved and published, or said as held.
