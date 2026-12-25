@@ -294,6 +294,8 @@ describe("quit assembly", () => {
     } finally {
       vi.useRealTimers();
     }
+    // The clock ran ahead of the disk: the receipt may still be written.
+    await vi.waitFor(() => f.receipt(), { timeout: 10_000 });
   });
 
   it("collects only after the startup step in flight settled", async () => {
