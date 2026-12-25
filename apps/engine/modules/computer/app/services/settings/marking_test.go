@@ -6,6 +6,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -161,4 +162,102 @@ func TestAStartDoesNotWaitForAHangingMark(t *testing.T) {
 			})
 		})
 	}
+}
+
+// The disk hangs under the mark and the Stop before the change ends unknown. The
+// change waits for the mark once, however often it is asked for, the answer says
+// that a restart may give the access back, and nothing is served. The late end of
+// the write lifts nothing, and the mark then says what was taken away since too.
+func TestAHangingMarkUnderAnUnknownStopIsSaidAndHeld(t *testing.T) {
+	const stop = 5 * time.Second
+	for name, fails := range map[string]error{"written late": nil, "failed late": errPort} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				s, w := open(t, verified(t))
+				mine := ByOwner(t.Context())
+				answer(t)(s.Publish(mine, PublishCommand{}))
+				w.mark.write = fails
+				release := w.mark.hangs("write")
+				unmade := func(change rules.Change) {
+					t.Helper()
+					answer(t)(s.Announce(mine, AnnounceCommand{Change: change}))
+					time.Sleep(stop)
+					got, err := s.Retract(mine, RetractCommand{Unknown: true})
+					if err != nil || got.Code != codeUnconfirmedHeldHere {
+						t.Fatal(got, err)
+					}
+				}
+				denied := func() {
+					t.Helper()
+					shown, err := s.Snapshot(t.Context(), SnapshotQuery{})
+					if err != nil || !shown.Withheld || w.served {
+						t.Fatal(shown.Withheld, w.served, err)
+					}
+				}
+				began := time.Now()
+				unmade(removal.Rule)
+				waited(t, began, markLimit+stop)
+				denied()
+				// A newer change finds the write under way and does not wait at all.
+				unmade(policy(authority.LegacyProtectedFiles).Rule)
+				waited(t, began, markLimit+2*stop)
+				marks(t, w, "write")
+				if !w.mark.held.None() {
+					t.Fatal("the mark is written")
+				}
+				release()
+				synctest.Wait()
+				denied()
+				w.mark.write = nil
+				later(t, s, w)
+				marks(t, w, "write", "write")
+				if len(w.mark.held.Reductions) != 2 {
+					t.Fatal(w.mark.held)
+				}
+				withheld(t, s, w, true)
+				withheld(t, relaunch(t, w), w, true)
+			})
+		})
+	}
+}
+
+// A write that ended while the Stop was under way holds the access past a restart:
+// nothing is written again and the answer does not say otherwise.
+func TestAMarkWrittenDuringTheStopIsNoWarning(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s, w := open(t, verified(t))
+		mine := ByOwner(t.Context())
+		answer(t)(s.Publish(mine, PublishCommand{}))
+		release := w.mark.hangs("write")
+		answer(t)(s.Announce(mine, AnnounceCommand{Change: removal.Rule}))
+		release()
+		synctest.Wait()
+		if got, err := s.Retract(mine, RetractCommand{Unknown: true}); err != nil || got.Code != "" {
+			t.Fatal(got, err)
+		}
+		marks(t, w, "write")
+		withheld(t, s, w, true)
+		withheld(t, relaunch(t, w), w, true)
+	})
+}
+
+// What a late reading finds stays in the mark that the next change writes.
+func TestALateReadingIsNotWrittenOver(t *testing.T) {
+	s, w := open(t, verified(t))
+	w.save = errPort
+	outcome(t, owned(t, s, removal), Refused, codeWriteFailed)
+	held := w.mark.held
+	synctest.Test(t, func(t *testing.T) {
+		w := &world{t: t, file: verified(t), mark: mark{held: held}}
+		release := w.mark.hangs("read")
+		s, _ := started(t, w)
+		answer(t)(s.Publish(t.Context(), PublishCommand{}))
+		release()
+		synctest.Wait()
+		answer(t)(s.Announce(ByOwner(t.Context()), AnnounceCommand{Change: policy(authority.LegacyProtectedFiles).Rule}))
+		marks(t, w, "write")
+		if len(w.mark.held.Reductions) != 2 {
+			t.Fatal(w.mark.held)
+		}
+	})
 }

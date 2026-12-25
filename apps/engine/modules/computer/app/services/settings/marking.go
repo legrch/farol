@@ -99,18 +99,19 @@ func (s *Service) recall() {
 // it already. A failure is tried again: by the next change, and beside the
 // window's asking.
 func (s *Service) record() {
-	// First, as a late reading adds to what is held.
-	s.collect()
-	s.bring(s.kept(s.asked))
+	s.bring(func() settings.HeldAccess { return s.kept(s.asked) })
 }
 
-// bring has the mark hold exactly this. Where an earlier call is still under way
-// nothing is written and nobody waits: the next one writes what holds then.
-func (s *Service) bring(held settings.HeldAccess) {
+// bring has the mark hold exactly what is answered once an earlier call is taken
+// in: a reading that ends late adds to what is held, and may not be written over
+// by what was held before it. Where that call is still under way nothing is
+// written and nobody waits: the next one writes what holds then.
+func (s *Service) bring(holds func() settings.HeldAccess) {
 	if !s.recalled {
 		return
 	}
-	if idle := s.collect(); !s.recorded || !sameHeld(s.onDisk, held) {
+	idle := s.collect()
+	if held := holds(); !s.recorded || !sameHeld(s.onDisk, held) {
 		s.recorded = false
 		if mark := s.deps.Held; idle && mark != nil {
 			s.call(&marking{held: held}, func(under *marking) {
@@ -137,7 +138,6 @@ func (s *Service) bring(held settings.HeldAccess) {
 // until that word is saved.
 func (s *Service) unmark() bool {
 	s.announced = nil
-	s.collect()
-	s.bring(s.kept(nil))
+	s.bring(func() settings.HeldAccess { return s.kept(nil) })
 	return s.recorded || s.deps.Held == nil
 }

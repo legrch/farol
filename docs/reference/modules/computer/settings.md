@@ -340,7 +340,8 @@ route or Task source that the core only withdrew in memory is still in it.
   way at a time. A change that finds an earlier one still under way neither waits
   nor writes, and the next try after its end writes what is held then, so a late
   end never puts an older mark over a newer one and never removes a newer one.
-  The writes of `config.json` have no such limit.
+  So a write that hangs through a whole change, a Stop of unknown end included,
+  costs it that limit once. The writes of `config.json` have no such limit.
 - A start waits for the reading of the mark as long. Without an answer everything
   is held, in the core's memory alone, and the core starts. The mark is left as it
   is: what the late reading finds is added to what is held, the next start reads

@@ -454,12 +454,14 @@ func TestAllowingTheCommandsOnAnEarlierPolicyRaisesNoMark(t *testing.T) {
 	}
 }
 
+// policy chooses the owner's file policy.
+func policy(policy authority.FilePolicy) ChangeCommand {
+	return ChangeCommand{Rule: rules.Ruled(func(s rules.State) (rules.Delta, error) { return rules.SetPolicy(s, policy) })}
+}
+
 // Where nobody knows what became of the Stop before it, the announced change is
 // held as one that was not saved, and what is published is withdrawn.
 func TestAnAnnouncedChangeOfUnknownEndIsHeld(t *testing.T) {
-	policy := func(policy authority.FilePolicy) ChangeCommand {
-		return ChangeCommand{Rule: rules.Ruled(func(s rules.State) (rules.Delta, error) { return rules.SetPolicy(s, policy) })}
-	}
 	for name, lost := range map[string]bool{"a writer that goes on": false, "a lost writer": true} {
 		t.Run(name, func(t *testing.T) {
 			s, w := open(t, verified(t))
