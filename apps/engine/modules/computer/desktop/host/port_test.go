@@ -64,13 +64,27 @@ func TestEveryOwnerReadsTheSameFacts(t *testing.T) {
 	if _, err := owner.Leave(context.Background(), app.LeaveCommand{Operation: "one"}); err != nil {
 		t.Fatal(err)
 	}
+	leave, begun := desktop.Work()
+	if !begun || desktop.Quitting() {
+		t.Fatal("work over an open desktop", begun)
+	}
+	if _, ok := desktop.QuietForUpdate(); ok {
+		t.Fatal("an update over work")
+	}
+	leave()
 	pushed(t, owner, 2, app.Snapshot{Quit: true})
+	if !desktop.Quitting() {
+		t.Fatal("no Quit")
+	}
 	if _, ok := desktop.Quiet(); ok {
 		t.Fatal("a drain after Quit")
 	}
 	if release, ok := desktop.QuietForUpdate(); !ok {
 		t.Fatal("no update at Quit")
 	} else {
+		if _, begun := desktop.Work(); begun {
+			t.Fatal("work under an update")
+		}
 		release()
 	}
 }

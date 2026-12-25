@@ -260,6 +260,18 @@ func (c *Connector) DrainProcesses(ctx context.Context) error {
 	return err
 }
 
+// CommandsEnded reports whether every command of the connector has ended; wait
+// waits for it until ctx is over. Commands that nobody can count have not.
+func (c *Connector) CommandsEnded(ctx context.Context, wait bool) bool {
+	if w := c.writer(); w.Records != nil {
+		if _, err := w.Records.Processes(); err != nil {
+			return false
+		}
+	}
+	ended, err := c.ProcessConnector().Ended(ctx, processsvc.EndedQuery{Wait: wait})
+	return err == nil && ended.Ended
+}
+
 // SelectShell answers a producer's contract refusals in process terms.
 func SelectShell(selectLaunch capability.ShellSelection) capability.ShellSelection {
 	if selectLaunch == nil {

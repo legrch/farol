@@ -254,6 +254,7 @@ export function createInstalledUpdateHost(host: InstalledUpdateHostPorts) {
           confirmation?: Parameters<
             InstalledUpdateRuntimeOptions["acquireAdmission"]
           >[2],
+          restoring?: true,
         ) => {
           // Only the host's original preparation may borrow the Quit admission.
           // New IPC work remains fenced by quitInProgress throughout preparation.
@@ -271,43 +272,70 @@ export function createInstalledUpdateHost(host: InstalledUpdateHostPorts) {
             (settings() ? null : "UPDATE_STATE_UNREADABLE");
           const before = blocked();
           if (before) return { ok: false, code: before };
+          const close = () => {
+            const taskClaim = host.taskMutations().tryEnter();
+            if (!taskClaim) return null;
+            const updateAdmission = host.admission.enterUpdate();
+            if (!updateAdmission) {
+              taskClaim.release();
+              return null;
+            }
+            // Hide embedded input before any asynchronous probe; IPC and
+            // configuration admission stay reserved through the final helper
+            // handoff.
+            host.applyLayout();
+            return { taskClaim, updateAdmission };
+          };
+          const reopen = (from: ReturnType<typeof close>) => {
+            if (!from) return;
+            from.taskClaim.release();
+            from.updateAdmission.release();
+            host.applyLayout();
+          };
+          const told = () => host.admission.told().catch(() => false);
           // Go is asked before the desktop closes, so that an update that has to
-          // wait disturbs no work. It refuses over a task, an edit or a settings
-          // request under way, and admits none from its answer on. A question that
-          // is lost proves nothing, so the update waits.
+          // wait disturbs no work. It refuses over a task, an edit, a command or a
+          // settings request under way, and admits none from its answer on. A
+          // question that is lost proves nothing, so the update waits.
+          //
+          // It does not refuse a closed desktop over a command: Quit ends it, and
+          // so does the way back to the earlier version, which closes first.
+          const early = restoring ? close() : null;
+          if (restoring && !early)
+            return { ok: false, code: "UPDATE_WORK_PENDING" };
           const transition = await host.admission
             .settled()
-            .then(() => host.authority.hold("update"))
+            .then(told)
+            .then((heard) => (heard ? host.authority.hold("update") : null))
             .catch(() => null);
-          if (!transition?.held)
+          if (!transition?.held) {
+            reopen(early);
             return { ok: false, code: "UPDATE_WORK_PENDING" };
-          const refuse = async (code: string) => {
+          }
+          const refuse = async (
+            code: string,
+            from: ReturnType<typeof close> = early,
+          ) => {
             await transition.release().catch(() => undefined);
+            reopen(from);
             return { ok: false as const, code };
           };
-          // What only the desktop knows may have changed while Go was asked. From
-          // here to the closing nothing is awaited.
-          const meanwhile = blocked();
+          // What only the desktop knows may have changed while Go was asked, unless
+          // it was closed meanwhile. From here to the closing nothing is awaited.
+          const meanwhile = early
+            ? admissionCurrent()
+              ? null
+              : "UPDATE_WORK_PENDING"
+            : blocked();
           if (meanwhile) return refuse(meanwhile);
-          const approved = settings()!;
-          const taskClaim = host.taskMutations().tryEnter();
-          if (!taskClaim) return refuse("UPDATE_WORK_PENDING");
-          const updateAdmission = host.admission.enterUpdate();
-          if (!updateAdmission) {
-            taskClaim.release();
-            return refuse("UPDATE_WORK_PENDING");
-          }
-          // Hide embedded input before any asynchronous probe; IPC and configuration
-          // admission above stay reserved through the final helper handoff.
-          host.applyLayout();
+          const approved = settings();
+          if (!approved) return refuse("UPDATE_STATE_UNREADABLE");
+          const closed = early ?? close();
+          if (!closed) return refuse("UPDATE_WORK_PENDING");
+          const { taskClaim, updateAdmission } = closed;
           // A lost answer is no reason for this desktop to stay closed.
-          if (!(await host.admission.told().catch(() => false))) {
-            await transition.release().catch(() => undefined);
-            taskClaim.release();
-            updateAdmission.release();
-            host.applyLayout();
-            return { ok: false, code: "UPDATE_WORK_PENDING" };
-          }
+          if (!early && !(await told()))
+            return refuse("UPDATE_WORK_PENDING", closed);
           const handedOff = handedOffBlocker(transition.handedOff);
           const browserAdmissions: Array<
             Extract<

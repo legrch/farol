@@ -66,9 +66,13 @@ type world struct {
 	haltTaken bool
 	// withheld counts the Stops that let no check begin.
 	withheld int
-	run      string
-	reports  chan []capability.ConnectionReport
-	times    chan time.Time
+	// commands still run after the Stop of an update; quitting says for whom, and
+	// waits is when their wait ends.
+	commands, quitting bool
+	waits              time.Time
+	run                string
+	reports            chan []capability.ConnectionReport
+	times              chan time.Time
 }
 
 func (w *world) note(call string) {
@@ -90,6 +94,17 @@ func (w *world) set(change func()) {
 }
 
 func (w *world) Closed() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.closed }
+
+func (w *world) Quitting() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.quitting }
+
+// commandsEnded notes how long the Stop of an update waits at most.
+func (w *world) commandsEnded(ctx context.Context) bool {
+	w.note("commands")
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.waits, _ = ctx.Deadline()
+	return !w.commands
+}
 
 func (w *world) Configuring() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.configuring }
 
@@ -314,7 +329,8 @@ func serve(t *testing.T, w *world) *Service {
 			defer w.mu.Unlock()
 			return w.earlier
 		},
-		Receipts: w, Desktop: w, Timers: w, BuildID: "build", Now: func() time.Time { return time.Unix(0, 0) },
+		CommandsEnded: w.commandsEnded,
+		Receipts:      w, Desktop: w, Timers: w, BuildID: "build", Now: func() time.Time { return time.Unix(0, 0) },
 		NewID: func() string { names++; return "drain-" + string(rune('0'+names)) }})
 	t.Cleanup(func() {
 		if _, err := s.Close(context.Background(), CloseCommand{}); err != nil {

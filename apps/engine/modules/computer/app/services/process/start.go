@@ -79,6 +79,9 @@ func (s *Service) Dispatch(ctx context.Context, request DispatchCommand) (*Dispa
 	}
 	// The producer performs the same guard after native preparation. Neither
 	// Reserve nor Spawn runs under an app/Computer/Task/Chat inspect gate.
+	s.gate.Lock()
+	s.spawning = true
+	s.gate.Unlock()
 	child, err := s.prepared.Spawn(ctx, SpawnRequest{Deadline: s.intent.Deadline, Check: s.current})
 	if err != nil {
 		return finish(boundary(err))

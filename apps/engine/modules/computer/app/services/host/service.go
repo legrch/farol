@@ -69,6 +69,9 @@ type Service struct {
 	entries map[string]Kind
 	// quiet counts the drains and updates that hold every task and edit off.
 	quiet int
+	// work counts what only an update waits for, and updates the updates among
+	// the quiets, which hold that off too.
+	work, updates int
 }
 
 // New composes the owner. Nothing is known until the first push.
@@ -133,7 +136,8 @@ type FactsQuery struct{}
 
 // FactsResult is the desktop's admissions at one moment.
 type FactsResult struct {
-	Closed, Agent, Configuring bool
+	// Quit is a Closed that never ends.
+	Closed, Quit, Agent, Configuring bool
 	// Editing and Task: a workspace edit, or a ChatGPT or Codex host task, is
 	// entered.
 	Editing, Task, Fresh bool
@@ -151,7 +155,7 @@ func (s *Service) Facts(context.Context, FactsQuery) (*FactsResult, error) {
 		return &FactsResult{Closed: true, Agent: true, Configuring: true, Editing: true, Task: true}, nil
 	}
 	result := &FactsResult{
-		Closed: s.closed(), Agent: s.held.Agent, Configuring: s.held.Configuring,
+		Closed: s.closed(), Quit: s.quit, Agent: s.held.Agent, Configuring: s.held.Configuring,
 		Fresh: s.held.Fresh, Fence: clone(s.held.Fence), Told: s.held.Resources.clone(),
 	}
 	for _, kind := range s.entries {

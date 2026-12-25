@@ -218,45 +218,66 @@ func TestAnEditOfTheWindowIsKeptOutByTheUpdateHold(t *testing.T) {
 	e.end(t)
 }
 
-// The engine's one gap under a hold: neither the hold nor the closed desktop is
-// asked by the connector or by the record of the window's own preferences. Until
-// the update has stopped the connector, a chat's edits and commands run and are
-// written, and a preference is saved.
-func TestTheConnectorAndThePreferencesStillWriteUnderAnUpdateHold(t *testing.T) {
+// Nothing is changed for a chat under the hold and no command of it starts, with
+// the desktop's push and without it, nor is a preference of the window saved. A
+// refused one left nothing, and each is made after the release.
+func TestTheConnectorAndThePreferencesAreKeptOutByTheUpdateHold(t *testing.T) {
 	t.Parallel()
 	fx, e, file := checked(t)
 	client := fx.standIn(t)
 	c := e.connect()
 	c.discover()
 	linux := runtime.GOOS == "linux" // the fence of a command here is the Linux one
-	e.updates(client, true)
-	free := e.held("hold")
-
-	completed(t, c.call("computer.workspace.edit", c.edit("status.txt", digest(before), "draft", "published"), operation), "status.txt")
-	content(t, file, after)
-	mutated(t, c.call("computer.workspace.write", wire.ComputerConnectorWrite{Execution: c.opened.Execution, CallId: c.callID(),
-		WorkspaceId: c.folder, RelativePath: "made.txt", Content: "made\n"}, "write-held"), "completed")
-	content(t, filepath.Join(fx.workspace, "made.txt"), "made\n")
-	mutated(t, c.call("computer.workspace.remove", wire.ComputerConnectorRemove{Execution: c.opened.Execution, CallId: c.callID(),
-		WorkspaceId: c.folder, RelativePath: "made.txt", ExpectedSHA256: digest("made\n")}, "remove-held"), "completed")
-	if _, err := os.Lstat(filepath.Join(fx.workspace, "made.txt")); !os.IsNotExist(err) {
-		t.Fatal("the removed file:", err)
-	}
-	if linux {
-		if result, stdout, _ := ended(t, c, "command-held", "echo ran"); result.ExitCode == nil || *result.ExitCode != 0 || stdout != "ran\n" {
-			t.Fatalf("a command under the hold: %+v %q", result, stdout)
+	refused := func(what string, outcome wire.Outcome) {
+		t.Helper()
+		if outcome.Status != "refused" || value(outcome.Code) != "AUTHORITY_CHANGE_IN_PROGRESS" {
+			t.Errorf("%s: %s %s", what, outcome.Status, value(outcome.Code))
 		}
 	}
-	kept := fx.saved(t)
-	if got := e.recorded("general", "general", map[string]any{"openAtLaunch": "activity", "sidebarDefault": "rail", "activityDetail": "technical"}); got != "done" {
-		t.Fatalf("a preference under the hold: %q", got)
+	general := map[string]any{"openAtLaunch": "activity", "sidebarDefault": "rail", "activityDetail": "technical"}
+	for _, closed := range []bool{false, true} {
+		moment := "-" + strconv.FormatBool(closed)
+		e.updates(client, closed)
+		free := e.held("hold" + moment)
+		kept, journal := fx.saved(t), fx.journal(t)
+		refused("an edit", c.call("computer.workspace.edit", c.edit("status.txt", digest(before), "draft", "published"), "edit"+moment))
+		refused("a write", c.call("computer.workspace.write", wire.ComputerConnectorWrite{Execution: c.opened.Execution, CallId: c.callID(),
+			WorkspaceId: c.folder, RelativePath: "made.txt", Content: "made\n"}, "write"+moment))
+		refused("a removal", c.call("computer.workspace.remove", wire.ComputerConnectorRemove{Execution: c.opened.Execution, CallId: c.callID(),
+			WorkspaceId: c.folder, RelativePath: "status.txt", ExpectedSHA256: digest(before)}, "remove"+moment))
+		if linux {
+			refused("a command", c.command("command"+moment, "echo ran > made.txt"))
+		}
+		if got := e.recorded("general"+moment, "general", general); got != inProgress {
+			t.Errorf("a preference: %q", got)
+		}
+		content(t, file, before)
+		if _, err := os.Lstat(filepath.Join(fx.workspace, "made.txt")); !os.IsNotExist(err) {
+			t.Error("a refused call made a file:", err)
+		}
+		if !bytes.Equal(fx.saved(t), kept) || fx.journal(t) != journal {
+			t.Error("a refused call left something")
+		}
+		if got := c.read("status.txt"); got.Text != before {
+			t.Errorf("a read under the hold: %q", got.Text)
+		}
+		free()
 	}
-	if bytes.Equal(fx.saved(t), kept) {
-		t.Fatal("the preference was not saved")
+	e.updates(client, false)
+	mutated(t, c.call("computer.workspace.edit", c.edit("status.txt", digest(before), "draft", "published"), "edit-free"), "completed")
+	content(t, file, after)
+	if linux {
+		if result, stdout, _ := ended(t, c, "command-free", "echo ran"); result.ExitCode == nil || *result.ExitCode != 0 || stdout != "ran\n" {
+			t.Errorf("a command after the release: %+v %q", result, stdout)
+		}
+	}
+	if got := e.recorded("general-free", "general", general); got != "done" {
+		t.Errorf("a preference after the release: %q", got)
 	}
 
-	// The update's own stop closes that gap, for good for this session: nothing
-	// more is written.
+	// Called off after its stop, the update gives the connection back.
+	e.updates(client, true)
+	free := e.held("hold-stop")
 	c.ok("computer.member.leave", wire.ComputerMemberLeave{}, "")
 	drained, journal := e.drains("update"), fx.journal(t)
 	c.cutOff("computer.workspace.edit", c.edit("status.txt", digest(after), "published", "draft"), "edit-stopped")
@@ -264,8 +285,6 @@ func TestTheConnectorAndThePreferencesStillWriteUnderAnUpdateHold(t *testing.T) 
 	if fx.journal(t) != journal {
 		t.Fatal("an edit after the update's stop is in the journal")
 	}
-
-	// Called off, the connection is given back and works as before.
 	free()
 	e.updates(client, false)
 	if got := e.callsOff("called-off", drained); got != "started" {
@@ -279,9 +298,29 @@ func TestTheConnectorAndThePreferencesStillWriteUnderAnUpdateHold(t *testing.T) 
 	e.end(t)
 }
 
-// A command that runs is not asked about: the hold is granted over it, and it
-// ends as it would without the hold: the update's own stop is what ends it.
-func TestAnUpdateHoldIsGrantedOverARunningCommand(t *testing.T) {
+// heldOnceOver asks until the command that ended is counted as over.
+func (e *engine) heldOnceOver(operation string) (free func()) {
+	e.t.Helper()
+	for deadline, asked := time.Now().Add(answerBound), 0; time.Now().Before(deadline); asked++ {
+		got := e.asksHold(operation + "-" + strconv.Itoa(asked))
+		if got.Status == "done" {
+			return func() {
+				e.t.Helper()
+				e.ok("computer.authority.release", wire.ComputerAuthorityRelease{Id: *got.Id}, operation+"-release")
+			}
+		}
+		if value(got.Code) != "UPDATE_WORK_PENDING" {
+			e.t.Fatalf("the hold %s: %s %s", operation, got.Status, value(got.Code))
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	e.t.Fatal("the ended command still keeps the hold", operation)
+	return nil
+}
+
+// A command that runs on after its start was answered keeps the owner's update
+// back, and goes on to its end.
+func TestAnUpdateHoldIsRefusedOverARunningCommand(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS != "linux" {
 		t.Skip("the fence of this test is the Linux one")
@@ -293,13 +332,110 @@ func TestAnUpdateHoldIsGrantedOverARunningCommand(t *testing.T) {
 	if started.Status != "ok" {
 		t.Fatalf("the command: %s %s", started.Status, value(started.Code))
 	}
-	free := e.held("hold")
+	if got := e.asksHold("hold"); got.Status != "refused" || value(got.Code) != "UPDATE_WORK_PENDING" || got.Id != nil {
+		t.Fatalf("the hold over a command: %s %s", got.Status, value(got.Code))
+	}
 	fx.write(t, "workspace/go", "")
 	if result, _, stderr := followed(t, c, "running", started); result.ExitCode == nil || *result.ExitCode != 0 {
-		t.Fatalf("the command under the hold: %+v %s", result, stderr)
+		t.Fatalf("the command after the refused hold: %+v %s", result, stderr)
 	}
 	content(t, filepath.Join(fx.workspace, "ended"), "over\n")
-	free()
+	e.heldOnceOver("hold-after")()
+	e.end(t)
+}
+
+// A desktop that closed before it asked, at Quit or to give the earlier version
+// back, is held over a running command. The update's stop answers once the command
+// is gone.
+func TestTheUpdatesStopWaitsForTheCommandItEnds(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("the fence of this test is the Linux one")
+	}
+	for _, quit := range []bool{false, true} {
+		t.Run("quit "+strconv.FormatBool(quit), func(t *testing.T) {
+			t.Parallel()
+			fx, e, _ := checked(t)
+			client := fx.standIn(t)
+			c := e.connect()
+			c.discover()
+			if started := c.command("running", "while :; do echo beat >> beats; sleep 0.02; done"); started.Status != "ok" {
+				t.Fatalf("the command: %s %s", started.Status, value(started.Code))
+			}
+			beats := filepath.Join(fx.workspace, "beats")
+			for deadline := time.Now().Add(answerBound); ; time.Sleep(10 * time.Millisecond) {
+				if seen, err := os.ReadFile(beats); err == nil && len(seen) > 0 {
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatal("the command does not run")
+				}
+			}
+			if quit {
+				e.push(client, true)
+			} else {
+				e.updates(client, true)
+			}
+			free := e.held("hold")
+			c.ok("computer.member.leave", wire.ComputerMemberLeave{}, "")
+			e.drains("update")
+			left, err := os.ReadFile(beats)
+			must(t, err)
+			time.Sleep(300 * time.Millisecond)
+			if later, err := os.ReadFile(beats); err != nil || !bytes.Equal(later, left) {
+				t.Fatal("the command went on after the update's stop", err)
+			}
+			free()
+			e.end(t)
+		})
+	}
+}
+
+// A command that starts as the hold is asked for either keeps it back or is
+// refused: never are both granted.
+func TestACommandRacingTheUpdateHold(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS != "linux" {
+		t.Skip("the fence of this test is the Linux one")
+	}
+	fx, e, _ := checked(t)
+	c := e.connect()
+	c.discover()
+	ran, held := 0, 0
+	for round := range 24 {
+		name := strconv.Itoa(round)
+		first := e.heldOnceOver("before-" + name)
+		if round%2 == 0 {
+			first()
+		}
+		asked := c.start("computer.process.start", wire.ComputerConnectorProcessStart{Execution: c.opened.Execution, CallId: c.callID(),
+			WorkspaceId: c.folder, RelativeCwd: ".", Write: true,
+			Command: "echo ran > ran-" + name + "; while [ ! -e go-" + name + " ]; do sleep 0.02; done"}, "command-"+name)
+		time.Sleep(time.Duration(round/2) * time.Millisecond)
+		if round%2 != 0 {
+			first()
+		}
+		hold := e.asksHold("hold-" + name)
+		started := c.outcome(asked)
+		switch {
+		case started.Status == "ok" && hold.Status == "refused" && value(hold.Code) == "UPDATE_WORK_PENDING":
+			ran++
+			fx.write(t, "workspace/go-"+name, "")
+			if result, _, stderr := followed(t, c, "command-"+name, started); result.ExitCode == nil || *result.ExitCode != 0 {
+				t.Fatalf("the command that kept the hold back: %+v %s", result, stderr)
+			}
+		case started.Status == "refused" && value(started.Code) == "AUTHORITY_CHANGE_IN_PROGRESS":
+			held++
+			if _, err := os.Lstat(filepath.Join(fx.workspace, "ran-"+name)); !os.IsNotExist(err) {
+				t.Fatal("a refused command ran:", err)
+			}
+		default:
+			t.Fatalf("round %d: the command %s %s, the hold %s %s", round, started.Status, value(started.Code), hold.Status, value(hold.Code))
+		}
+		if hold.Status == "done" {
+			e.ok("computer.authority.release", wire.ComputerAuthorityRelease{Id: *hold.Id}, "free-"+name)
+		}
+	}
+	t.Logf("%d commands ran, %d were refused", ran, held)
 	e.end(t)
 }
 

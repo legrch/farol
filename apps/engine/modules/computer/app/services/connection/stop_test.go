@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -23,7 +24,7 @@ func TestEachStopRecordsWhatItsAskerOwes(t *testing.T) {
 		"owner": {Owner, &world{stop: done, stopped: Done}, Done, "", false,
 			[]string{"resume stop", "stopping", "stop owner", "record stop", "receipt", "resume stopped"}},
 		"update": {Update, &world{stop: done, stopped: Done}, Done, "", true,
-			[]string{"resume stop", "stopping", "stop update", "record update", "resume stopped"}},
+			[]string{"resume stop", "stopping", "stop update", "record update", "commands", "resume stopped"}},
 		"quit": {Quit, &world{stop: done}, Done, "", false, []string{"resume close", "closed", "stop"}},
 		"unconfirmed": {Owner, &world{stop: capability.ConnectionAnswer{Status: Unknown, Code: "U"}}, Unknown, "U", false,
 			[]string{"resume stop", "stopping", "stop owner", "resume stopped"}},
@@ -59,7 +60,7 @@ func TestEachStopRecordsWhatItsAskerOwes(t *testing.T) {
 		"over a runtime of unknown outcome, ended": {Owner, &world{stop: done, stopped: Done, document: unknownRuntime()}, Done, "", false,
 			[]string{"resume stop", "stopping", "stop owner", "settle", "receipt", "resume stopped"}},
 		"over a runtime of unknown outcome, ended by an update": {Update, &world{stop: done, stopped: Done, document: unknownRuntime()}, Done, "", true,
-			[]string{"resume stop", "stopping", "stop update", "settle", "resume stopped"}},
+			[]string{"resume stop", "stopping", "stop update", "settle", "commands", "resume stopped"}},
 		"over a runtime of unknown outcome, not settled": {Owner, &world{stop: done, stopped: Refused, document: unknownRuntime()},
 			Unknown, "CONNECTOR_STOP_UNCONFIRMED", false, []string{"resume stop", "stopping", "stop owner", "settle", "resume stopped"}},
 		"over an unconfirmed stop of a runtime of unknown outcome": {Owner,
@@ -81,6 +82,42 @@ func TestEachStopRecordsWhatItsAskerOwes(t *testing.T) {
 				t.Fatal(got, err)
 			}
 			expect(t, w, row.calls...)
+		})
+	}
+}
+
+// The connector's commands end by themselves once an update stopped it. A Quit puts
+// its update off where that is not confirmed in time; nothing else does.
+func TestTheStopOfAnUpdateWaitsForTheCommands(t *testing.T) {
+	for name, row := range map[string]struct {
+		commands, quitting bool
+		limit              time.Duration
+		status             Status
+		code               string
+	}{
+		"ended":                        {limit: time.Minute, status: Done},
+		"ended at Quit":                {quitting: true, limit: time.Minute, status: Done},
+		"left at Quit":                 {commands: true, quitting: true, limit: time.Minute, status: Unknown, code: "CONNECTOR_STOP_UNCONFIRMED"},
+		"left at the end of a Quit":    {commands: true, quitting: true, limit: time.Second, status: Unknown, code: "CONNECTOR_STOP_UNCONFIRMED"},
+		"left, the owner restores one": {commands: true, limit: time.Minute, status: Done},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := &world{stop: capability.ConnectionAnswer{Status: Done}, stopped: Done, commands: row.commands, quitting: row.quitting}
+			s := serve(t, w)
+			ctx, cancel := context.WithTimeout(context.Background(), row.limit)
+			defer cancel()
+			latest, _ := ctx.Deadline()
+			if bound := time.Now().Add(commandsEnd); bound.Before(latest) {
+				latest = bound.Add(time.Second)
+			}
+			got, err := s.Stop(ctx, StopCommand{By: Update})
+			// The connection is owed back in any case.
+			if err != nil || got.Status != row.status || got.Code != row.code || got.Drain == "" {
+				t.Fatal(got, err)
+			}
+			if w.waits.IsZero() || w.waits.After(latest) {
+				t.Fatal("the wait ends", w.waits, "and not by", latest)
+			}
 		})
 	}
 }

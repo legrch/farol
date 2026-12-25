@@ -26,6 +26,7 @@ import (
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/desktop/check"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
+	hostdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/host"
 	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	nativeboot "github.com/legrch/farol/apps/engine/modules/computer/infra/boot"
@@ -126,7 +127,7 @@ func (a *computerArea) connector() (*connectordesktop.Connector, error) {
 		if err != nil {
 			return nil, err
 		}
-		dial, err := DialConnector(a.owned.launch.members())
+		dial, err := DialConnector(a.owned.launch.members(hostdesktop.Desktop{Owner: a.owned.desktopFacts}.Work))
 		if err != nil {
 			return nil, err
 		}

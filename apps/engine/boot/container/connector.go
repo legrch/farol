@@ -207,6 +207,7 @@ func (r *nativeRuntime) startConnection(area *authorityArea) {
 		Taken: func() bool { return reservation.Held(context.Background()) }, Busy: area.slot.Busy,
 		Earlier:  func() bool { host, _ := area.host(); return tunnelinfra.Held(host.Root) },
 		Receipts: r.launch.receipts, Desktop: area.facts, Timers: systemclock.System{}, BuildID: r.buildID, Now: time.Now, NewID: folderdesktop.NewID,
+		CommandsEnded: func(ctx context.Context) bool { return r.connector.CommandsEnded(ctx, true) },
 	})
 	r.judge = r.connection
 	r.authority = area.calls(r.connectionCommanded)

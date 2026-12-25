@@ -18,9 +18,9 @@ installed app; "built" has the meaning of
 These are the moves still to make, largest first. Each needs an answer from Go
 that no method gives today, so each begins with a change of the wire.
 
-| Rule                                | Where                               | Reached                 | What Go has                                                                             |
-| ----------------------------------- | ----------------------------------- | ----------------------- | --------------------------------------------------------------------------------------- |
-| What stands in the way of an update | `host/admission.ts` `updateBlocker` | Yes, an installed build | The hold refuses over tasks, edits and settings requests; the desktop adds its own work |
+| Rule                                | Where                               | Reached                 | What Go has                                                                                               |
+| ----------------------------------- | ----------------------------------- | ----------------------- | --------------------------------------------------------------------------------------------------------- |
+| What stands in the way of an update | `host/admission.ts` `updateBlocker` | Yes, an installed build | The hold refuses over tasks, edits, settings requests and running commands; the desktop adds its own work |
 
 Two binding rules exist on both sides. `connectorAppBindingCurrent` tells
 `connector/check.ts` whether a Ping over a folder that is not verified is still

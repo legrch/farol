@@ -38,6 +38,8 @@ type route struct {
 	// what the updates that were let in still hold off.
 	working bool
 	quiets  int
+	// running has a command of the connector run on.
+	running bool
 }
 
 func (r *route) Facts() capability.ResumeFacts { return r.facts }
@@ -83,6 +85,7 @@ func (r *route) Verify(_ context.Context, command folder.VerifyCommand) (*folder
 
 func (r *route) calls() Calls {
 	return Calls{Authority: r, Folders: r, Desktop: r, Slot: &r.slot, Holds: NewHolds(), NewID: func() string { return "hold" },
+		Running:   func() bool { return r.running },
 		Commanded: func(_ context.Context, answered bool) { r.commanded = append(r.commanded, answered) },
 		Settings: func(body wire.SettingsDocumentChange) (func(context.Context) (capability.Recorded, error), error) {
 			if body.Kind != "rename" {
@@ -332,5 +335,34 @@ func TestUnknownEffectAuthorityFailuresStayUnknown(t *testing.T) {
 	out, err := envelope.Result(nil, fmt.Errorf("x: %w", refused))
 	if err != nil || out == nil || out.Status != "refused" || out.Code != "WORKSPACE_PATH_REFUSED" {
 		t.Fatalf("ordinary refusal mapped to %+v, %v", out, err)
+	}
+}
+
+// An update that the owner asks for ends no command. A desktop that closed before
+// it asked, at Quit or to restore the earlier version, ends them with its stop.
+func TestAnUpdateIsHeldOverNoRunningCommand(t *testing.T) {
+	const update = `{"kind":"update"}`
+	r := &route{running: true}
+	calls := r.calls()
+	if got := ask[wire.ComputerAuthorityHeld](t, calls, "computer.authority.hold", update); got.Status != "refused" ||
+		text(got.Code) != "UPDATE_WORK_PENDING" || got.Id != nil || r.quiets != 0 || r.held.Holder != "" {
+		t.Fatal(got.Status, text(got.Code), r.quiets, r.held)
+	}
+	// A new command is kept out before the running ones are counted.
+	calls.Running = func() bool {
+		if r.quiets != 1 {
+			t.Error("counted while a command could still begin")
+		}
+		return false
+	}
+	for _, closed := range []bool{false, true} {
+		r.facts.Closed = closed
+		if closed {
+			calls.Running = func() bool { return true }
+		}
+		if got := ask[wire.ComputerAuthorityHeld](t, calls, "computer.authority.hold", update); got.Status != "done" || r.quiets != 1 {
+			t.Fatal(closed, got.Status, text(got.Code), r.quiets)
+		}
+		ask[wire.ComputerAuthorityReleased](t, calls, "computer.authority.release", `{"id":"hold"}`)
 	}
 }

@@ -221,3 +221,111 @@ func TestEntriesRacingTheQuiet(t *testing.T) {
 		t.Fatal(broken.Load(), facts(t, s))
 	}
 }
+
+// begin begins work that an update alone waits for; its end is nil where it is
+// refused.
+func begin(t *testing.T, s *Service) func() {
+	t.Helper()
+	result, err := s.Work(context.Background(), WorkCommand{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return result.Leave
+}
+
+// asked is the quiet of an update; its release is nil where it has to wait.
+func asked(t *testing.T, s *Service) func() {
+	t.Helper()
+	result, err := s.Quiet(context.Background(), QuietCommand{Update: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return result.Release
+}
+
+// Only an update waits for the work, and only an update refuses it.
+func TestWorkAndTheQuietOfAnUpdateExcludeEachOther(t *testing.T) {
+	s := open(t)
+	first, second := begin(t, s), begin(t, s)
+	if first == nil || second == nil {
+		t.Fatal("work over nothing")
+	}
+	if release := quiet(t, s); release == nil {
+		t.Fatal("a drain waited for the work of an update")
+	} else {
+		if leave := begin(t, s); leave == nil {
+			t.Fatal("a drain kept the work out")
+		} else {
+			leave()
+		}
+		release()
+	}
+	first()
+	first()
+	if asked(t, s) != nil {
+		t.Fatal("one end ended both")
+	}
+	second()
+	release := asked(t, s)
+	if release == nil {
+		t.Fatal("no work is left")
+	}
+	push(t, s, 2, Snapshot{Update: true})
+	if begin(t, s) != nil {
+		t.Fatal("work under an update")
+	}
+	release()
+	release()
+	// The one that closed the desktop is not the hold.
+	leave := begin(t, s)
+	if leave == nil {
+		t.Fatal("work after the release")
+	}
+	// Once closed the stop of the connector waits for the work.
+	if release = asked(t, s); release == nil {
+		t.Fatal("a closed desktop waited for the work")
+	}
+	leave()
+	release()
+}
+
+// Work races the quiet of an update: none begins beside one that stands.
+func TestWorkRacingTheQuietOfAnUpdate(t *testing.T) {
+	s := open(t)
+	var under, broken, worked, held atomic.Int64
+	var racing sync.WaitGroup
+	for range 16 {
+		racing.Add(2)
+		go func() {
+			defer racing.Done()
+			for range 200 {
+				result, _ := s.Work(context.Background(), WorkCommand{})
+				if result.Leave == nil {
+					continue
+				}
+				worked.Add(1)
+				under.Add(1)
+				under.Add(-1)
+				result.Leave()
+			}
+		}()
+		go func() {
+			defer racing.Done()
+			for range 200 {
+				result, _ := s.Quiet(context.Background(), QuietCommand{Update: true})
+				if result.Release == nil {
+					continue
+				}
+				held.Add(1)
+				if under.Load() != 0 {
+					broken.Add(1)
+				}
+				result.Release()
+			}
+		}()
+	}
+	racing.Wait()
+	if broken.Load() != 0 || asked(t, s) == nil {
+		t.Fatal(broken.Load(), worked.Load(), held.Load())
+	}
+}

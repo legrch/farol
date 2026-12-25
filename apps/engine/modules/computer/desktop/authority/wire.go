@@ -47,15 +47,19 @@ type Calls struct {
 	// Desktop is what only the desktop knows, and Slot the connector's one task.
 	Desktop interface {
 		capability.ResumeDesktop
-		// QuietForUpdate holds every task and edit off until release; false where
-		// one of them or a configuration request is under way, or where that is
-		// not known. It never waits.
+		// QuietForUpdate holds every task, edit and change of the connector off
+		// until release, and every new command; false where one of them or a
+		// configuration request is under way, or where that is not known. It never
+		// waits.
 		QuietForUpdate() (release func(), ok bool)
 	}
 	Slot interface {
 		capability.CheckSlot
 		Busy() bool
 	}
+	// Running reports a command of the connector that runs on after its start was
+	// answered, or whose end is not known.
+	Running func() bool
 	// Commanded is told as a change begins, and as it was answered.
 	Commanded func(ctx context.Context, answered bool)
 	Holds     *Holds
@@ -286,12 +290,17 @@ func (c Calls) hold(ctx context.Context, body wire.ComputerAuthorityHold) (*enve
 	quiet, admitted := func() {}, false
 	if body.Kind != "update" {
 		admitted = !c.Desktop.Facts().Closed
-	} else if still, ok := c.Desktop.QuietForUpdate(); ok {
-		// Nothing begins until the update gives its hold back. One that a Quit
-		// applies is held after the Quit closed admission.
-		quiet, admitted = still, true
-	} else {
+	} else if still, ok := c.Desktop.QuietForUpdate(); !ok {
 		answer.Code = optional(codeWork)
+	} else if !c.Desktop.Facts().Closed && c.Running() {
+		// Asked once no command can begin any more. A desktop that closed before
+		// it asked, at Quit or to restore the earlier version, ends its commands
+		// with its stop.
+		still()
+		answer.Code = optional(codeWork)
+	} else {
+		// Nothing begins until the update gives its hold back.
+		quiet, admitted = still, true
 	}
 	if admitted {
 		if holder, reserves := holders[body.Kind]; reserves {
