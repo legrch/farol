@@ -1818,6 +1818,10 @@
     {
       "why": "The mark of access that the owner took away and that is not known as saved. It is stored beside config.json as a version, a flag and copies of the settings document. The release opens config.json by its own name, neither reads nor removes this file, and copies it with its folder in a backup.",
       "added": ["resume-held"]
+    },
+    {
+      "why": "The mark of a disposable machine that the Linux test build of the updater looks for (pkg/trace). A release is refused with that build tag.",
+      "added": ["desk.json"]
     }
   ],
   "computer-fence": [
@@ -1897,6 +1901,10 @@
         "UPDATE_TASK_ROUTE_NEEDS_DRAIN",
         "UPDATE_WORK_PENDING"
       ]
+    },
+    {
+      "why": "The name of a step that the Linux test build of the updater traces (pkg/trace). No record holds it, and in a release the call does nothing.",
+      "added": ["journal-"]
     }
   ],
   "update-records": [

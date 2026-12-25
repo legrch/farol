@@ -10,7 +10,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/store"
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/repos/codec"
-	"github.com/legrch/farol/pkg/trace"
 	"golang.org/x/sys/unix"
 	"os"
 	"strconv"
@@ -268,7 +267,6 @@ func directoryFlags() int {
 }
 func fileFlags() int { return unix.O_RDONLY | unix.O_NOFOLLOW | unix.O_CLOEXEC | unix.O_NONBLOCK }
 func (s *state) checkpoint(point string) error {
-	trace.Step("rejection-" + point)
 	if s.step != nil {
 		return classify(s.step(point), false)
 	}

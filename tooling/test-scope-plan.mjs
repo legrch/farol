@@ -106,6 +106,10 @@ export const fastIntegrationFiles = Object.freeze([
   "tests/integration/agent-delivery.test.ts",
   "tests/unit/codex-caller-relay-receipt.test.ts",
 ]);
+// One file that kills an update at every step: minutes alone, so it would take
+// the time of the group it stood in.
+const slowFile = "tests/integration/update-kills.test.ts";
+
 export const nodeSelftests = Object.freeze([
   "tests/fixtures/ordinary-git-environment.selftest.mjs",
 ]);
@@ -271,7 +275,9 @@ export function planTests(scope, files, only) {
   } else if (scope === "cloud") {
     cloud = cloudSelection([...classified.nodeUnit, ...classified.integration]);
     const mixed = new Map(cloud.mixedFiles.map((entry) => [entry.file, entry]));
-    const ordinary = narrow(cloud.selected.filter((file) => !mixed.has(file)));
+    const ordinary = narrow(
+      cloud.selected.filter((file) => !mixed.has(file) && file !== slowFile),
+    );
     for (let start = 0; start < ordinary.length; start += 64) {
       vitest(
         "node-cloud-" + String(start / 64 + 1).padStart(2, "0"),
@@ -279,6 +285,11 @@ export function planTests(scope, files, only) {
       );
       plan.at(-1).timeoutMs = 300000;
       plan.at(-1).workers = 2;
+    }
+    const slow = narrow(cloud.selected.filter((file) => file === slowFile));
+    if (slow.length) {
+      vitest("node-slow", slow);
+      plan.at(-1).timeoutMs = 600000;
     }
     for (const entry of cloud.mixedFiles) {
       if (!narrow([entry.file]).length) continue;

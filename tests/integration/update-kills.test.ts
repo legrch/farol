@@ -20,9 +20,10 @@ import {
 
 type App = ReturnType<Machine["start"]>;
 
-/** The durable steps of the Go half; its other checkpoints leave the same disk. */
+/** The steps of the Go half that leave a disk of their own: what a sync or an
+ * acknowledgement adds, a killed process cannot show. */
 const DURABLE =
-  /(create-after|publish-before|rename-after|ack-before|exchange-before|exchange-after|rename-before|move-sync-after|open-before|open-after) \d+$/u;
+  /(binding-create-after|publish-before|rename-after|exchange-before|exchange-after|rename-before|open-before|open-after) \d+$/u;
 
 /** One place of each kind a kill can leave behind: the first two of a step the
  * app repeats, but every write of the record that says how far it is, and the

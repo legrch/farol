@@ -8,7 +8,7 @@ import (
 )
 
 // deskBackend is renameat2 over a disposable tree, with a step on each side of
-// every move and after every directory sync.
+// every move.
 type deskBackend struct{ unixBackend }
 
 func (b deskBackend) move(l int, ln string, r int, rn string, exchange bool) error {
@@ -19,12 +19,6 @@ func (b deskBackend) move(l int, ln string, r int, rn string, exchange bool) err
 	trace.Step(verb + "-before")
 	err := b.unixBackend.move(l, ln, r, rn, exchange)
 	trace.Step(verb + "-after")
-	return err
-}
-
-func (b deskBackend) sync(fd int) error {
-	err := b.unixBackend.sync(fd)
-	trace.Step("move-sync-after")
 	return err
 }
 
