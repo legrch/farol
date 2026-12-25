@@ -394,11 +394,19 @@ either.
   may enter a key again. A key that names no fence stays refused with
   `CONNECTOR_RUNTIME_OUTCOME_UNKNOWN`. A client of an app version older than
   that lock holds none and is not seen.
+- `Begin` says whether an app verification may go on: what it is over (the scope
+  that `Claim` is then asked for) and the one text it may send
+  (`connector.Prompt`), or the first cause that holds, in the order of the table
+  below. It reads, takes no slot and grants nothing: only `Claim` permits a Send.
+  The desktop asks it before anything is prepared, again after the owner's consent
+  to a separate check and again once the page is prepared, each time with the
+  scope of the first answer. An answer that is lost or unknown, or that names no
+  scope, ends the check with `CONNECTOR_APP_VERIFICATION_STATE_UNAVAILABLE`.
 - `Claim` writes the exclusive claim file and then the pending record. Only a
   done answer grants the Send. A claim of unknown outcome stays consumed and
   never grants a second one. `Clear` withdraws the mark of an attempt that
-  stopped before sending; `Attempted` answers whether a challenge is consumed.
-  The desktop judges the settings no more once the page is prepared: `Claim`,
+  stopped before sending.
+  The desktop judges the settings of a check at no point: `Begin`, `Claim`,
   `Clear` and `Attach` each say that they moved. `Clear` with `separate` says it
   and leaves the mark, for an attempt that made none.
 - `Attach` records the answered challenge from the connector's own proof and
@@ -423,10 +431,20 @@ either.
   file opens: one that does not open is an error and not a missing key, and no
   byte of it is read to tell.
 
-The desktop asks each command once (`computer.custody.configure`, `attempted`,
+| `Begin` refuses, first cause first                                        | Code                                           |
+| ------------------------------------------------------------------------- | ---------------------------------------------- |
+| The settings cannot be read                                               | `SETTINGS_UNAVAILABLE`                         |
+| No ChatGPT app is chosen                                                  | `CONNECTOR_APP_TARGET_REQUIRED`                |
+| No ready, running connector of this build over a prepared challenge       | `CONNECTOR_APP_VERIFICATION_NOT_READY`         |
+| The scope asked for, or the separate check's, is not the one that stands  | `CONNECTOR_APP_VERIFICATION_STATE_CHANGED`     |
+| An earlier check has no known outcome, and this one is not a separate one | `CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN`   |
+| The claims cannot be read                                                 | `CONNECTOR_APP_VERIFICATION_STATE_UNAVAILABLE` |
+| The challenge was claimed                                                 | `CONNECTOR_APP_VERIFICATION_ALREADY_ATTEMPTED` |
+
+The desktop asks each command once (`computer.custody.configure`, `begin`,
 `claim`, `clear`, `attach`, `settle`; `bridge/settings.ts`) as it asks the
-[settings owner](settings.md#how-the-desktop-asks): every effect goes under its
-own operation ID, a repeated one and a lost answer are unknown, and an answer
+[settings owner](settings.md#how-the-desktop-asks): `begin` is a read, every
+effect goes under its own operation ID, a repeated one and a lost answer are unknown, and an answer
 carries the settings as they then stand. The key crosses the private pipe once,
 in the body of `configure`; no answer, record, log or receipt carries it.
 `desktop/custody` answers the record port over `app/services/settings`, and the
@@ -475,6 +493,13 @@ Where Go differs from what the desktop did, on purpose:
 - `Claim` grants only over a prepared, unanswered challenge of a ready runtime.
   The desktop asked that before its route; at the dispatch intent it also let an
   attached proof stand for the challenge.
+- `Begin` replaces the desktop's own look at the settings before a claim. A scope
+  that moved while the page was prepared is said once the page is ready, as
+  `CONNECTOR_APP_VERIFICATION_STATE_CHANGED`; the desktop gave the preparation up
+  at once with `CONNECTOR_APP_VERIFICATION_NOT_READY`. A consumed challenge is
+  said before the owner is asked for a separate check, not after. The text of the
+  message is the one of the explicit check: it says ONCE, quotes the app's name
+  and also forbids commands where a folder is checked.
 - The pending record is written only if the settings owner, in its own turn,
   still sees the claimed scope and the separate check's conditions. The desktop
   compared the runtime generation alone there. A refusal is answered as unknown

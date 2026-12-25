@@ -73,6 +73,29 @@ type AppScope struct {
 	AppName             string
 }
 
+// Beginning is the scope that a check asked now is over, or none where no Send
+// could be claimed for it.
+func Beginning(settings Settings, buildID string) (AppScope, bool) {
+	connector := settings.Connector
+	runtime, challenge := connector.Runtime, connector.Challenge
+	app, chosen := connector.SelectedApp()
+	selection, selected := settings.Computer.Selection()
+	if !chosen || !selected || connector.TunnelID == nil || runtime == nil || challenge == nil {
+		return AppScope{}, false
+	}
+	scope := AppScope{TunnelID: *connector.TunnelID, ConnectorGeneration: connector.Generation,
+		ComputerGeneration: settings.Computer.Generation, RuntimeGeneration: runtime.RuntimeGeneration,
+		ChallengeSHA256: challenge.ChallengeSHA256, BuildID: buildID, WorkspaceID: selection, AppName: app}
+	return scope, scope.Claimable(settings)
+}
+
+// Same reports that both scopes name the same check.
+func (s AppScope) Same(other AppScope) bool {
+	a, b := s, other
+	a.WorkspaceID, b.WorkspaceID = nil, nil
+	return a == b && same(s.WorkspaceID, other.WorkspaceID)
+}
+
 // Claimable reports that a Send may be claimed for this scope: a ready runtime
 // of these generations and this build waits for the answer to exactly this
 // challenge. An answered challenge is consumed, whether or not a claim file

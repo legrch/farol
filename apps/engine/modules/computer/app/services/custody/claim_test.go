@@ -108,23 +108,6 @@ func TestAClaimIsRefusedForAnotherBuildOrBinding(t *testing.T) {
 	}
 }
 
-func TestAttemptedAsksTheClaims(t *testing.T) {
-	s, f := service(t)
-	for _, consumed := range []bool{false, true} {
-		f.claimed = consumed
-		out, err := s.Attempted(context.Background(), AttemptedQuery{ChallengeSHA256: challenge})
-		if err != nil || out.Status != Done || out.Attempted != consumed {
-			t.Fatal(out, err)
-		}
-	}
-	f.claimedErr = errors.New("unsafe")
-	out, err := s.Attempted(context.Background(), AttemptedQuery{ChallengeSHA256: challenge})
-	if err != nil {
-		t.Fatal(err)
-	}
-	want(t, out.Outcome, Refused, "CONNECTOR_APP_VERIFICATION_STATE_UNAVAILABLE")
-}
-
 func TestClearWithdrawsOnlyThisAttemptsMark(t *testing.T) {
 	clear := func(s *Service, separate bool) Outcome {
 		out, err := s.Clear(context.Background(), ClearCommand{Scope: asked(), Separate: separate})

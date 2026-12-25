@@ -20,6 +20,7 @@ import {
   type ConnectionCheckCommandResult,
   type ExplicitConnectionCheck,
 } from "./connection";
+import type { ComputerCustodyScope } from "../bridge/wire";
 import type { DesktopGoCore } from "../core/host";
 import type { DesktopAdmission } from "../host/admission";
 import type { connectorSupervisor } from "./supervisor";
@@ -80,6 +81,22 @@ export function connectorAppScope(binding: ConnectorAppVerificationBinding) {
       ? {}
       : { workspaceId: binding.workspaceId }),
     ...(binding.appName === undefined ? {} : { appName: binding.appName }),
+  };
+}
+
+// The scope that Go names, as the desktop keeps it.
+export function connectorAppBinding(
+  scope: ComputerCustodyScope,
+): ConnectorAppVerificationBinding {
+  return {
+    tunnelId: scope.tunnelId,
+    connectorGeneration: Number(scope.connectorGeneration),
+    computerGeneration: Number(scope.computerGeneration),
+    runtimeGeneration: scope.runtimeGeneration,
+    challengeSha256: scope.challengeSha256,
+    buildId: scope.buildId,
+    workspaceId: scope.workspaceId ?? null,
+    ...(scope.appName === undefined ? {} : { appName: scope.appName }),
   };
 }
 

@@ -46,7 +46,7 @@
     "computer.settings.document.publish": "effect",
     "computer.settings.document.next": "read",
     "computer.custody.configure": "effect",
-    "computer.custody.attempted": "read",
+    "computer.custody.begin": "read",
     "computer.custody.claim": "effect",
     "computer.custody.clear": "effect",
     "computer.custody.attach": "effect",
@@ -4019,10 +4019,18 @@
         "binding": { "type": "ComputerConnectorBinding" }
       }
     },
-    "ComputerCustodyAttempted": {
+    "ComputerCustodyBegin": {
       "type": "object",
       "fields": {
-        "challengeSha256": { "type": "text" }
+        "scope": { "type": "ComputerCustodyScope", "optional": true },
+        "separate": { "type": "ComputerCustodySeparateScope", "optional": true }
+      }
+    },
+    "ComputerCustodyBegun": {
+      "type": "object",
+      "fields": {
+        "scope": { "type": "ComputerCustodyScope" },
+        "prompt": { "type": "string", "minBytes": 1, "maxBytes": 2048 }
       }
     },
     "ComputerCustodyClaim": {
@@ -4070,7 +4078,7 @@
         "state": { "type": "SettingsDocumentState" },
         "recovery": { "type": "ComputerCustodyRecovery", "optional": true },
         "stored": { "type": "boolean", "optional": true },
-        "attempted": { "type": "boolean", "optional": true },
+        "begun": { "type": "ComputerCustodyBegun", "optional": true },
         "evidence": { "type": "ComputerCustodyEvidence", "optional": true }
       }
     },

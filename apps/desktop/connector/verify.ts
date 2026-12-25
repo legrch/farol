@@ -14,18 +14,21 @@ import { unrecordedEffect } from "./unrecorded";
 import type { ProductConfigurationService } from "../configuration/product";
 import type { SecureMcpConnectorRuntime } from "./remote";
 import { channels } from "../../../src/pkg/ipc/channels";
-import { selectedConnectorApp } from "../../../src/pkg/product-settings/connector-app-selection";
 import { connectorWorkspaceSelection } from "../../../src/pkg/product-settings/choice";
 import type {
   ProductConfigurationResult,
   SeparateAppVerificationScope,
 } from "../../../src/pkg/product-settings/contract";
-import { separateAppVerificationScopeCurrent } from "../../../src/pkg/product-settings/verification";
 import type { prepareConnectorCheckDocument } from "../bridge/readiness";
+import type { CustodyCalls } from "../bridge/settings";
+import type {
+  ComputerCustodyBegun,
+  ComputerCustodySeparateScope,
+} from "../bridge/wire";
 import type { DesktopGoCore } from "../core/host";
 import type { DesktopAdmission } from "../host/admission";
 import {
-  connectorAppBindingCurrent,
+  connectorAppBinding,
   connectorAppScope,
   type ConnectorAppVerificationBinding,
   type createConnectorCheck,
@@ -37,10 +40,11 @@ import type { connectorSupervisor } from "./supervisor";
 // owner; each `let` there is a late getter here, read afresh after every await
 // at the same place the original read it. A check that is already attached is
 // handed to the connection check; a first verification reserves both task
-// routes before its first await, claims Go's one Send of the challenge before it
-// sends, and sends at most one ChatGPT message. A refusal before that claim sends
-// nothing, and a lost reply is observed again from its original receipt, never
-// sent a second time.
+// routes before its first await, asks Go whether it may begin and after each
+// long wait whether it may go on, claims Go's one Send of the challenge before
+// it sends, and sends at most one ChatGPT message, with Go's text. A refusal
+// before that claim sends nothing, and a lost reply is observed again from its
+// original receipt, never sent a second time.
 
 type Supervisor = ReturnType<typeof connectorSupervisor>;
 type Check = ReturnType<typeof createConnectorCheck>;
@@ -61,16 +65,30 @@ function soon(question: Promise<boolean>): Promise<boolean> {
   ]).finally(() => clearTimeout(timer));
 }
 
+type Failure = Extract<ProductConfigurationResult, { ok: false }>["error"];
+
+function separateScope(
+  scope: SeparateAppVerificationScope,
+): ComputerCustodySeparateScope {
+  return {
+    tunnelId: scope.tunnelId,
+    appName: scope.appName,
+    connectorGeneration: String(scope.connectorGeneration),
+    computerGeneration: String(scope.computerGeneration),
+    runtimeGeneration: scope.runtimeGeneration,
+    challengeSha256: scope.challengeSha256,
+    buildId: scope.buildId,
+    ...(scope.workspaceId === null ? {} : { workspaceId: scope.workspaceId }),
+  };
+}
+
 export type ConnectorVerifyPorts = Readonly<{
   configuration: () => Pick<
     ProductConfigurationService,
     "snapshot" | "custody"
   > | null;
   chatGptRoute: () => ChatGptRoute | null;
-  secureMcpConnectorRuntime: () => Pick<
-    SecureMcpConnectorRuntime,
-    "isRunning"
-  > | null;
+  secureMcpConnectorRuntime: () => SecureMcpConnectorRuntime | null;
   desktopGoCore: () => Pick<
     DesktopGoCore,
     "observeComputerConnectorVerification"
@@ -84,9 +102,7 @@ export type ConnectorVerifyPorts = Readonly<{
   buildIdentity: Readonly<{ buildId: string }>;
   runtimeEnvironment: string;
   randomUUID: () => string;
-  configurationFailure: (
-    code: Extract<ProductConfigurationResult, { ok: false }>["error"],
-  ) => ProductConfigurationResult;
+  configurationFailure: (code: Failure) => ProductConfigurationResult;
   embeddedBrowserEnabled: () => boolean;
   chatGptTaskAdmissionReady: () => boolean;
   showMessageBox: (
@@ -149,6 +165,23 @@ export function createConnectorVerify(ports: ConnectorVerifyPorts) {
     }
   }
 
+  // Whether a check may go on, as Go judges it over the saved settings: what it
+  // is over and its one text, or why not. An answer that is lost, or that names
+  // no scope, is never a yes.
+  async function begin(
+    body: CustodyCalls["begin"],
+  ): Promise<(ComputerCustodyBegun & { appName: string }) | Failure> {
+    try {
+      const { result, answer } = await configuration()!.custody("begin", body);
+      if (!result.ok) return result.error;
+      const appName = answer.begun?.scope.appName;
+      if (answer.begun && appName) return { ...answer.begun, appName };
+    } catch {
+      // Nothing was asked for that could have happened.
+    }
+    return "CONNECTOR_APP_VERIFICATION_STATE_UNAVAILABLE";
+  }
+
   // Bootstrap and separate-app recovery retain their existing challenge workflow.
   // Already-attached Setup checks use the same Go owner as the explicit toolbar.
   async function verifySecureMcpApp(
@@ -200,58 +233,20 @@ export function createConnectorVerify(ports: ConnectorVerifyPorts) {
       // Go holds tasks off while it stops the connector: then nothing is claimed.
       const refused = await chatAdmission.refusal();
       if (refused) return configurationFailure(refused);
-      const snapshot = configuration()?.snapshot();
-      if (snapshot?.status !== "ready")
-        return configurationFailure("SETTINGS_UNAVAILABLE");
-      const settings = snapshot.settings;
-      const connector = settings.connectors.secureMcp;
-      const runtime = connector.runtime;
-      const challenge = connector.challenge;
-      const appName = selectedConnectorApp(connector);
-      if (appName === null)
-        return configurationFailure("CONNECTOR_APP_TARGET_REQUIRED");
-      const workspaceId = connectorWorkspaceSelection(settings);
-      const proofScope = challenge;
-      if (
-        !chatGptTaskAdmissionReady() ||
-        desktopAdmission.closed() ||
-        !secureMcpConnectorRuntime()?.isRunning() ||
-        connector.tunnelId === null ||
-        runtime?.state !== "ready" ||
-        runtime.buildId !== buildIdentity.buildId ||
-        runtime.computerGeneration !== settings.computer.generation ||
-        runtime.connectorGeneration !== connector.generation ||
-        proofScope === null ||
-        proofScope.buildId !== runtime.buildId ||
-        proofScope.computerGeneration !== runtime.computerGeneration ||
-        proofScope.runtimeGeneration !== runtime.runtimeGeneration ||
-        workspaceId === undefined
-      ) {
+      // Go says what this check is over, or the one cause that keeps it from
+      // beginning. The desktop adds only what it alone knows.
+      const asked = separate ? { separate: separateScope(separate) } : {};
+      const begun = await begin(asked);
+      if (typeof begun === "string") return configurationFailure(begun);
+      if (!chatGptTaskAdmissionReady() || desktopAdmission.closed())
         return configurationFailure("CONNECTOR_APP_VERIFICATION_NOT_READY");
-      }
-      const binding: ConnectorAppVerificationBinding = {
-        tunnelId: connector.tunnelId,
-        connectorGeneration: connector.generation,
-        computerGeneration: settings.computer.generation,
-        runtimeGeneration: runtime.runtimeGeneration,
-        challengeSha256: proofScope.challengeSha256,
-        buildId: runtime.buildId,
-        workspaceId,
-        appName,
-      };
+      const appName = begun.appName;
+      const binding = connectorAppBinding(begun.scope);
+      const goesOn = () =>
+        begin({ scope: connectorAppScope(binding), ...asked });
       expectedBinding = binding;
       let separateAttempt: SeparateAppVerification | undefined;
       if (separate) {
-        if (
-          !separateAppVerificationScopeCurrent(
-            settings,
-            separate,
-            buildIdentity.buildId,
-          )
-        )
-          return configurationFailure(
-            "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
-          );
         try {
           // Positive current-Go observation is distinct from absence of an old
           // disk claim. No receipt or unsettled Go verification may be replayed.
@@ -265,16 +260,7 @@ export function createConnectorVerify(ports: ConnectorVerifyPorts) {
             return configurationFailure(
               "CONNECTOR_APP_VERIFICATION_ALREADY_ATTEMPTED",
             );
-          const current = configuration()!.snapshot();
-          if (
-            desktopGoCore() !== verificationCore ||
-            current.status !== "ready" ||
-            !separateAppVerificationScopeCurrent(
-              current.settings,
-              separate,
-              buildIdentity.buildId,
-            )
-          )
+          if (desktopGoCore() !== verificationCore)
             return configurationFailure(
               "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
             );
@@ -286,20 +272,10 @@ export function createConnectorVerify(ports: ConnectorVerifyPorts) {
           separateAttempt = await confirmSeparateAppVerificationAttempt(
             { expected: separate, binding: observed.binding },
             {
-              current: (attempt) => {
-                const latest = configuration()!.snapshot();
-                return (
-                  window() === owner &&
-                  !owner.isDestroyed() &&
-                  desktopGoCore() === verificationCore &&
-                  latest.status === "ready" &&
-                  separateAppVerificationScopeCurrent(
-                    latest.settings,
-                    attempt.expected,
-                    buildIdentity.buildId,
-                  )
-                );
-              },
+              current: () =>
+                window() === owner &&
+                !owner.isDestroyed() &&
+                desktopGoCore() === verificationCore,
               confirm: async () => {
                 const answer = await showMessageBox(owner, {
                   type: "question",
@@ -350,37 +326,18 @@ export function createConnectorVerify(ports: ConnectorVerifyPorts) {
             "CONNECTOR_APP_VERIFICATION_STATE_UNAVAILABLE",
           );
         }
-      } else if (settings.setup.connect.outcomeUnknown) {
-        return configurationFailure(
-          "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
-        );
+        // The settings may have moved while the owner decided.
+        const consented = await goesOn();
+        if (typeof consented === "string")
+          return configurationFailure(consented);
       }
-      // Asked before anything is prepared; the claim itself asks again.
-      const { answer: consumed } = await configuration()!.custody("attempted", {
-        challengeSha256: proofScope.challengeSha256,
-      });
-      if (consumed.status !== "done")
-        return configurationFailure(
-          "CONNECTOR_APP_VERIFICATION_STATE_UNAVAILABLE",
-        );
-      if (consumed.attempted)
-        return configurationFailure(
-          "CONNECTOR_APP_VERIFICATION_ALREADY_ATTEMPTED",
-        );
       // Use the retained browser as a browser. A new temporary document keeps
       // Chromium history, without a second window or a parallel conversation.
       verificationRoute = chatGptRoute()!;
       const preparedDocument = await prepareConnectorCheckDocument(
         verificationRoute,
-        () => {
-          const latest = configuration()!.snapshot();
-          return (
-            !desktopAdmission.closed() &&
-            desktopGoCore() === verificationCore &&
-            latest.status === "ready" &&
-            connectorAppBindingCurrent(latest.settings, binding)
-          );
-        },
+        () =>
+          !desktopAdmission.closed() && desktopGoCore() === verificationCore,
       );
       if (!preparedDocument.ready) {
         console.warn(
@@ -394,17 +351,17 @@ export function createConnectorVerify(ports: ConnectorVerifyPorts) {
               : "CHATGPT_ROUTE_UNAVAILABLE",
         );
       }
-      const prompt =
-        workspaceId === null
-          ? `Use the selected ${appName} app to call farol_connector_verify_catalogue once with challenge "${challenge!.value}". No workspace is configured. Do not read files or run commands. Reply briefly with the result.`
-          : `Use the selected ${appName} app to call farol_connector_verify once with challenge "${challenge!.value}" and workspaceId "${workspaceId}". Do not read file contents. Reply briefly with the result.`;
+      // They may have moved while the page was prepared. This is no permission
+      // to send: the claim below judges them again and alone gives it.
+      const prepared = await goesOn();
+      if (typeof prepared === "string") return configurationFailure(prepared);
       let claimed = false;
       // Whether Go may have marked this check pending: a refused claim marked
       // nothing, and another check's mark is not this one's to withdraw.
       let marked = false;
       const timingId = runtimeEnvironment === "dev" ? randomUUID() : null;
       const result = await verificationRoute.runReadonlyTask(
-        prompt,
+        prepared.prompt,
         [],
         {
           ...(timingId === null
@@ -443,28 +400,12 @@ export function createConnectorVerify(ports: ConnectorVerifyPorts) {
             // Go judges the binding over the saved document, consumes the
             // challenge and records the check as pending, all before the Send.
             // Only a claim answered done grants it.
-            const separated = separateAttempt?.expected;
             const { answer } = await configuration()!.custody("claim", {
               scope: connectorAppScope(binding),
-              ...(separateAttempt && separated
+              ...(separateAttempt
                 ? {
                     separate: {
-                      expected: {
-                        tunnelId: separated.tunnelId,
-                        appName: separated.appName,
-                        connectorGeneration: String(
-                          separated.connectorGeneration,
-                        ),
-                        computerGeneration: String(
-                          separated.computerGeneration,
-                        ),
-                        runtimeGeneration: separated.runtimeGeneration,
-                        challengeSha256: separated.challengeSha256,
-                        buildId: separated.buildId,
-                        ...(separated.workspaceId === null
-                          ? {}
-                          : { workspaceId: separated.workspaceId }),
-                      },
+                      expected: separateScope(separateAttempt.expected),
                       binding: separateAttempt.binding,
                     },
                   }

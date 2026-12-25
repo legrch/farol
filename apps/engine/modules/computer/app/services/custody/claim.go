@@ -11,24 +11,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
-// AttemptedQuery asks whether a challenge is consumed.
-type AttemptedQuery struct{ ChallengeSHA256 string }
-
-// AttemptedResult is refused where the claims cannot be read.
-type AttemptedResult struct {
-	Outcome
-	Attempted bool
-}
-
-// Attempted answers the existence question before anything is prepared.
-func (s *Service) Attempted(ctx context.Context, query AttemptedQuery) (*AttemptedResult, error) {
-	attempted, err := s.deps.Claims.Claimed(query.ChallengeSHA256)
-	if err != nil {
-		return &AttemptedResult{Outcome: s.refused(ctx, codeUnreadable)}, nil
-	}
-	return &AttemptedResult{Outcome: s.done(ctx), Attempted: attempted}, nil
-}
-
 // Separate is the second check the owner consented to, with the connector
 // binding the consent was asked over.
 type Separate struct {

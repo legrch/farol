@@ -274,16 +274,16 @@ function fixture(mode: "bootstrap" | "status" = "bootstrap", empty = false) {
     expect(phase).toBe("verified");
     return { ok: true, snapshot: snapshot() };
   });
-  // Go's answer about a claim of the app check, and its attachment record.
-  const legacyExists = vi.fn(async () => false);
+  // Whether Go was asked about an app check, and its attachment record.
+  const beginAsked = vi.fn();
   const custody = async (call: string) => ({
+    ...(call === "begin" && beginAsked()),
     result:
       call === "attach"
         ? await recordSecureMcpAttachment()
         : { ok: true, snapshot: snapshot() },
     answer: {
       status: "done",
-      attempted: call === "attempted" && (await legacyExists()),
       evidence: {
         runtimeGeneration: "b".repeat(64),
         computerGeneration: "1",
@@ -365,7 +365,7 @@ function fixture(mode: "bootstrap" | "status" = "bootstrap", empty = false) {
     // Send, so the publications are the Settings writes themselves.
     published: () => recordSecureMcpAttachment.mock.calls.length,
     recordSecureMcpAttachment,
-    legacyExists,
+    beginAsked,
     sends: () => sends,
     runSetup: () =>
       verify.verifySecureMcpApp() as Promise<ProductConfigurationResult>,
@@ -576,7 +576,7 @@ it.each([false, true])(
 it("Main status uses the new Go-owned nonce and never a bootstrap fuse or old status helper", async () => {
   const f = fixture("status");
   expect(await f.run()).toMatchObject({ ok: true });
-  expect(f.legacyExists).not.toHaveBeenCalled();
+  expect(f.beginAsked).not.toHaveBeenCalled();
   expect(f.sends()).toBe(1);
   expect(f.core.prepareConnectionCheck.mock.calls[0]![0]).not.toHaveProperty(
     "challenge",
@@ -606,7 +606,7 @@ it.each(["legacy-claim", "pending-original"])(
           ? { error: "CONNECTION_CHECK_ALREADY_ATTEMPTED" }
           : {}),
     });
-    expect(f.legacyExists).not.toHaveBeenCalled();
+    expect(f.beginAsked).not.toHaveBeenCalled();
     expect(f.sends()).toBe(0);
     expect(f.published()).toBe(0);
     expect(f.context.chatGptTaskAdmission).toBe(false);

@@ -200,15 +200,11 @@ func TestTheChecksOfAChallengeAnswerOverTheWire(t *testing.T) {
 	r := route(t)
 	challenge := sha256.Sum256([]byte("challenge"))
 	digest := hex.EncodeToString(challenge[:])
-	_, answer := r.call("computer.custody.attempted", "", wire.ComputerCustodyAttempted{ChallengeSha256: digest})
-	if answer.Status != "done" || answer.Attempted == nil || *answer.Attempted {
-		t.Fatal(answer.Status, said(answer.Code))
+	_, answer := r.call("computer.custody.begin", "", wire.ComputerCustodyBegin{})
+	if answer.Status != "refused" || said(answer.Code) != "CONNECTOR_APP_TARGET_REQUIRED" || answer.Begun != nil {
+		t.Fatal("begin", answer.Status, said(answer.Code))
 	}
 	r.claimed[digest] = []byte("{}")
-	_, answer = r.call("computer.custody.attempted", "", wire.ComputerCustodyAttempted{ChallengeSha256: digest})
-	if answer.Attempted == nil || !*answer.Attempted {
-		t.Fatal(answer.Status, said(answer.Code))
-	}
 	scope := wire.ComputerCustodyScope{TunnelId: "tunnel_fixture0000000000000000000000000", ConnectorGeneration: "1",
 		ComputerGeneration: "1", RuntimeGeneration: "runtime", ChallengeSha256: digest, BuildId: strings.Repeat("a", 64)}
 	// Nothing is verified or running over these fresh settings: each command is
@@ -277,6 +273,52 @@ func waitingScope() wire.ComputerCustodyScope {
 
 func marked(file *memory) bool {
 	return file.saved.Flag("connectors.secureMcp.appVerificationPending") && file.saved.Flag("setup.connect.outcomeUnknown")
+}
+
+func TestABeginNamesTheScopeAndTheTextThatAClaimIsAskedOver(t *testing.T) {
+	records, file := waiting(t, false)
+	r := over(t, records, noProof{})
+	ask := func(body wire.ComputerCustodyBegin) wire.ComputerCustodyAnswer {
+		t.Helper()
+		_, answer := r.call("computer.custody.begin", "", body)
+		return answer
+	}
+	if answer := ask(wire.ComputerCustodyBegin{}); said(answer.Code) != "CONNECTOR_APP_VERIFICATION_NOT_READY" || answer.Begun != nil {
+		t.Fatal("a stopped connector", answer.Status, said(answer.Code))
+	}
+	r.tunnel.Running = true
+	answer := ask(wire.ComputerCustodyBegin{})
+	if answer.Status != "done" || answer.Begun == nil || !reflect.DeepEqual(answer.Begun.Scope, waitingScope()) ||
+		!strings.Contains(answer.Begun.Prompt, strconv.Quote(waitingApp)) || !strings.Contains(answer.Begun.Prompt, waitingFolder) {
+		t.Fatal(answer.Status, said(answer.Code), answer.Begun)
+	}
+	scope := answer.Begun.Scope
+	if answer = ask(wire.ComputerCustodyBegin{Scope: &scope}); answer.Status != "done" {
+		t.Fatal("the same scope", said(answer.Code))
+	}
+	other := scope
+	other.ChallengeSha256 = waitingReceipt
+	if answer = ask(wire.ComputerCustodyBegin{Scope: &other}); said(answer.Code) != "CONNECTOR_APP_VERIFICATION_STATE_CHANGED" {
+		t.Fatal("another scope", answer.Status, said(answer.Code))
+	}
+	if len(r.claimed) != 0 || marked(file) {
+		t.Fatal("a question claimed the challenge or marked the check")
+	}
+	if _, answer = r.call("computer.custody.claim", "claim-1", wire.ComputerCustodyClaim{Scope: scope}); answer.Status != "done" {
+		t.Fatal("the claim over it", said(answer.Code))
+	}
+	separate := wire.ComputerCustodySeparateScope{TunnelId: scope.TunnelId, AppName: waitingApp, ConnectorGeneration: scope.ConnectorGeneration,
+		ComputerGeneration: scope.ComputerGeneration, RuntimeGeneration: scope.RuntimeGeneration, ChallengeSha256: scope.ChallengeSha256,
+		BuildId: scope.BuildId, WorkspaceId: scope.WorkspaceId}
+	if answer = ask(wire.ComputerCustodyBegin{Separate: &separate}); said(answer.Code) != "CONNECTOR_APP_VERIFICATION_ALREADY_ATTEMPTED" {
+		t.Fatal("a consumed challenge", answer.Status, said(answer.Code))
+	}
+	if answer = ask(wire.ComputerCustodyBegin{}); said(answer.Code) != "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN" {
+		t.Fatal("a second first check", answer.Status, said(answer.Code))
+	}
+	if outcome, _ := r.call("computer.custody.begin", "operation-1", wire.ComputerCustodyBegin{}); outcome.Status == "ok" {
+		t.Fatal("a question under an operation ID")
+	}
 }
 
 func TestAClaimIsGrantedOnceAndOnlyItsOwnScopeWithdrawsTheMark(t *testing.T) {

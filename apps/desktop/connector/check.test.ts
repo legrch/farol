@@ -14,13 +14,16 @@ import {
 } from "../../../tests/fixtures/guided-onboarding";
 import { connectorCheckHost } from "../../../tests/support/connector-check-ports";
 import { BridgeError } from "../bridge/client";
+import { validate } from "../bridge/wire";
 import {
   claimRefusal,
   ConnectionCheckRefusal,
   connectionCheckDigest,
 } from "./connection";
 import {
+  connectorAppBinding,
   connectorAppBindingCurrent,
+  connectorAppScope,
   connectorCheckWorkspace,
   createConnectorCheck,
   type ConnectorAppVerificationBinding,
@@ -337,6 +340,27 @@ describe("the binding rules this process shares with Go", () => {
       current: answer.current,
       separate: answer.separate,
     });
+  });
+});
+
+describe("connectorAppBinding", () => {
+  it.each([
+    ["a folder", { workspaceId: fixtureWorkspaceId, appName: "Farol Dev" }],
+    ["no folder", { workspaceId: null, appName: "Farol Dev" }],
+    ["no app", { workspaceId: fixtureWorkspaceId }],
+  ])("reads back the scope that was asked, with %s", (_name, part) => {
+    const binding: ConnectorAppVerificationBinding = {
+      tunnelId: "tunnel_fixture",
+      connectorGeneration: 3,
+      computerGeneration: 2,
+      runtimeGeneration: "b".repeat(64),
+      challengeSha256: "c".repeat(64),
+      buildId: fixtureBuildId,
+      ...part,
+    };
+    const scope = connectorAppScope(binding);
+    expect(validate("ComputerCustodyScope", scope)).toBe(true);
+    expect(connectorAppBinding(scope)).toEqual(binding);
   });
 });
 

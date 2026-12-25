@@ -72,12 +72,22 @@ func scope(s wire.ComputerCustodyScope) connector.AppScope {
 		ChallengeSHA256: s.ChallengeSha256, BuildID: s.BuildId, WorkspaceID: s.WorkspaceId, AppName: value(s.AppName)}
 }
 
+func scopeAnswer(s connector.AppScope) wire.ComputerCustodyScope {
+	return wire.ComputerCustodyScope{TunnelId: s.TunnelID, ConnectorGeneration: envelope.Decimal(s.ConnectorGeneration),
+		ComputerGeneration: envelope.Decimal(s.ComputerGeneration), RuntimeGeneration: s.RuntimeGeneration,
+		ChallengeSha256: s.ChallengeSHA256, BuildId: s.BuildID, WorkspaceId: s.WorkspaceID, AppName: &s.AppName}
+}
+
+func separateScope(s wire.ComputerCustodySeparateScope) connector.SeparateScope {
+	return connector.SeparateScope{TunnelID: s.TunnelId, AppName: s.AppName, ConnectorGeneration: envelope.Uint(s.ConnectorGeneration),
+		ComputerGeneration: envelope.Uint(s.ComputerGeneration), RuntimeGeneration: s.RuntimeGeneration,
+		ChallengeSHA256: s.ChallengeSha256, BuildID: s.BuildId, WorkspaceID: s.WorkspaceId}
+}
+
 func separate(asked wire.ComputerCustodySeparate) *service.Separate {
-	s, b := asked.Expected, asked.Binding
+	b := asked.Binding
 	return &service.Separate{
-		Scope: connector.SeparateScope{TunnelID: s.TunnelId, AppName: s.AppName, ConnectorGeneration: envelope.Uint(s.ConnectorGeneration),
-			ComputerGeneration: envelope.Uint(s.ComputerGeneration), RuntimeGeneration: s.RuntimeGeneration,
-			ChallengeSHA256: s.ChallengeSha256, BuildID: s.BuildId, WorkspaceID: s.WorkspaceId},
+		Scope: separateScope(asked.Expected),
 		Binding: connector.Binding{BuildID: b.BuildId, ProfileID: b.ProfileId, BackendGeneration: b.BackendGeneration,
 			RuntimeID: b.RuntimeId, ConnectorGeneration: b.ConnectorGeneration},
 	}
@@ -106,16 +116,29 @@ func (c Calls) configure(ctx context.Context, request envelope.Request) (*envelo
 	return c.answer(ctx, result.Outcome, func(a *wire.ComputerCustodyAnswer) { a.Recovery = recovery(result.Recovery) })
 }
 
-func (c Calls) attempted(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
-	var body wire.ComputerCustodyAttempted
-	if !envelope.DecodeRead(request, "ComputerCustodyAttempted", &body) {
+func (c Calls) begin(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
+	var body wire.ComputerCustodyBegin
+	if !envelope.DecodeRead(request, "ComputerCustodyBegin", &body) {
 		return envelope.InvalidRequest()
 	}
-	result, err := c.Custody.Attempted(ctx, service.AttemptedQuery{ChallengeSHA256: body.ChallengeSha256})
+	var query service.BeginQuery
+	if body.Scope != nil {
+		asked := scope(*body.Scope)
+		query.Scope = &asked
+	}
+	if body.Separate != nil {
+		asked := separateScope(*body.Separate)
+		query.Separate = &asked
+	}
+	result, err := c.Custody.Begin(ctx, query)
 	if err != nil {
 		return nil, err
 	}
-	return c.answer(ctx, result.Outcome, func(a *wire.ComputerCustodyAnswer) { a.Attempted = &result.Attempted })
+	return c.answer(ctx, result.Outcome, func(a *wire.ComputerCustodyAnswer) {
+		if result.Status == service.Done {
+			a.Begun = &wire.ComputerCustodyBegun{Scope: scopeAnswer(result.Scope), Prompt: result.Prompt}
+		}
+	})
 }
 
 func (c Calls) claim(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
@@ -206,7 +229,7 @@ func (c Calls) Methods() map[string]envelope.Method {
 	}
 	return map[string]envelope.Method{
 		"computer.custody.configure": effect(c.configure),
-		"computer.custody.attempted": method(c.attempted),
+		"computer.custody.begin":     method(c.begin),
 		"computer.custody.claim":     effect(c.claim),
 		"computer.custody.clear":     effect(c.clear),
 		"computer.custody.attach":    effect(c.attach),
