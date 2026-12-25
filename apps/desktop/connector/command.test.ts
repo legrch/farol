@@ -51,7 +51,6 @@ function harness() {
       directChatStart: busy,
       workspaceEdit: busy,
       codexAgent: busy,
-      hostCheck: busy,
       connectorStart: busy,
       engineRestart: () => false,
       engineDown: () => false,

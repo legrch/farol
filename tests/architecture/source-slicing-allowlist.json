@@ -7,7 +7,6 @@
     "tests/unit/daily-driver-window-startup-lifetime.test.ts": ["vm"],
     "tests/unit/desktop-build-defines.test.mjs": ["vm"],
     "tests/unit/manual-diagnostic-status.test.mjs": ["vm"],
-    "apps/desktop/bridge/visibility.test.ts": ["vm"],
-    "tests/unit/retired-codex-model-admission.test.ts": ["vm"]
+    "apps/desktop/bridge/visibility.test.ts": ["vm"]
   }
 }

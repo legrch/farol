@@ -98,7 +98,7 @@ function candidate(
 ): ProductTask {
   return {
     taskId,
-    // The re-admission cases below use the conditional Route B identity shape:
+    // The re-admission cases below use the conditional identity shape:
     // task/session retain the thread ID, and a new admission has a new turn.
     // Controlled registry admission is not native/provider reachability proof.
     sessionId: taskId,

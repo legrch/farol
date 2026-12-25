@@ -67,11 +67,6 @@ export async function recheckCodexHost(
 
 type HostCheck = Readonly<{ close: () => Promise<void> }>;
 
-/** Whether a host check that somebody waits for runs: not the desktop's own. */
-export function askedCheckRunning(running: Iterable<HostCheck>): boolean {
-  return [...running].some((check) => !("yields" in check));
-}
-
 /**
  * Starts the check beside whatever is going on. It stands among the running host
  * checks until it ends, so that Quit gives it up and waits for it.
@@ -83,7 +78,6 @@ export function startCodexRecheck(
   const given = new AbortController();
   const done = recheckCodexHost(ports, given.signal);
   const check = {
-    yields: true,
     close: () => {
       given.abort();
       return done;
@@ -93,7 +87,7 @@ export function startCodexRecheck(
   void done.finally(() => running.delete(check));
 }
 
-/** Gives up the desktop's own check, whose engine is gone; no other one. */
+/** Gives up the check, whose engine is gone. */
 export function endCodexRecheck(running: Iterable<HostCheck>): void {
-  for (const check of running) if ("yields" in check) void check.close();
+  for (const check of running) void check.close();
 }

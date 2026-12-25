@@ -9,7 +9,6 @@ import { createPreparedTasks } from "../chat/prepared";
 import { createRetainedConversation } from "../chat/retained";
 import { assembleConnector } from "../connector/assembly";
 import { DesktopAdmission } from "../host/admission";
-import { askedCheckRunning } from "../host/recheck";
 import { retainedRoutes } from "../host/stop";
 import { createUpdateDockAttention } from "../update/attention";
 import { createInstalledUpdateHost } from "../update/host";
@@ -67,7 +66,6 @@ export function composeServices(
       directChatStart: () => cells.chat.directStart.get() !== null,
       workspaceEdit: () => cells.work.edit.get() !== null,
       codexAgent: () => done.codexAgentOperationActive(),
-      hostCheck: () => askedCheckRunning(cells.work.hostCheckClients),
       connectorStart: () => cells.connector.startInFlight.get() !== null,
       engineRestart: () => cells.run.engine.get() === "restarting",
       engineDown: () => engineDown(cells.run.engine.get()),

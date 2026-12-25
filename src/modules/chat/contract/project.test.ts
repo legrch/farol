@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { HandoffHost } from "../port/handoff";
-import { exactProject } from "./exactproject";
+import { exactProject, type HandoffHost } from "./project";
 
 type Page = Readonly<{ data: unknown; nextCursor?: unknown }>;
 

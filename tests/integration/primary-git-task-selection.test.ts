@@ -7,7 +7,6 @@ import { afterEach, expect, it } from "vitest";
 
 import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
 import { RuledConfigurationService as ProductConfigurationService } from "../support/rules";
-import { selectedCodexTaskRouteLaunch } from "../../apps/desktop/connector/contract";
 import { PhysicalCodexHandoffAuthority } from "../../src/modules/chat/infra/native/authority";
 import { taskPolicy, fixtureTaskModelPolicy } from "../fixtures/task-policy";
 
@@ -145,18 +144,27 @@ it("carries an explicitly approved primary checkout from folder verification to 
   expect(recorded.ok).toBe(true);
   if (recorded.snapshot.status !== "ready")
     throw new Error("fixture route unavailable");
-  const route = selectedCodexTaskRouteLaunch(recorded.snapshot.settings, now);
-  expect(route?.grant.gitCommonDirectory).toBe(path.join(root, ".git"));
+  const route = recorded.snapshot.settings.nativeHosts.taskRoute;
+  expect(route?.gitCommonDirectory).toBe(path.join(root, ".git"));
   if (!route) throw new Error("fixture route missing");
+  const grant = {
+    workspaceId: route.workspaceId,
+    writerRoot: root,
+    writerIdentity: rootIdentity,
+    projectRoot: route.projectRoot,
+    projectIdentity: route.projectIdentity,
+    gitCommonDirectory: route.gitCommonDirectory,
+    execution: route.execution,
+  };
   expect(
-    await new PhysicalCodexHandoffAuthority(route.grant).resolve(workspaceId),
+    await new PhysicalCodexHandoffAuthority(grant).resolve(workspaceId),
   ).not.toBeNull();
 
   // A path replaced by a symlink never inherits the measured Git authority.
   await fs.rename(path.join(root, ".git"), path.join(base, "moved-git"));
   await fs.symlink(path.join(base, "moved-git"), path.join(root, ".git"));
   expect(
-    await new PhysicalCodexHandoffAuthority(route.grant).resolve(workspaceId),
+    await new PhysicalCodexHandoffAuthority(grant).resolve(workspaceId),
   ).toBeNull();
   const invalidated = await service.recordComputerVerification(
     workspaceId,

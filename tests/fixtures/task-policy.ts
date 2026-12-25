@@ -1,9 +1,5 @@
-import { createHash } from "node:crypto";
-import {
-  taskPolicyIdentity,
-  type TaskExecutionSettings,
-} from "../../src/pkg/owner-config/contract";
-import { resolveOwnerTaskModel } from "../../apps/desktop/configuration/owner";
+import type { TaskExecutionSettings } from "../../src/pkg/owner-config/contract";
+import { resolveOwnerTaskModel } from "./owner-task-model";
 import type { TaskModelPolicyResolver } from "../../apps/desktop/bridge/policy";
 
 // Synthetic policy port for existing settings tests. Real Go/TS parity and
@@ -37,15 +33,5 @@ export function taskPolicy(): TaskExecutionSettings {
         },
       },
     },
-  };
-}
-
-export function taskGrantPolicy(tasks = taskPolicy()) {
-  return {
-    harness: "codex" as const,
-    tasks,
-    configSha256: createHash("sha256")
-      .update(taskPolicyIdentity(tasks), "utf8")
-      .digest("hex"),
   };
 }

@@ -63,9 +63,6 @@ func settlement(c *service.ChangeCommand) { c.Settle = true }
 // shown refuses the input where the settings cannot be shown.
 func shown(c *service.ChangeCommand) { c.Require = func(*document.Object) bool { return true } }
 
-// hasHost refuses a record of a host that is not saved.
-func hasHost(held *document.Object) bool { return held.At("nativeHosts.codex") != nil }
-
 // edits are the kinds the write makes itself, from the parsed input.
 var edits = map[string]func(input *document.Object, asked Asked) (service.ChangeCommand, error){
 	// The owner's word that the saved settings are what he wants.
@@ -114,16 +111,6 @@ var edits = map[string]func(input *document.Object, asked Asked) (service.Change
 	},
 	"clearCodexHost": func(*document.Object, Asked) (service.ChangeCommand, error) {
 		return service.ChangeCommand{Edit: settings.ClearHost, Host: true}, nil
-	},
-	"codexLive": func(in *document.Object, asked Asked) (service.ChangeCommand, error) {
-		var live settings.Live
-		if err := onto(in, &live); err != nil {
-			return service.ChangeCommand{}, err
-		}
-		return service.ChangeCommand{Edit: settings.RecordLive(live, asked.Now), Require: live.Names}, nil
-	},
-	"codexLiveFailure": func(in *document.Object, _ Asked) (service.ChangeCommand, error) {
-		return service.ChangeCommand{Edit: settings.LiveFailed(in.Text("failure")), Require: hasHost}, nil
 	},
 	"clearCodexRoute": func(*document.Object, Asked) (service.ChangeCommand, error) {
 		return service.ChangeCommand{Edit: settings.ClearRoute}, nil

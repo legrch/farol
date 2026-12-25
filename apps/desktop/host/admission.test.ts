@@ -12,7 +12,6 @@ function fixture() {
     directChatStart: false,
     workspaceEdit: false,
     codexAgent: false,
-    hostCheck: false,
     connectorStart: false,
     engineRestart: false,
     engineDown: false,
@@ -156,7 +155,6 @@ describe("DesktopAdmission", () => {
     "directChatStart",
     "workspaceEdit",
     "codexAgent",
-    "hostCheck",
     "engineRestart",
   ] as const)("prioritizes pending %s over connector activity", (key) => {
     const { admission, flags } = fixture();

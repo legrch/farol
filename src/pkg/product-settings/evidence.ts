@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { ReadConversationViewSchema } from "./conversation.ts";
-import { TaskModelCatalogueViewSchema } from "../owner-config/contract.ts";
 import {
   CanonicalAbsolutePathSchema,
   CanonicalTimestampSchema,
@@ -132,10 +131,6 @@ export const ProductConfigurationEvidenceSchema = z.discriminatedUnion("kind", [
     sessionId: IdentifierSchema,
     confirmationId: IdentifierSchema,
     state: z.literal("observed"),
-  }),
-  z.strictObject({
-    kind: z.literal("host.task-models"),
-    view: TaskModelCatalogueViewSchema,
   }),
   z.strictObject({
     kind: z.literal("computer.workspace-pick"),

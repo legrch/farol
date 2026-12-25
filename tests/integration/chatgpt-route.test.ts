@@ -46,7 +46,6 @@ import {
 import {
   activateTaskScript,
   bindChatGptAppScript,
-  cancelBindingPath,
   collapseChatGptSidebarScript,
   temporaryInstantProfileProbe,
   instantModelLabelPattern,
@@ -2844,29 +2843,6 @@ describe("installed-update browser admission", () => {
         code: "CHATGPT_PAGE_UNREACHABLE",
       });
       expect(open).toHaveBeenCalledOnce();
-    },
-  );
-  it.each([false, true])(
-    "keeps an existing turn unknown without starting observation during update admission (opened=%s)",
-    async (opened) => {
-      const candidate = opened ? updatePage().candidate : route();
-      const open = vi.spyOn(candidate, "open");
-      const admission = await candidate.acquireUpdateIdle();
-      if (!admission.ok) throw new Error(admission.code);
-      const pending = candidate.observeReadonlyTask({
-        prompt: "fixture existing turn",
-        turnUserId: "user-fixture",
-        turnAssistantId: "assistant-fixture",
-      });
-      expect(await admission.recheck()).toEqual({ ok: true });
-      expect(await pending).toMatchObject({
-        state: "outcome_unknown",
-        code: "CHATGPT_TASK_IN_PROGRESS",
-        turnUserId: "user-fixture",
-        turnAssistantId: "assistant-fixture",
-      });
-      expect(open).not.toHaveBeenCalled();
-      await admission.release();
     },
   );
   it("admits an open browser only after fresh idle proof and holds input until release", async () => {
@@ -5805,34 +5781,6 @@ describe("ChatGPT route streaming observation", () => {
       expect(executeJavaScript).toHaveBeenCalledTimes(2);
     });
 
-    it("reports a stalled observation probe as a timeout", async () => {
-      vi.useFakeTimers();
-      vi.setSystemTime(10_000_000);
-      const executeJavaScript = vi
-        .fn()
-        .mockImplementation(
-          () =>
-            new Promise((_resolve, reject) =>
-              setTimeout(() => reject(new Error("script lost")), 100),
-            ),
-        );
-      const task = streamingTaskRoute(
-        executeJavaScript,
-        100,
-      ).observeReadonlyTask({
-        prompt: "observed after restart",
-        turnUserId: "user-current",
-        turnAssistantId: null,
-      });
-      await vi.advanceTimersByTimeAsync(10);
-      vi.setSystemTime(10_000_000 - 3_600_000);
-      await vi.advanceTimersByTimeAsync(200);
-      await expect(task).resolves.toMatchObject({
-        state: "outcome_unknown",
-        code: "CHATGPT_TASK_TIMEOUT",
-      });
-    });
-
     it("does not shorten the task window when the wall clock jumps forward", async () => {
       vi.useFakeTimers();
       vi.setSystemTime(10_000_000);
@@ -5867,41 +5815,6 @@ describe("ChatGPT route streaming observation", () => {
         outputText: "Hello",
       });
     });
-  });
-
-  it("observes one known late provider turn without touching the composer or send control", async () => {
-    const executeJavaScript = vi.fn().mockResolvedValue(
-      correlatedProbe("Recovered summary", {
-        busy: false,
-        sendVisible: true,
-        turnUserId: "user-current",
-        turnAssistantId: "assistant-current",
-      }),
-    );
-    const candidate = streamingTaskRoute(executeJavaScript);
-
-    await expect(
-      candidate.observeReadonlyTask({
-        prompt: "preserve this context",
-        turnUserId: "user-current",
-        turnAssistantId: null,
-      }),
-    ).resolves.toEqual({
-      state: "completed",
-      code: null,
-      deltaCount: 1,
-      observedCharacters: "Recovered summary".length,
-      outputText: "Recovered summary",
-      turnUserId: "user-current",
-      turnAssistantId: "assistant-current",
-      conversationUrl: null,
-    });
-    expect(executeJavaScript).toHaveBeenCalledTimes(4);
-    expect(
-      executeJavaScript.mock.calls.every(
-        ([script]) => !String(script).includes("send.click()"),
-      ),
-    ).toBe(true);
   });
 
   it("keeps a provider error after streamed text outcome-unknown", async () => {
@@ -8692,221 +8605,201 @@ describe("candidate public source route (synthetic observations)", () => {
     },
   });
 
-  for (const method of ["initial", "resumed"] as const) {
-    const invoke = (
-      candidate: ChatGptRoute,
-      observer: Parameters<ChatGptRoute["runReadonlyTask"]>[2],
-    ) =>
-      method === "initial"
-        ? candidate.runReadonlyTask("hello", [], observer)
-        : candidate.observeReadonlyTask(
-            { prompt: "hello", turnUserId: "u", turnAssistantId: "a" },
-            observer,
-          );
-    const executor = () => {
-      const execute = vi.fn();
-      if (method === "initial")
-        execute
-          .mockResolvedValueOnce(prepared)
-          .mockResolvedValueOnce({ activated: true });
-      return execute;
-    };
-    it(`${method}: sends Markdown once and never also delivers text deltas`, async () => {
-      const execute = executor()
-        .mockResolvedValueOnce(semanticProbe(false))
-        .mockResolvedValueOnce(semanticProbe(true));
-      const items: unknown[] = [];
-      const delta = vi.fn();
-      const candidate = streamingTaskRoute(
-        execute,
-        1000,
-        { running: false },
-        "message-anchors-v1",
-      );
-      expect(
-        await invoke(candidate, {
-          onVisibleItem: (item) => {
-            items.push(item);
-          },
-          onTextDelta: delta,
-        }),
-      ).toMatchObject({
-        state: "completed",
-        outputText: "**Hello** 👋",
-        deltaCount: 1,
-        turnUserId: "u",
-        turnAssistantId: "a",
-      });
-      expect(items).toEqual([
-        { id: "a", sequence: 1, channel: "answer", text: "**Hello** 👋" },
-      ]);
-      expect(delta).not.toHaveBeenCalled();
-      if (method === "resumed") {
-        expect(
-          execute.mock.calls.every(
-            ([script]) => !script.includes("send.click()"),
-          ),
-        ).toBe(true);
-        expect(execute.mock.calls[0]![0]).toContain('"userId":"u"');
-      }
-    });
-    it(`${method}: public status and commentary arrive while the answer remains pending`, async () => {
-      const pending = {
-        ...semanticProbe(false),
-        publicFrame: {
-          userId: "u",
-          terminal: false,
-          messages: [
-            { id: "a", channel: "status", text: "Searching", complete: true },
-            {
-              id: "b",
-              channel: "commentary",
-              text: "Checking",
-              complete: true,
-            },
-            { id: "c", channel: "answer", text: "Partial", complete: false },
-          ],
+  const executor = () =>
+    vi
+      .fn()
+      .mockResolvedValueOnce(prepared)
+      .mockResolvedValueOnce({ activated: true });
+  it("sends Markdown once and never also delivers text deltas", async () => {
+    const execute = executor()
+      .mockResolvedValueOnce(semanticProbe(false))
+      .mockResolvedValueOnce(semanticProbe(true));
+    const items: unknown[] = [];
+    const delta = vi.fn();
+    const candidate = streamingTaskRoute(
+      execute,
+      1000,
+      { running: false },
+      "message-anchors-v1",
+    );
+    expect(
+      await candidate.runReadonlyTask("hello", [], {
+        onVisibleItem: (item) => {
+          items.push(item);
         },
-      };
-      let finalRead = false;
-      const execute = executor()
-        .mockResolvedValueOnce(pending)
-        .mockImplementationOnce(async () => {
-          await new Promise((resolve) => setTimeout(resolve, 520));
-          return pending;
-        })
-        .mockImplementationOnce(async () => {
-          finalRead = true;
-          return {
-            ...semanticProbe(true),
-            publicFrame: {
-              userId: "u",
-              terminal: true,
-              messages: [
-                ...pending.publicFrame.messages.slice(0, 2),
-                {
-                  id: "c",
-                  channel: "answer",
-                  text: "**Done** 👋",
-                  complete: true,
-                },
-              ],
-            },
-          };
-        });
-      const observations: { channel: string; finalRead: boolean }[] = [];
-      const candidate = streamingTaskRoute(
-        execute,
-        2000,
-        { running: false },
-        "message-anchors-v1",
-      );
-      expect(
-        await invoke(candidate, {
-          onVisibleItem: (item) => {
-            observations.push({ channel: item.channel, finalRead });
-          },
-        }),
-      ).toMatchObject({
-        state: "completed",
-        outputText: "**Done** 👋",
-        deltaCount: 3,
-      });
-      expect(observations).toEqual([
-        { channel: "status", finalRead: false },
-        { channel: "commentary", finalRead: false },
-        { channel: "answer", finalRead: true },
-      ]);
+        onTextDelta: delta,
+      }),
+    ).toMatchObject({
+      state: "completed",
+      outputText: "**Hello** 👋",
+      deltaCount: 1,
+      turnUserId: "u",
+      turnAssistantId: "a",
     });
-    it.each(["throw", "cancel"] as const)(
-      `${method}: preserves the acknowledged answer prefix on %s during batch delivery`,
-      async (failure) => {
-        const execute = executor().mockResolvedValueOnce({
+    expect(items).toEqual([
+      { id: "a", sequence: 1, channel: "answer", text: "**Hello** 👋" },
+    ]);
+    expect(delta).not.toHaveBeenCalled();
+  });
+  it("public status and commentary arrive while the answer remains pending", async () => {
+    const pending = {
+      ...semanticProbe(false),
+      publicFrame: {
+        userId: "u",
+        terminal: false,
+        messages: [
+          { id: "a", channel: "status", text: "Searching", complete: true },
+          {
+            id: "b",
+            channel: "commentary",
+            text: "Checking",
+            complete: true,
+          },
+          { id: "c", channel: "answer", text: "Partial", complete: false },
+        ],
+      },
+    };
+    let finalRead = false;
+    const execute = executor()
+      .mockResolvedValueOnce(pending)
+      .mockImplementationOnce(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 520));
+        return pending;
+      })
+      .mockImplementationOnce(async () => {
+        finalRead = true;
+        return {
           ...semanticProbe(true),
           publicFrame: {
             userId: "u",
             terminal: true,
             messages: [
-              { id: "a", channel: "answer", text: "A", complete: true },
-              { id: "b", channel: "answer", text: "B", complete: true },
+              ...pending.publicFrame.messages.slice(0, 2),
+              {
+                id: "c",
+                channel: "answer",
+                text: "**Done** 👋",
+                complete: true,
+              },
             ],
           },
-        });
-        const candidate = streamingTaskRoute(
-          execute,
-          1000,
-          { running: false },
-          "message-anchors-v1",
-        );
-        let delivered = 0;
-        expect(
-          await invoke(candidate, {
-            onVisibleItem: async () => {
-              if (++delivered === 2) throw new Error("delivery refused");
-              if (failure === "cancel") await candidate.cancelActiveTask();
-            },
-          }),
-        ).toMatchObject({
-          state: "outcome_unknown",
-          deltaCount: 1,
-          outputText: "A",
-          observedCharacters: 1,
-        });
-      },
+        };
+      });
+    const observations: { channel: string; finalRead: boolean }[] = [];
+    const candidate = streamingTaskRoute(
+      execute,
+      2000,
+      { running: false },
+      "message-anchors-v1",
     );
-    it(`${method}: missing qualified frame is unknown without legacy fallback`, async () => {
+    expect(
+      await candidate.runReadonlyTask("hello", [], {
+        onVisibleItem: (item) => {
+          observations.push({ channel: item.channel, finalRead });
+        },
+      }),
+    ).toMatchObject({
+      state: "completed",
+      outputText: "**Done** 👋",
+      deltaCount: 3,
+    });
+    expect(observations).toEqual([
+      { channel: "status", finalRead: false },
+      { channel: "commentary", finalRead: false },
+      { channel: "answer", finalRead: true },
+    ]);
+  });
+  it.each(["throw", "cancel"] as const)(
+    "preserves the acknowledged answer prefix on %s during batch delivery",
+    async (failure) => {
       const execute = executor().mockResolvedValueOnce({
         ...semanticProbe(true),
-        publicFrame: undefined,
-        assistantText: "legacy",
+        publicFrame: {
+          userId: "u",
+          terminal: true,
+          messages: [
+            { id: "a", channel: "answer", text: "A", complete: true },
+            { id: "b", channel: "answer", text: "B", complete: true },
+          ],
+        },
       });
-      const onTextDelta = vi.fn();
       const candidate = streamingTaskRoute(
         execute,
         1000,
         { running: false },
         "message-anchors-v1",
       );
+      let delivered = 0;
       expect(
-        await invoke(candidate, { onVisibleItem: vi.fn(), onTextDelta }),
-      ).toMatchObject({ state: "outcome_unknown" });
-      expect(onTextDelta).not.toHaveBeenCalled();
-    });
-    it(`${method}: cancellation during delivery prevents completion`, async () => {
-      const execute = answerCancelScripts(
-        executor().mockResolvedValueOnce(semanticProbe(true)),
-      );
-      const candidate = streamingTaskRoute(
-        execute,
-        1000,
-        { running: false },
-        "message-anchors-v1",
-      );
-      expect(
-        await invoke(candidate, {
+        await candidate.runReadonlyTask("hello", [], {
           onVisibleItem: async () => {
-            await candidate.cancelActiveTask();
+            if (++delivered === 2) throw new Error("delivery refused");
+            if (failure === "cancel") await candidate.cancelActiveTask();
           },
         }),
-      ).toMatchObject({ state: "outcome_unknown" });
+      ).toMatchObject({
+        state: "outcome_unknown",
+        deltaCount: 1,
+        outputText: "A",
+        observedCharacters: 1,
+      });
+    },
+  );
+  it("missing qualified frame is unknown without legacy fallback", async () => {
+    const execute = executor().mockResolvedValueOnce({
+      ...semanticProbe(true),
+      publicFrame: undefined,
+      assistantText: "legacy",
     });
-    it(`${method}: a broken display observer cannot complete`, async () => {
-      const execute = executor().mockResolvedValueOnce(semanticProbe(true));
-      const candidate = streamingTaskRoute(
-        execute,
-        1000,
-        { running: false },
-        "message-anchors-v1",
-      );
-      expect(
-        await invoke(candidate, {
-          onVisibleItem: () => {
-            throw new Error("display closed");
-          },
-        }),
-      ).toMatchObject({ state: "outcome_unknown" });
-    });
-  }
+    const onTextDelta = vi.fn();
+    const candidate = streamingTaskRoute(
+      execute,
+      1000,
+      { running: false },
+      "message-anchors-v1",
+    );
+    expect(
+      await candidate.runReadonlyTask("hello", [], {
+        onVisibleItem: vi.fn(),
+        onTextDelta,
+      }),
+    ).toMatchObject({ state: "outcome_unknown" });
+    expect(onTextDelta).not.toHaveBeenCalled();
+  });
+  it("cancellation during delivery prevents completion", async () => {
+    const execute = answerCancelScripts(
+      executor().mockResolvedValueOnce(semanticProbe(true)),
+    );
+    const candidate = streamingTaskRoute(
+      execute,
+      1000,
+      { running: false },
+      "message-anchors-v1",
+    );
+    expect(
+      await candidate.runReadonlyTask("hello", [], {
+        onVisibleItem: async () => {
+          await candidate.cancelActiveTask();
+        },
+      }),
+    ).toMatchObject({ state: "outcome_unknown" });
+  });
+  it("a broken display observer cannot complete", async () => {
+    const execute = executor().mockResolvedValueOnce(semanticProbe(true));
+    const candidate = streamingTaskRoute(
+      execute,
+      1000,
+      { running: false },
+      "message-anchors-v1",
+    );
+    expect(
+      await candidate.runReadonlyTask("hello", [], {
+        onVisibleItem: () => {
+          throw new Error("display closed");
+        },
+      }),
+    ).toMatchObject({ state: "outcome_unknown" });
+  });
 });
 
 describe("serialized task probe correlation (synthetic DOM)", () => {
@@ -10722,151 +10615,6 @@ describe("which routes get the best-effort profile preparation", () => {
   });
 });
 
-describe("ChatGPT read-only observation page probes are bounded", () => {
-  const input = {
-    prompt: "preserve this context",
-    turnUserId: "user-current",
-    turnAssistantId: "assistant-current",
-  } as const;
-  const taskAnswer = (terminal: boolean) => ({
-    assistantCount: 1,
-    assistantCharacters: 7,
-    assistantText: "Summary",
-    userCount: 1,
-    turnUserId: "user-current",
-    turnAssistantId: "assistant-current",
-    busy: !terminal,
-    sendVisible: terminal,
-    signInVisible: false,
-    errorVisible: false,
-  });
-  const READINESS_SCRIPT = "return { composerVisible: composer, signInVisible:";
-
-  // Every clock the route reads is fake, including its poll delay, so each
-  // test moves time explicitly and never waits on the host.
-  beforeEach(() => vi.useFakeTimers());
-  afterEach(() => vi.useRealTimers());
-  const fakeDelay = (ms: number) =>
-    new Promise<void>((resolve) => void setTimeout(resolve, ms));
-  const timed = (
-    execute: ReturnType<typeof vi.fn>,
-    taskTimeoutMs: number,
-  ): ChatGptRoute =>
-    streamingTaskRoute(execute, taskTimeoutMs, { running: false }, undefined, {
-      taskPollDelay: fakeDelay,
-    });
-
-  it("settles unknown at the task deadline when a task probe never settles, and admits the next task", async () => {
-    const execute = vi.fn(() => new Promise<unknown>(() => undefined));
-    const candidate = timed(execute, 1_000);
-    const settled = vi.fn();
-    const pending = candidate.observeReadonlyTask(input).then((value) => {
-      settled(value);
-      return value;
-    });
-    await vi.advanceTimersByTimeAsync(999);
-    expect(execute).toHaveBeenCalledTimes(1);
-    expect(settled).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(2);
-    expect(settled).toHaveBeenCalledTimes(1);
-    expect(await pending).toMatchObject({
-      state: "outcome_unknown",
-      code: "CHATGPT_TASK_TIMEOUT",
-    });
-    expect(Reflect.get(candidate, "taskInFlight")).toBe(false);
-    const next = candidate.observeReadonlyTask(input);
-    expect(Reflect.get(candidate, "taskInFlight")).toBe(true);
-    await vi.advanceTimersByTimeAsync(1_001);
-    expect(await next).toMatchObject({ code: "CHATGPT_TASK_TIMEOUT" });
-    expect(execute).toHaveBeenCalledTimes(2);
-  });
-
-  it("never completes from a final stable probe that answers after the deadline", async () => {
-    let release!: (value: unknown) => void;
-    const execute = vi
-      .fn()
-      .mockResolvedValueOnce(taskAnswer(false))
-      .mockResolvedValueOnce(taskAnswer(true))
-      .mockResolvedValueOnce(taskAnswer(true))
-      .mockImplementationOnce(
-        () =>
-          new Promise<unknown>((resolve) => {
-            release = resolve;
-          }),
-      );
-    const candidate = timed(execute, 1_000);
-    const settled = vi.fn();
-    const pending = candidate.observeReadonlyTask(input).then((value) => {
-      settled(value);
-      return value;
-    });
-    // Three 1 ms polls later the fourth probe is stalled, task still observing.
-    await vi.advanceTimersByTimeAsync(10);
-    expect(execute).toHaveBeenCalledTimes(4);
-    expect(settled).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(1_000);
-    expect(settled).toHaveBeenCalledTimes(1);
-    release(taskAnswer(true));
-    expect(await pending).toMatchObject({
-      state: "outcome_unknown",
-      code: "CHATGPT_TASK_TIMEOUT",
-    });
-  });
-
-  it("reports a timeout, not an error, for a probe that rejects after the deadline", async () => {
-    let fail!: (error: Error) => void;
-    const execute = vi.fn(
-      () =>
-        new Promise<unknown>((_resolve, reject) => {
-          fail = reject;
-        }),
-    );
-    const candidate = timed(execute, 1_000);
-    const pending = candidate.observeReadonlyTask(input);
-    await vi.advanceTimersByTimeAsync(1_001);
-    fail(new Error("late"));
-    expect(await pending).toMatchObject({ code: "CHATGPT_TASK_TIMEOUT" });
-  });
-
-  it("settles when the readiness read never answers, and admits a later task", async () => {
-    let stall = true;
-    const answers = vi.fn(async () => taskAnswer(true));
-    const candidate = timed(answers, 1_000);
-    const surface = Reflect.get(candidate, "routeWindow") as {
-      webContents: { executeJavaScript: (script: string) => Promise<unknown> };
-    };
-    const readiness = vi.fn();
-    surface.webContents.executeJavaScript = (script: string) => {
-      if (!script.includes(READINESS_SCRIPT)) return answers();
-      readiness();
-      return stall
-        ? new Promise<unknown>(() => undefined)
-        : Promise.resolve({ composerVisible: true, signInVisible: false });
-    };
-    const settled = vi.fn();
-    const pending = candidate.observeReadonlyTask(input).then((value) => {
-      settled(value);
-      return value;
-    });
-    await vi.advanceTimersByTimeAsync(1_999);
-    expect(readiness).toHaveBeenCalledTimes(1);
-    expect(settled).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(2);
-    expect(settled).toHaveBeenCalledTimes(1);
-    expect(await pending).toMatchObject({
-      state: "outcome_unknown",
-      code: "CHATGPT_UI_UNRECOGNIZED",
-    });
-    expect(Reflect.get(candidate, "taskInFlight")).toBe(false);
-    stall = false;
-    const next = candidate.observeReadonlyTask(input);
-    await vi.advanceTimersByTimeAsync(50);
-    const admitted = await next;
-    expect(readiness).toHaveBeenCalledTimes(2);
-    expect(admitted).not.toMatchObject({ code: "CHATGPT_TASK_IN_PROGRESS" });
-  });
-});
-
 describe("ChatGPT route cancellation binding", () => {
   const ROUTE_TASK_TIMEOUT_MS = 5_000;
   // A turn its Cancel does not end runs on until its own task deadline. Moving
@@ -10874,7 +10622,6 @@ describe("ChatGPT route cancellation binding", () => {
   // poll, instead of after five real seconds. Call it once per test.
   const outliveTaskDeadline = (): void =>
     jumpMonotonicClock(ROUTE_TASK_TIMEOUT_MS + 1);
-  const PINNED = "https://chatgpt.com/c/pinned-0000-aaaa";
   const GPT = "https://chatgpt.com/g/g-example/c/gpt-0000-aaaa";
   const pendingProbe = {
     assistantCount: 1,
@@ -10903,7 +10650,7 @@ describe("ChatGPT route cancellation binding", () => {
     );
     const contents = Reflect.get(candidate, "routeWindow").webContents;
     contents.getURL = () => url;
-    // The marks a Route B turn leaves in its page are answered here and kept.
+    // The marks a turn leaves in its page are answered here and kept.
     const marks: string[] = [];
     // What reached the test's own executor, and the marks, in order.
     const order: string[] = [];
@@ -10933,17 +10680,14 @@ describe("ChatGPT route cancellation binding", () => {
     };
   }
 
-  // A turn that has been sent from the home page and is still being read. With
-  // `admitted`, a Codex host thread was admitted on the route first, as the
-  // admission does for a new route and for a restored one alike.
-  async function turnInFlight(admitted: boolean) {
+  // A turn that has been sent from the home page and is still being read.
+  async function turnInFlight() {
     const execute = vi
       .fn()
       .mockResolvedValueOnce(prepared)
       .mockResolvedValueOnce({ activated: true })
       .mockResolvedValue(pendingProbe);
-    const { candidate, setUrl, marks, order } = routeWith(execute, {});
-    if (admitted) candidate.admitRouteBTurn();
+    const { candidate, setUrl, marks } = routeWith(execute, {});
     const turn = candidate.runReadonlyTask("hello");
     await vi.waitFor(() =>
       expect(execute.mock.calls.length).toBeGreaterThan(3),
@@ -10953,7 +10697,6 @@ describe("ChatGPT route cancellation binding", () => {
       execute,
       turn,
       marks,
-      order,
       moveTo: async (next: string) => {
         setUrl(next);
         const seen = execute.mock.calls.length;
@@ -10969,7 +10712,7 @@ describe("ChatGPT route cancellation binding", () => {
   }
 
   it("touches nothing for a Cancel that names an epoch another turn replaced", async () => {
-    const h = await turnInFlight(true);
+    const h = await turnInFlight();
     const ticket = h.candidate.pageTurnEpoch();
     const seen = h.execute.mock.calls.length;
     expect(await h.candidate.cancelActiveTask(ticket - 1)).toBe("page_changed");
@@ -10987,7 +10730,7 @@ describe("ChatGPT route cancellation binding", () => {
     await h.turn;
   });
 
-  // A turn admitted and not sent yet: its dispatch intent is held open, the
+  // A turn begun and not sent yet: its dispatch intent is held open, the
   // last step before Send. `held` takes a hold at that moment.
   async function turnBeforeSend(epochsBack = 0) {
     const execute = vi
@@ -10996,7 +10739,6 @@ describe("ChatGPT route cancellation binding", () => {
       // Unreadable, so the turn ends right after its Send.
       .mockResolvedValue("unreadable");
     const { candidate } = routeWith(execute, {});
-    candidate.admitRouteBTurn();
     let write = () => {};
     const writing = new Promise<void>((resolve) => (write = resolve));
     const onDispatchIntent = vi.fn(() => writing);
@@ -11077,279 +10819,6 @@ describe("ChatGPT route cancellation binding", () => {
     release();
   });
 
-  it("binds a Route B turn's cancel to the conversation the turn pinned", async () => {
-    const h = await turnInFlight(true);
-    await h.moveTo(PINNED);
-    await h.candidate.cancelActiveTask();
-    outliveTaskDeadline();
-    await h.turn;
-    expect(h.bindScripts()).toHaveLength(1);
-    expect(h.bindScripts()[0]).toContain(JSON.stringify(PINNED));
-  });
-
-  describe("a Stop click needs a pin the turn's own message was seen on", () => {
-    const A = "https://chatgpt.com/c/turn-0000-aaaa";
-    const B = "https://chatgpt.com/c/other-0000-bbbb";
-    // A Route B turn sent from the home page. Its probes see its own message
-    // only while `seen` says so; the Cancel's scripts answer as a page whose
-    // Stop goes away once clicked, and each records the address it reached.
-    async function sentFromHome(from?: string) {
-      const state: {
-        seen: boolean;
-        // Held before a click answers, when a test needs the turn's probes to
-        // run meanwhile.
-        beforeClickAnswer: (() => Promise<void>) | null;
-      } = { seen: false, beforeClickAnswer: null };
-      const binds: string[] = [];
-      const clicks: string[] = [];
-      let url = (): string => "";
-      const execute = vi
-        .fn()
-        .mockResolvedValueOnce(prepared)
-        .mockResolvedValueOnce({ activated: true })
-        .mockImplementation(async (script: string) => {
-          if (script.includes("CHATGPT_PUBLIC_USER_AMBIGUOUS"))
-            return state.seen
-              ? pendingProbe
-              : { ...pendingProbe, turnUserId: null, turnAssistantId: null };
-          if (script.includes("stop.click()")) {
-            clicks.push(url());
-            await state.beforeClickAnswer?.();
-            return { activated: true };
-          }
-          if (script.includes("bound: true")) {
-            binds.push(url());
-            return { bound: true, path: cancelBindingPath(url()) };
-          }
-          return { running: false };
-        });
-      const route = routeWith(execute, {});
-      url = () =>
-        Reflect.get(route.candidate, "routeWindow").webContents.getURL();
-      if (from) route.setUrl(from);
-      route.candidate.admitRouteBTurn();
-      const turn = route.candidate.runReadonlyTask("hello");
-      await vi.waitFor(() =>
-        expect(execute.mock.calls.length).toBeGreaterThan(3),
-      );
-      const probed = async (): Promise<void> => {
-        const calls = execute.mock.calls.length;
-        await vi.waitFor(() =>
-          expect(execute.mock.calls.length).toBeGreaterThan(calls + 1),
-        );
-      };
-      return { ...route, state, binds, clicks, turn, probed, execute };
-    }
-
-    // The turn's own conversation A, its message seen there.
-    async function correlatedOnA() {
-      const h = await sentFromHome();
-      h.setUrl(A);
-      h.state.seen = true;
-      await h.probed();
-      expect(Reflect.get(h.candidate, "activeTurn")).toMatchObject({
-        correlatedConversationUrl: A,
-      });
-      return h;
-    }
-
-    it("refuses, clicking nothing and ending nothing, once the turn has ended unknown after the owner moved to another conversation", async () => {
-      const h = await correlatedOnA();
-      h.setUrl(B);
-      await expect(h.turn).resolves.toMatchObject({
-        state: "outcome_unknown",
-        code: "CHATGPT_TASK_PAGE_LOST",
-      });
-      expect(Reflect.get(h.candidate, "activeTurn")).toBeNull();
-      const generation = Reflect.get(h.candidate, "taskObservationGeneration");
-      const calls = h.execute.mock.calls.length;
-      // B shows a Stop of its own: it is not this task's.
-      expect(await h.candidate.cancelActiveTask()).toBe("page_changed");
-      expect(h.execute.mock.calls.length).toBe(calls);
-      expect(h.binds).toEqual([]);
-      expect(h.clicks).toEqual([]);
-      expect(Reflect.get(h.candidate, "taskObservationGeneration")).toBe(
-        generation,
-      );
-    });
-
-    it("clears a correlation on the home page once a probe misses the message there, so a new chat at the same path is never clicked", async () => {
-      // Sent from the home page, which has no conversation: nothing is pinned.
-      const h = await sentFromHome();
-      h.state.seen = true;
-      await h.probed();
-      expect(Reflect.get(h.candidate, "activeTurn")).toMatchObject({
-        pinnedConversationUrl: null,
-        correlatedConversationUrl: "https://chatgpt.com/",
-      });
-      // The owner starts a new chat: the same path and document, without the
-      // turn's message, before the page shows the turn's own conversation.
-      h.state.seen = false;
-      await h.probed();
-      expect(Reflect.get(h.candidate, "activeTurn")).toMatchObject({
-        correlatedConversationUrl: null,
-      });
-      expect(await h.candidate.cancelActiveTask()).toBe("not_yet_bound");
-      expect(h.binds).toEqual([]);
-      expect(h.clicks).toEqual([]);
-      h.setUrl("https://example.com/");
-      await expect(h.turn).resolves.toMatchObject({
-        code: "CHATGPT_TASK_PAGE_LOST",
-      });
-      expect(h.clicks).toEqual([]);
-    });
-
-    it("keeps the correlation when a later probe misses the message, and still cancels on it", async () => {
-      const h = await correlatedOnA();
-      h.state.seen = false;
-      await h.probed();
-      expect(Reflect.get(h.candidate, "activeTurn")).toMatchObject({
-        correlatedConversationUrl: A,
-      });
-      expect(await h.candidate.cancelActiveTask()).toBe("cancelled");
-      expect(h.clicks).toEqual([A]);
-      await h.turn;
-    });
-
-    it("does not turn a confirmed stop unknown when the turn's probes miss the message while the click answers", async () => {
-      const h = await correlatedOnA();
-      h.state.beforeClickAnswer = async () => {
-        h.state.seen = false;
-        await h.probed();
-      };
-      expect(await h.candidate.cancelActiveTask()).toBe("cancelled");
-      expect(h.clicks).toEqual([A]);
-      await h.turn;
-    });
-
-    it("refuses as not yet bound, and clicks nothing, when the owner moved to another conversation before the turn's message was seen", async () => {
-      const h = await sentFromHome();
-      // The turn adopts B as its pin: the first conversation the page shows.
-      h.setUrl(B);
-      await h.probed();
-      expect(Reflect.get(h.candidate, "activeTurn")).toMatchObject({
-        pinnedConversationUrl: B,
-        correlatedConversationUrl: null,
-      });
-      const generation = Reflect.get(h.candidate, "taskObservationGeneration");
-      expect(await h.candidate.cancelActiveTask()).toBe("not_yet_bound");
-      expect(h.binds).toEqual([]);
-      expect(h.clicks).toEqual([]);
-      expect(Reflect.get(h.candidate, "taskObservationGeneration")).toBe(
-        generation,
-      );
-      // The turn was not ended by the refusal; it ends on its own terms.
-      h.setUrl("https://chatgpt.com/c/third-0000-cccc");
-      await expect(h.turn).resolves.toMatchObject({
-        state: "outcome_unknown",
-        code: "CHATGPT_TASK_PAGE_LOST",
-      });
-      expect(h.clicks).toEqual([]);
-    });
-
-    // A project or custom-GPT conversation has no canonical address, so a turn
-    // sent from one never pins it: the Cancel binds the address the turn was
-    // sent from, and correlates it while a probe sees the turn's own message.
-    const PROJECT = "https://chatgpt.com/g/g-p-abc123-name/c/turn-0000-aaaa";
-
-    it("cancels a turn sent from a project conversation once a probe saw its message there, and a refusal in between resolves on its own", async () => {
-      const h = await sentFromHome(PROJECT);
-      expect(Reflect.get(h.candidate, "activeTurn")).toMatchObject({
-        dispatchIdentityUrl: PROJECT,
-        pinnedConversationUrl: null,
-        correlatedConversationUrl: null,
-      });
-      // Not seen yet: the refusal is the one the owner is told to repeat.
-      expect(await h.candidate.cancelActiveTask()).toBe("not_yet_bound");
-      expect(h.binds).toEqual([]);
-      expect(h.clicks).toEqual([]);
-      h.state.seen = true;
-      await h.probed();
-      expect(Reflect.get(h.candidate, "activeTurn")).toMatchObject({
-        pinnedConversationUrl: null,
-        correlatedConversationUrl: PROJECT,
-      });
-      expect(await h.candidate.cancelActiveTask()).toBe("cancelled");
-      expect(h.binds).toEqual([PROJECT]);
-      expect(h.clicks).toEqual([PROJECT]);
-      await h.turn;
-    });
-
-    it("refuses, clicking nothing, a turn sent from the home page that the page then took to a project conversation", async () => {
-      const h = await sentFromHome();
-      h.setUrl(PROJECT);
-      h.state.seen = true;
-      await h.probed();
-      // The Cancel binds the home page the turn was sent from, which the
-      // page has left: a refusal that already says to use Stop in ChatGPT.
-      expect(await h.candidate.cancelActiveTask()).toBe("page_changed");
-      expect(h.binds).toEqual([]);
-      expect(h.clicks).toEqual([]);
-      h.setUrl("https://example.com/");
-      await h.turn;
-    });
-
-    it("cancels on the turn's own conversation once its message was seen there, and only there", async () => {
-      const h = await sentFromHome();
-      h.setUrl(A);
-      await h.probed();
-      // Pinned, not yet seen: refused, and nothing reached the page.
-      expect(await h.candidate.cancelActiveTask()).toBe("not_yet_bound");
-      expect(h.binds).toEqual([]);
-      h.state.seen = true;
-      await h.probed();
-      expect(Reflect.get(h.candidate, "activeTurn")).toMatchObject({
-        pinnedConversationUrl: A,
-        correlatedConversationUrl: A,
-      });
-      expect(await h.candidate.cancelActiveTask()).toBe("cancelled");
-      expect(h.binds).toEqual([A]);
-      expect(h.clicks).toEqual([A]);
-      // A sent turn that was stopped cannot tell what the page kept.
-      await expect(h.turn).resolves.toMatchObject({
-        state: "outcome_unknown",
-      });
-    });
-  });
-
-  it("never binds or ends a summary Farol runs on a Route B task's route", async () => {
-    const execute = vi
-      .fn()
-      .mockResolvedValueOnce(prepared)
-      .mockResolvedValueOnce({ activated: true })
-      .mockResolvedValue(pendingProbe);
-    const { candidate, setUrl } = routeWith(execute, {});
-    // A thread's turn was admitted and has ended; the route stays Route B.
-    candidate.admitRouteBTurn();
-    candidate.endRouteBAdmission();
-    // A summary runs on the route, with an epoch of its own.
-    const summary = candidate.runReadonlyTask("summary");
-    await vi.waitFor(() =>
-      expect(execute.mock.calls.length).toBeGreaterThan(3),
-    );
-    expect(Reflect.get(candidate, "activeTurn")).toMatchObject({
-      admitted: false,
-      dispatched: true,
-    });
-    const generation = Reflect.get(candidate, "taskObservationGeneration");
-    const calls = execute.mock.calls.length;
-    expect(await candidate.cancelActiveTask()).toBe("page_changed");
-    expect(
-      execute.mock.calls
-        .slice(calls)
-        .filter(([script]) =>
-          /bound: true|stop\.click\(\)/u.test(String(script)),
-        ),
-    ).toEqual([]);
-    expect(Reflect.get(candidate, "taskObservationGeneration")).toBe(
-      generation,
-    );
-    setUrl("https://example.com/");
-    await expect(summary).resolves.toMatchObject({
-      code: "CHATGPT_TASK_PAGE_LOST",
-    });
-  });
-
   it("ends a turn locally when Cancel arrives after a Send attempt that found nothing to click", async () => {
     // The first activation found no Send control: nothing was clicked, and
     // the turn waits to try again. A Cancel then has nothing to stop on the
@@ -11359,7 +10828,6 @@ describe("ChatGPT route cancellation binding", () => {
       .mockResolvedValueOnce(prepared)
       .mockResolvedValue({ activated: false });
     const { candidate } = routeWith(execute, {});
-    candidate.admitRouteBTurn();
     const turn = candidate.runReadonlyTask("hello");
     await vi.waitFor(() => expect(execute.mock.calls.length).toBe(2));
     await vi.waitFor(() =>
@@ -11378,59 +10846,8 @@ describe("ChatGPT route cancellation binding", () => {
     ).toEqual([]);
   });
 
-  it("binds a route restored from saved state to the turn once a thread is admitted on it, not to the page now shown", async () => {
-    // The route is created exactly as a restored one is, with nothing marking
-    // it Route B; the admission of the thread's turn is what does.
-    const execute = vi
-      .fn()
-      .mockResolvedValueOnce(prepared)
-      .mockResolvedValueOnce({ activated: true })
-      .mockResolvedValue(pendingProbe);
-    const { candidate, setUrl } = routeWith(execute, {});
-    expect(Reflect.get(candidate, "routeBAdmitted")).toBe(false);
-    expect(candidate.pageTurnEpoch()).toBe(0);
-    candidate.admitRouteBTurn();
-    expect(Reflect.get(candidate, "routeBAdmitted")).toBe(true);
-    const turn = candidate.runReadonlyTask("hello");
-    await vi.waitFor(() =>
-      expect(execute.mock.calls.length).toBeGreaterThan(3),
-    );
-    // The owner moves the task view to another conversation while it runs.
-    setUrl(GPT);
-    const seen = execute.mock.calls.length;
-    await vi.waitFor(() =>
-      expect(execute.mock.calls.length).toBeGreaterThan(seen + 1),
-    );
-    // Bound to the turn's own address, never to the other conversation: the
-    // page shown is not that address, so the Cancel is refused before any bind
-    // is sent, and nothing is clicked.
-    expect(await candidate.cancelActiveTask()).toBe("page_changed");
-    outliveTaskDeadline();
-    await turn;
-    const binds = execute.mock.calls
-      .map(([script]) => script as string)
-      .filter((script) => script.includes("bound: true"));
-    expect(binds).toEqual([]);
-    expect(
-      execute.mock.calls.filter(([script]) =>
-        (script as string).includes("stop.click()"),
-      ),
-    ).toEqual([]);
-  });
-
-  it("binds a Route B turn that pinned nothing to the address it was sent from, not the page now shown", async () => {
-    const h = await turnInFlight(true);
-    await h.moveTo(GPT);
-    // The page shown is not the address the turn was sent from: refused before
-    // any bind is sent, never bound to the other conversation.
-    expect(await h.candidate.cancelActiveTask()).toBe("page_changed");
-    outliveTaskDeadline();
-    await h.turn;
-    expect(h.bindScripts()).toEqual([]);
-  });
-
-  it("binds the page shown at Cancel when the task is not a Route B task", async () => {
-    const h = await turnInFlight(false);
+  it("binds the page shown at Cancel", async () => {
+    const h = await turnInFlight();
     await h.moveTo(GPT);
     await h.candidate.cancelActiveTask();
     outliveTaskDeadline();
@@ -11451,7 +10868,6 @@ describe("ChatGPT route cancellation binding", () => {
         }),
     );
     const { candidate } = routeWith(vi.fn(), {});
-    candidate.admitRouteBTurn();
     Reflect.get(candidate, "routeWindow").webContents.executeJavaScript =
       executeJavaScript;
     const turn = candidate.runReadonlyTask("hello");
@@ -11460,11 +10876,7 @@ describe("ChatGPT route cancellation binding", () => {
     const calls = executeJavaScript.mock.calls.length;
     expect(Reflect.get(candidate, "activeTurn")).toEqual({
       epoch: 1,
-      dispatchIdentityUrl: null,
-      pinnedConversationUrl: null,
-      correlatedConversationUrl: null,
       dispatched: false,
-      admitted: true,
     });
     expect(await candidate.cancelActiveTask()).toBe("cancelled");
     expect(executeJavaScript).toHaveBeenCalledTimes(calls);
@@ -11530,7 +10942,6 @@ describe("ChatGPT route cancellation binding", () => {
     it.each(steps)("while it waits on %s", async (_name, stall) => {
       const route = routeWith(vi.fn(), {});
       const { candidate, marks } = route;
-      candidate.admitRouteBTurn();
       stall(route);
       const turn = candidate.runReadonlyTask("hello");
       await vi.waitFor(() =>
@@ -11601,28 +11012,7 @@ describe("ChatGPT route cancellation binding", () => {
     expect(Reflect.get(candidate, "taskInFlight")).toBe(false);
   });
 
-  it("marks the page with the turn's epoch before the turn's first effect and never clears it", async () => {
-    const h = await turnInFlight(true);
-    expect(Reflect.get(h.candidate, "activeTurn").epoch).toBe(1);
-    expect(h.marks.length).toBeGreaterThanOrEqual(1);
-    expect(h.marks.every((script) => script.includes("value: 1"))).toBe(true);
-    // Before the first task script reaches the page.
-    expect(h.order.indexOf("mark")).toBeGreaterThanOrEqual(0);
-    expect(h.order.indexOf("mark")).toBeLessThan(h.order.indexOf("task"));
-    const marked = h.marks.length;
-    await h.candidate.cancelActiveTask();
-    outliveTaskDeadline();
-    await h.turn;
-    // The turn's end writes nothing to the page and does not move the epoch:
-    // "no turn" is never a value of its own.
-    expect(h.marks).toHaveLength(marked);
-    expect(h.marks.some((script) => script.includes("value: null"))).toBe(
-      false,
-    );
-    expect(h.candidate.pageTurnEpoch()).toBe(1);
-  });
-
-  it("advances the epoch at admission, before any page effect, and never reuses a turn's", async () => {
+  it("advances the epoch when a turn begins, before any page effect", async () => {
     // Every page script stalls, and each one records the epoch the route held
     // when it reached the page.
     const seen: number[] = [];
@@ -11634,18 +11024,14 @@ describe("ChatGPT route cancellation binding", () => {
     Reflect.get(candidate, "routeWindow").webContents.executeJavaScript =
       executeJavaScript;
     expect(candidate.pageTurnEpoch()).toBe(0);
-    candidate.admitRouteBTurn();
-    expect(candidate.pageTurnEpoch()).toBe(1);
-    expect(executeJavaScript).not.toHaveBeenCalled();
     void candidate.runReadonlyTask("first");
     await vi.waitFor(() => expect(executeJavaScript).toHaveBeenCalled());
-    // The turn runs as the admission's epoch and does not advance it again.
     expect(Reflect.get(candidate, "activeTurn").epoch).toBe(1);
     expect(candidate.pageTurnEpoch()).toBe(1);
     expect(seen.every((epoch) => epoch === 1)).toBe(true);
   });
 
-  it("gives a turn run on an admitted route without an admission of its own a new epoch", async () => {
+  it("gives every turn an epoch of its own", async () => {
     const executeJavaScript = vi.fn(
       (_script: string) => new Promise<unknown>(() => undefined),
     );
@@ -11655,7 +11041,6 @@ describe("ChatGPT route cancellation binding", () => {
       .mockResolvedValueOnce({ activated: true })
       .mockResolvedValue(pendingProbe);
     const { candidate } = routeWith(execute, {});
-    candidate.admitRouteBTurn();
     const first = candidate.runReadonlyTask("first");
     await vi.waitFor(() =>
       expect(execute.mock.calls.length).toBeGreaterThan(3),
@@ -11664,57 +11049,12 @@ describe("ChatGPT route cancellation binding", () => {
     outliveTaskDeadline();
     await first;
     expect(candidate.pageTurnEpoch()).toBe(1);
-    // A summary, say: nothing admitted it, and it is still a different turn.
     Reflect.get(candidate, "routeWindow").webContents.executeJavaScript =
       executeJavaScript;
     void candidate.runReadonlyTask("summary");
     await vi.waitFor(() => expect(executeJavaScript).toHaveBeenCalled());
     expect(Reflect.get(candidate, "activeTurn").epoch).toBe(2);
     expect(candidate.pageTurnEpoch()).toBe(2);
-  });
-
-  it("refuses a Cancel while a turn is admitted and has not begun, touching nothing, and the turn then runs normally", async () => {
-    const execute = vi
-      .fn()
-      .mockResolvedValueOnce(prepared)
-      .mockResolvedValueOnce({ activated: true })
-      .mockResolvedValue(pendingProbe);
-    const { candidate } = routeWith(execute, {});
-    candidate.admitRouteBTurn();
-    const generation = Reflect.get(candidate, "taskObservationGeneration");
-    // Admitted, not yet running: the page shown belongs to something else.
-    expect(await candidate.cancelActiveTask()).toBe("page_changed");
-    expect(execute).not.toHaveBeenCalled();
-    expect(Reflect.get(candidate, "taskObservationGeneration")).toBe(
-      generation,
-    );
-    // The turn begins; from then on a Cancel binds it.
-    const turn = candidate.runReadonlyTask("hello");
-    await vi.waitFor(() =>
-      expect(execute.mock.calls.length).toBeGreaterThan(3),
-    );
-    expect(Reflect.get(candidate, "activeTurn")).not.toBeNull();
-    await candidate.cancelActiveTask();
-    outliveTaskDeadline();
-    await turn;
-    expect(
-      execute.mock.calls.some(([script]) =>
-        String(script).includes("bound: true"),
-      ),
-    ).toBe(true);
-  });
-
-  it("keeps refusing, touching nothing, once the admission ends without a turn", async () => {
-    const execute = vi.fn().mockResolvedValue({ running: false });
-    const { candidate } = routeWith(execute, {});
-    candidate.admitRouteBTurn();
-    expect(await candidate.cancelActiveTask()).toBe("page_changed");
-    // The admission was refused, or the turn settled without having run: the
-    // route is still one Farol submits for, and no turn of its own is in
-    // flight, so whatever the page shows is not this task's to stop.
-    candidate.endRouteBAdmission();
-    expect(await candidate.cancelActiveTask()).toBe("page_changed");
-    expect(execute).not.toHaveBeenCalled();
   });
 
   it("never binds a document that replaced the one a Cancel started on, at the same address", async () => {
@@ -11745,7 +11085,7 @@ describe("ChatGPT route cancellation binding", () => {
     expect(clicks).toHaveLength(0);
   });
 
-  it("gives a turn on a route that is not Route B an epoch of its own, and marks the page of a successor while a Cancel is pending", async () => {
+  it("marks the page of a successor, before its first effect, while a Cancel is pending", async () => {
     // The Cancel's bind never answers, so it is still pending when the next
     // turn begins: that turn must mark the page, or the Cancel's queued
     // scripts would find the epoch they were sent for.
@@ -11757,7 +11097,7 @@ describe("ChatGPT route cancellation binding", () => {
       if (prepareCalls === 2) return Promise.resolve({ activated: true });
       return Promise.resolve(pendingProbe);
     });
-    const { candidate, marks } = routeWith(execute, {});
+    const { candidate, marks, order } = routeWith(execute, {});
     const first = candidate.runReadonlyTask("first");
     await vi.waitFor(() =>
       expect(execute.mock.calls.length).toBeGreaterThan(3),
@@ -11771,6 +11111,7 @@ describe("ChatGPT route cancellation binding", () => {
     await first;
     // The Cancel ended the first turn as it started and is still waiting on
     // its bind. The successor begins now, in the same document.
+    const before = order.length;
     const second = candidate.runReadonlyTask("second");
     await vi.waitFor(() =>
       expect(Reflect.get(candidate, "activeTurn")?.epoch).toBe(2),
@@ -11778,12 +11119,14 @@ describe("ChatGPT route cancellation binding", () => {
     await vi.waitFor(() => expect(marks.length).toBeGreaterThan(0));
     expect(candidate.pageTurnEpoch()).toBe(2);
     expect(marks.every((script) => script.includes("value: 2"))).toBe(true);
+    // Before the successor's first task script reaches the page.
+    expect(order[before]).toBe("mark");
     void second;
     void cancel;
   });
 
-  it("leaves no mark in the page of a task that is not a Route B task", async () => {
-    const h = await turnInFlight(false);
+  it("leaves no mark in the page of a turn with no other turn's Cancel pending", async () => {
+    const h = await turnInFlight();
     await h.candidate.cancelActiveTask();
     outliveTaskDeadline();
     await h.turn;
@@ -11791,12 +11134,14 @@ describe("ChatGPT route cancellation binding", () => {
   });
 
   it("clears the turn when it ends", async () => {
-    const h = await turnInFlight(true);
+    const h = await turnInFlight();
     expect(Reflect.get(h.candidate, "activeTurn")).not.toBeNull();
     await h.candidate.cancelActiveTask();
     outliveTaskDeadline();
     await h.turn;
     expect(Reflect.get(h.candidate, "activeTurn")).toBeNull();
+    // "No turn" is never an epoch of its own.
+    expect(h.candidate.pageTurnEpoch()).toBe(1);
   });
 });
 
@@ -11864,6 +11209,54 @@ describe("ordinary post-submit response polling at its observation deadline", ()
       timeoutOutcome,
     );
     expect(execute).toHaveBeenCalledTimes(3);
+    expect(sends(execute)).toBe(1);
+  });
+
+  it("never completes from a final stable probe that answers after the deadline", async () => {
+    let release!: (value: unknown) => void;
+    const answer = (terminal: boolean) => ({
+      assistantCount: 1,
+      assistantCharacters: 7,
+      assistantText: "Summary",
+      userCount: 1,
+      turnUserId: "user-current",
+      turnAssistantId: "assistant-current",
+      busy: !terminal,
+      sendVisible: terminal,
+      signInVisible: false,
+      errorVisible: false,
+    });
+    const execute = submitted()
+      .mockResolvedValueOnce(answer(false))
+      .mockResolvedValueOnce(answer(true))
+      .mockResolvedValueOnce(answer(true))
+      .mockImplementationOnce(
+        () =>
+          new Promise<unknown>((resolve) => {
+            release = resolve;
+          }),
+      );
+    const candidate = streamingTaskRoute(
+      execute,
+      TIMEOUT_MS,
+      { running: false },
+      undefined,
+      {
+        taskPollDelay: (ms) =>
+          new Promise<void>((resolve) => void setTimeout(resolve, ms)),
+      },
+    );
+    const settled = vi.fn();
+    const running = candidate.runReadonlyTask(input).then((value) => {
+      settled(value);
+      return value;
+    });
+    await vi.advanceTimersByTimeAsync(10);
+    expect(execute).toHaveBeenCalledTimes(6);
+    expect(settled).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(TIMEOUT_MS);
+    release(answer(true));
+    expect(await running).toMatchObject(timeoutOutcome);
     expect(sends(execute)).toBe(1);
   });
 

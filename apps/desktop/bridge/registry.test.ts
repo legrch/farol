@@ -6,7 +6,6 @@ import { PassThrough } from "node:stream";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { orderRows, orderTable } from "../../../tests/support/order";
 import { orderSteps } from "../../../tests/support/tasks";
-import { TaskModelCatalogueBridge } from "./catalogue.ts";
 import { BridgeError, Client, RequestNotSentError } from "./client.ts";
 import { Decoder, frame } from "./frame.ts";
 import { TaskModelPolicyBridge } from "./policy.ts";
@@ -351,10 +350,6 @@ async function serial(saving: number) {
       status: "ok",
       data: { revision: "7", status: "unavailable" },
     }),
-    "task.models.describe": () => ({
-      status: "refused",
-      code: "TASK_MODEL_CATALOGUE_REFUSED",
-    }),
   };
   let line = Promise.resolve();
   const take = (request: Request) => {
@@ -454,17 +449,6 @@ describe("a judgement behind a slow save", () => {
           harness: "codex",
         }),
       { status: "unavailable" },
-    ],
-    [
-      "a model description",
-      (client: Client) =>
-        new TaskModelCatalogueBridge(client)
-          .describe(7, null, "codex", {
-            status: "unavailable",
-            code: "CODEX_TASK_ROUTE_UNAVAILABLE",
-          })
-          .catch((error: BridgeError) => ({ code: error.code })),
-      { code: "TASK_MODEL_CATALOGUE_REFUSED" },
     ],
   ])("%s waits for it, and the client lives", async (_, ask, answered) => {
     const client = await serial(6_000);

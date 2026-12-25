@@ -6,7 +6,6 @@ import {
   openFacts,
 } from "../../../tests/support/desktop-admission";
 import {
-  askedCheckRunning,
   endCodexRecheck,
   recheckCodexHost,
   startCodexRecheck,
@@ -148,7 +147,7 @@ describe("the check of Codex nobody asked for", () => {
     expect(release).toHaveBeenCalledOnce();
   });
 
-  it("holds no update back, where a check somebody asked for does", async () => {
+  it("holds no update back", async () => {
     const { probe, ports } = engine(chosen);
     probe.mockImplementation(() => new Promise<never>(() => undefined));
     const running = new Set<Readonly<{ close: () => Promise<void> }>>();
@@ -159,7 +158,6 @@ describe("the check of Codex nobody asked for", () => {
         directChatStart: () => false,
         workspaceEdit: () => false,
         codexAgent: () => false,
-        hostCheck: () => askedCheckRunning(running),
         connectorStart: () => false,
         engineRestart: () => false,
         engineDown: () => false,
@@ -175,11 +173,6 @@ describe("the check of Codex nobody asked for", () => {
     expect(leave).not.toHaveBeenCalled();
     await admission.settled();
     expect(leave).toHaveBeenCalledOnce();
-    const asked = { close: async () => undefined };
-    running.add(asked);
-    expect(admission.updateBlocker(true)).toBe("UPDATE_WORK_PENDING");
-    running.delete(asked);
-    expect(admission.updateBlocker(true)).toBeNull();
   });
 
   it("is given up and waited for through the running host checks", async () => {
@@ -202,7 +195,7 @@ describe("the check of Codex nobody asked for", () => {
     await vi.waitFor(() => expect(running.size).toBe(0));
   });
 
-  it("alone is given up with a lost engine", async () => {
+  it("is given up with a lost engine", async () => {
     const { prove, probe, ports, release } = engine(chosen);
     probe.mockImplementation(
       (input) =>
@@ -212,14 +205,12 @@ describe("the check of Codex nobody asked for", () => {
           ),
         ),
     );
-    const asked = { close: vi.fn(async () => undefined) };
-    const running = new Set<Readonly<{ close: () => Promise<void> }>>([asked]);
+    const running = new Set<Readonly<{ close: () => Promise<void> }>>();
     startCodexRecheck(ports, running);
     await vi.waitFor(() => expect(probe).toHaveBeenCalledOnce());
     endCodexRecheck(running);
-    await vi.waitFor(() => expect([...running]).toEqual([asked]));
+    await vi.waitFor(() => expect(running.size).toBe(0));
     expect(release).toHaveBeenCalledOnce();
     expect(prove).not.toHaveBeenCalled();
-    expect(asked.close).not.toHaveBeenCalled();
   });
 });

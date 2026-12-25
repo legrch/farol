@@ -232,7 +232,7 @@ and answers. A change that leaves the file as it is saves nothing. The adapter i
 order of their revisions.
 
 Go reads one request after the other, so any request waits behind a running
-save. A `read`, `steps`, `task.model.resolve` or `task.models.describe` that is not
+save. A `read`, `steps` or `task.model.resolve` that is not
 answered in 15 seconds is lost alone. A command has 8 seconds and those 15 for what
 runs before it. Then the desktop asks whether Go still answers, and an answer of the
 command that comes before that one still counts, unless Quit, an update or an
@@ -508,14 +508,12 @@ live inference, background session copy, alternate auth/HOME/model or retry.
 
 At base `1eb30bd23df22c9581d277280f8e0699612786b5`:
 
-| Existing owner / operation                           | Source behavior                                                                                                          | Production qualification / export                                                                                |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
-| `PersistentCodexHandoff.create/status/result`        | Saved project, physical writer, immutable model binding, exact thread/turn/final item; durable one-shot intents          | Computer MCP exports when an admitted route exists; fixture/source evidence is not live proof                    |
-| `PersistentCodexHandoff.message/continue/title`      | Exact active steer; same-thread follow-up; title CAS; independent intents                                                | `AdmittedCodexTaskRoute` defaults control capabilities to false; tools are absent                                |
-| Project resolve/preference/discovery/adoption        | Canonical root differs from writer; missing/ambiguous/partial remain distinct; preferences and adoption grant no control | Discovery needs a separate grant; normal desktop issuer omits it; selected-thread observe/adopt remain read-only |
-| `PersistentClaudeHandoff.create/status`              | Exact session, startup/init/final parsing, process exit and cleanup, recorded terminal, needs-input                      | Fixture-only grant; desktop issues no Claude grant; no separate result/resume/active control tool                |
-| `RunAgentAssignment` / `recordSpawnLineage` / rejoin | Deleted with the switched-off native Agent                                                                               | Stored assignment and input files are left on disk and never read                                                |
-| Codex project ensure                                 | No implementation; the unwired TypeScript foundation was deleted                                                         | No production consumer/registration; not an exported capability                                                  |
+| Existing owner / operation                           | Source behavior                                                                                        | Production qualification / export                                                                 |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| `PersistentCodexHandoff`                             | Deleted with its journal and catalogue reader on 2026-12-25; the new route is in [handoff](handoff.md) | Stored journals are left on disk; an update reads their age alone                                 |
+| `PersistentClaudeHandoff.create/status`              | Exact session, startup/init/final parsing, process exit and cleanup, recorded terminal, needs-input    | Fixture-only grant; desktop issues no Claude grant; no separate result/resume/active control tool |
+| `RunAgentAssignment` / `recordSpawnLineage` / rejoin | Deleted with the switched-off native Agent                                                             | Stored assignment and input files are left on disk and never read                                 |
+| Codex project ensure                                 | No implementation; the unwired TypeScript foundation was deleted                                       | No production consumer/registration; not an exported capability                                   |
 
 Retain the existing physical-authority, catalogue completeness, deadline/revoke,
 full bounded Codex final-item scan, read-only adoption, journal crash-window and

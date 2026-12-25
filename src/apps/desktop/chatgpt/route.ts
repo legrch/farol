@@ -68,10 +68,6 @@ import {
   isTaskDocumentUnavailable,
   isValidAppTargetName,
   nextStablePolls,
-  observationAdmissionRefusal,
-  observedProbeFailureCode,
-  observedReadinessCode,
-  observedTurnDecision,
   pageLostAcrossAwait,
   pinnedConversationAfter,
   preparedTaskDecision,
@@ -474,34 +470,20 @@ export class ChatGptRoute {
   private routeDocumentGeneration = 0;
   private disposing = false;
   private taskInFlight = false;
-  // The conversation the turn in flight relies on, while one runs; see
-  // `TaskCancelTurn`. Written only by `runReadonlyTask`, from the start of its
-  // preparation to its end.
-  private activeTurn: {
-    readonly epoch: number;
-    dispatchIdentityUrl: string | null;
-    pinnedConversationUrl: string | null;
-    correlatedConversationUrl: string | null;
-    dispatched: boolean;
-    admitted: boolean;
-  } | null = null;
+  // The turn in flight, while one runs; see `TaskCancelTurn`. Written only by
+  // `runReadonlyTask`, from the start of its preparation to its end.
+  private activeTurn: { readonly epoch: number; dispatched: boolean } | null =
+    null;
   // Set when a local Cancel ended the turn in flight before it was sent, so
   // that the turn reports the cancellation and not an unrelated failure.
   private activeTurnLocal: { cancelled: boolean } | null = null;
-  // A Codex host thread (Route B) was admitted on this route: Farol itself
-  // submits its turns from then on. It is set by the admission, however the
-  // route came to exist, never by the route's creation.
-  private routeBAdmitted = false;
   // Cancels called and not yet answered, by any epoch.
   private cancelsInFlight = 0;
   // The page-turn epoch: a counter that only increases and is never cleared.
-  // Every Route B turn advances it when it is admitted, before any effect on a
-  // page, and stamps the value into the page; a Cancel captures it, and every
-  // effect of that Cancel requires it unchanged. "No turn" is not a value.
+  // Every turn Farol submits advances it when it begins, before any effect on a
+  // page; a Cancel captures it, and every effect of that Cancel requires it
+  // unchanged. "No turn" is not a value.
   private turnEpoch = 0;
-  // An admission advanced the epoch and its turn has not begun running yet:
-  // a Cancel in this window has no turn to bind and is refused.
-  private admittedEpochUnused = false;
   private taskObservationGeneration = 0;
   // The Sends held back (see `holdSend`): each release, with its epoch and
   // whether the page still is the one shown when it was taken.
@@ -682,10 +664,8 @@ export class ChatGptRoute {
         }
       },
       observedRunning: () => this.activity.running() === true,
-      admittedAsRouteB: () => this.routeBAdmitted,
       epoch: () => this.turnEpoch,
       documentGeneration: () => this.chatPhysicalDocumentGeneration,
-      admitting: () => this.admittedEpochUnused,
       moved: () =>
         [...this.heldSends.values()].some(
           ({ epoch, samePage }) => epoch === this.turnEpoch && !samePage(),
@@ -1756,20 +1736,11 @@ export class ChatGptRoute {
     };
     timing("started");
     const observationGeneration = ++this.taskObservationGeneration;
-    // A Cancel binds this turn from here on, before the first page effect. The
-    // address it was sent from is added once it exists.
-    const begun = this.beginPageTurn();
+    // A Cancel binds this turn from here on, before the first page effect.
     const activeTurn = {
-      epoch: begun.epoch,
-      // The epoch is the one a thread's admission advanced: the turn is the
-      // Route B task's own, not a summary or a check run on its route.
-      admitted: begun.admitted,
-      dispatchIdentityUrl: null as string | null,
-      pinnedConversationUrl: null as string | null,
-      // Where the latest probe saw this turn's own user message: what makes
-      // the pin the turn's own conversation rather than the first one the page
-      // showed. A Stop is only clicked on it.
-      correlatedConversationUrl: null as string | null,
+      // Every turn has an epoch of its own, so a Cancel of one can never be
+      // taken for a Cancel of the next.
+      epoch: ++this.turnEpoch,
       // Set when the Send script is about to leave, the first moment the turn
       // may have sent.
       dispatched: false,
@@ -1947,18 +1918,11 @@ export class ChatGptRoute {
       // acknowledged, the page is already committed and the poll loop below
       // owns tracking it from there.
       const dispatchIdentityUrl = candidate.webContents.getURL();
-      // A Cancel of this turn binds this identity as soon as it exists; the
-      // pin below follows it.
       // Preparing the profile may have replaced the document.
       throwIfCancelled();
       this.markTurnInPage(
         candidate.webContents,
         stampTurnScript(activeTurn.epoch),
-      );
-      activeTurn.dispatchIdentityUrl = dispatchIdentityUrl;
-      activeTurn.pinnedConversationUrl = canonicalChatGptConversationUrl(
-        dispatchIdentityUrl,
-        this.options.e2eOrigin,
       );
       const dispatchDocumentGeneration = this.routeDocumentGeneration;
       // The page the next script is addressed to. Ping addresses whatever page
@@ -2454,7 +2418,6 @@ export class ChatGptRoute {
           };
         }
         pinnedConversationUrl = pinning.pinned;
-        activeTurn.pinnedConversationUrl = pinnedConversationUrl;
         if (
           (profile === "temporary-instant" ||
             profile === "connector-instant") &&
@@ -2525,7 +2488,6 @@ export class ChatGptRoute {
           }
           if (createdByReceipt) {
             pinnedConversationUrl = createdConversation;
-            activeTurn.pinnedConversationUrl = pinnedConversationUrl;
           }
           currentUrl = afterReceiptUrl;
           if (receipt === true) {
@@ -2617,7 +2579,6 @@ export class ChatGptRoute {
         }
         if (createdBySubmission) {
           pinnedConversationUrl = createdConversation;
-          activeTurn.pinnedConversationUrl = pinnedConversationUrl;
         }
         if (!probe.success) {
           return {
@@ -2660,28 +2621,6 @@ export class ChatGptRoute {
             ...correlation(),
           };
         }
-        // The turn's own user message was seen on this address, by a probe
-        // the page did not move under. On a conversation address that is a
-        // fact, kept once observed: a probe that merely misses the message
-        // says nothing, and a later move fails the pin and the path a Cancel
-        // binds on its own. An address with no conversation of its own (the
-        // home page, a project or GPT landing) keeps its path when the owner
-        // starts a new chat there, so it is correlated only while the latest
-        // probe still sees the message.
-        if (
-          correlatedUserId !== null &&
-          probe.data.turnUserId === correlatedUserId &&
-          afterProbeUrl === currentUrl
-        )
-          activeTurn.correlatedConversationUrl = currentUrl;
-        else if (
-          activeTurn.correlatedConversationUrl !== null &&
-          canonicalChatGptConversationUrl(
-            activeTurn.correlatedConversationUrl,
-            this.options.e2eOrigin,
-          ) === null
-        )
-          activeTurn.correlatedConversationUrl = null;
         const assistantStep = assistantCorrelation(
           probe.data.turnUserId,
           probe.data.turnAssistantId,
@@ -2838,29 +2777,7 @@ export class ChatGptRoute {
     }
   }
 
-  /**
-   * Admits a Route B turn on this route: from now on the route is one Farol
-   * submits turns on, and its page-turn epoch has advanced. Called at
-   * admission, before the turn's first effect on any page, so a Cancel that
-   * starts afterwards holds this turn's epoch and one that started before it
-   * holds an earlier one. A route restored from saved state is Route B only
-   * from here, while a thread's turn runs on it.
-   */
-  admitRouteBTurn(): void {
-    this.routeBAdmitted = true;
-    ++this.turnEpoch;
-    this.admittedEpochUnused = true;
-  }
-
-  /**
-   * The admission did not lead to a running turn (it was refused, or the
-   * turn ended before it began): the route is no longer waiting for it.
-   */
-  endRouteBAdmission(): void {
-    this.admittedEpochUnused = false;
-  }
-
-  /** The page-turn epoch of this route (0 until a turn was admitted or run). */
+  /** The page-turn epoch of this route (0 until a turn ran). */
   pageTurnEpoch(): number {
     return this.turnEpoch;
   }
@@ -2885,31 +2802,15 @@ export class ChatGptRoute {
     };
   }
 
-  // The epoch a turn that begins now runs as: the one its admission advanced,
-  // or, for any other turn Farol submits (a summary, a connector check, a dev
-  // or manual task), a new one. Every turn has an epoch of its own, so a
-  // Cancel of one can never be taken for a Cancel of the next.
-  private beginPageTurn(): { epoch: number; admitted: boolean } {
-    const admitted = this.routeBAdmitted && this.admittedEpochUnused;
-    if (admitted) {
-      this.admittedEpochUnused = false;
-    } else {
-      ++this.turnEpoch;
-    }
-    return { epoch: this.turnEpoch, admitted };
-  }
-
   // Leaves the turn's epoch in its page. Page scripts run in the order they
   // are sent, so this needs no wait; a page that cannot take it simply has no
   // mark, and a Cancel is then bound by its own script, never by this.
   //
-  // A Route B turn always marks its page. Any other turn marks it only while a
-  // Cancel is in flight: the page's mark exists to refuse the scripts such a
-  // Cancel already sent, and a Cancel that starts later takes this turn's
-  // epoch and marks the page with it in its own bind. Not marking otherwise
-  // keeps every ordinary turn's page traffic as it was.
+  // It is left only while a Cancel is in flight: the page's mark exists to refuse
+  // the scripts such a Cancel already sent, and a Cancel that starts later takes
+  // this turn's epoch and marks the page with it in its own bind.
   private markTurnInPage(contents: WebContents, script: string): void {
-    if (!this.routeBAdmitted && this.cancelsInFlight === 0) return;
+    if (this.cancelsInFlight === 0) return;
     try {
       void Promise.resolve(contents.executeJavaScript(script, true)).catch(
         () => undefined,
@@ -2921,228 +2822,6 @@ export class ChatGptRoute {
 
   private pollDelay(ms: number): Promise<void> {
     return (this.options.taskPollDelay ?? delay)(ms);
-  }
-
-  async observeReadonlyTask(
-    input: Readonly<{
-      prompt: string;
-      turnUserId: string;
-      turnAssistantId: string | null;
-    }>,
-    observer: ChatGptTaskObserver = {},
-  ): Promise<ChatGptReadonlyTaskResult> {
-    const admissionRefusal = observationAdmissionRefusal({
-      updateAdmission: Boolean(this.updateAdmission),
-      taskInFlight: this.taskInFlight,
-      turnUserId: input.turnUserId,
-      prompt: input.prompt,
-    });
-    if (admissionRefusal !== null) {
-      return {
-        state: "outcome_unknown",
-        code: admissionRefusal,
-        deltaCount: 0,
-        observedCharacters: 0,
-        outputText: "",
-        turnUserId: input.turnUserId || null,
-        turnAssistantId: input.turnAssistantId,
-      };
-    }
-    this.exitSignInMode();
-    this.taskInFlight = true;
-    const observationGeneration = ++this.taskObservationGeneration;
-    let publicTurn: ChatGptPublicTurn | null = null;
-    const semanticOutput =
-      this.options.publicOutputProfile === "message-anchors-v1";
-    let deltaCount = 0;
-    let observedCharacters = 0;
-    let observedText = "";
-    let sequence = 0;
-    let correlatedAssistantId = input.turnAssistantId;
-    const result = (
-      code: NonNullable<ChatGptReadonlyTaskResult["code"]>,
-    ): ChatGptReadonlyTaskResult => ({
-      state: "outcome_unknown",
-      code,
-      deltaCount,
-      observedCharacters,
-      outputText: observedText,
-      turnUserId: input.turnUserId,
-      turnAssistantId: correlatedAssistantId,
-    });
-    try {
-      const opened = await this.open();
-      if (opened.status !== "opened") {
-        return result("CHATGPT_PAGE_UNREACHABLE");
-      }
-      const readiness = await this.observe();
-      if (readiness.state !== "authenticated") {
-        return result(observedReadinessCode(readiness.state));
-      }
-      const candidate = this.routeWindow;
-      if (!candidate || candidate.isDestroyed()) {
-        return result("CHATGPT_TASK_PAGE_LOST");
-      }
-      const observationUrl = candidate.webContents.getURL();
-      let stablePolls = 0;
-      const pollMs = this.options.taskPollMs ?? DEFAULT_TASK_POLL_MS;
-      const deadline = taskDeadline(
-        monotonicNow(),
-        false,
-        this.options.taskTimeoutMs,
-      );
-      while (monotonicNow() < deadline) {
-        if (observationGeneration !== this.taskObservationGeneration)
-          throw new Error("CHATGPT_TASK_CANCELLED");
-        const active = this.routeWindow;
-        if (!active || active !== candidate || active.isDestroyed()) {
-          return result("CHATGPT_TASK_PAGE_LOST");
-        }
-        const currentUrl = active.webContents.getURL();
-        if (
-          currentUrl !== observationUrl ||
-          !allowedChatGptPageUrl(currentUrl, this.options.e2eOrigin)
-        ) {
-          return result("CHATGPT_TASK_PAGE_LOST");
-        }
-        // Each probe gets only the time left to the task deadline; a probe
-        // that stalls or answers after it ends the observation unknown.
-        const probeScript = taskProbeScript(
-          input.prompt,
-          [],
-          {
-            semantic: semanticOutput,
-            userId: input.turnUserId,
-            assistantId: correlatedAssistantId,
-          },
-          this.options.requiredAppName,
-        );
-        const answered = await boundedProbe(
-          monotonicClock,
-          () => active.webContents.executeJavaScript(probeScript, true),
-          deadline,
-        );
-        if (answered.status === "timeout")
-          return result("CHATGPT_TASK_TIMEOUT");
-        const probe = taskProbeSchema.safeParse(answered.value);
-        if (active.webContents.getURL() !== currentUrl)
-          return result("CHATGPT_TASK_PAGE_LOST");
-        if (!probe.success) return result("CHATGPT_TASK_ERROR");
-        const probeFailure = observedProbeFailureCode(probe.data);
-        if (probeFailure !== null) return result(probeFailure);
-        const turn = observedTurnDecision(
-          probe.data.turnUserId,
-          probe.data.turnAssistantId,
-          input.turnUserId,
-          correlatedAssistantId,
-        );
-        if (turn.kind === "wait") {
-          stablePolls = 0;
-          await this.pollDelay(pollMs);
-          continue;
-        }
-        if (turn.kind === "changed") {
-          return result("CHATGPT_TASK_OUTPUT_CHANGED");
-        }
-        correlatedAssistantId = turn.assistantId;
-        if (observationGeneration !== this.taskObservationGeneration)
-          throw new Error("CHATGPT_TASK_CANCELLED");
-        if (semanticOutput) {
-          publicTurn ??= new ChatGptPublicTurn(
-            input.turnUserId,
-            correlatedAssistantId,
-          );
-          const next = publicTurn.observe(
-            probe.data.publicFrame,
-            performance.now(),
-          );
-          for (const item of next.items) {
-            if (observationGeneration !== this.taskObservationGeneration)
-              throw new Error("CHATGPT_TASK_CANCELLED");
-            await observer.onVisibleItem?.(item);
-            deltaCount += 1;
-            if (item.channel === "answer") {
-              observedText = appendAnswerItem(observedText, item.text);
-              observedCharacters = observedText.length;
-            }
-          }
-          if (observedText !== next.answer)
-            throw new Error("CHATGPT_TASK_OUTPUT_CHANGED");
-          if (observationGeneration !== this.taskObservationGeneration)
-            throw new Error("CHATGPT_TASK_CANCELLED");
-          if (next.completed)
-            return {
-              state: "completed",
-              code: null,
-              deltaCount,
-              observedCharacters,
-              outputText: observedText,
-              turnUserId: input.turnUserId,
-              turnAssistantId: correlatedAssistantId,
-              conversationUrl: canonicalChatGptConversationUrl(
-                currentUrl,
-                this.options.e2eOrigin,
-              ),
-            };
-          await this.pollDelay(pollMs);
-          continue;
-        }
-        const growth = textGrowth(observedText, probe.data.assistantText);
-        if (growth === "regressed" || growth === "diverged") {
-          return result("CHATGPT_TASK_OUTPUT_CHANGED");
-        }
-        if (growth === "grew") {
-          const delta = probe.data.assistantText.slice(observedText.length);
-          observedText = probe.data.assistantText;
-          observedCharacters = observedText.length;
-          deltaCount += 1;
-          sequence += 1;
-          await observer.onTextDelta?.({
-            sequence,
-            delta,
-            text: observedText,
-            observedCharacters,
-          });
-        }
-        stablePolls = nextStablePolls({
-          grew: growth === "grew",
-          correlated: true,
-          observedCharacters,
-          busy: probe.data.busy,
-          sendVisible: probe.data.sendVisible,
-          stablePolls,
-        });
-        if (
-          textTurnCompleted({
-            accepted: true,
-            correlated: true,
-            observedCharacters,
-            sendVisible: probe.data.sendVisible,
-            stablePolls,
-          })
-        ) {
-          return {
-            state: "completed",
-            code: null,
-            deltaCount,
-            observedCharacters,
-            outputText: observedText,
-            turnUserId: input.turnUserId,
-            turnAssistantId: correlatedAssistantId,
-            conversationUrl: canonicalChatGptConversationUrl(
-              currentUrl,
-              this.options.e2eOrigin,
-            ),
-          };
-        }
-        await this.pollDelay(pollMs);
-      }
-      return result("CHATGPT_TASK_TIMEOUT");
-    } catch {
-      return result("CHATGPT_TASK_ERROR");
-    } finally {
-      this.taskInFlight = false;
-    }
   }
 
   currentConversationUrl(): string | null {

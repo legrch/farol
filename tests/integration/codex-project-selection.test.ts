@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { exactProject } from "../../src/modules/chat/app/service/codex";
+import { exactProject } from "../../src/modules/chat/contract/project";
 
 // Protocol fixtures only: no filesystem, live endpoint, Codex process or turn.
 const projectId = "selected-project";

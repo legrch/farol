@@ -18,7 +18,7 @@ import {
 import { Decoder, frame, parseJSON } from "../../apps/desktop/bridge/frame.ts";
 import { SettingsDocuments } from "../../apps/desktop/bridge/settings.ts";
 import { TaskModelPolicyBridge } from "../../apps/desktop/bridge/policy.ts";
-import { resolveOwnerTaskModel } from "../../apps/desktop/configuration/owner.ts";
+import { resolveOwnerTaskModel } from "../fixtures/owner-task-model.ts";
 import { ProductSettingsStore } from "../../apps/desktop/configuration/product.ts";
 import { RuledConfigurationService as ProductConfigurationService } from "../support/rules.ts";
 import { taskPolicy } from "../fixtures/task-policy.ts";

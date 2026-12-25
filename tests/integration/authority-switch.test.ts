@@ -59,7 +59,6 @@ const none = {
   directChatStart: no,
   workspaceEdit: no,
   codexAgent: no,
-  hostCheck: no,
   connectorStart: no,
   engineRestart: () => false,
   engineDown: () => false,

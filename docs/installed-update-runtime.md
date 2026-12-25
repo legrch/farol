@@ -181,18 +181,17 @@ reservations before any client is stopped; pending edit delivery and unreadable
 or changing Desktop journals leave the connector running. The runtime rechecks
 the same report after the drain. Pending or unknown mutation records, shell
 reservations, dispatch locks and unreadable Desktop or mutation journals block
-the update. An unreadable Codex task journal blocks only while the grant of the
-saved route runs. The records of that journal count for as long: an incomplete
-task intent blocks the update, and issued handles use the existing exact-identity
-read-only status path, where only terminal turns and an observed idle thread
-qualify and an unavailable or set-aside route is not idle. A route can be dropped
-before its grant is over. With no route saved, a task blocks the update while its
-newest record is younger than the lifetime of a grant, 12 hours; a record time
-that cannot be read or lies in the future counts as young, and what the records
-say is not read. After that no client of Farol serves those tasks and none can be
-given one, so they are skipped; the journal stays on disk and nothing is sent
-again. These are bounded
-thread snapshots, not a global lock over independent native clients.
+the update.
+
+A Codex task of an earlier release is not asked whether it is idle, and the contents
+of its records are never read. While the grant of the saved route runs, any record
+of a task blocks the update. With no route saved, or one whose grant ended less than
+12 hours ago, a record blocks while its newest time is younger than 12 hours, the
+lifetime of a grant; a time that cannot be read or lies in the future counts as
+young, and an unsafe journal folder blocks. Once a saved route has been over for 12
+hours, no task blocks, whatever the journal looks like. No client of Farol serves
+those tasks then and none can be given one. The journal stays on disk and nothing is
+sent again.
 
 After those checks the normal NEW connector/MCP/proxy shutdown must confirm its
 owned processes and handlers ended. The external Codex daemon is never stopped.

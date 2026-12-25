@@ -91,7 +91,7 @@ it("preserves the exact baseline producer with only two relative imports and the
       'import { validate, type TaskCodexSource } from "./bridge/wire.ts";',
     )
     .replace(
-      '"../../apps/desktop/configuration/owner.ts"',
+      '"./owner-task-model.ts"',
       '"../../src/apps/desktop/owner-config.ts"',
     );
   expect(createHash("sha256").update(original).digest("hex")).toBe(

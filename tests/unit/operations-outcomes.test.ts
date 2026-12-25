@@ -410,7 +410,7 @@ it("keeps a recovered interrupted download a refusal-free known failure", () => 
   expect(mappedOperationOutcome("UPDATE_DOWNLOAD_INTERRUPTED")).toBe("refused");
 });
 
-it.each(["TASK_CANCEL_PAGE_CHANGED", "TASK_CANCEL_NOT_YET_BOUND"])(
+it.each(["TASK_CANCEL_PAGE_CHANGED"])(
   "reports the Cancel refusal %s as a refusal the contract declares",
   (code) => {
     expect(mappedOperationOutcome(code)).toBe("refused");

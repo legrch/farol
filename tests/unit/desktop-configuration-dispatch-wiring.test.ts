@@ -122,7 +122,6 @@ describe("configuration dispatch wiring in main", () => {
       everyStep() + (await readFile(configurationAssemblySource, "utf8"));
     for (const gone of [
       "farol-e2e:reply-dropped",
-      "CODEX_HOST_MODEL_UNAVAILABLE",
       "switch (command.kind)",
       "ProductConfigurationCommandSchema",
       "async function configureProductObserved(",
