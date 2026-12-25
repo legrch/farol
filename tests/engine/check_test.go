@@ -291,11 +291,11 @@ func TestAFullCheckBeginsOnlyOverAConnectorThatCanCarryIt(t *testing.T) {
 			t.Fatalf("%s left %+v", operation, kept)
 		}
 	}
-	refused("without a tunnel", full, "-", "CONNECTION_CHECK_CONNECTOR_NOT_SET_UP")
+	refused("without-a-tunnel", full, "-", "CONNECTION_CHECK_CONNECTOR_NOT_SET_UP")
 	c := e.connect()
-	refused("without an app", full, "-", "CONNECTOR_APP_TARGET_REQUIRED")
+	refused("without-an-app", full, "-", "CONNECTOR_APP_TARGET_REQUIRED")
 	before := e.app("select-app", c.opened.Endpoint.Binding.ConnectorGeneration)
-	refused("with another app", full, "Another", "CONNECTOR_APP_VERIFICATION_STATE_CHANGED")
+	refused("with-another-app", full, "Another", "CONNECTOR_APP_VERIFICATION_STATE_CHANGED")
 
 	begun := data[wire.ChatCheckBegun](t, "ChatCheckBegun", e.ok("chat.check.begin", begin(full, appName), "begin"))
 	if begun.Prompt == "" || held(full) == nil {
