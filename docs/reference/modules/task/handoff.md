@@ -149,8 +149,8 @@ that cannot be checked or shown because Codex or the grant has changed, or the
 grant is over.
 
 Farol asks the caller and the grant once more right before it writes to Codex. An
-effect that it keeps back there is refused with `TASK_NOT_SENT`: no byte of it
-left. After a create or a continue the folder and the task are free again, and
+effect that it keeps back there, or on the way there once it is stored, is refused
+with `TASK_NOT_SENT`: no byte of it left. After a create or a continue the folder and the task are free again, and
 after a message or a stop the turn runs on and takes another one, also when the
 caller is gone for good by then. A create may
 leave an empty Codex thread, which nothing names any more. From the first byte on
@@ -354,4 +354,7 @@ fails, gives no proof, is not tried again and tells the owner nothing.
   route gone: nothing saved names the socket of the task.
 - A stored time of a task, so that the list is in the order of creation.
 - An end for a create or a continue that was lost on its way to Codex, as told
-  under Lost answers.
+  under Lost answers. An engine that ends between storing one and sending it leaves
+  the same: the outcome is rightly unknown, and the task keeps its folder for good.
+  **This is a condition for switching the feature on:** the owner needs a way to
+  release such a folder by an explicit act, and decides what that way is.

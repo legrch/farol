@@ -223,6 +223,83 @@ func TestNoSendWhenTheRouteBreaksDuringTheParentRecheck(t *testing.T) {
 	}
 }
 
+// endingGrant runs its hook at the check of the binding after the intent was
+// stored, the last one that a task without a parent waits for.
+type endingGrant struct {
+	filesystemAuthority
+	stored func() bool
+	hook   func()
+}
+
+func (a *endingGrant) Recheck(context.Context, task.Binding) error {
+	if a.hook != nil && a.stored() {
+		hook := a.hook
+		a.hook = nil
+		hook()
+	}
+	return nil
+}
+
+// Nobody asks for the outcome of a handed off task but its journal: what is known
+// not to be sent is stored so, and holds neither the task nor its folder.
+func TestAnEffectWithoutAParentThatIsNotSentIsSettled(t *testing.T) {
+	refused := task.Receipt{State: task.Rejected, Code: task.NotSent}
+	for name, tc := range map[string]struct {
+		cut     func(*Filesystem, *filesystemMemory, *Route, context.CancelFunc)
+		settled bool
+	}{
+		"fenced": {func(_ *Filesystem, _ *filesystemMemory, r *Route, _ context.CancelFunc) { r.Fence() }, true},
+		"caller gone": {func(_ *Filesystem, _ *filesystemMemory, _ *Route, gone context.CancelFunc) {
+			gone()
+		}, true},
+		// A journal that cannot tell keeps the intention.
+		"journal uncertain": {func(j *Filesystem, m *filesystemMemory, _ *Route, _ context.CancelFunc) {
+			m.uncertain = true
+			_, _ = j.Read(filesystemCtx, "task")
+		}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			j, m := filesystemFixture(t)
+			o, _ := New(j, "task")
+			r, _ := o.Select(ownerSelection())
+			ctx, gone := context.WithCancel(filesystemCtx)
+			defer gone()
+			authority := &endingGrant{filesystemAuthority: filesystemAuthority{filesystemBinding(task.Codex)}, stored: func() bool { return m.writes > 0 }}
+			authority.hook = func() { tc.cut(j, m, r, gone) }
+			sent := 0
+			providers := map[task.Provider]client.Provider{task.Codex: countingProvider{filesystemProvider{filesystemReference(task.Codex, "create")}, &sent}}
+			service, err := tasksvc.NewOwned(r, authority, providers, nil, intent.Fingerprint, providerclient.NewProgress)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out, err := service.Create(ctx, tasksvc.CreateCommand{OperationID: "create", TaskID: "task", Message: "send once",
+				Selection: task.Selection{Provider: task.Codex, ProjectID: "project", WorkspaceID: "writer", ModelAlias: "selected", Effort: "high"}})
+			if err != nil || sent != 0 || (out.Receipt == refused) != tc.settled || !tc.settled && out.Receipt.State != task.Uncertain {
+				t.Fatal(out, err, sent)
+			}
+			op, err := j.Lookup(filesystemCtx, "create")
+			if err != nil || op == nil || op.Settled != tc.settled {
+				t.Fatal(op, err)
+			}
+			before, err := j.Read(filesystemCtx, "task")
+			if err != nil || (before.Pending == "") != tc.settled || (before.Task.Lifecycle == task.Refused) != tc.settled {
+				t.Fatal(before, err)
+			}
+			reservationCurrent(t, r, false)
+			if !tc.settled {
+				return
+			}
+			// The folder is free for the next one.
+			i, next := filesystemCreate(task.Codex)
+			i.OperationID, i.TaskID, i.Admission.TaskID, i.Parent = "second", "second", "second", task.Parent{}
+			next.ID, next.Admission.Binding, next.Parent = i.TaskID, i.Admission, i.Parent
+			if admitted, err := j.Admit(filesystemCtx, i, 0, next); err != nil || !admitted.Claimed {
+				t.Fatal("the folder is held", err)
+			}
+		})
+	}
+}
+
 func TestSendableRefusesOnlyWhatCannotBeUndone(t *testing.T) {
 	admitted := func(t *testing.T) (*Filesystem, *filesystemMemory, *Owner, *Route) {
 		j, m := filesystemFixture(t)
