@@ -62,9 +62,7 @@ export function codexTaskRouteFailureRecord(error: unknown): string {
     const { phase, method, result, rpcCode } = error.diagnostic;
     // Methods originate in the fixed proxy method catalogue, never a payload.
     const safeMethod =
-      /^(initialize|model\/list|project\/list|thread\/(start|read|list|name\/set|turns\/list|items\/list)|turn\/(start|steer)|multiple|none)$/u.test(
-        method,
-      )
+      /^(initialize|project\/list|thread\/read|multiple|none)$/u.test(method)
         ? method
         : "unknown";
     return JSON.stringify({

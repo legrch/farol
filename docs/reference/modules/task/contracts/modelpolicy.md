@@ -33,28 +33,27 @@ names. Each read is one original request; an unavailable, lost, crossed or stale
 reply refuses without a TS resolver or retry. No await may move an old binding
 onto a newer revision.
 
-The normal desktop `host.refresh-codex-task-models` path also calls Go through
-the read-only `task.models.describe` method. Task's same model-policy service
-validates the complete saved configuration and compares configured choices with
-the separately observed catalogue. It preserves configured insertion order,
-the first matching runtime model, hidden-model observations, optional defaults,
-and the existing yes/no/unknown and nullable effort-availability results. An
-unavailable catalogue cannot supply another default or grant account authority.
-The desktop adapter `apps/engine/modules/task/desktop/model` serves `task.models.describe`
-and `task.model.resolve`, mapping each request and its closed outcomes; `boot`
-only composes the services and registers them.
+The desktop adapter `apps/engine/modules/task/desktop/model` serves
+`task.model.resolve` and the read-only `task.models.describe`, mapping each request
+and its closed outcomes; `boot` only composes the services and registers them.
+`task.models.describe` has had no caller since the desktop command
+`host.refresh-codex-task-models` was removed on 2026-12-25; the schema still holds
+it. Task's same model-policy service validates the complete saved configuration and
+compares configured choices with the separately observed catalogue. It preserves
+configured insertion order, the first matching runtime model, hidden-model
+observations, optional defaults, and the existing yes/no/unknown and nullable
+effort-availability results. An unavailable catalogue cannot supply another default
+or grant account authority.
 
 The catalogue JSON is bounded to 1 MiB, with the enclosing desktop frame limit
 also applying to the combined request. Its closed shapes retain the existing
 UTF-16 string limits, safe integer observation time, model and effort limits,
 and optional-field rules. Duplicate keys, malformed Unicode and trailing values
-refuse. TypeScript captures facts before awaiting the original read, validates
-the response envelope and view shape, and rechecks the same backend and settings
-revision before returning the view. A selected Go error has no TS fallback.
+refuse.
 
-The old TS resolver and catalogue projection remain for explicitly retained
-controller compatibility and transitional admitted Task consumers. The normal
-desktop setup/save and catalogue calls select their Go owners. The
+The old TS resolver remains as the oracle of the tests alone
+(`tests/fixtures/owner-task-model.ts`). The normal desktop setup and save select
+their Go owner. The
 [current-settings comparison](currentsettings.md) separately reuses full policy
 identity. Chat identity projections still require their own Go cutover. These
 capabilities do not activate Task creation, message, continuation or cancellation.

@@ -161,10 +161,6 @@ export function createConfigurationDispatch(ports: ConfigurationDispatchPorts) {
     // The support report is wanted when the settings are not there.
     if (!configuration() && command.kind !== "support.export")
       return configurationFailure("SETTINGS_UNAVAILABLE");
-    // This check hard-codes a model the owner no longer permits: it is refused
-    // before a host is started or any verification evidence changes.
-    if (command.kind === "host.run-codex-smoke")
-      return configurationFailure("CODEX_HOST_MODEL_UNAVAILABLE");
     if (command.kind === "connector.test-connection")
       return connectorCheck().testConnectionCommand(command);
     if (command.kind === "chatgpt.run-deep-test")
@@ -223,7 +219,6 @@ export function createConfigurationDispatch(ports: ConfigurationDispatchPorts) {
       case "host.discover-codex":
       case "host.select-discovered-codex":
       case "host.verify-codex":
-      case "host.refresh-codex-task-models":
       case "host.configure-codex-tasks":
       case "host.clear-codex-tasks":
       case "host.remove-codex":

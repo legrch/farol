@@ -121,10 +121,6 @@ export function admissionFixture<T extends object>(
     codexAgent: () =>
       (state.codexAgentOperationActive as (() => boolean) | undefined)?.() ??
       false,
-    hostCheck: () =>
-      Boolean(
-        (state.hostCheckClients as Map<unknown, unknown> | undefined)?.size,
-      ),
     connectorStart: () => Boolean(state.connectorStartInFlight),
     engineRestart: () => false,
     engineDown: () => false,

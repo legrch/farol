@@ -6,7 +6,7 @@ import {
   codexTaskReadCurrentSource,
 } from "../fixtures/task-current-source-oracle.ts";
 import { validate } from "../../apps/desktop/bridge/wire.ts";
-import { resolveOwnerTaskModel } from "../../apps/desktop/configuration/owner.ts";
+import { resolveOwnerTaskModel } from "../fixtures/owner-task-model.ts";
 import { TaskExecutionSettingsSchema } from "../../src/pkg/owner-config/contract.ts";
 import {
   ProductSettingsSchema,

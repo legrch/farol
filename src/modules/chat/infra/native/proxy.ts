@@ -1,32 +1,20 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { CodexProxyWebSocket } from "./websocket";
 
-import {
-  HandoffNotSubmittedError,
-  type HandoffHost,
-} from "../../app/service/codex";
+import type { HandoffHost } from "../../contract/project";
 
 const MAX_FRAME_BYTES = 8 * 1024 * 1024;
 const MAX_PENDING = 8;
 const REQUEST_TIMEOUT_MS = 20_000;
 const SAFE_PATH =
   "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin";
-const METHODS = new Set([
-  "model/list",
-  "project/list",
-  "thread/start",
-  "thread/read",
-  "thread/list",
-  "thread/name/set",
-  "thread/turns/list",
-  "thread/items/list",
-  "turn/start",
-  "turn/steer",
-]);
+// What the approval of a task route reads. Nothing here starts, steers or names
+// work of Codex.
+const METHODS = new Set(["project/list", "thread/read"]);
 
 type Pending = {
   method: string;
@@ -68,6 +56,9 @@ export class CodexProxyFailure extends Error {
     this.diagnostic = Object.freeze({ ...diagnostic });
   }
 }
+
+/** The request was refused before a byte of it was sent. */
+export class HandoffNotSubmittedError extends Error {}
 
 /** Pre-send refusal with closed transport evidence, preserving effect safety. */
 export class CodexProxyNotSubmittedFailure extends HandoffNotSubmittedError {
@@ -190,12 +181,6 @@ export class SharedCodexProxyHost implements HandoffHost {
   private child: ChildProcessWithoutNullStreams | null = null;
   private pending = new Map<number, Pending>();
   private nextId = 1;
-  private readonly catalogueClientId = randomUUID();
-  private catalogueEpoch = 0;
-
-  modelCatalogueScope(): string {
-    return `${this.catalogueClientId}:${this.catalogueEpoch}:${this.lost ? "lost" : "connected"}`;
-  }
   private transport: CodexProxyWebSocket | null = null;
   private initializing = false;
   private ready: Promise<void> | null = null;
@@ -386,16 +371,12 @@ export class SharedCodexProxyHost implements HandoffHost {
     return this.ready;
   }
 
-  async request(
-    method: string,
-    params: unknown,
-    deadlineAt?: number,
-  ): Promise<unknown> {
+  async request(method: string, params: unknown): Promise<unknown> {
     if (!METHODS.has(method)) throw new Error("CODEX_SHARED_METHOD_DENIED");
     try {
       await this.connect();
     } catch (error) {
-      // This request has not reached send(); no steer frame exists. Errors
+      // This request has not reached send(); no frame of it exists. Errors
       // after send() keep their original unknown-submission classification.
       if (error instanceof CodexProxyFailure)
         throw new CodexProxyNotSubmittedFailure(error.diagnostic);
@@ -405,10 +386,6 @@ export class SharedCodexProxyHost implements HandoffHost {
     // Never classify a rejection from an already pending request this way.
     if (this.pending.size >= MAX_PENDING)
       throw new HandoffNotSubmittedError("CODEX_SHARED_HOST_BUSY");
-    // This request has not reached send(); deadline expiry cannot have
-    // submitted a steer frame. Failures after send() remain outcome-unknown.
-    if (deadlineAt !== undefined && Date.now() >= deadlineAt)
-      throw new HandoffNotSubmittedError("CODEX_SHARED_DEADLINE_EXPIRED");
     return this.send(method, params);
   }
 
@@ -578,16 +555,7 @@ export class SharedCodexProxyHost implements HandoffHost {
       void this.transport?.send(frame).catch(() => this.fail("pipe_failed"));
       return;
     }
-    if (value.id === undefined) {
-      // A local cache epoch, not a claim that initialize identifies an account.
-      // No auth payload is retained. Reconnect constructs a new client ID.
-      if (
-        value.method === "account/updated" ||
-        value.method === "account/login/completed"
-      )
-        this.catalogueEpoch++;
-      return;
-    }
+    if (value.id === undefined) return;
     if (typeof value.id !== "number" || !Number.isSafeInteger(value.id)) {
       this.fail("invalid_protocol");
       return;

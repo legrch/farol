@@ -64,7 +64,6 @@ export const ProductConfigurationCommandSchema = z.discriminatedUnion("kind", [
     path: CanonicalAbsolutePathSchema,
   }),
   z.strictObject({ kind: z.literal("host.verify-codex") }),
-  z.strictObject({ kind: z.literal("host.refresh-codex-task-models") }),
   z
     .strictObject({
       kind: z.literal("host.configure-codex-tasks"),
@@ -81,7 +80,6 @@ export const ProductConfigurationCommandSchema = z.discriminatedUnion("kind", [
     .superRefine(validateCodexReadSelection),
   z.strictObject({ kind: z.literal("host.clear-codex-tasks") }),
   z.strictObject({ kind: z.literal("host.remove-codex") }),
-  z.strictObject({ kind: z.literal("host.run-codex-smoke") }),
   z.strictObject({ kind: z.literal("connector.discover-client") }),
   z.strictObject({
     kind: z.literal("connector.save-and-connect"),

@@ -100,9 +100,6 @@ describe("workspace commands wiring in main", () => {
       expect(lent).toContain(` ${name}: done.${name},`);
       expect(configuration).toContain(` ${name}: ports.${name},`);
     }
-    expect(lent).toContain(
-      " compiledGoCore: () => base.declarations.compiledGoCore,",
-    );
     expect(lent).toContain(lends("desktopGoCore"));
     expect(configuration).toContain(
       " selectedWorkspace: ports.selectedWorkspace, pickedWorkspaceFile: ports.pickedWorkspaceFile,",

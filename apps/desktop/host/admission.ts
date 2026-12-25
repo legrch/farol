@@ -22,7 +22,6 @@ export type DesktopPendingWork = Readonly<{
   directChatStart(): boolean;
   workspaceEdit(): boolean;
   codexAgent(): boolean;
-  hostCheck(): boolean;
   connectorStart(): boolean;
   /** A lost Go core is being started again. */
   engineRestart(): boolean;
@@ -211,8 +210,7 @@ export class DesktopAdmission {
       this.pending.workspaceEdit() ||
       this.occupied("workspace-mutation") ||
       this.holdsUpdateBack("codex-host-task") ||
-      this.pending.codexAgent() ||
-      this.pending.hostCheck()
+      this.pending.codexAgent()
     )
       return "UPDATE_WORK_PENDING";
     if (this.occupied("connector-task") || this.pending.connectorStart())

@@ -47,7 +47,6 @@ function fixture(
     directChatStart: () => false,
     workspaceEdit: () => false,
     codexAgent: () => false,
-    hostCheck: () => false,
     connectorStart: () => false,
     engineRestart: () => false,
     engineDown: () => false,
@@ -83,7 +82,6 @@ function fixture(
     operationsStore: () =>
       ({ begin: async () => null, finish: async () => {} }) as never,
     preparedTasks: createPreparedTasks(() => preparedBridge(), stagingCleanups),
-    compiledGoCore: () => null,
     configurationFailure: failure,
     codexAgentOperationActive: () => false,
     directChatStart: () => null,

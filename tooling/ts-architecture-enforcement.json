@@ -67,16 +67,6 @@
   "baseline": [
     {
       "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/connector/contract.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/repo/settings.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/host/workspaces.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/repo/workspaces.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
       "file": "apps/desktop/operations/updater.ts",
       "detail": "Imports module internals: src/modules/release/app/installed.ts"
     },
@@ -143,37 +133,7 @@
     {
       "code": "TS_APP_MODULE_INTERNAL",
       "file": "src/apps/desktop/installed-computer-drain.ts",
-      "detail": "Imports module internals: src/modules/chat/app/service/codex.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/installed-computer-drain.ts",
-      "detail": "Imports module internals: src/modules/chat/infra/native/authority.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/installed-computer-drain.ts",
-      "detail": "Imports module internals: src/modules/chat/infra/native/proxy.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/installed-computer-drain.ts",
-      "detail": "Imports module internals: src/modules/chat/infra/native/sha256-handoff-request-digester.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/installed-computer-drain.ts",
       "detail": "Imports module internals: src/modules/chat/infra/repo/journal.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/main.ts",
-      "detail": "Imports module internals: src/modules/chat/app/service/codex.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/main.ts",
-      "detail": "Imports module internals: src/modules/chat/app/service/models.ts"
     },
     {
       "code": "TS_APP_MODULE_INTERNAL",
@@ -312,18 +272,8 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "src/modules/chat/app/service/read-codex-thread-runtime.ts",
-      "detail": "File name is not one lowercase word: read-codex-thread-runtime"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "src/modules/chat/contract/product-task.ts",
       "detail": "File name is not one lowercase word: product-task"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/chat/infra/native/sha256-handoff-request-digester.ts",
-      "detail": "File name is not one lowercase word: sha256-handoff-request-digester"
     },
     {
       "code": "TS_FILE_WORD",
@@ -458,11 +408,6 @@
     {
       "code": "TS_LAYER_FOLDER",
       "file": "src/modules/chat/infra/repo",
-      "detail": "Folder outside the TS1 module tree: infra/repo (target infra/repos/<aggregate>)"
-    },
-    {
-      "code": "TS_LAYER_FOLDER",
-      "file": "src/modules/computer/infra/repo",
       "detail": "Folder outside the TS1 module tree: infra/repo (target infra/repos/<aggregate>)"
     },
     {
@@ -619,16 +564,6 @@
       "code": "TS_TEST_MISSING",
       "file": "src/apps/desktop/workspace-descriptor.ts",
       "detail": "File with behavior has no co-located test: workspace-descriptor.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/chat/app/service/read-codex-thread-runtime.ts",
-      "detail": "File with behavior has no co-located test: read-codex-thread-runtime.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/chat/infra/native/sha256-handoff-request-digester.ts",
-      "detail": "File with behavior has no co-located test: sha256-handoff-request-digester.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",

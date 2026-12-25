@@ -7,9 +7,9 @@ import { WebSocketServer } from "ws";
 
 import {
   SharedCodexProxyHost,
+  HandoffNotSubmittedError,
   CodexProxyFailure,
 } from "../../src/modules/chat/infra/native/proxy";
-import { HandoffNotSubmittedError } from "../../src/modules/chat/app/service/codex";
 
 // Real HTTP parser and WebSocket framing over in-memory pipes; no listen/connect.
 const cleanups: Array<() => Promise<void>> = [];
@@ -182,7 +182,7 @@ it.each(["accept-mismatch", "redirect", "upgrade-timeout"] as const)(
   async (mode) => {
     const f = fixture(mode);
     const error = await f.host
-      .request("thread/start", {})
+      .request("project/list", {})
       .catch((cause: unknown) => cause);
     expect(error).toBeInstanceOf(HandoffNotSubmittedError);
     expect(f.host.terminalDiagnostic()).toEqual({
@@ -190,7 +190,7 @@ it.each(["accept-mismatch", "redirect", "upgrade-timeout"] as const)(
       method: "initialize",
       result: mode === "upgrade-timeout" ? "timeout" : "invalid_protocol",
     });
-    await expect(f.host.request("thread/start", {})).rejects.toBeInstanceOf(
+    await expect(f.host.request("project/list", {})).rejects.toBeInstanceOf(
       HandoffNotSubmittedError,
     );
     expect(f.upgrades).toEqual(["/rpc"]);
@@ -212,23 +212,23 @@ it.each([
   async (mode, result) => {
     const f = fixture(mode);
     const error = await f.host
-      .request("turn/start", {})
+      .request("thread/read", {})
       .catch((cause: unknown) => cause);
     expect(error).toBeInstanceOf(CodexProxyFailure);
     expect(error).not.toBeInstanceOf(HandoffNotSubmittedError);
     expect((error as CodexProxyFailure).diagnostic).toEqual({
       phase: "request",
-      method: "turn/start",
+      method: "thread/read",
       result,
     });
     expect(JSON.stringify(error)).not.toContain("private");
-    await expect(f.host.request("turn/start", {})).rejects.toBeInstanceOf(
+    await expect(f.host.request("thread/read", {})).rejects.toBeInstanceOf(
       HandoffNotSubmittedError,
     );
     expect(f.requests.map(({ method }) => method)).toEqual([
       "initialize",
       "initialized",
-      "turn/start",
+      "thread/read",
     ]);
     expect(f.launch).toHaveBeenCalledTimes(1);
   },
