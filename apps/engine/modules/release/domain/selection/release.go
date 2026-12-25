@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+
+	"github.com/legrch/farol/apps/engine/modules/release/domain/document"
 )
 
 const (
@@ -81,7 +83,7 @@ func readRelease(value any) (release Release, found bool, refusal Refusal) {
 		release.Assets = append(release.Assets, asset)
 	}
 	// Oversized notes are ignored instead of cut.
-	if body, _ := object["body"].(string); units(body) <= maxNoteUnits {
+	if body, _ := object["body"].(string); document.Units(body) <= maxNoteUnits {
 		release.Notes = strings.TrimFunc(body, blank)
 	}
 	return release, true, ""
@@ -91,7 +93,7 @@ func readAsset(value any, tag string) (Asset, bool) {
 	object, _ := value.(map[string]any)
 	name, _ := object["name"].(string)
 	url, _ := object["browser_download_url"].(string)
-	size, sized := whole(object["size"])
+	size, sized := document.Whole(object["size"])
 	if !assetName(name) || url != assetURL(tag, name) || !sized || size < 1 || size > maxArchiveBytes ||
 		object["state"] != "uploaded" {
 		return Asset{}, false

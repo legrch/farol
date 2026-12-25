@@ -25,6 +25,7 @@ const (
 	ReasonCleanup   Reason = "stage_cleanup"
 	ReasonHandle    Reason = "invalid_handle"
 	ReasonDisk      Reason = "disk_full"
+	ReasonCapacity  Reason = "stage_capacity"
 	ReasonVerify    Reason = "verification"
 )
 

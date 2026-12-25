@@ -4,6 +4,8 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+
+	"github.com/legrch/farol/apps/engine/modules/release/domain/document"
 )
 
 const (
@@ -46,7 +48,7 @@ var (
 // ReadManifest admits a complete manifest of the release feed or of the retired
 // repository. Only a local record may hold the second.
 func ReadManifest(data []byte) (Manifest, bool) {
-	value, ok := decode(data)
+	value, ok := document.Decode(data)
 	if !ok {
 		return Manifest{}, false
 	}
@@ -55,14 +57,14 @@ func ReadManifest(data []byte) (Manifest, bool) {
 
 func manifestOf(value any) (Manifest, bool) {
 	object, ok := value.(map[string]any)
-	if !ok || !exactly(object, manifestKeys) {
+	if !ok || !document.Exactly(object, manifestKeys) {
 		return Manifest{}, false
 	}
 	text := func(key string) string {
 		value, _ := object[key].(string)
 		return value
 	}
-	size, sized := whole(object["archiveSize"])
+	size, sized := document.Whole(object["archiveSize"])
 	notarized, noted := object["notarized"].(bool)
 	dirty, marked := object["sourceDirty"].(bool)
 	m := Manifest{

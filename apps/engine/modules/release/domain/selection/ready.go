@@ -1,5 +1,7 @@
 package selection
 
+import "github.com/legrch/farol/apps/engine/modules/release/domain/document"
+
 const maxHandleUnits = 4096
 
 // Running is the build that asks, as measured in its slot: Artifact is
@@ -36,7 +38,7 @@ type Kept struct {
 // offered.
 func Readmit(saved Saved) (Kept, Refusal) {
 	manifest, ok := ReadManifest(saved.Manifest)
-	if !ok || saved.Handle == "" || units(saved.Handle) > maxHandleUnits {
+	if !ok || saved.Handle == "" || document.Units(saved.Handle) > maxHandleUnits {
 		return Kept{}, RetainedManifestInvalid
 	}
 	// Whatever the package was prepared for must be this package.

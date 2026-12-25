@@ -3,6 +3,8 @@ package selection
 import (
 	"slices"
 	"strings"
+
+	"github.com/legrch/farol/apps/engine/modules/release/domain/document"
 )
 
 const (
@@ -119,7 +121,7 @@ func (s *Search) Take(answer Answer) {
 		s.result = &Result{Refusal: ended(answer.Refusal), Reason: answer.Reason, RetryAt: answer.RetryAt}
 		return
 	}
-	value, ok := decode(answer.Body)
+	value, ok := document.Decode(answer.Body)
 	switch {
 	case !ok:
 		s.refuse(NetworkFailure)

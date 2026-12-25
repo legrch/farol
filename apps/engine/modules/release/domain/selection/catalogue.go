@@ -3,6 +3,8 @@ package selection
 import (
 	"slices"
 	"strconv"
+
+	"github.com/legrch/farol/apps/engine/modules/release/domain/document"
 )
 
 const (
@@ -90,7 +92,7 @@ func releaseIDs(page []any) ([]int64, bool) {
 	ids := make([]int64, 0, len(page))
 	for _, value := range page {
 		object, _ := value.(map[string]any)
-		id, ok := whole(object["id"])
+		id, ok := document.Whole(object["id"])
 		if !ok || id < 1 {
 			return nil, false
 		}

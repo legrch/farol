@@ -1,4 +1,6 @@
-package selection
+// Package document reads the JSON that the desktop and the engine share, by the
+// rules of the desktop's own reader.
+package document
 
 import (
 	"bytes"
@@ -10,9 +12,9 @@ import (
 
 const maxSafeInteger = 1<<53 - 1
 
-// decode reads exactly one JSON value. Numbers keep their spelling, so a number
+// Decode reads exactly one JSON value. Numbers keep their spelling, so a number
 // no field needs cannot fail the document.
-func decode(data []byte) (any, bool) {
+func Decode(data []byte) (any, bool) {
 	if !json.Valid(data) {
 		return nil, false
 	}
@@ -23,9 +25,9 @@ func decode(data []byte) (any, bool) {
 	return value, err == nil
 }
 
-// whole is a JSON number with an integral value that JavaScript holds exactly,
+// Whole is a JSON number with an integral value that JavaScript holds exactly,
 // however it is spelled: the desktop has always taken 10, 10.0 and 1e1 alike.
-func whole(value any) (int64, bool) {
+func Whole(value any) (int64, bool) {
 	number, ok := value.(json.Number)
 	if !ok {
 		return 0, false
@@ -37,8 +39,8 @@ func whole(value any) (int64, bool) {
 	return int64(parsed), true
 }
 
-// exactly reports whether an object has these keys and no other.
-func exactly(object map[string]any, keys []string) bool {
+// Exactly reports whether an object has these keys and no other.
+func Exactly(object map[string]any, keys []string) bool {
 	if len(object) != len(keys) {
 		return false
 	}
@@ -50,8 +52,8 @@ func exactly(object map[string]any, keys []string) bool {
 	return true
 }
 
-// units is the length the desktop has always bounded: UTF-16 code units.
-func units(text string) int {
+// Units is the length the desktop has always bounded: UTF-16 code units.
+func Units(text string) int {
 	length := 0
 	for _, char := range text {
 		length += utf16.RuneLen(char)

@@ -150,3 +150,51 @@ func TestReclaimIsUnknownWhenItCannotTell(t *testing.T) {
 	}
 	expect(t, New().Reclaim(root, handle, archiveOf(content)), selection.Interrupted, true)
 }
+
+func TestOpenHoldsExactlyTheKeptArchive(t *testing.T) {
+	root := privateRoot(t)
+	file, err := New().Create(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.Write([]byte("archive")); err != nil {
+		t.Fatal(err)
+	}
+	want := file.Got()
+	handle, err := file.Keep()
+	if err != nil {
+		t.Fatal(err)
+	}
+	held, err := New().Open(root, handle, want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Close()
+	if held.Path() != handle || held.Archive() != want || !held.Unchanged() {
+		t.Fatalf("%s %+v", held.Path(), held.Archive())
+	}
+	// Another file with the same bytes under the name is not the held one.
+	if err := os.Rename(handle, handle+".old"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(handle, []byte("archive"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if held.Unchanged() {
+		t.Fatal("a file that took the name passes for the held one")
+	}
+	other := want
+	other.Size++
+	_, err = New().Open(root, handle, other)
+	expect(t, err, selection.PackageMismatch, false)
+	other = want
+	other.SHA256 = "0" + want.SHA256[1:]
+	if other == want {
+		other.SHA256 = "1" + want.SHA256[1:]
+	}
+	_, err = New().Open(root, handle, other)
+	expect(t, err, selection.PackageMismatch, false)
+	if data, err := os.ReadFile(handle); err != nil || string(data) != "archive" {
+		t.Fatalf("a refused file holds %q, %v", data, err)
+	}
+}

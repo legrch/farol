@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/release/domain/document"
 )
 
 // The replay of the language-neutral table shared with the TypeScript owners.
@@ -244,7 +246,7 @@ func TestSharedManifests(t *testing.T) {
 	for _, row := range loadCases(t).Manifests {
 		t.Run(row.Name, func(t *testing.T) {
 			data := row.bytes(t)
-			value, ok := decode(data)
+			value, ok := document.Decode(data)
 			if !ok {
 				t.Fatal("not JSON")
 			}
