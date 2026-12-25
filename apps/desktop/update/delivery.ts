@@ -21,7 +21,8 @@ import {
 const WAIT_MS = 10_000;
 const REPLY_MS = 20_000;
 // A request refused for want of room ran nothing, and a wait changes nothing, so
-// both are sent again. begin gives up; a wait does once Go refuses it for good.
+// both are sent again. begin gives up; a wait does once Go refuses it for good; a
+// cancel never does.
 const ATTEMPTS = 5;
 const RETRY_MS = 50;
 
@@ -74,7 +75,7 @@ export class UpdateDelivery {
   /** Gives up what is on the network, for good. A package is judged to its end. */
   cancel(): void {
     // A core that cannot be told is gone, and its work with it.
-    void once(this.core, "release.delivery.cancel", {}).catch(() => undefined);
+    void cancelled(this.core).catch(() => undefined);
   }
 
   async find(
@@ -207,12 +208,7 @@ export class UpdateDelivery {
         });
       } catch (error) {
         // An answer that is late, after this Mac slept, is asked for again.
-        if (
-          !(error instanceof BridgeError) ||
-          error.state !== "unknown" ||
-          error.code !== "response_timeout"
-        )
-          throw error;
+        if (!late(error)) throw error;
         outcome = null;
       }
       if (
@@ -255,6 +251,31 @@ async function once(core: Core, method: string, body: Json) {
     await pause(attempt);
   }
 }
+
+/**
+ * Asks until the core answered or is gone: a Quit waits for the download, and to
+ * cancel twice is to cancel once. The pauses keep no process alive.
+ */
+async function cancelled(core: Core): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const operationId = randomUUID();
+      if (await sent(core, "release.delivery.cancel", {}, { operationId }))
+        return;
+    } catch (error) {
+      if (!late(error)) throw error;
+    }
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, RETRY_MS * Math.min(attempt, ATTEMPTS)).unref();
+    });
+  }
+}
+
+/** Whether only the answer is missing: the core may still be there. */
+const late = (error: unknown) =>
+  error instanceof BridgeError &&
+  error.state === "unknown" &&
+  error.code === "response_timeout";
 
 /** Null for a request that was refused for want of room: it did not run. */
 async function sent(

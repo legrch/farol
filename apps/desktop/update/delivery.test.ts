@@ -264,4 +264,30 @@ describe("the update that Go brings in", () => {
     await vi.advanceTimersByTimeAsync(100);
     expect(served.requests).toHaveLength(2);
   });
+
+  it("cancels until a core without room for it hears it", async () => {
+    const served = core([]);
+    const busy = {
+      status: "unavailable",
+      code: "handler_backpressure",
+    } as Outcome;
+    for (let refused = 0; refused < 3; refused++)
+      served.request
+        .mockRejectedValueOnce(new RequestNotSentError())
+        .mockResolvedValueOnce(busy);
+    served.request.mockRejectedValueOnce(
+      new BridgeError("unknown", "response_timeout"),
+    );
+    const timers = vi.spyOn(globalThis, "setTimeout");
+    over(served).cancel();
+    await vi.advanceTimersByTimeAsync(5_000);
+    // Refused seven times, then heard, and never sent again.
+    expect(served.request).toHaveBeenCalledTimes(8);
+    expect(served.requests).toHaveLength(1);
+    // A Quit does not wait for a pause between two of them.
+    expect(timers).toHaveBeenCalledTimes(7);
+    for (const { value } of timers.mock.results)
+      expect((value as NodeJS.Timeout).hasRef()).toBe(false);
+    timers.mockRestore();
+  });
 });
