@@ -51,6 +51,9 @@ func (a *arriving) Read(p []byte) (int, error) {
 		end = half
 	} else if a.at == half {
 		trace.Step(a.step)
+		if trace.Cut() {
+			return 0, io.ErrUnexpectedEOF
+		}
 	}
 	count := copy(p, a.data[a.at:end])
 	a.at += count

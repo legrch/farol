@@ -17,6 +17,7 @@ import { buildDesk, releases, type Desk } from "../support/update-desk/desk";
 import {
   createMachine,
   scratch,
+  until,
   type Machine,
 } from "../support/update-desk/machine";
 
@@ -357,6 +358,7 @@ async function owner(
 // that this suite ends itself and says what it did not run.
 const BUILD_MS = 140_000;
 const FIRST_MS = 75_000;
+const FAULT_MS = 30_000;
 const KILLS_MS = 420_000;
 /** No kill starts later: one that never rests takes its minute and a Quit. */
 const LAST_KILL_MS = KILLS_MS - 90_000;
@@ -441,6 +443,121 @@ describe.runIf(process.platform === "linux")("an installed update", () => {
       }
     },
     FIRST_MS,
+  );
+
+  /** An app of a machine whose GitHub offers the new release. */
+  async function offered(mac: Machine) {
+    const app = mac.start();
+    await app.started();
+    await app.shows("the update", ({ phase }) => phase === "available");
+    return app;
+  }
+
+  it.each([
+    [
+      "an archive with another digest",
+      "UPDATE_CHECKSUM_MISMATCH",
+      (mac: Machine) => {
+        const name = fs
+          .readdirSync(mac.at("github"))
+          .find((one) => one.includes(releases.new.version + "-darwin"))!;
+        const file = mac.at("github", name);
+        const right = fs.readlinkSync(file);
+        const bytes = fs.readFileSync(right);
+        bytes[bytes.length - 1]! ^= 1;
+        fs.unlinkSync(file);
+        fs.writeFileSync(file, bytes);
+        return () => {
+          fs.unlinkSync(file);
+          fs.symlinkSync(right, file);
+        };
+      },
+    ],
+    [
+      "a transfer that is cut",
+      "UPDATE_INTERRUPTED",
+      (mac: Machine) => {
+        fs.writeFileSync(mac.at("cut"), "");
+        return () => fs.unlinkSync(mac.at("cut"));
+      },
+    ],
+  ])(
+    "refuses %s, keeps nothing of it, and takes the right one after",
+    async (_name, code, spoil) => {
+      const mac = createMachine(built);
+      try {
+        const mend = spoil(mac);
+        const app = await offered(mac);
+        await app.command({ kind: "download" });
+        expect(app.view()).toMatchObject({ phase: "failed", code });
+        expect(app.view()!.recoveryRequired ?? false).toBe(false);
+        const updates = path.join(mac.profile, "installed-updates");
+        expect(
+          fs
+            .readdirSync(updates)
+            .filter((name) => /^download-|^ready\.json$/u.test(name)),
+        ).toEqual([]);
+        mend();
+        await app.command({ kind: "check" });
+        await app.command({ kind: "download" });
+        expect(app.view()).toMatchObject({ phase: "ready" });
+        expect(await mac.installed()).toBe("old");
+      } catch (error) {
+        console.log(mac.story());
+        throw error;
+      } finally {
+        mac.remove();
+      }
+    },
+    FAULT_MS,
+  );
+
+  // Electron lets one Farol run; an engine that outlives its app is a second
+  // owner all the same, and so is a launch whose lock did not hold.
+  it(
+    "leaves a download alone that another engine still makes",
+    async () => {
+      const mac = createMachine(built);
+      const engines = () =>
+        mac
+          .processes()
+          .filter(({ command }) => command.some((part) => part === "serve"));
+      try {
+        const place = found.find((line) => /^serve1 body /u.test(line))!;
+        const app = await offered(mac);
+        fs.writeFileSync(mac.at("kill"), `hold ${place}`);
+        const [first] = engines();
+        const downloading = app.command({ kind: "download" });
+        await until("the engine holds", () => !fs.existsSync(mac.at("kill")));
+        const updates = path.join(mac.profile, "installed-updates");
+        const folders = () =>
+          fs.readdirSync(updates).filter((name) => /^download-/u.test(name));
+        const kept = folders();
+        const pending = read(path.join(updates, "download-pending.json"));
+        const second = mac.start();
+        await second.started();
+        expect(second.view()).toMatchObject({
+          phase: "failed",
+          code: "UPDATE_DOWNLOAD_PRODUCER_UNCONFIRMED",
+          recoveryRequired: true,
+        });
+        expect(folders()).toEqual(kept);
+        expect(read(path.join(updates, "download-pending.json"))).toBe(pending);
+        second.quit();
+        await second.exited;
+        process.kill(first!.pid, "SIGCONT");
+        await downloading;
+        expect(app.view()).toMatchObject({ phase: "ready" });
+        app.quit();
+        await app.exited;
+      } catch (error) {
+        console.log(mac.story());
+        throw error;
+      } finally {
+        mac.remove();
+      }
+    },
+    FAULT_MS,
   );
 
   it(

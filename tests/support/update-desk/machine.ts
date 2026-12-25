@@ -74,7 +74,9 @@ export function createMachine(desk: Desk) {
     recursive: true,
     verbatimSymlinks: true,
   });
-  fs.symlinkSync(desk.github, at("github"));
+  fs.mkdirSync(at("github"));
+  for (const name of fs.readdirSync(desk.github))
+    fs.symlinkSync(path.join(desk.github, name), at("github", name));
 
   const runs: { child: ChildProcess; log: string[] }[] = [];
   const lines = (name: string) =>

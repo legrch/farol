@@ -54,7 +54,8 @@ func appendLine(file, line string) error {
 }
 
 // Step appends "<command> <name> <occurrence>" to the machine's trace, and
-// kills this process there when its kill file says exactly that line.
+// kills this process there when its kill file says exactly that line. With "hold "
+// before the line it stops the process there, until somebody continues it.
 func Step(name string) {
 	steps.Lock()
 	defer steps.Unlock()
@@ -72,12 +73,27 @@ func Step(name string) {
 		panic(err)
 	}
 	wanted := filepath.Join(root(), "kill")
-	if data, err := os.ReadFile(wanted); err == nil && strings.TrimSpace(string(data)) == line {
+	data, err := os.ReadFile(wanted)
+	if err != nil {
+		return
+	}
+	switch strings.TrimSpace(string(data)) {
+	case line:
 		if os.Remove(wanted) == nil {
 			_ = syscall.Kill(os.Getpid(), syscall.SIGKILL)
 			select {}
 		}
+	case "hold " + line:
+		if os.Remove(wanted) == nil {
+			_ = syscall.Kill(os.Getpid(), syscall.SIGSTOP)
+		}
 	}
+}
+
+// Cut says that the machine's GitHub ends every archive in its middle.
+func Cut() bool {
+	_, err := os.Lstat(filepath.Join(root(), "cut"))
+	return err == nil
 }
 
 // Answer is the machine's GitHub: the content that stands for an address, and
