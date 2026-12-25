@@ -46,8 +46,10 @@ lost acknowledgements cannot release it. Original known terminal or rejected
 Task receipts provide release evidence. One refusal gives a reservation back by
 itself: `TASK_PROJECT_BUSY` says that the step's folder is at work and that nothing
 was stored. The step is then `unavailable`, its slot is free, and a later round
-may start it. Existing reservations never permit
-another callback. Parent authority is rechecked before reservation and after its
+may start it. An engine that ends between that refusal and the write that gives
+the reservation back leaves it occupied and unknown for good, like every other
+one without an operation: nothing stored tells the two apart, so no later round
+releases it. Existing reservations never permit another callback. Parent authority is rechecked before reservation and after its
 publication waits, and Task still rechecks the original actual grant before its
 provider boundary. No parent callback runs while the Task journal mutex is held.
 
