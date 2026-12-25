@@ -239,6 +239,23 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
       "app-bundled-electron",
     ),
     launch(
+      "release.go-archive-go",
+      "apps/engine/modules/release/infra/native/verification/child.go",
+      "extraction.Extract",
+      "go.CommandContext",
+      "filepath.Join(x.path,extractorCopy)",
+      "app-owned-go-executable",
+      [nativeArchiveResource],
+    ),
+    launch(
+      "release.go-package-verifier-runtime",
+      "apps/engine/modules/release/infra/native/verification/child.go",
+      "extraction.Measure",
+      "go.CommandContext",
+      "x.tools.Node",
+      "app-bundled-electron",
+    ),
+    launch(
       "desktop.go-core",
       "apps/desktop/bridge/client.ts",
       "spawnCore",

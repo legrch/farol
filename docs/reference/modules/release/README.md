@@ -103,6 +103,28 @@ Nothing calls these either. Both transports replay one
 [table of requests](../../../../tests/fixtures/release-transport-cases.json) over
 a local TLS server.
 
+`services/verify` turns a kept archive into a verified package, through
+`infra/native/verification`. It works as the desktop's verifier does: the archive
+is read to its end and stays open, a private `farol-update-verify-*` folder gets a
+`lease.json`, and two processes of the running installation do the work in it. The
+reviewed extractor, pinned by its digest, unpacks the archive; the content verifier
+measures the bundle. `domain/verification` judges both against the release. Both
+stay processes, so that a crash, a hang or an exhausted memory ends there. A child
+that was killed and is not known to have ended leaves its folder and an unknown
+outcome.
+
+`Cleanup` removes the folders of ended processes by the rules of `domain/lease`.
+One goes only if it is a private folder of this user in the update root or in the
+folder of a download, its lease holds together, and its owner and every child it
+names have ended. A lease that announces a child without naming it stays, whatever
+its age. Everything that stays is reported with its cause, and a cleanup that did
+not see everything says so.
+
+Nothing calls these either. The desktop and Go replay one
+[table of extractions](../../../../tests/fixtures/release-extraction-cases.json):
+the text of a lease, what a cleanup does with each folder, and which packages are
+taken. No real package and no real content verifier runs in it.
+
 ## Updater state machine
 
 `domain/update` is the whole TypeScript updater controller as a reducer:

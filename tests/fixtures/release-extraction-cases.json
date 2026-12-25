@@ -617,8 +617,8 @@
         }
       ],
       "reclaimed": [
-        "download-abababababababababababababababab/farol-update-verify-aaaaaa",
-        "download-abababababababababababababababab.removing/farol-update-verify-bbbbbb"
+        "download-abababababababababababababababab.removing/farol-update-verify-bbbbbb",
+        "download-abababababababababababababababab/farol-update-verify-aaaaaa"
       ],
       "kept": [],
       "unscanned": [],

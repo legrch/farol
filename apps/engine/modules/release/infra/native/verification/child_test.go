@@ -5,6 +5,7 @@ package verification
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
@@ -50,7 +51,9 @@ func TestTheChildIsAnnouncedBeforeItExists(t *testing.T) {
 	// The child itself reads the lease: it cannot be there before its announcement.
 	b := newBench(t, []byte("archive"), `grep -c -e spawning -e spawned "$2/lease.json" >&2 && `+wrote, "")
 	x := b.begin(t)
-	_, stderr, err := x.run(t.Context(), nil, filepath.Join(x.path, extractorCopy), "", x.path)
+	_, stderr, err := x.run(t.Context(), func(ctx context.Context) *exec.Cmd {
+		return exec.CommandContext(ctx, filepath.Join(x.path, extractorCopy), "", x.path)
+	}, "PATH=/usr/bin:/bin")
 	if err != nil || string(stderr) != "1\n" {
 		t.Fatalf("%q %v", stderr, err)
 	}

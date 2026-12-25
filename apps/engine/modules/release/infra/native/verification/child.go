@@ -45,14 +45,14 @@ func (o *output) Write(p []byte) (int, error) {
 // run starts one child and waits for its end. The lease says that a child comes
 // before there is one, and names it right after. An error that is errLoose says
 // that the child may still be there.
-func (x *extraction) run(ctx context.Context, environment []string, path string, arguments ...string) (stdout, stderr []byte, err error) {
+func (x *extraction) run(ctx context.Context, command func(context.Context) *exec.Cmd, environment ...string) (stdout, stderr []byte, err error) {
 	if err := x.lease.revise(x.lease.lease.Announce(x.now().UnixMilli())); err != nil {
 		return nil, nil, err
 	}
 	bounded, cancel := context.WithTimeout(ctx, x.limit)
 	defer cancel()
 	out, complaint := &output{over: cancel}, &output{over: cancel}
-	child := exec.CommandContext(bounded, path, arguments...)
+	child := command(bounded)
 	child.Dir, child.Env = "/", environment
 	child.Stdout, child.Stderr = out, complaint
 	// A pipe that somebody else holds open does not keep an ended child waiting.
@@ -94,8 +94,10 @@ func (x *extraction) run(ctx context.Context, environment []string, path string,
 // end.
 func (x *extraction) Extract(ctx context.Context) ([]byte, error) {
 	archive := x.held.Archive()
-	stdout, stderr, err := x.run(ctx, []string{"PATH=/usr/bin:/bin"}, filepath.Join(x.path, extractorCopy),
-		x.held.Path(), x.path, strconv.FormatInt(archive.Size, 10), archive.SHA256)
+	stdout, stderr, err := x.run(ctx, func(ctx context.Context) *exec.Cmd {
+		return exec.CommandContext(ctx, filepath.Join(x.path, extractorCopy),
+			x.held.Path(), x.path, strconv.FormatInt(archive.Size, 10), archive.SHA256)
+	}, "PATH=/usr/bin:/bin")
 	switch {
 	case errors.Is(err, errLoose):
 		return nil, download.Uncertain(download.ReasonCleanup)
@@ -139,9 +141,11 @@ func (x *extraction) Measure(ctx context.Context, m selection.Manifest) ([]byte,
 	if err := x.tools.recheck(ctx); err != nil {
 		return nil, refusal(err)
 	}
-	stdout, _, err := x.run(ctx, []string{"PATH=/usr/bin:/bin", "ELECTRON_RUN_AS_NODE=1", "ELECTRON_NO_ASAR=1"}, x.tools.Node,
-		x.tools.Verifier, filepath.Join(x.path, verification.Artifact), filepath.Join(x.path, verification.App),
-		m.Version, m.BuildVersion, verification.Channel(m.Channel))
+	stdout, _, err := x.run(ctx, func(ctx context.Context) *exec.Cmd {
+		return exec.CommandContext(ctx, x.tools.Node,
+			x.tools.Verifier, filepath.Join(x.path, verification.Artifact), filepath.Join(x.path, verification.App),
+			m.Version, m.BuildVersion, verification.Channel(m.Channel))
+	}, "PATH=/usr/bin:/bin", "ELECTRON_RUN_AS_NODE=1", "ELECTRON_NO_ASAR=1")
 	switch {
 	case errors.Is(err, errLoose):
 		return nil, download.Uncertain(download.ReasonCleanup)

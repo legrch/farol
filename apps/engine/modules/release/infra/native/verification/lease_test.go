@@ -12,6 +12,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/legrch/farol/apps/engine/modules/release/domain/lease"
+	"github.com/legrch/farol/apps/engine/modules/release/infra/native/probe"
 )
 
 func TestLeasesAreTheTextOfTheDesktop(t *testing.T) {
@@ -74,6 +75,13 @@ func TestARevisionThatFailsLeavesTheLastWholeOne(t *testing.T) {
 func TestTheStartOfThisProcessIsRead(t *testing.T) {
 	e := New(nil, nil)
 	child, present, err := e.start(t.Context(), int64(os.Getpid()))
+	if _, unsupported := probe.New(os.Getpid()); unsupported != nil {
+		// Without a process table there is no owner to name, and so no folder.
+		if err == nil || present {
+			t.Fatalf("%+v %t", child, present)
+		}
+		return
+	}
 	if err != nil || !present || child.Started == nil {
 		t.Fatalf("%+v %t %v", child, present, err)
 	}
