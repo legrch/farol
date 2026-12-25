@@ -116,12 +116,12 @@ const TROUBLE = [
 
 /** The desktop with a window of its own, from the installed place. */
 async function runs(window, version, except) {
-  const app = await until(`a desktop runs`, 900, () => {
+  const app = await until("a desktop runs", 300, () => {
     const found = mac.desktop();
     return found && found.pid !== except ? found : null;
   });
-  if (!app.command.startsWith(`${mac.APP}/`))
-    throw new Error(`NOT_FROM_THE_INSTALLED_PLACE: ${app.command}`);
+  if (!app.launcher.startsWith(`${mac.APP}/`))
+    throw new Error(`NOT_FROM_THE_INSTALLED_PLACE: ${app.launcher}`);
   await until("it has its main window", 300, () =>
     /AXWindow\t\w+\tFarol/u.test(window.tree()),
   );
@@ -158,7 +158,8 @@ function kind(command) {
   if (part) return part[1];
   const type = /--type=([a-z-]+)/u.exec(command);
   if (type) return type[1];
-  if (command.includes("MacOS/Electron ")) return "electron";
+  if (command === "Farol" || command.includes("MacOS/Electron "))
+    return "desktop";
   return path.basename(command.split(" ")[0]);
 }
 

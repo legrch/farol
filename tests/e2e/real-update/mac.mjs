@@ -269,26 +269,33 @@ export function processes() {
     }));
 }
 
-const ofFarol = ({ command }) =>
-  command.includes("/Farol.app/") ||
-  command.includes("/installed-updates/") ||
-  /(?:^|\/)farol-backend(?: |$)/u.test(command);
+const isLauncher = ({ command }) => command.includes("run-desktop-launcher");
 
-export const farolProcesses = () => processes().filter(ofFarol);
+/** The desktop itself: the child of the installed launcher. It names itself
+ * "Farol", so its own command line does not tell its place. */
+export function desktopIn(all) {
+  for (const launcher of all.filter(isLauncher)) {
+    const app = all.find(({ parent }) => parent === launcher.pid);
+    if (app) return { ...app, launcher: launcher.command };
+  }
+  return undefined;
+}
 
-/** The desktop itself: the Electron that the installed launcher started. */
-export function desktop() {
-  const all = processes();
-  return all.find(
-    ({ command, parent }) =>
-      command.includes("Electron Runtime.app/Contents/MacOS/Electron ") &&
-      all.some(
-        (other) =>
-          other.pid === parent &&
-          other.command.includes("run-desktop-launcher"),
-      ),
+export const desktop = () => desktopIn(processes());
+
+export function farolIn(all) {
+  const app = desktopIn(all);
+  return all.filter(
+    ({ pid, command }) =>
+      pid === app?.pid ||
+      command === "Farol" ||
+      command.includes("/Farol.app/") ||
+      command.includes("/installed-updates/") ||
+      /(?:^|\/)farol-backend(?: |$)/u.test(command),
   );
 }
+
+export const farolProcesses = () => farolIn(processes());
 
 export function sayProcesses() {
   const found = farolProcesses();
