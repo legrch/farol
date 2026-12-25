@@ -455,6 +455,8 @@ describe("Setup Connect this Mac page", () => {
       "connector.test-connection",
       "connector.stop",
       "connector.start",
+      // Connect ends with a look at the connection that it made.
+      "connector.check-health",
     ]);
   });
 

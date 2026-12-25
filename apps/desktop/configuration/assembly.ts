@@ -12,10 +12,6 @@ import { changesComputerAuthority, type AuthorityCommands } from "./authority";
 import type { desktopStatePaths } from "../host/paths";
 import type { OperationsStore } from "../operations/store";
 import { ReadConversationClient } from "../bridge/conversation";
-import {
-  connectorAppBindingCurrent,
-  connectorCheckWorkspace,
-} from "../connector/check";
 import type { ConnectorHost } from "../connector/assembly";
 import { ConnectorSetupReplies } from "../connector/setup";
 import type { connectorCells } from "../host/state";
@@ -29,7 +25,6 @@ import { launchCodexAppServer } from "../provider/process";
 import { answeredCommands } from "../connector/launch";
 import { createConnectorStops } from "../connector/stops";
 import { createConfigurationReplyFault } from "./fault";
-import { currentConnectorAttachment } from "../connector/wait";
 import { discoverExecutables } from "../host/discovery";
 import {
   applyFarolModelConfigBlock,
@@ -48,7 +43,6 @@ import type {
   ProductConfigurationResult,
 } from "../../../src/pkg/product-settings/contract";
 import { selectedConnectorApp } from "../../../src/pkg/product-settings/connector-app-selection";
-import { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/uncertainty";
 import { createConfigurationChatgpt } from "./chatgpt";
 import { createConfigurationComputer } from "./computer";
 import { createConfigurationConnector } from "./connector";
@@ -447,17 +441,12 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       summaryFenceRecovery: ports.summaryFenceRecovery,
       desktopAdmission,
       operationLedger: ports.operationLedger,
-      buildIdentity: ports.buildIdentity,
       configurationFailure,
       directChatStart: ports.directChatStart,
       goReadonlyConversation: ports.goReadonlyConversation,
       currentSurfaceLayout: ports.currentSurfaceLayout,
-      connectorRuntimeUncertain,
       computerConnectorAdmission,
-      currentConnectorAttachment,
       selectedConnectorApp,
-      connectorCheckWorkspace,
-      connectorAppBindingCurrent,
     }));
   }
   let configurationDeepCache: ReturnType<

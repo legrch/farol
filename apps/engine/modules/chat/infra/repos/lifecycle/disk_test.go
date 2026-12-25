@@ -6,7 +6,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
-	"flag"
 	"os"
 	"path/filepath"
 	"slices"
@@ -24,11 +23,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-var nativeChatRetirement = flag.Bool("chat-native-retirement", false, "run disposable native Chat journal retirement qualification")
-
-// Explicit native-lane invocation (never enable this flag in default CPU CI):
-// go test -count=1 -v -run '^TestNativeChatRetirementAggregate$' ./apps/engine/modules/chat/infra/repos/lifecycle -args -chat-native-retirement
-//
 // Production native storage and the actual Chat Service execute on the same
 // physical root. The admitted turn is known NOT_DISPATCHED and explicitly ACKed;
 // other cycles have an empty owner. No browser, provider, installed profile or
@@ -36,14 +30,9 @@ var nativeChatRetirement = flag.Bool("chat-native-retirement", false, "run dispo
 // cross-process locking, boot receipt retention or exact backend-child exit.
 // Each case owns a distinct fixture profile and one physical root throughout.
 // An unexpected failure stops the aggregate before another case starts.
-// All disposable roots are logged and retained, including expected lost-ACK
-// fences. There is no automatic deletion, mutation retry or replacement root.
-// Known native Retire closes descriptors; failures retain evidence for the lane
-// owner, which must observe this exact test process terminal before disposal.
+// There is no mutation retry and no replacement root. The fixtures are below the
+// test's own temporary directory, which goes with the test.
 func TestNativeChatRetirementAggregate(t *testing.T) {
-	if !*nativeChatRetirement {
-		t.Skip("native Chat retirement requires explicit -chat-native-retirement on the Lead native lane")
-	}
 	cases := []struct {
 		name  string
 		check func(*testing.T)
@@ -68,7 +57,7 @@ func nativeRetirementRoot(t *testing.T) Root {
 	t.Helper()
 	// Resolve the host's normal temporary parent BEFORE creation; never override
 	// TMPDIR or chmod/repair a refused root. MkdirTemp creates our own 0700 child.
-	parent, err := filepath.EvalSymlinks(os.TempDir())
+	parent, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil || !filepath.IsAbs(parent) {
 		t.Fatalf("canonical temporary parent: %v", err)
 	}
@@ -76,7 +65,7 @@ func nativeRetirementRoot(t *testing.T) Root {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("fixture_root=%s retained=true", path)
+	t.Logf("fixture_root=%s disposable=true", path)
 	canonical, err := filepath.EvalSymlinks(path)
 	var physical unix.Stat_t
 	if err != nil || canonical != path || unix.Lstat(path, &physical) != nil || uint32(physical.Mode)&unix.S_IFMT != unix.S_IFDIR || uint32(physical.Mode)&07777 != 0700 || physical.Uid != uint32(os.Geteuid()) {

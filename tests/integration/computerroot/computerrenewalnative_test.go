@@ -8,7 +8,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"flag"
 	"fmt"
 	"net"
 	"os"
@@ -27,10 +26,9 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
+	"github.com/legrch/farol/tests/support/role"
 	"golang.org/x/sys/unix"
 )
-
-var authorityRenewalNativeEnabled = flag.Bool("authority-renewal-native", false, "Run bounded disposable native authority renewal Store/socket/File proof")
 
 type renewalNativeClock struct {
 	mu  sync.Mutex
@@ -45,9 +43,7 @@ func (c *renewalNativeClock) set(now time.Time) { c.mu.Lock(); c.now = now; c.mu
 // is an explicit trusted-root fixture and time is modelled. No Electron, tunnel,
 // actual ChatGPT caller, system-clock change or 72-hour live soak is claimed.
 func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *testing.T) {
-	if !*authorityRenewalNativeEnabled {
-		t.Skip("Requires reserved native lane and -authority-renewal-native")
-	}
+	role.Native(t)
 	ctx := context.Background()
 	base, err := os.MkdirTemp(temporaryParent(), "farol-renewal-native-")
 	if err != nil {
@@ -351,9 +347,7 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 // The hub type-asserts the launch publisher on its endpoint, so the real
 // listener must keep that method when the hub holds it as a domain endpoint.
 func TestNativeComputerConnectorOpenPublishesLaunchThroughTheWrappedListener(t *testing.T) {
-	if !*authorityRenewalNativeEnabled {
-		t.Skip("Requires reserved native lane and -authority-renewal-native")
-	}
+	role.Native(t)
 	s, _, _, _, in := newConnectorFixture(t)
 	// Cleanup is registered as soon as the real listener exists, so a failed
 	// Open still settles it and removes the owned root.

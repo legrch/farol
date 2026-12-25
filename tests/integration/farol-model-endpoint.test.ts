@@ -16,6 +16,7 @@ import {
   type FarolModelTurnHandler,
 } from "../../src/apps/desktop/farol-model-endpoint";
 import { FarolModelRuntimeState } from "../../src/apps/desktop/farol-model-runtime-state";
+import { recordOwnPort } from "../support/port";
 
 const roots: string[] = [];
 const endpoints: FarolModelEndpoint[] = [];
@@ -133,11 +134,12 @@ describe("Farol Model loopback endpoint", () => {
 
   it("reuses the persisted port across launches and reports a real conflict", async () => {
     const root = await stateRoot();
+    const port = await recordOwnPort(root);
     const first = trackedEndpoint(
       new FarolModelRuntimeState(root),
       syntheticHandler,
     );
-    const { port } = await first.start();
+    expect((await first.start()).port).toBe(port);
 
     const second = trackedEndpoint(
       new FarolModelRuntimeState(root),

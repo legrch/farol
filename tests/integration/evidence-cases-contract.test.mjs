@@ -97,11 +97,22 @@ describe("evidence case contract", () => {
     ).toEqual([]);
 
     expect(inlineCaseArrays(source)).toEqual([
-      [...EVIDENCE_LANES["persistence-fault"].cases],
-      [...EVIDENCE_LANES["lifecycle-soak"].cases],
       [...EVIDENCE_LANES["two-generation-state"].cases],
     ]);
   });
+
+  it.each(["persistence-fault", "lifecycle-soak"])(
+    "declares exactly the cases the %s journey reports",
+    async (lane) => {
+      const source = await fs.readFile(
+        path.join(nextRoot, `tests/e2e/${lane}.e2e.mjs`),
+        "utf8",
+      );
+      expect(inlineCaseArrays(source)).toEqual([
+        [...EVIDENCE_LANES[lane].cases],
+      ]);
+    },
+  );
 
   it("declares exactly the suites Hunt certifies", async () => {
     const source = await fs.readFile(

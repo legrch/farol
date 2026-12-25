@@ -43,7 +43,6 @@ function fixture() {
     isRunning: () => true,
     hasUnresolvedEffect: () => false,
     getTunnelObservation: () => null,
-    checkHealth: vi.fn(async () => true),
     observeHealth: vi.fn(async () => ({
       runtimeGeneration: "tunnel",
       expectedInstanceId: "instance",

@@ -162,6 +162,8 @@ type connectionOwners struct {
 	starting   lateStarts
 	client     tunneldesktop.Client
 	connection *connectionsvc.Service
+	// judge is connection as the tunnel's route asks it, nil without one.
+	judge      tunneldesktop.Judge
 	authority  authoritydesktop.Calls
 	connecting connectiondesktop.Calls
 	// log is the operations log of this backend.
@@ -204,8 +206,9 @@ func (r *nativeRuntime) startConnection(area *authorityArea) {
 		Reservation: authoritydesktop.Reservation{Authority: area.authority}, Slot: area.slot,
 		Taken: func() bool { return reservation.Held(context.Background()) }, Busy: area.slot.Busy,
 		Earlier:  func() bool { host, _ := area.host(); return tunnelinfra.Held(host.Root) },
-		Receipts: r.launch.receipts, Desktop: area.facts, Timers: systemclock.System{}, Now: time.Now, NewID: folderdesktop.NewID,
+		Receipts: r.launch.receipts, Desktop: area.facts, Timers: systemclock.System{}, BuildID: r.buildID, Now: time.Now, NewID: folderdesktop.NewID,
 	})
+	r.judge = r.connection
 	r.authority = area.calls(r.connectionCommanded)
 	// A settled read of the settings waits for a change under way too.
 	r.document.Changing = func() bool { return reservation.Held(context.Background()) }

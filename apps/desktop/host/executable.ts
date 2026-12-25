@@ -29,10 +29,6 @@ export type ExecutableHostPorts = Readonly<{
     "recordSecureMcpTunnelClient" | "snapshot"
   > | null;
   authorityCommands: () => AuthorityCommands;
-  secureMcpConnectorRuntime: () => Pick<
-    SecureMcpConnectorRuntime,
-    "isRunning"
-  > | null;
   window: () => BrowserWindow | null;
   showOpenDialog: (
     window: BrowserWindow,
@@ -49,11 +45,22 @@ export type ExecutableHostPorts = Readonly<{
   env: Readonly<Record<string, string | undefined>>;
 }>;
 
+// What Go refuses a tunnel client with, in the words of the window. It judges the
+// choice around its probe: over the saved settings and the client that runs.
+const clientRefusals = [
+  "SETTINGS_UNAVAILABLE",
+  "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
+  "CONNECTOR_STOP_REQUIRED",
+  "TUNNEL_CLIENT_DISCOVERY_CANDIDATE_STALE",
+  "TUNNEL_CLIENT_SELECTION_INVALID",
+  "TUNNEL_CLIENT_EXECUTABLE_UNSAFE",
+  "TUNNEL_CLIENT_INCOMPATIBLE",
+] as const;
+
 export function createExecutableHost(ports: ExecutableHostPorts) {
   const {
     configuration,
     authorityCommands,
-    secureMcpConnectorRuntime,
     window,
     showOpenDialog,
     statePaths,
@@ -219,9 +226,6 @@ export function createExecutableHost(ports: ExecutableHostPorts) {
         executablePath,
         ...(expected ? { expectedDiscovery: expected } : {}),
       });
-      if (secureMcpConnectorRuntime()?.isRunning()) {
-        return configurationFailure("CONNECTOR_STOP_REQUIRED");
-      }
       const recorded = await settings.recordSecureMcpTunnelClient(probe);
       if (!recorded.ok) return ProductConfigurationResultSchema.parse(recorded);
       return ProductConfigurationResultSchema.parse({
@@ -235,19 +239,8 @@ export function createExecutableHost(ports: ExecutableHostPorts) {
       });
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
-      if (code === "TUNNEL_CLIENT_DISCOVERY_CANDIDATE_STALE") {
-        return configurationFailure("TUNNEL_CLIENT_DISCOVERY_CANDIDATE_STALE");
-      }
-      if (code === "TUNNEL_CLIENT_SELECTION_INVALID") {
-        return configurationFailure("TUNNEL_CLIENT_SELECTION_INVALID");
-      }
-      if (code === "TUNNEL_CLIENT_EXECUTABLE_UNSAFE") {
-        return configurationFailure("TUNNEL_CLIENT_EXECUTABLE_UNSAFE");
-      }
-      if (code === "TUNNEL_CLIENT_INCOMPATIBLE") {
-        return configurationFailure("TUNNEL_CLIENT_INCOMPATIBLE");
-      }
-      return configurationFailure("TUNNEL_CLIENT_PROBE_FAILED");
+      const told = clientRefusals.find((known) => known === code);
+      return configurationFailure(told ?? "TUNNEL_CLIENT_PROBE_FAILED");
     }
   }
 

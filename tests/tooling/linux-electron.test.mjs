@@ -159,12 +159,18 @@ describe("Linux Electron lanes", () => {
       "node tests/e2e/chatgpt-clipboard.e2e.mjs --run-native",
       "node tests/e2e/chatgpt-update-idle.e2e.mjs",
       "node tests/e2e/operations-log.e2e.mjs",
+      "node tests/e2e/persistence-fault.e2e.mjs",
+      "node tests/e2e/lifecycle-soak.e2e.mjs --cycles=50",
+      "node tests/e2e/startup-recovery.e2e.mjs --run-native --saved-settings --normal-host-crash",
       "node tests/e2e/go-computer-mcp.e2e.mjs --run-native --tested-app",
     ]);
     // Only the application wants a private /tmp. The core of go-computer-mcp
     // refuses its connector's socket under any but root's sticky one.
     expect(LANES.filter(({ app }) => app).map(({ id }) => id)).toEqual([
       "operations-log",
+      "persistence-fault",
+      "lifecycle-soak",
+      "startup-recovery",
     ]);
     expect(new Set(LANES.map(({ id }) => id)).size).toBe(LANES.length);
     expect(JSON.stringify(LANES)).not.toContain("sandbox");
@@ -173,12 +179,15 @@ describe("Linux Electron lanes", () => {
   // Playwright starts Electron on Linux with --no-sandbox unless it is told
   // otherwise, which no lane may do.
   it("keeps the Chromium sandbox in every lane that Playwright launches", () => {
-    for (const { args } of LANES) {
-      const source = fs.readFileSync(args[0], "utf8");
+    for (const file of [
+      ...LANES.map(({ args }) => args[0]),
+      "tests/e2e/lib/live-task-application.mjs",
+    ]) {
+      const source = fs.readFileSync(file, "utf8");
       const launches = source.match(/_electron\.launch\(/gu) ?? [];
       const sandboxed = source.match(/chromiumSandbox: true/gu) ?? [];
-      expect(sandboxed.length, args[0]).toBeGreaterThanOrEqual(launches.length);
-      expect(source, args[0]).not.toContain("--no-sandbox");
+      expect(sandboxed.length, file).toBeGreaterThanOrEqual(launches.length);
+      expect(source, file).not.toContain("--no-sandbox");
     }
   });
 
