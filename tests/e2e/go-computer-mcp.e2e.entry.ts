@@ -870,7 +870,7 @@ export async function run(input: {
     // loader, which says nothing of the connector. So the very file is put back:
     // the adapter ends where nothing serves the address, and a listener of the
     // journey's own shows that it comes that far, once, and tries nothing else.
-    const refused = async (stage: string) => {
+    const endsAtOnce = async (stage: string) => {
       const again = spawnPeer(launchFile);
       await diagnostics.stage(
         stage,
@@ -886,9 +886,9 @@ export async function run(input: {
         expecting("RESTORED_LAUNCH_DIFFERS", () =>
           assert.equal(loadConnectorLaunch(launchFile).sha256, launchSha256),
         );
-        await refused(`${stage}-unserved`);
+        await endsAtOnce(`${stage}-unserved`);
         const came = await restored.witness();
-        await refused(`${stage}-witnessed`);
+        await endsAtOnce(`${stage}-witnessed`);
         const reached = await came();
         expecting("ADAPTER_REACHED_NO_ADDRESS", () =>
           assert.deepEqual(reached, { connections: 1, hellos: 1 }),
