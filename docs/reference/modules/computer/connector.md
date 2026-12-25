@@ -1217,7 +1217,12 @@ core, and it closes itself. The next core finds its marker and no lock.
 `computer.launch.{observe,drain,release}` are all the desktop asks. The launch is
 prepared, stopped and confirmed inside the core, by a start and by the drains;
 a second preparation revokes the first. `drain` holds the execution fence for an installed update
-until `release`, or until the desktop connection ends. Raising, lowering,
+until `release`, or until the desktop connection ends. Under the fence it reads the
+mutation records an earlier release left in `mutations` of the launch root, which
+nothing writes any more: over one that is prepared or of an unknown outcome, over a
+foreign name or over more than 4,096 entries it is refused with
+`UPDATE_WORK_PENDING`, and over what it cannot read or trust it answers
+`COMPUTER_MUTATION_STORE_UNAVAILABLE`. Neither keeps the fence. Raising, lowering,
 releasing and reconciling the fence happen inside the context owner and cross no
 pipe. A fresh start is part of the core's own start and passes an inherited Stop.
 So does the successor of a run whose drain it has proven, after it excluded every

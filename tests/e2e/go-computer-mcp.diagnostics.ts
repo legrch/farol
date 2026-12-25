@@ -43,6 +43,19 @@ const codes = new Set([
   "WITNESS_PHASE_UNKNOWN",
   "SETTINGS_UNAVAILABLE",
   "PROVIDER_FORBIDDEN",
+  // What the journey asserts of a reconnect, and an answer that is not the
+  // expected one and names no code of its own.
+  "MCP_ANSWER_UNEXPECTED",
+  "MCP_REPLAY_CALL_REUSED",
+  "MCP_ANSWER_ECHOES_THE_CALL",
+  "MCP_REPLAY_DIFFERS",
+  "MCP_REPLAY_CHANGED_THE_FILE",
+  "ADAPTER_END_UNEXPECTED",
+  // What it asserts of the launch file of a connector that is gone.
+  "LAUNCH_ROOT_KEPT",
+  "RESTORED_LAUNCH_DIFFERS",
+  "RESTORED_LAUNCH_REPLACED",
+  "ADAPTER_REACHED_NO_ADDRESS",
   "core_retirement_prepare_unconfirmed",
   "core_retirement_publication_crossed",
   "core_retirement_browser_unconfirmed",
@@ -50,18 +63,66 @@ const codes = new Set([
   "core_retirement_ack_unconfirmed",
   "core_retirement_ack_crossed",
   "backend_cleanup_unconfirmed",
+  // How the link to the core ends or answers.
+  "crossed_response_context",
+  "crossed_response_id",
+  "handshake_refused",
+  "invalid_response",
+  "protocol_violation",
+  "refused",
+  "request_deadline_expired",
+  "response_timeout",
+  "transport_ended",
+  "transport_failed",
+  "truncated_frame",
+  "unavailable",
+  "unknown",
   "profile_cleanup_unconfirmed",
 ]);
+// The machine codes of the engine, the adapter and the link to the core are words of
+// the source, never content: no digit, separator or lower case beside upper.
+const machineCode =
+  /^(?:(?:AUTHORITY|COMPUTER|CONNECTOR|TUNNEL_CLIENT|WORKSPACE)_[A-Z_]{1,64}|(?:backend|connector|crossed|invalid)_[a-z_]{1,64})$/u;
 export function diagnosticCode(error: unknown): string {
   // Never serialize arbitrary error messages, assertion values, payloads or paths.
   if (error && typeof error === "object") {
     const value = error as { code?: unknown; message?: unknown };
     for (const candidate of [value.code, value.message])
-      if (typeof candidate === "string" && codes.has(candidate))
+      if (
+        typeof candidate === "string" &&
+        (codes.has(candidate) || machineCode.test(candidate))
+      )
         return candidate;
     if (value.code === "ERR_ASSERTION") return "WITNESS_ASSERTION_FAILED";
   }
   return "WITNESS_FAILURE_REDACTED";
+}
+/** Runs an assertion and gives its failure a fixed code of its own. */
+export function expecting(code: string, check: () => void): void {
+  try {
+    check();
+  } catch (error) {
+    throw Object.assign(new Error(code), { code, cause: error });
+  }
+}
+/**
+ * The names of the members, dotted below an object, in which two answers of one
+ * wire type differ. Never a value of either.
+ */
+export function differing(
+  left: RecordValue,
+  right: RecordValue,
+  prefix = "",
+): string[] {
+  const nested = (value: JSONValue | undefined): value is RecordValue =>
+    value !== null && typeof value === "object" && !Array.isArray(value);
+  return [...new Set([...Object.keys(left), ...Object.keys(right)])].flatMap(
+    (name) => {
+      const [a, b] = [left[name], right[name]];
+      if (nested(a) && nested(b)) return differing(a, b, `${prefix}${name}.`);
+      return JSON.stringify(a) === JSON.stringify(b) ? [] : [prefix + name];
+    },
+  );
 }
 export async function bounded<T>(
   promise: Promise<T>,
@@ -81,6 +142,37 @@ export async function bounded<T>(
     clearTimeout(timer);
   }
 }
+
+// The steps of the journey, in order. A failure names the one it fell in: these
+// words are all a hosted log says of it.
+export const JOURNEY_STEPS = Object.freeze([
+  "FIXTURE_FILES",
+  "SETTINGS_CORE_START",
+  "SETTINGS_INITIALIZE",
+  "WORKSPACE_APPROVAL",
+  "SETTINGS_CORE_CLOSE",
+  "HOST_START",
+  "HOST_FACTS",
+  "GIT_WORKSPACES",
+  "WORKSPACE_LABELS",
+  "CONNECTOR_CONNECT",
+  "CONNECTOR_LAUNCH",
+  "MCP_CONNECT",
+  "MCP_TOOLS",
+  "SHELL_JOURNEY",
+  "WORKSPACE_READS",
+  "CONNECTOR_VERIFY",
+  "WORKSPACE_WRITES",
+  "MCP_RECONNECT",
+  "READ_DIAGNOSTIC",
+  "WORKSPACE_REMOVE",
+  "ACCESS_WITHDRAWAL",
+  "WITHDRAWN_CONNECTOR_REFUSAL",
+  "HOST_CLOSE",
+  "CLOSED_CORE_REFUSAL",
+  "CLEANUP",
+] as const);
+export type JourneyStep = (typeof JOURNEY_STEPS)[number];
 
 export type RequestObservation = {
   id: number;
@@ -105,6 +197,13 @@ export class WitnessDiagnostics {
   ) {
     report.checkpoints = this.checkpoints;
     report.budgets = BUDGETS;
+  }
+  step(name: JourneyStep) {
+    this.report.step = name;
+  }
+  /** Keeps the step of the first failure; cleanup goes on after it. */
+  failed() {
+    this.report.failedStep ??= this.report.step;
   }
   record(phase: string, facts: Record<string, unknown> = {}) {
     this.checkpoints.push({ phase, at: this.now(), ...facts });
@@ -378,7 +477,12 @@ export class Peer {
   }
   async call(name: string, args: RecordValue, error = false) {
     const result = await this.request("tools/call", { name, arguments: args });
-    assert.equal(result.isError === true, error, name);
+    if ((result.isError === true) !== error) {
+      const said = diagnosticCode(result.structuredContent);
+      const code =
+        said === "WITNESS_FAILURE_REDACTED" ? "MCP_ANSWER_UNEXPECTED" : said;
+      throw Object.assign(new Error(code), { code });
+    }
     return object(result.structuredContent);
   }
   close(expectedCode = 0): Promise<void> {

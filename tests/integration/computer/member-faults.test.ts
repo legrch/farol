@@ -1,6 +1,8 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
+import fs from "node:fs";
+import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import {
@@ -13,6 +15,7 @@ import {
   type Fields,
   type Scripted,
 } from "../../fixtures/connector-engine.ts";
+import { restoreLaunch } from "../../support/connect.ts";
 
 const sha256 = (text: string) =>
   createHash("sha256").update(text).digest("hex");
@@ -117,8 +120,9 @@ it("answers the calls under way when a Stop closes the process", async () => {
   await model.ended;
 }, 20_000);
 
-// A close that no Stop caused: the client ends the process, or its stdin.
-it.each(["SIGTERM", "the end of stdin"])(
+// The process that left as a member ends with 0, whether a Stop, the client or
+// the end of its stdin closed it. On a Stop nobody ends it: it does so itself.
+it.each(["a Stop", "SIGTERM", "the end of stdin"])(
   "leaves as a member on %s during a read of a running command",
   async (how) => {
     let looks = 0;
@@ -163,7 +167,8 @@ it.each(["SIGTERM", "the end of stdin"])(
     });
     await waiting;
     const exited = once(child, "exit");
-    if (how === "SIGTERM") child.kill("SIGTERM");
+    if (how === "a Stop") engine.stop();
+    else if (how === "SIGTERM") child.kill("SIGTERM");
     else child.stdin.end();
     expect(await exited).toEqual([0, null]);
     expect(engine.asked).toContain("computer.member.leave");
@@ -263,4 +268,36 @@ it("answers a call whose line is over 10 MiB and serves the next one", async () 
       relativePath: ".",
     }),
   ).toMatchObject({ status: "ok" });
+}, 20_000);
+
+// Without its launch file the process ends in the loader and tries no
+// connection. Put back, the file takes it to the address of the engine that is
+// gone: the same exit, and here it is seen to have come.
+it("comes to the address of a restored launch file once and ends", async () => {
+  const { engine, launch } = await connectorRoot(
+    cleanup,
+    (path, binding, token) =>
+      serveConnector(path, binding, token, methods, () => "hold"),
+  );
+  const bytes = fs.readFileSync(launch);
+  await engine.close();
+  fs.rmSync(path.dirname(launch), { recursive: true });
+  const ends = async () => {
+    const child = spawn(
+      process.execPath,
+      [adapter.bundle, "--launch-contract", launch],
+      { env: { PATH: "/usr/bin:/bin" }, stdio: ["pipe", "ignore", "ignore"] },
+    );
+    cleanup.push(() => child.kill("SIGKILL"));
+    expect(await once(child, "exit")).toEqual([1, null]);
+  };
+  await ends();
+  const restored = await restoreLaunch(launch, bytes);
+  await expect(restoreLaunch(launch, bytes)).rejects.toThrow("EEXIST");
+  await ends();
+  const came = await restored.witness();
+  await ends();
+  expect(await came()).toEqual({ connections: 1, hellos: 1 });
+  await restored.remove();
+  expect(fs.existsSync(path.dirname(launch))).toBe(false);
 }, 20_000);
