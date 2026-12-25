@@ -12,8 +12,11 @@ export const releaseFile = (url: string) => encodeURIComponent(url);
 
 /** An archive comes in three pieces. The last is asked for when the second is
  * taken, so the first is in the file by the step before it. */
-function* pieces(name: string, bytes: Buffer) {
-  if (!name.endsWith(".zip")) return yield bytes;
+function* pieces(name: string, bytes: Buffer): Generator<Buffer, void> {
+  if (!name.endsWith(".zip")) {
+    yield bytes;
+    return;
+  }
   const third = Math.ceil(bytes.length / 3);
   yield bytes.subarray(0, third);
   yield bytes.subarray(third, 2 * third);
