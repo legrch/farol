@@ -49,7 +49,10 @@ export class DesktopAdmission {
   private update: DesktopReservation | null = null;
   private requests = 0;
   private readonly work = new Map<DesktopWork, DesktopReservation>();
-  private readonly yielding = new WeakSet<DesktopReservation>();
+  // How the work that yields to an update leaves Go before its own end.
+  private readonly yielding = new Map<DesktopReservation, () => void>();
+  // What has ended here and Go has not answered yet.
+  private readonly parting = new Set<Promise<void>>();
   private purpose: ConnectorPurpose = null;
 
   constructor(
@@ -134,7 +137,8 @@ export class DesktopAdmission {
   // closed-desktop check. Holding dispatch grants no effect authority.
   //
   // An update does not wait for work that yields to it: work that only reads and
-  // keeps nothing of what it read once the desktop is closed.
+  // keeps nothing of what it read once the desktop is closed. Go is told that it
+  // ended before the update asks (`settled`).
   reserveAdmitted(
     kind: DesktopWork,
     purpose: ConnectorPurpose = null,
@@ -143,6 +147,15 @@ export class DesktopAdmission {
     if (this.work.has(kind)) throw new Error("DESKTOP_WORK_ALREADY_RESERVED");
     // The connector's task is Go's to admit where its effect is asked.
     const entry = kind === "connector-task" ? null : this.facts.enter(kind);
+    let left = false;
+    const leave = () => {
+      if (left || !entry) return;
+      left = true;
+      const parted = entry
+        .then((entered) => (entered.entered ? entered.leave() : undefined))
+        .finally(() => this.parting.delete(parted));
+      this.parting.add(parted);
+    };
     const reservation = {
       refusal: async () => {
         const entered = await entry;
@@ -152,15 +165,23 @@ export class DesktopAdmission {
         if (this.work.get(kind) !== reservation) return;
         this.work.delete(kind);
         if (kind === "connector-task") this.purpose = null;
-        void entry?.then((entered) => {
-          if (entered.entered) void entered.leave();
-        });
+        this.yielding.delete(reservation);
+        leave();
       },
     };
     this.work.set(kind, reservation);
-    if (yields) this.yielding.add(reservation);
+    if (yields) this.yielding.set(reservation, leave);
     if (kind === "connector-task") this.purpose = purpose;
     return reservation;
+  }
+
+  /**
+   * Go alone counts the tasks and edits that keep an update back. This answers
+   * once it has heard of all that ended here, and of the work that yields.
+   */
+  async settled(): Promise<void> {
+    for (const leave of this.yielding.values()) leave();
+    await Promise.all(this.parting);
   }
 
   // Normal-Quit update preparation may enter while Quit is latched, but only
@@ -192,11 +213,10 @@ export class DesktopAdmission {
     }
   }
 
-  private holdsUpdateBack(kind: DesktopWork): boolean {
-    const held = this.work.get(kind);
-    return held !== undefined && !this.yielding.has(held);
-  }
-
+  /**
+   * What only the desktop knows to stand before an update. The tasks, the edits
+   * and the settings requests under way Go counts itself, and refuses its hold.
+   */
   updateBlocker(
     admissionCurrent: boolean,
   ): "UPDATE_WORK_PENDING" | "UPDATE_CONNECTOR_ACTIVE" | null {
@@ -205,12 +225,9 @@ export class DesktopAdmission {
       !admissionCurrent ||
       this.requests > 0 ||
       this.pending.engineRestart() ||
-      this.occupied("chatgpt-task") ||
       this.pending.chatGptReadonlyTask() ||
       this.pending.directChatStart() ||
       this.pending.workspaceEdit() ||
-      this.occupied("workspace-mutation") ||
-      this.holdsUpdateBack("codex-host-task") ||
       this.pending.codexAgent() ||
       this.pending.hostCheck()
     )

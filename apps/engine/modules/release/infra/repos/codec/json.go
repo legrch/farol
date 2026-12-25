@@ -5,11 +5,10 @@ package codec
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/check"
 	"io"
 	"math"
 	"strconv"
-	"unicode/utf16"
-	"unicode/utf8"
 )
 
 const MaxRecordBytes = 65536
@@ -30,7 +29,7 @@ func decode(data []byte) (map[string]any, error) {
 	if len(data) > MaxRecordBytes {
 		return nil, Oversized
 	}
-	if !utf8.Valid(data) || !safeEscapes(data) {
+	if !check.Readable(data) {
 		return nil, EncodingInvalid
 	}
 	d := json.NewDecoder(bytes.NewReader(data))
@@ -44,51 +43,10 @@ func decode(data []byte) (map[string]any, error) {
 		return nil, Invalid
 	}
 	m, ok := value.(map[string]any)
-	if !ok {
+	if !ok || check.RepeatedKey(data) {
 		return nil, Invalid
 	}
 	return m, nil
-}
-
-// Go's JSON decoder replaces unpaired escaped UTF-16 surrogates. Such a
-// replacement must never silently change an operation's retained identity.
-func safeEscapes(data []byte) bool {
-	inside := false
-	for i := 0; i < len(data); i++ {
-		if data[i] == '"' {
-			inside = !inside
-		}
-		if !inside || data[i] != '\\' || i+1 >= len(data) {
-			continue
-		}
-		if data[i+1] != 'u' {
-			i++
-			continue
-		}
-		if i+6 > len(data) {
-			return false
-		}
-		v, err := strconv.ParseUint(string(data[i+2:i+6]), 16, 16)
-		if err != nil {
-			return false
-		}
-		if v >= 0xd800 && v <= 0xdbff {
-			if i+12 > len(data) || data[i+6] != '\\' || data[i+7] != 'u' {
-				return false
-			}
-			low, err := strconv.ParseUint(string(data[i+8:i+12]), 16, 16)
-			if err != nil || low < 0xdc00 || low > 0xdfff {
-				return false
-			}
-			i += 11
-		} else {
-			if v >= 0xdc00 && v <= 0xdfff {
-				return false
-			}
-			i += 5
-		}
-	}
-	return true
 }
 
 func object(v any, required, optional []string) (map[string]any, bool) {
@@ -116,14 +74,7 @@ func object(v any, required, optional []string) (map[string]any, bool) {
 
 func text(v any, min, max int) (string, bool) {
 	s, ok := v.(string)
-	if !ok {
-		return "", false
-	}
-	n := 0
-	for _, r := range s {
-		n += utf16.RuneLen(r)
-	}
-	return s, n >= min && n <= max
+	return s, ok && check.Fits(s, min, max)
 }
 
 func hex(v any, size int) (string, bool) {

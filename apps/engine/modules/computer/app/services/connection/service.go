@@ -73,6 +73,8 @@ type Slot interface{ Stop() (release func()) }
 // Desktop is what only the desktop knows, from memory.
 type Desktop interface {
 	Closed() bool
+	// Quitting is a Closed that never ends.
+	Quitting() bool
 	// Configuring reports a command of the window that was not answered yet.
 	Configuring() bool
 }
@@ -92,7 +94,10 @@ type Dependencies struct {
 	Earlier  func() bool
 	Receipts Receipts
 	Desktop  Desktop
-	Timers   client.Timers
+	// CommandsEnded waits until every command of the connector has ended, and is
+	// false where that is not known within the time or as ctx is over.
+	CommandsEnded func(ctx context.Context, within time.Duration) bool
+	Timers        client.Timers
 	// BuildID is the build this process is.
 	BuildID string
 	Now     func() time.Time

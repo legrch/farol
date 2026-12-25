@@ -2,6 +2,7 @@ package connection
 
 import (
 	"context"
+	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -31,6 +32,10 @@ const (
 // StopCommand stops the connector. The end of its context bounds the waiting for
 // a start under way and for the members, never the halt.
 type StopCommand struct{ By Stopper }
+
+// commandsEnd bounds the wait for the commands that lost their authority with an
+// update's Stop, as the members are waited for.
+const commandsEnd = 5 * time.Second
 
 // StopResult is its answer: done only where the stop is confirmed and what By
 // asks to be saved is saved. Drain names an update's drain to CalledOff.
@@ -142,6 +147,13 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 	if command.By == Update {
 		taken.Stopped = recorded.Document
 		result.Drain = s.keep(taken)
+		// They end by themselves once the confirmed Stop took their authority.
+		if !s.deps.CommandsEnded(ctx, commandsEnd) && s.deps.Desktop.Quitting() {
+			// A Quit puts its update off. An update that the owner asked for was
+			// held over no command, and nothing keeps him from going back to the
+			// earlier version.
+			result.Outcome = Outcome{Status: Unknown, Code: string(connector.RefusedStopUnconfirmed)}
+		}
 	}
 	if (owners || command.By == Change) && s.deps.Receipts.Clear(kept) != nil {
 		result.Outcome = Outcome{Status: Unknown, Code: codeReceipt}

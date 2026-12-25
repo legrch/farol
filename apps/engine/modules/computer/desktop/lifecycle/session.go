@@ -41,6 +41,16 @@ func records(name string) bool {
 	return false
 }
 
+// changes reports a call that changes a folder or starts a command. While an
+// update holds the authority none begins.
+func changes(name string) bool {
+	switch name {
+	case "computer.workspace.edit", "computer.workspace.write", "computer.workspace.remove", "computer.process.start":
+		return true
+	}
+	return false
+}
+
 // Lifetime is the owner of the launch root's lifetime.
 type Lifetime interface {
 	Join(context.Context, app.JoinCommand) (*app.JoinResult, error)
@@ -59,6 +69,9 @@ type Fence interface {
 type Members struct {
 	Lifetime Lifetime
 	Fence    Fence
+	// Work begins one change or command, false while an update holds the
+	// authority. Nil where no update is ever asked of these members.
+	Work func() (leave func(), begun bool)
 	// Patience bounds one waiting read; zero is five seconds.
 	Patience time.Duration
 }
@@ -96,6 +109,8 @@ func (m Members) Session(shared map[string]envelope.Method) (map[string]envelope
 			method.Handle = s.counted(s.withdrawn(method.Handle))
 		case method.Settles:
 			method.Handle = s.counted(s.settling(method.Handle))
+		case changes(name):
+			method.Handle = s.counted(s.working(s.fenced(method.Handle, nil)))
 		default:
 			method.Handle = s.counted(s.fenced(method.Handle, nil))
 		}
@@ -116,6 +131,22 @@ func (s *session) counted(next handler) handler {
 			return answer(domain.ErrUnjoined)
 		}
 		defer s.enter(-1)
+		return next(ctx, r)
+	}
+}
+
+// working begins one change or command, or refuses it before anything of it is
+// claimed or recorded.
+func (s *session) working(next handler) handler {
+	if s.owners.Work == nil {
+		return next
+	}
+	return func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
+		leave, begun := s.owners.Work()
+		if !begun {
+			return answer(domain.ErrUpdating)
+		}
+		defer leave()
 		return next(ctx, r)
 	}
 }

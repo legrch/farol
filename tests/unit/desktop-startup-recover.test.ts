@@ -78,7 +78,7 @@ function setup({
     },
     chatGptWindowPresentationOption: () => ({}),
     initializeLiveTaskState: later("tasks.live", undefined),
-    recoverProductAgentExpiry: later("agent.expiry", undefined),
+    recoverAgentRecord: later("agent.record", undefined),
     contextHost: {
       fenceRecorded: later("context.fence", false),
       leaveContextStore: () => step("context.leave"),
@@ -124,7 +124,7 @@ const route = ["route.create", "route.publish"];
 const owners = [
   "tasks.live",
   "proceed",
-  "agent.expiry",
+  "agent.record",
   "proceed",
   "context.controller",
   "proceed",
@@ -253,7 +253,7 @@ describe("startup recovery", () => {
 
   it.each([
     ["tasks.live", "task-state"],
-    ["agent.expiry", "task-state"],
+    ["agent.record", "task-state"],
     ["context.controller", "context"],
     ["context.reconcile", "context"],
     ["relay.initialize", "context"],

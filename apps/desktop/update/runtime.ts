@@ -816,6 +816,9 @@ export type InstalledUpdateRuntimeOptions = Readonly<{
     desktopWorkSettled: () => Promise<boolean>,
     quit?: NormalQuitApplyContext,
     confirmation?: ConfirmedUpdateRestart,
+    // The earlier version is given back: a running command does not keep the
+    // owner on this one, and ends with the stop of the connector.
+    restoring?: true,
   ): Promise<InstalledUpdateAdmission>;
   // Bound to the current normal-Quit hook lifetime, never wire/request data.
   // The host closes this fence before destructive collection or hook settlement.
@@ -3157,7 +3160,12 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
           status: "blocked",
           code: "UPDATE_HELPER_LIFETIME_UNAVAILABLE",
         };
-      const admission = await admissions.acquire();
+      const admission = await admissions.acquire(
+        undefined,
+        undefined,
+        undefined,
+        true,
+      );
       if (!admission.ok) return { status: "blocked", code: admission.code };
       let keepAdmission = false;
       const attempt = async (): Promise<UpdateHandoff> => {

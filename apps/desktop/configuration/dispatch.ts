@@ -161,15 +161,9 @@ export function createConfigurationDispatch(ports: ConfigurationDispatchPorts) {
     // The support report is wanted when the settings are not there.
     if (!configuration() && command.kind !== "support.export")
       return configurationFailure("SETTINGS_UNAVAILABLE");
-    // These legacy checks hard-code a model the owner no longer permits.
-    // Refuse before starting a host or changing verification evidence; retain
-    // the old reader and the separate cleanup route for existing assignments.
-    if (
-      new Set<string>([
-        "host.run-codex-smoke",
-        "host.run-codex-agent-check",
-      ]).has(command.kind)
-    )
+    // This check hard-codes a model the owner no longer permits: it is refused
+    // before a host is started or any verification evidence changes.
+    if (command.kind === "host.run-codex-smoke")
       return configurationFailure("CODEX_HOST_MODEL_UNAVAILABLE");
     if (command.kind === "connector.test-connection")
       return connectorCheck().testConnectionCommand(command);
@@ -233,7 +227,6 @@ export function createConfigurationDispatch(ports: ConfigurationDispatchPorts) {
       case "host.configure-codex-tasks":
       case "host.clear-codex-tasks":
       case "host.run-route-b-check":
-      case "host.run-codex-agent-check":
       case "host.remove-codex":
         return configurationHost().configureAdmittedHost(command);
       case "model.status":

@@ -35,9 +35,12 @@ This is a preparation slice. No installed capability or active executor has
 switched to Go. Shared wire schemas, composition and the root module belong to
 Core. Production integration belongs to the program integrator.
 
-## Current operation owners and contracts
+## Operation owners and contracts at that base
 
-| Family           | Current implementation                                                           | Retained contract and deletion exit                                                                                                                                                                                                                                              |
+The TypeScript authority, reader, writer and Git files that this table names have
+since been removed. It is kept for the contracts they held.
+
+| Family           | Implementation at base                                                           | Retained contract and deletion exit                                                                                                                                                                                                                                              |
 | ---------------- | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Authority        | `src/modules/computer/domain/authority.ts`, read/mutable app services            | Owner/session/task/epoch and Computer generation; subtree/exact narrowing, exclusion provenance, capabilities, command/network scope, expiry, mutation ownership; recheck before read disclosure. Remove only after trusted approval/participant repositories have one Go owner. |
 | Read/list/search | `native/readonly.ts`, `resources/native/safe_open.py`                            | Descriptor-relative no-follow walk, approved ancestor device/inode, owned non-writable root, single-link regular files, denial aliases, bounded UTF-8 windows and raw-byte digest. Replace each verb only after real routed parity.                                              |
@@ -48,8 +51,8 @@ Core. Production integration belongs to the program integrator.
 
 Shell start/read/cancel and fixed Git status/head are present in the current MCP
 source. Ordinary Git uses approved shell command authority and separate Git
-history approval. The existing Chat Computer port and Product Agent peer do not
-admit general shell. Migration must not widen those grants to claim route parity.
+history approval. The existing Chat Computer port does not admit general shell.
+Migration must not widen those grants to claim route parity.
 The window has no Git status or HEAD command of its own.
 
 ## Unknown and reconnect
@@ -97,7 +100,7 @@ A ranged response describes one checked window; separate pages do not share a
 persistent file snapshot. This policy does not apply to process-output streams.
 
 Pure authority permits `/` in scope algebra. Native workspace execution retains
-the TS adapter and `safe_open.py` restriction: selected roots and approved
+the restriction of the former TypeScript adapter and `safe_open.py`: selected roots and approved
 ancestors must contain a named absolute path component. `/` returns
 `WORKSPACE_INVALID_REQUEST` with no response and no retry, before native traversal.
 Disposable boundary vectors cover read/list refusals; they do not read or list the

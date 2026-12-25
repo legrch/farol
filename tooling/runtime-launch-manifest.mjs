@@ -41,7 +41,6 @@ const launch = (
   count: 1,
 });
 const desktop = "src/apps/desktop/";
-const computer = "src/modules/computer/infra/native/";
 const release = "src/modules/release/infra/native/";
 const chat = "src/modules/chat/infra/native/";
 
@@ -75,24 +74,6 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
       "executable",
       "app-owned-go-executable",
       ["farol-backend"],
-    ),
-    launch(
-      "computer.workspace-python",
-      computer + "readonly.ts",
-      "runHelper",
-      "spawn",
-      "interpreter",
-      "legacy-python-active",
-      [NATIVE_SAFE_OPEN_HELPER.output],
-    ),
-    launch(
-      "computer.snapshot-python",
-      computer + "snapshot.ts",
-      "spawnSnapshotHelper",
-      "spawn",
-      "interpreter",
-      "legacy-python-active",
-      [NATIVE_SAFE_OPEN_HELPER.output],
     ),
     launch(
       "desktop.codex-launch",
@@ -157,30 +138,6 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
       "commonDirectory",
       "execFile",
       "GIT",
-      "legacy-system-tool",
-    ),
-    launch(
-      "computer.measure-system-tool",
-      computer + "readonly.ts",
-      "runExact",
-      "spawn",
-      "executable",
-      "legacy-system-tool",
-    ),
-    launch(
-      "computer.verification-system-tool",
-      computer + "verification.ts",
-      "runExact",
-      "spawn",
-      "executable",
-      "legacy-system-tool",
-    ),
-    launch(
-      "computer.verification-sandbox",
-      computer + "verification.ts",
-      "runSandboxedGit",
-      "spawn",
-      "SANDBOX_EXEC",
       "legacy-system-tool",
     ),
     launch(
@@ -397,7 +354,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
   ],
   embedded: [
     {
-      file: computer + "watchdog.ts",
+      file: "src/modules/computer/infra/native/watchdog.ts",
       symbol: "SHELL_WATCHDOG_SOURCE",
       classification: "confined-user-command",
       expressions: ["selected.executable", "message.executable"],

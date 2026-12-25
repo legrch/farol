@@ -118,7 +118,8 @@ func (a *authorityArea) calls(commanded func(context.Context, bool)) authorityde
 	document := a.runtime.document
 	return authoritydesktop.Calls{Authority: a.authority, Folders: a.folders, Settings: document.Applied, Announced: document.Announced, Unchanged: document.Unchanged, Desktop: a.facts,
 		Slot: a.slot, Commanded: commanded, HandedOff: a.runtime.handedOff(), Holds: authoritydesktop.NewHolds(), NewID: folderdesktop.NewID,
-		State: document.Shown, Claim: document.Claim}
+		Running: func() bool { return !a.runtime.connector.CommandsEnded(context.Background(), 0) },
+		State:   document.Shown, Claim: document.Claim}
 }
 
 // SettingsPublisher publishes the owner's approval at a root, with what one

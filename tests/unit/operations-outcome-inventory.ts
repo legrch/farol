@@ -7,7 +7,6 @@ import { parse } from "@babel/parser";
 // new source files below these owners are discovered without editing this list.
 const roots = [
   "src/pkg/product-settings",
-  "src/modules/computer/contract",
   "src/modules/chat/contract",
   "src/modules/release",
   "apps/engine/modules/computer",

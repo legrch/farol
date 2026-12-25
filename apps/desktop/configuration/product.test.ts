@@ -436,12 +436,6 @@ describe("the requests", () => {
       { observation: { state: "signed_out" }, preserve: false },
     ],
     ["codexHost", (s) => s.recordCodexHost({ a: 1 }), { a: 1 }],
-    ["codexAgent", (s) => s.recordCodexAgentVerification({ a: 1 }), { a: 1 }],
-    [
-      "codexAgentFailure",
-      (s) => s.recordCodexAgentFailure("f"),
-      { failure: "f" },
-    ],
     [
       "codexHostFailure",
       (s) => s.recordCodexHostFailure("f"),

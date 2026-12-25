@@ -343,7 +343,7 @@ func TestOnlyWhatTheDesktopRecordsIsReadFromIt(t *testing.T) {
 		"observeChatGpt": `{"observation":{"state":"signed_out"},"preserve":false}`,
 		"selectClient":   `{"executablePath":"/x","executableSha256":"` + digest + `","version":"1.0.0","protocol":"openai-tunnel-client/v1"}`,
 		"selectApp":      `{"name":"Farol","tunnelId":"tunnel_fixture","connectorGeneration":1}`,
-		"codexHost":      "", "codexHostFailure": `{"failure":"unreachable"}`, "codexAgent": "", "codexAgentFailure": `{"failure":"failed"}`,
+		"codexHost":      "", "codexHostFailure": `{"failure":"unreachable"}`,
 	}
 	applied := map[string]string{
 		"rename": `{"name":"A"}`, "remove": `{` + folder + `}`, "exclude": `{` + folder + `,"excludedPaths":[]}`,
@@ -352,7 +352,7 @@ func TestOnlyWhatTheDesktopRecordsIsReadFromIt(t *testing.T) {
 		"codexRoute": `{` + folder + `,"transport":"codex-shared-proxy/v1","socketPath":"/s","expectedCodexHome":"/h","projectId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
 			"projectRoot":"/p","projectIdentity":{"device":"1","inode":"2"},"gitCommonDirectory":"/p/.git","execution":{"sandbox":"read-only","approvalPolicy":"on-request"},
 			"harness":"codex","computerGeneration":1,"hostGeneration":1,"approvedAt":"2026-12-23T00:00:00.000Z","expiresAt":1}`,
-		// The Agent check records these two under its own hold as well.
+		// These two have both ways.
 		"codexHost": "", "codexHostFailure": `{"failure":"unreachable"}`,
 	}
 	others := map[string]string{
@@ -560,5 +560,29 @@ func TestOnlyTheNextStateHasALane(t *testing.T) {
 		if method.Lane != want {
 			t.Error(name, method.Lane)
 		}
+	}
+}
+
+// While an update holds the authority no record is made, and the refused one is
+// asked for again under an operation of its own.
+func TestAnUpdateKeepsARecordOut(t *testing.T) {
+	o := &owner{t: t, outcome: service.Outcome{Status: service.Done, Document: kept(t, ""), Sequence: 3,
+		Served: peer.Served{Kind: peer.ServedNone}}}
+	under, held := 0, true
+	d := Document{Owner: o, Claim: Lifetime(), Hold: unheld, Work: func() (func(), bool) {
+		if held {
+			return nil, false
+		}
+		under++
+		return func() { under-- }, true
+	}}
+	const general = `{"kind":"general","now":"2026-12-25T00:00:00.000Z","input":"{\"openAtLaunch\":\"activity\",\"sidebarDefault\":\"rail\",\"activityDetail\":\"technical\"}"}`
+	if _, answer := call(t, d, "computer.settings.document.change", "op-held", general); answer.Status != "refused" ||
+		answer.Code == nil || *answer.Code != "AUTHORITY_CHANGE_IN_PROGRESS" || o.change != nil {
+		t.Fatal(answer.Status, answer.Code)
+	}
+	held = false
+	if _, answer := call(t, d, "computer.settings.document.change", "op-after", general); answer.Status != "done" || o.change == nil || under != 0 {
+		t.Fatal(answer.Status, answer.Code, under)
 	}
 }

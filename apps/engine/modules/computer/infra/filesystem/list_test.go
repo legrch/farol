@@ -135,6 +135,15 @@ func TestMandatorySecretsStayHiddenWithoutOwnerExclusions(t *testing.T) {
 		_, err := w.Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: name})
 		expectCode(t, err, "WORKSPACE_PATH_REFUSED")
 	}
+	// The rule is about paths, it is not a search for secrets: an example in a
+	// folder is an ordinary file.
+	if err := os.Mkdir(filepath.Join(d.Root, "src"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	put(t, d, "src/.env.example", []byte("TOKEN=\n"))
+	if out, err := w.Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: "src/.env.example"}); err != nil || out.Text != "TOKEN=\n" {
+		t.Fatal("an ordinary example refused", err)
+	}
 }
 func TestHomeStoresCannotBeChosenAsRootsOrReachedThroughEnclosingRoots(t *testing.T) {
 	d := fixture(t)
@@ -154,9 +163,13 @@ func TestMandatoryAndOwnerPolicyBoundFailsWithoutDroppingExclusions(t *testing.T
 	d := fixture(t)
 	// Eleven mandatory paths plus 54 distinct owner paths exceed the cap.
 	// Repository .npmrc follows its owner grant and is not a mandatory prefix.
-	for i := 0; i < 54; i++ {
+	for i := 0; i < 53; i++ {
 		d.DeniedPaths = append(d.DeniedPaths, fmt.Sprintf("private-%d", i))
 	}
+	if _, err := New(d.Root+"-home").List(context.Background(), store.ListRequest{Workspace: d, RelativePath: "."}); err != nil {
+		t.Fatal("the largest policy refused", err)
+	}
+	d.DeniedPaths = append(d.DeniedPaths, "private-53")
 	_, err := New(d.Root+"-home").List(context.Background(), store.ListRequest{Workspace: d, RelativePath: "."})
 	expectCode(t, err, "WORKSPACE_POLICY_TOO_LARGE")
 }

@@ -30,6 +30,6 @@ Command output, cancellation and root-process exit must be interpreted through t
 
 ## Other workflows
 
-Tasks, Product Agent and Agent workflows require their own activation and installed/live acceptance. Their source contracts are [technical references](../reference/README.md), not a user procedure for this public beta. Git SSH and PDF/binary preview or transfer are also outside the shipped-capability claim.
+Tasks require their own activation and installed/live acceptance. Their source contracts are [technical references](../reference/README.md), not a user procedure for this public beta. Git SSH and PDF/binary preview or transfer are also outside the shipped-capability claim.
 
 [User guides](README.md) · [Folder access](folder-access.md) · [Recovery](recovery.md)

@@ -14,7 +14,6 @@ import {
 } from "../../pkg/ipc/shortcuts";
 import type { WorkspaceReadbackBinding } from "../workspace";
 import { workspaceEditToAcknowledge } from "../delivery";
-import { AgentDraftStore } from "../draft";
 import { ConversationDraftStore } from "./conversation-draft";
 import { z } from "zod";
 import {
@@ -180,7 +179,6 @@ import {
 export { BootstrapProjectionSchema, canSetInstallOnQuitPreference };
 
 export class WindowController implements RendererFacade {
-  readonly draft = new AgentDraftStore();
   readonly conversationDraft = new ConversationDraftStore();
   private readonly connection = new ConnectionStatusClock({
     disposed: () => this.disposed,
@@ -328,7 +326,6 @@ export class WindowController implements RendererFacade {
         kind: "replace",
         destination,
       });
-      this.draft.select(taskId);
       value = { ...value, destination };
     }
     // Main's recovery statement is advisory and describes one document. It is
@@ -519,7 +516,6 @@ export class WindowController implements RendererFacade {
             taskId: data.selectedTaskId,
           });
           const destination = currentDestination(this.history);
-          this.draft.select(destination.taskId);
           this.patch({ destination });
         }
         const ids = new Set(
@@ -1300,8 +1296,6 @@ export class WindowController implements RendererFacade {
       this.presentBrowserOnNavigation();
       return;
     }
-    if (next.taskId !== this.state.destination.taskId)
-      this.draft.select(next.taskId);
     this.history = reduceHistory(this.history, {
       kind: "push",
       destination: next,
@@ -1355,7 +1349,6 @@ export class WindowController implements RendererFacade {
     const destination = currentDestination(traveled);
     if (destination.taskId !== this.state.destination.taskId)
       this.taskSelectionRevision++;
-    this.draft.select(destination.taskId);
     this.history = traveled;
     this.navigationRevision++;
     this.patch(travelPatch(this.state, traveled));

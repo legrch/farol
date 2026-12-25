@@ -19,7 +19,7 @@ if (helperStart < 0 || helperEnd < 0 || start < 0 || end < 0)
 const prefix = `${source.slice(helperStart, helperEnd)}\n${source.slice(start, end)}\nreturn { allowed: true };\n}`;
 const code = transformSync(prefix, { loader: "ts", target: "es2022" }).code;
 
-it.each(["host.run-codex-smoke", "host.run-codex-agent-check"])(
+it.each(["host.run-codex-smoke"])(
   "refuses %s before host launch or settings changes",
   async (kind) => {
     const configurationFailure = vi.fn((error) => ({ ok: false, error }));

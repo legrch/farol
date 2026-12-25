@@ -88,12 +88,6 @@ export function composeConfiguration(
     setPendingChatGptReadonlyTask: cells.chatTask.readonlyTask.set,
     getPreviewedEdit: cells.work.edit.get,
     setPreviewedEdit: cells.work.edit.set,
-    activeCodexAgentCheck: cells.agent.check.get,
-    setActiveCodexAgentCheck: (check) => {
-      cells.agent.check.set(check);
-      void done.desktopFacts.changed();
-    },
-    activeProductAgentSession: cells.agent.session.get,
     modelLifecycle: cells.desk.modelLifecycle.get,
     summaryFenceRecovery: () => done.contextHost.recovery.get(),
     routeBRuntime: () => done.contextHost.routeB.get(),
@@ -121,8 +115,6 @@ export function composeConfiguration(
     deepTestRequests: done.deepTestRequests,
     configurationFailure: base.configurationFailure,
     codexAgentOperationActive: done.codexAgentOperationActive,
-    pendingProductAgentTaskId: done.pendingProductAgentTaskId,
-    productAgentCapabilityAvailable: done.productAgentCapabilityAvailable,
     productTasksState: done.productTasksState,
     chatGptTaskAdmissionReady: base.chatGptTaskAdmissionReady,
     embeddedBrowserEnabled: base.embeddedBrowserEnabled,
@@ -133,14 +125,12 @@ export function composeConfiguration(
     pickedWorkspaceFile: done.pickedWorkspaceFile,
     workspaceReadFailure: done.workspaceReadFailure,
     reverifyDiscoveredCandidate: done.reverifyDiscoveredCandidate,
-    codexAgentCheckWorkspace: done.codexAgentCheckWorkspace,
     selectedSupportExportTarget: done.modelHost.selectedSupportExportTarget,
     farolModelProviderSpec: done.modelHost.farolModelProviderSpec,
     farolModelCodexConfigPath: done.modelHost.farolModelCodexConfigPath,
     farolModelCodexHostPresence: done.modelHost.farolModelCodexHostPresence,
     codexHostRuntimeRoot: done.codexHostRuntimeRoot,
     codexHostProcessHomePath: done.codexHostProcessHomePath,
-    codexHostHomeOption: done.codexHostHomeOption,
     selectedCodexExecutable: done.selectedCodexExecutable,
     e2eCodexExecutable: done.e2eCodexExecutable,
     verifyCodexExecutable: done.verifyCodexExecutable,
@@ -158,8 +148,6 @@ export function composeConfiguration(
     ReadCodexModelCatalogue: parts.ReadCodexModelCatalogue,
     PhysicalCodexHandoffAuthority: parts.PhysicalCodexHandoffAuthority,
     exactProject: parts.exactProject,
-    CodexNativeAgentHost: parts.CodexNativeAgentHost,
-    PrivateAssignmentStore: parts.PrivateAssignmentStore,
   });
 
   return configurationHosts;

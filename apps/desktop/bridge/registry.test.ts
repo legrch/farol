@@ -732,7 +732,7 @@ describe("task registry bridge", () => {
         wire("a", { agent, context: { epoch: "2", phase: "active" } }),
       ),
     );
-    const answer = await o.bridge.observe(o.a, { agentStart: agent });
+    const answer = await o.bridge.observe(o.a, { agent });
     if (answer.status !== "done") throw new Error(answer.status);
     const held = o.bridge.state;
     answer.value.label = "Changed by the caller";
@@ -1076,9 +1076,6 @@ describe("task registry bridge", () => {
       await o.bridge.observe(o.a, {
         conversation: `https://chatgpt.com/c/${half}`,
       }),
-      await o.bridge.observe(o.a, {
-        agentStart: { ...agent, workspaceId: half },
-      }),
       await o.bridge.observe(o.a, { agent: { ...agent, workspaceId: half } }),
     ])
       expect(answer).toEqual({
@@ -1186,7 +1183,7 @@ describe("task registry bridge", () => {
           ? {}
           : { turn: facts.turn as "admitting" | "running" }),
       };
-      const plan = orderSteps(command, answer);
+      const plan = orderSteps(answer);
       const tasks = held
         ? [
             wire(
@@ -1213,21 +1210,20 @@ describe("task registry bridge", () => {
   });
 
   it.each([
-    ["close", ["input", "context", "remove", "route"]],
-    ["close", ["remove", "context", "input", "route"]],
-    ["close", ["remove", "input", "context"]],
-    ["close", ["input", "context", "route"]],
-    ["close", ["remove", "remove", "input", "context"]],
-    ["close", ["remove", "input", "context", "disk"]],
+    ["close", ["context", "remove", "route"]],
+    ["close", ["remove", "route", "context"]],
+    ["close", ["remove", "context"]],
+    ["close", ["context", "route"]],
+    ["close", ["remove", "remove", "context"]],
+    ["close", ["remove", "context", "disk"]],
     ["close", []],
-    ["thread", ["input", "open"]],
-    ["thread", ["context", "input", "open"]],
+    ["thread", ["context"]],
+    ["thread", ["open", "context"]],
     ["thread", ["remove"]],
     ["thread", []],
     ["cancel", ["turn", "page"]],
     ["cancel", []],
     ["create", ["remove"]],
-    ["agent", ["agent"]],
   ] as const)(
     "calls %s answered with %j unreadable",
     async (command, steps) => {
@@ -1246,8 +1242,8 @@ describe("task registry bridge", () => {
     },
   );
 
-  const clean = ["input", "context", "open"] as const;
-  const close = ["remove", "input", "context", "route"] as const;
+  const clean = ["context", "open"] as const;
+  const close = ["remove", "context", "route"] as const;
   const cancel = {
     ...open,
     command: "cancel",
@@ -1332,7 +1328,6 @@ describe("task registry bridge", () => {
     const facts = [
       [{ window: "failed" }, { window: "failed" }],
       [{ activity: "running" }, { activity: "running" }],
-      [{ agentStart: agent }, { agentStart: agent }],
       [
         { agent: { ...agent, assignmentBindingSha256: undefined } },
         { agent: { summary: agent } },

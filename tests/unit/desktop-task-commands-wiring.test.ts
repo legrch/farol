@@ -51,19 +51,11 @@ describe("task commands wiring in main", () => {
   it("lends each cell as a late getter", async () => {
     const { owner, body, lent, passed } = await factoryBody();
     for (const [port, member] of Object.entries({
-      activeProductAgentSession: "agent.session.get",
-      persistedProductAgentExpiry: "agent.expiry.get",
-      productAgentStore: "agent.store.get",
       selectedTaskId: "ports.selectedTaskId",
-      configuration: "ports.configuration",
       chatGptRoute: "ports.chatGptRoute",
     }))
       expect(body).toContain(` ${port}: ${member},`);
-    for (const name of [
-      "selectedTaskId",
-      "configuration",
-      "chatGptRoute",
-    ] as const) {
+    for (const name of ["selectedTaskId", "chatGptRoute"] as const) {
       expect(passed).toContain(` ${name}: ports.${name},`);
       expect(lent).toContain(lends(name));
     }
@@ -73,9 +65,7 @@ describe("task commands wiring in main", () => {
       'section: createCell<SurfaceSection>("browser"),',
       "setupOpen: createCell(true),",
       'overlay: createCell<ShellOverlay>("none"),',
-      "configuration: createCell<ProductConfigurationService | null>(null),",
       "route: createCell<ChatGptRoute | null>(null),",
-      "agent: agentCells(),",
     ])
       expect(state).toContain(declaration);
     expect(owner).toContain("let taskCommandsCache");
@@ -93,9 +83,6 @@ describe("task commands wiring in main", () => {
       expect(passed).toContain(` ${setter}: ports.${setter},`);
       expect(lent).toContain(` ${setter}: cells.surface.${cellName}.set,`);
     }
-    expect(body).toContain(
-      " setPersistedProductAgentExpiry: agent.expiry.set,",
-    );
   });
 
   it("shares each const owner and main helper by reference", async () => {
@@ -149,25 +136,13 @@ describe("task commands wiring in main", () => {
     expect(passed).toContain(
       "routeBTaskLifecycle: thread.routeBTaskLifecycle,",
     );
-    for (const name of [
-      "pendingProductAgentTaskId",
-      "productAgentAssignmentBinding",
-      "productAgentAssignmentMatches",
-      "productAgentUnknownSummaryFromTask",
-      "persistProductAgentSummary",
-      "executeProductAgent",
-      "cancelProductAgentTask",
-    ])
-      expect(body).toContain(` ${name}: native.${name},`);
-    expect(body).toContain(" randomUUID,");
+    expect(body).toContain(" recordAgentUnknown: ports.recordAgentUnknown,");
+    expect(passed).toContain(
+      " recordAgentUnknown: agentRecords.recordAgentUnknown,",
+    );
     expect(body).toContain(
       "parseCommand: (value) => ProductTaskCommandSchema.safeParse(value),",
     );
-    expect(body).toContain(
-      "productAgentEnabled: FAROL_BACKED_PRODUCT_AGENT_ENABLED,",
-    );
-    expect(body).toContain("buildId: ports.buildIdentity.buildId,");
-    expect(body).toContain("now: () => Date.now(),");
   });
 
   it("keeps only the thin wrapper, reaching the one lazily built instance", async () => {

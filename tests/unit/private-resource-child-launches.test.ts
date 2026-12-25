@@ -3,37 +3,10 @@ import {
   type InstalledUpdateHostPorts,
 } from "../../apps/desktop/update/host";
 import { windowHost } from "../support/window-host";
-import fs from "node:fs";
 import path from "node:path";
-import vm from "node:vm";
-import { stripTypeScriptTypes } from "node:module";
-import { parse } from "@babel/parser";
 import { expect, it, vi } from "vitest";
 
-// Actual source composition with controlled IPC/process producers, not a native host.
-const main = fs.readFileSync("src/apps/desktop/main.ts", "utf8");
-const tasks = fs.readFileSync("apps/desktop/boot/tasks.ts", "utf8");
-const hostStep = fs.readFileSync("apps/desktop/boot/host.ts", "utf8");
-function select(
-  source: string,
-  predicate: (node: Record<string, unknown>) => boolean,
-) {
-  const matches: Record<string, unknown>[] = [];
-  function visit(value: unknown): void {
-    if (!value || typeof value !== "object") return;
-    const node = value as Record<string, unknown>;
-    if (predicate(node)) matches.push(node);
-    for (const child of Object.values(node)) {
-      if (Array.isArray(child)) child.forEach(visit);
-      else if (child && typeof child === "object") visit(child);
-    }
-  }
-  visit(parse(source, { sourceType: "module", plugins: ["typescript"] }));
-  if (matches.length !== 1) throw Error("CHILD_COMPOSITION_MISSING");
-  const match = matches[0];
-  if (!match) throw Error("CHILD_COMPOSITION_MISSING");
-  return source.slice(match.start as number, match.end as number);
-}
+// Controlled IPC/process producers, not a native host.
 const privateDirectory = "/private/accepted/Farol.app/Contents/Resources/app";
 const privateExecutable = "/private/accepted/Electron";
 function resources(
@@ -57,43 +30,8 @@ function resources(
   };
 }
 
-it("selects private safe-open and renderer resources from actual callers", async () => {
+it("selects the private renderer resource from the actual caller", async () => {
   const context = resources();
-  // The helper path as composed: the entry's constructor, the task step's call
-  // and the host's answer for the resource directory.
-  const property = (source: string, name: string) =>
-    select(
-      source,
-      (node) =>
-        node.type === "ObjectProperty" &&
-        (node.key as { name?: string })?.name === name,
-    );
-  const call = select(
-    tasks,
-    (node) =>
-      node.type === "CallExpression" &&
-      (node.callee as { property?: { name?: string } })?.property?.name ===
-        "createNativeWorkspace",
-  );
-  const scope = {
-    path,
-    SAFE_OPEN_HELPER: {},
-    NativeReadonlyWorkspace: class {
-      constructor(readonly options: { helperPath: string }) {}
-    },
-    services: { installedUpdates: context.installedUpdates },
-  };
-  const workspace = vm.runInNewContext(
-    stripTypeScriptTypes(
-      `const parts = ({${property(main, "createNativeWorkspace")}});
-       const later = ({${property(hostStep, "resourceDirectory")}});
-       ${call}`,
-    ),
-    scope,
-  );
-  expect(workspace.options.helperPath).toBe(
-    path.join(privateDirectory, "computer-safe-open.py"),
-  );
   const preload = vi.fn();
   const stop = new Error("controlled constructor boundary");
   const host = windowHost({

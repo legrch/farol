@@ -124,11 +124,10 @@ func (r racingTunnel) State() client.TunnelState {
 }
 
 // The facts of a desktop with nothing under way, a key and an empty journal.
-func (*racing) Closed() bool        { return false }
-func (*racing) AgentActive() bool   { return false }
-func (*racing) SetAgentActive(bool) {}
-func (*racing) Configuring() bool   { return false }
-func (*racing) Fresh() bool         { return false }
+func (*racing) Closed() bool      { return false }
+func (*racing) AgentActive() bool { return false }
+func (*racing) Configuring() bool { return false }
+func (*racing) Fresh() bool       { return false }
 func (*racing) Fence() *connector.FenceRecovery {
 	return &connector.FenceRecovery{Status: "reconciled"}
 }

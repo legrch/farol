@@ -1,7 +1,5 @@
 import os from "node:os";
 import path from "node:path";
-import { randomUUID } from "node:crypto";
-import { setTimeout as delay } from "node:timers/promises";
 import type { chmod, lstat, mkdtemp, realpath, rm } from "node:fs/promises";
 import { describeTaskModels } from "../../../src/pkg/owner-config/contract";
 import { FAROL_PROVIDER_ID } from "../../../src/pkg/model-route/contract";
@@ -9,16 +7,11 @@ import {
   ProductConfigurationResultSchema,
   type ProductConfigurationCommand,
   type ProductConfigurationResult,
-  type ProductSettings,
 } from "../../../src/pkg/product-settings/contract";
-import { activateAgentCheckSession } from "../../../src/apps/desktop/codex-agent-check-admission";
-import type { DesktopAuthority } from "../host/authority";
-import { authorityFailure, type AuthorityCommands } from "./authority";
-import type { CodexAgentWorkspaceProbe } from "../task/probe";
+import type { AuthorityCommands } from "./authority";
 import type { launchCodexAppServer } from "../provider/process";
 import type { runCodexChatGptHostRoute } from "../provider/route";
 import type { probeCodexHost } from "../provider/probe";
-import type { runCodexNativeAgentCheck } from "../../../src/apps/desktop/codex-native-agent-check";
 import {
   codexTaskRouteFailureCode,
   codexTaskRouteFailureRecord,
@@ -57,18 +50,6 @@ export type CodexAppServerClient = Awaited<
 >;
 
 type Catalogue = Parameters<typeof describeTaskModels>[2];
-type AgentCheckInput = Parameters<typeof runCodexNativeAgentCheck>[0];
-type AgentCheckHost = AgentCheckInput["host"] & Readonly<{ dispose(): void }>;
-
-// The Agent check session the one-off check keeps between polls. Main owns the
-// slot that holds it (the quit and admission predicates read it too).
-export type ActiveCodexAgentCheck = Readonly<{
-  key: string;
-  client: CodexAppServerClient;
-  host: AgentCheckHost;
-  boundedRunningObserved: boolean;
-}>;
-
 // The shared proxy as these commands use it. The real class also satisfies the
 // catalogue and handoff host interfaces.
 export type CodexProxy = Readonly<{
@@ -95,16 +76,6 @@ type HandoffGrant = Readonly<{
   }>;
 }>;
 
-type AgentHostOptions = Readonly<{
-  model: "gpt-6-astra";
-  runtimeRoot: string;
-  spawnTimeoutMs: number;
-  waitTimeoutMs: number;
-  pollIntervalMs: number;
-  nonce: () => string;
-  now: () => number;
-}>;
-
 // Main owns the mutable state and the helper definitions. Everything here is a
 // late getter or callback, bound to its real receiver at call time; the module
 // copies no state and constructs no owner of its own.
@@ -113,14 +84,9 @@ export type ConfigurationHostPorts = Readonly<{
   desktopGoCore: () => DesktopGoCore | null;
   compiledGoCore: () => unknown;
   routeBRuntime: () => RouteBRuntime | null;
-  activeCodexAgentCheck: () => ActiveCodexAgentCheck | null;
-  setActiveCodexAgentCheck: (value: ActiveCodexAgentCheck | null) => void;
-  activeProductAgentSession: () => object | null;
-  pendingProductAgentTaskId: () => string | null;
   hostCheckClients: Set<Pick<CodexAppServerClient, "close">>;
   buildIdentity: () => Readonly<{ buildId: string; version: string }>;
   desktopAdmission: Pick<DesktopAdmission, "occupied" | "reserveAdmitted">;
-  authority: Pick<DesktopAuthority, "hold">;
   authorityCommands: AuthorityCommands;
   connectorRunning: () => boolean;
   configurationFailure: (
@@ -142,19 +108,13 @@ export type ConfigurationHostPorts = Readonly<{
   probeCodexHost: typeof probeCodexHost;
   statePaths: () => Readonly<{
     codexHostProbe: string;
-    codexAgentAssignments: string;
   }>;
   chatGptTaskAdmissionReady: () => boolean;
   runRouteBHostCheck: typeof runRouteBHostCheck;
   runCodexChatGptHostRoute: typeof runCodexChatGptHostRoute;
-  runCodexNativeAgentCheck: typeof runCodexNativeAgentCheck;
   launchCodexAppServer: typeof launchCodexAppServer;
   codexHostRuntimeRoot: () => Promise<string>;
   codexHostProcessHomePath: () => Promise<string>;
-  codexHostHomeOption: () => Promise<Readonly<{ codexHomePath?: string }>>;
-  codexAgentCheckWorkspace: (
-    settings: ProductSettings,
-  ) => ConstructorParameters<typeof CodexAgentWorkspaceProbe>[1];
   tempPath: () => string;
   ROUTE_B_MODEL: typeof ROUTE_B_MODEL;
   SharedCodexProxyHost: Readonly<{
@@ -184,15 +144,6 @@ export type ConfigurationHostPorts = Readonly<{
     projectId: string,
     root: string,
   ) => Promise<boolean>;
-  CodexNativeAgentHost: new (
-    client: CodexAppServerClient,
-    options: AgentHostOptions,
-    workspaceProbe: CodexAgentWorkspaceProbe,
-  ) => AgentCheckHost;
-  CodexAgentWorkspaceProbe: typeof CodexAgentWorkspaceProbe;
-  PrivateAssignmentStore: new (
-    input: Readonly<{ root: string }>,
-  ) => AgentCheckInput["assignments"];
   fileSystem: Readonly<{
     chmod: typeof chmod;
     lstat: typeof lstat;
@@ -209,14 +160,9 @@ export function createConfigurationHost(ports: ConfigurationHostPorts) {
     desktopGoCore,
     compiledGoCore,
     routeBRuntime,
-    activeCodexAgentCheck,
-    setActiveCodexAgentCheck,
-    activeProductAgentSession,
-    pendingProductAgentTaskId,
     hostCheckClients,
     buildIdentity,
     desktopAdmission,
-    authority: desktopAuthority,
     authorityCommands,
     connectorRunning,
     configurationFailure,
@@ -231,21 +177,15 @@ export function createConfigurationHost(ports: ConfigurationHostPorts) {
     chatGptTaskAdmissionReady,
     runRouteBHostCheck,
     runCodexChatGptHostRoute,
-    runCodexNativeAgentCheck,
     launchCodexAppServer,
     codexHostRuntimeRoot,
     codexHostProcessHomePath,
-    codexHostHomeOption,
-    codexAgentCheckWorkspace,
     tempPath,
     ROUTE_B_MODEL,
     SharedCodexProxyHost,
     ReadCodexModelCatalogue,
     PhysicalCodexHandoffAuthority,
     exactProject,
-    CodexNativeAgentHost,
-    CodexAgentWorkspaceProbe,
-    PrivateAssignmentStore,
     fileSystem,
     writeStderr,
   } = ports;
@@ -263,7 +203,7 @@ export function createConfigurationHost(ports: ConfigurationHostPorts) {
   }
 
   // Main retains parsed-command admission, the retired-model refusal of the
-  // smoke and Agent checks, and its settings-availability guard.
+  // smoke check, and its settings-availability guard.
   async function configureAdmittedHost(
     command: HostConfigurationCommand,
   ): Promise<ProductConfigurationResult> {
@@ -783,271 +723,6 @@ export function createConfigurationHost(ports: ConfigurationHostPorts) {
           for (const client of routeBCheckClients)
             hostCheckClients.delete(client);
           codexAdmission.release();
-        }
-      }
-      case "host.run-codex-agent-check": {
-        // Dispatch refuses it for its retired model. Whoever admits it again has
-        // to refuse it while a connector runs, as `hostRefusal` does: it records
-        // the host again, and with that publishes a new approval under it.
-        if (
-          desktopAdmission.occupied("codex-host-task") ||
-          activeProductAgentSession() ||
-          pendingProductAgentTaskId()
-        ) {
-          return configurationFailure("CODEX_HOST_TASK_IN_PROGRESS");
-        }
-        const snapshot = configuration()!.snapshot();
-        if (snapshot.status !== "ready") {
-          return configurationFailure("SETTINGS_UNAVAILABLE");
-        }
-        const selected = snapshot.settings.nativeHosts.codex;
-        if (!selected) {
-          return configurationFailure("CODEX_HOST_NOT_CONFIGURED");
-        }
-        if (
-          !selected.liveVerification ||
-          selected.liveVerification.executableSha256 !==
-            selected.executableSha256 ||
-          selected.liveVerification.schemaSha256 !== selected.schemaSha256 ||
-          selected.liveVerification.buildId !== buildIdentity().buildId
-        ) {
-          return configurationFailure("CODEX_HOST_RECHECK_REQUIRED");
-        }
-        const computerVerification = snapshot.settings.setup.computer.verified;
-        const workspace = computerVerification
-          ? snapshot.settings.computer.workspaces.find(
-              (candidate) =>
-                candidate.workspaceId === computerVerification.workspaceId,
-            )
-          : null;
-        if (
-          !computerVerification ||
-          computerVerification.configRevision !==
-            snapshot.settings.computer.generation ||
-          computerVerification.buildId !== buildIdentity().buildId ||
-          snapshot.settings.setup.computer.reachable !== "reachable" ||
-          snapshot.settings.setup.computer.outcomeUnknown ||
-          !workspace
-        ) {
-          const recorded = await configuration()!.recordCodexAgentFailure(
-            "workspace_not_verified",
-          );
-          if (!recorded.ok) {
-            return ProductConfigurationResultSchema.parse(recorded);
-          }
-          return configurationFailure("CODEX_AGENT_WORKSPACE_NOT_VERIFIED");
-        }
-        const checkKey = JSON.stringify([
-          selected.executablePath,
-          selected.executableSha256,
-          selected.schemaSha256,
-          buildIdentity().buildId,
-          snapshot.settings.computer.computerId,
-          snapshot.settings.computer.generation,
-          workspace.workspaceId,
-        ]);
-        const activeCheck = activeCodexAgentCheck();
-        if (activeCheck && activeCheck.key !== checkKey) {
-          return configurationFailure("CODEX_HOST_TASK_IN_PROGRESS");
-        }
-        // The check carries the authority read above; it holds the transition
-        // reservation until it is active, and refuses when that authority
-        // changed after it was read.
-        const agentAdmission = await desktopAuthority.hold("agent");
-        if (!agentAdmission.held)
-          return configurationFailure(authorityFailure(agentAdmission));
-        const current = configuration()!.snapshot();
-        if (
-          current.status !== "ready" ||
-          current.settings.revision !== snapshot.settings.revision ||
-          desktopAdmission.occupied("codex-host-task")
-        ) {
-          await agentAdmission.release();
-          return configurationFailure("AUTHORITY_CHANGE_IN_PROGRESS");
-        }
-
-        const codexAdmission =
-          desktopAdmission.reserveAdmitted("codex-host-task");
-        let session = activeCodexAgentCheck();
-        let closeSession = false;
-        try {
-          const refused = await codexAdmission.refusal();
-          if (refused) return configurationFailure(refused);
-          let settings = snapshot.settings;
-          // Bound before the closure: the narrowing at the top of this
-          // function does not survive into one.
-          const settingsService = configuration()!;
-          // The reservation covers reading the authority and binding it to the
-          // session that carries it. It closes as soon as that session is
-          // active, on both paths: the poll below binds nothing and can run
-          // for hundreds of cycles.
-          const activation = await activateAgentCheckSession<
-            ActiveCodexAgentCheck,
-            ProductConfigurationResult
-          >(agentAdmission, session, async () => {
-            const probe = await probeCodexHost({
-              executablePath: selected.executablePath,
-              scratchRoot: statePaths().codexHostProbe,
-            });
-            const sameContract =
-              probe.executableSha256 === selected.executableSha256 &&
-              probe.schemaSha256 === selected.schemaSha256 &&
-              probe.version === selected.version &&
-              probe.protocol === selected.protocol;
-            const recordedContract = await settingsService.recordCodexHost({
-              executablePath: probe.executablePath,
-              executableSha256: probe.executableSha256,
-              version: probe.version,
-              protocol: probe.protocol,
-              schemaSha256: probe.schemaSha256,
-              taskSource: probe.taskSource,
-              taskControls: probe.taskControls,
-              buildId: buildIdentity().buildId,
-              selectedPath: selected.executablePath,
-            });
-            if (!recordedContract.ok) {
-              return {
-                active: false,
-                refusal:
-                  ProductConfigurationResultSchema.parse(recordedContract),
-              };
-            }
-            if (!sameContract) {
-              return {
-                active: false,
-                refusal: configurationFailure("CODEX_HOST_RECHECK_REQUIRED"),
-              };
-            }
-            if (recordedContract.snapshot.status !== "ready") {
-              return {
-                active: false,
-                refusal: configurationFailure("SETTINGS_UNAVAILABLE"),
-              };
-            }
-            settings = recordedContract.snapshot.settings;
-            const runtimeRoot = await codexHostRuntimeRoot();
-            const client = await launchCodexAppServer({
-              executablePath: selected.executablePath,
-              cwd: runtimeRoot,
-              homePath: await codexHostProcessHomePath(),
-              tempPath: tempPath(),
-              clientVersion: buildIdentity().version,
-              toolProfile: "native-agent",
-              ...(await codexHostHomeOption()),
-            });
-            const host = new CodexNativeAgentHost(
-              client,
-              {
-                model: "gpt-6-astra",
-                runtimeRoot,
-                spawnTimeoutMs: 120_000,
-                waitTimeoutMs: 250,
-                pollIntervalMs: 25,
-                nonce: randomUUID,
-                now: () => Date.now(),
-              },
-              new CodexAgentWorkspaceProbe(
-                settings,
-                codexAgentCheckWorkspace(settings),
-                () => Date.now(),
-              ),
-            );
-            const started: ActiveCodexAgentCheck = {
-              key: checkKey,
-              client,
-              host,
-              boundedRunningObserved: false,
-            };
-            setActiveCodexAgentCheck(started);
-            return { active: true, session: started };
-          });
-          if (!activation.active) return activation.refusal;
-          session = activation.session;
-
-          const check = await runCodexNativeAgentCheck({
-            host: session.host,
-            assignments: new PrivateAssignmentStore({
-              root: statePaths().codexAgentAssignments,
-            }),
-            settings,
-            workspaceId: workspace.workspaceId,
-            executableSha256: selected.executableSha256,
-            schemaSha256: selected.schemaSha256,
-            buildId: buildIdentity().buildId,
-            now: () => Date.now(),
-            pause: async () => {
-              await delay(25);
-            },
-            maximumWaitCycles: 480,
-            boundedRunningObserved: session.boundedRunningObserved,
-          });
-          if (check.status === "completed") {
-            const { kind: _kind, ...evidence } = check.evidence;
-            const recorded =
-              await configuration()!.recordCodexAgentVerification(evidence);
-            closeSession = true;
-            if (!recorded.ok) {
-              return ProductConfigurationResultSchema.parse(recorded);
-            }
-            return ProductConfigurationResultSchema.parse({
-              ...recorded,
-              evidence: check.evidence,
-            });
-          }
-          if (check.status === "running") {
-            setActiveCodexAgentCheck({
-              ...session,
-              boundedRunningObserved: true,
-            });
-            const recorded =
-              await configuration()!.recordCodexAgentFailure("running");
-            if (!recorded.ok) {
-              return ProductConfigurationResultSchema.parse(recorded);
-            }
-            return configurationFailure("CODEX_AGENT_STILL_RUNNING");
-          }
-          closeSession = true;
-          const recorded = await configuration()!.recordCodexAgentFailure(
-            check.status === "workspace_not_verified"
-              ? "workspace_not_verified"
-              : check.status === "outcome_unknown"
-                ? "outcome_unknown"
-                : "failed",
-          );
-          if (!recorded.ok) {
-            return ProductConfigurationResultSchema.parse(recorded);
-          }
-          return configurationFailure(
-            check.status === "workspace_not_verified"
-              ? "CODEX_AGENT_WORKSPACE_NOT_VERIFIED"
-              : check.status === "outcome_unknown"
-                ? "CODEX_AGENT_LIVE_OUTCOME_UNKNOWN"
-                : "CODEX_AGENT_LIVE_FAILED",
-          );
-        } catch {
-          closeSession = true;
-          const outcomeUnknown = session !== null;
-          const recorded = await configuration()!.recordCodexAgentFailure(
-            outcomeUnknown ? "outcome_unknown" : "failed",
-          );
-          if (!recorded.ok) {
-            return ProductConfigurationResultSchema.parse(recorded);
-          }
-          return configurationFailure(
-            outcomeUnknown
-              ? "CODEX_AGENT_LIVE_OUTCOME_UNKNOWN"
-              : "CODEX_AGENT_LIVE_FAILED",
-          );
-        } finally {
-          if (closeSession && session) {
-            session.host.dispose();
-            await session.client.close().catch(() => undefined);
-            if (activeCodexAgentCheck() === session) {
-              setActiveCodexAgentCheck(null);
-            }
-          }
-          codexAdmission.release();
-          await agentAdmission.release();
         }
       }
       case "host.remove-codex":

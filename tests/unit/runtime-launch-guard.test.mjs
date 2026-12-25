@@ -49,16 +49,13 @@ const issue = (result, prefix) =>
   result.issues.some((x) => x.startsWith(prefix));
 
 describe("semantic runtime launch ratchet", () => {
-  it("retains both unresolved Python callsites by function, not a zero-Python assertion", () => {
+  it("declares no callsite that still needs Python", () => {
     const rows = RUNTIME_LAUNCH_MANIFEST.launches.filter((row) =>
       ["legacy-python-active", "go-with-legacy-python"].includes(
         row.classification,
       ),
     );
-    expect(rows.map((row) => `${row.file}:${row.symbol}`).sort()).toEqual([
-      "src/modules/computer/infra/native/readonly.ts:runHelper",
-      "src/modules/computer/infra/native/snapshot.ts:spawnSnapshotHelper",
-    ]);
+    expect(rows.map((row) => `${row.file}:${row.symbol}`)).toEqual([]);
     // The update helper and the slot-binding publisher are the attested Go
     // executable alone; neither has an interpreter, so each row names only the
     // Go resource.

@@ -205,10 +205,9 @@ document ([how the desktop asks](settings.md#how-the-desktop-asks)).
 | A settings or folder command that changes authority (`configuration/authority.ts`) | One `computer.authority.change`                                            |
 | The key change, also inside save-and-connect                                       | `computer.custody.configure`, under the reservation of the custody service |
 | The launch drift scan (`configuration/workspace.ts`)                               | `computer.folder.withdraw`, which holds the authority itself               |
-| Agent admission (`configuration/host.ts`, `task/agent.ts`)                         | `computer.authority.hold`, kind `agent`, and a release                     |
 | Installed update (`update/host.ts`)                                                | `computer.authority.hold`, kind `update`, and a release                    |
 | Health check, app choice and deep test                                             | `computer.authority.hold`, kind `check`                                    |
-| Quit, installed update, Agent and a settings command under way                     | `computer.desktop.facts`, pushed when they change                          |
+| Quit, installed update, a stored Agent and a settings command under way            | `computer.desktop.facts`, pushed when they change                          |
 | ChatGPT tasks, Codex host tasks and page edits (`host/admission.ts`)               | `computer.desktop.enter` and `leave`                                       |
 
 `configuration/request.ts` runs one command of the window: it is refused after
@@ -225,6 +224,30 @@ installed update holds it, `Change`, `Reserve` and a choice of a folder answer
 `AUTHORITY_CHANGE_IN_PROGRESS` and end nothing. What was admitted before goes on
 to its end, and an update that is called off opens the admission again. `Hold`
 does not refuse, because an update that a Quit applies is held after it.
+
+The hold of an update asks first for what Go counts of the desktop: over a task,
+an edit or a settings request under way, and before the first push, it is refused
+with `UPDATE_WORK_PENDING` and takes nothing. So it is over a change that the
+connector makes, and over a command that runs on after its start was answered.
+Granted, it admits no task and no edit until it is released, and a change or a
+command of the connector and a record in the settings are refused with
+`AUTHORITY_CHANGE_IN_PROGRESS`; reads go on. The two exclude each other in one
+step (`Work` and `Quiet` of the host service), and the commands are counted after
+it.
+
+Over a desktop that closed before it asked, the hold is granted over changes and
+commands of the connector. Quit ends them, and the way back to the earlier version
+closes first so that a command cannot keep the owner on this one. The update's Stop
+then waits up to five seconds, and no longer than the Quit, until every command has
+ended: its result is kept, or its supervisor is known to have ended. Where that is
+not confirmed the update of a Quit is put off (`CONNECTOR_STOP_UNCONFIRMED`); a
+restore goes on.
+
+The desktop asks for an update before it closes, so that one that has to wait
+disturbs no work, and tells Go before that of all that ended. Only the
+desktop knows, and refuses itself, a request in flight, an open preview, a start
+or a check of the Codex host or the connector, an Agent and an engine that is
+being replaced (`updateBlocker`).
 
 The desktop keeps no reservation of its own. What stays there admits its own work
 only: Quit and an installed update close it, and the window sends one connector
@@ -284,7 +307,9 @@ same.
   answer is `entered`, `busy` or `closed`; only `entered` entered anything.
 - A quiet drain takes `Quiet` under the same lock as the entries: only where
   nothing is entered and no Agent or configuration request is under way, and
-  until the stop and its record end every new entry is `busy`.
+  until the stop and its record end every new entry is `busy`. The hold of an
+  update takes the same quiet, also over a closed desktop; the desktop answers
+  for an Agent itself.
 - The three methods are not `Concurrent`: they are served in the order they were
   sent and never refused for backpressure. Their handlers never block, but each is
   served after every earlier request that is not `Concurrent`, so a long call must

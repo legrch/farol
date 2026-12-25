@@ -42,13 +42,11 @@ slot-binding publication. It stays in the tree as the behavioural reference of t
 entries and in the package under the [bridge rule](../installed-update-helper.md#retiring-the-python-helper-bridge-rule):
 installed predecessors verify a target's exact resource set, so the file leaves the
 package only after a release with the tolerant verifier has been installed.
-`resources/native/safe_open.py` is still dispatched by the readonly workspace (including
-the Codex agent probe and the development MCP proof) and the snapshot helper. Those two
-helper-dispatch sites remain inventoried. Both resources remain packaged. `update-archive.py` is a Go executable
+`resources/native/safe_open.py` is dispatched by nothing either: its last callers, the
+TypeScript workspace reader and the Codex agent check, were removed. It stays packaged
+as `computer-safe-open.py` because the verifier of 0.5.29 pins its bytes
+(`tooling/native-helper-contract.mjs`). `update-archive.py` is a Go executable
 under a historical resource name, not an interpreter script.
-
-The Codex agent check lists through the Go settings list in a Go-aware build and
-never falls back to Python.
 
 Electron supplies its bundled Node runtime. Go/compiler/npm/CLT development tools
 and Python build/test/maintenance scripts are separate from the installed app.

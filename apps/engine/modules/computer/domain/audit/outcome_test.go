@@ -165,7 +165,6 @@ func TestTheAnswersTheDesktopNamedStaySo(t *testing.T) {
 		{value: `{"kind":"completed","code":"PHYSICAL_SEND_ACKNOWLEDGED"}`, rejected: true, outcome: unknown, code: "PHYSICAL_SEND_ACKNOWLEDGED"},
 		{value: `{}`, rejected: true, outcome: unknown, code: outcomeUnknown},
 		{value: `{"code":"CONNECTOR_STOP_UNCONFIRMED"}`, rejected: true, outcome: unknown, code: "CONNECTOR_STOP_UNCONFIRMED"},
-		{value: `{"code":"COMPUTER_MCP_INSTANCE_CLEANUP_UNVERIFIED","state":"outcome_unknown"}`, rejected: true, outcome: unknown, code: "COMPUTER_MCP_INSTANCE_CLEANUP_UNVERIFIED"},
 		{value: `{"code":"COMPUTER_MCP_SHELL_CLEANUP_UNVERIFIED","state":"outcome_unknown"}`, rejected: true, outcome: unknown, code: "COMPUTER_MCP_SHELL_CLEANUP_UNVERIFIED"},
 		{value: `{"code":"COMPUTER_MCP_LIFECYCLE_STOP_UNVERIFIED","state":"outcome_unknown"}`, rejected: true, outcome: unknown, code: "COMPUTER_MCP_LIFECYCLE_STOP_UNVERIFIED"},
 		{value: `{"code":"COMPUTER_MCP_LIFECYCLE_UNVERIFIED","state":"outcome_unknown"}`, rejected: true, outcome: unknown, code: "COMPUTER_MCP_LIFECYCLE_UNVERIFIED"},

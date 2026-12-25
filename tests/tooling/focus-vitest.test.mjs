@@ -108,14 +108,14 @@ describe("a focused Vitest run on Linux", () => {
 
   it("puts the filters where no flag can take one for its value", () => {
     const { runs } = focusRuns(
-      ["lock-flags", "readonly.test", "--silent"],
+      ["lock-flags", "build-provenance", "--silent"],
       files,
     );
-    const mixed = "src/modules/computer/infra/native/readonly.test.ts";
+    const mixed = "tests/integration/build-provenance.test.mjs";
     expect(runs.map((run) => run.args.slice(0, 4))).toContainEqual([
       "run",
       "lock-flags",
-      "readonly.test",
+      "build-provenance",
       "--silent",
     ]);
     expect(runs.map((run) => run.args.slice(0, 3))).toContainEqual([
@@ -181,11 +181,11 @@ describe("a focused Vitest run on Linux", () => {
 
   it("fails where no selected case ran", { timeout: 90_000 }, () => {
     const left = cloudMixedFiles.find((entry) =>
-      entry.file.endsWith("native/readonly.test.ts"),
+      entry.file.endsWith("build-provenance.test.mjs"),
     ).excludedTests[0];
     for (const args of [
       // Only a case that is left out on Linux.
-      ["native/readonly.test", "-t", left],
+      ["build-provenance", "-t", left],
       ["tests/unit/lock-flags", "-t", "no such case"],
       ["unregistered-app-copy"],
     ]) {
@@ -197,7 +197,7 @@ describe("a focused Vitest run on Linux", () => {
 
   it("keeps the caller's flags and narrows a mixed file's cases further", () => {
     const { runs } = focusRuns(
-      ["readonly.test", "-t", "attests|reads", "--retry", "0"],
+      ["build-provenance", "-t", "finds|reads", "--retry", "0"],
       files,
     );
     for (const run of runs) {
@@ -205,14 +205,13 @@ describe("a focused Vitest run on Linux", () => {
       expect(run.args).not.toContain("-t");
     }
     const listed = cloudMixedFiles.find(
-      (entry) =>
-        entry.file === "src/modules/computer/infra/native/readonly.test.ts",
+      (entry) => entry.file === "tests/integration/build-provenance.test.mjs",
     );
     const own = runs.find((run) => run.files[0] === listed.file);
     const pattern = new RegExp(patternOf(own));
-    expect(pattern.test("readonly reads a file")).toBe(true);
-    expect(pattern.test("readonly writes a file")).toBe(false);
-    expect(pattern.test(`readonly ${listed.excludedTests[0]}`)).toBe(false);
+    expect(pattern.test("provenance reads a file")).toBe(true);
+    expect(pattern.test("provenance writes a file")).toBe(false);
+    expect(pattern.test(`provenance ${listed.excludedTests[0]}`)).toBe(false);
     const suite = new RegExp(narrowPattern("^Go launch ", "b"));
     expect(suite.test("Go launch a then b")).toBe(true);
     expect(suite.test("Other a then b")).toBe(false);

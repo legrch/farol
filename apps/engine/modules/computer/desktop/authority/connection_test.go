@@ -2,43 +2,41 @@ package authority
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"testing/synctest"
-
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 )
 
 func TestAHoldEndsOnceWithItsReleaseOrItsConnection(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		holds := NewHolds()
-		var ended []bool
-		release := func(r service.Released) { ended = append(ended, r.AgentRunning) }
+		var ended []string
+		release := func(id string) func() { return func() { ended = append(ended, id) } }
 		connection, end := context.WithCancel(t.Context())
 		other, leave := context.WithCancel(t.Context())
 		defer leave()
-		holds.Keep(connection, "a", release)
-		holds.Keep(connection, "b", release)
+		holds.Keep(connection, "a", release("a"))
+		holds.Keep(connection, "b", release("b"))
 
-		holds.Release(other, "a", false)
-		holds.Release(connection, "none", false)
+		holds.Release(other, "a")
+		holds.Release(connection, "none")
 		if len(ended) != 0 {
 			t.Fatal("released by nobody that holds it", ended)
 		}
-		holds.Release(connection, "a", false)
-		holds.Release(connection, "a", true)
-		if len(ended) != 1 || ended[0] {
+		holds.Release(connection, "a")
+		holds.Release(connection, "a")
+		if !slices.Equal(ended, []string{"a"}) {
 			t.Fatal(ended)
 		}
-		// Nobody said that the Agent of the other ended, so it runs.
 		end()
 		synctest.Wait()
-		if len(ended) != 2 || !ended[1] {
+		if !slices.Equal(ended, []string{"a", "b"}) {
 			t.Fatal(ended)
 		}
 		// One taken for a connection that is over is given back at once.
-		holds.Keep(connection, "c", release)
+		holds.Keep(connection, "c", release("c"))
 		synctest.Wait()
-		if len(ended) != 3 || len(holds.held) != 0 {
+		if !slices.Equal(ended, []string{"a", "b", "c"}) || len(holds.held) != 0 {
 			t.Fatal(ended, holds.held)
 		}
 	})

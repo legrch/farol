@@ -16,7 +16,6 @@ import {
   Sha256Schema,
 } from "./scalar.ts";
 import {
-  CodexAgentVerificationFieldsSchema,
   CodexHostCapabilitiesSchema,
   CodexHostSelectionSchema,
 } from "./codex.ts";
@@ -210,9 +209,6 @@ export const ProductConfigurationEvidenceSchema = z.discriminatedUnion("kind", [
     workspaceId: IdentifierSchema.nullable(),
     challengeSha256: Sha256Schema,
     receiptSha256: Sha256Schema,
-  }),
-  CodexAgentVerificationFieldsSchema.extend({
-    kind: z.literal("host.codex-agent-lineage"),
   }),
   z.strictObject({
     kind: z.literal("chatgpt.readiness"),

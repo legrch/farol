@@ -247,7 +247,8 @@ describe("conversation slice", () => {
       const running = s.handler.configureConversation(follow);
       await vi.waitFor(() => expect(s.page).toHaveBeenCalledOnce());
       expect(s.enter).toHaveBeenCalledWith("chatgpt-task");
-      expect(s.admission.updateBlocker(true)).toBe("UPDATE_WORK_PENDING");
+      // Go has it, and an update asks Go.
+      await s.admission.settled();
       expect(leave).not.toHaveBeenCalled();
       // One turn at a time.
       expect(failureOf(await s.handler.configureConversation(follow))).toBe(
@@ -256,7 +257,7 @@ describe("conversation slice", () => {
       fail();
       expect(failureOf(await running)).toBe("CHATGPT_CONVERSATION_UNCONFIRMED");
       expect(s.page).toHaveBeenCalledOnce();
-      expect(s.admission.updateBlocker(true)).toBeNull();
+      await s.admission.settled();
       expect(leave).toHaveBeenCalledOnce();
     });
   });

@@ -93,7 +93,7 @@ export type InstalledUpdateHostPorts = Readonly<{
   configurationChanged(): void;
   admission: Pick<
     DesktopAdmission,
-    "quitInProgress" | "updateBlocker" | "enterUpdate" | "told"
+    "quitInProgress" | "updateBlocker" | "settled" | "enterUpdate" | "told"
   >;
   configuration(): Pick<ProductConfigurationService, "snapshot"> | null;
   authority: Pick<DesktopAuthority, "hold">;
@@ -254,6 +254,7 @@ export function createInstalledUpdateHost(host: InstalledUpdateHostPorts) {
           confirmation?: Parameters<
             InstalledUpdateRuntimeOptions["acquireAdmission"]
           >[2],
+          restoring?: true,
         ) => {
           // Only the host's original preparation may borrow the Quit admission.
           // New IPC work remains fenced by quitInProgress throughout preparation.
@@ -262,37 +263,79 @@ export function createInstalledUpdateHost(host: InstalledUpdateHostPorts) {
               ? !host.admission.quitInProgress
               : host.admission.quitInProgress &&
                 quitUpdatePreparation.admissionAllowed(quit);
-          const blocker = host.admission.updateBlocker(admissionCurrent());
-          if (blocker) return { ok: false, code: blocker };
-          const snapshot = host.configuration()?.snapshot();
-          if (!snapshot || snapshot.status !== "ready")
-            return { ok: false, code: "UPDATE_STATE_UNREADABLE" };
-          const taskClaim = host.taskMutations().tryEnter();
-          if (!taskClaim) return { ok: false, code: "UPDATE_WORK_PENDING" };
-          // The desktop closes before anything is awaited, and Go before the
-          // hold: nothing new is admitted on either side from here.
-          const updateAdmission = host.admission.enterUpdate();
-          if (!updateAdmission) {
-            taskClaim.release();
-            return { ok: false, code: "UPDATE_WORK_PENDING" };
-          }
-          // Hide embedded input before any asynchronous probe; IPC and configuration
-          // admission above stay reserved through the final helper handoff.
-          host.applyLayout();
-          // A question that is lost proves nothing, so the update waits; it is no
-          // reason for this desktop to stay closed.
-          const held = await host.authority.hold("update").catch(() => null);
-          const transition = held?.held ? held : null;
-          if (
-            !transition ||
-            !(await host.admission.told().catch(() => false))
-          ) {
-            await transition?.release().catch(() => undefined);
-            taskClaim.release();
-            updateAdmission.release();
+          const settings = () => {
+            const snapshot = host.configuration()?.snapshot();
+            return snapshot?.status === "ready" ? snapshot.settings : null;
+          };
+          const blocked = () =>
+            host.admission.updateBlocker(admissionCurrent()) ??
+            (settings() ? null : "UPDATE_STATE_UNREADABLE");
+          const before = blocked();
+          if (before) return { ok: false, code: before };
+          const close = () => {
+            const taskClaim = host.taskMutations().tryEnter();
+            if (!taskClaim) return null;
+            const updateAdmission = host.admission.enterUpdate();
+            if (!updateAdmission) {
+              taskClaim.release();
+              return null;
+            }
+            // Hide embedded input before any asynchronous probe; IPC and
+            // configuration admission stay reserved through the final helper
+            // handoff.
             host.applyLayout();
+            return { taskClaim, updateAdmission };
+          };
+          const reopen = (from: ReturnType<typeof close>) => {
+            if (!from) return;
+            from.taskClaim.release();
+            from.updateAdmission.release();
+            host.applyLayout();
+          };
+          const told = () => host.admission.told().catch(() => false);
+          // Go is asked before the desktop closes, so that an update that has to
+          // wait disturbs no work. It refuses over a task, an edit, a command or a
+          // settings request under way, and admits none from its answer on. A
+          // question that is lost proves nothing, so the update waits.
+          //
+          // It does not refuse a closed desktop over a command: Quit ends it, and
+          // so does the way back to the earlier version, which closes first.
+          const early = restoring ? close() : null;
+          if (restoring && !early)
+            return { ok: false, code: "UPDATE_WORK_PENDING" };
+          const transition = await host.admission
+            .settled()
+            .then(told)
+            .then((heard) => (heard ? host.authority.hold("update") : null))
+            .catch(() => null);
+          if (!transition?.held) {
+            reopen(early);
             return { ok: false, code: "UPDATE_WORK_PENDING" };
           }
+          const refuse = async (
+            code: string,
+            from: ReturnType<typeof close> = early,
+          ) => {
+            await transition.release().catch(() => undefined);
+            reopen(from);
+            return { ok: false as const, code };
+          };
+          // What only the desktop knows may have changed while Go was asked, unless
+          // it was closed meanwhile. From here to the closing nothing is awaited.
+          const meanwhile = early
+            ? admissionCurrent()
+              ? null
+              : "UPDATE_WORK_PENDING"
+            : blocked();
+          if (meanwhile) return refuse(meanwhile);
+          const approved = settings();
+          if (!approved) return refuse("UPDATE_STATE_UNREADABLE");
+          const closed = early ?? close();
+          if (!closed) return refuse("UPDATE_WORK_PENDING");
+          const { taskClaim, updateAdmission } = closed;
+          // A lost answer is no reason for this desktop to stay closed.
+          if (!early && !(await told()))
+            return refuse("UPDATE_WORK_PENDING", closed);
           const handedOff = handedOffBlocker(transition.handedOff);
           const browserAdmissions: Array<
             Extract<
@@ -427,15 +470,13 @@ export function createInstalledUpdateHost(host: InstalledUpdateHostPorts) {
             const drained = await drainInstalledComputer({
               root: host.launchRoot(),
               drained: (work) => host.drained(work),
-              settings: snapshot.settings,
+              settings: approved,
               ...(quit ? { deadlineAt: quit.deadlineAt } : {}),
               desktopWorkSettled,
               stillCurrent: () => {
-                const current = host.configuration()?.snapshot();
                 return (
                   admissionCurrent() &&
-                  current?.status === "ready" &&
-                  current.settings.revision === snapshot.settings.revision
+                  settings()?.revision === approved.revision
                 );
               },
               stopOwnedClients: async () => {

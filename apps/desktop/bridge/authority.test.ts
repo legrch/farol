@@ -148,17 +148,14 @@ describe("a hold of the authority on the pipe", () => {
   const granted = { status: "done", id: "hold-1", state: state("4") };
   const freed = answers({ status: "done", state: state("4") });
 
-  it("is released once, with what the caller says of the Agent", async () => {
+  it("is released once", async () => {
     const h = harness(answers(granted), freed);
-    const held = await holdAuthority(h.link, "agent", lapsed);
+    const held = await holdAuthority(h.link, "update", lapsed);
     if (!held.held) throw new Error("not held");
-    await Promise.all([held.release(true), held.release(false)]);
+    await Promise.all([held.release(), held.release()]);
     expect(h.calls).toEqual([
-      { method: "computer.authority.hold", body: { kind: "agent" } },
-      {
-        method: "computer.authority.release",
-        body: { id: "hold-1", agentRunning: true },
-      },
+      { method: "computer.authority.hold", body: { kind: "update" } },
+      { method: "computer.authority.release", body: { id: "hold-1" } },
     ]);
   });
 
@@ -179,7 +176,7 @@ describe("a hold of the authority on the pipe", () => {
         state: state("4"),
       }),
     );
-    await expect(holdAuthority(h.link, "agent", lapsed)).resolves.toEqual({
+    await expect(holdAuthority(h.link, "update", lapsed)).resolves.toEqual({
       held: false,
       status: "refused",
       code: "AUTHORITY_CHANGE_IN_PROGRESS",
@@ -213,16 +210,16 @@ describe("a hold of the authority on the pipe", () => {
       late = options.late;
       throw new ReadExpiredError();
     }, freed);
-    const lapsed = vi.fn((release: Held["release"]) => void release(true));
-    await expect(holdAuthority(h.link, "agent", lapsed)).resolves.toMatchObject(
-      { held: false, status: "unknown" },
-    );
+    const lapsed = vi.fn((release: Held["release"]) => void release());
+    await expect(
+      holdAuthority(h.link, "update", lapsed),
+    ).resolves.toMatchObject({ held: false, status: "unknown" });
     expect(lapsed).not.toHaveBeenCalled();
     late!(outcome(asked!, { data: granted as unknown as Json }));
     await Promise.resolve();
     expect(h.calls.at(-1)).toEqual({
       method: "computer.authority.release",
-      body: { id: "hold-1", agentRunning: true },
+      body: { id: "hold-1" },
     });
     expect(h.calls).toHaveLength(2);
   });

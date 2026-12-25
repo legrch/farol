@@ -112,6 +112,43 @@ const killAll = (found: readonly Readonly<{ pid: number }>[]) => {
 const read = (file: string) =>
   fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null;
 
+/** What may ask GitHub for its releases: a launch, or a check of the owner in
+ * it. `bare` is a launch that began without a baseline, `from` a place in the
+ * trace. */
+type Asking = Readonly<{
+  who: string;
+  launch: number;
+  bare: boolean;
+  from: number;
+}>;
+
+/**
+ * Each of them searches once, whatever another one left unused. The first
+ * search of a bare launch also looks up the release that it is itself
+ * (docs/installed-update-runtime.md): that request comes before its record.
+ */
+function repeated(trace: readonly string[], askings: readonly Asking[]) {
+  return askings.flatMap(({ who, launch, bare, from }, at) => {
+    const next = askings[at + 1];
+    const to = next?.launch === launch ? next.from : trace.length;
+    const app = `app${launch} `;
+    const adopted = trace.findIndex((line) =>
+      line.startsWith(`${app}rename installed-updates/adopted-baseline.json `),
+    );
+    const found = { lookups: 0, searches: 0 };
+    for (let place = from; place < to; place++) {
+      if (!trace[place]!.startsWith(`${app}request releases?`)) continue;
+      if (bare && (adopted < 0 || place < adopted)) found.lookups++;
+      else found.searches++;
+    }
+    return found.lookups > 1 || found.searches > 1
+      ? [
+          `${who} asked GitHub again, trace ${from} to ${to}: ${JSON.stringify(found)}`,
+        ]
+      : [];
+  });
+}
+
 /**
  * The owner: opens Farol when nothing is on the screen, as LaunchServices does
  * when the helper asked for it, and presses only what the window offers, until
@@ -133,7 +170,7 @@ async function owner(
   let pending = kill !== undefined;
   let app: App | null = null;
   let consumed = 0;
-  let searches = 0;
+  const askings: Asking[] = [];
   let downloads = 0;
   let restarts = 0;
   let checks = 0;
@@ -148,6 +185,13 @@ async function owner(
   let installed = "old";
   const press = (to: App, command: object) => {
     said.push(JSON.stringify(command));
+    const last = askings.at(-1)!;
+    if (said.at(-1) === '{"kind":"check"}')
+      askings.push({
+        ...last,
+        who: `check ${askings.filter((one) => one.launch === last.launch).length} of launch ${last.launch}`,
+        from: mac.trace().length,
+      });
     return to.command(command);
   };
   for (;;) {
@@ -177,13 +221,15 @@ async function owner(
           break;
         }
       }
-      // A launch searches once. One without a baseline first looks up the release
-      // it is itself (docs/installed-update-runtime.md).
-      const may = fs.existsSync(
-        path.join(mac.profile, "installed-updates/adopted-baseline.json"),
-      )
-        ? 1
-        : 2;
+      const launch = (askings.at(-1)?.launch ?? 0) + 1;
+      const begins: Asking = {
+        who: `launch ${launch}`,
+        launch,
+        bare: !fs.existsSync(
+          path.join(mac.profile, "installed-updates/adopted-baseline.json"),
+        ),
+        from: mac.trace().length,
+      };
       const opened = mac.opened()[consumed];
       if (opened) {
         consumed++;
@@ -193,7 +239,7 @@ async function owner(
         await delay(20);
         continue;
       }
-      searches += may;
+      askings.push(begins);
       continue;
     }
     if (!app.messages.some((message) => message.started)) {
@@ -300,13 +346,7 @@ async function owner(
     wrong.push(`${exchanges.length} exchanges for ${restarts} Restarts`);
   if (mac.opened().length > restarts)
     wrong.push(`${mac.opened().length} opens for ${restarts} Restarts`);
-  // After its launch only the owner's check searches.
-  searches += said.filter((command) => command === '{"kind":"check"}').length;
-  const searched = mac
-    .requests()
-    .filter((url) => /\/releases\?/u.test(url)).length;
-  if (searched > searches)
-    wrong.push(`${searched} searches, ${searches} called for`);
+  wrong.push(...repeated(trace, askings));
   const fetched = mac.requests().filter((url) => url.endsWith(".zip")).length;
   if (fetched > downloads)
     wrong.push(`${fetched} downloads, ${downloads} asked for`);
@@ -324,6 +364,44 @@ const ENOUGH_FAILURES = 5;
 
 let built: Desk;
 const desk_ = (release: "old" | "new") => built.images[release];
+
+// One search for every launch and check in all, and still launch 2 repeats one.
+it("sees a repeated search behind a launch that was killed before its own", () => {
+  const search = (launch: number, nth: number) =>
+    `app${launch} request releases?per_page=100 ${nth}`;
+  const record = "app2 rename installed-updates/adopted-baseline.json 1";
+  const asking = (
+    who: string,
+    launch: number,
+    bare: boolean,
+    from: number,
+  ) => ({
+    who,
+    launch,
+    bare,
+    from,
+  });
+  const trace = [
+    "app1 mkdir installed-updates 1",
+    search(2, 1),
+    record,
+    search(2, 2),
+    search(2, 3),
+    search(3, 1),
+    search(3, 2),
+  ];
+  const askings = [
+    asking("launch 1", 1, true, 0),
+    asking("launch 2", 2, true, 1),
+    asking("launch 3", 3, false, 5),
+    asking("check 1 of launch 3", 3, false, 6),
+  ];
+  expect(repeated(trace, askings)).toEqual([
+    'launch 2 asked GitHub again, trace 1 to 7: {"lookups":1,"searches":2}',
+  ]);
+  const once = trace.map((line, at) => (at === 4 ? "app2 other 1" : line));
+  expect(repeated(once, askings)).toEqual([]);
+});
 
 describe.runIf(process.platform === "linux")("an installed update", () => {
   let directory = "";

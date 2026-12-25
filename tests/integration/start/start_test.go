@@ -474,6 +474,7 @@ func (d *desktop) Reference(context.Context) (string, bool, error) {
 func (d *desktop) Clear(context.Context) error { return d.port("receipt-clear") }
 
 func (d *desktop) Closed() bool      { return d.closed }
+func (d *desktop) Quitting() bool    { return false }
 func (d *desktop) AgentActive() bool { return false }
 func (d *desktop) Configuring() bool { return false }
 func (d *desktop) Fresh() bool       { return d.row.Setup.Fresh }
