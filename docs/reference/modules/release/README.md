@@ -107,6 +107,14 @@ nothing is sent without present consent.
 It also publishes the same transfer counts once, where TypeScript publishes each
 repeat of the final count.
 
+A refused search or download may name the end of the limit it met (`retryAt`).
+Until then no check asks anything, the owner's own included, and the failed view
+carries the time. The limit is one lifetime's, like the timer's interval. A ready
+view says `installsByItself` while the timer will install it: the choice covers
+installing, Later was not chosen in this lifetime, and a block, if any, precedes
+installer dispatch. TypeScript says it only to a caller that sets
+`reportsSelfInstall`.
+
 The Go test also names the rows that belong to a later decoder, because their
 values have no Go type. The table is also replayed through the service, with the
 same rows and the same differences.

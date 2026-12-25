@@ -21,9 +21,11 @@ type View struct {
 	CheckedAt        int64
 	Version          string
 	Deferred         bool
+	InstallsByItself bool // Ready: the timer will install it
 	BlockedBy        string
 	Code             string
 	RecoveryRequired bool
+	RetryAt          int64 // Failed: the end of the limit it met, zero for none
 	RollbackVersion  string
 	Notes            string
 	Noticed          bool
@@ -33,9 +35,11 @@ type View struct {
 	OnQuit           Preference // present when the lifetime reads it
 }
 
-// View returns the public view with the preferences this lifetime reads.
+// View returns the public view with the preferences this lifetime reads and
+// whether the timer will install a ready package.
 func (s State) View() View {
 	view := s.view
+	view.InstallsByItself = s.installsByItself()
 	if s.ports.ReadAutomatic {
 		view.Automatic = s.automatic
 	}

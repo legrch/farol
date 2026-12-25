@@ -189,7 +189,12 @@ function phaseView(view: ReleaseUpdateView): UpdateView {
       };
       return view.phase === "available"
         ? { phase: "available", ...shared }
-        : { phase: "ready", blockedBy: view.blockedBy ?? null, ...shared };
+        : {
+            phase: "ready",
+            blockedBy: view.blockedBy ?? null,
+            ...(view.installsByItself ? { installsByItself: true } : {}),
+            ...shared,
+          };
     }
     case "applying":
       return { phase: "applying", version };
@@ -198,6 +203,9 @@ function phaseView(view: ReleaseUpdateView): UpdateView {
         phase: "failed",
         code: view.code ?? "UPDATE_UNCLASSIFIED",
         recoveryRequired: view.recoveryRequired === true,
+        ...(view.retryAt === undefined
+          ? {}
+          : { retryAt: Number(view.retryAt) }),
         ...text("rollbackVersion", view.rollbackVersion),
         ...notice,
       };
@@ -251,6 +259,15 @@ function failure(result: unknown): Json {
           ? "not-required"
           : null;
   return recovery ? { result: "refused", code: value.code, recovery } : LOST;
+}
+
+/** A refused search or download, with the end of the limit it met. */
+function limited(result: { ok: false; retryAt?: number }): Json {
+  const refused = failure(result);
+  const end = result.retryAt;
+  return refused !== LOST && Number.isSafeInteger(end) && end! >= 0
+    ? { ...(refused as object), retryAt: String(end) }
+    : refused;
 }
 
 const acknowledged = (result: unknown): Json =>
@@ -1184,7 +1201,7 @@ export class UpdateDriver {
       }
       case "discover": {
         const found = await ports.discover();
-        if (!found.ok) return failure(found);
+        if (!found.ok) return limited(found);
         if (!found.available)
           return { result: "found", found: { available: false } };
         return {
@@ -1338,7 +1355,7 @@ export class UpdateDriver {
   ): Json {
     return result.ok
       ? { result: "staged", package: this.keep(result.update) }
-      : failure(result);
+      : limited(result);
   }
 
   // At most one progress request is out and the newest value waits for it; the
@@ -1409,6 +1426,11 @@ export class UpdateDriver {
     const before = JSON.stringify(this.snapshot());
     this.forget(untouched);
     const idle = untouched || JSON.stringify(this.snapshot()) === before;
+    // The timer asks Go, so nothing installs a ready package now.
+    if (this.view.phase === "ready") {
+      const { installsByItself, ...left } = this.view;
+      this.view = left;
+    }
     if (this.isClosing()) return;
     // Where the loss left nothing unknown and no helper took over, a shown
     // button would do nothing and settle as applied.

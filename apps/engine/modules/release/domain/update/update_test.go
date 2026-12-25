@@ -282,6 +282,9 @@ func decodeAnswer(port EffectKind, value any) (Answer, error) {
 				refused.Recovery = Required
 			}
 		}
+		if port == Discover || port == Transfer || port == Import {
+			refused.RetryAt = r.integer("retryAt")
+		}
 		return refused, r.close()
 	}
 	switch port {
@@ -395,11 +398,17 @@ func renderView(view View) map[string]any {
 		if view.Phase == Ready {
 			out["blockedBy"] = orNull(view.BlockedBy)
 		}
+		if view.InstallsByItself {
+			out["installsByItself"] = true
+		}
 		optional("notes", view.Notes)
 	case Applying:
 		out["version"] = view.Version
 	case Failed:
 		out["code"], out["recoveryRequired"] = view.Code, view.RecoveryRequired
+		if view.RetryAt != 0 {
+			out["retryAt"] = view.RetryAt
+		}
 		optional("rollbackVersion", view.RollbackVersion)
 	}
 	if view.Noticed {

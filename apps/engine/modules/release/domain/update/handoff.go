@@ -102,12 +102,19 @@ func (t *turn) restored(answer Answer) {
 	}
 }
 
+// installsByItself is what installWhenIdle will do with this package, for the
+// view to say.
+func (s State) installsByItself() bool {
+	return s.view.Phase == Ready && !s.deferredByUser &&
+		s.automatic.Status == Confirmed && s.automatic.Enabled && s.automatic.Scope == DownloadAndInstall &&
+		(s.view.BlockedBy == "" || retryable(s.view.BlockedBy))
+}
+
 // installWhenIdle restarts into a ready package when the choice covers
 // installing. It repeats only blocks that precede installer dispatch; unknown
 // handoff and release states are never repeated by the timer.
 func (t *turn) installWhenIdle() {
-	if t.deferredByUser || t.lane.busy || t.closing() || !t.mayInstall() || t.view.Phase != Ready ||
-		t.view.BlockedBy != "" && !retryable(t.view.BlockedBy) {
+	if t.lane.busy || t.closing() || t.write.wait.ID != 0 || !t.installsByItself() {
 		return
 	}
 	blocked := t.view.BlockedBy

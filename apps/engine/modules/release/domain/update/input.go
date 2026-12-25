@@ -138,10 +138,12 @@ const (
 	NotRequired
 )
 
-// Refused is a classified failure.
+// Refused is a classified failure. RetryAt is the clock from which a refused
+// search or download may be asked again, zero when the refusal names none.
 type Refused struct {
 	Code     string
 	Recovery Requirement
+	RetryAt  int64
 }
 
 // Package is a reference to bytes the installed release owner verified. It is

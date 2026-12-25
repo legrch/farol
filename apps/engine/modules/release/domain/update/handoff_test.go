@@ -76,3 +76,46 @@ func TestOnlyTheInstallingScopeRestartsWhenIdle(t *testing.T) {
 	h.do(Command{Kind: ScheduledCheck})
 	h.sent(Apply)
 }
+
+// What the view says is what the timer does next.
+func TestTheViewSaysWhetherTheTimerInstalls(t *testing.T) {
+	blocks := []string{"", "UPDATE_WORK_PENDING", "UPDATE_BROWSER_STATE_UNKNOWN", "UPDATE_DISK_FULL", "UPDATE_ADMISSION_UNKNOWN"}
+	for _, choice := range []Preference{off, auto, full} {
+		for _, blocked := range blocks {
+			for _, postponed := range []bool{false, true} {
+				h := ready(t, choice)
+				if blocked != "" {
+					h.do(Command{Kind: Restart})
+					h.answer(Apply, Handoff{Blocked, blocked})
+				}
+				if postponed {
+					h.do(Command{Kind: Later})
+				}
+				said := h.state.View().InstallsByItself
+				if want := choice == full && !postponed && (blocked == "" || retryable(blocked)); said != want {
+					t.Errorf("%+v, %q, later %t: %t", choice, blocked, postponed, said)
+				}
+				h.do(Command{Kind: ScheduledCheck})
+				if installs := len(h.kinds()) == 1 && h.kinds()[0] == Apply; installs != said {
+					t.Errorf("%+v, %q, later %t: says %t, does %v", choice, blocked, postponed, said, h.kinds())
+				}
+			}
+		}
+	}
+}
+
+func TestOnlyAReadyPackageInstallsByItself(t *testing.T) {
+	h := available(t, full)
+	if h.state.View().InstallsByItself {
+		t.Fatal("offered")
+	}
+	h = ready(t, full)
+	h.do(Command{Kind: SetAutomatic})
+	if h.state.View().InstallsByItself {
+		t.Fatal("while the choice is written")
+	}
+	h.answer(WriteAutomatic, off)
+	if h.state.View().InstallsByItself {
+		t.Fatal("turned off")
+	}
+}

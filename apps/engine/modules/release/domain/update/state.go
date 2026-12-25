@@ -43,7 +43,9 @@ type State struct {
 	deferredByUser bool
 	checked        bool
 	lastCheck      int64
-	rollback       string
+	// limited is the end of the producer's limit: nothing is asked of it before.
+	limited  int64
+	rollback string
 
 	lane lane
 	// write and seen run beside the lane.

@@ -45,3 +45,15 @@ func TestWithoutAnImporterNothingIsSent(t *testing.T) {
 		t.Fatalf("%+v", h.state.View())
 	}
 }
+
+// An import asks nobody: its refusal shows its end and limits no check.
+func TestAnImportSetsNoLimit(t *testing.T) {
+	h := initialized(t, off, Restored{})
+	h.do(Command{Kind: PrepareLocal})
+	h.answer(Import, Refused{Code: "UPDATE_RATE_LIMITED", RetryAt: 5_000})
+	if view := h.state.View(); view.RetryAt != 5_000 {
+		t.Fatalf("%+v", view)
+	}
+	h.do(Command{Kind: Check, Manual: true})
+	h.sent(Discover)
+}

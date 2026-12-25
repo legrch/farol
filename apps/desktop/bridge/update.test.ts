@@ -1316,6 +1316,45 @@ describe("release update driver over a pipe", () => {
     });
   });
 
+  it.each([
+    ["discover", 1_900_000_600_000, { retryAt: "1900000600000" }],
+    ["download", 1_900_000_600_000, { retryAt: "1900000600000" }],
+    // The refusal is known; only a time no clock can hold is left out.
+    ["discover", 0.5, {}],
+    ["download", -1, {}],
+  ])("says when a refused %s may be asked again, %d", async (kind, at, end) => {
+    const wire = pipe({
+      [kind]: vi.fn(async () => ({
+        ok: false,
+        code: "UPDATE_RATE_LIMITED",
+        retryAt: at,
+      })),
+    });
+    await wire.ready(choices);
+    await wire.effect({ effect: "1", kind });
+    expect(await wire.answered("1")).toStrictEqual({
+      result: "refused",
+      code: "UPDATE_RATE_LIMITED",
+      recovery: "unstated",
+      ...end,
+    });
+  });
+
+  it("no longer says that a ready package installs by itself once Go is lost", async () => {
+    const wire = pipe();
+    await wire.ready(choices);
+    await wire.publish("1", { ...readyView, installsByItself: true });
+    expect(wire.driver.snapshot()).toMatchObject({ installsByItself: true });
+    // The notice is out, so the package stays shown.
+    await wire.effect({ effect: "2", kind: "noticeSeen", key: "k" });
+    await wire.lose();
+    expect(wire.driver.snapshot()).toMatchObject({
+      ...readyView,
+      ...noticeLost,
+    });
+    expect(wire.driver.snapshot()).not.toHaveProperty("installsByItself");
+  });
+
   it("watches a pending command and never sends it again", async () => {
     const wire = pipe();
     await wire.ready(choices);

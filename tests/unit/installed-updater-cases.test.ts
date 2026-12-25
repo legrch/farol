@@ -277,6 +277,8 @@ function harness(present: readonly string[]) {
       if (error) throw error;
       return reply.answer;
     };
+  // The table is held to what the window is told, which Go always says.
+  ports.reportsSelfInstall = true;
   updater = new InstalledUpdater(ports as InstalledUpdaterPorts);
 
   return async (raw: Step, label: string) => {

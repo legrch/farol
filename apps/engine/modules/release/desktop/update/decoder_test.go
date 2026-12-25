@@ -108,8 +108,12 @@ func TestAnswersWithTheFieldsOfAnotherResultAreRefused(t *testing.T) {
 func TestARefusalMayNameItsEnd(t *testing.T) {
 	for _, kind := range []rules.EffectKind{rules.Discover, rules.Transfer, rules.Import} {
 		answer, ok := decodeAnswer(kind, json.RawMessage(`{"result":"refused","code":"UPDATE_OFFLINE","recovery":"unstated","retryAt":"1900000600000"}`))
-		if !ok || answer != (rules.Refused{Code: "UPDATE_OFFLINE", Recovery: rules.Unstated}) {
+		if !ok || answer != (rules.Refused{Code: "UPDATE_OFFLINE", Recovery: rules.Unstated, RetryAt: 1_900_000_600_000}) {
 			t.Errorf("%s: %#v %v", kind, answer, ok)
+		}
+		// Beyond what a host number holds exactly there is no such time.
+		if _, ok := decodeAnswer(kind, json.RawMessage(`{"result":"refused","code":"UPDATE_OFFLINE","recovery":"unstated","retryAt":"9007199254740992"}`)); ok {
+			t.Errorf("%s admits a time no clock reaches", kind)
 		}
 	}
 }
@@ -406,6 +410,9 @@ func body(kind string, scripted any) map[string]any {
 		}
 		out := rest("ok", "recoveryRequired")
 		out["result"], out["recovery"] = "refused", recovery
+		if end, named := out["retryAt"].(float64); named {
+			out["retryAt"] = fmt.Sprintf("%.0f", end)
+		}
 		return out
 	}
 	switch rules.EffectKind(kind) {
@@ -520,6 +527,9 @@ func shown(t *testing.T, view wire.ReleaseUpdateView) map[string]any {
 		null(out, "checkedAt")
 	case "recovery", "ready":
 		null(out, "blockedBy")
+	}
+	if view.RetryAt != nil {
+		out["retryAt"] = number(*view.RetryAt)
 	}
 	if notice, ok := out["notice"].(map[string]any); ok {
 		null(notice, "blockedBy")
@@ -1057,8 +1067,18 @@ func TestTheRecordedWireExchangeIsCurrent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(current) != written {
-		t.Error("the recorded exchange is stale: run this test with -record")
+	held, lines := strings.Split(string(current), "\n"), strings.Split(written, "\n")
+	for index := range max(len(held), len(lines)) {
+		was, is := "", ""
+		if index < len(held) {
+			was = held[index]
+		}
+		if index < len(lines) {
+			is = lines[index]
+		}
+		if was != is {
+			t.Fatalf("the recorded exchange is stale: run this test with -record\nline %d holds %s\nand is now    %s", index+1, was, is)
+		}
 	}
 }
 

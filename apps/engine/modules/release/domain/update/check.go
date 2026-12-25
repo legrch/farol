@@ -34,6 +34,11 @@ func (t *turn) check(ticket ticket, manual bool, next follow) {
 		t.endSchedule(true)
 		return
 	}
+	// The limit holds for the owner's own check too, which then changes nothing.
+	if t.now.Milliseconds < t.limited {
+		t.done(ticket)
+		return
+	}
 	if !manual && t.checked && t.now.Milliseconds-t.lastCheck < RecheckMilliseconds {
 		t.done(ticket)
 		return
@@ -53,8 +58,9 @@ func (t *turn) discovered(answer Answer) {
 	}
 	switch value := answer.(type) {
 	case Refused:
-		t.available = candidate{}
+		t.available, t.limited = candidate{}, value.RetryAt
 		view := failedView(value.Code, fenced(value))
+		view.RetryAt = value.RetryAt
 		// Discovery staged nothing, so a known failure cannot revoke the
 		// reconciled local predecessor.
 		if !view.RecoveryRequired {

@@ -16,6 +16,53 @@ func TestTheTimerRechecksAfterExactlyTheInterval(t *testing.T) {
 	h.sent(Discover)
 }
 
+// The limit is past the timer's interval, so it alone holds the timer back.
+func TestNothingIsAskedBeforeTheEndOfALimit(t *testing.T) {
+	const end = 1_000 + 2*RecheckMilliseconds
+	limited := Refused{Code: "UPDATE_RATE_LIMITED", RetryAt: end}
+	for name, refused := range map[string]func(*harness){
+		"search": func(h *harness) {
+			h.do(Command{Kind: Check, Manual: true})
+			h.answer(Discover, limited)
+		},
+		"download": func(h *harness) {
+			h.do(Command{Kind: Check, Manual: true})
+			h.answer(Discover, foundA())
+			h.do(Command{Kind: Download})
+			h.answer(Transfer, limited)
+		},
+	} {
+		for _, asked := range []Command{{Kind: Check, Manual: true}, {Kind: ManualCheck}, {Kind: Check}, {Kind: ScheduledCheck}} {
+			h := initialized(t, off, Restored{})
+			refused(h)
+			h.now.Milliseconds = end - 1
+			before := h.state.View()
+			if before.Code != "UPDATE_RATE_LIMITED" || before.RetryAt != end || before.RecoveryRequired {
+				t.Fatalf("%s: %+v", name, before)
+			}
+			h.do(asked)
+			h.sent()
+			if len(h.done) != 1 || h.done[0].Failed || h.state.View() != before {
+				t.Errorf("%s, %s: %+v %+v", name, asked.Kind, h.done, h.state.View())
+			}
+			h.now.Milliseconds = end
+			h.do(asked)
+			h.sent(Discover)
+		}
+	}
+}
+
+func TestARefusalThatNamesNoEndLimitsNothing(t *testing.T) {
+	h := initialized(t, off, Restored{})
+	h.do(Command{Kind: Check, Manual: true})
+	h.answer(Discover, Refused{Code: "UPDATE_RATE_LIMITED"})
+	if view := h.state.View(); view.RetryAt != 0 {
+		t.Fatalf("%+v", view)
+	}
+	h.do(Command{Kind: Check, Manual: true})
+	h.sent(Discover)
+}
+
 func TestAnUnreadableClockFailsTheCheckBeforeAnyEffect(t *testing.T) {
 	for _, kind := range []CommandKind{Check, ManualCheck, ScheduledCheck} {
 		h := initialized(t, auto, Restored{})
