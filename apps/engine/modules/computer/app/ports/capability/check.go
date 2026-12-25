@@ -2,12 +2,31 @@ package capability
 
 import (
 	"context"
+	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
+
+// CheckRecords is the settings document's owner as a connection check asks it.
+type CheckRecords interface {
+	// Current is the document, nil where the settings cannot be shown. It waits
+	// for no turn.
+	Current(context.Context) *document.Object
+	// Challenge saves a new one-time challenge of the ready runtime.
+	Challenge(context.Context, connector.ChallengeRequest, time.Time) Recorded
+}
+
+// CheckProcess is the connector process as a connection check asks about it.
+type CheckProcess interface {
+	Running(context.Context) bool
+	// Unconfirmed reports an earlier process effect of unknown outcome, or a
+	// client whose end was not seen.
+	Unconfirmed(context.Context) bool
+}
 
 // VerificationOwner is a slot's participant owner as its verification and
 // connection check use it: the challenge preflight, the one-shot attempt and

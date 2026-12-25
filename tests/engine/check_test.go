@@ -118,6 +118,15 @@ func TestTheDesktopReadsAndChecksOnlyTheConnectorThatRuns(t *testing.T) {
 	e.ok("computer.check.prepare", stale.selection(), "prepare")
 
 	e.close(first, "stop")
+	// The Stop settled that check, and no new one may begin without a connector.
+	if seen := data[wire.ComputerCheckClaimResponse](t, "ComputerCheckClaimResponse",
+		e.ok("computer.check.claim", wire.ComputerCheckClaimRequest{OperationId: attempt, Fingerprint: digest("check")}, attempt)); seen.First || seen.Phase != "refused_before_send" {
+		t.Fatalf("the stopped check: %+v", seen)
+	}
+	const later = "00000000-0000-4000-8000-0000000000d3"
+	if code := e.refused("computer.check.claim", wire.ComputerCheckClaimRequest{OperationId: later, Fingerprint: digest("check")}, later); code != "CONNECTION_CHECK_RUNTIME_NOT_RUNNING" {
+		t.Fatal("a check without a connector:", code)
+	}
 	if got := e.starts("start", "again"); got != "done" {
 		t.Fatal("the start after the Stop:", got)
 	}
@@ -173,6 +182,9 @@ func TestAConnectionCheckIsSentOnceAndConfirmed(t *testing.T) {
 	e := fx.start(t)
 	e.approve(fx.workspace, "read")
 	c := e.connect()
+	if code := e.refused("computer.check.claim", wire.ComputerCheckClaimRequest{OperationId: attempt, Fingerprint: digest("check")}, attempt); code != "CONNECTOR_APP_TARGET_REQUIRED" {
+		t.Fatal("a check without an app:", code)
+	}
 	now := e.app("select-app", c.opened.Endpoint.Binding.ConnectorGeneration)
 	if first := data[wire.ComputerCheckClaimResponse](t, "ComputerCheckClaimResponse",
 		e.ok("computer.check.claim", wire.ComputerCheckClaimRequest{OperationId: attempt, Fingerprint: digest("check")}, attempt)); !first.First {

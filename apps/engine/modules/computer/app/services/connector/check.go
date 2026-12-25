@@ -46,6 +46,8 @@ type ConnectionCheckOwner struct {
 	scope    ConnectionCheckScope
 	// holds is nil where no slot is composed.
 	holds *checkHolds
+	// readiness is nil where no settings are composed.
+	readiness *CheckReadiness
 }
 
 func NewConnectionCheckOwner(store ConnectionCheckStore, native ConnectionCheckNative, digester client.ConnectionCheckDigester, scope ConnectionCheckScope) *ConnectionCheckOwner {
@@ -64,6 +66,10 @@ func (o *ConnectionCheckOwner) Claim(ctx context.Context, id, fingerprint string
 		return check.Entry{}, false, err
 	}
 	defer release()
+	challenge, err := o.begin(ctx, id)
+	if err != nil {
+		return check.Entry{}, false, err
+	}
 	e, first, err := o.store.ClaimConnectionCheck(ctx, check.Request{
 		OperationID: id, Fingerprint: fingerprint, ProfileID: o.scope.ProfileID,
 		OwnerID: o.scope.OwnerID, ComputerID: o.scope.ComputerID,
@@ -74,6 +80,7 @@ func (o *ConnectionCheckOwner) Claim(ctx context.Context, id, fingerprint string
 	case err != nil || ctx.Err() != nil:
 	case first:
 		o.holds.keep(id, claimed)
+		o.readiness.challenge(ctx, challenge)
 	default:
 		o.holds.ask(id)
 	}
@@ -129,6 +136,9 @@ func (o *ConnectionCheckOwner) Prepare(ctx context.Context, id string, selected 
 		len(selected.DocumentDigest) != 64 ||
 		selected.Model != "temporary-instant" ||
 		selected.TunnelID == "" {
+		return check.Entry{}, "", check.ErrRefused
+	}
+	if selected.WorkspaceID, err = o.readiness.folder(ctx, selected.WorkspaceID); err != nil {
 		return check.Entry{}, "", check.ErrRefused
 	}
 	switch selected.Mode {
