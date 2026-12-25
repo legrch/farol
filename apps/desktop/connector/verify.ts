@@ -10,6 +10,7 @@ import type {
   SeparateAppVerification,
 } from "./attempt";
 import type { connectorVerificationProof } from "./proof";
+import { unrecordedEffect } from "./unrecorded";
 import type { ProductConfigurationService } from "../configuration/product";
 import type { SecureMcpConnectorRuntime } from "./remote";
 import { channels } from "../../../src/pkg/ipc/channels";
@@ -43,6 +44,22 @@ import type { connectorSupervisor } from "./supervisor";
 
 type Supervisor = ReturnType<typeof connectorSupervisor>;
 type Check = ReturnType<typeof createConnectorCheck>;
+
+// How long a page's refusal waits for Go to say whether the settings moved.
+const questionMillis = 2_000;
+// The polls for a receipt between two such questions.
+const questionPolls = 5;
+
+// The answer to a question that only names a refusal better: none in time is no.
+function soon(question: Promise<boolean>): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    question,
+    new Promise<boolean>((resolve) => {
+      timer = setTimeout(() => resolve(false), questionMillis);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
 
 export type ConnectorVerifyPorts = Readonly<{
   configuration: () => Pick<
@@ -112,6 +129,25 @@ export function createConnectorVerify(ports: ConnectorVerifyPorts) {
     prepareConnectorCheckDocument,
     waitForConnectorAppReceipt,
   } = ports;
+
+  // Whether Go says that the settings moved from under a check. The question
+  // withdraws no mark, and any other answer, a lost one too, says nothing.
+  async function settingsMoved(
+    binding: ConnectorAppVerificationBinding,
+  ): Promise<boolean> {
+    try {
+      const { answer } = await configuration()!.custody("clear", {
+        scope: connectorAppScope(binding),
+        separate: true,
+      });
+      return (
+        answer.status === "refused" &&
+        answer.code === "CONNECTOR_APP_VERIFICATION_STATE_CHANGED"
+      );
+    } catch {
+      return false;
+    }
+  }
 
   // Bootstrap and separate-app recovery retain their existing challenge workflow.
   // Already-attached Setup checks use the same Go owner as the explicit toolbar.
@@ -449,24 +485,25 @@ export function createConnectorVerify(ports: ConnectorVerifyPorts) {
         result.state === "failed_before_submit" ||
         result.state === "not_authenticated"
       ) {
-        // Nothing was sent: Go says whether the settings still are what this
-        // attempt was asked over, and withdraws the mark of exactly this attempt,
-        // if there is one. A mark that is not its own stays.
-        const withdraws = !separateAttempt && marked;
-        const { answer: cleared } = await configuration()!.custody("clear", {
-          scope: connectorAppScope(binding),
-          separate: !withdraws,
-        });
-        if (
-          cleared.status === "refused" &&
-          cleared.code === "CONNECTOR_APP_VERIFICATION_STATE_CHANGED"
-        )
+        // Nothing was sent, so a refusal may say that the settings moved.
+        if (!separateAttempt && marked) {
+          // Go withdraws the mark of exactly this attempt. The answer decides
+          // what the owner is told, so it is waited for like any change.
+          const { answer: cleared } = await configuration()!.custody("clear", {
+            scope: connectorAppScope(binding),
+            separate: false,
+          });
+          if (cleared.status !== "done")
+            return configurationFailure(
+              cleared.status === "refused" &&
+                cleared.code === "CONNECTOR_APP_VERIFICATION_STATE_CHANGED"
+                ? "CONNECTOR_APP_VERIFICATION_STATE_CHANGED"
+                : "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
+            );
+        } else if (await soon(settingsMoved(binding)))
+          // No mark, or one that is an earlier check's and stays.
           return configurationFailure(
             "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
-          );
-        if (withdraws && cleared.status !== "done")
-          return configurationFailure(
-            "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
           );
         const preSubmitCode = result.code;
         return configurationFailure(
@@ -512,6 +549,8 @@ export function createConnectorVerify(ports: ConnectorVerifyPorts) {
         // A closing renderer cannot change the original check result.
       }
     }
+    // From here on something may have been sent, and it is never sent again: no
+    // refusal is said any more, only a recorded proof or an unknown outcome.
     type ReceiptProbe = Readonly<
       | { state: "changed" }
       | {
@@ -520,14 +559,37 @@ export function createConnectorVerify(ports: ConnectorVerifyPorts) {
           workspaceId: string | null;
         }
     >;
+    const own = (
+      proof: { challengeSha256: string },
+      workspace: string | null,
+    ) =>
+      proof.challengeSha256 === expectedBinding.challengeSha256 &&
+      workspace === expectedBinding.workspaceId;
+    // Go is asked beside the polls and never delays one: at the first without
+    // this receipt, and after a few more, one question at a time.
+    let polls = 0;
+    let asking = false;
+    let moved = false;
     let observed: ReceiptProbe | null = null;
     try {
       observed = await waitForConnectorAppReceipt<ReceiptProbe>(
         async () => {
-          if (desktopGoCore() !== verificationCore) return { state: "changed" };
+          if (moved || desktopGoCore() !== verificationCore)
+            return { state: "changed" };
           const state =
             await verificationCore.observeComputerConnectorVerification();
           const proof = connectorVerificationProof(state);
+          if (
+            !(proof && own(proof.receipt, proof.workspaceId)) &&
+            !asking &&
+            polls++ % questionPolls === 0
+          ) {
+            asking = true;
+            void settingsMoved(expectedBinding).then((answer) => {
+              moved = answer;
+              asking = false;
+            });
+          }
           if (!proof) return null;
           return {
             state: "receipt",
@@ -535,31 +597,26 @@ export function createConnectorVerify(ports: ConnectorVerifyPorts) {
             workspaceId: proof.workspaceId,
           };
         },
-        (probe) =>
-          probe.state === "changed" ||
-          (probe.challengeSha256 === expectedBinding.challengeSha256 &&
-            probe.workspaceId === expectedBinding.workspaceId),
+        (probe) => probe.state === "changed" || own(probe, probe.workspaceId),
       );
     } catch {
       // A wait that cannot be read saw no receipt.
     }
-    if (observed?.state === "changed") {
-      return configurationFailure("CONNECTOR_APP_VERIFICATION_STATE_CHANGED");
-    }
-    // The message may be sent and is never sent again. Go judges the settings and
-    // the proof together, also where no receipt was seen: then only what it says
-    // of the settings, or a proof it recorded, is more than an unknown outcome.
+    if (observed?.state === "changed")
+      return configurationFailure("CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN");
+    // Go judges the settings and the proof together, also where no receipt was
+    // seen. A record that may have been written keeps its own unknown code.
     const recorded = await connectorCheck().checkSecureMcpAttachment(
       expectedBinding.workspaceId,
       expectedBinding,
     );
-    if (
-      observed === null &&
-      !recorded.ok &&
-      recorded.error !== "CONNECTOR_APP_VERIFICATION_STATE_CHANGED"
-    )
-      return configurationFailure("CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN");
-    return recorded;
+    if (recorded.ok) return recorded;
+    return configurationFailure(
+      unrecordedEffect(
+        recorded.error,
+        "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
+      ),
+    );
   }
   return { verifySecureMcpApp };
 }
