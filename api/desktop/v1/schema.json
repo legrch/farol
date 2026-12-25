@@ -7812,9 +7812,11 @@
         "checkedAt": { "type": "decimal", "optional": true },
         "version": { "type": "string", "maxBytes": 128, "optional": true },
         "deferred": { "type": "boolean", "optional": true },
+        "installsByItself": { "type": "boolean", "optional": true },
         "blockedBy": { "type": "string", "maxBytes": 1024, "optional": true },
         "code": { "type": "string", "maxBytes": 1024, "optional": true },
         "recoveryRequired": { "type": "boolean", "optional": true },
+        "retryAt": { "type": "decimal", "optional": true },
         "rollbackVersion": {
           "type": "string",
           "maxBytes": 128,
@@ -8081,6 +8083,7 @@
           "values": ["required", "not-required", "unstated"],
           "optional": true
         },
+        "retryAt": { "type": "decimal", "optional": true },
         "found": { "type": "ReleaseUpdateFound", "optional": true }
       }
     },
@@ -8094,6 +8097,7 @@
           "values": ["required", "not-required", "unstated"],
           "optional": true
         },
+        "retryAt": { "type": "decimal", "optional": true },
         "package": { "type": "ReleaseUpdatePackage", "optional": true }
       }
     },
