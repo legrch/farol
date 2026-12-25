@@ -138,9 +138,11 @@ export const REVIEWED_JOBS = {
   },
   portable_tests_1: portablePart(1),
   portable_tests_2: portablePart(2),
+  portable_tests_3: portablePart(3),
   portable: aggregate("Require every part of the portable tests", {
     TESTS_1: "portable_tests_1",
     TESTS_2: "portable_tests_2",
+    TESTS_3: "portable_tests_3",
   }),
   portable_core_computer: corePart("computer"),
   portable_core_modules: corePart("modules"),

@@ -109,6 +109,21 @@ describe("Cloud source scope", () => {
         "--no-file-parallelism",
       );
   });
+  it("deals the ordinary files out, so that neighbours by name are in different groups", () => {
+    const groups = planTests("cloud", files)
+      .suites.filter((suite) => /^node-cloud-\d+$/u.test(suite.id))
+      .map((suite) => suite.files);
+    expect(groups.length).toBeGreaterThan(1);
+    const sizes = groups.map((group) => group.length);
+    expect(Math.max(...sizes)).toBeLessThanOrEqual(64);
+    expect(Math.max(...sizes) - Math.min(...sizes)).toBeLessThanOrEqual(1);
+    groups
+      .flat()
+      .sort()
+      .forEach((file, index) =>
+        expect(groups[index % groups.length]).toContain(file),
+      );
+  });
   it("includes new portable files without a passing-test allowlist", () => {
     const added = "tests/integration/new-portable-contract.test.ts";
     const plan = planTests("cloud", [...files, added]);

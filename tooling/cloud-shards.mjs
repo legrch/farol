@@ -106,7 +106,7 @@ const lanes = 2;
 export const defaultGoSeconds = 4;
 export const defaultFileSeconds = 0.5;
 
-// Seconds as recorded on the development Mac (Go and Vitest caches, 2026-12).
+// Seconds as recorded on the development Mac (Go cache, 2026-12).
 // `node tooling/cloud-verdict.mjs join` prints Linux figures to replace them.
 export const goSeconds = Object.freeze({
   "apps/engine/boot/container": 30,
@@ -151,48 +151,48 @@ export const goSeconds = Object.freeze({
   "pkg/server": 12,
   "pkg/socket": 14,
 });
+// As measured on hosted Linux machines (2026-12); a file under 5 seconds is not
+// listed. The first two are a part's longest work by far, so they must not meet
+// in one. Machines differ: they took 220 to 340 and 220 to 390 seconds.
 export const fileSeconds = Object.freeze({
-  "apps/desktop/configuration/connector.test.ts": 6,
-  "src/modules/release/infra/native/reclaim.test.ts": 22,
-  "tests/architecture/go-architecture.test.ts": 64,
-  "tests/architecture/source-slicing.test.ts": 10,
-  "tests/architecture/ts-architecture.test.ts": 6,
-  "tests/contract/computer-core.test.ts": 18,
-  "tests/contract/desktop-wire.test.ts": 38,
-  "tests/hunt/report-evidence.test.mjs": 20,
-  "tests/integration/build-provenance.test.mjs": 12,
+  "tests/integration/update-kills.test.ts": 260,
+  "tests/renderer/window-refusals.test.tsx": 330,
+  "apps/desktop/provider/owner.test.ts": 5,
+  "apps/desktop/provider/probe.test.ts": 16,
+  "apps/desktop/runtime/route.test.ts": 9,
+  "src/modules/chat/infra/native/proxy.test.ts": 23,
+  "tests/architecture/go-architecture.test.ts": 51,
+  "tests/architecture/source-slicing.test.ts": 14,
+  "tests/architecture/ts-architecture.test.ts": 5,
+  "tests/contract/desktop-wire.test.ts": 30,
+  "tests/contract/engine-restart.test.ts": 7,
+  "tests/contract/operations-delta.test.ts": 66,
+  "tests/contract/remote-turn.test.ts": 68,
+  "tests/contract/route-turn.test.ts": 17,
+  "tests/hunt/report-evidence.test.mjs": 7,
   "tests/integration/chatgpt-route.test.ts": 17,
-  "tests/integration/closed-preview-repair.test.mjs": 73,
-  "tests/integration/codex-task-title.test.ts": 6,
-  "tests/integration/dev-core-resources.test.mjs": 7,
+  "tests/integration/computer/member-faults.test.ts": 9,
   "tests/integration/dev-terminal-drain.test.mjs": 5,
-  "tests/integration/engine-kills.test.ts": 95,
-  "tests/integration/evidence-observe.test.mjs": 5,
-  "tests/integration/farol-model-lifecycle.test.ts": 9,
-  "tests/integration/farol-model-sealed-body.test.ts": 10,
-  "tests/integration/github-update-local-archive.test.ts": 3,
-  "tests/integration/native-preview-admission.test.mjs": 33,
-  "tests/integration/owner-protection.test.mjs": 31,
-  "tests/integration/preview-retirement.test.mjs": 44,
-  "tests/integration/product-configuration.test.ts": 15,
-  "tests/integration/promotion-obligations.test.mjs": 5,
+  "tests/integration/engine-kills.test.ts": 157,
+  "tests/integration/farol-model-endpoint-route-b.test.ts": 6,
+  "tests/integration/farol-model-sealed-body.test.ts": 9,
+  "tests/integration/installed-update-runtime.test.ts": 14,
+  "tests/integration/native-mutable-workspace.test.ts": 5,
+  "tests/integration/owner-protection.test.mjs": 5,
+  "tests/integration/product-configuration.test.ts": 36,
+  "tests/integration/promote-preview-cli.test.mjs": 6,
   "tests/integration/route-b-provider-assembly.test.ts": 5,
-  "tests/integration/secure-mcp-connector-process-group.test.ts": 3,
-  "tests/integration/source-identity.test.mjs": 4,
-  "tests/integration/source-privacy.test.mjs": 10,
-  "tests/integration/task-model-discovery.test.ts": 6,
-  "tests/tooling/install-release.test.mjs": 114,
-  "tests/tooling/owner-preview-artifact.test.mjs": 4,
-  "tests/unit/farol-model-report-identity.test.mjs": 60,
-  "tests/unit/launch-snapshot-registration.test.mjs": 4,
-  "tests/unit/operations-log.test.ts": 33,
-  "tests/unit/operations-outcomes.test.ts": 5,
-  "tests/unit/owner-beta-update-pair.test.mjs": 13,
-  // As measured on a hosted Linux machine. The first two are a part's longest
-  // work by far, so they must not meet in one.
-  "tests/integration/update-kills.test.ts": 310,
-  "tests/renderer/window-refusals.test.tsx": 290,
-  "tests/unit/go-backend-build.test.mjs": 45,
+  "tests/integration/route-turn-cases.test.ts": 27,
+  "tests/integration/secure-mcp-connector-process-group.test.ts": 8,
+  "tests/integration/supervised-update-backup.test.mjs": 15,
+  "tests/integration/support-export.test.ts": 24,
+  "tests/renderer/window-actions.test.tsx": 15,
+  "tests/tooling/cloud-run.test.mjs": 24,
+  "tests/tooling/install-release.test.mjs": 41,
+  "tests/unit/desktop-startup-quit.test.ts": 5,
+  "tests/unit/farol-model-report-identity.test.mjs": 6,
+  "tests/unit/go-backend-build.test.mjs": 54,
+  "tests/unit/operations-log.test.ts": 12,
 });
 
 function laneOf(name) {
