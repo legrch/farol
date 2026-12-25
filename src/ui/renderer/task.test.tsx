@@ -169,15 +169,10 @@ it("offers Cancel for a leftover running Agent on an idle chat, and Close after 
 });
 it("offers no Cancel for a leftover running Agent while the window is stale", async () => {
   const h = await mount({ lifecycle: "idle", agent: leftover });
-  await act(async () =>
-    h.f.emit("runtime", {
-      state: "offline",
-      error: null,
-      identity: null,
-      embeddedNode: null,
-      embeddedElectron: null,
-    }),
-  );
+  expect(h.button("Cancel work").disabled).toBe(false);
+  // Tasks that cannot be read leave the window with what it last knew.
+  await act(async () => h.f.emit("tasks", {}));
+  expect(h.c.getSnapshot().status).toBe("stale");
   expect(h.button("Cancel work").disabled).toBe(true);
 });
 it("retains a late unknown Cancel after unmount and never reports it as cancelled", async () => {
