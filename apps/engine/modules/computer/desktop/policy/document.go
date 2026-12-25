@@ -183,15 +183,21 @@ func (d Document) Applied(body wire.SettingsDocumentChange) (func(context.Contex
 // Announced tells the owner of the settings of a change that Applied reads, for
 // the owner of the authority: before anything is stopped for it, and where it is
 // then not made. An input that is no change announces nothing.
-func (d Document) Announced(body wire.SettingsDocumentChange) func(context.Context) (unmade func(refused bool)) {
-	return func(ctx context.Context) func(bool) {
+func (d Document) Announced(body wire.SettingsDocumentChange) func(context.Context) (unmade func(refused bool) (code string)) {
+	return func(ctx context.Context) func(bool) string {
 		change, err := Decided(Asked{Kind: body.Kind, Now: body.Now, Input: []byte(body.Input)})
 		if err != nil {
-			return func(bool) {}
+			return func(bool) string { return "" }
 		}
-		// Neither answers an error: what cannot be marked is said by the change.
+		// What cannot be marked is said by the change, or by what takes it back.
 		_, _ = d.Owner.Announce(ctx, service.AnnounceCommand{Change: change})
-		return func(refused bool) { _, _ = d.Owner.Retract(ctx, service.RetractCommand{Unknown: !refused}) }
+		return func(refused bool) string {
+			result, err := d.Owner.Retract(ctx, service.RetractCommand{Unknown: !refused})
+			if err != nil {
+				return ""
+			}
+			return result.Code
+		}
 	}
 }
 

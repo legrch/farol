@@ -330,11 +330,31 @@ route or Task source that the core only withdrew in memory is still in it.
   `SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART`, or unknown with
   `SETTINGS_UNCONFIRMED_HELD_UNTIL_RESTART` where the save is not known. This core
   serves nothing of it, a restart of Farol may give the access back, and the
-  owner is asked to make the change again.
+  owner is asked to make the change again. A change that was not made because the
+  Stop before it ended unknown answers the second code too, in place of the Stop's
+  own: `Retract` says that the mark does not stand after it was tried once more.
+  Where the access may still be served, the Stop's own code stays.
+  `Retract` ends the publication also while that Stop restricts: the core then
+  refuses every read by its own fence, not only by the unfinished Stop.
+- The disk may hang under the mark, and a withdrawal does not wait for it. Each
+  call to the mark runs beside the change, which waits for it at most 2 seconds;
+  then the mark counts as not written, with the answers above. One call is under
+  way at a time. A change that finds an earlier one still under way neither waits
+  nor writes, and the next try after its end writes what is held then, so a late
+  end never puts an older mark over a newer one and never removes a newer one.
+  So a write that hangs through a whole change, a Stop of unknown end included,
+  costs it that limit once. One that fails just after the limit is tried again and
+  may cost it once more. The reads and writes of `config.json` have no such limit.
+- A start waits for the reading of the mark as long. Without an answer everything
+  is held, in the core's memory alone, and the core starts. The mark is left as it
+  is: what the late reading finds is added to what is held, the next start reads
+  it again, and "Use these settings" is refused until the reading has ended.
 - "Use these settings" ends the mark before anything else. A mark that cannot be
   removed is replaced by one that holds nothing, which reads as none. Where that
   fails too, the word is refused as a change that was not saved and the hold
-  stays: it would come back after a restart.
+  stays: it would come back after a restart. A removal that the disk has not
+  answered in time may still take the mark away: the word is then refused with
+  `SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART`, until the next try has written the mark.
 - A mark beside a `config.json` that was deleted stays where an approval was ever
   published: the core starts without settings and serves nothing. Otherwise the
   first settings are written, which hold no folder, no commands and no Codex. A

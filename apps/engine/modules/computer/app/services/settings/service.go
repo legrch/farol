@@ -10,6 +10,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -69,7 +70,6 @@ var (
 	errReadBack   = errors.New("SETTINGS_READ_BACK_FAILED")
 	errMissing    = errors.New("the settings document of an approved profile is missing")
 	errTasks      = errors.New("TASK_CURRENT_SETTINGS_UNAVAILABLE")
-	errNoMark     = errors.New("no mark of withheld access is kept")
 )
 
 // gate is a lock held by filling it.
@@ -102,6 +102,8 @@ type Dependencies struct {
 	// Held is the mark of what the owner took away and is not known as saved. It
 	// may be absent: then only this service withholds that, and says so.
 	Held repo.HeldMark
+	// Timers bound the waiting for that mark.
+	Timers client.Timers
 	// History is asked before a first document is saved over none.
 	History repo.DocumentHistory
 	// Stops is asked whether a pending original Stop refuses every serving call
@@ -178,6 +180,8 @@ type Service struct {
 	announced          *settings.Reduction
 	recalled, recorded bool
 	onDisk             settings.HeldAccess
+	// marking is the call to the mark that is under way, or not yet taken in.
+	marking *marking
 	// inherited says that asked holds a change of the engine before this one, or
 	// one that is not known: what is published may still be there.
 	inherited bool

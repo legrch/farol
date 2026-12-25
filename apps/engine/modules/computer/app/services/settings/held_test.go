@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -319,7 +320,7 @@ func TestAStartComparesTheMarkWithTheFile(t *testing.T) {
 	w = &world{t: t, file: made, mark: mark{held: held}}
 	withheld(t, relaunch(t, w), w, false)
 	w = &world{t: t, file: saved, loads: 1, mark: mark{held: held}}
-	s = New(Dependencies{Documents: w, Held: &w.mark, History: w, Delivery: true, NewID: func() string { return computerID }})
+	s = New(Dependencies{Documents: w, Held: &w.mark, Timers: systemTimers{}, History: w, Delivery: true, NewID: func() string { return computerID }})
 	if got, err := s.Initialize(t.Context(), InitializeCommand{}); err != nil || got.Status == Done || !got.Withheld || w.mark.held.None() {
 		t.Fatal(got, err)
 	}
@@ -454,12 +455,14 @@ func TestAllowingTheCommandsOnAnEarlierPolicyRaisesNoMark(t *testing.T) {
 	}
 }
 
+// policy chooses the owner's file policy.
+func policy(policy authority.FilePolicy) ChangeCommand {
+	return ChangeCommand{Rule: rules.Ruled(func(s rules.State) (rules.Delta, error) { return rules.SetPolicy(s, policy) })}
+}
+
 // Where nobody knows what became of the Stop before it, the announced change is
 // held as one that was not saved, and what is published is withdrawn.
 func TestAnAnnouncedChangeOfUnknownEndIsHeld(t *testing.T) {
-	policy := func(policy authority.FilePolicy) ChangeCommand {
-		return ChangeCommand{Rule: rules.Ruled(func(s rules.State) (rules.Delta, error) { return rules.SetPolicy(s, policy) })}
-	}
 	for name, lost := range map[string]bool{"a writer that goes on": false, "a lost writer": true} {
 		t.Run(name, func(t *testing.T) {
 			s, w := open(t, verified(t))
@@ -492,6 +495,98 @@ func TestAnAnnouncedChangeOfUnknownEndIsHeld(t *testing.T) {
 	answer(t)(s.Announce(mine, AnnounceCommand{Change: another(true).Edit}))
 	answer(t)(s.Retract(mine, RetractCommand{Unknown: true}))
 	withheld(t, s, w, false)
+}
+
+// Where the mark of such a change cannot be written, only this engine holds it,
+// and taking it back says so. A mark that is written by then, access that may
+// still be served, a refusal and a change that takes nothing away say nothing.
+func TestAnAnnouncedChangeOfUnknownEndSaysWhereItIsNotMarked(t *testing.T) {
+	for name, row := range map[string]struct {
+		change  ChangeCommand
+		later   func(*Service, *world)
+		unknown bool
+		code    string
+	}{
+		"not marked":      {removal, func(*Service, *world) {}, true, codeUnconfirmedHeldHere},
+		"a lost writer":   {removal, func(s *Service, _ *world) { s.lose() }, true, codeUnconfirmedHeldHere},
+		"marked by then":  {removal, func(_ *Service, w *world) { w.mark.write = nil }, true, ""},
+		"may be served":   {removal, func(_ *Service, w *world) { w.withdraw, w.hold = errPort, errPort }, true, ""},
+		"refused":         {removal, func(*Service, *world) {}, false, ""},
+		"takes none away": {another(true), func(*Service, *world) {}, true, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, w := open(t, verified(t))
+			mine := ByOwner(t.Context())
+			answer(t)(s.Publish(mine, PublishCommand{}))
+			w.mark.write, w.mark.remove = errPort, errPort
+			change := row.change.Rule
+			if change == nil {
+				change = row.change.Edit
+			}
+			answer(t)(s.Announce(mine, AnnounceCommand{Change: change}))
+			row.later(s, w)
+			got, err := s.Retract(mine, RetractCommand{Unknown: row.unknown})
+			if err != nil || got.Code != row.code {
+				t.Fatal(got, err)
+			}
+			if row.code != "" && (w.served || !w.mark.held.None()) {
+				t.Fatal(w.served, w.mark.held)
+			}
+		})
+	}
+	// The writer was lost before the change was announced.
+	s, w := open(t, verified(t))
+	mine := ByOwner(t.Context())
+	answer(t)(s.Publish(mine, PublishCommand{}))
+	w.mark.write, w.mark.remove = errPort, errPort
+	s.lose()
+	answer(t)(s.Announce(mine, AnnounceCommand{Change: removal.Rule}))
+	if got, err := s.Retract(mine, RetractCommand{Unknown: true}); err != nil || got.Code != codeUnconfirmedHeldHere || w.served {
+		t.Fatal(got, w.served, err)
+	}
+}
+
+// The Stop of unknown end still restricts as the change before it is taken back.
+// What is published is withdrawn all the same, so that nothing is served then and
+// nothing is served again once the Stop is over and the hold stays.
+func TestAnAnnouncedChangeOfUnknownEndIsWithdrawnUnderTheStop(t *testing.T) {
+	for name, row := range map[string]struct {
+		mark error
+		code string
+	}{"marked": {nil, ""}, "not marked": {errPort, codeUnconfirmedHeldHere}} {
+		t.Run(name, func(t *testing.T) {
+			s, w := open(t, verified(t))
+			mine := ByOwner(t.Context())
+			answer(t)(s.Publish(mine, PublishCommand{}))
+			w.mark.write = row.mark
+			answer(t)(s.Announce(mine, AnnounceCommand{Change: removal.Rule}))
+			w.withdraw, w.restricted, w.asked = errStop, true, nil
+			got, err := s.Retract(mine, RetractCommand{Unknown: true})
+			if err != nil || got.Code != row.code {
+				t.Fatal(got, err)
+			}
+			nothing := func() {
+				t.Helper()
+				shown, err := s.Snapshot(t.Context(), SnapshotQuery{})
+				if err != nil || !shown.Withheld || shown.Served.Kind != peer.ServedNone || w.served {
+					t.Fatal(shown.Withheld, shown.Served, w.served, err)
+				}
+			}
+			nothing()
+			if asked := w.order(); asked != "withdraw" {
+				t.Fatal(asked)
+			}
+			w.withdraw, w.restricted = nil, false
+			w.now = w.now.Add(roomRetry)
+			answer(t)(s.Restore(t.Context(), RestoreCommand{}))
+			nothing()
+			answer(t)(s.Publish(mine, PublishCommand{}))
+			nothing()
+			if asked := w.order(); asked != "withdraw" {
+				t.Fatal(asked)
+			}
+		})
+	}
 }
 
 // A write that was not read back leaves the file unread, and the next change

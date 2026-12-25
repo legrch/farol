@@ -138,43 +138,6 @@ func (s *Service) kept(asked []reduction) settings.HeldAccess {
 	return held
 }
 
-// record brings the mark to that, and writes nothing where it holds it already.
-// A failure is tried again: by the next change, and beside the window's asking.
-func (s *Service) record(asked []reduction) {
-	held := s.kept(asked)
-	if !s.recalled || s.recorded && sameHeld(s.onDisk, held) {
-		return
-	}
-	var err error
-	switch {
-	case s.deps.Held == nil:
-		err = errNoMark
-	case held.None():
-		// One that stays where it is says that nothing is held.
-		if err = s.deps.Held.Remove(); err != nil {
-			err = s.deps.Held.Write(held)
-		}
-	default:
-		err = s.deps.Held.Write(held)
-	}
-	s.onDisk, s.recorded = held, err == nil
-	s.mu.lock()
-	defer s.mu.unlock()
-	s.unmarked = err != nil && s.deps.Held != nil
-	if s.unmarked {
-		s.remark = s.deps.Now().Add(roomRetry)
-	}
-}
-
-// unmark ends the mark for the owner's word that the saved settings stand, and
-// reports that the next start finds nothing held. What was asked stays held here
-// until that word is saved.
-func (s *Service) unmark() bool {
-	s.announced = nil
-	s.record(nil)
-	return s.recorded || s.deps.Held == nil
-}
-
 func sameHeld(a, b settings.HeldAccess) bool {
 	within := func(all, some []settings.Reduction) bool {
 		return !slices.ContainsFunc(some, func(one settings.Reduction) bool {
@@ -182,29 +145,6 @@ func sameHeld(a, b settings.HeldAccess) bool {
 		})
 	}
 	return a.Unknown == b.Unknown && within(a.Reductions, b.Reductions) && within(b.Reductions, a.Reductions)
-}
-
-// recall reads the mark before the document is. Until a document is read that
-// shows otherwise, all of it is held.
-func (s *Service) recall() {
-	if s.recalled {
-		return
-	}
-	s.recalled, s.recorded = true, true
-	if s.deps.Held == nil {
-		return
-	}
-	s.onDisk = s.deps.Held.Read()
-	if s.onDisk.None() {
-		return
-	}
-	for _, taken := range s.onDisk.Reductions {
-		s.ask(taken, true)
-	}
-	if s.onDisk.Unknown {
-		s.ask(settings.Reduction{}, true)
-	}
-	s.holdBack()
 }
 
 // compare ends what the document that was read shows as saved, for a start.
@@ -255,17 +195,24 @@ func (s *Service) finish() {
 // left. What is only withdrawn under the floor of a host check is still in the
 // file, and the next start serves it.
 func (s *Service) settleMark() {
+	s.collect()
 	if saved := s.inFile(); saved != nil {
 		s.drop(saved)
 	}
-	s.record(s.asked)
+	s.record()
 	s.judge()
 }
 
 // unkept reports a reduction of the owner that this engine alone withholds: the
-// mark could not be written, so the next start of Farol serves the file.
+// mark could not be written, or not in time, so the next start of Farol serves
+// the file.
 func (s *Service) unkept(taken *settings.Reduction) bool {
 	return taken != nil && !s.recorded && s.named(*taken) && !s.mayServe()
+}
+
+// heldAlone reports the same of anything that the owner took away.
+func (s *Service) heldAlone() bool {
+	return !s.recorded && !s.kept(s.asked).None() && !s.mayServe()
 }
 
 // mayServe reports that the withdrawal failed and the engine's own hold did too,
@@ -290,13 +237,13 @@ func (s *Service) Announce(ctx context.Context, command AnnounceCommand) (*Annou
 	case !byOwner(ctx) || command.Change == nil:
 	case s.lost():
 		s.miss(ctx, command.Change)
-		s.record(s.asked)
+		s.record()
 		s.judge()
 	default:
 		// Over a file that cannot be read, the last document known is compared.
 		s.readable()
 		if s.announced = s.lowers(command.Change); s.announced != nil {
-			s.record(s.asked)
+			s.record()
 		}
 	}
 	return &AnnounceResult{}, nil
@@ -343,18 +290,35 @@ func (s *Service) unheard(ctx context.Context, change settings.Change) Outcome {
 type RetractCommand struct{ Unknown bool }
 
 // RetractResult is its answer.
-type RetractResult struct{}
+type RetractResult struct {
+	// Code is what the answer to the command has to say instead of its own code:
+	// what the owner took away is held by this engine alone, so that a restart of
+	// Farol may give it back. It is empty where the mark holds it, or nothing does.
+	Code string
+}
 
 // Retract takes the announced change off the mark, or holds it where the answer
 // to it is unknown. What was not saved before it stays.
 func (s *Service) Retract(ctx context.Context, command RetractCommand) (*RetractResult, error) {
 	s.turn.lock()
 	defer s.turn.unlock()
-	if announced := s.announced; command.Unknown && announced != nil {
-		s.announced = nil
-		s.retain(ctx, *announced)
-	} else {
+	announced := s.announced
+	if !command.Unknown || announced == nil {
 		s.finish()
+		// A lost writer took it as missed when it was announced. As there, the
+		// loss may have withdrawn nothing yet.
+		if command.Unknown && byOwner(ctx) && s.lost() {
+			_ = s.fence(ctx)
+			if s.heldAlone() {
+				return &RetractResult{Code: heldHere[Unknown]}, nil
+			}
+		}
+		return &RetractResult{}, nil
+	}
+	s.announced = nil
+	s.retain(ctx, *announced)
+	if s.unkept(announced) {
+		return &RetractResult{Code: heldHere[Unknown]}, nil
 	}
 	return &RetractResult{}, nil
 }
@@ -372,8 +336,10 @@ func (s *Service) retain(ctx context.Context, taken settings.Reduction) {
 	if current := s.current(); s.lost() {
 		// The state says what came of it.
 		_ = s.fence(ctx)
-	} else if current != nil && !s.covered(s.floored(current)) {
-		s.serve(ctx)
+	} else if current != nil && !s.covered(s.floored(current)) && s.doubted == nil && s.authority != nil {
+		// Also while a Stop restricts: that refuses every read by itself, but only
+		// for as long as it lasts, and what is shown as served goes at once.
+		_ = s.unpublish(ctx)
 	}
 	s.judge()
 }
