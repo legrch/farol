@@ -4,6 +4,8 @@ package trace
 
 import (
 	"encoding/json"
+	"errors"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -60,6 +62,10 @@ func Step(name string) {
 	if len(os.Args) > 1 {
 		command = os.Args[1]
 	}
+	if command == "serve" {
+		// The engine lives as long as its app, so a place in it names the launch.
+		command += os.Getenv("DESK_RUN")
+	}
 	steps.seen[name]++
 	line := command + " " + name + " " + strconv.Itoa(steps.seen[name])
 	if err := appendLine(filepath.Join(root(), "trace"), line); err != nil {
@@ -72,6 +78,19 @@ func Step(name string) {
 			select {}
 		}
 	}
+}
+
+// Answer is the machine's GitHub: the content that stands for an address, and
+// whether there is one. Every question is written down.
+func Answer(address string) ([]byte, bool, error) {
+	if err := appendLine(filepath.Join(root(), "requests"), address); err != nil {
+		return nil, false, err
+	}
+	data, err := os.ReadFile(filepath.Join(root(), "github", url.QueryEscape(address)))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, false, nil
+	}
+	return data, err == nil, err
 }
 
 // Opened records what would have been asked of /usr/bin/open: the suite starts

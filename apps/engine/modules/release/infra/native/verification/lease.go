@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/lease"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/probe"
+	"github.com/legrch/farol/pkg/trace"
 )
 
 var errStart = errors.New("the start of a process could not be read")
@@ -37,9 +38,11 @@ func (w *writer) publish() error {
 	}
 	name := fmt.Sprintf("%s.%d.tmp", lease.File, w.revision)
 	w.revision++
+	trace.Step("write lease " + string(w.lease.Step))
 	if err := create(w.root, name, 0o600, data, w.write); err != nil {
 		return err
 	}
+	trace.Step("rename lease " + string(w.lease.Step))
 	if err := w.root.Rename(name, lease.File); err != nil {
 		return errors.Join(err, w.root.Remove(name))
 	}

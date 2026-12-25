@@ -5,6 +5,7 @@ package download
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/release/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/download"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
@@ -111,4 +112,24 @@ func (s *Service) Reclaim(_ context.Context, command ReclaimCommand) (*ReclaimRe
 		return nil, err
 	}
 	return &ReclaimResult{}, nil
+}
+
+// Archives is the download as the owner of an update asks for it.
+type Archives struct{ Service *Service }
+
+var _ capability.DeliveryArchives = Archives{}
+
+// Bring downloads the archive into folder and names it.
+func (a Archives) Bring(ctx context.Context, folder, url string, archive download.Archive, received func(int64)) (string, error) {
+	got, err := a.Service.Download(ctx, DownloadCommand{Root: folder, URL: url, Archive: archive, Progress: received})
+	if err != nil {
+		return "", err
+	}
+	return got.Handle, nil
+}
+
+// GiveUp empties a kept archive.
+func (a Archives) GiveUp(ctx context.Context, folder, handle string, archive download.Archive) error {
+	_, err := a.Service.Reclaim(ctx, ReclaimCommand{Root: folder, Handle: handle, Archive: archive})
+	return err
 }

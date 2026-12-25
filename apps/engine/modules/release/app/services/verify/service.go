@@ -5,6 +5,7 @@ package verify
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/release/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/download"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/lease"
@@ -106,4 +107,23 @@ type CleanupResult struct{ Report lease.Report }
 // Cleanup removes the packages that ended processes left unpacked.
 func (s *Service) Cleanup(ctx context.Context, command CleanupCommand) (*CleanupResult, error) {
 	return &CleanupResult{Report: s.stage.Cleanup(ctx, command.Root)}, nil
+}
+
+// Packages is the verification as the owner of an update asks for it.
+type Packages struct{ Service *Service }
+
+var _ capability.DeliveryPackages = Packages{}
+
+// Open verifies the package; the caller removes what is unpacked.
+func (p Packages) Open(ctx context.Context, folder, handle string, manifest selection.Manifest) (string, client.PackageExtraction, error) {
+	verified, err := p.Service.Verify(ctx, VerifyCommand{Root: folder, Handle: handle, Manifest: manifest})
+	if err != nil {
+		return "", nil, err
+	}
+	return verified.App, verified.Package, nil
+}
+
+// CleanUp removes what ended processes left unpacked under root.
+func (p Packages) CleanUp(ctx context.Context, root string) lease.Report {
+	return p.Service.stage.Cleanup(ctx, root)
 }

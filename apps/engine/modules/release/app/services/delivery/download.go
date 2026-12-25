@@ -1,0 +1,128 @@
+package delivery
+
+import (
+	"context"
+	"errors"
+
+	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
+)
+
+// DownloadCommand names the found release by its build, and the image that judges
+// its package. Received is told the bytes so far and Verifying once, when the
+// archive is there: from then on a caller that gives up only loses the package.
+type DownloadCommand struct {
+	Root, BuildID string
+	Image         delivery.Image
+	Received      func(bytes int64)
+	Verifying     func()
+}
+
+// DownloadResult is the verified package. It stays unpacked until Retain or
+// Discard.
+type DownloadResult struct{ Handle, ID string }
+
+// Download brings the found release in. Its record and its folder exist before
+// anything is asked, so that a crash at any point leaves something a later start
+// can judge. After a known failure nothing is left of it.
+func (s *Service) Download(ctx context.Context, command DownloadCommand) (*DownloadResult, error) {
+	chosen := s.candidate
+	if chosen == nil || chosen.Manifest.BuildID != command.BuildID {
+		return nil, delivery.Refuse(delivery.CandidateMissing)
+	}
+	m := chosen.Manifest
+	producer, err := s.Processes.Self(ctx)
+	if err != nil {
+		return nil, delivery.Refuse(delivery.ProducerUnidentified)
+	}
+	made := &delivery.Folder{Step: delivery.Downloading, ID: s.ID(), Producer: producer}
+	intent := delivery.Intent{BuildID: m.BuildID, ArchiveSHA256: m.ArchiveSha256, Folder: made}
+	if err := s.allocate(command.Root, intent); err != nil {
+		return nil, err
+	}
+	if ctx.Err() != nil {
+		return nil, s.release(command.Root, *made, delivery.Refuse(delivery.Cancelled))
+	}
+	handle, unpacked, err := s.receive(ctx, command, intent, chosen.ArchiveAsset.URL, m)
+	if err != nil {
+		return nil, s.release(command.Root, *made, err)
+	}
+	s.opened = &opened{root: command.Root, handle: handle, id: made.ID, release: m, notes: chosen.Notes, extraction: unpacked}
+	return &DownloadResult{Handle: handle, ID: made.ID}, nil
+}
+
+// allocate writes the record, makes the folder and writes which one it is.
+func (s *Service) allocate(root string, intent delivery.Intent) error {
+	made := intent.Folder
+	err := s.Records.Begin(root, intent)
+	if err == nil {
+		var identity delivery.Identity
+		if identity, err = s.Folders.Make(root, made.Name()); err == nil {
+			made.Identity = &identity
+			err = s.Records.Begin(root, intent)
+		}
+	}
+	if err == nil {
+		return nil
+	}
+	// Nothing was asked and no child was started, so what is there is this
+	// call's own and empty.
+	if s.Folders.Drop(root, made.Name()) != nil {
+		return delivery.Uncertain(delivery.StagingUnknown)
+	}
+	pending, unread := s.Records.Pending(root)
+	if unread != nil {
+		return delivery.Uncertain(delivery.StagingUnknown)
+	}
+	if pending != nil && pending.Folder != nil && pending.Folder.ID == made.ID && s.Records.Settle(root) != nil {
+		return delivery.Uncertain(delivery.StagingUnknown)
+	}
+	return s.unwritten(err)
+}
+
+func (s *Service) unwritten(err error) *delivery.Failure {
+	if s.Records.NoRoom(err) {
+		return delivery.Refuse(delivery.NoRoom)
+	}
+	return delivery.Refuse(delivery.FolderUnavailable)
+}
+
+// receive downloads and verifies in the folder of the intent.
+func (s *Service) receive(ctx context.Context, command DownloadCommand, intent delivery.Intent, url string, m selection.Manifest) (string, client.PackageExtraction, error) {
+	in := folder(command.Root, intent.Folder.ID)
+	handle, err := s.Archives.Bring(ctx, in, url, archiveOf(m), command.Received)
+	if err != nil {
+		return "", nil, failureOf(err)
+	}
+	if command.Verifying != nil {
+		command.Verifying()
+	}
+	// A child may leave something in the folder from here on, so the record says
+	// so first.
+	intent.Folder.Step = delivery.Verifying
+	if err := s.Records.Begin(command.Root, intent); err != nil {
+		return "", nil, s.unwritten(err)
+	}
+	s.Image.Select(command.Image)
+	_, unpacked, err := s.Packages.Open(ctx, in, handle, m)
+	if err != nil {
+		return "", nil, failureOf(err)
+	}
+	return handle, unpacked, nil
+}
+
+// release takes back what a download made and returns why it failed. A failure
+// that is unknown leaves everything for a later start.
+func (s *Service) release(root string, made delivery.Folder, why error) error {
+	var failure *delivery.Failure
+	if !errors.As(why, &failure) || failure.Unknown {
+		return delivery.Uncertain(delivery.StagingUnknown)
+	}
+	// Everything this call started has ended, which is what allows it to remove
+	// the folder without a cleanup having judged it.
+	if s.Folders.Retire(root, made.Name(), *made.Identity) != nil || s.Records.Settle(root) != nil {
+		return delivery.Uncertain(delivery.StagingUnknown)
+	}
+	return failure
+}

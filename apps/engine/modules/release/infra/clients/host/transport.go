@@ -37,6 +37,7 @@ var trustVariables = []string{"SSL_CERT_FILE", "SSL_CERT_DIR"}
 // have; its fields exist for the tests of this package.
 type Client struct {
 	http                      *http.Transport
+	send                      func(*http.Request) (*http.Response, error)
 	dial                      func(ctx context.Context, network, address string) (net.Conn, error)
 	documentTime, archiveTime time.Duration
 	now                       func() time.Time
@@ -61,6 +62,7 @@ func New() *Client {
 		now:          time.Now,
 	}
 	c.http.DialContext = c.connect
+	c.send = sender(c.http)
 	return c
 }
 
@@ -152,7 +154,7 @@ func (c *Client) ask(ctx context.Context, url string, whole time.Duration) (*ans
 		"Accept":          {"application/vnd.github+json"},
 		"Accept-Encoding": {"identity"},
 	}
-	response, err := c.http.RoundTrip(request)
+	response, err := c.send(request)
 	if err != nil {
 		cancel()
 		if ctx.Err() != nil {

@@ -1,0 +1,74 @@
+package delivery
+
+import (
+	"context"
+
+	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
+)
+
+// RetainCommand names the package that Download returned.
+type RetainCommand struct{ Root, Handle string }
+
+// RetainResult is empty: the record of the ready update is on disk.
+type RetainResult struct{}
+
+// Retain records the downloaded update as ready. The archive stays and is
+// verified again before it is installed; the unpacked package goes.
+func (s *Service) Retain(_ context.Context, command RetainCommand) (*RetainResult, error) {
+	held := s.opened
+	if held == nil || held.id == "" || held.root != command.Root || held.handle != command.Handle {
+		return nil, delivery.Uncertain(delivery.StagingUnknown)
+	}
+	unknown := delivery.Uncertain(delivery.StagingUnknown)
+	err := s.Records.Offer(held.root, delivery.Ready{Handle: held.handle, ID: held.id, Manifest: held.release, Notes: held.notes})
+	if err == nil {
+		if s.discard() != nil || s.Records.Settle(held.root) != nil {
+			return nil, unknown
+		}
+		return &RetainResult{}, nil
+	}
+	// A write whose answer was lost may have taken place. Unless the record is
+	// certainly not there, the archive belongs to it.
+	if s.Records.Offered(held.root) {
+		return nil, delivery.Uncertain(delivery.ReadyUnknown)
+	}
+	pending, unread := s.Records.Pending(held.root)
+	if unread != nil || !pending.For(held.release) || pending.Folder.ID != held.id || pending.Folder.Identity == nil || s.discard() != nil {
+		return nil, unknown
+	}
+	if s.Folders.Retire(held.root, pending.Folder.Name(), *pending.Folder.Identity) != nil || s.Records.Settle(held.root) != nil {
+		return nil, unknown
+	}
+	if s.Records.NoRoom(err) {
+		return nil, delivery.Refuse(delivery.NoRoom)
+	}
+	return nil, delivery.Refuse(delivery.ReadyFailed)
+}
+
+// DiscardCommand names a package by its archive.
+type DiscardCommand struct{ Handle string }
+
+// DiscardResult is empty: nothing of it is unpacked any more.
+type DiscardResult struct{}
+
+// Discard removes the unpacked package and keeps its archive.
+func (s *Service) Discard(_ context.Context, command DiscardCommand) (*DiscardResult, error) {
+	if s.opened != nil && s.opened.handle == command.Handle {
+		if err := s.discard(); err != nil {
+			return nil, err
+		}
+	}
+	return &DiscardResult{}, nil
+}
+
+// discard fences the updates when the package could not be removed.
+func (s *Service) discard() error {
+	held := s.opened
+	s.opened = nil
+	if held.extraction.Remove() == nil {
+		return nil
+	}
+	// Without the fence the lease still says what is there; nothing is undone.
+	_ = s.Records.Fence(held.root, held.handle)
+	return delivery.Uncertain(delivery.StagingUnknown)
+}

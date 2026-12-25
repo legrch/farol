@@ -81,12 +81,12 @@ func (s *Stage) admit(root, handle string, want download.Archive, access int) (*
 	if !want.Valid() || filepath.Clean(handle) != handle || filepath.Dir(handle) != path || !retainedForm.MatchString(filepath.Base(handle)) {
 		return nil, before, refused
 	}
-	parent, err := private(root)
+	parent, err := Private(root)
 	if err != nil {
 		return nil, before, download.Uncertain(download.ReasonCleanup)
 	}
 	_ = parent.Close()
-	directory, err := private(path)
+	directory, err := Private(path)
 	if err != nil {
 		return nil, before, download.Uncertain(download.ReasonCleanup)
 	}

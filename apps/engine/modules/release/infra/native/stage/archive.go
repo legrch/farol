@@ -100,7 +100,7 @@ func (a *archive) clear() bool {
 // holds is whether the folder is still the one the file was made in and the
 // name in it is still this file.
 func (a *archive) holds(file unix.Stat_t) bool {
-	current, err := private(a.path)
+	current, err := Private(a.path)
 	if err != nil {
 		return false
 	}

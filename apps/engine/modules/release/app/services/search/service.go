@@ -6,6 +6,7 @@ package search
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/release/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
 )
@@ -38,4 +39,16 @@ func (s *Service) Search(ctx context.Context, query SearchQuery) (*SearchResult,
 	}
 	result, _ := search.Result()
 	return &SearchResult{result}, nil
+}
+
+// Searches is the search as the owner of an update asks for it.
+type Searches struct{ Service *Service }
+
+var _ capability.DeliverySearch = Searches{}
+
+// Newer searches for the release that updates the installed one.
+func (s Searches) Newer(ctx context.Context, installed selection.Installed, channel selection.Channel) selection.Result {
+	// Search has no error of its own: a refusal is a result.
+	found, _ := s.Service.Search(ctx, SearchQuery{Installed: installed, Channel: channel})
+	return found.Result
 }

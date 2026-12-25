@@ -1,0 +1,157 @@
+//go:build darwin || linux
+
+// Package delivery keeps the records and the folders of an update that is brought
+// in, under the update root of the profile. Names, modes and forms are those the
+// desktop reads and older releases wrote. The bytes of a record are decoded by
+// codec; every change is made through the opened update root, so another folder
+// that takes its place is not changed.
+package delivery
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"io"
+	"os"
+
+	"golang.org/x/sys/unix"
+
+	"github.com/legrch/farol/apps/engine/modules/release/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/release/infra/native/stage"
+	"github.com/legrch/farol/apps/engine/modules/release/infra/repos/codec"
+	"github.com/legrch/farol/pkg/durable"
+	"github.com/legrch/farol/pkg/trace"
+)
+
+// system is the steps that a test can make fail.
+type system struct {
+	create func(dir int, name string) (*os.File, error)
+	rename func(fromDir int, from string, toDir int, to string) error
+	sync   func(*os.File) error
+	unlink func(dir int, name string, flags int) error
+}
+
+// Repo is the disk behind the update root.
+type Repo struct{ system system }
+
+var (
+	_ repo.DeliveryRecords = (*Repo)(nil)
+	_ repo.DeliveryFolders = (*Repo)(nil)
+)
+
+// New uses the disk of this machine.
+func New() *Repo {
+	return &Repo{system: system{create: durable.Create, rename: unix.Renameat, sync: (*os.File).Sync, unlink: unix.Unlinkat}}
+}
+
+// ID is a new name of 32 hexadecimal digits.
+func (*Repo) ID() string {
+	var random [16]byte
+	// crypto/rand never fails: it ends the process instead.
+	_, _ = rand.Read(random[:])
+	return hex.EncodeToString(random[:])
+}
+
+// NoRoom is whether an error is that of a full disk.
+func (*Repo) NoRoom(err error) bool {
+	return errors.Is(err, unix.ENOSPC) || errors.Is(err, unix.EDQUOT)
+}
+
+// write gives name a new content whole: a reader sees the old record or the new
+// one. An error after the rename says nothing about which it is.
+func (r *Repo) write(root, name string, data []byte) error {
+	if len(data) > codec.MaxRecordBytes {
+		return codec.Oversized
+	}
+	directory, err := stage.Private(root)
+	if err != nil {
+		return err
+	}
+	// What a directory was opened for is over by then.
+	defer func() { _ = directory.Close() }()
+	at := int(directory.Fd())
+	temporary := name + "." + r.ID()[:24]
+	trace.Step("write " + name)
+	file, err := r.system.create(at, temporary)
+	if err != nil {
+		return err
+	}
+	if err = durable.Write(file, data, func() error { return r.system.sync(file) }); err == nil {
+		trace.Step("rename " + name)
+		err = r.system.rename(at, temporary, at, name)
+	}
+	if err != nil {
+		// The name is this call's own, and on a full disk it holds room that the
+		// next attempt needs.
+		return errors.Join(err, r.system.unlink(at, temporary, 0))
+	}
+	return r.system.sync(directory)
+}
+
+// read is the record of that name; nil without an error only when there is none.
+func (r *Repo) read(root, name string) ([]byte, error) {
+	directory, err := stage.Private(root)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = directory.Close() }()
+	at := int(directory.Fd())
+	fd, err := unix.Openat(at, name, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	if errors.Is(err, unix.ENOENT) {
+		return nil, nil
+	} else if err != nil {
+		return nil, err
+	}
+	file := os.NewFile(uintptr(fd), name)
+	// It was only read.
+	defer func() { _ = file.Close() }()
+	var before, after, named unix.Stat_t
+	if err := unix.Fstat(fd, &before); err != nil {
+		return nil, err
+	}
+	if before.Mode&unix.S_IFMT != unix.S_IFREG || before.Mode&0o077 != 0 || before.Nlink != 1 ||
+		int(before.Uid) != os.Getuid() || before.Size > codec.MaxRecordBytes {
+		return nil, codec.Invalid
+	}
+	// One byte more shows a file that grew.
+	data, err := io.ReadAll(io.LimitReader(file, before.Size+1))
+	if err != nil {
+		return nil, err
+	}
+	if err := errors.Join(unix.Fstat(fd, &after), unix.Fstatat(at, name, &named, unix.AT_SYMLINK_NOFOLLOW)); err != nil {
+		return nil, err
+	}
+	if int64(len(data)) != before.Size || !same(before, after) || !same(before, named) {
+		return nil, codec.Invalid
+	}
+	return data, nil
+}
+
+func same(a, b unix.Stat_t) bool {
+	return a.Dev == b.Dev && a.Ino == b.Ino && a.Size == b.Size && a.Mode == b.Mode && a.Nlink == b.Nlink && a.Mtim == b.Mtim && a.Ctim == b.Ctim
+}
+
+// absent is whether certainly nothing has that name.
+func (r *Repo) absent(root, name string) bool {
+	directory, err := stage.Private(root)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = directory.Close() }()
+	var info unix.Stat_t
+	return errors.Is(unix.Fstatat(int(directory.Fd()), name, &info, unix.AT_SYMLINK_NOFOLLOW), unix.ENOENT)
+}
+
+// remove takes a record away, for good once it returns.
+func (r *Repo) remove(root, name string) error {
+	directory, err := stage.Private(root)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = directory.Close() }()
+	trace.Step("unlink " + name)
+	if err := r.system.unlink(int(directory.Fd()), name, 0); err != nil {
+		return err
+	}
+	return r.system.sync(directory)
+}

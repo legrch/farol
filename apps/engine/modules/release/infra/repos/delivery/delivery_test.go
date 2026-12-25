@@ -1,0 +1,137 @@
+//go:build darwin || linux
+
+package delivery
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"golang.org/x/sys/unix"
+
+	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
+	"github.com/legrch/farol/apps/engine/modules/release/infra/repos/codec"
+)
+
+const id = "0123456789abcdef0123456789abcdef"
+
+var (
+	digest = strings.Repeat("a", 64)
+	began  = delivery.Intent{BuildID: digest, ArchiveSHA256: digest, Folder: &delivery.Folder{
+		Step: delivery.Downloading, ID: id, Producer: delivery.Producer{PID: 42, Start: "Fri Nov 20 10:00:00 2026"},
+	}}
+)
+
+// updateRoot is a private folder of a disposable profile.
+func updateRoot(t *testing.T) string {
+	t.Helper()
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join(home, "installed-updates")
+	if err := os.Mkdir(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return root
+}
+
+func content(t *testing.T, root, name string) string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(root, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+func names(t *testing.T, root string) string {
+	t.Helper()
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var all []string
+	for _, entry := range entries {
+		all = append(all, entry.Name())
+	}
+	return strings.Join(all, " ")
+}
+
+func TestARecordIsReplacedWholeOrNotAtAll(t *testing.T) {
+	full := unix.ENOSPC
+	for name, fail := range map[string]func(*Repo){
+		"create": func(r *Repo) { r.system.create = func(int, string) (*os.File, error) { return nil, full } },
+		"sync":   func(r *Repo) { r.system.sync = func(*os.File) error { return full } },
+		"rename": func(r *Repo) { r.system.rename = func(int, string, int, string) error { return full } },
+	} {
+		t.Run(name, func(t *testing.T) {
+			root, r := updateRoot(t), New()
+			if err := r.write(root, "a.json", []byte("old")); err != nil {
+				t.Fatal(err)
+			}
+			fail(r)
+			if err := r.write(root, "a.json", []byte("new")); !r.NoRoom(err) {
+				t.Errorf("error = %v", err)
+			}
+			if got := content(t, root, "a.json"); got != "old" || names(t, root) != "a.json" {
+				t.Errorf("record %q among %s", got, names(t, root))
+			}
+		})
+	}
+}
+
+func TestARecordIsPrivateAndOfABoundedSize(t *testing.T) {
+	root, r := updateRoot(t), New()
+	if err := r.write(root, "a.json", make([]byte, codec.MaxRecordBytes+1)); err == nil || names(t, root) != "" {
+		t.Errorf("a record that no reader takes was written: %v", err)
+	}
+	if err := r.write(root, "a.json", []byte("{}")); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Lstat(filepath.Join(root, "a.json")); err != nil || info.Mode() != 0o600 {
+		t.Error(info, err)
+	}
+	if err := os.Chmod(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if r.write(root, "a.json", []byte("[]")) == nil || r.absent(root, "none") {
+		t.Error("a folder that others can enter is used")
+	}
+}
+
+func TestOnlyOnesOwnRecordIsRead(t *testing.T) {
+	for name, prepare := range map[string]func(path string) error{
+		"a link": func(path string) error { return os.Symlink("other", path) },
+		"two names": func(path string) error {
+			return errors.Join(os.WriteFile(path, []byte("{}"), 0o600), os.Link(path, path+"2"))
+		},
+		"open to others": func(path string) error { return errors.Join(os.WriteFile(path, nil, 0o600), os.Chmod(path, 0o644)) },
+		"too large":      func(path string) error { return os.WriteFile(path, make([]byte, codec.MaxRecordBytes+1), 0o600) },
+		"a folder":       func(path string) error { return os.Mkdir(path, 0o700) },
+		"a pipe":         func(path string) error { return unix.Mkfifo(path, 0o600) },
+	} {
+		root, r := updateRoot(t), New()
+		if err := prepare(filepath.Join(root, "a.json")); err != nil {
+			t.Fatal(err)
+		}
+		if data, err := r.read(root, "a.json"); err == nil {
+			t.Errorf("%s was read: %q", name, data)
+		}
+		if r.absent(root, "a.json") {
+			t.Errorf("%s is absent", name)
+		}
+	}
+	if data, err := New().read(updateRoot(t), "a.json"); data != nil || err != nil {
+		t.Errorf("no record: %q, %v", data, err)
+	}
+}
+
+func TestIDsAreNewNames(t *testing.T) {
+	one, two := New().ID(), New().ID()
+	if len(one) != 32 || strings.Trim(one, "0123456789abcdef") != "" || one == two {
+		t.Error(one, two)
+	}
+}

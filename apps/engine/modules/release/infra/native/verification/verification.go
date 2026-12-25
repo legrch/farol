@@ -82,7 +82,7 @@ var _ client.PackageStage = (*Extractions)(nil)
 // refusal ends the verification, and nothing else is tried in their place.
 func New(archives *stage.Stage, tools func(context.Context) (Tools, error)) *Extractions {
 	return &Extractions{
-		archives: archives, tools: tools, digest: extractorDigest, limit: childLimit, grace: childGrace,
+		archives: archives, tools: tools, digest: extractorPin(), limit: childLimit, grace: childGrace,
 		own: int64(os.Getpid()), zone: systemZone, now: time.Now, observe: observe, discovered: func(string) {},
 		system: system{
 			write: (*os.File).Write, free: free, list: (*os.File).Readdirnames,

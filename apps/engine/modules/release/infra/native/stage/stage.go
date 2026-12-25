@@ -71,7 +71,7 @@ func fault(err error) error {
 // Create makes the folder when it is not there, and in it a new file that
 // nothing else can have opened.
 func (s *Stage) Create(root string) (client.ArchiveFile, error) {
-	parent, err := private(root)
+	parent, err := Private(root)
 	if err != nil {
 		return nil, fault(err)
 	}
@@ -81,7 +81,7 @@ func (s *Stage) Create(root string) (client.ArchiveFile, error) {
 		return nil, fault(err)
 	}
 	path := filepath.Join(root, folder)
-	directory, err := private(path)
+	directory, err := Private(path)
 	if err != nil {
 		return nil, fault(err)
 	}
@@ -109,9 +109,9 @@ func handleName() string {
 	return fmt.Sprintf("%x-%x-%x-%x-%x.zip", id[:4], id[4:6], id[6:8], id[8:10], id[10:])
 }
 
-// private opens a directory that only this user can enter, at a path without a
+// Private opens a directory that only this user can enter, at a path without a
 // link in it.
-func private(path string) (*os.File, error) {
+func Private(path string) (*os.File, error) {
 	if !filepath.IsAbs(path) || filepath.Clean(path) != path || strings.ContainsRune(path, 0) {
 		return nil, unix.EINVAL
 	}

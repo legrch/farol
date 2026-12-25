@@ -6,31 +6,43 @@
 package container
 
 import (
+	"errors"
+	"maps"
 	"os"
 	"time"
 
+	deliverysvc "github.com/legrch/farol/apps/engine/modules/release/app/services/delivery"
+	"github.com/legrch/farol/apps/engine/modules/release/app/services/download"
 	"github.com/legrch/farol/apps/engine/modules/release/app/services/execution"
 	imagesvc "github.com/legrch/farol/apps/engine/modules/release/app/services/image"
 	"github.com/legrch/farol/apps/engine/modules/release/app/services/input"
 	installapp "github.com/legrch/farol/apps/engine/modules/release/app/services/install"
 	"github.com/legrch/farol/apps/engine/modules/release/app/services/protocol"
 	"github.com/legrch/farol/apps/engine/modules/release/app/services/recovery"
+	"github.com/legrch/farol/apps/engine/modules/release/app/services/search"
 	updaterapp "github.com/legrch/farol/apps/engine/modules/release/app/services/updater"
+	"github.com/legrch/farol/apps/engine/modules/release/app/services/verify"
 	"github.com/legrch/farol/apps/engine/modules/release/app/services/wait"
 	installcommand "github.com/legrch/farol/apps/engine/modules/release/command/install"
 	"github.com/legrch/farol/apps/engine/modules/release/command/launcher"
 	slotcommand "github.com/legrch/farol/apps/engine/modules/release/command/slot"
 	updatercommand "github.com/legrch/farol/apps/engine/modules/release/command/updater"
 	imagect "github.com/legrch/farol/apps/engine/modules/release/contracts/image"
+	deliverydesktop "github.com/legrch/farol/apps/engine/modules/release/desktop/delivery"
 	updatedesktop "github.com/legrch/farol/apps/engine/modules/release/desktop/update"
+	hostclient "github.com/legrch/farol/apps/engine/modules/release/infra/clients/host"
 	desktoplauncher "github.com/legrch/farol/apps/engine/modules/release/infra/native/desktop"
 	inputnative "github.com/legrch/farol/apps/engine/modules/release/infra/native/input"
 	installnative "github.com/legrch/farol/apps/engine/modules/release/infra/native/install"
 	protocolnative "github.com/legrch/farol/apps/engine/modules/release/infra/native/protocol"
 	slotnative "github.com/legrch/farol/apps/engine/modules/release/infra/native/slot"
+	stagenative "github.com/legrch/farol/apps/engine/modules/release/infra/native/stage"
 	treenative "github.com/legrch/farol/apps/engine/modules/release/infra/native/tree"
 	updaternative "github.com/legrch/farol/apps/engine/modules/release/infra/native/updater"
+	verificationnative "github.com/legrch/farol/apps/engine/modules/release/infra/native/verification"
+	deliveryrepo "github.com/legrch/farol/apps/engine/modules/release/infra/repos/delivery"
 	"github.com/legrch/farol/pkg/assembly"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 // releaseArea is what Release's commands and serve's update methods are built
@@ -38,6 +50,7 @@ import (
 type releaseArea struct {
 	updaterService assembly.Once[*updaterapp.Service]
 	updateAdapter  assembly.Once[*updatedesktop.Adapter]
+	bringing       assembly.Once[*deliverydesktop.Adapter]
 }
 
 // ReleaseLauncher is the role of the desktop launcher command.
@@ -80,6 +93,46 @@ func (a *releaseArea) updates() *updatedesktop.Adapter {
 	return a.updateAdapter.Get(func() *updatedesktop.Adapter {
 		return updatedesktop.New(updatedesktop.Dependencies{Clock: updaternative.Clock{}, Timers: updaternative.Clock{}, Gate: updaternative.Gates{}.Gate()})
 	})
+}
+
+// delivery is the owner of an update from its release to the offer to restart.
+// Its extractions are cleaned only when the desktop asks, by this one core: serve
+// holds the claim of the profile.
+func (a *releaseArea) delivery() *deliverydesktop.Adapter {
+	return a.bringing.Get(func() *deliverydesktop.Adapter {
+		archives, image := stagenative.New(), verificationnative.NewImage(treenative.Measurer{})
+		packages := verificationnative.New(archives, image.Tools)
+		github, disk := hostclient.New(), deliveryrepo.New()
+		return deliverydesktop.New(deliverysvc.New(deliverysvc.Dependencies{
+			Search:   search.Searches{Service: search.New(github)},
+			Archives: download.Archives{Service: download.New(github, archives)},
+			Packages: verify.Packages{Service: verify.New(packages)},
+			Records:  disk, Folders: disk, Processes: packages, Image: image, Clock: updaternative.Clock{}, ID: disk.ID,
+		}))
+	})
+}
+
+// installedUpdates is what serve keeps of updates: the updater, and the owner of
+// what it brings in.
+type installedUpdates struct {
+	updater  *updatedesktop.Adapter
+	delivery *deliverydesktop.Adapter
+}
+
+func (a *releaseArea) installed() *installedUpdates {
+	return &installedUpdates{updater: a.updates(), delivery: a.delivery()}
+}
+
+func (u *installedUpdates) methods() map[string]envelope.Method {
+	all := u.updater.Methods()
+	maps.Copy(all, u.delivery.Methods())
+	return all
+}
+
+// shutdown ends the updater first, so that it asks for nothing more, and then
+// stops what was being brought in: no child of it outlives the core.
+func (u *installedUpdates) shutdown() error {
+	return errors.Join(u.updater.Shutdown(), u.delivery.Shutdown())
 }
 
 func (a *releaseArea) closedHelper() updatercommand.Dependencies {
