@@ -711,14 +711,14 @@ func ways(at step) []failure {
 }
 
 // fewer are the ways of a table with thousands of cases: each opening takes one
-// of its ways. Which one follows from the step itself and not from its place
-// among the others, so a step more or less changes no other step's case.
-func fewer(at step) []failure {
+// of its ways. Which one follows from the flow and the step itself and not
+// from its place among the others, so a step more or less changes no other step's case.
+func fewer(flow string, at step) []failure {
 	all := ways(at)
 	if at.kind != "open" {
 		return all
 	}
-	turn := crc32.ChecksumIEEE([]byte(at.file)) + uint32(at.nth)
+	turn := crc32.ChecksumIEEE([]byte(flow+" "+at.file)) + uint32(at.nth)
 	return []failure{all[turn%uint32(len(all))]}
 }
 
@@ -742,7 +742,7 @@ func TestOneFailedFileStepOfASettingsFlow(t *testing.T) {
 		var listed []string
 		for _, at := range base.steps {
 			listed = append(listed, at.String())
-			for _, how := range fewer(at) {
+			for _, how := range fewer(f.name, at) {
 				cases = append(cases, each{f, base, at, how})
 				names = append(names, fmt.Sprintf("%s: %s %s", f.name, at, how.name))
 			}
