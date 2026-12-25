@@ -87,11 +87,13 @@ func TestSearchesOfAllSessionsShareTheEnginesPlaces(t *testing.T) {
 		return from.start("computer.workspace.search",
 			from.target(map[string]any{"workspaceId": fx.folder, "relativePath": "slow.txt", "pattern": "a.{0,1000}z"}), "")
 	}
+	first := time.Now()
 	var held []string
 	for range 8 {
 		held = append(held, search(c))
 	}
-	// The eight have their places and run for their five seconds.
+	// Time for the eight to take their places. On a busy machine one of them may
+	// come after the ninth, and then waits in its stead.
 	time.Sleep(time.Second)
 	began := time.Now()
 	ninth := search(other)
@@ -103,12 +105,14 @@ func TestSearchesOfAllSessionsShareTheEnginesPlaces(t *testing.T) {
 		t.Errorf("a read beside a waiting search was answered after %s", took)
 	}
 	expired(t, other.outcome(ninth))
-	// Alone it would have run its five seconds from here.
-	if waited := time.Since(began); waited < 7500*time.Millisecond {
-		t.Errorf("a ninth search ran beside eight others: answered after %s", waited)
-	}
 	for _, id := range held {
 		expired(t, c.outcome(id))
+	}
+	// Each runs its five seconds, so no place is free before the fifth second and
+	// the one that waited for it ends in the tenth. Beside each other all nine
+	// would have ended in the sixth.
+	if took := time.Since(first); took < 9*time.Second {
+		t.Errorf("nine searches ran beside each other: all were answered after %s", took)
 	}
 }
 
