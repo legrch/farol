@@ -7,7 +7,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { runLiveTaskLane, until } from "./lib/live-task-application.mjs";
 
-const { clean } = await runLiveTaskLane(
+const { status } = await runLiveTaskLane(
   "persistence-fault",
   async (profile) => {
     // Home names a task that needs attention only once Setup is finished.
@@ -121,6 +121,4 @@ const { clean } = await runLiveTaskLane(
     };
   },
 );
-process.stdout.write(
-  `Live task persistence fault: ${clean ? "PASS" : "FAIL"}\n`,
-);
+process.stdout.write(`Live task persistence fault: ${status}\n`);

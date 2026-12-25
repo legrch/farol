@@ -241,7 +241,7 @@ async function batch(app, partition, timings, overlayKind) {
   assert.deepEqual(await app.tasks(), []);
 }
 
-const { clean, report } = await runLiveTaskLane(
+const { status, report } = await runLiveTaskLane(
   "lifecycle-soak",
   async (profile) => {
     const partition = profile.chatGptPartition;
@@ -423,4 +423,4 @@ if (report) {
   );
   process.stdout.write(notRunLine(report.notRun));
 }
-process.stdout.write(`Live task lifecycle soak: ${clean ? "PASS" : "FAIL"}\n`);
+process.stdout.write(`Live task lifecycle soak: ${status}\n`);

@@ -25,6 +25,7 @@ import {
   startChatGptFixture,
   stopChatGptFixture,
 } from "../fixtures/chatgpt-site.mjs";
+import { createDisposableProfile } from "./disposable-profile.mjs";
 
 const EXIT_MS = 30_000;
 
@@ -67,42 +68,53 @@ export async function runLiveTaskLane(lane, journey) {
       },
     },
   );
+  // Admission and cleanup must name the same physical directory.
+  const temporary = await fs.realpath(os.tmpdir());
+  const disposable = createDisposableProfile(temporary, attempt.directory);
+  // First, so that the receipt of a cancelled run also lists what is copied.
+  disposable.installProcessHandlers();
   attempt.installProcessHandlers();
-  const profile = await openProfile(buildRoot);
+  let profile;
   let report;
   let clean = false;
+  const failed = (name, error) => {
+    clean = false;
+    // A later failure may follow from the first, which alone is recorded.
+    console.error(error);
+    attempt.recordFailure(name, error);
+  };
   try {
+    profile = await openProfile(buildRoot, temporary, disposable);
     report = { schema: 1, ...artifact, ...(await journey(profile)) };
+    clean = report.status === "PASS";
+    const missing = missingCases(lane, report.cases, report.notRun);
+    if (missing.length)
+      failed("contract", `E2E_REQUIRED_CASE_MISSING:${missing.join(",")}`);
+  } catch (error) {
+    failed("journey", error);
+  }
+  if (!disposable.removeSync()) failed("cleanup", "E2E_PROFILE_KEPT");
+  try {
+    await profile?.stop();
+  } catch (error) {
+    failed("cleanup", error);
+  }
+  // A run that left a case out proves less than its lane, so it is no PASS.
+  const status = !clean ? "FAIL" : report.notRun?.length ? "SELECTED" : "PASS";
+  if (report) {
+    report.status = status;
     await fs.writeFile(
       path.join(attempt.directory, "report.json"),
       `${JSON.stringify(report, null, 2)}\n`,
     );
-    const missing = missingCases(lane, report.cases, report.notRun);
-    if (missing.length)
-      attempt.recordFailure(
-        "contract",
-        `E2E_REQUIRED_CASE_MISSING:${missing.join(",")}`,
-      );
-    clean = report.status === "PASS" && missing.length === 0;
-  } catch (error) {
-    // Cleanup may fail as well, and would then hide what failed first.
-    console.error(error);
-    attempt.recordFailure("journey", error);
-  } finally {
-    await profile.dispose(clean);
   }
-  // A run that left a case out proves less than its lane, so it is no PASS.
-  const status = !clean ? "FAIL" : report.notRun?.length ? "SELECTED" : "PASS";
-  await attempt.finish(status, { cases: report?.cases ?? [] });
-  if (!clean) process.exitCode = 1;
-  return { clean, report };
+  const terminal = await attempt.finish(status, { cases: report?.cases ?? [] });
+  if (terminal.status === "FAIL") process.exitCode = 1;
+  return { status: terminal.status, report };
 }
 
-async function openProfile(buildRoot) {
-  // Admission and cleanup must name the same physical directory.
-  const temporary = await fs.realpath(os.tmpdir());
-  const home = await fs.mkdtemp(path.join(temporary, "farol-e2e-home-"));
-  await fs.chmod(home, 0o700);
+async function openProfile(buildRoot, temporary, disposable) {
+  const { home } = disposable;
   const appData = path.join(home, "app-data");
   await fs.mkdir(appData, { mode: 0o700 });
   const proof = randomUUID();
@@ -112,6 +124,11 @@ async function openProfile(buildRoot) {
   const site = await startChatGptFixture();
   const desktop = desktopIdentity("dev", appData);
   const stateRoot = path.join(desktop.userData, "farol-state");
+  disposable.record([
+    path.join(stateRoot, "live-tasks", "live-tasks.json"),
+    path.join(stateRoot, "last-quit.json"),
+    path.join(stateRoot, "running.json"),
+  ]);
   const env = {
     FAROL_E2E: "1",
     FAROL_E2E_APP_DATA: appData,
@@ -130,13 +147,18 @@ async function openProfile(buildRoot) {
 
   async function launch() {
     assert.equal(running, null, "E2E_ONE_APPLICATION_AT_A_TIME");
-    const application = await _electron.launch({
-      executablePath: createRequire(import.meta.url)("electron"),
-      args: [path.join(buildRoot, "main.cjs"), "--preview-window-mode=hidden"],
-      env,
-      chromiumSandbox: true,
-      timeout: 20_000,
-    });
+    const application = await disposable.start(() =>
+      _electron.launch({
+        executablePath: createRequire(import.meta.url)("electron"),
+        args: [
+          path.join(buildRoot, "main.cjs"),
+          "--preview-window-mode=hidden",
+        ],
+        env,
+        chromiumSandbox: true,
+        timeout: 20_000,
+      }),
+    );
     const child = application.process();
     // A startup the application refuses says why on its own output only.
     child.stderr?.pipe(process.stderr, { end: false });
@@ -299,16 +321,7 @@ async function openProfile(buildRoot) {
       settings.general.openAtLaunch = "home";
       await fs.writeFile(file, `${JSON.stringify(settings)}\n`);
     },
-    async dispose(clean) {
-      // Only what this run started, and only where the journey left it.
-      if (running) {
-        running.child.kill("SIGKILL");
-        await running.terminal;
-        running = null;
-      }
-      await stopChatGptFixture(site);
-      if (clean) await fs.rm(home, { recursive: true, force: true });
-      else process.stderr.write(`Profile kept: ${home}\n`);
-    },
+    // After the application has ended: the server waits for its connections.
+    stop: () => stopChatGptFixture(site),
   });
 }
