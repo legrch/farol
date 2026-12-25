@@ -6,6 +6,7 @@
 import fs from "node:fs";
 import https from "node:https";
 import path from "node:path";
+import { pipeline } from "node:stream/promises";
 import { answer } from "./github.mjs";
 
 const folder = process.argv[2];
@@ -18,18 +19,19 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function send(file, response, bytesPerSecond) {
   let sent = 0;
   const chunk = bytesPerSecond ? Math.ceil(bytesPerSecond / 10) : 1 << 20;
-  const source = fs.createReadStream(file.path, { highWaterMark: chunk });
-  for await (const part of source) {
-    if (response.destroyed) break;
-    if (!response.write(part))
-      await Promise.race([
-        new Promise((resolve) => response.once("drain", resolve)),
-        new Promise((resolve) => response.once("close", resolve)),
-      ]);
-    sent += part.length;
-    if (bytesPerSecond) await pause(100);
-  }
-  response.end();
+  await pipeline(
+    fs.createReadStream(file.path, { highWaterMark: chunk }),
+    async function* (parts) {
+      for await (const part of parts) {
+        yield part;
+        sent += part.length;
+        if (bytesPerSecond) await pause(100);
+      }
+    },
+    response,
+  ).catch((error) =>
+    say({ event: "line-lost", code: error.code ?? error.message }),
+  );
   return sent;
 }
 

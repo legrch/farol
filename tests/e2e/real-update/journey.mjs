@@ -370,6 +370,8 @@ async function updates() {
     } catch (error) {
       failed.push(name);
       say(`==== ${name} FAILED: ${error.message}`);
+      // Quiet first: the pages may still be building what is read of them.
+      await mac.pause(10_000);
       tell(window);
       context.heard = mac.sayRequests(work, context.heard);
     }

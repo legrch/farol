@@ -55,7 +55,7 @@ function attempt(command, args) {
   }
 }
 
-export async function until(what, seconds, look, everyMs = 500) {
+export async function until(what, seconds, look, everyMs = 1000) {
   const from = Date.now();
   for (;;) {
     const found = await look();
@@ -321,20 +321,31 @@ export const buildWindowTool = (work) => {
 /** The window of updates whole, and of any other what it says of an update. */
 export function aboutUpdates(tree) {
   let whole = false;
-  return tree.split("\n").filter((line) => {
+  const all = tree.split("\n");
+  const kept = all.filter((line) => {
     if (line.startsWith("AXWindow\t")) {
       whole = line.endsWith("\tFarol Updates");
       return true;
     }
     return whole || /updat|recover|version|relaunch|^windows/iu.test(line);
   });
+  return [...kept, `(${all.length - kept.length} other lines)`];
 }
 
 export function windowTool(tool) {
+  // A page needs quiet to build its tree, so a process is asked once, and again
+  // only when no page of it could be read for a long time.
+  let asked = { pid: 0, at: 0 };
   const tree = () => {
     const app = desktop();
     if (!app) return "";
-    return attempt(tool, ["tree", String(app.pid)]).text;
+    const read = attempt(tool, ["tree", String(app.pid)]).text;
+    const late = !read.includes("AXWebArea") && Date.now() - asked.at > 20_000;
+    if (read.includes("AXWindow") && (asked.pid !== app.pid || late)) {
+      say(`  accessibility: ${attempt(tool, ["ask", String(app.pid)]).text}`);
+      asked = { pid: app.pid, at: Date.now() };
+    }
+    return read;
   };
   const act = (...args) => {
     const app = desktop();

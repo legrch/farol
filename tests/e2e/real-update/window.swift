@@ -3,6 +3,7 @@
 // but ordinary presses.
 //
 //   window trusted
+//   window ask <pid>       (once for each process, before its pages are read)
 //   window tree <pid>
 //   window press <pid> <role> <name>
 //   window menu <pid> <name>
@@ -62,11 +63,13 @@ if arguments == ["trusted"] {
 guard arguments.count >= 2, let pid = pid_t(arguments[1]) else { fail("USAGE") }
 let app = AXUIElementCreateApplication(pid)
 AXUIElementSetMessagingTimeout(app, 10)
-// Chromium builds the tree of its pages only for a client that asks for it.
-_ = AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
 var left = 6000
 
 switch (arguments[0], arguments.count) {
+case ("ask", 2):
+  // Chromium builds the tree of its pages only for a client that asks for it.
+  let result = AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+  print("asked \(result.rawValue)")
 case ("tree", 2):
   let windows = elements(app, kAXWindowsAttribute)
   print("windows \(windows.count)")
