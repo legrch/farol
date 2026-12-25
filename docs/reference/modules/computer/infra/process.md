@@ -822,7 +822,6 @@ go test -count=1 -v -tags farol_native_root_scoped,farol_native_process ./apps/e
 go test -count=1 -v -tags farol_native_process ./apps/engine/boot/container -run '^TestNativeFreshShellQuitAndWritableReopen$' -ingress-native
 ```
 
-
 The first two judge the program and the Seatbelt rules, the third a confined Bash
 under the watchdog with its output and its cancellation, the fourth two engines in
 turn with a real Shell command each. Without `-ingress-native` the fourth skips and
