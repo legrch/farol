@@ -306,7 +306,7 @@ func TestNativeHelperReadExactByteBoundaryAndGenericCompatibility(t *testing.T) 
 }
 
 func TestNativeHelperReadRejectsUnsafeAndUnboundRecords(t *testing.T) {
-	for _, kind := range []string{"malformed", "crossed", "oversized-malformed", "symlink", "hardlink", "directory", "fifo", "mode", "setuid"} {
+	for _, kind := range []string{"malformed", "repeated", "repeated-inside", "noted", "crossed", "oversized-malformed", "symlink", "hardlink", "directory", "fifo", "mode", "setuid"} {
 		t.Run(kind, func(t *testing.T) {
 			f := newFixture(t)
 			r := f.open(t)
@@ -315,6 +315,16 @@ func TestNativeHelperReadRejectsUnsafeAndUnboundRecords(t *testing.T) {
 			switch kind {
 			case "malformed":
 				if err := os.WriteFile(name, []byte("private invalid input"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			case "repeated", "repeated-inside", "noted":
+				edit := map[string][2]string{
+					"repeated":        {`"phase":`, `"phase":"completed","phase":`},
+					"repeated-inside": {`"version":`, `"version":"0","version":`},
+					"noted":           {`"phase":`, `"note":"predecessor_drain_unconfirmed","phase":`},
+				}[kind]
+				data := bytes.Replace(f.encoded(t, "prepared"), []byte(edit[0]), []byte(edit[1]), 1)
+				if err := os.WriteFile(name, data, 0o600); err != nil {
 					t.Fatal(err)
 				}
 			case "crossed":
