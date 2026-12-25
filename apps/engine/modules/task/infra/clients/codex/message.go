@@ -211,20 +211,26 @@ func (c *Client) activeTurn(ctx context.Context, ref task.Reference) bool {
 }
 
 // runningTurn finds the one turn in the vendor's pages and says whether it runs. In
-// one thread one turn runs: where another one does, this one has ended, whatever is
-// listed of it. A turn that this client cannot read says nothing against it, nor does
-// a page after it that cannot be read: either would refuse every stop, for good.
+// one thread one turn runs, so a newer one that does proves that this one has ended,
+// whatever is listed of it. An older one proves nothing: this one began after it, and
+// history can lag for good. Only the follow-up witness covers the newest-first order.
+// Without it no age is known and another running turn says nothing, nor does a turn
+// that this client cannot read: a stop is never refused for good over either.
 func (c *Client) runningTurn(ctx context.Context, ref task.Reference) bool {
+	ordered := c.followup.valid(c.selection)
 	var cursor any
-	runs := false
 	for range maxPages {
-		m, err := c.rpc(ctx, "thread/turns/list", map[string]any{"threadId": ref.ThreadID, "cursor": cursor, "limit": pageSize, "itemsView": "notLoaded"})
+		params := map[string]any{"threadId": ref.ThreadID, "cursor": cursor, "limit": pageSize, "itemsView": "notLoaded"}
+		if ordered {
+			params["sortDirection"] = "desc"
+		}
+		m, err := c.rpc(ctx, "thread/turns/list", params)
 		if err != nil {
-			return runs
+			return false
 		}
 		rows, ok := array(m, "data", pageSize)
 		if !ok {
-			return runs
+			return false
 		}
 		for _, raw := range rows {
 			row, err := parse(raw)
@@ -235,19 +241,17 @@ func (c *Client) runningTurn(ctx context.Context, ref task.Reference) bool {
 			lifecycle, valid := turnLifecycle(row)
 			running := valid && lifecycle == task.Running
 			if id == ref.TurnID {
-				if !running {
-					return false
-				}
-				runs = true
-			} else if running {
+				return running
+			}
+			if ordered && running {
 				return false
 			}
 		}
 		nextCursor, done, valid := next(m)
 		if done || !valid {
-			return runs
+			return false
 		}
 		cursor = nextCursor
 	}
-	return runs
+	return false
 }

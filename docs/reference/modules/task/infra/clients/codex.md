@@ -388,10 +388,14 @@ complete or absent parent), the turn between two reads of its thread, the
 dispatch hook, and the refusal of a turn whose completion was already reported.
 It proves less than Message, under every selection: exactly this thread and that
 exactly this turn runs. The thread's project, folder and model, the lists of
-models and projects, and a turn or a later page that the client cannot read
-refuse no Cancel, as they would refuse every later one too. Another turn of the
-thread that is listed as running does: one runs at a time, so the named one has
-ended. The turn is looked for in at most 3200 turns of its thread. `Supports`
+models and projects, and a turn that the client cannot read refuse no Cancel, as
+they would refuse every later one too. A newer turn of the thread that is listed
+as running does: one runs at a time, so the named one has ended. An older one
+does not: the named one began after it, and its history can lag for good. The
+order is certain only with the follow-up witness, which covers the newest-first
+sort. Without it, as always over a `StopOnly` selection, the age of another turn
+is not known and it refuses nothing. The turn is looked for in at most 3200 turns
+of its thread. `Supports`
 still proves the whole selection. It then sends one `turn/interrupt` with
 `threadId` and `turnId`; the vendor's matching reply is the acknowledgement, and
 the client reads nothing from its body. A known receipt is `running` with

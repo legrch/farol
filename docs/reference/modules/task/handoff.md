@@ -278,7 +278,10 @@ connector cannot be configured with either.
   proofs of the task and the same rules for a lost answer. Over any way Codex is
   asked only for this thread and this running turn, so a thread that shows
   another model, project or folder by now is stopped too. A thread in which
-  another turn runs is not: one runs at a time, so the named one has ended. A stop
+  a newer turn runs is not: one runs at a time, so the named one has ended. An
+  older turn that Codex still lists as running holds no stop back. Over a way
+  without the proof of the follow-up, as the one that can only stop, the order of
+  the turns is not certain, and no other turn holds a stop back. A stop
   that Codex or its client refused costs that client, and the next press gets a
   new one. A stop that is stored is never sent again. It is told as refused only
   when its stored receipt is a refusal; when the answer cannot be shown it is
@@ -406,6 +409,7 @@ fails, gives no proof, is not tried again and tells the owner nothing.
   **This is a condition for switching the feature on:** the owner needs a way to
   release such a folder by an explicit act, and decides what that way is.
 - A proof on a real Codex that `turn/interrupt` honours its `turnId`, so that a stop
-  that comes just after its turn ended never ends the next turn of the thread. The
+  that comes just after its turn ended never ends the next turn of the thread. It
+  matters most over a way that cannot tell a newer turn from an older one. The
   schema says that the field is there, not what Codex does with it. **This is a
   condition for switching the feature on.**
