@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strconv"
@@ -594,6 +595,35 @@ func TestNativeProcessWaitNeedsAnObservedExit(t *testing.T) {
 		close(p.done)
 		if err := p.Wait(context.Background()); errors.Is(err, task.ErrUnknown) == exited {
 			t.Fatal("collector end was read as", err, "with exit", exited)
+		}
+	}
+}
+
+// A child that ended by itself is collected before the collector says so. Close
+// in between has nothing to signal, and only the observed exit makes it known.
+func TestNativeProcessCloseOfAChildThatHasJustEnded(t *testing.T) {
+	for _, exited := range []bool{true, false} {
+		cmd := exec.Command("/bin/sh", "-c", "exit 0")
+		stdin, inErr := cmd.StdinPipe()
+		stdout, outErr := cmd.StdoutPipe()
+		stderr, diagnosticErr := cmd.StderrPipe()
+		if err := errors.Join(inErr, outErr, diagnosticErr); err != nil {
+			t.Fatal(err)
+		}
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		if err := cmd.Wait(); err != nil {
+			t.Fatal(err)
+		}
+		p := &nativeProcess{cmd: cmd, stdin: stdin, stdout: stdout, stderr: stderr, done: make(chan struct{})}
+		if err := p.Close(); err != nil {
+			t.Fatal("a child that had ended was read as a refused signal", err)
+		}
+		p.exited = exited
+		close(p.done)
+		if err := p.Wait(context.Background()); errors.Is(err, task.ErrUnknown) == exited {
+			t.Fatal("exit was read as", err, "with exit", exited)
 		}
 	}
 }
