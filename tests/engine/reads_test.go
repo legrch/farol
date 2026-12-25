@@ -34,8 +34,10 @@ func expired(t *testing.T, outcome wire.Outcome) {
 // slowText is what a search for slowPattern does not get through in its time: at
 // each character of a line the pattern may begin and run to the line's end. A
 // search ends between two lines, so one line must stay short work on a busy Mac
-// too, where eight searches share three processors.
-func slowText() string { return strings.Repeat(strings.Repeat("a", 300)+"\n", 13000) }
+// too, where eight searches share three processors. A whole scan must take well
+// over the five seconds on the fastest machine as well, so the file is nearly the
+// largest that a search reads, eight megabytes.
+func slowText() string { return strings.Repeat(strings.Repeat("a", 300)+"\n", 27000) }
 
 const slowPattern = "a.{0,1000}z"
 
