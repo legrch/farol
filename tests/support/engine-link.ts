@@ -101,6 +101,11 @@ export function createEngineLink() {
   return {
     attach,
     sent,
+    /** The effects that the engine of now has not answered. */
+    open: () =>
+      sent.filter(
+        (one) => one.engine === engines && one.operationId && !("took" in one),
+      ),
     /** Sets the place; the requests are counted from here. */
     arm: (at: Point | null): void => {
       point = at;
