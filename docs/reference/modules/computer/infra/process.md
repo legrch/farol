@@ -754,7 +754,7 @@ requirements. Disposable native watchdog tests cover exit 0, inherited backgroun
 pipes, ordinary same-group child/grandchild cleanup and one Cancel; they are
 separate from package, installed and provider acceptance.
 
-Platform record `macos-26A434-arm64-installed-runtime-v29` pins the same sources under `apps/engine`: only their import paths, and the order of those imports, differ from `macos-26A434-arm64-installed-runtime-v28`. Its native qualification on macOS is NOT RUN and is owed before a release.
+Platform record `macos-26A434-arm64-installed-runtime-v29` pins the same sources under `apps/engine`: only their import paths, and the order of those imports, differ from `macos-26A434-arm64-installed-runtime-v28`. Its native qualification on macOS was never run.
 
 ### The watchdog as a mode of the engine's executable
 
@@ -779,14 +779,18 @@ macOS route on Linux, not the Linux product route, which keeps the fence's own
 supervisor.
 
 **Not qualified on macOS.** `tooling/shell-platform.json` pins these files so that
-the package can be built. No native run has covered these bytes. Before a merge, the
-Lead runs on a Mac with build `26A434`, outside any sandbox, on the exact commit:
+the package can be built, under the id `NOT-QUALIFIED-macos-26A434-arm64-engine-watchdog`.
+The id is a warning to a reader and no gate: the builder, the desktop host and the
+engine accept it like any other. No native run has covered these bytes. The last
+record with a native run is v28; v29, which this one replaces, never had its own.
+Before a merge, the Lead runs on a Mac with build `26A434`, outside any sandbox, on
+the exact commit:
 
 ```sh
 go test -count=1 -v ./apps/engine/modules/computer/infra/process -run 'Watchdog'
 go test -count=1 -v -tags farol_native_process -skip 'TestNativeSeatbeltCredentialAliases' ./apps/engine/modules/computer/infra/process
 go test -count=1 -v -tags farol_native_root_scoped,farol_native_process ./apps/engine/modules/computer/infra/process -run '^TestNativeRootScoped(SupervisorBash|PinnedSleepCancellation)$'
-go test -count=1 -v -tags farol_native_process ./apps/engine/boot/container -run '^TestNativeFreshShell'
+go test -count=1 -v -tags farol_native_process ./apps/engine/boot/container -run '^TestNativeFreshShellQuitAndWritableReopen$'
 ```
 
 The first two judge the program and the Seatbelt rules, the third a confined Bash

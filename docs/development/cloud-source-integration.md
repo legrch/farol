@@ -73,10 +73,10 @@ file/search operations do not select that legacy helper.
 
 `tests/fixtures/shell-qualified-process.go.txt` is an immutable, non-executed
 copy of the process source that platform record
-`macos-26A434-arm64-installed-runtime-v29` pins. Its SHA-256 is
+`NOT-QUALIFIED-macos-26A434-arm64-engine-watchdog` pins. Its SHA-256 is
 `9bf6c2283166f7fbc8a08e76c6f210af34cb59a27657efea5811a36dfd6f2cbc`,
 the independent platform pin. Only import paths and their order differ from the
-natively qualified v28 source; the native qualification of v29 is owed. It changes only with a reviewed native
+natively qualified v28 source. It changes only with a reviewed native
 requalification. Producer/consumer contract tests use
 that fixture, so negative tests reach their intended changed/missing/link
 conditions instead of failing early on unrelated live-source drift.
