@@ -3,6 +3,7 @@ package process
 import (
 	"context"
 	"errors"
+	"fmt"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	processcontract "github.com/legrch/farol/apps/engine/modules/computer/contracts/process"
@@ -297,6 +298,38 @@ func TestSeatbeltWorkspaceGitRemainsInsideSelectedSubtree(t *testing.T) {
 	}
 	if !slices.Contains(command.Environment, "GIT_CONFIG_GLOBAL=/dev/null") || !slices.Contains(command.Environment, "GIT_TERMINAL_PROMPT=0") || evidence.calls != 0 {
 		t.Fatal("external Git config/credential path enabled")
+	}
+}
+
+// A profile that outgrows one start is refused before anything looks at it.
+func TestSeatbeltRefusesAProfileBeyondTheWrappedLimit(t *testing.T) {
+	s, command := rootScopedFixture(t)
+	bound, err := (&Seatbelt{selection: s}).bind(command)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := len(s.Snapshot.Participant.Grant.Workspaces); i < 64; i++ {
+		addRootScope(&s, fmt.Sprintf("folder-%02d", i), fmt.Sprintf("/Users/owner/%s/%02d", strings.Repeat("a", 3000), i), authority.WriteAccess)
+	}
+	evidence := &confinementEvidenceDouble{}
+	selected, err := NewSeatbelt(s, evidence)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err := compileSeatbelt(s, command)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bound.Confinement.ProfileSHA256 = plan.digest
+	var failure *processsvc.NativeFailure
+	if _, err := selected.bind(command); !errors.As(err, &failure) || failure.Reason != processsvc.RefusalConfinementPolicy {
+		t.Fatal("bind", err)
+	}
+	if _, err := selectedLaunch(selected, bound); !errors.As(err, &failure) || failure.Reason != processsvc.RefusalConfinementPolicy {
+		t.Fatal("launch", err)
+	}
+	if err := selected.Qualify(context.Background(), bound); err == nil || evidence.calls != 0 {
+		t.Fatal("reached evidence", err)
 	}
 }
 

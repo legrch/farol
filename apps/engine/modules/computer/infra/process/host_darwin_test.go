@@ -400,7 +400,7 @@ func TestNativeHostRuntimeLayoutBoundaries(t *testing.T) {
 }
 
 // Native metadata plus CPU compilation only, not an execution attestation.
-func TestNativeHostRuntimeProfileFitsOriginalCommandBudget(t *testing.T) {
+func TestNativeHostRuntimeProfileFitsWrappedCommandBudget(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	p, err := DiscoverInstalledHostRuntime(ctx)
@@ -419,7 +419,7 @@ func TestNativeHostRuntimeProfileFitsOriginalCommandBudget(t *testing.T) {
 	command.Executable, command.ExecutableSHA256 = seatbeltExecutable, s.MechanismSHA256
 	command.Args = append(plan.arguments, "/bin/bash", "--noprofile", "--norc", "-c", "builtin printf fixture")
 	if !validWrappedCommand(command) {
-		t.Fatalf("native installed closure exceeds original command limit: source=%d arguments=%d", len(plan.source), len(command.Args))
+		t.Fatalf("native installed closure exceeds the wrapped command limit: source=%d arguments=%d", len(plan.source), len(command.Args))
 	}
 	t.Logf("bounded installed closure: nodes=%d executable-files=%d profile-bytes=%d", len(p.frozen.Nodes), len(p.frozen.ExecFiles), len(plan.source))
 }

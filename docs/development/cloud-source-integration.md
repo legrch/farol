@@ -60,9 +60,9 @@ not widen supported product dependencies to make a fixture pass.
 `tests/fixtures/shell-qualified-process.go.txt` is an immutable, non-executed
 copy of the process source that platform record
 `macos-26A434-arm64-engine-watchdog-v30` pins. Its SHA-256 is
-`9bf6c2283166f7fbc8a08e76c6f210af34cb59a27657efea5811a36dfd6f2cbc`,
-the independent platform pin. Only import paths and their order differ from the
-natively qualified v28 source. It changes only with a reviewed native
+`82c19713389ee589b1e1c77316730806daeed4c73c4e711785e225b3df0a2c58`,
+the independent platform pin. Beyond import paths, it differs from the
+natively qualified v28 source in the separate limits of the wrapped command. It changes only with a reviewed native
 requalification. Producer/consumer contract tests use
 that fixture, so negative tests reach their intended changed/missing/link
 conditions instead of failing early on unrelated live-source drift.
