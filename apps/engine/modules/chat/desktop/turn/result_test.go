@@ -9,13 +9,9 @@ import (
 )
 
 // One turn read and acknowledged entirely through the wire methods.
-func TestSubmissionEventsResultAndAcknowledgementsOfOneTurn(t *testing.T) {
+func TestEventsResultAndAcknowledgementsOfOneTurn(t *testing.T) {
 	f, h := wired(t)
 	read := wire.ChatHandleRequest{HandleId: h.HandleId}
-	out, err := chatStartWireCall(t, f.ingress, "chat.conversation.submission", "", read)
-	if before := decoded[wire.ChatSubmissionState](t, out, err); before.Handle != h || before.State == "" {
-		t.Fatal(before)
-	}
 	// Without a completed result the read fails and stays unknown.
 	if out, err := chatStartWireCall(t, f.ingress, "chat.conversation.result", "", read); err == nil || out != nil {
 		t.Fatal("unfinished result was shaped", out, err)
@@ -24,7 +20,7 @@ func TestSubmissionEventsResultAndAcknowledgementsOfOneTurn(t *testing.T) {
 	for _, operation := range []string{"observe-1", "observe-2", "observe-3", "observe-4"} {
 		step(t, f, "observe", operation, h)
 	}
-	out, err = chatStartWireCall(t, f.ingress, "chat.conversation.events", "", wire.ChatEventsRequest{HandleId: h.HandleId, AfterSequence: "0"})
+	out, err := chatStartWireCall(t, f.ingress, "chat.conversation.events", "", wire.ChatEventsRequest{HandleId: h.HandleId, AfterSequence: "0"})
 	frames := decoded[wire.ChatFrames](t, out, err).Frames
 	if len(frames) == 0 || frames[0].Kind == "" || len(frames[0].Data) == 0 {
 		t.Fatal(frames)

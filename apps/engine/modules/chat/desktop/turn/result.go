@@ -12,21 +12,6 @@ import (
 
 var errFrameInvalid = errors.New("chat_frame_invalid")
 
-// Read-only intent observation. A queued/prepared not-dispatched handle can
-// still Send later, so this result never releases an external replay guard.
-func (s *Ingress) serveSubmission(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
-	var in wire.ChatHandleRequest
-	if r.OperationID != "" || envelope.DecodeBody(r, "ChatHandleRequest", &in) != nil {
-		return envelope.InvalidRequest()
-	}
-	h, e := s.Get(in.HandleId)
-	if e != nil {
-		return envelope.InvalidRequest()
-	}
-	state, e := h.Conversation.SubmissionState(ctx)
-	return envelope.ShapedResult("ChatSubmissionState", wire.ChatSubmissionState{Handle: h.Wire(), State: string(state)}, e)
-}
-
 func (s *Ingress) serveResult(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 	var in wire.ChatHandleRequest
 	if r.OperationID != "" || envelope.DecodeBody(r, "ChatHandleRequest", &in) != nil {

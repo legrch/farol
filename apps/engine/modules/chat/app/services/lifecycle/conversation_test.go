@@ -1786,3 +1786,23 @@ func TestFollowOverASuccessorThatMayStartStillConflicts(t *testing.T) {
 		}
 	})
 }
+
+func ownerReadProbe(t *testing.T, c *Conversation) []byte {
+	t.Helper()
+	s, h := c.owner, c.handle
+	s.deps.Gate.Lock()
+	defer s.deps.Gate.Unlock()
+	view, _ := s.queue.Snapshot(identity(h.fixed))
+	probe := map[string]any{"revision": s.revision, "fence": s.fence, "unknown": s.unknown, "frozen": s.frozen, "retiring": s.retiring, "pending": s.pending != nil, "retired": s.retired != nil, "view": view, "fixed": h.fixed, "registered": s.handles[h.fixed.OperationID] == h, "closed": h.closed, "observing": h.observing, "prompt": h.prompt, "sourceSequence": h.sourceSequence, "unresolved": h.unresolvedCallID, "released": h.releasedRevision, "ack": h.ackRevision, "settled": h.settledRevision, "output": h.output, "frames": h.frames.Snapshot(), "provider": c.providerID, "verification": h.verification}
+	encoded, err := json.Marshal(probe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return encoded
+}
+func assertOwnerReadUnchanged(t *testing.T, c *Conversation, before []byte) {
+	t.Helper()
+	if !bytes.Equal(before, ownerReadProbe(t, c)) {
+		t.Fatal("read mutated owner state")
+	}
+}

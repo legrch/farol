@@ -10,10 +10,7 @@ import {
 
 // Private-pipe correlation with an explicit transport double; no Go owner,
 // stored native bytes, old terminal witness or successful ACK is exercised.
-function fixture(
-  change: (value: Outcome) => unknown = (value) => value,
-  namespace: "chat.archive" | "chat.retired" = "chat.archive",
-) {
+function fixture(change: (value: Outcome) => unknown = (value) => value) {
   const context = {
     profileId: "profile",
     backendGeneration: "current-backend",
@@ -33,24 +30,12 @@ function fixture(
   return {
     request,
     context,
-    reader: new RecoveryArchiveReader({ request }, context, namespace),
+    reader: new RecoveryArchiveReader({ request }, context),
   };
 }
 describe("recovery archive private-pipe adapter", () => {
-  it("rejects an unknown method namespace before transport", () => {
-    const f = fixture();
-    expect(
-      () =>
-        new RecoveryArchiveReader(
-          { request: f.request },
-          f.context,
-          "computer.settings" as never,
-        ),
-    ).toThrow();
-    expect(f.request).not.toHaveBeenCalled();
-  });
   it("selects only retired read methods for a normal owner", async () => {
-    const f = fixture(undefined, "chat.retired");
+    const f = fixture();
     expect(await f.reader.list("")).toEqual(storedPage());
     expect(
       await f.reader.read(storedSummary().key, storedSummary().digest),
@@ -70,7 +55,7 @@ describe("recovery archive private-pipe adapter", () => {
     expect(page.entries[0]!.backendGeneration).toBe("old-backend");
     const call = f.request.mock.calls[0]!;
     expect(call).toEqual([
-      "chat.archive.list",
+      "chat.retired.list",
       { after: "" },
       { id: expect.any(String), timeoutMs: 8000 },
     ]);

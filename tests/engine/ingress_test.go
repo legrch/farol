@@ -180,8 +180,8 @@ func TestNativeCLIChatUnknownAcceptanceCannotSendAgain(t *testing.T) {
 	if first.Status != "ok" || again.Status != "ok" || !bytes.Equal(first.Data, again.Data) {
 		t.Fatalf("a repeat answered otherwise: %+v, %+v", first, again)
 	}
-	if got := data[wire.ChatSubmissionState](t, "ChatSubmissionState", e.ok("chat.conversation.submission", wire.ChatHandleRequest{HandleId: turn.HandleId}, "")); got.State != "unknown" {
-		t.Fatalf("submission: %s", got.State)
+	if got := data[wire.ChatState](t, "ChatState", e.ok("chat.conversation.state", wire.ChatHandleRequest{HandleId: turn.HandleId}, "")); got.Phase != "unknown" {
+		t.Fatalf("state: %s", got.Phase)
 	}
 	p.idle()
 	if p.sends != 1 {

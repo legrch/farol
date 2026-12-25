@@ -7,7 +7,6 @@ import {
   type ChatStart,
   type ChatStarted,
   type ChatHandle,
-  type ChatSubmissionState,
   type ChatState,
   type ChatDispatched,
   type ChatResult,
@@ -92,23 +91,6 @@ export class ChatBridge {
       throw new BridgeError("unknown", "chat_state_handle_crossed");
     return state;
   }
-  // Observation only: not-dispatched may still be queued/prepared and able to
-  // Send. This never releases a replay guard or creates another operation.
-  async submission(handle: ChatHandle): Promise<ChatSubmissionState> {
-    if (!validate("ChatHandle", handle))
-      throw new BridgeError("refused", "chat_request_invalid");
-    const selected = structuredClone(handle);
-    const result = await this.call<ChatSubmissionState>(
-      "submission",
-      "ChatHandleRequest",
-      { handleId: selected.handleId },
-      "ChatSubmissionState",
-      false,
-    );
-    if (!isDeepStrictEqual(result.handle, selected))
-      throw new BridgeError("unknown", "chat_submission_handle_crossed");
-    return result;
-  }
   // Go gives the queued turn its page and sends it once. Not sent: no page is
   // free and the turn stays queued. It waits for two steps of the page.
   async dispatch(handleId: string): Promise<boolean> {
@@ -174,24 +156,6 @@ export class ChatBridge {
       "ChatFrameAck",
       { handleId, sequence },
       "ChatFrameAckResult",
-      true,
-    );
-  }
-  cancel(handleId: string): Promise<Record<string, never>> {
-    return this.call(
-      "cancel",
-      "ChatHandleRequest",
-      { handleId },
-      "Empty",
-      true,
-    );
-  }
-  resume(handleId: string): Promise<Record<string, never>> {
-    return this.call(
-      "resume",
-      "ChatHandleRequest",
-      { handleId },
-      "Empty",
       true,
     );
   }

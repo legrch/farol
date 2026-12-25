@@ -308,8 +308,8 @@ function transport(fault?: Fault) {
     verifiedCapabilities: Object.freeze([
       "core.status",
       "computer.settings.list",
-      "chat.archive.list",
-      "chat.archive.read",
+      "chat.retired.list",
+      "chat.retired.read",
     ]),
   } as unknown as Client;
   return {

@@ -12,7 +12,6 @@
     "task.create": "effect",
     "chat.retired.list": "read",
     "chat.retired.read": "read",
-    "release.status": "read",
     "computer.workspace.catalogue": "read",
     "computer.workspace.bootstrap": "read",
     "computer.check.claim": "effect",
@@ -26,8 +25,6 @@
     "chat.conversation.observe": "effect",
     "chat.conversation.result.ack": "effect",
     "chat.conversation.frame.ack": "effect",
-    "chat.conversation.cancel": "effect",
-    "chat.conversation.resume": "effect",
     "chat.conversation.result": "read",
     "chat.conversation.events": "read",
     "task.resolve": "read",
@@ -43,7 +40,6 @@
     "task.message": "effect",
     "chat.computer.read": "effect",
     "chat.computer.return": "effect",
-    "chat.conversation.submission": "read",
     "chat.computer.write": "effect",
     "chat.computer.edit": "effect",
     "chat.computer.mutation.read": "read",
@@ -51,7 +47,6 @@
     "core.fresh.status": "read",
     "core.fresh.close": "effect",
     "core.retirement.ack": "effect",
-    "computer.settings.policy": "read",
     "computer.settings.document.change": "effect",
     "computer.settings.document.publish": "effect",
     "computer.settings.document.next": "read",
@@ -99,8 +94,6 @@
     "computer.launch.release": "effect",
     "task.model.resolve": "read",
     "task.models.describe": "read",
-    "chat.archive.list": "read",
-    "chat.archive.read": "read",
     "computer.connector.polling": "read",
     "computer.connector.health": "read",
     "computer.selftest.marker.begin": "effect",
@@ -3302,18 +3295,6 @@
         }
       }
     },
-    "ChatSubmissionState": {
-      "type": "object",
-      "fields": {
-        "handle": {
-          "type": "ChatHandle"
-        },
-        "state": {
-          "type": "string",
-          "values": ["not-dispatched", "intent-committed", "unknown"]
-        }
-      }
-    },
     "ComputerTextEdit": {
       "type": "object",
       "fields": {
@@ -5905,37 +5886,6 @@
           "type": "string",
           "pattern": "^[a-f0-9]{64}$",
           "optional": true
-        }
-      }
-    },
-    "ComputerSettingsPolicyRequest": {
-      "type": "object",
-      "fields": {
-        "revision": {
-          "type": "decimal"
-        },
-        "facts": {
-          "type": "string",
-          "minBytes": 1,
-          "maxBytes": 1048576
-        },
-        "command": {
-          "type": "string",
-          "minBytes": 1,
-          "maxBytes": 1048576
-        }
-      }
-    },
-    "ComputerSettingsPolicyResponse": {
-      "type": "object",
-      "fields": {
-        "revision": {
-          "type": "decimal"
-        },
-        "patch": {
-          "type": "string",
-          "minBytes": 2,
-          "maxBytes": 1048576
         }
       }
     },

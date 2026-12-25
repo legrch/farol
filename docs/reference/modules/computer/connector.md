@@ -1426,5 +1426,4 @@ Whether a launch resumes, and which folders it checks first, is `Plan` of
 `domain/connector`; after the check of an unknown file mark's folder it names only
 the other folders still checked by another build. Before Farol stops a running
 connector for that check, `Resumable` says whether the saved connection could be
-given back. Go asks both itself; the `computer.settings.policy` commands `resume`
-and `resumable` put the same two questions for the tests.
+given back. Go asks both itself.

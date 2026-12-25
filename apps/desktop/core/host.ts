@@ -226,7 +226,6 @@ export class DesktopGoCore {
     this.retiredArchiveReader = new RecoveryArchiveReader(
       client,
       client.verifiedContext,
-      "chat.retired",
     );
     this.taskModelPolicy = new TaskModelPolicyBridge(client);
     this.taskModelCatalogue = new TaskModelCatalogueBridge(client);

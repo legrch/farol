@@ -8,8 +8,7 @@ import (
 )
 
 // Change reads one command of the closed set as a change of the settings
-// owner's own document: the same rules over the same facts, applied there
-// instead of in the desktop.
+// owner's own document. An answer that changes nothing is the given document.
 func Change(raw []byte) (settings.Change, error) {
 	var command change
 	if strict(raw, &command) != nil {
