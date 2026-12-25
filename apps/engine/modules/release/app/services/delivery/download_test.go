@@ -26,7 +26,7 @@ func TestADownloadIsRecordedBeforeEveryStep(t *testing.T) {
 }
 
 func TestAKnownFailureLeavesNothing(t *testing.T) {
-	mismatch := &download.Failure{Refusal: selection.PackageMismatch, Reason: download.ReasonDigest}
+	mismatch := &download.Failure{Refusal: selection.PackageMismatch, Reason: download.ReasonLength}
 	for name, test := range map[string]struct {
 		step string
 		err  error
