@@ -30,7 +30,10 @@ type CurrentCheckResult struct {
 	ProofWorkspaceID   string
 }
 
-// CurrentCheck observes the current slot for a new connection check.
+// CurrentCheck observes the current slot for a new connection check. As before
+// every new admission the approval is renewed first, where the owner's settings
+// still grant it: an approval that ran out while nothing was asked is no reason to
+// refuse a check, and one that was withdrawn is not brought back.
 func (s *Service[A]) CurrentCheck(ctx context.Context, _ CurrentCheckQuery) (*CurrentCheckResult, error) {
 	if err := s.enter(ctx); err != nil {
 		return nil, err
@@ -43,6 +46,9 @@ func (s *Service[A]) CurrentCheck(ctx context.Context, _ CurrentCheckQuery) (*Cu
 	if slot == nil || slot.closing || slot.startupUncertain || owner == nil ||
 		slot.challengeDigest == "" || slot.opened.Endpoint.Binding.RuntimeID == "" {
 		return nil, s.unavailable()
+	}
+	if err := s.verifier.RefreshSlotApproval(ctx, slot.attachment); err != nil {
+		return nil, err
 	}
 	generation, ok := s.approvalGeneration(ctx)
 	if !ok {

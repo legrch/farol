@@ -300,9 +300,9 @@ func TestCurrentCheckObservesTheSlotThenTheStoreThenTheProofUnderTheAdmission(t 
 		if err != nil || *out != want {
 			t.Fatal(proven, out, err)
 		}
-		requireCalls(t, c.calls.take(), "store held=true", "proof held=true")
+		requireCalls(t, c.calls.take(), "refresh first held=true", "store held=true", "proof held=true")
 	}
-	owner := errors.New("pending")
+	owner, expired := errors.New("pending"), errors.New("expired")
 	for _, row := range []struct {
 		name    string
 		prepare func(*checkHarness)
@@ -316,11 +316,12 @@ func TestCurrentCheckObservesTheSlotThenTheStoreThenTheProofUnderTheAdmission(t 
 		{"no verifier", func(c *checkHarness) { c.service.verifier = nil }, errUnavailable, nil},
 		{"no challenge", func(c *checkHarness) { c.slot().challengeDigest = "" }, errUnavailable, nil},
 		{"no runtime", func(c *checkHarness) { c.slot().opened.Endpoint.Binding.RuntimeID = "" }, errUnavailable, nil},
-		{"store failure", func(c *checkHarness) { c.store.err = errors.New("store") }, errUnavailable, []string{"store held=true"}},
-		{"approval absent", func(c *checkHarness) { c.store.absent = true }, errUnavailable, []string{"store held=true"}},
-		{"no store", func(c *checkHarness) { c.service.checks = nil }, errUnavailable, nil},
-		{"owner failure is unmapped", func(c *checkHarness) { c.owner.err = owner }, owner, []string{"store held=true", "proof held=true"}},
-		{"proof of another challenge", func(c *checkHarness) { c.owner.proof.ChallengeDigest = [32]byte{1} }, errUnavailable, []string{"store held=true", "proof held=true"}},
+		{"store failure", func(c *checkHarness) { c.store.err = errors.New("store") }, errUnavailable, []string{"refresh first held=true", "store held=true"}},
+		{"approval absent", func(c *checkHarness) { c.store.absent = true }, errUnavailable, []string{"refresh first held=true", "store held=true"}},
+		{"no store", func(c *checkHarness) { c.service.checks = nil }, errUnavailable, []string{"refresh first held=true"}},
+		{"approval not renewed", func(c *checkHarness) { c.verifier.refreshErr = expired }, expired, []string{"refresh first held=true"}},
+		{"owner failure is unmapped", func(c *checkHarness) { c.owner.err = owner }, owner, []string{"refresh first held=true", "store held=true", "proof held=true"}},
+		{"proof of another challenge", func(c *checkHarness) { c.owner.proof.ChallengeDigest = [32]byte{1} }, errUnavailable, []string{"refresh first held=true", "store held=true", "proof held=true"}},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			c := newCheckHarness(t, true)
