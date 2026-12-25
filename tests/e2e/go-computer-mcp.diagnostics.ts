@@ -43,6 +43,13 @@ const codes = new Set([
   "WITNESS_PHASE_UNKNOWN",
   "SETTINGS_UNAVAILABLE",
   "PROVIDER_FORBIDDEN",
+  // What the journey asserts of a reconnect, and an answer that is not the
+  // expected one and names no code of its own.
+  "MCP_ANSWER_UNEXPECTED",
+  "MCP_REPLAY_CALL_REUSED",
+  "MCP_REPLAY_DIFFERS",
+  "MCP_REPLAY_CHANGED_THE_FILE",
+  "ADAPTER_END_UNEXPECTED",
   "core_retirement_prepare_unconfirmed",
   "core_retirement_publication_crossed",
   "core_retirement_browser_unconfirmed",
@@ -66,10 +73,10 @@ const codes = new Set([
   "unknown",
   "profile_cleanup_unconfirmed",
 ]);
-// The machine codes of the connector and of the link to the core are words of
+// The machine codes of the engine, the adapter and the link to the core are words of
 // the source, never content: no digit, separator or lower case beside upper.
 const machineCode =
-  /^(?:(?:(?:COMPUTER_)?CONNECTOR|TUNNEL_CLIENT)_[A-Z_]{1,64}|backend_[a-z_]{1,64})$/u;
+  /^(?:(?:AUTHORITY|COMPUTER|CONNECTOR|TUNNEL_CLIENT|WORKSPACE)_[A-Z_]{1,64}|(?:backend|connector|crossed|invalid)_[a-z_]{1,64})$/u;
 export function diagnosticCode(error: unknown): string {
   // Never serialize arbitrary error messages, assertion values, payloads or paths.
   if (error && typeof error === "object") {
@@ -83,6 +90,33 @@ export function diagnosticCode(error: unknown): string {
     if (value.code === "ERR_ASSERTION") return "WITNESS_ASSERTION_FAILED";
   }
   return "WITNESS_FAILURE_REDACTED";
+}
+/** Runs an assertion and gives its failure a fixed code of its own. */
+export function expecting(code: string, check: () => void): void {
+  try {
+    check();
+  } catch (error) {
+    throw Object.assign(new Error(code), { code, cause: error });
+  }
+}
+/**
+ * The names of the members, dotted below an object, in which two answers of one
+ * wire type differ. Never a value of either.
+ */
+export function differing(
+  left: RecordValue,
+  right: RecordValue,
+  prefix = "",
+): string[] {
+  const nested = (value: JSONValue | undefined): value is RecordValue =>
+    value !== null && typeof value === "object" && !Array.isArray(value);
+  return [...new Set([...Object.keys(left), ...Object.keys(right)])].flatMap(
+    (name) => {
+      const [a, b] = [left[name], right[name]];
+      if (nested(a) && nested(b)) return differing(a, b, `${prefix}${name}.`);
+      return JSON.stringify(a) === JSON.stringify(b) ? [] : [prefix + name];
+    },
+  );
 }
 export async function bounded<T>(
   promise: Promise<T>,
@@ -436,7 +470,12 @@ export class Peer {
   }
   async call(name: string, args: RecordValue, error = false) {
     const result = await this.request("tools/call", { name, arguments: args });
-    assert.equal(result.isError === true, error, name);
+    if ((result.isError === true) !== error) {
+      const said = diagnosticCode(result.structuredContent);
+      const code =
+        said === "WITNESS_FAILURE_REDACTED" ? "MCP_ANSWER_UNEXPECTED" : said;
+      throw Object.assign(new Error(code), { code });
+    }
     return object(result.structuredContent);
   }
   close(expectedCode = 0): Promise<void> {

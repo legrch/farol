@@ -384,6 +384,12 @@ try {
           phase.endsWith("-failed"),
         ),
         cleanupErrors: report.cleanupErrors,
+        // Names of wire members and of tools, and how each adapter ended.
+        differs: report.differs,
+        lastTool: report.requests
+          ?.flatMap(({ requests }) => requests)
+          .findLast(({ tool }) => tool)?.tool,
+        adapters: report.requests?.map(({ terminal }) => terminal),
         core: report.backendLifecycle?.map(
           ({ phase, event, code, state, exitCode, signal }) => ({
             phase,

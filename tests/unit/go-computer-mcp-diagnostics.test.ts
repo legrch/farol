@@ -8,6 +8,8 @@ import {
   Peer,
   WitnessDiagnostics,
   diagnosticCode,
+  differing,
+  expecting,
 } from "../e2e/go-computer-mcp.diagnostics.ts";
 import { profileParent } from "../support/settings";
 
@@ -389,4 +391,51 @@ it("passes the machine codes of the connector and the link, and nothing alike", 
     "PRIVATE_SENTINEL",
   ])
     expect(diagnosticCode(new Error(content))).toBe("WITNESS_FAILURE_REDACTED");
+});
+
+it("gives an assertion its own code and keeps its values out", () => {
+  let failure: unknown;
+  try {
+    expecting("MCP_REPLAY_DIFFERS", () => {
+      throw new Error("PRIVATE_VALUE");
+    });
+  } catch (error) {
+    failure = error;
+  }
+  expect(diagnosticCode(failure)).toBe("MCP_REPLAY_DIFFERS");
+  expect(() => expecting("MCP_REPLAY_DIFFERS", () => {})).not.toThrow();
+});
+
+it("names the members two answers differ in, never their values", () => {
+  expect(
+    differing(
+      {
+        phase: "completed",
+        origin: { callId: "PRIVATE_A", operation: "write" },
+      },
+      {
+        phase: "completed",
+        origin: { callId: "PRIVATE_B", operation: "write" },
+        receipt: null,
+      },
+    ),
+  ).toEqual(["origin.callId", "receipt"]);
+});
+
+it.each([
+  ["WORKSPACE_NOT_FOUND", "WORKSPACE_NOT_FOUND"],
+  ["PRIVATE_CODE", "MCP_ANSWER_UNEXPECTED"],
+])("answers an unexpected %s by its fixed code", async (code, reported) => {
+  const f = fixture();
+  const call = f.peer.call("computer_mutation_read", {});
+  const failed = expect(call).rejects.toMatchObject({ code: reported });
+  await flush();
+  f.stdout.write(
+    JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      result: { isError: true, structuredContent: { code } },
+    }) + "\n",
+  );
+  await failed;
 });

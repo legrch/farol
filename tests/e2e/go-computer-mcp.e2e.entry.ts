@@ -5,6 +5,8 @@ import {
   Peer,
   WitnessDiagnostics,
   diagnosticCode,
+  differing,
+  expecting,
 } from "./go-computer-mcp.diagnostics.ts";
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
@@ -727,11 +729,16 @@ export async function run(input: {
     });
     const { callId: originalCall, ...originalResult } = object(created.data);
     const { callId: observationCall, ...observedResult } = object(replay.data);
-    assert.notEqual(observationCall, originalCall);
-    assert.deepEqual(observedResult, originalResult);
-    assert.deepEqual(
-      await fs.readFile(path.join(workspace, target)),
-      finalBytes,
+    expecting("MCP_REPLAY_CALL_REUSED", () =>
+      assert.notEqual(observationCall, originalCall),
+    );
+    input.report.differs = differing(originalResult, observedResult);
+    expecting("MCP_REPLAY_DIFFERS", () =>
+      assert.deepEqual(observedResult, originalResult),
+    );
+    const replayed = await fs.readFile(path.join(workspace, target));
+    expecting("MCP_REPLAY_CHANGED_THE_FILE", () =>
+      assert.deepEqual(replayed, finalBytes),
     );
     observations.push({
       stage: "catalogue-bootstrap-read-search-create-edit-reconnect",
@@ -832,7 +839,9 @@ export async function run(input: {
       "MCP_CLEANUP_UNCONFIRMED",
       () => peer.terminal,
     );
-    assert.deepEqual(revoked, { code: 1, signal: null });
+    expecting("ADAPTER_END_UNEXPECTED", () =>
+      assert.deepEqual(revoked, { code: 1, signal: null }),
+    );
     observations.push({
       stage: "current-authority-withdrawal",
       status: "connector-stopped",
@@ -918,12 +927,20 @@ export async function run(input: {
             assert.equal(current.dev, initialRoot.dev);
             assert.equal(current.ino, initialRoot.ino);
             if (socketRoot && socketIdentity) {
-              const selected = await fs.lstat(socketRoot, { bigint: true });
-              assert.equal(selected.dev, socketIdentity.dev);
-              assert.equal(selected.ino, socketIdentity.ino);
-              // Native close intentionally retains an inert socket and launch file.
-              // Only this successful fixture owns their removal after all exact waits.
-              await fs.rm(socketRoot, { recursive: true });
+              // The core removes the connector's root once its client is proven
+              // gone. One that it kept is still the very one it made, and only
+              // this successful fixture removes it, after all exact waits.
+              const selected = await fs
+                .lstat(socketRoot, { bigint: true })
+                .catch((error: NodeJS.ErrnoException) => {
+                  if (error.code === "ENOENT") return undefined;
+                  throw error;
+                });
+              if (selected) {
+                assert.equal(selected.dev, socketIdentity.dev);
+                assert.equal(selected.ino, socketIdentity.ino);
+                await fs.rm(socketRoot, { recursive: true });
+              }
             }
             await fs.rm(temporary, { recursive: true });
           },
