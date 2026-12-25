@@ -737,3 +737,162 @@ func TestReadDiagnosticBindingInputBytes(t *testing.T) {
 	// No field is left out for being empty.
 	binds(store.ReadDiagnosticSnapshot{}, `{"WorkspaceID":"","RelativePath":"","AuthorityID":"","ComputerID":"","Identity":{"OwnerID":"","SessionID":"","TaskID":"","TaskEpoch":0},"ParticipantID":"","ComputerGeneration":0,"Mode":"","Descriptor":{"FilePolicy":"","WorkspaceID":"","Root":"","ApprovedRoot":{"Path":"","Device":"","Inode":""},"DeniedPaths":null,"ExactFilePaths":null}}`)
 }
+
+// The folder a read opened stays the one it reads: a link put at its name leads
+// nowhere, and the file it names outside the root is not told.
+func TestReadStaysInTheFolderItOpened(t *testing.T) {
+	d, outside := fixture(t), t.TempDir()
+	for root, text := range map[string]string{filepath.Join(d.Root, "stable"): "inside", outside: "outside"} {
+		if err := os.MkdirAll(filepath.Join(root, "nested"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, "nested", "value.txt"), []byte(text), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w := New(d.Root + "-home")
+	w.beforeTarget = func() {
+		if err := errors.Join(os.Rename(filepath.Join(d.Root, "stable"), filepath.Join(d.Root, "opened")), os.Symlink(outside, filepath.Join(d.Root, "stable"))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	request := store.ReadRequest{Workspace: d, RelativePath: "stable/nested/value.txt"}
+	if out, err := w.Read(context.Background(), request); err != nil || out.Text != "inside" {
+		t.Fatalf("%+v %v", out, err)
+	}
+	w.beforeTarget = nil
+	out, err := w.Read(context.Background(), request)
+	if out != nil {
+		t.Fatal("read through a link out of the root")
+	}
+	expectCode(t, err, "WORKSPACE_PATH_REFUSED")
+}
+
+func TestReadRefusesAFileThatGainsAName(t *testing.T) {
+	d := fixture(t)
+	put(t, d, "note.md", []byte("text"))
+	w := New(d.Root + "-home")
+	w.afterRead = func() {
+		if err := os.Link(filepath.Join(d.Root, "note.md"), filepath.Join(d.Root, "alias.md")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, err := w.Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: "note.md"})
+	if out != nil {
+		t.Fatal("disclosed a file with a second name")
+	}
+	expectCode(t, err, "WORKSPACE_RACE_DETECTED")
+}
+
+func TestReadDigestCoversEveryByte(t *testing.T) {
+	for name, raw := range map[string]string{"empty": "", "only a mark": "\ufeff", "CRLF": "first\r\nsecond\r\n", "largest": strings.Repeat("a", maxReadBytes)} {
+		t.Run(name, func(t *testing.T) {
+			d := fixture(t)
+			put(t, d, "note.md", []byte(raw))
+			out, err := New(d.Root+"-home").Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: "note.md"})
+			if err != nil || out.Text != strings.TrimPrefix(raw, "\ufeff") || out.Bytes != uint64(len(raw)) || out.SHA256 != payloadHash([]byte(raw)) {
+				t.Fatalf("%d bytes, digest %q, %v", len(raw), out.SHA256, err)
+			}
+		})
+	}
+}
+
+// A window reads on where a whole read is refused, by the same rules.
+func TestReadRangeOfALargeFile(t *testing.T) {
+	d := fixture(t)
+	w := New(d.Root + "-home")
+	read := func(name string, offset uint64, length uint32) (*store.ReadResponse, error) {
+		return w.Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: name, Range: &store.Range{Offset: offset, Length: length}})
+	}
+	text := strings.Repeat("line \u03bb \u2713 \U0001f600 status\n", 12000)
+	put(t, d, "large.txt", []byte(text))
+	if len(text) <= maxReadBytes {
+		t.Fatal("not large", len(text))
+	}
+	var built strings.Builder
+	for offset := uint64(0); ; {
+		out, err := read("large.txt", offset, 65536)
+		if err != nil || out.Page.Offset != offset || out.Page.Size != uint64(len(text)) || out.Bytes > 65536 || out.FileSHA256 != payloadHash([]byte(text)) {
+			t.Fatalf("window at %d: %v", offset, err)
+		}
+		built.WriteString(out.Text)
+		if out.Page.NextOffset == nil {
+			break
+		}
+		if *out.Page.NextOffset <= offset {
+			t.Fatal("no progress at", offset)
+		}
+		offset = *out.Page.NextOffset
+	}
+	if built.String() != text {
+		t.Fatal("windows do not make the file")
+	}
+
+	// Only the tail of a sparse file holds text. Its digest is not claimed.
+	const at = 64<<20 + 100
+	const tail = "a line far past the largest file that can be edited\n"
+	file, err := os.Create(filepath.Join(d.Root, "huge.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = file.WriteAt([]byte(tail), at)
+	if err := errors.Join(err, file.Close()); err != nil {
+		t.Fatal(err)
+	}
+	out, err := read("huge.log", at, 16)
+	if err != nil || out.Text != tail[:16] || out.Page.NextOffset == nil || *out.Page.NextOffset != at+16 || out.SHA256 != "" || out.FileSHA256 != "" {
+		t.Fatalf("%+v %v", out, err)
+	}
+	if out, err = read("huge.log", at+16, maxReadBytes); err != nil || out.Text != tail[16:] || out.Page.NextOffset != nil {
+		t.Fatalf("%+v %v", out, err)
+	}
+
+	put(t, d, "binary", []byte("a\x00b"))
+	put(t, d, "cut.txt", []byte("ab\xc3"))
+	put(t, d, ".env", []byte("synthetic"))
+	for _, c := range []struct {
+		name, code string
+		offset     uint64
+		length     uint32
+	}{
+		{"binary", "WORKSPACE_NOT_TEXT", 0, 16},
+		{"cut.txt", "WORKSPACE_NOT_TEXT", 0, 16},
+		{".env", "WORKSPACE_PATH_REFUSED", 0, 16},
+		{"large.txt", "WORKSPACE_INVALID_REQUEST", 0, 0},
+		{"large.txt", "WORKSPACE_INVALID_REQUEST", 0, 3},
+		{"large.txt", "WORKSPACE_INVALID_REQUEST", 0, maxReadBytes + 1},
+		{"large.txt", "WORKSPACE_INVALID_REQUEST", 1 << 53, 16},
+	} {
+		out, err := read(c.name, c.offset, c.length)
+		if out != nil {
+			t.Fatal("disclosed", c.name, c.offset, c.length)
+		}
+		expectCode(t, err, c.code)
+	}
+}
+
+// A request names the approved folder it is inside, with its identity.
+func TestReadersRefuseARootWithoutItsApproval(t *testing.T) {
+	for name, change := range map[string]func(*store.Descriptor){
+		"no approved folder":       func(d *store.Descriptor) { d.ApprovedRoot = port.Root{} },
+		"no identity":              func(d *store.Descriptor) { d.ApprovedRoot.Device, d.ApprovedRoot.Inode = "", "" },
+		"root above the approved":  func(d *store.Descriptor) { d.Root = filepath.Dir(d.Root) },
+		"root beside the approved": func(d *store.Descriptor) { d.ApprovedRoot.Path += "-other" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := fixture(t)
+			put(t, d, "note.md", []byte("text"))
+			change(&d)
+			w := New("/synthetic-home")
+			read, err := w.Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: "note.md"})
+			expectCode(t, err, "WORKSPACE_INVALID_REQUEST")
+			listed, err := w.List(context.Background(), store.ListRequest{Workspace: d, RelativePath: "."})
+			expectCode(t, err, "WORKSPACE_INVALID_REQUEST")
+			found, err := w.Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: ".", Pattern: "text"})
+			expectCode(t, err, "WORKSPACE_INVALID_REQUEST")
+			if read != nil || listed != nil || found != nil {
+				t.Fatal("disclosed", read, listed, found)
+			}
+		})
+	}
+}
