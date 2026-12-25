@@ -214,7 +214,12 @@ async function owner(
       }
     } else if (view?.phase === "failed") {
       said.push(`failed ${view.code} recovery=${view.recoveryRequired}`);
-      if (fence?.code === view.code && view.recoveryRequired && met < 2) {
+      if (
+        fence &&
+        view.code === fence.code &&
+        view.recoveryRequired &&
+        met < 2
+      ) {
         // A second launch says the same.
         if (met++ === 0) asked = mac.requests().length;
         else if (!fence.day) break;
