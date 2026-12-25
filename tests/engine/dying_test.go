@@ -62,10 +62,17 @@ func read(t *testing.T, files []string) (number int) {
 func quiet(t *testing.T, files []string) {
 	t.Helper()
 	unread(t, files)
-	since := time.Now()
+	dead := time.Now()
+	since := dead
 	until(t, "files that nobody reads", func() bool {
-		if got := read(t, files); got != 0 {
-			t.Logf("%d files were read while no engine ran", got)
+		if read(t, files) != 0 {
+			for _, file := range files {
+				info, err := os.Lstat(file)
+				must(t, err)
+				if at := accessed(info); at.After(info.ModTime().Add(-time.Minute)) {
+					t.Logf("%s: read %v after the engine ended, seen %v after", file, at.Sub(dead), time.Since(dead))
+				}
+			}
 			unread(t, files)
 			since = time.Now()
 		}
