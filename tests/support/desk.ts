@@ -503,8 +503,19 @@ export async function launch(mac: Machine) {
     /** One command of the window. */
     ask: (command: object): Promise<ProductConfigurationResult> =>
       within(() => done.configureProduct(command)),
-    /** Whether the engine holds the desktop's facts as they are, once it answered. */
-    told: (): Promise<boolean> => within(() => done.desktopFacts.changed()),
+    /**
+     * What a command leaves behind its answer is over: the engine was told of the
+     * facts and has answered every effect, or it was killed. Whether it holds
+     * the facts as they are.
+     */
+    rests: async (): Promise<boolean> => {
+      const told = await within(() => done.desktopFacts.changed());
+      await waitFor(
+        "the answers of the engine",
+        () => link.killed() || link.open().length === 0,
+      );
+      return told;
+    },
     within,
     /** The engine after so many restarts is there, and the connector settled. */
     restarted: (times: number) =>

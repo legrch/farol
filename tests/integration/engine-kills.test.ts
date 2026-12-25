@@ -313,12 +313,6 @@ const search = (desk: Desk) =>
     pattern: "two",
   });
 
-/** The facts that the engine has not answered. */
-const untold = (desk: Desk) =>
-  desk.link.sent.filter(
-    ({ method, took }) => method === FACTS && took === undefined,
-  );
-
 /** A desktop whose owner has a folder and a connector, as the flow finds it. */
 async function ready(flow: Pick<Flow, "connected" | "prepare">) {
   const mac = machine(engine, root);
@@ -335,10 +329,11 @@ async function ready(flow: Pick<Flow, "connected" | "prepare">) {
   passed(await connects(mac, desk));
   await flow.prepare?.(mac, desk);
   if (!flow.connected) passed(await desk.ask({ kind: "connector.stop" }));
-  // A command is answered before the engine is told that it ended. Told later,
-  // that would be a request of the flow, in one run of it and not in the next.
-  expect(await desk.told(), "the facts of the setup").toBe(true);
-  expect(untold(desk), "facts without an answer").toEqual([]);
+  // The window has its answer before the engine is told that the command ended.
+  // Told later, that would be a request of the flow, in one run of it and not in
+  // the next.
+  expect(await desk.rests(), "the facts of the setup").toBe(true);
+  expect(desk.link.open(), "effects without an answer").toEqual([]);
   return { mac, desk };
 }
 
@@ -427,8 +422,8 @@ async function kill(flow: Flow, place: Place): Promise<void> {
     if (place.how === "client") mac.killAt(place.command, link.pid());
     const reply = await flow.act(mac, desk);
     if (place.how === "client") link.died();
-    // What the flow changed of the facts may be told after its answer.
-    if (!link.killed() && !flow.quits) await desk.told();
+    // What it leaves behind its answer is a part of it.
+    if (!link.killed() && !flow.quits) await desk.rests();
     if (!link.killed()) {
       // The time of the first run was longer: it is killed after its answer.
       if (place.how !== "at") throw new Error("the place was not reached");
@@ -554,7 +549,7 @@ async function places(flow: Flow): Promise<Place[]> {
     const reply = await flow.act(mac, desk);
     expect(refusal(reply), "the flow itself").toBeUndefined();
     if (!flow.quits)
-      expect(await desk.told(), "the facts of the flow").toBe(true);
+      expect(await desk.rests(), "the facts of the flow").toBe(true);
     const counts = new Map<string, number>();
     const found: Place[] = [];
     for (const { method, operationId, took } of link.sent.slice(from)) {
