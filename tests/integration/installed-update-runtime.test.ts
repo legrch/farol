@@ -1408,11 +1408,14 @@ describe("installed updater composition (disposable filesystem and mocked native
     }))!;
     expect(controller).toBeInstanceOf(UpdateDriver);
     await controller.initialize();
-    await controller.check(true);
     await controller.scheduledCheck();
-    await controller.download();
-    await controller.restart();
-    await controller.restore("recover");
+    for (const command of [
+      () => controller.check(true),
+      () => controller.download(),
+      () => controller.restart(),
+      () => controller.restore("recover"),
+    ])
+      await expect(command()).rejects.toThrow("UPDATE_RESTART_REQUIRED");
     for (let turn = 0; turn < 10; turn++) await nextTurn();
     expect(mocks.discover).not.toHaveBeenCalled();
     expect(mocks.download).not.toHaveBeenCalled();

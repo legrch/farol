@@ -4,6 +4,8 @@ import type { ProductConfigurationService } from "../configuration/product";
 import type { ConnectionBridge } from "../bridge/connection";
 import type { TaskMutationGate } from "../task/gate";
 import type { DesktopAuthority } from "../host/authority";
+import { BridgeError } from "../bridge/errors";
+import { RESTART_REQUIRED } from "../bridge/update";
 import { handedOffBlocker, type DesktopAdmission } from "../host/admission";
 import type { OperationsRecorder } from "../renderer/operations-contract";
 import { createQuitUpdatePreparation } from "../quit/preparation";
@@ -151,30 +153,60 @@ export function createInstalledUpdateHost(host: InstalledUpdateHostPorts) {
     if (isRetiredInstalledUpdateCommand(value))
       return { phase: "unavailable", code: "UPDATE_FORWARD_ONLY" };
     const command = InstalledUpdateCommandSchema.safeParse(value);
-    if (!command.success || !installedUpdater || host.admission.quitInProgress)
+    const updater = installedUpdater;
+    if (!command.success || !updater || host.admission.quitInProgress)
       return installedUpdateView;
-    if (command.data.kind === "check") await installedUpdater.manualCheck();
-    else if (command.data.kind === "download")
-      await installedUpdater.download();
-    else if (command.data.kind === "skip") await installedUpdater.skip();
-    else if (command.data.kind === "later") await installedUpdater.later();
-    else if (command.data.kind === "notice-seen") {
-      await installedUpdater.acknowledgeNotice(command.data.noticeKey);
+    try {
+      return await commanded(updater, command.data);
+    } catch (error) {
+      if (error instanceof BridgeError && error.code === RESTART_REQUIRED)
+        return restartRequired(updater);
+      throw error;
+    }
+  }
+  // The reply to a command that a lost core cannot take. The published view may
+  // hold an outcome still unknown, and it stays; so do the choices here.
+  function restartRequired(updater: InstalledUpdateOwner): InstalledUpdateView {
+    const { automaticUpdatePreference, installOnQuitPreference } =
+      updater.snapshot();
+    return {
+      phase: "unavailable",
+      code: RESTART_REQUIRED,
+      ...(automaticUpdatePreference ? { automaticUpdatePreference } : {}),
+      ...(installOnQuitPreference ? { installOnQuitPreference } : {}),
+    };
+  }
+  async function commanded(
+    updater: InstalledUpdateOwner,
+    command: InstalledUpdateCommand,
+  ): Promise<InstalledUpdateView> {
+    const chosen = (
+      result: AutomaticUpdatePreferenceResult | InstallOnQuitPreferenceResult,
+    ) =>
+      result.status === "refused" && result.code === RESTART_REQUIRED
+        ? restartRequired(updater)
+        : updater.snapshot();
+    if (command.kind === "check") await updater.manualCheck();
+    else if (command.kind === "download") await updater.download();
+    else if (command.kind === "skip") await updater.skip();
+    else if (command.kind === "later") await updater.later();
+    else if (command.kind === "notice-seen") {
+      await updater.acknowledgeNotice(command.noticeKey);
       // Go publishes the mark beside its reply to the command, so the last
       // published view may not carry it yet.
-      return installedUpdater.snapshot();
-    } else if (command.data.kind === "set-automatic-update-preference") {
-      await installedUpdater.setAutomaticUpdatePreference(
-        command.data.enabled,
-        command.data.scope,
+      return updater.snapshot();
+    } else if (command.kind === "set-automatic-update-preference")
+      return chosen(
+        await updater.setAutomaticUpdatePreference(
+          command.enabled,
+          command.scope,
+        ),
       );
-      return installedUpdater.snapshot();
-    } else if (command.data.kind === "set-install-on-quit-preference") {
-      await installedUpdater.setInstallOnQuitPreference(command.data.enabled);
-      return installedUpdater.snapshot();
-    } else if (command.data.kind === "restart-confirmed")
-      await installedUpdater.restartConfirmed(command.data.version);
-    else if (command.data.kind === "restart") await installedUpdater.restart();
+    else if (command.kind === "set-install-on-quit-preference")
+      return chosen(await updater.setInstallOnQuitPreference(command.enabled));
+    else if (command.kind === "restart-confirmed")
+      await updater.restartConfirmed(command.version);
+    else if (command.kind === "restart") await updater.restart();
     return installedUpdateView;
   }
   async function initializeInstalledUpdater(): Promise<void> {

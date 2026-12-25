@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { InstalledUpdaterPorts } from "../../../src/modules/release/contract/updater";
+import { BridgeError } from "../bridge/errors";
 import { UpdateDriver } from "../bridge/update";
 import type { Outcome } from "../bridge/wire";
 import { initial } from "../renderer/snapshot";
@@ -294,6 +295,71 @@ describe("installed update host", () => {
       code: "UPDATE_RESTART_REQUIRED",
     });
     expect(driver.ownerHandoffSafe()).toBe(true);
+  });
+
+  // The core was lost while a notice was being written: that stays shown, and
+  // the offer beside it would settle a command as applied.
+  it("answers a command that a lost core cannot take with the way out", async () => {
+    const choices = {
+      automaticUpdatePreference: {
+        status: "unknown",
+        enabled: false,
+        code: "UPDATE_AUTOMATIC_PREFERENCE_OUTCOME_UNKNOWN",
+      },
+      installOnQuitPreference: {
+        status: "confirmed",
+        enabled: false,
+        scope: "install-on-normal-quit",
+      },
+    } as const;
+    const kept: InstalledUpdateView = {
+      phase: "available",
+      version: "2.0.0",
+      deferred: false,
+      notice: {
+        key: "unconfirmed",
+        seen: false,
+        blockedBy: "UPDATE_NOTICE_OUTCOME_UNKNOWN",
+      },
+      ...choices,
+    };
+    const f = fixture(kept);
+    const lost = async () => {
+      throw new BridgeError("refused", "UPDATE_RESTART_REQUIRED");
+    };
+    const refused = async () => ({
+      status: "refused",
+      code: "UPDATE_RESTART_REQUIRED",
+    });
+    Object.assign(f.updater, {
+      manualCheck: lost,
+      download: lost,
+      skip: lost,
+      later: lost,
+      restart: lost,
+      restartConfirmed: lost,
+      acknowledgeNotice: lost,
+      setAutomaticUpdatePreference: refused,
+      setInstallOnQuitPreference: refused,
+    });
+    await f.host.initialize();
+    for (const command of [
+      { kind: "check" },
+      { kind: "download" },
+      { kind: "skip" },
+      { kind: "later" },
+      { kind: "restart" },
+      { kind: "restart-confirmed", version: "2.0.0" },
+      { kind: "notice-seen", noticeKey: "unconfirmed" },
+      { kind: "set-automatic-update-preference", enabled: true },
+      { kind: "set-install-on-quit-preference", enabled: true },
+    ])
+      expect(await f.host.command(command), command.kind).toStrictEqual({
+        phase: "unavailable",
+        code: "UPDATE_RESTART_REQUIRED",
+        ...choices,
+      });
+    expect(f.host.view).toEqual(kept);
   });
 
   it("gives the runtime the core that started, once", async () => {

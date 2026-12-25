@@ -50,7 +50,9 @@ function refusedCheck(update: WindowSnapshot["update"]) {
         update.code,
         update.retryAt,
       )
-    : "The update check could not be completed.";
+    : update.phase === "unavailable"
+      ? updateResultMessage("unavailable", false, update.code)
+      : "The update check could not be completed.";
 }
 
 export function General({ snapshot, settings, facade, actions }: PageProps) {

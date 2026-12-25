@@ -1,6 +1,7 @@
 import {
   InstalledUpdateViewSchema,
   updateOutcomeUnresolved,
+  type InstalledUpdateView,
 } from "../../../../src/modules/release/contract/installed";
 import type {
   Intent,
@@ -79,15 +80,31 @@ export function createUpdateIntents(ports: UpdateIntentPorts): UpdateIntents {
     });
   }
 
+  // A refusal of the next command does not take an unknown outcome off the
+  // window.
+  function adoptUnavailable(view: InstalledUpdateView, revision: number): void {
+    const { update: shown } = ports.snapshot();
+    if (
+      (shown.phase === "failed" &&
+        (shown.recoveryRequired || updateOutcomeUnresolved(shown.code))) ||
+      (shown.phase === "ready" && updateOutcomeUnresolved(shown.blockedBy))
+    )
+      return;
+    if (ports.revision() === revision) ports.adopt(view);
+  }
+
   // The updater takes no command any more, so this one changed nothing.
   function refusedUnavailable(
     id: string,
     value: unknown,
     revision: number,
+    choice?: "automaticUpdatePreference" | "installOnQuitPreference",
   ): Intent | null {
     const view = InstalledUpdateViewSchema.safeParse(value);
     if (!view.success || view.data.phase !== "unavailable") return null;
-    if (ports.revision() === revision) ports.adopt(view.data);
+    // The updater was lost while this very choice was being written.
+    if (choice && view.data[choice]?.status === "unknown") return null;
+    adoptUnavailable(view.data, revision);
     return { id, state: "refused", code: view.data.code };
   }
 
@@ -225,7 +242,9 @@ export function createUpdateIntents(ports: UpdateIntentPorts): UpdateIntents {
             code: "UPDATE_OUTCOME_UNKNOWN",
           };
         // The reply settles this command, not a more recent progress observation.
-        if (ports.revision() === revision) ports.adopt(value.data);
+        if (value.data.phase === "unavailable")
+          adoptUnavailable(value.data, revision);
+        else if (ports.revision() === revision) ports.adopt(value.data);
         return {
           id: "update",
           state:
@@ -271,7 +290,12 @@ export function createUpdateIntents(ports: UpdateIntentPorts): UpdateIntents {
         },
         operationId,
       );
-      const refused = refusedUnavailable(key, reply, revision);
+      const refused = refusedUnavailable(
+        key,
+        reply,
+        revision,
+        "automaticUpdatePreference",
+      );
       if (refused) return refused;
       const parsed = InstalledUpdateViewSchema.safeParse(reply);
       if (!parsed.success || !parsed.data.automaticUpdatePreference)
@@ -331,7 +355,12 @@ export function createUpdateIntents(ports: UpdateIntentPorts): UpdateIntents {
         { kind: "set-install-on-quit-preference", enabled },
         operationId,
       );
-      const refused = refusedUnavailable(key, reply, revision);
+      const refused = refusedUnavailable(
+        key,
+        reply,
+        revision,
+        "installOnQuitPreference",
+      );
       if (refused) return refused;
       const parsed = InstalledUpdateViewSchema.safeParse(reply);
       if (!parsed.success || !parsed.data.installOnQuitPreference)

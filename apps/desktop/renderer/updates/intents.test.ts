@@ -298,6 +298,62 @@ describe("update intent", () => {
     });
   });
 
+  // The core was lost, and the window still shows what it left.
+  const lost = { phase: "unavailable", code: "UPDATE_RESTART_REQUIRED" };
+  it("shows the way out once a check is refused for a lost core", async () => {
+    const { world, intents } = harness(
+      snapshotWith({
+        ...available,
+        notice: {
+          key: "unconfirmed",
+          seen: false,
+          blockedBy: "UPDATE_NOTICE_OUTCOME_UNKNOWN",
+        },
+      }),
+      { reply: () => lost },
+    );
+    expect(await intents.update("check")).toEqual(
+      refused("update", "UPDATE_RESTART_REQUIRED"),
+    );
+    expect(world.adopted).toEqual([lost]);
+  });
+
+  it("keeps an unknown outcome shown when a command is refused", async () => {
+    const { world, intents } = harness(
+      snapshotWith({
+        phase: "failed",
+        code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
+        recoveryRequired: true,
+      }),
+      { reply: () => lost },
+    );
+    expect(await intents.update("check")).toEqual(
+      refused("update", "UPDATE_RESTART_REQUIRED"),
+    );
+    expect(world.adopted).toEqual([]);
+  });
+
+  it("keeps a choice unknown whose write the loss of the core cut off", async () => {
+    const reply = {
+      ...lost,
+      automaticUpdatePreference: {
+        status: "unknown",
+        enabled: false,
+        code: "UPDATE_AUTOMATIC_PREFERENCE_OUTCOME_UNKNOWN",
+      },
+    };
+    const { world, intents } = harness(
+      snapshotWith({ ...idle, automaticUpdatePreference: autoOff }),
+      { reply: () => reply },
+    );
+    expect(await intents.setAutomaticDownloads(true)).toEqual({
+      id: "update-automatic-downloads",
+      state: "unknown",
+      code: "UPDATE_AUTOMATIC_PREFERENCE_OUTCOME_UNKNOWN",
+    });
+    expect(world.adopted).toEqual([reply]);
+  });
+
   it("reports an unparsable reply as unknown and adopts nothing", async () => {
     const { world, intents } = harness(snapshotWith(idle), {
       reply: () => ({ phase: "bogus" }),

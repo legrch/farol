@@ -179,7 +179,9 @@ effect of its chain left something that only this one was to finish:
 | writing a preference    | nothing                                                                        | refused `UPDATE_AUTOMATIC_`/`QUIT_PREFERENCE_UNAVAILABLE` | unknown `..._PREFERENCE_OUTCOME_UNKNOWN`, may still land |
 
 The codes are existing ones. The rules decide what follows: for example a lost
-publication of a confirmed retention makes it unknown.
+publication of a confirmed retention makes it unknown. The desktop's driver leaves
+the same states, except that a search and the reading of a choice leave nothing
+unknown there: it then asks for a restart ([lost channel](#driver)).
 
 ## Desktop methods
 
@@ -263,12 +265,29 @@ The driver knows this for certain: every effect runs in the desktop's process,
 through its ports, so what Go asked and the driver did not take never ran. Updates
 stay off until Farol restarts where, at the loss,
 
-- an effect was held, or answered and not yet seen in a view;
+- an effect was held, or answered and not yet seen in a view, a search included:
+  its port may still be running;
 - a command, a Quit or a close was without its reply;
 - a hand-off was accepted, a notice write was abandoned, or the shown view or a
   choice held an unknown outcome;
-- Later had been chosen for a ready package, which only the lost core knew: the
-  timer would install it after all.
+- Later had been chosen for a ready package, or a final block held it (one that
+  `updateBlockRepeats` of the contract does not name, the same set as Go's
+  `retryable`). Only the lost core knew either: the timer, or a Quit with consent,
+  would hand the package over after all.
+
+What the window then shows, what a command of the owner gets and how a Quit ends:
+
+| Left by the loss                                       | View                                              | Owner's command | Close       |
+| ------------------------------------------------------ | ------------------------------------------------- | --------------- | ----------- |
+| nothing, a search, or the reading of a choice          | `unavailable` `UPDATE_RESTART_REQUIRED`           | refused         | confirmed   |
+| the write of a choice                                  | the same, with the choice unknown                 | refused         | unconfirmed |
+| the write of a notice                                  | the release or failure, with the notice unknown   | refused         | unconfirmed |
+| a transfer, an import, Skip, Later, recovery, hand-off | `failed` with the code of the "handed out" column | refused         | unconfirmed |
+| a hand-off that Go took                                | `applying`                                        | refused         | unconfirmed |
+
+Refused is `UPDATE_RESTART_REQUIRED`, whatever the view: the host answers it with
+that `unavailable` view and leaves the published one, so no window settles the
+command as applied. The timer's own check is not a command and refuses nothing.
 
 The next lifetime has the same ports, so what they hold as unknown stays unknown.
 Go also held the end of a limit in memory. Until that time the driver answers a
@@ -317,13 +336,13 @@ not taken ends the driver. Nothing is sent or performed again, running ports are
 left to finish, `cancelPending` is asked once (at the close, where the ports may
 still serve a next lifetime), and an effect that was held, or
 answered and not yet seen in a view, leaves the unknown state of the "handed
-out" column above. Never `idle` or `refused`. A helper's acceptance counts once
-Go took the answer: from then on the view stays `applying`, and before that the
-hand-off is unknown. A channel lost before Go asked for any effect left nothing
-unknown at all. Where the loss leaves nothing unknown, no hand-off was
-accepted and the shown view holds no outcome to reconcile, the view becomes
-`unavailable` `UPDATE_RESTART_REQUIRED`: later commands change nothing and
-settle as refused, and a window opened afterwards binds to it.
+out" column above, except for reads. Never `idle`. A helper's acceptance counts
+once Go took the answer: from then on the view stays `applying`, and before that
+the hand-off is unknown. A channel lost before Go asked for any effect left
+nothing unknown at all. Where no hand-off was accepted and the view holds no
+outcome to reconcile, the view becomes `unavailable` `UPDATE_RESTART_REQUIRED`
+([table](#who-decides)); where moreover nothing is unknown, a window opened
+afterwards binds to it. Every later command is refused with that code.
 
 **Commands** that outlive their request are never sent again: `status` is watched
 until nothing is held and Go rests, or the owner is closing. `close` and `quit`

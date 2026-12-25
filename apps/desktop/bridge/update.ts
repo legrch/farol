@@ -5,6 +5,8 @@ import {
   InstallOnQuitPreferenceResultSchema,
   InstallOnQuitPreferenceSchema,
   NormalQuitUpdateRequestSchema,
+  UPDATE_BROWSER_STATE_UNKNOWN,
+  updateBlockRepeats,
   updateOutcomeUnresolved,
   type NormalQuitUpdateReceipt,
   type NormalQuitUpdateRequest,
@@ -53,6 +55,7 @@ const MAX_PACKAGE_BYTES = 2_147_483_648;
 const CODE = /^[A-Z][A-Z0-9_]{0,100}$/u;
 const NOTICE_OUTCOME_UNKNOWN = "UPDATE_NOTICE_OUTCOME_UNKNOWN";
 const QUIT_OUTCOME_UNKNOWN = "UPDATE_QUIT_OUTCOME_UNKNOWN";
+export const RESTART_REQUIRED = "UPDATE_RESTART_REQUIRED";
 const OWNER_UNAVAILABLE = {
   status: "skipped",
   code: "UPDATE_QUIT_OWNER_UNAVAILABLE",
@@ -329,8 +332,9 @@ type Refusal = Readonly<{ ok: false; code: string; retryAt: number }>;
  * One installed updater lifetime as the Go service runs it. Go holds the state
  * and decides; this performs each effect it asks for through the desktop's
  * ports, once, and keeps what Go last published or answered for the reads that
- * cannot wait. Once the channel is lost nothing is sent or performed again; a
- * core that replaced the lost one is given to a `successor`.
+ * cannot wait. Once the channel is lost nothing is sent or performed again, and
+ * every command of the owner is refused with UPDATE_RESTART_REQUIRED; a core
+ * that replaced the lost one is given to a `successor`.
  */
 export class UpdateDriver {
   private view: UpdateView = { phase: "idle", checkedAt: null };
@@ -349,7 +353,7 @@ export class UpdateDriver {
   private cancelled = false;
   private noticeTimedOut = false;
   private handedOff = false;
-  // Lost with nothing under way: there is nothing left to wait for.
+  // Lost with nothing unknown: there is nothing left to wait for.
   private restartRequired = false;
   // As above, and nothing that only the lost core knew would be forgotten.
   private succeeds = false;
@@ -455,8 +459,14 @@ export class UpdateDriver {
     return this.run("manual", {});
   }
 
-  scheduledCheck(): Promise<void> {
-    return this.run("scheduled", {});
+  /** The timer's. Nobody waits for its answer, so a loss refuses nothing. */
+  async scheduledCheck(): Promise<void> {
+    try {
+      await this.run("scheduled", {});
+    } catch (error) {
+      if ((error as Partial<BridgeError>).code !== RESTART_REQUIRED)
+        throw error;
+    }
   }
 
   download(): Promise<void> {
@@ -505,6 +515,7 @@ export class UpdateDriver {
   ): Promise<AutomaticUpdatePreferenceResult> {
     const refused = (code: string) =>
       Promise.resolve({ status: "refused", code } as const);
+    if (this.refuses()) return refused(RESTART_REQUIRED);
     if (this.automatic.status === "unknown")
       return Promise.resolve({ status: "unknown", code: this.automatic.code });
     if (
@@ -530,6 +541,7 @@ export class UpdateDriver {
   ): Promise<InstallOnQuitPreferenceResult> {
     const refused = (code: string) =>
       Promise.resolve({ status: "refused", code } as const);
+    if (this.refuses()) return refused(RESTART_REQUIRED);
     if (this.onQuit.status === "unknown")
       return Promise.resolve({ status: "unknown", code: this.onQuit.code });
     if (typeof enabled !== "boolean")
@@ -609,6 +621,23 @@ export class UpdateDriver {
     return this.initialized && !this.lost && !this.isClosing();
   }
 
+  // Nothing takes a command any more. A Quit has its own answer.
+  private refuses(): boolean {
+    return this.lost && !this.isClosing();
+  }
+
+  // Whether the view a loss left tells how a command under way ended.
+  private tells(method: Method): boolean {
+    const { view } = this;
+    if (method === "acknowledge" && "notice" in view)
+      return updateOutcomeUnresolved(view.notice?.blockedBy);
+    return (
+      view.phase === "failed" ||
+      view.phase === "applying" ||
+      view.phase === "unavailable"
+    );
+  }
+
   private moved(): void {
     this.activity++;
     this.safe = false;
@@ -676,6 +705,7 @@ export class UpdateDriver {
     fields: Readonly<Record<string, Json>>,
     ordered = false,
   ): Promise<void> {
+    if (this.refuses()) throw new BridgeError("refused", RESTART_REQUIRED);
     if (!this.usable()) return;
     this.commands++;
     this.moved();
@@ -685,6 +715,8 @@ export class UpdateDriver {
       if (reply.kind === "pending") await this.watch(quiet);
       else if (reply.kind === "unknown")
         throw new BridgeError("unknown", reply.code);
+      if (this.refuses() && !this.tells(method))
+        throw new BridgeError("refused", RESTART_REQUIRED);
     } finally {
       this.commands--;
       await this.refresh();
@@ -866,7 +898,7 @@ export class UpdateDriver {
   private async drain(): Promise<void> {
     if (!this.started) return this.cancel();
     await this.serving;
-    // Go is gone, and it had nothing under way whose end could be unknown.
+    // Go is gone, and it left nothing whose end could be unknown.
     let confirmed = this.restartRequired;
     let refusals = 0;
     while (!this.lost) {
@@ -1459,6 +1491,9 @@ export class UpdateDriver {
       this.commands === 0 &&
       !this.noticeTimedOut &&
       !this.postponed;
+    // No record holds a final block: a next core would hand the package over.
+    const blocked = this.view.phase === "ready" ? this.view.blockedBy : null;
+    const repeats = blocked === null || updateBlockRepeats(blocked);
     this.moved();
     for (const drop of this.waiting) drop();
     this.waiting.clear();
@@ -1467,28 +1502,28 @@ export class UpdateDriver {
     const untouched =
       !this.initialized && this.taken.size === 0 && this.publications === 0;
     const before = JSON.stringify(this.snapshot());
-    this.forget(untouched);
-    const idle = untouched || JSON.stringify(this.snapshot()) === before;
+    const unknown = this.forget(untouched);
     // The timer asks Go, so nothing installs a ready package now.
     if (this.view.phase === "ready") {
       const { installsByItself, ...left } = this.view;
       this.view = left;
     }
-    // Where the loss left nothing unknown and no helper took over, a shown
-    // button would do nothing and settle as applied.
-    this.restartRequired =
-      !this.isClosing() && idle && !this.handedOff && reconciled(this.view);
+    // A shown button would do nothing, so only a view that holds an outcome, or
+    // a helper's work, stays. A choice is shown beside either.
+    const restart =
+      !this.isClosing() && !this.handedOff && reconciled(this.view);
+    this.restartRequired = restart && !unknown;
     this.succeeds =
       this.restartRequired &&
       rested &&
+      repeats &&
       this.automatic.status !== "unknown" &&
       this.onQuit.status !== "unknown";
-    // Nothing runs that could be cancelled, and the ports serve a successor.
+    // For a successor nothing runs that could be cancelled: it has the ports.
     if (!this.succeeds) this.cancel();
     if (this.isClosing()) return;
-    if (this.restartRequired)
-      this.view = { phase: "unavailable", code: "UPDATE_RESTART_REQUIRED" };
-    else if (idle) return;
+    if (restart) this.view = { phase: "unavailable", code: RESTART_REQUIRED };
+    if (JSON.stringify(this.snapshot()) === before) return;
     try {
       this.ports.publish(this.snapshot());
     } catch {
@@ -1496,7 +1531,9 @@ export class UpdateDriver {
     }
   }
 
-  private forget(untouched: boolean): void {
+  // Says whether anything that was asked may still have happened, or happen. A
+  // search and the reading of a choice leave nothing of the kind.
+  private forget(untouched: boolean): boolean {
     const open = new Set<Kind>([...this.held.values(), ...this.unshown]);
     const any = (...kinds: Kind[]) => kinds.some((kind) => open.has(kind));
     // A handoff Go took stays applying: there is nothing unknown about it.
@@ -1507,8 +1544,9 @@ export class UpdateDriver {
     if (failure) this.view = { phase: "failed", ...failure };
 
     const view = this.view;
+    const noticed = any("notice", "noticeSeen", "noticeFailureResolved");
     if (
-      any("notice", "noticeSeen", "noticeFailureResolved") &&
+      noticed &&
       (view.phase === "available" ||
         view.phase === "ready" ||
         view.phase === "failed")
@@ -1522,6 +1560,7 @@ export class UpdateDriver {
         },
       };
 
+    let written = false;
     const lostChoice = (
       held: AutomaticUpdatePreference | InstallOnQuitPreference,
       write: Kind,
@@ -1530,8 +1569,10 @@ export class UpdateDriver {
       unreadable: string,
     ) => {
       const code = held.status === "confirmed" ? "" : held.code;
-      if (any(write) || code.endsWith("_WRITING"))
+      if (any(write) || code.endsWith("_WRITING")) {
+        written = true;
         return { status: "unknown", enabled: false, code: unknown } as const;
+      }
       if (any(read) || code.endsWith("_NOT_LOADED"))
         return { status: "blocked", enabled: false, code: unreadable } as const;
       return held;
@@ -1550,6 +1591,7 @@ export class UpdateDriver {
       "UPDATE_QUIT_PREFERENCE_OUTCOME_UNKNOWN",
       "UPDATE_QUIT_PREFERENCE_UNREADABLE",
     ) as InstallOnQuitPreference;
+    return failure?.recoveryRequired === true || noticed || written;
   }
 }
 
@@ -1561,10 +1603,9 @@ function reconciled(view: UpdateView): boolean {
     (view.recoveryRequired || updateOutcomeUnresolved(view.code))
   )
     return false;
-  // The browser's state is not an outcome of the updater.
   if (
     view.phase === "ready" &&
-    view.blockedBy !== "UPDATE_BROWSER_STATE_UNKNOWN" &&
+    view.blockedBy !== UPDATE_BROWSER_STATE_UNKNOWN &&
     updateOutcomeUnresolved(view.blockedBy)
   )
     return false;

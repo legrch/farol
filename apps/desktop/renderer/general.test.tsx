@@ -198,6 +198,19 @@ describe("General", () => {
     expect(host.querySelector('p[role="status"]')?.textContent).toBe(text);
     expect(button(host, "Check for updates").disabled).toBe(false);
   });
+  it("names the way out when a check finds the engine lost", async () => {
+    const { host, facade } = setup();
+    facade.update.mockImplementation(async () => {
+      Object.assign(facade.getSnapshot(), {
+        update: { phase: "unavailable", code: "UPDATE_RESTART_REQUIRED" },
+      });
+      return { state: "refused" };
+    });
+    await act(async () => button(host, "Check for updates").click());
+    expect(host.querySelector('p[role="status"]')?.textContent).toContain(
+      "Quit Farol and open it again.",
+    );
+  });
   it("disables the check outside the preview environment", () => {
     const { host } = setup({ environment: "production" });
     expect(button(host, "Check for updates").disabled).toBe(true);
