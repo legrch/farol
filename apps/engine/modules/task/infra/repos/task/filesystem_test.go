@@ -626,6 +626,41 @@ func TestFilesystemLogicAStopReplacesAnUnknownControlInOneUpdate(t *testing.T) {
 	}
 }
 
+// The last task is stored, and the one after it is refused as having no room.
+func TestFilesystemLogicACreateBeyondTheLastTaskIsRefusedAsFull(t *testing.T) {
+	image := filesystemEmpty("dev")
+	image.Revision = 1
+	add := func(id string) (task.Intent, task.Task) {
+		i, next := filesystemCreate(task.Codex)
+		i.OperationID, i.TaskID, i.Admission.TaskID = id, id, id
+		next.ID, next.Admission.Binding = id, i.Admission
+		return i, next
+	}
+	for n := range filesystemMaxTasks - 1 {
+		i, refused := add("task-" + strconv.Itoa(n))
+		refused.Lifecycle, refused.Admission.State = task.Refused, task.AdmissionClosed
+		image.Tasks[i.TaskID] = repo.Snapshot{Task: refused, Revision: 1}
+		image.Operations[i.OperationID] = filesystemOperation{Intent: i, Receipt: task.Receipt{State: task.Rejected, Code: "REFUSED"}, Settled: true}
+	}
+	data, err := filesystemEncode(image)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := &filesystemMemory{data: data}
+	j, err := newFilesystem(m, "dev")
+	if err != nil {
+		t.Fatal(err)
+	}
+	last, prepared := add("last")
+	if _, err := j.Admit(filesystemCtx, last, 0, prepared); err != nil || m.writes != 1 {
+		t.Fatal(err, m.writes)
+	}
+	more, prepared := add("one-more")
+	if _, err := j.Admit(filesystemCtx, more, 0, prepared); !errors.Is(err, task.ErrFull) || m.writes != 1 || j.Fenced() {
+		t.Fatal(err, m.writes)
+	}
+}
+
 // A journal that takes no more launches and messages still takes the stop of the
 // turn that runs, and its end, whichever bound was reached.
 func TestFilesystemLogicAFullJournalStillStopsWhatRuns(t *testing.T) {
@@ -660,7 +695,7 @@ func TestFilesystemLogicAFullJournalStillStopsWhatRuns(t *testing.T) {
 				t.Fatal(err)
 			}
 			message.OperationID = "one-more"
-			if _, err := j.Admit(filesystemCtx, message, 1, running); !errors.Is(err, task.ErrUnavailable) || m.writes != 0 || j.Fenced() {
+			if _, err := j.Admit(filesystemCtx, message, 1, running); !errors.Is(err, task.ErrFull) || m.writes != 0 || j.Fenced() {
 				t.Fatal("a message took the room of a stop", err)
 			}
 			stop := message

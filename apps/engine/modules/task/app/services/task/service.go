@@ -96,6 +96,11 @@ func (s *Service) admissionFailure(ctx context.Context, intent task.Intent, err 
 	if errors.Is(err, task.ErrBusy) {
 		return task.ErrBusy // Refused inside the update, so nothing was stored.
 	}
+	if errors.Is(err, task.ErrFull) {
+		// Refused before the write too. Any other ErrUnavailable of the journal
+		// does not say that, and stays unknown.
+		return task.ErrUnavailable
+	}
 	if intent.ExactDispatchID != "" && errors.Is(err, task.ErrConflict) {
 		if original, lookupErr := s.journal.Lookup(ctx, intent.OperationID); lookupErr == nil && original != nil && original.Intent != intent {
 			return task.ErrConflict

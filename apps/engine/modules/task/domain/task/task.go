@@ -2,6 +2,7 @@ package task
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"unicode/utf8"
 )
@@ -222,6 +223,10 @@ func (r Receipt) Told() Receipt {
 var ErrInvalid = errors.New("TASK_INVALID")
 var ErrConflict = errors.New("TASK_OPERATION_CONFLICT")
 var ErrUnavailable = errors.New("TASK_UNAVAILABLE")
+
+// ErrFull refuses an intent that the journal has no room for: nothing was stored or
+// sent. It is told as ErrUnavailable.
+var ErrFull = fmt.Errorf("the task journal has no room: %w", ErrUnavailable)
 
 // ErrBusy refuses a second worker in a folder that a task occupies, or in one inside or
 // around it.

@@ -262,6 +262,33 @@ func TestCreateRetainsExactBindingAndReplaysWithoutProvider(t *testing.T) {
 		})
 	}
 }
+
+// refusingJournal answers every admission with one error and stores nothing.
+type refusingJournal struct {
+	*fakeJournal
+	err error
+}
+
+func (j refusingJournal) Admit(context.Context, task.Intent, uint64, task.Task) (*repo.Admission, error) {
+	return nil, j.err
+}
+
+// Only a journal without room says that nothing was stored. One that went away
+// may hold the operation.
+func TestAFullJournalIsUnavailableAndALostOneUnknown(t *testing.T) {
+	for _, c := range []struct{ met, want error }{
+		{task.ErrFull, task.ErrUnavailable},
+		{task.ErrUnavailable, task.ErrUnknown},
+		{task.ErrUnknown, task.ErrUnknown},
+		{errors.New("lost admit acknowledgement"), task.ErrUnknown},
+	} {
+		_, j, a, f, _ := setup(task.Codex)
+		s := newService(refusingJournal{j, c.met}, a, map[task.Provider]client.Provider{task.Codex: f}, nil)
+		if out, err := s.Create(ctx, request(task.Codex)); out != nil || err != c.want || f.calls != 0 {
+			t.Fatal(c.met, out, err, f.calls)
+		}
+	}
+}
 func TestLostAcknowledgementsNeverDispatchAgain(t *testing.T) {
 	for _, window := range []string{"admit", "dispatch", "finish"} {
 		t.Run(window, func(t *testing.T) {

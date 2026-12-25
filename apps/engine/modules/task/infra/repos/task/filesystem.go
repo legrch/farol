@@ -170,7 +170,7 @@ func (j *Filesystem) updateWithin(ctx context.Context, size int, change func(*fi
 		return err
 	}
 	if len(bytes) > size {
-		return task.ErrUnavailable
+		return task.ErrFull
 	}
 	if err := ctx.Err(); err != nil {
 		return err
@@ -275,7 +275,7 @@ func (j *Filesystem) admit(ctx context.Context, i task.Intent, revision uint64, 
 			return false, nil
 		}
 		if len(image.Operations) >= operations {
-			return false, task.ErrUnavailable
+			return false, task.ErrFull
 		}
 		before, found := image.Tasks[i.TaskID]
 		if before.Revision != revision {
@@ -297,7 +297,10 @@ func (j *Filesystem) admit(ctx context.Context, i task.Intent, revision uint64, 
 			if filesystemFolderBusy(image, i) {
 				return false, task.ErrBusy
 			}
-			if len(image.Tasks) >= filesystemMaxTasks || revision != 0 || prepared.Reference != (task.Reference{}) || prepared.Lifecycle != task.Unknown || prepared.Result != "" || prepared.DispatchID != "" || prepared.CancelRequested || prepared.DeliveryDispatchID != "" || !filesystemAdmission(prepared.Admission, i.TaskID) || (i.Admission != (task.AdmissionBinding{}) && prepared.Admission.State != task.AdmissionActive) {
+			if len(image.Tasks) >= filesystemMaxTasks {
+				return false, task.ErrFull
+			}
+			if revision != 0 || prepared.Reference != (task.Reference{}) || prepared.Lifecycle != task.Unknown || prepared.Result != "" || prepared.DispatchID != "" || prepared.CancelRequested || prepared.DeliveryDispatchID != "" || !filesystemAdmission(prepared.Admission, i.TaskID) || (i.Admission != (task.AdmissionBinding{}) && prepared.Admission.State != task.AdmissionActive) {
 				return false, task.ErrInvalid
 			}
 		} else {

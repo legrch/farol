@@ -100,7 +100,7 @@ func filesystemEncode(image *filesystemImage) ([]byte, error) {
 	}
 	out = append(out, '\n')
 	if len(out) > filesystemMaxBytes {
-		return nil, task.ErrUnavailable
+		return nil, task.ErrFull
 	}
 	return out, nil
 }

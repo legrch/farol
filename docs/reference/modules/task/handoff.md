@@ -162,6 +162,11 @@ over the next connector tells what became of it; one that was stored and not sen
 is refused there with `TASK_NOT_SENT`. The client of the task goes with the wait,
 as with every lost answer.
 
+The journal is bounded and removes nothing by itself. A create, a continue or a
+message that it has no room for answers `TASK_UNAVAILABLE` too: nothing was stored
+or sent. It keeps room for the stop and the end of what runs. An answer that was
+lost while the journal wrote stays unknown.
+
 A pending operation is settled by reading Codex. Status, result and every new
 change do that first; a list and an operation read do not. The reading ends with
 the call that asked. A connection that was lost is replaced and asked once more.
