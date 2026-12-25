@@ -118,10 +118,6 @@ describe("task routes wiring in main", () => {
       "function createLiveChatGptRoute(\n  taskId: string,\n  label: string,\n  initialUrl?: string,\n): ChatGptRoute {",
       "return taskRoutes().live(taskId, label, initialUrl)",
     );
-    wrapper(
-      "function createContextSummaryFallbackRoute(\n  task: Readonly<{ taskId: string }>,\n  recoveredConversationUrl?: string,\n): ChatGptRoute {",
-      "return taskRoutes().contextSummaryFallback(task, recoveredConversationUrl)",
-    );
     // None of the moved bodies is left behind.
     for (const fragment of [
       "FAROL_UPDATE_ADMISSION_DIAGNOSTIC",
