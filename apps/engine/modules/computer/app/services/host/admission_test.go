@@ -97,6 +97,63 @@ func TestQuietStandsOnlyOverNothingUnderWay(t *testing.T) {
 	}
 }
 
+// An update asks as it closes the desktop or after a Quit closed it, and the
+// desktop answers for an Agent. What is entered, a configuration request and
+// facts that nobody told keep it back all the same.
+func TestTheQuietOfAnUpdate(t *testing.T) {
+	asks := func(s *Service) func() {
+		t.Helper()
+		result, err := s.Quiet(context.Background(), QuietCommand{Update: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result.Release
+	}
+	if asks(New(Dependencies{})) != nil {
+		t.Fatal("quiet before the first push")
+	}
+	for name, row := range map[string]struct {
+		snapshot Snapshot
+		entered  Kind
+		waits    bool
+	}{
+		"a ChatGPT task":     {entered: ChatTask, waits: true},
+		"a Codex host task":  {entered: CodexTask, waits: true},
+		"an edit":            {entered: Edit, waits: true},
+		"a settings request": {snapshot: Snapshot{Configuring: true}, waits: true},
+		"a Quit":             {snapshot: Snapshot{Quit: true}},
+		"a task at Quit":     {snapshot: Snapshot{Quit: true}, entered: ChatTask, waits: true},
+		"the update itself":  {snapshot: Snapshot{Update: true}},
+		"an Agent":           {snapshot: Snapshot{Agent: true}},
+	} {
+		s := open(t)
+		if row.entered != "" && enter(t, s, "one", row.entered) != Entered {
+			t.Fatal(name)
+		}
+		push(t, s, 2, row.snapshot)
+		// Quit alone never opens again.
+		under, after := Busy, Entered
+		if row.snapshot.Quit {
+			under, after = Closed, Closed
+		}
+		release := asks(s)
+		if (release == nil) != row.waits {
+			t.Fatal(name)
+		}
+		push(t, s, 3, Snapshot{})
+		if !row.waits {
+			if got := enter(t, s, "two", ChatTask); got != under {
+				t.Fatal(name, got)
+			}
+			release()
+		}
+		leave(t, s, "one")
+		if got := enter(t, s, "two", ChatTask); got != after {
+			t.Fatal("after", name, got)
+		}
+	}
+}
+
 func TestNothingEntersWhileAQuietStands(t *testing.T) {
 	s := open(t)
 	first, second := quiet(t, s), quiet(t, s)
@@ -162,5 +219,113 @@ func TestEntriesRacingTheQuiet(t *testing.T) {
 	work.Wait()
 	if broken.Load() != 0 || facts(t, s).Task || quiet(t, s) == nil {
 		t.Fatal(broken.Load(), facts(t, s))
+	}
+}
+
+// begin begins work that an update alone waits for; its end is nil where it is
+// refused.
+func begin(t *testing.T, s *Service) func() {
+	t.Helper()
+	result, err := s.Work(context.Background(), WorkCommand{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return result.Leave
+}
+
+// asked is the quiet of an update; its release is nil where it has to wait.
+func asked(t *testing.T, s *Service) func() {
+	t.Helper()
+	result, err := s.Quiet(context.Background(), QuietCommand{Update: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return result.Release
+}
+
+// Only an update waits for the work, and only an update refuses it.
+func TestWorkAndTheQuietOfAnUpdateExcludeEachOther(t *testing.T) {
+	s := open(t)
+	first, second := begin(t, s), begin(t, s)
+	if first == nil || second == nil {
+		t.Fatal("work over nothing")
+	}
+	if release := quiet(t, s); release == nil {
+		t.Fatal("a drain waited for the work of an update")
+	} else {
+		if leave := begin(t, s); leave == nil {
+			t.Fatal("a drain kept the work out")
+		} else {
+			leave()
+		}
+		release()
+	}
+	first()
+	first()
+	if asked(t, s) != nil {
+		t.Fatal("one end ended both")
+	}
+	second()
+	release := asked(t, s)
+	if release == nil {
+		t.Fatal("no work is left")
+	}
+	push(t, s, 2, Snapshot{Update: true})
+	if begin(t, s) != nil {
+		t.Fatal("work under an update")
+	}
+	release()
+	release()
+	// The one that closed the desktop is not the hold.
+	leave := begin(t, s)
+	if leave == nil {
+		t.Fatal("work after the release")
+	}
+	// Once closed the stop of the connector waits for the work.
+	if release = asked(t, s); release == nil {
+		t.Fatal("a closed desktop waited for the work")
+	}
+	leave()
+	release()
+}
+
+// Work races the quiet of an update: none begins beside one that stands.
+func TestWorkRacingTheQuietOfAnUpdate(t *testing.T) {
+	s := open(t)
+	var under, broken, worked, held atomic.Int64
+	var racing sync.WaitGroup
+	for range 16 {
+		racing.Add(2)
+		go func() {
+			defer racing.Done()
+			for range 200 {
+				result, _ := s.Work(context.Background(), WorkCommand{})
+				if result.Leave == nil {
+					continue
+				}
+				worked.Add(1)
+				under.Add(1)
+				under.Add(-1)
+				result.Leave()
+			}
+		}()
+		go func() {
+			defer racing.Done()
+			for range 200 {
+				result, _ := s.Quiet(context.Background(), QuietCommand{Update: true})
+				if result.Release == nil {
+					continue
+				}
+				held.Add(1)
+				if under.Load() != 0 {
+					broken.Add(1)
+				}
+				result.Release()
+			}
+		}()
+	}
+	racing.Wait()
+	if broken.Load() != 0 || asked(t, s) == nil {
+		t.Fatal(broken.Load(), worked.Load(), held.Load())
 	}
 }

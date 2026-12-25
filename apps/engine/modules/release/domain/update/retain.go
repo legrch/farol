@@ -17,13 +17,14 @@ func (t *turn) refuseStaging(refusal Refused) {
 		t.present(view, published)
 		return
 	}
-	t.present(t.stagingFailure(refusal.Code, recoveryRequired), published)
+	t.present(t.stagingFailure(refusal, recoveryRequired), published)
 }
 
 // stagingFailure is a failure after a producer or retention step; a replacement
 // can never be known.
-func (t *turn) stagingFailure(code string, recoveryRequired bool) View {
-	view := failedView(code, t.lane.replacing || recoveryRequired)
+func (t *turn) stagingFailure(refusal Refused, recoveryRequired bool) View {
+	view := failedView(refusal.Code, t.lane.replacing || recoveryRequired)
+	view.RetryAt = refusal.RetryAt
 	if !view.RecoveryRequired {
 		view.RollbackVersion = t.rollback
 	}
@@ -42,7 +43,7 @@ func (t *turn) retainedAnswer(answer Answer) {
 	case Refused:
 		// A replacement retain was dispatched: even a known failure cannot prove
 		// the original retained record is still authoritative.
-		t.present(t.stagingFailure(value.Code, fenced(value)), published)
+		t.present(t.stagingFailure(value, fenced(value)), published)
 	default:
 		t.thrown()
 	}

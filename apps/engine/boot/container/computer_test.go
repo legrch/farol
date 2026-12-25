@@ -23,6 +23,7 @@ import (
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
+	deliverydesktop "github.com/legrch/farol/apps/engine/modules/release/desktop/delivery"
 	updatedesktop "github.com/legrch/farol/apps/engine/modules/release/desktop/update"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
 	taskct "github.com/legrch/farol/apps/engine/modules/task/contracts/admission"
@@ -224,4 +225,5 @@ func TestServeAreaGettersKeepOneComponent(t *testing.T) {
 	keptOnce(t, "codex read", func() (*selection.Service, error) { return tasks.codexRead(), nil })
 	releases := new(releaseArea)
 	keptOnce(t, "updates", func() (*updatedesktop.Adapter, error) { return releases.updates(), nil })
+	keptOnce(t, "delivery", func() (*deliverydesktop.Adapter, error) { return releases.delivery(), nil })
 }

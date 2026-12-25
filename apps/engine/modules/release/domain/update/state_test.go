@@ -234,7 +234,7 @@ func (c chaos) answer(effect Effect) Answer {
 	if c.rng.IntN(7) == 0 {
 		return Lost{}
 	}
-	refused := Refused{c.code(), pick(c, Unstated, Required, NotRequired)}
+	refused := Refused{Code: c.code(), Recovery: pick(c, Unstated, Required, NotRequired)}
 	rarely := c.rng.IntN(5) == 0
 	switch effect.Kind {
 	case Publish:

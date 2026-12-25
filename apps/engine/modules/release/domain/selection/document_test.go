@@ -1,0 +1,13 @@
+package selection
+
+import "testing"
+
+// The table covers what a manifest may say; a document that is no JSON never
+// reaches the feed's reader, but it can be a local file.
+func TestReadManifestRefusesWhatIsNoJSON(t *testing.T) {
+	for _, data := range []string{"", "{", "{}{}"} {
+		if _, ok := ReadManifest([]byte(data)); ok {
+			t.Fatalf("%q read", data)
+		}
+	}
+}

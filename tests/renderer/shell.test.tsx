@@ -890,6 +890,12 @@ it.each([
     ["Dismiss"],
   ],
   [
+    { phase: "unavailable", code: "UPDATE_RESTART_REQUIRED" },
+    "Updates unavailable",
+    "Updates need Farol’s engine, which stopped or did not start.",
+    ["Dismiss"],
+  ],
+  [
     { phase: "failed", code: "UPDATE_FAILED", recoveryRequired: false },
     "The update did not finish",
     "The update did not finish. Check for updates to try again.",

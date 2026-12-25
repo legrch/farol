@@ -1066,6 +1066,7 @@ export const refusedCodes = [
   "UPDATE_REPAIR_PREDECESSOR_CHANGED",
   "UPDATE_REPAIR_QUARANTINE_CHANGED",
   "UPDATE_REPAIR_RECOVERY_REQUIRED",
+  "UPDATE_RESTART_REQUIRED",
   "UPDATE_RESTORE_NOT_READY",
   "UPDATE_RETAINED_MANIFEST_INVALID",
   "UPDATE_RETAINED_PACKAGE_INVALID",
@@ -1647,6 +1648,7 @@ export const refusedCodes = [
   "timestamp_overflow",
   "too_large",
   "transport_unavailable",
+  "trust",
   // Asked evidence of a turn that is not seen to have ended: nothing was read.
   "turn_not_seen_ended",
   "type",

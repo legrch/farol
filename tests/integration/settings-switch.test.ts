@@ -405,11 +405,11 @@ describe("Quit and an installed update around a change", () => {
     await reached;
     gate.beginQuit();
     // The write has landed; an update and Quit still see the call in flight.
-    expect(gate.updateBlocker(true)).toBe("UPDATE_WORK_PENDING");
+    expect(gate.working()).toBe(true);
     expect(gate.occupied("workspace-mutation")).toBe(true);
     answer();
     await expect(change).resolves.toMatchObject({ ok: true });
-    expect(gate.updateBlocker(true)).toBeNull();
+    expect(gate.working()).toBe(false);
     expect(gate.occupied("workspace-mutation")).toBe(false);
     expect(gate.acquire("workspace-mutation")).toBeNull();
   });

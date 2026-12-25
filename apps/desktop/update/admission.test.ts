@@ -63,7 +63,9 @@ describe("admission acquire", () => {
     await g.acquire(undefined, "quit");
     await g.acquire(undefined, "quit", "confirm");
     await g.acquire(undefined, undefined, "confirm");
-    expect(port.mock.calls.map((call) => call.length)).toEqual([1, 2, 3, 3]);
+    await g.acquire(undefined, undefined, undefined, true);
+    expect(port.mock.calls.map((call) => call.length)).toEqual([1, 2, 3, 3, 4]);
+    expect(port.mock.calls[4]![3]).toBe(true);
     expect(port.mock.calls[1]![1]).toBe("quit");
     expect(port.mock.calls[3]![1]).toBeUndefined();
     expect(port.mock.calls[3]![2]).toBe("confirm");

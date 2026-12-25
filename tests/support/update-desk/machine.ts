@@ -74,7 +74,9 @@ export function createMachine(desk: Desk) {
     recursive: true,
     verbatimSymlinks: true,
   });
-  fs.symlinkSync(desk.github, at("github"));
+  fs.mkdirSync(at("github"));
+  for (const name of fs.readdirSync(desk.github))
+    fs.symlinkSync(path.join(desk.github, name), at("github", name));
 
   const runs: { child: ChildProcess; log: string[] }[] = [];
   const lines = (name: string) =>
@@ -168,6 +170,8 @@ export function createMachine(desk: Desk) {
           return ended || answers > before;
         });
       },
+      /** What the window sends, without waiting for it. */
+      send: (command: object) => void child.send({ command }, () => undefined),
       quit: () => void child.send({ quit: true }, () => undefined),
       kill: () => void child.kill("SIGKILL"),
     };

@@ -1,0 +1,95 @@
+package delivery
+
+import (
+	"encoding/json"
+	"path"
+	"strconv"
+
+	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/lease"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/ipc"
+)
+
+// rootName is the only name an update root has, so that a mistaken path is never
+// cleaned.
+const rootName = "installed-updates"
+
+func rooted(root string) bool {
+	return path.IsAbs(root) && path.Clean(root) == root && path.Base(root) == rootName
+}
+
+func refused(code string) (*envelope.Outcome, error) {
+	return &envelope.Outcome{Status: "refused", Code: code}, nil
+}
+
+func decode(shape string, raw json.RawMessage, value any) bool {
+	return ipc.ValidateJSON(raw) == nil && wire.Validate(shape, raw) == nil && json.Unmarshal(raw, value) == nil
+}
+
+func text(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
+}
+
+func some[T comparable](value T) *T {
+	var none T
+	if value == none {
+		return nil
+	}
+	return &value
+}
+
+func imageOf(i wire.ReleaseDeliveryImage) delivery.Image {
+	return delivery.Image{Extractor: i.Extractor, Verifier: i.Verifier, Node: i.Node, App: text(i.App), Digest: text(i.Digest)}
+}
+
+func foundOf(candidate *selection.Candidate) (any, error) {
+	if candidate == nil {
+		return wire.ReleaseDeliveryFound{}, nil
+	}
+	manifest, err := json.Marshal(candidate.Manifest)
+	return wire.ReleaseDeliveryFound{Manifest: manifest, Notes: some(candidate.Notes)}, err
+}
+
+func cleanedOf(report lease.Report) wire.ReleaseDeliveryCleaned {
+	out := wire.ReleaseDeliveryCleaned{Complete: report.Complete(), Incomplete: report.Incomplete(), Kept: uint32(len(report.Kept))}
+	if report.Root != nil {
+		device, inode := strconv.FormatUint(report.Root.Device, 10), strconv.FormatUint(report.Root.Inode, 10)
+		out.Device, out.Inode = &device, &inode
+	}
+	return out
+}
+
+// stateOf is where the work is. The caller holds the adapter's lock.
+func stateOf(w *work) wire.ReleaseDeliveryState {
+	out := wire.ReleaseDeliveryState{State: "running", Stage: some(w.stage)}
+	if w.stage != "" {
+		received := strconv.FormatInt(w.received, 10)
+		out.ReceivedBytes = &received
+	}
+	switch {
+	case w.failure != nil:
+		code := string(w.failure.Code)
+		out.State, out.Code, out.Reason, out.Unknown = "failed", &code, some(w.failure.Reason), &w.failure.Unknown
+		if w.failure.RetryAt > 0 {
+			at := strconv.FormatInt(w.failure.RetryAt, 10)
+			out.RetryAt = &at
+		}
+	case w.over:
+		out.State, out.Result = "done", w.result
+	}
+	return out
+}
+
+func answered(value any) (*envelope.Outcome, error) {
+	data, err := json.Marshal(value)
+	if err != nil {
+		return nil, err
+	}
+	return &envelope.Outcome{Status: "ok", Data: data}, nil
+}

@@ -125,6 +125,7 @@ export function composeRestart(
           cancelled: () => desktopAdmission.quitInProgress,
         });
         recheckCodex(base, done);
+        void done.installedUpdates.engineReplaced();
       },
     },
   });

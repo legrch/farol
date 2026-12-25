@@ -1,0 +1,50 @@
+package repo
+
+import (
+	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
+)
+
+// DeliveryRecords keeps the records of an update that is brought in, under the
+// update root of the profile. The desktop reads the same records, those of older
+// releases too. An error leaves open whether a write took place.
+type DeliveryRecords interface {
+	// Pending is the download that began; nil only when there is no record.
+	Pending(root string) (*delivery.Intent, error)
+	// Begin writes the record of a download, over the one that is there.
+	Begin(root string, intent delivery.Intent) error
+	// Settle removes the record of the download.
+	Settle(root string) error
+	// Interrupt keeps the record of a download whose folder was removed.
+	Interrupt(root string, intent delivery.Intent, at int64) error
+	// Offer writes the update that is ready.
+	Offer(root string, ready delivery.Ready) error
+	// Offered is false only when there is no record of a ready update.
+	Offered(root string) bool
+	// Fence records that an unpacked package could not be removed. A fence that
+	// stands already stays as it is.
+	Fence(root, handle string) error
+	// NoRoom is whether an error of these records is that of a full disk.
+	NoRoom(error) bool
+}
+
+// DeliveryFound is what a name in the update root leads to.
+type DeliveryFound struct {
+	Identity delivery.Identity
+	// Private is whether it is a folder that only this user can enter.
+	Private bool
+}
+
+// DeliveryFolders keeps the folders of downloads in the update root.
+type DeliveryFolders interface {
+	// Make makes the folder and says which one it is.
+	Make(root, name string) (delivery.Identity, error)
+	// Look is nil without an error only when nothing has the name.
+	Look(root, name string) (*DeliveryFound, error)
+	// Drop removes a folder that is empty, or not there.
+	Drop(root, name string) error
+	// Retire renames the folder and removes it if it is still that one. One that
+	// is not goes back, and is a *delivery.Failure.
+	Retire(root, name string, is delivery.Identity) error
+	// Remove takes a renamed folder away if it is that one.
+	Remove(root, name string, is delivery.Identity) error
+}

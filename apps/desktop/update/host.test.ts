@@ -2,6 +2,12 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { InstalledUpdaterPorts } from "../../../src/modules/release/contract/updater";
+import { BridgeError } from "../bridge/errors";
+import { UpdateDriver } from "../bridge/update";
+import type { Outcome } from "../bridge/wire";
+import { initial } from "../renderer/snapshot";
+import { createUpdateIntents } from "../renderer/updates/intents";
 import { TaskMutationGate } from "../task/gate";
 import type { InstalledUpdateRuntimeOptions } from "./runtime";
 import {
@@ -85,6 +91,7 @@ function fixture(
     directory: "/scripted/resources",
     build: { buildId: "scripted-build" } as InstalledUpdateHostPorts["build"],
     goCoreArtifact: null,
+    desktopGoCore: () => null,
     physicalFiles: fs,
     idleCheckMs: 1000,
     createRuntime: vi.fn(async (options) => {
@@ -199,6 +206,303 @@ describe("installed update host", () => {
     f.admission.beginQuit();
     await f.host.command({ kind: "check" });
     expect(f.updater.manualCheck).toHaveBeenCalledOnce();
+  });
+
+  // The window still shows the ready package it was last given.
+  it("settles a restart after a lost core as refused, not applied", async () => {
+    const state = {
+      initializing: false,
+      view: {
+        phase: "ready",
+        version: "2.0.0",
+        deferred: false,
+      },
+      quit: { status: "idle" },
+      handoffSafe: true,
+      pending: 0,
+      lost: false,
+    };
+    const reply = (value: object) =>
+      ({
+        requestId: "request",
+        context: { profileId: "profile", backendGeneration: "1" },
+        ...value,
+      }) as unknown as Outcome;
+    let lose!: () => void;
+    let published = false;
+    const driver = new UpdateDriver(
+      {
+        request: async (method) => {
+          if (method !== "release.update.next")
+            return reply({ status: "ok", data: state });
+          if (!published) {
+            published = true;
+            const effect = { effect: "1", kind: "publish", view: state.view };
+            return reply({ status: "ok", data: { effect } });
+          }
+          return new Promise<Outcome>((resolve) => {
+            lose = () =>
+              resolve(
+                reply({ status: "unavailable", code: "update_unavailable" }),
+              );
+          });
+        },
+      },
+      {
+        publish: (view: InstalledUpdateView) => f.runtime().publish(view),
+        cancelPending: () => {},
+      } as unknown as InstalledUpdaterPorts,
+    );
+    const f = fixture();
+    let captured!: InstalledUpdateRuntimeOptions;
+    vi.mocked(f.ports.createRuntime).mockImplementation(async (options) => {
+      captured = options;
+      return driver;
+    });
+    f.runtime = () => captured;
+    await f.host.initialize();
+    await vi.waitFor(() =>
+      expect(f.host.view).toMatchObject({ phase: "ready" }),
+    );
+    const stale = f.host.view;
+    lose();
+    await vi.waitFor(() =>
+      expect(f.host.view).toMatchObject({ phase: "unavailable" }),
+    );
+    const intents = createUpdateIntents({
+      api: {
+        installedUpdate: (command: unknown) => f.host.command(command),
+      } as never,
+      snapshot: () => ({
+        ...initial,
+        status: "current",
+        environment: "preview",
+        runtime: "ready",
+        buildId: "3".repeat(64),
+        update: stale,
+      }),
+      dispatch: async (_key, _payload, run) => run(),
+      adopt: () => {},
+      revision: () => 0,
+    });
+    await expect(
+      intents.update("restart-confirmed", "2.0.0"),
+    ).resolves.toStrictEqual({
+      id: "update",
+      state: "refused",
+      code: "UPDATE_RESTART_REQUIRED",
+    });
+    expect(driver.ownerHandoffSafe()).toBe(true);
+  });
+
+  // The core was lost while a notice was being written: that stays shown, and
+  // the offer beside it would settle a command as applied.
+  it("answers a command that a lost core cannot take with the way out", async () => {
+    const choices = {
+      automaticUpdatePreference: {
+        status: "unknown",
+        enabled: false,
+        code: "UPDATE_AUTOMATIC_PREFERENCE_OUTCOME_UNKNOWN",
+      },
+      installOnQuitPreference: {
+        status: "confirmed",
+        enabled: false,
+        scope: "install-on-normal-quit",
+      },
+    } as const;
+    const kept: InstalledUpdateView = {
+      phase: "available",
+      version: "2.0.0",
+      deferred: false,
+      notice: {
+        key: "unconfirmed",
+        seen: false,
+        blockedBy: "UPDATE_NOTICE_OUTCOME_UNKNOWN",
+      },
+      ...choices,
+    };
+    const f = fixture(kept);
+    const lost = async () => {
+      throw new BridgeError("refused", "UPDATE_RESTART_REQUIRED");
+    };
+    const refused = async () => ({
+      status: "refused",
+      code: "UPDATE_RESTART_REQUIRED",
+    });
+    Object.assign(f.updater, {
+      manualCheck: lost,
+      download: lost,
+      skip: lost,
+      later: lost,
+      restart: lost,
+      restartConfirmed: lost,
+      acknowledgeNotice: lost,
+      setAutomaticUpdatePreference: refused,
+      setInstallOnQuitPreference: refused,
+    });
+    await f.host.initialize();
+    for (const command of [
+      { kind: "check" },
+      { kind: "download" },
+      { kind: "skip" },
+      { kind: "later" },
+      { kind: "restart" },
+      { kind: "restart-confirmed", version: "2.0.0" },
+      { kind: "notice-seen", noticeKey: "unconfirmed" },
+      { kind: "set-automatic-update-preference", enabled: true },
+      { kind: "set-install-on-quit-preference", enabled: true },
+    ])
+      expect(await f.host.command(command), command.kind).toStrictEqual({
+        phase: "unavailable",
+        code: "UPDATE_RESTART_REQUIRED",
+        ...choices,
+      });
+    expect(f.host.view).toEqual(kept);
+  });
+
+  it("gives the runtime the core that started, once", async () => {
+    const f = fixture();
+    const updates = { request: vi.fn() };
+    const desktopGoCore = vi.fn(() => ({ updates }));
+    (f.ports as { desktopGoCore: unknown }).desktopGoCore = desktopGoCore;
+    await f.host.initialize();
+    await f.host.command({ kind: "check" });
+    expect(f.runtime().updateCore).toBe(updates);
+    expect(desktopGoCore).toHaveBeenCalledOnce();
+  });
+
+  describe("over a replaced engine", () => {
+    // The first lifetime gives `next`, or says that it left something open.
+    function succeeding(next: object | null) {
+      const f = fixture();
+      const updates = { request: vi.fn() };
+      (f.ports as { desktopGoCore: unknown }).desktopGoCore = () => ({
+        updates,
+      });
+      const successor = vi.fn((_core: unknown) => next);
+      Object.assign(f.updater, { successor });
+      return { ...f, updates, successor };
+    }
+    const lifetime = () => ({
+      snapshot: () => ({ phase: "idle", checkedAt: null }),
+      initialize: vi.fn(async () => {}),
+      scheduledCheck: vi.fn(async () => {}),
+      manualCheck: vi.fn(async () => {}),
+      close: vi.fn(async () => {}),
+    });
+
+    it("begins the next lifetime once, for every later caller", async () => {
+      const next = lifetime();
+      const f = succeeding(next);
+      await f.host.initialize();
+      await f.host.engineReplaced();
+      expect(f.successor).toHaveBeenCalledExactlyOnceWith(f.updates);
+      expect(f.ports.createRuntime).toHaveBeenCalledOnce();
+      expect(next.initialize).toHaveBeenCalledOnce();
+      expect(f.host.updater).toBe(next);
+      expect(f.host.view).toEqual({ phase: "idle", checkedAt: null });
+      await f.host.command({ kind: "check" });
+      expect(next.manualCheck).toHaveBeenCalledOnce();
+      f.updater.scheduledCheck.mockClear();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(vi.getTimerCount()).toBe(1);
+      expect(next.scheduledCheck).toHaveBeenCalledOnce();
+      await f.host.close();
+      expect(next.close).toHaveBeenCalled();
+      expect(f.updater.scheduledCheck).not.toHaveBeenCalled();
+      expect(f.updater.manualCheck).not.toHaveBeenCalled();
+    });
+
+    it("keeps the lost lifetime where it left something open", async () => {
+      const f = succeeding(null);
+      await f.host.initialize();
+      const view = f.host.view;
+      await f.host.engineReplaced();
+      expect(f.successor).toHaveBeenCalledOnce();
+      expect(f.host.updater).toBe(f.updater);
+      expect(f.host.view).toBe(view);
+      expect(f.updater.initialize).toHaveBeenCalledOnce();
+    });
+
+    it("waits for the first lifetime, and begins none before it", async () => {
+      const next = lifetime();
+      const f = succeeding(next);
+      await f.host.engineReplaced();
+      expect(f.successor).not.toHaveBeenCalled();
+      let begun!: () => void;
+      f.updater.initialize.mockImplementation(
+        () => new Promise<void>((resolve) => (begun = resolve)),
+      );
+      const initialization = f.host.initialize();
+      const replaced = f.host.engineReplaced();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(f.successor).not.toHaveBeenCalled();
+      begun();
+      await initialization;
+      await replaced;
+      expect(f.host.updater).toBe(next);
+    });
+
+    it("begins none under a Quit", async () => {
+      const f = succeeding(lifetime());
+      await f.host.initialize();
+      f.admission.beginQuit();
+      await f.host.engineReplaced();
+      expect(f.successor).not.toHaveBeenCalled();
+    });
+
+    it("joins one that begins as the app quits", async () => {
+      const next = lifetime();
+      const f = succeeding(next);
+      await f.host.initialize();
+      let begun!: () => void;
+      next.initialize.mockImplementation(
+        () => new Promise<void>((resolve) => (begun = resolve)),
+      );
+      const replaced = f.host.engineReplaced();
+      await vi.advanceTimersByTimeAsync(0);
+      f.admission.beginQuit();
+      let closed = false;
+      const closing = f.host.close().then(() => {
+        closed = true;
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(next.close).toHaveBeenCalledOnce();
+      expect(closed).toBe(false);
+      begun();
+      await replaced;
+      await closing;
+      expect(next.scheduledCheck).not.toHaveBeenCalled();
+    });
+  });
+
+  it("names no core to the runtime where none started", async () => {
+    const f = fixture();
+    await f.host.initialize();
+    expect(f.runtime()).not.toHaveProperty("updateCore");
+  });
+
+  // Go publishes the mark beside its reply, and the renderer reads the reply.
+  it("answers a seen notice with the owner's view, not the last published", async () => {
+    const offered = { phase: "available", version: "2", deferred: false };
+    const marked = (seen: boolean) =>
+      ({
+        ...offered,
+        notice: { key: "version:2", seen, blockedBy: null },
+      }) as unknown as InstalledUpdateView;
+    let view = marked(false);
+    const f = fixture();
+    Object.assign(f.updater, {
+      snapshot: () => view,
+      acknowledgeNotice: vi.fn(async () => {
+        view = marked(true);
+      }),
+    });
+    await f.host.initialize();
+    f.runtime().publish(marked(false));
+    await expect(
+      f.host.command({ kind: "notice-seen", noticeKey: "version:2" }),
+    ).resolves.toStrictEqual(marked(true));
   });
 
   it("offers each published view to the attention port", async () => {
@@ -401,6 +705,70 @@ describe("installed update host", () => {
     expect(h.reached).toHaveBeenCalled();
   });
 
+  it("closes and disturbs nothing while Go has work under way", async () => {
+    const f = fixture();
+    const order: string[] = [];
+    vi.spyOn(f.admission, "settled").mockImplementation(async () => {
+      order.push("settled");
+    });
+    vi.spyOn(f.admission, "told").mockImplementation(async () => {
+      order.push("told");
+      return true;
+    });
+    const enters = vi.spyOn(f.admission, "enterUpdate");
+    const claims = vi.spyOn(f.tasks, "tryEnter");
+    vi.spyOn(f.ports.authority, "hold").mockImplementation(async (kind) => {
+      order.push(kind);
+      return { held: false, status: "refused", code: "UPDATE_WORK_PENDING" };
+    });
+    const host = createInstalledUpdateHost(f.ports);
+    hosts.push(host);
+    await host.initialize();
+    vi.mocked(f.ports.applyLayout).mockClear();
+    await expect(
+      f.runtime().acquireAdmission(async () => true),
+    ).resolves.toEqual({ ok: false, code: "UPDATE_WORK_PENDING" });
+    // What ended here, and whether the app quits, is told before Go is asked.
+    expect(order).toEqual(["settled", "told", "update"]);
+    expect(enters).not.toHaveBeenCalled();
+    expect(claims).not.toHaveBeenCalled();
+    expect(f.ports.applyLayout).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a settings request began", "UPDATE_WORK_PENDING"],
+    ["a task change began", "UPDATE_WORK_PENDING"],
+    ["Quit began", "UPDATE_WORK_PENDING"],
+    ["the settings became unreadable", "UPDATE_STATE_UNREADABLE"],
+  ])("gives the hold back where %s while Go was asked", async (what, code) => {
+    const f = fixture();
+    const release = vi.fn(async () => undefined);
+    let readable = true;
+    const configuration = f.ports.configuration;
+    const host = createInstalledUpdateHost({
+      ...f.ports,
+      configuration: () => (readable ? configuration() : null),
+    });
+    hosts.push(host);
+    vi.spyOn(f.ports.authority, "hold").mockImplementation(async () => {
+      if (what.startsWith("a settings"))
+        void f.admission.withConfigurationRequest(
+          () => new Promise<never>(() => undefined),
+        );
+      if (what.startsWith("a task")) f.tasks.tryEnter();
+      if (what.startsWith("Quit")) f.admission.beginQuit();
+      if (what.startsWith("the settings")) readable = false;
+      return { held: true, release };
+    });
+    const enters = vi.spyOn(f.admission, "enterUpdate");
+    await host.initialize();
+    await expect(
+      f.runtime().acquireAdmission(async () => true),
+    ).resolves.toEqual({ ok: false, code });
+    expect(release).toHaveBeenCalledOnce();
+    expect(enters).not.toHaveBeenCalled();
+  });
+
   it.each(["hold", "told"] as const)(
     "gives everything back where the question of %s is lost",
     async (lost) => {
@@ -410,8 +778,11 @@ describe("installed update host", () => {
         if (lost === "hold") throw new Error("lost");
         return { held: true, release };
       });
+      // Go hears of the desktop before it is asked, and as the desktop closed.
       if (lost === "told")
-        vi.spyOn(f.admission, "told").mockRejectedValueOnce(new Error("lost"));
+        vi.spyOn(f.admission, "told")
+          .mockResolvedValueOnce(true)
+          .mockRejectedValueOnce(new Error("lost"));
       const host = createInstalledUpdateHost(f.ports);
       hosts.push(host);
       await host.initialize();
@@ -421,6 +792,68 @@ describe("installed update host", () => {
       ).resolves.toEqual({ ok: false, code: "UPDATE_WORK_PENDING" });
       expect(f.admission.installedUpdateAdmission).toBe(false);
       expect(release).toHaveBeenCalledTimes(lost === "told" ? 1 : 0);
+      const claim = f.tasks.tryEnter();
+      expect(claim).not.toBeNull();
+      claim!.release();
+    },
+  );
+
+  it("asks for no hold where Go did not hear of the desktop", async () => {
+    const f = fixture();
+    vi.spyOn(f.admission, "told").mockResolvedValue(false);
+    const hold = vi.spyOn(f.ports.authority, "hold");
+    const host = createInstalledUpdateHost(f.ports);
+    hosts.push(host);
+    await host.initialize();
+    await expect(
+      f.runtime().acquireAdmission(async () => true),
+    ).resolves.toEqual({ ok: false, code: "UPDATE_WORK_PENDING" });
+    expect(hold).not.toHaveBeenCalled();
+    expect(f.admission.installedUpdateAdmission).toBe(false);
+  });
+
+  // Go refuses an open desktop over a running command. The earlier version is
+  // given back over one, so the desktop closes and says so first.
+  it.each([
+    ["refused", "UPDATE_WORK_PENDING"],
+    ["unreadable settings", "UPDATE_STATE_UNREADABLE"],
+  ])(
+    "closes before it asks for a restore, and opens again: %s",
+    async (what, code) => {
+      const f = fixture();
+      const order: string[] = [];
+      let readable = true;
+      const release = vi.fn(async () => undefined);
+      vi.spyOn(f.admission, "told").mockImplementation(async () => {
+        order.push(`told:${f.admission.installedUpdateAdmission}`);
+        return true;
+      });
+      vi.spyOn(f.ports.authority, "hold").mockImplementation(async () => {
+        order.push(`hold:${f.admission.installedUpdateAdmission}`);
+        if (what === "refused")
+          return {
+            held: false,
+            status: "refused",
+            code: "UPDATE_WORK_PENDING",
+          };
+        readable = false;
+        return { held: true, release };
+      });
+      const configuration = f.ports.configuration;
+      const host = createInstalledUpdateHost({
+        ...f.ports,
+        configuration: () => (readable ? configuration() : null),
+      });
+      hosts.push(host);
+      await host.initialize();
+      await expect(
+        f
+          .runtime()
+          .acquireAdmission(async () => true, undefined, undefined, true),
+      ).resolves.toEqual({ ok: false, code });
+      expect(order).toEqual(["told:true", "hold:true"]);
+      expect(release).toHaveBeenCalledTimes(what === "refused" ? 0 : 1);
+      expect(f.admission.installedUpdateAdmission).toBe(false);
       const claim = f.tasks.tryEnter();
       expect(claim).not.toBeNull();
       claim!.release();
@@ -443,6 +876,7 @@ describe("installed update host", () => {
       stopped: object,
       resumed: object = { status: "done", answer: { outcome: "started" } },
       quit?: { deadlineAt: number },
+      restoring?: true,
     ) {
       const root = await fs.realpath(
         await fs.mkdtemp(path.join(os.tmpdir(), "farol-update-host-")),
@@ -485,6 +919,8 @@ describe("installed update host", () => {
             relaunch: false,
             requestQuit: false,
           },
+          undefined,
+          restoring,
         );
       return { ...f, host, order, acquire };
     }
@@ -520,6 +956,45 @@ describe("installed update host", () => {
         expect(h.admission.installedUpdateAdmission).toBe(false);
       },
     );
+
+    it("is stopped for a restore as for an update", async () => {
+      const h = await admitted(done, undefined, undefined, true);
+      const result = await h.acquire();
+      if (!result.ok) throw new Error(result.code);
+      expect(h.order).toEqual(["fence", "stop:update:true", "unfence"]);
+      expect(h.admission.installedUpdateAdmission).toBe(true);
+      await result.release();
+      expect(h.order.at(-1)).toBe("resume:false:false");
+    });
+
+    // Go answers so where a command that Quit ends is not confirmed to be over.
+    it("puts the update of a Quit off where its stop is not confirmed", async () => {
+      const deadlineAt = Date.now() + 60_000;
+      const h = await admitted(
+        {
+          status: "unknown",
+          code: "CONNECTOR_STOP_UNCONFIRMED",
+          answer: { drain: "drain-1" },
+        },
+        undefined,
+        { deadlineAt },
+      );
+      h.admission.beginQuit();
+      const admissions: unknown[] = [];
+      h.updater.applyOnNormalQuit.mockImplementation(async () => {
+        admissions.push(await h.acquire());
+        return { status: "skipped", code: "UPDATE_NOT_INSTALLED" };
+      });
+      await h.host.quitPreparation.prepare({
+        deadlineAt,
+        canStartEffect: () => true,
+      });
+      expect(admissions).toEqual([
+        { ok: false, code: "UPDATE_WORK_DRAIN_UNCONFIRMED" },
+      ]);
+      expect(h.connection.resume).not.toHaveBeenCalled();
+      expect(h.transition.current()).toBeNull();
+    });
 
     it("is given back where a task was handed off before it stopped", async () => {
       const h = await admitted({

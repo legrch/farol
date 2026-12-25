@@ -10,6 +10,7 @@ import {
 import {
   BridgeError,
   copyNativeCodexReadLaunch,
+  exitSeenMillis,
   type BackendLifecycleObservation,
   type Client,
   type ClientEnd,
@@ -27,6 +28,7 @@ import { ReadonlyTaskBridge } from "../bridge/readonly.ts";
 import { TaskModelPolicyBridge } from "../bridge/policy.ts";
 import { CodexDiscoveryBridge } from "../bridge/discovery.ts";
 import { TaskRegistryBridge } from "../bridge/registry.ts";
+import { UpdateChannel } from "../bridge/channel.ts";
 import { OperationLedgerBridge } from "../bridge/operation.ts";
 import { PreparedTaskBridge } from "../bridge/prepared.ts";
 import { RetainedConversationBridge } from "../bridge/retained.ts";
@@ -135,6 +137,13 @@ const uncleanExit = (error: unknown): boolean =>
 const gaveUp = (error: unknown): boolean =>
   error instanceof BridgeError && error.code === "backend_cleanup_unconfirmed";
 
+// The waits of close() at their longest: the drain or retirement reply, the
+// retirement ACK, then the child's end. Quit keeps this much of its drain.
+const CORE_DRAIN_REPLY_MS = 16_000;
+const CORE_ACK_REPLY_MS = 1_000;
+export const CORE_CLOSE_LIMIT_MS =
+  CORE_DRAIN_REPLY_MS + CORE_ACK_REPLY_MS + exitSeenMillis;
+
 const unpublished = (status: "refused" | "unknown") =>
   new BridgeError(status, "computer_publication_failed");
 
@@ -161,6 +170,8 @@ export class DesktopGoCore {
   readonly documents: SettingsDocuments;
   // The live tasks' owner; nothing is touched until it is asked to open.
   readonly liveTasks: TaskRegistryBridge;
+  // The installed updater's methods; ended before the pipe is closed.
+  readonly updates: UpdateChannel;
   // Go's owner of the one tunnel client, which lives and ends with this core.
   readonly tunnel: TunnelBridge;
   // Go's owner of the connector's starts, stops, resume and supervision.
@@ -218,6 +229,7 @@ export class DesktopGoCore {
     this.taskModelPolicy = new TaskModelPolicyBridge(client);
     this.codexDiscovery = new CodexDiscoveryBridge(client);
     this.liveTasks = new TaskRegistryBridge(client);
+    this.updates = new UpdateChannel(client);
     this.tunnel = new TunnelBridge(client);
     this.connection = new ConnectionBridge(client, this.documents);
     this.lifetime = new LifetimeBridge(client);
@@ -601,6 +613,10 @@ export class DesktopGoCore {
     // No further poll leaves. The one that is out returns when Go seals its
     // contexts, and is joined before EOF wherever the other polls are.
     const contextPolled = this.contextSession?.close();
+    // No poll of the updater may be out when Go quiesces and loses the pipe. A
+    // core that is only released is asked nothing, and is not waited for.
+    if (retire) await this.updates.end();
+    else this.updates.cut();
     if (
       retire &&
       this.completeRetirement &&
@@ -614,8 +630,8 @@ export class DesktopGoCore {
           { handoffId },
           {
             operationId: randomUUID(),
-            timeoutMs: 16000,
-            deadlineAtMillis: Date.now() + 16000,
+            timeoutMs: CORE_DRAIN_REPLY_MS,
+            deadlineAtMillis: Date.now() + CORE_DRAIN_REPLY_MS,
           },
         );
         const publication = acceptRetirementPrepared(handoffId, prepared);
@@ -643,8 +659,8 @@ export class DesktopGoCore {
           },
           {
             operationId: randomUUID(),
-            timeoutMs: 1000,
-            deadlineAtMillis: Date.now() + 1000,
+            timeoutMs: CORE_ACK_REPLY_MS,
+            deadlineAtMillis: Date.now() + CORE_ACK_REPLY_MS,
           },
         );
         const ack = acceptRetirementAck(publication, acknowledged);
@@ -660,8 +676,8 @@ export class DesktopGoCore {
           {},
           {
             operationId: randomUUID(),
-            timeoutMs: 16000,
-            deadlineAtMillis: Date.now() + 16000,
+            timeoutMs: CORE_DRAIN_REPLY_MS,
+            deadlineAtMillis: Date.now() + CORE_DRAIN_REPLY_MS,
           },
         );
         confirmFreshDrained(result);

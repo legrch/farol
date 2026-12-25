@@ -1,7 +1,8 @@
 // The app's own durable steps: each change it makes under its update folder or
 // to the slot, each helper it starts and each request to GitHub. A process is
 // killed before the one the machine's kill file names; the Go half does the
-// same at its own steps (pkg/trace). Both write one trace.
+// same at its own steps (pkg/trace), where the engine's are those of the launch
+// it serves. All write one trace.
 import { appendFileSync, readFileSync, unlinkSync } from "node:fs";
 import path from "node:path";
 

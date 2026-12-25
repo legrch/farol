@@ -30,7 +30,7 @@ func TestAnUnresolvedStagingRefusalIsFencedWithoutTheFlag(t *testing.T) {
 				if at == Retain {
 					h.answer(Transfer, Staged{packageA})
 				}
-				h.answer(at, Refused{code, requirement})
+				h.answer(at, Refused{Code: code, Recovery: requirement})
 				if view := h.state.View(); !view.RecoveryRequired || view.RollbackVersion != "" {
 					t.Errorf("%s %s: %+v", at, code, view)
 				}

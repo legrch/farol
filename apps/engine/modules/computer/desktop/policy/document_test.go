@@ -560,3 +560,27 @@ func TestOnlyTheNextStateHasALane(t *testing.T) {
 		}
 	}
 }
+
+// While an update holds the authority no record is made, and the refused one is
+// asked for again under an operation of its own.
+func TestAnUpdateKeepsARecordOut(t *testing.T) {
+	o := &owner{t: t, outcome: service.Outcome{Status: service.Done, Document: kept(t, ""), Sequence: 3,
+		Served: peer.Served{Kind: peer.ServedNone}}}
+	under, held := 0, true
+	d := Document{Owner: o, Claim: Lifetime(), Hold: unheld, Work: func() (func(), bool) {
+		if held {
+			return nil, false
+		}
+		under++
+		return func() { under-- }, true
+	}}
+	const general = `{"kind":"general","now":"2026-12-25T00:00:00.000Z","input":"{\"openAtLaunch\":\"activity\",\"sidebarDefault\":\"rail\",\"activityDetail\":\"technical\"}"}`
+	if _, answer := call(t, d, "computer.settings.document.change", "op-held", general); answer.Status != "refused" ||
+		answer.Code == nil || *answer.Code != "AUTHORITY_CHANGE_IN_PROGRESS" || o.change != nil {
+		t.Fatal(answer.Status, answer.Code)
+	}
+	held = false
+	if _, answer := call(t, d, "computer.settings.document.change", "op-after", general); answer.Status != "done" || o.change == nil || under != 0 {
+		t.Fatal(answer.Status, answer.Code, under)
+	}
+}

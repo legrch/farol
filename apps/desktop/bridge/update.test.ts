@@ -4,10 +4,13 @@ import {
   InstalledUpdater,
   UpdateNoticeTimeoutError,
 } from "../../../src/modules/release/app/installed";
-import { InstalledUpdateViewSchema } from "../../../src/modules/release/contract/installed";
+import {
+  InstalledUpdateViewSchema,
+  updateBlockRepeats,
+} from "../../../src/modules/release/contract/installed";
 import type { InstalledUpdaterPorts } from "../../../src/modules/release/contract/updater";
 import type { Client } from "./client.ts";
-import { RequestNotSentError } from "./errors.ts";
+import { BridgeError, RequestNotSentError } from "./errors.ts";
 import { UpdateDriver } from "./update.ts";
 import type { Outcome } from "./wire.ts";
 
@@ -47,6 +50,10 @@ type Command = Readonly<{
 }>;
 
 type Table = Readonly<{
+  codes: Record<
+    "recheckable" | "confirmedOnly" | "final" | "unresolved",
+    string[]
+  >;
   values: Fields;
   givens: Record<string, { ports: string[]; steps: Step[] }>;
   cases: { name: string; given?: string; ports?: string[]; steps: Step[] }[];
@@ -61,6 +68,7 @@ type Exchange = Readonly<{
 }>;
 
 type Codes = Readonly<{
+  go: string[];
   ports: string[];
   desktop: string[];
   table: string[];
@@ -502,6 +510,48 @@ describe("release updater scenario table through the driver", () => {
     for (const [index, step] of all.entries()) await run(step, `step ${index}`);
   });
 
+  // The rows below compare every view with the one the TypeScript class gives
+  // for them, so parity holds in each state only if the rows reach it.
+  it("reaches every state the renderer can show", () => {
+    const views = table.cases
+      .filter((row) => !differing.includes(row.name))
+      .flatMap((row) => [
+        ...(row.given ? table.givens[row.given]!.steps : []),
+        ...row.steps,
+      ])
+      .map((step) => resolve(step.view) as Fields);
+    const seen = (read: (view: Fields) => unknown) =>
+      [...new Set(views.map(read).filter((value) => value !== undefined))]
+        .map(String)
+        .sort();
+    const nested = (name: string, field: string) => (view: Fields) =>
+      (view[name] as Fields | undefined)?.[field];
+    expect(seen((view) => view.phase)).toStrictEqual([
+      "applying",
+      "available",
+      "checking",
+      "downloading",
+      "failed",
+      "idle",
+      "ready",
+      "recovery",
+    ]);
+    expect(seen(nested("progress", "stage"))).toStrictEqual([
+      "transferring",
+      "verifying",
+    ]);
+    expect(seen(nested("notice", "seen"))).toStrictEqual(["false", "true"]);
+    for (const choice of [
+      "automaticUpdatePreference",
+      "installOnQuitPreference",
+    ])
+      expect(seen(nested(choice, "status"))).toStrictEqual([
+        "blocked",
+        "confirmed",
+        "unknown",
+      ]);
+  });
+
   it("names only rows that exist as differing or recorded", () => {
     const names = table.cases.map((row) => row.name);
     for (const name of differing) expect(names).toContain(name);
@@ -700,6 +750,35 @@ describe("release update driver over a pipe", () => {
     }
   });
 
+  // What each port answers when it does what it was asked.
+  const given: Record<string, unknown> = {
+    recover: { ok: true, update: null },
+    discover: { ok: true, available: false },
+    download: { ok: true, update: ready },
+    retain: undefined,
+    prepareLocal: { ok: true, update: ready },
+    skip: { ok: true },
+    defer: { ok: true },
+    restart: { status: "accepted" },
+    restore: { status: "accepted" },
+    applyOnQuit: { status: "accepted" },
+    notice: { key: "version:2.0.0", seen: false, blockedBy: null },
+    noticeSeen: { ok: true },
+    noticeFailureResolved: { ok: true },
+    readAutomaticUpdatePreference: { status: "confirmed", enabled: false },
+    readInstallOnQuitPreference: {
+      status: "confirmed",
+      scope: "install-on-normal-quit",
+      enabled: false,
+    },
+    writeAutomaticUpdatePreference: { status: "confirmed", enabled: true },
+    writeInstallOnQuitPreference: {
+      status: "confirmed",
+      scope: "install-on-normal-quit",
+      enabled: true,
+    },
+  };
+
   const choice = (status: string, code: string) => ({
     status,
     enabled: false,
@@ -718,11 +797,18 @@ describe("release update driver over a pipe", () => {
       blockedBy: "UPDATE_NOTICE_OUTCOME_UNKNOWN",
     },
   };
+  const restart = { phase: "unavailable", code: "UPDATE_RESTART_REQUIRED" };
+  const reads = [
+    "discover",
+    "readAutomaticUpdatePreference",
+    "readInstallOnQuitPreference",
+  ];
   const unknownHandoff = failed("UPDATE_HANDOFF_UNKNOWN");
   const staging = failed("UPDATE_STAGING_OUTCOME_UNKNOWN");
   const lostAt: [string, string, Fields, Fields][] = [
     ["recover", "recover", {}, failed("UPDATE_RECOVERY_UNAVAILABLE")],
-    ["discover", "discover", {}, failed("UPDATE_CHECK_FAILED", false)],
+    // A search and the reading of a choice leave nothing unknown.
+    ["discover", "discover", {}, restart],
     ["download", "download", {}, staging],
     ["retain", "retain", { package: named }, staging],
     ["prepareLocal", "prepareLocal", {}, failed("UPDATE_LOCAL_IMPORT_UNKNOWN")],
@@ -764,6 +850,7 @@ describe("release update driver over a pipe", () => {
       "readAutomaticUpdatePreference",
       {},
       {
+        ...restart,
         automaticUpdatePreference: choice(
           "blocked",
           "UPDATE_AUTOMATIC_PREFERENCE_UNREADABLE",
@@ -775,6 +862,7 @@ describe("release update driver over a pipe", () => {
       "readInstallOnQuitPreference",
       {},
       {
+        ...restart,
         installOnQuitPreference: choice(
           "blocked",
           "UPDATE_QUIT_PREFERENCE_UNREADABLE",
@@ -786,6 +874,7 @@ describe("release update driver over a pipe", () => {
       "writeAutomaticUpdatePreference",
       { enabled: true },
       {
+        ...restart,
         automaticUpdatePreference: choice(
           "unknown",
           "UPDATE_AUTOMATIC_PREFERENCE_OUTCOME_UNKNOWN",
@@ -797,6 +886,7 @@ describe("release update driver over a pipe", () => {
       "writeInstallOnQuitPreference",
       { enabled: true },
       {
+        ...restart,
         installOnQuitPreference: choice(
           "unknown",
           "UPDATE_QUIT_PREFERENCE_OUTCOME_UNKNOWN",
@@ -818,8 +908,34 @@ describe("release update driver over a pipe", () => {
     noticeFailureResolved: offered,
   };
 
+  // Every command of the owner, and what it must meet once nothing takes it.
+  async function refusesTheOwner(driver: UpdateDriver) {
+    const commands: Record<string, () => Promise<void>> = {
+      check: () => driver.check(true),
+      manualCheck: () => driver.manualCheck(),
+      download: () => driver.download(),
+      skip: () => driver.skip(),
+      later: () => driver.later(),
+      prepareLocal: () => driver.prepareLocal(),
+      restart: () => driver.restart(),
+      restartConfirmed: () => driver.restartConfirmed("2.0.0"),
+      restore: () => driver.restore("recover"),
+      acknowledgeNotice: () => driver.acknowledgeNotice("version:2.0.0"),
+    };
+    for (const [name, command] of Object.entries(commands))
+      await expect(command(), name).rejects.toMatchObject({
+        state: "refused",
+        code: "UPDATE_RESTART_REQUIRED",
+      });
+    const refused = { status: "refused", code: "UPDATE_RESTART_REQUIRED" };
+    expect(await driver.setAutomaticUpdatePreference(true)).toEqual(refused);
+    expect(await driver.setInstallOnQuitPreference(true)).toEqual(refused);
+    // The timer asks for nobody.
+    await driver.scheduledCheck();
+  }
+
   it.each(lostAt)(
-    "leaves a channel lost during %s unknown and sends nothing again",
+    "says what a channel lost during %s left, refuses the owner and sends nothing again",
     async (kind, port, fields, expected) => {
       let finish!: (value: unknown) => void;
       const wire = pipe();
@@ -850,21 +966,97 @@ describe("release update driver over a pipe", () => {
       const view = wire.driver.snapshot() as Fields;
       expect(view).toMatchObject(expected);
       expect(wire.ports.publish).toHaveBeenLastCalledWith(view);
-      expect(wire.driver.ownerHandoffSafe()).toBe(false);
+      expect(wire.driver.ownerHandoffSafe()).toBe(reads.includes(kind));
       expect(wire.ports.cancelPending).toHaveBeenCalledTimes(1);
 
       const requests = wire.log.length;
       finish?.({ ok: true });
-      await wire.driver.download();
-      await wire.driver.check(true);
+      await refusesTheOwner(wire.driver);
       await settle();
       await vi.advanceTimersByTimeAsync(60_000);
       expect(wire.log).toHaveLength(requests);
       expect(wire.driver.snapshot()).toStrictEqual(view);
-      await expect(wire.driver.close()).rejects.toThrow(
-        "UPDATE_NOTICE_OUTCOME_UNKNOWN",
-      );
+      const quitting = wire.driver.close();
+      if (reads.includes(kind)) await quitting;
+      else
+        await expect(quitting).rejects.toThrow("UPDATE_NOTICE_OUTCOME_UNKNOWN");
       expect(wire.ports.cancelPending).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  // The package stays offered beside its lost notice, so the view alone would
+  // settle the command as applied.
+  it("refuses a command that was under way when only a notice was lost", async () => {
+    const wire = pipe();
+    await wire.ready({ ...choices, view: offered });
+    await wire.effect({ effect: "1", kind: "noticeSeen", key: "k" });
+    const download = wire.driver.download();
+    const scheduled = wire.driver.scheduledCheck();
+    const refused = expect(download).rejects.toMatchObject({
+      code: "UPDATE_RESTART_REQUIRED",
+    });
+    // What became of the mark is shown, so this one is not refused.
+    const seen = wire.driver.acknowledgeNotice("k");
+    await wire.lose();
+    await refused;
+    await scheduled;
+    await seen;
+    expect(wire.driver.snapshot()).toMatchObject({ ...offered, ...noticeLost });
+  });
+
+  // No view of this phase can hold the notice; the Quit still says it.
+  it("confirms no Quit after a notice lost at rest", async () => {
+    let finish!: (value: unknown) => void;
+    const wire = pipe({
+      noticeFailureResolved: vi.fn(
+        () => new Promise((resolve) => (finish = resolve)),
+      ),
+    });
+    await wire.ready(choices);
+    await wire.effect({ effect: "1", kind: "noticeFailureResolved" });
+    await wire.lose();
+    expect(wire.driver.snapshot()).toMatchObject(restart);
+    expect(wire.driver.ownerHandoffSafe()).toBe(false);
+    const rejected = expect(wire.driver.close()).rejects.toThrow(
+      "UPDATE_NOTICE_OUTCOME_UNKNOWN",
+    );
+    finish({ ok: true });
+    await rejected;
+  });
+
+  it.each(lostAt)(
+    "performs %s once when the reply to its answer is lost",
+    async (kind, port, fields) => {
+      const wire = pipe();
+      wire.ports.recover!.mockImplementationOnce(async () => ({
+        ok: true,
+        update: ready,
+      }));
+      await wire.ready(choices);
+      await wire.effect({ effect: "1", kind: "recover" });
+      await wire.answered("1");
+      const before = wire.ports[port]!.mock.calls.length;
+      wire.ports[port]!.mockImplementation(async () => given[port]);
+      const effect = {
+        effect: "3",
+        kind,
+        ...(kind === "notice" ? { view: offered } : {}),
+        ...(kind.startsWith("write") ? { enabled: true } : {}),
+        ...fields,
+      };
+      await wire.effect(effect);
+      const answer = await wire.take("answer");
+      expect(answer.body.body).not.toStrictEqual({ result: "lost" });
+      const next = await wire.take("next");
+      answer.fail(new BridgeError("unknown", "response_timeout"));
+      await settle();
+      const requests = wire.log.length;
+      // Go may still have the effect: it is not performed or answered again.
+      next.reply(ok({ effect }));
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(wire.ports[port]!.mock.calls).toHaveLength(before + 1);
+      expect(wire.sent("answer")).toHaveLength(2);
+      expect(wire.log).toHaveLength(requests);
     },
   );
 
@@ -915,19 +1107,42 @@ describe("release update driver over a pipe", () => {
     );
   });
 
+  // No core, a refused open, or an engine that died before it asked anything.
+  it("asks only for a restart where Go never asked for an effect", async () => {
+    const wire = pipe();
+    const initialized = wire.driver.initialize();
+    (await wire.take("open")).reply(lostChannel);
+    await initialized;
+    await settle();
+    expect(wire.driver.snapshot()).toMatchObject({
+      phase: "unavailable",
+      code: "UPDATE_RESTART_REQUIRED",
+    });
+    expect(wire.ports.publish).toHaveBeenLastCalledWith(wire.driver.snapshot());
+    expect(wire.ports.recover).not.toHaveBeenCalled();
+    // A window opened now binds to that view, and a Quit waits for nothing.
+    expect(wire.driver.ownerHandoffSafe()).toBe(true);
+    await refusesTheOwner(wire.driver);
+    expect(wire.sent("check")).toHaveLength(0);
+    await wire.driver.close();
+  });
+
   it("performs nothing handed out in the turn the channel was lost", async () => {
     const wire = await holding();
     const next = await wire.take("next");
     void wire.driver.check(true);
     const check = await wire.take("check");
-    const before = wire.driver.snapshot();
     check.reply(lostChannel);
     next.reply(
       ok({ effect: { effect: "3", kind: "restart", package: named } }),
     );
     await settle();
     expect(wire.ports.restart).not.toHaveBeenCalled();
-    expect(wire.driver.snapshot()).toStrictEqual(before);
+    // Nothing is unknown: the ready package is simply out of reach.
+    expect(wire.driver.snapshot()).toMatchObject({
+      phase: "unavailable",
+      code: "UPDATE_RESTART_REQUIRED",
+    });
     expect(wire.sent("answer")).toHaveLength(2);
   });
 
@@ -1030,6 +1245,28 @@ describe("release update driver over a pipe", () => {
     expect(wire.ports.cancelPending).not.toHaveBeenCalled();
   });
 
+  // Go refuses a deadline that has passed or lies further than 15 s ahead, so
+  // an attempt that reused the first one would end the driver.
+  it("gives each attempt after backpressure its own deadline", async () => {
+    const wire = pipe();
+    await wire.ready(choices);
+    const inTime = (request: Request) => {
+      const wait = Number(request.body.deadlineMillis) - Date.now();
+      return wait > 0 && wait <= 15_000;
+    };
+    for (const started = Date.now(); Date.now() - started <= 14_000;) {
+      const request = await wire.take("next");
+      request.reply(
+        inTime(request)
+          ? outcome({ status: "unavailable", code: "handler_backpressure" })
+          : outcome({ status: "refused", code: "invalid_request" }),
+      );
+      await vi.advanceTimersByTimeAsync(1_000);
+    }
+    expect(inTime(await wire.take("next"))).toBe(true);
+    expect(wire.ports.cancelPending).not.toHaveBeenCalled();
+  });
+
   it("keeps sending an answer through backpressure", async () => {
     const wire = pipe({ skip: vi.fn(async () => ({ ok: true })) });
     await wire.ready(choices);
@@ -1057,7 +1294,7 @@ describe("release update driver over a pipe", () => {
     expect(wire.ports.cancelPending).not.toHaveBeenCalled();
   });
 
-  it("leaves what was published when the publication's answer is lost", async () => {
+  it("asks for a restart when a publication's answer is lost", async () => {
     const wire = pipe();
     await wire.ready(choices);
     wire.state = atRest({ ...choices, view: offered });
@@ -1065,7 +1302,10 @@ describe("release update driver over a pipe", () => {
     const answer = await wire.take("answer");
     answer.fail(new Error("pipe closed"));
     await settle();
-    expect(wire.driver.snapshot()).toMatchObject(offered);
+    expect(wire.driver.snapshot()).toMatchObject({
+      phase: "unavailable",
+      code: "UPDATE_RESTART_REQUIRED",
+    });
     expect(wire.ports.cancelPending).toHaveBeenCalledTimes(1);
     expect(wire.sent("answer")).toHaveLength(1);
   });
@@ -1159,6 +1399,45 @@ describe("release update driver over a pipe", () => {
       code: "UPDATE_NETWORK_FAILURE",
       recovery,
     });
+  });
+
+  it.each([
+    ["discover", 1_900_000_600_000, { retryAt: "1900000600000" }],
+    ["download", 1_900_000_600_000, { retryAt: "1900000600000" }],
+    // The refusal is known; only a time no clock can hold is left out.
+    ["discover", 0.5, {}],
+    ["download", -1, {}],
+  ])("says when a refused %s may be asked again, %d", async (kind, at, end) => {
+    const wire = pipe({
+      [kind]: vi.fn(async () => ({
+        ok: false,
+        code: "UPDATE_RATE_LIMITED",
+        retryAt: at,
+      })),
+    });
+    await wire.ready(choices);
+    await wire.effect({ effect: "1", kind });
+    expect(await wire.answered("1")).toStrictEqual({
+      result: "refused",
+      code: "UPDATE_RATE_LIMITED",
+      recovery: "unstated",
+      ...end,
+    });
+  });
+
+  it("no longer says that a ready package installs by itself once Go is lost", async () => {
+    const wire = pipe();
+    await wire.ready(choices);
+    await wire.publish("1", { ...readyView, installsByItself: true });
+    expect(wire.driver.snapshot()).toMatchObject({ installsByItself: true });
+    // The notice is out, so the package stays shown.
+    await wire.effect({ effect: "2", kind: "noticeSeen", key: "k" });
+    await wire.lose();
+    expect(wire.driver.snapshot()).toMatchObject({
+      ...readyView,
+      ...noticeLost,
+    });
+    expect(wire.driver.snapshot()).not.toHaveProperty("installsByItself");
   });
 
   it("watches a pending command and never sends it again", async () => {
@@ -1322,6 +1601,56 @@ describe("release update driver over a pipe", () => {
     await rejected;
   });
 
+  // Each of these is what Quit can find under way. The close must not end
+  // before the port did, or the core goes before the answer reaches Go and the
+  // process before a choice is written.
+  it.each([
+    ["a check", { kind: "discover" }, "discover"],
+    ["a download", { kind: "download" }, "download"],
+    [
+      "a consent write",
+      { kind: "writeAutomaticUpdatePreference", enabled: true },
+      "writeAutomaticUpdatePreference",
+    ],
+    [
+      "an apply",
+      { kind: "applyOnQuit", package: named, deadlineAt: "5000" },
+      "applyOnQuit",
+    ],
+  ] as const)(
+    "waits on close for %s under way and answers it",
+    async (_stage, effect, port) => {
+      const wire = pipe();
+      let finish!: (value: unknown) => void;
+      wire.ports.recover!.mockImplementationOnce(async () => ({
+        ok: true,
+        update: ready,
+      }));
+      await wire.ready(choices);
+      await wire.effect({ effect: "1", kind: "recover" });
+      await wire.answered("1");
+      wire.ports[port]!.mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          }),
+      );
+      await wire.effect({ effect: "3", ...effect });
+      let closed = false;
+      const closing = wire.driver.close().then(() => {
+        closed = true;
+      });
+      (await wire.take("close")).reply(ok());
+      await settle();
+      expect(closed).toBe(false);
+      expect(wire.sent("answer")).toHaveLength(1);
+      finish(given[port]);
+      await wire.answered("3");
+      await closing;
+      expect(wire.ports[port]).toHaveBeenCalledOnce();
+    },
+  );
+
   it("confirms nothing after a notice write it abandoned", async () => {
     const wire = pipe({
       noticeSeen: vi.fn(async () => {
@@ -1373,6 +1702,311 @@ describe("release update driver over a pipe", () => {
       });
     },
   );
+
+  const readyView = { phase: "ready", version: "2.0.0", deferred: false };
+
+  // Nothing was under way, so nothing is unknown; but nothing can be asked for
+  // either, and a button that does nothing would settle as applied.
+  it.each([
+    ["idle", { phase: "idle" }],
+    ["available", offered],
+    ["ready", readyView],
+    ["failed", failed("UPDATE_CHECK_FAILED", false)],
+  ])("asks for a restart when the core is lost at %s", async (_name, view) => {
+    const wire = pipe();
+    await wire.ready({ ...choices, view });
+    expect(wire.driver.ownerHandoffSafe()).toBe(true);
+    await wire.lose();
+    expect(wire.driver.snapshot()).toMatchObject(restart);
+    expect(wire.ports.publish).toHaveBeenLastCalledWith(wire.driver.snapshot());
+    // A window opened now binds to that view.
+    expect(wire.driver.ownerHandoffSafe()).toBe(true);
+    const requests = wire.log.length;
+    await refusesTheOwner(wire.driver);
+    expect(wire.driver.snapshot()).toMatchObject(restart);
+    expect(wire.log).toHaveLength(requests);
+  });
+
+  it.each([
+    ["a recovery", failed("UPDATE_VERIFICATION_RECOVERY_REQUIRED")],
+    ["an unknown outcome", failed("UPDATE_SKIP_OUTCOME_UNKNOWN", false)],
+    [
+      "an unknown handoff",
+      { ...readyView, blockedBy: "UPDATE_HANDOFF_UNKNOWN" },
+    ],
+    ["an unknown notice", { ...offered, ...noticeLost }],
+  ])("keeps %s that was shown when the core is lost", async (_name, view) => {
+    const wire = pipe();
+    await wire.ready({ ...choices, view });
+    await wire.lose();
+    expect(wire.driver.snapshot()).toMatchObject(view);
+    expect(wire.driver.ownerHandoffSafe()).toBe(false);
+    await refusesTheOwner(wire.driver);
+    expect(wire.driver.snapshot()).toMatchObject(view);
+  });
+
+  it("gives its ports the core it asks, and then the one that replaced it", async () => {
+    const wire = pipe();
+    const over = vi.fn();
+    wire.driver = new UpdateDriver(
+      wire.client,
+      wire.ports as unknown as InstalledUpdaterPorts,
+      over,
+    );
+    expect(over.mock.calls).toEqual([[wire.client]]);
+    await wire.ready(choices);
+    await wire.lose();
+    const next = replaced(wire)!;
+    expect(over.mock.calls).toEqual([[wire.client], [next.client]]);
+  });
+
+  // The driver over the core that replaced the lost one, or null.
+  function replaced(wire: ReturnType<typeof pipe>) {
+    const next = pipe();
+    const driver = wire.driver.successor(next.client);
+    if (!driver) return null;
+    next.driver = driver;
+    return next;
+  }
+
+  it("begins again over a replaced core from the records, repeating nothing", async () => {
+    const wire = pipe({
+      recover: vi.fn(async () => ({ ok: true, update: ready })),
+    });
+    await wire.ready(choices);
+    await wire.effect({ effect: "1", kind: "recover" });
+    await wire.answered("1");
+    await wire.publish("2", readyView);
+    const asked = wire.log.length;
+    // A core that lives has no successor.
+    expect(replaced(wire)).toBeNull();
+    await wire.lose();
+    expect(wire.driver.snapshot()).toMatchObject(restart);
+
+    const next = replaced(wire)!;
+    expect(next.driver.snapshot()).toMatchObject({ phase: "idle" });
+    await next.ready(choices);
+    await next.effect({ effect: "1", kind: "recover" });
+    expect(await next.answered("1")).toMatchObject({
+      result: "restored",
+      restored: { package: named },
+    });
+    await next.publish("2", readyView);
+    expect(next.driver.snapshot()).toMatchObject(readyView);
+    expect(next.driver.ownerHandoffSafe()).toBe(true);
+    void next.driver.restart();
+    (await next.take("restart")).reply(ok());
+    await settle();
+    expect(wire.log).toHaveLength(asked);
+    expect(wire.ports.recover).toHaveBeenCalledTimes(2);
+    // A cancelled transport would serve the next lifetime no more.
+    expect(wire.ports.cancelPending).not.toHaveBeenCalled();
+    expect(replaced(wire)).toBeNull();
+  });
+
+  it.each([
+    ["idle", { phase: "idle" }],
+    ["available", offered],
+    ["failed", failed("UPDATE_CHECK_FAILED", false)],
+    // The timer passes these by itself, so a next core may as well.
+    [
+      "ready behind open work",
+      { ...readyView, blockedBy: "UPDATE_WORK_PENDING" },
+    ],
+    [
+      "ready behind an unread browser",
+      { ...readyView, blockedBy: "UPDATE_BROWSER_STATE_UNKNOWN" },
+    ],
+  ])("begins again after a core lost at %s", async (_name, view) => {
+    const wire = pipe();
+    await wire.ready({ ...choices, view });
+    await wire.lose();
+    expect(replaced(wire)).not.toBeNull();
+  });
+
+  it("begins again where the first core never asked for an effect", async () => {
+    const wire = pipe();
+    const initialized = wire.driver.initialize();
+    (await wire.take("open")).reply(lostChannel);
+    await initialized;
+    const next = replaced(wire)!;
+    await next.ready(choices);
+    expect(next.driver.snapshot()).toMatchObject({ phase: "idle" });
+  });
+
+  it.each(lostAt)(
+    "does not begin again after a core lost during %s",
+    async (kind, _port, fields) => {
+      const wire = await holding();
+      const announced = announcements[kind];
+      if (announced) await wire.publish("3", announced);
+      await wire.effect({ effect: "4", kind, ...fields });
+      await wire.lose();
+      const view = wire.driver.snapshot();
+      expect(replaced(wire)).toBeNull();
+      expect(wire.driver.snapshot()).toStrictEqual(view);
+      expect(wire.ports.cancelPending).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  type Wire = ReturnType<typeof pipe>;
+  const nothing = async () => undefined;
+  const unanswered: [string, Fields, (wire: Wire) => Promise<void>, Fields][] =
+    [
+      [
+        "a command without its reply",
+        {},
+        async (wire) => {
+          void wire.driver.download();
+          await wire.take("download");
+        },
+        {},
+      ],
+      [
+        "a publication without its reply",
+        {},
+        async (wire) => {
+          await wire.effect({ effect: "1", kind: "publish", view: offered });
+          await wire.take("answer");
+        },
+        {},
+      ],
+      [
+        "an answer that no view shows yet",
+        { skip: vi.fn(async () => ({ ok: true })) },
+        async (wire) => {
+          await wire.effect({ effect: "1", kind: "skip", buildId: hex("a") });
+          wire.silent = true;
+          await wire.answered("1");
+        },
+        {},
+      ],
+      [
+        "a notice write that was abandoned",
+        {
+          noticeSeen: vi.fn(async () => {
+            throw new UpdateNoticeTimeoutError();
+          }),
+        },
+        async (wire) => {
+          await wire.effect({ effect: "1", kind: "noticeSeen", key: "k" });
+          await wire.answered("1");
+        },
+        {},
+      ],
+      [
+        "a choice whose outcome is unknown",
+        {},
+        nothing,
+        {
+          heldAutomaticUpdatePreference: {
+            status: "unknown",
+            enabled: false,
+            code: "UPDATE_AUTOMATIC_PREFERENCE_OUTCOME_UNKNOWN",
+          },
+        },
+      ],
+      [
+        "an outcome to reconcile",
+        {},
+        nothing,
+        { view: failed("UPDATE_VERIFICATION_RECOVERY_REQUIRED") },
+      ],
+      // No record holds the block, so the timer or a Quit would hand the
+      // package over once more, unasked.
+      ...[
+        "UPDATE_HELPER_REFUSED",
+        "UPDATE_HELPER_NOT_STARTED",
+        "UPDATE_PREPARE_FAILED",
+      ].map((blockedBy): (typeof unanswered)[number] => [
+        `a final block, ${blockedBy}`,
+        {},
+        nothing,
+        { view: { ...readyView, blockedBy } },
+      ]),
+      [
+        // No record holds it, so the timer would install after all.
+        "Later on a ready package",
+        {},
+        async (wire) => {
+          void wire.driver.later();
+          (await wire.take("later")).reply(ok());
+          await settle();
+        },
+        { view: readyView },
+      ],
+      [
+        "a Quit",
+        {},
+        async (wire) => {
+          void wire.driver.applyOnNormalQuit(quit);
+          await wire.take("quit");
+        },
+        {},
+      ],
+      [
+        "a close",
+        {},
+        async (wire) => {
+          void wire.driver.close().catch(() => undefined);
+          await wire.take("close");
+        },
+        {},
+      ],
+    ];
+
+  it.each(unanswered)(
+    "does not begin again after %s",
+    async (_name, chosen, act, state) => {
+      const wire = pipe(chosen);
+      await wire.ready({ ...choices, ...state });
+      await act(wire);
+      await wire.lose();
+      expect(replaced(wire)).toBeNull();
+      expect(wire.ports.cancelPending).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  // Go held the limit in memory, so the next core learns it from the refusal
+  // GitHub gave, not from another request.
+  it("asks nothing before the end of a limit the lost core knew", async () => {
+    const refusal = {
+      ok: false,
+      code: "UPDATE_RATE_LIMITED",
+      retryAt: 5_000,
+    };
+    const wire = pipe({ discover: vi.fn(async () => refusal) });
+    await wire.ready(choices);
+    await wire.effect({ effect: "1", kind: "discover" });
+    const said = await wire.answered("1");
+    expect(said).toMatchObject({ retryAt: "5000" });
+    await wire.publish("2", {
+      ...failed("UPDATE_RATE_LIMITED", false),
+      retryAt: "5000",
+    });
+    await wire.lose();
+
+    const next = replaced(wire)!;
+    await next.ready(choices);
+    wire.ports.now!.mockReturnValue(4_999);
+    await next.effect({ effect: "1", kind: "discover" });
+    expect(await next.answered("1")).toStrictEqual(said);
+    expect(wire.ports.discover).toHaveBeenCalledTimes(1);
+    wire.ports.now!.mockReturnValue(5_000);
+    await next.effect({ effect: "2", kind: "discover" });
+    await next.answered("2");
+    expect(wire.ports.discover).toHaveBeenCalledTimes(2);
+  });
+
+  it("cancels at its close where no core came after", async () => {
+    const wire = pipe();
+    await wire.ready(choices);
+    await wire.lose();
+    expect(wire.ports.cancelPending).not.toHaveBeenCalled();
+    await wire.driver.close();
+    expect(wire.ports.cancelPending).toHaveBeenCalledTimes(1);
+    expect(replaced(wire)).toBeNull();
+  });
 
   it("never calls a Quit whose channel was lost skipped", async () => {
     const wire = pipe();
@@ -1452,6 +2086,23 @@ describe("release update codes", () => {
     if (word !== "release_format_newer")
       given.add(`UPDATE_ADOPTION_${word.toUpperCase()}`);
   }
+
+  // The table's lists are the ones of refusal.go: its own test compares them.
+  it("takes for passing exactly the blocks Go's timer passes", () => {
+    const { codes } = table;
+    const passing = [...codes.recheckable, ...codes.confirmedOnly].sort();
+    expect(passing.length).toBeGreaterThan(0);
+    const every = new Set([
+      ...passing,
+      ...codes.final,
+      ...codes.unresolved,
+      ...shared.ports,
+      ...shared.desktop,
+      ...shared.go,
+      ...shared.table,
+    ]);
+    expect([...every].filter(updateBlockRepeats).sort()).toEqual(passing);
+  });
 
   it("lists every code a port file gives", () => {
     expect([...templates].sort()).toStrictEqual([

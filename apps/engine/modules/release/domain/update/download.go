@@ -40,6 +40,7 @@ func (t *turn) downloaded(answer Answer) {
 		}
 		t.retain(value.Package)
 	case Refused:
+		t.limited = value.RetryAt
 		t.refuseStaging(value)
 	default:
 		t.thrown()

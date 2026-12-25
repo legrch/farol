@@ -28,13 +28,16 @@ var (
 func (d Desktop) facts() app.FactsResult {
 	held, err := d.Owner.Facts(context.Background(), app.FactsQuery{})
 	if err != nil {
-		return app.FactsResult{Closed: true, Agent: true, Configuring: true, Editing: true, Task: true}
+		return app.FactsResult{Closed: true, Quit: true, Agent: true, Configuring: true, Editing: true, Task: true}
 	}
 	return *held
 }
 
 // Closed reports a Quit or an installed update.
 func (d Desktop) Closed() bool { return d.facts().Closed }
+
+// Quitting reports a Quit.
+func (d Desktop) Quitting() bool { return d.facts().Quit }
 
 // AgentActive reports a native Agent.
 func (d Desktop) AgentActive() bool { return d.facts().Agent }
@@ -94,12 +97,28 @@ func (d Desktop) Facts() capability.ResumeFacts {
 
 // Quiet holds tasks and edits off until release; false where something is under
 // way or nothing is admitted.
-func (d Desktop) Quiet() (func(), bool) {
-	held, err := d.Owner.Quiet(context.Background(), app.QuietCommand{})
+func (d Desktop) Quiet() (func(), bool) { return d.quiet(app.QuietCommand{}) }
+
+// QuietForUpdate is Quiet as an installed update asks for it: also over a closed
+// desktop, and without asking about an Agent. It holds Work off too.
+func (d Desktop) QuietForUpdate() (func(), bool) { return d.quiet(app.QuietCommand{Update: true}) }
+
+func (d Desktop) quiet(command app.QuietCommand) (func(), bool) {
+	held, err := d.Owner.Quiet(context.Background(), command)
 	if err != nil || held.Release == nil {
 		return nil, false
 	}
 	return held.Release, true
+}
+
+// Work begins work that only an update waits for; false while one holds the
+// desktop, and then nothing was begun.
+func (d Desktop) Work() (leave func(), begun bool) {
+	result, err := d.Owner.Work(context.Background(), app.WorkCommand{})
+	if err != nil || result.Leave == nil {
+		return nil, false
+	}
+	return result.Leave, true
 }
 
 // Changed tells the listener, where there is one.

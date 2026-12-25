@@ -15,6 +15,7 @@ import type { DesktopAdmission } from "./admission";
 import type { Cell } from "./cell";
 import { quitClaim, type ClaimPorts } from "./claim";
 import { quitCollect, type CollectPorts } from "./collect";
+import { CORE_CLOSE_LIMIT_MS } from "../core/host";
 import { recordQuit, type RecordPorts } from "./record";
 import type { Sequence } from "./sequence";
 
@@ -27,6 +28,8 @@ import type { Sequence } from "./sequence";
 const QUIT_DRAIN_DEADLINE_MS = 60_000;
 const QUIT_PREPARATION_MS = 10_000;
 const QUIT_RECORD_RESERVE_MS = 2_000;
+// The longest the operations log's last flush may hold the core's close back.
+const QUIT_LOG_FLUSH_MS = QUIT_RECORD_RESERVE_MS / 2;
 // Leave at least 40 seconds of the normal post-preparation drain for Go core
 // and recording. This bounds the whole dependent close, not a renewed budget.
 const CONNECTOR_START_QUIT_BUDGET_MS = 8_000;
@@ -44,6 +47,7 @@ export type QuitPorts = Readonly<
     Omit<
       CollectPorts,
       | "connectorStartQuitBudgetMs"
+      | "coreCloseReserveMs"
       | "flushOperationsLog"
       | "installedUpdates"
       | "now"
@@ -254,6 +258,8 @@ export function assembleQuit(ports: QuitPorts): void {
           ports.desktopGoCore() !== null ||
           ports.compiledGoCore === null),
       installedUpdates: ports.installedUpdates,
+      // The flush runs between the updater's end and the core's close.
+      coreCloseReserveMs: QUIT_LOG_FLUSH_MS + CORE_CLOSE_LIMIT_MS,
       stagingCleanups: ports.stagingCleanups,
       hostCheckClients: ports.hostCheckClients,
       told: () => ports.desktopAdmission.told(),
@@ -270,7 +276,7 @@ export function assembleQuit(ports: QuitPorts): void {
       // The log's last flush needs the core, so it precedes its close. The
       // record step reports the same answer.
       flushOperationsLog: async () => {
-        await ports.operationsLog()?.shutdown(QUIT_RECORD_RESERVE_MS / 2);
+        await ports.operationsLog()?.shutdown(QUIT_LOG_FLUSH_MS);
       },
       disposeChatGptRoutes: ports.disposeChatGptRoutes,
       disposeRuntimeTaskViews: ports.disposeRuntimeTaskViews,

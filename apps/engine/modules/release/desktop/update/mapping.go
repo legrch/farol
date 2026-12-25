@@ -80,11 +80,17 @@ func view(v rules.View) wire.ReleaseUpdateView {
 		out.Version, out.Deferred, out.Notes = &v.Version, &v.Deferred, optional(v.Notes)
 		if v.Phase == rules.Ready {
 			out.BlockedBy = optional(v.BlockedBy)
+			if v.InstallsByItself {
+				out.InstallsByItself = &v.InstallsByItself
+			}
 		}
 	case rules.Applying:
 		out.Version = &v.Version
 	case rules.Failed:
 		out.Code, out.RecoveryRequired, out.RollbackVersion = &v.Code, &v.RecoveryRequired, optional(v.RollbackVersion)
+		if v.RetryAt != 0 {
+			out.RetryAt = decimal(v.RetryAt)
+		}
 	}
 	if v.Noticed {
 		out.Notice = &wire.ReleaseUpdateNotice{Key: v.Notice.Key, Seen: v.Notice.Seen, BlockedBy: optional(v.Notice.BlockedBy)}

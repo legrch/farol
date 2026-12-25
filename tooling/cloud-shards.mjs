@@ -152,9 +152,9 @@ export const goSeconds = Object.freeze({
 });
 // As measured on hosted Linux machines (2026-12); a file under 5 seconds is not
 // listed. The first two are a part's longest work by far, so they must not meet
-// in one. Machines differ: they took 220 to 340 and 220 to 390 seconds.
+// in one. Machines differ: they took 270 to 390 and 220 to 390 seconds.
 export const fileSeconds = Object.freeze({
-  "tests/integration/update-kills.test.ts": 260,
+  "tests/integration/update-kills.test.ts": 390,
   "tests/renderer/window-refusals.test.tsx": 330,
   "apps/desktop/provider/probe.test.ts": 16,
   "src/modules/chat/infra/native/proxy.test.ts": 23,

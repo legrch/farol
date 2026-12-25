@@ -56,6 +56,8 @@ type Service struct {
 	// recorded: the journal held the operation before this engine reserved it,
 	// so the engine never had a child.
 	recorded bool
+	// spawning: the producer was asked for the child.
+	spawning bool
 }
 
 // New captures one already selected operation. Callers cannot replace its

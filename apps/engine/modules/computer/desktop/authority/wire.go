@@ -45,11 +45,21 @@ type Calls struct {
 	// Unchanged reports a change that would leave the settings as they are shown.
 	Unchanged func(context.Context, wire.SettingsDocumentChange) bool
 	// Desktop is what only the desktop knows, and Slot the connector's one task.
-	Desktop capability.ResumeDesktop
-	Slot    interface {
+	Desktop interface {
+		capability.ResumeDesktop
+		// QuietForUpdate holds every task, edit and change of the connector off
+		// until release, and every new command; false where one of them or a
+		// configuration request is under way, or where that is not known. It never
+		// waits.
+		QuietForUpdate() (release func(), ok bool)
+	}
+	Slot interface {
 		capability.CheckSlot
 		Busy() bool
 	}
+	// Running reports a command of the connector that runs on after its start was
+	// answered, or whose end is not known.
+	Running func() bool
 	// Commanded is told as a change begins, and as it was answered.
 	Commanded func(ctx context.Context, answered bool)
 	Holds     *Holds
@@ -70,6 +80,8 @@ const (
 	codeRepeated   = "computer_authority_repeated"
 	codeInput      = "SETTINGS_INPUT_INVALID"
 	codeTransition = "AUTHORITY_CHANGE_IN_PROGRESS"
+	// codeWork refuses an update over work that is under way.
+	codeWork = "UPDATE_WORK_PENDING"
 )
 
 var names = map[capability.RecordStatus]string{
@@ -271,14 +283,33 @@ func (c Calls) change(ctx context.Context, body wire.ComputerAuthorityChange) (*
 func (c Calls) hold(ctx context.Context, body wire.ComputerAuthorityHold) (*envelope.Outcome, error) {
 	answer := wire.ComputerAuthorityHeld{Status: "refused", Code: optional(codeTransition)}
 	var release func()
-	// An update that a Quit applies is held after the Quit closed admission.
-	if body.Kind == "update" || !c.Desktop.Facts().Closed {
+	quiet, admitted := func() {}, false
+	if body.Kind != "update" {
+		admitted = !c.Desktop.Facts().Closed
+	} else if still, ok := c.Desktop.QuietForUpdate(); !ok {
+		answer.Code = optional(codeWork)
+	} else if !c.Desktop.Facts().Closed && c.Running() {
+		// Asked once no command can begin any more. A desktop that closed before
+		// it asked, at Quit or to restore the earlier version, ends its commands
+		// with its stop.
+		still()
+		answer.Code = optional(codeWork)
+	} else {
+		// Nothing begins until the update gives its hold back.
+		quiet, admitted = still, true
+	}
+	if admitted {
 		if body.Kind == "update" {
 			result, err := c.Authority.Hold(ctx, service.HoldCommand{Holder: service.AuthorityChange})
 			if err != nil {
+				quiet()
 				return nil, err
 			}
-			release = result.Release
+			if result.Release == nil {
+				quiet()
+			} else {
+				release = func() { result.Release(); quiet() }
+			}
 			answer.HeldBy, answer.Running = optional(string(result.HeldBy)), optional(string(result.Running))
 		} else if free, claimed := c.Slot.Hold(func() {}); claimed {
 			// Beside the checks that run under it. The owner's Stop or removal

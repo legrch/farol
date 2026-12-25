@@ -1,0 +1,187 @@
+package delivery
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+
+	owner "github.com/legrch/farol/apps/engine/modules/release/app/services/delivery"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
+)
+
+// run is a piece of work whose request was read.
+type run func(context.Context, *work) (any, error)
+
+// begin starts a piece of work and names it.
+func (a *Adapter) begin(_ context.Context, r envelope.Request) (*envelope.Outcome, error) {
+	var body wire.ReleaseDeliveryBegin
+	if r.OperationID == "" || envelope.DecodeBody(r, "ReleaseDeliveryBegin", &body) != nil || !rooted(body.Root) {
+		return envelope.InvalidRequest()
+	}
+	do, online := a.read(body)
+	if do == nil {
+		return envelope.InvalidRequest()
+	}
+	id, err := envelope.NewID()
+	if err != nil {
+		return refused("update_delivery_unavailable")
+	}
+	ctx, stop := context.WithCancel(context.Background())
+	next := &work{id: id, online: online, stop: stop, changed: make(chan struct{}), done: make(chan struct{})}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.shut || a.last != nil && !a.last.over {
+		stop()
+		return refused("update_delivery_busy")
+	}
+	a.last = next
+	if online && a.cancelled {
+		do = func(context.Context, *work) (any, error) { return nil, delivery.Refuse(delivery.Cancelled) }
+	}
+	go a.perform(ctx, next, do)
+	return answered(wire.ReleaseDeliveryBegun{Work: id})
+}
+
+func (a *Adapter) perform(ctx context.Context, w *work, do run) {
+	defer w.stop()
+	value, err := do(ctx, w)
+	var result json.RawMessage
+	if err == nil {
+		result, err = json.Marshal(value)
+	}
+	var failure *delivery.Failure
+	if err != nil && !errors.As(err, &failure) {
+		failure = delivery.Uncertain(delivery.StagingUnknown)
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	// Whatever a stopped request says, it was the desktop that gave up.
+	if failure != nil && !failure.Unknown && w.online && a.cancelled && !w.verified {
+		failure = delivery.Refuse(delivery.Cancelled)
+	}
+	w.result, w.failure, w.over = result, failure, true
+	close(w.done)
+}
+
+// read is nil for a body that is not one of its kind.
+func (a *Adapter) read(b wire.ReleaseDeliveryBegin) (do run, online bool) {
+	switch b.Kind {
+	case "find":
+		return a.find(b), true
+	case "download":
+		return a.download(b), true
+	case "retain", "discard":
+		return a.byHandle(b), false
+	case "verify", "reclaim":
+		return a.byPackage(b), false
+	case "cleanup", "reconcile":
+		return a.byFolder(b), false
+	}
+	return nil, false
+}
+
+func (a *Adapter) find(b wire.ReleaseDeliveryBegin) run {
+	var body wire.ReleaseDeliveryFind
+	if !decode("ReleaseDeliveryFind", b.Body, &body) {
+		return nil
+	}
+	query := owner.FindQuery{
+		Installed: selection.Installed{Version: body.Version, BuildVersion: body.BuildVersion}, Channel: selection.Channel(body.Channel),
+	}
+	return func(ctx context.Context, _ *work) (any, error) {
+		found, err := a.service.Find(ctx, query)
+		if err != nil {
+			return nil, err
+		}
+		return foundOf(found.Candidate)
+	}
+}
+
+func (a *Adapter) download(b wire.ReleaseDeliveryBegin) run {
+	var body wire.ReleaseDeliveryDownload
+	if !decode("ReleaseDeliveryDownload", b.Body, &body) {
+		return nil
+	}
+	return func(ctx context.Context, w *work) (any, error) {
+		got, err := a.service.Download(ctx, owner.DownloadCommand{
+			Root: b.Root, BuildID: body.BuildId, Image: imageOf(body.Image),
+			Received: func(bytes int64) {
+				a.mu.Lock()
+				defer a.mu.Unlock()
+				w.received = bytes
+				if w.stage == "" {
+					w.stage = transferring
+					w.step()
+				}
+			},
+			Verifying: func() {
+				a.mu.Lock()
+				defer a.mu.Unlock()
+				w.verified, w.stage = true, verifying
+				w.step()
+			},
+		})
+		if err != nil {
+			return nil, err
+		}
+		return wire.ReleaseDeliveryStaged{Handle: got.Handle, DownloadId: got.ID}, nil
+	}
+}
+
+func (a *Adapter) byHandle(b wire.ReleaseDeliveryBegin) run {
+	var body wire.ReleaseDeliveryHandle
+	if !decode("ReleaseDeliveryHandle", b.Body, &body) {
+		return nil
+	}
+	return func(ctx context.Context, _ *work) (any, error) {
+		if b.Kind == "retain" {
+			_, err := a.service.Retain(ctx, owner.RetainCommand{Root: b.Root, Handle: body.Handle})
+			return struct{}{}, err
+		}
+		_, err := a.service.Discard(ctx, owner.DiscardCommand{Handle: body.Handle})
+		return struct{}{}, err
+	}
+}
+
+func (a *Adapter) byPackage(b wire.ReleaseDeliveryBegin) run {
+	var body wire.ReleaseDeliveryPackage
+	if !decode("ReleaseDeliveryPackage", b.Body, &body) || (body.Image != nil) != (b.Kind == "verify") {
+		return nil
+	}
+	manifest, ok := selection.ReadManifest(body.Manifest)
+	if !ok {
+		return nil
+	}
+	id := text(body.DownloadId)
+	return func(ctx context.Context, _ *work) (any, error) {
+		if b.Kind == "reclaim" {
+			_, err := a.service.Reclaim(ctx, owner.ReclaimCommand{Root: b.Root, ID: id, Handle: body.Handle, Manifest: manifest})
+			return struct{}{}, err
+		}
+		verified, err := a.service.Verify(ctx, owner.VerifyCommand{Root: b.Root, ID: id, Handle: body.Handle, Manifest: manifest, Image: imageOf(*body.Image)})
+		if err != nil {
+			return nil, err
+		}
+		return wire.ReleaseDeliveryOpened{App: verified.App}, nil
+	}
+}
+
+func (a *Adapter) byFolder(b wire.ReleaseDeliveryBegin) run {
+	if !decode("Empty", b.Body, &struct{}{}) {
+		return nil
+	}
+	return func(ctx context.Context, _ *work) (any, error) {
+		if b.Kind == "reconcile" {
+			_, err := a.service.Reconcile(ctx, owner.ReconcileCommand{Root: b.Root})
+			return struct{}{}, err
+		}
+		cleaned, err := a.service.Cleanup(ctx, owner.CleanupCommand{Root: b.Root})
+		if err != nil {
+			return nil, err
+		}
+		return cleanedOf(cleaned.Report), nil
+	}
+}

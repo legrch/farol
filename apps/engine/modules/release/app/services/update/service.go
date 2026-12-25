@@ -1,7 +1,7 @@
 // Package update is the one owner of an installed updater lifetime around the
 // pure rules of domain/update. It applies one input at a time, hands the
 // effects to the desktop in order, takes their answers and completes the
-// commands. It opens no file and no connection. Nothing calls it yet.
+// commands. It opens no file and no connection.
 package update
 
 import (

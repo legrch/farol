@@ -4,6 +4,8 @@ package trace
 
 import (
 	"encoding/json"
+	"errors"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -52,7 +54,8 @@ func appendLine(file, line string) error {
 }
 
 // Step appends "<command> <name> <occurrence>" to the machine's trace, and
-// kills this process there when its kill file says exactly that line.
+// kills this process there when its kill file says exactly that line. With "hold "
+// before the line it stops the process there, until somebody continues it.
 func Step(name string) {
 	steps.Lock()
 	defer steps.Unlock()
@@ -60,18 +63,50 @@ func Step(name string) {
 	if len(os.Args) > 1 {
 		command = os.Args[1]
 	}
+	if command == "serve" {
+		// The engine lives as long as its app, so a place in it names the launch.
+		command += os.Getenv("DESK_RUN")
+	}
 	steps.seen[name]++
 	line := command + " " + name + " " + strconv.Itoa(steps.seen[name])
 	if err := appendLine(filepath.Join(root(), "trace"), line); err != nil {
 		panic(err)
 	}
 	wanted := filepath.Join(root(), "kill")
-	if data, err := os.ReadFile(wanted); err == nil && strings.TrimSpace(string(data)) == line {
+	data, err := os.ReadFile(wanted)
+	if err != nil {
+		return
+	}
+	switch strings.TrimSpace(string(data)) {
+	case line:
 		if os.Remove(wanted) == nil {
 			_ = syscall.Kill(os.Getpid(), syscall.SIGKILL)
 			select {}
 		}
+	case "hold " + line:
+		if os.Remove(wanted) == nil {
+			_ = syscall.Kill(os.Getpid(), syscall.SIGSTOP)
+		}
 	}
+}
+
+// Cut says that the machine's GitHub ends every archive in its middle.
+func Cut() bool {
+	_, err := os.Lstat(filepath.Join(root(), "cut"))
+	return err == nil
+}
+
+// Answer is the machine's GitHub: the content that stands for an address, and
+// whether there is one. Every question is written down.
+func Answer(address string) ([]byte, bool, error) {
+	if err := appendLine(filepath.Join(root(), "requests"), address); err != nil {
+		return nil, false, err
+	}
+	data, err := os.ReadFile(filepath.Join(root(), "github", url.QueryEscape(address)))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, false, nil
+	}
+	return data, err == nil, err
 }
 
 // Opened records what would have been asked of /usr/bin/open: the suite starts

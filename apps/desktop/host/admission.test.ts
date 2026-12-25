@@ -195,15 +195,47 @@ describe("DesktopAdmission", () => {
   });
 
   it.each(["chatgpt-task", "workspace-mutation", "codex-host-task"] as const)(
-    "retains the update fence for %s until release",
-    (kind) => {
-      const { admission } = fixture();
+    "leaves it to Go that %s keeps an update back, until Go heard of its end",
+    async (kind) => {
+      const { admission, facts, leave } = fixture();
+      let answered!: () => void;
+      leave.mockImplementation(
+        () =>
+          new Promise<undefined>((resolve) => {
+            answered = () => resolve(undefined);
+          }),
+      );
       const work = admission.acquire(kind)!;
-      expect(admission.updateBlocker(true)).toBe("UPDATE_WORK_PENDING");
-      work.release();
+      expect(facts.enter).toHaveBeenCalledExactlyOnceWith(kind);
       expect(admission.updateBlocker(true)).toBeNull();
+      // Go still has it: the question of an update is not put off for it.
+      await admission.settled();
+      expect(leave).not.toHaveBeenCalled();
+      work.release();
+      const settled = vi.fn();
+      const asking = admission.settled().then(settled);
+      await vi.waitFor(() => expect(leave).toHaveBeenCalledOnce());
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(settled).not.toHaveBeenCalled();
+      answered();
+      await asking;
+      await admission.settled();
+      expect(leave).toHaveBeenCalledOnce();
     },
   );
+
+  it("tells Go of the end of work that yields before an update asks", async () => {
+    const { admission, leave } = fixture();
+    const work = admission.reserveAdmitted("codex-host-task", null, true);
+    await admission.settled();
+    expect(leave).toHaveBeenCalledOnce();
+    // It still runs here, and none of its kind begins beside it.
+    expect(admission.occupied("codex-host-task")).toBe(true);
+    work.release();
+    await admission.settled();
+    expect(leave).toHaveBeenCalledOnce();
+    expect(admission.occupied("codex-host-task")).toBe(false);
+  });
 
   it("counts overlapping configuration requests through rejection", async () => {
     const { admission } = fixture();

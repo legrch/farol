@@ -236,6 +236,39 @@ describe("quit assembly", () => {
     expect(f.log.at(-1)).toBe("exit:0");
   });
 
+  // 60 s of Quit, less 2 s for its record, 23 s for the core's own close and
+  // 1 s for the log's flush before it.
+  it("cuts an updater that never closes while the flush and the core have time", async () => {
+    const f = await fixture();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      let startedAt = 0;
+      let cutAt = 0;
+      const close = vi.fn(() => new Promise<void>(() => {}));
+      const core = {
+        connection: { stop: async () => ({ status: "done" }) },
+        updates: { cut: () => void (cutAt = Date.now() - startedAt) },
+        close: async () => void f.log.push("close:core"),
+      };
+      assembleQuit({
+        ...f.ports,
+        installedUpdates: { ...f.ports.installedUpdates, close },
+        desktopGoCore: () => core as never,
+      });
+      startedAt = Date.now();
+      f.quit();
+      await vi.waitFor(() => expect(close).toHaveBeenCalled());
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(cutAt).toBe(34_000);
+      expect(f.log).toContain("close:core");
+      await ended(f.log);
+    } finally {
+      vi.useRealTimers();
+    }
+    // The clock ran ahead of the disk: the receipt may still be written.
+    await vi.waitFor(() => f.receipt(), { timeout: 10_000 });
+  });
+
   it("collects only after the startup step in flight settled", async () => {
     const f = await fixture();
     assembleQuit(f.ports);

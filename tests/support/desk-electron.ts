@@ -2,7 +2,10 @@
 // run that asks is the one whose work asks.
 import { AsyncLocalStorage } from "node:async_hooks";
 
-import type { InstalledUpdateRuntimeOptions } from "../../apps/desktop/update/runtime";
+import type {
+  InstalledUpdateRuntimeOptions,
+  UpdateCore,
+} from "../../apps/desktop/update/runtime";
 import type { EngineLink } from "./engine-link";
 
 type QuitEvent = Readonly<{ preventDefault: () => void }>;
@@ -41,8 +44,14 @@ export function fakeApp(paths: Readonly<Record<string, string>>) {
 export type Running = Readonly<{
   app: FakeApp["app"];
   link: EngineLink;
-  /** What the installed updater was lent: the admission of one update. */
-  updates: { options: InstalledUpdateRuntimeOptions | null };
+  /**
+   * What the installed updater was lent: the admission of one update, and the
+   * way into each engine that replaced a lost one.
+   */
+  updates: {
+    options: InstalledUpdateRuntimeOptions | null;
+    cores: UpdateCore[];
+  };
 }>;
 
 export const running = new AsyncLocalStorage<Running>();
@@ -66,7 +75,8 @@ export const electron = {
 
 /** The updater of the app, which here has nothing to install. */
 export async function idleUpdater(options: InstalledUpdateRuntimeOptions) {
-  running.getStore()!.updates.options = options;
+  const { updates } = running.getStore()!;
+  updates.options = options;
   const none = async () => undefined;
   return {
     snapshot: () => ({ phase: "unavailable", code: "UPDATE_NOT_INSTALLED" }),
@@ -77,5 +87,9 @@ export async function idleUpdater(options: InstalledUpdateRuntimeOptions) {
       status: "skipped",
       code: "UPDATE_QUIT_OWNER_UNAVAILABLE",
     }),
+    successor: (core: UpdateCore) => {
+      updates.cores.push(core);
+      return null;
+    },
   };
 }

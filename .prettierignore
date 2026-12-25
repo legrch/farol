@@ -9,6 +9,7 @@ apps/engine/modules/release/infra/native/identity/testdata/oracle.json
 /.claude/worktrees/
 # One step per line: a table for people and two languages, not formatted source.
 tests/fixtures/release-updater-cases.json
+tests/fixtures/release-selection-cases.json
 # Recorded by a Go test, byte for byte: one value or one row per line.
 tests/fixtures/release-update-wire.json
 # Recorded from TypeScript by its test: one row per line.

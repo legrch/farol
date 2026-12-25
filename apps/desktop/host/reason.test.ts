@@ -485,7 +485,7 @@ describe("desktop startup failure boundary", () => {
         new Error("UPDATE_ACCEPTED_SOURCE_UNCONFIRMED"),
         new Error("UPDATE_ADOPTION_RECORD_UNWRITTEN"),
         new Error("private /Users/owner/path"),
-        new BridgeError("refused", "invalid_computer_publication"),
+        new Error("GO_CORE_STARTUP_CLEANUP_UNCONFIRMED"),
       ]) {
         const write = vi.fn<(message: string) => void>();
         const exit = vi.fn<(code: number) => void>();
@@ -500,6 +500,35 @@ describe("desktop startup failure boundary", () => {
         );
         expect(exit).toHaveBeenCalledExactlyOnceWith(1);
       }
+    });
+
+    // Updates need the engine too, so this box is the only way past a version
+    // whose engine never starts.
+    it("names the releases page where the engine refused to start", () => {
+      const failure = new BridgeError(
+        "refused",
+        "invalid_computer_publication",
+      );
+      const notify = vi.fn<(title: string, message: string) => void>();
+      terminateDesktopStartup(failure, "preview", {
+        write: () => undefined,
+        exit: () => undefined,
+        notify,
+      });
+      expect(notify).toHaveBeenCalledExactlyOnceWith(
+        "Farol could not start",
+        "Farol's engine did not start, so Farol closed. Your folders were not changed. Open Farol again. If this happens again, download Farol from its releases page and report the code below.\n\nCode: GO_CORE_INVALID_COMPUTER_PUBLICATION",
+      );
+    });
+
+    it("names no other copy where an earlier engine may still run", () => {
+      for (const code of [
+        "GO_CORE_STARTUP_CLEANUP_UNCONFIRMED",
+        "GO_CORE_PREVIOUS_HOST_DRAIN_UNCONFIRMED",
+      ])
+        expect(desktopStartupFailureNotice(code)?.message).not.toMatch(
+          /releases page/u,
+        );
     });
 
     it("says that it could not tell how an unconfirmed start ended", async () => {

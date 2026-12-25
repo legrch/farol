@@ -1,4 +1,9 @@
 import { recordedUpdaterPorts } from "../operations/updater";
+import type { Client } from "../bridge/client";
+import { BridgeError } from "../bridge/errors";
+import { UpdateDriver } from "../bridge/update";
+import { UpdateDelivery } from "./delivery";
+import type { ReleaseDeliveryImage } from "../bridge/wire.ts";
 import type { OperationsRecorder } from "../renderer/operations-contract";
 import { execFile } from "node:child_process";
 import { constants } from "node:fs";
@@ -28,6 +33,7 @@ import type {
   UpdateCandidate,
   VerifiedGithubUpdate,
   ReleaseManifest,
+  RetainedReleaseManifest,
 } from "../../../src/modules/release/domain/github";
 import { compareReleaseVersions } from "../../../src/modules/release/domain/version";
 import { legacyPredecessorRequiresStateRecovery } from "../../../src/modules/release/domain/predecessor";
@@ -765,6 +771,20 @@ async function confirmedNoEffect(
 }
 
 export type InstalledUpdateAdmission = Admission;
+
+/** What the desktop asks of an updater, whoever decides for it. */
+export type UpdateOwner = Pick<InstalledUpdater, keyof InstalledUpdater>;
+
+/** A started Go core's updater methods. */
+export type UpdateCore = Pick<Client, "request">;
+
+// Where no core started nobody decides: the driver finds its channel lost
+// before anything was asked, and says that updates need the engine.
+const absentCore: UpdateCore = {
+  request: () =>
+    Promise.reject(new BridgeError("unavailable", "backend_unavailable")),
+};
+
 export type InstalledUpdateRuntimeOptions = Readonly<{
   /** Explicit test presentation from trusted process argv only. */
   relaunchPresentation?: "sidecar-only";
@@ -799,12 +819,17 @@ export type InstalledUpdateRuntimeOptions = Readonly<{
     desktopWorkSettled: () => Promise<boolean>,
     quit?: NormalQuitApplyContext,
     confirmation?: ConfirmedUpdateRestart,
+    // The earlier version is given back: a running command does not keep the
+    // owner on this one, and ends with the stop of the connector.
+    restoring?: true,
   ): Promise<InstalledUpdateAdmission>;
   // Bound to the current normal-Quit hook lifetime, never wire/request data.
   // The host closes this fence before destructive collection or hook settlement.
   canStartNormalQuitEffect?(): boolean;
   quit(): void;
   publish(view: InstalledUpdateView): void;
+  // Present where the Go core of this run started.
+  updateCore?: UpdateCore;
 }>;
 
 /**
@@ -857,7 +882,8 @@ export function createNoticeLane(timeoutMs: number): NoticeLane {
 }
 
 /**
- * Returns the single release owner. After initialize(), composition uses
+ * Returns the single release owner, whose rules are Go's: with no started core
+ * it asks and performs nothing. After initialize(), composition uses
  * scheduledCheck() for startup/periodic checks and check(true) for explicit
  * checks. Only explicit download-and-install consent permits scheduled idle
  * installation; legacy automatic-download consent never does. close() drains
@@ -865,13 +891,20 @@ export function createNoticeLane(timeoutMs: number): NoticeLane {
  */
 export async function createInstalledUpdateRuntime(
   options: InstalledUpdateRuntimeOptions,
-): Promise<InstalledUpdater | null> {
-  return createRuntime(options);
+): Promise<UpdateDriver | null> {
+  const core = options.updateCore ?? absentCore;
+  return composeInstalledUpdates(
+    options,
+    (ports, delivery) =>
+      new UpdateDriver(core, ports, (next) => delivery?.over(next)),
+    undefined,
+    core,
+  );
 }
 
 export type SupervisedInstalledUpdateOptions = Omit<
   InstalledUpdateRuntimeOptions,
-  "build" | "acquireAdmission" | "quit"
+  "build" | "acquireAdmission" | "quit" | "updateCore"
 > &
   Readonly<{
     // Trusted controller selection of the captured installed slot; no discovery.
@@ -937,7 +970,7 @@ export async function observeSupervisedReadyUpdate(
 /** Explicit external control after a captured predecessor's confirmed Quit. */
 export async function createSupervisedInstalledUpdateRuntime(
   options: SupervisedInstalledUpdateOptions,
-): Promise<InstalledUpdater | null> {
+): Promise<UpdateOwner | null> {
   const slot =
     options.installedResourcesDirectory === undefined
       ? installedFarolSlot()
@@ -1057,7 +1090,7 @@ export async function createSupervisedInstalledUpdateRuntime(
       return { ok: false as const, code: "UPDATE_SUPERVISOR_UNCONFIRMED" };
     }
   };
-  return createRuntime(
+  return composeInstalledUpdates(
     {
       ...options,
       build,
@@ -1076,6 +1109,8 @@ export async function createSupervisedInstalledUpdateRuntime(
         throw new Error("UPDATE_SUPERVISOR_PREDECESSOR_ALREADY_CLOSED");
       },
     },
+    // The app is closed, so no core runs that could decide.
+    (ports) => new InstalledUpdater(ports),
     {
       app: resources.app,
       slot,
@@ -1106,10 +1141,22 @@ const STAGE_OUTCOME_CODES: ReadonlySet<string> = new Set([
   "UPDATE_DOWNLOAD_STAGE_CHANGED",
   "UPDATE_DOWNLOAD_STAGE_DISPLACED",
 ]);
-async function createRuntime(
+/**
+ * The effects of an update over this installation, given to whoever decides.
+ * The app gives them to Go's driver; only the supervised route, which runs with
+ * the app closed, still gives them to the TypeScript rules.
+ */
+export async function composeInstalledUpdates<Owner extends UpdateOwner>(
   options: InstalledUpdateRuntimeOptions,
+  decide: (
+    ports: InstalledUpdaterPorts,
+    delivery: UpdateDelivery | null,
+  ) => Owner,
   supervised?: SupervisedExecution,
-): Promise<InstalledUpdater | null> {
+  // The app brings its updates in through Go. The supervised import runs while
+  // the app is closed, without a core, and does its own.
+  core?: UpdateCore,
+): Promise<Owner | null> {
   const selectedLocal = options.localArchive;
   const parsedLocal = selectedLocal
     ? parseGithubReleaseManifest(selectedLocal.manifest)
@@ -1302,6 +1349,20 @@ async function createRuntime(
     });
     return { verifier, transport };
   };
+  // Where Go finds the tools that judge a package: in the image that was captured
+  // of the running application, which it measures again itself.
+  const deliveryImage = async (): Promise<ReleaseDeliveryImage> => {
+    const captured = await requireExecution();
+    await captured?.recheck();
+    const directory = captured?.directory ?? options.directory;
+    return {
+      extractor: path.join(directory, "update-archive.py"),
+      verifier: path.join(directory, "update-package.mjs"),
+      node: captured?.executable ?? process.execPath,
+      ...(captured ? { app: captured.app, digest: captured.digest } : {}),
+    };
+  };
+  const delivery = core ? new UpdateDelivery(core, root, deliveryImage) : null;
   let { verifier, transport } = context(root);
   let downloadId: string | undefined;
   let downloadsCancelled = false;
@@ -1313,6 +1374,35 @@ async function createRuntime(
     if (downloadsCancelled) transport.cancelPending();
     downloadId = id;
   };
+  // The two uses of a kept archive after its download, whoever has them done.
+  const verifyKept = async (
+    handle: string,
+    manifest: RetainedReleaseManifest,
+  ) => {
+    if (!delivery) {
+      const check = await transport.verifyPackage(handle, manifest);
+      return check.ok
+        ? {
+            ok: true as const,
+            matches: packageMatchesRelease(check.value.identity, manifest),
+            stagedAppPath: check.value.stagedAppPath,
+          }
+        : { ...check, matches: false };
+    }
+    const opened = await delivery.verify({ handle, downloadId, manifest });
+    return opened.ok
+      ? { ok: true as const, matches: true, stagedAppPath: opened.value.app }
+      : {
+          ok: false as const,
+          matches: false,
+          certainty: opened.unknown ? "unknown" : "known",
+          ...(opened.reason ? { reason: opened.reason } : {}),
+        };
+  };
+  const reclaimKept = (handle: string, manifest: RetainedReleaseManifest) =>
+    delivery
+      ? delivery.reclaim({ handle, downloadId, manifest })
+      : transport.reclaimRetained(handle, manifest);
   let transportOutcomeUnknown = false;
   let stagedDownloadHandle: string | null = null;
   const checkedTransport = {
@@ -1374,8 +1464,14 @@ async function createRuntime(
   // this sibling record only; update staging/handoff authority stays independent.
   const noticeLane = createNoticeLane(UPDATE_NOTICE_TIMEOUT_MS);
   const serializeNotice = noticeLane.serialize;
-  let candidate: UpdateCandidate | null = null;
-  let verified: VerifiedGithubUpdate | null = null;
+  // Go keeps the rest of what it found; only a search made here has all of it.
+  let candidate:
+    | (Pick<UpdateCandidate, "manifest" | "notes"> & Partial<UpdateCandidate>)
+    | null = null;
+  let verified: Pick<
+    VerifiedGithubUpdate,
+    "handle" | "manifest" | "stagedAppPath"
+  > | null = null;
   let stagingUncertain = false;
   let retained: z.infer<typeof Retained> | null = null;
   let operation: InstalledUpdateOperation | null = null;
@@ -1769,7 +1865,28 @@ async function createRuntime(
       };
     }
   };
-  type StartupReclaim = Awaited<ReturnType<typeof reclaimStagedExtractions>>;
+  type StagedReclaim = Awaited<ReturnType<typeof reclaimStagedExtractions>>;
+  // What the one cleanup of a start says to the recovery behind it.
+  type StartupReclaim = Pick<
+    NonNullable<StagedReclaim>,
+    "complete" | "incomplete" | "root"
+  > & { kept: readonly unknown[] };
+  const reclaimAtStartup = async (): Promise<StartupReclaim | null> => {
+    if (!delivery) return reclaimStagedExtractions();
+    const cleaned = await delivery.cleanup();
+    if (!cleaned.ok)
+      return { complete: false, incomplete: true, kept: [], root: null };
+    const { complete, incomplete, kept, device, inode } = cleaned.value;
+    return {
+      complete,
+      incomplete,
+      kept: Array.from({ length: kept }),
+      root:
+        device === undefined || inode === undefined
+          ? null
+          : { dev: BigInt(device), ino: BigInt(inode) },
+    };
+  };
   // The one place a download stage, or the tombstone it is moved to, is removed
   // recursively. Nothing is deleted without the same judgment an extraction gets
   // at startup: the reclaim runs first (its leases, named children and
@@ -1809,7 +1926,7 @@ async function createRuntime(
   const removeDownloadStage = async (
     download: z.infer<typeof DownloadStage>,
     authorization: "scan" | "settled" = "scan",
-    startup: StartupReclaim = null,
+    startup: Pick<StartupReclaim, "incomplete"> | null = null,
   ) => {
     // Before any branch, whatever is or is not on disk: the caller records the
     // interruption and unlinks its intent once this returns, and a startup
@@ -1826,7 +1943,7 @@ async function createRuntime(
     // An unfinished pass vetoes every branch below, the ones that return
     // without judging a directory included: the caller settles the intent
     // once this returns, and an unfinished census cannot say that is safe.
-    const finished = (pass: StartupReclaim) => {
+    const finished = (pass: StagedReclaim) => {
       if (pass?.incomplete === true)
         throw new Error("UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED");
       return pass;
@@ -1923,8 +2040,13 @@ async function createRuntime(
   };
   const reconcileInterruptedDownload = async (
     intent: z.infer<typeof DownloadIntent>,
-    startup: StartupReclaim,
+    startup: StartupReclaim | null,
   ) => {
+    if (delivery) {
+      const reconciled = await delivery.reconcile();
+      if (!reconciled.ok) throw new Error(reconciled.code);
+      return;
+    }
     const download = intent.download;
     // Legacy intents have no producer/stage witness. Never guess their ownership.
     if (
@@ -1967,7 +2089,10 @@ async function createRuntime(
     verified = null;
     try {
       beforeEffect();
-      await verifier.discard(handle);
+      if (delivery) {
+        const discarded = await delivery.discard(handle);
+        if (!discarded.ok) throw new Error(discarded.code);
+      } else await verifier.discard(handle);
       beforeEffect();
       return true;
     } catch {
@@ -2145,7 +2270,7 @@ async function createRuntime(
   const recoverFromRecords = async (
     stopAfterPreparation: boolean,
     // The extraction reclaim of this startup pass, when it ran.
-    scan: Awaited<ReturnType<typeof reclaimStagedExtractions>> = null,
+    scan: StartupReclaim | null = null,
   ): ReturnType<InstalledUpdaterPorts["recover"]> => {
     // Presence, not content, decides each fence: a record holding JSON null is
     // present and invalid, and keeps recovery fenced like a corrupt one.
@@ -2392,10 +2517,7 @@ async function createRuntime(
       // operation no longer needs its archive. Reconcile a prior truncation
       // through the same private handle before acknowledging reclamation.
       if (!retained.archiveReleased) {
-        const reclaimed = await transport.reclaimRetained(
-          retained.handle,
-          parsed.value,
-        );
+        const reclaimed = await reclaimKept(retained.handle, parsed.value);
         if (!reclaimed.ok) return known("UPDATE_ARCHIVE_CLEANUP_UNCONFIRMED");
         retained = { ...retained, archiveReleased: true };
         restorable = retained;
@@ -2490,10 +2612,7 @@ async function createRuntime(
         relation,
       })
     ) {
-      const reclaimed = await transport.reclaimRetained(
-        retained.handle,
-        parsed.value,
-      );
+      const reclaimed = await reclaimKept(retained.handle, parsed.value);
       if (!reclaimed.ok) return known("UPDATE_ARCHIVE_CLEANUP_UNCONFIRMED");
       await fs.unlink(readyFile);
       retained = null;
@@ -2516,11 +2635,8 @@ async function createRuntime(
       retained = null;
       return known("UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED");
     }
-    const check = await transport.verifyPackage(retained.handle, parsed.value);
-    const verification = classifyPackageVerification(
-      check,
-      check.ok && packageMatchesRelease(check.value.identity, parsed.value),
-    );
+    const check = await verifyKept(retained.handle, parsed.value);
+    const verification = classifyPackageVerification(check, check.matches);
     if (verification !== "verified")
       return known(verificationRefusalCode(verification));
     if (!(await discardVerifiedStage(retained.handle)))
@@ -2573,7 +2689,7 @@ async function createRuntime(
     // reconciliation receives it, so an unfinished pass vetoes that removal
     // instead of leaving it a first look of its own; the settlement below
     // reads the same report.
-    const report = await reclaimStagedExtractions();
+    const report = await reclaimAtStartup();
     if (fenced) {
       try {
         await recoverFromRecords(true, report);
@@ -2622,6 +2738,7 @@ async function createRuntime(
     cancelPending: () => {
       downloadsCancelled = true;
       transport.cancelPending();
+      delivery?.cancel();
     },
     now: Date.now,
     publish: options.publish,
@@ -2880,37 +2997,66 @@ async function createRuntime(
       }
       if (!runsAsBuild(current, options.build))
         return known("UPDATE_SOURCE_IDENTITY_MISMATCH");
-      const found = await discoverGithubUpdate(
-        {
-          version: options.build.version,
-          buildVersion: options.build.buildVersion!,
-        },
-        releaseChannel(options.build.updateChannel),
-        transport,
-      );
+      const installed = {
+        version: options.build.version,
+        buildVersion: options.build.buildVersion!,
+      };
+      const channel = releaseChannel(options.build.updateChannel);
+      const found = delivery
+        ? await delivery.find(installed, channel)
+        : await discoverGithubUpdate(installed, channel, transport);
       if (!found.ok)
-        return known(`UPDATE_${found.code.toUpperCase()}`, found.retryAt);
+        return known(
+          delivery ? found.code : `UPDATE_${found.code.toUpperCase()}`,
+          found.retryAt,
+        );
       let preferences: z.infer<typeof UpdatePreferences>;
       try {
         preferences = await readPreferences();
       } catch {
         return preferencesUnreadable();
       }
+      // Go admitted every field of the manifest, and the wire is its own.
+      const next = found.value && {
+        ...found.value,
+        manifest: found.value.manifest as unknown as ReleaseManifest,
+      };
       candidate = candidateSkipped(
-        found.value?.manifest.version,
+        next?.manifest.version,
         preferences.skipped?.version,
       )
         ? null
-        : found.value;
+        : next;
       return discoveryView(candidate, declinedBuildId, preferences);
     },
     download: async (onProgress) => {
       if (!candidate) return known("UPDATE_CANDIDATE_MISSING");
       const selected = candidate;
+      if (delivery) {
+        const { archiveSize: totalBytes, buildId } = selected.manifest;
+        const got = await delivery.download(buildId, (progress) =>
+          onProgress?.(
+            progress.stage === "verifying"
+              ? progress
+              : { ...progress, totalBytes },
+          ),
+        );
+        if (!got.ok)
+          return got.unknown ? stagingUnknown() : known(got.code, got.retryAt);
+        downloadId = got.value.downloadId;
+        return {
+          ok: true as const,
+          update: {
+            handle: got.value.handle,
+            manifest: selected.manifest,
+            ...(selected.notes ? { notes: selected.notes } : {}),
+          },
+        };
+      }
       const staged = await stageSelectedUpdate(
         selected.manifest,
         (verifyPackage) =>
-          downloadAndVerifyGithubUpdate(selected, {
+          downloadAndVerifyGithubUpdate(selected as UpdateCandidate, {
             ...checkedTransport,
             download: (url, maximum) =>
               checkedTransport.download(url, maximum, (receivedBytes) =>
@@ -3042,6 +3188,19 @@ async function createRuntime(
         operation: null,
         ...(downloadId === undefined ? {} : { downloadId }),
       };
+      if (delivery) {
+        const offered = await delivery.retain(update.handle);
+        if (offered.ok) return undefined;
+        if (offered.code === "UPDATE_READY_COMMIT_UNKNOWN")
+          return {
+            ok: false as const,
+            code: offered.code,
+            recoveryRequired: true,
+          };
+        if (offered.unknown) throw new Error(offered.code);
+        retained = null;
+        return known(offered.code);
+      }
       try {
         await writeRecord(readyFile, retained);
       } catch (error) {
@@ -3126,7 +3285,12 @@ async function createRuntime(
           status: "blocked",
           code: "UPDATE_HELPER_LIFETIME_UNAVAILABLE",
         };
-      const admission = await admissions.acquire();
+      const admission = await admissions.acquire(
+        undefined,
+        undefined,
+        undefined,
+        true,
+      );
       if (!admission.ok) return { status: "blocked", code: admission.code };
       let keepAdmission = false;
       const attempt = async (): Promise<UpdateHandoff> => {
@@ -3246,11 +3410,11 @@ async function createRuntime(
     },
     restart: (update, confirmation) => apply(update, undefined, confirmation),
     canInstallOnNormalQuit: () => origin?.kind !== "private-launch",
-    reportsSelfInstall: true,
     applyOnQuit: (update, context) => apply(update, context),
   };
-  const controller = new InstalledUpdater(
+  const controller = decide(
     recordedUpdaterPorts(options.operations, updaterPorts),
+    delivery,
   );
   const apply = async (
     update: ReadyUpdate,
@@ -3387,13 +3551,9 @@ async function createRuntime(
           );
         }
         const check = await wait(() =>
-          transport.verifyPackage(update.handle, update.manifest),
+          verifyKept(update.handle, update.manifest),
         );
-        const verification = classifyPackageVerification(
-          check,
-          check.ok &&
-            packageMatchesRelease(check.value.identity, update.manifest),
-        );
+        const verification = classifyPackageVerification(check, check.matches);
         if (verification !== "verified" || !check.ok) {
           if (quitContext) keepAdmission = verification === "outcome_unknown";
           if (quitContext && !keepAdmission)
@@ -3407,12 +3567,24 @@ async function createRuntime(
         verified = {
           handle: update.handle,
           manifest: update.manifest,
-          ...check.value,
+          stagedAppPath: check.stagedAppPath,
         };
-        const target = manifestTarget(verified.identity);
+        // The package is that of the release, so the release names it.
+        const target = manifestTarget(update.manifest);
         const firstRecheck = await wait(() => recheckAdmission(admitted));
-        if (!firstRecheck.ok)
+        if (!firstRecheck.ok) {
+          // The next Restart of this launch unpacks the package again.
+          if (
+            !(await wait(() =>
+              discardVerifiedStage(update.handle, ensureActive),
+            ))
+          )
+            return {
+              status: "unknown",
+              code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
+            };
           return { status: "blocked", code: firstRecheck.code };
+        }
         const operationId = randomBytes(16).toString("hex");
         const operationRoot = path.join(root, operationId);
         const preparing = { operationId, source, target };

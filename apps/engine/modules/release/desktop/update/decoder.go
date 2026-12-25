@@ -5,6 +5,7 @@ import (
 
 	rules "github.com/legrch/farol/apps/engine/modules/release/domain/update"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
 )
 
@@ -62,15 +63,16 @@ var requirements = map[string]rules.Requirement{
 }
 
 // refusal is a refused body, which names its code and what it says about
-// recovery.
-func refusal(code, recovery *string, others bool) (rules.Answer, bool) {
-	if code == nil || recovery == nil || others {
+// recovery. Of a search or a download it may name when to ask again.
+func refusal(code, recovery, retryAt *string, others bool) (rules.Answer, bool) {
+	end := envelope.Uint(value(retryAt))
+	if code == nil || recovery == nil || end > maximumBytes || others {
 		return nil, false
 	}
 	if !accepted(*code) {
 		return rules.Lost{}, true
 	}
-	return rules.Refused{Code: *code, Recovery: requirements[*recovery]}, true
+	return rules.Refused{Code: *code, Recovery: requirements[*recovery], RetryAt: int64(end)}, true
 }
 
 func publication(raw json.RawMessage) (rules.Answer, bool) {
@@ -87,7 +89,7 @@ func acknowledgement(raw json.RawMessage) (rules.Answer, bool) {
 		return nil, false
 	}
 	if body.Result == "refused" {
-		return refusal(body.Code, body.Recovery, false)
+		return refusal(body.Code, body.Recovery, nil, false)
 	}
 	return done(body.Result, body.Code != nil || body.Recovery != nil)
 }
@@ -100,7 +102,7 @@ func recovery(raw json.RawMessage) (rules.Answer, bool) {
 	said := body.Code != nil || body.Recovery != nil
 	switch {
 	case body.Result == "refused":
-		return refusal(body.Code, body.Recovery, body.Restored != nil)
+		return refusal(body.Code, body.Recovery, nil, body.Restored != nil)
 	case body.Result == "restored" && body.Restored != nil && !said:
 		out := rules.Restored{
 			RollbackVersion: value(body.Restored.RollbackVersion), RecoveryVersion: value(body.Restored.RecoveryVersion),
@@ -118,11 +120,11 @@ func discovery(raw json.RawMessage) (rules.Answer, bool) {
 	if !read("ReleaseUpdateDiscoverAnswer", raw, &body) {
 		return nil, false
 	}
-	// Only a refusal names when to ask again. No rule reads it yet.
+	// Only a refusal names when to ask again.
 	said := body.Code != nil || body.Recovery != nil || body.RetryAt != nil
 	switch {
 	case body.Result == "refused":
-		return refusal(body.Code, body.Recovery, body.Found != nil)
+		return refusal(body.Code, body.Recovery, body.RetryAt, body.Found != nil)
 	case body.Result == "found" && body.Found != nil && !said:
 		return found(*body.Found)
 	}
@@ -150,7 +152,7 @@ func staging(raw json.RawMessage) (rules.Answer, bool) {
 	said := body.Code != nil || body.Recovery != nil || body.RetryAt != nil
 	switch {
 	case body.Result == "refused":
-		return refusal(body.Code, body.Recovery, body.Package != nil)
+		return refusal(body.Code, body.Recovery, body.RetryAt, body.Package != nil)
 	case body.Result == "staged" && body.Package != nil && !said:
 		return rules.Staged{Package: admitted(*body.Package)}, true
 	}

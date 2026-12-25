@@ -4,6 +4,8 @@ import type { ProductConfigurationService } from "../configuration/product";
 import type { ConnectionBridge } from "../bridge/connection";
 import type { TaskMutationGate } from "../task/gate";
 import type { DesktopAuthority } from "../host/authority";
+import { BridgeError } from "../bridge/errors";
+import { RESTART_REQUIRED } from "../bridge/update";
 import { handedOffBlocker, type DesktopAdmission } from "../host/admission";
 import type { OperationsRecorder } from "../renderer/operations-contract";
 import { createQuitUpdatePreparation } from "../quit/preparation";
@@ -11,6 +13,7 @@ import { drainInstalledComputer } from "../../../src/apps/desktop/installed-comp
 import type {
   InstalledUpdateRuntimeOptions,
   InstalledUpdateResourcesOrigin,
+  UpdateCore,
 } from "./runtime";
 import {
   InstalledUpdateCommandSchema,
@@ -57,6 +60,8 @@ export type InstalledUpdateOwner = Readonly<{
   applyOnNormalQuit(
     request: NormalQuitUpdateRequest,
   ): Promise<NormalQuitUpdateReceipt>;
+  /** The next lifetime over a new core; null where this one left work open. */
+  successor?(core: UpdateCore): InstalledUpdateOwner | null;
 }>;
 
 type UpdateRoute = Pick<
@@ -69,6 +74,8 @@ export type InstalledUpdateHostPorts = Readonly<{
   directory: string;
   build: BuildIdentity;
   goCoreArtifact: unknown;
+  // The Go core that decides; null where none started.
+  desktopGoCore(): Readonly<{ updates: UpdateCore }> | null;
   physicalFiles: NonNullable<InstalledUpdateRuntimeOptions["physicalFiles"]>;
   createRuntime(
     options: InstalledUpdateRuntimeOptions,
@@ -86,7 +93,7 @@ export type InstalledUpdateHostPorts = Readonly<{
   configurationChanged(): void;
   admission: Pick<
     DesktopAdmission,
-    "quitInProgress" | "updateBlocker" | "enterUpdate" | "told"
+    "quitInProgress" | "updateBlocker" | "settled" | "enterUpdate" | "told"
   >;
   configuration(): Pick<ProductConfigurationService, "snapshot"> | null;
   authority: Pick<DesktopAuthority, "hold">;
@@ -126,6 +133,8 @@ export function createInstalledUpdateHost(host: InstalledUpdateHostPorts) {
     () => installedUpdater,
   );
   let installedUpdaterInitialization: Promise<void> | null = null;
+  // One lifetime after another, each over the core that replaced a lost one.
+  let succession: Promise<void> = Promise.resolve();
   let installedUpdateTimer: NodeJS.Timeout | null = null;
   let explicitCheck: Promise<void> | null = null;
   let installedUpdateView: InstalledUpdateView = {
@@ -144,27 +153,60 @@ export function createInstalledUpdateHost(host: InstalledUpdateHostPorts) {
     if (isRetiredInstalledUpdateCommand(value))
       return { phase: "unavailable", code: "UPDATE_FORWARD_ONLY" };
     const command = InstalledUpdateCommandSchema.safeParse(value);
-    if (!command.success || !installedUpdater || host.admission.quitInProgress)
+    const updater = installedUpdater;
+    if (!command.success || !updater || host.admission.quitInProgress)
       return installedUpdateView;
-    if (command.data.kind === "check") await installedUpdater.manualCheck();
-    else if (command.data.kind === "download")
-      await installedUpdater.download();
-    else if (command.data.kind === "skip") await installedUpdater.skip();
-    else if (command.data.kind === "later") await installedUpdater.later();
-    else if (command.data.kind === "notice-seen")
-      await installedUpdater.acknowledgeNotice(command.data.noticeKey);
-    else if (command.data.kind === "set-automatic-update-preference") {
-      await installedUpdater.setAutomaticUpdatePreference(
-        command.data.enabled,
-        command.data.scope,
+    try {
+      return await commanded(updater, command.data);
+    } catch (error) {
+      if (error instanceof BridgeError && error.code === RESTART_REQUIRED)
+        return restartRequired(updater);
+      throw error;
+    }
+  }
+  // The reply to a command that a lost core cannot take. The published view may
+  // hold an outcome still unknown, and it stays; so do the choices here.
+  function restartRequired(updater: InstalledUpdateOwner): InstalledUpdateView {
+    const { automaticUpdatePreference, installOnQuitPreference } =
+      updater.snapshot();
+    return {
+      phase: "unavailable",
+      code: RESTART_REQUIRED,
+      ...(automaticUpdatePreference ? { automaticUpdatePreference } : {}),
+      ...(installOnQuitPreference ? { installOnQuitPreference } : {}),
+    };
+  }
+  async function commanded(
+    updater: InstalledUpdateOwner,
+    command: InstalledUpdateCommand,
+  ): Promise<InstalledUpdateView> {
+    const chosen = (
+      result: AutomaticUpdatePreferenceResult | InstallOnQuitPreferenceResult,
+    ) =>
+      result.status === "refused" && result.code === RESTART_REQUIRED
+        ? restartRequired(updater)
+        : updater.snapshot();
+    if (command.kind === "check") await updater.manualCheck();
+    else if (command.kind === "download") await updater.download();
+    else if (command.kind === "skip") await updater.skip();
+    else if (command.kind === "later") await updater.later();
+    else if (command.kind === "notice-seen") {
+      await updater.acknowledgeNotice(command.noticeKey);
+      // Go publishes the mark beside its reply to the command, so the last
+      // published view may not carry it yet.
+      return updater.snapshot();
+    } else if (command.kind === "set-automatic-update-preference")
+      return chosen(
+        await updater.setAutomaticUpdatePreference(
+          command.enabled,
+          command.scope,
+        ),
       );
-      return installedUpdater.snapshot();
-    } else if (command.data.kind === "set-install-on-quit-preference") {
-      await installedUpdater.setInstallOnQuitPreference(command.data.enabled);
-      return installedUpdater.snapshot();
-    } else if (command.data.kind === "restart-confirmed")
-      await installedUpdater.restartConfirmed(command.data.version);
-    else if (command.data.kind === "restart") await installedUpdater.restart();
+    else if (command.kind === "set-install-on-quit-preference")
+      return chosen(await updater.setInstallOnQuitPreference(command.enabled));
+    else if (command.kind === "restart-confirmed")
+      await updater.restartConfirmed(command.version);
+    else if (command.kind === "restart") await updater.restart();
     return installedUpdateView;
   }
   async function initializeInstalledUpdater(): Promise<void> {
@@ -172,7 +214,10 @@ export function createInstalledUpdateHost(host: InstalledUpdateHostPorts) {
     // Refuse before constructing a runtime or inspecting installed resources.
     if (host.buildEnvironment !== "preview") return;
     try {
+      // The core of this moment decides until it is lost.
+      const core = host.desktopGoCore();
       installedUpdater = await host.createRuntime({
+        ...(core ? { updateCore: core.updates } : {}),
         ...(host.sidecarOnly
           ? { relaunchPresentation: "sidecar-only" as const }
           : {}),
@@ -209,6 +254,7 @@ export function createInstalledUpdateHost(host: InstalledUpdateHostPorts) {
           confirmation?: Parameters<
             InstalledUpdateRuntimeOptions["acquireAdmission"]
           >[2],
+          restoring?: true,
         ) => {
           // Only the host's original preparation may borrow the Quit admission.
           // New IPC work remains fenced by quitInProgress throughout preparation.
@@ -217,37 +263,79 @@ export function createInstalledUpdateHost(host: InstalledUpdateHostPorts) {
               ? !host.admission.quitInProgress
               : host.admission.quitInProgress &&
                 quitUpdatePreparation.admissionAllowed(quit);
-          const blocker = host.admission.updateBlocker(admissionCurrent());
-          if (blocker) return { ok: false, code: blocker };
-          const snapshot = host.configuration()?.snapshot();
-          if (!snapshot || snapshot.status !== "ready")
-            return { ok: false, code: "UPDATE_STATE_UNREADABLE" };
-          const taskClaim = host.taskMutations().tryEnter();
-          if (!taskClaim) return { ok: false, code: "UPDATE_WORK_PENDING" };
-          // The desktop closes before anything is awaited, and Go before the
-          // hold: nothing new is admitted on either side from here.
-          const updateAdmission = host.admission.enterUpdate();
-          if (!updateAdmission) {
-            taskClaim.release();
-            return { ok: false, code: "UPDATE_WORK_PENDING" };
-          }
-          // Hide embedded input before any asynchronous probe; IPC and configuration
-          // admission above stay reserved through the final helper handoff.
-          host.applyLayout();
-          // A question that is lost proves nothing, so the update waits; it is no
-          // reason for this desktop to stay closed.
-          const held = await host.authority.hold("update").catch(() => null);
-          const transition = held?.held ? held : null;
-          if (
-            !transition ||
-            !(await host.admission.told().catch(() => false))
-          ) {
-            await transition?.release().catch(() => undefined);
-            taskClaim.release();
-            updateAdmission.release();
+          const settings = () => {
+            const snapshot = host.configuration()?.snapshot();
+            return snapshot?.status === "ready" ? snapshot.settings : null;
+          };
+          const blocked = () =>
+            host.admission.updateBlocker(admissionCurrent()) ??
+            (settings() ? null : "UPDATE_STATE_UNREADABLE");
+          const before = blocked();
+          if (before) return { ok: false, code: before };
+          const close = () => {
+            const taskClaim = host.taskMutations().tryEnter();
+            if (!taskClaim) return null;
+            const updateAdmission = host.admission.enterUpdate();
+            if (!updateAdmission) {
+              taskClaim.release();
+              return null;
+            }
+            // Hide embedded input before any asynchronous probe; IPC and
+            // configuration admission stay reserved through the final helper
+            // handoff.
             host.applyLayout();
+            return { taskClaim, updateAdmission };
+          };
+          const reopen = (from: ReturnType<typeof close>) => {
+            if (!from) return;
+            from.taskClaim.release();
+            from.updateAdmission.release();
+            host.applyLayout();
+          };
+          const told = () => host.admission.told().catch(() => false);
+          // Go is asked before the desktop closes, so that an update that has to
+          // wait disturbs no work. It refuses over a task, an edit, a command or a
+          // settings request under way, and admits none from its answer on. A
+          // question that is lost proves nothing, so the update waits.
+          //
+          // It does not refuse a closed desktop over a command: Quit ends it, and
+          // so does the way back to the earlier version, which closes first.
+          const early = restoring ? close() : null;
+          if (restoring && !early)
+            return { ok: false, code: "UPDATE_WORK_PENDING" };
+          const transition = await host.admission
+            .settled()
+            .then(told)
+            .then((heard) => (heard ? host.authority.hold("update") : null))
+            .catch(() => null);
+          if (!transition?.held) {
+            reopen(early);
             return { ok: false, code: "UPDATE_WORK_PENDING" };
           }
+          const refuse = async (
+            code: string,
+            from: ReturnType<typeof close> = early,
+          ) => {
+            await transition.release().catch(() => undefined);
+            reopen(from);
+            return { ok: false as const, code };
+          };
+          // What only the desktop knows may have changed while Go was asked, unless
+          // it was closed meanwhile. From here to the closing nothing is awaited.
+          const meanwhile = early
+            ? admissionCurrent()
+              ? null
+              : "UPDATE_WORK_PENDING"
+            : blocked();
+          if (meanwhile) return refuse(meanwhile);
+          const approved = settings();
+          if (!approved) return refuse("UPDATE_STATE_UNREADABLE");
+          const closed = early ?? close();
+          if (!closed) return refuse("UPDATE_WORK_PENDING");
+          const { taskClaim, updateAdmission } = closed;
+          // A lost answer is no reason for this desktop to stay closed.
+          if (!early && !(await told()))
+            return refuse("UPDATE_WORK_PENDING", closed);
           const handedOff = handedOffBlocker(transition.handedOff);
           const browserAdmissions: Array<
             Extract<
@@ -382,14 +470,12 @@ export function createInstalledUpdateHost(host: InstalledUpdateHostPorts) {
             const drained = await drainInstalledComputer({
               root: host.launchRoot(),
               drained: (work) => host.drained(work),
-              settings: snapshot.settings,
+              settings: approved,
               desktopWorkSettled,
               stillCurrent: () => {
-                const current = host.configuration()?.snapshot();
                 return (
                   admissionCurrent() &&
-                  current?.status === "ready" &&
-                  current.settings.revision === snapshot.settings.revision
+                  settings()?.revision === approved.revision
                 );
               },
               stopOwnedClients: async () => {
@@ -436,11 +522,29 @@ export function createInstalledUpdateHost(host: InstalledUpdateHostPorts) {
       }, host.idleCheckMs);
       installedUpdateTimer.unref();
     } catch {
-      publishInstalledUpdate({
-        phase: "failed",
-        code: "UPDATE_INITIALIZATION_FAILED",
-        recoveryRequired: true,
-      });
+      initializationFailed();
+    }
+  }
+  function initializationFailed(): void {
+    publishInstalledUpdate({
+      phase: "failed",
+      code: "UPDATE_INITIALIZATION_FAILED",
+      recoveryRequired: true,
+    });
+  }
+  // The timer of the first lifetime goes on and asks the next one.
+  async function succeedInstalledUpdater(): Promise<void> {
+    const core = host.desktopGoCore();
+    if (!core || host.admission.quitInProgress) return;
+    const next = installedUpdater?.successor?.(core.updates);
+    if (!next) return;
+    installedUpdater = next;
+    try {
+      publishInstalledUpdate(next.snapshot());
+      await next.initialize();
+      if (host.admission.quitInProgress) await next.close();
+    } catch {
+      initializationFailed();
     }
   }
 
@@ -481,6 +585,15 @@ export function createInstalledUpdateHost(host: InstalledUpdateHostPorts) {
     initialize(): Promise<void> {
       return (installedUpdaterInitialization ??= initializeInstalledUpdater());
     },
+    /** Another engine took the place of the lost one and works. */
+    engineReplaced(): Promise<void> {
+      // Without a first lifetime there is none to follow: it asks the new core.
+      if (!installedUpdaterInitialization) return succession;
+      return (succession = Promise.all([
+        succession,
+        installedUpdaterInitialization,
+      ]).then(succeedInstalledUpdater));
+    },
     stopTimer(): void {
       if (installedUpdateTimer) clearInterval(installedUpdateTimer);
     },
@@ -489,6 +602,7 @@ export function createInstalledUpdateHost(host: InstalledUpdateHostPorts) {
       // Creation can still be reading private state when Quit starts. The
       // initializer closes that late lifetime before this join completes.
       await installedUpdaterInitialization;
+      await succession;
       await installedUpdater?.close();
     },
   };

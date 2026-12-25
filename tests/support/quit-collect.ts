@@ -14,6 +14,7 @@ export function collectFromContext(
     quitCollect({
       startupConfirmed: () => true,
       installedUpdates: context.installedUpdates,
+      coreCloseReserveMs: 0,
       stagingCleanups: createCleanups(),
       hostCheckClients: context.hostCheckClients,
       told: async () => true,

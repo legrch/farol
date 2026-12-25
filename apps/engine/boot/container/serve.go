@@ -41,7 +41,6 @@ import (
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
 	stageinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/stage"
-	updatedesktop "github.com/legrch/farol/apps/engine/modules/release/desktop/update"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
@@ -104,7 +103,7 @@ type owners struct {
 	checks                   *check.Service
 	reads                    *chatread.Service
 	contexts                 *contextdesktop.Adapter
-	updates                  *updatedesktop.Adapter
+	updates                  *installedUpdates
 	launch                   launchOwners
 	connectionOwners
 }
@@ -258,7 +257,7 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 			return err
 		}
 		// wire: the installed updater. Nothing runs until the host opens it.
-		r.updates = new(releaseArea).updates()
+		r.updates = new(releaseArea).installed()
 		// verify: a fresh session still holds its claim.
 		return r.fresh.Reverify()
 	})
@@ -281,7 +280,7 @@ func (r *nativeRuntime) release() error {
 		desktoplifetime.Owned(r.document, (*policydesktop.Document).Retire),
 		// The updater ends its channel to the desktop and drains, so no effect
 		// of it leaves a closing core. An abandoned write makes this close fail.
-		desktoplifetime.Owned(r.updates, (*updatedesktop.Adapter).Shutdown),
+		desktoplifetime.Owned(r.updates, (*installedUpdates).shutdown),
 		// Close admission under the ledger lock before joining native and terminal work.
 		desktoplifetime.Owned(r.mutations, (*settingsdesktop.Owner).StopSelfTest),
 		desktoplifetime.Owned(r.stageOwner, (*stageinfra.Owner).Close),
@@ -390,7 +389,7 @@ func (r *nativeRuntime) methods() (map[string]envelope.Method, error) {
 		envelope.When(r.document != nil, func() map[string]envelope.Method { return r.document.Methods() }), envelope.When(r.document != nil && r.support != nil, r.support),
 		envelope.When(r.custody.Custody != nil, r.custody.Methods),
 		envelope.When(r.folders != nil, func() map[string]envelope.Method { return r.folders.Methods() }),
-		envelope.When(r.updates != nil, func() map[string]envelope.Method { return r.updates.Methods() }),
+		envelope.When(r.updates != nil, r.updates.methods),
 		r.factsMethods(), envelope.When(r.connection != nil, r.authority.Methods), envelope.When(r.connection != nil, r.connecting.Methods))...)
 	if err != nil {
 		return nil, errors.New("native_method_conflict")

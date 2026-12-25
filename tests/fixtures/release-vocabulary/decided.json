@@ -543,6 +543,10 @@
   ],
   "operations-log": [
     {
+      "why": "No row holds it yet: the update client is not called. A later row with it is skipped and counted by the release, like the words below.",
+      "added": ["trust"]
+    },
+    {
       "why": "Accepted: the release skips a row with a word it does not know, and says how many it skipped (docs/reference/operations-log.md, After going back to an earlier release).",
       "added": [
         "AUTHORITY_STOP_UNFINISHED",
@@ -821,6 +825,7 @@
         "UPDATE_RECEIPT_INVALID",
         "UPDATE_RELEASE_NOT_FOUND",
         "UPDATE_RELEASE_WITHDRAWN",
+        "UPDATE_RESTART_REQUIRED",
         "UPDATE_STAGE_UNAVAILABLE",
         "UPDATE_STAGING_FAILED",
         "UPDATE_UNCLASSIFIED",

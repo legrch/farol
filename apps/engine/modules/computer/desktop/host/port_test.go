@@ -30,6 +30,9 @@ func TestEveryOwnerReadsTheSameFacts(t *testing.T) {
 	if _, ok := desktop.Quiet(); ok {
 		t.Fatal("quiet before the first push")
 	}
+	if _, ok := desktop.QuietForUpdate(); ok {
+		t.Fatal("an update before the first push")
+	}
 	pushed(t, owner, 1, app.Snapshot{Fresh: true, Fence: &connector.FenceRecovery{Status: "recovered"},
 		Resources: &app.Resources{Executable: "/app/run", Directory: "/app/code"}})
 	if desktop.Closed() || desktop.AgentActive() || desktop.Configuring() || !desktop.Fresh() || desktop.Fence().Status != "recovered" {
@@ -53,6 +56,35 @@ func TestEveryOwnerReadsTheSameFacts(t *testing.T) {
 	Desktop{Owner: owner}.Changed()
 	if told != 1 {
 		t.Fatal(told)
+	}
+	if _, ok := desktop.QuietForUpdate(); ok {
+		t.Fatal("an update over a task")
+	}
+	if _, err := owner.Leave(context.Background(), app.LeaveCommand{Operation: "one"}); err != nil {
+		t.Fatal(err)
+	}
+	leave, begun := desktop.Work()
+	if !begun || desktop.Quitting() {
+		t.Fatal("work over an open desktop", begun)
+	}
+	if _, ok := desktop.QuietForUpdate(); ok {
+		t.Fatal("an update over work")
+	}
+	leave()
+	pushed(t, owner, 2, app.Snapshot{Quit: true})
+	if !desktop.Quitting() {
+		t.Fatal("no Quit")
+	}
+	if _, ok := desktop.Quiet(); ok {
+		t.Fatal("a drain after Quit")
+	}
+	if release, ok := desktop.QuietForUpdate(); !ok {
+		t.Fatal("no update at Quit")
+	} else {
+		if _, begun := desktop.Work(); begun {
+			t.Fatal("work under an update")
+		}
+		release()
 	}
 }
 

@@ -57,6 +57,9 @@ var (
 	// second may have done its work.
 	ErrStopping  = failure.New(failure.Refused, "COMPUTER_MCP_STOPPING")
 	ErrOvertaken = failure.New(failure.Unknown, "COMPUTER_MCP_STOPPING")
+	// ErrUpdating refuses a change or a new command while an update holds the
+	// authority: nothing of the call was done.
+	ErrUpdating = failure.New(failure.Refused, "AUTHORITY_CHANGE_IN_PROGRESS")
 	// ErrAbsent: this core has no launch root to admit a member to.
 	ErrAbsent = failure.New(failure.Unavailable, codeFiles)
 

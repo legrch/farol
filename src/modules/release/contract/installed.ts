@@ -224,6 +224,17 @@ export function canRecheckUpdateAdmission(code: string): boolean {
   return recheckableAdmissionBlocks.has(code);
 }
 
+/** The browser's state is not an outcome of the updater, for all its spelling. */
+export const UPDATE_BROWSER_STATE_UNKNOWN = "UPDATE_BROWSER_STATE_UNKNOWN";
+
+/** A block that precedes installer dispatch, which the timer passes by itself:
+ * `retryable` of domain/update/refusal.go. Any other one is final. */
+export function updateBlockRepeats(code: string): boolean {
+  return (
+    canRecheckUpdateAdmission(code) || code === UPDATE_BROWSER_STATE_UNKNOWN
+  );
+}
+
 const retiredInstalledUpdateCommand = z.object({
   kind: z.enum(["recover", "rollback"]),
 });

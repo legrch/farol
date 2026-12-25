@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import type { SettingsDocuments } from "../bridge/settings";
 import type { probeCodexHost } from "../provider/probe";
-import { openAdmission } from "../../../tests/support/desktop-admission";
+import {
+  openAdmission,
+  openFacts,
+} from "../../../tests/support/desktop-admission";
 import {
   endCodexRecheck,
   recheckCodexHost,
@@ -148,20 +151,28 @@ describe("the check of Codex nobody asked for", () => {
     const { probe, ports } = engine(chosen);
     probe.mockImplementation(() => new Promise<never>(() => undefined));
     const running = new Set<Readonly<{ close: () => Promise<void> }>>();
-    const admission = openAdmission({
-      chatGptReadonlyTask: () => false,
-      directChatStart: () => false,
-      workspaceEdit: () => false,
-      codexAgent: () => false,
-      connectorStart: () => false,
-      engineRestart: () => false,
-      engineDown: () => false,
-    });
+    const leave = vi.fn(async () => undefined);
+    const admission = openAdmission(
+      {
+        chatGptReadonlyTask: () => false,
+        directChatStart: () => false,
+        workspaceEdit: () => false,
+        codexAgent: () => false,
+        connectorStart: () => false,
+        engineRestart: () => false,
+        engineDown: () => false,
+      },
+      { ...openFacts(), enter: async () => ({ entered: true, leave }) },
+    );
     startCodexRecheck({ ...ports, admission }, running);
     await vi.waitFor(() => expect(probe).toHaveBeenCalledOnce());
     expect(running.size).toBe(1);
     expect(admission.occupied("codex-host-task")).toBe(true);
     expect(admission.updateBlocker(true)).toBeNull();
+    // Go counts it no more once an update is about to ask.
+    expect(leave).not.toHaveBeenCalled();
+    await admission.settled();
+    expect(leave).toHaveBeenCalledOnce();
   });
 
   it("is given up and waited for through the running host checks", async () => {

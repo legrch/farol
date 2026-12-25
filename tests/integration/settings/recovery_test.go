@@ -158,6 +158,7 @@ type around struct {
 func (around) Facts() capability.ResumeFacts                    { return capability.ResumeFacts{} }
 func (around) Changed()                                         {}
 func (around) Quiet() (func(), bool)                            { return func() {}, true }
+func (around) QuietForUpdate() (func(), bool)                   { return func() {}, true }
 func (around) Closed() bool                                     { return false }
 func (around) AgentActive() bool                                { return false }
 func (around) Running() bool                                    { return false }

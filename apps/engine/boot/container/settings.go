@@ -33,6 +33,7 @@ import (
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	custodydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/custody"
 	folderdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/folder"
+	hostdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/host"
 	policydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
 	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
 	tunneldesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/tunnel"
@@ -137,7 +138,8 @@ func (r *nativeRuntime) startDocument(ctx context.Context, area *settingsArea, d
 		return err
 	}
 	r.document = &policydesktop.Document{Owner: area.writer, BuildID: r.buildID, Claim: policydesktop.Lifetime(), Measured: r.measured,
-		Hold: func(ctx context.Context) (func(), string) { return r.reserving.HoldPublication(ctx) }}
+		Hold: func(ctx context.Context) (func(), string) { return r.reserving.HoldPublication(ctx) },
+		Work: hostdesktop.Desktop{Owner: r.desktopFacts}.Work}
 	// wire: the owner of the connector key, over that writer.
 	return r.startCustody(area, directory)
 }

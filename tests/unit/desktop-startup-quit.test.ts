@@ -650,6 +650,7 @@ function fixture(
       close: async () => void log.push("updater-close"),
       stopTimer: () => {},
       initialize: opened("update-check"),
+      engineReplaced: opened("update-again"),
       quitPreparation: { prepare: async () => ({ status: "skipped" }) },
     },
     startupStage: (stage: string) => void log.push(`stage:${stage}`),
@@ -1660,6 +1661,7 @@ describe("a core that is lost", () => {
       "context",
       "reconcile",
       "drift",
+      "update-again",
       "transport-watch",
     ]);
     // Both journals, once for each engine.

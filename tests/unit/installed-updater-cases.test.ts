@@ -128,6 +128,13 @@ function resolve(node: unknown): unknown {
 const json = <T>(value: T): T =>
   value === undefined ? value : (JSON.parse(JSON.stringify(value)) as T);
 
+/** Only Go says what its timer installs: the class serves a controller that has
+ * no timer. */
+function withoutTimer(view: unknown) {
+  const { installsByItself: _, ...shown } = view as Record<string, unknown>;
+  return shown;
+}
+
 const requiredPorts = [
   "recover",
   "discover",
@@ -302,8 +309,11 @@ function harness(present: readonly string[]) {
     await new Promise<void>((next) => setImmediate(next));
 
     const view = json(updater.snapshot());
-    expect(calls, `${label}: calls`).toStrictEqual(step.calls);
-    expect(view, `${label}: view`).toStrictEqual(step.view);
+    const published = step.calls.map((call) =>
+      call[0] === "publish" ? ["publish", withoutTimer(call[1])] : call,
+    );
+    expect(calls, `${label}: calls`).toStrictEqual(published);
+    expect(view, `${label}: view`).toStrictEqual(withoutTimer(step.view));
     expect(
       InstalledUpdateViewSchema.safeParse(view).success,
       `${label}: view is a public view`,

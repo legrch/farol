@@ -108,16 +108,16 @@ func TestALostPublicationKeepsAFencedResult(t *testing.T) {
 	}{
 		"discovery": {
 			func() *harness { return commanded(initialized(t, off, Restored{}), Command{Kind: Check, Manual: true}) },
-			Discover, Refused{"UPDATE_STATE_UNREADABLE", Required}, "UPDATE_STATE_UNREADABLE",
+			Discover, Refused{Code: "UPDATE_STATE_UNREADABLE", Recovery: Required}, "UPDATE_STATE_UNREADABLE",
 		},
-		"download": {downloading, Transfer, Refused{"UPDATE_DOWNLOAD_STAGE_CHANGED", NotRequired}, "UPDATE_DOWNLOAD_STAGE_CHANGED"},
+		"download": {downloading, Transfer, Refused{Code: "UPDATE_DOWNLOAD_STAGE_CHANGED", Recovery: NotRequired}, "UPDATE_DOWNLOAD_STAGE_CHANGED"},
 		"mismatch": {downloading, Transfer, Staged{packageB}, candidateChangedCode},
 		"retention": {
-			retaining, Retain, Refused{"UPDATE_DISK_FULL", Required}, "UPDATE_DISK_FULL",
+			retaining, Retain, Refused{Code: "UPDATE_DISK_FULL", Recovery: Required}, "UPDATE_DISK_FULL",
 		},
 		"import": {
 			func() *harness { return commanded(initialized(t, off, Restored{}), Command{Kind: PrepareLocal}) },
-			Import, Refused{"UPDATE_STATE_UNREADABLE", Required}, "UPDATE_STATE_UNREADABLE",
+			Import, Refused{Code: "UPDATE_STATE_UNREADABLE", Recovery: Required}, "UPDATE_STATE_UNREADABLE",
 		},
 		"skip": {
 			func() *harness { return commanded(available(t, off), Command{Kind: Skip}) },
@@ -173,7 +173,7 @@ func TestALostPublicationOfAnUnfencedResultIsAFailedCheck(t *testing.T) {
 func TestAnUnknownCodeFencesWhateverTheFlagSays(t *testing.T) {
 	const code = "UPDATE_WRITE_OUTCOME_UNKNOWN"
 	for _, recovery := range []Requirement{Unstated, NotRequired, Required} {
-		refused := Refused{code, recovery}
+		refused := Refused{Code: code, Recovery: recovery}
 		machines := map[string]func() *harness{
 			"idle import": func() *harness {
 				h := initialized(t, off, Restored{})

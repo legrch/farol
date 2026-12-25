@@ -1,7 +1,8 @@
 // An installed update on disposable Linux machines: the desktop's own code as a
-// process of its own, the real Go helper, a GitHub that is a folder. The app,
-// the helper and the engine's one short publisher are killed at the places that
-// docs/installed-update-runtime.md names, one kill a machine, alone and with the
+// process of its own, the real Go engine and helper, a GitHub that is a folder.
+// The app, its engine, the helper and the engine's one short publisher are killed
+// at the places that docs/installed-update-runtime.md names, one kill a machine,
+// alone and with the
 // other process right after. The owner then does only what the window offers,
 // and ends on the new release, or on the old one where Farol cannot know what an
 // ended process did. What the machines have in place of macOS is said in
@@ -16,6 +17,7 @@ import { buildDesk, releases, type Desk } from "../support/update-desk/desk";
 import {
   createMachine,
   scratch,
+  until,
   type Machine,
 } from "../support/update-desk/machine";
 
@@ -26,14 +28,14 @@ type App = ReturnType<Machine["start"]>;
 const DURABLE =
   /(binding-(create|file-close|link|unlink)-after|publish-before|rename-after|exchange-before|exchange-after|rename-before|open-before|open-after) \d+$/u;
 
-/** One place of each kind a kill can leave behind: the first two of a step the
- * app repeats, but every write of the record that says how far it is, and every
- * one of the Go half, whose repeated step is the next phase of its journal. */
+/** One place of each kind a kill can leave behind: the first two of a step that
+ * the app or its engine repeats, but every write of the record that says how far
+ * it is, and every one of the helper, whose repeated step is the next phase of
+ * its journal. */
 const places = (trace: readonly string[]) =>
   trace.filter((line) => {
-    const app = line.startsWith("app");
     const count = Number(line.slice(line.lastIndexOf(" ") + 1));
-    if (app)
+    if (/^(app|serve)\d/u.test(line))
       return count <= 2 || / installed-updates\/ready\.json /u.test(line);
     return DURABLE.test(line);
   });
@@ -49,40 +51,46 @@ function together(found: readonly string[]) {
 
 /** What an undisturbed update must pass through, so that an empty list fails. */
 const MUST = [
-  /^app1 request releases/u,
-  /^app1 request Farol-.*\.zip/u,
-  /^app1 body Farol-.*\.zip/u,
+  /^serve1 request releases/u,
+  /^serve1 rename download-pending\.json/u,
+  /^serve1 request Farol-.*\.zip/u,
+  /^serve1 body Farol-.*\.zip/u,
+  /^serve1 rename ready\.json/u,
+  /^serve1 unlink lease\.json/u,
+  /^serve1 rmdir extraction/u,
   /^app1 rename installed-updates\/ready\.json/u,
   /^app1 spawned run-live-release-helper/u,
   /^publish-installed-slot-binding binding-link-after/u,
   /^run-live-release-helper journal-rename-after 5$/u,
   /^run-live-release-helper exchange-after/u,
   /^run-live-release-helper open-before/u,
-  /^app2 /u,
+  /^serve2 request releases/u,
 ];
 
 /**
  * Where a kill leaves an outcome that Farol does not guess at
  * (docs/installed-update-runtime.md): the old release stays, runs and says this
- * code, asks nothing of GitHub and starts no second helper. A folder in which
- * no lease was written yet is given up after a day; the others stay.
+ * code, asks nothing of GitHub and starts no second helper. A folder whose
+ * first lease was written and has no name yet is given up after a day; the others
+ * stay.
  */
 const FENCED = [
   {
-    // The extraction has no lease yet.
-    place: /\/lease\.json(\.0\.tmp \d+| 1)$/u,
+    // The extraction holds a lease that has no name yet. Before that it holds
+    // nothing, and goes at once.
+    place: /^serve\d rename lease\.json\.0\.tmp /u,
     code: "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
     day: true,
   },
   {
     // The lease says that an extractor is being started, and names none.
-    place: /\/lease\.json\.[25]\.tmp \d+$/u,
+    place: /^serve\d (write|rename) lease\.json\.[25]\.tmp /u,
     code: "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
     day: false,
   },
   {
     // The helper is wanted, and no record names its process yet.
-    place: / (spawn(ed)? run-live-release-helper|rename \S+\/ready\.json 4)/u,
+    place: / (spawn(ed)? run-live-release-helper|rename \S+\/ready\.json 3)/u,
     code: "UPDATE_HELPER_EXIT_UNCONFIRMED",
     day: false,
   },
@@ -112,6 +120,40 @@ const killAll = (found: readonly Readonly<{ pid: number }>[]) => {
 const read = (file: string) =>
   fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null;
 
+/** What may ask GitHub for its releases: a launch, or a check of the owner in
+ * it. `bare` is a launch that began without a baseline, `from` a place in the
+ * trace. */
+type Asking = Readonly<{
+  who: string;
+  launch: number;
+  bare: boolean;
+  from: number;
+}>;
+
+/**
+ * Each of them searches once, whatever another one left unused. The first
+ * search of a bare launch also looks up the release that it is itself
+ * (docs/installed-update-runtime.md): that request comes before its record.
+ */
+function repeated(trace: readonly string[], askings: readonly Asking[]) {
+  return askings.flatMap(({ who, launch, bare, from }, at) => {
+    const next = askings[at + 1];
+    const to = next?.launch === launch ? next.from : trace.length;
+    const asked = (by: string) =>
+      trace
+        .slice(from, to)
+        .filter((line) => line.startsWith(`${by}${launch} request releases?`))
+        .length;
+    // The desktop looks up what it is itself; the engine searches.
+    const found = { lookups: asked("app"), searches: asked("serve") };
+    return found.lookups > (bare ? 1 : 0) || found.searches > 1
+      ? [
+          `${who} asked GitHub again, trace ${from} to ${to}: ${JSON.stringify(found)}`,
+        ]
+      : [];
+  });
+}
+
 /**
  * The owner: opens Farol when nothing is on the screen, as LaunchServices does
  * when the helper asked for it, and presses only what the window offers, until
@@ -131,15 +173,33 @@ async function owner(
   let met = 0;
   let asked = 0;
   let pending = kill !== undefined;
+  // The launch whose engine is killed while the app goes on.
+  const lostEngine = Number(/^serve(\d+) /u.exec(kill?.place ?? "")?.[1] ?? 0);
+  let reopened = false;
   let app: App | null = null;
   let consumed = 0;
+  const askings: Asking[] = [];
   let downloads = 0;
   let restarts = 0;
   let checks = 0;
+  // The new release is at rest after the check its launch makes, and that check
+  // shows only once the engine took it: idle alone may come before it. With a
+  // kill the owner stays for its place, and a place that never comes fails.
+  const settled = () =>
+    kill
+      ? !pending
+      : mac.trace().some((line) => /^serve2 request releases/u.test(line));
   const end = performance.now() + 60_000;
   let installed = "old";
   const press = (to: App, command: object) => {
     said.push(JSON.stringify(command));
+    const last = askings.at(-1)!;
+    if (said.at(-1) === '{"kind":"check"}')
+      askings.push({
+        ...last,
+        who: `check ${askings.filter((one) => one.launch === last.launch).length} of launch ${last.launch}`,
+        from: mac.trace().length,
+      });
     return to.command(command);
   };
   for (;;) {
@@ -154,7 +214,7 @@ async function owner(
       if (kill!.both) {
         // The other of the two, right after: the helper after the app, the app
         // after the helper.
-        if (kill!.place.startsWith("app")) killAll(helpers(mac));
+        if (/^app/u.test(kill!.place)) killAll(helpers(mac));
         else app?.kill();
         if (app) await Promise.race([app.exited, delay(2_000)]);
       }
@@ -169,12 +229,25 @@ async function owner(
           break;
         }
       }
+      const launch = (askings.at(-1)?.launch ?? 0) + 1;
+      const begins: Asking = {
+        who: `launch ${launch}`,
+        launch,
+        bare: !fs.existsSync(
+          path.join(mac.profile, "installed-updates/adopted-baseline.json"),
+        ),
+        from: mac.trace().length,
+      };
       const opened = mac.opened()[consumed];
       if (opened) {
         consumed++;
         app = mac.start(opened.slice(opened.indexOf("--args") + 1));
       } else if (helpers(mac).length === 0) app = mac.start();
-      else await delay(20);
+      else {
+        await delay(20);
+        continue;
+      }
+      askings.push(begins);
       continue;
     }
     if (!app.messages.some((message) => message.started)) {
@@ -189,7 +262,7 @@ async function owner(
     const view = app.view();
     if (view?.phase === "idle") {
       if (mac.running() === releases.new.version) {
-        if (helpers(mac).length === 0) break;
+        if (helpers(mac).length === 0 && settled()) break;
         await delay(20);
       } else if (checks++ < 4) await press(app, { kind: "check" });
       else {
@@ -203,7 +276,12 @@ async function owner(
         break;
       }
     } else if (view?.phase === "ready") {
-      if (restarts++ < 3) {
+      if (view.blockedBy === "UPDATE_WORK_PENDING" && lostEngine && !reopened) {
+        // The Quit without an engine confirmed no drain. One with it does.
+        reopened = true;
+        app.quit();
+        await Promise.race([app.exited, delay(10_000)]);
+      } else if (restarts++ < 3) {
         await press(app, { kind: "restart" });
         if (!app.ended && app.view()?.phase === "ready")
           await press(app, {
@@ -214,8 +292,14 @@ async function owner(
         wrong.push(`still ready after three Restarts: ${view.blockedBy}`);
         break;
       }
-    } else if (view?.phase === "failed") {
+    } else if (view?.phase === "failed" || view?.phase === "unavailable") {
       said.push(`failed ${view.code} recovery=${view.recoveryRequired}`);
+      if (lostEngine && askings.at(-1)!.launch === lostEngine && !pending) {
+        // What the lost engine left is judged at the next launch, not here.
+        app.quit();
+        await Promise.race([app.exited, delay(10_000)]);
+        continue;
+      }
       if (
         fence &&
         view.code === fence.code &&
@@ -281,6 +365,7 @@ async function owner(
     wrong.push(`${exchanges.length} exchanges for ${restarts} Restarts`);
   if (mac.opened().length > restarts)
     wrong.push(`${mac.opened().length} opens for ${restarts} Restarts`);
+  wrong.push(...repeated(trace, askings));
   const fetched = mac.requests().filter((url) => url.endsWith(".zip")).length;
   if (fetched > downloads)
     wrong.push(`${fetched} downloads, ${downloads} asked for`);
@@ -291,13 +376,52 @@ async function owner(
 // that this suite ends itself and says what it did not run.
 const BUILD_MS = 140_000;
 const FIRST_MS = 75_000;
-const KILLS_MS = 420_000;
+const FAULT_MS = 30_000;
+const KILLS_MS = 540_000;
 /** No kill starts later: one that never rests takes its minute and a Quit. */
 const LAST_KILL_MS = KILLS_MS - 90_000;
 const ENOUGH_FAILURES = 5;
 
 let built: Desk;
 const desk_ = (release: "old" | "new") => built.images[release];
+
+// One search for every launch and check in all, and still launch 2 repeats one.
+it("sees a repeated search behind a launch that was killed before its own", () => {
+  const search = (launch: number, nth: number, by = "serve") =>
+    `${by}${launch} request releases?per_page=100 ${nth}`;
+  const record = "app2 rename installed-updates/adopted-baseline.json 1";
+  const asking = (
+    who: string,
+    launch: number,
+    bare: boolean,
+    from: number,
+  ) => ({
+    who,
+    launch,
+    bare,
+    from,
+  });
+  const trace = [
+    "app1 mkdir installed-updates 1",
+    search(2, 1, "app"),
+    record,
+    search(2, 1),
+    search(2, 2),
+    search(3, 1),
+    search(3, 2),
+  ];
+  const askings = [
+    asking("launch 1", 1, true, 0),
+    asking("launch 2", 2, true, 1),
+    asking("launch 3", 3, false, 5),
+    asking("check 1 of launch 3", 3, false, 6),
+  ];
+  expect(repeated(trace, askings)).toEqual([
+    'launch 2 asked GitHub again, trace 1 to 7: {"lookups":1,"searches":2}',
+  ]);
+  const once = trace.map((line, at) => (at === 4 ? "app2 other 1" : line));
+  expect(repeated(once, askings)).toEqual([]);
+});
 
 describe.runIf(process.platform === "linux")("an installed update", () => {
   let directory = "";
@@ -337,6 +461,132 @@ describe.runIf(process.platform === "linux")("an installed update", () => {
       }
     },
     FIRST_MS,
+  );
+
+  /** An app of a machine whose GitHub offers the new release. */
+  async function offered(mac: Machine) {
+    const app = mac.start();
+    await app.started();
+    await app.shows("the update", ({ phase }) => phase === "available");
+    return app;
+  }
+
+  it.each([
+    [
+      "an archive with another digest",
+      "UPDATE_CHECKSUM_MISMATCH",
+      (mac: Machine) => {
+        const name = fs
+          .readdirSync(mac.at("github"))
+          .find((one) => one.includes(releases.new.version + "-darwin"))!;
+        const file = mac.at("github", name);
+        const right = fs.readlinkSync(file);
+        const bytes = fs.readFileSync(right);
+        bytes[bytes.length - 1]! ^= 1;
+        fs.unlinkSync(file);
+        fs.writeFileSync(file, bytes);
+        return () => {
+          fs.unlinkSync(file);
+          fs.symlinkSync(right, file);
+        };
+      },
+    ],
+    [
+      "a transfer that is cut",
+      "UPDATE_INTERRUPTED",
+      (mac: Machine) => {
+        fs.writeFileSync(mac.at("cut"), "");
+        return () => fs.unlinkSync(mac.at("cut"));
+      },
+    ],
+  ])(
+    "refuses %s, keeps nothing of it, and takes the right one after",
+    async (_name, code, spoil) => {
+      const mac = createMachine(built);
+      try {
+        const mend = spoil(mac);
+        const app = await offered(mac);
+        await app.command({ kind: "download" });
+        expect(app.view()).toMatchObject({ phase: "failed", code });
+        expect(app.view()!.recoveryRequired ?? false).toBe(false);
+        const updates = path.join(mac.profile, "installed-updates");
+        expect(
+          fs
+            .readdirSync(updates)
+            .filter((name) => /^download-|^ready\.json$/u.test(name)),
+        ).toEqual([]);
+        mend();
+        await app.command({ kind: "check" });
+        await app.command({ kind: "download" });
+        expect(app.view()).toMatchObject({ phase: "ready" });
+        expect(await mac.installed()).toBe("old");
+      } catch (error) {
+        console.log(mac.story());
+        throw error;
+      } finally {
+        mac.remove();
+      }
+    },
+    FAULT_MS,
+  );
+
+  // Electron lets one Farol run. Behind that lock, a second one does not open
+  // while the first lives, nor while an engine that outlived its app has the profile.
+  it(
+    "leaves a download alone that another engine still makes",
+    async () => {
+      const mac = createMachine(built);
+      try {
+        const place = found.find((line) => /^serve1 body /u.test(line))!;
+        const app = await offered(mac);
+        const engine = mac
+          .processes()
+          .find(({ command }) => command.includes("serve"))!;
+        fs.writeFileSync(mac.at("kill"), `hold ${place}`);
+        app.send({ kind: "download" });
+        await until("the engine holds", () => !fs.existsSync(mac.at("kill")));
+        const updates = path.join(mac.profile, "installed-updates");
+        const folders = () =>
+          fs.readdirSync(updates).filter((name) => /^download-/u.test(name));
+        const kept = folders();
+        const pending = read(path.join(updates, "download-pending.json"));
+        const untouched = () => {
+          expect(folders()).toEqual(kept);
+          expect(read(path.join(updates, "download-pending.json"))).toBe(
+            pending,
+          );
+        };
+
+        const second = mac.start();
+        await expect(second.started()).rejects.toThrow(
+          "FRESH_START_CURRENT_OWNER_UNCONFIRMED",
+        );
+        await second.exited;
+        untouched();
+
+        app.kill();
+        await app.exited;
+        const orphaned = mac.start();
+        await expect(orphaned.started()).rejects.toThrow("GO_CORE_UNKNOWN");
+        await orphaned.exited;
+        untouched();
+
+        // The engine ends, and the next launch clears what it left.
+        process.kill(engine.pid, "SIGKILL");
+        const next = await offered(mac);
+        expect(folders()).toEqual([]);
+        await next.command({ kind: "download" });
+        expect(next.view()).toMatchObject({ phase: "ready" });
+        next.quit();
+        await next.exited;
+      } catch (error) {
+        console.log(mac.story());
+        throw error;
+      } finally {
+        mac.remove();
+      }
+    },
+    FAULT_MS,
   );
 
   it(

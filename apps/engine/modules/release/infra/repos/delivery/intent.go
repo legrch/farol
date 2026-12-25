@@ -1,0 +1,127 @@
+//go:build darwin || linux
+
+package delivery
+
+import (
+	"bytes"
+	"encoding/json"
+	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
+	"github.com/legrch/farol/apps/engine/modules/release/infra/repos/codec"
+)
+
+const (
+	intentFile      = "download-pending.json"
+	interruptedFile = "last-interrupted-download.json"
+	fenceFile       = "package-cleanup-pending.json"
+)
+
+type producer struct {
+	PID   int64  `json:"pid"`
+	Start string `json:"processStart"`
+}
+
+type identity struct {
+	Device string `json:"dev"`
+	Inode  string `json:"ino"`
+	Birth  string `json:"birthtimeNs"`
+}
+
+type download struct {
+	Step     delivery.Step `json:"phase,omitempty"`
+	ID       string        `json:"id"`
+	Producer producer      `json:"producer"`
+	Identity *identity     `json:"identity,omitempty"`
+}
+
+type intent struct {
+	Schema        string    `json:"schema"`
+	BuildID       string    `json:"buildId"`
+	ArchiveSHA256 string    `json:"archiveSha256"`
+	Download      *download `json:"download,omitempty"`
+}
+
+func intentOf(value delivery.Intent) intent {
+	out := intent{Schema: "farol.update-download-intent/1", BuildID: value.BuildID, ArchiveSHA256: value.ArchiveSHA256}
+	if f := value.Folder; f != nil {
+		out.Download = &download{Step: f.Step, ID: f.ID, Producer: producer(f.Producer), Identity: (*identity)(f.Identity)}
+	}
+	return out
+}
+
+// encode is a record as the desktop writes it: one line of JSON.
+func encode(value any) ([]byte, error) {
+	var out bytes.Buffer
+	encoder := json.NewEncoder(&out)
+	encoder.SetEscapeHTML(false)
+	err := encoder.Encode(value)
+	return out.Bytes(), err
+}
+
+// Pending is the record of the download that began.
+func (r *Repo) Pending(root string) (*delivery.Intent, error) {
+	data, written, err := r.read(root, intentFile)
+	if err != nil || data == nil {
+		return nil, err
+	}
+	record, err := codec.DecodeDownload(data)
+	if err != nil {
+		return nil, err
+	}
+	out := &delivery.Intent{BuildID: record.BuildID, ArchiveSHA256: record.ArchiveSHA256, Written: written.UnixMilli()}
+	if d := record.Download; d != nil {
+		if d.Producer.ProcessStart == nil {
+			return nil, codec.Invalid
+		}
+		out.Folder = &delivery.Folder{Step: delivery.Step(d.Phase), ID: d.ID, Producer: delivery.Producer{PID: d.Producer.PID, Start: *d.Producer.ProcessStart}}
+		if d.Device != "" {
+			out.Folder.Identity = &delivery.Identity{Device: d.Device, Inode: d.Inode, Birth: d.BirthtimeNS}
+		}
+	}
+	return out, nil
+}
+
+// Begin writes that record. One that could not be read back is not written.
+func (r *Repo) Begin(root string, value delivery.Intent) error {
+	data, err := encode(intentOf(value))
+	if err != nil {
+		return err
+	}
+	if _, err := codec.DecodeDownload(data); err != nil {
+		return err
+	}
+	return r.write(root, intentFile, data)
+}
+
+// Settle removes that record.
+func (r *Repo) Settle(root string) error { return r.remove(root, intentFile) }
+
+// Interrupt keeps the last record whose folder was removed.
+func (r *Repo) Interrupt(root string, value delivery.Intent, at int64) error {
+	data, err := encode(struct {
+		Schema   string `json:"schema"`
+		Intent   intent `json:"intent"`
+		Outcome  string `json:"outcome"`
+		Observed string `json:"observedAt"`
+	}{"farol.interrupted-download/1", intentOf(value), "producer-ended-stage-removed", time.UnixMilli(at).UTC().Format("2006-01-02T15:04:05.000Z")})
+	if err != nil {
+		return err
+	}
+	return r.write(root, interruptedFile, data)
+}
+
+// Fence says that the package of an archive is still unpacked.
+func (r *Repo) Fence(root, handle string) error {
+	if !r.absent(root, fenceFile) {
+		return nil
+	}
+	data, err := encode(struct {
+		Schema string `json:"schema"`
+		Handle string `json:"handle"`
+	}{"farol.update-package-cleanup/1", handle})
+	if err != nil {
+		return err
+	}
+	return r.write(root, fenceFile, data)
+}

@@ -12,15 +12,16 @@ Native capabilities of this module are selected by Go-aware desktop builds:
   update, rollback, journal or promotion-lease authority. Electron remains the
   predecessor; private metadata/ACK fd7/8 do not replace helper fd3/4/5/6.
 
-The updater policy and controller are not cut over. The active updater remains
-the TypeScript `app/installed.ts` and `update/runtime.ts`, which
-decide when to check, download, apply, recover or roll back and then start the
-selected Go helper. The Go [state machine](#updater-state-machine) in
-`domain/update` and its owner, [the updater service](#updater-service), are
-served to the desktop as [`release.update.*` methods](#desktop-methods). The
-[desktop driver](#desktop-driver) of those methods exists, and nothing in the
-desktop app constructs it yet. Package, installation and release acceptance of
-the helper switch are still open.
+In the installed app the Go
+[state machine](#updater-state-machine) in `domain/update` and its owner,
+[the updater service](#updater-service), decide when to check, download, apply,
+recover or roll back. The desktop asks through the
+[`release.update.*` methods](#desktop-methods) and its
+[driver](#desktop-driver) performs the effects through the same ports, records,
+verifier, helper and lease as before. Without a started core there are no
+updates; only the supervised route still lets the TypeScript `app/installed.ts`
+decide ([who decides](#who-decides)). Package, installation and release acceptance of
+this switch and of the helper switch are still open.
 
 The module began as additive preparation from accepted base
 `1eb30bd23df22c9581d277280f8e0699612786b5`, without changes to the installed
@@ -67,6 +68,103 @@ and `restore`) and `docs/installed-update-runtime.md`. The paired domain regress
 and service admission-refusal test keep observation separate from effect authority;
 they do not qualify a native adapter.
 
+## Choice of the update
+
+`domain/selection` holds the rules that choose an update: version order and
+channel, the release list and its pages, the exact names, addresses and sizes of
+a release's files, the release manifest and its later formats, the published
+manifest of the installed release itself, and a ready package that an older Farol
+saved. `Search` names one document after another and is given each answer, so it
+does no request; `Readmit` judges a record that its reader decoded. The install swap
+reads its manifest through the same rules and narrows them.
+
+The app searches with these rules. The supervised route, which runs while the app
+is closed and has no core, still uses `src/modules/release/app/github-release.ts`,
+and the desktop reads the saved manifest of a kept package itself. Both sides
+replay one
+[table of cases](../../../../tests/fixtures/release-selection-cases.json), which
+is no evidence of a live GitHub answer or a package.
+
+`services/search` runs a search over `infra/clients/host`, the HTTPS client.
+Each document is asked for once, without a proxy, a kept connection or a retry; a
+release's file may come by one redirect to GitHub's asset host. Only the system's
+certificates are trusted: while `SSL_CERT_FILE` or `SSL_CERT_DIR` is set no request
+is made, because Go would take its trust from them. `services/download` writes an
+archive through `infra/native/stage` into `github-updates/<uuid>.zip` of a private
+directory, as the desktop's transport does:
+
+| End                                                                    | What stays                                                                |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Refused before the first byte of the body                              | no file                                                                   |
+| Complete, of the exact size and digest, synced                         | the archive, mode 0600                                                    |
+| Cut, cancelled, out of time or room, too large, another size or digest | the file, emptied                                                         |
+| The file or its folder was replaced, or could not be emptied or closed | unknown; nothing is removed                                               |
+| The process was killed                                                 | the part that was written; it is never continued or taken for the archive |
+
+The engine starts without those two variables (`engineEnvironment` of the desktop's
+bridge). Both transports replay one
+[table of requests](../../../../tests/fixtures/release-transport-cases.json) over
+a local TLS server.
+
+`services/verify` turns a kept archive into a verified package, through
+`infra/native/verification`. It works as the desktop's verifier does: the archive
+is read to its end and stays open, a private `farol-update-verify-*` folder gets a
+`lease.json`, and two processes of the running installation do the work in it. The
+reviewed extractor, pinned by its digest, unpacks the archive; the content verifier
+measures the bundle. `domain/verification` judges both against the release. Both
+stay processes, so that a crash, a hang or an exhausted memory ends there. A child
+that was killed and is not known to have ended leaves its folder and an unknown
+outcome.
+
+`Cleanup` removes the folders of ended processes by the rules of `domain/lease`.
+One goes only if it is a private folder of this user in the update root or in the
+folder of a download, its lease holds together, and its owner and every child it
+names have ended. One that holds nothing, not even a lease, goes at once. A lease
+that announces a child without naming it stays, whatever its age. Everything that stays is reported with its cause, and a cleanup that did
+not see everything says so.
+
+The desktop's own verifier serves only the supervised route now. It and Go replay one
+[table of extractions](../../../../tests/fixtures/release-extraction-cases.json):
+the text of a lease, what a cleanup does with each folder, and which packages are
+taken. No real package and no real content verifier runs in it.
+
+## The update from its release to the offer
+
+`services/delivery` is the one owner of an update from the release that was found
+to the offer to restart. It composes the search, the archive and the package above
+through capability ports and keeps the records of `infra/repos/delivery`:
+
+| Work        | What it does                                                                                                                                           |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `cleanup`   | removes what ended processes left unpacked; the first work of a start                                                                                  |
+| `reconcile` | ends the download of an ended engine, if `cleanup` and a second one saw everything and kept nothing in its folder; then records it as interrupted      |
+| `find`      | searches, and keeps what it found for `download`                                                                                                       |
+| `download`  | writes `download-pending.json`, makes the private `download-<id>` folder, brings the archive and judges its package; a known failure removes all of it |
+| `retain`    | writes `ready.json` and only then removes `download-pending.json`                                                                                      |
+| `verify`    | judges a kept archive again, at a start and at Restart                                                                                                 |
+| `discard`   | removes the unpacked package. One that is not known to be gone leaves `package-cleanup-pending.json`                                                   |
+| `reclaim`   | empties a kept archive that the installed release no longer needs                                                                                      |
+
+The records and folders keep their form, so an older Farol reads what this one
+left and the other way round. The producer in `download-pending.json` is the
+engine. It has ended only when `ps` knows no such process: another engine at work,
+even a second one over the same profile, keeps its download.
+
+`desktop/delivery` serves it as `release.delivery.begin`, `wait` and `cancel`,
+because a download outlives the fifteen seconds of a request. `begin` names one
+work and its body and answers its identity; a second work while one runs is refused
+`update_delivery_busy`. `wait` answers the state when the work ended, when its
+progress moved, or at its deadline, and changes nothing. `cancel` ends what is on
+the network, for good; a package that arrived is judged to its end. A failure says
+its code, a reason, and `unknown` where what is on disk was not established.
+`apps/desktop/update/delivery.ts` is its one caller. It names the extractor, the
+content verifier and Electron in the captured image of the running application, and
+Go measures that image again before it starts them. A work whose answer was lost is
+never begun again: the engine of the next start judges what it left.
+
+The desktop keeps what follows the click on Restart: the copy beside the slot, the
+binding, the helper and Quit. It also keeps the update's operation in `ready.json`.
+
 ## Updater state machine
 
 `domain/update` is the whole TypeScript updater controller as a reducer:
@@ -105,6 +203,13 @@ nothing is sent without present consent.
 
 It also publishes the same transfer counts once, where TypeScript publishes each
 repeat of the final count.
+
+A refused search or download may name the end of the limit it met (`retryAt`).
+Until then no check asks anything, the owner's own included, and the failed view
+carries the time. The limit is one lifetime's, like the timer's interval. A ready
+view says `installsByItself` while the timer will install it: the choice covers
+installing, Later was not chosen in this lifetime, and a block, if any, precedes
+installer dispatch. The class no longer says it.
 
 The Go test also names the rows that belong to a later decoder, because their
 values have no Go type. The table is also replayed through the service, with the
@@ -171,7 +276,9 @@ effect of its chain left something that only this one was to finish:
 | writing a preference    | nothing                                                                        | refused `UPDATE_AUTOMATIC_`/`QUIT_PREFERENCE_UNAVAILABLE` | unknown `..._PREFERENCE_OUTCOME_UNKNOWN`, may still land |
 
 The codes are existing ones. The rules decide what follows: for example a lost
-publication of a confirmed retention makes it unknown.
+publication of a confirmed retention makes it unknown. The desktop's driver leaves
+the same states, except that a search and the reading of a choice leave nothing
+unknown there: it then asks for a restart ([lost channel](#driver)).
 
 ## Desktop methods
 
@@ -180,8 +287,9 @@ its methods: `release.update.` followed by `open` (initialize), `status`,
 `check`, `manual`, `scheduled`, `download`, `skip`, `later`, `prepare`,
 `restart`, `confirm`, `restore`, `acknowledge`, `automatic`, `onquit`, `quit`,
 `close`, `next`, `answer` and `progress`. Bodies and answers are the closed
-`ReleaseUpdate*` shapes of the protocol schema. Nothing about updates is written
-by Go.
+`ReleaseUpdate*` shapes of the protocol schema. The service writes nothing itself;
+[the update's own records](#the-update-from-its-release-to-the-offer) have another
+owner.
 
 **Open.** `open` names the optional ports the desktop has and builds the one
 service of the core lifetime; nothing runs before it, and every other method is
@@ -237,6 +345,73 @@ a successor reads.
 
 ## Desktop driver
 
+### Who decides
+
+Go, always: `createInstalledUpdateRuntime` (`apps/desktop/update/runtime.ts`)
+gives the effects to the driver and nothing else. There is no second judge and
+no flag. The updater is made after startup launched the core and keeps that one
+until it is lost. A run without a core (none built, or startup did not reach it)
+and a lost core leave updates `unavailable` `UPDATE_RESTART_REQUIRED`
+([lost channel](#driver)); the window then names the way out, a restart and after
+that the releases page. An engine that refuses to start closes the app before any
+window, and that box names the same page.
+
+Once another engine took the lost one's place and works, the updater begins again
+over it as at a launch: `open`, then recovery from the records on disk. It asks
+nothing again for the lost one and does so only where that one left nothing open.
+The driver knows this for certain: every effect runs in the desktop's process,
+through its ports, so what Go asked and the driver did not take never ran. Updates
+stay off until Farol restarts where, at the loss,
+
+- an effect was held, or answered and not yet seen in a view, a search included:
+  its port may still be running;
+- a command, a Quit or a close was without its reply;
+- a hand-off was accepted, a notice write was abandoned, or the shown view or a
+  choice held an unknown outcome;
+- Later had been chosen for a ready package, or a final block held it (one that
+  `updateBlockRepeats` of the contract does not name, the same set as Go's
+  `retryable`). Only the lost core knew either: the timer, or a Quit with consent,
+  would hand the package over after all.
+
+What the window then shows, what a command of the owner gets and how a Quit ends:
+
+| Left by the loss                                       | View                                              | Owner's command | Close       |
+| ------------------------------------------------------ | ------------------------------------------------- | --------------- | ----------- |
+| nothing, a search, or the reading of a choice          | `unavailable` `UPDATE_RESTART_REQUIRED`           | refused         | confirmed   |
+| the write of a choice                                  | the same, with the choice unknown                 | refused         | unconfirmed |
+| the write of a notice                                  | the release or failure, with the notice unknown   | refused         | unconfirmed |
+| a transfer, an import, Skip, Later, recovery, hand-off | `failed` with the code of the "handed out" column | refused         | unconfirmed |
+| a hand-off that Go took                                | `applying`                                        | refused         | unconfirmed |
+
+Refused is `UPDATE_RESTART_REQUIRED`, whatever the view: the host answers it with
+that `unavailable` view and leaves the published one, so no window settles the
+command as applied. The timer's own check is not a command and refuses nothing.
+
+The next lifetime has the same ports, so what they hold as unknown stays unknown.
+Go also held the end of a limit in memory. Until that time the driver answers a
+search with the refusal GitHub gave and asks no port, so the next core learns the
+limit too.
+Records, verifier, helper, lease and packaged entries are shared with older
+builds, so a rollback is an older build.
+
+The supervised route (`createSupervisedInstalledUpdateRuntime`) runs with the app
+closed, so it has no core to ask, and alone gives the effects to the class.
+
+**Quit.** Preparation asks the owner while the core lives. In Quit's collection
+the core closes only after the updater's close, and its own close first waits
+for every updater request that is out (`apps/desktop/bridge/channel.ts`). The
+core is killed five seconds after its input closes: by then Go has answered and
+the desktop has done what Go asked. The updater's close has until the drain
+deadline less two waits that follow it: the last flush of the operations log (1
+second) and the core's own close at its longest (`CORE_CLOSE_LIMIT_MS`, 23
+seconds: the drain or retirement reply, the ACK and the child's end). That is
+about 34 seconds after Quit began; the drain already keeps the Quit record's
+time apart. Past that the updater is cut off: the channel takes no more
+requests, the core's close does not wait for a held poll, and Quit is recorded as
+not drained.
+
+### Driver
+
 `apps/desktop/bridge/update.ts` is the client of those methods. It offers the
 public methods of `InstalledUpdater` and performs the effects through the same
 ports, declared in `contract/updater.ts` and held equal to the ones of
@@ -256,11 +431,16 @@ shape is unknown `UPDATE_QUIT_PREFERENCE_ACK_MISMATCH`.
 
 **Lost channel.** A lost pipe, a reply `update_unavailable` or an answer that was
 not taken ends the driver. Nothing is sent or performed again, running ports are
-left to finish, `cancelPending` is asked once, and an effect that was held, or
+left to finish, `cancelPending` is asked once (at the close, where the ports may
+still serve a next lifetime), and an effect that was held, or
 answered and not yet seen in a view, leaves the unknown state of the "handed
-out" column above. Never `idle` or `refused`. A helper's acceptance counts once
-Go took the answer: from then on the view stays `applying`, and before that the
-hand-off is unknown.
+out" column above, except for reads. Never `idle`. A helper's acceptance counts
+once Go took the answer: from then on the view stays `applying`, and before that
+the hand-off is unknown. A channel lost before Go asked for any effect left
+nothing unknown at all. Where no hand-off was accepted and the view holds no
+outcome to reconcile, the view becomes `unavailable` `UPDATE_RESTART_REQUIRED`
+([table](#who-decides)); where moreover nothing is unknown, a window opened
+afterwards binds to it. Every later command is refused with that code.
 
 **Commands** that outlive their request are never sent again: `status` is watched
 until nothing is held and Go rests, or the owner is closing. `close` and `quit`
@@ -274,7 +454,8 @@ confirmed one.
 Where it differs from `InstalledUpdater`, besides the rules' own differences:
 
 - the reads show what Go last published or answered, so they follow a command by
-  a round trip; only the hand-off is unsafe at once;
+  a round trip; only the hand-off is unsafe at once. The host therefore answers
+  `notice-seen` with the owner's view rather than the last published one;
 - a command behind an ordered one waits for that reply, at most the fifteen
   seconds of its deadline, before it reaches Go;
 - a Quit past its deadline, or without a clock, is answered before consent and
@@ -301,7 +482,8 @@ from the real adapter (`release-update-wire.json`, written again with `-record`)
   additional work. Raw adapter error text must never become a presentation
   error.
 - Close cancels only network requests and waits for the issued durable operation.
-  A completed verified download still reaches Retain after Close. Caller wait
+  A completed verified download still reaches Retain after Close, at Quit only
+  if it completes before the updater's [cutoff](#who-decides). Caller wait
   expiry returns uncertainty; it cannot claim cleanup or helper termination.
   Retain owns its original bounded native budget, never a refreshed hop deadline.
 - Helper absence requires a fresh observation of the exact recorded PID. A present
@@ -349,10 +531,10 @@ See the [native boundary](native.md) and [first-install/adoption contract](adopt
 
 | Current owner/source                                                | Prepared destination and remaining deletion exit                                                                                                                                                                                                                                                                                                                                                                              |
 | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/modules/release/app/installed.ts`                              | `domain/update` + `app/services/update`; preserve status/check/later/restart/recover/rollback and Close cases. The generated bridge carries the service's commands and effects and `apps/desktop/bridge/update.ts` drives them; the runtime has to construct it before the TS controller leaves the active route.                                                                                                             |
-| `apps/desktop/update/runtime.ts`                                    | Native journal/retention, work-admission and crash adapters remain pending. Current ready/download/restore/receipt schemas, durable write windows and same-child evidence must pass physical disposable parity before removing this slice.                                                                                                                                                                                    |
+| `src/modules/release/app/installed.ts`                              | `domain/update` + `app/services/update` decide in the app. The class leaves when the supervised route does, or asks a core too.                                                                                                                                                                                                                                                                                               |
+| `apps/desktop/update/runtime.ts`                                    | Search, download, extraction, verification, their records and the cleanup of a start moved to `services/delivery`; the same steps stay here for the supervised route. The hand-off, work-admission and crash adapters remain pending. Current ready/download/restore/receipt schemas, durable write windows and same-child evidence must pass physical disposable parity before removing this slice.                          |
 | `resources/native/update_helper.py`                                 | Go install/exchange/restore implementation is selected by the desktop (no Python fallback); this file is no longer dispatched and leaves the package only under the [bridge rule](../../../installed-update-helper.md#retiring-the-python-helper-bridge-rule). Preserve no-follow descriptors, exact accepted pair, lease, normal Quit ACK, atomic swap and one-shot launch journal; native/package parity precedes deletion. |
-| `src/modules/release/app/github-release.ts` + domain release policy | Discovery/eligibility/manifest compatibility remain pending. Keep the current alpha version/build ordering, provenance, bounded download and reverified-package cases.                                                                                                                                                                                                                                                        |
+| `src/modules/release/app/github-release.ts` + domain release policy | The app uses `domain/selection`; this file serves the supervised route only and leaves with it. Keep the current alpha version/build ordering, provenance, bounded download and reverified-package cases.                                                                                                                                                                                                                     |
 
 Preparation's policy doubles correspond to existing
 `tests/unit/installed-updater.test.ts` intentions; its symbolic crash vectors
