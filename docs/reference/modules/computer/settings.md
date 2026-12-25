@@ -50,12 +50,12 @@ stopped document of an original stop has no method: the [drain](authority.md)
 publishes it in Go.
 
 `change` reads only what the desktop records itself: the general settings, the
-setup's progress, the ChatGPT observation, the choice of the client and the app,
-the challenge and what a Codex check found. Every other kind is refused with
+setup's progress, the ChatGPT observation, the choice of the client and the app
+and what a Codex check found. Every other kind is refused with
 `SETTINGS_INPUT_INVALID` and reaches the rule through its owner in Go: a change
 of the authority through `computer.authority.change`, the key and the check
-record through [custody](connector.md), a runtime through the connection. A new
-kind is refused until this list admits it.
+record through [custody](connector.md), a runtime and the challenge of its start
+through the connection. A new kind is refused until this list admits it.
 
 `publish` withdraws and publishes under the [reservation](authority.md) that a
 start of the connector takes. The core of a connector serves only the publication

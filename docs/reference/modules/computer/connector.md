@@ -914,6 +914,13 @@ named (`domain/connector/begin.go`):
 | The retained proof is over another folder than the check                            | `CONNECTION_CHECK_OWNER_CHANGED`        |
 | There is no proof, and the saved challenge is not the one of the running start      | `CONNECTION_CHECK_ALREADY_ATTEMPTED`    |
 
+A Full check in ChatGPT asks the same through `contracts/connection`, and Chat
+stores no attempt when it is refused
+([one-shot operations](../chat/oneshot.md#deep-test-and-connection-test)). Its
+answer names the app, the runtime and the generations. The last two causes are of a
+Ping alone: a Full check confirms nothing, so it may be sent without a folder, a
+proof or a challenge that is still open.
+
 The folder of a check is the verified one, else the one verified last while it is
 still approved, else the first approved one. The preparation takes it from the
 settings and not from the request.

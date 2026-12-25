@@ -107,15 +107,26 @@ account.
 asks Go three times: `chat.check.begin`, `chat.check.intent` and
 `chat.check.finish`.
 
-| step                                                            | owner       | a kill after it leaves                                  |
-| --------------------------------------------------------------- | ----------- | ------------------------------------------------------- |
-| the page, the connector, the settings, the challenge, two lanes | desktop     | at most a challenge in the settings                     |
-| record the check, then write its message                        | Go `begin`  | `prepared`: the start gives it up                       |
-| drive the page                                                  | desktop     | the same                                                |
-| record the intent, asked by the page before its click           | Go `intent` | `dispatch_intent`: the start retains an unknown outcome |
-| the last look and the click                                     | desktop     | the same, sent or not                                   |
-| keep the result, by whether the intent was recorded             | Go `finish` | `result_retained`: shown by the next start              |
-| the owner acknowledges (`chat.operation.acknowledge`)           | Go          | `delivery_acknowledged`                                 |
+| step                                                                       | owner       | a kill after it leaves                                  |
+| -------------------------------------------------------------------------- | ----------- | ------------------------------------------------------- |
+| the settings can be read, the page, two lanes                              | desktop     | nothing                                                 |
+| whether the connector can carry the check                                  | Go `begin`  | nothing                                                 |
+| record the check, then write its message                                   | Go `begin`  | `prepared`: the start gives it up                       |
+| drive the page                                                             | desktop     | the same                                                |
+| ask that again, then record the intent, asked by the page before its click | Go `intent` | `dispatch_intent`: the start retains an unknown outcome |
+| the last look and the click                                                | desktop     | the same, sent or not                                   |
+| keep the result, by whether the intent was recorded                        | Go `finish` | `result_retained`: shown by the next start              |
+| the owner acknowledges (`chat.operation.acknowledge`)                      | Go          | `delivery_acknowledged`                                 |
+
+`begin` asks Computer through its published `contracts/connection`, and is refused
+by the first cause of
+[a connection check](../computer/connector.md#why-a-connection-check-may-not-begin)
+before anything is stored, so the same click may be made again. It is refused as
+changed (`CONNECTOR_APP_VERIFICATION_STATE_CHANGED`) when the app it names is not
+the chosen one; without a chosen app the desktop names `-`. `intent` is refused the
+same way when the connection is no longer the one the check began over: the check
+then ends as one that sent nothing. The settings are only read. The desktop makes
+no challenge, because a running connector answers only the one of its start.
 
 An intent that may be stored permits no Send and is given no result: the next
 start reads it. After such an answer, or a result that was not kept, neither Go
