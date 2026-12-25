@@ -22,9 +22,12 @@ that no method gives today, so each begins with a change of the wire.
 | ----------------------------------- | ----------------------------------- | ----------------------- | ------------------------------------------------------- |
 | What stands in the way of an update | `host/admission.ts` `updateBlocker` | Yes, an installed build | The holds of `admission`; the desktop adds its own work |
 
-The binding rules exist on both sides until the second row moves:
-`tests/fixtures/app-scope-cases.json` is replayed by both, so that they cannot
-drift apart.
+Two binding rules exist on both sides. `connectorAppBindingCurrent` tells
+`connector/check.ts` whether a Ping over a folder that is not verified is still
+about the same connection, and `separateAppVerificationScopeCurrent` tells the
+window whether to offer the separate check; Go judges for itself before anything
+is sent. `tests/fixtures/app-scope-cases.json` is replayed by both sides, so that
+they cannot drift apart.
 
 ## Configuration
 
