@@ -81,7 +81,11 @@ async function launch() {
   // A startup the application refuses says why on its own output only.
   child.stderr?.pipe(process.stderr, { end: false });
   const terminal = once(child, "exit");
-  activeInstance = { child, terminal };
+  activeInstance = {
+    child,
+    terminal,
+    userData: desktopIdentity("dev", appData).userData,
+  };
   page = await application.firstWindow();
   const deadline = Date.now() + 20000;
   while (true) {
@@ -311,6 +315,10 @@ try {
   );
   report.cleanup =
     "both exact hidden Electron instances exited 0; disposable profile retained as local evidence";
+} catch (error) {
+  // Closing may fail as well, and would then hide what failed first.
+  console.error(error);
+  throw error;
 } finally {
   if (application) {
     await close(activeInstance);

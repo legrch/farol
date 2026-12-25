@@ -22,6 +22,7 @@ import {
 import { createBuildIdentity } from "../../../tooling/build-identity-contract.mjs";
 import { GEIST_RESOURCES } from "../../../tooling/font-contract.mjs";
 import { NATIVE_SAFE_OPEN_HELPER } from "../../../tooling/native-helper-contract.mjs";
+import { WITNESS_HARNESS_ENTRIES } from "../../../tooling/exact-package-witness-inputs.mjs";
 import { sourceIdentity } from "../../../tooling/source-identity.mjs";
 import { LINUX_APP, linuxLock } from "./layout.mjs";
 
@@ -110,6 +111,9 @@ export async function buildLinuxApp(root = repository) {
     platform: "browser",
     target: ["chrome145"],
   });
+  // What a witness joins from the tooling is in the ledger, as in production.
+  for (const entry of WITNESS_HARNESS_ENTRIES)
+    await bundle({ ...node, entryPoints: [entry], write: false });
   // Only to learn what the host reads; it is written after the declarations.
   await desktop(null, null, { write: false });
 

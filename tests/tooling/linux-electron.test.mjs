@@ -543,6 +543,10 @@ describe("the Linux test application's sources", () => {
     ).toEqual([]);
   });
 
+  it("include what the witness joins from the tooling", () => {
+    expect(text).toMatch(/of WITNESS_HARNESS_ENTRIES\)\s+await bundle\(/u);
+  });
+
   it("stamp the build id where the production build does", () => {
     const symbol = "apps/engine/boot.BuildID";
     expect(text).toContain(symbol);

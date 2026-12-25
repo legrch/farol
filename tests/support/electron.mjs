@@ -22,6 +22,16 @@ export function keepDictionaryLocal(app, platform = process.platform) {
   );
 }
 
+// The application opens the provider's page by itself. A journey signs in
+// nowhere, so on Linux no outside name resolves; loopback stays.
+export function keepNamesLocal(app, platform = process.platform) {
+  if (platform !== "linux") return;
+  app.commandLine.appendSwitch(
+    "host-resolver-rules",
+    "MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1",
+  );
+}
+
 // A lane passes on the hosted runner with only its `LINUX_ELECTRON_` lines
 // kept, so what did not run there is named on one of those.
 export function notRunLine(rows) {

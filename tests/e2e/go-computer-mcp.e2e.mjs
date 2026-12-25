@@ -361,15 +361,24 @@ try {
         ? "passed-native-package-go-shell-git"
         : "passed-native-mcp-go-adapter";
   }
-} catch {
+} catch (error) {
   report.status = "failed";
   // Assertion messages can contain complete boundary values. Persist only the
   // classified entry failure; raw exception content never enters diagnostics.
   report.error = report.journeyError ?? "WITNESS_HARNESS_FAILED";
   process.exitCode = 1;
   // A hosted log keeps only the output; the classified report says where.
+  // A refused input is named by its repository path alone.
   if (testedApplication)
-    process.stderr.write(`${JSON.stringify(report.journey ?? {})}\n`);
+    process.stderr.write(
+      `${JSON.stringify({
+        ...report.journey,
+        refusedInputs:
+          String(error?.message).match(
+            /CANDIDATE_SOURCE_MISMATCH:[\w./@-]+/gu,
+          ) ?? [],
+      })}\n`,
+    );
 } finally {
   await fs.writeFile(
     path.join(output, "report.json"),

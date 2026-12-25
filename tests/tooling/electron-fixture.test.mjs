@@ -4,6 +4,7 @@ import {
   cancellable,
   displayEnvironment,
   keepDictionaryLocal,
+  keepNamesLocal,
 } from "../support/electron.mjs";
 
 describe("hidden Electron fixture support", () => {
@@ -26,6 +27,17 @@ describe("hidden Electron fixture support", () => {
     app.emit("session-created", created);
     expect(created.setSpellCheckerDictionaryDownloadURL).toHaveBeenCalledWith(
       expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+\/$/u),
+    );
+  });
+
+  it("resolves no outside name on Linux", () => {
+    const app = { commandLine: { appendSwitch: vi.fn() } };
+    keepNamesLocal(app, "darwin");
+    expect(app.commandLine.appendSwitch).not.toHaveBeenCalled();
+    keepNamesLocal(app, "linux");
+    expect(app.commandLine.appendSwitch).toHaveBeenCalledExactlyOnceWith(
+      "host-resolver-rules",
+      "MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1",
     );
   });
 
