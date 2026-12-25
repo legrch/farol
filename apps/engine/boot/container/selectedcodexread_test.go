@@ -18,7 +18,6 @@ import (
 	"time"
 
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
@@ -832,9 +831,11 @@ func TestAClosingRunWithdrawsBeforeItEndsTheRead(t *testing.T) {
 	if read, listed := h.read(), h.list(); read.Status != "ok" || listed.Status != "ok" {
 		t.Fatal(read, listed)
 	}
+	// What every read and every task call is granted from. The fence's active bit is
+	// no part of it: only a bound conversation sets that, and none is bound here.
 	serving := func() bool {
-		out, err := h.run.ingress.root.Active(context.Background(), publication.ActiveQuery{Fence: envelope.Uint(h.run.ingress.receipt().Fence)})
-		return err == nil && out.Active
+		_, err := h.run.ingress.currentCodexAuthority(context.Background(), "codex", h.source.input.ScratchRoot)
+		return err == nil
 	}
 	if !serving() {
 		t.Fatal("nothing was served before the end")
