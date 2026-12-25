@@ -25,8 +25,8 @@ that no method gives today, so each begins with a change of the wire.
 Two binding rules exist on both sides. `connectorAppBindingCurrent` tells
 `connector/check.ts` whether a Ping over a folder that is not verified is still
 about the same connection, and `separateAppVerificationScopeCurrent` tells the
-window whether to offer the separate check; Go judges both again before anything
-happens. `tests/fixtures/app-scope-cases.json` is replayed by both sides, so that
+window whether to offer the separate check; Go judges for itself before anything
+is sent. `tests/fixtures/app-scope-cases.json` is replayed by both sides, so that
 they cannot drift apart.
 
 ## Configuration
