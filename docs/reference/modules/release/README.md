@@ -68,6 +68,21 @@ and `restore`) and `docs/installed-update-runtime.md`. The paired domain regress
 and service admission-refusal test keep observation separate from effect authority;
 they do not qualify a native adapter.
 
+## Choice of the update
+
+`domain/selection` holds the rules that choose an update: version order and
+channel, the release list and its pages, the exact names, addresses and sizes of
+a release's files, the release manifest and its later formats, the published
+manifest of the installed release itself, and a ready package that an older Farol
+saved. `Search` names one document after another and is given each answer, so it
+does no request; `ReadKept` judges a record that it is given. The install swap
+reads its manifest through the same rules and narrows them.
+
+The desktop still decides with `src/modules/release/app/github-release.ts`:
+nothing in the app calls `Search` or `ReadKept` yet. Both sides replay one
+[table of cases](../../../../tests/fixtures/release-selection-cases.json), which
+is no evidence of a live GitHub answer or a package.
+
 ## Updater state machine
 
 `domain/update` is the whole TypeScript updater controller as a reducer:
@@ -434,7 +449,7 @@ See the [native boundary](native.md) and [first-install/adoption contract](adopt
 | `src/modules/release/app/installed.ts`                              | `domain/update` + `app/services/update` decide in the app. The class leaves when the supervised route does, or asks a core too.                                                                                                                                                                                                                                                                                               |
 | `apps/desktop/update/runtime.ts`                                    | Native journal/retention, work-admission and crash adapters remain pending. Current ready/download/restore/receipt schemas, durable write windows and same-child evidence must pass physical disposable parity before removing this slice.                                                                                                                                                                                    |
 | `resources/native/update_helper.py`                                 | Go install/exchange/restore implementation is selected by the desktop (no Python fallback); this file is no longer dispatched and leaves the package only under the [bridge rule](../../../installed-update-helper.md#retiring-the-python-helper-bridge-rule). Preserve no-follow descriptors, exact accepted pair, lease, normal Quit ACK, atomic swap and one-shot launch journal; native/package parity precedes deletion. |
-| `src/modules/release/app/github-release.ts` + domain release policy | Discovery/eligibility/manifest compatibility remain pending. Keep the current alpha version/build ordering, provenance, bounded download and reverified-package cases.                                                                                                                                                                                                                                                        |
+| `src/modules/release/app/github-release.ts` + domain release policy | The rules of discovery, eligibility and manifests are ready in `domain/selection`; the desktop does not ask them yet. Keep the current alpha version/build ordering, provenance, bounded download and reverified-package cases.                                                                                                                                                                                               |
 
 Preparation's policy doubles correspond to existing
 `tests/unit/installed-updater.test.ts` intentions; its symbolic crash vectors
