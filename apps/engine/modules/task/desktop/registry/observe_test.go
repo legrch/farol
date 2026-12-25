@@ -35,13 +35,10 @@ func TestObserveRoundTripsEveryFact(t *testing.T) {
 	if got := observe(`"conversation":{}`).ConversationUrl; got != nil {
 		t.Fatal(*got)
 	}
-	started := observe(`"agentStart":` + agentBody).Agent
+	started := observe(`"agent":{"summary":` + agentBody + `}`).Agent
 	if started == nil || started.Phase != "running" || *started.Observation != "current" || !started.ResultAvailable ||
 		started.ParentDelivery != "pending" || started.WorkspaceEnforcement != "verified" || started.AssignmentBindingSha256 == nil {
 		t.Fatalf("%+v", started)
-	}
-	if again := observe(`"agent":{"summary":` + agentBody + `}`).Agent; !reflect.DeepEqual(again, started) {
-		t.Fatalf("%+v", again)
 	}
 	if got := observe(`"agent":{}`).Agent; got != nil {
 		t.Fatalf("%+v", got)
@@ -62,9 +59,9 @@ func TestObserveRoundTripsEveryFact(t *testing.T) {
 	h.refused("task.registry.observe", h.of(`{"taskId":"t","conversation":{"url":"chatgpt.com"}}`), "TASK_COMMAND_INVALID")
 }
 
-func TestObserveRefusesWhatTheTaskAlreadyHolds(t *testing.T) {
+func TestATaskWithARunningAgentIsNotClosed(t *testing.T) {
 	h := opened(t)
 	h.change("task.registry.admit", `{"origin":"thread","threadId":"t","epoch":"1"}`)
-	h.change("task.registry.observe", h.of(`{"taskId":"t","agentStart":`+agentBody+`}`))
-	h.refused("task.registry.observe", h.of(`{"taskId":"t","agentStart":`+agentBody+`}`), "AGENT_ALREADY_RUNNING")
+	h.change("task.registry.observe", h.of(`{"taskId":"t","agent":{"summary":`+agentBody+`}}`))
+	h.refused("task.registry.close", h.of(`{"taskId":"t"}`), "AGENT_ALREADY_RUNNING")
 }

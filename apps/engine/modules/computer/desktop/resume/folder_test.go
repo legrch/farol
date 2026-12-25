@@ -108,9 +108,8 @@ func (c connectorOwner) StopIdle(context.Context) (bool, error) {
 
 type admissions struct{ a *around }
 
-func (d admissions) Closed() bool        { return false }
-func (d admissions) AgentActive() bool   { return d.a.agent }
-func (d admissions) SetAgentActive(bool) {}
+func (d admissions) Closed() bool      { return false }
+func (d admissions) AgentActive() bool { return d.a.agent }
 
 // The folder owner's ports.
 type browser struct {

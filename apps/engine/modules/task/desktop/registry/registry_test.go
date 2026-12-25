@@ -280,7 +280,6 @@ func TestAfterDrainNewWorkIsRefusedAndResultsAreTaken(t *testing.T) {
 	for _, method := range []string{"admit", "begin", "launch", "edit", "close"} {
 		h.refused("task.registry."+method, h.of(valid["task.registry."+method]), "TASK_OPERATION_IN_PROGRESS")
 	}
-	h.refused("task.registry.observe", h.of(`{"taskId":"t","agentStart":{"phase":"running","workspaceId":"w","parentDelivery":"not_applicable","workspaceEnforcement":"not_applicable","resultAvailable":false}}`), "TASK_OPERATION_IN_PROGRESS")
 	var ticket wire.TaskRegistryTicket
 	h.ok("task.registry.cancel", h.of(valid["task.registry.cancel"]), "TaskRegistryTicket", &ticket)
 	h.change("task.registry.cancelled", `{"ticket":"`+ticket.Ticket+`","epoch":"1","result":"cancelled"}`)

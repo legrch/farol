@@ -108,42 +108,6 @@ func TestContextSummaryIsStoredOnItsTask(t *testing.T) {
 	refused(t, r, ErrValue)(r.SetContext("task-1", context))
 }
 
-func TestStartAgentLetsOneAgentOweAResult(t *testing.T) {
-	r := admit(t, Registry{}, 1, 2)
-	start := summary(AgentRunning, DeliveryNone)
-	refused(t, r, ErrMissing)(r.StartAgent("missing", start))
-	refused(t, r, ErrValue)(r.StartAgent("task-1", summary(AgentCompleted, DeliveryNone)))
-	refused(t, r, ErrValue)(r.StartAgent("task-1", AgentSummary{Presence: Cleared}))
-	invalid := start
-	invalid.WorkspaceID = ""
-	refused(t, r, ErrValue)(r.StartAgent("task-1", invalid))
-
-	started := ok(t)(r.StartAgent("task-1", start))
-	if task, _ := started.Task("task-1"); task.Agent != start || started.Revision() != 3 {
-		t.Fatalf("%d %+v", started.Revision(), task)
-	}
-	for _, owed := range []AgentSummary{start, summary(AgentCompleted, DeliveryPending), summary(AgentCompleted, DeliveryNone)} {
-		busy := ok(t)(r.SetAgent("task-1", owed))
-		refused(t, busy, ErrBusy)(busy.StartAgent("task-1", start))
-		refused(t, busy, ErrBusy)(busy.StartAgent("task-2", start))
-	}
-	for _, done := range []AgentSummary{summary(AgentCompleted, DeliveryAcknowledged), summary(AgentFailed, DeliveryNone), summary(AgentCancelled, DeliveryNone)} {
-		free := ok(t)(r.SetAgent("task-1", done))
-		ok(t)(free.StartAgent("task-1", start))
-		ok(t)(free.StartAgent("task-2", start))
-	}
-}
-
-func TestAnUnknownAssignmentIsNeverStartedOver(t *testing.T) {
-	r := ok(t)(admit(t, Registry{}, 1, 2).SetAgent("task-1", summary(AgentUnknown, DeliveryPending)))
-	refused(t, r, ErrUnresolved)(r.StartAgent("task-1", summary(AgentRunning, DeliveryNone)))
-	// Another task's Agent is not held back by it, and then comes first.
-	r = ok(t)(r.StartAgent("task-2", summary(AgentRunning, DeliveryNone)))
-	refused(t, r, ErrBusy)(r.StartAgent("task-1", summary(AgentRunning, DeliveryNone)))
-	// What the Agent's owner observes still replaces it.
-	ok(t)(r.SetAgent("task-1", summary(AgentCompleted, DeliveryAcknowledged)))
-}
-
 func TestConversationURLIsStoredWithoutARevisionStep(t *testing.T) {
 	r := admit(t, Registry{}, 1)
 	next := ok(t)(r.SetConversation("task-1", "  https://chatgpt.com/c/a\n "))

@@ -15,8 +15,6 @@ const (
 	PinTask      Verb = "pin"
 	CloseTask    Verb = "close"
 	CancelTask   Verb = "cancel"
-	// AgentTask starts or rejoins a native Agent; its own checks follow.
-	AgentTask Verb = "agent"
 	// ThreadTurn admits the page of a Codex host thread's turn.
 	ThreadTurn Verb = "thread"
 )
@@ -59,8 +57,6 @@ const (
 	// RemoveStep saves that the task is gone. Nothing after it may run unless
 	// it is proven.
 	RemoveStep Step = "remove"
-	// InputStep removes the Agent input the desktop keeps for the task.
-	InputStep Step = "input"
 	// ContextStep deletes the task's private context.
 	ContextStep Step = "context"
 	// RouteStep disposes of the task's page.
@@ -69,7 +65,8 @@ const (
 	OpenStep Step = "open"
 	// SurfaceStep runs a thread's turn on the page it has.
 	SurfaceStep Step = "surface"
-	// AgentStep stops the task's native Agent.
+	// AgentStep records that what became of the Agent an earlier version gave
+	// the task is not known.
 	AgentStep Step = "agent"
 	// TurnStep cancels the turn Go runs; PageStep the page's own work.
 	TurnStep Step = "turn"
@@ -117,8 +114,6 @@ func (r Registry) Steps(c Command) ([]Step, error) {
 		return nil, ErrUnwritable
 	}
 	switch c.Verb {
-	case AgentTask:
-		return nil, nil
 	case CreateTask:
 		switch {
 		case !c.Ready:
@@ -142,15 +137,13 @@ func (r Registry) Steps(c Command) ([]Step, error) {
 			return nil, ErrMissing
 		}
 		// Private state goes only once the removal is saved.
-		return []Step{RemoveStep, InputStep, ContextStep, RouteStep}, nil
+		return []Step{RemoveStep, ContextStep, RouteStep}, nil
 	case CancelTask:
 		switch {
 		case !found:
 			return nil, ErrMissing
-		case task.Agent.Presence == Reported && task.Agent.Phase == AgentRunning:
-			return []Step{AgentStep}, nil
 		case task.Agent.pending():
-			return nil, ErrBusy
+			return []Step{AgentStep}, nil
 		case !c.Route:
 			return nil, ErrMissing
 		case c.Turn == TurnAdmitting:
@@ -189,5 +182,5 @@ func (r Registry) thread(c Command) ([]Step, error) {
 	if _, live := r.Task(c.Task); live {
 		return []Step{OpenStep}, nil
 	}
-	return []Step{InputStep, ContextStep, OpenStep}, nil
+	return []Step{ContextStep, OpenStep}, nil
 }

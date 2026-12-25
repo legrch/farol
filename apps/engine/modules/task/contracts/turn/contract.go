@@ -140,7 +140,6 @@ var words = []struct {
 	{registry.ErrValue, "TASK_COMMAND_INVALID"},
 	{registry.ErrRevision, owner.ErrUnavailable.Code()},
 	{registry.ErrBusy, "AGENT_ALREADY_RUNNING"},
-	{registry.ErrUnresolved, "AGENT_ASSIGNMENT_OUTCOME_UNKNOWN"},
 }
 
 // classify keeps the difference the consumer needs: a refusal wrote nothing, and

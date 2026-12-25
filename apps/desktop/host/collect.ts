@@ -21,18 +21,6 @@ export type CollectPorts = Readonly<{
   installedUpdates: Readonly<{ close: () => Promise<void> }>;
   /** Every discard of staged attachments this process started. */
   stagingCleanups: Cleanups;
-  takeAgentCheck: () => Readonly<{
-    host: { dispose(): void };
-    client: Closeable;
-  }> | null;
-  takeProductAgent: () => Readonly<{
-    expiryTimer?: NodeJS.Timeout | null | undefined;
-    host: { dispose(): void };
-    client: Closeable;
-  }> | null;
-  takePersistedProductAgentExpiry: () => Readonly<{
-    timer: NodeJS.Timeout;
-  }> | null;
   hostCheckClients: Iterable<Closeable>;
   /** Whether Go was told of this Quit and admits nothing new. */
   told: () => Promise<boolean>;
@@ -104,29 +92,6 @@ export function quitCollect(
         await ports.stagingCleanups.settled();
       },
     });
-    const agentCheck = ports.takeAgentCheck();
-    if (agentCheck) {
-      step("agent-check-host", () => {
-        agentCheck.host.dispose();
-      });
-      closers.push({
-        name: "agent-check",
-        close: () => agentCheck.client.close(),
-      });
-    }
-    const productAgent = ports.takeProductAgent();
-    const persistedExpiry = ports.takePersistedProductAgentExpiry();
-    if (persistedExpiry) clearTimeout(persistedExpiry.timer);
-    if (productAgent?.expiryTimer) clearTimeout(productAgent.expiryTimer);
-    if (productAgent) {
-      step("product-agent-host", () => {
-        productAgent.host.dispose();
-      });
-      closers.push({
-        name: "product-agent",
-        close: () => productAgent.client.close(),
-      });
-    }
     for (const client of ports.hostCheckClients) {
       closers.push({ name: "host-check", close: () => client.close() });
     }

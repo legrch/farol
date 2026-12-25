@@ -2,9 +2,11 @@ package filesystem
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"golang.org/x/sys/unix"
@@ -141,5 +143,49 @@ func TestMutationRootWritableByOthersIsAllowedButForeignOwnerRefused(t *testing.
 	nativeCode(t, err, "WORKSPACE_PATH_REFUSED")
 	if len(f.handles) != 0 || f.work.children["note.md"] != nil {
 		t.Fatal("foreign-owned mutation root wrote or leaked")
+	}
+}
+
+// What can be refused from the request alone is refused before a parent folder
+// is made.
+func TestMutationInjectedRefusalsBeforeAnyEffect(t *testing.T) {
+	for _, c := range []struct {
+		name, code string
+		change     func(*store.MutationRequest) context.Context
+	}{
+		{"content that is not text", "WORKSPACE_INVALID_REQUEST", func(r *store.MutationRequest) context.Context {
+			r.Operation = mutation.Write{RelativePath: "nested/note.md", Content: "\xff"}
+			return context.Background()
+		}},
+		{"cancelled already", "WORKSPACE_MUTATION_CANCELLED", func(*store.MutationRequest) context.Context {
+			ctx, cancel := context.WithCancel(context.Background())
+			cancel()
+			return ctx
+		}},
+		{"more exclusions than are enforced", "WORKSPACE_POLICY_TOO_LARGE", func(r *store.MutationRequest) context.Context {
+			for i := range 64 {
+				r.Workspace.WriteDeniedPaths = append(r.Workspace.WriteDeniedPaths, fmt.Sprintf("excluded-%d", i))
+			}
+			return context.Background()
+		}},
+		{"approved folder without its identity", "WORKSPACE_INVALID_REQUEST", func(r *store.MutationRequest) context.Context {
+			r.Workspace.ApprovedRoot.Inode = ""
+			return context.Background()
+		}},
+		{"root outside the approved folder", "WORKSPACE_INVALID_REQUEST", func(r *store.MutationRequest) context.Context {
+			r.Workspace.ApprovedRoot.Path = "/other"
+			return context.Background()
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			m, f := fakeMutable()
+			r := fakeRequest(mutation.Write{RelativePath: "nested/note.md", Content: "new"})
+			ctx := c.change(&r)
+			_, err := m.Mutate(ctx, r)
+			nativeCode(t, err, c.code)
+			if f.mkdirs+f.links+f.swaps+f.unlinks != 0 || len(f.work.children) != 0 || len(f.handles) != 0 {
+				t.Fatal("a refused write had an effect")
+			}
+		})
 	}
 }

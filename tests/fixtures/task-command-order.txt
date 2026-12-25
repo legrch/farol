@@ -188,12 +188,12 @@ cancel task=running turn=running => agent
 cancel task=running route=0 => agent
 cancel task=running route=0 turn=admitting => agent
 cancel task=running route=0 turn=running => agent
-cancel task=undelivered => AGENT_ALREADY_RUNNING
-cancel task=undelivered turn=admitting => AGENT_ALREADY_RUNNING
-cancel task=undelivered turn=running => AGENT_ALREADY_RUNNING
-cancel task=undelivered route=0 => AGENT_ALREADY_RUNNING
-cancel task=undelivered route=0 turn=admitting => AGENT_ALREADY_RUNNING
-cancel task=undelivered route=0 turn=running => AGENT_ALREADY_RUNNING
+cancel task=undelivered => agent
+cancel task=undelivered turn=admitting => agent
+cancel task=undelivered turn=running => agent
+cancel task=undelivered route=0 => agent
+cancel task=undelivered route=0 turn=admitting => agent
+cancel task=undelivered route=0 turn=running => agent
 cancel task=delivered => page
 cancel task=delivered turn=admitting => TASK_CANCEL_NOT_YET_BOUND
 cancel task=delivered turn=running => turn
@@ -236,22 +236,6 @@ cancel closed=1 demo=1 pending=1 => TASK_OPERATION_IN_PROGRESS
 cancel closed=1 demo=1 pending=1 task=unresolved route=0 turn=running => TASK_OPERATION_IN_PROGRESS
 cancel closed=1 demo=1 pending=1 writable=0 => TASK_OPERATION_IN_PROGRESS
 cancel closed=1 demo=1 pending=1 writable=0 task=unresolved route=0 turn=running => TASK_OPERATION_IN_PROGRESS
-agent => pass
-agent writable=0 => TASK_STATE_UNAVAILABLE
-agent pending=1 => TASK_OPERATION_IN_PROGRESS
-agent pending=1 writable=0 => TASK_OPERATION_IN_PROGRESS
-agent demo=1 => TASKS_UNAVAILABLE
-agent demo=1 writable=0 => TASKS_UNAVAILABLE
-agent demo=1 pending=1 => TASKS_UNAVAILABLE
-agent demo=1 pending=1 writable=0 => TASKS_UNAVAILABLE
-agent closed=1 => TASK_OPERATION_IN_PROGRESS
-agent closed=1 writable=0 => TASK_OPERATION_IN_PROGRESS
-agent closed=1 pending=1 => TASK_OPERATION_IN_PROGRESS
-agent closed=1 pending=1 writable=0 => TASK_OPERATION_IN_PROGRESS
-agent closed=1 demo=1 => TASK_OPERATION_IN_PROGRESS
-agent closed=1 demo=1 writable=0 => TASK_OPERATION_IN_PROGRESS
-agent closed=1 demo=1 pending=1 => TASK_OPERATION_IN_PROGRESS
-agent closed=1 demo=1 pending=1 writable=0 => TASK_OPERATION_IN_PROGRESS
 thread => clean
 thread live=1 => open
 thread identity=0 => TASK_IDENTITY_INVALID

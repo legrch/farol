@@ -31,30 +31,20 @@ const wrapped = [
   "pickedWorkspaceFile",
   "selectedWorkspaceFile",
   "workspaceReadFailure",
-  "codexAgentCheckWorkspace",
 ] as const;
 
 describe("workspace commands wiring in main", () => {
   it("lends each cell as a late getter", async () => {
     const { body } = await read();
-    for (const name of ["configuration", "desktopGoCore", "window"] as const)
+    for (const name of ["desktopGoCore", "window"] as const)
       expect(body).toContain(lends(name).trim());
   });
 
-  it("lends the compiled declaration as a getter and keeps it a const", async () => {
-    const { body } = await read();
-    expect(body).toContain(
-      "compiledGoCore: () => base.declarations.compiledGoCore,",
-    );
-  });
-
   it("shares the const owners and the function port by reference", async () => {
-    const { source, body } = await read();
+    const { body } = await read();
     expect(body).toContain(
       " configurationFailure: base.configurationFailure, ",
     );
-    expect(body).toContain(" nativeWorkspace, ");
-    expect(source).toMatch(/\nconst nativeWorkspace\b/);
   });
 
   it("lends main's own dialog module and the live environment", async () => {
@@ -106,7 +96,6 @@ describe("workspace commands wiring in main", () => {
       "pickedWorkspaceFile",
       "workspaceReadFailure",
       "selectedWorkspaceFile",
-      "codexAgentCheckWorkspace",
     ]) {
       expect(lent).toContain(` ${name}: done.${name},`);
       expect(configuration).toContain(` ${name}: ports.${name},`);

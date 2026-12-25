@@ -152,9 +152,6 @@ async function fixture(
       quitPreparation: { prepare: async () => ({ status: "skipped" }) },
     },
     operationsLog: () => undefined,
-    takeAgentCheck: take("agent-check"),
-    takeProductAgent: take("product-agent"),
-    takePersistedProductAgentExpiry: take("expiry"),
     hostCheckClients: [],
     desktopGoCore: () => null,
     stopTaskAdmission: () => {},
@@ -216,8 +213,8 @@ describe("quit assembly", () => {
     expect(f.relay.get()).toBeNull();
     const at = (entry: string) => f.log.indexOf(entry);
     expect(at("claim")).toBeGreaterThan(0);
-    expect(at("claim")).toBeLessThan(at("take:agent-check"));
-    expect(at("take:agent-check")).toBeLessThan(at("stop-runtime"));
+    expect(at("claim")).toBeLessThan(at("take:model"));
+    expect(at("take:model")).toBeLessThan(at("stop-runtime"));
     expect(at("dispose-menu")).toBeLessThan(at("announce"));
     expect(f.log).toEqual(
       expect.arrayContaining([
@@ -278,7 +275,7 @@ describe("quit assembly", () => {
     });
     expect(f.quit()).toBe(true);
     await new Promise((resolve) => setImmediate(resolve));
-    expect(f.log).not.toContain("take:agent-check");
+    expect(f.log).not.toContain("take:model");
     finish();
     await run;
     await ended(f.log);

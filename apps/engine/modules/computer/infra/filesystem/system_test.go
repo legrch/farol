@@ -189,3 +189,76 @@ func TestRepositoryConfigNativeOrdinaryReadCreateEdit(t *testing.T) {
 		}
 	}
 }
+
+// The digest of a read is the one an edit is guarded by: it covers the mark and
+// every line ending, and an edit of changed bytes is a conflict.
+func TestReadDigestGuardsAnEditNative(t *testing.T) {
+	d := fixture(t)
+	put(t, d, "note.md", []byte("\ufeffbefore\r\nkeep\n"))
+	w, m := New(d.Root+"-home"), NewMutable(d.Root+"-home")
+	read, err := w.Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: "note.md"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	edit := repositoryConfigNativeMutation(d, mutation.Edit{RelativePath: "note.md", ExpectedSHA256: read.SHA256, Edits: []mutation.TextEdit{{OldText: "before", NewText: "after"}}})
+	for _, first := range []bool{true, false} {
+		receipt, err := m.Mutate(context.Background(), edit)
+		if first && (err != nil || *receipt.BeforeSHA256 != read.SHA256) {
+			t.Fatal("edit refused", err)
+		}
+		if !first {
+			expectCode(t, err, "WORKSPACE_MUTATION_CONFLICT")
+		}
+		if raw, err := os.ReadFile(filepath.Join(d.Root, "note.md")); err != nil || string(raw) != "\ufeffafter\r\nkeep\n" {
+			t.Fatalf("%q %v", raw, err)
+		}
+	}
+}
+
+// The stores of the agents follow the owner's approval, below the home folder
+// and as roots of their own. The home is synthetic.
+func TestAgentStoresNativeReadListSearchCreateEdit(t *testing.T) {
+	for _, name := range []string{".codex", ".claude"} {
+		for _, direct := range []bool{false, true} {
+			t.Run(name+"/"+strconv.FormatBool(direct), func(t *testing.T) {
+				d := fixture(t)
+				w, m := New(d.Root), NewMutable(d.Root)
+				if err := os.Mkdir(filepath.Join(d.Root, name), 0700); err != nil {
+					t.Fatal(err)
+				}
+				put(t, d, name+"/marker.txt", []byte("marker before\n"))
+				folder, prefix := name, name+"/"
+				if direct {
+					d.Root = filepath.Join(d.Root, name)
+					folder, prefix = ".", ""
+				}
+				path := prefix + "marker.txt"
+				read, err := w.Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: path})
+				if err != nil || read.Text != "marker before\n" {
+					t.Fatal("read", err)
+				}
+				listed, err := w.List(context.Background(), store.ListRequest{Workspace: d, RelativePath: folder})
+				if err != nil || !slices.Equal(listed.Entries, []string{"marker.txt"}) {
+					t.Fatal("list", listed, err)
+				}
+				found, err := w.Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: ".", Pattern: "marker"})
+				if err != nil || len(found.Matches) != 1 || found.Matches[0].Path != path {
+					t.Fatal("search", found, err)
+				}
+				edit := mutation.Edit{RelativePath: path, ExpectedSHA256: read.SHA256, Edits: []mutation.TextEdit{{OldText: "before", NewText: "after"}}}
+				for _, op := range []mutation.Operation{mutation.Write{RelativePath: prefix + "new.txt", Content: "new"}, edit} {
+					if _, err := m.Mutate(context.Background(), repositoryConfigNativeMutation(d, op)); err != nil {
+						t.Fatal(op.Kind(), err)
+					}
+				}
+				d.DeniedPaths = []string{path}
+				if _, err = w.Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: path}); err == nil {
+					t.Fatal("an excluded file was read")
+				}
+				edit.ExpectedSHA256 = payloadHash([]byte("marker after\n"))
+				_, err = m.Mutate(context.Background(), repositoryConfigNativeMutation(d, edit))
+				expectCode(t, err, "WORKSPACE_PATH_REFUSED")
+			})
+		}
+	}
+}

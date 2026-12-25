@@ -122,13 +122,6 @@ var edits = map[string]func(input *document.Object, asked Asked) (service.Change
 		}
 		return service.ChangeCommand{Edit: settings.RecordLive(live, asked.Now), Require: live.Names}, nil
 	},
-	"codexAgent": func(in *document.Object, asked Asked) (service.ChangeCommand, error) {
-		return service.ChangeCommand{Edit: settings.RecordAgent(in, asked.Now),
-			Require: func(held *document.Object) bool { return settings.Lineage(held, in) }}, nil
-	},
-	"codexAgentFailure": func(in *document.Object, _ Asked) (service.ChangeCommand, error) {
-		return service.ChangeCommand{Edit: settings.AgentFailed(in.Text("failure")), Require: hasHost}, nil
-	},
 	"codexLiveFailure": func(in *document.Object, _ Asked) (service.ChangeCommand, error) {
 		return service.ChangeCommand{Edit: settings.LiveFailed(in.Text("failure")), Require: hasHost}, nil
 	},

@@ -88,7 +88,6 @@ func kinds() []kind {
 		{"window", idle, observe(ObserveCommand{Opened: &failed})},
 		{"activity", thread, observe(ObserveCommand{Activity: &shown})},
 		{"conversation", thread, observe(ObserveCommand{Conversation: &url})},
-		{"agent start", thread, observe(ObserveCommand{AgentStart: agent(registry.AgentRunning)})},
 		{"agent", thread, observe(ObserveCommand{Agent: agent(registry.AgentFailed)})},
 		{"context cleared", reported, observe(ObserveCommand{Context: &registry.ContextSummary{Presence: registry.Cleared}})},
 		{"context report", thread, observe(ObserveCommand{Context: &summary})},

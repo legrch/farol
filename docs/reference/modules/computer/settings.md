@@ -273,7 +273,9 @@ digest of the file. It is frozen; `tests/integration/settings` replays it. Where
 Go differs on purpose, in a Task route set aside and in the sentence for an
 unsupported version, `settings-document-differs.json` beside it lists each such
 row with a digest of what Go does there; such a row must still be the recorded
-one once those two differences are undone.
+one once those two differences are undone. The recorded checks of a native Agent
+(`codexAgent`, `codexAgentFailure`) are retired: the product reads what they wrote
+and has no such change, and the replay makes them itself.
 The rows after a failed withdrawal no longer hold: the desktop then showed no
 settings, where Go shows them and saves what only takes access away. The replay
 checks that and goes on at the next recorded start.

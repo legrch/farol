@@ -1,14 +1,10 @@
-import { randomUUID } from "node:crypto";
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
-import { FAROL_BACKED_PRODUCT_AGENT_ENABLED } from "../host/features";
 import {
   ProductTaskCommandSchema,
   type ProductTaskCommandResult,
 } from "../../../src/modules/chat/contract/product-task";
-import type { agentCells } from "../host/state";
 import { observeOperation } from "../operations/observe";
 import { createTaskCommands } from "./command";
-import type { assembleProductAgent } from "./native";
 
 // The `task.*` entry: the command owner of task/command.ts, built once on first
 // use, behind the operation record of a command that parses. The surrounding
@@ -31,7 +27,6 @@ export type DispatchAssemblyPorts = Pick<
   | "setSection"
   | "setShellOverlay"
   | "setSetupOpen"
-  | "configuration"
   | "chatGptRoute"
   | "routeBTaskLifecycle"
   | "routeTurns"
@@ -51,15 +46,11 @@ export type DispatchAssemblyPorts = Pick<
         "setTitle" | "cancelActiveTask" | "holdSend" | "pageTurnEpoch"
       >
     >;
-    agent: ReturnType<typeof agentCells>;
-    buildIdentity: Readonly<{ buildId: string }>;
-    native: ReturnType<typeof assembleProductAgent>;
+    recordAgentUnknown: CommandPorts["recordAgentUnknown"];
     operationsStore: () => Parameters<typeof observeOperation>[0];
   }>;
 
 export function assembleTaskDispatch(ports: DispatchAssemblyPorts) {
-  const { agent, native } = ports;
-
   function taskCommands() {
     return (taskCommandsCache ??= createTaskCommands<ProductTaskCommandResult>({
       parseCommand: (value) => ProductTaskCommandSchema.safeParse(value),
@@ -78,32 +69,16 @@ export function assembleTaskDispatch(ports: DispatchAssemblyPorts) {
       setSection: ports.setSection,
       setShellOverlay: ports.setShellOverlay,
       setSetupOpen: ports.setSetupOpen,
-      productAgentEnabled: FAROL_BACKED_PRODUCT_AGENT_ENABLED,
-      activeProductAgentSession: agent.session.get,
-      persistedProductAgentExpiry: agent.expiry.get,
-      setPersistedProductAgentExpiry: agent.expiry.set,
-      configuration: ports.configuration,
-      productAgentStore: agent.store.get,
       chatGptRoute: ports.chatGptRoute,
       routeBTaskLifecycle: ports.routeBTaskLifecycle,
       routeTurns: ports.routeTurns,
-      buildId: ports.buildIdentity.buildId,
-      randomUUID,
-      now: () => Date.now(),
       applyLayout: ports.applyLayout,
       publishLayout: ports.publishLayout,
       publishTasksState: ports.publishTasksState,
       openLiveTaskSurface: ports.openLiveTaskSurface,
       chatGptTaskAdmissionReady: ports.chatGptTaskAdmissionReady,
       createLiveChatGptRoute: ports.createLiveChatGptRoute,
-      pendingProductAgentTaskId: native.pendingProductAgentTaskId,
-      productAgentAssignmentBinding: native.productAgentAssignmentBinding,
-      productAgentAssignmentMatches: native.productAgentAssignmentMatches,
-      productAgentUnknownSummaryFromTask:
-        native.productAgentUnknownSummaryFromTask,
-      persistProductAgentSummary: native.persistProductAgentSummary,
-      executeProductAgent: native.executeProductAgent,
-      cancelProductAgentTask: native.cancelProductAgentTask,
+      recordAgentUnknown: ports.recordAgentUnknown,
     }));
   }
   let taskCommandsCache: ReturnType<

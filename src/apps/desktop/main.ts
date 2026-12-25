@@ -4,18 +4,10 @@ import {
   readCompiledDeclarations,
   readDesktopEnvironment,
 } from "../../../apps/desktop/host/environment";
-import { AcknowledgeAgentResult } from "../../modules/agent/app/service/acknowledge-agent-result";
-import { CancelAgentAssignment } from "../../modules/agent/app/service/cancel-agent-assignment";
-import { CodexNativeAgentHost } from "../../modules/agent/infra/native/codex-native-agent-host";
-import { PrivateAssignmentStore } from "../../modules/agent/infra/repo/private-assignment-store";
 import { exactProject } from "../../modules/chat/app/service/codex";
 import { ReadCodexModelCatalogue } from "../../modules/chat/app/service/models";
 import { PhysicalCodexHandoffAuthority } from "../../modules/chat/infra/native/authority";
 import { SharedCodexProxyHost } from "../../modules/chat/infra/native/proxy";
-import {
-  NativeReadonlyWorkspace,
-  SAFE_OPEN_HELPER,
-} from "../../modules/computer/infra/native/readonly";
 import { UPDATE_IDLE_CHECK_MS } from "../../modules/release/contract/updater";
 import {
   announceDrainedQuit,
@@ -44,20 +36,9 @@ const host = composeDesktopHost({
   declarations,
   environment,
   parts: {
-    createNativeWorkspace: (helperPath) =>
-      new NativeReadonlyWorkspace({
-        get helperPath() {
-          return helperPath();
-        },
-        helper: SAFE_OPEN_HELPER,
-      }),
     createDesktopHelperLifetime,
     announceDrainedQuit: () => announceDrainedQuit(),
     updateIdleCheckMs: UPDATE_IDLE_CHECK_MS,
-    CodexNativeAgentHost,
-    PrivateAssignmentStore,
-    CancelAgentAssignment,
-    AcknowledgeAgentResult,
     SharedCodexProxyHost,
     ReadCodexModelCatalogue,
     PhysicalCodexHandoffAuthority,

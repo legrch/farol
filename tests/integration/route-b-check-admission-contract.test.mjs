@@ -12,7 +12,7 @@ describe("Route B check admission contract", () => {
       "utf8",
     );
     const start = source.indexOf('case "host.run-route-b-check"');
-    const end = source.indexOf('case "host.run-codex-agent-check"', start);
+    const end = source.indexOf('case "host.remove-codex"', start);
     expect(start).toBeGreaterThanOrEqual(0);
     expect(end).toBeGreaterThan(start);
     const branch = source.slice(start, end);
@@ -38,7 +38,7 @@ describe("Route B check admission contract", () => {
       "utf8",
     );
     const start = source.indexOf('case "host.run-route-b-check"');
-    const end = source.indexOf('case "host.run-codex-agent-check"', start);
+    const end = source.indexOf('case "host.remove-codex"', start);
     expect(start).toBeGreaterThanOrEqual(0);
     expect(end).toBeGreaterThan(start);
     const branch = source.slice(start, end);

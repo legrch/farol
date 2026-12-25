@@ -1,15 +1,27 @@
-import { describe, expect, it, vi } from "vitest";
+import { createHash } from "node:crypto";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { scriptedLink } from "../../../tests/support/link";
 import type { ContextLink, ContextSessionCallbacks } from "../bridge/session";
 import type { ChatSessionAsk } from "../bridge/wire";
 import { TaskMutationGate } from "./gate";
-import { agentCells } from "../host/state";
 import { assembleTaskThread, type ThreadAssemblyPorts } from "./thread";
 
 // The thread side over fake owners: building it starts nothing, and each
 // owner answers through the others.
 
-function fixture(owner: object = {}) {
+const folders: string[] = [];
+afterEach(() =>
+  Promise.all(
+    folders
+      .splice(0)
+      .map((folder) => fs.rm(folder, { recursive: true, force: true })),
+  ),
+);
+
+function fixture(owner: object = {}, agentInputs = "/nonexistent") {
   // The page of a summary, which runs until the test ends it.
   let endPage!: () => void;
   const page = new Promise<unknown>((resolve) => {
@@ -52,8 +64,8 @@ function fixture(owner: object = {}) {
     liveTaskRegistry: { get: () => null },
     liveTaskRoutes: new Map([["task", route]]),
     liveTaskConversationUrls: new Map(),
-    agent: agentCells(),
     callerRelay,
+    agentInputs: () => agentInputs,
     connectRouteTurns,
     connectContextSession,
   } as unknown as ThreadAssemblyPorts);
@@ -102,10 +114,49 @@ describe("task thread assembly", () => {
     ).resolves.toEqual({
       ok: true,
       contextDeletion: "deleted",
-      agentInput: "removed",
     });
     expect(sessions).toHaveLength(1);
   });
+
+  it.each([
+    ["is proven", "done", null],
+    ["is not proven", "unknown", "input"],
+    ["is refused", "refused", "input"],
+  ])(
+    "removes an earlier version's Agent input only where the removal %s",
+    async (_name, status, left) => {
+      const inputs = await fs.mkdtemp(path.join(os.tmpdir(), "farol-inputs-"));
+      folders.push(inputs);
+      const digest = createHash("sha256").update("task").digest("hex");
+      const file = path.join(inputs, `${digest}.json`);
+      await fs.writeFile(file, "input", { mode: 0o600 });
+      const { thread } = fixture(
+        {
+          ref: () => ({}),
+          steps: async () => ({
+            status: "done",
+            value: ["remove", "context", "route"],
+          }),
+          close: async () => ({
+            status,
+            value: null,
+            code: "TASK_STATE_UNAVAILABLE",
+          }),
+        },
+        inputs,
+      );
+      thread.contextHost.leaveContextStore();
+      await expect(
+        thread.routeBTaskLifecycle.close("task", {
+          closed: false,
+          demo: false,
+          pending: false,
+          writable: true,
+        }),
+      ).resolves.toMatchObject({ ok: status === "done" });
+      expect(await fs.readFile(file, "utf8").catch(() => null)).toBe(left);
+    },
+  );
 
   it("moves the turns to another Go core through the context host", () => {
     const { thread, connectRouteTurns } = fixture();

@@ -123,7 +123,6 @@ func TestEveryOwnerErrorIsClassified(t *testing.T) {
 		{registry.ErrValue, "TASK_COMMAND_INVALID", false},
 		{registry.ErrRevision, "TASK_STATE_UNAVAILABLE", false},
 		{registry.ErrBusy, "AGENT_ALREADY_RUNNING", false},
-		{registry.ErrUnresolved, "AGENT_ASSIGNMENT_OUTCOME_UNKNOWN", false},
 		{registry.ErrOccupied, "LIVE_TASK_REGISTRY_NOT_EMPTY", false},
 		{errors.New("unnamed"), "", true},
 		{context.DeadlineExceeded, "", true},

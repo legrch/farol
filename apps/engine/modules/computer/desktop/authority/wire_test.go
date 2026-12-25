@@ -29,7 +29,7 @@ type route struct {
 	verified  *folder.VerifyCommand
 	held      service.HoldCommand
 	refuses   bool
-	released  []service.Released
+	released  int
 	// asked counts the changes that reached the owner of the authority.
 	asked int
 	// announces has a change announced and taken back before it is made.
@@ -52,7 +52,7 @@ func (r *route) Hold(_ context.Context, command service.HoldCommand) (*service.H
 	if r.refuses {
 		return &service.HoldResult{Held: service.Held{HeldBy: service.AuthorityChange, Running: "computer.rename"}}, nil
 	}
-	return &service.HoldResult{Release: func(done service.Released) { r.released = append(r.released, done) }}, nil
+	return &service.HoldResult{Release: func() { r.released++ }}, nil
 }
 
 func (r *route) Add(_ context.Context, command folder.AddCommand) (*folder.AddResult, error) {
@@ -209,15 +209,11 @@ func TestAChangeThatIsNotItsCommandAsksNobody(t *testing.T) {
 func TestEachKindHoldsItsOwn(t *testing.T) {
 	r := &route{}
 	calls := r.calls()
-	for kind, holder := range map[string]service.Holder{"agent": service.AgentAdmission, "update": service.AuthorityChange} {
-		if got := ask[wire.ComputerAuthorityHeld](t, calls, "computer.authority.hold", `{"kind":"`+kind+`"}`); got.Status != "done" || text(got.Id) != "hold" || r.held.Holder != holder {
-			t.Fatal(kind, got, r.held)
-		}
-		ask[wire.ComputerAuthorityReleased](t, calls, "computer.authority.release", `{"id":"hold","agentRunning":false}`)
+	if got := ask[wire.ComputerAuthorityHeld](t, calls, "computer.authority.hold", `{"kind":"update"}`); got.Status != "done" || text(got.Id) != "hold" || r.held.Holder != service.AuthorityChange {
+		t.Fatal(got, r.held)
 	}
-	ask[wire.ComputerAuthorityHeld](t, calls, "computer.authority.hold", `{"kind":"agent"}`)
 	ask[wire.ComputerAuthorityReleased](t, calls, "computer.authority.release", `{"id":"hold"}`)
-	if len(r.released) != 3 || r.released[0].AgentRunning || r.released[1].AgentRunning || !r.released[2].AgentRunning {
+	if r.released != 1 {
 		t.Fatal(r.released)
 	}
 	r.refuses = true
@@ -226,7 +222,7 @@ func TestEachKindHoldsItsOwn(t *testing.T) {
 	}
 	// Only a granted hold of an update tells of the tasks handed off.
 	calls.HandedOff = func() string { return "some" }
-	for kind, told := range map[string]string{"agent": "", "check": "", "update": "some"} {
+	for kind, told := range map[string]string{"check": "", "update": "some"} {
 		r.refuses = false
 		if got := ask[wire.ComputerAuthorityHeld](t, calls, "computer.authority.hold", `{"kind":"`+kind+`"}`); got.Status != "done" || text(got.HandedOff) != told {
 			t.Fatal(kind, got.Status, text(got.HandedOff))
@@ -239,7 +235,7 @@ func TestEachKindHoldsItsOwn(t *testing.T) {
 	}
 	// Once closed only the update that closed it still holds.
 	r.refuses, r.facts.Closed = false, true
-	for kind, status := range map[string]string{"agent": "refused", "check": "refused", "update": "done"} {
+	for kind, status := range map[string]string{"check": "refused", "update": "done"} {
 		if got := ask[wire.ComputerAuthorityHeld](t, calls, "computer.authority.hold", `{"kind":"`+kind+`"}`); got.Status != status {
 			t.Fatal(kind, got.Status)
 		}
@@ -252,7 +248,7 @@ func TestEachKindHoldsItsOwn(t *testing.T) {
 func TestARepeatedOrFormlessRequestRunsNothing(t *testing.T) {
 	r := &route{}
 	for name, method := range r.calls().Methods() {
-		body := map[string]string{"computer.authority.change": `{"command":"{}"}`, "computer.authority.hold": `{"kind":"agent"}`, "computer.authority.release": `{"id":"hold"}`}[name]
+		body := map[string]string{"computer.authority.change": `{"command":"{}"}`, "computer.authority.hold": `{"kind":"update"}`, "computer.authority.release": `{"id":"hold"}`}[name]
 		for _, row := range []struct{ operation, body, status string }{{"used", body, "unknown"}, {"", body, "refused"}, {"op", `{"kind":1}`, "refused"}} {
 			got, err := method.Handle(context.Background(), envelope.Request{OperationID: row.operation, Body: json.RawMessage(row.body)})
 			if err != nil || got.Status != row.status || row.status == "unknown" && got.Code != codeRepeated {

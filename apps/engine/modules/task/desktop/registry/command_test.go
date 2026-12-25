@@ -14,7 +14,7 @@ func TestStepsNamesTheCloseOfATaskAndRefusesInTheDesktopsWords(t *testing.T) {
 
 	var steps wire.TaskRegistrySteps
 	h.ok("task.registry.steps", `{"command":"close","task":"t","writable":true}`, "TaskRegistrySteps", &steps)
-	if !slices.Equal(steps.Steps, []string{"remove", "input", "context", "route"}) {
+	if !slices.Equal(steps.Steps, []string{"remove", "context", "route"}) {
 		t.Fatal(steps.Steps)
 	}
 	h.ok("task.registry.steps", `{"command":"cancel","task":"t","writable":true,"route":true,"turn":"running"}`, "TaskRegistrySteps", &steps)

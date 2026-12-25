@@ -22,10 +22,6 @@ export function collectFromContext(
       startupConfirmed: () => true,
       installedUpdates: context.installedUpdates,
       stagingCleanups: createCleanups(),
-      takeAgentCheck: () => take(context, "activeCodexAgentCheck"),
-      takeProductAgent: () => take(context, "activeProductAgentSession"),
-      takePersistedProductAgentExpiry: () =>
-        take(context, "persistedProductAgentExpiry"),
       hostCheckClients: context.hostCheckClients,
       told: async () => true,
       toldQuitBudgetMs: 2_000,

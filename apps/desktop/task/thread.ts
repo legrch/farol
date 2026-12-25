@@ -4,14 +4,14 @@ import type { TaskOwner } from "./owner";
 import { startRouteBRuntime } from "../runtime/route";
 import { createRouteBTaskLifecycle } from "../runtime/lifecycle";
 import type { TaskMutationGate } from "./gate";
-import type { agentCells } from "../host/state";
 import { createContextHost, type ContextHostPorts } from "./context";
+import { removeAgentInput } from "./input";
 import { createRouteTurns, type RouteTurnsPorts } from "./turns";
 
 // The Codex host thread side of the task state: the Route B task lifecycle, the
 // turns Go decides and the context host, built in the order each one reads the
 // previous. The surrounding assembly lends their owners; nothing here starts a
-// process or touches a file.
+// process.
 
 export type ThreadAssemblyPorts = Pick<
   ContextHostPorts,
@@ -39,8 +39,9 @@ export type ThreadAssemblyPorts = Pick<
     tasksLoaded: () => boolean;
     writable: () => boolean;
     liveTaskRoutes: Map<string, ChatGptRoute>;
-    agent: ReturnType<typeof agentCells>;
     admissionReady: () => boolean;
+    // Where an earlier version kept the inputs of its Agents.
+    agentInputs: () => string;
   }>;
 
 export function assembleTaskThread(ports: ThreadAssemblyPorts) {
@@ -52,7 +53,6 @@ export function assembleTaskThread(ports: ThreadAssemblyPorts) {
     owner,
     tasksLoaded,
     liveTaskRoutes,
-    agent,
     publishTasksState,
     openLiveTaskSurface,
     createLiveChatGptRoute,
@@ -73,14 +73,13 @@ export function assembleTaskThread(ports: ThreadAssemblyPorts) {
     holdMutations: () => taskMutations.tryEnter(),
     admissionReady: ports.admissionReady,
     openTask: (threadId, claim) => contextHost.openRouteBTask(threadId, claim),
-    removeAgentInput: async (taskId) => {
-      await agent.store.get()?.remove(taskId);
-    },
-    removeTask: (taskId) => {
+    removeTask: async (taskId) => {
       const task = owner.ref(taskId);
-      return task
-        ? owner.close(task)
-        : Promise.resolve({ status: "refused", code: "TASK_NOT_FOUND" });
+      if (!task) return { status: "refused", code: "TASK_NOT_FOUND" };
+      const removed = await owner.close(task);
+      if (removed.status === "done")
+        await removeAgentInput(ports.agentInputs(), taskId);
+      return removed;
     },
     deleteContext: async (taskId) => {
       // Without Go's context owner nothing shows the context is gone.

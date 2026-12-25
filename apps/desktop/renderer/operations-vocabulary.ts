@@ -116,6 +116,8 @@ export const operationKinds = [
   "host.discover-codex",
   "host.refresh-codex-task-models",
   "host.remove-codex",
+  // No build runs the Agent any more. The core shows no stored line whose kind
+  // is not listed, so its three kinds stay.
   "host.run-codex-agent-check",
   "host.run-codex-smoke",
   "host.run-route-b-check",

@@ -252,9 +252,9 @@ process.stdin.resume();
     await expect(fs.readFile(starts, "utf8")).resolves.toBe("x");
   });
 
-  it("attests a native Agent process with built-in tools and ambient MCP disabled before readiness", async () => {
+  it("attests a bounded process with built-in tools and ambient MCP disabled before readiness", async () => {
     const root = await fs.mkdtemp(
-      path.join(os.tmpdir(), "farol-codex-agent-process-"),
+      path.join(os.tmpdir(), "farol-codex-bounded-process-"),
     );
     roots.push(root);
     const executablePath = path.join(root, "codex-fixture.cjs");
@@ -302,7 +302,7 @@ lines.on("line", (line) => {
       tempPath: os.tmpdir(),
       clientVersion: "0.1.0-preview.0",
       codexHomePath: path.join(root, "codex-home"),
-      toolProfile: "native-agent",
+      toolProfile: "dynamic-only",
     });
     const observed = (await client.request("model/list", {})) as {
       args: string[];
@@ -322,7 +322,9 @@ lines.on("line", (line) => {
     expect(observed.args).toContain("browser_use");
     expect(observed.args).toContain("computer_use");
     expect(observed.args).toContain("plugins");
-    expect(observed.args).toContain("multi_agent");
+    expect(observed.args[observed.args.indexOf("multi_agent") - 1]).toBe(
+      "--disable",
+    );
     expect(observed.args).toContain("skip_host_skill_discovery");
     await client.close();
   });
@@ -332,10 +334,11 @@ lines.on("line", (line) => {
       "mcp-still-enabled",
       "unadvertised-mcp",
       "builtin-tool-enabled",
+      "multi-agent-enabled",
       "web-search-enabled",
     ] as const) {
       const root = await fs.mkdtemp(
-        path.join(os.tmpdir(), "farol-codex-agent-violation-"),
+        path.join(os.tmpdir(), "farol-codex-bounded-violation-"),
       );
       roots.push(root);
       const executablePath = path.join(root, "codex-fixture.cjs");
@@ -363,6 +366,7 @@ lines.on("line", (line) => {
       ...[...enabled].map((name) => [name, true])
     ]);
     if (execution && violation === "builtin-tool-enabled") features.shell_tool = true;
+    if (execution && violation === "multi-agent-enabled") features.multi_agent = true;
     const servers = { qmd: { command: "qmd", enabled: !execution || violation === "mcp-still-enabled" } };
     if (execution && violation === "unadvertised-mcp") servers.extra = { command: "extra", enabled: true };
     process.stdout.write(JSON.stringify({ id: message.id, result: { config: {
@@ -384,7 +388,7 @@ lines.on("line", (line) => {
           tempPath: os.tmpdir(),
           clientVersion: "0.1.0-preview.0",
           codexHomePath: path.join(root, "codex-home"),
-          toolProfile: "native-agent",
+          toolProfile: "dynamic-only",
         }),
         violation,
       ).rejects.toThrow("CODEX_APP_SERVER_CAPABILITY_POLICY_UNVERIFIED");
@@ -398,7 +402,7 @@ lines.on("line", (line) => {
 
   it("fails closed before readiness when an ambient MCP name cannot be disabled safely", async () => {
     const root = await fs.mkdtemp(
-      path.join(os.tmpdir(), "farol-codex-agent-denied-process-"),
+      path.join(os.tmpdir(), "farol-codex-bounded-denied-process-"),
     );
     roots.push(root);
     const executablePath = path.join(root, "codex-fixture.cjs");
@@ -429,7 +433,7 @@ lines.on("line", (line) => {
         tempPath: os.tmpdir(),
         clientVersion: "0.1.0-preview.0",
         codexHomePath: path.join(root, "codex-home"),
-        toolProfile: "native-agent",
+        toolProfile: "dynamic-only",
       }),
     ).rejects.toThrow("CODEX_APP_SERVER_CAPABILITY_POLICY_UNVERIFIED");
   });

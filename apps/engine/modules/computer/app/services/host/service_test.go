@@ -95,15 +95,13 @@ func TestOnlyACalledOffUpdateOpensAgain(t *testing.T) {
 	}
 }
 
-func TestTheReleaseOfAnAgentAdmissionIsRecordedAndAPushEndsIt(t *testing.T) {
+func TestAPushedAgentEndsWithAPush(t *testing.T) {
 	s := open(t)
-	if _, err := s.Agent(context.Background(), AgentCommand{Running: true}); err != nil {
-		t.Fatal(err)
-	}
+	push(t, s, 2, Snapshot{Agent: true})
 	if !facts(t, s).Agent {
 		t.Fatal("not recorded")
 	}
-	push(t, s, 2, Snapshot{})
+	push(t, s, 3, Snapshot{})
 	if facts(t, s).Agent {
 		t.Fatal("not ended")
 	}

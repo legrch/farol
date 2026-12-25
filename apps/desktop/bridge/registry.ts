@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
+import { agentOwesResult } from "../../../src/modules/chat/contract/agent.ts";
 import {
   ProductTaskSchema,
   ProductTasksStateSchema,
@@ -51,7 +52,6 @@ export type TaskFact =
   | Readonly<{ window: "opened" | "failed" }>
   | Readonly<{ activity: "idle" | "running" | "outcome_unknown" }>
   | Readonly<{ conversation: string | null }>
-  | Readonly<{ agentStart: ProductTaskAgent }>
   | Readonly<{ agent: ProductTaskAgent | null }>
   | Readonly<{ context: ProductTaskContext | null }>;
 
@@ -86,10 +86,9 @@ export const taskPlans: Readonly<
   activate: [[]],
   rename: [[]],
   pin: [[]],
-  close: [["remove", "input", "context", "route"]],
+  close: [["remove", "context", "route"]],
   cancel: [["agent"], ["turn"], ["page"]],
-  agent: [[]],
-  thread: [["surface"], ["open"], ["input", "context", "open"]],
+  thread: [["surface"], ["open"], ["context", "open"]],
 };
 
 /**
@@ -108,17 +107,13 @@ function allows(
     if (query.surface) return step === "surface";
     if (step === "surface" || query.pending || !query.ready) return false;
     // Private state is cleared only for a thread no task is held for.
-    return step !== "input" || (held !== null && !task);
+    return step !== "context" || (held !== null && !task);
   }
   if (query.closed || query.demo || query.pending) return false;
   if (query.command === "activate") return true;
   if (!query.writable) return false;
-  const phase = task?.agent?.phase;
-  if (step === "agent") return phase === "running";
-  // An Agent still running, or whose result its parent has not taken.
-  const owing =
-    phase === "running" ||
-    (phase === "completed" && task?.agent?.parentDelivery !== "acknowledged");
+  const owing = agentOwesResult(task?.agent);
+  if (step === "agent") return owing;
   switch (query.command) {
     case "create":
       return Boolean(query.ready && query.page);
@@ -300,9 +295,6 @@ export class TaskRegistryBridge {
         if (!address.success) return refused("TASK_COMMAND_INVALID");
         body = { conversation: { url: address.data } };
       }
-    } else if ("agentStart" in fact) {
-      identities.push(fact.agentStart.workspaceId);
-      body = { agentStart: present(fact.agentStart) };
     } else if ("agent" in fact) {
       if (fact.agent) identities.push(fact.agent.workspaceId);
       body = { agent: fact.agent ? { summary: present(fact.agent) } : {} };
