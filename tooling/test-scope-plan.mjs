@@ -278,10 +278,13 @@ export function planTests(scope, files, only) {
     const ordinary = narrow(
       cloud.selected.filter((file) => !mixed.has(file) && file !== slowFile),
     );
-    for (let start = 0; start < ordinary.length; start += 64) {
+    // Dealt out in turn: the long files are neighbours by name, and together
+    // they would come near the time limit of one group.
+    const groups = Math.ceil(ordinary.length / 64);
+    for (let group = 0; group < groups; group++) {
       vitest(
-        "node-cloud-" + String(start / 64 + 1).padStart(2, "0"),
-        ordinary.slice(start, start + 64),
+        "node-cloud-" + String(group + 1).padStart(2, "0"),
+        ordinary.filter((_, index) => index % groups === group),
       );
       plan.at(-1).timeoutMs = 300000;
       plan.at(-1).workers = 2;
