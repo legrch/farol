@@ -105,11 +105,13 @@ export function connectorAppBindingCurrent(
   );
 }
 
-// The configured folders in their order, to tell whether they moved.
+// The configured folders in their order and the one verified last: Go chooses the
+// folder of a check from these, so it chose among others once they moved.
 const folders = (settings: ProductSettings) =>
-  JSON.stringify(
-    settings.computer.workspaces.map(({ workspaceId }) => workspaceId),
-  );
+  JSON.stringify([
+    settings.setup.computer.verified?.workspaceId ?? null,
+    ...settings.computer.workspaces.map(({ workspaceId }) => workspaceId),
+  ]);
 
 export type ConnectorCheckPorts = Readonly<{
   configuration: () => ProductConfigurationService | null;

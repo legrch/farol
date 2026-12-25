@@ -1211,6 +1211,28 @@ describe("testConnectionCommand after the coordinator", () => {
     expect(f.owner.attach).not.toHaveBeenCalled();
   });
 
+  it("answers unknown when the folder verified last is another one, though none is verified now", async () => {
+    const f = build();
+    f.settings.setup.computer.verified!.configRevision = 999;
+    f.settings.computer.workspaces.push({
+      ...structuredClone(f.settings.computer.workspaces[0]!),
+      workspaceId: "second-workspace",
+    });
+    const dispatch = run.impl!;
+    run.impl = async (...values: unknown[]) => {
+      const verified = await dispatch(...values);
+      f.replaceSettings(
+        (next) =>
+          void (next.setup.computer.verified!.workspaceId = "second-workspace"),
+      );
+      return verified;
+    };
+    expect(await f.check.testConnectionCommand(command)).toEqual(
+      failure("CONNECTION_CHECK_OUTCOME_UNKNOWN"),
+    );
+    expect(f.owner.attach).not.toHaveBeenCalled();
+  });
+
   it("records nothing when the verification is repointed to another folder before publication", async () => {
     const f = build();
     f.settings.setup.computer.verified!.configRevision = 999;
