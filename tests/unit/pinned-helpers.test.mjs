@@ -20,7 +20,7 @@ const pin = (launcher, constant) => {
   return pins[0][1];
 };
 
-describe("frozen repair helpers", () => {
+describe("pinned Python helpers", () => {
   it.each([
     ["closed-preview-repair.mjs", "HELPER_SHA256", "closed-preview-repair.py"],
     [
@@ -33,6 +33,13 @@ describe("frozen repair helpers", () => {
       "LIBRARY_SHA256",
       "closed-preview-repair.py",
     ],
+    [
+      "replace-installed-preview.mjs",
+      "HELPER_SHA256",
+      "replace-installed-preview.py",
+    ],
+    ["replace-installed-preview.mjs", "LIBRARY_SHA256", "promotion-apply.py"],
+    ["promotion-apply.mjs", "HELPER_SHA256", "promotion-apply.py"],
   ])("%s names the bytes in %s of %s", (launcher, constant, helper) => {
     expect(digest(helper)).toBe(pin(launcher, constant));
   });
