@@ -41,7 +41,6 @@ const launch = (
   count: 1,
 });
 const desktop = "src/apps/desktop/";
-const computer = "src/modules/computer/infra/native/";
 const release = "src/modules/release/infra/native/";
 const chat = "src/modules/chat/infra/native/";
 
@@ -75,24 +74,6 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
       "executable",
       "app-owned-go-executable",
       ["farol-backend"],
-    ),
-    launch(
-      "computer.workspace-python",
-      computer + "readonly.ts",
-      "runHelper",
-      "spawn",
-      "interpreter",
-      "legacy-python-active",
-      [NATIVE_SAFE_OPEN_HELPER.output],
-    ),
-    launch(
-      "computer.snapshot-python",
-      computer + "snapshot.ts",
-      "spawnSnapshotHelper",
-      "spawn",
-      "interpreter",
-      "legacy-python-active",
-      [NATIVE_SAFE_OPEN_HELPER.output],
     ),
     launch(
       "desktop.codex-launch",

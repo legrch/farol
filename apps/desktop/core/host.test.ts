@@ -48,9 +48,6 @@ const ports = vi.hoisted(() => ({
   spawn: vi.fn(() => {
     throw new Error("Real child creation is forbidden in this fixture");
   }),
-  legacyRead: vi.fn(() => {
-    throw new Error("TypeScript fallback is forbidden for a selected Go host");
-  }),
 }));
 vi.mock("node:fs", async (original) => {
   const actual = await original<typeof import("node:fs")>();
@@ -89,11 +86,6 @@ vi.mock("../bridge/core-resources.ts", async (original) => ({
 }));
 vi.mock("../bridge/shell-runtime.ts", () => ({
   attestShellRuntime: ports.runtime,
-}));
-vi.mock("../../../src/modules/computer/infra/native/readonly", () => ({
-  NativeReadonlyWorkspace: class {
-    execute = ports.legacyRead;
-  },
 }));
 
 const context = {
@@ -425,7 +417,6 @@ beforeEach(async () => {
 });
 afterEach(() => {
   expect(ports.spawn).not.toHaveBeenCalled();
-  expect(ports.legacyRead).not.toHaveBeenCalled();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -826,7 +817,6 @@ describe("normal Go host startup", () => {
       ).rejects.toBe(failure);
       expect(start).toHaveBeenCalledTimes(1);
       expect(profileClose).toHaveBeenCalledTimes(1);
-      expect(ports.legacyRead).not.toHaveBeenCalled();
     },
   );
 

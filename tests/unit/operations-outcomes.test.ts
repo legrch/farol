@@ -16,7 +16,6 @@ import {
   ProductTaskCommandResultSchema,
   type ProductTaskCommandResult,
 } from "../../src/modules/chat/contract/product-task";
-import type { ReadonlyComputerCallResponse } from "../../src/modules/computer/contract/readonly-computer-contract";
 import type { BackendLifecycleObservation } from "../../apps/desktop/bridge/client";
 import { configurationOperation } from "../../apps/desktop/operations/configuration";
 import { nativeRefusalReasons } from "../../apps/desktop/renderer/native-refusal";
@@ -28,8 +27,7 @@ const closedContractCoverage: [
   Mapped<BackendLifecycleObservation["code"]>,
   Mapped<Extract<ProductConfigurationResult, { ok: false }>["error"]>,
   Mapped<Extract<ProductTaskCommandResult, { ok: false }>["error"]>,
-  Mapped<Extract<ReadonlyComputerCallResponse, { ok: false }>["error"]["code"]>,
-] = [true, true, true, true];
+] = [true, true, true];
 
 const metadata = { source: "You", kind: "general.update", target: {} } as const;
 

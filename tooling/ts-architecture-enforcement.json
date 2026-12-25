@@ -357,16 +357,6 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "src/modules/computer/contract/readonly-computer-contract.ts",
-      "detail": "File name is not one lowercase word: readonly-computer-contract"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/computer/infra/repo/in-memory-authorities.ts",
-      "detail": "File name is not one lowercase word: in-memory-authorities"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "src/modules/release/app/github-release.ts",
       "detail": "File name is not one lowercase word: github-release"
     },
@@ -514,21 +504,6 @@
       "code": "TS_LAYER_FOLDER",
       "file": "src/modules/chat/infra/repo",
       "detail": "Folder outside the TS1 module tree: infra/repo (target infra/repos/<aggregate>)"
-    },
-    {
-      "code": "TS_LAYER_FOLDER",
-      "file": "src/modules/computer/app/service",
-      "detail": "Folder outside the TS1 module tree: app/service (target app/services/<feature>)"
-    },
-    {
-      "code": "TS_LAYER_FOLDER",
-      "file": "src/modules/computer/contract",
-      "detail": "Folder outside the TS1 module tree: contract (target contracts/<feature>)"
-    },
-    {
-      "code": "TS_LAYER_FOLDER",
-      "file": "src/modules/computer/domain",
-      "detail": "Files directly in grouping folder: domain (target domain/<concept>/)"
     },
     {
       "code": "TS_LAYER_FOLDER",
@@ -729,16 +704,6 @@
       "code": "TS_TEST_MISSING",
       "file": "src/modules/chat/infra/native/sha256-handoff-request-digester.ts",
       "detail": "File with behavior has no co-located test: sha256-handoff-request-digester.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/computer/contract/readonly-computer-contract.ts",
-      "detail": "File with behavior has no co-located test: readonly-computer-contract.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/modules/computer/infra/repo/in-memory-authorities.ts",
-      "detail": "File with behavior has no co-located test: in-memory-authorities.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
