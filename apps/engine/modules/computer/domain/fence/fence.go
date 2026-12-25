@@ -44,6 +44,12 @@ var (
 	ErrUnread  = failure.New(failure.Refused, "COMPUTER_EXECUTION_FENCE_UNREADABLE")
 	// ErrDraining ends a call that only reads, for an update's drain.
 	ErrDraining = failure.New(failure.Refused, "COMPUTER_UPDATE_DRAIN_ACTIVE")
+	// ErrUnsettled refuses a drain over a mutation of an earlier release whose
+	// outcome is not known. The owner is told the code as it stands.
+	ErrUnsettled = failure.New(failure.Refused, "UPDATE_WORK_PENDING")
+	// ErrRecords: the mutations of an earlier release cannot be read, which says
+	// nothing about them.
+	ErrRecords = failure.New(failure.Unavailable, "COMPUTER_MUTATION_STORE_UNAVAILABLE")
 	// ErrRelease: the effect ran and its admission could not be given up.
 	ErrRelease   = failure.New(failure.Unknown, "COMPUTER_EXECUTION_FENCE_RELEASE_FAILED")
 	codeFiles    = "EXECUTION_FENCE_UNAVAILABLE"
