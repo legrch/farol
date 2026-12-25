@@ -755,3 +755,30 @@ pipes, ordinary same-group child/grandchild cleanup and one Cancel; they are
 separate from package, installed and provider acceptance.
 
 Platform record `macos-26A434-arm64-installed-runtime-v29` pins the same sources under `apps/engine`: only their import paths, and the order of those imports, differ from `macos-26A434-arm64-installed-runtime-v28`. Its native qualification on macOS is NOT RUN and is owed before a release.
+
+### The watchdog as a mode of the engine's executable
+
+`farol shell-watchdog` (`anchor.go`, its messages in `message.go`) is the same
+watchdog as an ordinary POSIX program: one goroutine that leads the group, takes
+one `prepare` and one `start` on descriptor 3, and writes the messages that
+`ipc.go` reads. It refuses to run outside a group of its own or without that
+socket, opens no file of Farol and reads no environment. Its tests run the real
+program over real commands on Linux and macOS.
+
+**The engine does not start it yet.** The packaged Shell still runs the Node
+source of `src/modules/computer/infra/native/watchdog.ts`; the switch and the
+removal of that source come next.
+
+**Not qualified on macOS.** `tooling/shell-platform.json` pins the two new files
+so that the package can be built, but the record keeps the name of
+`macos-26A434-arm64-installed-runtime-v29`, whose own native qualification is
+still owed. No native run has covered these bytes. Before a merge, the Lead runs
+on a Mac with build `26A434`, outside any sandbox, with
+`FAROL_TEST_WATCHDOG_NODE` set as above while the Node source is still there:
+
+```sh
+go test -count=1 -v ./apps/engine/modules/computer/infra/process -run '^TestWatchdog'
+go test -count=1 -v -tags farol_native_process -skip 'TestNativeSeatbeltCredentialAliases' ./apps/engine/modules/computer/infra/process
+```
+
+Both must pass on the exact commit, and only then does the record get a new name.

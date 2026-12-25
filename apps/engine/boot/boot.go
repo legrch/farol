@@ -13,6 +13,7 @@ import (
 	evidencecommand "github.com/legrch/farol/apps/engine/modules/computer/command/evidence"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/command/launch"
 	fenceinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/fence"
+	processinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/process"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
 	tunnelinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/tunnel"
 	installcommand "github.com/legrch/farol/apps/engine/modules/release/command/install"
@@ -102,6 +103,11 @@ func commandTable() (command.Table, error) {
 		// pipes and descriptors.
 		command.Command{Name: tunnelinfra.AnchorCommand, Run: func(args []string, _ io.ReadCloser, _ io.WriteCloser, _ io.Writer) int {
 			return tunnelinfra.Anchor(args)
+		}},
+		// The leader of one confined command's process group. It speaks only on
+		// its own channel to the engine.
+		command.Command{Name: processinfra.WatchdogCommand, Run: func(args []string, _ io.ReadCloser, _ io.WriteCloser, _ io.Writer) int {
+			return processinfra.Watchdog(args)
 		}},
 		// The supervisor and the first stage of a fenced Linux command. They
 		// read their own pipes and refuse any parent but this same binary.

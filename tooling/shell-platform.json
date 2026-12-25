@@ -8,6 +8,10 @@
   "network": "none",
   "compilerInputs": [
     {
+      "path": "apps/engine/modules/computer/infra/process/anchor.go",
+      "sha256": "271bda72fda06a812bebe821dd4ef76ef8e320c5fbff338bf2b2d30af3491ad2"
+    },
+    {
       "path": "apps/engine/modules/computer/infra/process/audit.go",
       "sha256": "b7e4dd85307b542441edc374948d18cb0c40dddc103e5955c9a80f7b169d00d2"
     },
@@ -54,6 +58,10 @@
     {
       "path": "apps/engine/modules/computer/infra/process/measure_darwin.go",
       "sha256": "c346df077c0f334ae19cf3067be87b44589f8a65f93e0953aaf14b1b8987c6cf"
+    },
+    {
+      "path": "apps/engine/modules/computer/infra/process/message.go",
+      "sha256": "8698920d6c05d2789e6671575ca4b7febd62e993943483752ab5920c89a08aa4"
     },
     {
       "path": "apps/engine/modules/computer/infra/process/mount.go",

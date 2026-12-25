@@ -332,6 +332,16 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
       "selection.Executable.Path",
       "app-bundled-electron",
     ),
+    // The watchdog as a mode of this application's own binary: it starts the one
+    // confined command that the engine prepared.
+    launch(
+      "computer.go-watchdog-command",
+      "apps/engine/modules/computer/infra/process/anchor.go",
+      "watchdogAnchor.start",
+      "go.Command",
+      "a.order.executable",
+      "confined-user-command",
+    ),
     // The Go connector tunnel: this application's own binary as the group
     // anchor, and the tunnel-client it runs.
     launch(
