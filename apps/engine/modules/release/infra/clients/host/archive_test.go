@@ -84,7 +84,7 @@ func TestDownloadChild(t *testing.T) {
 	if root == "" {
 		return // Only a child of TestAKilledDownloadIsFoundAsItWas downloads here.
 	}
-	result, err := service.New(client(os.Getenv(childAddress), []byte(os.Getenv(childTrust))), stage.New()).
+	result, err := service.New(trusting(os.Getenv(childAddress), []byte(os.Getenv(childTrust))), stage.New()).
 		Download(t.Context(), service.DownloadCommand{Root: root, URL: archiveURL, Archive: archiveOf(killed)})
 	t.Fatalf("the download ended: %+v %v", result, err)
 }

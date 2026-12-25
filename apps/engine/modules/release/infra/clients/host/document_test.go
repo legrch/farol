@@ -65,7 +65,7 @@ func TestAPeerThatNeverAnswersEndsWithTheTime(t *testing.T) {
 					time.Sleep(20 * time.Millisecond)
 				}
 			}()
-			c := client(listener.Addr().String(), nil)
+			c := trusting(listener.Addr().String(), nil)
 			c.documentTime = 300 * time.Millisecond
 			started := time.Now()
 			got := c.Read(t.Context(), selection.Read{URL: page, Limit: 100})

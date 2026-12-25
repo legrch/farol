@@ -102,6 +102,9 @@ let server: Server;
 let replies: z.infer<typeof Case>["replies"] = [];
 let asked: string[] = [];
 let sent: Record<string, string>[] = [];
+// A cut must reach a reader that already took the bytes before it: Node drops
+// what is still buffered, and then the same cut reads as a lost request.
+let taken: Promise<void> = Promise.resolve();
 
 beforeAll(async () => {
   const folder = mkdtempSync(path.join(tmpdir(), "release-transport-"));
@@ -204,6 +207,11 @@ it.each(table.cases)("$name", async (row) => {
     verifyPackage: () => Promise.reject(new Error("no package here")),
   });
   const whole = row.replies.at(-1)?.chunks.join("") ?? "";
+  let took = () => undefined as void;
+  taken =
+    row.left === "empty"
+      ? new Promise((resolve) => (took = resolve))
+      : new Promise((resolve) => setTimeout(resolve, 25));
   if (row.left === undefined) {
     const got = await transport.fetchJson(row.url, row.limit);
     expect(got).toEqual(
@@ -212,7 +220,7 @@ it.each(table.cases)("$name", async (row) => {
       })),
     );
   } else {
-    const got = await transport.download(row.url, row.limit);
+    const got = await transport.download(row.url, row.limit, () => took());
     expect(got).toEqual(
       expectedEnd(row.end, () => ({
         handle: expect.stringContaining(path.join(root, "github-updates")),

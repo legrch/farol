@@ -43,7 +43,7 @@ const (
 )
 
 // github is a local TLS server that stands for every host of a release. Its
-// certificate is made here and trusted only through client.
+// certificate is made here and trusted only through trusting.
 type github struct {
 	address string
 	pem     []byte
@@ -117,9 +117,9 @@ func (g *github) requests() []string {
 	return slices.Clone(g.asked)
 }
 
-// client is the product's client with the two things a test may change: where
+// trusting is the product's client with the two things a test may change: where
 // names lead, and that this one certificate is trusted.
-func client(address string, certificate []byte) *Client {
+func trusting(address string, certificate []byte) *Client {
 	c := New()
 	c.http.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, network, address)
@@ -131,7 +131,7 @@ func client(address string, certificate []byte) *Client {
 	return c
 }
 
-func (g *github) client() *Client { return client(g.address, g.pem) }
+func (g *github) client() *Client { return trusting(g.address, g.pem) }
 
 func write(connection net.Conn, parts ...string) {
 	for _, part := range parts {
@@ -289,7 +289,7 @@ func TestSharedCases(t *testing.T) {
 func TestOnlyTheSystemIsTrusted(t *testing.T) {
 	server := serve(t, func(connection net.Conn) { write(connection, "HTTP/1.1 200 OK\r\n\r\n[]") })
 	read := selection.Read{URL: page, Limit: 100}
-	if got := client(server.address, nil).Read(t.Context(), read); got.Refusal != selection.NetworkFailure {
+	if got := trusting(server.address, nil).Read(t.Context(), read); got.Refusal != selection.NetworkFailure {
 		t.Errorf("a stranger's certificate gave %+v", got)
 	}
 	certificate := filepath.Join(t.TempDir(), "certificate.pem")
