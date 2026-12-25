@@ -343,7 +343,7 @@ func TestOnlyWhatTheDesktopRecordsIsReadFromIt(t *testing.T) {
 		"observeChatGpt": `{"observation":{"state":"signed_out"},"preserve":false}`,
 		"selectClient":   `{"executablePath":"/x","executableSha256":"` + digest + `","version":"1.0.0","protocol":"openai-tunnel-client/v1"}`,
 		"selectApp":      `{"name":"Farol","tunnelId":"tunnel_fixture","connectorGeneration":1}`,
-		"codexHost":      "", "codexHostFailure": `{"failure":"unreachable"}`, "codexAgent": "", "codexAgentFailure": `{"failure":"failed"}`,
+		"codexHost":      "", "codexHostFailure": `{"failure":"unreachable"}`,
 	}
 	applied := map[string]string{
 		"rename": `{"name":"A"}`, "remove": `{` + folder + `}`, "exclude": `{` + folder + `,"excludedPaths":[]}`,
@@ -352,7 +352,7 @@ func TestOnlyWhatTheDesktopRecordsIsReadFromIt(t *testing.T) {
 		"codexRoute": `{` + folder + `,"transport":"codex-shared-proxy/v1","socketPath":"/s","expectedCodexHome":"/h","projectId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
 			"projectRoot":"/p","projectIdentity":{"device":"1","inode":"2"},"gitCommonDirectory":"/p/.git","execution":{"sandbox":"read-only","approvalPolicy":"on-request"},
 			"harness":"codex","computerGeneration":1,"hostGeneration":1,"approvedAt":"2026-12-23T00:00:00.000Z","expiresAt":1}`,
-		// The Agent check records these two under its own hold as well.
+		// These two have both ways.
 		"codexHost": "", "codexHostFailure": `{"failure":"unreachable"}`,
 	}
 	others := map[string]string{
