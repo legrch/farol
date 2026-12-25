@@ -45,3 +45,43 @@ func TestTheProcessIsWhatItsOwnersHold(t *testing.T) {
 		}
 	}
 }
+
+// A client that ended still runs for the owner of its starts, which has to settle
+// it, and carries no check.
+func TestAClientThatEndedServesNothing(t *testing.T) {
+	for name, held := range map[string]struct {
+		tunnel           client.TunnelState
+		serving, running bool
+	}{
+		"no client":         {},
+		"a running client":  {client.TunnelState{Running: true}, true, true},
+		"a known end":       {client.TunnelState{Running: true, Exit: &client.TunnelExit{Exited: true}}, false, true},
+		"an end nobody saw": {client.TunnelState{Running: true, Exit: &client.TunnelExit{}}, false, true},
+	} {
+		process := Process{Tunnel: func() client.TunnelState { return held.tunnel }}
+		if process.Serving(context.Background()) != held.serving || process.Running(context.Background()) != held.running {
+			t.Error(name)
+		}
+	}
+}
+
+func TestAnEndNobodySawIsUnconfirmed(t *testing.T) {
+	for name, held := range map[string]struct {
+		tunnel client.TunnelState
+		starts starts
+		want   bool
+	}{
+		"no client":            {},
+		"a running client":     {tunnel: client.TunnelState{Running: true}},
+		"a known end":          {tunnel: client.TunnelState{Running: true, Exit: &client.TunnelExit{Exited: true, Signal: "SIGKILL"}}},
+		"an end nobody saw":    {tunnel: client.TunnelState{Running: true, Exit: &client.TunnelExit{}}, want: true},
+		"tunnel does not know": {tunnel: client.TunnelState{Unresolved: true}, want: true},
+		"a lost start":         {starts: starts{state: start.StateResult{Unresolved: true}}, want: true},
+		"no answer":            {starts: starts{err: errors.New("lost")}, want: true},
+	} {
+		process := Process{Tunnel: func() client.TunnelState { return held.tunnel }, Starts: held.starts}
+		if got := process.Unconfirmed(context.Background()); got != held.want {
+			t.Error(name, got)
+		}
+	}
+}

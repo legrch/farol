@@ -167,14 +167,11 @@ func TestATaskRouteThatTheFileStillHasIsHeld(t *testing.T) {
 	}
 }
 
-// A check of the chosen Codex writes its own findings into what the owner took
-// away: the generation into the route, a new digest after an update in place. The
-// file is still his choice, so the hold stands.
-func TestACheckOfCodexEndsNoHold(t *testing.T) {
+// provenCodex is a check of the chosen Codex that proved its handoff.
+func provenCodex(t *testing.T) rules.Host {
+	t.Helper()
 	host := rules.Host{ExecutablePath: "/x/codex", ExecutableSHA256: hex("a"), Version: "1.2.3",
 		Protocol: "codex-app-server/v2", SchemaSHA256: hex("b"), BuildID: hex("c")}
-	updated := host
-	updated.ExecutableSHA256 = hex("d")
 	evidence, err := document.Decode([]byte(`{
 		"handoff":{"executablePath":"/x/codex","executableSha256":"` + hex("a") + `","baseSchemaSha256":"` + hex("b") + `","status":"supported",
 			"contract":{"version":"1.2.3","protocol":"codex-app-server/v2","schemaSha256":"` + hex("d") + `","projectBoundCreateStatus":true}},
@@ -183,8 +180,17 @@ func TestACheckOfCodexEndsNoHold(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	supported := host
-	supported.TaskSource = evidence.(*document.Object)
+	host.TaskSource = evidence.(*document.Object)
+	return host
+}
+
+// A check of the chosen Codex writes its own findings into what the owner took
+// away: the generation into the route, a new digest after an update in place. The
+// file is still his choice, so the hold stands.
+func TestACheckOfCodexEndsNoHold(t *testing.T) {
+	supported := provenCodex(t)
+	updated := supported
+	updated.ExecutableSHA256, updated.TaskSource = hex("d"), nil
 	for name, row := range map[string]struct {
 		take  ChangeCommand
 		found rules.Host
@@ -612,6 +618,9 @@ func TestAReductionOverAFileThatCannotBeReadIsHeld(t *testing.T) {
 			w.submit, w.stays, w.loads = errPort, true, 1
 			if got := change(t, s, ChangeCommand{Edit: opensComputer}); got.Status != Unknown || got.Withheld || !w.served {
 				t.Fatal(got.Status, got.Code, got.Withheld, w.served)
+			}
+			if shown, err := s.Snapshot(t.Context(), SnapshotQuery{}); err != nil || !shown.Unread {
+				t.Fatal("shown as what the file has", err)
 			}
 			w.submit, w.loads, w.mark.write = nil, 1, row.mark
 			got := owned(t, s, row.change)

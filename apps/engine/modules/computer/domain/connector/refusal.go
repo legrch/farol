@@ -18,6 +18,12 @@ const (
 	RefusedAppUnknown Refusal = "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN"
 	// RefusedAppChanged: the app was chosen for another tunnel or generation.
 	RefusedAppChanged Refusal = "CONNECTOR_APP_VERIFICATION_STATE_CHANGED"
+	// RefusedAppNotReady: no ready runtime of this build and these settings.
+	RefusedAppNotReady Refusal = "CONNECTOR_APP_VERIFICATION_NOT_READY"
+	// RefusedExited: the tunnel client of the runtime ended.
+	RefusedExited Refusal = "CONNECTOR_TUNNEL_EXITED"
+	// RefusedStop: the tunnel client runs, and what was asked needs it stopped.
+	RefusedStop Refusal = "CONNECTOR_STOP_REQUIRED"
 	// RefusedClientStale and RefusedClientUnsafe say why a stopped connector
 	// cannot be resumed with the saved tunnel client.
 	RefusedClientStale  Refusal = "TUNNEL_CLIENT_DISCOVERY_CANDIDATE_STALE"

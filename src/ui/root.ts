@@ -10,6 +10,10 @@ export function workspaceRootChangeRemedy(
     : null;
 }
 
+/** Said of every command that needed the settings: nothing is wrong with what it was for. */
+export const SETTINGS_UNUSABLE =
+  "Farol could not use its settings just now. Try again; if it keeps failing, quit and reopen Farol.";
+
 /**
  * The reason a refused workspace check gives, in plain words. Only a closed
  * code is read; an unknown code returns null so the caller keeps its generic
@@ -23,6 +27,10 @@ export function workspaceCheckRefusalReason(
       return "This folder no longer exists or was moved. Remove it and choose the folder again.";
     case "WORKSPACE_PATH_REFUSED":
       return "Farol could not open this folder. It may belong to another user of this Mac, be reached through a link, or macOS may be blocking access. Choose a folder you own, or allow access in System Settings › Privacy & Security.";
+    case "WORKSPACE_PATH_EXCLUDED":
+      return "This path is excluded from the folder, so Farol does not open it. Choose another file or folder.";
+    case "SETTINGS_UNAVAILABLE":
+      return SETTINGS_UNUSABLE;
     default:
       return null;
   }

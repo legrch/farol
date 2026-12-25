@@ -226,7 +226,7 @@ func (s *Service) CurrentVerification(ctx context.Context, _ CurrentVerification
 	err := s.withVerificationCurrent(ctx, func(binding *peer.TaskBinding) error {
 		if binding != nil && s.verification != nil {
 			if s.verification.observation == nil {
-				return authority.Fail("COMPUTER_CONNECTOR_VERIFICATION_UNCONFIRMED", "connector-owner")
+				return authority.Fail(authority.VerificationUnconfirmed, "connector-owner")
 			}
 			value := *s.verification.observation
 			out = &value

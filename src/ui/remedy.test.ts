@@ -47,6 +47,7 @@ describe("ChatGPT pre-submit remedies for the owner-selected app", () => {
     ["CHATGPT_PAGE_UNREACHABLE", "let it finish loading"],
     ["CHATGPT_TASK_IN_PROGRESS", "when it finishes"],
     ["CONNECTOR_APP_TARGET_REQUIRED", "under Add to ChatGPT"],
+    ["CONNECTION_CHECK_OWNER_CHANGED", "choose Disconnect, then Connect"],
     ["CHATGPT_SUBMIT_UNAVAILABLE", "run the check again"],
     ["CHATGPT_TASK_NAVIGATED_BEFORE_SUBMIT", "run the check again"],
   ])("says nothing was sent and the one next step for %s", (code, step) => {

@@ -15,7 +15,16 @@ describe("the notice about the page", () => {
     [{ kind: "link-refused" }, "not opened inside Farol", undefined],
     [{ kind: "address-refused" }, "Farol does not open", undefined],
     [{ kind: "sign-in-failed" }, "sign-in page did not open", "again"],
-    [{ kind: "conversation-set-aside" }, "kept that file aside", undefined],
+    [
+      { kind: "conversation-set-aside" },
+      "could not read the saved conversation, so it kept that file aside",
+      undefined,
+    ],
+    [
+      { kind: "conversation-unread" },
+      "could not restore the saved conversation, so it starts without it and tries again",
+      undefined,
+    ],
   ] as const)("says %j and offers its one step", (notice, text, action) => {
     vi.useFakeTimers();
     const onAnswer = vi.fn();

@@ -47,6 +47,8 @@ describe("content-free Computer check diagnostics", () => {
   it.each([
     "computer_publication_unavailable",
     "WORKSPACE_RACE_DETECTED",
+    "COMPUTER_APPROVAL_NOT_FOUND",
+    "COMPUTER_APPROVAL_INVALID",
     "AUTHORITY_PATH_DENIED",
     "WORKSPACE_ROOT_CHANGED",
   ])("retains the classified Go cause %s", (code) => {

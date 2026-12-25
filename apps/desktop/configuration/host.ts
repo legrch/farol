@@ -903,6 +903,7 @@ export function createConfigurationHost(ports: ConfigurationHostPorts) {
               taskSource: probe.taskSource,
               taskControls: probe.taskControls,
               buildId: buildIdentity().buildId,
+              selectedPath: selected.executablePath,
             });
             if (!recordedContract.ok) {
               return {

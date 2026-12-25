@@ -18,8 +18,8 @@ const causes: Readonly<Record<string, string>> = {
     "the ChatGPT page was not on screen. Open the ChatGPT page, then choose Full check again.",
   CONNECTOR_APP_VERIFICATION_STATE_CHANGED:
     "the page or the connection changed while it was being prepared. Choose Full check again.",
-  CONNECTOR_APP_VERIFICATION_NOT_READY:
-    "tunnel, runtime or app prerequisites are not ready. Connected alone is not enough if the ChatGPT page or runtime is missing.",
+  CONNECTION_CHECK_HOST_NOT_READY:
+    "Farol is not ready to send it right now, or its settings could not be read. Try again in a moment; if this keeps happening, open Setup.",
   CHATGPT_TASK_JOURNAL_FAILED: `Farol could not record it. ${reopen}`,
   SETTINGS_UNAVAILABLE: `Farol could not read its settings. ${reopen}`,
 };

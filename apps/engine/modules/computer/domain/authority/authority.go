@@ -176,7 +176,12 @@ type NativeHost struct {
 
 // Failure is classified and never authorizes automatic retry. Adapters preserve
 // only allowlisted error codes, never raw native diagnostics or private paths.
-type Failure struct{ Code, Source, Retry, Stage, Reason, DiagnosticBinding string }
+type Failure struct {
+	Code, Source, Retry, Stage, Reason, DiagnosticBinding string
+	// Excluded says that an exclusion refuses the path, and not that no approved
+	// folder holds it. Both carry AUTHORITY_PATH_DENIED.
+	Excluded bool
+}
 
 // SafeWorkspaceReadDiagnostic admits only path-free native diagnostic pairs.
 func SafeWorkspaceReadDiagnostic(stage, reason string) bool {
@@ -193,8 +198,13 @@ func SafeWorkspaceReadDiagnostic(stage, reason string) bool {
 	return false
 }
 
-func (f *Failure) Error() string               { return f.Code + " (" + f.Source + ")" }
-func Fail(code, source string) *Failure        { return &Failure{Code: code, Source: source, Retry: "never"} }
+func (f *Failure) Error() string        { return f.Code + " (" + f.Source + ")" }
+func Fail(code, source string) *Failure { return &Failure{Code: code, Source: source, Retry: "never"} }
+func excluded(source string) *Failure {
+	refusal := Fail("AUTHORITY_PATH_DENIED", source)
+	refusal.Excluded = true
+	return refusal
+}
 func fail(code string, source Source) *Failure { return Fail(code, string(source)) }
 
 // Kind classifies the failure as a clean refusal, except for the closed set of
@@ -207,11 +217,15 @@ func (f *Failure) Kind() kernel.Kind {
 	return kernel.Refused
 }
 
+// VerificationUnconfirmed is the code of a connector's one verification that was
+// begun and holds no recorded proof. It stands until the connector starts again.
+const VerificationUnconfirmed = "COMPUTER_CONNECTOR_VERIFICATION_UNCONFIRMED"
+
 // unknownEffectCode is closed: each code says the effect may have happened or
 // could not be confirmed, so it is never a refusal (AGENTS.md, ADR-0002 section 9).
 func unknownEffectCode(code string) bool {
 	switch code {
-	case "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "COMPUTER_CONNECTOR_VERIFICATION_UNCONFIRMED",
+	case "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", VerificationUnconfirmed,
 		// A connector publication may have taken effect but could not be confirmed.
 		"COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN":
 		return true

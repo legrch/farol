@@ -327,6 +327,8 @@ a later start says it. What was set aside settles nothing: a missed task below
 is still kept for review. A failure that may pass, as of the disk, an unsafe
 record directory and a rename that was refused leave the conversation
 `unavailable` and the file as it is; an unproven rename is answered `unknown`.
+The page then opens at its home and the window says that the saved conversation
+could not be restored and is tried again at the next start.
 `Save` and `Clear` answer `written`, `refused` (nothing changed) or `unproven`
 (the record may have changed). Only `written` is success, and after any other
 answer to a `Save`, or an unproven `Clear`, the profile knows nothing of the

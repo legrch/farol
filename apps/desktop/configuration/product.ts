@@ -31,6 +31,7 @@ import type { TaskSelectionRequest } from "../../../src/pkg/owner-config/contrac
 import type {
   MutationResult,
   ProductSettingsStoreOptions,
+  SetupSignIn,
   ProductConfigurationDependencies,
 } from "./input";
 import { ProductSettingsStore } from "./store";
@@ -287,10 +288,6 @@ export class ProductConfigurationService {
     return this.ask("selectApp", input);
   }
 
-  async recordSecureMcpChallenge(input: unknown): Promise<MutationResult> {
-    return this.ask("prepareChallenge", input);
-  }
-
   async recordChatGptObservation(
     input: unknown,
     preserveOutcomeUnknown = false,
@@ -376,33 +373,20 @@ export class ProductConfigurationService {
     return this.ask("visitStep", { step });
   }
 
+  // Go decides whether setup may be finished. `signIn` is asked in this turn, for
+  // what the page shows as the change is sent; what cannot be read is not seen.
   async setSetupJourney(
     input: unknown,
-    // Trusted main-process predicate only; never taken from the IPC payload.
-    isComplete?: (settings: ProductSettings) => boolean,
+    signIn: () => SetupSignIn | null = () => null,
   ): Promise<MutationResult> {
-    const value = members(input);
     return this.exclusive(async () => {
-      const current = this.held;
-      // Finish is a durable presentation fact. Reviewing a step or losing live
-      // receipts must not revoke it; only a first Finish needs current proof,
-      // and Go writes it over the revision that proof was taken of.
-      const completing =
-        value.dismissed === true && current?.setup.journey.dismissed !== true;
-      let complete = false;
-      if (completing)
-        try {
-          complete =
-            current !== null && isComplete?.(structuredClone(current)) === true;
-        } catch {
-          complete = false;
-        }
-      if (completing && !complete) return this.failure("SETUP_INCOMPLETE");
-      return this.ask(
-        "journey",
-        { ...value, complete },
-        { revision: completing ? current?.revision : undefined },
-      );
+      let seen: SetupSignIn | null;
+      try {
+        seen = signIn();
+      } catch {
+        seen = null;
+      }
+      return this.ask("journey", { ...members(input), signIn: seen });
     });
   }
 
@@ -435,11 +419,7 @@ export class ProductConfigurationService {
   }
 
   // One change of the document, asked once.
-  protected ask(
-    kind: string,
-    input: unknown,
-    options: Readonly<{ revision?: number | undefined }> = {},
-  ): Promise<MutationResult> {
+  protected ask(kind: string, input: unknown): Promise<MutationResult> {
     return this.exclusive(async () => {
       if (!this.link) return this.failure("SETTINGS_UNAVAILABLE");
       return this.result(
@@ -447,7 +427,6 @@ export class ProductConfigurationService {
           kind,
           this.now(),
           JSON.stringify(input) ?? "null",
-          options.revision,
         ),
       );
     });

@@ -12,6 +12,27 @@ type TunnelObservation struct {
 	RuntimeGeneration string `json:"runtimeGeneration"`
 }
 
+// The states of a TunnelObservation.
+const (
+	tunnelRunning = "running"
+	tunnelExited  = "exited"
+	tunnelUnknown = "outcome_unknown"
+)
+
+// ObserveTunnel is what was seen of the process of runtime: whether it ended and
+// whether its exit is known. Nil where no runtime is named.
+func ObserveTunnel(runtime string, ended, exited bool) *TunnelObservation {
+	switch {
+	case runtime == "":
+		return nil
+	case exited:
+		return &TunnelObservation{State: tunnelExited, RuntimeGeneration: runtime}
+	case ended:
+		return &TunnelObservation{State: tunnelUnknown, RuntimeGeneration: runtime}
+	}
+	return &TunnelObservation{State: tunnelRunning, RuntimeGeneration: runtime}
+}
+
 // Verdict is one passive transport sample.
 type Verdict string
 
@@ -28,9 +49,9 @@ const (
 func TransportVerdict(terminal *TunnelObservation, runtimeGeneration string, healthy bool) Verdict {
 	if terminal != nil {
 		switch {
-		case terminal.RuntimeGeneration != runtimeGeneration, terminal.State == "outcome_unknown":
+		case terminal.RuntimeGeneration != runtimeGeneration, terminal.State == tunnelUnknown:
 			return TransportUnknown
-		case terminal.State == "exited":
+		case terminal.State == tunnelExited:
 			return TransportExited
 		}
 	}

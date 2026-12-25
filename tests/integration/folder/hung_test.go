@@ -120,7 +120,7 @@ func TestAFolderIsRemovedWhileItsCheckHangs(t *testing.T) {
 	route := authorityroute.Calls{
 		Authority: authorityowner.New(authorityowner.Dependencies{Records: beside, Stops: beside, Lifecycle: beside,
 			Connector: beside, Desktop: beside}),
-		Folders: folders, Settings: document.Applied, Announced: document.Announced, Desktop: beside, Slot: slot, Commanded: func(context.Context, bool) {},
+		Folders: folders, Settings: document.Applied, Announced: document.Announced, Unchanged: document.Unchanged, Desktop: beside, Slot: slot, Commanded: func(context.Context, bool) {},
 		Holds: authorityroute.NewHolds(), NewID: adapter.NewID, State: document.Shown, Claim: document.Claim,
 	}
 	operations := 0

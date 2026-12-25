@@ -398,6 +398,9 @@ either.
   done answer grants the Send. A claim of unknown outcome stays consumed and
   never grants a second one. `Clear` withdraws the mark of an attempt that
   stopped before sending; `Attempted` answers whether a challenge is consumed.
+  The desktop judges the settings no more once the page is prepared: `Claim`,
+  `Clear` and `Attach` each say that they moved. `Clear` with `separate` says it
+  and leaves the mark, for an attempt that made none.
 - `Attach` records the answered challenge from the connector's own proof and
   looks at the document again after reading it.
 - `Reference` names the key file to the tunnel client, never the key. The
@@ -743,8 +746,8 @@ yet told, and keeps what Go last showed once the core is gone.
 - `connector/supervisor.ts` passes sleep and wake on, from the moment it follows
   the connection, so also during the launch resume, and projects what Go shows.
   It follows one connection: that of a core started in place of a lost one
-  instead of the old one. `check-health` records nothing: over an ended or
-  unhealthy tunnel it asks Go to sample.
+  instead of the old one. `check-health` records nothing: Go
+  [judges it](#the-desktop-calls) and follows a failed one up itself.
 - `connector/remote.ts` reads the tunnel Go owns. It configures and starts none.
   `reset` forgets what an ended core showed; nothing composed calls it yet.
 - `host/collect.ts` asks `stop` of kind `quit` once, whenever a core runs, with the
@@ -895,6 +898,46 @@ until it is made or an owner's Stop, a write of the settings or a Quit ends it.
 
 One `Slot` is composed in `serve` for all of them: the start owner, the
 connection check, custody and the folder owner.
+
+## Why a connection check may not begin
+
+`computer.check.claim` judges a new operation ID before it stores an attempt. A
+refusal carries its cause as the code of the outcome and leaves no attempt and no
+hold, so the same ID may be claimed later. A known ID is
+answered from the journal and is not judged again. The approval of the running
+connector is renewed first, as for every other admission, and only while the
+saved access still stands; a failed renewal refuses the check. The first cause
+that holds is named (`domain/connector/begin.go`):
+
+| Cause                                                                                                     | Code                                    |
+| --------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| The settings or the claims cannot be read, or the connector cannot say what it holds                      | `CONNECTION_CHECK_HOST_NOT_READY`       |
+| A setup step, an app check or the end of the connector's process is unconfirmed                           | `CONNECTION_CHECK_SETUP_UNRESOLVED`     |
+| No tunnel is saved                                                                                        | `CONNECTION_CHECK_CONNECTOR_NOT_SET_UP` |
+| The saved runtime is not of this build and these settings, or no client is running: one that ended is not | `CONNECTION_CHECK_RUNTIME_NOT_RUNNING`  |
+| No app is chosen                                                                                          | `CONNECTOR_APP_TARGET_REQUIRED`         |
+| The retained proof is over another folder than the check                                                  | `CONNECTION_CHECK_OWNER_CHANGED`        |
+| There is no proof, and the challenge of the running start is used or not the saved one                    | `CONNECTION_CHECK_ALREADY_ATTEMPTED`    |
+
+A Full check in ChatGPT asks the same through `contracts/connection`, and Chat
+stores no attempt when it is refused
+([one-shot operations](../chat/oneshot.md#deep-test-and-connection-test)). The
+first five causes are judged once for both. The last two, and claims that cannot be
+read, refuse a Ping alone: the message of a Full check carries no challenge and needs
+no proof, so it may be sent after a Ping that nobody answered. A Full check also
+waits for a Setup step of the Computer or of ChatGPT and for a folder edit of
+unknown outcome. Its answer names the app, the runtime and the generations.
+
+The folder of a check is the verified one, else the one verified last while it is
+still approved, else the first approved one. The preparation takes it from the
+settings and not from the request.
+
+The connector answers the challenge of its own start and no other, so a challenge
+is never made for a check. It is used once its claim is written, which is before a
+message is sent, or once a call of the tool ended without a proof. Only a new start
+makes another: `Disconnect`, then `Connect` in Setup under `Connect this Mac`.
+`Prepare new test` is not offered while the settings hold a challenge. The saved
+attachment stays as it is.
 
 ## A redelivered connector call
 
@@ -1375,6 +1418,26 @@ again. An unknown one says that it may have. Each Stop is counted.
 Go decides whether the process may be configured, started or stopped, how it ended
 and what a sample says of the transport; a sample of another generation than the
 running one is unknown.
+
+`observe` with `ready` and `polling` together is the owner's health check of the
+runtime the window shows. The connection's owner (`app/services/connection`) admits
+it by the saved settings before anything is sampled: only the ready runtime of this
+build and of the present folders and connector. The tunnel is then asked once, its
+poll counters only where it is ready, and `JudgeHealth` of `domain/connector` reads
+the sample against the settings as they stand after it. A healthy one is answered
+with its counters. `unavailable` names what the sample found: an unknown end, an
+exit or a client that is not ready; a check of the supervision is then owed. It
+begins when the slot is free and no command is served, so with the `answered` that
+follows the owner's command, or at the next tick where that word is lost.
+`refused` says that there is no evidence about the runtime. When the counters are
+recent, stale or say nothing is `JudgePolling`, behind `computer.connector.polling`.
+
+A `probe` that does not only verify is the choice of another client. `AdmitClient`
+refuses it over a key change or a start of unknown outcome, before the file is run,
+and after it where a client runs. A pending app check alone refuses nothing: it is
+marked over no other unknown outcome and no other begins under it, `SelectClient`
+keeps its mark, and a start asks the tunnel and the client's lock, not the record.
+Without readable settings both are refused.
 
 A `computer.tunnel.observe` that outlasts its deadline ends alone: at most sixteen
 such reads are awaited, and a late answer is still taken, because it may carry the

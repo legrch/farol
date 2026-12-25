@@ -273,12 +273,24 @@ func TestACheckHoldsTheConnectorUntilTheOwnersStop(t *testing.T) {
 	if check.Status != "done" || check.Id == nil {
 		t.Fatal(check.Status, code(check.Code))
 	}
+	// The hold is no other task for the connection check: it is judged, and there
+	// is no connector to check. Nothing of it is recorded.
 	const attempt = "11111111-1111-4111-8111-111111111111"
-	claimed := s.send(context.Background(), attempt, "computer.check.claim",
-		wire.ComputerCheckClaimRequest{OperationId: attempt, Fingerprint: strings.Repeat("a", 64)})
-	if claimed.Status != "ok" {
-		t.Fatal(claimed.Status, claimed.Code)
+	claims := func() *envelope.Outcome {
+		return s.send(context.Background(), attempt, "computer.check.claim",
+			wire.ComputerCheckClaimRequest{OperationId: attempt, Fingerprint: strings.Repeat("a", 64)})
 	}
+	unclaimed := func() {
+		t.Helper()
+		if got := claims(); got.Status != "refused" || got.Code != "CONNECTION_CHECK_CONNECTOR_NOT_SET_UP" {
+			t.Fatal(got.Status, got.Code)
+		}
+		seen := s.send(context.Background(), "", "computer.check.observe", wire.ComputerCheckObserveRequest{OperationId: attempt})
+		if seen.Status != "refused" || seen.Code != "computer_connection_check_refused" {
+			t.Fatal("a refused claim was recorded", seen.Status, seen.Code)
+		}
+	}
+	unclaimed()
 	blocked := func(want string) {
 		t.Helper()
 		got := ask[wire.ComputerConnectorStarted](s, "computer.connector.start", wire.ComputerConnectorStart{Kind: "start"})
@@ -294,12 +306,7 @@ func TestACheckHoldsTheConnectorUntilTheOwnersStop(t *testing.T) {
 		t.Fatal(got.Status, code(got.Code))
 	}
 	blocked("free")
-	var settled wire.ComputerCheckClaimResponse
-	seen := s.send(context.Background(), attempt, "computer.check.claim",
-		wire.ComputerCheckClaimRequest{OperationId: attempt, Fingerprint: strings.Repeat("a", 64)})
-	if err := json.Unmarshal(seen.Data, &settled); err != nil || settled.Phase != "refused_before_send" || settled.First {
-		t.Fatal(settled, err)
-	}
+	unclaimed()
 	if got := ask[wire.ComputerAuthorityChanged](s, "computer.authority.change", rename("Free")); got.Status != "done" {
 		t.Fatal(got.Status, code(got.Code))
 	}

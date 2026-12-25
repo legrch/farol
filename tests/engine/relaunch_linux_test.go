@@ -354,8 +354,10 @@ func TestANarrowingWhoseStopIsNotRecordedOutlivesARelaunch(t *testing.T) {
 }
 
 // withdrawable reads a file through the connector that runs and the folder through the
-// window, and answers a check that neither is served any more: the connector is
-// gone, and the publication the window held then opens nothing.
+// window, and answers a check that neither way is open any more. The Stop alone
+// passes it: it closes the socket and refuses the listing while it restricts. That
+// the publication was withdrawn is proven only by State.Served, which the callers
+// read from each answer.
 func (e *engine) withdrawable(t *testing.T) (ended func()) {
 	t.Helper()
 	c := e.joins()

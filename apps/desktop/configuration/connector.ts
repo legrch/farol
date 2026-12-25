@@ -68,6 +68,8 @@ export type ConfigurationConnectorPorts = Pick<
     credentialRecoveryChanged?: () => void;
   }>;
 
+const codes = ProductConfigurationResultSchema.options[1].shape.error;
+
 export function createConfigurationConnector(
   ports: ConfigurationConnectorPorts,
 ) {
@@ -165,14 +167,6 @@ export function createConfigurationConnector(
   ): Promise<ProductConfigurationResult> {
     switch (command.kind) {
       case "connector.discover-client": {
-        const current = configuration()!.snapshot();
-        if (
-          current.status === "ready" &&
-          (current.settings.connectors.secureMcp.runtime?.state ===
-            "outcome_unknown" ||
-            current.settings.setup.connect.outcomeUnknown)
-        )
-          return configurationFailure("CONNECTOR_RUNTIME_OUTCOME_UNKNOWN");
         try {
           // The real UI still drives discovery. This exact E2E-only seam lets
           // that button verify the synthetic CLI fixture instead of
@@ -226,70 +220,37 @@ export function createConfigurationConnector(
           const before = configuration()!.snapshot();
           if (before.status !== "ready")
             return configurationFailure("SETTINGS_UNAVAILABLE");
-          const connector = before.settings.connectors.secureMcp;
-          const current = connector.runtime;
-          if (
-            !current ||
-            current.state !== "ready" ||
-            current.buildId !== buildIdentity().buildId ||
-            current.computerGeneration !==
-              before.settings.computer.generation ||
-            current.connectorGeneration !== connector.generation
-          )
-            return configurationFailure("CONNECTOR_APP_VERIFICATION_NOT_READY");
-          const healthy = await observedConnectorHealth(originalConnector);
-          const after = originalOwner.snapshot();
-          if (
-            configuration()! !== originalOwner ||
-            secureMcpConnectorRuntime()! !== originalConnector ||
-            desktopGoCore() !== originalCore ||
-            !originalCore?.backendAvailable ||
-            after.status !== "ready" ||
-            after.settings.computer.generation !==
-              before.settings.computer.generation ||
-            after.settings.connectors.secureMcp.generation !==
-              connector.generation ||
-            after.settings.connectors.secureMcp.runtime?.runtimeGeneration !==
-              current.runtimeGeneration
-          )
+          const current = before.settings.connectors.secureMcp.runtime;
+          // Go says whether the runtime this window shows may be checked, what
+          // the sample found, and what follows from it.
+          const found = await observedConnectorHealth(
+            originalConnector,
+            current?.runtimeGeneration ?? "",
+          );
+          const sameOwners = () =>
+            configuration()! === originalOwner &&
+            secureMcpConnectorRuntime()! === originalConnector &&
+            desktopGoCore() === originalCore &&
+            originalCore?.backendAvailable === true;
+          if (found.healthy !== true && sameOwners())
+            return configurationFailure(
+              codes.safeParse(found.code).data ??
+                (found.healthy === null
+                  ? "CONNECTOR_APP_VERIFICATION_STATE_CHANGED"
+                  : "CONNECTOR_DOCTOR_FAILED"),
+            );
+          if (!current || found.healthy !== true)
             return configurationFailure(
               "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
             );
-          const terminal = originalConnector.getTunnelObservation();
-          if (
-            terminal &&
-            terminal.runtimeGeneration !== current.runtimeGeneration
-          )
-            return configurationFailure(
-              "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
-            );
-          // What the runtime then is, Go finds and records itself.
-          if (terminal || healthy === false)
-            void originalCore?.connection.signal("sample");
-          if (terminal?.state === "outcome_unknown")
-            return configurationFailure("CONNECTOR_RUNTIME_OUTCOME_UNKNOWN");
-          // A check that was never taken is no evidence: nothing is saved.
-          if (healthy === null && terminal?.state !== "exited")
-            return configurationFailure(
-              "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
-            );
-          if (!healthy || terminal?.state === "exited") {
-            return configurationFailure(
-              terminal?.state === "exited"
-                ? "CONNECTOR_TUNNEL_EXITED"
-                : "CONNECTOR_DOCTOR_FAILED",
-            );
-          }
+          // Nothing is shown of a session that is no longer the one checked.
           const sameObservation = () => {
-            const latest = configuration()!?.snapshot();
+            const latest = originalOwner.snapshot();
             return (
-              configuration()! === originalOwner &&
-              secureMcpConnectorRuntime()! === originalConnector &&
-              desktopGoCore() === originalCore &&
-              originalCore?.backendAvailable &&
+              sameOwners() &&
               originalConnector.isRunning() &&
               originalConnector.getTunnelObservation() === null &&
-              latest?.status === "ready" &&
+              latest.status === "ready" &&
               latest.settings.computer.generation ===
                 current.computerGeneration &&
               latest.settings.connectors.secureMcp.generation ===
@@ -300,21 +261,15 @@ export function createConfigurationConnector(
             );
           };
           // The samples are judged in the session Go opened for this runtime.
-          if (!originalCore?.currentComputerConnectorBinding())
-            return configurationFailure(
-              "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
-            );
-          const metrics = await originalConnector.observePolling();
           if (
-            !metrics ||
-            metrics.runtimeGeneration !== current.runtimeGeneration ||
-            !sameObservation()
+            !sameObservation() ||
+            !originalCore?.currentComputerConnectorBinding()
           )
             return configurationFailure(
               "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
             );
           const polling = await originalCore
-            .observeComputerConnectorPolling(metrics.samples)
+            .observeComputerConnectorPolling(found.polling.samples)
             .catch((error: unknown) => {
               if (error instanceof PollingObservationExpiredError) return null;
               throw error;
