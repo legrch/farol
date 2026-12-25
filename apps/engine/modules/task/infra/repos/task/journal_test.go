@@ -228,7 +228,11 @@ func TestUnfinishedTellsOfAHandedOffTaskNotSeenAtItsEnd(t *testing.T) {
 	}
 	root := profile.Root{ProfileID: "dev", Path: directory, Device: uint64(stat.Dev), Inode: uint64(stat.Ino)}
 	image := filepath.Join(directory, filesystemImageName)
-	if got := HandedOff(root); Unfinished(root) || got != HandedOffNone {
+	// off and on are the answers where the run serves no handoff and where it does.
+	answers := func(root profile.Root, off, on string) bool {
+		return HandedOff(root, false) == off && HandedOff(root, true) == on
+	}
+	if got := HandedOff(root, true); Unfinished(root) || !answers(root, HandedOffNone, HandedOffNone) {
 		t.Fatal("a journal that is not there holds a task", got)
 	}
 	publish := func(change func(*task.Task), parent task.Parent) {
@@ -272,8 +276,9 @@ func TestUnfinishedTellsOfAHandedOffTaskNotSeenAtItsEnd(t *testing.T) {
 		if got := Unfinished(root); got != tc.unfinished {
 			t.Fatal(name, got)
 		}
-		if got := HandedOff(root); got != map[bool]string{false: HandedOffNone, true: HandedOffSome}[tc.unfinished] {
-			t.Fatal(name, got)
+		want := map[bool]string{false: HandedOffNone, true: HandedOffSome}[tc.unfinished]
+		if !answers(root, want, want) {
+			t.Fatal(name, HandedOff(root, false), HandedOff(root, true))
 		}
 	}
 	publish(nil, task.Parent{})
@@ -281,43 +286,57 @@ func TestUnfinishedTellsOfAHandedOffTaskNotSeenAtItsEnd(t *testing.T) {
 		"another profile":   {ProfileID: "other", Path: root.Path, Device: root.Device, Inode: root.Inode},
 		"another directory": {ProfileID: root.ProfileID, Path: root.Path, Device: root.Device, Inode: root.Inode + 1},
 	} {
-		if got := HandedOff(other); Unfinished(other) || got != HandedOffUnknown {
-			t.Fatal(name, got)
+		if Unfinished(other) || !answers(other, HandedOffNone, HandedOffUnknown) {
+			t.Fatal(name, HandedOff(other, false), HandedOff(other, true))
 		}
 	}
 	if err := os.Chmod(image, 0644); err != nil {
 		t.Fatal(err)
 	}
-	if got := HandedOff(root); Unfinished(root) || got != HandedOffUnknown {
-		t.Fatal("an image others could write was read", got)
+	if Unfinished(root) || !answers(root, HandedOffNone, HandedOffUnknown) {
+		t.Fatal("an image others could write was read", HandedOff(root, false), HandedOff(root, true))
 	}
-	// What is there is not the last write, or no image is there any more.
 	if err := os.Remove(image); err != nil {
 		t.Fatal(err)
 	}
-	publish(ended(task.Completed), task.Parent{})
-	for _, name := range []string{filesystemPendingName, filesystemNextName, filesystemLockName} {
-		left := filepath.Join(directory, name)
-		if err := os.WriteFile(left, nil, 0600); err != nil {
-			t.Fatal(err)
-		}
-		if got := HandedOff(root); (got == HandedOffUnknown) != (name != filesystemLockName) {
-			t.Fatal(name, "beside an image", got)
-		}
-		if err := os.Rename(image, image+".away"); err != nil {
-			t.Fatal(err)
-		}
-		if got := HandedOff(root); got != HandedOffUnknown {
-			t.Fatal(name, "without an image", got)
-		}
-		if err := errors.Join(os.Rename(image+".away", image), os.Remove(left)); err != nil {
-			t.Fatal(err)
+	// What is there is not the last write, or no image is there any more. A task
+	// that was handed off before counts also where the run serves no handoff.
+	for name, tc := range map[string]struct {
+		change func(*task.Task)
+		parent task.Parent
+		off    string
+	}{
+		"handed off before": {change: ended(task.Completed), off: HandedOffUnknown},
+		"a Chat's alone":    {change: func(*task.Task) {}, parent: task.Parent{ThreadID: "parent", TurnID: "parent-turn"}, off: HandedOffNone},
+	} {
+		publish(tc.change, tc.parent)
+		for _, file := range []string{filesystemPendingName, filesystemNextName, filesystemLockName} {
+			left := filepath.Join(directory, file)
+			if err := os.WriteFile(left, nil, 0600); err != nil {
+				t.Fatal(err)
+			}
+			off, on := tc.off, HandedOffUnknown
+			if file == filesystemLockName { // Every journal has its lock.
+				off, on = HandedOffNone, HandedOffNone
+			}
+			if !answers(root, off, on) {
+				t.Fatal(name, file, "beside an image", HandedOff(root, false), HandedOff(root, true))
+			}
+			if err := os.Rename(image, image+".away"); err != nil {
+				t.Fatal(err)
+			}
+			if !answers(root, HandedOffNone, HandedOffUnknown) {
+				t.Fatal(name, file, "without an image", HandedOff(root, false), HandedOff(root, true))
+			}
+			if err := errors.Join(os.Rename(image+".away", image), os.Remove(left)); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 	if err := os.WriteFile(image, []byte("{"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if got := HandedOff(root); got != HandedOffUnknown {
-		t.Fatal("a damaged image", got)
+	if !answers(root, HandedOffNone, HandedOffUnknown) {
+		t.Fatal("a damaged image", HandedOff(root, false), HandedOff(root, true))
 	}
 }

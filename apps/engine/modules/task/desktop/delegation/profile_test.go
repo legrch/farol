@@ -271,14 +271,15 @@ func TestOwedReadsOnlyTheNamedChild(t *testing.T) {
 	}
 }
 
-func TestHandedOffIsUnknownOverAChildThatCannotBeNamed(t *testing.T) {
+func TestHandedOffLooksOnlyAtAChildThatCanBeNamed(t *testing.T) {
 	root := profile.Root{Path: "/fixture/task", ProfileID: "profile"}
 	var asked []profile.Root
 	look := func(r profile.Root) string { asked = append(asked, r); return "none" }
 	child := &profileTestChild{roots: []profile.Root{root, {}}, errs: []error{nil, errors.New("gone")}}
-	handedOff := HandedOff(child, look, "unknown")
+	unnamed := func() string { return "unnamed" }
+	handedOff := HandedOff(child, look, unnamed)
 	var absent *profileTestChild
-	if first, gone, none := handedOff(), handedOff(), HandedOff(absent, look, "unknown")(); first != "none" || gone != "unknown" || none != "unknown" || !slices.Equal(asked, []profile.Root{root}) {
+	if first, gone, none := handedOff(), handedOff(), HandedOff(absent, look, unnamed)(); first != "none" || gone != "unnamed" || none != "unnamed" || !slices.Equal(asked, []profile.Root{root}) {
 		t.Fatal(first, gone, none, asked)
 	}
 }

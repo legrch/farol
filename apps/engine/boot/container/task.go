@@ -326,9 +326,15 @@ func (a *taskArea) compose(r *nativeRuntime, read delegation.ReadLaunch) {
 }
 
 // handedOff looks for an unfinished task of the handoff in the journal, also in a
-// launch that composes none: an earlier one may have left it.
+// launch that turned none on: an earlier one may have left it. Whether this one
+// did is known once the start composed it, so it is asked with every look.
 func (r *nativeRuntime) handedOff() func() string {
-	return delegation.HandedOff(r.profile, taskrepo.HandedOff, taskrepo.HandedOffUnknown)
+	return delegation.HandedOff(r.profile, func(root profile.Root) string { return taskrepo.HandedOff(root, r.handoff.Serves()) }, func() string {
+		if r.handoff.Serves() {
+			return taskrepo.HandedOffUnknown
+		}
+		return taskrepo.HandedOffNone
+	})
 }
 
 func (a *taskArea) codexOf() taskCodex {

@@ -108,6 +108,10 @@ func New(c Config) *Ingress {
 	return g
 }
 
+// Serves reports that the launch turned the handoff on: the owner's own methods
+// alone are not that.
+func (g *Ingress) Serves() bool { return g != nil && g.rights != (Rights{}) }
+
 // Retire takes no call any more, waits for the changes under way, ends the
 // lifetime, which cuts the reads, and joins them, all within one budget. Of those
 // changes only a stop still sends anything. A change or a call that outlasts its

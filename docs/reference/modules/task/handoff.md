@@ -310,12 +310,17 @@ hold of an update, and again once it stopped the connector for it (`handedOff`):
 
 - `none`: no such task is there, or no journal was ever begun;
 - `some`: one has a pending operation, runs, or its lifecycle is not known;
-- `unknown`: the journal cannot be read, or its last write may not have arrived.
+- `unknown`: the journal cannot be read, or its last write may not have arrived,
+  and either this launch turned the handoff on or the journal still shows a task
+  that was handed off, ended or not. Where neither is so the answer is `none`: a
+  broken file holds no update back for a handoff that nothing shows was used, and
+  the update may be its repair.
 
 The last two refuse the update with `UPDATE_TASK_ROUTE_NEEDS_DRAIN`, which says
 that a task was not idle or its state could not be read. Nothing is installed, a
 connector that was stopped is given back, and the update may be asked for again.
-A journal that stays unreadable therefore keeps holding updates back. A Chat task
+Where the handoff is on, a journal that stays unreadable therefore keeps holding
+updates back. A Chat task
 is not among these and keeps its own rules. An engine that says nothing of them
 holds nothing back.
 
@@ -366,6 +371,10 @@ fails, gives no proof, is not tried again and tells the owner nothing.
   answer.
 - A way to Codex for the owner's stop after a restart of the engine with the
   route gone: nothing saved names the socket of the task.
+- A build with the handoff off cannot tell a task that a build with it on left in
+  a journal that cannot be read now from a handoff that was never used. It answers
+  `none`, so an update may go on over such a task. This has to be settled before
+  the handoff is switched on.
 - A stored time of a task, so that the list is in the order of creation.
 - An end for a create or a continue that was lost on its way to Codex, as told
   under Lost answers.

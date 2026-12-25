@@ -102,26 +102,35 @@ const (
 )
 
 // HandedOff says whether a task of Unfinished is there, for what must not go on
-// over one: a journal that cannot be read, or whose last write may not have
-// arrived, is unknown. A root that never had a journal holds none. It takes no
-// lease and makes nothing.
-func HandedOff(root profile.Root) string {
+// over one. A journal that cannot be read, or whose last write may not have
+// arrived, is unknown only where composed says that this run serves the handoff,
+// or where the image shows that a task was handed off before: elsewhere the
+// handoff was never used as far as anything tells, and nothing is held back for
+// it. The image is enough for that, for a task is in it before any of it is sent
+// to Codex. It takes no lease and makes nothing.
+func HandedOff(root profile.Root, composed bool) string {
 	selected := selectedRoot(root)
 	bytes, unsettled, err := peekImage(selected)
 	if errors.Is(err, errNoJournal) {
 		return HandedOffNone
 	}
+	unread := HandedOffNone
+	if composed {
+		unread = HandedOffUnknown
+	}
 	if err != nil {
-		return HandedOffUnknown
+		return unread
 	}
 	image, err := filesystemDecode(bytes)
 	switch {
 	case err != nil || image.ProfileID != selected.ProfileID:
-		return HandedOffUnknown
+		return unread
 	case image.unfinished():
 		return HandedOffSome
-	case unsettled:
+	case unsettled && image.handedOff():
 		return HandedOffUnknown
+	case unsettled:
+		return unread
 	}
 	return HandedOffNone
 }
@@ -132,12 +141,26 @@ var errNoJournal = errors.New("task: no journal")
 // unfinished reports a task of the handoff that is not seen at its end.
 func (i *filesystemImage) unfinished() bool {
 	for _, s := range i.Tasks {
-		handedOff := s.Task.Parent == (task.Parent{}) && s.Task.Admission != (task.ExecutionAdmission{})
-		if handedOff && (s.Pending != "" || s.Task.Lifecycle == task.Running || s.Task.Lifecycle == task.Unknown) {
+		if handedOff(s.Task) && (s.Pending != "" || s.Task.Lifecycle == task.Running || s.Task.Lifecycle == task.Unknown) {
 			return true
 		}
 	}
 	return false
+}
+
+// handedOff reports that a task was ever handed off: the journal removes none.
+func (i *filesystemImage) handedOff() bool {
+	for _, s := range i.Tasks {
+		if handedOff(s.Task) {
+			return true
+		}
+	}
+	return false
+}
+
+// handedOff reports a task that no Chat turn started.
+func handedOff(t task.Task) bool {
+	return t.Parent == (task.Parent{}) && t.Admission != (task.ExecutionAdmission{})
 }
 
 // The unexported storage seam supports hermetic logic/fault tests; production
