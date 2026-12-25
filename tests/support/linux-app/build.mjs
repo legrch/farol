@@ -1,6 +1,6 @@
 // The Linux test application: the shipping desktop bundle with a Go core built
-// for Linux, no macOS Shell and the Linux file lock. Journeys drive it under a
-// virtual display.
+// for Linux, no macOS Shell and the Linux file lock. Its unshown windows render
+// offscreen, and journeys drive it under a virtual display.
 //
 //   node tests/support/linux-app/build.mjs
 //
@@ -24,7 +24,7 @@ import { GEIST_RESOURCES } from "../../../tooling/font-contract.mjs";
 import { NATIVE_SAFE_OPEN_HELPER } from "../../../tooling/native-helper-contract.mjs";
 import { WITNESS_HARNESS_ENTRIES } from "../../../tooling/exact-package-witness-inputs.mjs";
 import { sourceIdentity } from "../../../tooling/source-identity.mjs";
-import { LINUX_APP, linuxLock } from "./layout.mjs";
+import { LINUX_APP, linuxElectron, linuxLock } from "./layout.mjs";
 
 const repository = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -85,8 +85,9 @@ export async function buildLinuxApp(root = repository) {
         __FAROL_GO_SHELL__: "null",
       },
       entryPoints: ["tests/support/linux-app/entry.mjs"],
-      external: ["electron", "original-fs"],
+      external: ["original-fs"],
       outfile: at("main.cjs"),
+      plugins: [...node.plugins, linuxElectron(root)],
       ...extra,
     });
 

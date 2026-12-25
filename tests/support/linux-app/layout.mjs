@@ -35,6 +35,24 @@ export function linuxLock(root) {
   };
 }
 
+/**
+ * Gives the desktop bundle `electron.cjs` for "electron", as an esbuild plugin;
+ * that file alone reaches the real one.
+ */
+export function linuxElectron(root) {
+  const shim = path.join(root, "tests/support/linux-app/electron.cjs");
+  return {
+    name: "farol-linux-electron",
+    setup(context) {
+      context.onResolve({ filter: /^electron$/ }, ({ importer }) =>
+        importer === shim
+          ? { path: "electron", external: true }
+          : { path: shim },
+      );
+    },
+  };
+}
+
 async function qualifyLinuxApp(buildRoot, source) {
   assert.equal(source.dirty, false, "E2E_SOURCE_NOT_EXACT");
   const bytes = await fs.readFile(path.join(buildRoot, "build-manifest.json"));

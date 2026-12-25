@@ -82,6 +82,36 @@ export async function bounded<T>(
   }
 }
 
+// The steps of the journey, in order. A failure names the one it fell in: these
+// words are all a hosted log says of it.
+export const JOURNEY_STEPS = Object.freeze([
+  "FIXTURE_FILES",
+  "SETTINGS_CORE_START",
+  "SETTINGS_INITIALIZE",
+  "WORKSPACE_APPROVAL",
+  "SETTINGS_CORE_CLOSE",
+  "HOST_START",
+  "HOST_FACTS",
+  "GIT_WORKSPACES",
+  "WORKSPACE_LABELS",
+  "CONNECTOR_CONNECT",
+  "CONNECTOR_LAUNCH",
+  "MCP_CONNECT",
+  "MCP_TOOLS",
+  "SHELL_JOURNEY",
+  "WORKSPACE_READS",
+  "CONNECTOR_VERIFY",
+  "WORKSPACE_WRITES",
+  "MCP_RECONNECT",
+  "READ_DIAGNOSTIC",
+  "WORKSPACE_REMOVE",
+  "ACCESS_WITHDRAWAL",
+  "HOST_CLOSE",
+  "CLOSED_CORE_REFUSAL",
+  "CLEANUP",
+] as const);
+export type JourneyStep = (typeof JOURNEY_STEPS)[number];
+
 export type RequestObservation = {
   id: number;
   method: string;
@@ -105,6 +135,13 @@ export class WitnessDiagnostics {
   ) {
     report.checkpoints = this.checkpoints;
     report.budgets = BUDGETS;
+  }
+  step(name: JourneyStep) {
+    this.report.step = name;
+  }
+  /** Keeps the step of the first failure; cleanup goes on after it. */
+  failed() {
+    this.report.failedStep ??= this.report.step;
   }
   record(phase: string, facts: Record<string, unknown> = {}) {
     this.checkpoints.push({ phase, at: this.now(), ...facts });

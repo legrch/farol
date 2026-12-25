@@ -315,7 +315,9 @@ macOS Shell and the Linux file lock. It is test input. Packaging reads only
 `_output/build/app`, and the builder fails unless the production build policy
 refuses what it built. Such a lane gets a `/tmp` of its own, because the
 application admits an E2E profile only directly under `/tmp` and only below
-directories that others cannot write.
+directories that others cannot write. Its unshown windows
+render offscreen, because a hidden window of a virtual display may never paint
+the frame a screenshot waits for.
 
 | Lane              | What it drives                                                     |
 | ----------------- | ------------------------------------------------------------------ |

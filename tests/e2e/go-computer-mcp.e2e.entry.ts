@@ -194,6 +194,7 @@ export async function run(input: {
   let socketRoot: string | undefined,
     socketIdentity: import("node:fs").BigIntStats | undefined;
   try {
+    diagnostics.step("FIXTURE_FILES");
     await fs.writeFile(
       path.join(workspace, "AGENTS.md"),
       "Synthetic repository instructions.\n",
@@ -206,13 +207,16 @@ export async function run(input: {
     );
     // Go writes the document: a core of the same build, with a disposable
     // profile of its own, serves the state directory until the host runs.
+    diagnostics.step("SETTINGS_CORE_START");
     const artifact = parseCoreArtifactDeclaration(input.artifact);
     seed = await openSettingsCore({
       executable: path.join(input.artifactRoot, artifact.binary.path),
       buildId: artifact.build.buildId,
       stateDirectory: stateRoot,
       home,
+      ...(process.platform === "linux" ? { parent: temporary } : {}),
     });
+    diagnostics.step("SETTINGS_INITIALIZE");
     let configuration = new OwnerConfigurationService(
       new ProductSettingsStore({ root: stateRoot }),
       { homeDirectory: home },
@@ -233,6 +237,7 @@ export async function run(input: {
       if (snapshot.status !== "ready") throw new Error("SETTINGS_UNAVAILABLE");
       return snapshot.settings;
     };
+    diagnostics.step("WORKSPACE_APPROVAL");
     const stat = await fs.lstat(workspace, { bigint: true });
     assert.equal(
       (
@@ -282,6 +287,7 @@ export async function run(input: {
         true,
       );
     }
+    diagnostics.step("SETTINGS_CORE_CLOSE");
     await seed.close();
     seed = undefined;
     configuration = new OwnerConfigurationService(
@@ -301,6 +307,7 @@ export async function run(input: {
       cancel: forbidden,
       dispose: forbidden,
     };
+    diagnostics.step("HOST_START");
     go.start = "requested-outcome-unknown";
     host = await diagnostics.stage(
       "go-start",
@@ -345,6 +352,7 @@ export async function run(input: {
         return host;
       },
     );
+    diagnostics.step("HOST_FACTS");
     // The settings owner asks its changes of the host's core, as main does.
     configuration.attachDocuments(approving(host.documents));
     // No desktop runs here to push what it knows.
@@ -353,6 +361,7 @@ export async function run(input: {
       1,
     );
     if (gitWorkspaceId) {
+      diagnostics.step("GIT_WORKSPACES");
       await verifyGitWorkspaceScopes({
         configuration,
         host,
@@ -383,12 +392,14 @@ export async function run(input: {
         });
       }
     }
+    diagnostics.step("WORKSPACE_LABELS");
     // The normal desktop publishes workspace labels to the shared operations
     // store before the separate MCP adapter starts. This headless host has no
     // desktop renderer, so reproduce that owner publication explicitly.
     recorder = new OperationsStore(() => host!.operationsLink);
     recorder.setWorkspaceLabels(settings().computer.workspaces);
     assert.equal(await recorder.flush(5000), true);
+    diagnostics.step("CONNECTOR_CONNECT");
     // Go alone opens a session: it is connected as the owner's Connect does.
     const core = host.operationsLink as unknown as Pick<Client, "request">;
     const { challenge, launchFile } = await diagnostics.stage(
@@ -417,6 +428,7 @@ export async function run(input: {
         return { challenge, launchFile: files[0]! };
       },
     );
+    diagnostics.step("CONNECTOR_LAUNCH");
     const { launch, sha256: launchSha256 } = loadConnectorLaunch(launchFile);
     const opened = launch.opened;
     assert.equal(opened.endpoint.binding.buildId, input.build.buildId);
@@ -439,7 +451,9 @@ export async function run(input: {
       });
       return peer;
     };
+    diagnostics.step("MCP_CONNECT");
     let peer = await connect();
+    diagnostics.step("MCP_TOOLS");
     const tools = await peer.request("tools/list", {});
     assert.ok(Array.isArray(tools.tools));
     const names = tools.tools.map((value) => object(value).name);
@@ -458,6 +472,7 @@ export async function run(input: {
       assert.ok(names.includes(name), name);
     assert.ok(!names.includes("computer_workspace_shell_start"));
     if (gitFixture && gitWorkspaceId) {
+      diagnostics.step("SHELL_JOURNEY");
       for (const name of [
         "computer_shell_start",
         "computer_shell_read",
@@ -586,6 +601,7 @@ export async function run(input: {
         });
       }
     }
+    diagnostics.step("WORKSPACE_READS");
     const catalogue = await peer.call("computer_workspace_catalogue", {});
     assert.equal(catalogue.status, "ok");
     assert.deepEqual(catalogue.context, {
@@ -625,6 +641,7 @@ export async function run(input: {
       Array.isArray(object(search.data).matches) &&
         (object(search.data).matches as JSONValue[]).length === 1,
     );
+    diagnostics.step("CONNECTOR_VERIFY");
     const verified = await peer.call("farol_connector_verify", {
       workspaceId,
       challenge,
@@ -633,6 +650,7 @@ export async function run(input: {
       object(object(verified.data).receipt).workspaceId,
       workspaceId,
     );
+    diagnostics.step("WORKSPACE_WRITES");
     const createId = randomUUID(),
       target = "round trip.md",
       original = "old synthetic content\n";
@@ -699,6 +717,7 @@ export async function run(input: {
       stage: "sha-conflict-and-mcp-readback",
       code: conflict.code,
     });
+    diagnostics.step("MCP_RECONNECT");
     await peer.close();
     peer = await connect();
     const replay = await peer.call("computer_mutation_read", {
@@ -723,6 +742,7 @@ export async function run(input: {
     });
     // Exercise a new, disposable refusal once, then look up its original
     // receipt without opening the refused target again.
+    diagnostics.step("READ_DIAGNOSTIC");
     const link = "diagnostic-link.md";
     await fs.symlink("note space 日本語.md", path.join(workspace, link));
     const refused = await peer.call(
@@ -745,6 +765,7 @@ export async function run(input: {
 
     // Observe the original successful remove after an external replacement;
     // observation must never delete that replacement or the neighboring file.
+    diagnostics.step("WORKSPACE_REMOVE");
     const removeTarget = "remove-once.md",
       removeText = "disposable removal fixture\n",
       removeId = randomUUID();
@@ -789,6 +810,7 @@ export async function run(input: {
       finalBytes,
     );
     observations.push({ stage: "diagnostic-and-remove-original-observation" });
+    diagnostics.step("ACCESS_WITHDRAWAL");
     await diagnostics.stage(
       "go-withdraw",
       BUDGETS.request,
@@ -816,9 +838,11 @@ export async function run(input: {
       status: "connector-stopped",
     });
     await peer.close(1);
+    diagnostics.step("HOST_CLOSE");
     await closeHost();
     // One new connection to a known closed selected backend must fail. No tool
     // request/effect is submitted, and the legacy adapter cannot replace it.
+    diagnostics.step("CLOSED_CORE_REFUSAL");
     await diagnostics.checkpoint("mcp-unavailable-spawn-before");
     const unavailable = spawnPeer(launchFile);
     await diagnostics.checkpoint("mcp-unavailable-spawn-after");
@@ -837,14 +861,17 @@ export async function run(input: {
     passed = true;
   } catch (error) {
     primary = error;
+    diagnostics.failed();
     input.report.journeyError = diagnosticCode(error);
   } finally {
+    diagnostics.step("CLEANUP");
     // Persist the first failure before touching cleanup, even if a close hangs.
     input.report.cleanup = "pending";
     let cleanup: unknown;
     const cleanupFailures: string[] = [];
     const noteCleanup = (error: unknown) => {
       cleanup ??= error;
+      diagnostics.failed();
       cleanupFailures.push(diagnosticCode(error));
       input.report.cleanupErrors = cleanupFailures;
     };

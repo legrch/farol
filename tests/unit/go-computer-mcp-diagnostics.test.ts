@@ -4,10 +4,12 @@ import { PassThrough, Writable } from "node:stream";
 import { afterEach, expect, it, vi } from "vitest";
 import {
   BUDGETS,
+  JOURNEY_STEPS,
   Peer,
   WitnessDiagnostics,
   diagnosticCode,
 } from "../e2e/go-computer-mcp.diagnostics.ts";
+import { profileParent } from "../support/settings";
 
 // Pure injected child streams, clock and in-memory persistence only. No spawn,
 // filesystem, Go, Electron, profile, socket, provider or native acceptance proof.
@@ -357,4 +359,18 @@ it("attempts owned host cleanup despite failed evidence and keeps a finite clean
   await failed;
   expect(report.persistenceError).toBe("WITNESS_FAILURE_REDACTED");
   expect(report.journeyError).toBe("MCP_REPLY_UNKNOWN");
+});
+
+it("names the step of the first failure by its fixed code alone", () => {
+  const f = fixture();
+  f.diagnostics.step("SETTINGS_CORE_START");
+  f.diagnostics.failed();
+  f.diagnostics.step("CLEANUP");
+  f.diagnostics.failed();
+  expect(f.report.failedStep).toBe("SETTINGS_CORE_START");
+  for (const name of JOURNEY_STEPS) expect(name).toMatch(/^[A-Z]+(_[A-Z]+)*$/u);
+});
+
+it("puts the disposable profile where a bundled journey names it", () => {
+  expect(profileParent("/named")).toBe("/named");
 });

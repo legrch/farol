@@ -367,12 +367,16 @@ try {
   // classified entry failure; raw exception content never enters diagnostics.
   report.error = report.journeyError ?? "WITNESS_HARNESS_FAILED";
   process.exitCode = 1;
-  // A hosted log keeps only the output; the classified report says where.
-  // A refused input is named by its repository path alone.
+  report.failedStep ??= "HARNESS";
+  // A hosted log keeps only the output: the stages that were reached, by their
+  // fixed names. A refused input is named by its repository path alone.
   if (testedApplication)
     process.stderr.write(
       `${JSON.stringify({
-        ...report.journey,
+        reached: (report.journey?.observations ?? []).map(({ stage }) => stage),
+        lastPhase: report.checkpoints?.findLast(({ phase }) =>
+          phase.endsWith("-failed"),
+        ),
         refusedInputs:
           String(error?.message).match(
             /CANDIDATE_SOURCE_MISMATCH:[\w./@-]+/gu,
@@ -390,6 +394,7 @@ try {
       status: report.status,
       report: path.join(output, "report.json"),
       error: report.error,
+      failedStep: report.failedStep,
     }) + "\n",
   );
 }

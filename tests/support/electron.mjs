@@ -32,6 +32,28 @@ export function keepNamesLocal(app, platform = process.platform) {
   );
 }
 
+// Under a virtual display a hidden window may never paint the frame that a
+// screenshot waits for. Rendering offscreen paints it, still unshown. This is
+// Electron itself with that one option added to a window created unshown.
+export function paintUnshown(electron, platform = process.platform) {
+  if (platform !== "linux") return electron;
+  const BrowserWindow = new Proxy(electron.BrowserWindow, {
+    construct: (Window, [options]) =>
+      new Window(
+        options?.show === false
+          ? {
+              ...options,
+              webPreferences: { ...options.webPreferences, offscreen: true },
+            }
+          : options,
+      ),
+  });
+  return new Proxy(electron, {
+    get: (target, name) =>
+      name === "BrowserWindow" ? BrowserWindow : target[name],
+  });
+}
+
 // A lane passes on the hosted runner with only its `LINUX_ELECTRON_` lines
 // kept, so what did not run there is named on one of those.
 export function notRunLine(rows) {

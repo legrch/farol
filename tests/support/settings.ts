@@ -43,7 +43,10 @@ export type SettingsCore = Readonly<{
 
 // The user's temporary directory on macOS. On Linux that is the shared sticky
 // /tmp, which no profile may have as an ancestor, so it is below the checkout.
-export function profileParent(): string {
+// A bundled journey has no module directory to find the checkout from, so it
+// names a parent of its own.
+export function profileParent(given?: string): string {
+  if (given) return given;
   if (process.platform !== "linux") return os.tmpdir();
   const parent = path.resolve(import.meta.dirname, "../../_output/tmp");
   fs.mkdirSync(parent, { recursive: true, mode: 0o700 });
@@ -57,6 +60,8 @@ export async function openSettingsCore(
     buildId?: string;
     computerId?: string;
     home?: string;
+    /** Where its disposable profile goes, in place of `profileParent`'s. */
+    parent?: string;
     /** Serves guarded edits, as a profile with mutation storage does. */
     mutations?: boolean;
     /** Leaves the core as it starts, for a desktop that pushes what it knows. */
@@ -65,7 +70,7 @@ export async function openSettingsCore(
 ): Promise<SettingsCore> {
   fs.mkdirSync(input.stateDirectory, { recursive: true, mode: 0o700 });
   const root = fs.realpathSync(
-    fs.mkdtempSync(path.join(profileParent(), "farol-profile-")),
+    fs.mkdtempSync(path.join(profileParent(input.parent), "farol-profile-")),
   );
   for (const child of ["computer", "chat", "task"])
     fs.mkdirSync(path.join(root, child), { mode: 0o700 });
