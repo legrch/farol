@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"strconv"
 	"strings"
+
+	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
 )
 
 // Manifest is the verified release manifest of the staged bundle. Raw keeps
@@ -71,57 +73,30 @@ func ManifestValues(raw []byte, allowRetainedRepository bool) (map[string]string
 		}
 		values[key] = value
 	}
+	// The published manifest, narrowed to what an installation admits: a stable
+	// release whose numbers the installer can hold, its size a plain integer.
 	var archiveSize int64
-	if json.Unmarshal(fields["archiveSize"], &archiveSize) != nil || archiveSize < 1 || archiveSize > 2147483648 {
-		return nil, false
-	}
-	notarized, valid := boolean(fields, "notarized")
-	if !valid || notarized {
-		return nil, false
-	}
-	sourceDirty, valid := boolean(fields, "sourceDirty")
-	if !valid || sourceDirty {
-		return nil, false
-	}
-	repository := values["repository"]
-	valid = values["schema"] == "farol.github-release/1" &&
-		(repository == "legrch/farol" || (allowRetainedRepository && repository == "legrch/farol-releases")) &&
-		values["channel"] == "stable" && values["product"] == "Farol" &&
-		values["bundleId"] == "io.github.legrch.farol" &&
-		StableVersion(values["version"]) &&
-		BuildVersion(values["buildVersion"]) &&
-		HexString(values["sourceCommit"], 40) &&
-		HexString(values["sourceTreeDigest"], 64) &&
-		HexString(values["buildId"], 64) &&
-		HexString(values["artifactSha256"], 64) &&
-		HexString(values["archiveSha256"], 64) &&
-		values["archiveName"] == "Farol-"+values["version"]+"-darwin-arm64.zip" &&
-		!strings.Contains(values["archiveName"], "..") &&
-		values["platform"] == "darwin" && values["arch"] == "arm64" &&
-		values["signing"] == "unsigned"
+	manifest, valid := selection.ReadManifest(raw)
+	valid = valid && json.Unmarshal(fields["archiveSize"], &archiveSize) == nil &&
+		(manifest.Repository == "legrch/farol" || allowRetainedRepository) &&
+		manifest.Channel == selection.Stable && StableVersion(manifest.Version) &&
+		BuildVersion(manifest.BuildVersion)
 	return values, valid
 }
 
-// StableVersion reports a canonical three-part decimal version.
+// StableVersion reports a canonical three-part decimal version whose parts the
+// installer can hold.
 func StableVersion(version string) bool {
-	_, ok := parseVersion(version)
-	return ok
-}
-
-func parseVersion(version string) ([3]uint64, bool) {
-	var parts [3]uint64
-	items := strings.Split(version, ".")
-	if len(items) != 3 {
-		return parts, false
+	parsed, ok := selection.ParseVersion(version)
+	if !ok || len(parsed.Prerelease) > 0 {
+		return false
 	}
-	for i, item := range items {
-		value, err := strconv.ParseUint(item, 10, 64)
-		if err != nil || strconv.FormatUint(value, 10) != item {
-			return parts, false
+	for _, number := range parsed.Numbers {
+		if _, err := strconv.ParseUint(number, 10, 64); err != nil {
+			return false
 		}
-		parts[i] = value
 	}
-	return parts, true
+	return true
 }
 
 // BuildVersion reports a canonical positive decimal of at most nine digits.
@@ -135,20 +110,10 @@ func BuildVersion(value string) bool {
 
 // CompareVersion orders two stable versions; ok is false unless both are.
 func CompareVersion(a, b string) (int, bool) {
-	left, ok := parseVersion(a)
-	right, valid := parseVersion(b)
-	if !ok || !valid {
+	if !StableVersion(a) || !StableVersion(b) {
 		return 0, false
 	}
-	for i := range left {
-		if left[i] < right[i] {
-			return -1, true
-		}
-		if left[i] > right[i] {
-			return 1, true
-		}
-	}
-	return 0, true
+	return selection.Compare(a, b)
 }
 
 // digest reports 64 lower-case hex digits.
