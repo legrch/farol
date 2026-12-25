@@ -74,6 +74,16 @@ func (r *Route) admit(ctx context.Context, intent task.Intent, revision uint64, 
 		r.published(version, task.AdmissionActive, false)
 		return nil, err
 	}
+	if launch && errors.Is(err, task.ErrBusy) {
+		// Refused before the write too: the turn never began, and may once the folder
+		// is free.
+		was := task.AdmissionBinding{}
+		if before != nil {
+			was = before.Task.Admission.Binding
+		}
+		r.unbegun(version, was)
+		return nil, err
+	}
 	if err != nil {
 		r.Fence()
 		return nil, err

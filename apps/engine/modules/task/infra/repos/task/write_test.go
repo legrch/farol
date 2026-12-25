@@ -95,6 +95,53 @@ func TestAdmitWithholdsALaunchWhoseRouteClosedDuringItsWrite(t *testing.T) {
 	reservationCurrent(t, r, false)
 }
 
+// busyJournal refuses the next launch for its folder. meanwhile runs inside that.
+type busyJournal struct {
+	repo.AdmissionJournal
+	busy      bool
+	meanwhile func()
+}
+
+func (j *busyJournal) Admit(ctx context.Context, i task.Intent, revision uint64, prepared task.Task) (*repo.Admission, error) {
+	if !j.busy {
+		return j.AdmissionJournal.Admit(ctx, i, revision, prepared)
+	}
+	if j.meanwhile != nil {
+		j.meanwhile()
+	}
+	return nil, task.ErrBusy
+}
+
+// A launch refused for its folder was not stored, so the same turn may launch once the
+// folder is free, unless it was fenced meanwhile. Until then it has no admission.
+func TestALaunchRefusedForItsFolderSpendsNoEpoch(t *testing.T) {
+	for name, fenced := range map[string]bool{"refused": false, "fenced meanwhile": true} {
+		t.Run(name, func(t *testing.T) {
+			j, m := filesystemFixture(t)
+			store := &busyJournal{AdmissionJournal: j, busy: true}
+			o, _ := New(store, "task")
+			r, _ := o.Select(ownerSelection())
+			if fenced {
+				store.meanwhile = r.Fence
+			}
+			i, next := filesystemCreate(task.Codex)
+			if out, err := r.Admit(filesystemCtx, i, 0, next); out != nil || !errors.Is(err, task.ErrBusy) || m.writes != 0 {
+				t.Fatal(out, err)
+			}
+			reservationCurrent(t, r, false)
+			if r.Sendable(task.Create) == nil {
+				t.Fatal("a launch that was not stored may be sent")
+			}
+			store.busy = false
+			out, err := r.Admit(filesystemCtx, i, 0, next)
+			if (err == nil && out.Claimed) == fenced {
+				t.Fatal("the next launch", out, err)
+			}
+			reservationCurrent(t, r, !fenced)
+		})
+	}
+}
+
 // A turn whose admission ended while an operation on it was pending stays closed
 // through that operation's progress: its own end follows the reply, is recorded
 // before Finish, and a route left unavailable would refuse it.

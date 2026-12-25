@@ -605,6 +605,15 @@ func TestEveryWriterRepublishesWhatSendableReads(t *testing.T) {
 		}
 		published(t, o, r, task.ErrState)
 	})
+	t.Run("unbegun", func(t *testing.T) {
+		o, r := selected(t)
+		version, err := r.begin(true, false, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.unbegun(version, task.AdmissionBinding{})
+		published(t, o, r, task.ErrUnavailable)
+	})
 	t.Run("fence", func(t *testing.T) {
 		o, r := launched(t)
 		r.Fence()
