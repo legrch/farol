@@ -34,10 +34,6 @@ type Ingress struct {
 	starts  *start.Service
 	consent capability.ConversationConsent
 	clock   client.AccountClock
-	// Account owners whose one revoke attempt is spent. All successor handles
-	// share one account owner, so one attempt covers them all. An entry exists
-	// only after a revoke through an admitted handle: a refused start leaves none.
-	revoked map[client.AccountOwner]bool
 }
 
 // Config is chosen by composition. Consent guards the Send of every
@@ -55,7 +51,7 @@ func New(c Config) (*Ingress, error) {
 	if c.Facade == nil || envelope.ValidateValue("Context", c.Peer) != nil || !envelope.ValidID(c.Owner) || c.Starts == nil || c.Consent == nil || c.Clock == nil {
 		return nil, errIngressInvalid
 	}
-	return &Ingress{facade: c.Facade, peer: c.Peer, owner: c.Owner, starts: c.Starts, consent: c.Consent, clock: c.Clock, handles: make(map[string]Handle), used: fence.New(), revoked: make(map[client.AccountOwner]bool)}, nil
+	return &Ingress{facade: c.Facade, peer: c.Peer, owner: c.Owner, starts: c.Starts, consent: c.Consent, clock: c.Clock, handles: make(map[string]Handle), used: fence.New()}, nil
 }
 
 // Peer is the desktop context every reply of this ingress carries. Peer, Owner
@@ -88,14 +84,13 @@ func (s *Ingress) Facade() *conversation.Facade {
 // Methods is the conversation method set.
 func (s *Ingress) Methods() map[string]envelope.Method {
 	return map[string]envelope.Method{
-		"chat.conversation.start":          {Handle: s.serveStart},
-		"chat.conversation.account.revoke": {Handle: s.serveRevoke},
-		"chat.conversation.create":         {Handle: s.serveCreate},
-		"chat.conversation.observe":        {Concurrent: true, Handle: s.serveObserve},
-		"chat.conversation.state":          {Handle: s.serveState},
-		"chat.conversation.result":         {Handle: s.serveResult},
-		"chat.conversation.events":         {Handle: s.serveEvents},
-		"chat.conversation.result.ack":     {Handle: s.serveResultAck},
-		"chat.conversation.frame.ack":      {Handle: s.serveFrameAck},
+		"chat.conversation.start":      {Handle: s.serveStart},
+		"chat.conversation.create":     {Handle: s.serveCreate},
+		"chat.conversation.observe":    {Concurrent: true, Handle: s.serveObserve},
+		"chat.conversation.state":      {Handle: s.serveState},
+		"chat.conversation.result":     {Handle: s.serveResult},
+		"chat.conversation.events":     {Handle: s.serveEvents},
+		"chat.conversation.result.ack": {Handle: s.serveResultAck},
+		"chat.conversation.frame.ack":  {Handle: s.serveFrameAck},
 	}
 }

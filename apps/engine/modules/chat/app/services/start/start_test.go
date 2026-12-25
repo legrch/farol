@@ -60,9 +60,6 @@ func (s *steps) Approve(_ context.Context, id string, revision uint64, _ approva
 	return s, nil
 }
 
-func (s *steps) Revision(context.Context) (uint64, error)       { return 0, nil }
-func (s *steps) Revoke(context.Context, uint64) (uint64, error) { return 0, nil }
-
 func (s *steps) WithCurrent(_ context.Context, _ client.AccountScope, _ string, _ approval.AccountObservation, inspect func(client.AccountApproval) error) error {
 	return inspect(client.AccountApproval{})
 }
@@ -78,7 +75,7 @@ func (s *steps) Admit(_ context.Context, capture client.ModelSelectionCapture, a
 	if err := s.enter("admit"); err != nil {
 		return err
 	}
-	if capture.Selection.ModelID != "model" || account.Owner != client.AccountOwner(s) || account.Approved.ApprovalID != "approval" || account.Approved.Grant == nil || account.Model == nil {
+	if capture.Selection.ModelID != "model" || account.Approved.ApprovalID != "approval" || account.Approved.Grant == nil || account.Model == nil {
 		return errors.New("unexpected admission")
 	}
 	return nil

@@ -48,12 +48,9 @@ type ApprovedAccount struct {
 	ApprovalID string
 }
 
-// AccountOwner is the approval owner that every turn of one conversation
-// shares. Implementations are comparable, so a registry can key on them.
+// AccountOwner grants the approval that every turn of one conversation shares.
 type AccountOwner interface {
 	Approve(ctx context.Context, approvalID string, expectedRevision uint64, observation approval.AccountObservation) (AccountGrant, error)
-	Revision(context.Context) (uint64, error)
-	Revoke(ctx context.Context, expectedRevision uint64) (uint64, error)
 }
 
 // AccountOwners opens the approval owner of a new conversation.
