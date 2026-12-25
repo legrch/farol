@@ -210,10 +210,8 @@ func TestChatStartSharedWireFixture(t *testing.T) {
 	if err = Validate("ChatStarted", data.Output); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"chat.conversation.start", "chat.conversation.account.revoke"} {
-		if !KnownMethod(name) || !RequiresOperationID(name) {
-			t.Fatal("missing effect classification", name)
-		}
+	if name := "chat.conversation.start"; !KnownMethod(name) || !RequiresOperationID(name) {
+		t.Fatal("missing effect classification", name)
 	}
 	var input map[string]any
 	if err = json.Unmarshal(data.Input, &input); err != nil {

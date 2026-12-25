@@ -8,10 +8,10 @@ import (
 )
 
 func TestTaskSelectorCannotSubstituteAnotherActiveChatTask(t *testing.T) {
-	for _, cancelOriginal := range []bool{false, true} {
+	for _, endOriginal := range []bool{false, true} {
 		name := "original-active"
-		if cancelOriginal {
-			name = "original-cancelled"
+		if endOriginal {
+			name = "original-ended"
 		}
 		t.Run(name, func(t *testing.T) {
 			s, f, h, g := taskSelectorSetup(t, false)
@@ -23,8 +23,8 @@ func TestTaskSelectorCannotSubstituteAnotherActiveChatTask(t *testing.T) {
 			if _, err := g.Observe(ctx); err != nil {
 				t.Fatal(err)
 			}
-			if cancelOriginal {
-				if err := f.parent.Conversation.Cancel(ctx); err != nil {
+			if endOriginal {
+				if err := f.chat.end(f.parent); err != nil {
 					t.Fatal(err)
 				}
 			}

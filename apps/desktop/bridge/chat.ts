@@ -67,15 +67,6 @@ export class ChatBridge {
         isDeepStrictEqual(out.selection, out.resolution.resolved),
     );
   }
-  revokeAccount(handleId: string): Promise<Record<string, never>> {
-    return this.call(
-      "account.revoke",
-      "ChatHandleRequest",
-      { handleId },
-      "Empty",
-      true,
-    );
-  }
   async state(handle: ChatHandle): Promise<ChatState> {
     if (!validate("ChatHandle", handle))
       throw new BridgeError("refused", "chat_request_invalid");

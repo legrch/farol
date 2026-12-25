@@ -21,21 +21,18 @@ const fixture = JSON.parse(
 const context = { profileId: "profile", backendGeneration: "backend" };
 function peer(change: (out: Outcome) => Outcome = (o) => o) {
   const request = vi.fn<Client["request"]>(
-    async (method, _input, options = {}) => {
+    async (_method, _input, options = {}) => {
       const output = structuredClone(fixture.output);
-      const data =
-        method === "chat.conversation.start"
-          ? {
-              ...output,
-              handle: {
-                ...output.handle,
-                binding: {
-                  ...output.handle.binding,
-                  operationId: options.operationId!,
-                },
-              },
-            }
-          : {};
+      const data = {
+        ...output,
+        handle: {
+          ...output.handle,
+          binding: {
+            ...output.handle.binding,
+            operationId: options.operationId!,
+          },
+        },
+      };
       return change({
         status: "ok",
         context,
@@ -59,7 +56,6 @@ describe("authorized ordinary Chat bridge", () => {
     expect(validate("ChatStart", fixture.input)).toBe(true);
     expect(validate("ChatStarted", fixture.output)).toBe(true);
     expect(requiresOperationID("chat.conversation.start")).toBe(true);
-    expect(requiresOperationID("chat.conversation.account.revoke")).toBe(true);
     const f = peer();
     const out = await f.bridge.start(fixture.input);
     expect(out.selection).toEqual(fixture.output.selection);
@@ -140,15 +136,5 @@ describe("authorized ordinary Chat bridge", () => {
       f.bridge.start({ ...fixture.input, approved: true } as ChatStart),
     ).rejects.toMatchObject({ state: "refused" });
     expect(f.request).not.toHaveBeenCalled();
-  });
-  it("sends account withdrawal as an independent explicit operation", async () => {
-    const f = peer();
-    await f.bridge.revokeAccount("handle");
-    expect(f.request).toHaveBeenCalledTimes(1);
-    expect(f.request.mock.calls[0]![0]).toBe(
-      "chat.conversation.account.revoke",
-    );
-    expect(f.request.mock.calls[0]![1]).toEqual({ handleId: "handle" });
-    expect(f.request.mock.calls[0]![2]?.operationId).toBeTypeOf("string");
   });
 });

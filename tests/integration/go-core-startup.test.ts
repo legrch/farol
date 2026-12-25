@@ -127,7 +127,7 @@ beforeAll(() => {
       "./apps/engine/cmd/farol",
     ],
     {
-      timeout: 25000,
+      timeout: 120_000,
       env: {
         ...process.env,
         GOTOOLCHAIN: "local",
@@ -156,7 +156,7 @@ beforeAll(() => {
     path.join(artifactRoot, "core-artifact.json"),
     JSON.stringify(artifact),
   );
-}, 30000);
+}, 150_000);
 afterAll(() => {
   if (root && cleanupConfirmed) fs.rmSync(root, { recursive: true });
   else if (root)

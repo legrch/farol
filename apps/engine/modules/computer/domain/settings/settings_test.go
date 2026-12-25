@@ -218,7 +218,7 @@ func (c command) run(t *testing.T, state State) (Delta, error) {
 		}
 		return Withdraw(state, observations, Connector{Runtime: c.Connector.Runtime, ConnectUnknown: c.Connector.ConnectUnknown, AppPending: c.Connector.AppPending})
 	case "load":
-		return Load(state), nil
+		return settle(state, state), nil
 	}
 	t.Fatalf("unknown command %q", c.Kind)
 	return Delta{}, nil

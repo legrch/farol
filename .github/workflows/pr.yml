@@ -67,7 +67,7 @@ jobs:
 
   # The heavy work runs as parallel jobs so a pull request waits for the
   # slowest one, not their sum. `task ci:cloud:portable` plus `task test:core`
-  # is `task ci:cloud`. The two `ci:portable:*` tasks and `checks` above run all
+  # is `task ci:cloud`. The three `ci:portable:*` tasks and `checks` above run all
   # of the first (tooling/portable-test-plan.mjs divides the test files), and
   # the five `test:core:*` parts together are `task test:core`
   # (tooling/core-test-plan.mjs). The Darwin core gate, `task test:core:native`, tests only
@@ -125,10 +125,35 @@ jobs:
           test -z "$status"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 
+  portable_tests_3:
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup-ci
+      - name: Require the checked-out candidate
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Run one part of the portable tests
+        run: task ci:portable:3
+      - name: Show the failed portable cases
+        if: failure()
+        run: node tooling/print-failed-scope.mjs _output/evidence/test-scopes
+      - name: Require unchanged source
+        run: |
+          git diff --check
+          status=$(git status --porcelain=v1)
+          test -z "$status"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+
   # The check named `portable` holds only when every part of the portable tests
   # succeeded, as `portable_core` below does for the core gate.
   portable:
-    needs: [changes, portable_tests_1, portable_tests_2]
+    needs: [changes, portable_tests_1, portable_tests_2, portable_tests_3]
     if: always() && needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 2
@@ -138,10 +163,12 @@ jobs:
           CHANGES: ${{ needs.changes.result }}
           TESTS_1: ${{ needs.portable_tests_1.result }}
           TESTS_2: ${{ needs.portable_tests_2.result }}
+          TESTS_3: ${{ needs.portable_tests_3.result }}
         run: |
           test "$CHANGES" = success
           test "$TESTS_1" = success
           test "$TESTS_2" = success
+          test "$TESTS_3" = success
 
   portable_core_computer:
     needs: changes

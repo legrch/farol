@@ -996,7 +996,7 @@ func conversationByteOverflow(t *testing.T, s *Service, c *Conversation, browser
 	if err := c.Observe(ctx, 100); !errors.Is(err, Unsettled) {
 		t.Fatalf("overflow granted observation retry: %v", err)
 	}
-	if err := c.Resume(ctx); !errors.Is(err, Unsettled) {
+	if _, err := applyOn(s, ctx, c.handle, Change{Action: Resume, Binding: before.Binding}); !errors.Is(err, Unsettled) {
 		t.Fatalf("overflow granted Resume: %v", err)
 	}
 	if err := c.Send(ctx, 100); !errors.Is(err, Unsettled) {
@@ -1484,7 +1484,7 @@ func TestConversationReplayKeepsTheRefusedQueueing(t *testing.T) {
 				}
 			}
 			refused()
-			if err := queued[0].Cancel(ctx); err != nil {
+			if _, err := cancelOn(s, ctx, queued[0].handle, queued[0].handle.fixed.OperationID); err != nil {
 				t.Fatal(err)
 			}
 			refused() // Free space queues nothing by itself.
@@ -1718,7 +1718,7 @@ func TestFollowTakesThePlaceOfASuccessorThatWasNeverQueued(t *testing.T) {
 			previous, in := completedFirst(t, s, b)
 			lost := unqueuedFollow(t, s, j, previous, in)
 			if cancelled {
-				if err := lost.Cancel(ctx); err != nil {
+				if _, err := cancelOn(s, ctx, lost.handle, lost.handle.fixed.OperationID); err != nil {
 					t.Fatal(err)
 				}
 			}

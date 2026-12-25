@@ -30,7 +30,7 @@ not establish those capabilities. Keep original failures and unknown effects.
   the separate disposable ordinary-Git reference fixture. Whole mixed files stay
   here. Pure test files selected as unit are not repeated.
 - **Fast:** the complete unit selection plus exactly `agent-delivery` and
-  `codex-caller-relay-receipt`. These two production collaborations use memory
+  `codex-caller-relay`. These two production collaborations use memory
   repositories or protocol doubles and no browser.
 
 Discovery accounts for test files under the declared source roots. Reviewed

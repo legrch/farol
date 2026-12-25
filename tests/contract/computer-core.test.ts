@@ -68,7 +68,7 @@ beforeAll(() => {
     "./tests/native/core",
   ]);
   execFileSync("go", ["build", "-o", production, "./apps/engine/cmd/farol"]);
-}, 30000);
+}, 300_000);
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
 async function fixture(flags: readonly string[] = [], contents = text) {

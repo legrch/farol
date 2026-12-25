@@ -19,7 +19,7 @@ func TestLateObservationCancellationCannotPublish(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.observeHook = func(browser.ObserveRequest) {
-		if err := c.Cancel(context.Background()); err != Unsettled {
+		if _, err := cancelOn(s, context.Background(), c.handle, c.handle.fixed.OperationID); err != Unsettled {
 			t.Fatalf("cancel=%v", err)
 		}
 	}

@@ -85,7 +85,7 @@ type Ingress struct {
 	// ownerCalled says that an owner's call was taken.
 	ownerCalled bool
 	// calls are all under way, changes those of them that may change something.
-	calls, changes sync.WaitGroup
+	calls, changes underWay
 
 	settling sync.Once
 	settled  bool          // every change ended within its wait
@@ -136,11 +136,12 @@ func (g *Ingress) Settle(ctx context.Context) {
 	g.settling.Do(func() {
 		g.mu.Lock()
 		g.closed = true
+		changes := g.changes.drained()
 		g.mu.Unlock()
 		began := time.Now()
 		wait, cancel := context.WithTimeout(ctx, g.patience)
 		defer cancel()
-		g.settled = await(wait, drained(&g.changes))
+		g.settled = await(wait, changes)
 		g.left = g.total - time.Since(began)
 	})
 }
@@ -151,6 +152,7 @@ func (g *Ingress) end(ctx context.Context) error {
 	// Without the connector's methods only an owner's call opens a lifetime. Where
 	// there was none, the end of the lifetime is not the handoff's to bring on.
 	used := g.rights.See || g.ownerCalled
+	calls := g.calls.drained()
 	g.mu.Unlock()
 	if !used {
 		return nil
@@ -162,18 +164,38 @@ func (g *Ingress) end(ctx context.Context) error {
 	if !g.settled {
 		unfinished = task.ErrUnknown
 	}
-	calls := drained(&g.calls)
 	return errors.Join(unfinished, g.retire(bounded, func(ctx context.Context) bool { return await(ctx, calls) }))
 }
 
-// drained is closed once group is empty.
-func drained(group *sync.WaitGroup) <-chan struct{} {
-	done := make(chan struct{})
-	go func() {
-		group.Wait()
-		close(done)
-	}()
-	return done
+// underWay counts calls under the mutex of the ingress, so that whether one is
+// under way is known at once and not when a waiting goroutine runs.
+type underWay struct {
+	count int
+	empty chan struct{} // closed as the last of them returns
+}
+
+func (u *underWay) add() {
+	if u.count == 0 {
+		u.empty = make(chan struct{})
+	}
+	u.count++
+}
+
+func (u *underWay) done() {
+	u.count--
+	if u.count == 0 {
+		close(u.empty)
+	}
+}
+
+// drained is closed once none is under way, which it is already where none is.
+// It is asked for once no more are taken.
+func (u *underWay) drained() <-chan struct{} {
+	if u.empty == nil {
+		u.empty = make(chan struct{})
+		close(u.empty)
+	}
+	return u.empty
 }
 
 func (g *Ingress) enter(effect bool) bool {
@@ -187,9 +209,9 @@ func (g *Ingress) admitted(effect bool) bool {
 	if g.closed {
 		return false
 	}
-	g.calls.Add(1)
+	g.calls.add()
 	if effect {
-		g.changes.Add(1)
+		g.changes.add()
 	}
 	return true
 }
@@ -202,10 +224,12 @@ func (g *Ingress) retiring() bool {
 }
 
 func (g *Ingress) leave(effect bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
 	if effect {
-		g.changes.Done()
+		g.changes.done()
 	}
-	g.calls.Done()
+	g.calls.done()
 }
 
 // operation asks one handoff operation and shapes what it answered.
