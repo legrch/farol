@@ -112,6 +112,7 @@ type Flow = Readonly<{
   takes?: true;
 }>;
 
+const FACTS = "computer.desktop.facts";
 const key = "fixture-runtime-key-0000000000000000";
 const before = "one\ntwo\n";
 const after = "one\none\ntwo\n";
@@ -312,6 +313,12 @@ const search = (desk: Desk) =>
     pattern: "two",
   });
 
+/** The facts that the engine has not answered. */
+const untold = (desk: Desk) =>
+  desk.link.sent.filter(
+    ({ method, took }) => method === FACTS && took === undefined,
+  );
+
 /** A desktop whose owner has a folder and a connector, as the flow finds it. */
 async function ready(flow: Pick<Flow, "connected" | "prepare">) {
   const mac = machine(engine, root);
@@ -328,6 +335,10 @@ async function ready(flow: Pick<Flow, "connected" | "prepare">) {
   passed(await connects(mac, desk));
   await flow.prepare?.(mac, desk);
   if (!flow.connected) passed(await desk.ask({ kind: "connector.stop" }));
+  // A command is answered before the engine is told that it ended. Told later,
+  // that would be a request of the flow, in one run of it and not in the next.
+  expect(await desk.told(), "the facts of the setup").toBe(true);
+  expect(untold(desk), "facts without an answer").toEqual([]);
   return { mac, desk };
 }
 
@@ -416,6 +427,8 @@ async function kill(flow: Flow, place: Place): Promise<void> {
     if (place.how === "client") mac.killAt(place.command, link.pid());
     const reply = await flow.act(mac, desk);
     if (place.how === "client") link.died();
+    // What the flow changed of the facts may be told after its answer.
+    if (!link.killed() && !flow.quits) await desk.told();
     if (!link.killed()) {
       // The time of the first run was longer: it is killed after its answer.
       if (place.how !== "at") throw new Error("the place was not reached");
@@ -435,7 +448,7 @@ async function kill(flow: Flow, place: Place): Promise<void> {
     const old = link.sent.filter((one) => one.engine === 1 && one.operationId);
     const effects = new Set(
       old
-        .filter(({ method }) => method !== "computer.desktop.facts")
+        .filter(({ method }) => method !== FACTS)
         .filter(({ body }) => body !== "{}")
         .slice(-3)
         .map(({ method, body }) => method + body),
@@ -540,6 +553,8 @@ async function places(flow: Flow): Promise<Place[]> {
     link.arm(null);
     const reply = await flow.act(mac, desk);
     expect(refusal(reply), "the flow itself").toBeUndefined();
+    if (!flow.quits)
+      expect(await desk.told(), "the facts of the flow").toBe(true);
     const counts = new Map<string, number>();
     const found: Place[] = [];
     for (const { method, operationId, took } of link.sent.slice(from)) {
@@ -549,7 +564,7 @@ async function places(flow: Flow): Promise<Place[]> {
       if ((operationId === undefined && !reads) || took === undefined) continue;
       found.push({ method, nth, how: "unread" });
       found.push({ method, nth, how: "unanswered" });
-      if (method === "computer.desktop.facts") continue;
+      if (method === FACTS) continue;
       found.push({ method, nth, how: "answered" });
       for (const part of took > 8 ? [0.25, 0.5, 0.75] : [])
         found.push({ method, nth, how: "at", ms: Math.round(took * part) });
@@ -577,7 +592,9 @@ it.each(Object.entries(flows))(
     const began = performance.now();
     const all = await places(flow);
     const reached = all.map((place) => "method" in place && place.method);
-    for (const method of flow.through) expect(reached).toContain(method);
+    // Each flow changes the facts, if only by the command that is under way.
+    for (const method of [FACTS, ...flow.through])
+      expect(reached).toContain(method);
     const left = [...all];
     const wrong: string[] = [];
     await Promise.all(

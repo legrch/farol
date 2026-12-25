@@ -503,6 +503,8 @@ export async function launch(mac: Machine) {
     /** One command of the window. */
     ask: (command: object): Promise<ProductConfigurationResult> =>
       within(() => done.configureProduct(command)),
+    /** Whether the engine holds the desktop's facts as they are, once it answered. */
+    told: (): Promise<boolean> => within(() => done.desktopFacts.changed()),
     within,
     /** The engine after so many restarts is there, and the connector settled. */
     restarted: (times: number) =>
