@@ -725,7 +725,6 @@ describe("testConnectionCommand prerequisites inside the first claim", () => {
     const result = await f.check.testConnectionCommand({ ...command, taskId });
     return { result, logged: error.mock.calls.map((call) => String(call[0])) };
   }
-  const prerequisites = failure("CONNECTION_CHECK_PREREQUISITES_REQUIRED");
 
   it.each([
     [

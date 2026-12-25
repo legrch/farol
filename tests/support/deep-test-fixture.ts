@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { vi } from "vitest";
 import { createConfigurationDeep } from "../../apps/desktop/configuration/deep";
-import { connectorCheckWorkspace } from "../../apps/desktop/connector/check";
 import type { OperationRecord } from "../../apps/desktop/bridge/operation";
 import { createOperationLedger } from "../../apps/desktop/chat/ledger";
 import { memoryLedger } from "./ledger";
@@ -59,33 +58,19 @@ export async function deepFixture() {
     recoverableTask: null as object | null,
     connectorStart: null as Promise<void> | null,
     fenceAdmissible: true,
-    runtimeUncertain: false,
     directStart: null as object | null,
     readonlyConversation: null as object | null,
     pageVisible: true,
-    bindingCurrent: true,
     appName: "Farol" as string | null,
-    attachment: {
-      challengeSha256: "c".repeat(64),
-      workspaceId: null,
-    } as { challengeSha256: string; workspaceId: string | null } | null,
-    workspaceSelection: null as string | null | undefined,
     targetValid: true,
     binding: { buildId: fixtureBuildId, connectorGeneration: "1" },
-    tunnelObservation: null as unknown,
     running: true,
+    tunnelObservation: null as unknown,
     unresolvedEffect: false,
     backendAvailable: true,
   };
-  const events: string[] = [];
-  const recordSecureMcpChallenge = vi.fn(async (): Promise<unknown> => {
-    events.push("challenge");
-    return { ok: false, error: "SETTINGS_UNAVAILABLE" };
-  });
-  const owner = {
-    snapshot: () => state.snapshot,
-    recordSecureMcpChallenge,
-  };
+  // The check only reads the settings: a change it asked for would throw.
+  const owner = { snapshot: () => state.snapshot };
   const core = {
     get backendAvailable() {
       return state.backendAvailable;
@@ -94,8 +79,8 @@ export async function deepFixture() {
   };
   const connector = {
     isRunning: () => state.running,
-    hasUnresolvedEffect: () => state.unresolvedEffect,
     getTunnelObservation: () => state.tunnelObservation,
+    hasUnresolvedEffect: () => state.unresolvedEffect,
   };
   const send = vi.fn<(prompt: string) => void>();
   const route = {
@@ -136,9 +121,6 @@ export async function deepFixture() {
   });
   const ledger = memoryLedger();
   const operationLedger = createOperationLedger(() => ledger.bridge);
-  const bindingCurrent = vi.fn(
-    (_settings: unknown, _expected: unknown) => state.bindingCurrent,
-  );
   const ports = scriptedDeepPorts({
     configuration: () => state.owner as never,
     desktopGoCore: () => state.core as never,
@@ -167,22 +149,14 @@ export async function deepFixture() {
     desktopAdmission: admission,
     authority: openAuthority(),
     operationLedger,
-    buildIdentity: { buildId: fixtureBuildId },
     configurationFailure: ((error: string) => ({ ok: false, error })) as never,
     directChatStart: () => state.directStart,
     goReadonlyConversation: () => state.readonlyConversation,
     currentSurfaceLayout: () => ({ pageVisible: state.pageVisible }),
-    connectorRuntimeUncertain: (() => state.runtimeUncertain) as never,
     computerConnectorAdmission: (() => ({
       admissible: state.fenceAdmissible,
     })) as never,
-    currentConnectorAttachment: (() => state.attachment) as never,
     selectedConnectorApp: (() => state.appName) as never,
-    connectorCheckWorkspace: (settings) =>
-      state.workspaceSelection === undefined
-        ? connectorCheckWorkspace(settings)
-        : state.workspaceSelection,
-    connectorAppBindingCurrent: bindingCurrent,
   });
   const deep = createConfigurationDeep(ports);
 
@@ -199,7 +173,6 @@ export async function deepFixture() {
   return {
     state,
     settings,
-    events,
     ledger,
     operationLedger,
     owner,
@@ -208,8 +181,6 @@ export async function deepFixture() {
     admission,
     deep,
     run,
-    recordSecureMcpChallenge,
-    bindingCurrent,
   };
 }
 

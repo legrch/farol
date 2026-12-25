@@ -4,6 +4,8 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/check"
 )
 
@@ -50,6 +52,33 @@ func TestARecordThatIsNotProvenEndsTheChecks(t *testing.T) {
 		delete(e.fail, "prepare")
 		if err := begin(s, other); err != row.next {
 			t.Fatal(row, err)
+		}
+	}
+}
+
+// A connection that cannot carry the check, or is for another app, leaves
+// nothing: the same check begins once it can.
+func TestAConnectionThatCannotCarryACheckRecordsNothing(t *testing.T) {
+	cause := failure.New(failure.Refused, "CONNECTION_CHECK_RUNTIME_NOT_RUNNING")
+	for want, set := range map[error]func(*effects){
+		cause:      func(e *effects) { e.over, e.cause = peer.Connection{}, cause },
+		ErrChanged: func(e *effects) { e.over.App = "Another" },
+	} {
+		s, e := made(t)
+		set(e)
+		if got, err := s.Begin(ctx, BeginCommand{ID: one, Kind: check.Deep, App: "Farol"}); got != nil || err != want {
+			t.Fatal(want, got, err)
+		}
+		did(t, e)
+		e.over, e.cause = running, nil
+		if err := begin(s, one); err != nil {
+			t.Fatal(want, err)
+		}
+		did(t, e, "prepare")
+		// A held check is answered as such, whatever the connection is now.
+		e.cause = cause
+		if err := begin(s, other); err != ErrUnavailable {
+			t.Fatal(want, err)
 		}
 	}
 }

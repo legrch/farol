@@ -14,6 +14,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
+	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -25,6 +27,7 @@ type owner struct {
 	err      error
 	state    client.TunnelState
 	ready    bool
+	polled   *client.TunnelPolling
 	closing  []bool
 	selected []client.TunnelSelection
 }
@@ -67,9 +70,38 @@ func (o *owner) Ready(context.Context) bool {
 	o.call("ready")
 	return o.ready
 }
-func (o *owner) Health(context.Context) *client.TunnelHealth   { return nil }
-func (o *owner) Polling(context.Context) *client.TunnelPolling { return nil }
-func (o *owner) Closing(announce bool)                         { o.closing = append(o.closing, announce) }
+func (o *owner) Health(context.Context) *client.TunnelHealth { return nil }
+func (o *owner) Polling(context.Context) *client.TunnelPolling {
+	o.call("polling")
+	return o.polled
+}
+func (o *owner) Closing(announce bool) { o.closing = append(o.closing, announce) }
+
+// judge is a scripted owner of the connection. It admits what no code refuses.
+type judge struct {
+	before, after, admit string
+	judged               connection.JudgeResult
+	fails                error
+	asked                []string
+	samples              []connector.HealthSample
+}
+
+func (j *judge) Client(_ context.Context, query connection.ClientQuery) (*connection.ClientResult, error) {
+	if query.Probed {
+		return &connection.ClientResult{Refused: j.after}, j.fails
+	}
+	return &connection.ClientResult{Refused: j.before}, j.fails
+}
+
+func (j *judge) Admit(_ context.Context, query connection.AdmitQuery) (*connection.AdmitResult, error) {
+	j.asked = append(j.asked, query.Runtime)
+	return &connection.AdmitResult{Refused: j.admit}, j.fails
+}
+
+func (j *judge) Judge(_ context.Context, command connection.JudgeCommand) (*connection.JudgeResult, error) {
+	j.samples = append(j.samples, command.Sample)
+	return &j.judged, nil
+}
 
 var host = wire.ComputerTunnelHost{Root: "/root", Home: "/home", Temp: "/temp"}
 
@@ -77,13 +109,14 @@ type served struct {
 	t       *testing.T
 	adapter *Adapter
 	owner   *owner
+	judge   *judge
 	report  func(client.TunnelReport)
 	builds  int
 }
 
 func serve(t *testing.T) *served {
 	t.Helper()
-	s := &served{t: t, owner: &owner{}}
+	s := &served{t: t, owner: &owner{}, judge: &judge{}}
 	s.adapter = New(func(got Host, report func(client.TunnelReport)) (client.Tunnel, error) {
 		if got != (Host{Root: host.Root, Home: host.Home, Temp: host.Temp}) {
 			return nil, errors.New("another host")
@@ -92,6 +125,7 @@ func serve(t *testing.T) *served {
 		s.report = report
 		return s.owner, nil
 	})
+	s.adapter.Judged(s.judge)
 	t.Cleanup(func() { _ = s.adapter.Close() })
 	return s
 }
@@ -163,6 +197,39 @@ func TestLongCallsAnswerAJobAndDeliverThroughTheQueue(t *testing.T) {
 	s.done(s.call("computer.tunnel.probe", wire.ComputerTunnelProbe{Host: host, ExecutablePath: "/client", ExpectedSha256: &digest, VerifyOnly: &verify}))
 	if calls := s.owner.said(); !slices.Equal(calls, []string{"probe", "verify"}) || s.builds != 1 {
 		t.Fatal(calls, s.builds)
+	}
+}
+
+// A client is chosen only where the connection's owner admits it: before its file
+// is run and once more after it. A lost answer and no owner admit nothing. To
+// confirm the saved file chooses none.
+func TestAChoiceOfAClientIsJudgedAroundItsProbe(t *testing.T) {
+	picked := wire.ComputerTunnelProbe{Host: host, ExecutablePath: "/picked"}
+	for name, row := range map[string]struct {
+		judge judge
+		code  string
+	}{
+		"an unknown outcome": {judge{before: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN"}, "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN"},
+		"a lost answer":      {judge{fails: errors.New("lost")}, "SETTINGS_UNAVAILABLE"},
+	} {
+		s := serve(t)
+		*s.judge = row.judge
+		if out := s.call("computer.tunnel.probe", picked); out.Status != "refused" || out.Code != row.code || len(s.owner.said()) != 0 {
+			t.Errorf("%s: %+v after %v", name, out, s.owner.said())
+		}
+	}
+	s := serve(t)
+	s.judge.after = "CONNECTOR_STOP_REQUIRED"
+	if done := s.done(s.call("computer.tunnel.probe", picked)); done.Status != "refused" || value(done.Code) != "CONNECTOR_STOP_REQUIRED" || done.Version != nil {
+		t.Fatalf("%+v", done)
+	}
+	s.adapter.Judged(nil)
+	if out := s.call("computer.tunnel.probe", picked); out.Status != "refused" || out.Code != "SETTINGS_UNAVAILABLE" {
+		t.Fatal(out)
+	}
+	verify, digest := true, "digest"
+	if done := s.done(s.call("computer.tunnel.probe", wire.ComputerTunnelProbe{Host: host, ExecutablePath: "/client", ExpectedSha256: &digest, VerifyOnly: &verify})); done.Status != "ok" {
+		t.Fatalf("%+v", done)
 	}
 }
 
