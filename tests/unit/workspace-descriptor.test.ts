@@ -35,7 +35,6 @@ type WorkspaceOverrides = Readonly<{
   root?: string;
   excludedPaths?: readonly string[];
   rootIdentity?: WorkspaceRootIdentity | undefined;
-  gitMetadata?: Readonly<{ gitDirectory: string; commonDirectory: string }>;
 }>;
 
 /** A real, schema-validated workspace: no hand-built shape bypasses the contract. */
@@ -50,7 +49,6 @@ function workspaceOf(overrides: WorkspaceOverrides = {}) {
     // The contract's array is mutable; copy so a readonly case table fits it.
     excludedPaths: [...(overrides.excludedPaths ?? [])],
     ...(identity ? { rootIdentity: identity } : {}),
-    ...(overrides.gitMetadata ? { gitMetadata: overrides.gitMetadata } : {}),
   };
 }
 

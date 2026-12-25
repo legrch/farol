@@ -1,4 +1,5 @@
 import { commandAllowed } from "../../src/ui/renderer/command-eligibility";
+import { actionFeedback } from "../../apps/desktop/renderer/intents";
 import { describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import type {
@@ -108,22 +109,30 @@ it.each([
     expect(result.actionError?.cause).toBe(cause);
   },
 );
-it.each(["connection", "attachment"] as const)(
-  "says a refused Connect was not made, on the %s page",
-  async (step) => {
-    const h = await mount({ step });
-    const snapshot = syntheticSnapshot(h.c.getSnapshot(), step, "missing");
-    for (const kind of ["start", "repair", "save-and-connect"]) {
-      const id = `settings:connector.${kind}:`;
-      const code = "AUTHORITY_CHANGE_IN_PROGRESS";
-      const result = setupStepCheck(
-        { ...snapshot, intents: { [id]: { id, state: "refused", code } } },
-        step,
-      );
-      expect(result.cause).toBe(
-        "Not connected: another change in Farol is not finished. Try again later; if this stays, export a diagnostic for support.",
-      );
-    }
+it.each(["start", "repair", "save-and-connect"])(
+  "says a refused Connect was not made (%s)",
+  async (kind) => {
+    const id = `settings:connector.${kind}:`;
+    const intent: Intent = {
+      id,
+      state: "refused",
+      code: "AUTHORITY_CHANGE_IN_PROGRESS",
+    };
+    const said =
+      "Not connected: another change in Farol is not finished. Try again later; if this stays, export a diagnostic for support.";
+    const h = await mount({ step: "connection" });
+    const snapshot = syntheticSnapshot(
+      h.c.getSnapshot(),
+      "connection",
+      "missing",
+    );
+    expect(
+      setupStepCheck({ ...snapshot, intents: { [id]: intent } }, "connection")
+        .cause,
+    ).toBe(said);
+    // The ChatGPT check's gate leaves the connection's commands out; its page
+    // shows their answer in these words.
+    expect(actionFeedback(intent)).toBe(said);
   },
 );
 it("keeps the sentence of an access change refused beside another", () => {
