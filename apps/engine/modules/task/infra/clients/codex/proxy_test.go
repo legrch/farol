@@ -198,8 +198,8 @@ func TestSourceOnlyAStopOnlySelectionStartsSteersAndReadsNothing(t *testing.T) {
 	if turn, found, err := c.NewTurn(ctx, c.selection.Binding, completeRef(), "lost"); found || err == nil {
 		t.Fatal("a transcript was searched", turn)
 	}
-	// The wire itself takes none of the four, whoever asks the connection.
-	for _, method := range []string{"thread/start", "turn/start", "turn/steer", "thread/items/list"} {
+	// The wire itself takes none of these, whoever asks the connection.
+	for _, method := range []string{"thread/start", "turn/start", "turn/steer", "thread/items/list", "model/list", "project/list"} {
 		if _, err := c.connection.requestChecked(ctx, method, map[string]any{}, func() error { return nil }); !errors.Is(err, task.ErrUnavailable) {
 			t.Fatal(method, err)
 		}
@@ -218,6 +218,43 @@ func TestSourceOnlyAStopOnlySelectionStartsSteersAndReadsNothing(t *testing.T) {
 	status = "interrupted"
 	if seen, err := c.Observe(ctx, c.selection.Binding, completeRef()); err != nil || seen.Lifecycle != task.Interrupted {
 		t.Fatal(seen, err)
+	}
+}
+
+// A turn is stopped whatever Codex lists by now and wherever its thread says it
+// works. Another thread, or another turn of it, is not.
+func TestSourceOnlyAStopNeedsNoListAndTheExactThreadAndTurn(t *testing.T) {
+	status := "inProgress"
+	for name, tc := range map[string]struct {
+		field, value string
+		stopped      bool
+	}{
+		"as it was":       {"", "", true},
+		"another project": {"projectId", "other", true},
+		"another folder":  {"cwd", "/fixture/moved", true},
+		"another model":   {"model", "other", true},
+		"another thread":  {"id", "thread-other", false},
+		"another turn":    {"turn", "turn-other", false},
+	} {
+		c, f := newStopOnlyFixture(t, &status)
+		handle := f.handle
+		f.handle = func(q fixtureRequest) (any, bool) {
+			v, drop := handle(q)
+			switch {
+			case q.method == "thread/read" && tc.field != "" && tc.field != "turn":
+				v.(map[string]any)["thread"].(map[string]any)[tc.field] = tc.value
+			case q.method == "thread/turns/list" && tc.field == "turn":
+				v.(map[string]any)["data"].([]any)[0].(map[string]any)["id"] = tc.value
+			}
+			return v, drop
+		}
+		r, err := c.Cancel(context.Background(), cancelDispatch(c.selection, "stop"), func(task.Reference) error { return nil })
+		if err != nil || (r.State == task.Known) != tc.stopped || (len(f.seen("turn/interrupt")) == 1) != tc.stopped {
+			t.Fatal(name, r, err)
+		}
+		if len(f.seen("model/list"))+len(f.seen("project/list")) != 0 {
+			t.Fatal(name, "a list was asked for")
+		}
 	}
 }
 

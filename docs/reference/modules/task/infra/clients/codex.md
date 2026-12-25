@@ -393,11 +393,13 @@ uncertain mutation sends no interrupt. Through `DispatchObserved` the stopped
 turn keeps its original event sink.
 
 A `Selection` with `StopOnly` only stops. The owner's way makes one where no
-route gives a stop, as [the owner's methods](../../handoff.md#the-owner) tell.
+route gives a stop or passes for one, as [the owner's methods](../../handoff.md#the-owner) tell.
 `New` refuses it with a follow-up or message witness, `Supports` reports at most
 Cancel, and Create, Continue and Message are refused. Its connection sends only
-`initialize`, `model/list`, `project/list`, `thread/read`, `thread/turns/list`
-and `turn/interrupt`. It reads no item of a turn, so `Observe` of a completed
+`initialize`, `thread/read`, `thread/turns/list` and `turn/interrupt`. `Verify`
+and `Launch` prove its executable, socket and scratch and ask nothing of the
+project, the writer or Git, and Codex proves the exact thread and its one running
+turn, not the thread's project, folder or model. It reads no item of a turn, so `Observe` of a completed
 turn is unknown, and Evidence and a lookup of a lost operation fail.
 
 The source producer and controlled-peer tests do not activate product control or

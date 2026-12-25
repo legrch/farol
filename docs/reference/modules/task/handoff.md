@@ -281,12 +281,23 @@ stop:
 - it is of the binding stored with the task, with the Codex file, socket and
   private folder that a grant of this run was read with while its route was live;
   a late read of an older route replaces nothing;
+- it proves Codex and the turn, not the folder: the file, the socket and the
+  private folder at every use, and with Codex exactly this thread and this turn.
+  A folder that moved, a branch or HEAD Farol does not follow, and a model or
+  project that Codex lists no more hold no stop back;
 - the file is measured again at every use, and the interrupt proof is the one of
   that read, or the one the desktop measured last of the same file, in a launch
   with or without the rights. A proof measured of another file leaves no way;
 - it looks where a turn stands and interrupts it. It sends no call that starts or
   steers a turn and reads no item of one. The connector's grants never come from
   it, and it has no expiry of the route.
+
+The same selection is taken beside a current route that does not pass: a stop that
+the route's proofs refuse is asked again over it, under the same operation ID, so
+it is sent once at most. The engine then opens a client of its own for it, and the
+one of the running turn is closed. Create, message and continue never go over it:
+its client refuses them, its connection sends none of their calls, and its grant
+offers a cancel alone.
 
 A task stored under other device or inode numbers than the route was read with,
 as after a volume was renumbered, has no way once the route is gone, and

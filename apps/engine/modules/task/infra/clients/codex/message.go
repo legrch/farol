@@ -103,7 +103,7 @@ func (c *Client) control(parent context.Context, d client.Dispatch, progress fun
 	if err != nil {
 		return refused("CODEX_SELECTION_UNAVAILABLE"), nil
 	}
-	if err := readThread(ctx, c.rpc, i.Binding, i.Expected.ThreadID); err != nil {
+	if err := c.member(ctx, c.rpc, i.Binding, i.Expected.ThreadID); err != nil {
 		return refused("CODEX_PARENT_MISMATCH"), nil
 	}
 	if !c.activeTurn(ctx, i.Expected) || witness.closed.Load() {
@@ -112,7 +112,7 @@ func (c *Client) control(parent context.Context, d client.Dispatch, progress fun
 	// History pages await provider IO. Recheck the same thread's selected
 	// membership after them, within the original budget and account witness.
 	// This is a point-in-time check; the vendor offers no remote project CAS.
-	if err := readThread(ctx, c.rpc, i.Binding, i.Expected.ThreadID); err != nil {
+	if err := c.member(ctx, c.rpc, i.Binding, i.Expected.ThreadID); err != nil {
 		return refused("CODEX_PARENT_MISMATCH"), nil
 	}
 	if err := c.current(ctx, qualified.epoch); err != nil {

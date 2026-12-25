@@ -47,6 +47,15 @@ func (o Owners) Owner(ctx context.Context, binding task.Binding) (*capability.Ha
 	return nil, task.ErrUnavailable
 }
 
+// Stopping is the selection that only stops, also beside a current route: that
+// one may not pass its verification while the turn runs on.
+func (o Owners) Stopping(ctx context.Context, binding task.Binding) (*capability.HandoffGrant, error) {
+	if stop := o.stopOnly(ctx, binding); stop != nil {
+		return stop, nil
+	}
+	return nil, task.ErrUnavailable
+}
+
 // live is nil unless a current route names the binding.
 func (o Owners) live(ctx context.Context, binding task.Binding) *capability.HandoffGrant {
 	grants := o.Grants

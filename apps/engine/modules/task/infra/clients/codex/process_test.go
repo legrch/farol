@@ -804,3 +804,40 @@ func TestNativeBoundaryRefusesAChangedExecutableItHadRead(t *testing.T) {
 		})
 	}
 }
+
+// What only stops is verified by the Codex it reaches. What may start a turn is
+// refused in a folder that is no longer the one it was approved for.
+func TestNativeBoundaryVerifiesAStopWithoutItsFolder(t *testing.T) {
+	head := func(s Selection) string { return filepath.Join(s.Binding.Project.GitCommonDirectory, "HEAD") }
+	for name, tc := range map[string]struct {
+		change func(Selection) error
+		stops  bool
+	}{
+		"a branch name that is not followed": {func(s Selection) error {
+			return os.WriteFile(head(s), []byte("ref: refs/heads/fix#12\n"), 0600)
+		}, true},
+		"no HEAD":            {func(s Selection) error { return os.Remove(head(s)) }, true},
+		"a moved folder":     {func(s Selection) error { return os.Rename(s.Binding.Writer.Path, s.Binding.Writer.Path+"-moved") }, true},
+		"another scratch":    {func(s Selection) error { return os.Rename(s.ScratchRoot, s.ScratchRoot+"-moved") }, false},
+		"no socket":          {func(s Selection) error { return os.Remove(s.SocketPath) }, false},
+		"another executable": {func(s Selection) error { return os.WriteFile(s.ExecutablePath, []byte("#!/bin/bash\n"), 0700) }, false},
+	} {
+		s, _ := pinnedScratchSelection(t)
+		stop := s
+		stop.StopOnly = true
+		for _, selected := range []Selection{s, stop} {
+			if err := NativeBoundary().Verify(context.Background(), selected); err != nil {
+				t.Fatal(name, "refused before the change", err)
+			}
+		}
+		if err := tc.change(s); err != nil {
+			t.Fatal(name, err)
+		}
+		if err := NativeBoundary().Verify(context.Background(), s); !errors.Is(err, task.ErrIdentity) {
+			t.Fatal(name, "a selection that may start a turn passed", err)
+		}
+		if err := NativeBoundary().Verify(context.Background(), stop); tc.stops != (err == nil) {
+			t.Fatal(name, "a stop", err)
+		}
+	}
+}

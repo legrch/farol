@@ -129,11 +129,14 @@ func (c *Client) qualify(ctx context.Context) (qualification, error) {
 		return qualification{}, err
 	}
 	qualified := qualification{connection: c.connection, epoch: c.connection.epoch.Load()}
-	if err := c.catalogue(ctx); err != nil {
-		return qualification{}, err
-	}
-	if err := c.project(ctx); err != nil {
-		return qualification{}, err
+	// A turn that runs is stopped also once Codex lists its model or project no more.
+	if !c.selection.StopOnly {
+		if err := c.catalogue(ctx); err != nil {
+			return qualification{}, err
+		}
+		if err := c.project(ctx); err != nil {
+			return qualification{}, err
+		}
 	}
 	if err := c.current(ctx, qualified.epoch); err != nil {
 		return qualification{}, err

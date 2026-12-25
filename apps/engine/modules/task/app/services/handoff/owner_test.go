@@ -18,6 +18,41 @@ type ownerWay struct {
 	e     *engine
 	gone  bool
 	asked int
+	// stopping is the way that only stops, nil for none.
+	stopping *capability.HandoffGrant
+	reduced  int
+}
+
+func (w *ownerWay) Stopping(_ context.Context, binding task.Binding) (*capability.HandoffGrant, error) {
+	if w.stopping == nil || binding != w.stopping.Selection.Binding() {
+		return nil, task.ErrUnavailable
+	}
+	w.reduced++
+	grant := *w.stopping
+	return &grant, nil
+}
+
+// proofless is the authority of a way that asks nothing of the folder.
+type proofless struct{ binding task.Binding }
+
+func (p proofless) Resolve(context.Context, task.Selection) (task.Binding, error) {
+	return task.Binding{}, task.ErrUnsupported
+}
+func (p proofless) Recheck(_ context.Context, binding task.Binding) error {
+	if binding != p.binding {
+		return task.ErrIdentity
+	}
+	return nil
+}
+
+// stopsOnly gives the owner the way that only stops, beside the live one.
+func (w *ownerWay) stopsOnly() *ownerWay {
+	grant := w.e.grant
+	binding := grant.Selection.Binding()
+	grant.See, grant.Control, grant.Capabilities = true, true, task.Capabilities{Cancel: true}
+	grant.Selection, grant.Authority = selection{binding: binding, approval: "stop only"}, proofless{binding}
+	w.stopping = &grant
+	return w
 }
 
 func (w *ownerWay) Owner(_ context.Context, binding task.Binding) (*capability.HandoffGrant, error) {
@@ -73,6 +108,63 @@ func TestTheOwnerStopsATurnWithTheConnectorSwitchedOff(t *testing.T) {
 		if out, err := o.Stop(context.Background(), pressing(id, "stop")); err != nil || !out.Ended || e.codex.sent() != 2 {
 			t.Fatal(out, err)
 		}
+	}
+}
+
+// The folder moved or its branch has a name Farol does not follow: the live route
+// stands and does not pass. The turn is stopped all the same, once, and nothing
+// else is sent over the way that did it.
+func TestTheOwnerStopsATurnWhoseLiveRouteDoesNotPass(t *testing.T) {
+	for _, refusal := range []error{task.ErrIdentity, task.ErrState, task.ErrUnavailable, task.ErrUnknown} {
+		e := start(t)
+		id := e.created("op")
+		way := &ownerWay{e: e}
+		o := e.owner(way)
+		e.recheck = refusal
+		if out, err := o.Stop(context.Background(), pressing(id, "none")); out != nil || err == nil || e.codex.sent() != 1 {
+			t.Fatal(refusal, "stopped without a way", out, err)
+		}
+		way.stopsOnly()
+		for range 2 {
+			out, err := o.Stop(context.Background(), pressing(id, "stop"))
+			if err != nil || !out.Requested || !out.Receipt.CancelRequested || e.codex.sent() != 2 || way.reduced == 0 {
+				t.Fatal(refusal, out, err, e.codex.sent())
+			}
+		}
+		if out, err := o.Stop(context.Background(), OwnerStop{OperationID: "other", TaskID: id, DispatchID: "stale"}); out != nil || !errors.Is(err, ErrDispatch) || e.codex.sent() != 2 {
+			t.Fatal(refusal, "stale dispatch", out, err)
+		}
+	}
+}
+
+// A live route that passes is the way, and the other one is not asked for.
+func TestTheOwnersStopTakesTheLiveRouteWhileItPasses(t *testing.T) {
+	e := start(t)
+	id := e.created("op")
+	way := (&ownerWay{e: e}).stopsOnly()
+	if out, err := e.owner(way).Stop(context.Background(), pressing(id, "stop")); err != nil || !out.Receipt.CancelRequested || way.reduced != 0 {
+		t.Fatal(out, err, way.reduced)
+	}
+}
+
+// Whoever held the grant of the way that only stops could start, steer or go on
+// with nothing over it.
+func TestTheWayThatOnlyStopsStartsAndSteersNothing(t *testing.T) {
+	e := start(t)
+	id := e.created("op")
+	e.grant = *(&ownerWay{e: e}).stopsOnly().stopping
+	if out, err := e.Message(context.Background(), following(id, "op", "message")); out != nil || err == nil {
+		t.Fatal("message", out, err)
+	}
+	e.codex.end("op", task.Completed, "")
+	if out, err := e.Continue(context.Background(), ContinueCommand(following(id, "op", "continue"))); out != nil || err == nil {
+		t.Fatal("continue", out, err)
+	}
+	if out, err := e.Create(context.Background(), creating("create")); out != nil || err == nil {
+		t.Fatal("create", out, err)
+	}
+	if e.codex.sent() != 1 {
+		t.Fatal("sent", e.codex.sent())
 	}
 }
 
