@@ -45,9 +45,9 @@ func (f Fixture) Retiring() bool { return f.s.retiring }
 // Withdraw withdraws the fence, taking the fence gate, as Withdraw does.
 func (f Fixture) Withdraw() (uint64, error) { return f.s.withdraw() }
 
-// Activate activates the fence, as Activate does.
+// Activate activates the fence, as the commit of an admission does.
 func (f Fixture) Activate(fence uint64) error {
-	_, err := f.s.Activate(context.Background(), ActivateCommand{Fence: fence})
+	_, err := f.s.Commit(context.Background(), CommitCommand{Fence: fence, Activate: true})
 	return err
 }
 

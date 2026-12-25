@@ -11,6 +11,7 @@ import {
 } from "../../src/apps/desktop/farol-model-endpoint";
 import { FarolModelLifecycle } from "../../src/apps/desktop/farol-model-lifecycle";
 import { FarolModelRuntimeState } from "../../src/apps/desktop/farol-model-runtime-state";
+import { recordOwnPort } from "../support/port";
 
 // Starting the owned loopback endpoint acquires one thing that outlives the
 // method when it fails: an HTTP listener on a real port. `start()` binds,
@@ -164,9 +165,10 @@ describe("Farol Model endpoint failed-start rollback", () => {
 
   it("serves nothing on a persisted port whose liveness never committed", async () => {
     const root = await stateRoot();
+    const port = await recordOwnPort(root);
     const state = new FarolModelRuntimeState(root);
     const first = trackedEndpoint(state, countingHandler().handler);
-    const { port } = await first.start();
+    expect((await first.start()).port).toBe(port);
     await first.stop();
     expect(await state.persistedPort()).toBe(port);
 

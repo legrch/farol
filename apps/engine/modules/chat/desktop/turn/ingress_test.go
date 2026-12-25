@@ -43,7 +43,7 @@ func TestIngressMethodSetAndConcurrency(t *testing.T) {
 		got = append(got, name)
 	}
 	slices.Sort(got)
-	want := []string{"account.revoke", "cancel concurrent", "create", "events", "frame.ack", "observe concurrent", "result", "result.ack", "resume concurrent", "start", "state", "submission"}
+	want := []string{"account.revoke", "create", "events", "frame.ack", "observe concurrent", "result", "result.ack", "start", "state"}
 	for i := range want {
 		want[i] = "chat.conversation." + want[i]
 	}
@@ -62,16 +62,13 @@ func TestIngressRefusesEnvelopesAndUnknownHandles(t *testing.T) {
 	deadline := "1"
 	bodies := map[string]func(handle string) any{
 		"observe":    func(id string) any { return wire.ChatAction{HandleId: id, DeadlineMillis: deadline} },
-		"cancel":     func(id string) any { return wire.ChatHandleRequest{HandleId: id} },
-		"resume":     func(id string) any { return wire.ChatHandleRequest{HandleId: id} },
 		"result.ack": func(id string) any { return wire.ChatResultAck{HandleId: id, ResultId: "result"} },
 		"frame.ack":  func(id string) any { return wire.ChatFrameAck{HandleId: id, Sequence: "1"} },
 		"state":      func(id string) any { return wire.ChatHandleRequest{HandleId: id} },
-		"submission": func(id string) any { return wire.ChatHandleRequest{HandleId: id} },
 		"result":     func(id string) any { return wire.ChatHandleRequest{HandleId: id} },
 		"events":     func(id string) any { return wire.ChatEventsRequest{HandleId: id, AfterSequence: "0"} },
 	}
-	reads := []string{"state", "submission", "result", "events"}
+	reads := []string{"state", "result", "events"}
 	writes, prepares := len(f.journal.entries), f.physical.prepares
 	for method, body := range bodies {
 		right, wrong := "operation", ""

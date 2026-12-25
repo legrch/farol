@@ -6,30 +6,40 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/check"
 )
 
-// BeginCommand starts a check through the app the owner selected.
+// BeginCommand starts a check. App is the app that the owner is shown as chosen,
+// empty where the window shows none.
 type BeginCommand struct {
 	ID   string
 	Kind check.Kind
 	App  string
 }
 
-// BeginResult has what the page is to be given.
-type BeginResult struct{ Message string }
+// BeginResult has what the page is to be given and the app it is to pick.
+type BeginResult struct{ Message, App string }
 
 // Begin records the check, and only then answers its message. A check that has
-// not ended holds the next one back.
+// not ended holds the next one back. A connection that cannot carry the check
+// refuses it with its first cause before anything is recorded, so the same check
+// may begin later.
 func (s *Service) Begin(ctx context.Context, cmd BeginCommand) (*BeginResult, error) {
 	unlock, err := s.lock(ctx)
 	if err != nil {
 		return nil, err
 	}
 	defer unlock()
-	if s.held != "" || s.doubted || !cmd.Kind.Valid() || cmd.App == "" {
+	if s.held != "" || s.doubted || !cmd.Kind.Valid() {
 		return nil, ErrUnavailable
+	}
+	over, err := s.parts.Connections.Current(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if cmd.App != "" && over.App != cmd.App {
+		return nil, ErrChanged
 	}
 	if err := s.parts.Ledger.Prepare(ctx, cmd.ID); err != nil {
 		return nil, s.failed(err)
 	}
-	s.held, s.intended = cmd.ID, false
-	return &BeginResult{Message: check.Message(cmd.Kind, cmd.App, cmd.ID)}, nil
+	s.held, s.over, s.intended = cmd.ID, over, false
+	return &BeginResult{Message: check.Message(cmd.Kind, over.App, cmd.ID), App: over.App}, nil
 }

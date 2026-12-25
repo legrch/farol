@@ -9,7 +9,9 @@ type IntentCommand struct{ ID string }
 type IntentResult struct{ Granted bool }
 
 // Intent stores the durable mark that must precede the Send. It is granted once:
-// a repeat is not, since the Send may already be on its way.
+// a repeat is not, since the Send may already be on its way. The connection is
+// asked for once more: where it cannot carry the check any more, or is another
+// one, nothing is stored and the check ends as one that sent nothing.
 func (s *Service) Intent(ctx context.Context, cmd IntentCommand) (*IntentResult, error) {
 	unlock, err := s.lock(ctx)
 	if err != nil {
@@ -23,6 +25,13 @@ func (s *Service) Intent(ctx context.Context, cmd IntentCommand) (*IntentResult,
 		return nil, ErrUnconfirmed
 	case s.intended:
 		return &IntentResult{}, nil
+	}
+	over, err := s.parts.Connections.Current(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if over != s.over {
+		return nil, ErrChanged
 	}
 	granted, err := s.parts.Ledger.Intent(ctx, cmd.ID)
 	if err != nil {

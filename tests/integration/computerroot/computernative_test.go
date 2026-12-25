@@ -7,7 +7,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -28,19 +27,16 @@ import (
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/tests/support/role"
 	"golang.org/x/sys/unix"
 )
-
-var computerNativeEnabled = flag.Bool("computer-root-native", false, "Run Lead-reserved native Computer/Chat root composition tests")
 
 // Actual native stores, Chat owner/gate/known journal receipt, Computer policy,
 // per-operation lease, canonical transport and filesystem run together. Roots
 // and consent are disposable test inputs: no Electron startup, installed state,
 // real owner consent, provider/browser or crash/reopen acceptance is claimed.
 func TestComputerNativeSelectedChatJournalToWorkspace(t *testing.T) {
-	if !*computerNativeEnabled {
-		t.Skip("Requires Lead native lane and -computer-root-native")
-	}
+	role.Native(t)
 	ctx := context.Background()
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {

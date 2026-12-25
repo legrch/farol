@@ -24,7 +24,6 @@ import { BrowserPump, type BrowserDriver } from "../bridge/browser.ts";
 import { ChatBridge } from "../bridge/chat.ts";
 import { ChatHistoryBridge } from "../bridge/history.ts";
 import { RecoveryArchiveReader } from "../recovery/archive.ts";
-import { ChatComputerBridge } from "../bridge/workspace.ts";
 import { ReadonlyTaskBridge } from "../bridge/readonly.ts";
 import { TaskModelPolicyBridge } from "../bridge/policy.ts";
 import { TaskModelCatalogueBridge } from "../bridge/catalogue.ts";
@@ -204,7 +203,6 @@ export class DesktopGoCore {
   private browser: DesktopBrowserConnection | undefined;
   private pump: BrowserPump | undefined;
   private chatBridge: ChatBridge | undefined;
-  private chatComputerBridge: ChatComputerBridge | undefined;
   private closeResult: Promise<void> | undefined;
   private browserConnected = false;
   constructor(
@@ -278,7 +276,6 @@ export class DesktopGoCore {
       console.warn(`FAROL_BROWSER_FAILURE ${JSON.stringify(failure)}`);
     });
     this.chatBridge = new ChatBridge(this.client);
-    this.chatComputerBridge = new ChatComputerBridge(this.client);
     this.pump.start();
     this.browserConnected = true;
   }
@@ -323,15 +320,6 @@ export class DesktopGoCore {
     if (!this.historyContext)
       throw new BridgeError("unavailable", "host_retired_replies_unavailable");
     return this.retiredArchiveReader;
-  }
-  get chatComputer(): ChatComputerBridge {
-    if (
-      !this.chatComputerBridge ||
-      this.closeResult ||
-      this.pump?.state !== "running"
-    )
-      throw new BridgeError("unavailable", "host_chat_unavailable");
-    return this.chatComputerBridge;
   }
   // Original explicit Test connection, not ordinary deep-test, an automatic
   // startup action, or a renderer-selected verification bypass.

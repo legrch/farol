@@ -419,3 +419,12 @@ func selectionEvidence(h *Handle) selection.Evidence {
 	}
 	return e
 }
+
+// AdmissionOwner captures the same successful lifecycle handle. The projection
+// rechecks its current state on every Computer phase; this is not a new grant.
+func (c *Conversation) AdmissionOwner() capability.BoundTurn {
+	if c == nil || c.handle == nil {
+		return nil
+	}
+	return c.handle
+}

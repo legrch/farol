@@ -274,7 +274,7 @@ type Writer struct {
 
 // WriterOf is a mutation owner as the composing root reads it: its records,
 // whether it serves that root, and its write owners.
-func WriterOf(records Records, joined bool, writes capability.RelayMutations) Writer {
+func WriterOf(records Records, joined bool, writes capability.MutationOwners) Writer {
 	return Writer{Records: records, Joined: joined, Repository: writes.Repository, Native: writes.Native, Digester: writes.Digester}
 }
 

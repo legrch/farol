@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import { retentionDiagnostics } from "../../tooling/soak-retention.mjs";
 
 const e2eSource = fs.readFileSync(
-  path.resolve("tests/e2e/preview.e2e.mjs"),
+  path.resolve("tests/e2e/lifecycle-soak.e2e.mjs"),
   "utf8",
 );
 

@@ -12,7 +12,7 @@ export function ledgerBridge(script: Partial<LedgerBridge> = {}) {
   const done = (value: unknown) => async () =>
     ({ status: "done", value }) as never;
   return {
-    begin: vi.fn(script.begin ?? done({ prompt: "prompt" })),
+    begin: vi.fn(script.begin ?? done({ prompt: "prompt", appName: "Farol" })),
     intent: vi.fn(script.intent ?? done({ granted: true })),
     finish: vi.fn(script.finish ?? done({})),
     acknowledge: vi.fn(script.acknowledge ?? done({})),
@@ -89,7 +89,11 @@ export function memoryLedger() {
           updatedAt: stamp,
           result: null,
         });
-        return { prompt: `${test} check through ${appName}: ${operationId}` };
+        const app = appName ?? "Farol";
+        return {
+          prompt: `${test} check through ${app}: ${operationId}`,
+          appName: app,
+        };
       }),
     intent: (operationId) =>
       answer("intent", () => {

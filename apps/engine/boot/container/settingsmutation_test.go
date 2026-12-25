@@ -32,7 +32,7 @@ type taskSelection = publicationpeer.Selection
 // owner beside its root. dependencies and selftest are the owner's own.
 type SettingsMutationIngress struct {
 	*settingsdesktop.Owner
-	dependencies *computercapability.RelayMutations
+	dependencies *computercapability.MutationOwners
 	selftest     *selftestsvc.Service
 }
 
@@ -140,16 +140,6 @@ func withLedger(s *SettingsMutationIngress, records map[string]*settingsMutation
 		s.fixture().Put(id, record)
 	}
 	return s
-}
-
-func ledgerRecord(s *SettingsMutationIngress, operation string) (settingsMutationOperation, bool) {
-	s.fixture().Gate().Lock()
-	defer s.fixture().Gate().Unlock()
-	record := s.fixture().Records()[operation]
-	if record == nil {
-		return settingsMutationOperation{}, false
-	}
-	return *record, true
 }
 
 func operationClaimed(root *ComputerIngress, operation string) bool {

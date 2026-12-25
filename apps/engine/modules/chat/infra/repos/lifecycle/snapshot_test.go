@@ -7,7 +7,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
-	"flag"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -27,23 +26,14 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-var nativeLifecycleInspection = flag.Bool("chat-native-inspection", false, "run disposable native read-only Chat lifecycle inspection checks on the Lead native lane")
-
-// Lead-lane invocation only:
-// go test -count=1 -v -run '^TestNativeLifecycleInspection' ./apps/engine/modules/chat/infra/repos/lifecycle -args -chat-native-inspection
-// These exercise real native descriptors/flock on retained disposable roots.
-// They use no provider, app, subprocess or actual profile. They do not establish
-// power-loss safety, cross-process locking, origin proof or owner acceptance.
-func requireNativeLifecycleInspection(t *testing.T) {
-	t.Helper()
-	if !*nativeLifecycleInspection {
-		t.Skip("requires explicit -chat-native-inspection and an available Lead native lane")
-	}
-}
+// The TestNativeLifecycleInspection tests exercise real native descriptors and
+// flock on disposable roots. They use no provider, app, subprocess or actual
+// profile. They do not establish power-loss safety, cross-process locking,
+// origin proof or owner acceptance.
 
 func nativeInspectionRoot(t *testing.T) Root {
 	t.Helper()
-	parent, err := filepath.EvalSymlinks(os.TempDir())
+	parent, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +41,7 @@ func nativeInspectionRoot(t *testing.T) Root {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("fixture_root=%s retained=true", path)
+	t.Logf("fixture_root=%s disposable=true", path)
 	var s unix.Stat_t
 	if unix.Lstat(path, &s) != nil || !descriptor.Private(s, unix.S_IFDIR, 0700, uint32(os.Geteuid())) {
 		t.Fatal("fixture root qualification failed")
@@ -124,7 +114,6 @@ func assertNativeInspectionInventory(t *testing.T, before, after map[string]nati
 }
 
 func TestNativeLifecycleInspectionReadOnlyMetadataAndNoAuthority(t *testing.T) {
-	requireNativeLifecycleInspection(t)
 	for _, name := range []string{"empty_first", "admitted", "empty_successor", "recorded_retirement", "unknown_send"} {
 		if !t.Run(name, func(t *testing.T) {
 			value := inspectionEmptyRecord()
@@ -176,7 +165,6 @@ func TestNativeLifecycleInspectionReadOnlyMetadataAndNoAuthority(t *testing.T) {
 }
 
 func TestNativeLifecycleInspectionRejectsActiveOwnerNonblocking(t *testing.T) {
-	requireNativeLifecycleInspection(t)
 	root := nativeInspectionRoot(t)
 	r, err := New(context.Background(), root, inspectionLimits)
 	if err != nil {
@@ -208,7 +196,6 @@ func TestNativeLifecycleInspectionRejectsActiveOwnerNonblocking(t *testing.T) {
 }
 
 func TestNativeLifecycleInspectionRejectsHostileEntriesAndBounds(t *testing.T) {
-	requireNativeLifecycleInspection(t)
 	cases := []string{
 		"missing_claim", "missing_snapshot", "claim_symlink", "snapshot_symlink", "claim_hardlink", "snapshot_hardlink",
 		"claim_fifo", "snapshot_fifo", "claim_directory", "snapshot_directory", "claim_mode", "snapshot_mode",
@@ -346,7 +333,6 @@ func (c *nativeInspectionMutationContext) Err() error {
 }
 
 func TestNativeLifecycleInspectionRejectsChangingBytesAndCancellation(t *testing.T) {
-	requireNativeLifecycleInspection(t)
 	for _, name := range []string{"changed_bytes", "same_bytes_replacement", "same_inode_restoration", "claim_changed", "claim_replaced", "snapshot_mode", "snapshot_hardlink", "root_replaced", "cancelled"} {
 		if !t.Run(name, func(t *testing.T) {
 			root, raw := nativeInspectionFixture(t, inspectionEmptyRecord())
@@ -418,7 +404,6 @@ func TestNativeLifecycleInspectionRejectsChangingBytesAndCancellation(t *testing
 }
 
 func TestNativeLifecycleInspectionDiagnosticClaimRoute(t *testing.T) {
-	requireNativeLifecycleInspection(t)
 	root, _ := nativeInspectionFixture(t, inspectionEmptyRecord())
 	before := nativeInspectionInventory(t, root.Path)
 	// Change only this disposable fixture at the existing post-root checkpoint.

@@ -10,7 +10,6 @@ import (
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	mutationct "github.com/legrch/farol/apps/engine/modules/computer/contracts/mutation"
-	relaydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/relay"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	stageinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/stage"
 )
@@ -39,7 +38,7 @@ func (n *selfTestFileNative) MutateScratch(ctx context.Context, request computer
 	n.bound++
 	n.binding = binding
 	if n.bound == 2 && (request.ScratchExpectedFile == nil || request.ScratchExpectedFile.Inode != "20") {
-		return nil, relaydesktop.Invalid()
+		return nil, &mutationct.Failure{Code: "COMPUTER_INVALID_REQUEST", Source: "contract", Retry: "never"}
 	}
 	out, err := n.chatMutationNative.Mutate(ctx, request)
 	if err == nil && out != nil {

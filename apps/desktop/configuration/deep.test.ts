@@ -7,11 +7,6 @@ import {
   type DeepObserver,
   type DeepRouteResult,
 } from "../../../tests/support/deep-test-fixture";
-import { connectorAppBindingCurrent } from "../connector/check";
-import {
-  fixtureBuildId,
-  fixtureWorkspaceId,
-} from "../../../tests/fixtures/guided-onboarding";
 
 // These scripted ports cover refusal order, the layout wait, ledger order and
 // result handling only. The ledger is in memory; the route, connector and every
@@ -31,11 +26,17 @@ const inProgress = { ok: false, error: "CHATGPT_TASK_IN_PROGRESS" };
 // one thing to do about it.
 const refusal = (error: string) => ({ ok: false, error });
 const offScreen = refusal("CHATGPT_ROUTE_UNAVAILABLE");
-const notRunning = refusal("CONNECTION_CHECK_RUNTIME_NOT_RUNNING");
 const unresolved = refusal("CONNECTION_CHECK_SETUP_UNRESOLVED");
 const unreadable = refusal("SETTINGS_UNAVAILABLE");
-const notReady = { ok: false, error: "CONNECTOR_APP_VERIFICATION_NOT_READY" };
 const journalFailed = { ok: false, error: "CHATGPT_TASK_JOURNAL_FAILED" };
+
+// What the page answers when nothing was clicked.
+const unsent: DeepRouteResult = {
+  state: "failed_before_submit",
+  code: "CHATGPT_SUBMIT_UNAVAILABLE",
+  deltaCount: 0,
+  observedCharacters: 0,
+};
 
 function expectNoSend(f: DeepFixture) {
   expect(f.send).not.toHaveBeenCalled();
@@ -44,11 +45,6 @@ function expectNoSend(f: DeepFixture) {
 
 function phase(f: DeepFixture, id: string) {
   return f.ledger.record(id)?.phase ?? null;
-}
-
-type Settings = DeepFixture["settings"];
-function connector(f: DeepFixture) {
-  return f.settings.connectors.secureMcp as Settings["connectors"]["secureMcp"];
 }
 
 describe("runManualDeepTest", () => {
@@ -198,16 +194,6 @@ describe("runManualDeepTest", () => {
         (f) => void (f.state.backendAvailable = false),
       ],
       [
-        "no connector runtime",
-        notRunning,
-        (f) => void (f.state.connector = null),
-      ],
-      [
-        "no connector binding",
-        notRunning,
-        (f) => void (f.state.binding = null as never),
-      ],
-      [
         "settings not ready",
         unreadable,
         (f) =>
@@ -258,37 +244,9 @@ describe("runManualDeepTest", () => {
         (f) => void (f.state.connectorStart = Promise.resolve()),
       ],
       [
-        "connector not running",
-        notRunning,
-        (f) => void (f.state.running = false),
-      ],
-      [
-        "tunnel observation",
-        notRunning,
-        (f) => void (f.state.tunnelObservation = { observed: true }),
-      ],
-      [
-        "unresolved connector effect",
+        "an execution fence this start could not hold",
         unresolved,
-        (f) => void (f.state.unresolvedEffect = true),
-      ],
-      [
-        "stopped with an unresolved effect",
-        unresolved,
-        (f) => {
-          f.state.running = false;
-          f.state.unresolvedEffect = true;
-        },
-      ],
-      [
-        "unknown tunnel observation",
-        unresolved,
-        (f) => void (f.state.tunnelObservation = { state: "outcome_unknown" }),
-      ],
-      [
-        "an unconfirmed ChatGPT step",
-        unresolved,
-        (f) => void (f.settings.setup.chatgpt.outcomeUnknown = true),
+        (f) => void (f.state.fenceAdmissible = false),
       ],
       [
         "page not visible",
@@ -327,101 +285,6 @@ describe("runManualDeepTest", () => {
         );
       },
     );
-
-    // Folders are saved and none is checked now: the check still has one, and
-    // the currency check must compare the same one.
-    it("sends while no folder has a current check", async () => {
-      const f = await deepFixture();
-      f.state.workspaceSelection = undefined;
-      f.state.attachment = null;
-      f.settings.setup.computer.verified!.configRevision = 2;
-      const connector = f.settings.connectors.secureMcp;
-      connector.attachment = null;
-      connector.chatgptApp = {
-        name: "Farol",
-        tunnelId: connector.tunnelId!,
-        connectorGeneration: connector.generation,
-      };
-      connector.challenge = {
-        value: randomUUID(),
-        challengeSha256: "c".repeat(64),
-        computerGeneration: 1,
-        runtimeGeneration: connector.runtime!.runtimeGeneration,
-        buildId: fixtureBuildId,
-        preparedAt: "2026-01-01T00:00:00.000Z",
-      };
-      f.bindingCurrent.mockImplementation((...args) =>
-        connectorAppBindingCurrent(
-          ...(args as unknown as Parameters<typeof connectorAppBindingCurrent>),
-        ),
-      );
-      expect(await f.run()).toMatchObject({ ok: true });
-      expect(f.send).toHaveBeenCalledOnce();
-    });
-
-    it("asks again for a conversation started while the challenge was stored", async () => {
-      const f = await deepFixture();
-      f.state.attachment = null;
-      f.recordSecureMcpChallenge.mockImplementationOnce(async () => {
-        f.state.readonlyConversation = { running: true };
-        return {
-          ok: true,
-          snapshot: {
-            status: "ready",
-            settings: {
-              ...f.settings,
-              connectors: {
-                ...f.settings.connectors,
-                secureMcp: {
-                  ...connector(f),
-                  challenge: {
-                    value: "challenge-value",
-                    challengeSha256: "e".repeat(64),
-                    runtimeGeneration: connector(f).runtime!.runtimeGeneration,
-                    computerGeneration:
-                      connector(f).runtime!.computerGeneration,
-                    buildId: connector(f).runtime!.buildId,
-                    preparedAt: "2026-11-24T10:00:00.000Z",
-                  },
-                  attachment: null,
-                },
-              },
-            },
-          },
-        };
-      });
-      expect(await f.run(randomUUID(), "")).toEqual(inProgress);
-      expectNoSend(f);
-      expect(f.admission.occupied("chatgpt-task")).toBe(false);
-      expect(f.admission.occupied("connector-task")).toBe(false);
-    });
-
-    it.each([
-      [
-        "a pending workspace edit",
-        (s: Settings) =>
-          void ((s.computer as { pendingEdit: unknown }).pendingEdit = {}),
-      ],
-      [
-        "an unknown computer outcome",
-        (s: Settings) => void (s.setup.computer.outcomeUnknown = true),
-      ],
-    ])("refuses %s in the settings", async (_name, mutate) => {
-      const f = await deepFixture();
-      mutate(f.settings);
-      expect(await f.run(randomUUID(), "")).toEqual(unresolved);
-      expectNoSend(f);
-    });
-
-    it("refuses an uncertain connector runtime and an unheld fence", async () => {
-      const f = await deepFixture();
-      f.state.runtimeUncertain = true;
-      expect(await f.run(randomUUID(), "")).toEqual(unresolved);
-      f.state.runtimeUncertain = false;
-      f.state.fenceAdmissible = false;
-      expect(await f.run(randomUUID(), "")).toEqual(unresolved);
-      expectNoSend(f);
-    });
   });
 
   describe("the layout wait", () => {
@@ -508,158 +371,102 @@ describe("runManualDeepTest", () => {
     });
   });
 
-  describe("connector verification", () => {
-    it("refuses without a selected ChatGPT app", async () => {
+  // Whether the connector can carry the check is Go's to say, at the begin.
+  describe("a check that Go refuses", () => {
+    it.each([
+      "CONNECTION_CHECK_HOST_NOT_READY",
+      "CONNECTION_CHECK_SETUP_UNRESOLVED",
+      "CONNECTION_CHECK_CONNECTOR_NOT_SET_UP",
+      "CONNECTION_CHECK_RUNTIME_NOT_RUNNING",
+      "CONNECTOR_APP_TARGET_REQUIRED",
+      "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
+    ])("answers %s as its own cause and may begin again", async (code) => {
+      const f = await deepFixture();
+      const id = randomUUID();
+      const { begin } = f.ledger.bridge;
+      f.ledger.bridge.begin = async () => ({ status: "refused", code });
+      expect(await f.run(id)).toEqual(refusal(code));
+      expect(consoleError).toHaveBeenCalledWith(
+        expect.stringContaining(`FAROL_DEEP_TEST_REFUSED ${code} `),
+      );
+      expectNoSend(f);
+      expect(f.ledger.calls).toEqual([]);
+      expect(f.state.recoveryReady).toBe(true);
+      expect(f.admission.occupied("chatgpt-task")).toBe(false);
+      expect(f.admission.occupied("connector-task")).toBe(false);
+      f.ledger.bridge.begin = begin;
+      expect(await f.run(id)).toMatchObject({ ok: true });
+      expect(f.send).toHaveBeenCalledOnce();
+    });
+
+    it("asks Go without an app too, and names none", async () => {
       const f = await deepFixture();
       f.state.appName = null;
-      expect(await f.run()).toEqual(refusal("CONNECTOR_APP_TARGET_REQUIRED"));
+      const begin = vi.fn(async () => ({
+        status: "refused" as const,
+        code: "CONNECTION_CHECK_RUNTIME_NOT_RUNNING",
+      }));
+      f.ledger.bridge.begin = begin;
+      const id = randomUUID();
+      expect(await f.run(id)).toEqual(
+        refusal("CONNECTION_CHECK_RUNTIME_NOT_RUNNING"),
+      );
+      expect(begin).toHaveBeenCalledExactlyOnceWith(id, "deep", null);
       expectNoSend(f);
     });
 
-    it.each([
+    it("has the page pick the app that Go names", async () => {
+      const f = await deepFixture();
+      f.state.appName = null;
+      expect(await f.run(randomUUID())).toMatchObject({ ok: true });
+      expect(f.send).toHaveBeenCalledOnce();
+      expect(f.route.runReadonlyTask).toHaveBeenCalledExactlyOnceWith(
+        expect.any(String),
+        [],
+        expect.anything(),
+        "ordinary",
+        { name: "Farol" },
+      );
+    });
+
+    it.each<[string, (f: DeepFixture) => unknown]>([
+      ["no session", (f) => void (f.state.binding = null as never)],
+      ["no connector", (f) => void (f.state.connector = null)],
+      ["a stopped connector", (f) => void (f.state.running = false)],
       [
-        "a runtime that is not ready",
-        notRunning,
-        (f: DeepFixture) =>
-          void ((connector(f).runtime as { state: string }).state = "stopped"),
+        "a client that exited",
+        (f) => void (f.state.tunnelObservation = { state: "exited" }),
       ],
-      [
-        "no tunnel",
-        refusal("CONNECTION_CHECK_CONNECTOR_NOT_SET_UP"),
-        (f: DeepFixture) =>
-          void ((connector(f) as { tunnelId: string | null }).tunnelId = null),
-      ],
-      [
-        "a pending app verification",
-        unresolved,
-        (f: DeepFixture) =>
-          void ((
-            connector(f) as { appVerificationPending: boolean }
-          ).appVerificationPending = true),
-      ],
-      [
-        "a different build",
-        notRunning,
-        (f: DeepFixture) =>
-          void (f.state.binding = {
-            buildId: "other",
-            connectorGeneration: "1",
-          }),
-      ],
-      [
-        "a different connector generation",
-        notRunning,
-        (f: DeepFixture) =>
-          void (f.state.binding = {
-            buildId: fixtureBuildId,
-            connectorGeneration: "2",
-          }),
-      ],
+      ["an unresolved effect", (f) => void (f.state.unresolvedEffect = true)],
     ])(
-      "refuses %s without minting a challenge",
-      async (_name, said, arrange) => {
+      "keeps a check that began while the desktop sees %s as one that sent nothing",
+      async (_name, arrange) => {
         const f = await deepFixture();
+        const id = randomUUID();
         arrange(f);
-        expect(await f.run()).toEqual(said);
-        expect(f.recordSecureMcpChallenge).not.toHaveBeenCalled();
+        expect(await f.run(id)).toMatchObject({
+          ok: true,
+          evidence: {
+            state: "failed_before_submit",
+            code: "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
+          },
+        });
+        expect(consoleError).toHaveBeenCalledExactlyOnceWith(
+          expect.stringContaining(
+            "FAROL_DEEP_TEST_REFUSED CONNECTOR_APP_VERIFICATION_STATE_CHANGED ",
+          ),
+        );
         expectNoSend(f);
+        expect(f.ledger.calls).toEqual(["begin", "finish"]);
+        expect(f.ledger.record(id)).toMatchObject({
+          phase: "result_retained",
+          result: {
+            state: "failed_before_submit",
+            code: "CHATGPT_SUBMIT_UNAVAILABLE",
+          },
+        });
       },
     );
-
-    it("refuses when the challenge cannot be issued", async () => {
-      const f = await deepFixture();
-      f.state.attachment = null;
-      expect(await f.run()).toEqual(notReady);
-      expect(f.recordSecureMcpChallenge).toHaveBeenCalledTimes(1);
-      expectNoSend(f);
-    });
-
-    it("refuses an issued snapshot that is not ready or carries no matching challenge", async () => {
-      const f = await deepFixture();
-      f.state.attachment = null;
-      f.recordSecureMcpChallenge.mockResolvedValueOnce({
-        ok: true,
-        snapshot: { status: "error" },
-      });
-      expect(await f.run()).toEqual(notReady);
-      f.recordSecureMcpChallenge.mockResolvedValueOnce({
-        ok: true,
-        snapshot: { status: "ready", settings: f.settings },
-      });
-      expect(await f.run()).toEqual(notReady);
-      expectNoSend(f);
-    });
-
-    it("mints the one-time challenge and binds the check to it", async () => {
-      const f = await deepFixture();
-      f.state.attachment = null;
-      const runtime = connector(f).runtime!;
-      const issuedSettings = {
-        ...f.settings,
-        connectors: {
-          ...f.settings.connectors,
-          secureMcp: {
-            ...connector(f),
-            challenge: {
-              value: "challenge-value",
-              challengeSha256: "e".repeat(64),
-              runtimeGeneration: runtime.runtimeGeneration,
-              computerGeneration: runtime.computerGeneration,
-              buildId: runtime.buildId,
-              preparedAt: "2026-11-24T10:00:00.000Z",
-            },
-            attachment: null,
-          },
-        },
-      };
-      f.recordSecureMcpChallenge.mockResolvedValueOnce({
-        ok: true,
-        snapshot: { status: "ready", settings: issuedSettings },
-      });
-      expect(await f.run()).toMatchObject({ ok: true });
-      expect(f.recordSecureMcpChallenge).toHaveBeenCalledWith({
-        challenge: expect.any(String),
-        runtimeGeneration: runtime.runtimeGeneration,
-        computerGeneration: runtime.computerGeneration,
-        buildId: runtime.buildId,
-      });
-      expect(f.bindingCurrent).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.objectContaining({
-          challengeSha256: "e".repeat(64),
-          tunnelId: "tunnel_ui_fixture",
-          appName: "Farol",
-        }),
-        expect.any(Function),
-      );
-      expect(f.send).toHaveBeenCalledTimes(1);
-    });
-
-    it("binds the attachment's workspace, else the verified one", async () => {
-      const f = await deepFixture();
-      f.state.attachment = {
-        challengeSha256: "c".repeat(64),
-        workspaceId: "attached-workspace",
-      };
-      await f.run();
-      expect(f.bindingCurrent).toHaveBeenLastCalledWith(
-        expect.anything(),
-        expect.objectContaining({ workspaceId: "attached-workspace" }),
-        expect.any(Function),
-      );
-      const g = await deepFixture();
-      g.state.attachment = {
-        challengeSha256: "c".repeat(64),
-        workspaceId: null,
-      };
-      g.state.workspaceSelection = undefined;
-      await g.run();
-      expect(g.bindingCurrent).toHaveBeenLastCalledWith(
-        expect.anything(),
-        expect.objectContaining({ workspaceId: fixtureWorkspaceId }),
-        expect.any(Function),
-      );
-    });
   });
 
   describe("ledger and dispatch order", () => {
@@ -694,11 +501,12 @@ describe("runManualDeepTest", () => {
       expect(f.admission.occupied("connector-task")).toBe(false);
     });
 
-    it("refuses before preparing when the binding changed after admission", async () => {
+    it("refuses before preparing when the page changed after admission", async () => {
       const f = await deepFixture();
       const id = randomUUID();
-      f.state.bindingCurrent = false;
-      expect(await f.run(id)).toEqual(
+      const running = f.run(id);
+      f.state.section = "computer";
+      expect(await running).toEqual(
         refusal("CONNECTOR_APP_VERIFICATION_STATE_CHANGED"),
       );
       expect(phase(f, id)).toBeNull();
@@ -728,13 +536,105 @@ describe("runManualDeepTest", () => {
       expect(f.ledger.calls).toEqual(["begin", "finish"]);
     });
 
-    it("retains a refusal after intent when the binding changes before the click", async () => {
+    // The tunnel still counts as running until a Stop settles the client.
+    it.each<[string, (f: DeepFixture) => unknown]>([
+      [
+        "the client exits",
+        (f) => void (f.state.tunnelObservation = { state: "exited" }),
+      ],
+      [
+        "an effect is unresolved",
+        (f) => void (f.state.unresolvedEffect = true),
+      ],
+    ])(
+      "sends nothing when %s between the intent and the click",
+      async (_name, change) => {
+        const f = await deepFixture();
+        const id = randomUUID();
+        let last: boolean | undefined;
+        f.route.runReadonlyTask.mockImplementationOnce(
+          async (prompt, _a, observer) => {
+            await observer.onDispatchIntent();
+            change(f);
+            last = observer.beforeSend();
+            if (last) f.send(prompt);
+            return last ? sendRequested : unsent;
+          },
+        );
+        expect(await f.run(id)).toMatchObject({
+          ok: true,
+          evidence: { state: "failed_before_submit" },
+        });
+        expect(last).toBe(false);
+        expect(f.state.running).toBe(true);
+        expect(f.send).not.toHaveBeenCalled();
+        expect(f.ledger.calls).toEqual(["begin", "intent", "finish"]);
+      },
+    );
+
+    // The page answers every failure before its click alike.
+    it.each([
+      [
+        "CONNECTION_CHECK_RUNTIME_NOT_RUNNING",
+        "CONNECTION_CHECK_RUNTIME_NOT_RUNNING",
+      ],
+      [
+        "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
+        "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
+      ],
+      ["CHATGPT_TASK_JOURNAL_TRANSITION", "CHATGPT_TASK_JOURNAL_FAILED"],
+    ])(
+      "answers an intent that Go refused with %s as %s, and sends nothing",
+      async (code, told) => {
+        const f = await deepFixture();
+        const id = randomUUID();
+        const intent = vi.fn(async () => ({
+          status: "refused" as const,
+          code,
+        }));
+        f.ledger.bridge.intent = intent;
+        f.route.runReadonlyTask.mockImplementationOnce(
+          async (prompt, _a, observer) => {
+            try {
+              await observer.onDispatchIntent();
+            } catch {
+              return unsent;
+            }
+            f.send(prompt);
+            return sendRequested;
+          },
+        );
+        expect(await f.run(id)).toMatchObject({
+          ok: true,
+          evidence: {
+            operationId: id,
+            state: "failed_before_submit",
+            code: told,
+          },
+        });
+        expect(consoleError).toHaveBeenCalledExactlyOnceWith(
+          expect.stringContaining(`FAROL_DEEP_TEST_REFUSED ${told} `),
+        );
+        expect(intent).toHaveBeenCalledOnce();
+        expect(f.send).not.toHaveBeenCalled();
+        expect(f.ledger.record(id)).toMatchObject({
+          phase: "result_retained",
+          result: {
+            state: "failed_before_submit",
+            code: "CHATGPT_SUBMIT_UNAVAILABLE",
+          },
+        });
+        expect(f.state.recoveryReady).toBe(true);
+      },
+    );
+
+    it("retains a refusal after intent when the session changes before the click", async () => {
       const f = await deepFixture();
       const id = randomUUID();
       f.route.runReadonlyTask.mockImplementationOnce(
         async (_p, _a, observer) => {
           await (observer as DeepObserver).onDispatchIntent();
-          f.state.bindingCurrent = false;
+          f.state.binding = { ...f.state.binding };
           expect((observer as DeepObserver).beforeSend()).toBe(false);
           return {
             state: "failed_before_submit",

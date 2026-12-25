@@ -27,8 +27,8 @@ type ownerClock struct{ at time.Time }
 
 func (c ownerClock) Now() time.Time { return c.at }
 
-func ownerWrites() capability.RelayMutations {
-	return capability.RelayMutations{Repository: struct{ repo.MutationRepository }{}, Native: struct{ store.MutableWorkspace }{}, Digester: struct{ client.MutationDigester }{}}
+func ownerWrites() capability.MutationOwners {
+	return capability.MutationOwners{Repository: struct{ repo.MutationRepository }{}, Native: struct{ store.MutableWorkspace }{}, Digester: struct{ client.MutationDigester }{}}
 }
 
 // ownerDependencies is one complete root: its identity, its claim set and the
@@ -114,7 +114,7 @@ func TestAbsentOwnerHasNoSurface(t *testing.T) {
 		t.Fatal("an absent owner has scratch effects")
 	}
 	records, joined, writes := absent.Writer(nil)
-	if records != nil || joined || writes != (capability.RelayMutations{}) || absent.Joined(nil) {
+	if records != nil || joined || writes != (capability.MutationOwners{}) || absent.Joined(nil) {
 		t.Fatal("an absent owner writes", records, joined, writes)
 	}
 	if err := absent.Retire(); err != nil {

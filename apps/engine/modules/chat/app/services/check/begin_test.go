@@ -4,13 +4,15 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/check"
 )
 
 func TestACheckIsRecordedBeforeItsMessageIsGiven(t *testing.T) {
 	s, e := made(t)
 	got, err := s.Begin(ctx, BeginCommand{ID: one, Kind: check.Connection, App: "Farol"})
-	if err != nil || got.Message != check.Message(check.Connection, "Farol", one) {
+	if err != nil || got.Message != check.Message(check.Connection, "Farol", one) || got.App != "Farol" {
 		t.Fatal(got, err)
 	}
 	did(t, e, "prepare")
@@ -25,12 +27,23 @@ func TestACheckIsRecordedBeforeItsMessageIsGiven(t *testing.T) {
 
 func TestAMalformedCheckIsNotRecorded(t *testing.T) {
 	s, e := made(t)
-	for _, cmd := range []BeginCommand{{ID: one, Kind: "attachment", App: "Farol"}, {ID: one, Kind: check.Deep}} {
+	for _, cmd := range []BeginCommand{{ID: one, Kind: "attachment", App: "Farol"}, {ID: one}} {
 		if got, err := s.Begin(ctx, cmd); got != nil || err != ErrUnavailable {
 			t.Fatal(got, err)
 		}
 	}
 	did(t, e)
+}
+
+// The window may show no app yet: the check goes through the one that Computer
+// names, and its answer says which.
+func TestACheckThatNamesNoAppGoesThroughTheChosenOne(t *testing.T) {
+	s, e := made(t)
+	got, err := s.Begin(ctx, BeginCommand{ID: one, Kind: check.Deep})
+	if err != nil || got.App != "Farol" || got.Message != check.Message(check.Deep, "Farol", one) {
+		t.Fatal(got, err)
+	}
+	did(t, e, "prepare")
 }
 
 // A refused record leaves nothing; one that may be stored ends the checks of this
@@ -50,6 +63,33 @@ func TestARecordThatIsNotProvenEndsTheChecks(t *testing.T) {
 		delete(e.fail, "prepare")
 		if err := begin(s, other); err != row.next {
 			t.Fatal(row, err)
+		}
+	}
+}
+
+// A connection that cannot carry the check, or is for another app, leaves
+// nothing: the same check begins once it can.
+func TestAConnectionThatCannotCarryACheckRecordsNothing(t *testing.T) {
+	cause := failure.New(failure.Refused, "CONNECTION_CHECK_RUNTIME_NOT_RUNNING")
+	for want, set := range map[error]func(*effects){
+		cause:      func(e *effects) { e.over, e.cause = peer.Connection{}, cause },
+		ErrChanged: func(e *effects) { e.over.App = "Another" },
+	} {
+		s, e := made(t)
+		set(e)
+		if got, err := s.Begin(ctx, BeginCommand{ID: one, Kind: check.Deep, App: "Farol"}); got != nil || err != want {
+			t.Fatal(want, got, err)
+		}
+		did(t, e)
+		e.over, e.cause = running, nil
+		if err := begin(s, one); err != nil {
+			t.Fatal(want, err)
+		}
+		did(t, e, "prepare")
+		// A held check is answered as such, whatever the connection is now.
+		e.cause = cause
+		if err := begin(s, other); err != ErrUnavailable {
+			t.Fatal(want, err)
 		}
 	}
 }

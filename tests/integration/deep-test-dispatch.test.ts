@@ -53,7 +53,7 @@ it("sends the prompt that Go wrote once and retains the exact result", async () 
 it("refuses a changed connector binding before any send", async () => {
   const f = await fixture();
   f.route.runReadonlyTask.mockImplementationOnce(async (_p, _a, observer) => {
-    f.state.bindingCurrent = false;
+    f.state.binding = { ...f.state.binding };
     await (observer as DeepObserver).onDispatchIntent();
     return {
       state: "send_requested",
@@ -70,7 +70,7 @@ it("retains a known refusal when the connector changes after intent but before c
   f.route.runReadonlyTask.mockImplementationOnce(
     async (_prompt, _attachments, observer) => {
       await observer.onDispatchIntent();
-      f.state.bindingCurrent = false;
+      f.state.binding = { ...f.state.binding };
       if (!observer.beforeSend())
         return {
           state: "failed_before_submit",

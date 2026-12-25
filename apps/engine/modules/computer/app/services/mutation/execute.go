@@ -269,11 +269,3 @@ func (s *Service) discloseResult(ctx context.Context, workspaceID, path string, 
 	}
 	return response, nil
 }
-
-func (s *Service) disclose(ctx context.Context, r CheckQuery, path string, record *state.State, publication string) (*ReadResult, error) {
-	out, err := s.discloseResult(ctx, r.WorkspaceID, path, record, publication)
-	if err != nil {
-		return nil, err
-	}
-	return (*ReadResult)(taskResponse(r, out)), nil
-}

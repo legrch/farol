@@ -26,7 +26,6 @@ TypeScript routes outside this accepted slice retain their separate consumers.
 - [Lifecycle owner](lifecycle.md)
 - [One-shot ChatGPT operations, step by step](oneshot.md)
 - [Conversation conformance](contracts/conversation/conformance.md)
-- [Computer relay ownership](contracts/conversation/relay.md)
 - [Browser exchange attachment](infra/browser.md)
 - [Browser model runtime correlation](infra/modelruntime.md)
 - [Lifetime result retention](infra/results.md)

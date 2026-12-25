@@ -15,8 +15,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// These retain the shared fixture's -preserved-profile-native guard and every
-// fixture directory, including failures. Native library repositories and physical
+// These keep the shared fixture's -ingress-native guard. Native library repositories and physical
 // custody are exercised; browser and Settings/consent remain controlled doubles.
 // No app, child transport, old ACK/terminal, process closure or recovery authority
 // is established. Each discovery attempt receives a fresh fixture.

@@ -449,7 +449,6 @@ export async function launch(mac: Machine) {
         configuration: cells.desk.configuration.get,
         configurationFailure: failure,
         authorityCommands: () => done.authorityCommands,
-        secureMcpConnectorRuntime: cells.connector.runtime.get,
         statePaths,
         buildIdentity: build,
         directory: mac.engine.directory,

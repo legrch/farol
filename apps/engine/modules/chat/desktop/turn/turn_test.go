@@ -362,15 +362,12 @@ func (f *chatStartFixture) follow(t *testing.T, started wire.ChatStarted, operat
 	return *h
 }
 
-func chatStartAssertNoComputer(t *testing.T, f *chatStartFixture, h Handle) {
+func chatStartAssertNoComputer(t *testing.T, f *chatStartFixture) {
 	t.Helper()
 	for _, kind := range []string{"promote-conversation", "request-computer", "resolve-computer"} {
 		if f.count(kind) != 0 {
 			t.Fatal("ordinary startup used a Computer/read-intent transition", kind)
 		}
-	}
-	if _, err := h.Conversation.ComputerContext(context.Background()); err == nil {
-		t.Fatal("ordinary tool-disabled turn exposed Computer context")
 	}
 }
 

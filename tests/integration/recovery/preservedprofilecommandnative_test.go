@@ -86,9 +86,7 @@ func preservedCommandNativeArgs(profile profile.Binding) []string {
 
 func newPreservedCommandPipe(t *testing.T) *preservedCommandPipe {
 	t.Helper()
-	if !*preservedProfileNative {
-		t.Skip("requires -preserved-profile-native")
-	}
+	role.Native(t)
 	input, hostInput, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)

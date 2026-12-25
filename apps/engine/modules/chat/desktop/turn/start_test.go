@@ -44,7 +44,7 @@ func TestChatStartResolvesApprovesAndFollowsOnlyAfterACKAndSettlement(t *testing
 	if revision, err := first.account.Revision(ctx); err != nil || revision != 1 {
 		t.Fatal("ordinary admission lacks actual private approval", revision, err)
 	}
-	chatStartAssertNoComputer(t, f, first)
+	chatStartAssertNoComputer(t, f)
 	refuseFollow := func(operation string) {
 		t.Helper()
 		writes, effects, handles := len(f.journal.entries), f.effects(), len(f.ingress.handles)
@@ -120,7 +120,7 @@ func TestChatStartResolvesApprovesAndFollowsOnlyAfterACKAndSettlement(t *testing
 		if err := h.Send(ctx, 10000); err == nil {
 			t.Fatal("completed turn sent twice")
 		}
-		chatStartAssertNoComputer(t, f, h)
+		chatStartAssertNoComputer(t, f)
 	}
 	if out, err := f.ingress.create(ctx, "branch-from-old-handle", chatStartFollowInput(started, started.Handle)); err == nil || out != nil {
 		t.Fatal("old predecessor minted another successor", out, err)
@@ -170,7 +170,7 @@ func TestChatStartCapturesDetachedSelectionAndPrivateApproval(t *testing.T) {
 	if r.Requested != Selection(original.Selection) || r.Evidence.Resolution != Resolution(original.Resolution) {
 		t.Fatal("admitted owner retained caller-owned metadata", r)
 	}
-	chatStartAssertNoComputer(t, f, h)
+	chatStartAssertNoComputer(t, f)
 }
 
 func TestChatStartRejectsAccountBeforeJournalAdmission(t *testing.T) {
@@ -286,7 +286,7 @@ func TestChatStartFinalAccountMismatchPreventsOriginalAndSuccessorSend(t *testin
 				if f.verifications != verifies+1 || f.physical.sends != sends {
 					t.Fatal("fresh account mismatch disclosed or verified twice", f.effects())
 				}
-				chatStartAssertNoComputer(t, f, h)
+				chatStartAssertNoComputer(t, f)
 			})
 		}
 	}

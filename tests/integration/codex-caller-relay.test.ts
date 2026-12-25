@@ -21,6 +21,16 @@ const command = {
   strict: true,
 } as const;
 
+// An event a case waits for itself, however long a loaded machine takes to it:
+// only the limit of the whole case ends the wait.
+function signal() {
+  let raise!: () => void;
+  const raised = new Promise<void>((resolve) => {
+    raise = resolve;
+  });
+  return { raise, raised };
+}
+
 describe("Farol Codex caller relay", () => {
   let root: string | null = null;
   let runtime: CodexCallerRelayRuntime | null = null;
@@ -77,12 +87,11 @@ describe("Farol Codex caller relay", () => {
 
   it("describes the exact frozen catalogue and invokes one operation at most once", async () => {
     const relay = await start();
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const gate = signal();
+    const invoked = signal();
     const invoke = vi.fn(async () => {
-      await gate;
+      invoked.raise();
+      await gate.raised;
       return '{"status":"active"}';
     });
     const turn = relay.openTurn({
@@ -132,8 +141,9 @@ describe("Farol Codex caller relay", () => {
     };
     const first = client.request(request);
     const duplicate = client.request(request);
-    await vi.waitFor(() => expect(invoke).toHaveBeenCalledTimes(1));
-    release();
+    await invoked.raised;
+    expect(invoke).toHaveBeenCalledTimes(1);
+    gate.raise();
     await expect(first).resolves.toEqual({
       ok: true,
       operation: "invoke",
@@ -261,14 +271,14 @@ describe("Farol Codex caller relay", () => {
 
   it("tells the owner when the caller is gone before its receipt is sent", async () => {
     const relay = await start();
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const onImpossible = vi.fn();
+    const gate = signal();
+    const invoked = signal();
+    const told = signal();
+    const onImpossible = vi.fn(() => told.raise());
     const onReceived = vi.fn(async () => "acknowledged" as const);
     const invokeOwned = vi.fn(async () => {
-      await gate;
+      invoked.raise();
+      await gate.raised;
       return {
         status: "known" as const,
         output: "late",
@@ -300,17 +310,15 @@ describe("Farol Codex caller relay", () => {
         token: relay.endpoint.token,
       })}\n`,
     );
-    await vi.waitFor(() => expect(invokeOwned).toHaveBeenCalledTimes(1));
+    await invoked.raised;
+    expect(invokeOwned).toHaveBeenCalledTimes(1);
     await new Promise<void>((resolve) => {
       socket.once("close", () => resolve());
       socket.destroy();
     });
-    release();
-    await vi.waitFor(() =>
-      expect(onImpossible.mock.calls).toEqual([
-        ["CALLER_RELAY_RECEIPT_UNKNOWN"],
-      ]),
-    );
+    gate.raise();
+    await told.raised;
+    expect(onImpossible.mock.calls).toEqual([["CALLER_RELAY_RECEIPT_UNKNOWN"]]);
     expect(onReceived).not.toHaveBeenCalled();
   });
 

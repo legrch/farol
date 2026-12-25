@@ -17,7 +17,10 @@ it("observes the exited tunnel from Go before stopping what it still owns", asyn
     );
     const runtimeGeneration = await fixture.start(input);
     expect(runtime.getTunnelObservation()).toBeNull();
-    expect(await runtime.checkHealth()).toBe(true);
+    expect(await runtime.check(runtimeGeneration)).toMatchObject({
+      healthy: true,
+      polling: { runtimeGeneration },
+    });
     await fs.writeFile(release, "exit\n", { mode: 0o600 });
     await vi.waitFor(
       () =>
@@ -41,9 +44,9 @@ it("observes the exited tunnel from Go before stopping what it still owns", asyn
       }),
     );
     expect(runtime.isRunning()).toBe(true);
-    expect(await runtime.checkHealth()).toBe(false);
-    expect(await runtime.observeTransport(runtimeGeneration)).toMatchObject({
-      verdict: "exited",
+    expect(await runtime.check(runtimeGeneration)).toEqual({
+      healthy: false,
+      code: "CONNECTOR_TUNNEL_EXITED",
     });
     await fixture.stop();
     expect(runtime.isRunning()).toBe(false);

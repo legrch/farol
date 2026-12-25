@@ -199,6 +199,11 @@ export class RuledConfigurationService extends OwnerConfigurationService {
     return this.ask("observeRuntime", input);
   }
 
+  /** Records the challenge of a start, as Go's owner of the starts does. */
+  recordSecureMcpChallenge(input: unknown) {
+    return this.ask("prepareChallenge", input);
+  }
+
   /** Records the connector as stopped, as Go's own drains do. */
   recordSecureMcpStopped(
     refusal?:

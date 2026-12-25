@@ -205,7 +205,7 @@ async function runScenario(scenario) {
       prompt,
       statusCheckId
         ? `Use the selected ${appName} app to call computer_connection_status once. Do not read files or run commands. Reply briefly with the result.`
-        : `Use the selected ${appName} app to call farol_connector_verify once with challenge "${challenge.value}" and workspaceId "${workspaceId}". Do not read file contents. Reply briefly with the result.`,
+        : `Use the selected ${JSON.stringify(appName)} app to call farol_connector_verify ONCE with challenge "${challenge.value}" and workspaceId "${workspaceId}". Do not read file contents or run commands. Report the observed result briefly.`,
     );
     const connectorRoot = path.join(
       userData,

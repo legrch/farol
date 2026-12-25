@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi, type Mock } from "vitest";
 import { confirmSeparateAppVerificationAttempt } from "./attempt";
 import { connectorVerificationProof } from "./proof";
+import { appVerificationBegun } from "../../../tests/support/app-verification";
+import type { ComputerCustodyBegin } from "../bridge/wire";
 import { channels } from "../../../src/pkg/ipc/channels";
 import {
   fixtureBuildId,
@@ -87,7 +89,6 @@ function build(options: Options = {}) {
     observeError: null as unknown,
     preflight: { ready: true } as
       { ready: true } | { ready: false; stage: string; signedOut?: true },
-    attemptExists: false as boolean | "throw",
     routeResult: { state: "receipt_confirmed" } as {
       state: string;
       code?: string;
@@ -105,23 +106,29 @@ function build(options: Options = {}) {
       ? { status: "ready" as const, settings: state.settings }
       : { status: "error" as const, error: "SETTINGS_READ_FAILED" };
   // Go's owner of the app check, as the settings service asks it.
-  const answered = (more: object = {}, status = "done") => ({
-    result: { ok: status === "done" },
+  const answered = (
+    more: { code?: string; begun?: object } = {},
+    status = "done",
+  ) => ({
+    result: { ok: status === "done", error: more.code },
     answer: { status, ...more },
   });
   const makeConfiguration = () => {
     const commands = {
-      attempted: vi.fn(async (_body: Record<string, unknown>) => {
-        events.push("attempt-exists");
-        return state.attemptExists === "throw"
-          ? answered({}, "refused")
-          : answered({ attempted: state.attemptExists });
+      begin: vi.fn(async (body: object) => {
+        events.push("begin");
+        const { status, ...said } = appVerificationBegun(
+          state.settings,
+          fixtureBuildId,
+          body as ComputerCustodyBegin,
+        );
+        return answered(said, status);
       }),
-      claim: vi.fn(async (_body: Record<string, unknown>) => {
+      claim: vi.fn(async (_body: object) => {
         events.push("claim");
         return answered();
       }),
-      clear: vi.fn(async (_body: Record<string, unknown>) => {
+      clear: vi.fn(async (_body: object) => {
         events.push("clear-pending");
         return answered();
       }),
@@ -129,9 +136,8 @@ function build(options: Options = {}) {
     return {
       snapshot: vi.fn(snapshot),
       ...commands,
-      custody: vi.fn(
-        (call: keyof typeof commands, body: Record<string, unknown>) =>
-          commands[call](body),
+      custody: vi.fn((call: keyof typeof commands, body: object) =>
+        commands[call](body),
       ),
     };
   };
@@ -191,9 +197,7 @@ function build(options: Options = {}) {
     } as {
       observeComputerConnectorVerification: ReturnType<typeof vi.fn>;
     } | null,
-    runtime: { isRunning: vi.fn(() => true) } as {
-      isRunning: () => boolean;
-    } | null,
+    runtime: {} as object | null,
     window: {
       isDestroyed: vi.fn(() => false),
       webContents: {
@@ -386,71 +390,10 @@ describe("refusals before any ChatGPT message", () => {
         },
       ],
       [
-        "settings cannot be read once both routes are held",
-        "SETTINGS_UNAVAILABLE",
-        (f) => {
-          let reads = 0;
-          f.owner.configuration!.snapshot.mockImplementation(() =>
-            ++reads === 1
-              ? f.snapshot()
-              : { status: "error" as const, error: "SETTINGS_READ_FAILED" },
-          );
-          f.state.status = "ready";
-        },
-      ],
-      [
-        "no ChatGPT app is selected",
-        "CONNECTOR_APP_TARGET_REQUIRED",
-        (f) => {
-          f.connector.chatgptApp = null;
-        },
-      ],
-      [
         "task admission is not ready",
         "CONNECTOR_APP_VERIFICATION_NOT_READY",
         (f) => {
           f.state.ready = false;
-        },
-      ],
-      [
-        "the connector is not running",
-        "CONNECTOR_APP_VERIFICATION_NOT_READY",
-        (f) => {
-          f.live.runtime = { isRunning: () => false };
-        },
-      ],
-      [
-        "the runtime was built for another generation",
-        "CONNECTOR_APP_VERIFICATION_NOT_READY",
-        (f) => {
-          f.connector.runtime!.runtimeGeneration = "f".repeat(64);
-        },
-      ],
-      [
-        "there is no challenge",
-        "CONNECTOR_APP_VERIFICATION_NOT_READY",
-        (f) => {
-          f.connector.challenge = null;
-        },
-      ],
-      [
-        "the earlier outcome is unknown",
-        "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
-        () => {},
-      ],
-      [
-        "the one attempt was already made",
-        "CONNECTOR_APP_VERIFICATION_ALREADY_ATTEMPTED",
-        (f) => {
-          f.state.attemptExists = true;
-          f.settings.setup.connect.outcomeUnknown = false;
-        },
-      ],
-      [
-        "the attempt record cannot be read",
-        "CONNECTOR_APP_VERIFICATION_STATE_UNAVAILABLE",
-        (f) => {
-          f.state.attemptExists = "throw";
           f.settings.setup.connect.outcomeUnknown = false;
         },
       ],
@@ -494,6 +437,101 @@ describe("refusals before any ChatGPT message", () => {
     },
   );
 
+  // Go names the cause, whatever the settings shown here say.
+  it.each([
+    "SETTINGS_UNAVAILABLE",
+    "CONNECTOR_APP_TARGET_REQUIRED",
+    "CONNECTOR_APP_VERIFICATION_NOT_READY",
+    "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
+    "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
+    "CONNECTOR_APP_VERIFICATION_STATE_UNAVAILABLE",
+    "CONNECTOR_APP_VERIFICATION_ALREADY_ATTEMPTED",
+  ])("prepares and sends nothing where Go refuses with %s", async (code) => {
+    const f = build();
+    f.settings.setup.connect.outcomeUnknown = false;
+    f.owner.configuration!.begin.mockImplementation(async () =>
+      f.answered({ code }, "refused"),
+    );
+    expect(await f.verifySecureMcpApp()).toEqual({ ok: false, error: code });
+    expect(f.owner.configuration!.begin).toHaveBeenCalledExactlyOnceWith({});
+    expect(f.ports.prepareConnectorCheckDocument).not.toHaveBeenCalled();
+    expect(f.showMessageBox).not.toHaveBeenCalled();
+    expect(f.claim).not.toHaveBeenCalled();
+    expect(f.send).not.toHaveBeenCalled();
+    free(f);
+  });
+
+  // The question is asked twice here, and neither time may a missing answer
+  // stand for a yes.
+  const unanswered: ReadonlyArray<
+    readonly [string, (f: Built) => Promise<ReturnType<Built["answered"]>>]
+  > = [
+    [
+      "unknown",
+      async (f) =>
+        f.answered(
+          { code: "CONNECTOR_APP_VERIFICATION_STATE_UNAVAILABLE" },
+          "unknown",
+        ),
+    ],
+    ["done without a scope", async (f) => f.answered()],
+    [
+      "done without an app",
+      async (f) => f.answered({ begun: { scope: {}, prompt: "text" } }),
+    ],
+    [
+      "lost",
+      async () => {
+        throw new Error("lost");
+      },
+    ],
+  ];
+  it.each(
+    unanswered.flatMap(([name, answer]) =>
+      ([1, 2] as const).map((time) => [name, time, answer] as const),
+    ),
+  )(
+    "never takes an answer that is %s (question %s) for permission",
+    async (_name, time, answer) => {
+      const f = build();
+      f.settings.setup.connect.outcomeUnknown = false;
+      const { begin } = f.owner.configuration!;
+      const said = begin.getMockImplementation()!;
+      begin.mockImplementation((body) =>
+        begin.mock.calls.length === time ? answer(f) : said(body),
+      );
+      expect(await f.verifySecureMcpApp()).toEqual({
+        ok: false,
+        error: "CONNECTOR_APP_VERIFICATION_STATE_UNAVAILABLE",
+      });
+      expect(begin).toHaveBeenCalledTimes(time);
+      expect(f.live.route!.runReadonlyTask).not.toHaveBeenCalled();
+      expect(f.claim).not.toHaveBeenCalled();
+      expect(f.send).not.toHaveBeenCalled();
+      free(f);
+    },
+  );
+
+  it("never touches the composer when the settings moved while the page was prepared", async () => {
+    const f = build();
+    f.settings.setup.connect.outcomeUnknown = false;
+    f.ports.prepareConnectorCheckDocument.mockImplementation(async () => {
+      f.connector.generation++;
+      return { ready: true };
+    });
+    expect(await f.verifySecureMcpApp()).toEqual(moved);
+    // Go is asked over what the check began with.
+    expect(f.owner.configuration!.begin).toHaveBeenLastCalledWith({
+      scope: expect.objectContaining({
+        connectorGeneration: "1",
+        challengeSha256,
+      }),
+    });
+    expect(f.live.route!.runReadonlyTask).not.toHaveBeenCalled();
+    expect(f.claim).not.toHaveBeenCalled();
+    free(f);
+  });
+
   it("warns with the preflight stage and nothing else when the document is not ready", async () => {
     const f = build();
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -507,6 +545,7 @@ describe("refusals before any ChatGPT message", () => {
 
   it("refuses a closed desktop only after both routes are reserved", async () => {
     const f = build();
+    f.settings.setup.connect.outcomeUnknown = false;
     f.admission.beginQuit();
     expect(await f.verifySecureMcpApp()).toMatchObject({
       error: "CONNECTOR_APP_VERIFICATION_NOT_READY",
@@ -539,17 +578,25 @@ describe("refusals before any ChatGPT message", () => {
     expect(f.reserved).toEqual(["chatgpt-task", "connector-task"]);
     expect(f.events).toEqual([]);
     await pending;
-    expect(f.events[0]).toBe("attempt-exists");
+    expect(f.events[0]).toBe("begin");
   });
 });
 
 describe("the separate-app check", () => {
-  it("refuses a scope that is not current before it asks Go anything", async () => {
+  it("refuses what Go says is not current before it observes or asks the owner", async () => {
     const f = build();
     expect(
       await f.verifySecureMcpApp({ ...f.expected, connectorGeneration: 9 }),
     ).toMatchObject({ error: "CONNECTOR_APP_VERIFICATION_STATE_CHANGED" });
-    expect(f.events).toEqual([]);
+    const { ownerAuthorized: _authorized, ...scope } = f.expected;
+    expect(f.owner.configuration!.begin).toHaveBeenCalledExactlyOnceWith({
+      separate: {
+        ...scope,
+        connectorGeneration: "9",
+        computerGeneration: "1",
+      },
+    });
+    expect(f.events).toEqual(["begin"]);
     expect(f.send).not.toHaveBeenCalled();
   });
 
@@ -620,11 +667,13 @@ describe("the separate-app check", () => {
     const f = build();
     expect(await f.verifySecureMcpApp(f.expected)).toEqual(f.state.checked);
     expect(f.events).toEqual([
+      "begin",
       "observe",
       "dialog",
       "observe",
-      "attempt-exists",
+      "begin",
       "document:true",
+      "begin",
       "route:temporary-instant:Farol Dev",
       "claim",
       "wait",
@@ -705,18 +754,26 @@ describe("the claim and the single message", () => {
     return f;
   };
 
-  it("sends one message, naming the app, the challenge and the workspace", async () => {
+  it("sends one message with the text Go gave last, to the app Go named", async () => {
     const f = fresh();
+    const { begin } = f.owner.configuration!;
+    const said = begin.getMockImplementation()!;
+    begin.mockImplementation(async (body) => {
+      const { answer } = await said(body);
+      const { scope } = (answer as { begun: { scope: object } }).begun;
+      return f.answered({
+        begun: { scope, prompt: `text ${begin.mock.calls.length}` },
+      });
+    });
     await f.verifySecureMcpApp();
-    const [prompt] = f.live.route!.runReadonlyTask.mock.calls[0]!;
-    expect(prompt).toBe(
-      `Use the selected Farol Dev app to call farol_connector_verify once with challenge "00000000-0000-4000-8000-000000000003" and workspaceId "${fixtureWorkspaceId}". Do not read file contents. Reply briefly with the result.`,
-    );
-    expect(f.live.route!.runReadonlyTask).toHaveBeenCalledTimes(1);
+    const route = f.live.route!.runReadonlyTask;
+    expect(route).toHaveBeenCalledTimes(1);
+    expect(route.mock.calls[0]![0]).toBe("text 2");
+    expect(route.mock.calls[0]![4]).toEqual({ name: "Farol Dev" });
     expect(f.send).toHaveBeenCalledTimes(1);
   });
 
-  it("verifies the catalogue when no workspace is configured", async () => {
+  it("claims and records a check without a folder", async () => {
     const f = fresh();
     f.settings.computer.workspaces = [];
     f.live.core!.observeComputerConnectorVerification.mockImplementation(
@@ -732,11 +789,15 @@ describe("the claim and the single message", () => {
             }
           : { binding: f.binding },
     );
-    await f.verifySecureMcpApp();
-    const [prompt] = f.live.route!.runReadonlyTask.mock.calls[0]!;
-    expect(prompt).toBe(
-      'Use the selected Farol Dev app to call farol_connector_verify_catalogue once with challenge "00000000-0000-4000-8000-000000000003". No workspace is configured. Do not read files or run commands. Reply briefly with the result.',
+    expect(await f.verifySecureMcpApp()).toEqual(f.state.checked);
+    expect(f.claim).toHaveBeenCalledExactlyOnceWith({
+      scope: expect.not.objectContaining({ workspaceId: expect.anything() }),
+    });
+    expect(f.check.checkSecureMcpAttachment).toHaveBeenCalledExactlyOnceWith(
+      null,
+      expect.objectContaining({ workspaceId: null, challengeSha256 }),
     );
+    expect(f.send).toHaveBeenCalledTimes(1);
   });
 
   it("claims the checked binding once, before the message", async () => {
@@ -1303,7 +1364,7 @@ describe("owners are read at the moment of use, after every await", () => {
     expect(f.send).not.toHaveBeenCalled();
   });
 
-  it("reads the settings service afresh in the document check and in dispatch", async () => {
+  it("reads the settings service afresh after the document check and in dispatch", async () => {
     const f = fresh();
     const later = f.makeConfiguration();
     later.claim.mockImplementation(async () =>
@@ -1313,38 +1374,61 @@ describe("owners are read at the moment of use, after every await", () => {
       ),
     );
     clearsMoved(f, later);
-    later.snapshot.mockImplementation(() => ({
-      status: "ready" as const,
-      settings: {
-        ...f.settings,
-        computer: { ...f.settings.computer, generation: 99 },
-      },
-    }));
     f.ports.prepareConnectorCheckDocument.mockImplementation(
       async (_route, current) => {
         // The service is replaced while the readiness check awaits.
         f.owner.configuration = later;
-        expect(current()).toBe(false);
+        expect(current()).toBe(true);
         return { ready: true };
       },
     );
     expect(await f.verifySecureMcpApp()).toMatchObject({
       error: "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
     });
+    expect(f.owner.configuration).toBe(later);
+    expect(later.begin).toHaveBeenCalledTimes(1);
     // Dispatch asked the replacement too, which refuses the stale binding.
     expect(later.claim).toHaveBeenCalledTimes(1);
     expect(f.claim).not.toHaveBeenCalled();
     expect(f.send).not.toHaveBeenCalled();
-    expect(later.snapshot).toHaveBeenCalled();
   });
 
-  it("reads the ChatGPT route after the attempt record, not before", async () => {
+  it("lets the page know once Go is replaced or the desktop closes", async () => {
+    for (const leave of [
+      (f: Built) => {
+        f.live.core = null;
+      },
+      (f: Built) => {
+        f.admission.beginQuit();
+      },
+    ]) {
+      const f = fresh();
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      f.ports.prepareConnectorCheckDocument.mockImplementation(
+        async (_route, current) => {
+          expect(current()).toBe(true);
+          leave(f);
+          expect(current()).toBe(false);
+          return { ready: false, stage: "binding-invalidated" };
+        },
+      );
+      expect(await f.verifySecureMcpApp()).toMatchObject({
+        error: "CONNECTOR_APP_VERIFICATION_NOT_READY",
+      });
+      expect(f.claim).not.toHaveBeenCalled();
+      expect(f.send).not.toHaveBeenCalled();
+    }
+  });
+
+  it("reads the ChatGPT route after Go's answer, not before", async () => {
     const f = fresh();
     const second = f.makeRoute();
     const first = f.live.route!;
-    f.owner.configuration!.attempted.mockImplementation(async () => {
+    const { begin } = f.owner.configuration!;
+    const said = begin.getMockImplementation()!;
+    begin.mockImplementation(async (body) => {
       f.live.route = second;
-      return f.answered({ attempted: false });
+      return said(body);
     });
     await f.verifySecureMcpApp();
     expect(first.runReadonlyTask).not.toHaveBeenCalled();

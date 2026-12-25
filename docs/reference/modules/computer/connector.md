@@ -394,11 +394,19 @@ either.
   may enter a key again. A key that names no fence stays refused with
   `CONNECTOR_RUNTIME_OUTCOME_UNKNOWN`. A client of an app version older than
   that lock holds none and is not seen.
+- `Begin` says whether an app verification may go on: what it is over (the scope
+  that `Claim` is then asked for) and the one text it may send
+  (`connector.Prompt`), or the first cause that holds, in the order of the table
+  below. It reads, takes no slot and grants nothing: only `Claim` permits a Send.
+  The desktop asks it before anything is prepared, again after the owner's consent
+  to a separate check and again once the page is prepared, each time with the
+  scope of the first answer. An answer that is lost or unknown, or that names no
+  scope, ends the check with `CONNECTOR_APP_VERIFICATION_STATE_UNAVAILABLE`.
 - `Claim` writes the exclusive claim file and then the pending record. Only a
   done answer grants the Send. A claim of unknown outcome stays consumed and
   never grants a second one. `Clear` withdraws the mark of an attempt that
-  stopped before sending; `Attempted` answers whether a challenge is consumed.
-  The desktop judges the settings no more once the page is prepared: `Claim`,
+  stopped before sending.
+  The desktop judges the settings of a check at no point: `Begin`, `Claim`,
   `Clear` and `Attach` each say that they moved. `Clear` with `separate` says it
   and leaves the mark, for an attempt that made none.
 - `Attach` records the answered challenge from the connector's own proof and
@@ -423,10 +431,21 @@ either.
   file opens: one that does not open is an error and not a missing key, and no
   byte of it is read to tell.
 
-The desktop asks each command once (`computer.custody.configure`, `attempted`,
+| `Begin` refuses, first cause first                                        | Code                                           |
+| ------------------------------------------------------------------------- | ---------------------------------------------- |
+| The settings cannot be read                                               | `SETTINGS_UNAVAILABLE`                         |
+| The check began over a scope that no longer stands                        | `CONNECTOR_APP_VERIFICATION_STATE_CHANGED`     |
+| No ChatGPT app is chosen                                                  | `CONNECTOR_APP_TARGET_REQUIRED`                |
+| No ready, running connector of this build over a prepared challenge       | `CONNECTOR_APP_VERIFICATION_NOT_READY`         |
+| The separate check's scope is not the one that stands                     | `CONNECTOR_APP_VERIFICATION_STATE_CHANGED`     |
+| An earlier check has no known outcome, and this one is not a separate one | `CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN`   |
+| The claims cannot be read                                                 | `CONNECTOR_APP_VERIFICATION_STATE_UNAVAILABLE` |
+| The challenge was claimed                                                 | `CONNECTOR_APP_VERIFICATION_ALREADY_ATTEMPTED` |
+
+The desktop asks each command once (`computer.custody.configure`, `begin`,
 `claim`, `clear`, `attach`, `settle`; `bridge/settings.ts`) as it asks the
-[settings owner](settings.md#how-the-desktop-asks): every effect goes under its
-own operation ID, a repeated one and a lost answer are unknown, and an answer
+[settings owner](settings.md#how-the-desktop-asks): `begin` is a read, every
+effect goes under its own operation ID, a repeated one and a lost answer are unknown, and an answer
 carries the settings as they then stand. The key crosses the private pipe once,
 in the body of `configure`; no answer, record, log or receipt carries it.
 `desktop/custody` answers the record port over `app/services/settings`, and the
@@ -475,6 +494,13 @@ Where Go differs from what the desktop did, on purpose:
 - `Claim` grants only over a prepared, unanswered challenge of a ready runtime.
   The desktop asked that before its route; at the dispatch intent it also let an
   attached proof stand for the challenge.
+- `Begin` replaces the desktop's own look at the settings before a claim. A scope
+  that moved while the page was prepared is said once the page is ready, as
+  `CONNECTOR_APP_VERIFICATION_STATE_CHANGED`; the desktop gave the preparation up
+  at once with `CONNECTOR_APP_VERIFICATION_NOT_READY`. A consumed challenge is
+  said before the owner is asked for a separate check, not after. The text of the
+  message is the one of the explicit check: it says ONCE, quotes the app's name
+  and also forbids commands where a folder is checked.
 - The pending record is written only if the settings owner, in its own turn,
   still sees the claimed scope and the separate check's conditions. The desktop
   compared the runtime generation alone there. A refusal is answered as unknown
@@ -746,8 +772,8 @@ yet told, and keeps what Go last showed once the core is gone.
 - `connector/supervisor.ts` passes sleep and wake on, from the moment it follows
   the connection, so also during the launch resume, and projects what Go shows.
   It follows one connection: that of a core started in place of a lost one
-  instead of the old one. `check-health` records nothing: over an ended or
-  unhealthy tunnel it asks Go to sample.
+  instead of the old one. `check-health` records nothing: Go
+  [judges it](#the-desktop-calls) and follows a failed one up itself.
 - `connector/remote.ts` reads the tunnel Go owns. It configures and starts none.
   `reset` forgets what an ended core showed; nothing composed calls it yet.
 - `host/collect.ts` asks `stop` of kind `quit` once, whenever a core runs, with the
@@ -919,9 +945,18 @@ that holds is named (`domain/connector/begin.go`):
 | The retained proof is over another folder than the check                                                  | `CONNECTION_CHECK_OWNER_CHANGED`        |
 | There is no proof, and the challenge of the running start is used or not the saved one                    | `CONNECTION_CHECK_ALREADY_ATTEMPTED`    |
 
+A Full check in ChatGPT asks the same through `contracts/connection`, and Chat
+stores no attempt when it is refused
+([one-shot operations](../chat/oneshot.md#deep-test-and-connection-test)). The
+first five causes are judged once for both. The last two, and claims that cannot be
+read, refuse a Ping alone: the message of a Full check carries no challenge and needs
+no proof, so it may be sent after a Ping that nobody answered. A Full check also
+waits for a Setup step of the Computer or of ChatGPT and for a folder edit of
+unknown outcome. Its answer names the app, the runtime and the generations.
+
 The folder of a check is the verified one, else the one verified last while it is
 still approved, else the first approved one. The preparation takes it from the
-settings and not from the request.
+settings and not from the request, and its answer names it.
 
 The connector answers the challenge of its own start and no other, so a challenge
 is never made for a check. It is used once its claim is written, which is before a
@@ -1409,6 +1444,26 @@ again. An unknown one says that it may have. Each Stop is counted.
 Go decides whether the process may be configured, started or stopped, how it ended
 and what a sample says of the transport; a sample of another generation than the
 running one is unknown.
+
+`observe` with `ready` and `polling` together is the owner's health check of the
+runtime the window shows. The connection's owner (`app/services/connection`) admits
+it by the saved settings before anything is sampled: only the ready runtime of this
+build and of the present folders and connector. The tunnel is then asked once, its
+poll counters only where it is ready, and `JudgeHealth` of `domain/connector` reads
+the sample against the settings as they stand after it. A healthy one is answered
+with its counters. `unavailable` names what the sample found: an unknown end, an
+exit or a client that is not ready; a check of the supervision is then owed. It
+begins when the slot is free and no command is served, so with the `answered` that
+follows the owner's command, or at the next tick where that word is lost.
+`refused` says that there is no evidence about the runtime. When the counters are
+recent, stale or say nothing is `JudgePolling`, behind `computer.connector.polling`.
+
+A `probe` that does not only verify is the choice of another client. `AdmitClient`
+refuses it over a key change or a start of unknown outcome, before the file is run,
+and after it where a client runs. A pending app check alone refuses nothing: it is
+marked over no other unknown outcome and no other begins under it, `SelectClient`
+keeps its mark, and a start asks the tunnel and the client's lock, not the record.
+Without readable settings both are refused.
 
 A `computer.tunnel.observe` that outlasts its deadline ends alone: at most sixteen
 such reads are awaited, and a late answer is still taken, because it may carry the

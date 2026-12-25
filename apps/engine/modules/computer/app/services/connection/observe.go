@@ -153,13 +153,42 @@ func (s *Service) supervise() {
 	for {
 		select {
 		case <-times:
-			s.check()
+			if !s.followUp() {
+				s.check()
+			}
 			s.takeWaited()
 			s.askAgain()
 		case <-s.ctx.Done():
 			return
 		}
 	}
+}
+
+// failed has a transport that the owner's own check found failed looked at as
+// soon as that can find anything.
+func (s *Service) failed() {
+	s.mu.lock()
+	s.due = true
+	s.mu.unlock()
+	s.followUp()
+}
+
+// followUp begins the check that is owed, and says whether it did. A command that
+// checks holds the slot until its end and is served until its answer, and a look
+// finds nothing meanwhile: the check stays owed until the word that a command was
+// answered, or the timer where that word is lost.
+func (s *Service) followUp() bool {
+	if s.deps.Busy() || s.deps.Desktop.Configuring() {
+		return false
+	}
+	s.mu.lock()
+	due := s.due
+	s.due = false
+	s.mu.unlock()
+	if due {
+		s.check()
+	}
+	return due
 }
 
 // check begins one check in the background. Beside one under way a second is

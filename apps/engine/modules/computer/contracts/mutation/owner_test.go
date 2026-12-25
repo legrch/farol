@@ -26,7 +26,7 @@ func (s *ownerApproval) WithCurrent(_ context.Context, inspect func(*authority.A
 	return inspect(&a)
 }
 func TestOwnerContractDelegatesExactEditAndObservesWithoutWriteLease(t *testing.T) {
-	_, lease, store, native, task := contractFixture(t)
+	lease, store, native, task := contractFixture()
 	a := lease.a.Clone()
 	a.Network = authority.NoNetwork
 	a.Commands = authority.NoCommands

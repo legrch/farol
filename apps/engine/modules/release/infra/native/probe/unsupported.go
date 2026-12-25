@@ -1,4 +1,4 @@
-//go:build !darwin
+//go:build !darwin && !(linux && farol_linux_desk)
 
 package probe
 
