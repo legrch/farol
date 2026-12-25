@@ -9,9 +9,6 @@ import (
 )
 
 func TestClosedLeaseNativeLifecycleRetainsClaimAndStickyFailure(t *testing.T) {
-	if !*closedInspectionNative {
-		t.Skip("requires explicit Lead native lane")
-	}
 	root, _ := nativeInspectionFixture(t, inspectionEmptyRecord())
 	l, err := AcquireClosedInspection(context.Background(), root, scope, inspectionLimits)
 	if err != nil {

@@ -128,8 +128,10 @@ that has one, listed there, as a whole with
 part and `task ci`) and of `task test:core:native` (the Mac core lane), and these run it
 after their race run. The cloud shards schedule it as a step of its own, not tied
 to the race run of these packages. It drops test selection flags from `GOFLAGS`
-and fails when a package passed no test or a test skipped for want of the flag. Tests behind other flags or the
-`farol_native_process` tag still run only when selected by hand.
+and fails when a package passed no test or a test skipped for want of the flag. Tests behind the
+`farol_native_process` tag, the updater's explicit package paths and the
+measurements (`-soak`, `-journal`, `-cold`, `-idle`, `-fresh-scale`, `-record`)
+still run only when selected by hand.
 
 The complete `task test` union remains open. A missing binary, artifact,
 predecessor, containment mechanism or authorized display leaves its required

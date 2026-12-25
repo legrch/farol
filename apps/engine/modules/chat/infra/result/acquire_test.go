@@ -7,7 +7,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"flag"
 	"os"
 	"path/filepath"
 	"sync/atomic"
@@ -18,11 +17,9 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-var closedInspectionNative = flag.Bool("chat-closed-inspection-native", false, "run disposable closed Chat inspection on the Lead native lane")
-
 func closedInspectionNativeFixture(t *testing.T) (Root, journal.Scope) {
 	t.Helper()
-	base, err := filepath.EvalSymlinks(os.TempDir())
+	base, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,7 +27,7 @@ func closedInspectionNativeFixture(t *testing.T) (Root, journal.Scope) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("fixture_root=%s retained=true", path)
+	t.Logf("fixture_root=%s disposable=true", path)
 	child := filepath.Join(path, resultChild)
 	if err := os.Mkdir(child, 0700); err != nil {
 		t.Fatal(err)
@@ -53,12 +50,9 @@ func closedInspectionNativeFixture(t *testing.T) (Root, journal.Scope) {
 	return root, journal.Scope{ProfileID: root.ProfileID, BackendGeneration: "backend"}
 }
 
-// Lead-only native fixtures. No constructors, provider, process, installed
-// profile, recovery or real owner data; never run in the pure writer lane.
+// Native fixtures. No constructors, provider, process, installed profile,
+// recovery or real owner data.
 func TestClosedInspectionNativeResultsClaimEmptyIdentityAndReadOnly(t *testing.T) {
-	if !*closedInspectionNative {
-		t.Skip("requires explicit Lead native lane")
-	}
 	root, scope := closedInspectionNativeFixture(t)
 	path := filepath.Join(root.Path, resultChild, resultClaim)
 	raw, err := os.ReadFile(path)
@@ -104,9 +98,6 @@ func TestClosedInspectionNativeResultsClaimEmptyIdentityAndReadOnly(t *testing.T
 }
 
 func TestClosedInspectionNativeResultsRejectsClaimInventoryChangesAndRelocation(t *testing.T) {
-	if !*closedInspectionNative {
-		t.Skip("requires explicit Lead native lane")
-	}
 	for _, kind := range []string{"missing-child", "missing-claim", "noncanonical-claim", "profile", "unexpected", "unknown", "attempt-only", "nonempty", "callback-claim-change", "relocation"} {
 		if !t.Run(kind, func(t *testing.T) {
 			root, scope := closedInspectionNativeFixture(t)
@@ -178,8 +169,6 @@ func TestClosedInspectionNativeResultsRejectsClaimInventoryChangesAndRelocation(
 		}
 	}
 }
-
-var preservationNative = flag.Bool("chat-preservation-native", false, "run retained disposable result preservation-claim checks")
 
 // Actual private disposable files and flock; synthetic canonical records only.
 // No publication ACK, application/provider/process or writable recovery witness.
@@ -260,9 +249,6 @@ func assertPreservationInventory(t *testing.T, before, after map[string]preserva
 }
 
 func TestPreservationNativeRetainsCompletePairsOrUnresolvedCanonicalAttempts(t *testing.T) {
-	if !*preservationNative {
-		t.Skip("requires explicit native inspection lane")
-	}
 	for _, state := range []struct{ committed, unknown bool }{{true, false}, {true, true}, {false, false}, {false, true}} {
 		t.Run(map[bool]string{true: "committed", false: "attempt"}[state.committed]+map[bool]string{true: "-unknown", false: "-clear"}[state.unknown], func(t *testing.T) {
 			root, scope, _, _ := preservationNativeFixture(t, state.committed, state.unknown)
@@ -307,9 +293,6 @@ func TestPreservationNativeRetainsCompletePairsOrUnresolvedCanonicalAttempts(t *
 }
 
 func TestPreservationNativeRejectsCorruptIncompleteOrForeignDataWithoutRepair(t *testing.T) {
-	if !*preservationNative {
-		t.Skip("requires explicit native inspection lane")
-	}
 	for _, kind := range []string{"bad-commit", "bad-record", "commit-only", "unrecognized", "hardlink", "symlink", "world-readable", "profile", "capacity", "partial-marker"} {
 		t.Run(kind, func(t *testing.T) {
 			root, scope, key, raw := preservationNativeFixture(t, true, false)
@@ -372,9 +355,6 @@ func TestPreservationNativeRejectsCorruptIncompleteOrForeignDataWithoutRepair(t 
 }
 
 func TestPreservationNativePoisonsMutationReplacementRelocationAndCancellation(t *testing.T) {
-	if !*preservationNative {
-		t.Skip("requires explicit native inspection lane")
-	}
 	for _, kind := range []string{"same-byte-replacement", "in-place-change", "added-file", "removed-commit", "marker-change", "claim-change", "relocation", "cancel"} {
 		t.Run(kind, func(t *testing.T) {
 			root, scope, key, raw := preservationNativeFixture(t, true, true)
@@ -433,9 +413,6 @@ type preservationLagContext struct {
 func (c *preservationLagContext) Deadline() (time.Time, bool) { c.calls.Add(1); return c.until, true }
 
 func TestPreservationNativeCapturesDeadlineOnceWithoutTimerRenewal(t *testing.T) {
-	if !*preservationNative {
-		t.Skip("requires explicit native inspection lane")
-	}
 	root, scope, _, _ := preservationNativeFixture(t, true, true)
 	if l, err := AcquirePreservationInspection(context.Background(), root, scope, TextLimits()); l != nil || err == nil {
 		t.Fatal("unbounded claim admitted")
