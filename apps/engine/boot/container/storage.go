@@ -33,6 +33,7 @@ import (
 	auditsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
 	fencesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/fence"
 	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
+	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/command/launch"
 	fencect "github.com/legrch/farol/apps/engine/modules/computer/contracts/fence"
 	auditdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/audit"
@@ -100,7 +101,7 @@ func newLaunchOwners(directory string) (launchOwners, error) {
 	if err != nil {
 		return launchOwners{}, err
 	}
-	return launchOwners{fence, lifetime, memberdesktop.NewPipe(lifetime, fence), receipts}, nil
+	return launchOwners{fence, lifetime, memberdesktop.NewPipe(lifetime, fence, mutationsvc.Retired{Records: mutationrepo.Retired{Root: computerAuthority(directory)}}), receipts}, nil
 }
 
 func (r *owners) openLaunchRoot(directory string) (err error) {
@@ -120,8 +121,7 @@ func (l launchOwners) members() socket.Sessions {
 	return memberdesktop.Admit(l.lifetime, l.fence).Session
 }
 
-// publishedMethods is the closed list of what a connector's socket may serve, as
-// the modules give it.
+// publishedMethods is the modules' closed list of what a connector's socket may serve.
 func publishedMethods() (socket.Published, error) {
 	return socket.Publish(connectordesktop.Published(), auditdesktop.Published(), delegation.Published())
 }

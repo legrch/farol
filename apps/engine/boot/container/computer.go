@@ -36,6 +36,7 @@ import (
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
+	handoffdesktop "github.com/legrch/farol/apps/engine/modules/task/desktop/handoff"
 	taskpublication "github.com/legrch/farol/apps/engine/modules/task/desktop/publication"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/assembly"
@@ -80,6 +81,7 @@ type ComputerIngress struct {
 	mutations *settingsdesktop.Owner
 	processes computercapability.ShellSelection
 	codexRead *delegation.HostRead
+	handoff   *handoffdesktop.Ingress
 }
 
 // computerArea wires one backend's Computer: its file policies, ingress,

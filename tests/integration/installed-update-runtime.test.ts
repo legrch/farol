@@ -2445,7 +2445,6 @@ describe("installed updater composition (disposable filesystem and mocked native
             routeConfigured: true,
             exclusive: (work) => work(),
             desktopWorkSettled,
-            mutationsSettled: async () => true,
             taskKeys: async () => [],
             openTaskReader,
             stillCurrent: () => true,

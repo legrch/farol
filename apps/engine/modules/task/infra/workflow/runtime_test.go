@@ -414,6 +414,38 @@ func TestRuntimeParentRefusedBeforeReservationConsumesNoSlot(t *testing.T) {
 		t.Fatal("known no-write refusal consumed capacity", r, err)
 	}
 }
+
+// A step whose folder a handed off task writes to is refused before it is stored. Its
+// slot is free again at once, and the same plan starts it once the folder is.
+func TestRuntimeAStepRefusedForItsFolderLeavesNoReservation(t *testing.T) {
+	f := runtimeNewFixture(t, 2, "child", "handed")
+	handed := control.CreateRequest{OperationID: "handed-create", TaskID: "handed", Message: "controlled instruction", Selection: selection(f.composer.selected)}
+	if out, err := f.routes.selected["handed"].Create(runtimeCtx, handed); err != nil || out.Receipt.State != control.Known {
+		t.Fatal(out, err)
+	}
+	p := runtimePlan("workflow", "child")
+	for range 2 {
+		r, err := f.runtime.Activate(runtimeCtx, p, runtimeBudget(2))
+		if err != nil || len(r.Started) != 0 || r.Steps[0].State != wf.Unavailable || f.provider.count() != 1 {
+			t.Fatalf("a step refused for its folder: %+v %v", r, err)
+		}
+		if _, err := f.store.ReadWorkflowReservation(runtimeCtx, "child-create"); !errors.Is(err, task.ErrNotFound) {
+			t.Fatal("the reservation stayed", err)
+		}
+	}
+	f.provider.terminal = true
+	if out, err := f.routes.selected["handed"].Status(runtimeCtx, control.TaskRequest{TaskID: "handed"}); err != nil || out.Lifecycle != control.Completed {
+		t.Fatal(out, err)
+	}
+	f.provider.terminal = false
+	r, err := f.runtime.Activate(runtimeCtx, p, runtimeBudget(2))
+	if err != nil || len(r.Started) != 1 || r.Steps[0].State != wf.Running || f.provider.count() != 2 {
+		t.Fatalf("the step did not start in the free folder: %+v %v", r, err)
+	}
+	if err := f.store.ReleaseWorkflow(runtimeCtx, "workflow", "child", "child-create"); !errors.Is(err, task.ErrConflict) {
+		t.Fatal("the reservation of a stored start was given back", err)
+	}
+}
 func TestRuntimeOriginalUnknownSurvivesConcreteJournalAndOwnerReopen(t *testing.T) {
 	for _, mode := range []string{"provider-ack", "parent-closed-after-reservation"} {
 		t.Run(mode, func(t *testing.T) {

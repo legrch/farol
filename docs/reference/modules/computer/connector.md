@@ -1187,6 +1187,9 @@ still noticed after 18 seconds, and a deadline a caller names is kept as named.
   takes the fence alone, an update's drain (`COMPUTER_UPDATE_DRAIN_ACTIVE`) or a
   summary phase (`COMPUTER_SUMMARY_PHASE_ACTIVE`): it ends the searches under
   way and holds new ones back until it has the fence, two seconds at the most.
+  A Task handoff call is told of the Stop and ends its own wait for Codex
+  (`Method.Settles`): a change among them answers what became of it, and what a
+  read found is not given out.
   Only `operation.log.{append,labels,flush}`, which record what the member did,
   need the join alone. A refused lookup in that log reaches the tool answer with
   its class and code.
@@ -1214,7 +1217,12 @@ core, and it closes itself. The next core finds its marker and no lock.
 `computer.launch.{observe,drain,release}` are all the desktop asks. The launch is
 prepared, stopped and confirmed inside the core, by a start and by the drains;
 a second preparation revokes the first. `drain` holds the execution fence for an installed update
-until `release`, or until the desktop connection ends. Raising, lowering,
+until `release`, or until the desktop connection ends. Under the fence it reads the
+mutation records an earlier release left in `mutations` of the launch root, which
+nothing writes any more: over one that is prepared or of an unknown outcome, over a
+foreign name or over more than 4,096 entries it is refused with
+`UPDATE_WORK_PENDING`, and over what it cannot read or trust it answers
+`COMPUTER_MUTATION_STORE_UNAVAILABLE`. Neither keeps the fence. Raising, lowering,
 releasing and reconciling the fence happen inside the context owner and cross no
 pipe. A fresh start is part of the core's own start and passes an inherited Stop.
 So does the successor of a run whose drain it has proven, after it excluded every

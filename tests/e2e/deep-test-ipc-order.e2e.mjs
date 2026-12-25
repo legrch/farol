@@ -75,6 +75,7 @@ const { runManualDeepTest } = createConfigurationDeep({
   pendingChatGptReadonlyTask: () => pendingChatGptReadonlyTask,
   recoverableChatGptTask: () => recoverableChatGptTask,
   connectorStartInFlight: () => connectorStartInFlight,
+  directChatStart: () => null, goReadonlyConversation: () => null,
   summaryFenceRecovery: () => null,
   desktopAdmission, authority, operationLedger, buildIdentity, configurationFailure,
   chatGptConversationAdmissionFailure, currentSurfaceLayout, connectorRuntimeUncertain,

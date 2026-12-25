@@ -1,3 +1,4 @@
+import type { HandedOff } from "../bridge/authority";
 import type { DesktopFactsOwner, Entry } from "./facts";
 
 export type DesktopWork =
@@ -29,12 +30,26 @@ export type DesktopPendingWork = Readonly<{
   engineDown(): boolean;
 }>;
 
+/**
+ * What an unfinished handed-off task keeps back, by what the engine said of them
+ * under the update's hold. One that is not known does too. A Chat task is never
+ * among them, and an engine that says nothing has none.
+ */
+export function handedOffBlocker(
+  handedOff: HandedOff,
+): "UPDATE_TASK_ROUTE_NEEDS_DRAIN" | null {
+  return handedOff === undefined || handedOff === "none"
+    ? null
+    : "UPDATE_TASK_ROUTE_NEEDS_DRAIN";
+}
+
 export class DesktopAdmission {
   private quitting = false;
   private readonly quit = new AbortController();
   private update: DesktopReservation | null = null;
   private requests = 0;
   private readonly work = new Map<DesktopWork, DesktopReservation>();
+  private readonly yielding = new WeakSet<DesktopReservation>();
   private purpose: ConnectorPurpose = null;
 
   constructor(
@@ -117,9 +132,13 @@ export class DesktopAdmission {
   // The caller has already selected its operation-specific admission/refusal
   // order. In particular combined Setup reserves dispatch before its existing
   // closed-desktop check. Holding dispatch grants no effect authority.
+  //
+  // An update does not wait for work that yields to it: work that only reads and
+  // keeps nothing of what it read once the desktop is closed.
   reserveAdmitted(
     kind: DesktopWork,
     purpose: ConnectorPurpose = null,
+    yields = false,
   ): WorkReservation {
     if (this.work.has(kind)) throw new Error("DESKTOP_WORK_ALREADY_RESERVED");
     // The connector's task is Go's to admit where its effect is asked.
@@ -139,6 +158,7 @@ export class DesktopAdmission {
       },
     };
     this.work.set(kind, reservation);
+    if (yields) this.yielding.add(reservation);
     if (kind === "connector-task") this.purpose = purpose;
     return reservation;
   }
@@ -172,6 +192,11 @@ export class DesktopAdmission {
     }
   }
 
+  private holdsUpdateBack(kind: DesktopWork): boolean {
+    const held = this.work.get(kind);
+    return held !== undefined && !this.yielding.has(held);
+  }
+
   updateBlocker(
     admissionCurrent: boolean,
   ): "UPDATE_WORK_PENDING" | "UPDATE_CONNECTOR_ACTIVE" | null {
@@ -185,7 +210,7 @@ export class DesktopAdmission {
       this.pending.directChatStart() ||
       this.pending.workspaceEdit() ||
       this.occupied("workspace-mutation") ||
-      this.occupied("codex-host-task") ||
+      this.holdsUpdateBack("codex-host-task") ||
       this.pending.codexAgent() ||
       this.pending.hostCheck()
     )

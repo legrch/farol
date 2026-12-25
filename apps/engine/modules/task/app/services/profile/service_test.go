@@ -120,6 +120,17 @@ type fixtureClient struct {
 	// closes counts the calls; abandoned records one whose context was over.
 	closes    int
 	abandoned bool
+	ended     task.Reference
+}
+
+// Ended may wait for a report that asks the grant, which takes the gate.
+func (c *fixtureClient) Ended() task.Reference {
+	if !c.f.gate.TryLock() {
+		c.f.t.Error("a client is asked for an end under the gate")
+		return c.ended
+	}
+	c.f.gate.Unlock()
+	return c.ended
 }
 
 func (c *fixtureClient) Close(ctx context.Context) error {

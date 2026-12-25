@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strconv"
@@ -598,6 +599,35 @@ func TestNativeProcessWaitNeedsAnObservedExit(t *testing.T) {
 	}
 }
 
+// A child that ended by itself is collected before the collector says so. Close
+// in between has nothing to signal, and only the observed exit makes it known.
+func TestNativeProcessCloseOfAChildThatHasJustEnded(t *testing.T) {
+	for _, exited := range []bool{true, false} {
+		cmd := exec.Command("/bin/sh", "-c", "exit 0")
+		stdin, inErr := cmd.StdinPipe()
+		stdout, outErr := cmd.StdoutPipe()
+		stderr, diagnosticErr := cmd.StderrPipe()
+		if err := errors.Join(inErr, outErr, diagnosticErr); err != nil {
+			t.Fatal(err)
+		}
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		if err := cmd.Wait(); err != nil {
+			t.Fatal(err)
+		}
+		p := &nativeProcess{cmd: cmd, stdin: stdin, stdout: stdout, stderr: stderr, done: make(chan struct{})}
+		if err := p.Close(); err != nil {
+			t.Fatal("a child that had ended was read as a refused signal", err)
+		}
+		p.exited = exited
+		close(p.done)
+		if err := p.Wait(context.Background()); errors.Is(err, task.ErrUnknown) == exited {
+			t.Fatal("exit was read as", err, "with exit", exited)
+		}
+	}
+}
+
 func TestNativeBoundaryRefusesAScratchReplacedBeforeItsFirstVerification(t *testing.T) {
 	ctx := context.Background()
 	s, retain := pinnedScratchSelection(t)
@@ -772,5 +802,42 @@ func TestNativeBoundaryRefusesAChangedExecutableItHadRead(t *testing.T) {
 				t.Fatal("changed executable accepted", err)
 			}
 		})
+	}
+}
+
+// What only stops is verified by the Codex it reaches. What may start a turn is
+// refused in a folder that is no longer the one it was approved for.
+func TestNativeBoundaryVerifiesAStopWithoutItsFolder(t *testing.T) {
+	head := func(s Selection) string { return filepath.Join(s.Binding.Project.GitCommonDirectory, "HEAD") }
+	for name, tc := range map[string]struct {
+		change func(Selection) error
+		stops  bool
+	}{
+		"a branch name that is not followed": {func(s Selection) error {
+			return os.WriteFile(head(s), []byte("ref: refs/heads/fix#12\n"), 0600)
+		}, true},
+		"no HEAD":            {func(s Selection) error { return os.Remove(head(s)) }, true},
+		"a moved folder":     {func(s Selection) error { return os.Rename(s.Binding.Writer.Path, s.Binding.Writer.Path+"-moved") }, true},
+		"another scratch":    {func(s Selection) error { return os.Rename(s.ScratchRoot, s.ScratchRoot+"-moved") }, false},
+		"no socket":          {func(s Selection) error { return os.Remove(s.SocketPath) }, false},
+		"another executable": {func(s Selection) error { return os.WriteFile(s.ExecutablePath, []byte("#!/bin/bash\n"), 0700) }, false},
+	} {
+		s, _ := pinnedScratchSelection(t)
+		stop := s
+		stop.StopOnly = true
+		for _, selected := range []Selection{s, stop} {
+			if err := NativeBoundary().Verify(context.Background(), selected); err != nil {
+				t.Fatal(name, "refused before the change", err)
+			}
+		}
+		if err := tc.change(s); err != nil {
+			t.Fatal(name, err)
+		}
+		if err := NativeBoundary().Verify(context.Background(), s); !errors.Is(err, task.ErrIdentity) {
+			t.Fatal(name, "a selection that may start a turn passed", err)
+		}
+		if err := NativeBoundary().Verify(context.Background(), stop); tc.stops != (err == nil) {
+			t.Fatal(name, "a stop", err)
+		}
 	}
 }

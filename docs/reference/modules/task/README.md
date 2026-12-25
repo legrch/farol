@@ -416,7 +416,10 @@ Codex write boundary. The check refuses once the journal can no longer publish o
 another turn took the binding and, for every action but a delivery or an admitted
 cancellation, once the route was fenced or admission was withdrawn. A
 cancellation withheld for those would stay pending while the provider runs. The
-intention is already durable at that point, so the outcome stays unknown. Damage
+intention is already durable at that point, so the outcome stays unknown, except
+at the Codex write boundary for a task without a Chat parent: its effect that is
+kept back there is settled as refused with `TASK_NOT_SENT`, for the client knows
+that no byte was written. Damage
 that no operation has met yet is not detected: this check does no IO.
 
 For the same reason a cancellation whose route was fenced or revoked while its

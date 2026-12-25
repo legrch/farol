@@ -91,6 +91,16 @@ func (l EventLog) Valid(run, dispatch string, provider Provider, ref Reference) 
 	last := l.Events[len(l.Events)-1]
 	return last.StreamID == l.StreamID && last.Generation == l.Generation && last.SourceSequence <= l.LastSource
 }
+
+// Reported is the last end the provider reported of the turn, empty without one.
+func (l EventLog) Reported() (ended Lifecycle) {
+	for _, event := range l.Events {
+		if event.Kind == ProviderTerminal {
+			ended = event.ReportedLifecycle
+		}
+	}
+	return ended
+}
 func (l EventLog) Append(e ExecutionEvent, provider Provider) (EventLog, error) {
 	if e.Sequence != 0 || !e.Valid(provider) {
 		return l, ErrInvalid
