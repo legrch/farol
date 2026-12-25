@@ -87,7 +87,7 @@ const Table = z.strictObject({
       running: z.strictObject({
         version: z.string(),
         buildVersion: z.string(),
-        updateChannel: z.string(),
+        updateChannel: z.enum(["github-stable", "github-owner-beta"]),
         buildId: z.string(),
         sourceCommit: z.string(),
         sourceTreeDigest: z.string(),
