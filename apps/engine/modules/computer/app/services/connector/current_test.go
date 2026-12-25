@@ -2,6 +2,7 @@ package connector_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
@@ -72,28 +73,35 @@ func TestAFullCheckIsRefusedByItsFirstCause(t *testing.T) {
 	}
 }
 
-// The rules of a Ping hold for it too: each state here refuses both by one code.
-func TestAFullCheckIsRefusedWhereAPingIs(t *testing.T) {
+// What only a Ping needs to be answered refuses the Ping alone. A connector that
+// cannot answer for itself refuses both.
+func TestAFullCheckNeedsNeitherAChallengeNorAProof(t *testing.T) {
+	const challenge = "connectors.secureMcp.challenge"
 	for name, row := range map[string]struct {
 		change func(*readyDouble, *checkNativeDouble)
-		want   error
+		full   error
+		ping   error
 	}{
-		"a client that ended":               {func(d *readyDouble, _ *checkNativeDouble) { d.running = false }, check.CheckNotRunning},
-		"a connector that cannot answer":    {func(_ *readyDouble, n *checkNativeDouble) { n.silent = check.ErrUnknown }, check.CheckUnreadable},
-		"a verification that gave no proof": {func(_ *readyDouble, n *checkNativeDouble) { n.binding.ProofUnconfirmed = true }, check.CheckChallengeUsed},
-		"a claimed challenge":               {func(d *readyDouble, _ *checkNativeDouble) { d.claimed = checkDigest }, check.CheckChallengeUsed},
-		"claims that cannot be read":        {func(d *readyDouble, _ *checkNativeDouble) { d.unclaimable = errors.New("unsafe") }, check.CheckUnreadable},
+		"a client that ended":               {func(d *readyDouble, _ *checkNativeDouble) { d.running = false }, check.CheckNotRunning, check.CheckNotRunning},
+		"a connector that cannot answer":    {func(_ *readyDouble, n *checkNativeDouble) { n.silent = check.ErrUnknown }, check.CheckUnreadable, check.CheckUnreadable},
+		"a verification that gave no proof": {func(_ *readyDouble, n *checkNativeDouble) { n.binding.ProofUnconfirmed = true }, nil, check.CheckChallengeUsed},
+		"a claimed challenge":               {func(d *readyDouble, _ *checkNativeDouble) { d.claimed = checkDigest }, nil, check.CheckChallengeUsed},
+		"claims that cannot be read":        {func(d *readyDouble, _ *checkNativeDouble) { d.unclaimable = errors.New("unsafe") }, nil, check.CheckUnreadable},
+		"no challenge":                      {func(d *readyDouble, _ *checkNativeDouble) { d.document = d.document.With(challenge, nil) }, nil, check.CheckChallengeUsed},
+		"another challenge": {func(d *readyDouble, _ *checkNativeDouble) {
+			d.document = d.document.With(challenge+".challengeSha256", strings.Repeat("e", 64))
+		}, nil, check.CheckChallengeUsed},
 		"a proof over another folder": {func(_ *readyDouble, n *checkNativeDouble) {
 			n.binding.ProofCurrent, n.binding.ProofWorkspaceID = true, "other"
-		}, check.CheckOwnerChanged},
+		}, nil, check.CheckOwnerChanged},
 	} {
 		t.Run(name, func(t *testing.T) {
 			owner, store, native, slot, ready := judging(t)
 			row.change(ready, native)
-			if got, err := owner.Current(ctx, connector.CurrentQuery{}); got != nil || !errors.Is(err, row.want) {
+			if got, err := owner.Current(ctx, connector.CurrentQuery{}); !errors.Is(err, row.full) || (got == nil) != (row.full != nil) {
 				t.Fatal(got, err)
 			}
-			if _, first, err := owner.Claim(ctx, checkID, checkDigest); first || !errors.Is(err, row.want) {
+			if _, first, err := owner.Claim(ctx, checkID, checkDigest); first || !errors.Is(err, row.ping) {
 				t.Fatal("a Ping:", first, err)
 			}
 			if len(store.journal.Entries) != 0 || slot.count() != 0 {

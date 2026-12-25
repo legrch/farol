@@ -349,8 +349,8 @@ var usedChallenges = map[string]func(e *engine, c *connector, now record){
 	},
 }
 
-// Whatever used the challenge, no check begins and none is recorded, until the
-// owner disconnects and connects again.
+// Whatever used the challenge, no Ping begins and none is recorded, until the
+// owner disconnects and connects again. A Full check begins all the same.
 func TestAUsedChallengeBeginsNoCheckUntilTheConnectorStartsAgain(t *testing.T) {
 	t.Parallel()
 	for name, use := range usedChallenges {
@@ -368,16 +368,19 @@ func TestAUsedChallengeBeginsNoCheckUntilTheConnectorStartsAgain(t *testing.T) {
 			if code := e.refused("computer.check.claim", claim, later); code != "CONNECTION_CHECK_ALREADY_ATTEMPTED" {
 				t.Fatal("a check with the used challenge:", code)
 			}
-			full := wire.ChatCheckBegin{OperationId: later, Test: "deep", AppName: appName}
-			if code := e.refused("chat.check.begin", full, "begin-used"); code != "CONNECTION_CHECK_ALREADY_ATTEMPTED" {
-				t.Fatal("a Full check with the used challenge:", code)
-			}
 			e.refused("computer.check.observe", wire.ComputerCheckObserveRequest{OperationId: later}, "")
 			raw, err := os.ReadFile(filepath.Join(fx.state, "config.json"))
 			must(t, err)
 			if held := recorded(t, raw).Connectors.SecureMcp.Challenge; held == nil || held.Value != now.Connectors.SecureMcp.Challenge.Value {
 				t.Fatalf("the settings no longer hold the challenge: %+v", held)
 			}
+			// A Full check carries no challenge, so it is what the owner can do next.
+			const full = "00000000-0000-4000-8000-0000000000f3"
+			e.ok("chat.check.begin", wire.ChatCheckBegin{OperationId: full, Test: "deep", AppName: appName}, "begin-full")
+			if got := data[wire.ChatCheckIntended](t, "ChatCheckIntended", e.ok("chat.check.intent", wire.ChatCheckIntent{OperationId: full}, "intent-full")); !got.Granted {
+				t.Fatal("the Send of a Full check over the used challenge")
+			}
+			e.ok("chat.check.finish", wire.ChatCheckFinish{OperationId: full, State: "send_requested", DeltaCount: "0", ObservedCharacters: "0"}, "finish-full")
 			e.close(c, "stop")
 			if got := e.starts("start", "again"); got != "done" {
 				t.Fatal("the start after the Stop:", got)

@@ -18,8 +18,6 @@ describe("fullCheckNotSent", () => {
     ["CHATGPT_TASK_JOURNAL_FAILED", "Quit and reopen Farol"],
     ["SETTINGS_UNAVAILABLE", "Quit and reopen Farol"],
     ["CONNECTION_CHECK_HOST_NOT_READY", "Try again in a moment"],
-    ["CONNECTION_CHECK_ALREADY_ATTEMPTED", "choose Disconnect, then Connect"],
-    ["CONNECTION_CHECK_OWNER_CHANGED", "choose Disconnect, then Connect"],
   ])("says what stopped it and the next step for %s", (code, step) => {
     const message = fullCheckNotSent(code);
     expect(message).toMatch(/^Full check was not sent/u);

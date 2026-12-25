@@ -18,15 +18,17 @@ type CurrentResult struct {
 	ConnectorGeneration, ComputerGeneration uint64
 }
 
-// Current judges a Full check as a Ping is judged, and answers its first cause. It
-// adds what only a Full check waits for: a Setup step or a folder edit of unknown
-// outcome. Nothing is recorded, held or made for a check.
+// Current answers the first cause that keeps the connector from carrying a Full
+// check, as a Ping is judged. It adds what only a Full check waits for: a Setup step
+// or a folder edit of unknown outcome. The message of a Full check carries no
+// challenge and needs no proof, so neither is judged: it may be sent after a Ping
+// that nobody answered. Nothing is recorded, held or made for a check.
 func (o *ConnectionCheckOwner) Current(ctx context.Context, _ CurrentQuery) (*CurrentResult, error) {
 	if o == nil || o.readiness == nil {
 		return nil, check.CheckUnreadable
 	}
 	shown := o.readiness.Records.Current(ctx)
-	held, err := o.judged(ctx, shown, shown != nil && settings.Unfinished(shown))
+	held, _, err := o.judged(ctx, shown, shown != nil && settings.Unfinished(shown))
 	if err != nil {
 		return nil, err
 	}

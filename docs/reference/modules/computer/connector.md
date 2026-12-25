@@ -921,10 +921,12 @@ that holds is named (`domain/connector/begin.go`):
 
 A Full check in ChatGPT asks the same through `contracts/connection`, and Chat
 stores no attempt when it is refused
-([one-shot operations](../chat/oneshot.md#deep-test-and-connection-test)). One
-judgement serves both, so each cause above refuses both. A Full check also waits for
-a Setup step of the Computer or of ChatGPT and for a folder edit of unknown outcome.
-Its answer names the app, the runtime and the generations.
+([one-shot operations](../chat/oneshot.md#deep-test-and-connection-test)). The
+first five causes are judged once for both. The last two, and claims that cannot be
+read, refuse a Ping alone: the message of a Full check carries no challenge and needs
+no proof, so it may be sent after a Ping that nobody answered. A Full check also
+waits for a Setup step of the Computer or of ChatGPT and for a folder edit of
+unknown outcome. Its answer names the app, the runtime and the generations.
 
 The folder of a check is the verified one, else the one verified last while it is
 still approved, else the first approved one. The preparation takes it from the

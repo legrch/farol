@@ -371,8 +371,6 @@ describe("runManualDeepTest", () => {
       "CONNECTION_CHECK_CONNECTOR_NOT_SET_UP",
       "CONNECTION_CHECK_RUNTIME_NOT_RUNNING",
       "CONNECTOR_APP_TARGET_REQUIRED",
-      "CONNECTION_CHECK_OWNER_CHANGED",
-      "CONNECTION_CHECK_ALREADY_ATTEMPTED",
       "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
     ])("answers %s as its own cause and may begin again", async (code) => {
       const f = await deepFixture();

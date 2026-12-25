@@ -31,14 +31,12 @@ func TestTheConnectionIsMappedWhole(t *testing.T) {
 func TestEveryFailureIsARefusalWithItsCode(t *testing.T) {
 	other := errors.New("anything")
 	for err, code := range map[error]string{
-		domain.CheckUnresolved:    "CONNECTION_CHECK_SETUP_UNRESOLVED",
-		domain.CheckNotSetUp:      "CONNECTION_CHECK_CONNECTOR_NOT_SET_UP",
-		domain.CheckNotRunning:    "CONNECTION_CHECK_RUNTIME_NOT_RUNNING",
-		domain.CheckAppRequired:   "CONNECTOR_APP_TARGET_REQUIRED",
-		domain.CheckUnreadable:    "CONNECTION_CHECK_HOST_NOT_READY",
-		domain.CheckOwnerChanged:  "CONNECTION_CHECK_OWNER_CHANGED",
-		domain.CheckChallengeUsed: "CONNECTION_CHECK_ALREADY_ATTEMPTED",
-		other:                     "CONNECTION_CHECK_HOST_NOT_READY",
+		domain.CheckUnresolved:  "CONNECTION_CHECK_SETUP_UNRESOLVED",
+		domain.CheckNotSetUp:    "CONNECTION_CHECK_CONNECTOR_NOT_SET_UP",
+		domain.CheckNotRunning:  "CONNECTION_CHECK_RUNTIME_NOT_RUNNING",
+		domain.CheckAppRequired: "CONNECTOR_APP_TARGET_REQUIRED",
+		domain.CheckUnreadable:  "CONNECTION_CHECK_HOST_NOT_READY",
+		other:                   "CONNECTION_CHECK_HOST_NOT_READY",
 	} {
 		got, refused := New(answering{err: err}).Current(context.Background(), CurrentRequest{})
 		var own *failure.Error
