@@ -115,7 +115,7 @@ func TestFixtureLaysWhatAnEarlierVersionLeft(t *testing.T) {
 			if got := call("chat.session.open", `{"owner":"owner-desktop","profile":"profile-isolated-farol"}`); got.Status != "ok" {
 				t.Fatal(got)
 			}
-			if got := call("chat.session.restore", `{"tasks":["`+LeftTask+`"],"loaded":true,"model":"chatgpt"}`); got.Status != "ok" {
+			if got := call("chat.session.restore", `{"tasks":[{"task":"`+LeftTask+`"}],"loaded":true,"model":"chatgpt"}`); got.Status != "ok" {
 				t.Fatal(got)
 			}
 			var next wire.ChatSessionNext

@@ -207,6 +207,8 @@ func TestASaveThatFoundTheLeaseLostAndMayHaveRenamedIsReadBack(t *testing.T) {
 func TestAStateThatCannotBeMadeDurableIsNeverPublished(t *testing.T) {
 	w := opened(t)
 	id := w.admit()
+	// A running task: the next run has a reconciliation of it to save.
+	w.run(id)
 	before := w.read()
 	w.disk.unsynced = true
 	_, err := w.s.Admit(background, AdmitCommand{})
