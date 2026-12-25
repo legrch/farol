@@ -44,6 +44,29 @@ func TestAnIdentityIsThatOfThePlace(t *testing.T) {
 	}
 }
 
+func TestARecordNamesAFolderByWhatABootDoesNotChange(t *testing.T) {
+	found := Identity{Device: "1", Inode: "2", Birth: "3"}
+	for name, test := range map[string]struct {
+		recorded *Identity
+		found    Identity
+		want     bool
+	}{
+		"the same":                    {&Identity{"1", "2", "3"}, found, true},
+		"another number of the disk":  {&Identity{"7", "2", "3"}, found, true},
+		"another inode":               {&Identity{"1", "4", "3"}, found, false},
+		"another birth":               {&Identity{"1", "2", "4"}, found, false},
+		"on another disk":             {&Identity{"1", "2", "3"}, Identity{"7", "2", "3"}, false},
+		"no birth, the same":          {&Identity{"1", "2", "0"}, Identity{"1", "2", "0"}, true},
+		"no birth, another disk":      {&Identity{"7", "2", "0"}, Identity{"1", "2", "0"}, false},
+		"no birth in the record only": {&Identity{"1", "2", "0"}, found, false},
+		"nothing recorded":            {nil, found, false},
+	} {
+		if test.recorded.Names(test.found, 1) != test.want {
+			t.Error(name)
+		}
+	}
+}
+
 func TestOnlyARecordWithAStepIsClaimed(t *testing.T) {
 	for _, step := range []Step{Downloading, Verifying} {
 		if !(&Folder{Step: step}).Claimable() {

@@ -33,6 +33,20 @@ func (i *Identity) Is(place lease.Place) bool {
 	return i != nil && i.Device == strconv.FormatUint(place.Device, 10) && i.Inode == strconv.FormatUint(place.Inode, 10)
 }
 
+// Names is whether a recorded identity is that of the folder found now, on the
+// device of the update root. macOS may number the same disk anew at a boot, so
+// the recorded device is only what an earlier boot said: the inode and the birth
+// decide. Without a birth an inode may have been given again, and all must agree.
+func (i *Identity) Names(found Identity, device uint64) bool {
+	switch {
+	case i == nil:
+		return false
+	case i.Birth == "" || i.Birth == "0":
+		return *i == found
+	}
+	return i.Inode == found.Inode && i.Birth == found.Birth && found.Device == strconv.FormatUint(device, 10)
+}
+
 // Step is how far the producer got.
 type Step string
 

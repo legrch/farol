@@ -43,6 +43,12 @@ func TestAnAbandonedDownloadIsRemovedAndRemembered(t *testing.T) {
 			m.folders[removing] = m.folders[folderName]
 			delete(m.folders, folderName)
 		}, []string{"remove", "interrupted", "settle"}},
+		"the disk was numbered anew": {func(m *machine) { m.pending.Folder.Identity.Device = "7" }, []string{"retire", "interrupted", "settle"}},
+		"the disk was numbered anew while it was removed": {func(m *machine) {
+			m.pending.Folder.Identity.Device = "7"
+			m.folders[removing] = m.folders[folderName]
+			delete(m.folders, folderName)
+		}, []string{"remove", "interrupted", "settle"}},
 		"cut off before the folder was recorded": {func(m *machine) { m.pending.Folder.Identity = nil }, []string{"drop", "interrupted", "settle"}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -97,6 +103,18 @@ func TestWhatIsNotProvenStays(t *testing.T) {
 		}, delivery.ExtractionUnconfirmed},
 		"another folder of that name": {func(m *machine) {
 			m.folders[folderName] = repo.DeliveryFound{Identity: other, Private: true}
+		}, delivery.FolderChanged},
+		"another birth": {func(m *machine) { m.pending.Folder.Identity.Birth = "4" }, delivery.FolderChanged},
+		"a folder on another disk": {func(m *machine) {
+			m.report = func(int) lease.Report {
+				report := m.whole()
+				report.Root.Device = 7
+				return report
+			}
+		}, delivery.FolderChanged},
+		"another disk number and no birth": {func(m *machine) {
+			m.pending.Folder.Identity = &delivery.Identity{Device: "7", Inode: "2", Birth: "0"}
+			m.folders[folderName] = repo.DeliveryFound{Identity: delivery.Identity{Device: "1", Inode: "2", Birth: "0"}, Private: true}
 		}, delivery.FolderChanged},
 		"a folder that others enter": {func(m *machine) {
 			m.folders[folderName] = repo.DeliveryFound{Identity: made}

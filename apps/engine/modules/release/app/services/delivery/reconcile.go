@@ -62,12 +62,14 @@ func (s *Service) remove(ctx context.Context, root string, made delivery.Folder)
 		return unconfirmed
 	}
 	report := s.Packages.CleanUp(ctx, root)
-	if report.Incomplete() {
+	if report.Incomplete() || report.Root == nil {
 		return unconfirmed
 	}
-	cleared := func(name string) bool {
+	// The record says which folder it was. From here on the identity that was
+	// found counts, whole: within this boot nothing of it may differ.
+	cleared := func(name string, is delivery.Identity) bool {
 		place, present, known := delivery.Cleared(report, root, root+"/"+name)
-		return known && present && made.Identity.Is(place)
+		return known && present && is.Is(place)
 	}
 	removing := made.Name() + delivery.RemovingSuffix
 	left, err := s.Folders.Look(root, removing)
@@ -75,13 +77,13 @@ func (s *Service) remove(ctx context.Context, root string, made delivery.Folder)
 		return unknown
 	}
 	if left != nil {
-		if made.Identity == nil || left.Identity != *made.Identity {
+		if !made.Identity.Names(left.Identity, report.Root.Device) {
 			return delivery.Uncertain(delivery.FolderDisplaced)
 		}
-		if !cleared(removing) {
+		if !cleared(removing, left.Identity) {
 			return unconfirmed
 		}
-		if s.Folders.Remove(root, removing, *made.Identity) != nil {
+		if s.Folders.Remove(root, removing, left.Identity) != nil {
 			return unknown
 		}
 	}
@@ -99,12 +101,12 @@ func (s *Service) remove(ctx context.Context, root string, made delivery.Folder)
 			return unknown
 		}
 		return nil
-	case found.Identity != *made.Identity:
+	case !made.Identity.Names(found.Identity, report.Root.Device):
 		return delivery.Uncertain(delivery.FolderChanged)
-	case !cleared(made.Name()):
+	case !cleared(made.Name(), found.Identity):
 		return unconfirmed
 	}
-	return failed(s.Folders.Retire(root, made.Name(), *made.Identity))
+	return failed(s.Folders.Retire(root, made.Name(), found.Identity))
 }
 
 // failed is nil, the failure that the folders name, or an unknown one.

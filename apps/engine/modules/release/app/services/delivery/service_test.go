@@ -113,7 +113,7 @@ func (m *machine) CleanUp(context.Context, string) lease.Report {
 
 // whole is a cleanup that saw every folder there is and kept nothing.
 func (m *machine) whole() lease.Report {
-	report := lease.Report{Root: &lease.Place{Path: root}, Scanned: []lease.Place{{Path: root}}}
+	report := lease.Report{Root: &lease.Place{Path: root, Device: 1}, Scanned: []lease.Place{{Path: root, Device: 1}}}
 	for folder := range m.folders {
 		report.Scanned = append(report.Scanned, lease.Place{Path: root + "/" + folder, Device: 1, Inode: 2})
 	}
@@ -198,12 +198,20 @@ func (m *machine) gone(step, folder string) error {
 
 func (m *machine) Drop(_, folder string) error { return m.gone("drop", folder) }
 
-func (m *machine) Retire(_, folder string, _ delivery.Identity) error {
-	return m.gone("retire", folder)
+func (m *machine) Retire(_, folder string, is delivery.Identity) error {
+	return m.goneIf("retire", folder, is)
 }
 
-func (m *machine) Remove(_, folder string, _ delivery.Identity) error {
-	return m.gone("remove", folder)
+func (m *machine) Remove(_, folder string, is delivery.Identity) error {
+	return m.goneIf("remove", folder, is)
+}
+
+// goneIf compares the whole identity, as the disk does.
+func (m *machine) goneIf(step, folder string, is delivery.Identity) error {
+	if found, ok := m.folders[folder]; ok && found.Identity != is {
+		return delivery.Uncertain(delivery.FolderChanged)
+	}
+	return m.gone(step, folder)
 }
 
 func (m *machine) Self(context.Context) (delivery.Producer, error) {
