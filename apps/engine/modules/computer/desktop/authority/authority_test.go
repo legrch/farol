@@ -203,7 +203,7 @@ func TestTheUpdateHoldIsRefusedOverWhatHasTheReservation(t *testing.T) {
 		if held.Status != "refused" || text(held.Code) != "AUTHORITY_CHANGE_IN_PROGRESS" || text(held.HeldBy) != string(holder) || held.Id != nil {
 			t.Fatalf("over %s: %s %s by %s", holder, held.Status, text(held.Code), text(held.HeldBy))
 		}
-		first.Release(service.Released{})
+		first.Release()
 		if u.taken() {
 			t.Fatal("a refused hold left the reservation taken")
 		}
