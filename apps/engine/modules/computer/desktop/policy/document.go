@@ -80,7 +80,7 @@ const (
 // its own hold of the authority, so those two kinds have both ways.
 var recordable = map[string]bool{
 	"general": true, "visitStep": true, "journey": true, "observeChatGpt": true, "capture": true,
-	"selectClient": true, "selectApp": true, "prepareChallenge": true,
+	"selectClient": true, "selectApp": true,
 	"codexHost": true, "codexHostFailure": true, "codexAgent": true, "codexAgentFailure": true,
 }
 

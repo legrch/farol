@@ -321,14 +321,9 @@ async function granted(
   );
 }
 
-// A file the TypeScript journal wrote, one for each phase.
-function oldFile(
-  at: Profile,
-  phase: string,
-  state: string | null,
-): { operationId: string; bytes: Buffer } {
-  const operationId = randomUUID();
-  const bytes = Buffer.from(
+// One record as both journals hold it.
+const journaled = (operationId: string, phase: string, state: string | null) =>
+  Buffer.from(
     JSON.stringify({
       schema: 1,
       operationId,
@@ -350,6 +345,15 @@ function oldFile(
             },
     }) + "\n",
   );
+
+// A file the TypeScript journal wrote, one for each phase.
+function oldFile(
+  at: Profile,
+  phase: string,
+  state: string | null,
+): { operationId: string; bytes: Buffer } {
+  const operationId = randomUUID();
+  const bytes = journaled(operationId, phase, state);
   fs.mkdirSync(path.dirname(sharedFile(at)), { mode: 0o700 });
   fs.writeFileSync(sharedFile(at), bytes, { mode: 0o600, flag: "wx" });
   return { operationId, bytes };
@@ -464,7 +468,28 @@ it("keeps a new journal open for a fresh start without history", async () => {
   });
 });
 
-// The shared journal and one deep test attempt go through the same phases.
+const attemptFile = (at: Profile, operationId: string) =>
+  path.join(at.state, `deep-test-${operationId}.json`);
+
+// No connector runs in these profiles, so Go begins no check in them.
+it("begins no check that no connector can carry, and stores nothing of it", async () => {
+  const at = profile();
+  const operationId = randomUUID();
+  await run(at, async (ledger) => {
+    await recover(ledger);
+    expect(await ledger.begin(operationId, "deep", "-")).toEqual({
+      status: "refused",
+      code: "CONNECTION_CHECK_CONNECTOR_NOT_SET_UP",
+    });
+    expect((await ledger.permit(operationId)).status).toBe("refused");
+    expect(done(await ledger.read(operationId))).toBeNull();
+  });
+  expect(fs.existsSync(attemptFile(at, operationId))).toBe(false);
+});
+
+// The shared journal and one deep test attempt go through the same phases. The
+// attempt is put there as a run left it, since only a running connector begins
+// one: tests/engine/check_test.go runs that.
 it.each([false, true])(
   "recovers each phase a run was stopped in (deep=%s)",
   async (deep) => {
@@ -476,26 +501,29 @@ it.each([false, true])(
     ]) {
       const at = profile();
       const operationId = randomUUID();
-      const attempt = deep ? operationId : null;
-      await run(at, async (ledger, _bridge, host) => {
-        await recover(ledger);
-        if (deep)
-          expect(
-            done(await ledger.begin(operationId, "deep", "Farol")).prompt,
-          ).toContain(`farol-deep-test-${operationId}.txt`);
-        else done(await attach(host, at, operationId));
-        if (stoppedIn === "prepared") return;
-        if (deep)
-          expect(await ledger.permit(operationId)).toEqual({
-            status: "done",
-          });
-        else expect(done(await submit(host, operationId)).granted).toBe(true);
-        if (stoppedIn === "dispatch_intent") return;
-        if (deep) done(await ledger.finish(operationId, completed));
-        else done((await ends(host, operationId)).record);
-        if (stoppedIn === "result_retained") return;
-        done(await ledger.acknowledge(attempt, operationId));
-      });
+      if (deep)
+        fs.writeFileSync(
+          attemptFile(at, operationId),
+          journaled(
+            operationId,
+            stoppedIn,
+            stoppedIn === "prepared" || stoppedIn === "dispatch_intent"
+              ? null
+              : "completed",
+          ),
+          { mode: 0o600, flag: "wx" },
+        );
+      else
+        await run(at, async (ledger, _bridge, host) => {
+          await recover(ledger);
+          done(await attach(host, at, operationId));
+          if (stoppedIn === "prepared") return;
+          expect(done(await submit(host, operationId)).granted).toBe(true);
+          if (stoppedIn === "dispatch_intent") return;
+          done((await ends(host, operationId)).record);
+          if (stoppedIn === "result_retained") return;
+          done(await ledger.acknowledge(null, operationId));
+        });
       await run(at, async (ledger, _bridge, host) => {
         const started = await recover(ledger);
         const waiting = deep
@@ -504,7 +532,9 @@ it.each([false, true])(
         if (stoppedIn === "dispatch_intent")
           expect(waiting?.result).toMatchObject(interrupted);
         else if (stoppedIn === "result_retained")
-          expect(waiting?.result).toMatchObject(completed);
+          expect(waiting?.result).toMatchObject(
+            deep ? { state: "completed" } : completed,
+          );
         else expect(waiting).toBeNull();
         if (deep)
           expect((await ledger.permit(operationId)).status).not.toBe("done");

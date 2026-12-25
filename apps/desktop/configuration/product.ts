@@ -287,10 +287,6 @@ export class ProductConfigurationService {
     return this.ask("selectApp", input);
   }
 
-  async recordSecureMcpChallenge(input: unknown): Promise<MutationResult> {
-    return this.ask("prepareChallenge", input);
-  }
-
   async recordChatGptObservation(
     input: unknown,
     preserveOutcomeUnknown = false,

@@ -36,12 +36,12 @@ const root = ${JSON.stringify(scratch)};
 app.setPath('userData', root); app.dock?.hide();
 const binding = { buildId:fixtureBuildId, connectorGeneration:'1' };
 const desktopGoCore = { backendAvailable:true, currentComputerConnectorBinding: () => binding };
-const secureMcpConnectorRuntime = { isRunning: () => true, hasUnresolvedEffect: () => false, getTunnelObservation:()=>null };
+const secureMcpConnectorRuntime = { isRunning: () => true };
 const snapshot = { status:'ready', settings:guidedSettingsFixture() };
 const configuration = {snapshot:()=>snapshot};
 let sends=0, observedOverlay='';
 const chatGptRoute = {captureManualTaskTarget:()=>()=>true,runReadonlyTask:async(prompt,_attachments,observer)=>{ observedOverlay=shellOverlay; await observer.onDispatchIntent(); assert.equal(observer.beforeSend(),true); assert.equal(observer.manualSubmissionOnly,true); sends++; return {state:'send_requested',code:null,deltaCount:0,observedCharacters:0}; }};
-const liveTaskRoutes=new Map(), buildIdentity={buildId:fixtureBuildId};
+const liveTaskRoutes=new Map();
 // Every ledger call done: the order under proof is the host's, not the ledger's.
 const done=(value)=>async()=>({status:'done',value});
 const operationLedger = createOperationLedger(()=>({begin:done({prompt:'synthetic check'}),intent:done({granted:true}),finish:done({}),acknowledge:done({}),recover:done([]),read:done(null)}));
@@ -58,9 +58,8 @@ const desktopAdmission = new DesktopAdmission({
   engineRestart:()=>false, engineDown:()=>false,
 }, facts);
 const chatGptConversationAdmissionFailure=()=>null;
-const connectorRuntimeUncertain=()=>false, computerConnectorAdmission=()=>({admissible:true});
-const connectorCheckWorkspace=()=>null;
-const currentSurfaceLayout=()=>({pageVisible:shellOverlay==='none'}), currentConnectorAttachment=()=>({challengeSha256:'hash',workspaceId:null}), selectedConnectorApp=()=> ${JSON.stringify(productName)}, connectorAppBindingCurrent=()=>true;
+const computerConnectorAdmission=()=>({admissible:true});
+const currentSurfaceLayout=()=>({pageVisible:shellOverlay==='none'}), selectedConnectorApp=()=> ${JSON.stringify(productName)};
 const configurationFailure=(error)=>({ok:false,error});
 const { runManualDeepTest } = createConfigurationDeep({
   configuration: () => configuration, desktopGoCore: () => desktopGoCore,
@@ -77,10 +76,9 @@ const { runManualDeepTest } = createConfigurationDeep({
   connectorStartInFlight: () => connectorStartInFlight,
   directChatStart: () => null, goReadonlyConversation: () => null,
   summaryFenceRecovery: () => null,
-  desktopAdmission, authority, operationLedger, buildIdentity, configurationFailure,
-  chatGptConversationAdmissionFailure, currentSurfaceLayout, connectorRuntimeUncertain,
-  computerConnectorAdmission, currentConnectorAttachment, selectedConnectorApp,
-  connectorCheckWorkspace, connectorAppBindingCurrent,
+  desktopAdmission, authority, operationLedger, configurationFailure,
+  chatGptConversationAdmissionFailure, currentSurfaceLayout,
+  computerConnectorAdmission, selectedConnectorApp,
 });
 app.whenReady().then(async()=>{
   try {
