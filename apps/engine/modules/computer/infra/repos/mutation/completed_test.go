@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -16,15 +15,10 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-var ownerInspectionNative = flag.Bool("owner-inspection-native", false, "run the owner inspection tests over disposable filesystem fixtures")
-
 // Actual disposable storage, synthetic canonical records. No production reads,
 // app publications, execution, ACK, original process closure or successor proof.
 func ownerNativeFixture(t *testing.T, count int) (string, Root, OwnerSelection, []ExpectedOwnerRecord, []settledBytes) {
 	t.Helper()
-	if !*ownerInspectionNative {
-		t.Skip("requires -owner-inspection-native")
-	}
 	selection, expected, entries := ownerInspectionFixture(t, count)
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {

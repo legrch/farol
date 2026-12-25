@@ -1,48 +1,34 @@
 //go:build darwin || linux
 
-// AUTHOR ONLY until the Lead releases the exclusive native lane. Do not run
-// while live09 is held for real12h. A later Lead may use a separately frozen
-// scratch test binary, exact -test.run '^TestNativeTaskReadScratchRetention$',
-// -task-read-scratch-native, -task-read-scratch-native-parent=<trusted canonical
-// app.getPath(temp)>, -test.count=1 -test.v -test.timeout=20s. Compilation is a
-// separate CPU phase; the outer native execution budget is <=30s. Each owner
-// has a 5s context, bounded inventories and exactly one allocation attempt.
-// Timeout/failed/unknown AND successful roots stay retained. No automatic cleanup,
-// TempDir, process, provider, app/build/package, installed profile or auth state.
-// Exit/drain assertions below are explicit fixtures: no real client is launched.
-
 package scratch
 
 import (
 	"context"
 	"errors"
-	"flag"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/pkg/profile"
 	"golang.org/x/sys/unix"
 )
 
-var taskReadScratchNative = flag.Bool("task-read-scratch-native", false, "Run Lead-owned fresh native scratch retention fixtures")
-
-var taskReadScratchNativeParent = flag.String("task-read-scratch-native-parent", "", "Explicit trusted canonical app.getPath(temp) parent; never HOME or cwd")
-
+// Every owner has a 5s context, bounded inventories and exactly one allocation
+// attempt. The owner keeps its directory whatever the outcome; the test's own
+// parent goes with the test. Exit and drain are fixture facts: no client runs.
 func TestNativeTaskReadScratchRetention(t *testing.T) {
-	// This flag-only branch is the ONLY ordinary Go test execution authorized.
-	if !*taskReadScratchNative {
-		t.Skip("Requires exclusive Lead lane and explicit native scratch flags")
+	parent, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
 	}
-	if !profile.ValidPath(*taskReadScratchNativeParent) {
-		t.Fatal("missing trusted canonical native parent; no fallback")
+	if err := os.Chmod(parent, 0700); err != nil {
+		t.Fatal(err)
 	}
 	for _, kind := range []string{"empty", "unexpected-content", "changed-mode", "cancelled-observation"} {
 		t.Run(kind, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
-			q := New(*taskReadScratchNativeParent)
+			q := New(parent)
 			closed := false
 			// All fixture consumers are synchronous. With no launched client or
 			// handlers, both original joins are separately known fixture facts.

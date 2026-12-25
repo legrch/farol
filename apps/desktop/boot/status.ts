@@ -235,7 +235,6 @@ export function composeStatus(
     return (executableHostCache ??= createExecutableHost({
       configuration: cells.desk.configuration.get,
       authorityCommands: () => done.authorityCommands,
-      secureMcpConnectorRuntime: cells.connector.runtime.get,
       window: cells.view.window.get,
       showOpenDialog: (owner, options) => dialog.showOpenDialog(owner, options),
       statePaths,

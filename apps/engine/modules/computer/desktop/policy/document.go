@@ -39,6 +39,8 @@ type Owner interface {
 // written in this process alone.
 type Document struct {
 	Owner Owner
+	// BuildID is the running build, over which a first Finish is judged.
+	BuildID string
 	// Claim consumes an effect's operation ID before the effect; see Lifetime.
 	Claim func(string) error
 	// Measured keeps what a recorded host says beside what is saved of it.
@@ -80,7 +82,7 @@ const (
 // its own hold of the authority, so those two kinds have both ways.
 var recordable = map[string]bool{
 	"general": true, "visitStep": true, "journey": true, "observeChatGpt": true, "capture": true,
-	"selectClient": true, "selectApp": true, "prepareChallenge": true,
+	"selectClient": true, "selectApp": true,
 	"codexHost": true, "codexHostFailure": true, "codexAgent": true, "codexAgentFailure": true,
 }
 
@@ -221,12 +223,28 @@ func (d Document) Announced(body wire.SettingsDocumentChange) func(context.Conte
 	}
 }
 
+// Unchanged reports a change that would leave the settings as they are shown, for
+// the owner of the authority: there is nothing to stop anything for. Where the
+// file may hold another document than the shown one, nobody can say so.
+func (d Document) Unchanged(ctx context.Context, body wire.SettingsDocumentChange) bool {
+	change, err := Decided(Asked{Kind: body.Kind, Now: body.Now, Input: []byte(body.Input)})
+	if err != nil || body.Revision != nil {
+		return false
+	}
+	shown, err := d.Owner.Snapshot(ctx, service.SnapshotQuery{})
+	if err != nil || shown.Document == nil || shown.Unread {
+		return false
+	}
+	next, err := change(shown.Document)
+	return err == nil && next == shown.Document
+}
+
 func (d Document) change(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
 	var body wire.SettingsDocumentChange
 	if !effected(request, "SettingsDocumentChange", &body) {
 		return envelope.InvalidRequest()
 	}
-	asked := Asked{Kind: body.Kind, Now: body.Now, Input: []byte(body.Input)}
+	asked := Asked{Kind: body.Kind, Now: body.Now, Input: []byte(body.Input), BuildID: d.BuildID}
 	if body.Revision != nil {
 		revision, err := strconv.ParseUint(*body.Revision, 10, 64)
 		if err != nil {

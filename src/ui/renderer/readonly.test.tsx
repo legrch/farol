@@ -173,6 +173,21 @@ describe("ChatReadonly bounded component", () => {
     expect(h.c.getSnapshot().readPreview).toBeNull();
   });
 
+  it("says that the chosen file is under an excluded path", async () => {
+    const h = await mount();
+    await h.select();
+    vi.mocked(h.f.api.configure).mockResolvedValueOnce({
+      ok: false,
+      error: "WORKSPACE_PATH_EXCLUDED",
+      snapshot: h.configuration,
+    });
+    await h.click("Choose file…");
+    expect(h.host.textContent).toContain(
+      "This path is excluded from the folder",
+    );
+    expect(h.button("Choose file…").disabled).toBe(false);
+  });
+
   it("explains a known complete-prompt byte refusal and allows another file choice", async () => {
     const h = await mount();
     await h.select();

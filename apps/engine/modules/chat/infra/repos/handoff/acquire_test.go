@@ -8,7 +8,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -27,13 +26,11 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-var closedInspectionNative = flag.Bool("chat-closed-inspection-native", false, "run disposable closed Chat inspection on the Lead native lane")
-
-// Raw fixture creation, never New/Publish/recovery. Retain the entire disposable
-// profile on failure. These authored tests do not inspect any owner's profile.
+// Raw fixture creation, never New/Publish/recovery. No owner's profile is
+// inspected.
 func closedInspectionNativeFixture(t *testing.T) (Roots, domainjournal.Scope) {
 	t.Helper()
-	base, err := filepath.EvalSymlinks(os.TempDir())
+	base, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +42,7 @@ func closedInspectionNativeFixture(t *testing.T) (Roots, domainjournal.Scope) {
 	if err := os.Mkdir(chat, 0700); err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("fixture_root=%s retained=true", parent)
+	t.Logf("fixture_root=%s disposable=true", parent)
 	root := func(path string) Root {
 		var s unix.Stat_t
 		if err := unix.Lstat(path, &s); err != nil {
@@ -99,9 +96,6 @@ func closedInspectionNativeInventory(t *testing.T, path string) map[string]close
 }
 
 func TestClosedInspectionNativeHandoffClaimHeadAndReadOnly(t *testing.T) {
-	if !*closedInspectionNative {
-		t.Skip("requires explicit Lead native lane")
-	}
 	roots, scope := closedInspectionNativeFixture(t)
 	before := closedInspectionNativeInventory(t, roots.Chat.Path)
 	err := WithClosedInspection(context.Background(), roots, scope, func(v ClosedInspection) error {
@@ -139,9 +133,6 @@ func TestClosedInspectionNativeHandoffClaimHeadAndReadOnly(t *testing.T) {
 }
 
 func TestClosedInspectionNativeHandoffRefusesStagingGapsChangesAndRelocation(t *testing.T) {
-	if !*closedInspectionNative {
-		t.Skip("requires explicit Lead native lane")
-	}
 	for _, kind := range []string{"unknown", "hidden-staging", "staging", "gap", "missing-claim", "claim-mode", "commit-digest", "callback-replacement", "relocation"} {
 		if !t.Run(kind, func(t *testing.T) {
 			roots, scope := closedInspectionNativeFixture(t)
@@ -265,12 +256,8 @@ func TestClosedInspectionNativeHandoffStagingScanReadsEveryBatch(t *testing.T) {
 	}
 }
 
-// Authored for the Lead only; the existing native flag is opt-in. Fixtures are
-// disposable retained roots, never an installed profile, app or provider call.
+// Fixtures are disposable roots, never an installed profile, app or provider call.
 func TestInterruptedRetirementNativeHandoffClaimCopyAndReadOnly(t *testing.T) {
-	if !*closedInspectionNative {
-		t.Skip("NOTRUN until explicit Lead native lane")
-	}
 	roots, expected, id := acknowledgedInspectionNativeFixture(t, 2)
 	scope := domainjournal.Scope{ProfileID: expected.ProfileID, BackendGeneration: expected.BackendGeneration}
 	before := closedInspectionNativeInventory(t, roots.Chat.Path)
@@ -314,9 +301,6 @@ func TestInterruptedRetirementNativeHandoffClaimCopyAndReadOnly(t *testing.T) {
 }
 
 func TestInterruptedRetirementNativeHandoffLateChangesSticky(t *testing.T) {
-	if !*closedInspectionNative {
-		t.Skip("NOTRUN until explicit Lead native lane")
-	}
 	for _, kind := range []string{"ACK-replacement", "relocation", "terminal-appended", "unknown-late", "cancelled"} {
 		if !t.Run(kind, func(t *testing.T) {
 			roots, expected, _ := acknowledgedInspectionNativeFixture(t, 2)
@@ -380,11 +364,9 @@ func TestInterruptedRetirementNativeHandoffLateChangesSticky(t *testing.T) {
 	}
 }
 
-var acknowledgedInspectionNative = flag.Bool("chat-acknowledged-inspection-native", false, "run disposable acknowledged Chat inspection on the Lead native lane")
-
-// Reuse the retained raw-file fixture, never a store/service constructor or
-// runtime operation. Move later fixture steps outside Chat to leave exactly the
-// initial ACK prefix. All fixture bytes remain retained, including on failure.
+// Reuse the raw-file fixture, never a store/service constructor or runtime
+// operation. Move later fixture steps outside Chat to leave exactly the initial
+// ACK prefix.
 func acknowledgedInspectionNativeFixture(t *testing.T, steps int) (Roots, handoff.Binding, string) {
 	t.Helper()
 	roots, _ := closedInspectionNativeFixture(t)
@@ -408,9 +390,6 @@ func acknowledgedInspectionNativeFixture(t *testing.T, steps int) (Roots, handof
 }
 
 func TestAcknowledgedInspectionNativeExactPrefixClaimAndReadOnly(t *testing.T) {
-	if !*acknowledgedInspectionNative {
-		t.Skip("NOTRUN until explicit Lead native lane grant")
-	}
 	roots, expected, id := acknowledgedInspectionNativeFixture(t, 2)
 	before := closedInspectionNativeInventory(t, roots.Chat.Path)
 	l, err := AcquireAcknowledgedInspection(context.Background(), roots, expected, id)
@@ -457,9 +436,6 @@ func TestAcknowledgedInspectionNativeExactPrefixClaimAndReadOnly(t *testing.T) {
 }
 
 func TestAcknowledgedInspectionNativeRefusals(t *testing.T) {
-	if !*acknowledgedInspectionNative {
-		t.Skip("NOTRUN until explicit Lead native lane grant")
-	}
 	for _, kind := range []string{"terminal", "consumed", "gap", "unknown", "hidden-staging", "staging", "missing-claim", "commit-digest", "id", "binding", "profile", "current-root"} {
 		if !t.Run(kind, func(t *testing.T) {
 			steps := 2
@@ -533,9 +509,6 @@ func TestAcknowledgedInspectionNativeRefusals(t *testing.T) {
 }
 
 func TestAcknowledgedInspectionNativeLateChangesSticky(t *testing.T) {
-	if !*acknowledgedInspectionNative {
-		t.Skip("NOTRUN until explicit Lead native lane grant")
-	}
 	for _, kind := range []string{"callback-replacement", "claim-replacement", "root-latechanged", "extra-step", "unknown-late", "staging-late", "cancelled"} {
 		if !t.Run(kind, func(t *testing.T) {
 			roots, expected, id := acknowledgedInspectionNativeFixture(t, 2)
@@ -612,16 +585,12 @@ func TestAcknowledgedInspectionNativeLateChangesSticky(t *testing.T) {
 	}
 }
 
-// AUTHOR ONLY until the Lead selects the existing chat-closed-inspection-native
-// lane. Actual lifecycle/repository owners create the chain in a fresh disposable
+// Actual lifecycle/repository owners create the chain in a fresh disposable
 // profile; normal child exit is explicitly fixture input, not process evidence.
-// Every newly allocated fixture root is deliberately retained, positive and
-// negative alike, for post-run evidence. Cleanup closes only owned descriptors;
-// it never recursively deletes or adopts a root. No installed profile, provider
-// or app is used.
+// No installed profile, provider or app is used.
 func terminatedInspectionNativeFixture(t *testing.T, ancestor bool) (Roots, domainjournal.Scope) {
 	t.Helper()
-	base, err := filepath.EvalSymlinks(os.TempDir())
+	base, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -629,7 +598,7 @@ func terminatedInspectionNativeFixture(t *testing.T, ancestor bool) (Roots, doma
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("fixture_root=%s retained=true terminal=synthetic process_closure=unproven", parent)
+	t.Logf("fixture_root=%s disposable=true terminal=synthetic process_closure=unproven", parent)
 	chat := filepath.Join(parent, "chat")
 	if err := os.Mkdir(chat, 0700); err != nil {
 		t.Fatal(err)
@@ -751,9 +720,6 @@ func terminatedInspectionNativeUnchanged(t *testing.T, path string, before map[s
 }
 
 func TestTerminatedRetirementInspectionNativeActualOwnersAndClaim(t *testing.T) {
-	if !*closedInspectionNative {
-		t.Skip("NOTRUN until explicit Lead chat-closed-inspection-native lane")
-	}
 	for _, ancestor := range []bool{false, true} {
 		if !t.Run(fmt.Sprintf("consumed_ancestor=%t", ancestor), func(t *testing.T) {
 			roots, scope := terminatedInspectionNativeFixture(t, ancestor)
@@ -805,9 +771,6 @@ func TestTerminatedRetirementInspectionNativeActualOwnersAndClaim(t *testing.T) 
 }
 
 func TestTerminatedRetirementInspectionNativeRefusalsPreserveStorage(t *testing.T) {
-	if !*closedInspectionNative {
-		t.Skip("NOTRUN until explicit Lead chat-closed-inspection-native lane")
-	}
 	for _, kind := range []string{"scope", "parent-root", "chat-root", "unknown", "hidden-staging", "staging", "gap", "missing-claim", "claim-mode", "claim-held", "commit-digest"} {
 		if !t.Run(kind, func(t *testing.T) {
 			roots, scope := terminatedInspectionNativeFixture(t, true)
@@ -878,9 +841,6 @@ func TestTerminatedRetirementInspectionNativeRefusalsPreserveStorage(t *testing.
 }
 
 func TestTerminatedRetirementInspectionNativeFinalVerifyDetectsChanges(t *testing.T) {
-	if !*closedInspectionNative {
-		t.Skip("NOTRUN until explicit Lead chat-closed-inspection-native lane")
-	}
 	for _, kind := range []string{"bytes", "same-bytes-identity", "claim-identity", "root-identity", "unknown", "staging"} {
 		if !t.Run(kind, func(t *testing.T) {
 			roots, scope := terminatedInspectionNativeFixture(t, true)
@@ -981,8 +941,6 @@ func TestTerminatedRetirementInspectionNativeFinalVerifyDetectsChanges(t *testin
 	}
 }
 
-var preservationNative = flag.Bool("chat-preservation-native", false, "run retained disposable handoff preservation-claim checks")
-
 func preservationNativeFixture(t *testing.T, count int) (Roots, domainjournal.Scope) {
 	t.Helper()
 	roots, _ := closedInspectionNativeFixture(t)
@@ -1015,9 +973,6 @@ func preservationNativeFixture(t *testing.T, count int) (Roots, domainjournal.Sc
 // Actual private filesystem/claim, with synthetic canonical retirement data.
 // Persisted terminal/ACK values are never original host or child custody.
 func TestPreservationNativeRetainsNonemptyAndInitialCanonicalHandoffClaims(t *testing.T) {
-	if !*preservationNative {
-		t.Skip("requires explicit native inspection lane")
-	}
 	for _, count := range []int{0, 1, 2, 3, 4} {
 		roots, scope := preservationNativeFixture(t, count)
 		before := closedInspectionNativeInventory(t, roots.Chat.Path)
@@ -1075,9 +1030,6 @@ func TestPreservationNativeRetainsNonemptyAndInitialCanonicalHandoffClaims(t *te
 }
 
 func TestPreservationNativeHandoffOriginalLeasePoisonsOnChange(t *testing.T) {
-	if !*preservationNative {
-		t.Skip("requires explicit native inspection lane")
-	}
 	for _, kind := range []string{"same-byte-replacement", "claim-change", "staging", "relocation", "cancel", "orphan-attempt", "orphan-attempt-staging"} {
 		t.Run(kind, func(t *testing.T) {
 			roots, scope := preservationNativeFixture(t, 4)
@@ -1146,9 +1098,6 @@ type preservationLagContext struct {
 func (c *preservationLagContext) Deadline() (time.Time, bool) { c.calls.Add(1); return c.until, true }
 
 func TestPreservationNativeHandoffNeverRenewsOriginalDeadline(t *testing.T) {
-	if !*preservationNative {
-		t.Skip("requires explicit native inspection lane")
-	}
 	roots, scope := preservationNativeFixture(t, 4)
 	if l, err := AcquirePreservationInspection(context.Background(), roots, scope); l != nil || err == nil {
 		t.Fatal("unbounded claim admitted")
@@ -1169,9 +1118,6 @@ func TestPreservationNativeHandoffNeverRenewsOriginalDeadline(t *testing.T) {
 }
 
 func TestPreservationNativeEmptyHeadIsCopiedAndNotSerialized(t *testing.T) {
-	if !*preservationNative {
-		t.Skip("requires explicit native inspection lane")
-	}
 	roots, scope := closedInspectionNativeFixture(t)
 	before := closedInspectionNativeInventory(t, roots.Chat.Path)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)

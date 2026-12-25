@@ -21,9 +21,11 @@ type world struct {
 	calls []string
 
 	closed bool
-	state  capability.ConnectionState
-	busy   bool
-	taken  bool
+	// configuring: a command of the window is being served.
+	configuring bool
+	state       capability.ConnectionState
+	busy        bool
+	taken       bool
 	// restoring: Farol is giving the saved connection back by itself.
 	restoring bool
 	// earlier says that an earlier client still holds its lock; again is the
@@ -88,6 +90,8 @@ func (w *world) set(change func()) {
 }
 
 func (w *world) Closed() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.closed }
+
+func (w *world) Configuring() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.configuring }
 
 func (w *world) Current(context.Context) *document.Object {
 	w.mu.Lock()
@@ -310,7 +314,7 @@ func serve(t *testing.T, w *world) *Service {
 			defer w.mu.Unlock()
 			return w.earlier
 		},
-		Receipts: w, Desktop: w, Timers: w, Now: func() time.Time { return time.Unix(0, 0) },
+		Receipts: w, Desktop: w, Timers: w, BuildID: "build", Now: func() time.Time { return time.Unix(0, 0) },
 		NewID: func() string { names++; return "drain-" + string(rune('0'+names)) }})
 	t.Cleanup(func() {
 		if _, err := s.Close(context.Background(), CloseCommand{}); err != nil {

@@ -197,16 +197,19 @@ active behavior. It does not qualify Product Agent, native focus when skipped,
 an installed host, or a live provider. Earlier failed attempts remain failed
 historical receipts; changing the contract does not rewrite them.
 
-`task test:soak`, `task test:persistence-fault` and
-`task test:two-generation-state` test nothing today. Their workload needs the
-removed native Setup dialog, so each names that, starts no application and exits
-with a failure; `task test` does not call them. What follows is what each has to
-prove once its journey is rewritten.
+`task test:two-generation-state` tests nothing today. Its workload needs the
+removed native Setup dialog, so it names that, starts no application and exits
+with a failure; so does the soak over a sealed package
+(`npm run test:e2e:soak:package`). `task test` calls none of the lanes below.
+What follows is what each proves, or has to prove once its journey is rewritten.
+Hosted Linux runs the first two over its test application
+([the lanes](development/ci.md#hidden-electron-lanes-on-linux)).
 
 `task test:soak` is the separate hidden lifecycle/performance lane. It fixes the
 seed, performs five warm-up cycles, then fifty measured create/close cycles in batches
-of five ordinary task surfaces. Task-menu and Quick Switcher overlays alternate, and
-two fixed batches restart the application on the same private state before the final
+of five ordinary task surfaces (`-- --cycles=<count>` changes
+their number, and fewer than fifty is reported as `SELECTED`, never as the lane's
+pass). The Chat options and Find a page overlays alternate, and two fixed batches restart the application on the same private state before the final
 zero-task restart. The lane records provider navigation separately from local create,
 overlay, and close latency, plus windows, `WebContentsView` instances, renderer
 contents, the shared download listener, the absence of a runtime child,
@@ -217,10 +220,11 @@ provider surfaces. The result is the `report.json` of its attempt under
 deterministic `FIXTURE_APP` evidence, not authenticated-provider performance.
 
 `task test:persistence-fault` is a separate hidden `SIMULATED_FAULT` lane.
-It admits one task durably, then rejects every later live-task store commit while
-the provider URL and lifecycle continue changing. The task must become visibly
-outcome-unknown, a later owner mutation must fail closed, and the retained file
-must remain at the last successful snapshot. Its exact-head report is the
+It admits one task durably, then makes the store's directory read-only, so that Go can
+commit nothing more, while the provider URL and lifecycle continue changing. The task
+must become visibly outcome-unknown, a later owner mutation must fail closed, Quit must
+name the saves as unconfirmed, and the retained file must remain at the last
+successful snapshot. Its exact-head report is the
 `report.json` of its attempt under `_output/evidence/persistence-fault/`.
 
 `task test:two-generation-state -- --predecessor-artifact=<manifest>` is the
@@ -277,7 +281,7 @@ A selected run is reported as `SELECTED`. That status is terminal, so the
 attempt still closes honestly, but it is never `PASS`: `evidence-eligibility`
 rejects every non-PASS outcome, so a selected attempt can never be bound, and
 the lane's required cases are not evaluated against it. It cannot be combined
-with `--lifecycle-soak`, `--persistence-fault` or `--two-generation-state`,
+with `--lifecycle-soak` or `--two-generation-state`,
 each of which names one whole declared workload. Selection is for
 reproduction; a qualifying run is always the full lane.
 

@@ -1,5 +1,19 @@
 package connector
 
+// AdmitClient decides whether another tunnel client may take the place of the
+// saved one, before SelectClient saves it: not over an unknown outcome of the
+// key or the process, and not under a client that runs. A pending app check
+// alone refuses nothing: it says nothing about either, and SelectClient keeps it.
+func AdmitClient(settings Settings, running bool) error {
+	switch {
+	case settings.Uncertain():
+		return RefusedUnknown
+	case running:
+		return RefusedStop
+	}
+	return nil
+}
+
 // SelectClient saves the tunnel client the owner chose. Choosing the saved one
 // again changes nothing.
 func SelectClient(settings Settings, client ClientSelection, now string) (Delta, error) {

@@ -39,7 +39,7 @@ func (a *Adapter) Sample(ctx context.Context, runtimeGeneration string) (connect
 	if ctx.Err() != nil {
 		return "", false
 	}
-	_, verdict := judge(a.state(owner), runtimeGeneration, ready)
+	_, verdict := sampled(a.state(owner), runtimeGeneration, ready)
 	return connector.Verdict(value(verdict)), true
 }
 

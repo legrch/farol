@@ -174,6 +174,8 @@ func (s *Service) inherit(ctx context.Context, before *document.Object, change s
 	switch {
 	case errors.Is(err, settings.FolderMissing):
 		// The folder is not in the document: there is nothing to take from it.
+	case errors.Is(err, settings.HostIncompatible):
+		// The rule refuses it over this document, so the saved Codex stays chosen.
 	case err != nil:
 		s.withhold(true)
 	case takesAway(before, candidate):

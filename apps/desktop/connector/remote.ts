@@ -7,7 +7,6 @@ import type { ConnectionBridge } from "../bridge/connection.ts";
 import type { TunnelBridge, TunnelSubmission } from "../bridge/tunnel.ts";
 import type {
   ComputerConnectorHealthSnapshot,
-  ComputerConnectorPollingSamples,
   ComputerTunnelDone,
   ComputerTunnelObservation,
   ComputerTunnelObserve,
@@ -72,6 +71,14 @@ type Dependencies = Readonly<{
     observation: ConnectorRuntimeLifecycleObservation,
   ) => unknown;
 }>;
+
+/** What one health check found, with Go's code where it was refused or failed. */
+export type ConnectorHealthCheck =
+  | Readonly<{
+      healthy: true;
+      polling: NonNullable<ComputerTunnelObservation["polling"]>;
+    }>
+  | Readonly<{ healthy: false | null; code?: string }>;
 
 // How a call ended. A lost one never got its answer.
 type Ended = Readonly<
@@ -158,49 +165,37 @@ export class SecureMcpConnectorRuntime {
     return this.state.unresolved || this.seen()?.unresolved === true;
   }
 
-  /** One readiness probe of the running tunnel. */
-  async checkHealth(): Promise<boolean | null> {
-    if (!this.isRunning()) return false;
-    const seen = await this.observeTransport(
-      this.seen()?.runtimeGeneration ?? this.state.runtimeGeneration ?? "",
-    );
-    return seen && seen.healthy;
-  }
-
   /**
-   * One transport sample of the runtime the caller supervises. Only Go judges
-   * it, and a core that cannot be asked, or answers badly, leaves it unknown.
-   * Null is a sample that was never taken: the call had no room or never left.
+   * The owner's health check of the runtime the window shows. Go decides whether
+   * it may be sampled, samples it once and judges the sample; its code is passed
+   * on. Null is no evidence: Go refused the check, or it was never taken. A core
+   * that cannot be asked, or answers badly, leaves a check that failed.
    */
-  async observeTransport(runtimeGeneration: string): Promise<Readonly<{
-    healthy: boolean;
-    verdict: NonNullable<ComputerTunnelObservation["verdict"]>;
-  }> | null> {
+  async check(runtimeGeneration: string): Promise<ConnectorHealthCheck> {
     for (let attempt = 0; ; attempt++) {
       try {
-        const seen = await this.ask({ ready: runtimeGeneration });
-        return {
-          healthy: seen?.ready === true,
-          verdict: seen?.verdict ?? "unknown",
-        };
+        const seen = await this.ask({
+          ready: runtimeGeneration,
+          polling: true,
+        });
+        return seen?.ready === true && seen.polling
+          ? { healthy: true, polling: seen.polling }
+          : { healthy: false };
       } catch (error) {
         // An answer not yet here is no evidence either.
-        if (error instanceof ReadExpiredError) return null;
-        if (!notTaken(error)) return { healthy: false, verdict: "unknown" };
+        if (error instanceof ReadExpiredError) return { healthy: null };
+        if (!notTaken(error))
+          return error instanceof BridgeError
+            ? {
+                healthy: error.state === "refused" ? null : false,
+                code: error.code,
+              }
+            : { healthy: false };
         const wait = resamplePausesMillis[attempt];
-        if (wait === undefined) return null;
+        if (wait === undefined) return { healthy: null };
         await pause(wait);
       }
     }
-  }
-
-  async observePolling(): Promise<Readonly<{
-    runtimeGeneration: string;
-    samples: ComputerConnectorPollingSamples;
-  }> | null> {
-    if (!this.isRunning()) return null;
-    const seen = await this.read({ polling: true });
-    return seen?.polling ? Object.freeze({ ...seen.polling }) : null;
   }
 
   async observeHealth(): Promise<Readonly<{

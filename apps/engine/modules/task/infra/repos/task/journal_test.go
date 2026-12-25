@@ -2,12 +2,10 @@
 
 package task
 
-// Native tests are opt-in for the canonical Lead resource lane. They exercise
-// disposable local files only; even a PASS is not power-loss, provider/process,
+// The native tests exercise disposable local files only; even a PASS is not power-loss, provider/process,
 // installed backend or live-task acceptance.
 import (
 	"errors"
-	"flag"
 	"os"
 	"path/filepath"
 	"testing"
@@ -17,13 +15,8 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-var filesystemNativeEnabled = flag.Bool("task-journal-native", false, "Run Lead-reserved Task journal native filesystem tests")
-
 func filesystemNativeRoot(t *testing.T) FilesystemRoot {
 	t.Helper()
-	if !*filesystemNativeEnabled {
-		t.Skip("Native filesystem tests require a canonical Lead slot and -task-journal-native")
-	}
 	path, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

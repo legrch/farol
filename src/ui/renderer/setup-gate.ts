@@ -8,6 +8,7 @@ import {
 } from "../remedy";
 import {
   unresolvedWorkspaceRootChange,
+  SETTINGS_UNUSABLE,
   workspaceCheckRefusalReason,
   workspaceRootChangeRemedy,
 } from "../root";
@@ -734,6 +735,9 @@ export function setupStepCheck(
           : (connectorRefusal(refusal?.code) ??
             (step === "folders"
               ? workspaceCheckRefusalReason(refusal?.code)
+              : null) ??
+            (refusal?.code === "SETTINGS_UNAVAILABLE" && confirmed
+              ? SETTINGS_UNUSABLE
               : null) ??
             (confirmed && !blockingRefusal
               ? "The action could not be completed. Check the setup guide before trying again."

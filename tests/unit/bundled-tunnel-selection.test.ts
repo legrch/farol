@@ -11,7 +11,7 @@ import { TUNNEL_CLIENT } from "../../apps/desktop/tunnel-client-contract";
 // selection/refusal evidence, not native execution or upstream qualification.
 // The composition lives in apps/desktop/host/executable.ts; the wiring that
 // reaches it from main is pinned in desktop-executable-wiring.test.ts.
-function harness(fixture?: string, running = false) {
+function harness(fixture?: string) {
   const directory = "/qualified/app/resources";
   const probe = {
     executablePath: path.join(directory, TUNNEL_CLIENT.entry),
@@ -32,7 +32,6 @@ function harness(fixture?: string, running = false) {
         : { FAROL_E2E: "1", FAROL_E2E_TUNNEL_CLIENT: fixture },
     configuration: () => ({ recordSecureMcpTunnelClient }),
     probeTunnelClient,
-    secureMcpConnectorRuntime: () => ({ isRunning: () => running }),
     configurationFailure: (code: string) => ({ ok: false, code }),
   };
   const host = createExecutableHost(ports as unknown as ExecutableHostPorts);
@@ -78,8 +77,9 @@ it("verifies the guarded exact E2E fixture without accepting another path", asyn
   await h.verify("/another/tunnel-client");
   expect(h.probeTunnelClient).not.toHaveBeenCalled();
 });
-it("does not replace an active connector's saved executable", async () => {
-  const h = harness(undefined, true);
+it("records nothing where Go refuses to replace an active connector's client", async () => {
+  const h = harness();
+  h.probeTunnelClient.mockRejectedValue(new Error("CONNECTOR_STOP_REQUIRED"));
   const selected = path.join(h.directory, TUNNEL_CLIENT.entry);
   expect(await h.verify(selected)).toEqual({
     ok: false,

@@ -51,6 +51,8 @@ export async function prepareRecoverySettings(input: RecoveryFixtureInput) {
     buildId: artifact.build.buildId,
     stateDirectory: input.stateRoot,
     home: input.home,
+    // This is a bundle, which cannot find the checkout by itself.
+    parent: path.dirname(input.home),
   });
   const service = new OwnerConfigurationService(store, {
     homeDirectory: input.home,

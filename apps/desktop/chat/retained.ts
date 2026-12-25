@@ -84,6 +84,8 @@ export function createRetainedConversation(
   bridge: () => RetainedBridge | null,
   // Go set a record it could not use aside: the owner is told.
   setAside: () => void = () => {},
+  // The start could not restore the conversation: the page opens without it.
+  unread: () => void = () => {},
 ): RetainedConversation {
   let known = UNKNOWN;
   // How often what is known was set.
@@ -172,11 +174,13 @@ export function createRetainedConversation(
     // It saves the record of a task the last run missed, so an unknown answer
     // is unconfirmed as that of any change.
     recover: async (fixtureOrigin) => {
-      const go = bridge();
+      const go = sealed ? null : bridge();
       const answer = await change(
         ask((go) => go.recover(fixtureOrigin)),
         false,
       );
+      // Without an engine nothing was asked, and the window says that itself.
+      if (go && known.view === "unavailable") unread();
       if (answer.status !== "done") return null;
       if (answer.value.setAside) raise(go, fixtureOrigin);
       return answer.value.address ?? null;

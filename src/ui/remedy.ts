@@ -7,7 +7,6 @@ export const generalCheckCodes: readonly string[] = [
   "CHATGPT_TASK_RESULT_UNREAD",
   "CONNECTION_CHECK_ALREADY_ATTEMPTED",
   "CONNECTION_CHECK_BLOCKED",
-  "CONNECTION_CHECK_OWNER_CHANGED",
   "CONNECTION_CHECK_SETUP_UNRESOLVED",
   "CONNECTOR_ALREADY_RUNNING",
   "CONNECTOR_APP_VERIFICATION_ALREADY_ATTEMPTED",
@@ -48,6 +47,9 @@ export function chatGptPreSubmitRemedy(code: string | null): string | null {
   }
   if (code === "CONNECTION_CHECK_CONNECTOR_NOT_SET_UP") {
     return "Ping was not sent: this Mac is not set up for ChatGPT yet. Finish Connect this Mac in Setup, then try Ping again.";
+  }
+  if (code === "CONNECTION_CHECK_OWNER_CHANGED") {
+    return "The connection was proved for another folder. Nothing was sent. In Setup under Connect this Mac, choose Disconnect, then Connect.";
   }
   if (code === "CONNECTOR_APP_TARGET_REQUIRED") {
     return "No ChatGPT app is chosen for this connection. Nothing was sent. Check its name in Setup under Add to ChatGPT, choose Save app name, then run the check again.";

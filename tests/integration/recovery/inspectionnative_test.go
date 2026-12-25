@@ -8,7 +8,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -26,8 +25,6 @@ import (
 	"github.com/legrch/farol/tests/support/role"
 	"golang.org/x/sys/unix"
 )
-
-var nativeStateInspectionEnabled = flag.Bool("native-state-inspection", false, "run disposable native state inspection composition on the Lead lane")
 
 // inspectNativeState runs the composed native state inspection.
 func inspectNativeState(ctx context.Context, binding profile.Binding) (*chatinspection.StateResult, error) {
@@ -63,9 +60,7 @@ type nativeStateInspection struct {
 // Real parser, profile qualification, journal bytes and kernel locks. No app,
 // child, network, provider or actual profile; not a packaged executable witness.
 func TestNativeStateInspectionCommand(t *testing.T) {
-	if !*nativeStateInspectionEnabled {
-		t.Skip("requires explicit -native-state-inspection and the native lane")
-	}
+	role.Native(t)
 	root := role.Directory(t)
 	for _, name := range []string{"computer", "computer/mutations", "chat", "task"} {
 		if err := os.Mkdir(filepath.Join(root, name), 0700); err != nil {

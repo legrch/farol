@@ -239,7 +239,7 @@ it("starts the normal host with fresh default settings before any workspace is c
     ).toBe(true);
     expect(
       (await previewForIntent(host, workspaceId, "private.md")).answer,
-    ).toEqual({ status: "refused", code: "AUTHORITY_PATH_DENIED" });
+    ).toEqual({ status: "refused", code: "WORKSPACE_PATH_EXCLUDED" });
     // A settings change reaches Go between the publication and the admission,
     // and the desktop has not heard of it: Go refuses the admission, which
     // changed nothing, so the next read is served.

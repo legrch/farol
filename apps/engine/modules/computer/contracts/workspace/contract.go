@@ -44,7 +44,11 @@ func (c *Contract) app() workspaces {
 }
 
 // Failure is safe to cross the module boundary. No raw native error is exposed.
-type Failure struct{ Code, Source, Retry, Stage, Reason, DiagnosticBinding string }
+type Failure struct {
+	Code, Source, Retry, Stage, Reason, DiagnosticBinding string
+	// Excluded says that an exclusion refuses the path.
+	Excluded bool
+}
 
 func (f *Failure) Error() string { return f.Code + " (" + f.Source + ")" }
 
@@ -62,7 +66,7 @@ func Refusal(err error) error { return failure(err) }
 func failure(err error) error {
 	var classified *authority.Failure
 	if errors.As(err, &classified) && codes[classified.Code] && sources[classified.Source] {
-		out := &Failure{Code: classified.Code, Source: classified.Source, Retry: "never"}
+		out := &Failure{Code: classified.Code, Source: classified.Source, Retry: "never", Excluded: classified.Excluded}
 		// Both fields and their association are allowlisted. Unknown and private
 		// native details stay absent, including on other error codes or sources.
 		if classified.Code == "WORKSPACE_PATH_REFUSED" && classified.Source == "native-workspace" && SafePathReason(classified.Stage, classified.Reason) {

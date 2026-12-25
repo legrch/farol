@@ -117,10 +117,12 @@ type CommandedCommand struct{ Answered bool }
 type CommandedResult struct{}
 
 // Commanded expires what was observed as such a command begins, and looks again
-// once it was answered: it may have left a file mark or ended one.
+// once it was answered: it may have left a file mark or ended one, or found the
+// transport failed.
 func (s *Service) Commanded(ctx context.Context, command CommandedCommand) (*CommandedResult, error) {
 	if command.Answered {
 		s.deps.Resume.Answered()
+		s.followUp()
 	} else {
 		s.cancelOwed()
 		s.deps.Starts.Signal(ctx, capability.ConnectionChanging)

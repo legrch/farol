@@ -379,8 +379,9 @@ func TestEveryRefusalHasARow(t *testing.T) {
 	}
 	// The desktop made no list full, so its frozen rows have none:
 	// TestAFullListOfFoldersRefusesAnother pins that one. Nor did it ask when a
-	// check began: TestVerifyEndsNoMarkMadeDuringIt does.
-	seen := map[Refusal]bool{FoldersFull: true, CheckOutdated: true}
+	// check began: TestVerifyEndsNoMarkMadeDuringIt does. The rows have no change of
+	// a Codex host: TestWhichHostMayReplaceAProvenOne pins the refusal of one.
+	seen := map[Refusal]bool{FoldersFull: true, CheckOutdated: true, HostIncompatible: true}
 	for _, r := range rows(t) {
 		seen[r.Refusal] = true
 	}

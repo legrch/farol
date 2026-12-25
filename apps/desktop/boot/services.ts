@@ -61,6 +61,7 @@ export function composeServices(
   const retainedConversation = createRetainedConversation(
     () => cells.desk.goCore.get()?.retainedConversation ?? null,
     () => base.pageNotice.conversationSetAside(),
+    () => base.pageNotice.conversationUnread(),
   );
   // Pending owners are read lazily; construction does not observe later state.
   const desktopAdmission = new DesktopAdmission(
