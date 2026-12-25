@@ -13,16 +13,23 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/fence"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	execution "github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 	markers "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
+	records "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
 // pipe is the desktop's side of one composed launch root.
 func (p *product) pipe(t *testing.T) (*Pipe, func(name string, body any) (string, string)) {
 	t.Helper()
-	pipe := NewPipe(p.lifetime, p.fence)
+	return p.over(t, mutation.Retired{Records: records.Retired{Root: p.root}})
+}
+
+func (p *product) over(t *testing.T, left Records) (*Pipe, func(name string, body any) (string, string)) {
+	t.Helper()
+	pipe := NewPipe(p.lifetime, p.fence, left)
 	methods := pipe.Methods()
 	return pipe, func(name string, body any) (string, string) {
 		t.Helper()
@@ -146,6 +153,94 @@ func TestADrainIsHeldUntilItIsReleasedOrTheDesktopGoes(t *testing.T) {
 		t.Fatal("the drain outlived the desktop", err)
 	}
 	drain("unavailable COMPUTER_MCP_LIFECYCLE_UNAVAILABLE")
+}
+
+// leftover is what the mutations of an earlier release answer.
+type leftover func() (bool, error)
+
+func (l leftover) Settled(context.Context, mutation.SettledQuery) (*mutation.SettledResult, error) {
+	settled, err := l()
+	if err != nil {
+		return nil, err
+	}
+	return &mutation.SettledResult{Settled: settled}, nil
+}
+
+// A mutation of an earlier release that is not settled, or that cannot be read,
+// refuses the drain, each with its own answer. No fence stays behind: a member
+// works on, a phase can be raised, and the drain is taken once all is settled.
+func TestADrainRefusedOverAnEarlierMutationHoldsNothing(t *testing.T) {
+	for want, left := range map[string]leftover{
+		"refused UPDATE_WORK_PENDING":                     func() (bool, error) { return false, nil },
+		"unavailable COMPUTER_MUTATION_STORE_UNAVAILABLE": func() (bool, error) { return true, errDisk },
+	} {
+		t.Run(want, func(t *testing.T) {
+			p := compose(t)
+			p.prepare(t, a)
+			member := p.connect()
+			expect(t, member.join(t, a), "ok")
+			now := left
+			_, ask := p.over(t, leftover(func() (bool, error) {
+				// It is asked while nobody else can work.
+				expect(t, member.write(t), "refused COMPUTER_UPDATE_DRAIN_ACTIVE")
+				return now()
+			}))
+			for range 2 {
+				got, _ := ask("computer.launch.drain", struct{}{})
+				expect(t, got, want)
+				expect(t, member.write(t), "ok")
+			}
+			if err := p.raise(); err != nil {
+				t.Fatal("a refused drain kept the fence", err)
+			}
+			if _, err := p.fence.Lower(ctx, fence.LowerCommand{OperationID: "summary"}); err != nil {
+				t.Fatal(err)
+			}
+			now = func() (bool, error) { return true, nil }
+			got, _ := ask("computer.launch.drain", struct{}{})
+			expect(t, got, "ok")
+			got, _ = ask("computer.launch.release", struct{}{})
+			expect(t, got, "ok")
+			expect(t, member.write(t), "ok")
+		})
+	}
+}
+
+// The records are those under the launch root itself.
+func TestADrainReadsTheRecordsOfTheLaunchRoot(t *testing.T) {
+	p := compose(t)
+	_, ask := p.pipe(t)
+	directory := filepath.Join(p.root, "mutations")
+	if err := os.Mkdir(directory, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	drain := func(want string) {
+		t.Helper()
+		got, _ := ask("computer.launch.drain", struct{}{})
+		expect(t, got, want)
+	}
+	if err := os.WriteFile(filepath.Join(directory, ".pending.tmp"), []byte("1"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	drain("refused UPDATE_WORK_PENDING")
+	if err := os.Chmod(directory, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	drain("unavailable COMPUTER_MUTATION_STORE_UNAVAILABLE")
+	if err := errors.Join(os.Chmod(directory, 0o700), os.Remove(filepath.Join(directory, ".pending.tmp"))); err != nil {
+		t.Fatal(err)
+	}
+	drain("ok")
+}
+
+// A fence that could not be given up after the refusal is not called released.
+func TestARefusedDrainSaysWhenItsFenceStays(t *testing.T) {
+	p := compose(t)
+	_, ask := p.over(t, leftover(func() (bool, error) {
+		return false, os.WriteFile(filepath.Join(p.root, execution.Mutation, "kept"), nil, 0o600)
+	}))
+	got, _ := ask("computer.launch.drain", struct{}{})
+	expect(t, got, "unknown "+execution.ErrRelease.Code())
 }
 
 // A phase that stands refuses the drain with its own code.
