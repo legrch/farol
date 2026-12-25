@@ -683,6 +683,10 @@ var unapproved = map[string]bool{
 	`a snapshot answering {"refused":"AUTHORITY_PATH_DENIED"}/prepare`: true,
 }
 
+// unkept is the row where the desktop recorded a failed check over a read that
+// the approval refused. Go keeps the check before it, as a verification does.
+const unkept = "a check refused with COMPUTER_APPROVAL_NOT_FOUND"
+
 // expected is the recorded row as Go has to answer it, with the differences
 // that are decided.
 func expected(t *testing.T, name string, steps []row, step row) (string, []string, map[string]any) {
@@ -701,7 +705,7 @@ func expected(t *testing.T, name string, steps []row, step row) (string, []strin
 		word = rules.CodeUnavailable
 	}
 	switch {
-	case name == unrecorded:
+	case name == unrecorded, name == unkept:
 		events = slices.DeleteFunc(slices.Clone(events), func(e string) bool { return e == "check" })
 	case reserved[name]:
 		word = "ok"
@@ -778,6 +782,12 @@ func TestFolderRows(t *testing.T) {
 				if c.Name == unrecorded {
 					if answer.outcome.Status != service.Unknown {
 						t.Fatal(at, "is not unknown", answer.outcome)
+					}
+					step.D = before
+				}
+				if c.Name == unkept {
+					if answer.outcome.Status != service.Refused || step.D == before {
+						t.Fatal(at, "is not a refusal that the desktop recorded", answer.outcome)
 					}
 					step.D = before
 				}

@@ -131,7 +131,9 @@ Decided differences:
 - A read that the approval does not let through, because none is published, it
   ended or it does not cover the folder, answers `SETTINGS_UNAVAILABLE`: the
   folder was not looked into. The desktop answered `WORKSPACE_READ_FAILED`, which
-  sent the owner to a folder with nothing wrong. A time-out, a lost answer and a
+  sent the owner to a folder with nothing wrong. A check records nothing then and
+  keeps the one before it, as a verification does; the desktop recorded a failed
+  check. A time-out, a lost answer and a
   helper that failed are still failed reads.
 - A path that the owner excluded answers `WORKSPACE_PATH_EXCLUDED`, in a list, a
   search, the preview of an edit and the file of a read-only task. It withdraws

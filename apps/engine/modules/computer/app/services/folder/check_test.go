@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
 
@@ -39,6 +41,25 @@ func TestAFailedMeasurementRecordsNoCheck(t *testing.T) {
 	expect(t, must[*CheckResult](t)(s.Check(context.Background(), CheckCommand{WorkspaceID: folderA})).Outcome, Refused, rules.CodeReadFailed)
 	if len(w.calls) != 0 {
 		t.Fatal(w.calls)
+	}
+}
+
+// A read that the approval refused says nothing about the folder: the check that
+// passed before it stays as it was.
+func TestARefusedApprovalKeepsTheLastCheck(t *testing.T) {
+	ctx := context.Background()
+	for refused, shown := range map[string]string{
+		"COMPUTER_APPROVAL_NOT_FOUND": rules.CodeUnavailable, "AUTHORITY_EXPIRED": rules.CodeUnavailable, rules.CodePathExcluded: rules.CodePathExcluded,
+	} {
+		w, s := opened(t, "ready")
+		expect(t, must[*CheckResult](t)(s.Check(ctx, CheckCommand{WorkspaceID: folderA})).Outcome, Done, "")
+		before := string(document.File(w.doc))
+		w.now = w.now.Add(time.Minute)
+		w.failed = &rules.Failure{Code: refused}
+		expect(t, must[*CheckResult](t)(s.Check(ctx, CheckCommand{WorkspaceID: folderA})).Outcome, Refused, shown)
+		if w.called("check") != 1 || string(document.File(w.doc)) != before {
+			t.Error(refused, w.calls)
+		}
 	}
 }
 

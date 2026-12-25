@@ -140,6 +140,13 @@ var Causes = Table{
 	Fallback: CodeReadFailed,
 }
 
+// Unapproved reports a read that the approval refused before it began: nothing
+// was learned about the folder.
+func Unapproved(code string) bool {
+	shown := Reads.Code(code)
+	return shown == CodeUnavailable || shown == CodePathExcluded
+}
+
 // Withdraws reports an inspection refusal after which the folder's saved check
 // no longer describes it.
 func Withdraws(code string) bool {
