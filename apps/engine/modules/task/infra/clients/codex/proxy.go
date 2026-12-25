@@ -1,6 +1,7 @@
 package codex
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -21,7 +22,8 @@ type proxy struct {
 	ws           *websocket
 	once         sync.Once
 	lost         atomic.Bool
-	// oversized says that the connection was lost to a message over the bound.
+	// oversized says that the connection was lost to an answer over the bound, to
+	// the request that was open. Any other message over it only ends the connection.
 	oversized atomic.Bool
 	epoch     atomic.Uint64
 	done      chan struct{}
@@ -188,7 +190,8 @@ func (p *proxy) receive() {
 	for {
 		raw, err := p.ws.receive()
 		if err != nil {
-			p.oversized.Store(errors.Is(err, errOversize))
+			var over oversize
+			p.oversized.Store(errors.As(err, &over) && p.answers(over.head))
 			p.fail()
 			return
 		}
@@ -270,6 +273,24 @@ func (p *proxy) receive() {
 		}
 		ch <- reply{value: out}
 	}
+}
+
+// answers reports that head begins the result of the open request: its id and
+// then the result, as Codex writes an answer. Anything else is not known to be one.
+func (p *proxy) answers(head []byte) bool {
+	d := json.NewDecoder(bytes.NewReader(head))
+	d.UseNumber()
+	var said [4]json.Token
+	for i := range said {
+		token, err := d.Token()
+		if err != nil {
+			return false
+		}
+		said[i] = token
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.pending != nil && said == [4]json.Token{json.Delim('{'), "id", json.Number(strconv.FormatUint(p.pendingID, 10)), "result"}
 }
 func rpcID(raw json.RawMessage) bool {
 	var s string

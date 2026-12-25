@@ -59,8 +59,9 @@ func TestMeasuredControlsTravelBesideTheSavedFacts(t *testing.T) {
 	}
 	// The same measurement again, and an input that says nothing, owe nothing.
 	m.read(recorded(message))
-	m.read(recorded(""))
-	m.read(Asked{Kind: "codexHostFailure", Input: []byte(`{"failure":"unreachable"}`)})
+	if m.read(recorded("")) != nil || m.read(Asked{Kind: "codexHostFailure", Input: []byte(`{"failure":"unreachable"}`)}) != nil {
+		t.Fatal("an input that says nothing has something to take back")
+	}
 	if m.behind() {
 		t.Fatal("nothing moved")
 	}

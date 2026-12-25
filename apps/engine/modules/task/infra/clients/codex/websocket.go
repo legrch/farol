@@ -21,6 +21,15 @@ var errProtocol = errors.New("CODEX_PROXY_PROTOCOL_INVALID")
 // says what every broken frame says, and can still be told apart.
 var errOversize = fmt.Errorf("%w", errProtocol)
 
+// oversize is that message with its first bytes, no more than headBytes of them:
+// enough to tell what it answers, and nothing that is told or kept.
+type oversize struct{ head []byte }
+
+const headBytes = 256
+
+func (oversize) Error() string { return errOversize.Error() }
+func (oversize) Unwrap() error { return errOversize }
+
 // This is the existing RFC 6455 transport over proxy stdin/stdout, with the
 // vendor /rpc endpoint. It opens no listener/dial path and negotiates no compression.
 type websocket struct {
@@ -182,7 +191,15 @@ func (w *websocket) receive() ([]byte, error) {
 			return nil, protocolError()
 		}
 		if size > maxMessageBytes || op < 8 && size+uint64(message.Len()) > maxMessageBytes {
-			return nil, errOversize
+			if (op == 1) == fragmented || op > 1 {
+				return nil, errOversize
+			}
+			// What comes of its beginning is enough: a stream that ends before that
+			// leaves a head that answers nothing.
+			head := make([]byte, min(size, uint64(max(0, headBytes-message.Len()))))
+			n, _ := io.ReadFull(w.reader, head)
+			message.Write(head[:n])
+			return nil, oversize{message.Bytes()[:min(message.Len(), headBytes)]}
 		}
 		data := make([]byte, int(size))
 		if _, err := io.ReadFull(w.reader, data); err != nil {

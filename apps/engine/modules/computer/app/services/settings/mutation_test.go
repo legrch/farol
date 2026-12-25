@@ -189,6 +189,52 @@ func TestWhatAChangeStatesBesideIsTakenBackOverALostWriter(t *testing.T) {
 	}
 }
 
+// Taking it back is a state of its own, shown once and after it is so: a reader
+// that the change woke before that is told. A change that stated nothing, or is
+// done, adds none.
+func TestTakingBackWhatAChangeStatedIsShownOnce(t *testing.T) {
+	refuse := func(*document.Object) bool { return false }
+	same := func(d *document.Object) (*document.Object, error) { return d, nil }
+	for name, ask := range map[string]func(*testing.T, *Service, ChangeCommand) Outcome{"farol": change, "owner": owned} {
+		s, w := open(t, verified(t))
+		state := func() *SnapshotResult {
+			shown, err := s.Snapshot(t.Context(), SnapshotQuery{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return shown
+		}
+		var over uint64
+		stated := false
+		beside := func() func() {
+			stated = true
+			return func() { stated, over = false, state().Sequence }
+		}
+		before := state().Sequence
+		s.mu.lock()
+		woken := s.changed
+		s.mu.unlock()
+		got := ask(t, s, ChangeCommand{Edit: same, Require: refuse, Beside: beside})
+		if got.Status != Refused || stated || over != before || got.Sequence != before+1 || state().Sequence != got.Sequence {
+			t.Fatal(name, "refused", got.Status, before, over, got.Sequence, state().Sequence)
+		}
+		select {
+		case <-woken:
+		default:
+			t.Fatal(name, "a waiting reader was not woken")
+		}
+		if got = ask(t, s, ChangeCommand{Edit: same, Require: refuse, Beside: func() func() { return nil }}); got.Status != Refused || got.Sequence != before+1 {
+			t.Fatal(name, "nothing was stated", got.Status, got.Sequence)
+		}
+		// The change marks states itself before it is known to be lost.
+		w.publish = errPort
+		got = ask(t, s, ChangeCommand{Edit: narrow, Beside: beside})
+		if got.Status != Unknown || stated || over <= before+1 || got.Sequence <= over || state().Sequence != got.Sequence {
+			t.Fatal(name, "unknown", got.Status, over, got.Sequence, state().Sequence)
+		}
+	}
+}
+
 // Each check a command asks for is kept: one never takes another's place.
 func TestAdmissionKeepsTheDurableCheckOfASettlement(t *testing.T) {
 	s, w := open(t, verified(t))
