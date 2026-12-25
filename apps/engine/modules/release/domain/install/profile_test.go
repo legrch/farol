@@ -1,9 +1,12 @@
 package install
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"os"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -222,5 +225,158 @@ func TestFingerprintMatchesTheStreamedDigest(t *testing.T) {
 	}
 	if Fingerprint([]byte("ab"), []byte("c")) == Fingerprint([]byte("a"), []byte("bc")) {
 		t.Fatal("item boundaries are not bound")
+	}
+}
+
+// The desktop counts a text in code points, so an emoji is one.
+func TestRetainedTextLimitsAreTheDesktops(t *testing.T) {
+	r := retainedFixture(t)
+	set := func(key string) func(string) bool {
+		return func(value string) bool {
+			_, ok := ParseSaved(mutate(t, r.saved, func(v map[string]any) { v[key] = value }))
+			return ok
+		}
+	}
+	start := func(value string) bool {
+		_, ok := ParseSaved(mutate(t, r.saved, func(v map[string]any) { v["helper"].(map[string]any)["processStart"] = value }))
+		return ok
+	}
+	profile := "/Users/owner/profile"
+	adopted := func(value string) bool {
+		var receipt map[string]any
+		if err := json.Unmarshal(r.saved, &receipt); err != nil {
+			t.Fatal(err)
+		}
+		data, err := json.Marshal(map[string]any{"schema": "farol.adopted-baseline/1", "slot": Slot, "userData": profile, "adoptedAt": value, "manifest": receipt["manifest"]})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return AdoptedBaseline(data, profile, candidate())
+	}
+	for _, c := range []struct {
+		name  string
+		admit func(string) bool
+		limit int
+		empty bool
+	}{
+		{"notes", set("notes"), 4096, true},
+		{"handle", set("handle"), 4096, true},
+		{"observedAt", set("observedAt"), 64, true},
+		{"processStart", start, 128, false},
+		{"adoptedAt", adopted, 64, true},
+	} {
+		if c.admit("") != c.empty {
+			t.Errorf("%s: empty admitted = %t", c.name, !c.empty)
+		}
+		for _, full := range []string{strings.Repeat("a", c.limit), strings.Repeat("я", c.limit), strings.Repeat("😀", c.limit)} {
+			if !c.admit(full) {
+				t.Errorf("%s: %d code points in %d bytes refused", c.name, c.limit, len(full))
+			}
+			for _, more := range []string{"a", "я", "😀"} {
+				if c.admit(full + more) {
+					t.Errorf("%s: %d code points admitted", c.name, c.limit+1)
+				}
+			}
+		}
+	}
+}
+
+// releasedRecord is a record as v0.5.29 to v0.5.34 wrote it, from the corpus
+// that the codec's tests read too.
+func releasedRecord(t *testing.T, name string) []byte {
+	t.Helper()
+	data, err := os.ReadFile("../../../../../../tests/fixtures/update-released-records.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var corpus struct{ Parts, Records map[string]json.RawMessage }
+	if err := json.Unmarshal(data, &corpus); err != nil {
+		t.Fatal(err)
+	}
+	words := map[string]string{
+		"<product>": "Farol", "<bundleId>": "io.github.legrch.farol", "<archiveName>": "Farol-0.5.35-darwin-arm64.zip",
+		"<targetCommit>": strings.Repeat("1", 40), "<targetTree>": strings.Repeat("2", 64),
+		"<targetBuildId>": strings.Repeat("3", 64), "<targetDigest>": strings.Repeat("4", 64),
+		"<sourceBuildId>": strings.Repeat("5", 64), "<sourceDigest>": strings.Repeat("6", 64),
+		"<archiveDigest>": strings.Repeat("7", 64), "<operationId>": strings.Repeat("8", 32),
+		"<downloadId>": strings.Repeat("9", 32), "<handle>": "/fixture/archive.zip",
+	}
+	blank := regexp.MustCompile(`"<[A-Za-z]+>"`)
+	var fill func([]byte) []byte
+	fill = func(raw []byte) []byte {
+		return blank.ReplaceAllFunc(raw, func(found []byte) []byte {
+			key := string(found[1 : len(found)-1])
+			if part, ok := corpus.Parts[key]; ok {
+				return fill(part)
+			}
+			if words[key] == "" {
+				t.Fatalf("nobody fills %s", key)
+			}
+			return []byte(`"` + words[key] + `"`)
+		})
+	}
+	raw, ok := corpus.Records[name]
+	if !ok {
+		t.Fatalf("the corpus has no %q", name)
+	}
+	var line bytes.Buffer
+	if err := json.Compact(&line, fill(raw)); err != nil {
+		t.Fatal(err)
+	}
+	return append(line.Bytes(), '\n')
+}
+
+func TestReleasedRecordsAreAdmittedAndARepeatedKeyIsNot(t *testing.T) {
+	receipt, journal := releasedRecord(t, "receipt, completed"), releasedRecord(t, "journal, completed")
+	saved, ok := ParseSaved(receipt)
+	if !ok {
+		t.Fatal("a released receipt was refused")
+	}
+	// The helper before the Go one sorted its keys, as a map is written here.
+	if !JournalAdmitted(journal, saved) || !JournalAdmitted(mutate(t, journal, func(map[string]any) {}), saved) {
+		t.Fatal("a released journal was refused")
+	}
+	profile := "/Users/owner/profile"
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(receipt, &fields); err != nil {
+		t.Fatal(err)
+	}
+	baseline := []byte(`{"schema":"farol.adopted-baseline/1","slot":"` + Slot + `","userData":"` + profile + `","manifest":` + string(fields["manifest"]) + `,"adoptedAt":""}`)
+	newer := Manifest{Version: "0.5.36", BuildVersion: "91"}
+	// The desktop refuses bytes that are not UTF-8. It takes half of a surrogate
+	// pair, which Go would replace, so this reader refuses that too.
+	for name, notes := range map[string]string{"not UTF-8": "\xff", "half of a pair": `\ud83d`, "the other half": `\ude00`} {
+		if _, ok := ParseSaved(bytes.Replace(receipt, []byte("A clearer Setup."), []byte(notes), 1)); ok {
+			t.Errorf("notes with %s admitted", name)
+		}
+	}
+	firstKey := regexp.MustCompile(`\{"([A-Za-z])([A-Za-z0-9]*)":`)
+	for _, record := range []struct {
+		name    string
+		data    []byte
+		objects int
+		admit   func([]byte) bool
+	}{
+		{"receipt", receipt, 6, func(b []byte) bool { _, ok := ParseSaved(b); return ok }},
+		{"journal", journal, 3, func(b []byte) bool { return JournalAdmitted(b, saved) }},
+		{"baseline", baseline, 2, func(b []byte) bool { return AdoptedBaseline(b, profile, newer) }},
+	} {
+		if !record.admit(record.data) {
+			t.Fatalf("%s refused before it was damaged", record.name)
+		}
+		text := string(record.data)
+		objects := firstKey.FindAllStringSubmatchIndex(text, -1)
+		if len(objects) != record.objects {
+			t.Fatalf("%s has %d objects, want %d", record.name, len(objects), record.objects)
+		}
+		for _, at := range objects {
+			first, rest := text[at[2]:at[3]], text[at[4]:at[5]]
+			for _, key := range []string{first + rest, fmt.Sprintf(`\u%04x`, first[0]) + rest} {
+				twice := text[:at[0]+1] + `"` + key + `":null,` + text[at[0]+1:]
+				if record.admit([]byte(twice)) {
+					t.Errorf("%s: %s twice at byte %d was admitted", record.name, key, at[0])
+				}
+			}
+		}
 	}
 }

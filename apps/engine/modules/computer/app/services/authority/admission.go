@@ -115,10 +115,10 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 		result.Held = held
 		return s.refused(ctx, codeTransition)
 	}
-	defer release(Released{})
-	// The first look named the refusal without the reservation. A start or an
-	// Agent admission may have run whole since, and a Quit begun, so the facts
-	// are judged again now that no other holder can move them.
+	defer release()
+	// The first look named the refusal without the reservation. A start may have
+	// run whole since, and a Quit begun, so the facts are judged again now that
+	// no other holder can move them.
 	if s.deps.Desktop.Closed() {
 		return s.refused(ctx, codeTransition)
 	}
@@ -303,7 +303,7 @@ func (s *Service) reserve(ctx context.Context) *ReserveResult {
 	granted := false
 	defer func() {
 		if !granted {
-			release(Released{})
+			release()
 		}
 	}()
 	if s.deps.Desktop.Closed() {
@@ -328,7 +328,7 @@ func (s *Service) reserve(ctx context.Context) *ReserveResult {
 	}
 	granted = true
 	both := func() {
-		defer release(Released{})
+		defer release()
 		free()
 	}
 	return &ReserveResult{Outcome: s.answer(ctx, Done, ""), Release: both}
@@ -353,7 +353,7 @@ type ReservePublicationResult struct {
 func (s *Service) ReservePublication(ctx context.Context, _ ReservePublicationCommand) (*ReservePublicationResult, error) {
 	ctx = context.WithoutCancel(ctx)
 	release, held := s.try(AuthorityChange, "")
-	free := func() { release(Released{}) }
+	free := func() { release() }
 	switch {
 	// Asked under the reservation, where no start can begin any more. A start that
 	// saves a key first runs under the reservation of that change.

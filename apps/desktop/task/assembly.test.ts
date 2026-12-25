@@ -28,7 +28,6 @@ vi.mock("./turns", async (original) => {
 });
 
 import { createDesktopFacts, measureFacts } from "../host/facts";
-import { agentCells } from "../host/state";
 import type { ProductTaskAgent } from "../../../src/modules/chat/contract/product-task";
 import { assembleTasks, type TaskAssemblyPorts } from "./assembly";
 import { fakeRegistry } from "../../../tests/support/tasks";
@@ -49,14 +48,11 @@ function fixture(registry = fakeRegistry({ closed: true })) {
     throw new Error("UNEXPECTED_PORT");
   };
   const ports = {
-    agent: agentCells(),
     desktopGoCore: () => ({ liveTasks: registry }),
     env: {},
-    statePaths: unused,
     demoMode: false,
     expectedTasks: [],
     runtimeTasks: () => undefined,
-    buildIdentity: { buildId: "build", version: "1.0.0" },
     window: () => ({
       webContents: {
         send: (channel: string) => {
@@ -163,7 +159,7 @@ describe("task assembly", () => {
       workspaceEnforcement: "not_applicable",
       resultAvailable: false,
     };
-    await tasks.taskOwner.observe(ref, { agentStart: running });
+    await tasks.taskOwner.observe(ref, { agent: running });
     await facts.changed();
     expect(pushed.at(-1)).toBe(true);
     await tasks.taskOwner.observe(ref, {

@@ -16,18 +16,17 @@ type ObserveCommand struct {
 	// Conversation is where the conversation is, empty for none. The caller sends
 	// only an address its own URL parser accepted: the domain's rule is looser.
 	Conversation *string
-	// AgentStart starts an Agent; Agent replaces what is known of one.
-	AgentStart, Agent *registry.AgentSummary
-	Context           *registry.ContextSummary
+	// Agent replaces what is known of the Agent an earlier version gave the task.
+	Agent   *registry.AgentSummary
+	Context *registry.ContextSummary
 }
 
 type ObserveResult struct{ Change }
 
-// Observe records a fact. Only the start of an Agent is new work: it takes the
-// lease, and a drained service refuses it.
+// Observe records a fact. None is new work: it takes no lease, and a drained
+// service still records it.
 func (s *Service) Observe(ctx context.Context, cmd ObserveCommand) (*ObserveResult, error) {
-	start := cmd.AgentStart != nil
-	next, err := s.apply(ctx, change{leased: start, drained: !start, transition: of(cmd.ID, cmd.TurnID, cmd.transition)})
+	next, err := s.apply(ctx, change{drained: true, transition: of(cmd.ID, cmd.TurnID, cmd.transition)})
 	if err != nil {
 		return nil, err
 	}
@@ -38,7 +37,7 @@ func (cmd ObserveCommand) transition(r registry.Registry) (registry.Registry, er
 	facts := 0
 	for _, set := range []bool{
 		cmd.Opened != nil, cmd.Activity != nil, cmd.Conversation != nil,
-		cmd.AgentStart != nil, cmd.Agent != nil, cmd.Context != nil,
+		cmd.Agent != nil, cmd.Context != nil,
 	} {
 		if set {
 			facts++
@@ -53,8 +52,6 @@ func (cmd ObserveCommand) transition(r registry.Registry) (registry.Registry, er
 		return r.Observe(cmd.ID, *cmd.Activity)
 	case cmd.Conversation != nil:
 		return r.SetConversation(cmd.ID, *cmd.Conversation)
-	case cmd.AgentStart != nil:
-		return r.StartAgent(cmd.ID, *cmd.AgentStart)
 	case cmd.Agent != nil:
 		return r.SetAgent(cmd.ID, *cmd.Agent)
 	}

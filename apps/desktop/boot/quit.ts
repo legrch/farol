@@ -52,9 +52,6 @@ export function armQuit(
     installedUpdates: done.installedUpdates,
     operationsLog: done.openedOperationsStore,
     stagingCleanups: cells.chatTask.stagingCleanups,
-    takeAgentCheck: cells.agent.check.take,
-    takeProductAgent: cells.agent.session.take,
-    takePersistedProductAgentExpiry: cells.agent.expiry.take,
     hostCheckClients: cells.work.hostCheckClients,
     desktopGoCore: cells.desk.goCore.get,
     stopTaskAdmission: () => {

@@ -82,7 +82,6 @@ export type RuntimeStatusPorts = Readonly<{
   /** The fenced document main can still settle, or null; read afresh. */
   credentialRecovery: () => CredentialRecovery | null;
   chatGptConversationState: () => unknown;
-  productAgentCapabilityAvailable: () => boolean;
   currentWindowState: () => WindowState;
 }>;
 
@@ -118,7 +117,6 @@ export function createRuntimeStatus(ports: RuntimeStatusPorts) {
     connectionRuntime,
     credentialRecovery,
     chatGptConversationState,
-    productAgentCapabilityAvailable,
     currentWindowState,
   } = ports;
 
@@ -176,7 +174,7 @@ export function createRuntimeStatus(ports: RuntimeStatusPorts) {
       chatgptConversationState: chatGptConversationState(),
       updateChannel: buildIdentity.updateChannel,
       nativeFilesystem: true,
-      nativeAgent: productAgentCapabilityAvailable(),
+      nativeAgent: false,
       // The fixed Git verifiers exist only in the explicit legacy build.
       gitVerificationAvailable: compiledGoCore === null,
       liveProvider: false,

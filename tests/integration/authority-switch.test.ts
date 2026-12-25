@@ -123,7 +123,6 @@ async function desktop() {
     const authority = createDesktopAuthority({
       link: () => core?.documents ?? null,
       facts,
-      agentRunning: () => state.agent,
       warn: () => undefined,
     });
     const commands = createAuthorityCommands({
@@ -224,26 +223,20 @@ describe("a change of the authority over the real core", () => {
     await expect(d.caller().rename("Yes")).resolves.toMatchObject({ ok: true });
   });
 
-  it("is refused under an Agent's admission, which says what runs after it", async () => {
+  it("is refused while an update holds the authority, and made after it", async () => {
     const d = await desktop();
-    const held = await d.caller().hold("agent");
+    const held = await d.caller().hold("update");
     if (!held.held) throw new Error(held.code);
     await expect(d.caller().rename("No")).resolves.toMatchObject({
       ok: false,
       error: "AUTHORITY_CHANGE_IN_PROGRESS",
     });
-    await expect(d.caller().hold("agent")).resolves.toMatchObject({
+    await expect(d.caller().hold("update")).resolves.toMatchObject({
       held: false,
       status: "refused",
-      heldBy: "agent-admission",
+      heldBy: "authority-change",
     });
-    // The admission ended with an Agent that runs: no moment is between.
-    d.state.agent = true;
     await held.release();
-    await expect(d.caller().rename("No")).resolves.toMatchObject({
-      error: "CODEX_HOST_TASK_IN_PROGRESS",
-    });
-    d.state.agent = false;
     await expect(d.caller().rename("Yes")).resolves.toMatchObject({ ok: true });
   });
 
@@ -254,7 +247,7 @@ describe("a change of the authority over the real core", () => {
     await expect(d.caller().rename("No")).resolves.toMatchObject({
       error: "AUTHORITY_CHANGE_IN_PROGRESS",
     });
-    const refused = await d.caller().hold("agent");
+    const refused = await d.caller().hold("check");
     expect(refused.held).toBe(false);
     const held = await d.caller().hold("update");
     if (!held.held) throw new Error(held.code);
@@ -332,7 +325,7 @@ describe("a change of the authority over the real core", () => {
 
   it("is closed in the next core until that one is told, and nothing is held there", async () => {
     const d = await desktop();
-    const held = await d.caller().hold("agent");
+    const held = await d.caller().hold("update");
     expect(held.held).toBe(true);
     await d.stop();
     await expect(d.caller().rename("No")).resolves.toMatchObject({
@@ -346,7 +339,7 @@ describe("a change of the authority over the real core", () => {
     });
     d.state.opened = true;
     // The hold ended with the core that had it.
-    await expect(d.caller().hold("agent")).resolves.toMatchObject({
+    await expect(d.caller().hold("update")).resolves.toMatchObject({
       held: true,
     });
     if (held.held) await held.release();

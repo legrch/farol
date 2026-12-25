@@ -23,10 +23,6 @@ export function collectFromContext(
       installedUpdates: context.installedUpdates,
       coreCloseReserveMs: 0,
       stagingCleanups: createCleanups(),
-      takeAgentCheck: () => take(context, "activeCodexAgentCheck"),
-      takeProductAgent: () => take(context, "activeProductAgentSession"),
-      takePersistedProductAgentExpiry: () =>
-        take(context, "persistedProductAgentExpiry"),
       hostCheckClients: context.hostCheckClients,
       told: async () => true,
       toldQuitBudgetMs: 2_000,

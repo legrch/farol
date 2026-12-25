@@ -192,6 +192,10 @@ describe("originalPredecessorSettingsReadable", () => {
     // its optional keepsStopping and then its optional accessHeld, never
     // stored either, nor is the third value that accessHeld then got, nor the
     // optional accessStays beside it.
+    // 2026-12-25: the only change since the previous hash writes the stored
+    // agentVerification of codex.ts as one strict object instead of a strict
+    // object extended by verifiedAt. The members and their validators are the
+    // same, so no stored validator, default or dependency changed.
     const closure = [
       "scalar.ts",
       "workspace.ts",
@@ -208,7 +212,7 @@ describe("originalPredecessorSettingsReadable", () => {
       )
       .join("");
     expect(createHash("sha256").update(closure).digest("hex")).toBe(
-      "b5403cf936414b21dfb563bf812111bdada0d59308d9696be173530bbfca56d9",
+      "00267db6a86067df2896793b190a2f137f9af44719dcdc5a1e6f8e5e674f0389",
     );
     const continuity = readFileSync(
       new URL(

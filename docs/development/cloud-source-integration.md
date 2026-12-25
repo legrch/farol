@@ -48,26 +48,12 @@ the native scope still runs every suite in `nativeLockFiles`, including those
 Cloud also runs. A change to `src/pkg/lock`, the promotion lease, the execution
 fence or the MCP lifetime lock needs that native run.
 
-## Computer helper on Linux
-
-The reviewed workspace helper (`resources/native/safe_open.py`) exchanges names
-with macOS `renameatx_np` and runs under Apple's attested interpreter. Its bytes
-and digest do not change for Linux. Tests there hand the client, through its
-`attestInterpreter` option, the stand-in `tests/support/linuxhelper.py`: it runs
-only the pinned bytes with `/usr/bin/python3` and answers `renameatx_np` with
-`renameat2`. It refuses to load on macOS and no application bundle reaches
-`tests/`. Python 3.11 and later print a deprecation warning when the helper
-imports `sre_parse`, and the production adapter deliberately refuses any stderr;
-the stand-in silences that one import and nothing else. A green Linux run says
-nothing about Apple's interpreter or the macOS exchange, so the native scope
-still runs every suite in `nativeHelperFiles`.
+## Host resources
 
 Required resources differ: Darwin APIs, the fixed `/private/tmp` connector
 route, the release producer's fixed trusted Node paths, and Apple's Python are
 distinct conditions. Shell activation does not authenticate those resources. Do
-not suppress the product's stderr refusal, relax interpreter attestation or
-widen supported product dependencies to make a fixture pass. Go-aware normal
-file/search operations do not select that legacy helper.
+not widen supported product dependencies to make a fixture pass.
 
 ## Independent Shell qualification
 

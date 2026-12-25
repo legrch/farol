@@ -22,7 +22,6 @@
 {"name":"host.clear-codex-tasks","changes":true,"drained":false,"refusals":["","","CONNECTOR_STOP_REQUIRED","CONNECTOR_STOP_REQUIRED","CODEX_HOST_TASK_IN_PROGRESS","CODEX_HOST_TASK_IN_PROGRESS","CODEX_HOST_TASK_IN_PROGRESS","CODEX_HOST_TASK_IN_PROGRESS"]},
 {"name":"host.remove-codex","changes":true,"drained":false,"refusals":["","","CONNECTOR_STOP_REQUIRED","CONNECTOR_STOP_REQUIRED","","","CONNECTOR_STOP_REQUIRED","CONNECTOR_STOP_REQUIRED"]},
 {"name":"host.run-codex-smoke","changes":false,"drained":false,"refusals":["","","","","","","",""]},
-{"name":"host.run-codex-agent-check","changes":false,"drained":false,"refusals":["","","","","","","",""]},
 {"name":"host.run-route-b-check","changes":false,"drained":false,"refusals":["","","","","","","",""]},
 {"name":"connector.select-client","changes":false,"drained":false,"refusals":["","","","","","","",""]},
 {"name":"connector.discover-client","changes":false,"drained":false,"refusals":["","","","","","","",""]},

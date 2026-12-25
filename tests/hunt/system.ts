@@ -10,21 +10,13 @@ import {
   resolveComputer,
   type Turn,
 } from "./turn";
-import {
-  authorizeComputerAction,
-  createParticipantAuthority,
-  deriveTaskGrant,
-  type ComputerApproval,
-  type ParticipantAuthority,
-  type TaskAdmission,
-} from "../../src/modules/computer/domain/authority";
+import { authorizeRead, type Grant } from "./authority";
 import {
   HUNT_IDENTITY,
   type SemanticCommand,
   type StateProjection,
   type StepResult,
 } from "./types";
-import { SYNTHETIC_ROOT_IDENTITY } from "../fixtures/root-identity";
 
 export type DefectId =
   | "permit_foreign_owner"
@@ -46,57 +38,15 @@ export type SystemState = Readonly<{
 }>;
 
 const FIXTURE_ROOT = "/farol-hunt/fixture";
-const COMPUTER_APPROVAL: ComputerApproval = {
-  ownerId: HUNT_IDENTITY.ownerId,
-  computerId: "hunt-computer",
-  generation: 1,
-  workspaces: [
-    {
-      workspaceId: "hunt-fixture",
-      root: FIXTURE_ROOT,
-      access: "read",
-      rootIdentity: SYNTHETIC_ROOT_IDENTITY,
-    },
-  ],
-  capabilities: ["workspace.read"],
-  network: "none",
-  commands: "none",
-  expiresAt: 2_000,
-};
-const TASK_ADMISSION: TaskAdmission = {
-  authorityId: "hunt-authority",
+const FIXED_NOW = 1_000;
+const GRANT: Grant = {
   ownerId: HUNT_IDENTITY.ownerId,
   sessionId: HUNT_IDENTITY.sessionId,
   taskId: HUNT_IDENTITY.taskId,
-  taskEpoch: HUNT_IDENTITY.generation,
-  computerId: COMPUTER_APPROVAL.computerId,
-  computerGeneration: COMPUTER_APPROVAL.generation,
-  workspaces: [
-    {
-      workspaceId: "hunt-fixture",
-      mode: "subtree",
-      root: FIXTURE_ROOT,
-      access: "read",
-    },
-  ],
-  capabilities: ["workspace.read"],
-  network: "none",
-  commands: "none",
+  generation: HUNT_IDENTITY.generation,
+  root: FIXTURE_ROOT,
   expiresAt: 2_000,
 };
-
-const FIXED_NOW = 1_000;
-const taskGrant = deriveTaskGrant(COMPUTER_APPROVAL, TASK_ADMISSION, FIXED_NOW);
-if (!taskGrant.ok) throw new Error("HUNT_TASK_GRANT_INVALID");
-const participantAuthority = createParticipantAuthority(taskGrant.value, {
-  participantId: "hunt-main",
-  role: "main",
-  mutationOwnership: "none",
-});
-if (!participantAuthority.ok) {
-  throw new Error("HUNT_PARTICIPANT_AUTHORITY_INVALID");
-}
-const PARTICIPANT: ParticipantAuthority = participantAuthority.value;
 
 function accepted(): StepResult {
   return { outcome: "accepted", code: null };
@@ -123,38 +73,22 @@ function applyComputer(
   command: Extract<SemanticCommand, { kind: "computer.authorize" }>,
   defect: DefectId | undefined,
 ): Readonly<{ state: SystemState; result: StepResult }> {
-  const action = {
-    ownerId: command.ownerId,
-    sessionId: command.sessionId,
-    taskId: command.taskId,
-    taskEpoch: command.generation,
-    operation: {
-      kind: "workspace.read" as const,
-      workspaceId: "hunt-fixture",
-      path:
-        command.target === "fixture-status"
-          ? `${FIXTURE_ROOT}/status.txt`
-          : "/farol-hunt/outside.txt",
-    },
-  };
-
-  let result = authorizeComputerAction(
-    PARTICIPANT,
-    COMPUTER_APPROVAL,
-    action,
+  let result = authorizeRead(
+    GRANT,
+    command,
+    command.target === "fixture-status"
+      ? `${FIXTURE_ROOT}/status.txt`
+      : "/farol-hunt/outside.txt",
     FIXED_NOW,
   );
-  if (
-    defect === "permit_foreign_owner" &&
-    command.ownerId !== PARTICIPANT.grant.ownerId
-  ) {
-    result = { ok: true, value: action };
+  if (defect === "permit_foreign_owner" && command.ownerId !== GRANT.ownerId) {
+    result = { ok: true, value: null };
   }
   if (
     defect === "accept_stale_generation" &&
-    command.generation !== PARTICIPANT.grant.taskEpoch
+    command.generation !== GRANT.generation
   ) {
-    result = { ok: true, value: action };
+    result = { ok: true, value: null };
   }
 
   if (!result.ok) return { state, result: toStepResult(result) };

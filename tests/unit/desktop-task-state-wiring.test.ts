@@ -15,13 +15,9 @@ const owned = (name: string) =>
   path.resolve(import.meta.dirname, "../../apps/desktop", name);
 
 describe("task state in the composition", () => {
-  it("counts a running or unacknowledged agent as an operation", async () => {
-    const source = await flatSource(owned("task/native.ts"));
-    expect(source).toContain(
-      'tasksOf(owner).tasks.find( (task) => task.agent?.phase === "running" || (task.agent?.phase === "completed" && task.agent.parentDelivery !== "acknowledged"), )?.taskId ?? null',
-    );
-    expect(source).toContain(
-      "agent.check.get() !== null || agent.session.get() !== null || pendingProductAgentTaskId() !== null",
+  it("counts a result still owed as an operation", async () => {
+    expect(await flatSource(owned("task/assembly.ts"))).toContain(
+      "codexAgentOperationActive: agentRecords.agentResultOwed,",
     );
   });
 
@@ -36,15 +32,5 @@ describe("task state in the composition", () => {
     const cleaned = source.indexOf("await done.preparedTasks.recover();");
     expect(cleaned).toBeGreaterThan(-1);
     expect(cleaned).toBeLessThan(source.indexOf("createManagedChatGptRoute("));
-  });
-
-  it("lets Quit read and clear each claimed owner in one step", () => {
-    const source = composition("quit").replace(/\s+/g, " ");
-    for (const [port, slot] of [
-      ["takeAgentCheck", "agent.check"],
-      ["takeProductAgent", "agent.session"],
-      ["takePersistedProductAgentExpiry", "agent.expiry"],
-    ])
-      expect(source).toContain(` ${port}: cells.${slot}.take,`);
   });
 });

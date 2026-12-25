@@ -24,12 +24,8 @@ export type HoldKind = ComputerAuthorityHold["kind"];
 /** Work that excludes a change, until it is released. */
 export type Held = Readonly<{
   held: true;
-  /**
-   * Ends the hold; a second call does nothing. The end of an Agent's admission
-   * says whether an Agent runs now, and Go takes a missing answer as one that
-   * does.
-   */
-  release: (agentRunning?: boolean) => Promise<void>;
+  /** Ends the hold; a second call does nothing. */
+  release: () => Promise<void>;
   /** Of an update: whether a task handed off to Codex is unfinished. */
   handedOff?: HandedOff;
 }>;
@@ -71,14 +67,11 @@ export async function changeAuthority(
   );
 }
 
-async function released(
-  link: AuthorityLink,
-  body: Readonly<{ id: string; agentRunning?: boolean }>,
-): Promise<void> {
+async function released(link: AuthorityLink, id: string): Promise<void> {
   for (;;) {
     const reply = await link.ask<ComputerAuthorityReleased>(
       "computer.authority.release",
-      body,
+      { id },
       { body: "ComputerAuthorityRelease", answer: "ComputerAuthorityReleased" },
       { effect: true, timeoutMs: holdMillis },
     );
@@ -92,11 +85,7 @@ async function released(
 // The end of one granted hold.
 function releaseOf(link: AuthorityLink, id: string): Held["release"] {
   let ended: Promise<void> | undefined;
-  return (agentRunning) =>
-    (ended ??= released(link, {
-      id,
-      ...(agentRunning === undefined ? {} : { agentRunning }),
-    }));
+  return () => (ended ??= released(link, id));
 }
 
 /**

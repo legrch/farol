@@ -1,12 +1,11 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { createRouteBTaskLifecycle } from "../../apps/desktop/runtime/lifecycle";
 import { createTaskCommands } from "../../apps/desktop/task/command";
 import { TaskMutationGate } from "../../apps/desktop/task/gate";
-import { PrivateProductAgentStore } from "../../apps/desktop/task/inputs";
-import { productAgentAssignmentBinding } from "../../apps/desktop/task/summary";
+import { createAgentRecords } from "../../apps/desktop/task/agent";
 import { createTaskSurface } from "../../apps/desktop/task/surface";
 import { activationObligations } from "../../apps/desktop/update/obligations";
 import {
@@ -16,19 +15,16 @@ import {
   writeLiveTasks,
 } from "../support/tasks";
 import type { ProductTask } from "../../src/modules/chat/contract/product-task";
-import { ProductSettingsSchema } from "../../src/pkg/product-settings/contract";
 
 // Every change of the live tasks against a save that fails, as the desktop sees
 // it: a save that did not happen is refused (`TASK_STATE_UNAVAILABLE`), and one
 // that cannot be shown to have happened is unknown and ends further changes.
 // Each row states what is shown, what the file holds and what an update would
-// be told. The owner, the Agent input store, the surface, commands, turn and
-// close lifecycles and the obligations reader are the production ones; the
-// registry is the tests' fake of the Go one, and only the window, the route,
-// the settings and the Agent run are scripted. How Go classifies a failing
-// filesystem call is `apps/engine/modules/task/infra/repos/registry`'s tests'.
+// be told. The owner, the Agent record, the surface, commands, turn and close
+// lifecycles and the obligations reader are the production ones; the registry
+// is the tests' fake of the Go one, and only the window and the route are
+// scripted. How Go classifies a failing filesystem call is `apps/engine/modules/task/infra/repos/registry`'s tests'.
 
-const stamp = "2026-09-18T16:00:00.000Z";
 const points = ["not saved", "not confirmed"] as const;
 type Point = (typeof points)[number];
 const unconfirmed = (point: Point) => point === "not confirmed";
@@ -64,107 +60,6 @@ function task(
   };
 }
 
-const workspaceId = "00000000-0000-4000-8000-000000000001";
-const buildId = "5".repeat(64);
-
-// The owner's settings under which `task.start-agent` admits a native Agent:
-// host, live check and Agent check all of this build, over one verified
-// workspace.
-function agentSettings() {
-  const executableSha256 = "1".repeat(64);
-  const schemaSha256 = "3".repeat(64);
-  const host = { executableSha256, schemaSha256, verifiedAt: stamp };
-  const step = {
-    visited: false,
-    skipped: false,
-    configured: false,
-    reachable: "unknown",
-    verified: null,
-    needsAction: null,
-    unavailable: null,
-    outcomeUnknown: false,
-  };
-  return ProductSettingsSchema.parse({
-    schema: 1,
-    revision: 1,
-    general: {
-      openAtLaunch: "browser",
-      sidebarDefault: "full",
-      activityDetail: "summary",
-    },
-    computer: {
-      computerId: "00000000-0000-4000-8000-000000000010",
-      generation: 7,
-      name: "This Mac",
-      workspaces: [
-        {
-          workspaceId,
-          root: "/workspace/approved",
-          label: "Primary",
-          access: "read",
-          excludedPaths: [],
-        },
-      ],
-    },
-    nativeHosts: {
-      generation: 1,
-      codex: {
-        ...host,
-        executablePath: "/usr/local/bin/codex",
-        version: "1.0.0",
-        protocol: "codex-app-server/v2",
-        liveVerification: {
-          ...host,
-          model: "gpt-6-astra",
-          buildId,
-          dynamicTool: "farol_ping",
-        },
-        agentVerification: {
-          ...host,
-          model: "gpt-6-astra",
-          buildId,
-          workspaceId,
-          computerGeneration: 7,
-          transport: "codex-native-agent/spawn-prompt-sha256-v1",
-          authorityRole: "agent",
-          hostRole: null,
-          delegationDigest: "7".repeat(64),
-          parentThreadSha256: "8".repeat(64),
-          childThreadSha256: "9".repeat(64),
-          boundedRunning: true,
-          modelTurnsSubmitted: 1,
-          fallbackAllowed: false,
-          descendantCount: 0,
-          resultRefProtocol: "codex-app-server",
-          resultRetention: "durable",
-          parentDelivery: "acknowledged",
-          workspaceEnforcement: "verified",
-        },
-      },
-    },
-    setup: {
-      journey: { currentStep: "verify", dismissed: false },
-      chatgpt: step,
-      computer: {
-        ...step,
-        reachable: "reachable",
-        verified: {
-          profile: "farol",
-          configRevision: 7,
-          workspaceId,
-          runtimeGeneration: "next-1",
-          buildId,
-          protocol: "next-1",
-          verifiedAt: stamp,
-        },
-      },
-      connect: step,
-      hosts: step,
-      verify: step,
-    },
-  });
-}
-
 async function build(seed: ProductTask[]) {
   const userData = await fs.mkdtemp(path.join(os.tmpdir(), "farol-faults-"));
   roots.push(userData);
@@ -181,10 +76,6 @@ async function build(seed: ProductTask[]) {
     turns: new Map(),
   };
 
-  const inputs = new PrivateProductAgentStore({
-    root: path.join(userData, "farol-state", "agent-inputs"),
-  });
-  const executeProductAgent = vi.fn();
   const routes = new Map<string, never>();
   const surface = createTaskSurface<
     Readonly<{ ok: boolean; error?: string; selectedTaskId?: string | null }>
@@ -225,9 +116,6 @@ async function build(seed: ProductTask[]) {
     ports: {
       liveTaskRoutes: routes,
       publishTasksState: () => surface.publishTasksState(),
-      agentStartRolledBack: async (taskId) => {
-        await inputs.remove(taskId).catch(() => undefined);
-      },
     },
   });
   const route = {
@@ -247,7 +135,6 @@ async function build(seed: ProductTask[]) {
     holdMutations: () => null,
     admissionReady: () => true,
     openTask: async () => ({ ok: false, code: "TASK_ROUTE_BUSY" }),
-    removeAgentInput: async () => undefined,
     removeTask: (taskId) => {
       const task = owner.ref(taskId);
       return task
@@ -279,24 +166,15 @@ async function build(seed: ProductTask[]) {
     setSection: () => undefined,
     setShellOverlay: () => undefined,
     setSetupOpen: () => undefined,
-    persistedProductAgentExpiry: () => null,
-    productAgentEnabled: true,
-    activeProductAgentSession: () => null,
-    pendingProductAgentTaskId: () => null,
-    configuration: () => ({
-      snapshot: () => ({ status: "ready", settings: agentSettings() }),
-    }),
-    productAgentStore: () => inputs,
-    productAgentAssignmentBinding,
-    executeProductAgent,
-    buildId,
-    now: () => Date.parse(stamp),
     chatGptRoute: () => ({}),
     routeBTaskLifecycle: close,
-    randomUUID: () => "new-task",
     applyLayout: () => undefined,
     publishLayout: () => undefined,
     publishTasksState: surface.publishTasksState,
+    recordAgentUnknown: createAgentRecords({
+      owner,
+      publishTasksState: () => surface.publishTasksState(),
+    }).recordAgentUnknown,
     openLiveTaskSurface: async () => true,
     chatGptTaskAdmissionReady: () => true,
     createLiveChatGptRoute: () => route,
@@ -308,8 +186,6 @@ async function build(seed: ProductTask[]) {
     owner,
     go,
     commands,
-    inputs,
-    executeProductAgent,
     // The next write of the live tasks fails at this point.
     fail(point: Point) {
       fault = point;
@@ -321,6 +197,12 @@ async function build(seed: ProductTask[]) {
         tasks: ProductTask[];
       };
       return record.tasks.map((value) => [value.taskId, value.lifecycle]);
+    },
+    async agents() {
+      const record = JSON.parse(await fs.readFile(file, "utf8")) as {
+        tasks: ProductTask[];
+      };
+      return record.tasks.map((value) => [value.taskId, value.agent?.phase]);
     },
     async owes() {
       const report = await activationObligations(userData);
@@ -360,26 +242,28 @@ describe.each(points)("a change whose save is %s", (point) => {
     await untouched(h);
   });
 
-  it("native Agent start: not started; its input goes only when nothing was stored", async () => {
-    const h = await started([task("a")]);
+  it("Cancel of an earlier version's running Agent: unknown, and it stays running unless recorded", async () => {
+    const h = await started([
+      {
+        ...task("a"),
+        agent: {
+          phase: "running",
+          workspaceId: "00000000-0000-4000-8000-000000000001",
+          parentDelivery: "not_applicable",
+          workspaceEnforcement: "not_applicable",
+          resultAvailable: false,
+        },
+      },
+    ]);
     h.fail(point);
     await expect(
-      h.commands.run({
-        kind: "task.start-agent",
-        taskId: "a",
-        workspaceId,
-        objective: "Find the marker.",
-        scope: { mode: "workspace", excludedPaths: [] },
-      }),
+      h.commands.run({ kind: "task.cancel", taskId: "a" }),
     ).resolves.toMatchObject({
       ok: false,
-      error: unconfirmed(point)
-        ? "TASK_OUTCOME_UNKNOWN"
-        : "TASK_STATE_UNAVAILABLE",
+      error: "AGENT_ASSIGNMENT_OUTCOME_UNKNOWN",
     });
-    expect(h.executeProductAgent).not.toHaveBeenCalled();
-    await untouched(h);
-    expect((await h.inputs.load("a")) === null).toBe(!unconfirmed(point));
+    expect(h.owner.state?.tasks[0]?.agent?.phase).toBe("running");
+    expect(await h.owes()).toEqual(["AGENT_RUNNING:1"]);
   });
 
   it("Cancel: the receipt states the click", async () => {
@@ -439,4 +323,93 @@ describe.each(points)("a change whose save is %s", (point) => {
       ? expect(quit).rejects.toThrow("LIVE_TASK_SAVE_UNCONFIRMED")
       : expect(quit).resolves.toBeUndefined());
   });
+});
+
+// Go restores whatever the file holds, so a start can find several.
+it("at start records every Agent that owes a result, one refused write stopping none", async () => {
+  const given = (
+    id: string,
+    phase: "running" | "completed" | "cancelled",
+  ): ProductTask => ({
+    ...task(id),
+    agent: {
+      phase,
+      workspaceId: "00000000-0000-4000-8000-000000000001",
+      parentDelivery: phase === "completed" ? "pending" : "not_applicable",
+      workspaceEnforcement: "not_applicable",
+      resultAvailable: phase === "completed",
+    },
+  });
+  const h = await started([
+    given("a", "running"),
+    given("b", "completed"),
+    given("c", "running"),
+    given("d", "cancelled"),
+    given("e", "running"),
+  ]);
+  const records = createAgentRecords({
+    owner: h.owner,
+    publishTasksState: () => h.surface.publishTasksState(),
+  });
+  const close = (taskId: string) =>
+    h.commands.run({ kind: "task.close", taskId });
+
+  h.fail("not saved");
+  await records.recoverAgentRecord();
+  expect(await h.agents()).toEqual([
+    ["a", "running"],
+    ["b", "outcome_unknown"],
+    ["c", "outcome_unknown"],
+    ["d", "cancelled"],
+    ["e", "outcome_unknown"],
+  ]);
+  expect(await h.owes()).toEqual(["AGENT_RUNNING:1"]);
+  await expect(close("a")).resolves.toMatchObject({
+    error: "AGENT_ALREADY_RUNNING",
+  });
+
+  await records.recoverAgentRecord();
+  expect(await h.agents()).toEqual([
+    ["a", "outcome_unknown"],
+    ["b", "outcome_unknown"],
+    ["c", "outcome_unknown"],
+    ["d", "cancelled"],
+    ["e", "outcome_unknown"],
+  ]);
+  // Neither an update nor Quit waits for what nobody can take any more.
+  expect(records.agentResultOwed()).toBe(false);
+  expect(await h.owes()).toEqual([]);
+  for (const taskId of ["a", "b", "c", "d", "e"])
+    await expect(close(taskId)).resolves.toMatchObject({ ok: true });
+  expect(await h.agents()).toEqual([]);
+});
+
+it("a Cancel gives a finished Agent's task its way out when the start could not record it", async () => {
+  const h = await started([
+    {
+      ...task("a"),
+      agent: {
+        phase: "completed",
+        workspaceId: "00000000-0000-4000-8000-000000000001",
+        parentDelivery: "pending",
+        workspaceEnforcement: "verified",
+        resultAvailable: true,
+      },
+    },
+  ]);
+  expect(await h.owes()).toEqual(["AGENT_RESULT_UNDELIVERED:1"]);
+  await expect(
+    h.commands.run({ kind: "task.close", taskId: "a" }),
+  ).resolves.toMatchObject({ ok: false, error: "AGENT_ALREADY_RUNNING" });
+  await expect(
+    h.commands.run({ kind: "task.cancel", taskId: "a" }),
+  ).resolves.toMatchObject({
+    ok: false,
+    error: "AGENT_ASSIGNMENT_OUTCOME_UNKNOWN",
+  });
+  expect(await h.agents()).toEqual([["a", "outcome_unknown"]]);
+  expect(await h.owes()).toEqual([]);
+  await expect(
+    h.commands.run({ kind: "task.close", taskId: "a" }),
+  ).resolves.toMatchObject({ ok: true });
 });

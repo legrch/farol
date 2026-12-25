@@ -497,8 +497,19 @@ func TestSearchNativeFiltersAndExplicitRefusals(t *testing.T) {
 	if err != nil || len(out.Matches) != 1 {
 		t.Fatal("exact file failed")
 	}
-	_, err = w.Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: ".", Pattern: "hit"})
-	expectCode(t, err, "WORKSPACE_PATH_REFUSED")
+	// Exact files are files: no folder becomes one by being named.
+	if err := os.Mkdir(filepath.Join(d.Root, "folder"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	put(t, d, "folder/note.md", []byte("hit"))
+	d.ExactFilePaths = append(d.ExactFilePaths, "folder")
+	for _, path := range []string{".", "folder", "folder/note.md", "ignored.md"} {
+		out, err = w.Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: path, Pattern: "hit"})
+		if out != nil {
+			t.Fatalf("disclosed %s beside the exact files", path)
+		}
+		expectCode(t, err, "WORKSPACE_PATH_REFUSED")
+	}
 }
 func TestSearchNativeBoundsAndNestedIgnore(t *testing.T) {
 	d := fixture(t)

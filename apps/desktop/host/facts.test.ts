@@ -149,18 +149,6 @@ describe("the facts Go holds of the desktop", () => {
     await expect(h.owner.changed()).resolves.toBe(false);
     expect(h.pushed).toEqual([]);
   });
-
-  it("are pushed again after Go wrote over them, also behind a push under way", async () => {
-    const h = harness();
-    const first = h.owner.changed();
-    await settle();
-    const again = h.owner.again();
-    h.answers.shift()!("applied");
-    await settle();
-    expect(h.pushed).toEqual([open, open]);
-    h.answers.shift()!("applied");
-    await expect(Promise.all([first, again])).resolves.toEqual([true, true]);
-  });
 });
 
 describe("a task entered in Go", () => {

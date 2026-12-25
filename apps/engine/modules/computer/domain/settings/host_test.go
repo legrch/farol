@@ -50,7 +50,7 @@ func TestAnotherBuildDropsWhatTheHostProved(t *testing.T) {
 	}
 }
 
-func TestLiveAndAgentChecks(t *testing.T) {
+func TestALiveCheckIsRecorded(t *testing.T) {
 	d := rich(t)
 	host := d.At("nativeHosts.codex")
 	live := Live{Model: "gpt-6-astra", ExecutableSHA256: host.Text("executableSha256"), SchemaSHA256: host.Text("schemaSha256"), BuildID: strings.Repeat("c", 64)}
@@ -61,42 +61,28 @@ func TestLiveAndAgentChecks(t *testing.T) {
 	if next.Text("setup.hosts.verified.profile") != "codex.app-server.live/1" {
 		t.Fatal(string(document.Compact(next.At("setup.hosts"))))
 	}
-	check := host.At("agentVerification").Without("verifiedAt")
-	if !Lineage(d, check) || Lineage(d, check.With("buildId", "x")) || Lineage(d.With("setup.computer.outcomeUnknown", true), check) {
-		t.Fatal("lineage")
-	}
-	next = made(t, RecordAgent(check, docTime), d)
-	if next.Text("setup.verify.verified.profile") != "codex.native-agent.lineage/1" || next.Count("setup.verify.verified.configRevision") != 11 {
-		t.Fatal(string(document.Compact(next.At("setup.verify"))))
-	}
 }
 
 func TestFailedChecksSayWhatTheyLeaveUnknown(t *testing.T) {
 	d := rich(t)
 	for _, row := range []struct {
-		change   Change
-		step     string
-		unknown  bool
-		recovery string
+		change  Change
+		unknown bool
 	}{
-		{AgentFailed("outcome_unknown"), "verify", true, "rejoin_agent"},
-		{AgentFailed("running"), "verify", false, "rejoin_agent"},
-		{AgentFailed("failed"), "verify", false, ""},
-		{LiveFailed("outcome_unknown"), "hosts", true, ""},
-		{LiveFailed("model_unavailable"), "hosts", false, ""},
-		{HostFailed("unreachable", ""), "hosts", false, ""},
+		{LiveFailed("outcome_unknown"), true},
+		{LiveFailed("model_unavailable"), false},
+		{HostFailed("unreachable", ""), false},
 	} {
 		next := made(t, row.change, d)
-		if next.Flag("setup."+row.step+".outcomeUnknown") != row.unknown || next.Text("setup."+row.step+".recovery") != row.recovery ||
-			next.Count("revision") != 11 {
-			t.Errorf("%s", document.Compact(next.At("setup."+row.step)))
+		if next.Flag("setup.hosts.outcomeUnknown") != row.unknown || next.Text("setup.hosts.recovery") != "" || next.Count("revision") != 11 {
+			t.Errorf("%s", document.Compact(next.At("setup.hosts")))
 		}
 	}
 	cleared := made(t, ClearHost, d)
 	if cleared.Get("nativeHosts.codex") != nil || cleared.Count("nativeHosts.generation") != 3 {
 		t.Fatal("clear")
 	}
-	for _, change := range []Change{ClearHost, AgentFailed("failed"), LiveFailed("failed"), ClearRoute, RecordAgent(document.New(), docTime), RecordLive(Live{}, docTime)} {
+	for _, change := range []Change{ClearHost, LiveFailed("failed"), ClearRoute, RecordLive(Live{}, docTime)} {
 		empty := cleared
 		if same, err := change(empty); err != nil || same != empty {
 			t.Fatal("without a host there is nothing to record", err)

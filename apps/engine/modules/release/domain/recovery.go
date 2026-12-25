@@ -1,5 +1,7 @@
 package domain
 
+import "github.com/legrch/farol/apps/engine/modules/release/domain/check"
+
 // Build is measured accepted bundle identity, never a version-label-only claim.
 type Build struct {
 	Digest  string
@@ -16,7 +18,6 @@ type Operation struct {
 type Journal struct {
 	Operation Operation
 	Phase     string
-	Note      string
 }
 
 type Helper struct {
@@ -38,18 +39,13 @@ type ProcessObservation struct {
 	ProcessStart string
 }
 
-// HelperEnded requires a bound recorded PID and an exact fresh observation.
-// A missing PID, unknown readback or a present PID with no original start time
-// does not prove the original child exited. A confirmed different start proves
-// PID reuse only when the original start was available.
+// HelperEnded requires a bound recorded PID and a confirmed absence of it. A
+// missing PID and an unknown readback prove nothing. Neither does another start
+// text for a PID that is present: `ps` prints a start in the reader's locale and
+// zone, so the same helper can read differently later. The desktop decides the
+// same (apps/desktop/update/process.ts).
 func HelperEnded(helper *Helper, observed ProcessObservation) bool {
-	if helper == nil || helper.PID < 2 || helper.PID != observed.PID {
-		return false
-	}
-	if observed.State == ProcessAbsent {
-		return true
-	}
-	return observed.State == ProcessPresent && helper.ProcessStart != "" && observed.ProcessStart != "" && helper.ProcessStart != observed.ProcessStart
+	return helper != nil && helper.PID >= 2 && helper.PID == observed.PID && observed.State == ProcessAbsent
 }
 
 type RecoveryKind uint8
@@ -109,7 +105,7 @@ func validHex(s string, n int) bool {
 	return true
 }
 func validBuild(b Build) bool {
-	return b.Version != "" && len(b.Version) <= 128 && validHex(b.Digest, 64) && validHex(b.BuildID, 64)
+	return check.Fits(b.Version, 1, 128) && validHex(b.Digest, 64) && validHex(b.BuildID, 64)
 }
 func same(b *Build, expected Build) bool { return b != nil && *b == expected }
 
@@ -129,6 +125,11 @@ func Assess(o Observation) Assessment {
 		if !o.HelperExited {
 			return blocked("UPDATE_HELPER_EXIT_UNCONFIRMED")
 		}
+		// Stricter than the desktop on purpose. It settles on the slot alone:
+		// source is rolled back, target is completed. This answer leads to Ready
+		// again, so it also needs the copy and the archive that Ready stands on,
+		// and a target nobody journaled stays unresolved. Where the two differ,
+		// this one claims less.
 		if !same(o.Slot, op.Source) || !same(o.Staged, op.Target) || o.Previous != nil || o.Failed != nil {
 			return blocked("UPDATE_RECOVERY_IDENTITY_MISMATCH")
 		}

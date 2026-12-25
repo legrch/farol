@@ -46,8 +46,6 @@ export type RemoteTaskOwnerPorts = Readonly<{
   publishTasksState: () => void;
   // Changes when a turn of Go's begins or ends on the task.
   turnMark: (taskId: string) => number;
-  // Go refused a native Agent's start: what the caller saved for it goes.
-  agentStartRolledBack: (taskId: string) => Promise<void>;
 }>;
 
 // What says that the tasks another writer of the same registry wrote to, Go's
@@ -609,15 +607,6 @@ export function createRemoteTaskOwner(
               : "conversation" in fact
                 ? { report: "conversation" }
                 : {}),
-        },
-        // Only a proven refusal: an unknown or unsent start keeps what was
-        // saved for it.
-        async (answer) => {
-          if ("agentStart" in fact && answer.status === "refused") {
-            await ports
-              .agentStartRolledBack(task.taskId)
-              .catch(() => undefined);
-          }
         },
       );
     },

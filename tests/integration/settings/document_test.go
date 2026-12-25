@@ -20,6 +20,9 @@
 // The desktop also judged whether setup was complete. Go judges it now, over the
 // document and the sign-in; the replay keeps the judgement that was recorded.
 //
+// It also recorded a check of a native Agent, a change the product no longer
+// makes (agent_test.go).
+//
 // The rows where the two places show are listed in settings-document-differs.json with
 // the digest of what Go does there. Each of them must still be the recorded row
 // once the two are undone. Every other row is the recording's.
@@ -398,6 +401,9 @@ func (d *desktop) command() policy.Run {
 		if json.Unmarshal([]byte(d.step.C), &rule) == nil {
 			now = rule.Now
 		}
+	}
+	if run, ok := d.retiredRun(kind, input, now); ok {
+		return run
 	}
 	run, err := policy.Command(policy.Asked{Kind: kind, Now: now, Revision: revision, Input: input})
 	if err != nil {

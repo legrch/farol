@@ -8,7 +8,6 @@ export const cloudDeferredFiles = Object.freeze(
       "chat-operation-ledger.test.ts",
       "update-archive.test.mjs",
       "update-package-resource-types.test.mjs",
-      "native-verification-command.test.ts",
       "shell-watchdog-native.test.ts",
     ].map((name) => ({
       file: "tests/integration/" + name,
@@ -23,19 +22,12 @@ export const cloudDeferredFiles = Object.freeze(
       "installed-update-helper-readiness.test.mjs",
       "package-platform.test.mjs",
       "runtime-contract.test.mjs",
-      "workspace-snapshot.test.ts",
     ].map((name) => ({
       file: "tests/integration/" + name,
       prerequisite:
         "Mixed integration suite needs Darwin lease, atomic exchange, APFS or Apple runtime resources",
       mixed: true,
     })),
-    {
-      file: "src/modules/computer/infra/native/snapshot.test.ts",
-      prerequisite:
-        "Mixed integration suite needs Darwin lease, atomic exchange, APFS or Apple runtime resources",
-      mixed: true,
-    },
     {
       file: "tests/integration/release-archive.test.mjs",
       prerequisite: "Trusted Node at the producer's fixed clean search paths",
@@ -93,13 +85,6 @@ export const cloudMixedFiles = Object.freeze(
         "Cloud stands in Linux's /tmp for the connector's fixed macOS /private/tmp",
     },
     {
-      file: "src/modules/computer/infra/native/readonly.test.ts",
-      excludedTests: [
-        "attests the signed Apple Python chain before native execution",
-      ],
-      prerequisite: "Proves Apple's xcrun selection and code signatures",
-    },
-    {
       file: "tests/integration/supervised-update-backup.test.mjs",
       excludedTests: [
         "preserves a non-default symlink mode without following a dangling link",
@@ -135,18 +120,11 @@ export const nativeLockFiles = Object.freeze([
   "tests/unit/promotion-lease-transfer.test.ts",
 ]);
 
-// Cloud runs these over a Linux stand-in for Apple's interpreter and its
-// renameatx_np (tests/support/linuxhelper.py), which is no evidence about the
-// helper on macOS. The native scope therefore keeps running them too.
-// core-profile-storage stands in for nothing: it is the same real filesystem
-// calls on both, and a Linux pass is no evidence about them on macOS.
+// core-profile-storage makes the same real filesystem calls on both systems,
+// and a Linux pass is no evidence about them on macOS. The native scope
+// therefore keeps running it too.
 export const nativeHelperFiles = Object.freeze([
-  "src/modules/computer/app/service/readonly.test.ts",
-  "src/modules/computer/infra/native/readonly.test.ts",
   "tests/integration/core-profile-storage.test.ts",
-  "tests/integration/native-mutable-workspace.test.ts",
-  "tests/integration/readonly-computer-digest.test.ts",
-  "tests/integration/repository-config-access.test.ts",
 ]);
 
 export function cloudSelection(files) {

@@ -117,7 +117,6 @@ const answers: Record<ProductConfigurationCommand["kind"], "read" | "held"> = {
   "host.clear-codex-tasks": "read",
   "host.remove-codex": "read",
   "host.run-codex-smoke": "held",
-  "host.run-codex-agent-check": "held",
   "host.run-route-b-check": "held",
   "connector.discover-client": "held",
   "connector.save-and-connect": "held",

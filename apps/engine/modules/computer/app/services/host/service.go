@@ -115,22 +115,6 @@ func clone[T any](value *T) *T {
 // closed reports that nothing is admitted. The caller holds mu.
 func (s *Service) closed() bool { return !s.pushed || s.quit || s.held.Update }
 
-// AgentCommand records whether an Agent runs as its admission ends.
-type AgentCommand struct{ Running bool }
-
-// AgentResult is its answer.
-type AgentResult struct{}
-
-// Agent records what the release of an Agent admission said. The authority's
-// owner calls it before it frees the reservation; the desktop pushes the end of
-// the Agent after that release was answered.
-func (s *Service) Agent(_ context.Context, command AgentCommand) (*AgentResult, error) {
-	s.mu.lock()
-	defer s.mu.unlock()
-	s.held.Agent = command.Running
-	return &AgentResult{}, nil
-}
-
 // FactsQuery asks what is known now.
 type FactsQuery struct{}
 

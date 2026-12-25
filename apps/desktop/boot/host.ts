@@ -38,7 +38,6 @@ function composeDesktop(base: DesktopBase): DesktopSteps {
     e2eTunnelClientExecutable: () => status.e2eTunnelClientExecutable(),
   });
   const tasks: TaskStep = composeTasks(base, authority, {
-    resourceDirectory: () => services.installedUpdates.resources().directory,
     callerRelay: () => services.bridge.relay.get(),
     desktopAdmission: () => services.desktopAdmission,
     applyLayout: () => navigation.applyLayout(),
@@ -51,9 +50,6 @@ function composeDesktop(base: DesktopBase): DesktopSteps {
       views.chatGptWindowPresentationOption(),
     liveChatGptSurfaceFactory: (taskId) =>
       views.liveChatGptSurfaceFactory(taskId),
-    codexHostRuntimeRoot: () => status.codexHostRuntimeRoot(),
-    codexHostProcessHomePath: () => status.codexHostProcessHomePath(),
-    codexHostHomeOption: () => status.codexHostHomeOption(),
   });
   const shell: ShellStep = composeShell(base, {
     brandImage: () => status.brandImage(),

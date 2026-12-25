@@ -73,9 +73,9 @@ describe("source test scopes", () => {
       observer,
     );
   });
-  it("keeps repository config native helpers outside unit and fast scopes", () => {
-    const pure = "src/modules/computer/infra/native/secrets.test.ts";
-    const native = "tests/integration/repository-config-access.test.ts";
+  it("keeps a native storage suite outside unit and fast scopes", () => {
+    const pure = "src/modules/computer/infra/repo/workspaces.test.ts";
+    const native = "tests/integration/core-profile-storage.test.ts";
     for (const scope of ["unit", "fast"]) {
       const selected = selectedFiles(planTests(scope, files));
       expect(selected).toContain(pure);

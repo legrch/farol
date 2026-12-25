@@ -269,9 +269,6 @@ export function assembleQuit(ports: QuitPorts): void {
       // The flush runs between the updater's end and the core's close.
       coreCloseReserveMs: QUIT_LOG_FLUSH_MS + CORE_CLOSE_LIMIT_MS,
       stagingCleanups: ports.stagingCleanups,
-      takeAgentCheck: ports.takeAgentCheck,
-      takeProductAgent: ports.takeProductAgent,
-      takePersistedProductAgentExpiry: ports.takePersistedProductAgentExpiry,
       hostCheckClients: ports.hostCheckClients,
       told: () => ports.desktopAdmission.told(),
       toldQuitBudgetMs: FACTS_QUIT_BUDGET_MS,

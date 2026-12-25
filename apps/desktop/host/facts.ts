@@ -11,7 +11,7 @@ import type { ProductConfigurationResult } from "../../../src/pkg/product-settin
 import type { SummaryFenceRecovery } from "../recovery/fence";
 
 // The one place that tells Go what only the desktop knows. Go admits a change of
-// the authority, a start, an Agent, a task and an edit from it, and admits none
+// the authority, a start, a task and an edit from it, and admits none
 // before the first push. Every push carries the whole snapshot under one counter,
 // and one push is under way at a time, so that Go holds them in their order.
 
@@ -123,8 +123,6 @@ export function createDesktopFacts(ports: DesktopFactsPorts) {
   let counter = 0n;
   // What Go last answered that it holds, and which core that was.
   let held: Readonly<{ link: FactsLink; text: string }> | null = null;
-  // Raised where Go wrote over what it held: a push sent before says nothing.
-  let written = 0;
   let pushing = false;
   // Raised by a change that the push under way may not have measured.
   let since = false;
@@ -139,11 +137,10 @@ export function createDesktopFacts(ports: DesktopFactsPorts) {
         if (!link || !facts) return false;
         const text = JSON.stringify(facts);
         if (held?.link === link && held.text === text) return true;
-        const before = written;
         counter += 1n;
         const answer = await link.push({ counter: String(counter), ...facts });
         if (answer === "applied") {
-          if (before === written) held = { link, text };
+          held = { link, text };
         } else if (answer === "unsent") await pause();
         // Whether Go has them is not known, or it does not take them. It keeps
         // the careful answer or an earlier push; the next change pushes again,
@@ -170,13 +167,6 @@ export function createDesktopFacts(ports: DesktopFactsPorts) {
       current = push();
     }
     return current;
-  }
-
-  /** As `changed`, where Go itself wrote a part of what it holds. */
-  function again(): Promise<boolean> {
-    written += 1;
-    held = null;
-    return changed();
   }
 
   async function leave(link: FactsLink, operation: string): Promise<void> {
@@ -219,7 +209,7 @@ export function createDesktopFacts(ports: DesktopFactsPorts) {
     }
   }
 
-  return Object.freeze({ changed, again, enter });
+  return Object.freeze({ changed, enter });
 }
 
 export type DesktopFactsOwner = ReturnType<typeof createDesktopFacts>;

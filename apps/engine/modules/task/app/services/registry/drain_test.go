@@ -28,7 +28,7 @@ func TestADrainedServiceTakesResultsAndNoNewWork(t *testing.T) {
 	w.settle("quiet", 1, registry.TurnCompleted)
 	w.thread("agent")
 	w.settle("agent", 1, registry.TurnCompleted)
-	must[*ObserveResult](t)(w.s.Observe(background, ObserveCommand{ID: "agent", TurnID: w.turnOf("agent"), AgentStart: agent(registry.AgentRunning)}))
+	must[*ObserveResult](t)(w.s.Observe(background, ObserveCommand{ID: "agent", TurnID: w.turnOf("agent"), Agent: agent(registry.AgentRunning)}))
 	drained := must[*DrainResult](t)(w.s.Drain(background, DrainCommand{}))
 	if drained.Revision != w.read().Revision || len(drained.Running) != 2 || drained.Running[0].ID != "t" || drained.Running[1].ID != "agent" {
 		t.Fatalf("%+v", drained.Running)
@@ -43,10 +43,6 @@ func TestADrainedServiceTakesResultsAndNoNewWork(t *testing.T) {
 		},
 		"launch": func() error {
 			_, err := w.s.Launch(background, LaunchCommand{ID: "t", TurnID: w.turnOf("t"), Epoch: 2})
-			return err
-		},
-		"agent start": func() error {
-			_, err := w.s.Observe(background, ObserveCommand{ID: "quiet", TurnID: w.turnOf("quiet"), AgentStart: agent(registry.AgentRunning)})
 			return err
 		},
 		"rename": func() error {

@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from "vitest";
-import { agentCells } from "../host/state";
 import { TaskMutationGate } from "./gate";
 import { assembleTaskDispatch, type DispatchAssemblyPorts } from "./dispatch";
 
@@ -34,8 +33,6 @@ function fixture() {
         code: "TASK_OPERATION_IN_PROGRESS",
       }),
     },
-    agent: agentCells(),
-    buildIdentity: { buildId: "build" },
     native: {},
   } as unknown as DispatchAssemblyPorts);
   return {

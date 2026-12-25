@@ -177,7 +177,6 @@ export const fileSeconds = Object.freeze({
   "tests/integration/farol-model-endpoint-route-b.test.ts": 6,
   "tests/integration/farol-model-sealed-body.test.ts": 9,
   "tests/integration/installed-update-runtime.test.ts": 14,
-  "tests/integration/native-mutable-workspace.test.ts": 5,
   "tests/integration/owner-protection.test.mjs": 5,
   "tests/integration/product-configuration.test.ts": 36,
   "tests/integration/promote-preview-cli.test.mjs": 6,

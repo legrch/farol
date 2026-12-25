@@ -55,7 +55,6 @@ export type ConfigurationSupportPorts = Readonly<{
   buildIdentity: BuildIdentity;
   runtimeState: () => "starting" | "ready";
   runtime: () => Readonly<{ identity: string | null }> | null;
-  productAgentCapabilityAvailable: () => boolean;
   // What ended, and on what: see ./facts.
   hostFacts: () => SupportHostFacts;
   routeBRuntime: () => object | null;
@@ -80,7 +79,6 @@ export function createConfigurationSupport(ports: ConfigurationSupportPorts) {
     buildIdentity,
     runtimeState,
     runtime,
-    productAgentCapabilityAvailable,
     hostFacts,
     routeBRuntime,
     taskSurfaceFailures,
@@ -166,7 +164,7 @@ export function createConfigurationSupport(ports: ConfigurationSupportPorts) {
             runtimeState: runtimeState(),
             ...(identity === null ? {} : { runtimeIdentity: identity }),
             nativeFilesystem: true,
-            nativeAgent: productAgentCapabilityAvailable(),
+            nativeAgent: false,
             liveProvider: routeBRuntime() !== null,
             node: process.versions.node,
             ...(electron === undefined ? {} : { electron }),

@@ -19,7 +19,6 @@ import {
 export function openFacts(): DesktopFactsOwner {
   return {
     changed: async () => true,
-    again: async () => true,
     enter: async () => ({ entered: true, leave: async () => undefined }),
   };
 }
@@ -56,7 +55,6 @@ export function coreAuthority(
         fresh: true,
       }),
     }),
-    agentRunning: () => false,
     warn: () => undefined,
   });
 }
@@ -96,9 +94,7 @@ export function openAuthority(
       const own =
         kind === "check"
           ? { release: () => undefined }
-          : reservation.tryReserve(
-              kind === "agent" ? "agent-admission" : "authority-change",
-            );
+          : reservation.tryReserve("authority-change");
       return own
         ? { held: true, release: async () => own.release() }
         : {

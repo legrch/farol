@@ -21,7 +21,7 @@ source contracts as they were qualified, not a route the product serves.
 | -------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
 | Saved ChatGPT conversation | A normal-history browser conversation with an exact first message and later reopen proof        | Integrated source; synthetic page/local IPC/MCP and packaged fake endpoint fixtures; no live Browser/account proof |
 | Persistent Codex task      | One task in an **existing saved Codex project**, one issued turn, status and exact final answer | Integrated create/status/result; disposable connector fixtures; no live task                                       |
-| Product Agent              | A correlated child of the current host task                                                     | Intentionally disabled; it is neither of the handoff routes above                                                  |
+| Product Agent              | A correlated child of the current host task                                                     | Removed; it was neither of the handoff routes above                                                                |
 
 The V0 browser route is documented in the V0 repository's
 `docs/persistent-chat-handoff.md`. Its Legacy browser partition, Hub bridge,

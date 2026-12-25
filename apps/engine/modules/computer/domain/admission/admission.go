@@ -61,7 +61,6 @@ var rules = map[Command]Rule{
 	"host.clear-codex-tasks":                guarded,
 	"host.remove-codex":                     stopped,
 	"host.run-codex-smoke":                  free,
-	"host.run-codex-agent-check":            free,
 	"host.run-route-b-check":                free,
 	"connector.select-client":               free,
 	"connector.discover-client":             free,

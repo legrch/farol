@@ -1,0 +1,273 @@
+{
+  "about": "Durable updater records as v0.5.29 to v0.5.34 wrote them, field for field (not byte for byte), taken from the writers at those tags; the download without a producer is one that their schema still admitted. Values are invented. A text in angle brackets is filled in by the reader of this file.",
+  "parts": {
+    "<manifest>": {
+      "schema": "farol.github-release/1",
+      "repository": "legrch/farol",
+      "channel": "stable",
+      "product": "<product>",
+      "bundleId": "<bundleId>",
+      "version": "0.5.35",
+      "buildVersion": "90",
+      "sourceCommit": "<targetCommit>",
+      "sourceTreeDigest": "<targetTree>",
+      "buildId": "<targetBuildId>",
+      "artifactSha256": "<targetDigest>",
+      "archiveSha256": "<archiveDigest>",
+      "archiveName": "<archiveName>",
+      "archiveSize": 100,
+      "platform": "darwin",
+      "arch": "arm64",
+      "signing": "unsigned",
+      "notarized": false,
+      "sourceDirty": false
+    },
+    "<source>": {
+      "digest": "<sourceDigest>",
+      "version": "0.5.34",
+      "buildId": "<sourceBuildId>"
+    },
+    "<target>": {
+      "digest": "<targetDigest>",
+      "version": "0.5.35",
+      "buildId": "<targetBuildId>"
+    },
+    "<operation>": {
+      "operationId": "<operationId>",
+      "source": "<source>",
+      "target": "<target>"
+    },
+    "<producer>": {
+      "pid": 4242,
+      "processStart": "Mon Nov 30 10:00:00 2026"
+    },
+    "<helper>": {
+      "pid": 4343,
+      "processStart": "Mon Nov 30 11:00:00 2026"
+    },
+    "<identity>": {
+      "dev": "<dev>",
+      "ino": "<ino>",
+      "birthtimeNs": "<birthtimeNs>"
+    }
+  },
+  "records": {
+    "ready": {
+      "schema": "farol.ready-update/1",
+      "handle": "<handle>",
+      "manifest": "<manifest>",
+      "operation": null,
+      "downloadId": "<downloadId>"
+    },
+    "ready with notes": {
+      "schema": "farol.ready-update/1",
+      "handle": "<handle>",
+      "manifest": "<manifest>",
+      "notes": "A clearer Setup.",
+      "operation": null,
+      "downloadId": "<downloadId>"
+    },
+    "ready, copy being prepared": {
+      "schema": "farol.ready-update/1",
+      "handle": "<handle>",
+      "manifest": "<manifest>",
+      "operation": null,
+      "downloadId": "<downloadId>",
+      "preparation": "<operation>"
+    },
+    "ready, helper refused, copy still there": {
+      "schema": "farol.ready-update/1",
+      "handle": "<handle>",
+      "manifest": "<manifest>",
+      "operation": null,
+      "downloadId": "<downloadId>",
+      "helper": null,
+      "preparation": "<operation>"
+    },
+    "ready, helper refused": {
+      "schema": "farol.ready-update/1",
+      "handle": "<handle>",
+      "manifest": "<manifest>",
+      "operation": null,
+      "downloadId": "<downloadId>",
+      "helper": null
+    },
+    "ready, helper wanted": {
+      "schema": "farol.ready-update/1",
+      "handle": "<handle>",
+      "manifest": "<manifest>",
+      "operation": "<operation>",
+      "downloadId": "<downloadId>"
+    },
+    "ready, helper without its start": {
+      "schema": "farol.ready-update/1",
+      "handle": "<handle>",
+      "manifest": "<manifest>",
+      "operation": "<operation>",
+      "downloadId": "<downloadId>",
+      "helper": { "pid": 4343, "processStart": null }
+    },
+    "ready, helper named": {
+      "schema": "farol.ready-update/1",
+      "handle": "<handle>",
+      "manifest": "<manifest>",
+      "notes": "A clearer Setup.",
+      "operation": "<operation>",
+      "downloadId": "<downloadId>",
+      "helper": "<helper>"
+    },
+    "receipt, completed": {
+      "schema": "farol.ready-update/1",
+      "handle": "<handle>",
+      "manifest": "<manifest>",
+      "notes": "A clearer Setup.",
+      "operation": "<operation>",
+      "downloadId": "<downloadId>",
+      "helper": "<helper>",
+      "archiveReleased": true,
+      "observedAt": "2026-11-30T11:05:00.000Z",
+      "phase": "completed",
+      "runningBuildId": "<targetBuildId>"
+    },
+    "receipt, rolled back": {
+      "schema": "farol.ready-update/1",
+      "handle": "<handle>",
+      "manifest": "<manifest>",
+      "operation": "<operation>",
+      "downloadId": "<downloadId>",
+      "helper": "<helper>",
+      "archiveReleased": true,
+      "observedAt": "2026-11-30T11:05:00.000Z",
+      "phase": "rolled_back",
+      "runningBuildId": "<sourceBuildId>"
+    },
+    "download of an older version, no producer": {
+      "schema": "farol.update-download-intent/1",
+      "buildId": "<targetBuildId>",
+      "archiveSha256": "<archiveDigest>"
+    },
+    "download, folder not yet named": {
+      "schema": "farol.update-download-intent/1",
+      "buildId": "<targetBuildId>",
+      "archiveSha256": "<archiveDigest>",
+      "download": {
+        "phase": "downloading",
+        "id": "<downloadId>",
+        "producer": "<producer>"
+      }
+    },
+    "download, transferring": {
+      "schema": "farol.update-download-intent/1",
+      "buildId": "<targetBuildId>",
+      "archiveSha256": "<archiveDigest>",
+      "download": {
+        "phase": "downloading",
+        "id": "<downloadId>",
+        "producer": "<producer>",
+        "identity": "<identity>"
+      }
+    },
+    "download, verifying": {
+      "schema": "farol.update-download-intent/1",
+      "buildId": "<targetBuildId>",
+      "archiveSha256": "<archiveDigest>",
+      "download": {
+        "phase": "verifying",
+        "id": "<downloadId>",
+        "producer": "<producer>",
+        "identity": "<identity>"
+      }
+    },
+    "cleanup of an archive": {
+      "schema": "farol.update-package-cleanup/1",
+      "handle": "<handle>"
+    },
+    "cleanup of an archive and an operation": {
+      "schema": "farol.update-package-cleanup/1",
+      "handle": "<handle>",
+      "operationRoot": "<operationRoot>"
+    },
+    "restore, helper wanted": {
+      "schema": "farol.update-restore-intent/1",
+      "action": "rollback",
+      "operation": "<operation>",
+      "priorPhase": "completed",
+      "installedBefore": "<target>",
+      "helper": null
+    },
+    "restore, helper without its start": {
+      "schema": "farol.update-restore-intent/1",
+      "action": "rollback",
+      "operation": "<operation>",
+      "priorPhase": "completed",
+      "installedBefore": "<target>",
+      "helper": { "pid": 4343, "processStart": null }
+    },
+    "restore, helper named": {
+      "schema": "farol.update-restore-intent/1",
+      "action": "rollback",
+      "operation": "<operation>",
+      "priorPhase": "completed",
+      "installedBefore": "<target>",
+      "helper": "<helper>"
+    },
+    "restore, never started": {
+      "schema": "farol.update-restore-intent/1",
+      "action": "rollback",
+      "operation": "<operation>",
+      "priorPhase": "completed",
+      "notStartedAt": "<target>"
+    },
+    "journal, prepared": {
+      "schema": "farol.installed-update-journal/1",
+      "operationId": "<operationId>",
+      "source": "<source>",
+      "target": "<target>",
+      "phase": "prepared"
+    },
+    "journal, completed": {
+      "schema": "farol.installed-update-journal/1",
+      "operationId": "<operationId>",
+      "source": "<source>",
+      "target": "<target>",
+      "phase": "completed"
+    },
+    "skipped release": {
+      "schema": "farol.installed-update-preferences/1",
+      "skipped": { "version": "0.5.35", "buildId": "<targetBuildId>" },
+      "deferredVersion": null
+    },
+    "postponed release": {
+      "schema": "farol.installed-update-preferences/1",
+      "skipped": null,
+      "deferredVersion": "0.5.35"
+    },
+    "seen notice": {
+      "schema": "farol.installed-update-notices/1",
+      "seenVersion": "0.5.35"
+    },
+    "automatic, first schema": {
+      "schema": "farol.installed-automatic-update-preference/1",
+      "enabled": true
+    },
+    "automatic": {
+      "schema": "farol.installed-automatic-update-preference/2",
+      "scope": "download-and-install",
+      "enabled": true
+    },
+    "automatic, unconfirmed": {
+      "schema": "farol.installed-automatic-update-unconfirmed/1",
+      "enabled": true,
+      "scope": "download-and-install"
+    },
+    "install on Quit": {
+      "schema": "farol.installed-install-on-quit-preference/1",
+      "scope": "install-on-normal-quit",
+      "enabled": true
+    },
+    "install on Quit, unconfirmed": {
+      "schema": "farol.installed-install-on-quit-unconfirmed/1",
+      "enabled": true
+    }
+  }
+}

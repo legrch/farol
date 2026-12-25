@@ -23,12 +23,12 @@ import (
 // searched are the files of a tree large enough that its search is seen under
 // way: each file's access time is set before its change, so that a read moves
 // it.
-func searched(t *testing.T, fx *fixture) []string {
+func searched(t *testing.T, fx *fixture, folder string) []string {
 	t.Helper()
 	line := bytes.Repeat([]byte("nothing of interest here\n"), 400)
 	var files []string
 	for i := range 600 {
-		files = append(files, fx.write(t, fmt.Sprintf("workspace/tree/%04d.txt", i), string(line)))
+		files = append(files, fx.write(t, fmt.Sprintf("%s/%04d.txt", folder, i), string(line)))
 	}
 	unread(t, files)
 	return files
@@ -63,41 +63,68 @@ func TestAKillDuringAConnectorReadRepeatsNothing(t *testing.T) {
 	t.Parallel()
 	fx := newFixture(t)
 	fx.write(t, "workspace/status.txt", before)
-	files := searched(t, fx)
+	files := searched(t, fx, "workspace/tree")
+	// The same files where no engine has any business.
+	strange := searched(t, fx, "beside/tree")
 	e := fx.start(t)
 	e.approve(fx.workspace, "read")
 	c := e.connect()
 	c.discover()
 	query := map[string]any{"workspaceId": fx.folder, "relativePath": "tree", "pattern": "needle"}
-	// The kill can come too late, after the search ended. That is a missed
-	// moment, not a fault of the engine: it is tried again over the next one.
-	for attempt := 1; ; attempt++ {
+	// An access time does not tell who read. On a hosted Mac these files were
+	// read while no engine ran. There a round proves nothing, and is tried again,
+	// when the files beside the folder were read too, or when every read is older
+	// than the next engine. Any other read is the engine's and fails at once.
+	rounds := 1
+	if runtime.GOOS == "darwin" {
+		rounds = 5
+	}
+	for round := 1; ; round++ {
+		// The kill can come too late, after the search ended. That is a missed
+		// moment, not a fault of the engine: it is tried again over the next one.
+		for attempt := 1; ; attempt++ {
+			unread(t, files)
+			searching := c.start("computer.workspace.search", c.target(query), "")
+			until(t, "a file of the search read", func() bool { return read(t, files) > 0 })
+			e.kill(t)
+			answer, answered := c.told(searching)
+			got := read(t, files)
+			if got < len(files) && !(answered && answer.Status == "ok") {
+				break
+			}
+			if attempt == 5 {
+				t.Fatalf("no search was killed under way in %d attempts: the last had read %d of %d files", attempt, got, len(files))
+			}
+			e, c = again(t, fx)
+		}
 		unread(t, files)
-		searching := c.start("computer.workspace.search", c.target(query), "")
-		until(t, "a file of the search read", func() bool { return read(t, files) > 0 })
-		e.kill(t)
-		answer, answered := c.told(searching)
+		unread(t, strange)
+		started := time.Now()
+		e, c = again(t, fx)
 		got := read(t, files)
-		if got < len(files) && !(answered && answer.Status == "ok") {
+		if got == 0 {
 			break
 		}
-		if attempt == 5 {
-			t.Fatalf("no search was killed under way in %d attempts: the last had read %d of %d files", attempt, got, len(files))
+		beside, since := read(t, strange), 0
+		for _, file := range files {
+			info, err := os.Lstat(file)
+			must(t, err)
+			if !accessed(info).Before(started) {
+				since++
+			}
 		}
-		e, c = again(t, fx)
-	}
-	unread(t, files)
-
-	next, joined := again(t, fx)
-	if got := read(t, files); got != 0 {
-		t.Fatalf("the next engine read %d files by itself", got)
+		told := fmt.Sprintf("%d files read, %d of them since the next engine started, and %d beside the folder", got, since, beside)
+		if beside == 0 && since > 0 || round == rounds {
+			t.Fatalf("the next engine was asked for nothing, round %d of %d: %s", round, rounds, told)
+		}
+		t.Logf("round %d proves nothing: %s", round, told)
 	}
 	found := data[wire.ComputerSearchResponse](t, "ComputerSearchResponse",
-		joined.ok("computer.workspace.search", joined.target(query), ""))
+		c.ok("computer.workspace.search", c.target(query), ""))
 	if string(found.Matches) != "[]" {
 		t.Fatalf("search: %s", found.Matches)
 	}
-	next.end(t)
+	e.end(t)
 }
 
 // opening starts the engine over a killed one and kills it, before anything was

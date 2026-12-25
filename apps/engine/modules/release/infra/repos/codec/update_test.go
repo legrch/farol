@@ -38,3 +38,45 @@ func TestJournalRoundTripRetainsUnknownLaunch(t *testing.T) {
 		t.Fatalf("new schema admitted: %v", err)
 	}
 }
+
+// The bytes on a disk today. The Go helper of v0.5.29 to v0.5.34 has the encoder
+// of this package, unchanged; the Python helper it replaced sorted its keys; the
+// desktop writes the order of the Go helper when it settles a journal.
+func TestHelperJournalBytesOfReleasedVersionsAreRead(t *testing.T) {
+	op := acceptedOperation()
+	source := [3]string{op.Source.BuildID, op.Source.Digest, op.Source.Version}
+	target := [3]string{op.Target.BuildID, op.Target.Digest, op.Target.Version}
+	inOrder := func(b [3]string) string {
+		return `{"digest":"` + b[1] + `","version":"` + b[2] + `","buildId":"` + b[0] + `"}`
+	}
+	sorted := func(b [3]string) string {
+		return `{"buildId":"` + b[0] + `","digest":"` + b[1] + `","version":"` + b[2] + `"}`
+	}
+	for _, phase := range []string{"prepared", "predecessor_saved", "new_installed", "verified", "rollback_started", "rolled_back", "launch_requested", "completed", "cancelled", "cancel_launch_requested", "cancel_completed", "rollback_launch_requested", "rollback_completed"} {
+		want := Journal{Schema: "farol.installed-update-journal/1", Operation: op, Phase: phase}
+		helper := `{"schema":"farol.installed-update-journal/1","operationId":"` + op.ID + `","source":` + inOrder(source) + `,"target":` + inOrder(target) + `,"phase":"` + phase + `"}` + "\n"
+		python := `{"operationId":"` + op.ID + `","phase":"` + phase + `","schema":"farol.installed-update-journal/1","source":` + sorted(source) + `,"target":` + sorted(target) + `}` + "\n"
+		for _, written := range []string{helper, python} {
+			got, err := DecodeJournal([]byte(written), op)
+			if err != nil || *got != want {
+				t.Fatalf("%s: %+v, %v", phase, got, err)
+			}
+		}
+		if now, err := EncodeJournal(want); err != nil || string(now) != helper {
+			t.Fatalf("%s: the helper's bytes changed: %s, %v", phase, now, err)
+		}
+	}
+}
+
+// A Quit that was not confirmed is said in the helper's log, never here: the
+// desktop refuses a journal that carries it, so this reader does too.
+func TestJournalHasNoNote(t *testing.T) {
+	data, err := EncodeJournal(Journal{Schema: "farol.installed-update-journal/1", Operation: acceptedOperation(), Phase: "prepared"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	noted := strings.Replace(string(data), "{", `{"note":"predecessor_drain_unconfirmed",`, 1)
+	if j, err := DecodeJournal([]byte(noted), acceptedOperation()); j != nil || !errors.Is(err, Invalid) {
+		t.Fatalf("a journal with a note was read: %+v, %v", j, err)
+	}
+}
