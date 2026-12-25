@@ -51,10 +51,12 @@ func (c *Client) DispatchObserved(ctx context.Context, d client.Dispatch, progre
 		}
 		c.eventMu.Lock()
 		defer c.eventMu.Unlock()
+		checks, cancel := context.WithTimeout(c.lifetime, callBudget)
+		defer cancel()
 		if route == nil {
 			install(ref, c.connection.epoch.Load())
 		}
-		if c.events != route || c.connection.epoch.Load()+1 != route.generation || c.guard(c.lifetime) != nil {
+		if c.events != route || c.connection.epoch.Load()+1 != route.generation || c.guard(checks) != nil {
 			return task.ErrUnknown
 		}
 		if ref.Complete(task.Codex) {
@@ -140,7 +142,11 @@ func (c *Client) notification(m map[string]json.RawMessage) error {
 	if route.ref.TurnID != "" && turnID != route.ref.TurnID {
 		return nil
 	}
-	if c.connection.epoch.Load()+1 != route.generation || c.guard(c.lifetime) != nil {
+	// Every grant check of one event shares one call budget, as eventMu is held
+	// over them and a control of the turn waits for it.
+	checks, cancel := context.WithTimeout(c.lifetime, callBudget)
+	defer cancel()
+	if c.connection.epoch.Load()+1 != route.generation || c.guard(checks) != nil {
 		return task.ErrUnknown
 	}
 	// Project to compact fields BEFORE encoding; large/private tool bodies and
@@ -177,7 +183,13 @@ func (c *Client) notification(m map[string]json.RawMessage) error {
 	}
 	route.sequence++
 	selected := providerevents.CodexEventSelection{Binding: c.selection.Binding, RunID: route.dispatch.Intent.TaskID, DispatchID: route.dispatch.Intent.OperationID, StreamID: route.stream, Generation: route.generation, Reference: task.Reference{ThreadID: route.ref.ThreadID, TurnID: turnID}}
-	mapper, err := providerevents.NewCodexEvents(selected, c.recheck, func(ctx context.Context, e task.ExecutionEvent) error {
+	granted := func(_ context.Context, b task.Binding) error {
+		if err := c.recheck(checks, b); err != nil {
+			return err
+		}
+		return checks.Err() // An answer after the budget is no grant.
+	}
+	mapper, err := providerevents.NewCodexEvents(selected, granted, func(ctx context.Context, e task.ExecutionEvent) error {
 		if !route.ref.Complete(task.Codex) {
 			if len(route.queued) >= task.EventCapacity {
 				return task.ErrUnavailable
