@@ -1622,6 +1622,73 @@ describe("installed updater composition (disposable filesystem and mocked native
     },
   );
 
+  // The image is captured of the running application. One that is no longer what
+  // it was has no tools to judge a package with.
+  it("says that a package cannot be judged without the captured image", async () => {
+    await shared();
+    const go = scriptedCore({ find: found });
+    const controller = (await overCore(go.core))!;
+    await controller.initialize();
+    await controller.check();
+    mocks.recheckExecution.mockRejectedValueOnce(new Error("changed"));
+    await controller.download();
+    const view = controller.snapshot();
+    expect(view).toMatchObject({
+      phase: "failed",
+      code: "UPDATE_PACKAGE_MISMATCH",
+    });
+    expect(view).not.toMatchObject({ recoveryRequired: true });
+    expect(go.works.map(({ kind }) => kind)).toStrictEqual(["cleanup", "find"]);
+    await controller.close();
+  });
+
+  it.each(["Restart", "Install on Quit"] as const)(
+    "refuses %s known and leaves no fence without the captured image",
+    async (way) => {
+      await shared();
+      const first = await prepared();
+      await first.close();
+      const go = scriptedCore({
+        verify: { state: "done", result: { app: staging } },
+      });
+      const controller = (await overCore(go.core))!;
+      await controller.initialize();
+      expect(controller.snapshot().phase).toBe("ready");
+      expect(await controller.setInstallOnQuitPreference(true)).toMatchObject({
+        status: "confirmed",
+      });
+      const asked = go.works.length;
+      // The start of this process is the last thing read before the package.
+      mocks.captureStart.mockImplementationOnce(async () => {
+        mocks.recheckExecution.mockRejectedValueOnce(new Error("changed"));
+        return "fixture-start";
+      });
+      const code = "UPDATE_RETAINED_PACKAGE_INVALID";
+      if (way === "Restart") {
+        await controller.restart();
+        expect(controller.snapshot()).toMatchObject({
+          phase: "ready",
+          blockedBy: code,
+        });
+      } else
+        expect(
+          await controller.applyOnNormalQuit({
+            kind: "ordinary-quit",
+            deadlineAt: Date.now() + 10_000,
+          }),
+        ).toMatchObject({ status: "blocked", code });
+      expect(go.works).toHaveLength(asked);
+      await expect(
+        fs.lstat(
+          path.join(path.dirname(ready), "package-cleanup-pending.json"),
+        ),
+      ).rejects.toMatchObject({ code: "ENOENT" });
+      expect(release).toHaveBeenCalledOnce();
+      expect(mocks.helper).not.toHaveBeenCalled();
+      await controller.close();
+    },
+  );
+
   it.each(["initialize", "manual next discovery"] as const)(
     "preserves completed OTA evidence during %s",
     async (stage) => {
@@ -8373,47 +8440,48 @@ it("projects legacy choices OFF for the unified stable UI without rewriting them
   await controller.close();
 });
 
-describe("selected shared slot (redirected disposable filesystem, mocked helper)", () => {
-  async function shared() {
-    const physical = slot;
-    const globalSlot = "/Applications/Farol.app";
-    const receipt = JSON.parse(
-      await fs.readFile(physical + ".receipt.json", "utf8"),
-    );
-    receipt.destination = globalSlot;
-    receipt.receipt = globalSlot + ".receipt.json";
-    await fs.writeFile(physical + ".receipt.json", JSON.stringify(receipt), {
-      mode: 0o600,
+// The slot in /Applications, redirected to the disposable one.
+async function shared() {
+  const physical = slot;
+  const globalSlot = "/Applications/Farol.app";
+  const receipt = JSON.parse(
+    await fs.readFile(physical + ".receipt.json", "utf8"),
+  );
+  receipt.destination = globalSlot;
+  receipt.receipt = globalSlot + ".receipt.json";
+  await fs.writeFile(physical + ".receipt.json", JSON.stringify(receipt), {
+    mode: 0o600,
+  });
+  const lstat = fs.lstat.bind(fs);
+  const realpath = fs.realpath.bind(fs);
+  const open = fs.open.bind(fs);
+  const map = (file: unknown) =>
+    typeof file === "string" && file.startsWith("/Applications/")
+      ? file.replace("/Applications/Farol.app", physical)
+      : file;
+  const stat = vi
+    .spyOn(fs, "lstat")
+    .mockImplementation(async (file, ...args) => {
+      if (file === "/Applications") {
+        const original = await lstat(path.dirname(physical));
+        return Object.assign(original, { uid: 0, gid: 80, mode: 0o40775 });
+      }
+      return lstat(map(file) as string, ...args);
     });
-    const lstat = fs.lstat.bind(fs);
-    const realpath = fs.realpath.bind(fs);
-    const open = fs.open.bind(fs);
-    const map = (file: unknown) =>
-      typeof file === "string" && file.startsWith("/Applications/")
-        ? file.replace("/Applications/Farol.app", physical)
-        : file;
-    const stat = vi
-      .spyOn(fs, "lstat")
-      .mockImplementation(async (file, ...args) => {
-        if (file === "/Applications") {
-          const original = await lstat(path.dirname(physical));
-          return Object.assign(original, { uid: 0, gid: 80, mode: 0o40775 });
-        }
-        return lstat(map(file) as string, ...args);
-      });
-    vi.spyOn(fs, "realpath").mockImplementation(async (file, ...args) =>
-      typeof file === "string" &&
-      (file === "/Applications" || file.startsWith("/Applications/"))
-        ? file
-        : realpath(file, ...args),
-    );
-    vi.spyOn(fs, "open").mockImplementation((file, ...args) =>
-      open(map(file) as string, ...args),
-    );
-    slot = globalSlot;
-    return { stat, physical };
-  }
+  vi.spyOn(fs, "realpath").mockImplementation(async (file, ...args) =>
+    typeof file === "string" &&
+    (file === "/Applications" || file.startsWith("/Applications/"))
+      ? file
+      : realpath(file, ...args),
+  );
+  vi.spyOn(fs, "open").mockImplementation((file, ...args) =>
+    open(map(file) as string, ...args),
+  );
+  slot = globalSlot;
+  return { stat, physical };
+}
 
+describe("selected shared slot (redirected disposable filesystem, mocked helper)", () => {
   it("quietly retires a retained 0.5.8 download after adopting 0.5.9", async () => {
     const fixture = await shared();
     const first = await prepared();

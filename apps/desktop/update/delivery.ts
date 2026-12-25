@@ -101,11 +101,10 @@ export class UpdateDelivery {
     buildId: string,
     progress?: DeliveryProgress,
   ): Promise<Delivered<ReleaseDeliveryStaged>> {
-    return this.run(
-      "download",
-      { buildId, image: imageBody(await this.image()) },
-      progress,
-    );
+    const image = await this.captured();
+    return image.ok
+      ? this.run("download", { buildId, image: image.value }, progress)
+      : image;
   }
 
   /** Offers the package that download returned. */
@@ -117,10 +116,10 @@ export class UpdateDelivery {
   async verify(
     archive: KeptArchive,
   ): Promise<Delivered<ReleaseDeliveryOpened>> {
-    return this.run("verify", {
-      ...kept(archive),
-      image: imageBody(await this.image()),
-    });
+    const image = await this.captured();
+    return image.ok
+      ? this.run("verify", { ...kept(archive), image: image.value })
+      : image;
   }
 
   discard(handle: string): Promise<Delivered<unknown>> {
@@ -139,6 +138,20 @@ export class UpdateDelivery {
   /** Ends a download that an ended process left behind. */
   reconcile(): Promise<Delivered<unknown>> {
     return this.run("reconcile", {});
+  }
+
+  /** Without the tools that judge a package nothing is asked of Go. */
+  private async captured(): Promise<Delivered<Json>> {
+    try {
+      return { ok: true, value: (await this.image()) as unknown as Json };
+    } catch {
+      return {
+        ok: false,
+        code: "UPDATE_PACKAGE_MISMATCH",
+        unknown: false,
+        reason: "verification",
+      };
+    }
   }
 
   private async run<T>(
@@ -230,8 +243,6 @@ const kept = ({ handle, downloadId, manifest }: KeptArchive) => ({
   ...(downloadId === undefined ? {} : { downloadId }),
   manifest: manifest as unknown as Json,
 });
-
-const imageBody = (image: ReleaseDeliveryImage) => image as unknown as Json;
 
 const unanswered = () => new BridgeError("unknown", "invalid_response");
 

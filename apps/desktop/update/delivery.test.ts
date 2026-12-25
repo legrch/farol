@@ -217,6 +217,22 @@ describe("the update that Go brings in", () => {
     ).rejects.toThrow(BridgeError);
   });
 
+  it("asks nothing of Go without the tools that judge a package", async () => {
+    const served = core([]);
+    const delivery = new UpdateDelivery(served, "/p", async () => {
+      throw new Error("UPDATE_EXECUTION_RESOURCES_UNCONFIRMED");
+    });
+    const refused = {
+      ok: false,
+      code: "UPDATE_PACKAGE_MISMATCH",
+      unknown: false,
+      reason: "verification",
+    };
+    expect(await delivery.download(digest)).toEqual(refused);
+    expect(await delivery.verify({ handle: "/h", manifest })).toEqual(refused);
+    expect(served.requests).toEqual([]);
+  });
+
   it("works over the core that replaced a lost one", async () => {
     const lost = core([]);
     const next = core([done({})]);
