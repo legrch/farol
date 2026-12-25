@@ -58,7 +58,8 @@ jobs:
     needs: decide
     if: needs.decide.outputs.build == 'true'
     runs-on: macos-26
-    timeout-minutes: 60
+    # The source gate alone takes about an hour (docs/development/ci.md).
+    timeout-minutes: 120
     outputs:
       source_sha: ${{ steps.source.outputs.source_sha }}
       version: ${{ steps.source.outputs.version }}
