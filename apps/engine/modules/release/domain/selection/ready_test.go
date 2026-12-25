@@ -14,16 +14,11 @@ func TestABuildWithoutANumberSupersedesNothing(t *testing.T) {
 	}
 }
 
-func TestKeptKeepsWhatTheRecordSays(t *testing.T) {
-	for _, row := range loadCases(t).Records {
-		if row.Name != "v0.5.34: its own ready record" {
-			continue
-		}
-		kept, refusal := ReadKept(row.bytes(t))
-		if refusal != "" || kept.Engaged || kept.Notes != "Fixes." || kept.Handle == "" || kept.Manifest.Version != "0.5.34" {
-			t.Fatalf("%+v %q", kept, refusal)
-		}
-		return
+func TestReadmitNeedsWholeJSONInTheManifest(t *testing.T) {
+	if _, refusal := Readmit(Saved{Handle: "archive", Manifest: []byte("{")}); refusal != RetainedManifestInvalid {
+		t.Fatalf("%q", refusal)
 	}
-	t.Fatal("no such row")
+	if _, refusal := Readmit(Saved{Handle: "archive"}); refusal != RetainedManifestInvalid {
+		t.Fatalf("%q", refusal)
+	}
 }

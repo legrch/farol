@@ -75,11 +75,11 @@ channel, the release list and its pages, the exact names, addresses and sizes of
 a release's files, the release manifest and its later formats, the published
 manifest of the installed release itself, and a ready package that an older Farol
 saved. `Search` names one document after another and is given each answer, so it
-does no request; `ReadKept` judges a record that it is given. The install swap
+does no request; `Readmit` judges a record that its reader decoded. The install swap
 reads its manifest through the same rules and narrows them.
 
 The desktop still decides with `src/modules/release/app/github-release.ts`:
-nothing in the app calls `Search` or `ReadKept` yet. Both sides replay one
+nothing in the app calls `Search` or `Readmit` yet. Both sides replay one
 [table of cases](../../../../tests/fixtures/release-selection-cases.json), which
 is no evidence of a live GitHub answer or a package.
 

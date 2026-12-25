@@ -31,7 +31,6 @@ const (
 	StageUnavailable Refusal = "stage_unavailable"
 
 	// A kept package that is not offered again.
-	RecordInvalid           Refusal = "UPDATE_RECORD_INVALID"
 	RetainedManifestInvalid Refusal = "UPDATE_RETAINED_MANIFEST_INVALID"
 	RetainedVersionMismatch Refusal = "UPDATE_RETAINED_VERSION_MISMATCH"
 )

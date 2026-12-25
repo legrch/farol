@@ -15,6 +15,7 @@ import {
   parseRetainedGithubReleaseManifest,
 } from "../../src/modules/release/app/github-release";
 import {
+  FAROL_BUNDLE_ID,
   GITHUB_RELEASE_PAGES,
   MAX_MANIFEST_BYTES,
   MAX_RELEASES_JSON_BYTES,
@@ -83,7 +84,7 @@ const Table = z.strictObject({
   records: z.array(
     z.strictObject({
       name: z.string(),
-      ...document,
+      json: Retained,
       running: z.strictObject({
         version: z.string(),
         buildVersion: z.string(),
@@ -110,16 +111,16 @@ const Repeat = z.strictObject({
   id: z.number(),
 });
 
-const raw = z
-  .looseObject({ values: z.record(z.string(), z.unknown()) })
-  .parse(
-    JSON.parse(
-      readFileSync(
-        new URL("../fixtures/release-selection-cases.json", import.meta.url),
-        "utf8",
-      ),
-    ),
-  );
+const raw = z.looseObject({ values: z.record(z.string(), z.unknown()) }).parse(
+  JSON.parse(
+    readFileSync(
+      new URL("../fixtures/release-selection-cases.json", import.meta.url),
+      "utf8",
+    )
+      .replaceAll("<product>", "Farol")
+      .replaceAll("<bundleId>", FAROL_BUNDLE_ID),
+  ),
+);
 
 /** Replace names, changed values and repeats. A misspelled name fails. */
 function resolve(node: unknown): unknown {
@@ -206,13 +207,7 @@ const refused = (found: { code: string; retryAt?: number }) => ({
 
 /** What startup decides about a ready record, in the order it decides. */
 function readmitted(row: (typeof table.records)[number]) {
-  const { running } = row;
-  let retained;
-  try {
-    retained = Retained.parse(parsed(row));
-  } catch {
-    return { code: "UPDATE_RECORD_INVALID" };
-  }
+  const { running, json: retained } = row;
   const manifest = parseRetainedGithubReleaseManifest(retained);
   if (!manifest.ok) return { code: "UPDATE_RETAINED_MANIFEST_INVALID" };
   const order = compareReleaseVersions(manifest.value.version, running.version);

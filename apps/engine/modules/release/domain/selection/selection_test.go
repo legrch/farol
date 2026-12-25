@@ -32,6 +32,25 @@ func (w written) bytes(t *testing.T) []byte {
 	return data
 }
 
+// work is an operation as a record names it; only its target matters here.
+type work struct {
+	OperationID string `json:"operationId"`
+	Source      any    `json:"source"`
+	Target      struct {
+		Digest  string `json:"digest"`
+		Version string `json:"version"`
+		BuildID string `json:"buildId"`
+	} `json:"target"`
+}
+
+func (w *work) target() *Target {
+	if w == nil {
+		return nil
+	}
+	target := Target(w.Target)
+	return &target
+}
+
 type cases struct {
 	Schema   string         `json:"schema"`
 	About    []string       `json:"about"`
@@ -71,7 +90,17 @@ type cases struct {
 	} `json:"searches"`
 	Records []struct {
 		Name string `json:"name"`
-		written
+		JSON struct {
+			Schema      string          `json:"schema"`
+			Handle      string          `json:"handle"`
+			Notes       string          `json:"notes"`
+			DownloadID  string          `json:"downloadId"`
+			Manifest    json.RawMessage `json:"manifest"`
+			Operation   *work           `json:"operation"`
+			Preparation *work           `json:"preparation"`
+			Released    bool            `json:"archiveReleased"`
+			Helper      any             `json:"helper"`
+		} `json:"json"`
 		Running struct {
 			Version          string `json:"version"`
 			BuildVersion     string `json:"buildVersion"`
@@ -101,8 +130,9 @@ func loadCases(t *testing.T) cases {
 	if err != nil {
 		t.Fatal(err)
 	}
+	named := strings.NewReplacer("<product>", "Farol", "<bundleId>", "io.github.legrch.farol").Replace(string(data))
 	var raw map[string]any
-	readJSON(t, data, &raw)
+	readJSON(t, []byte(named), &raw)
 	values, _ := raw["values"].(map[string]any)
 	delete(raw, "values")
 	resolved, err := json.Marshal(resolve(t, values, raw))
@@ -301,7 +331,11 @@ func TestSharedRecords(t *testing.T) {
 				Artifact: row.Running.Artifact,
 			}
 			got := map[string]any{}
-			kept, refusal := ReadKept(row.bytes(t))
+			kept, refusal := Readmit(Saved{
+				Handle: row.JSON.Handle, Manifest: row.JSON.Manifest,
+				Operation: row.JSON.Operation.target(), Preparation: row.JSON.Preparation.target(),
+				Helper: row.JSON.Helper != nil, Released: row.JSON.Released,
+			})
 			if refusal == "" && kept.Superseded(running, row.Downloading) {
 				got["superseded"] = true
 			} else if refusal == "" {
