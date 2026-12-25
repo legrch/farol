@@ -778,7 +778,7 @@ def updates_check(user_data_fd, user_data):
 
 
 def native_check(state, retained_locks):
-    # Exact roots owned by the core's MCP lifetime and execution fence.
+    # Exact roots owned by PrivateMcpLifecycle and PrivateExecutionFence.
     # Retain their existing kernel locks, never create or unlink a fence.
     def retain(parent, name):
         listed = present(parent, name)
