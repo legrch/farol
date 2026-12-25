@@ -1,7 +1,5 @@
-// The page calls of a run that has no Send grant port, in order. The traces were
-// recorded on the code before the port existed: a run without one must still
-// make exactly these calls. The page is scripted; nothing here is evidence about
-// ChatGPT.
+// The page calls of a run, in order: a run must make exactly these. The page is
+// scripted; nothing here is evidence about ChatGPT.
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("electron", () => ({
@@ -143,7 +141,7 @@ async function run(
 const sent = [{ activated: true }];
 const retried = [{ activated: false }, { activated: true }];
 
-describe("page calls of a run without a Send grant port", () => {
+describe("page calls of a run", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });

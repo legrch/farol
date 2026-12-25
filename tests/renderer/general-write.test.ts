@@ -117,7 +117,6 @@ const answers: Record<ProductConfigurationCommand["kind"], "read" | "held"> = {
   "host.clear-codex-tasks": "read",
   "host.remove-codex": "read",
   "host.run-codex-smoke": "held",
-  "host.run-route-b-check": "held",
   "connector.discover-client": "held",
   "connector.save-and-connect": "held",
   "connector.start": "held",
@@ -164,11 +163,7 @@ const answers: Record<ProductConfigurationCommand["kind"], "read" | "held"> = {
   "computer.observe-workspace-edit": "held",
   "computer.ack-workspace-edit": "held",
   "setup.progress": "read",
-  "model.status": "held",
-  "model.preview": "held",
-  "model.apply": "held",
   "model.rollback": "held",
-  "model.rotate-token": "held",
 };
 
 describe("a write nobody confirmed", () => {

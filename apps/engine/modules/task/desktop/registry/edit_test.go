@@ -4,7 +4,7 @@ import "testing"
 
 func TestEditRoundTrips(t *testing.T) {
 	h := opened(t)
-	h.change("task.registry.admit", `{"origin":"thread","threadId":"t","epoch":"1"}`)
+	h.admit()
 	for _, body := range []string{`{"taskId":"t"}`, `{"taskId":"t","label":"a","pinned":true}`, `{"taskId":"t","label":""}`} {
 		h.refused("task.registry.edit", h.of(body), "invalid_ingress_request")
 	}

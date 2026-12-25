@@ -1,13 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  hasUnterminatedMultilineString,
-  keyText,
-  lexToml,
-  lineEndOf,
-  lineStartsInsideStrings,
-  type TomlToken,
-} from "./lex";
+import { keyText, lexToml, lineEndOf, type TomlToken } from "./lex";
 
 function slices(text: string): string[] {
   return lexToml(text)
@@ -83,25 +76,6 @@ describe("lexToml", () => {
       expect(text.slice(open.start, open.end)).toBe('"open\\');
       expect(slices(text)).toContain("bare:b");
     }
-  });
-
-  it("detects a multi-line string that never closes", () => {
-    expect(hasUnterminatedMultilineString('a = """open\nb = 1')).toBe(true);
-    expect(hasUnterminatedMultilineString("a = '''open")).toBe(true);
-    expect(hasUnterminatedMultilineString('a = """x"""\nb = "open')).toBe(
-      false,
-    );
-    expect(hasUnterminatedMultilineString('# """ in a comment\n')).toBe(false);
-  });
-
-  it("reports line starts that fall inside a multi-line string", () => {
-    const text = 'a = """\nx = 1\n[t]\n"""\nb = 2\n';
-    const inside = [...lineStartsInsideStrings(text)].sort((a, b) => a - b);
-    expect(inside.map((at) => text.slice(at, text.indexOf("\n", at)))).toEqual([
-      "x = 1",
-      "[t]",
-      '"""',
-    ]);
   });
 
   it("decodes quoted keys and ends lines before a CR", () => {

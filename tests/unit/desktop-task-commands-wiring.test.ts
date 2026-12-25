@@ -132,10 +132,8 @@ describe("task commands wiring in main", () => {
     expect(host).toContain(
       " desktopAdmission: () => services.desktopAdmission,",
     );
-    expect(body).toContain("routeBTaskLifecycle: ports.routeBTaskLifecycle,");
-    expect(passed).toContain(
-      "routeBTaskLifecycle: thread.routeBTaskLifecycle,",
-    );
+    expect(body).toContain("taskLifecycle: ports.taskLifecycle,");
+    expect(passed).toContain("taskLifecycle: thread.taskLifecycle,");
     expect(body).toContain(" recordAgentUnknown: ports.recordAgentUnknown,");
     expect(passed).toContain(
       " recordAgentUnknown: agentRecords.recordAgentUnknown,",

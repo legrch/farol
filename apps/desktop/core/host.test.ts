@@ -146,7 +146,6 @@ function transport(fault?: Fault) {
   let states = 0;
   let latest: Record<string, Json> | undefined;
   let publications = 0;
-  let endRoutePoll: (() => void) | undefined;
   let quiesced = false;
   const request = vi.fn<Client["request"]>(
     async (method, body, options = {}) => {
@@ -163,16 +162,6 @@ function transport(fault?: Fault) {
             closePoll = () =>
               reject(new BridgeError("unavailable", "client_closed"));
             stopPoll = () =>
-              resolve({
-                status: "ok",
-                requestId: options.id!,
-                context,
-                data: {},
-              });
-          });
-        case "chat.route.next":
-          return new Promise<Outcome>((resolve) => {
-            endRoutePoll = () =>
               resolve({
                 status: "ok",
                 requestId: options.id!,
@@ -311,7 +300,6 @@ function transport(fault?: Fault) {
     closeAndObserve,
     events,
     replies,
-    endRoutePoll: () => endRoutePoll?.(),
     // Go announces that nothing is served any more.
     withdraw: () => announce?.({ sequence: String(++states), served: "none" }),
   };
@@ -439,37 +427,10 @@ describe("normal Go host startup", () => {
     expect(internal.selfTestManager()).not.toBe(old);
   });
 
-  it("hands out one route turn bridge, whose polling ends with the core", async () => {
-    const f = transport();
-    const host = new DesktopGoCore(f.client, () => settings);
-    const turns = {
-      stop: async () => "cancelled" as const,
-      ended: () => undefined,
-      tasksChanged: () => undefined,
-      lost: () => undefined,
-    };
-    const bridge = host.connectRouteTurns(turns);
-    expect(() => host.connectRouteTurns(turns)).toThrow(
-      "ROUTE_TURNS_ALREADY_CONNECTED",
-    );
-    const polling = bridge.poll();
-    await host.close();
-    // The poll that was out is answered and no further one leaves.
-    f.endRoutePoll();
-    await polling;
-    expect(f.events.filter((name) => name === "chat.route.next")).toHaveLength(
-      1,
-    );
-  });
-
   it("hands out one context session bridge, closed with the core", async () => {
     const f = transport();
     const host = new DesktopGoCore(f.client, () => settings);
-    const callbacks = {
-      ask: async () => ({}),
-      view: () => undefined,
-      lost: () => undefined,
-    };
+    const callbacks = { view: () => undefined };
     const bridge = host.connectContextSession(callbacks);
     expect(() => host.connectContextSession(callbacks)).toThrow(
       "CONTEXT_SESSION_ALREADY_CONNECTED",

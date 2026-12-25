@@ -10,7 +10,7 @@ import (
 
 // remove is task.registry.close.
 func remove(service *owner.Service) envelope.Method {
-	return effect("TaskRegistryClose", func(ctx context.Context, body wire.TaskRegistryClose) (*envelope.Outcome, error) {
+	return effect("TaskRegistryRef", func(ctx context.Context, body wire.TaskRegistryRef) (*envelope.Outcome, error) {
 		result, err := service.Remove(ctx, owner.RemoveCommand{ID: body.TaskId, TurnID: body.TurnId})
 		if err != nil {
 			return refusal(err)

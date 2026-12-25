@@ -1,6 +1,6 @@
-// A small TOML lexer with exact spans. It exists so that the redactor and the
-// conflict scanner agree on what is a comment, a string and a key, and never
-// look for keys inside strings or comments. It is not a validator: anything it
+// A small TOML lexer with exact spans. It tells the redactor
+// what is a comment, a string and a key, so that it never looks for keys inside
+// strings or comments. It is not a validator: anything it
 // cannot delimit is consumed to the end of the line (a string opener that
 // never closes: to the end of the line, or to the end of the text for a
 // multi-line opener), so it fails closed rather than resynchronising inside a
@@ -145,23 +145,6 @@ export function lexToml(text: string): readonly TomlToken[] {
   return tokens;
 }
 
-/**
- * Offsets of the line starts that fall inside a multi-line string: such a line
- * is value content, never a header, comment or key line.
- */
-export function lineStartsInsideStrings(text: string): ReadonlySet<number> {
-  const inside = new Set<number>();
-  for (const token of lexToml(text)) {
-    if (token.kind !== "string" || token.multiline !== true) continue;
-    let newline = text.indexOf("\n", token.start);
-    while (newline !== -1 && newline + 1 < token.end) {
-      inside.add(newline + 1);
-      newline = text.indexOf("\n", newline + 1);
-    }
-  }
-  return inside;
-}
-
 /** The text a key token names: escapes decoded for a basic string. */
 export function keyText(text: string, token: TomlToken): string | undefined {
   if (token.kind === "bare") return text.slice(token.start, token.end);
@@ -196,16 +179,5 @@ export function keyText(text: string, token: TomlToken): string | undefined {
           return other;
       }
     },
-  );
-}
-
-/**
- * True when `text` holds a multi-line string that never closes. Everything
- * after such an opener is string content to a TOML reader, so a region
- * written after it would land inside that string.
- */
-export function hasUnterminatedMultilineString(text: string): boolean {
-  return lexToml(text).some(
-    (token) => token.kind === "string" && token.multiline && !token.terminated,
   );
 }

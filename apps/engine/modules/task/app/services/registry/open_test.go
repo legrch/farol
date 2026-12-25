@@ -39,7 +39,7 @@ func TestOpenTurnsStoredRunningIntoUnknownAndSavesItFirst(t *testing.T) {
 		t.Fatalf("%+v", held)
 	}
 	// A second open answers the current state and reads nothing.
-	w.thread("c")
+	w.admit()
 	loads := w.disk.loads
 	again := must[*OpenResult](t)(w.s.Open(background, OpenCommand{}))
 	if again.Revision != 9 || len(again.Tasks) != 3 || w.disk.loads != loads {
@@ -69,7 +69,7 @@ func TestOpenIsRefusedWithoutAStateDirectory(t *testing.T) {
 	refused(t, err, ErrUnready)
 	_, err = s.Read(background, ReadQuery{})
 	refused(t, err, ErrUnavailable)
-	_, err = s.Admit(background, AdmitCommand{Origin: FromOwner})
+	_, err = s.Admit(background, AdmitCommand{})
 	refused(t, err, ErrUnavailable)
 }
 
@@ -183,7 +183,7 @@ func composed(t *testing.T, directory string) (*Service, Dependencies) {
 func TestNothingIsOnDiskBeforeOpen(t *testing.T) {
 	directory := filepath.Join(t.TempDir(), "state")
 	s, _ := composed(t, directory)
-	_, err := s.Admit(background, AdmitCommand{Origin: FromOwner})
+	_, err := s.Admit(background, AdmitCommand{})
 	refused(t, err, ErrUnavailable)
 	if _, err := os.Lstat(directory); !os.IsNotExist(err) {
 		t.Fatal("created before open", err)
@@ -192,7 +192,7 @@ func TestNothingIsOnDiskBeforeOpen(t *testing.T) {
 	if _, err := os.Lstat(filepath.Join(directory, "promotion.lease")); !os.IsNotExist(err) {
 		t.Fatal("open took the lease", err)
 	}
-	must[*AdmitResult](t)(s.Admit(background, AdmitCommand{Origin: FromOwner}))
+	must[*AdmitResult](t)(s.Admit(background, AdmitCommand{}))
 	for _, name := range []string{"promotion.lease", filepath.Join("live-tasks", "live-tasks.json")} {
 		if _, err := os.Lstat(filepath.Join(directory, name)); err != nil {
 			t.Fatal(err)
@@ -207,16 +207,17 @@ func TestARestartFindsARunningTaskUnknown(t *testing.T) {
 	}
 	first, _ := composed(t, directory)
 	must[*OpenResult](t)(first.Open(background, OpenCommand{}))
-	admitted := must[*AdmitResult](t)(first.Admit(background, AdmitCommand{Origin: FromThread, Thread: "t", Epoch: 1}))
+	admitted := must[*AdmitResult](t)(first.Admit(background, AdmitCommand{}))
 	url := "https://chatgpt.com/c/1"
-	must[*ObserveResult](t)(first.Observe(background, ObserveCommand{ID: "t", TurnID: admitted.Task.TurnID, Conversation: &url}))
-
+	id, turn, running := admitted.Task.ID, admitted.Task.TurnID, registry.ActivityRunning
+	must[*ObserveResult](t)(first.Observe(background, ObserveCommand{ID: id, TurnID: turn, Conversation: &url}))
+	last := must[*ObserveResult](t)(first.Observe(background, ObserveCommand{ID: id, TurnID: turn, Activity: &running}))
 	must[*CloseResult](t)(first.Close(background, CloseCommand{}))
 
 	second, _ := composed(t, directory)
 	restored := must[*OpenResult](t)(second.Open(background, OpenCommand{}))
-	if restored.Revision != admitted.Revision+1 || restored.Tasks[0].Lifecycle != registry.Unknown ||
-		restored.Tasks[0].TurnInFlight || restored.Tasks[0].ConversationURL != url {
+	if restored.Revision != last.Revision+1 || restored.Tasks[0].Lifecycle != registry.Unknown ||
+		restored.Tasks[0].ConversationURL != url {
 		t.Fatalf("%+v", restored.State)
 	}
 }
@@ -233,15 +234,15 @@ func TestASecondServiceOpensOnlyAfterTheFirstClosed(t *testing.T) {
 	must[*OpenResult](t)(first.Open(background, OpenCommand{}))
 	_, err := second.Open(background, OpenCommand{})
 	refused(t, err, ErrUnready)
-	must[*AdmitResult](t)(first.Admit(background, AdmitCommand{Origin: FromOwner}))
-	_, err = second.Admit(background, AdmitCommand{Origin: FromOwner})
+	must[*AdmitResult](t)(first.Admit(background, AdmitCommand{}))
+	_, err = second.Admit(background, AdmitCommand{})
 	refused(t, err, ErrUnavailable)
 	must[*CloseResult](t)(first.Close(background, CloseCommand{}))
 	opened := must[*OpenResult](t)(second.Open(background, OpenCommand{}))
 	if len(opened.Tasks) != 1 || opened.Tasks[0].Label != "ChatGPT task 1" {
 		t.Fatalf("%+v", opened.State)
 	}
-	added := must[*AdmitResult](t)(second.Admit(background, AdmitCommand{Origin: FromOwner}))
+	added := must[*AdmitResult](t)(second.Admit(background, AdmitCommand{}))
 	if added.Task.Label != "ChatGPT task 2" || added.Revision != 2 {
 		t.Fatalf("%+v", added.Change)
 	}
@@ -263,12 +264,12 @@ func TestAPromotionExcludesAdmission(t *testing.T) {
 	if err != nil || busy {
 		t.Fatal(busy, err)
 	}
-	_, err = s.Admit(background, AdmitCommand{Origin: FromOwner})
+	_, err = s.Admit(background, AdmitCommand{})
 	refused(t, err, ErrExcluded)
 	if err := held.Release(); err != nil {
 		t.Fatal(err)
 	}
-	must[*AdmitResult](t)(s.Admit(background, AdmitCommand{Origin: FromOwner}))
+	must[*AdmitResult](t)(s.Admit(background, AdmitCommand{}))
 }
 
 // read is what the file holds, as its owner loads it, zero for a refused one.

@@ -1,0 +1,451 @@
+{
+  "note": "One page run of one turn, and what it may send. attempts answer in order: the k-th time the run asks, it gets the k-th attempt's answer; attempts it never reaches are there to show it does not take them, and past the last one the gate allows and the page finds nothing to press. An attempt asks intent (the durable note that a send may follow: written or fails), then gate (the last permission before the dispatch: allows, denies or fails), then dispatches, and activation is what comes back: sent; nothingToPress (the page proves nothing was sent); refused (the page declines because it is no longer the page it validated); answerLost; answerUnreadable. hooks none: the caller gives no intent and no gate. trace lists what was asked and dispatched, in order. result uses the page states; after sent the page shows a finished answer.",
+  "answers": {
+    "trace": "Every intent and gate asked and every dispatch, in order.",
+    "dispatches": "How many dispatches left.",
+    "mayHaveSent": "Whether the result leaves a send possible: false exactly for failed_before_submit.",
+    "result": "The state and code the page run reports."
+  },
+  "rows": [
+    {
+      "name": "a sent attempt is the only one",
+      "hooks": "intentAndGate",
+      "attempts": [
+        {
+          "intent": "written",
+          "gate": "allows",
+          "activation": "sent"
+        },
+        {
+          "intent": "written",
+          "gate": "allows",
+          "activation": "sent"
+        }
+      ],
+      "expect": {
+        "trace": ["intent", "gate", "dispatch"],
+        "dispatches": 1,
+        "mayHaveSent": true,
+        "result": {
+          "state": "completed",
+          "code": null
+        }
+      }
+    },
+    {
+      "name": "nothing to press is asked for again, hooks first",
+      "hooks": "intentAndGate",
+      "attempts": [
+        {
+          "intent": "written",
+          "gate": "allows",
+          "activation": "nothingToPress"
+        },
+        {
+          "intent": "written",
+          "gate": "allows",
+          "activation": "sent"
+        },
+        {
+          "intent": "written",
+          "gate": "allows",
+          "activation": "sent"
+        }
+      ],
+      "expect": {
+        "trace": ["intent", "gate", "dispatch", "intent", "gate", "dispatch"],
+        "dispatches": 2,
+        "mayHaveSent": true,
+        "result": {
+          "state": "completed",
+          "code": null
+        }
+      }
+    },
+    {
+      "name": "nothing to press twice, then sent",
+      "hooks": "intentAndGate",
+      "attempts": [
+        {
+          "intent": "written",
+          "gate": "allows",
+          "activation": "nothingToPress"
+        },
+        {
+          "intent": "written",
+          "gate": "allows",
+          "activation": "nothingToPress"
+        },
+        {
+          "intent": "written",
+          "gate": "allows",
+          "activation": "sent"
+        }
+      ],
+      "expect": {
+        "trace": [
+          "intent",
+          "gate",
+          "dispatch",
+          "intent",
+          "gate",
+          "dispatch",
+          "intent",
+          "gate",
+          "dispatch"
+        ],
+        "dispatches": 3,
+        "mayHaveSent": true,
+        "result": {
+          "state": "completed",
+          "code": null
+        }
+      }
+    },
+    {
+      "name": "the gate denies the first attempt",
+      "hooks": "intentAndGate",
+      "attempts": [
+        {
+          "intent": "written",
+          "gate": "denies",
+          "activation": "sent"
+        },
+        {
+          "intent": "written",
+          "gate": "allows",
+          "activation": "sent"
+        }
+      ],
+      "expect": {
+        "trace": ["intent", "gate"],
+        "dispatches": 0,
+        "mayHaveSent": false,
+        "result": {
+          "state": "failed_before_submit",
+          "code": "CHATGPT_SUBMIT_UNAVAILABLE"
+        }
+      }
+    },
+    {
+      "name": "the gate denies after nothing to press",
+      "hooks": "intentAndGate",
+      "attempts": [
+        {
+          "intent": "written",
+          "gate": "allows",
+          "activation": "nothingToPress"
+        },
+        {
+          "intent": "written",
+          "gate": "denies",
+          "activation": "sent"
+        },
+        {
+          "intent": "written",
+          "gate": "allows",
+          "activation": "sent"
+        }
+      ],
+      "expect": {
+        "trace": ["intent", "gate", "dispatch", "intent", "gate"],
+        "dispatches": 1,
+        "mayHaveSent": false,
+        "result": {
+          "state": "failed_before_submit",
+          "code": "CHATGPT_SUBMIT_UNAVAILABLE"
+        }
+      }
+    },
+    {
+      "name": "the gate fails on the first attempt",
+      "hooks": "intentAndGate",
+      "attempts": [
+        {
+          "intent": "written",
+          "gate": "fails",
+          "activation": "sent"
+        },
+        {
+          "intent": "written",
+          "gate": "allows",
+          "activation": "sent"
+        }
+      ],
+      "expect": {
+        "trace": ["intent", "gate"],
+        "dispatches": 0,
+        "mayHaveSent": false,
+        "result": {
+          "state": "failed_before_submit",
+          "code": "CHATGPT_SUBMIT_UNAVAILABLE"
+        }
+      }
+    },
+    {
+      "name": "the gate fails after nothing to press",
+      "hooks": "intentAndGate",
+      "attempts": [
+        {
+          "intent": "written",
+          "gate": "allows",
+          "activation": "nothingToPress"
+        },
+        {
+          "intent": "written",
+          "gate": "fails",
+          "activation": "sent"
+        },
+        {
+          "intent": "written",
+          "gate": "allows",
+          "activation": "sent"
+        }
+      ],
+      "expect": {
+        "trace": ["intent", "gate", "dispatch", "intent", "gate"],
+        "dispatches": 1,
+        "mayHaveSent": false,
+        "result": {
+          "state": "failed_before_submit",
+          "code": "CHATGPT_SUBMIT_UNAVAILABLE"
+        }
+      }
+    },
+    {
+      "name": "the intent is not written on the first attempt",
+      "hooks": "intentAndGate",
+      "attempts": [
+        {
+          "intent": "fails",
+          "gate": "allows",
+          "activation": "sent"
+        },
+        {
+          "intent": "written",
+          "gate": "allows",
+          "activation": "sent"
+        }
+      ],
+      "expect": {
+        "trace": ["intent"],
+        "dispatches": 0,
+        "mayHaveSent": false,
+        "result": {
+          "state": "failed_before_submit",
+          "code": "CHATGPT_SUBMIT_UNAVAILABLE"
+        }
+      }
+    },
+    {
+      "name": "the intent is not written after nothing to press",
+      "hooks": "intentAndGate",
+      "attempts": [
+        {
+          "intent": "written",
+          "gate": "allows",
+          "activation": "nothingToPress"
+        },
+        {
+          "intent": "fails",
+          "gate": "allows",
+          "activation": "sent"
+        },
+        {
+          "intent": "written",
+          "gate": "allows",
+          "activation": "sent"
+        }
+      ],
+      "expect": {
+        "trace": ["intent", "gate", "dispatch", "intent"],
+        "dispatches": 1,
+        "mayHaveSent": false,
+        "result": {
+          "state": "failed_before_submit",
+          "code": "CHATGPT_SUBMIT_UNAVAILABLE"
+        }
+      }
+    },
+    {
+      "name": "the page declines to send because it moved",
+      "hooks": "intentAndGate",
+      "attempts": [
+        {
+          "intent": "written",
+          "gate": "allows",
+          "activation": "refused"
+        },
+        {
+          "intent": "written",
+          "gate": "allows",
+          "activation": "sent"
+        }
+      ],
+      "expect": {
+        "trace": ["intent", "gate", "dispatch"],
+        "dispatches": 1,
+        "mayHaveSent": false,
+        "result": {
+          "state": "failed_before_submit",
+          "code": "CHATGPT_TASK_NAVIGATED_BEFORE_SUBMIT"
+        }
+      }
+    },
+    {
+      "name": "the page declines after nothing to press",
+      "hooks": "intentAndGate",
+      "attempts": [
+        {
+          "intent": "written",
+          "gate": "allows",
+          "activation": "nothingToPress"
+        },
+        {
+          "intent": "written",
+          "gate": "allows",
+          "activation": "refused"
+        },
+        {
+          "intent": "written",
+          "gate": "allows",
+          "activation": "sent"
+        }
+      ],
+      "expect": {
+        "trace": ["intent", "gate", "dispatch", "intent", "gate", "dispatch"],
+        "dispatches": 2,
+        "mayHaveSent": false,
+        "result": {
+          "state": "failed_before_submit",
+          "code": "CHATGPT_TASK_NAVIGATED_BEFORE_SUBMIT"
+        }
+      }
+    },
+    {
+      "name": "the answer to a dispatch is lost",
+      "hooks": "intentAndGate",
+      "attempts": [
+        {
+          "intent": "written",
+          "gate": "allows",
+          "activation": "answerLost"
+        },
+        {
+          "intent": "written",
+          "gate": "allows",
+          "activation": "sent"
+        }
+      ],
+      "expect": {
+        "trace": ["intent", "gate", "dispatch"],
+        "dispatches": 1,
+        "mayHaveSent": true,
+        "result": {
+          "state": "outcome_unknown",
+          "code": "CHATGPT_TASK_ERROR"
+        }
+      }
+    },
+    {
+      "name": "the answer to a dispatch is unreadable",
+      "hooks": "intentAndGate",
+      "attempts": [
+        {
+          "intent": "written",
+          "gate": "allows",
+          "activation": "answerUnreadable"
+        },
+        {
+          "intent": "written",
+          "gate": "allows",
+          "activation": "sent"
+        }
+      ],
+      "expect": {
+        "trace": ["intent", "gate", "dispatch"],
+        "dispatches": 1,
+        "mayHaveSent": true,
+        "result": {
+          "state": "outcome_unknown",
+          "code": "CHATGPT_TASK_ERROR"
+        }
+      }
+    },
+    {
+      "name": "the answer is lost on the attempt after nothing to press",
+      "hooks": "intentAndGate",
+      "attempts": [
+        {
+          "intent": "written",
+          "gate": "allows",
+          "activation": "nothingToPress"
+        },
+        {
+          "intent": "written",
+          "gate": "allows",
+          "activation": "answerLost"
+        },
+        {
+          "intent": "written",
+          "gate": "allows",
+          "activation": "sent"
+        }
+      ],
+      "expect": {
+        "trace": ["intent", "gate", "dispatch", "intent", "gate", "dispatch"],
+        "dispatches": 2,
+        "mayHaveSent": true,
+        "result": {
+          "state": "outcome_unknown",
+          "code": "CHATGPT_TASK_ERROR"
+        }
+      }
+    },
+    {
+      "name": "a Route B turn retries with no hooks",
+      "hooks": "none",
+      "attempts": [
+        {
+          "activation": "nothingToPress"
+        },
+        {
+          "activation": "sent"
+        },
+        {
+          "activation": "sent"
+        }
+      ],
+      "expect": {
+        "trace": ["dispatch", "dispatch"],
+        "dispatches": 2,
+        "mayHaveSent": true,
+        "result": {
+          "state": "completed",
+          "code": null
+        }
+      }
+    },
+    {
+      "name": "a Route B turn does not retry a lost answer",
+      "hooks": "none",
+      "attempts": [
+        {
+          "activation": "answerLost"
+        },
+        {
+          "activation": "sent"
+        }
+      ],
+      "expect": {
+        "trace": ["dispatch"],
+        "dispatches": 1,
+        "mayHaveSent": true,
+        "result": {
+          "state": "outcome_unknown",
+          "code": "CHATGPT_TASK_ERROR"
+        }
+      }
+    }
+  ]
+}

@@ -243,44 +243,30 @@ it("keeps Cancel available, and says why, while the turn is not yet bound to its
   await h.click("Cancel work");
   expect(h.f.api.task).toHaveBeenCalledTimes(2);
 });
-// A Cancel whose click may have run leaves the task unknown; its turn is
-// still in flight until the route reports it settled.
-const unknownTask = (revision: number, inFlight: boolean) => ({
+// A Cancel whose click may have run leaves the task unknown.
+const unknownTask = (revision: number) => ({
   revision,
-  tasks: [
-    {
-      ...task(),
-      lifecycle: "outcome_unknown",
-      ...(inFlight ? { turnInFlight: true } : {}),
-    },
-  ],
+  tasks: [{ ...task(), lifecycle: "outcome_unknown" }],
 });
 it.each([
-  ["running", false],
-  ["idle", true],
-  ["completed", true],
-  ["failed", true],
-  ["cancelled", true],
-  ["outcome_unknown", false],
-  ["outcome_unknown", true],
-] as const)(
-  "keeps Cancel disabled for a %s task whose turn in flight is %s",
-  async (lifecycle, inFlight) => {
-    const h = await mount({
-      lifecycle,
-      ...(inFlight ? { turnInFlight: true } : {}),
-    });
-    expect(h.button("Cancel work").disabled).toBe(lifecycle !== "running");
-    await h.click("Cancel work");
-    expect(h.f.api.task).toHaveBeenCalledTimes(lifecycle === "running" ? 1 : 0);
-  },
-);
-it("offers no second Cancel after an unconfirmed one, also while its turn runs", async () => {
+  "running",
+  "idle",
+  "completed",
+  "failed",
+  "cancelled",
+  "outcome_unknown",
+] as const)("offers Cancel of a %s task only at work", async (lifecycle) => {
+  const h = await mount({ lifecycle });
+  expect(h.button("Cancel work").disabled).toBe(lifecycle !== "running");
+  await h.click("Cancel work");
+  expect(h.f.api.task).toHaveBeenCalledTimes(lifecycle === "running" ? 1 : 0);
+});
+it("offers no second Cancel after an unconfirmed one", async () => {
   const h = await mount();
   vi.mocked(h.f.api.task).mockResolvedValueOnce({
     ok: false,
     error: "TASK_CANCEL_FAILED",
-    state: unknownTask(2, true),
+    state: unknownTask(2),
   });
   await h.click("Cancel work");
   expect(h.result()).toContain("Cancel work: Outcome unknown");
@@ -296,7 +282,7 @@ async function unconfirmedCancel() {
   vi.mocked(h.f.api.task).mockResolvedValueOnce({
     ok: false,
     error: "TASK_CANCEL_FAILED",
-    state: unknownTask(2, true),
+    state: unknownTask(2),
   });
   await h.click("Cancel work");
   expect(h.c.getSnapshot().intents["cancel:task-1"]?.state).toBe("unknown");
@@ -356,7 +342,7 @@ it("does not downgrade the unknown result when a repeat is refused", async () =>
   vi.mocked(h.f.api.task).mockResolvedValueOnce({
     ok: false,
     error: "TASK_NOT_RUNNING",
-    state: unknownTask(3, false),
+    state: unknownTask(3),
   });
   await act(async () => void (await cancel()));
   expect(h.f.api.task).toHaveBeenCalledTimes(2);
@@ -369,7 +355,7 @@ it("resolves the unknown result when a repeat confirms the stop, even if its sav
   // a failed save on the task instead of refusing the command.
   vi.mocked(h.f.api.task).mockResolvedValueOnce({
     ok: true,
-    state: unknownTask(3, true),
+    state: unknownTask(3),
     selectedTaskId: null,
   });
   await act(async () => void (await cancel()));
@@ -388,7 +374,7 @@ it.each([
     vi.mocked(h.f.api.task).mockResolvedValueOnce({
       ok: false,
       error,
-      state: unknownTask(3, true),
+      state: unknownTask(3),
     });
     await act(async () => void (await cancel()));
     expect(h.f.api.task).toHaveBeenCalledTimes(2);
@@ -401,7 +387,7 @@ it("keeps Cancel disabled after any other unknown outcome, even with the turn in
   vi.mocked(h.f.api.task).mockResolvedValueOnce({
     ok: false,
     error: "AGENT_ASSIGNMENT_OUTCOME_UNKNOWN",
-    state: unknownTask(2, true),
+    state: unknownTask(2),
   });
   await h.click("Cancel work");
   expect(h.result()).toContain("Cancel work: Outcome unknown");
@@ -418,7 +404,7 @@ it("never lifts the lock of another action's unknown result", async () => {
     ok: false,
     // The one code that releases a Cancel's latch, on an action it must not.
     error: "TASK_CANCEL_FAILED",
-    state: unknownTask(2, true),
+    state: unknownTask(2),
   });
   await h.click("Pin");
   expect(h.result()).toContain("Pin: Outcome unknown");

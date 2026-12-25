@@ -8,7 +8,6 @@ import { waitForOwnedSecondary } from "../e2e/owned-background-secondary.mjs";
 import {
   classifyTests,
   planTests,
-  fastIntegrationFiles,
   integrationUnitFiles,
   unitIntegrationFiles,
   nodeSelftests,
@@ -272,12 +271,10 @@ describe("source test scopes", () => {
     }
   });
 
-  it("fast is exactly unit plus the explicit integration files, without repeats", () => {
+  it("fast selects exactly what unit does, without repeats", () => {
     const unit = planTests("unit", files);
     const fast = planTests("fast", files);
-    expect(selectedFiles(fast).sort()).toEqual(
-      [...selectedFiles(unit), ...fastIntegrationFiles].sort(),
-    );
+    expect(selectedFiles(fast)).toEqual(selectedFiles(unit));
     expect(new Set(selectedFiles(fast)).size).toBe(selectedFiles(fast).length);
     expect(fast.suites.filter((suite) => suite.runner === "go")).toEqual(
       unit.suites.filter((suite) => suite.runner === "go"),
@@ -298,7 +295,7 @@ describe("source test scopes", () => {
     [
       "missing declared source",
       () =>
-        classifyTests(files.filter((file) => file !== fastIntegrationFiles[0])),
+        classifyTests(files.filter((file) => file !== integrationUnitFiles[0])),
     ],
     ["traversal", () => classifyTests([...files, "tests/../one.test.ts"])],
     ["absolute source", () => classifyTests([...files, "/one.test.ts"])],

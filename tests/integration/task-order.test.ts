@@ -6,7 +6,7 @@ import {
   ProductTaskCommandSchema,
   type ProductTask,
 } from "../../src/modules/chat/contract/product-task";
-import { createRouteBTaskLifecycle } from "../../apps/desktop/runtime/lifecycle";
+import { createTaskLifecycle } from "../../apps/desktop/runtime/lifecycle";
 import { orderAnswer, orderRows, orderTable, TABLE } from "../support/order";
 import { orderSteps } from "../support/tasks";
 import {
@@ -14,12 +14,12 @@ import {
   type TaskCommandsPorts,
 } from "../../apps/desktop/task/command";
 import { TaskMutationGate } from "../../apps/desktop/task/gate";
-import type { TaskOwner, TaskQuery } from "../../apps/desktop/task/owner";
+import type { TaskOwner } from "../../apps/desktop/task/owner";
 
-// The order in which a task command and a thread's first turn are refused, over
-// every combination of what the desktop knows. The table was written by the
-// TypeScript that decided it; Go now answers the same rows, and this shows that
-// the desktop tells Go what each row says and answers what Go judged.
+// The order in which a task command is refused, over every combination of what
+// the desktop knows. The table was written by the TypeScript that decided it; Go
+// now answers the same rows, and this shows that the desktop tells Go what each
+// row says and answers what Go judged.
 
 type Facts = Readonly<Record<string, string>>;
 
@@ -74,8 +74,6 @@ async function outcome(command: string, facts: Facts): Promise<string> {
         ]),
       ),
       task: facts.task!,
-      identity: facts.identity!,
-      live: facts.live!,
     });
     return /^[A-Z_]+$/.test(answer)
       ? { status: "refused", code: answer }
@@ -83,17 +81,10 @@ async function outcome(command: string, facts: Facts): Promise<string> {
   };
   const gate = new TaskMutationGate();
   if (facts.pending === "1") gate.tryEnter();
-  const lifecycle = createRouteBTaskLifecycle({
-    owns: () => facts.busy === "1",
-    writable: () => facts.writable === "1",
-    existingSurface: () => (facts.surface === "1" ? ({} as never) : null),
-    holdsTask: () => facts.live === "1",
-    beginTurn: () => undefined,
-    endTurn: () => undefined,
-    steps,
-    holdMutations: () => gate.tryEnter(),
-    admissionReady: () => facts.ready === "1",
-    openTask: async () => ({ ok: true, surface: {} as never }),
+  // Another close of the same task, which never ends.
+  let closing = facts.busy === "1";
+  const lifecycle = createTaskLifecycle({
+    steps: (query) => (closing ? new Promise(() => undefined) : steps(query)),
     removeTask: async () => {
       reached.push("close");
       return held
@@ -107,36 +98,14 @@ async function outcome(command: string, facts: Facts): Promise<string> {
     disposeRoute: () => undefined,
   });
 
-  if (command === "thread") {
-    const threadId = facts.identity === "0" ? "x".repeat(121) : "thread-1";
-    if (facts.closing === "1") {
-      // A closing thread is one whose close has not ended; nothing but that is
-      // asked of it.
-      const stopped = createRouteBTaskLifecycle({
-        owns: () => false,
-        writable: () => true,
-        existingSurface: () => null,
-        holdMutations: () => null,
-        admissionReady: () => true,
-        steps: async (query: TaskQuery) =>
-          query.command === "close"
-            ? { status: "done", value: ["remove"] }
-            : steps(query),
-        removeTask: () => new Promise(() => undefined),
-      } as unknown as Parameters<typeof createRouteBTaskLifecycle>[0]);
-      void stopped.close(threadId, {
-        closed: false,
-        demo: false,
-        pending: false,
-        writable: true,
-      });
-      const admission = await stopped.admit(threadId);
-      return admission.ok ? "open" : admission.code;
-    }
-    const admission = await lifecycle.admit(threadId);
-    if (!admission.ok) return admission.code;
-    if (facts.surface === "1") return "surface";
-    return reached.includes("context") ? "clean" : "open";
+  if (closing) {
+    void lifecycle.close(taskId, {
+      closed: false,
+      demo: false,
+      pending: false,
+      writable: true,
+    });
+    closing = false;
   }
 
   const kind = command === "create" ? "create-chatgpt" : command;
@@ -187,18 +156,6 @@ async function outcome(command: string, facts: Facts): Promise<string> {
     },
     writable: () => facts.writable === "1",
     turnEpoch: () => 1,
-    routeTurns: {
-      turn: () =>
-        facts.turn === "admitting"
-          ? "admitting"
-          : facts.turn === "running"
-            ? 7
-            : "none",
-      cancel: async () => {
-        reached.push("turn");
-        return "cancelled";
-      },
-    },
     liveTaskRoutes: new Map(facts.route === "1" ? [[taskId, route]] : []),
     selectedTaskId: () => taskId,
     setSelectedTaskId: () => undefined,
@@ -206,7 +163,7 @@ async function outcome(command: string, facts: Facts): Promise<string> {
     setShellOverlay: () => undefined,
     setSetupOpen: () => undefined,
     chatGptRoute: () => (facts.page === "1" ? {} : null),
-    routeBTaskLifecycle: lifecycle,
+    taskLifecycle: lifecycle,
     applyLayout: () => undefined,
     publishLayout: () => undefined,
     publishTasksState: () => undefined,

@@ -1,5 +1,5 @@
-// Replays the `grant` rows of tests/fixtures/route-turn-cases.json against the
-// page route: what is asked before each Send, how many Sends leave and what the
+// Replays the rows of tests/fixtures/chatgpt-send-cases.json against the page
+// route: what is asked before each Send, how many Sends leave and what the
 // run reports. The page is scripted; nothing here is evidence about ChatGPT.
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -16,7 +16,7 @@ import {
   ChatGptRoute,
   type ChatGptTaskObserver,
 } from "../../src/apps/desktop/chatgpt/route";
-import table from "../fixtures/route-turn-cases.json" with { type: "json" };
+import table from "../fixtures/chatgpt-send-cases.json" with { type: "json" };
 
 type Attempt = Readonly<{
   intent?: "written" | "fails";
@@ -72,7 +72,7 @@ function scriptedRoute(dispatch: () => Attempt["activation"]) {
         )
           return { composerVisible: true, signInVisible: false };
         if (script.includes("const running = [")) return { running: false };
-        // A Route B turn leaves its epoch in the page.
+        // An admitted turn leaves its epoch in the page.
         if (script.includes("farol.cancel.turn")) return true;
         if (script.includes("send.click()")) {
           switch (dispatch()) {
@@ -109,7 +109,7 @@ describe("Send grant", () => {
     vi.restoreAllMocks();
   });
 
-  it.each(table.grant.rows as unknown as readonly Row[])(
+  it.each(table.rows as unknown as readonly Row[])(
     "$name",
     async ({ hooks, attempts, expect: expected }) => {
       const trace: string[] = [];

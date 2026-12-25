@@ -19,7 +19,6 @@ import { signInOutcomeRecorder } from "../chat/outcome";
 import { readChatHistoryView } from "../chat/history";
 import { createCoreReporters } from "../core/report";
 import { connectionRuntime } from "../connector/projection";
-import { createContextFixture } from "../dev/fixture";
 import { createExecutableHost } from "../host/executable";
 import { createInstance } from "../host/instance";
 import { isPromotionLeaseHeldSync } from "../update/lease";
@@ -28,7 +27,6 @@ import { assembleModelHost } from "../model/assembly";
 import { readRetiredRepliesView } from "../chat/retired";
 import { createRuntimeStatus, type EnginePort } from "../runtime/status";
 import { runSelfTestCommand } from "../window/diagnostic";
-import { controlSchema } from "../shell/control";
 import { createIpc } from "../shell/ipc";
 import { bindPageNotice } from "../chat/notice";
 import { UPDATES_PANEL_SIZE } from "../updates-panel";
@@ -148,26 +146,18 @@ export function composeStatus(
     publishShellAction: done.publishShellAction,
   });
 
-  // The model route's readers and the Codex host path helpers are assembled in
-  // apps/desktop/model/assembly.ts. The two host paths also serve the
-  // connector code.
+  // The Codex host path helpers are assembled in apps/desktop/model/assembly.ts.
+  // The host's home also serves the connector code.
   const modelHost = assembleModelHost({
     env: process.env,
     app,
     dialog,
     os,
     window: cells.view.window.get,
-    configuration: cells.desk.configuration.get,
-    modelLifecycle: cells.desk.modelLifecycle.get,
-    statePaths,
     buildIdentity,
     buildEnvironment,
     activeDesktopIdentity,
   });
-
-  async function codexHostRuntimeRoot(): Promise<string> {
-    return modelHost.codexHostRuntimeRoot();
-  }
 
   async function codexHostProcessHomePath(): Promise<string> {
     return modelHost.codexHostProcessHomePath();
@@ -242,25 +232,6 @@ export function composeStatus(
   let executableHostCache: ReturnType<typeof createExecutableHost> | null =
     null;
 
-  function contextFixture() {
-    return (contextFixtureCache ??= createContextFixture({
-      env: process.env,
-      demoMode,
-      taskOwner: done.taskOwner,
-      contextHost: done.contextHost,
-      contextModel: base.contextModel,
-    }));
-  }
-  let contextFixtureCache: ReturnType<typeof createContextFixture> | null =
-    null;
-
-  function runContextFixtureControl(
-    taskId: string,
-    action: "compact-context-fixture" | "confirm-context-fixture",
-  ): Promise<unknown> {
-    return contextFixture().runContextFixtureControl(taskId, action);
-  }
-
   const answerPageNotice = bindPageNotice(base.pageNotice, {
     window: cells.view.window.get,
     applyLayout: () => done.applyLayout(),
@@ -298,8 +269,6 @@ export function composeStatus(
       taskFailure: done.taskFailure,
       setNavigationShortcuts: cells.surface.navigationShortcuts.set,
       installApplicationMenu: done.installApplicationMenu,
-      controlSchema,
-      runContextFixtureControl,
       section: cells.surface.section.get,
       setupOpen: cells.surface.setupOpen.get,
       shellOverlay: cells.surface.overlay.get,
@@ -351,7 +320,6 @@ export function composeStatus(
     brandImage,
     recordChatGptSignInOutcome,
     modelHost,
-    codexHostRuntimeRoot,
     codexHostProcessHomePath,
     e2eCodexExecutable,
     selectedCodexExecutable,

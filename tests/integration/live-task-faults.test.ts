@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createRouteBTaskLifecycle } from "../../apps/desktop/runtime/lifecycle";
+import { createTaskLifecycle } from "../../apps/desktop/runtime/lifecycle";
 import { createTaskCommands } from "../../apps/desktop/task/command";
 import { TaskMutationGate } from "../../apps/desktop/task/gate";
 import { createAgentRecords } from "../../apps/desktop/task/agent";
@@ -20,10 +20,10 @@ import type { ProductTask } from "../../src/modules/chat/contract/product-task";
 // it: a save that did not happen is refused (`TASK_STATE_UNAVAILABLE`), and one
 // that cannot be shown to have happened is unknown and ends further changes.
 // Each row states what is shown, what the file holds and what an update would
-// be told. The owner, the Agent record, the surface, commands, turn and close
-// lifecycles and the obligations reader are the production ones; the registry
-// is the tests' fake of the Go one, and only the window and the route are
-// scripted. How Go classifies a failing filesystem call is `apps/engine/modules/task/infra/repos/registry`'s tests'.
+// be told. The owner, the Agent record, the surface, the commands, the close
+// lifecycle and the obligations reader are the production ones; the registry is
+// the tests' fake of the Go one, and only the window and the route are scripted.
+// How Go classifies a failing filesystem call is `apps/engine/modules/task/infra/repos/registry`'s tests'.
 
 const points = ["not saved", "not confirmed"] as const;
 type Point = (typeof points)[number];
@@ -73,7 +73,6 @@ async function build(seed: ProductTask[]) {
     revision: 1,
     tasks: [...seed],
     urls: new Map(),
-    turns: new Map(),
   };
 
   const routes = new Map<string, never>();
@@ -124,17 +123,8 @@ async function build(seed: ProductTask[]) {
     cancelActiveTask: async () => "cancelled" as const,
   };
   const commandRoutes = new Map(seed.map((value) => [value.taskId, route]));
-  const close = createRouteBTaskLifecycle({
-    owns: () => false,
-    existingSurface: () => null,
-    holdsTask: (taskId) => owner.ref(taskId) !== null,
-    beginTurn: () => undefined,
-    endTurn: () => undefined,
-    writable: () => true,
+  const close = createTaskLifecycle({
     steps: (query) => owner.steps(query),
-    holdMutations: () => null,
-    admissionReady: () => true,
-    openTask: async () => ({ ok: false, code: "TASK_ROUTE_BUSY" }),
     removeTask: (taskId) => {
       const task = owner.ref(taskId);
       return task
@@ -158,8 +148,6 @@ async function build(seed: ProductTask[]) {
     owner,
     writable: owner.writable,
     turnEpoch: () => 1,
-    // Go runs no turn for these tasks: their pages do their own work.
-    routeTurns: { turn: () => "none", cancel: async () => "unavailable" },
     liveTaskRoutes: commandRoutes,
     selectedTaskId: () => "",
     setSelectedTaskId: () => undefined,
@@ -167,7 +155,7 @@ async function build(seed: ProductTask[]) {
     setShellOverlay: () => undefined,
     setSetupOpen: () => undefined,
     chatGptRoute: () => ({}),
-    routeBTaskLifecycle: close,
+    taskLifecycle: close,
     applyLayout: () => undefined,
     publishLayout: () => undefined,
     publishTasksState: surface.publishTasksState,
@@ -315,10 +303,7 @@ describe.each(points)("a change whose save is %s", (point) => {
     // What may have been stored is not proven saved: an update waits, and Quit
     // leaves no clean receipt.
     await expect(h.owner.saved()).resolves.toBe(!unconfirmed(point));
-    const quit = h.owner.seal(
-      Date.now() + 5_000,
-      Promise.resolve({ tasks: new Set<string>(), unconfirmed: false }),
-    );
+    const quit = h.owner.seal(Date.now() + 5_000);
     await (unconfirmed(point)
       ? expect(quit).rejects.toThrow("LIVE_TASK_SAVE_UNCONFIRMED")
       : expect(quit).resolves.toBeUndefined());

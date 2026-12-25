@@ -8,7 +8,6 @@ import vm from "node:vm";
 import { afterEach, expect, it, vi } from "vitest";
 import { goCoreQuitClosers } from "../../apps/desktop/go-core-quit-closers";
 import { collectFromContext } from "../support/quit-collect";
-import { createCell } from "../../apps/desktop/host/cell";
 import { createQuitDrain } from "../../apps/desktop/quit/drain";
 
 // The real Quit collection over a start still in flight, with a scripted Go and
@@ -42,13 +41,8 @@ function fixture(startupAdmission = false) {
       startupConnectionChecking: startupAdmission,
       CONNECTOR_START_QUIT_BUDGET_MS: 8_000,
       desktopGoCore: core,
-      bridge: {
-        relay: createCell<unknown>(null),
-      },
       installedUpdates: { close: async () => {} },
       hostCheckClients: [],
-      modelLifecycle: null,
-      contextHost: { routeB: createCell<unknown>(null) },
       disposeChatGptRoutes() {},
       disposeTaskViews() {},
       stopRuntime() {},

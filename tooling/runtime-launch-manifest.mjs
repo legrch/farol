@@ -76,28 +76,12 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
       ["farol-backend"],
     ),
     launch(
-      "desktop.codex-launch",
-      "apps/desktop/provider/process.ts",
-      "launchCodexAppServer.start",
-      "spawn",
-      "input.executablePath",
-      "optional-user-executable",
-    ),
-    launch(
       "desktop.codex-probe",
       "apps/desktop/provider/probe.ts",
       "runCodexProbe",
       "spawn",
       "command.executablePath",
       "optional-user-executable",
-    ),
-    launch(
-      "desktop.model-process-observation",
-      "apps/desktop/model/presence.ts",
-      "psProcessLister",
-      "execFile",
-      '"/bin/ps"',
-      "legacy-system-tool",
     ),
     launch(
       "desktop.installed-script",

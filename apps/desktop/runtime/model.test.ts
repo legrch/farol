@@ -13,15 +13,13 @@ import os from "node:os";
 import path from "node:path";
 import type { BrowserWindow } from "electron";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { FarolModelLifecycleStatus } from "../../../src/apps/desktop/farol-model-lifecycle";
 import { createModelHost, type ModelHostPorts } from "./model";
 
-// The model route readers and the Codex host path helpers over scripted
-// owners. Main's `let`s are fields the ports read afresh; the dialog, the
-// process-table detector and the child-home resolver are fakes that record what
-// they were given, and the host directories are real private temporary
-// directories so the mode, symlink and ownership checks run on a real file
-// system. No window, dialog, Codex process or endpoint runs.
+// The Codex host path helpers over scripted owners. The window is read afresh;
+// the dialog and the child-home resolver are fakes that record what they were
+// given, and the host directories are real private temporary directories so the
+// mode, symlink and ownership checks run on a real file system. No window,
+// dialog or Codex process runs.
 
 function fake<T>(value: unknown): T {
   return value as T;
@@ -47,21 +45,14 @@ type Build = Readonly<{
   env?: Record<string, string | undefined>;
   window?: BrowserWindow | null;
   save?: (...args: unknown[]) => Promise<unknown>;
-  configuration?: unknown;
-  lifecycle?: unknown;
-  runtimeRoot?: string;
   environment?: ModelHostPorts["buildEnvironment"];
-  codexHome?: string;
-  enabled?: boolean;
   childHomes?: {
     codexHomePath: string | undefined;
     processHomePath: string;
   };
-  presence?: () => Promise<unknown>;
 }>;
 
 function build(options: Build = {}) {
-  const calls: string[] = [];
   const env = options.env ?? {};
   const save = vi.fn(
     options.save ?? (async () => ({ canceled: true, filePath: undefined })),
@@ -84,16 +75,9 @@ function build(options: Build = {}) {
         processHomePath: "/unused",
       },
   );
-  const detect = vi.fn(
-    options.presence ?? (async () => ({ state: "not_running" })),
-  );
-  const state = {
-    window: options.window ?? null,
-    configuration: options.configuration ?? null,
-    lifecycle: options.lifecycle ?? null,
-  };
+  const state = { window: options.window ?? null };
   const identity = fake<ModelHostPorts["activeDesktopIdentity"]>({
-    codexHome: options.codexHome ?? "/unused/codex-home",
+    codexHome: "/unused/codex-home",
     userData: "/unused/user-data",
   });
   const ports: ModelHostPorts = {
@@ -102,20 +86,11 @@ function build(options: Build = {}) {
     dialog: fake({ showSaveDialog: save }),
     os: { homedir },
     window: () => fake<BrowserWindow | null>(state.window),
-    configuration: () => fake(state.configuration),
-    modelLifecycle: () => fake(state.lifecycle),
-    statePaths: () => ({
-      codexHostRuntime: options.runtimeRoot ?? "/unused/runtime",
-    }),
     buildIdentity: { version: "9.8.7" },
     buildEnvironment: options.environment ?? "dev",
     activeDesktopIdentity: identity,
-    FAROL_MODEL_ENABLED: options.enabled ?? true,
-    FAROL_PROVIDER_ID: "farol-test-provider",
-    ROUTE_B_MODEL: "route-b-test-model",
     desktopCodexConfigPath: fake(configPath),
     desktopCodexChildHomes: fake(childHomes),
-    detectCodexHostPresence: fake(detect),
   };
   return {
     host: createModelHost(ports),
@@ -125,9 +100,7 @@ function build(options: Build = {}) {
     homedir,
     configPath,
     childHomes,
-    detect,
     identity,
-    calls,
   };
 }
 
@@ -252,254 +225,9 @@ describe("farolModelCodexConfigPath", () => {
   });
 });
 
-describe("syntheticModelTurnHandler", () => {
-  it("answers every request with one completed Responses turn carrying the text", async () => {
-    const run = build();
-    const handler = run.host.syntheticModelTurnHandler("hello e2e");
-    const answer = await handler(fake({}));
-    expect(answer).toEqual({
-      ok: true,
-      events: [
-        {
-          event: "response.completed",
-          data: {
-            type: "response.completed",
-            response: {
-              id: "resp_e2e",
-              object: "response",
-              status: "completed",
-              output: [
-                {
-                  id: "msg_e2e",
-                  type: "message",
-                  status: "completed",
-                  role: "assistant",
-                  content: [
-                    { type: "output_text", text: "hello e2e", annotations: [] },
-                  ],
-                },
-              ],
-              usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 },
-            },
-          },
-        },
-      ],
-    });
-  });
-
-  it("reads no environment itself: the double gate belongs to the caller", async () => {
-    const run = build({ env: {} });
-    const handler = run.host.syntheticModelTurnHandler("x");
-    await expect(handler(fake({}))).resolves.toMatchObject({ ok: true });
-    expect(run.getPath).not.toHaveBeenCalled();
-  });
-});
-
-describe("farolModelProviderSpec", () => {
-  const listening: FarolModelLifecycleStatus = {
-    state: "listening",
-    port: 4711,
-    requestsServed: 0,
-    lastAcceptedAtIso: undefined,
-  };
-
-  function lifecycle(
-    status: FarolModelLifecycleStatus,
-    token: string | undefined,
-  ) {
-    const currentToken = vi.fn(async () => token);
-    return {
-      currentToken,
-      endpoint: { status: () => status, runtimeState: { currentToken } },
-    };
-  }
-
-  it("is null while the model route is disabled, without touching the endpoint", async () => {
-    const owner = lifecycle(listening, "tok");
-    const run = build({ enabled: false, lifecycle: owner.endpoint });
-    await expect(run.host.farolModelProviderSpec()).resolves.toBeNull();
-    expect(owner.currentToken).not.toHaveBeenCalled();
-  });
-
-  it("is null when no endpoint exists yet", async () => {
-    const run = build({ lifecycle: null });
-    await expect(run.host.farolModelProviderSpec()).resolves.toBeNull();
-  });
-
-  it.each([
-    ["not_running", { state: "not_running" }],
-    [
-      "port_conflict",
-      { state: "port_conflict", port: 4711, occupant: "foreign" },
-    ],
-    ["sealed", { state: "sealed", port: 4711 }],
-  ] as const)(
-    "is null for a %s endpoint and never reads the token",
-    async (_label, status) => {
-      const owner = lifecycle(status, "tok");
-      const run = build({ lifecycle: owner.endpoint });
-      await expect(run.host.farolModelProviderSpec()).resolves.toBeNull();
-      expect(owner.currentToken).not.toHaveBeenCalled();
-    },
-  );
-
-  it("is null when the endpoint has no token", async () => {
-    const owner = lifecycle(listening, undefined);
-    const run = build({ lifecycle: owner.endpoint });
-    await expect(run.host.farolModelProviderSpec()).resolves.toBeNull();
-    expect(owner.currentToken).toHaveBeenCalledTimes(1);
-  });
-
-  it.each(["listening", "connected"] as const)(
-    "builds the literal-token spec for a %s endpoint",
-    async (state) => {
-      const owner = lifecycle(
-        { state, port: 4711, requestsServed: 2, lastAcceptedAtIso: undefined },
-        "secret-token",
-      );
-      const run = build({ lifecycle: owner.endpoint });
-      await expect(run.host.farolModelProviderSpec()).resolves.toEqual({
-        providerName: "farol-test-provider",
-        displayName: "Farol",
-        baseUrl: "http://127.0.0.1:4711",
-        model: "route-b-test-model",
-        wireApi: "responses",
-        delivery: { mode: "bearer-token", token: "secret-token" },
-      });
-    },
-  );
-
-  it("reads the endpoint at call time, not at creation", async () => {
-    const run = build();
-    await expect(run.host.farolModelProviderSpec()).resolves.toBeNull();
-    run.state.lifecycle = lifecycle(listening, "later").endpoint;
-    await expect(run.host.farolModelProviderSpec()).resolves.toMatchObject({
-      delivery: { mode: "bearer-token", token: "later" },
-    });
-  });
-});
-
-describe("farolModelCodexHostPresence", () => {
-  const ready = (executablePath: string | undefined) => ({
-    snapshot: () => ({
-      status: "ready",
-      settings: {
-        nativeHosts: {
-          codex: executablePath === undefined ? undefined : { executablePath },
-        },
-      },
-    }),
-  });
-
-  it.each(["dev", "owner-preview"] as const)(
-    "reports not_running for %s without reading settings or the process table",
-    async (environment) => {
-      const snapshot = vi.fn();
-      const run = build({ environment, configuration: { snapshot } });
-      await expect(run.host.farolModelCodexHostPresence()).resolves.toBe(
-        "not_running",
-      );
-      expect(snapshot).not.toHaveBeenCalled();
-      expect(run.detect).not.toHaveBeenCalled();
-    },
-  );
-
-  it("is unknown before the configuration exists", async () => {
-    const run = build({ environment: "preview", configuration: null });
-    await expect(run.host.farolModelCodexHostPresence()).resolves.toBe(
-      "unknown",
-    );
-    expect(run.detect).not.toHaveBeenCalled();
-  });
-
-  it("is unknown while the snapshot is not ready", async () => {
-    const run = build({
-      environment: "preview",
-      configuration: {
-        snapshot: () => ({ status: "error", error: "SETTINGS_READ_FAILED" }),
-      },
-    });
-    await expect(run.host.farolModelCodexHostPresence()).resolves.toBe(
-      "unknown",
-    );
-    expect(run.detect).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    ["no Codex host", undefined],
-    ["an empty executable path", ""],
-  ])("is unknown with %s", async (_label, executablePath) => {
-    const run = build({
-      environment: "preview",
-      configuration: ready(executablePath),
-    });
-    await expect(run.host.farolModelCodexHostPresence()).resolves.toBe(
-      "unknown",
-    );
-    expect(run.detect).not.toHaveBeenCalled();
-  });
-
-  it.each(["running", "not_running", "unknown"] as const)(
-    "returns the detector's %s answer for the verified executable",
-    async (state) => {
-      const run = build({
-        environment: "preview",
-        configuration: ready("/verified/codex"),
-        presence: async () => ({ state }),
-      });
-      await expect(run.host.farolModelCodexHostPresence()).resolves.toBe(state);
-      expect(run.detect).toHaveBeenCalledWith({
-        executablePath: "/verified/codex",
-      });
-    },
-  );
-});
-
 async function mode(target: string): Promise<number> {
   return (await stat(target)).mode & 0o777;
 }
-
-describe("codexHostRuntimeRoot", () => {
-  it("creates a private directory and returns it", async () => {
-    const parent = await privateTemp();
-    const root = path.join(parent, "nested", "runtime");
-    const run = build({ runtimeRoot: root });
-    await expect(run.host.codexHostRuntimeRoot()).resolves.toBe(root);
-    expect(await mode(root)).toBe(0o700);
-  });
-
-  it("narrows a directory left with group or other access", async () => {
-    const parent = await privateTemp();
-    const root = path.join(parent, "runtime");
-    const run = build({ runtimeRoot: root });
-    await run.host.codexHostRuntimeRoot();
-    await chmod(root, 0o755);
-    await expect(run.host.codexHostRuntimeRoot()).resolves.toBe(root);
-    expect(await mode(root)).toBe(0o700);
-  });
-
-  it("refuses a symbolic link and leaves its target alone", async () => {
-    const parent = await privateTemp();
-    const target = path.join(parent, "elsewhere");
-    await looseDirectory(target);
-    const root = path.join(parent, "runtime");
-    await symlink(target, root);
-    const run = build({ runtimeRoot: root });
-    await expect(run.host.codexHostRuntimeRoot()).rejects.toThrow(
-      new Error("CODEX_HOST_RUNTIME_UNSAFE"),
-    );
-    expect((await lstat(root)).isSymbolicLink()).toBe(true);
-    expect(await mode(target)).toBe(0o755);
-  });
-
-  it("refuses a regular file in its place", async () => {
-    const parent = await privateTemp();
-    const root = path.join(parent, "runtime");
-    await writeFile(root, "x");
-    const run = build({ runtimeRoot: root });
-    await expect(run.host.codexHostRuntimeRoot()).rejects.toThrow();
-  });
-});
 
 // A directory the check must not touch: created with the loose mode on purpose.
 async function looseDirectory(target: string): Promise<void> {

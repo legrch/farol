@@ -1,4 +1,4 @@
-import { app, shell } from "electron";
+import { shell } from "electron";
 import { parseCoreArtifactDeclaration } from "../bridge/attested";
 import { assembleConfiguration } from "../configuration/assembly";
 import { supportHostFacts } from "../configuration/facts";
@@ -27,12 +27,8 @@ export function composeConfiguration(
     StatusStep,
 ) {
   const { cells, parts } = base;
-  const {
-    buildIdentity,
-    runtimeEnvironment,
-    activeDesktopIdentity,
-    statePaths,
-  } = base.environment;
+  const { buildIdentity, runtimeEnvironment, activeDesktopIdentity } =
+    base.environment;
   const configurationHosts = assembleConfiguration({
     connector: done.connectorHost,
     connectorState: cells.connector,
@@ -88,11 +84,8 @@ export function composeConfiguration(
     setPendingChatGptReadonlyTask: cells.chatTask.readonlyTask.set,
     getPreviewedEdit: cells.work.edit.get,
     setPreviewedEdit: cells.work.edit.set,
-    modelLifecycle: cells.desk.modelLifecycle.get,
     summaryFenceRecovery: () => done.contextHost.recovery.get(),
-    routeBRuntime: () => done.contextHost.routeB.get(),
     openExternal: (url) => shell.openExternal(url),
-    tempPath: () => app.getPath("temp"),
     writeStderr: (text) => {
       process.stderr.write(text);
     },
@@ -102,11 +95,9 @@ export function composeConfiguration(
     activeDesktopIdentity,
     SIGN_IN_WINDOW_TITLE: base.environment.signInWindowTitle,
     directory: base.directory,
-    statePaths,
     operationsStore: done.operationsStore,
     liveTaskRoutes: done.liveTaskRoutes,
     taskSurfaceFailures: cells.views.taskSurfaceFailures,
-    hostCheckClients: cells.work.hostCheckClients,
     chatGptSignInBlocked: done.chatGptSignInBlocked,
     readonlyAccountCommands: done.readonlyAccountCommands,
     lostChat: done.lostChat,
@@ -116,7 +107,6 @@ export function composeConfiguration(
     configurationFailure: base.configurationFailure,
     codexAgentOperationActive: done.codexAgentOperationActive,
     productTasksState: done.productTasksState,
-    chatGptTaskAdmissionReady: base.chatGptTaskAdmissionReady,
     embeddedBrowserEnabled: base.embeddedBrowserEnabled,
     applyLayout: done.applyLayout,
     currentSurfaceLayout: done.currentSurfaceLayout,
@@ -126,11 +116,7 @@ export function composeConfiguration(
     workspaceReadFailure: done.workspaceReadFailure,
     reverifyDiscoveredCandidate: done.reverifyDiscoveredCandidate,
     selectedSupportExportTarget: done.modelHost.selectedSupportExportTarget,
-    farolModelProviderSpec: done.modelHost.farolModelProviderSpec,
     farolModelCodexConfigPath: done.modelHost.farolModelCodexConfigPath,
-    farolModelCodexHostPresence: done.modelHost.farolModelCodexHostPresence,
-    codexHostRuntimeRoot: done.codexHostRuntimeRoot,
-    codexHostProcessHomePath: done.codexHostProcessHomePath,
     selectedCodexExecutable: done.selectedCodexExecutable,
     e2eCodexExecutable: done.e2eCodexExecutable,
     verifyCodexExecutable: done.verifyCodexExecutable,

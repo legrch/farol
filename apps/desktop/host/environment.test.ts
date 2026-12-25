@@ -145,7 +145,7 @@ describe("desktop environment", () => {
       path.join(paths.appData!, "io.github.legrch.farol"),
     );
     expect(environment.statePaths()).toEqual(
-      desktopStatePaths({ userData: paths.userData!, tmpdir: os.tmpdir() }),
+      desktopStatePaths({ userData: paths.userData! }),
     );
   });
 

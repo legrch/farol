@@ -10,8 +10,7 @@ import type { TaskRegistryCommand } from "../bridge/wire";
 // the Go registry, behind `remote.ts`, which orders the commands to its client
 // (`bridge/registry.ts`). The owner is in another process: every command answers
 // later, so each one decides and changes in one step, and nothing the caller read
-// before an answer is still true after it. Go writes the tasks of the Route B
-// turns it decides in its own process (`turns.ts`); here they are only read.
+// before an answer is still true after it.
 
 /**
  * One command's answer. `refused` and `unavailable` certainly wrote nothing.
@@ -31,9 +30,6 @@ export type RegistryAnswer<T> =
 /** The task a command is about and the admission that made it. */
 export type TaskRef = Readonly<Pick<ProductTask, "taskId" | "turnId">>;
 
-// A thread's task is admitted by Go with its turn.
-export type TaskAdmission = Readonly<{ origin: "owner" }>;
-
 /** One observed fact; `null` clears what the task holds. */
 export type TaskFact =
   | Readonly<{ window: "opened" | "failed" }>
@@ -43,11 +39,6 @@ export type TaskFact =
   | Readonly<{ context: ProductTaskContext | null }>;
 
 export type TaskTicket = Readonly<{ revision: number; ticket: string }>;
-
-export type TaskDrained = Readonly<{
-  revision: number;
-  running: readonly ProductTask[];
-}>;
 
 export type TaskEdit =
   Readonly<{ label: string }> | Readonly<{ pinned: boolean }>;
@@ -89,17 +80,18 @@ export interface TaskOwner {
   read(): Promise<RegistryAnswer<ProductTasksState>>;
   /** What the desktop does for a command, in order; it changes nothing. */
   steps(query: TaskQuery): Promise<RegistryAnswer<readonly string[]>>;
-  admit(request: TaskAdmission): Promise<RegistryAnswer<ProductTask>>;
-  cancel(task: TaskRef, epoch: number): Promise<RegistryAnswer<TaskTicket>>;
+  /** A new task of the owner. */
+  admit(): Promise<RegistryAnswer<ProductTask>>;
+  cancel(task: TaskRef): Promise<RegistryAnswer<TaskTicket>>;
   cancelled(
     ticket: string,
-    epoch: number,
     result: "cancelled" | "outcome_unknown",
   ): Promise<RegistryAnswer<ProductTask>>;
   observe(task: TaskRef, fact: TaskFact): Promise<RegistryAnswer<ProductTask>>;
   edit(task: TaskRef, change: TaskEdit): Promise<RegistryAnswer<ProductTask>>;
   close(task: TaskRef): Promise<RegistryAnswer<null>>;
-  drain(): Promise<RegistryAnswer<TaskDrained>>;
+  /** Quit: the revision everything stored is at. */
+  drain(): Promise<RegistryAnswer<number>>;
 }
 
 /** The published tasks, none while the owner holds none. */

@@ -8,13 +8,13 @@ import (
 	"github.com/legrch/farol/pkg/envelope"
 )
 
-// drain ends new work and answers what is still running.
+// drain ends new work and answers the last revision.
 func drain(service *owner.Service) envelope.Method {
 	return effect("Empty", func(ctx context.Context, _ wire.Empty) (*envelope.Outcome, error) {
 		result, err := service.Drain(ctx, owner.DrainCommand{})
 		if err != nil {
 			return refusal(err)
 		}
-		return envelope.ShapedResult("TaskRegistryDrained", wire.TaskRegistryDrained{Revision: envelope.Decimal(result.Revision), Running: tasks(result.Running)}, nil)
+		return envelope.ShapedResult("TaskRegistryDrained", wire.TaskRegistryDrained{Revision: envelope.Decimal(result.Revision)}, nil)
 	})
 }

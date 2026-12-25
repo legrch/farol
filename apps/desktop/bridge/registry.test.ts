@@ -93,7 +93,6 @@ function wire(
     hasComputer: false,
     pinned: false,
     lifecycle: "idle",
-    turnInFlight: false,
     ...fields,
   };
 }
@@ -171,58 +170,24 @@ const commands: readonly Readonly<{
     reply: state(10, wire("a"), wire("b")),
   },
   {
-    name: "admit by the owner",
+    name: "admit",
     method: "admit",
-    run: (o) => o.bridge.admit({ origin: "owner" }),
-    body: { origin: "owner" },
+    run: (o) => o.bridge.admit(),
+    body: {},
     reply: change(11, wire("c")),
-  },
-  {
-    name: "admit by a thread",
-    method: "admit",
-    run: (o) =>
-      o.bridge.admit({ origin: "thread", threadId: "thread-1", epoch: 4 }),
-    body: { origin: "thread", threadId: "thread-1", epoch: "4" },
-    reply: change(11, wire("thread-1", { lifecycle: "running" })),
-  },
-  {
-    name: "begin",
-    method: "begin",
-    run: (o) => o.bridge.begin(o.a, 2),
-    body: { taskId: "a", turnId: "a-turn", epoch: "2" },
-    reply: change(11, wire("a", { lifecycle: "running" })),
-  },
-  {
-    name: "launch",
-    method: "launch",
-    run: (o) => o.bridge.launch(o.a, 2),
-    body: { taskId: "a", turnId: "a-turn", epoch: "2" },
-    reply: change(11, wire("a", { turnInFlight: true })),
-  },
-  {
-    name: "settle",
-    method: "settle",
-    run: (o) => o.bridge.settle(o.a, 2, "outcome_unknown"),
-    body: {
-      taskId: "a",
-      turnId: "a-turn",
-      epoch: "2",
-      result: "outcome_unknown",
-    },
-    reply: change(11, wire("a", { lifecycle: "outcome_unknown" })),
   },
   {
     name: "cancel",
     method: "cancel",
-    run: (o) => o.bridge.cancel(o.a, 2),
-    body: { taskId: "a", turnId: "a-turn", epoch: "2" },
+    run: (o) => o.bridge.cancel(o.a),
+    body: { taskId: "a", turnId: "a-turn" },
     reply: { data: { revision: "10", ticket: "ticket-1" } },
   },
   {
     name: "cancelled",
     method: "cancelled",
-    run: (o) => o.bridge.cancelled("ticket-1", 2, "cancelled"),
-    body: { ticket: "ticket-1", epoch: "2", result: "cancelled" },
+    run: (o) => o.bridge.cancelled("ticket-1", "cancelled"),
+    body: { ticket: "ticket-1", result: "cancelled" },
     reply: change(11, wire("a", { lifecycle: "cancelled" })),
   },
   {
@@ -251,7 +216,7 @@ const commands: readonly Readonly<{
     method: "drain",
     run: (o) => o.bridge.drain(),
     body: {},
-    reply: { data: { revision: "10", running: [] } },
+    reply: { data: { revision: "10" } },
   },
 ];
 
@@ -577,14 +542,14 @@ describe("task registry bridge", () => {
   // While the pipe to the core is full nothing is written, so the same request
   // is asked for again until it is.
   const full = () => new RequestNotSentError();
-  const settle = (o: Opened) => o.bridge.settle(o.a, 1, "completed");
-  const settled = change(11, wire("a", { lifecycle: "completed" }));
+  const rename = (o: Opened) => o.bridge.edit(o.a, { label: "New name" });
+  const renamed = change(11, wire("a", { label: "New name" }));
 
   it("asks again until a full pipe takes the request", async () => {
     const o = await opened();
-    o.fake.on("settle", full(), full(), settled);
-    await expect(settle(o)).resolves.toMatchObject({ status: "done" });
-    expect(o.fake.methods()).toEqual(["settle", "settle", "settle"]);
+    o.fake.on("edit", full(), full(), renamed);
+    await expect(rename(o)).resolves.toMatchObject({ status: "done" });
+    expect(o.fake.methods()).toEqual(["edit", "edit", "edit"]);
     const [first, ...rest] = o.fake.calls;
     for (const again of rest) expect(again).toEqual(first);
   });
@@ -592,11 +557,11 @@ describe("task registry bridge", () => {
   it("answers at once when the client closes while the pipe is full", async () => {
     const o = await opened();
     o.fake.on(
-      "settle",
+      "edit",
       full(),
       new BridgeError("unavailable", "backend_unavailable"),
     );
-    await expect(settle(o)).resolves.toEqual({
+    await expect(rename(o)).resolves.toEqual({
       status: "unavailable",
       code: "backend_unavailable",
     });
@@ -605,11 +570,11 @@ describe("task registry bridge", () => {
 
   it("gives a pipe that stays full two seconds", async () => {
     const o = await opened();
-    o.fake.on("settle", ...Array.from({ length: 1_000 }, full));
+    o.fake.on("edit", ...Array.from({ length: 1_000 }, full));
     vi.useFakeTimers();
     try {
       let answer: unknown;
-      void settle(o).then((value) => (answer = value));
+      void rename(o).then((value) => (answer = value));
       await vi.advanceTimersByTimeAsync(1_900);
       expect(answer).toBeUndefined();
       await vi.advanceTimersByTimeAsync(200);
@@ -621,13 +586,13 @@ describe("task registry bridge", () => {
 
   it("asks no more when its wait ends after the two seconds", async () => {
     const o = await opened();
-    o.fake.on("settle", full(), settled);
+    o.fake.on("edit", full(), renamed);
     let now = 0;
     vi.useFakeTimers({ toFake: ["setTimeout"] });
     const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
     try {
       let answer: unknown;
-      void settle(o).then((value) => (answer = value));
+      void rename(o).then((value) => (answer = value));
       await vi.advanceTimersByTimeAsync(0);
       now = 2_500;
       await vi.advanceTimersByTimeAsync(10);
@@ -641,8 +606,8 @@ describe("task registry bridge", () => {
 
   it("asks no more once Quit gave up", async () => {
     const o = await opened();
-    o.fake.on("settle", full(), settled);
-    const answer = settle(o);
+    o.fake.on("edit", full(), renamed);
+    const answer = rename(o);
     o.bridge.giveUp();
     await expect(answer).resolves.toEqual({
       status: "unavailable",
@@ -674,7 +639,6 @@ describe("task registry bridge", () => {
         wire("b", {
           pinned: true,
           requestedModel: "Account default",
-          turnInFlight: true,
           lifecycle: "running",
           conversationUrl: "https://chatgpt.com/c/b",
           agent: { ...agent, observation: "current" },
@@ -697,7 +661,6 @@ describe("task registry bridge", () => {
         shaped("b", {
           pinned: true,
           requestedModel: "Account default",
-          turnInFlight: true,
           lifecycle: "running",
           agent: { ...agent, observation: "current" },
           context: { epoch: 3, phase: "active", source: null, code: null },
@@ -773,19 +736,16 @@ describe("task registry bridge", () => {
   it("calls an answer about another task or admission unreadable", async () => {
     for (const answered of [wire("b"), wire("a", { turnId: "later-turn" })]) {
       const o = await opened();
-      o.fake.on("begin", change(11, answered));
+      o.fake.on("observe", change(11, answered));
       o.fake.on("read", state(10, wire("a"), wire("b")));
-      expect(await o.bridge.begin(o.a, 2)).toMatchObject({
+      expect(
+        await o.bridge.observe(o.a, { activity: "running" }),
+      ).toMatchObject({
         status: "unknown",
         code: "task_registry_answer_unreadable",
       });
     }
     const o = await opened();
-    o.fake.on("admit", change(12, wire("another")));
-    o.fake.on("read", state(10, wire("a"), wire("b")));
-    expect(
-      await o.bridge.admit({ origin: "thread", threadId: "mine", epoch: 1 }),
-    ).toMatchObject({ status: "unknown" });
     // A close answers no task, and every other change answers one.
     o.fake.on("close", change(11, wire("a")));
     o.fake.on("edit", change(11));
@@ -800,12 +760,12 @@ describe("task registry bridge", () => {
 
   it("sends the admission the caller captured, so a late command of a closed one is refused", async () => {
     const o = await opened();
-    // The thread was closed and admitted again: the same identity, a new turn.
+    // The task was closed and another made of its identity: a new admission.
     o.fake.on("read", state(12, wire("a", { turnId: "second" }), wire("b")));
     await o.bridge.read();
     expect(o.bridge.ref("a")).toEqual({ taskId: "a", turnId: "second" });
-    o.fake.on("settle", { status: "refused", code: "TASK_TURN_STALE" });
-    expect(await o.bridge.settle(o.a, 1, "completed")).toEqual({
+    o.fake.on("observe", { status: "refused", code: "TASK_TURN_STALE" });
+    expect(await o.bridge.observe(o.a, { activity: "idle" })).toEqual({
       status: "refused",
       code: "TASK_TURN_STALE",
     });
@@ -818,8 +778,8 @@ describe("task registry bridge", () => {
     await o.bridge.edit(o.a, { label: "Newer" });
     const held = o.bridge.state;
     // A late answer of an earlier change, and a read behind the held state.
-    o.fake.on("begin", change(10, wire("a", { lifecycle: "running" })));
-    const late = await o.bridge.begin(o.a, 2);
+    o.fake.on("observe", change(10, wire("a", { lifecycle: "running" })));
+    const late = await o.bridge.observe(o.a, { activity: "running" });
     expect(late).toMatchObject({
       status: "done",
       value: { lifecycle: "running" },
@@ -827,19 +787,15 @@ describe("task registry bridge", () => {
     o.fake.on("read", state(9, wire("a")));
     expect(await o.bridge.read()).toEqual({ status: "done", value: held });
     expect(o.bridge.state).toEqual(held);
-    expect(o.fake.methods()).toEqual(["edit", "begin", "read"]);
+    expect(o.fake.methods()).toEqual(["edit", "observe", "read"]);
   });
 
-  // A client holding "a" in flight and "b" idle at revision 10.
-  async function inFlight() {
+  // A client holding "a" at work and "b" idle at revision 10.
+  async function atWork() {
     const o = await opened();
     o.fake.on(
       "read",
-      state(
-        10,
-        wire("a", { lifecycle: "running", turnInFlight: true }),
-        wire("b"),
-      ),
+      state(10, wire("a", { lifecycle: "running" }), wire("b")),
     );
     await o.bridge.read();
     o.fake.calls.length = 0;
@@ -855,45 +811,35 @@ describe("task registry bridge", () => {
     steps: number;
   }>[] = [
     {
-      name: "a settle that ends the flight and moves the task",
-      method: "settle",
-      run: (o) => o.bridge.settle(o.a, 2, "completed"),
-      task: wire("a"),
+      name: "an observation that moves two fields",
+      method: "observe",
+      run: (o) => o.bridge.observe(o.a, { agent }),
+      task: wire("a", {
+        lifecycle: "running",
+        agent,
+        context: { epoch: "2", phase: "active" },
+      }),
       steps: 2,
     },
     {
-      name: "a settle that only ends the flight",
-      method: "settle",
-      run: (o) => o.bridge.settle(o.a, 2, "completed"),
-      task: wire("a", { lifecycle: "running" }),
+      name: "a page that is idle again",
+      method: "observe",
+      run: (o) => o.bridge.observe(o.a, { activity: "idle" }),
+      task: wire("a", { lifecycle: "completed" }),
       steps: 1,
     },
     {
-      name: "a launch of a turn already in flight",
-      method: "launch",
-      run: (o) => o.bridge.launch(o.a, 2),
-      task: wire("a", { lifecycle: "running", turnInFlight: true }),
+      name: "a page that still works",
+      method: "observe",
+      run: (o) => o.bridge.observe(o.a, { activity: "running" }),
+      task: wire("a", { lifecycle: "running" }),
       steps: 0,
     },
     {
-      name: "a begin",
-      method: "begin",
-      run: (o) => o.bridge.begin(o.b, 2),
-      task: wire("b", { lifecycle: "running" }),
-      steps: 1,
-    },
-    {
-      name: "an owner's admission",
+      name: "an admission",
       method: "admit",
-      run: (o) => o.bridge.admit({ origin: "owner" }),
+      run: (o) => o.bridge.admit(),
       task: wire("c"),
-      steps: 1,
-    },
-    {
-      name: "a thread's admission",
-      method: "admit",
-      run: (o) => o.bridge.admit({ origin: "thread", threadId: "c", epoch: 1 }),
-      task: wire("c", { lifecycle: "running" }),
       steps: 1,
     },
     {
@@ -908,7 +854,7 @@ describe("task registry bridge", () => {
   it.each(accounted)(
     "applies $name without a read, and reads at any other revision",
     async ({ method, run, task, steps }) => {
-      const exact = await inFlight();
+      const exact = await atWork();
       exact.fake.on(method, change(10 + steps, task));
       expect((await run(exact)).status).toBe("done");
       expect(exact.fake.methods()).toEqual([method]);
@@ -917,7 +863,7 @@ describe("task registry bridge", () => {
       // One step more was another's; one fewer cannot be what is shown.
       for (const revision of [10 + steps + 1, 10 + steps - 1]) {
         if (revision < 10) continue;
-        const other = await inFlight();
+        const other = await atWork();
         other.fake.on(method, change(revision, task));
         other.fake.on("read", state(revision, wire("b"), wire("a")));
         expect((await run(other)).status).toBe("done");
@@ -937,7 +883,7 @@ describe("task registry bridge", () => {
       change(11, wire("a", { turnId: "second", lifecycle: "running" })),
     );
     again.fake.on("read", state(11, wire("a", { turnId: "second" })));
-    await again.bridge.admit({ origin: "thread", threadId: "a", epoch: 1 });
+    await again.bridge.admit();
     expect(again.fake.methods()).toEqual(["admit", "read"]);
 
     const unheld = await opened();
@@ -951,17 +897,10 @@ describe("task registry bridge", () => {
     for (const [method, run, data] of [
       [
         "cancel",
-        (o: Opened) => o.bridge.cancel(o.a, 1),
+        (o: Opened) => o.bridge.cancel(o.a),
         { revision: "11", ticket: "ticket" },
       ],
-      [
-        "drain",
-        (o: Opened) => o.bridge.drain(),
-        {
-          revision: "11",
-          running: [wire("a", { lifecycle: "running" })],
-        } as unknown as Json,
-      ],
+      ["drain", (o: Opened) => o.bridge.drain(), { revision: "11" }],
     ] as const) {
       const o = await opened();
       o.fake.on(method, { data });
@@ -971,19 +910,8 @@ describe("task registry bridge", () => {
       expect(o.bridge.state!.revision).toBe(11);
     }
     const o = await opened();
-    o.fake.on("drain", {
-      data: {
-        revision: "10",
-        running: [wire("b", { lifecycle: "running" })],
-      } as unknown as Json,
-    });
-    expect(await o.bridge.drain()).toEqual({
-      status: "done",
-      value: {
-        revision: 10,
-        running: [shaped("b", { lifecycle: "running" })],
-      },
-    });
+    o.fake.on("drain", { data: { revision: "10" } });
+    expect(await o.bridge.drain()).toEqual({ status: "done", value: 10 });
   });
 
   it("reads before it applies anything after an unknown it could not look past", async () => {
@@ -997,10 +925,10 @@ describe("task registry bridge", () => {
     });
     o.fake.calls.length = 0;
     // One step on from the held revision, which the lost change may have taken.
-    o.fake.on("begin", change(11, wire("b", { lifecycle: "running" })));
+    o.fake.on("observe", change(11, wire("b", { lifecycle: "running" })));
     o.fake.on("read", state(11, wire("b"), wire("a")));
-    await o.bridge.begin(o.b, 1);
-    expect(o.fake.methods()).toEqual(["begin", "read"]);
+    await o.bridge.observe(o.b, { activity: "running" });
+    expect(o.fake.methods()).toEqual(["observe", "read"]);
     expect(o.bridge.state!.tasks.map((task) => task.taskId)).toEqual([
       "b",
       "a",
@@ -1012,7 +940,7 @@ describe("task registry bridge", () => {
     o.fake.on("edit", change(11, wire("b", { pinned: true })));
     await o.bridge.edit(o.b, { pinned: true });
     o.fake.on("admit", change(12, wire("c")));
-    await o.bridge.admit({ origin: "owner" });
+    await o.bridge.admit();
     const order = () => o.bridge.state!.tasks.map((task) => task.taskId);
     expect(order()).toEqual(["b", "a", "c"]);
     o.fake.on("edit", change(13, wire("c", { pinned: true })));
@@ -1068,11 +996,10 @@ describe("task registry bridge", () => {
     const o = await opened();
     const half = "x\ud800";
     for (const answer of [
-      await o.bridge.begin({ taskId: half, turnId: "t" }, 1),
+      await o.bridge.edit({ taskId: half, turnId: "t" }, { pinned: true }),
       await o.bridge.close({ taskId: "a", turnId: half }),
-      await o.bridge.admit({ origin: "thread", threadId: half, epoch: 1 }),
-      await o.bridge.cancel({ taskId: half, turnId: "t" }, 1),
-      await o.bridge.cancelled(half, 1, "cancelled"),
+      await o.bridge.cancel({ taskId: half, turnId: "t" }),
+      await o.bridge.cancelled(half, "cancelled"),
       await o.bridge.observe(o.a, {
         conversation: `https://chatgpt.com/c/${half}`,
       }),
@@ -1088,9 +1015,9 @@ describe("task registry bridge", () => {
   it("refuses a command the wire cannot carry before sending", async () => {
     const o = await opened();
     for (const answer of [
-      await o.bridge.begin(o.a, -1),
-      await o.bridge.launch(o.a, 1.5),
-      await o.bridge.admit({ origin: "thread", threadId: "", epoch: 1 }),
+      await o.bridge.edit({ taskId: "", turnId: "t" }, { pinned: true }),
+      await o.bridge.cancel({ taskId: "a", turnId: "x".repeat(481) }),
+      await o.bridge.cancelled("", "cancelled"),
     ])
       expect(answer).toEqual({
         status: "refused",
@@ -1112,14 +1039,6 @@ describe("task registry bridge", () => {
 
   // What a desktop with nothing against it knows of each command.
   const open = { closed: false, demo: false, pending: false, writable: true };
-  const thread = {
-    command: "thread",
-    closing: false,
-    writable: true,
-    surface: false,
-    pending: false,
-    ready: true,
-  } as const;
   const summary = (
     phase: "running" | "completed" | "outcome_unknown",
     parentDelivery: "not_applicable" | "pending" | "acknowledged",
@@ -1162,13 +1081,9 @@ describe("task registry bridge", () => {
       const answer = table.get(line)!;
       if (/^[A-Z_]+$/.test(answer)) continue;
       const flag = (name: string) => facts[name] === "1";
-      const task =
-        command === "thread" && facts.identity === "0" ? "x".repeat(121) : "a";
-      const held =
-        command === "thread" ? facts.live === "1" : facts.task !== "none";
       const query: TaskRegistryCommand = {
         command: command as TaskRegistryCommand["command"],
-        task,
+        task: "a",
         closed: flag("closed"),
         demo: flag("demo"),
         pending: flag("pending"),
@@ -1177,23 +1092,12 @@ describe("task registry bridge", () => {
         ready: flag("ready"),
         page: flag("page"),
         route: flag("route"),
-        closing: flag("closing"),
-        surface: flag("surface"),
-        ...(facts.turn === "none"
-          ? {}
-          : { turn: facts.turn as "admitting" | "running" }),
       };
       const plan = orderSteps(answer);
-      const tasks = held
-        ? [
-            wire(
-              task,
-              command === "thread"
-                ? {}
-                : agents[facts.task as keyof typeof agents],
-            ),
-          ]
-        : [];
+      const tasks =
+        facts.task === "none"
+          ? []
+          : [wire("a", agents[facts.task as keyof typeof agents])];
       await expect(judged(query, plan, ...tasks), line).resolves.toEqual({
         status: "done",
         value: plan,
@@ -1217,32 +1121,25 @@ describe("task registry bridge", () => {
     ["close", ["remove", "remove", "context"]],
     ["close", ["remove", "context", "disk"]],
     ["close", []],
-    ["thread", ["context"]],
-    ["thread", ["open", "context"]],
-    ["thread", ["remove"]],
-    ["thread", []],
-    ["cancel", ["turn", "page"]],
+    ["cancel", ["turn"]],
+    ["cancel", ["agent", "page"]],
     ["cancel", []],
     ["create", ["remove"]],
   ] as const)(
     "calls %s answered with %j unreadable",
     async (command, steps) => {
-      const query =
-        command === "thread"
-          ? { ...thread, task: "a" }
-          : {
-              ...open,
-              command,
-              task: "a",
-              ready: true,
-              page: true,
-              route: true,
-            };
+      const query = {
+        ...open,
+        command,
+        task: "a",
+        ready: true,
+        page: true,
+        route: true,
+      };
       await expect(judged(query, steps)).resolves.toEqual(unread);
     },
   );
 
-  const clean = ["context", "open"] as const;
   const close = ["remove", "context", "route"] as const;
   const cancel = {
     ...open,
@@ -1254,25 +1151,6 @@ describe("task registry bridge", () => {
 
   // Each plan here is one of its command's, over a fact that rules it out.
   it.each([
-    ["a clean-up over an open page", { ...thread, surface: true }, clean, {}],
-    ["a new page over an open one", { ...thread, surface: true }, ["open"], {}],
-    ["a surface where none is open", thread, ["surface"], {}],
-    ["a clean-up of a held task", thread, clean, {}],
-    [
-      "a clean-up of a closing one",
-      { ...thread, closing: true },
-      clean,
-      "none",
-    ],
-    [
-      "a surface of a closing one",
-      { ...thread, closing: true, surface: true },
-      ["surface"],
-      {},
-    ],
-    ["a page without the mutation", { ...thread, pending: true }, ["open"], {}],
-    ["a clean-up unverified", { ...thread, ready: false }, clean, "none"],
-    ["a clean-up unwritable", { ...thread, writable: false }, clean, "none"],
     ["a close of a page in use", { ...closing, busy: true }, close, {}],
     ["a close without the mutation", { ...closing, pending: true }, close, {}],
     ["a close of a closed desktop", { ...closing, closed: true }, close, {}],
@@ -1284,18 +1162,10 @@ describe("task registry bridge", () => {
     ["an Agent stop of a done one", cancel, ["agent"], agents.delivered],
     ["a page stop over a running Agent", cancel, ["page"], agents.running],
     [
-      "a turn stop over an undelivered Agent",
-      { ...cancel, turn: "running" },
-      ["turn"],
+      "a page stop over an undelivered Agent",
+      cancel,
+      ["page"],
       agents.undelivered,
-    ],
-    ["a page stop over a turn", { ...cancel, turn: "running" }, ["page"], {}],
-    ["a turn stop with no turn", cancel, ["turn"], {}],
-    [
-      "a turn stop of one being admitted",
-      { ...cancel, turn: "admitting" },
-      ["turn"],
-      {},
     ],
     ["a page stop without a page", { ...cancel, route: false }, ["page"], {}],
     [

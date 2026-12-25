@@ -45,11 +45,11 @@ type Statement struct {
 }
 
 // ended is what one event says of how its operation ended. Exactly one of the
-// four is there: what the sender states, what the action answered or threw, that
-// it threw before it answered at all, or the terminal frames of a model stream.
+// three is there: what the sender states, what the action answered or threw, or
+// that it threw before it answered at all.
 func ended(kind string, in object) (verdict, bool, bool) {
 	said := 0
-	for _, key := range []string{"stated", "answered", "thrown", "stream"} {
+	for _, key := range []string{"stated", "answered", "thrown"} {
 		if _, ok := in[key]; ok {
 			said++
 		}
@@ -77,19 +77,11 @@ func ended(kind string, in object) (verdict, bool, bool) {
 			return verdict{}, false, false
 		}
 		out = answered(kind, answer["value"], rejected)
-	} else if raw, ok := in["thrown"]; ok {
-		if string(raw) != "true" {
+	} else {
+		if string(in["thrown"]) != "true" {
 			return verdict{}, false, false
 		}
 		out = coded("OPERATION_SYNC_THROW")
-	} else {
-		stream, valid := members(in["stream"])
-		repeated, a := boolean(stream["repeated"])
-		broken, b := boolean(stream["broken"])
-		if !valid || !a || !b || !stream.closed([]string{"repeated", "broken"}, "first") {
-			return verdict{}, false, false
-		}
-		out = streamed(stream["first"], repeated, broken)
 	}
 	return out, out.code != "", true
 }
@@ -120,7 +112,7 @@ func Observed(raw []byte, workspace *string, labels []Label, id string) (Observa
 	said, out.Unmapped = recordable(said, hasCode)
 	out.Uncertain = said.outcome == unknown || said.outcome == pending
 	if !in.closed([]string{"at", "durationMs", "source", "kind", "target"}, "requestId", "readDiagnostic", "diagnosticBinding",
-		"lifecycle", "execution", "reason", "stated", "answered", "thrown", "stream") {
+		"lifecycle", "execution", "reason", "stated", "answered", "thrown") {
 		return out, false
 	}
 	row := object{"id": Marshal(id), "outcome": Marshal(said.outcome), "code": []byte("null")}

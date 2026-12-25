@@ -28,8 +28,7 @@ export type DispatchAssemblyPorts = Pick<
   | "setShellOverlay"
   | "setSetupOpen"
   | "chatGptRoute"
-  | "routeBTaskLifecycle"
-  | "routeTurns"
+  | "taskLifecycle"
   | "applyLayout"
   | "publishLayout"
   | "publishTasksState"
@@ -70,8 +69,7 @@ export function assembleTaskDispatch(ports: DispatchAssemblyPorts) {
       setShellOverlay: ports.setShellOverlay,
       setSetupOpen: ports.setSetupOpen,
       chatGptRoute: ports.chatGptRoute,
-      routeBTaskLifecycle: ports.routeBTaskLifecycle,
-      routeTurns: ports.routeTurns,
+      taskLifecycle: ports.taskLifecycle,
       applyLayout: ports.applyLayout,
       publishLayout: ports.publishLayout,
       publishTasksState: ports.publishTasksState,

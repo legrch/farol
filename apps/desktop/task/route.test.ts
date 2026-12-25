@@ -5,7 +5,7 @@ import type { ProductTask } from "../../../src/modules/chat/contract/product-tas
 import { createTaskRoutes, type TaskRoutesPorts } from "./route";
 import { remoteOwner, TestRegistry } from "../../../tests/support/tasks";
 
-// The three route builders over scripted owners. Main's `let`s are fields the
+// The two route builders over scripted owners. Main's `let`s are fields the
 // ports read afresh, the route class is `openRoute` (it records the options it
 // is given and returns a numbered stand-in), and no window, surface, provider
 // or profile runs. The local task owner over a real registry holds the saved
@@ -394,51 +394,5 @@ describe("live route", () => {
     second?.onClosed?.("https://chatgpt.com/c/y", false);
     await subject.owner.saved();
     expect(subject.lifecycleOf(settling.taskId)).toBe("completed");
-  });
-});
-
-describe("context-summary fallback route", () => {
-  it("opens at the home url on a fresh title", () => {
-    const subject = build({ runtime: "production" });
-    subject.subject.contextSummaryFallback({ taskId: "t" });
-    const options = subject.opened[0]?.options;
-    expect(options).toMatchObject({
-      homeUrl: home,
-      initialUrl: home,
-      e2eOrigin: null,
-      title: "Context recovery · Farol Dev",
-      windowPresentation: { mode: "hidden" },
-    });
-    expect(options).not.toHaveProperty("surfaceFactory");
-    expect(options).not.toHaveProperty("taskTimeoutMs");
-    expect(subject.managed.size).toBe(1);
-  });
-
-  it("gives an e2e run its own fixture address and short timeouts", () => {
-    const subject = build({
-      e2eOrigin: fixtureOrigin,
-      homeUrl: fixtureHome,
-      env: { FAROL_E2E: "1" },
-    });
-    subject.subject.contextSummaryFallback({ taskId: "task-4" });
-    expect(subject.opened[0]?.options).toMatchObject({
-      homeUrl: fixtureHome,
-      initialUrl: `${fixtureHome}?farol-e2e-task=context-task-4`,
-      e2eOrigin: fixtureOrigin,
-      taskTimeoutMs: 5_000,
-      taskPollMs: 50,
-    });
-  });
-
-  it("uses a recovered conversation url unchanged, even on a fixture origin", () => {
-    const subject = build({ e2eOrigin: fixtureOrigin, homeUrl: fixtureHome });
-    subject.subject.contextSummaryFallback(
-      { taskId: "task-4" },
-      `${fixtureOrigin}/c/recovered`,
-    );
-    expect(subject.opened[0]?.options.initialUrl).toBe(
-      `${fixtureOrigin}/c/recovered`,
-    );
-    expect(subject.opened[0]?.options.homeUrl).toBe(fixtureHome);
   });
 });

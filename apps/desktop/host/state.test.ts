@@ -122,7 +122,6 @@ describe("host cells", () => {
     expect(cells.chat.homeUrl.get()).toBe(CHATGPT_HOME);
     expect(cells.chat.route.get()).toBeNull();
     expect(cells.desk.configuration.get()).toBeNull();
-    expect(cells.desk.modelLifecycle.take()).toBeNull();
     expect(cells.work.edit.get()).toBeNull();
     expect(cells.views.taskViews.size).toBe(0);
   });

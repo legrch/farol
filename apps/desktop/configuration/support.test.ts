@@ -82,7 +82,6 @@ function scene(overrides: Partial<ConfigurationSupportPorts> = {}) {
     snapshot: Snapshot;
     runtimeState: "starting" | "ready";
     runtime: { identity: string } | null;
-    routeB: object | null;
     route: Route | null;
     signInCheck: ReturnType<ConfigurationSupportPorts["setupSignInCheck"]>;
     authorityChanging: boolean;
@@ -92,7 +91,6 @@ function scene(overrides: Partial<ConfigurationSupportPorts> = {}) {
     snapshot: readySnapshot,
     runtimeState: "ready",
     runtime: { identity: "runtime-1" },
-    routeB: {},
     route: null,
     signInCheck: null,
     authorityChanging: false,
@@ -205,7 +203,6 @@ function scene(overrides: Partial<ConfigurationSupportPorts> = {}) {
     buildIdentity,
     runtimeState: () => state.runtimeState,
     runtime: () => state.runtime,
-    routeBRuntime: () => state.routeB,
     taskSurfaceFailures,
     chatGptRoute: () => state.route,
     setupSignInCheck: () => state.signInCheck,
@@ -555,7 +552,7 @@ describe("support.export", () => {
       runtimeIdentity: "runtime-1",
       nativeFilesystem: true,
       nativeAgent: false,
-      liveProvider: true,
+      liveProvider: false,
       node: process.versions.node,
       ...(electron === undefined ? {} : { electron }),
       ...(chrome === undefined ? {} : { chrome }),
@@ -573,7 +570,6 @@ describe("support.export", () => {
     const s = scene({
       taskSurfaceFailures: new Map([["task-a", "TASK_SURFACE_FAILED"]]),
     });
-    s.state.routeB = null;
     s.state.runtimeState = "starting";
     s.state.runtime = null;
     await s.run(exportCommand);

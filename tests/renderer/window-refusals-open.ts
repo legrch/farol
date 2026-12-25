@@ -96,15 +96,10 @@ export const unsent: string[] = [
   "host.refresh-codex-task-models",
   "host.remove-codex",
   "host.run-codex-smoke",
-  "host.run-route-b-check",
   "host.select-codex",
   "host.select-discovered-codex",
   "host.verify-codex",
-  "model.apply",
-  "model.preview",
   "model.rollback",
-  "model.rotate-token",
-  "model.status",
   // A control or a flow does, from a state these fixtures do not reach: the chat
   // conversations sheet, a sign-in observed by itself, a task's kept result, a
   // delivered edit, access that a lost change may have left, and later steps of the folder and attachment flows.

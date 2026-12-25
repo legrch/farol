@@ -420,7 +420,6 @@ export function setupStepCheck(
     local,
     false,
     false,
-    false,
     marked,
     (intent) => holding.push(intent),
   );
@@ -792,7 +791,7 @@ export function setupStepCheck(
     commandAllowed(snapshot, "connector.save-and-connect", undefined, local) &&
     // Sign-in has results of its own, which that command does not ask about.
     (step !== "signin" ||
-      !dependencyFences(snapshot, "chat", local, false, false, true).unknown);
+      !dependencyFences(snapshot, "chat", local, false, true).unknown);
   const keyRefused = keyLeft ? refusedKey(intents, snapshot) : null;
   const owner = state === "unknown" ? unknownOwner(snapshot, local) : null;
   const ownerName = setupSections.find(([key]) => key === owner)?.[1];

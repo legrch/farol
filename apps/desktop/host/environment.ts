@@ -1,4 +1,3 @@
-import os from "node:os";
 import type { Dialog } from "electron";
 import { readRuntimeBuildIdentity } from "./build";
 import type { DesktopIdentity } from "./settings";
@@ -66,7 +65,6 @@ export function readDesktopEnvironment(ports: DesktopEnvironmentPorts) {
   const statePaths = () =>
     desktopStatePaths({
       userData: app.getPath("userData"),
-      tmpdir: os.tmpdir(),
     });
   // UX34-08: a dedicated, clearly-Farol-owned sign-in surface. DEV embeds it
   // in the main window; Preview keeps its existing window presentation.

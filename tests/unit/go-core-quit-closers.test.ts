@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { goCoreQuitClosers } from "../../apps/desktop/go-core-quit-closers";
 import { recordQuit } from "../../apps/desktop/host/record";
 import { collectFromContext } from "../support/quit-collect";
-import { createCell } from "../../apps/desktop/host/cell";
 import {
   createQuitDrain,
   drainOwnedChildren,
@@ -286,7 +285,6 @@ describe("actual desktop Quit collection", () => {
         coreAlive = false;
       }),
     };
-    const owner = { relay: createCell<unknown>(null) };
     const context = vm.createContext({
       Date,
       goCoreQuitClosers,
@@ -296,9 +294,6 @@ describe("actual desktop Quit collection", () => {
       connectorStartInFlight: inFlightStart,
       startupConnectionChecking: false,
       CONNECTOR_START_QUIT_BUDGET_MS: 8_000,
-      bridge: owner,
-      modelLifecycle: null,
-      contextHost: { routeB: createCell<unknown>(null) },
       disposeChatGptRoutes() {},
       disposeTaskViews() {},
       stopRuntime() {},

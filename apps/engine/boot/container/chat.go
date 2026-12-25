@@ -2,8 +2,6 @@ package container
 
 import (
 	"context"
-	"errors"
-	"log"
 	"maps"
 	"path/filepath"
 	"sync"
@@ -20,7 +18,6 @@ import (
 	chathistory "github.com/legrch/farol/apps/engine/modules/chat/app/services/history"
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	chatread "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
-	chatroute "github.com/legrch/farol/apps/engine/modules/chat/app/services/route"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/selection"
 	chatsession "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/start"
@@ -31,23 +28,20 @@ import (
 	dispatchdesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/dispatch"
 	readdesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/read"
 	retirementdesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/retirement"
-	routedesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/route"
 	sessiondesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/session"
 	taskdesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/task"
 	turndesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
+	contextsession "github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 	browser "github.com/legrch/farol/apps/engine/modules/chat/infra/browser"
 	turnclock "github.com/legrch/farol/apps/engine/modules/chat/infra/clock"
 	chatcodec "github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
-	turnid "github.com/legrch/farol/apps/engine/modules/chat/infra/id"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/intent"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/model"
 	readintents "github.com/legrch/farol/apps/engine/modules/chat/infra/peer/intent"
-	turntasks "github.com/legrch/farol/apps/engine/modules/chat/infra/peer/task"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/admission"
 	contextrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
@@ -57,8 +51,6 @@ import (
 	intentpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peer/intent"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
-	turncontract "github.com/legrch/farol/apps/engine/modules/task/contracts/turn"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/assembly"
@@ -268,31 +260,6 @@ func ShareChat(chat *ChatIngress, held rootinfra.Root, intents *intentsvc.Servic
 	return err
 }
 
-// Turns is the Route B turn service of one launch over the live tasks it writes
-// to, as the desktop app reaches it. A launch without a state directory has no
-// records and no service, and every chat.route call is then refused as
-// unavailable.
-func Turns(state func(func(string) error) error, tasks *registry.Service, clock turnport.Clock) (*routedesktop.Turns, error) {
-	queue := routedesktop.NewQueue()
-	// wire: the task calls, which the close waits for also past their bound.
-	calls := turntasks.New(turncontract.New(tasks), queue.Changed)
-	var turns *chatroute.Service
-	err := state(func(directory string) error {
-		// The name the desktop app's provider has: either reads the other's records.
-		records, err := admission.New(filepath.Join(directory, "provider-turns"), clock)
-		if err != nil {
-			return err
-		}
-		turns, err = chatroute.New(chatroute.Dependencies{Gate: gate.New(), Records: records, Tasks: calls,
-			Page: queue, Host: queue, Clock: clock, Entropy: turnid.Random{}, Log: log.Default()})
-		return err
-	})
-	if err != nil {
-		return nil, err
-	}
-	return routedesktop.New(turns, queue, calls), nil
-}
-
 // Contexts is the owner of the context of task conversations of one launch, as
 // the desktop app reaches it. It is the only one that opens the context store.
 // A launch without a state directory has no store, and every chat.session call
@@ -309,12 +276,11 @@ func Contexts(state func(func(string) error) error, fences func(directory string
 		if err != nil {
 			return err
 		}
-		build = func(owner, profile string, ports contextdesktop.Ports) (contextdesktop.Contexts, error) {
-			turns := chatsession.NewSummaryTurns(chatsession.SummaryDependencies{
-				Traces: store, Checkpoints: store, Pages: ports.Pages, Fence: fenced, Gate: gate.New()})
+		build = func(owner, profile string, persisted func(contextsession.Session)) (contextdesktop.Contexts, error) {
+			turns := chatsession.NewSummaryTurns(chatsession.SummaryDependencies{Traces: store, Fence: fenced})
 			return chatsession.NewContinuity(chatsession.ContinuityDependencies{Owner: owner, Profile: profile,
-				Store: store, Tasks: store, Fences: fenced, Engine: turns, Codec: ports.Codec,
-				Clock: turnclock.System{}, IDs: contextrepo.IDs{}, Gate: gate.New(), Persisted: ports.Persisted,
+				Store: store, Tasks: store, Fences: fenced, Engine: turns,
+				Clock: turnclock.System{}, IDs: contextrepo.IDs{}, Gate: gate.New(), Persisted: persisted,
 				Records: contextrepo.NewRecovery(directory)})
 		}
 		return nil
@@ -322,7 +288,7 @@ func Contexts(state func(func(string) error) error, fences func(directory string
 	return contextdesktop.New(build), err
 }
 
-// sealContexts is the close step of that owner: no wait on the desktop is left
+// sealContexts is the close step of that owner: no poll is left waiting
 // and no write of the store follows.
 func sealContexts(contexts *contextdesktop.Adapter) desktoplifetime.Step {
 	return func() error {
@@ -330,34 +296,4 @@ func sealContexts(contexts *contextdesktop.Adapter) desktoplifetime.Step {
 		defer cancel()
 		return contexts.Seal(ctx)
 	}
-}
-
-// sealWriters ends what still writes turn records, tasks and contexts.
-func sealWriters(ctx context.Context, turns *routedesktop.Turns, contexts *contextdesktop.Adapter) error {
-	return errors.Join(turns.Seal(ctx), contexts.Seal(ctx))
-}
-
-// liveTurns is the live tasks of a run, the Route B turns over them and the
-// context owner beside them. The tasks are answered also when the rest cannot be
-// built, for the close.
-func liveTurns(tasks *taskArea, state func(func(string) error) error, buildID string, fences func(string) (turnport.ContextFences, error)) (*registry.Service, *routedesktop.Turns, *contextdesktop.Adapter, error) {
-	live, err := tasks.liveTasks(state, buildID)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	turns, err := Turns(state, live, turnclock.System{})
-	if err != nil {
-		return live, turns, nil, err
-	}
-	contexts, err := Contexts(state, fences)
-	return live, turns, contexts, err
-}
-
-// CloseTasks closes the turns and then gives up the live tasks, in that order: a
-// turn still in flight writes its end first. Neither can hang the close.
-func CloseTasks(turns *routedesktop.Turns, tasks *registry.Service) desktoplifetime.Step {
-	return turns.Closing(desktoplifetime.Owned(tasks, func(s *registry.Service) error {
-		_, err := s.Close(context.Background(), registry.CloseCommand{})
-		return err
-	}))
 }

@@ -71,8 +71,8 @@ const host = vi.hoisted(() => {
     configuring: Promise.resolve() as Promise<void>,
     /** The open changes of the owner that the last start was told of. */
     unanswered: undefined as readonly object[] | undefined,
-    /** The model route; the switch is off in a build. */
-    modelRoute: false,
+    /** A record of an earlier version stands in the execution fence. */
+    fenced: false,
     readying: Promise.resolve() as Promise<void>,
     admitting: Promise.resolve() as Promise<void>,
     activates: [] as (() => void)[],
@@ -135,12 +135,6 @@ vi.mock("electron", () => {
     dialog: {},
   };
 });
-vi.mock("../../apps/desktop/host/features", async (original) => ({
-  ...(await original<object>()),
-  get FAROL_MODEL_ENABLED() {
-    return host.state.modelRoute;
-  },
-}));
 vi.mock("original-fs", async () => ({
   promises: (await import("node:fs")).promises,
 }));
@@ -216,9 +210,6 @@ vi.mock("../../apps/desktop/update/lease", async (original) => ({
   ...(await original<object>()),
   isPromotionLeaseHeldSync: () => false,
 }));
-vi.mock("../../apps/desktop/runtime/endpoint", () => ({
-  openModelEndpoint: async () => void host.state.log.push("model-endpoint"),
-}));
 vi.mock("../../apps/desktop/connector/remote", () => ({
   SecureMcpConnectorRuntime: class {
     constructor() {
@@ -260,7 +251,7 @@ beforeEach(async () => {
   host.state.menuQuit = null;
   host.state.cleanup = Promise.resolve();
   host.state.configuring = Promise.resolve();
-  host.state.modelRoute = false;
+  host.state.fenced = false;
   host.state.readying = Promise.resolve();
   host.state.activates = [];
   host.state.splashes = 0;
@@ -676,20 +667,12 @@ function fixture(
     createManagedChatGptRoute: () => ({ dispose: () => {} }),
     codexHostProcessHomePath: async () => root,
     contextHost: {
-      routeB: { get: () => null, set: () => {} },
-      fenceRecorded: async () => false,
+      fenceRecorded: async () => host.state.fenced,
       leaveContextStore: () => void log.push("context-left"),
       initializeCodexContextController: opened("context"),
       reconcileContextAfterRestart: opened("reconcile"),
       forgetController: () => void log.push("controller-forgotten"),
-      replaceRouteTurns: () => void log.push("turns-replaced"),
-      initializeRouteBRuntime: opened("route-b"),
     },
-    bridge: {
-      relay: { get: () => null, set: () => {} },
-      initializeCallerRelay: opened("caller-relay"),
-    },
-    modelHost: { syntheticModelTurnHandler: () => {} },
     chatGptWindowPresentationOption: () => ({}),
     signInChatGptSurfaceFactory: () => ({}),
     recordChatGptSignInOutcome: () => {},
@@ -710,7 +693,6 @@ function fixture(
     ensureWindow: opened("window", options.window),
     reopenWindow: () => {},
     reconcileVisibleTestDisplay: () => {},
-    stopTaskAdmission: () => {},
     closeLiveTaskSaves: async () => {},
     operationLedger,
     preparedTasks: createPreparedTasks(
@@ -1139,7 +1121,6 @@ describe("Quit during startup", () => {
     expect(await f.marked()).toBe(false);
     for (const later of [
       "connector-runtime",
-      "model-endpoint",
       "window",
       "update-check",
       "install-proof",
@@ -1640,7 +1621,7 @@ describe("a core that is lost", () => {
     host.state.log.filter((entry) => entry === "transport-watch").length === 2;
 
   it("is replaced through the owners of this run", async () => {
-    host.state.modelRoute = true;
+    host.state.fenced = true;
     const ledger = ledgerBridge();
     const unanswered = [{ kind: "remove", now: "n", input: "{}" }];
     const f = fixture({
@@ -1677,10 +1658,7 @@ describe("a core that is lost", () => {
       "staging-cleanup",
       "task-state",
       "context",
-      "turns-replaced",
       "reconcile",
-      // Not open yet where the first engine was lost during startup.
-      "route-b",
       "drift",
       "transport-watch",
     ]);
@@ -1721,11 +1699,11 @@ describe("a core that is lost", () => {
     });
     expect(host.state.log).not.toContain("connector-stop:renewed");
     expect(host.state.unanswered).toEqual([]);
-    // The model route is off: no engine opens its store or its runtime.
+    // No record stands in the fence: no engine opens the context store.
     expect(
       host.state.log.filter((entry) => entry === "context-left"),
     ).toHaveLength(2);
-    for (const step of ["context", "turns-replaced", "reconcile", "route-b"])
+    for (const step of ["context", "reconcile"])
       expect(host.state.log).not.toContain(step);
   });
 

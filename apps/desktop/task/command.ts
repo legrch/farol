@@ -10,9 +10,7 @@ import {
   ProductTaskCommandResultSchema,
   type ProductTask,
 } from "../../../src/modules/chat/contract/product-task";
-import type { RouteBTaskLifecycle } from "../runtime/lifecycle";
-import type { RouteCancellation } from "../provider/remote";
-import type { RouteTurns } from "./turns";
+import type { TaskLifecycle } from "../runtime/lifecycle";
 import type {
   ShellOverlay,
   SurfaceSection,
@@ -69,9 +67,11 @@ type TaskRoute = Pick<
   "setTitle" | "cancelActiveTask" | "holdSend"
 >;
 
+type Cancellation = Awaited<ReturnType<TaskRoute["cancelActiveTask"]>>;
+
 // What a Cancel that did not prove the stop answers.
-const TURN_CANCEL_FAILURES: Readonly<
-  Record<Exclude<RouteCancellation, "cancelled">, TaskCommandError>
+const CANCEL_FAILURES: Readonly<
+  Record<Exclude<Cancellation, "cancelled">, TaskCommandError>
 > = {
   not_running: "TASK_NOT_RUNNING",
   // The page is not the one this Cancel is bound to: nothing was clicked.
@@ -80,7 +80,6 @@ const TURN_CANCEL_FAILURES: Readonly<
   // was clicked, and the owner can ask again.
   not_yet_bound: "TASK_CANCEL_NOT_YET_BOUND",
   outcome_unknown: "TASK_CANCEL_FAILED",
-  unavailable: "TASK_STATE_UNAVAILABLE",
 };
 
 export type TaskCommandsPorts<Result> = Readonly<{
@@ -113,8 +112,6 @@ export type TaskCommandsPorts<Result> = Readonly<{
   writable: () => boolean;
   // The task route's page-turn epoch, read now; null when it has no route.
   turnEpoch: (taskId: string) => number | null;
-  // The Route B turns Go decides, which are also what cancels one.
-  routeTurns: Pick<RouteTurns, "turn" | "cancel">;
   liveTaskRoutes: Map<string, TaskRoute>;
   selectedTaskId: () => string;
   setSelectedTaskId: (value: string) => void;
@@ -122,7 +119,7 @@ export type TaskCommandsPorts<Result> = Readonly<{
   setShellOverlay: (value: ShellOverlay) => void;
   setSetupOpen: (value: boolean) => void;
   chatGptRoute: () => unknown;
-  routeBTaskLifecycle: Pick<RouteBTaskLifecycle, "close">;
+  taskLifecycle: TaskLifecycle;
   applyLayout: () => void;
   publishLayout: () => void;
   publishTasksState: () => void;
@@ -144,7 +141,6 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
     owner,
     writable,
     turnEpoch,
-    routeTurns,
     liveTaskRoutes,
     selectedTaskId,
     setSelectedTaskId,
@@ -152,7 +148,7 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
     setShellOverlay,
     setSetupOpen,
     chatGptRoute,
-    routeBTaskLifecycle,
+    taskLifecycle,
     applyLayout,
     publishLayout,
     publishTasksState,
@@ -287,7 +283,7 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
       }
       if (command.data.kind === "task.close") {
         const { taskId } = command.data;
-        const closed = await routeBTaskLifecycle.close(taskId, desktop);
+        const closed = await taskLifecycle.close(taskId, desktop);
         if (!closed.ok) return refused(closed.code);
         const tasks = tasksOf(owner).tasks;
         setSelectedTaskId(
@@ -308,10 +304,8 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
           ? liveTaskRoutes.get(command.data.taskId)
           : undefined;
         // The turn this Cancel is for is taken now, before anything is awaited
-        // between the admission of this command and here: the page's epoch,
-        // and the turn Go runs for the task's thread, if one does.
+        // between the admission of this command and here: the page's epoch.
         const epoch = turnEpoch(command.data.taskId);
-        const turn = routeTurns.turn(command.data.taskId);
         // Held in that same tick, on every path: a turn not sent yet must not
         // be sent while the answer is out, and the Cancel is for the page shown
         // now. What stops it then does so with it still unsent; otherwise the
@@ -321,9 +315,6 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
           const judged = await taskSteps(owner, {
             ...query,
             route: route !== undefined,
-            ...(turn === "none" || turn === "left"
-              ? {}
-              : { turn: turn === "admitting" ? "admitting" : "running" }),
           });
           if (!judged.ok) return refused(judged.code);
           // What the desktop holds no more of is nothing it can stop.
@@ -335,31 +326,9 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
             await recordAgentUnknown(task);
             return taskFailure("AGENT_ASSIGNMENT_OUTCOME_UNKNOWN");
           }
-          // Go passes only a Cancel with a page and a turn that can be named.
-          if (!route || turn === "admitting") {
-            return taskFailure("TASK_NOT_FOUND");
-          }
-          if (turn === "left") {
-            // A page of a Go core that is gone: the core of now knows no turn
-            // to take a ticket for, and the task stays unknown.
-            const result = await route.cancelActiveTask(epoch ?? -1);
-            return result === "cancelled"
-              ? taskSuccess(command.data.taskId)
-              : taskFailure(TURN_CANCEL_FAILURES[result]);
-          }
-          if (turn !== "none") {
-            // Go's turn: it takes the ticket, asks this process to stop the
-            // page and writes the result.
-            const result = await routeTurns.cancel(command.data.taskId, turn);
-            // What it wrote is shown with this answer.
-            await owner.read();
-            return result === "cancelled"
-              ? taskSuccess(command.data.taskId)
-              : taskFailure(TURN_CANCEL_FAILURES[result]);
-          }
-          // A page's own work (a Browser task, a summary, a manual or restored
-          // page): a ticket of no turn.
-          const admitted = await owner.cancel(ref, 0);
+          // Go passes only a Cancel with a page.
+          if (!route) return taskFailure("TASK_NOT_FOUND");
+          const admitted = await owner.cancel(ref);
           if (admitted.status !== "done") {
             // Nothing was clicked, whatever became of the ticket.
             if (admitted.status === "unknown") {
@@ -386,7 +355,7 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
             result === "page_changed" ||
             result === "not_yet_bound"
           ) {
-            return taskFailure(TURN_CANCEL_FAILURES[result]);
+            return taskFailure(CANCEL_FAILURES[result]);
           }
           // A route that is gone, or on another turn by now, leaves nothing to
           // write to. The receipt below is the click's own, never a refusal:
@@ -395,7 +364,6 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
           if (turnEpoch(command.data.taskId) === epoch) {
             await owner.cancelled(
               admitted.value.ticket,
-              0,
               result === "cancelled" ? "cancelled" : "outcome_unknown",
             );
           }
@@ -407,7 +375,7 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
         }
       }
 
-      const admitted = await owner.admit({ origin: "owner" });
+      const admitted = await owner.admit();
       if (admitted.status !== "done") {
         const { code } = admitted;
         if (admitted.status === "unknown") {

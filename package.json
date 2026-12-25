@@ -44,7 +44,6 @@
     "preview:run": "node tooling/owner-preview.mjs run",
     "test:e2e:dev": "node tooling/dev.mjs --check && node tests/e2e/preview.e2e.mjs --development",
     "test:e2e:dev-onboarding-startup": "node tooling/dev.mjs --check && node tests/e2e/dev-onboarding-startup.e2e.mjs",
-    "test:e2e:dev-route-b-host": "node tests/e2e/dev-route-b-host.e2e.mjs",
     "test:e2e:soak": "node tooling/dev.mjs --check && node tests/e2e/lifecycle-soak.e2e.mjs",
     "test:e2e:soak:package": "node tests/e2e/preview.e2e.mjs --lifecycle-soak",
     "test:e2e:persistence-fault": "node tooling/dev.mjs --check && node tests/e2e/persistence-fault.e2e.mjs",

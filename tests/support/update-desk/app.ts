@@ -38,8 +38,7 @@ async function run() {
   const build = json("build-identity.json");
   const declaration = json("core-artifact.json");
   const userData = app.getPath("userData");
-  const statePaths = () =>
-    desktopStatePaths({ userData, tmpdir: app.getPath("temp") });
+  const statePaths = () => desktopStatePaths({ userData });
   const none = () => undefined;
   const nothing = async () => undefined;
   const no = () => false;
@@ -111,12 +110,9 @@ async function run() {
     codexHostProcessHomePath: async () => home,
     contextHost: absent("contextHost", {
       recovery: { get: () => ({ status: "reconciled", unresolved: 0 }) },
-      routeB: { get: () => null, set: none },
       initializeCodexContextController: nothing,
       reconcileContextAfterRestart: nothing,
       forgetController: none,
-      replaceRouteTurns: none,
-      initializeRouteBRuntime: nothing,
     }),
     modelHost: {},
     chatGptWindowPresentationOption: () => ({}),
@@ -130,7 +126,6 @@ async function run() {
     ensureWindow: nothing,
     reconcileVisibleTestDisplay: none,
     reopenWindow: none,
-    stopTaskAdmission: none,
     closeLiveTaskSaves: nothing,
     disposeChatGptRoutes: none,
     disposeTaskViews: none,

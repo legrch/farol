@@ -39,21 +39,9 @@ func orderRow(t *testing.T, left string) (Registry, Command) {
 		Verb: Verb(words[0]), Task: orderTask, Closed: flag("closed", "0"), Demo: flag("demo", "0"),
 		Pending: flag("pending", "0"), Writable: flag("writable", "1"), Busy: flag("busy", "0"),
 		Ready: flag("ready", "1"), Page: flag("page", "1"), Route: flag("route", "1"),
-		Closing: flag("closing", "0"), Surface: flag("surface", "0"), Turn: TurnNone,
-	}
-	if turn, set := facts["turn"]; set {
-		command.Turn = Turning(turn)
-	}
-	task := facts["task"]
-	held := task != "none"
-	if command.Verb == ThreadTurn {
-		if !flag("identity", "1") {
-			command.Task = strings.Repeat("x", 121)
-		}
-		held = flag("live", "0") && flag("identity", "1")
 	}
 	registry := Registry{}
-	if held {
+	if task := facts["task"]; task != "none" {
 		agent := map[string]AgentSummary{
 			"running":     {Presence: Reported, Phase: AgentRunning},
 			"undelivered": {Presence: Reported, Phase: AgentCompleted, Delivery: DeliveryNone},
@@ -76,8 +64,6 @@ func orderAnswer(command Command, steps []Step, err error) string {
 	}
 	all := strings.Join(named, ",")
 	switch {
-	case command.Verb == ThreadTurn && all == "context,open":
-		return "clean"
 	case command.Verb == CloseTask && all == "remove,context,route":
 		return "close"
 	case all == "":
@@ -92,7 +78,7 @@ func TestStepsAnswersEveryRowOfTheFrozenOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	rows := strings.Split(strings.TrimSpace(string(data)), "\n")
-	if len(rows) < 300 {
+	if len(rows) < 190 {
 		t.Fatalf("rows = %d", len(rows))
 	}
 	for _, row := range rows {
@@ -141,26 +127,6 @@ func TestStepsGivesExactlyThePlansTheDesktopTakes(t *testing.T) {
 	}
 	if !maps.EqualFunc(given, taken, maps.Equal) {
 		t.Errorf("Go gives %v, the desktop takes %v", given, taken)
-	}
-}
-
-func TestStepsCountsAThreadIdentityAsTheDesktopDoes(t *testing.T) {
-	command := Command{Verb: ThreadTurn, Writable: true, Ready: true}
-	for _, test := range []struct {
-		task string
-		err  error
-	}{
-		{"", ErrIdentity},
-		{strings.Repeat("x", 120), nil},
-		{strings.Repeat("x", 121), ErrIdentity},
-		// One character outside the basic plane counts as two.
-		{strings.Repeat("\U0001F600", 60), nil},
-		{strings.Repeat("\U0001F600", 60) + "x", ErrIdentity},
-	} {
-		command.Task = test.task
-		if _, err := (Registry{}).Steps(command); !errors.Is(err, test.err) {
-			t.Errorf("%d bytes: %v, want %v", len(test.task), err, test.err)
-		}
 	}
 }
 

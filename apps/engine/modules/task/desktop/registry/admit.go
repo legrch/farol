@@ -9,16 +9,8 @@ import (
 )
 
 func admit(service *owner.Service) envelope.Method {
-	return effect("TaskRegistryAdmit", func(ctx context.Context, body wire.TaskRegistryAdmit) (*envelope.Outcome, error) {
-		cmd := owner.AdmitCommand{Origin: owner.Origin(body.Origin)}
-		thread := cmd.Origin == owner.FromThread
-		if thread != (body.ThreadId != nil) || thread != (body.Epoch != nil) {
-			return envelope.InvalidRequest()
-		}
-		if thread {
-			cmd.Thread, cmd.Epoch = *body.ThreadId, envelope.Uint(*body.Epoch)
-		}
-		result, err := service.Admit(ctx, cmd)
+	return effect("Empty", func(ctx context.Context, _ wire.Empty) (*envelope.Outcome, error) {
+		result, err := service.Admit(ctx, owner.AdmitCommand{})
 		if err != nil {
 			return refusal(err)
 		}

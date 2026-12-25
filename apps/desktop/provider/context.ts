@@ -4,22 +4,15 @@ import type {
   ContextSessionCallbacks,
 } from "../bridge/session";
 import type { ChatSessionView } from "../bridge/wire";
-import {
-  createContextSummaryPages,
-  type ContextSummaryRoutes,
-} from "../chat/summary";
-import { CodexContextContinuity, type HandoffLimits } from "./continuity";
+
+// The desktop's side of what an earlier version kept of a task's context: Go
+// reads it back at a start and removes it with its task. Nothing is compacted.
 
 export type CodexContextControllerOptions = Readonly<{
   ownerId: string;
   providerProfileId: string;
   // The bridge to Go's context owner; null without a Go core.
   connect: (callbacks: ContextSessionCallbacks) => ContextSessionBridge | null;
-  summaryRoutes: ContextSummaryRoutes;
-  // Whether a task is live in the product; a thread that is not starts
-  // under first-turn rules and never receives the residue of a closed task.
-  liveTask?: (taskId: string) => boolean;
-  maximumSummaryPromptCharacters?: number;
   onContextView?: (
     taskId: string,
     context: ProductTaskContext,
@@ -36,73 +29,31 @@ export function taskContextView(view: ChatSessionView): ProductTaskContext {
 }
 
 export type CodexContextController = Readonly<{
-  continuity: CodexContextContinuity;
   restore(
     tasks: readonly string[],
     loaded: boolean,
     model: string,
   ): ReturnType<ContextSessionBridge["restore"]>;
   delete(taskId: string, model: string): Promise<"deleted" | "failed">;
-  // No compaction starts from here on; resolves when the open ones ended.
-  drain(): Promise<void>;
-  // Resolves once every view heard so far was taken by its task.
-  viewed(): Promise<void>;
 }>;
 
-// Null where Go's context owner cannot be reached: nothing is compacted,
-// prepared or deleted then, and the connector stays closed.
+// Null where Go's context owner cannot be reached: nothing is read back or
+// deleted then, and the connector stays closed.
 export async function createCodexContextController(
   options: CodexContextControllerOptions,
 ): Promise<CodexContextController | null> {
-  // Go names them as it opens, and asks for no page before that.
-  let limits: HandoffLimits | null = null;
-  const pages = createContextSummaryPages({
-    routes: options.summaryRoutes,
-    contentBytes: () => {
-      if (!limits) throw new Error("CONTEXT_NOT_OPEN");
-      return limits.maximumCheckpointContentBytes;
-    },
-    ...(options.maximumSummaryPromptCharacters === undefined
-      ? {}
-      : { maximumPromptCharacters: options.maximumSummaryPromptCharacters }),
-  });
-  let continuity: CodexContextContinuity | null = null;
-  let viewed: Promise<unknown> = Promise.resolve();
   const session = options.connect({
-    ask: async (ask, link) => {
-      const operationId = ask.operation ?? "";
-      switch (ask.kind) {
-        case "handoff": {
-          const code = continuity?.handoff(operationId, ask.checkpoint ?? "");
-          if (code === undefined) throw new Error("CONTEXT_NOT_OPEN");
-          return code ? { code } : {};
-        }
-        default:
-          return pages.ask(ask, link);
-      }
-    },
     view: (view) => {
-      const taken = Promise.resolve(
+      void Promise.resolve(
         options.onContextView?.(view.task, taskContextView(view)),
       ).catch(() => undefined);
-      viewed = viewed.then(() => taken);
     },
-    // Every open call answers as lost by itself.
-    lost: () => undefined,
   });
   if (!session) return null;
   void session.poll();
   const open = await session.open(options.ownerId, options.providerProfileId);
   if (open.status !== "done") return null;
-  limits = open.value;
-  const opened = new CodexContextContinuity({
-    session,
-    limits,
-    ...(options.liveTask === undefined ? {} : { liveTask: options.liveTask }),
-  });
-  continuity = opened;
   return {
-    continuity: opened,
     restore: (tasks, loaded, model) => session.restore(tasks, loaded, model),
     delete: async (taskId, model) => {
       const answer = await session.delete(taskId, model);
@@ -110,10 +61,5 @@ export async function createCodexContextController(
         ? "deleted"
         : "failed";
     },
-    drain: async () => {
-      await session.drain();
-      await opened.idle();
-    },
-    viewed: async () => void (await viewed),
   };
 }
