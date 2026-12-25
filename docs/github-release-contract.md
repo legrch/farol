@@ -4,7 +4,7 @@ New binary releases, producer manifest validation and update discovery use the s
 
 ## Producer contract
 
-Before publishing, the platform record that `tooling/shell-platform.json` names must have its native qualification on macOS. The packaging gate compares only the hashes, so a record without one passes it. [The process reference](reference/modules/computer/infra/process.md) says which records are qualified; the present one, `NOT-QUALIFIED-macos-26A434-arm64-engine-watchdog`, is not.
+Before publishing, the platform record that `tooling/shell-platform.json` names must have its native qualification on macOS. The packaging gate compares only the hashes, so a record without one passes it; `tooling/release-candidate.mjs` then refuses to prepare or publish the release while the record's id says `NOT-QUALIFIED`. [The process reference](reference/modules/computer/infra/process.md) says which records are qualified; the present one, `NOT-QUALIFIED-macos-26A434-arm64-engine-watchdog`, is not.
 
 Publish an accepted release under `v<version>`, with a single `farol-release.json` asset and a single `Farol-<version>-darwin-arm64.zip` asset. Both assets must be fully uploaded before the release is exposed to the intended channel. Changed bytes require a new version. The manifest is strict JSON with these fields:
 

@@ -7,6 +7,7 @@ import { productName } from "../../tooling/harness-identity.ts";
 import {
   candidateIdentity,
   validateCandidate,
+  verifySource,
   publishCandidate,
   downloadDraftAssets,
   githubApi,
@@ -25,6 +26,7 @@ afterEach(() => {
     fs.rmSync(root, { recursive: true, force: true });
 });
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
+const shellRecord = (id) => JSON.stringify({ id });
 function fixture(selectedDocument = document) {
   const { version } = selectedDocument;
   const root = fs.realpathSync(
@@ -169,6 +171,7 @@ function fixture(selectedDocument = document) {
     dispatchSha: head,
     git: (...args) => {
       gitCalls.push(args);
+      if (args[0] === "show") return shellRecord("macos-qualified");
       return args[0] === "rev-parse" ? head : "";
     },
     api: async (endpoint, { body, method } = {}) => {
@@ -426,6 +429,32 @@ describe("private qualified draft publication (mocked HTTP only)", () => {
       expect(f.reads).toEqual([]);
     },
   );
+  it.each([
+    ["NOT-QUALIFIED", shellRecord("NOT-QUALIFIED-macos")],
+    ["another spelling of it", shellRecord("not-qualified")],
+    ["an empty id", shellRecord("")],
+    ["no id", "{}"],
+    ["no record", ""],
+  ])("refuses a Shell platform record with %s", async (_name, record) => {
+    const f = fixture();
+    const { git } = f.options;
+    const shown = [];
+    f.options.git = (...args) => {
+      if (args[0] !== "show") return git(...args);
+      shown.push(args);
+      return record;
+    };
+    await expect(publishCandidate(f.options)).rejects.toThrow(
+      /^RELEASE_CANDIDATE_SHELL_(NOT_QUALIFIED|RECORD_INVALID)$/u,
+    );
+    expect(shown).toEqual([["show", `${head}:tooling/shell-platform.json`]]);
+    expect(f.effects).toEqual([]);
+    expect(f.reads).toEqual([]);
+    // Both workflow steps of a tag, prepare and publish, begin with this check.
+    expect(() => verifySource({ head }, head, f.options.git)).toThrow(
+      /SHELL_/u,
+    );
+  });
   it.each([
     "missing tag",
     "lightweight",
