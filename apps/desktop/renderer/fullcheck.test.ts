@@ -8,11 +8,6 @@ describe("fullCheckNotSent", () => {
       "another ChatGPT task or check is still running",
     );
   });
-  it("explains unready prerequisites", () => {
-    expect(fullCheckNotSent("CONNECTOR_APP_VERIFICATION_NOT_READY")).toContain(
-      "tunnel, runtime or app prerequisites are not ready",
-    );
-  });
   it.each([
     ["CONNECTION_CHECK_RUNTIME_NOT_RUNNING", "Connect this Mac in Setup"],
     ["CONNECTION_CHECK_CONNECTOR_NOT_SET_UP", "Connect this Mac in Setup"],
@@ -22,6 +17,7 @@ describe("fullCheckNotSent", () => {
     ["CONNECTOR_APP_VERIFICATION_STATE_CHANGED", "Choose Full check again"],
     ["CHATGPT_TASK_JOURNAL_FAILED", "Quit and reopen Farol"],
     ["SETTINGS_UNAVAILABLE", "Quit and reopen Farol"],
+    ["CONNECTION_CHECK_HOST_NOT_READY", "Quit and reopen Farol"],
   ])("says what stopped it and the next step for %s", (code, step) => {
     const message = fullCheckNotSent(code);
     expect(message).toMatch(/^Full check was not sent/u);
