@@ -5,7 +5,6 @@ package lifecycle
 import (
 	"context"
 	"errors"
-	"flag"
 	"os"
 	"path/filepath"
 	"testing"
@@ -13,14 +12,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 )
 
-var closedInspectionNative = flag.Bool("chat-closed-inspection-native", false, "run disposable closed Chat inspection on the Lead native lane")
-
-// Authored for the Lead only; not run by this writer. Fixtures are retained,
-// disposable roots, with no installed profile, application or provider access.
+// Fixtures are disposable roots, with no installed profile, application or
+// provider access.
 func TestClosedInspectionNativeLifecycleRetainsClaimAndPreservesBytes(t *testing.T) {
-	if !*closedInspectionNative {
-		t.Skip("requires explicit Lead native lane")
-	}
 	root, raw := nativeInspectionFixture(t, inspectionEmptyRecord())
 	before := nativeInspectionInventory(t, root.Path)
 	callbackErr := errors.New("caller stopped")
@@ -59,9 +53,6 @@ func TestClosedInspectionNativeLifecycleRetainsClaimAndPreservesBytes(t *testing
 }
 
 func TestClosedInspectionNativeLifecycleRejectsCallbackChangesAndRelocation(t *testing.T) {
-	if !*closedInspectionNative {
-		t.Skip("requires explicit Lead native lane")
-	}
 	for _, kind := range []string{"same-byte-replacement", "claim-change", "relocation", "cancelled"} {
 		if !t.Run(kind, func(t *testing.T) {
 			root, raw := nativeInspectionFixture(t, inspectionEmptyRecord())
@@ -106,12 +97,8 @@ func TestClosedInspectionNativeLifecycleRejectsCallbackChangesAndRelocation(t *t
 	}
 }
 
-// Authored only. The Lead's explicit native flag is required; all fixtures are
-// disposable retained roots and never installed profiles or runtime owners.
+// Fixtures are disposable roots, never installed profiles or runtime owners.
 func TestInterruptedRetirementNativeLifecycleClaimCopyAndReadOnly(t *testing.T) {
-	if !*closedInspectionNative {
-		t.Skip("NOTRUN until explicit Lead native lane")
-	}
 	root, _ := nativeInspectionFixture(t, interruptedRetirementPureRecord())
 	before := nativeInspectionInventory(t, root.Path)
 	if l, err := AcquireClosedInspection(context.Background(), root, scope, inspectionLimits); l != nil || !errors.Is(err, Refused) {
@@ -149,9 +136,6 @@ func TestInterruptedRetirementNativeLifecycleClaimCopyAndReadOnly(t *testing.T) 
 }
 
 func TestInterruptedRetirementNativeLifecycleLateChangesSticky(t *testing.T) {
-	if !*closedInspectionNative {
-		t.Skip("NOTRUN until explicit Lead native lane")
-	}
 	for _, kind := range []string{"snapshot-replacement", "claim-replacement", "relocation", "cancelled"} {
 		if !t.Run(kind, func(t *testing.T) {
 			root, _ := nativeInspectionFixture(t, interruptedRetirementPureRecord())

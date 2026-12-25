@@ -8,7 +8,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -32,8 +31,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-var preservedProfileNative = flag.Bool("preserved-profile-native", false, "run native whole-profile preservation fixtures")
-
 // A closed profile with two finished chat turns and, unless withFile is false,
 // one confirmed edit of a file. The core made all of it through its desktop
 // methods; the picker's answer and the provider page are explicit doubles. No
@@ -41,9 +38,7 @@ var preservedProfileNative = flag.Bool("preserved-profile-native", false, "run n
 // maintenance is proved.
 func preservedProfileFixture(t *testing.T, unresolved bool, withFile ...bool) (preservedProfileInspectionInput, string) {
 	t.Helper()
-	if !*preservedProfileNative {
-		t.Skip("requires -preserved-profile-native")
-	}
+	role.Native(t)
 	base := role.Directory(t)
 	launch := profileBelow(t, base, "owner-desktop", "Farol Dev")
 	launch.Home, launch.HostLifetimeID, launch.ChildLaunchID = base, "original-fixture-host", "original-fixture-child"

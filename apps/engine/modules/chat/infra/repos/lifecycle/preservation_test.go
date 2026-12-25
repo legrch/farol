@@ -7,7 +7,6 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
-	"flag"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -20,14 +19,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 )
 
-var preservationNative = flag.Bool("chat-preservation-native", false, "run retained disposable canonical lifecycle preservation-claim checks")
-
 // Actual descriptors, bytes, metadata and flock; synthetic canonical records.
 // No application/provider/process/Computer or writable recovery is qualified.
 func TestPreservationLeaseRetainsCanonicalNonemptyAndUnknownHistory(t *testing.T) {
-	if !*preservationNative {
-		t.Skip("requires explicit native inspection lane")
-	}
 	for _, kind := range []string{"admitted", "unknown-send", "recorded-retirement"} {
 		t.Run(kind, func(t *testing.T) {
 			value := inspectionEmptyRecord()
@@ -98,9 +92,6 @@ func TestPreservationLeaseRetainsCanonicalNonemptyAndUnknownHistory(t *testing.T
 }
 
 func TestPreservationLeasePoisonsReplacementRelocationAndCancellation(t *testing.T) {
-	if !*preservationNative {
-		t.Skip("requires explicit native inspection lane")
-	}
 	for _, kind := range []string{"same-byte-replacement", "claim-change", "relocation", "cancel"} {
 		t.Run(kind, func(t *testing.T) {
 			root, raw := nativeInspectionFixture(t, inspectionUnknownRecord(t))
@@ -153,9 +144,6 @@ type preservationLagContext struct {
 func (c *preservationLagContext) Deadline() (time.Time, bool) { c.calls.Add(1); return c.until, true }
 
 func TestPreservationLeaseCapturesOriginalAbsoluteDeadlineOnce(t *testing.T) {
-	if !*preservationNative {
-		t.Skip("requires explicit native inspection lane")
-	}
 	root, _ := nativeInspectionFixture(t, inspectionUnknownRecord(t))
 	if l, err := AcquirePreservationInspection(context.Background(), root, scope, inspectionLimits); l != nil || err == nil {
 		t.Fatal("unbounded context admitted")

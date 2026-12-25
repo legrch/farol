@@ -249,7 +249,7 @@ promotion authority and selects no normal/installed route.
 
 Pure tests cover canonical selection, bounds, identity/digest/binding/scope/phase
 refusal, slice ownership and visitor/cancellation/absolute-expiry precedence.
-Explicit flag `-owner-inspection-native` enables disposable
+The owner-inspection tests use disposable
 actual filesystem fixtures for 1..128 bounds, lock retention through final checks,
 record replacement, extra inventory, relocation, metadata and cancellation
 refusal, and preservation without writes/fences/repair. Every owner-inspection
