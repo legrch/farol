@@ -2,6 +2,8 @@ package connector_test
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"strings"
 	"testing"
@@ -79,6 +81,7 @@ func TestACheckThatMayNotBeginStoresNothing(t *testing.T) {
 		}, check.CheckOwnerChanged},
 		"a proof over no folder":                    {func(_ *readyDouble, n *checkNativeDouble) { n.binding.ProofCurrent = true }, check.CheckOwnerChanged},
 		"a connector that cannot say what it holds": {func(_ *readyDouble, n *checkNativeDouble) { n.silent = check.ErrUnknown }, check.CheckUnreadable},
+		"a verification that gave no proof":         {func(_ *readyDouble, n *checkNativeDouble) { n.binding.ProofUnconfirmed = true }, check.CheckChallengeUsed},
 		"no challenge and no proof": {func(d *readyDouble, _ *checkNativeDouble) {
 			d.document = d.document.With(secure+"challenge", nil)
 		}, check.CheckChallengeUsed},
@@ -152,5 +155,22 @@ func TestTheSettingsNameTheFolderOfACheck(t *testing.T) {
 	ready.document = nil
 	if _, _, err := owner.Prepare(ctx, checkID, statusSelection()); !errors.Is(err, check.ErrRefused) {
 		t.Fatal(err)
+	}
+}
+
+// ChatGPT called the tool between the claim and the preparation, and the call
+// failed: the challenge the message would carry is spent.
+func TestNothingIsPreparedOverAVerificationThatGaveNoProof(t *testing.T) {
+	const challenge = "visible"
+	sum := sha256.Sum256([]byte(challenge))
+	selected := statusSelection()
+	selected.Mode, selected.Challenge, selected.ChallengeDigest = check.Bootstrap, challenge, hex.EncodeToString(sum[:])
+	for unconfirmed, want := range map[bool]check.Phase{true: check.Claimed, false: check.Prepared} {
+		owner, store, native, _, _ := judging(t)
+		taken(t, owner, claiming)
+		native.binding.ChallengeDigest, native.binding.ProofUnconfirmed = selected.ChallengeDigest, unconfirmed
+		if _, _, err := owner.Prepare(ctx, checkID, selected); errors.Is(err, check.ErrRefused) != unconfirmed || store.entry().Phase != want {
+			t.Fatal(unconfirmed, err, store.entry().Phase)
+		}
 	}
 }

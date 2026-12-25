@@ -31,7 +31,8 @@ func (c Checks) CurrentConnectionCheck(ctx context.Context) (connectorsvc.Connec
 	b := out.Binding
 	return connectorsvc.ConnectionCheckBinding{BuildID: b.BuildID, BackendGeneration: b.BackendGeneration, RuntimeID: b.RuntimeID,
 		ConnectorGeneration: b.ConnectorGeneration, ComputerGeneration: out.ComputerGeneration, ChallengeDigest: out.ChallengeDigest,
-		ProofDigest: out.ProofDigest, ProofWorkspaceID: out.ProofWorkspaceID, ProofCurrent: out.ProofCurrent}, nil
+		ProofDigest: out.ProofDigest, ProofWorkspaceID: out.ProofWorkspaceID, ProofCurrent: out.ProofCurrent,
+		ProofUnconfirmed: out.ProofUnconfirmed}, nil
 }
 
 // ArmOriginalStatusCheck is invoked once per owner check, after the *existing

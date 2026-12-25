@@ -107,6 +107,8 @@ func TestACheckIsConfirmedByAProofOrTheChallengeOfTheStart(t *testing.T) {
 		{"its own challenge", saved(own), nil, CheckEvidence{ChallengeSHA256: own}, nil},
 		{"no challenge", nil, nil, CheckEvidence{ChallengeSHA256: own}, CheckChallengeUsed},
 		{"a challenge made later", saved(another), nil, CheckEvidence{ChallengeSHA256: own}, CheckChallengeUsed},
+		{"its own challenge, used without a proof", saved(own), nil, CheckEvidence{ChallengeSHA256: own, Spent: true}, CheckChallengeUsed},
+		{"a proof of a used challenge", saved(own), nil, CheckEvidence{ChallengeSHA256: own, Spent: true, Proved: true}, nil},
 		{"a proof needs no challenge", nil, []Workspace{{WorkspaceID: folder}}, CheckEvidence{ChallengeSHA256: own, Proved: true, WorkspaceID: folder}, nil},
 		{"a proof beside a challenge made later", saved(another), []Workspace{{WorkspaceID: folder}}, CheckEvidence{ChallengeSHA256: own, Proved: true, WorkspaceID: folder}, nil},
 		{"a proof of no folder", nil, nil, CheckEvidence{ChallengeSHA256: own, Proved: true}, nil},

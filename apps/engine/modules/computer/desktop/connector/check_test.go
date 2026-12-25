@@ -14,14 +14,18 @@ import (
 var _ connectorsvc.ConnectionCheckNative = Checks{}
 
 type checkSessions struct {
-	err error
-	got []any
+	err         error
+	got         []any
+	unconfirmed bool
 }
 
 func (s *checkSessions) CurrentCheck(_ context.Context, q session.CurrentCheckQuery) (*session.CurrentCheckResult, error) {
 	s.got = append(s.got, q)
 	if s.err != nil {
 		return nil, s.err
+	}
+	if s.unconfirmed {
+		return &session.CurrentCheckResult{ChallengeDigest: "challenge", ProofUnconfirmed: true}, nil
 	}
 	return &session.CurrentCheckResult{Binding: BindingFromWire(sessionBinding), ComputerGeneration: "computer-generation",
 		ChallengeDigest: "challenge", ProofCurrent: true, ProofDigest: "proof", ProofWorkspaceID: "workspace"}, nil
@@ -79,6 +83,10 @@ func TestChecksMapTheSessionsConnectionCheck(t *testing.T) {
 		session.ConfirmCheckQuery{ParentID: "parent", Scope: scope},
 	}) {
 		t.Fatal(got)
+	}
+	sessions.unconfirmed = true
+	if got, err := checks.CurrentConnectionCheck(ctx); err != nil || got != (connectorsvc.ConnectionCheckBinding{ChallengeDigest: "challenge", ProofUnconfirmed: true}) {
+		t.Fatal(got, err)
 	}
 	sessions.err = errors.New("refused")
 	if got, err := checks.CurrentConnectionCheck(ctx); !errors.Is(err, sessions.err) || got != (connectorsvc.ConnectionCheckBinding{}) {

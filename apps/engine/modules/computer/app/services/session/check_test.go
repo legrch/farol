@@ -14,6 +14,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/pkg/fake"
 )
@@ -302,7 +303,14 @@ func TestCurrentCheckObservesTheSlotThenTheStoreThenTheProofUnderTheAdmission(t 
 		}
 		requireCalls(t, c.calls.take(), "refresh first held=true", "store held=true", "proof held=true")
 	}
-	owner, expired := errors.New("pending"), errors.New("expired")
+	// A verification that was begun and gave no proof is told, not refused.
+	pending := newCheckHarness(t, false)
+	pending.owner.err = authority.Fail(authority.VerificationUnconfirmed, "connector-owner")
+	if out, err := pending.service.CurrentCheck(context.Background(), CurrentCheckQuery{}); err != nil ||
+		*out != (CurrentCheckResult{Binding: pending.binding, ComputerGeneration: "3", ChallengeDigest: digestOf("challenge"), ProofUnconfirmed: true}) {
+		t.Fatal(out, err)
+	}
+	owner, expired := errors.New("proof"), authority.Fail("AUTHORITY_EXPIRED", "connector-owner")
 	for _, row := range []struct {
 		name    string
 		prepare func(*checkHarness)
@@ -320,6 +328,7 @@ func TestCurrentCheckObservesTheSlotThenTheStoreThenTheProofUnderTheAdmission(t 
 		{"approval absent", func(c *checkHarness) { c.store.absent = true }, errUnavailable, []string{"refresh first held=true", "store held=true"}},
 		{"no store", func(c *checkHarness) { c.service.checks = nil }, errUnavailable, []string{"refresh first held=true"}},
 		{"approval not renewed", func(c *checkHarness) { c.verifier.refreshErr = expired }, expired, []string{"refresh first held=true"}},
+		{"approval expired", func(c *checkHarness) { c.owner.err = expired }, expired, []string{"refresh first held=true", "store held=true", "proof held=true"}},
 		{"owner failure is unmapped", func(c *checkHarness) { c.owner.err = owner }, owner, []string{"refresh first held=true", "store held=true", "proof held=true"}},
 		{"proof of another challenge", func(c *checkHarness) { c.owner.proof.ChallengeDigest = [32]byte{1} }, errUnavailable, []string{"refresh first held=true", "store held=true", "proof held=true"}},
 	} {

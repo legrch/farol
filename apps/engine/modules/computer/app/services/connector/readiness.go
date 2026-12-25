@@ -47,7 +47,7 @@ func (o *ConnectionCheckOwner) begin(ctx context.Context, id string) error {
 		// A connector that cannot say what it holds now could confirm nothing.
 		return check.CheckUnreadable
 	}
-	return held.Confirmable(check.CheckEvidence{ChallengeSHA256: current.ChallengeDigest,
+	return held.Confirmable(check.CheckEvidence{ChallengeSHA256: current.ChallengeDigest, Spent: current.ProofUnconfirmed,
 		Proved: current.ProofCurrent, WorkspaceID: current.ProofWorkspaceID})
 }
 

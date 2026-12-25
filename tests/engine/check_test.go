@@ -4,6 +4,7 @@ package engine
 
 import (
 	"encoding/json"
+	"os"
 	"strconv"
 	"testing"
 
@@ -250,4 +251,59 @@ func TestAChallengeMadeAfterTheStartIsNeverAnswered(t *testing.T) {
 	}
 	e.close(c, "stop")
 	e.stop(t)
+}
+
+// usedChallenges are the ways the one challenge of a start is used without a
+// proof. The settings hold the challenge all the same.
+var usedChallenges = map[string]func(e *engine, c *connector, now record){
+	// The folder is away while ChatGPT calls the tool.
+	"a call that failed": func(e *engine, c *connector, now record) {
+		away := e.fx.workspace + ".away"
+		must(e.t, os.Rename(e.fx.workspace, away))
+		got := c.call("computer.connector.verify", wire.ComputerConnectorVerify{Challenge: now.Connectors.SecureMcp.Challenge.Value,
+			WorkspaceId: e.fx.folder, CallId: c.callID()}, "")
+		must(e.t, os.Rename(away, e.fx.workspace))
+		if got.Status == "ok" {
+			e.t.Fatalf("a folder that is away was read: %s", got.Data)
+		}
+		if got = e.call("computer.connector.verification", wire.ComputerConnectorVerificationQuery{Binding: c.opened.Endpoint.Binding}, ""); value(got.Code) != "COMPUTER_CONNECTOR_VERIFICATION_UNCONFIRMED" {
+			e.t.Fatalf("the failed call: %s %s", got.Status, value(got.Code))
+		}
+	},
+}
+
+// Whatever used the challenge, no check begins and none is recorded, until the
+// owner disconnects and connects again.
+func TestAUsedChallengeBeginsNoCheckUntilTheConnectorStartsAgain(t *testing.T) {
+	t.Parallel()
+	for name, use := range usedChallenges {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			fx := newFixture(t)
+			e := fx.start(t)
+			e.approve(fx.workspace, "read")
+			c := e.connect()
+			now := e.app("select-app", c.opened.Endpoint.Binding.ConnectorGeneration)
+			use(e, c, now)
+			const later = "00000000-0000-4000-8000-0000000000e2"
+			claim := wire.ComputerCheckClaimRequest{OperationId: later, Fingerprint: digest("check")}
+			if code := e.refused("computer.check.claim", claim, later); code != "CONNECTION_CHECK_ALREADY_ATTEMPTED" {
+				t.Fatal("a check with the used challenge:", code)
+			}
+			e.refused("computer.check.observe", wire.ComputerCheckObserveRequest{OperationId: later}, "")
+			if held := recorded(t, fx.saved(t)).Connectors.SecureMcp.Challenge; held == nil || held.Value != now.Connectors.SecureMcp.Challenge.Value {
+				t.Fatalf("the settings no longer hold the challenge: %+v", held)
+			}
+			e.close(c, "stop")
+			if got := e.starts("start", "again"); got != "done" {
+				t.Fatal("the start after the Stop:", got)
+			}
+			c = e.joins()
+			if first := data[wire.ComputerCheckClaimResponse](t, "ComputerCheckClaimResponse", e.ok("computer.check.claim", claim, later)); !first.First {
+				t.Fatalf("claim: %+v", first)
+			}
+			e.close(c, "stop-again")
+			e.stop(t)
+		})
+	}
 }
