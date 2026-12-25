@@ -50,6 +50,28 @@ func TestSourceOnlyWebSocketTellsAMessageOverTheBound(t *testing.T) {
 	if _, err := newWebsocket(&memoryStream{Reader: bytes.NewReader([]byte{0x82, 0})}).receive(); errors.Is(err, errOversize) {
 		t.Fatal("a binary frame", err)
 	}
+	// Its beginning is kept, across fragments too, and no more of it.
+	long := strings.Repeat("x", maxMessageBytes+1)
+	for name, first := range map[string]int{"whole": 0, "a short fragment": 5, "a long fragment": 2 * headBytes} {
+		var frames bytes.Buffer
+		if first > 0 {
+			if first < 126 {
+				frames.Write([]byte{0x01, byte(first)})
+			} else {
+				frames.Write(binary.BigEndian.AppendUint16([]byte{0x01, 126}, uint16(first)))
+			}
+			frames.WriteString(long[:first])
+			frames.Write(binary.BigEndian.AppendUint64([]byte{0x80, 127}, uint64(len(long)-first)))
+			frames.WriteString(long[first:])
+		} else if err := fixtureSend(&frames, 1, []byte(long)); err != nil {
+			t.Fatal(err)
+		}
+		_, err := newWebsocket(&memoryStream{Reader: &frames}).receive()
+		var told oversize
+		if !errors.As(err, &told) || !errors.Is(err, errOversize) || string(told.head) != long[:headBytes] {
+			t.Fatal(name, len(told.head), err)
+		}
+	}
 	var frames bytes.Buffer
 	whole := binary.BigEndian.AppendUint64([]byte{0x01, 127}, maxMessageBytes)
 	frames.Write(append(whole, bytes.Repeat([]byte("x"), maxMessageBytes)...))

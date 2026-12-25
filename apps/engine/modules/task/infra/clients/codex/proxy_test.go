@@ -241,3 +241,47 @@ func TestSourceOnlyAStopOnlySelectionReachesItsBindingAlone(t *testing.T) {
 		}
 	}
 }
+
+// Only the answer to the open request is a page too large to be read. Another
+// message over the bound ends the connection as well, and proves nothing of the
+// turn that was read.
+func TestSourceOnlyAMessageOverTheBoundIsAPageOnlyAsTheOpenAnswer(t *testing.T) {
+	body := strings.Repeat("x", maxMessageBytes)
+	for name, tc := range map[string]struct {
+		message    func(id string) string
+		unreadable bool
+	}{
+		"the open answer":  {func(id string) string { return `{"id":` + id + `,"result":{"data":"` + body + `"}}` }, true},
+		"another answer":   {func(string) string { return `{"id":99999,"result":{"data":"` + body + `"}}` }, false},
+		"an error":         {func(id string) string { return `{"id":` + id + `,"error":{"message":"` + body + `"}}` }, false},
+		"a server request": {func(id string) string { return `{"id":` + id + `,"method":"item/tool/call","params":"` + body + `"}` }, false},
+		"a notification":   {func(string) string { return `{"method":"item/completed","params":"` + body + `"}` }, false},
+		"one that names the open request inside": {func(id string) string {
+			return `{"method":"item/completed","params":{"id":` + id + `,"result":"` + body + `"}}`
+		}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, f := newFixture(t)
+			f.beforeReply = func(q fixtureRequest, conn net.Conn, _ *bufio.Reader) error {
+				if q.method != "thread/items/list" {
+					return nil
+				}
+				if err := fixtureSend(conn, 1, []byte(tc.message(string(q.id)))); err != nil {
+					return err
+				}
+				return errors.New("the message took the place of the answer")
+			}
+			seen, err := c.Observe(context.Background(), c.selection.Binding, completeRef())
+			if tc.unreadable {
+				if err != nil || !seen.Unreadable || seen.Lifecycle != task.Completed || seen.Result != "" {
+					t.Fatal("the page too large was not told", seen, err)
+				}
+			} else if err == nil || seen.Unreadable {
+				t.Fatal("another message was read as the page", seen, err)
+			}
+			if !c.connection.lost.Load() {
+				t.Fatal("the bound no longer ends the connection")
+			}
+		})
+	}
+}
