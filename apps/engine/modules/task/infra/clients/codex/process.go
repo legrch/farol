@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
@@ -328,7 +329,9 @@ func (p *nativeProcess) Close() error {
 		}
 		// Exact owned child only. A refusal is final; never signal another PID,
 		// escalate or relaunch after refusal/unknown cleanup.
-		if p.cmd.Process.Signal(syscall.SIGTERM) != nil {
+		// A child that is already gone refused nothing: it can end between the
+		// check above and the signal, and Wait alone says whether its exit was seen.
+		if err := p.cmd.Process.Signal(syscall.SIGTERM); err != nil && !errors.Is(err, os.ErrProcessDone) {
 			p.closeErr = task.ErrUnknown
 		}
 	})

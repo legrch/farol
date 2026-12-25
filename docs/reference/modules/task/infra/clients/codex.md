@@ -418,7 +418,9 @@ with a 64 KiB bound. Close signals only its exact proxy once and requires exit
 proof within a two-second cleanup budget; it never claims cancellation of the provider task. The deadline bounds proof even before a delayed context timer
 notification arrives. A late exit leaves the original UNKNOWN result retained.
 Signal refusal or
-missing exit proof is unknown, with no escalation, fallback or relaunch.
+missing exit proof is unknown, with no escalation, fallback or relaunch. A child
+that had already ended when it was to be signalled refused nothing; its observed
+exit is still required.
 
 Hermetic tests inject a source-only pipe peer and OS boundary. They exercise the
 production client and WebSocket/RPC implementation but prove no actual host,
