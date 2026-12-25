@@ -72,6 +72,10 @@ type State struct {
 
 func (r State) Binding() Binding { return r.binding }
 func (r State) Phase() Phase     { return r.phase }
+
+// Settled says whether what the mutation did is known: it is done or it was
+// refused. A prepared one may have run.
+func (r State) Settled() bool { return r.phase == Completed || r.phase == Failed }
 func (r State) Receipt() *Receipt {
 	if r.receipt == nil {
 		return nil

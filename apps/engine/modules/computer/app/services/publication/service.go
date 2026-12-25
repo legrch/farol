@@ -251,7 +251,7 @@ func (s *Service) Held(_ context.Context, q HeldQuery) (*HeldResult, error) {
 
 // knownCopy copies the record with its own published and renewed approvals,
 // so no reader can change the root state; the caller holds R. Task stays
-// shared: it is opaque here and never changed after Publish.
+// shared: it is opaque here, and Amend replaces the value without changing it.
 func (s *Service) knownCopy() *Known {
 	if s.known == nil {
 		return nil

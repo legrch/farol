@@ -244,7 +244,7 @@ func TestOneReservationExcludesTheKeyTheFoldersAndAStart(t *testing.T) {
 	}
 	s.push("1", false, false)
 	held := ask[wire.ComputerAuthorityHeld](s, "computer.authority.hold", wire.ComputerAuthorityHold{Kind: "update"})
-	if held.Status != "done" {
+	if held.Status != "done" || code(held.HandedOff) != "none" {
 		t.Fatal(held.Status, code(held.Code))
 	}
 	for name, ask := range map[string]func() string{"the key": key, "a verification": verify, "an approval": add} {
@@ -442,7 +442,7 @@ func TestAStopAnswersItsKind(t *testing.T) {
 	later := soon()
 	for _, body := range []wire.ComputerConnectorStop{{Kind: "owner"}, {Kind: "update"}, {Kind: "quit", DeadlineMillis: &later}} {
 		got := ask[wire.ComputerConnectorStopped](s, "computer.connector.stop", body)
-		if got.Status != "done" || (got.Drain != nil) != (body.Kind == "update") {
+		if got.Status != "done" || (got.Drain != nil) != (body.Kind == "update") || (code(got.HandedOff) == "none") != (body.Kind == "update") {
 			t.Fatal(body.Kind, got.Status, code(got.Code), code(got.Drain))
 		}
 	}

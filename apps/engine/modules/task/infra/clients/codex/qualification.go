@@ -31,9 +31,9 @@ func (w FollowupSchemaWitness) covers(s Selection, kind string) bool {
 		w.BaseSchemaSHA256 == s.SchemaSHA256 && digest.Valid(w.SchemaSHA256) && w.SchemaSHA256 != s.SchemaSHA256
 }
 
-// MessageSchemaKind names the independent source witness that turn/start takes a
-// client message ID, the turn's user message gives it back and the items of a
-// turn can be asked oldest first.
+// MessageSchemaKind names the independent source witness that turn/start and
+// turn/steer take a client message ID, the turn's user message gives it back and
+// the items of a turn can be asked oldest first.
 const MessageSchemaKind = "codex-message-schema/v1"
 
 type MessageSchemaWitness FollowupSchemaWitness

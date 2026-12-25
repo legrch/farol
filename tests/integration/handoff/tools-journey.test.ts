@@ -148,7 +148,7 @@ it("takes a task from the project list to its result", async () => {
 }, 60_000);
 
 it("settles a create whose answer was cut off, without a second start", async () => {
-  const { engine, launch } = await connector({ cutAfterCreate: true });
+  const { engine, launch } = await connector({ cutAfter: "create" });
   const chat = await adapter(launch);
   const args = await listProjects(chat);
   const operationId = randomUUID();
@@ -199,3 +199,46 @@ it("passes on that the service offers nothing now, never as unknown", async () =
   ).toMatchObject({ status: "unavailable", code, operationId });
   expect(engine.creates()).toBe(0);
 }, 60_000);
+
+it("registers no coding tool where the handoff is switched off", async () => {
+  const { engine, launch } = await connector({ off: true });
+  const chat = await adapter(launch);
+  expect(
+    (await chat.tools()).filter((tool) => tool.name.startsWith("coding_")),
+  ).toEqual([]);
+  expect(engine.requests).toEqual([]);
+}, 60_000);
+
+it.each(["message", "stop"] as const)(
+  "tells a lost %s answer as unknown and does not send it again",
+  async (action) => {
+    const { engine, launch } = await connector({ cutAfter: action });
+    const chat = await adapter(launch);
+    const created = await chat.call("coding_task_create", {
+      ...(await listProjects(chat)),
+      operationId: randomUUID(),
+    });
+    const taskId = created.data!.taskId as string;
+    // The first read after the start does not know the outcome yet.
+    await chat.call("coding_task_status", { taskId });
+    const status = await chat.call("coding_task_status", { taskId });
+    const { dispatchId } = status.data!.row as { dispatchId: string };
+    const operationId = randomUUID();
+    expect(
+      await chat.call(`coding_task_${action}`, {
+        operationId,
+        taskId,
+        dispatchId,
+        ...(action === "message" ? { message: "PRIVATE correction" } : {}),
+      }),
+    ).toMatchObject({ status: "unknown", operationId });
+    await chat.ended;
+
+    const again = await adapter(launch);
+    expect(
+      await again.call("coding_task_operation_read", { operationId }),
+    ).toMatchObject({ status: "ok", data: { operationId, accepted: true } });
+    expect(methods(engine, `task.handoff.${action}`)).toHaveLength(1);
+  },
+  60_000,
+);

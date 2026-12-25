@@ -15,7 +15,7 @@ import type { DesktopBase } from "./base";
 import type { Admission, DesktopSteps } from "./steps";
 import { startOwners } from "./owners";
 import { presentDesktop, warmBrowser } from "./present";
-import { recoverChat } from "./recover";
+import { recheckCodex, recoverChat } from "./recover";
 import { composeRestart } from "./restart";
 import { armQuit, armSignals, resumeConnector } from "./quit";
 
@@ -162,6 +162,8 @@ export async function startDesktop(
     const driftSettled = await done.withdrawDriftedWorkspaceChecksAtLaunch();
     proceed();
     resumeConnector(base, done, admission, driftSettled);
+    // Beside the start: only Quit waits for it.
+    recheckCodex(base, done);
   });
   engine.startupFinished();
 }

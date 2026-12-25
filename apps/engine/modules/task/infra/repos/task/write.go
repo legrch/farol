@@ -2,12 +2,25 @@ package task
 
 import (
 	"context"
+	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 func (r *Route) Admit(ctx context.Context, intent task.Intent, revision uint64, prepared task.Task) (*repo.Admission, error) {
+	return r.admit(ctx, intent, revision, prepared, r.owner.store.Admit)
+}
+func (r *Route) AdmitStop(ctx context.Context, stop task.Intent, revision uint64, prepared task.Task, replaced string) (*repo.Admission, error) {
+	journal, ok := r.owner.store.(repo.StopJournal)
+	if !ok {
+		return nil, task.ErrUnsupported
+	}
+	return r.admit(ctx, stop, revision, prepared, func(ctx context.Context, stop task.Intent, revision uint64, prepared task.Task) (*repo.Admission, error) {
+		return journal.AdmitStop(ctx, stop, revision, prepared, replaced)
+	})
+}
+func (r *Route) admit(ctx context.Context, intent task.Intent, revision uint64, prepared task.Task, store func(context.Context, task.Intent, uint64, task.Task) (*repo.Admission, error)) (*repo.Admission, error) {
 	o := r.owner
 	o.write.Lock()
 	defer o.write.Unlock()
@@ -54,7 +67,23 @@ func (r *Route) Admit(ctx context.Context, intent task.Intent, revision uint64, 
 	if err != nil {
 		return nil, err
 	}
-	admitted, err := o.store.Admit(ctx, intent, revision, prepared)
+	admitted, err := store(ctx, intent, revision, prepared)
+	if intent.Action == task.Message && errors.Is(err, task.ErrFull) {
+		// Refused before the write, so the turn is as it was. The gate opens again
+		// only where begin found it open, and not once anything else closed it.
+		r.published(version, task.AdmissionActive, false)
+		return nil, err
+	}
+	if launch && errors.Is(err, task.ErrBusy) {
+		// Refused before the write too: the turn never began, and may once the folder
+		// is free.
+		was := task.AdmissionBinding{}
+		if before != nil {
+			was = before.Task.Admission.Binding
+		}
+		r.unbegun(version, was)
+		return nil, err
+	}
 	if err != nil {
 		r.Fence()
 		return nil, err
@@ -68,8 +97,10 @@ func (r *Route) Admit(ctx context.Context, intent task.Intent, revision uint64, 
 	}
 	// A cancellation is claimed even when its route was fenced or revoked during
 	// this write, as Sendable sends it over such a route: withheld here, it would
-	// stay pending while the provider keeps running.
-	if admitted.Claimed && !r.published(version, prepared.Admission.State, launch) && intent.Action != task.Cancel {
+	// stay pending while the provider keeps running. An effect without a parent is
+	// claimed too: Sendable refuses it over this route, and its service then settles it
+	// as not sent, where the pending intent of a Chat keeps its fence.
+	if admitted.Claimed && !r.published(version, prepared.Admission.State, launch) && intent.Action != task.Cancel && intent.Parent != (task.Parent{}) {
 		return nil, task.ErrUnknown
 	}
 	return admitted, nil

@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/pkg/profile"
 	"golang.org/x/sys/unix"
 )
 
@@ -211,5 +212,128 @@ func TestFilesystemNativeApprovedIdentityAndPrivateDirectory(t *testing.T) {
 				t.Fatal("unapproved root mutated")
 			}
 		})
+	}
+}
+
+// Only a task no Chat turn started, and not seen at its end, asks for anything.
+// The read takes no lease, so it needs no open journal.
+func TestUnfinishedTellsOfAHandedOffTaskNotSeenAtItsEnd(t *testing.T) {
+	directory, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stat unix.Stat_t
+	if err := unix.Lstat(directory, &stat); err != nil {
+		t.Fatal(err)
+	}
+	root := profile.Root{ProfileID: "dev", Path: directory, Device: uint64(stat.Dev), Inode: uint64(stat.Ino)}
+	image := filepath.Join(directory, filesystemImageName)
+	type shown struct{ unfinished, ever, whole bool }
+	shows := func(root profile.Root) (s shown) {
+		s.unfinished, s.ever, s.whole = HandedOff(root)
+		return s
+	}
+	unread := shown{}
+	if got := shows(root); Unfinished(root) || got != (shown{whole: true}) {
+		t.Fatal("a journal that is not there holds a task", got)
+	}
+	publish := func(change func(*task.Task), parent task.Parent) {
+		t.Helper()
+		j, m := filesystemFixture(t)
+		i, prepared := filesystemCreate(task.Codex)
+		i.Parent, prepared.Parent = parent, parent
+		if _, err := j.Admit(filesystemCtx, i, 0, prepared); err != nil {
+			t.Fatal(err)
+		}
+		if change != nil {
+			ref := filesystemReference(task.Codex, i.OperationID)
+			if err := j.Progress(filesystemCtx, i.OperationID, ref); err != nil {
+				t.Fatal(err)
+			}
+			prepared.Reference, prepared.Lifecycle, prepared.DispatchID = ref, task.Running, i.OperationID
+			change(&prepared)
+			if err := j.Finish(filesystemCtx, i.OperationID, task.Receipt{State: task.Known, Reference: ref, Lifecycle: prepared.Lifecycle}, prepared); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.WriteFile(image, m.data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ended := func(as task.Lifecycle) func(*task.Task) {
+		return func(t *task.Task) { t.Lifecycle, t.Admission.State = as, task.AdmissionClosed }
+	}
+	for name, tc := range map[string]struct {
+		change     func(*task.Task)
+		parent     task.Parent
+		unfinished bool
+	}{
+		"its start pending":      {unfinished: true},
+		"running":                {change: func(*task.Task) {}, unfinished: true},
+		"completed":              {change: ended(task.Completed)},
+		"a Chat's start pending": {parent: task.Parent{ThreadID: "parent", TurnID: "parent-turn"}},
+		"a Chat's, running":      {change: func(*task.Task) {}, parent: task.Parent{ThreadID: "parent", TurnID: "parent-turn"}},
+	} {
+		publish(tc.change, tc.parent)
+		if got := Unfinished(root); got != tc.unfinished {
+			t.Fatal(name, got)
+		}
+		if got := shows(root); got != (shown{unfinished: tc.unfinished, ever: tc.parent == (task.Parent{}), whole: true}) {
+			t.Fatal(name, got)
+		}
+	}
+	publish(nil, task.Parent{})
+	for name, other := range map[string]profile.Root{
+		"another profile":   {ProfileID: "other", Path: root.Path, Device: root.Device, Inode: root.Inode},
+		"another directory": {ProfileID: root.ProfileID, Path: root.Path, Device: root.Device, Inode: root.Inode + 1},
+	} {
+		if got := shows(other); Unfinished(other) || got != unread {
+			t.Fatal(name, got)
+		}
+	}
+	if err := os.Chmod(image, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if got := shows(root); Unfinished(root) || got != unread {
+		t.Fatal("an image others could write was read", got)
+	}
+	if err := os.Remove(image); err != nil {
+		t.Fatal(err)
+	}
+	// What is there is not the last write, or no image is there any more.
+	for name, tc := range map[string]struct {
+		change func(*task.Task)
+		parent task.Parent
+		ever   bool
+	}{
+		"handed off before": {change: ended(task.Completed), ever: true},
+		"a Chat's alone":    {change: func(*task.Task) {}, parent: task.Parent{ThreadID: "parent", TurnID: "parent-turn"}},
+	} {
+		publish(tc.change, tc.parent)
+		for _, file := range []string{filesystemPendingName, filesystemNextName, filesystemLockName} {
+			left := filepath.Join(directory, file)
+			if err := os.WriteFile(left, nil, 0600); err != nil {
+				t.Fatal(err)
+			}
+			// Every journal has its lock.
+			if got := shows(root); got != (shown{ever: tc.ever, whole: file == filesystemLockName}) {
+				t.Fatal(name, file, "beside an image", got)
+			}
+			if err := os.Rename(image, image+".away"); err != nil {
+				t.Fatal(err)
+			}
+			if got := shows(root); got != unread {
+				t.Fatal(name, file, "without an image", got)
+			}
+			if err := errors.Join(os.Rename(image+".away", image), os.Remove(left)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := os.WriteFile(image, []byte("{"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got := shows(root); got != unread {
+		t.Fatal("a damaged image", got)
 	}
 }

@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { DesktopAdmission, type DesktopPendingWork } from "./admission";
+import {
+  DesktopAdmission,
+  handedOffBlocker,
+  type DesktopPendingWork,
+} from "./admission";
 import type { DesktopFactsOwner } from "./facts";
 
 function fixture() {
@@ -49,6 +53,14 @@ function fixture() {
   );
   return { admission, flags, facts, told, leave, hurried };
 }
+
+it("holds an update back for a handed-off task that is unfinished or not known", () => {
+  expect(handedOffBlocker("some")).toBe("UPDATE_TASK_ROUTE_NEEDS_DRAIN");
+  expect(handedOffBlocker("unknown")).toBe("UPDATE_TASK_ROUTE_NEEDS_DRAIN");
+  expect(handedOffBlocker("none")).toBeNull();
+  // An engine that says nothing of them.
+  expect(handedOffBlocker(undefined)).toBeNull();
+});
 
 describe("DesktopAdmission", () => {
   it("hurries slow effects for an update until it is released, and for Quit for good", () => {

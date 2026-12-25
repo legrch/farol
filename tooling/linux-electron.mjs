@@ -24,6 +24,9 @@ const repository = path.resolve(path.dirname(script), "..");
 const LOGS = "_output/evidence/linux-electron";
 // Where a fixture keeps its scratch inside the checkout.
 const FIXTURES = "_output/tmp";
+// Builds the test application the `app` lanes drive. It needs the runner's Go
+// and module cache, so it runs before any lane is isolated.
+const APP_BUILD = "tests/support/linux-app/build.mjs";
 
 export const LANES = Object.freeze([
   {
@@ -54,6 +57,18 @@ export const LANES = Object.freeze([
   {
     id: "chatgpt-update-idle",
     args: ["tests/e2e/chatgpt-update-idle.e2e.mjs"],
+  },
+  // The lanes below drive the built application and its Go core.
+  {
+    id: "operations-log",
+    args: ["tests/e2e/operations-log.e2e.mjs"],
+    app: true,
+  },
+  {
+    id: "go-computer-mcp",
+    args: ["tests/e2e/go-computer-mcp.e2e.mjs", "--run-native", "--tested-app"],
+    // Without Electron. Its core puts the connector's socket below /tmp and
+    // refuses one that is not root's sticky directory, so it keeps the runner's.
   },
 ]);
 
@@ -141,6 +156,27 @@ export function namespaceArguments(node, lane, directory, environment) {
     "--inside",
     lane,
     directory,
+  ];
+}
+
+// The application admits an E2E profile directly under /tmp and nowhere else on
+// Linux, and it refuses a profile below a directory that others may write. A
+// lane that starts it therefore gets a /tmp of its own inside its mount
+// namespace: the caller's alone, holding only the way to the virtual display.
+export function privateTemporaryCommands(uid, gid, authority) {
+  const carried = [".X11-unix"];
+  const directory = authority ? path.posix.dirname(authority) : "";
+  if (directory.startsWith("/tmp/"))
+    carried.push(directory.slice("/tmp/".length));
+  return [
+    "mount --bind /tmp /mnt",
+    `mount -t tmpfs -o mode=0700,uid=${uid},gid=${gid} tmpfs /tmp`,
+    ...carried.flatMap((name) => [
+      `mkdir -p /tmp/${name}`,
+      `mount --bind /mnt/${name} /tmp/${name}`,
+    ]),
+    "umount --lazy /mnt",
+    `install -d -m 0700 -o ${uid} -g ${gid} /tmp/home`,
   ];
 }
 
@@ -280,6 +316,19 @@ async function inside(id, directory) {
     throw Error("LINUX_ELECTRON_LANE_INVALID");
   for (const line of [...NETWORK, ...filterCommands()]) run(line);
   await proveFilter({ zero, listings });
+  let environment = laneEnvironment(process.env, directory);
+  if (lane.app) {
+    for (const line of privateTemporaryCommands(
+      uid,
+      gid,
+      process.env.XAUTHORITY,
+    ))
+      run(line);
+    environment = {
+      ...laneEnvironment(process.env, "/tmp"),
+      TMPDIR: "/tmp",
+    };
+  }
   const child = spawn(
     "setpriv",
     [
@@ -292,7 +341,7 @@ async function inside(id, directory) {
     ],
     {
       cwd: repository,
-      env: laneEnvironment(process.env, directory),
+      env: environment,
       stdio: ["ignore", "inherit", "inherit"],
     },
   );
@@ -409,8 +458,15 @@ export async function runLanes({
 async function lanes() {
   if (process.platform !== "linux" || !process.env.DISPLAY)
     throw Error("LINUX_ELECTRON_REQUIRES_LINUX_DISPLAY");
+  // A build that fails leaves the app lanes to fail; the others still run.
+  const built = await closed(
+    spawn(process.execPath, [APP_BUILD], {
+      cwd: repository,
+      stdio: "inherit",
+    }),
+  );
   const { failed, cancelled } = await runLanes();
-  process.exitCode = failed || cancelled ? 1 : 0;
+  process.exitCode = built !== 0 || failed || cancelled ? 1 : 0;
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === script) {

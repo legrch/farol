@@ -560,9 +560,9 @@ func TestNativeCodexReadScratchOpeningFailureIsStickyUnknown(t *testing.T) {
 	}
 }
 
-// Unattempted states that no provider client was ever attempted, so a client the
-// lifetime already owns refutes it even while the read slot is unclaimed.
-func TestNativeCodexReadRefusalOverAnOwnedClientIsNotUnattempted(t *testing.T) {
+// Unattempted speaks of the read's own client. One that a Chat turn holds is not
+// it: the lifetime ends it and reports its failure whatever the read answers.
+func TestNativeCodexReadRefusalBesideATurnClientIsUnattempted(t *testing.T) {
 	p := newTaskPublicationFixture(t)
 	profiles := newCodexReadProfiles(PublishedCodexReadSource{Current: p.ingress, HostID: p.input.HostID, Verifier: &taskReadVerifier{pipe: p.f.task.pipe}, Now: time.Now},
 		func() (*TaskProfile, error) { return p.f.profile, nil })
@@ -581,7 +581,7 @@ func TestNativeCodexReadRefusalOverAnOwnedClientIsNotUnattempted(t *testing.T) {
 		t.Fatal("refusal before any client was not unattempted")
 	}
 	p.f.selectTurn(t, 1)
-	if refused().Unattempted {
-		t.Fatal("refusal over an owned client claimed nothing was attempted")
+	if !refused().Unattempted {
+		t.Fatal("a turn's client was counted as the read's")
 	}
 }

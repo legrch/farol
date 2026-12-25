@@ -27,11 +27,14 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/intent"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
+	policydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	storeport "github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
 	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	"github.com/legrch/farol/apps/engine/modules/task/contracts/thread"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
+	handoffdesktop "github.com/legrch/farol/apps/engine/modules/task/desktop/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/scratch"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -276,6 +279,57 @@ func TestNativeCodexReadTrustedSelectionAndNilRemainInert(t *testing.T) {
 	nativeReadCode(t, out, err, "TASK_UNAVAILABLE")
 	if err := r.Close(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A shipped build selects no Codex read. Its start composes neither the read nor
+// the handoff beside it: no method of either is served, no check of Codex is
+// asked for, nothing measured travels, and its end has nothing to end.
+func TestNativeLaunchWithoutACodexReadComposesNoHandoff(t *testing.T) {
+	r := &nativeRuntime{owners: owners{ingress: &ComputerIngress{}, measured: new(policydesktop.Measured)}}
+	tasks := &taskArea{lifetime: context.Background(), owned: &r.owners}
+	NativeLaunch{}.CodexRead.Compose(func(read delegation.ReadLaunch) {
+		t.Error("a launch without a selection composed one", read)
+		tasks.compose(r, read)
+	})
+	if r.codexRead != nil || r.handoff != nil || r.ingress.codexRead != nil || r.ingress.handoff != nil {
+		t.Fatal("composed without a selection")
+	}
+	if methods := r.handoff.OwnerMethods(); len(methods) != 0 {
+		t.Fatal("host pipe", methods)
+	}
+	used := func(context.Context) (time.Time, func(context.Context) error, error) {
+		t.Error("a lease was asked for")
+		return time.Time{}, nil, task.ErrUnavailable
+	}
+	methods, selected := r.ingress.codexRead.Methods(context.Background(), nil, used)
+	methods = r.ingress.handoff.Methods(methods, handoffdesktop.Slot{Read: used, Write: used, Published: func(context.Context) error { return nil }})
+	if len(methods) != 0 || selected != nil {
+		t.Fatal("connector", methods, selected)
+	}
+	authority := &policydesktop.Authority{Measured: r.measured}
+	if authority.Behind() || r.measured.Held() != nil {
+		t.Fatal("a measurement waits for a publication")
+	}
+	if err := r.closeCodexRead(); err != nil {
+		t.Fatal("the end of nothing", err)
+	}
+}
+
+// The end of the read and of the handoff can each leave something, and neither
+// hides the other.
+func TestNativeCodexReadCloseTellsEveryFailure(t *testing.T) {
+	f := newNativeCodexReadFixture(t)
+	f.profiles.open = func() (*TaskProfile, error) { return f.source.publication.f.profile, task.ErrUnknown }
+	out, err := f.run.ReadSelectedCodex(context.Background(), thread.Request{})
+	nativeReadCode(t, out, err, "TASK_OBSERVATION_UNKNOWN")
+	left := errors.New("the handoff left a call")
+	f.run.handoff = handoffdesktop.New(handoffdesktop.Config{Rights: handoffdesktop.Rights{See: true},
+		Grants: struct{ capability.HandoffGrants }{}, Budget: budget.New(time.Now, context.WithDeadline),
+		Tasks:  func() (handoffdesktop.Tasks, error) { return nil, task.ErrUnavailable },
+		Retire: func(context.Context, func(context.Context) bool) error { return left }})
+	if err := f.close(); !errors.Is(err, left) || !errors.Is(err, task.ErrUnknown) {
+		t.Fatal("a failure of the end was lost", err)
 	}
 }
 

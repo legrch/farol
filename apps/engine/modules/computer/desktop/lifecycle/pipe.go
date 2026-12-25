@@ -8,6 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/fence"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	execution "github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -34,19 +35,26 @@ type Fences interface {
 	Standing(context.Context, fence.StandingQuery) (*fence.StandingResult, error)
 }
 
+// Records says whether the mutations an earlier release left in the launch root
+// are all settled.
+type Records interface {
+	Settled(context.Context, mutation.SettledQuery) (*mutation.SettledResult, error)
+}
+
 // Pipe is what the desktop asks of one launch root. It holds the one drain the
 // desktop took until the desktop releases it or goes away.
 type Pipe struct {
 	lifetime Custody
 	fence    Fences
+	records  Records
 
 	mu     sync.Mutex
 	held   *fence.Hold
 	closed bool
 }
 
-func NewPipe(lifetime Custody, raised Fences) *Pipe {
-	return &Pipe{lifetime: lifetime, fence: raised}
+func NewPipe(lifetime Custody, raised Fences, records Records) *Pipe {
+	return &Pipe{lifetime: lifetime, fence: raised, records: records}
 }
 
 // Earlier is what the start knows of the run before it. Drained: the host saw
@@ -141,7 +149,9 @@ func (p *Pipe) observe(ctx context.Context, _ wire.Empty) (*envelope.Outcome, er
 	return envelope.ShapedResult("ComputerLaunchState", shaped, nil)
 }
 
-// drain takes the fence alone and keeps it. It waits for nobody.
+// drain takes the fence alone and keeps it. It waits for nobody. Under the fence
+// it asks for the mutations of an earlier release: an update replaces nothing
+// over one that is not settled, and a refused drain keeps no fence.
 func (p *Pipe) drain(ctx context.Context, _ wire.Empty) (*envelope.Outcome, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -155,8 +165,26 @@ func (p *Pipe) drain(ctx context.Context, _ wire.Empty) (*envelope.Outcome, erro
 	if err != nil {
 		return answer(err)
 	}
+	if refused := p.settled(ctx); refused != nil {
+		if taken.Lock.Release() != nil {
+			return answer(execution.ErrRelease)
+		}
+		return answer(refused)
+	}
 	p.held = taken.Lock
 	return done(nil)
+}
+
+// settled is nil only where every record was read and is settled.
+func (p *Pipe) settled(ctx context.Context) error {
+	left, err := p.records.Settled(ctx, mutation.SettledQuery{})
+	if err != nil {
+		return execution.ErrRecords
+	}
+	if !left.Settled {
+		return execution.ErrUnsettled
+	}
+	return nil
 }
 
 // release gives the drain up. Without one there is nothing to give up.

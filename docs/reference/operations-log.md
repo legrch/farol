@@ -599,7 +599,8 @@ target that leaves the recorder. These are policy and adapter fixtures, not live
 providers, native effects or installed-profile qualification.
 
 `tests/e2e/operations-log.e2e.mjs` runs the exact built app hidden with a disposable
-profile, adds and verifies an actual temporary workspace, records a real refused
+profile; on Linux it is the test application of `tests/support/linux-app`, not a
+candidate ([Continuous integration](../development/ci.md)). It adds and verifies an actual temporary workspace, records a real refused
 connection check, and restarts to verify log/sidebar persistence. Only the OS
 folder picker is an explicit fixture. No signed-in ChatGPT/tunnel is available in
 that profile, so it does not claim a live ChatGPT-side read. Screenshots and its

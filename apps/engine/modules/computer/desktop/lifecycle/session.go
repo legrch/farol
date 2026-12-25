@@ -94,6 +94,8 @@ func (m Members) Session(shared map[string]envelope.Method) (map[string]envelope
 			method.Handle = s.counted(method.Handle)
 		case name == "computer.workspace.search":
 			method.Handle = s.counted(s.withdrawn(method.Handle))
+		case method.Settles:
+			method.Handle = s.counted(s.settling(method.Handle))
 		default:
 			method.Handle = s.counted(s.fenced(method.Handle, nil))
 		}
@@ -137,7 +139,8 @@ func (s *session) stopping(ctx context.Context) bool {
 
 // fenced runs one call inside the execution fence. A Stop that stands before
 // it is dispatched refuses it; one that arrives while it runs leaves its
-// outcome unknown. giveWay is set for a call that only reads.
+// outcome unknown, unless it is a change that was told of the Stop and says that
+// itself. giveWay is set for a call that only reads.
 func (s *session) fenced(next handler, giveWay func(error)) handler {
 	return func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 		if s.stopping(ctx) {
@@ -156,14 +159,31 @@ func (s *session) fenced(next handler, giveWay func(error)) handler {
 			}
 			return answer(domain.ErrStopping)
 		}
-		out, err := next(ctx, r)
+		out, err := next(envelope.WithStop(ctx, s.stopping), r)
 		if held.Lock.Release() != nil {
 			return answer(execution.ErrRelease)
 		}
-		if s.stopping(ctx) {
+		if says := r.Ending != nil && r.OperationID != ""; !says && s.stopping(ctx) {
 			return answer(domain.ErrOvertaken)
 		}
 		return out, err
+	}
+}
+
+// settling runs a call that ends its own wait at a Stop, and tells it of one.
+// Its context stays: a change still has to store and to answer what it knows.
+func (s *session) settling(next handler) handler {
+	return func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
+		now, err := s.owners.Lifetime.Observe(ctx, app.ObserveQuery{})
+		if err != nil {
+			return answer(domain.ErrStopping)
+		}
+		waiting, over := context.WithCancel(ctx)
+		defer over()
+		ending := make(chan struct{})
+		r.Ending = ending
+		go s.endAtStop(waiting, now.Raised, func() { close(ending) })
+		return s.fenced(next, nil)(ctx, r)
 	}
 }
 

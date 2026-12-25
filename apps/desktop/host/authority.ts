@@ -127,7 +127,7 @@ export function createDesktopAuthority(ports: DesktopAuthorityPorts) {
     }
     const { release } = held;
     let ended: Promise<void> | undefined;
-    return { held: true, release: () => (ended ??= end(release)) };
+    return { ...held, release: () => (ended ??= end(release)) };
   }
 
   return Object.freeze({

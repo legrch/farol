@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   inspectCodexHandoffHostContract,
   inspectCodexFollowupHostContract,
+  inspectCodexInterruptHostContract,
   inspectCodexMessageHostContract,
   inspectCodexTaskTitleHostContract,
   inspectCodexProjectTasksHostContract,
@@ -1161,6 +1162,10 @@ const noClientMessageId = async (root: string) => {
     delete schema.definitions.TurnStartParams.properties.clientUserMessageId;
   });
 };
+const noSteerMessageId = (root: string) =>
+  changeSchema(root, "v2/TurnSteerParams.json", (schema) => {
+    delete schema.properties.clientUserMessageId;
+  });
 const noClientId = (root: string) =>
   changeSchema(root, "v2/ThreadItemsListResponse.json", (schema) => {
     for (const variant of schema.definitions.ThreadItem.oneOf)
@@ -1255,4 +1260,141 @@ describe("independent lost-start message schema witness", () => {
       ).rejects.toThrow("CODEX_HOST_MESSAGE_UNAVAILABLE");
     },
   );
+
+  // The handoff itself asks a steer for the field, so no proof stands without it.
+  it("serves no handoff and no message proof where a steer takes no client message ID", async () => {
+    const root = await messageSchemaRoot();
+    await noSteerMessageId(root);
+    for (const inspect of [
+      inspectCodexHandoffHostContract,
+      inspectCodexMessageHostContract,
+    ])
+      await expect(inspect(root, "codex-cli 0.200.0")).rejects.toThrow(
+        "CODEX_HOST_HANDOFF_UNAVAILABLE",
+      );
+  });
+});
+
+const interruptParams = () => ({
+  type: "object",
+  required: ["threadId", "turnId"],
+  properties: { threadId: typed("string"), turnId: typed("string") },
+});
+
+// The same change to the standalone request and to its copy in ClientRequest.
+async function changeInterruptParams(
+  root: string,
+  change: (params: Record<string, any>) => void,
+): Promise<void> {
+  await changeSchema(root, "v2/TurnInterruptParams.json", change);
+  await changeSchema(root, "ClientRequest.json", (schema) => {
+    change(schema.definitions.TurnInterruptParams);
+  });
+}
+
+async function interruptSchemaRoot(): Promise<string> {
+  const root = await schemaRoot();
+  await fs.writeFile(
+    path.join(root, "v2/TurnInterruptParams.json"),
+    JSON.stringify(interruptParams()),
+    { mode: 0o600 },
+  );
+  await fs.writeFile(
+    path.join(root, "v2/TurnInterruptResponse.json"),
+    JSON.stringify({ type: "object" }),
+    { mode: 0o600 },
+  );
+  await changeSchema(root, "ClientRequest.json", (schema) => {
+    schema.oneOf.push({
+      type: "object",
+      required: ["id", "method", "params"],
+      properties: {
+        method: { type: "string", enum: ["turn/interrupt"] },
+        params: ref("TurnInterruptParams"),
+      },
+    });
+    schema.definitions.TurnInterruptParams = interruptParams();
+  });
+  return root;
+}
+
+describe("independent turn interrupt schema witness", () => {
+  it("names a separate digest bound to the baseline snapshot", async () => {
+    const root = await interruptSchemaRoot();
+    const base = await inspectCodexHandoffHostContract(
+      root,
+      "codex-cli 0.200.0",
+    );
+    const witness = await inspectCodexInterruptHostContract(
+      root,
+      "codex-cli 0.200.0",
+    );
+    expect(witness).toEqual({
+      kind: "codex-interrupt-schema/v1",
+      protocol: "codex-app-server/v2",
+      baseSchemaSha256: base.schemaSha256,
+      schemaSha256: expect.stringMatching(/^[0-9a-f]{64}$/u),
+    });
+    expect(witness.schemaSha256).not.toBe(base.schemaSha256);
+    await changeSchema(root, "v2/TurnInterruptResponse.json", (schema) => {
+      schema.description = "source fixture revision";
+    });
+    const revised = await inspectCodexInterruptHostContract(
+      root,
+      "codex-cli 0.200.0",
+    );
+    expect(revised.baseSchemaSha256).toBe(witness.baseSchemaSha256);
+    expect(revised.schemaSha256).not.toBe(witness.schemaSha256);
+  });
+
+  it("leaves baseline create/status valid on a host without it", async () => {
+    const root = await schemaRoot();
+    await expect(
+      inspectCodexHandoffHostContract(root, "codex-cli 0.200.0"),
+    ).resolves.toMatchObject({ projectBoundCreateStatus: true });
+    await expect(
+      inspectCodexInterruptHostContract(root, "codex-cli 0.200.0"),
+    ).rejects.toThrow();
+  });
+
+  it.each([
+    "no-method",
+    "third-field",
+    "optional-turn",
+    "turn-not-string",
+    "client-mismatch",
+    "reply-not-object",
+  ])("refuses %s", async (mode) => {
+    const root = await interruptSchemaRoot();
+    if (mode === "no-method")
+      await changeSchema(root, "ClientRequest.json", (schema) => {
+        schema.oneOf = schema.oneOf.filter(
+          (entry: any) => entry.properties.method.enum[0] !== "turn/interrupt",
+        );
+      });
+    if (mode === "third-field")
+      await changeInterruptParams(root, (params) => {
+        params.properties.force = typed("boolean");
+      });
+    if (mode === "optional-turn")
+      await changeInterruptParams(root, (params) => {
+        params.required = ["threadId"];
+      });
+    if (mode === "turn-not-string")
+      await changeInterruptParams(root, (params) => {
+        params.properties.turnId = optional("string");
+      });
+    if (mode === "client-mismatch")
+      await changeSchema(root, "ClientRequest.json", (schema) => {
+        schema.definitions.TurnInterruptParams.properties.turnId =
+          typed("integer");
+      });
+    if (mode === "reply-not-object")
+      await changeSchema(root, "v2/TurnInterruptResponse.json", (schema) => {
+        schema.type = "string";
+      });
+    await expect(
+      inspectCodexInterruptHostContract(root, "codex-cli 0.200.0"),
+    ).rejects.toThrow("CODEX_HOST_INTERRUPT_UNAVAILABLE");
+  });
 });

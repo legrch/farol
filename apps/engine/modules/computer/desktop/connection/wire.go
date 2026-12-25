@@ -25,6 +25,10 @@ type Calls struct {
 	Connection *app.Service
 	// State is the settings document as its owner now shows it.
 	State func(context.Context) (wire.SettingsDocumentState, error)
+	// HandedOff says whether a handed-off task is unfinished: none, some or
+	// unknown. An update is told it with its stop, after which no connector
+	// hands a task off.
+	HandedOff func() string
 	// Claim consumes an effect's operation ID before the effect.
 	Claim func(string) error
 }
@@ -160,9 +164,13 @@ func (c Calls) stop(ctx context.Context, body wire.ComputerConnectorStop) (*enve
 	if err != nil {
 		return nil, err
 	}
+	var handedOff *string
+	if by == app.Update && c.HandedOff != nil {
+		handedOff = optional(c.HandedOff())
+	}
 	state, err := c.shown(ctx)
 	return envelope.ShapedResult("ComputerConnectorStopped", wire.ComputerConnectorStopped{Status: statuses[result.Status],
-		Code: optional(result.Code), State: state, Drain: optional(result.Drain)}, err)
+		Code: optional(result.Code), State: state, Drain: optional(result.Drain), HandedOff: handedOff}, err)
 }
 
 func (c Calls) connect(ctx context.Context, body wire.ComputerConnectorConnect) (*envelope.Outcome, error) {

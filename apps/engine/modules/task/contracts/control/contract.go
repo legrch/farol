@@ -187,6 +187,8 @@ func classify(err error) error {
 		code = "TASK_INPUT_INVALID"
 	case errors.Is(err, task.ErrConflict):
 		code = "TASK_OPERATION_CONFLICT"
+	case errors.Is(err, task.ErrBusy):
+		code = "TASK_PROJECT_BUSY"
 	case errors.Is(err, task.ErrIdentity):
 		code = "TASK_IDENTITY_MISMATCH"
 	case errors.Is(err, task.ErrNotFound):

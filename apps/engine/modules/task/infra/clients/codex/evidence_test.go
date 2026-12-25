@@ -10,7 +10,9 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	task "github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -48,12 +50,12 @@ func pathChange(action, path, move string) any {
 // inRoot is a stored path under the writer root of the fixtures.
 func inRoot(name string) string { return testSelection().Binding.Writer.Path + "/" + name }
 
-func exited(code int) ReportedCommand {
-	return ReportedCommand{ReportedExitCode: code, HasExitCode: true}
+func exited(code int) clientport.ReportedCommand {
+	return clientport.ReportedCommand{ReportedExitCode: code, HasExitCode: true}
 }
 
-func unprovenGaps(more ...Gap) []Gap {
-	return append([]Gap{GapChangedPaths, GapCommandLines, GapHistory}, more...)
+func unprovenGaps(more ...clientport.EvidenceGap) []clientport.EvidenceGap {
+	return append([]clientport.EvidenceGap{clientport.GapChangedPaths, clientport.GapCommandLines, clientport.GapHistory}, more...)
 }
 
 // newEvidenceFixture is a client qualified to ask for a turn's items in order.
@@ -96,10 +98,10 @@ func TestSourceOnlyEvidenceHoldsReportedCodesNamesAndGaps(t *testing.T) {
 	for _, test := range []struct {
 		name, status string
 		rows         []any
-		want         Evidence
+		want         clientport.TurnEvidence
 	}{
 		{name: "nothing recorded", status: "completed", rows: []any{},
-			want: Evidence{Lifecycle: task.Completed, Gaps: unprovenGaps()}},
+			want: clientport.TurnEvidence{Lifecycle: task.Completed, Gaps: unprovenGaps()}},
 		{name: "settled work", status: "failed", rows: []any{
 			evidenceCommand("zero", "completed", 0),
 			evidenceCommand("false", "failed", 1),
@@ -113,8 +115,8 @@ func TestSourceOnlyEvidenceHoldsReportedCodesNamesAndGaps(t *testing.T) {
 			evidenceItem("claim", "agentMessage", map[string]any{"text": "PRIVATE_TEXT"}),
 			evidenceItem("ask", "userMessage", nil),
 			evidenceItem("thought", "reasoning", nil),
-		}, want: Evidence{Lifecycle: task.Failed,
-			ReportedCommands: []ReportedCommand{exited(0), exited(1), exited(3), exited(127), exited(137), exited(255)}, CommandCount: 6,
+		}, want: clientport.TurnEvidence{Lifecycle: task.Failed,
+			ReportedCommands: []clientport.ReportedCommand{exited(0), exited(1), exited(3), exited(127), exited(137), exited(255)}, CommandCount: 6,
 			ReportedPaths: []string{"added.txt", "gone.txt", "sub/moved.txt"}, FileChangeCount: 3, Gaps: unprovenGaps()}},
 		{name: "unsettled work", status: "interrupted", rows: []any{
 			evidenceCommand("running", "inProgress", 0),
@@ -132,13 +134,13 @@ func TestSourceOnlyEvidenceHoldsReportedCodesNamesAndGaps(t *testing.T) {
 			evidenceItem("unread", "fileChange", map[string]any{"status": "failed", "changes": "PRIVATE_SHAPE"}),
 			evidenceItem("tool", "mcpToolCall", map[string]any{"tool": "PRIVATE_TOOL"}),
 			evidenceItem("new", "PRIVATE_KIND", nil),
-		}, want: Evidence{Lifecycle: task.Interrupted, ReportedCommands: []ReportedCommand{{}, {}, {}, {}, {}, {}, {}, {}, exited(3)}, CommandCount: 9,
-			FileChangeCount: 4, OtherCount: 2, Gaps: unprovenGaps(GapExitCodes, GapOtherItems)}},
+		}, want: clientport.TurnEvidence{Lifecycle: task.Interrupted, ReportedCommands: []clientport.ReportedCommand{{}, {}, {}, {}, {}, {}, {}, {}, exited(3)}, CommandCount: 9,
+			FileChangeCount: 4, FailedFileChangeCount: 2, OtherCount: 2, Gaps: unprovenGaps(clientport.GapExitCodes, clientport.GapOtherItems)}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			c, f := newEvidenceFixture(t)
 			evidencePages(f, test.status, paged(test.rows))
-			got, err := c.evidence(context.Background(), c.selection.Binding, completeRef())
+			got, err := c.Evidence(context.Background(), c.selection.Binding, completeRef())
 			test.want.Reference = completeRef()
 			if err != nil || !reflect.DeepEqual(got, test.want) {
 				t.Fatalf("evidence: %+v %v", got, err)
@@ -159,6 +161,31 @@ func TestSourceOnlyEvidenceHoldsReportedCodesNamesAndGaps(t *testing.T) {
 				t.Fatal("evidence dispatched work")
 			}
 		})
+	}
+}
+
+// A read that hangs leaves its caller the time to close the client and to answer,
+// and one that has too little left starts nothing.
+func TestSourceOnlyEvidenceLeavesItsCallerTimeToAnswer(t *testing.T) {
+	const closing = 2 * time.Second
+	c, f := newEvidenceFixture(t)
+	release := make(chan struct{})
+	evidencePages(f, "completed", func(int) ([]any, any) { <-release; return nil, nil })
+	t.Cleanup(func() { close(release) })
+	ctx, cancel := context.WithTimeout(context.Background(), 2*closing)
+	defer cancel()
+	_, err := c.Evidence(ctx, c.selection.Binding, completeRef())
+	deadline, _ := ctx.Deadline()
+	if left := time.Until(deadline); !errors.Is(err, task.ErrUnknown) || ctx.Err() != nil || left < closing || len(f.seen("thread/items/list")) != 1 {
+		t.Fatal("the read used what its caller answers in", left, ctx.Err(), err)
+	}
+
+	late, lf := newEvidenceFixture(t)
+	evidencePages(lf, "completed", paged([]any{}))
+	short, stop := context.WithTimeout(context.Background(), closing+time.Second)
+	defer stop()
+	if _, err := late.Evidence(short, late.selection.Binding, completeRef()); !errors.Is(err, task.ErrUnknown) || lf.launches.Load() != 0 {
+		t.Fatal("a read was started without time for it", lf.launches.Load(), err)
 	}
 }
 
@@ -204,7 +231,7 @@ func TestSourceOnlyEvidenceNamesOnlyPrintablePathsUnderTheRoot(t *testing.T) {
 			c, f := newEvidenceFixture(t)
 			rows := []any{evidenceChange("change", "completed", pathChange("add", test.path, ""))}
 			evidencePages(f, "completed", paged(rows))
-			got, err := c.evidence(context.Background(), c.selection.Binding, completeRef())
+			got, err := c.Evidence(context.Background(), c.selection.Binding, completeRef())
 			paths, unnamed := []string(nil), 1
 			if test.want != "" {
 				paths, unnamed = []string{test.want}, 0
@@ -218,7 +245,7 @@ func TestSourceOnlyEvidenceNamesOnlyPrintablePathsUnderTheRoot(t *testing.T) {
 		c, f := newEvidenceFixture(t)
 		rows := []any{evidenceChange("change", "completed", pathChange("update", inRoot("kept"), "/PRIVATE"))}
 		evidencePages(f, "completed", paged(rows))
-		got, err := c.evidence(context.Background(), c.selection.Binding, completeRef())
+		got, err := c.Evidence(context.Background(), c.selection.Binding, completeRef())
 		if err != nil || !reflect.DeepEqual(got.ReportedPaths, []string{"kept"}) || got.UnnamedPathCount != 1 {
 			t.Fatalf("move: %q %d %v", got.ReportedPaths, got.UnnamedPathCount, err)
 		}
@@ -247,8 +274,8 @@ func TestSourceOnlyEvidenceRefusesAChangeItCannotRead(t *testing.T) {
 			c, f := newEvidenceFixture(t)
 			rows := []any{evidenceItem("change", "fileChange", map[string]any{"status": "completed", "changes": changes})}
 			evidencePages(f, "completed", paged(rows))
-			got, err := c.evidence(context.Background(), c.selection.Binding, completeRef())
-			if !errors.Is(err, task.ErrUnknown) || !reflect.DeepEqual(got, Evidence{}) {
+			got, err := c.Evidence(context.Background(), c.selection.Binding, completeRef())
+			if !errors.Is(err, task.ErrUnknown) || !reflect.DeepEqual(got, clientport.TurnEvidence{}) {
 				t.Fatalf("disclosed in doubt: %+v %v", got, err)
 			}
 		})
@@ -270,8 +297,8 @@ func TestSourceOnlyEvidenceRefusesAStatusItCannotRead(t *testing.T) {
 				c, f := newEvidenceFixture(t)
 				fields["exitCode"], fields["changes"] = 0, []any{}
 				evidencePages(f, "completed", paged([]any{evidenceItem("item", kind, fields)}))
-				got, err := c.evidence(context.Background(), c.selection.Binding, completeRef())
-				if !errors.Is(err, task.ErrUnknown) || !reflect.DeepEqual(got, Evidence{}) {
+				got, err := c.Evidence(context.Background(), c.selection.Binding, completeRef())
+				if !errors.Is(err, task.ErrUnknown) || !reflect.DeepEqual(got, clientport.TurnEvidence{}) {
 					t.Fatalf("disclosed in doubt: %+v %v", got, err)
 				}
 			})
@@ -283,41 +310,9 @@ func TestSourceOnlyEvidenceRefusesAStatusItCannotRead(t *testing.T) {
 // nothing is read.
 func TestSourceOnlyEvidenceNeedsTheMessageWitness(t *testing.T) {
 	c, f := newFixture(t)
-	got, err := c.evidence(context.Background(), c.selection.Binding, completeRef())
-	if !errors.Is(err, task.ErrUnknown) || !reflect.DeepEqual(got, Evidence{}) || len(f.requests) != 0 {
+	got, err := c.Evidence(context.Background(), c.selection.Binding, completeRef())
+	if !errors.Is(err, task.ErrUnknown) || !reflect.DeepEqual(got, clientport.TurnEvidence{}) || len(f.requests) != 0 {
 		t.Fatalf("unqualified read: %+v %v %d", got, err, len(f.requests))
-	}
-}
-
-// The read has a client of its own, which is closed again, and no dispatch check.
-func TestSourceOnlyEvidenceReadsOnAClientOfItsOwn(t *testing.T) {
-	var opened []*Client
-	clients := &ProfileClients{New: func(s ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*Client, error) {
-		c, f := newEvidenceFixture(t)
-		if s.Selection != c.selection || grant == nil || dispatch != nil {
-			t.Fatal("client not opened for a read")
-		}
-		evidencePages(f, "completed", paged([]any{evidenceCommand("command", "completed", 0)}))
-		opened = append(opened, c)
-		return c, nil
-	}}
-	s := testSelection()
-	selection := ProfileSelection{Selection: s, Message: messageQualification(s)}
-	grant := func(context.Context, task.Binding) error { return nil }
-	for range 2 {
-		got, err := clients.Evidence(context.Background(), selection, grant, s.Binding, completeRef())
-		if err != nil || got.CommandCount != 1 {
-			t.Fatalf("evidence: %+v %v", got, err)
-		}
-	}
-	if len(opened) != 2 || opened[0] == opened[1] || !opened[0].closed.Load() || !opened[1].closed.Load() {
-		t.Fatal("a client was kept")
-	}
-	clients.New = func(ProfileSelection, func(context.Context, task.Binding) error, func(context.Context, task.Intent) error) (*Client, error) {
-		return nil, task.ErrInvalid
-	}
-	if got, err := clients.Evidence(context.Background(), selection, grant, s.Binding, completeRef()); !errors.Is(err, task.ErrUnknown) || !reflect.DeepEqual(got, Evidence{}) {
-		t.Fatalf("no client: %+v %v", got, err)
 	}
 }
 
@@ -331,7 +326,7 @@ func TestSourceOnlyEvidenceStopsPagingInTimeToAnswer(t *testing.T) {
 			return parse([]byte(fmt.Sprintf(`{"data":[{"turnId":"turn-exact","item":{"id":"reason-%d","type":"reasoning"}}],"nextCursor":"page-%d"}`, served, served)))
 		}
 		got, err := readEvidence(context.Background(), read, completeRef(), testSelection().Binding.Writer.Path, func() bool { return served >= test.spentAfter })
-		if err != nil || served != test.pages || !reflect.DeepEqual(got.Gaps, unprovenGaps(GapTruncated)) {
+		if err != nil || served != test.pages || !reflect.DeepEqual(got.Gaps, unprovenGaps(clientport.GapTruncated)) {
 			t.Fatalf("paging: %d %v %v", served, got.Gaps, err)
 		}
 	}
@@ -345,8 +340,8 @@ func TestSourceOnlyEvidenceBoundsAreTold(t *testing.T) {
 			rows = append(rows, evidenceCommand(fmt.Sprintf("command-%d", i), "completed", i/evidencePageLimit))
 		}
 		evidencePages(f, "completed", paged(rows))
-		got, err := c.evidence(context.Background(), c.selection.Binding, completeRef())
-		if err != nil || got.CommandCount != len(rows) || len(got.ReportedCommands) != maxCommands || got.ReportedCommands[maxCommands-1] != exited((maxCommands-1)/evidencePageLimit) || !reflect.DeepEqual(got.Gaps, unprovenGaps(GapTruncated)) {
+		got, err := c.Evidence(context.Background(), c.selection.Binding, completeRef())
+		if err != nil || got.CommandCount != len(rows) || len(got.ReportedCommands) != maxCommands || got.ReportedCommands[maxCommands-1] != exited((maxCommands-1)/evidencePageLimit) || !reflect.DeepEqual(got.Gaps, unprovenGaps(clientport.GapTruncated)) {
 			t.Fatalf("bounded commands: %d %d %v %v", got.CommandCount, len(got.ReportedCommands), got.Gaps, err)
 		}
 		asked := f.seen("thread/items/list")
@@ -365,8 +360,8 @@ func TestSourceOnlyEvidenceBoundsAreTold(t *testing.T) {
 			changes = append(changes, pathChange("delete", inRoot("file-0"), ""))
 			return []any{evidenceChange("change", "completed", changes...)}, nil
 		})
-		got, err := c.evidence(context.Background(), c.selection.Binding, completeRef())
-		if err != nil || len(got.ReportedPaths) != maxPaths || got.ReportedPaths[maxPaths-1] != fmt.Sprintf("file-%d", maxPaths-1) || got.UnnamedPathCount != 2 || !reflect.DeepEqual(got.Gaps, unprovenGaps(GapTruncated)) {
+		got, err := c.Evidence(context.Background(), c.selection.Binding, completeRef())
+		if err != nil || len(got.ReportedPaths) != maxPaths || got.ReportedPaths[maxPaths-1] != fmt.Sprintf("file-%d", maxPaths-1) || got.UnnamedPathCount != 2 || !reflect.DeepEqual(got.Gaps, unprovenGaps(clientport.GapTruncated)) {
 			t.Fatalf("bounded names: %d %d %v %v", len(got.ReportedPaths), got.UnnamedPathCount, got.Gaps, err)
 		}
 	})
@@ -375,8 +370,8 @@ func TestSourceOnlyEvidenceBoundsAreTold(t *testing.T) {
 		evidencePages(f, "completed", func(page int) ([]any, any) {
 			return []any{evidenceChange(fmt.Sprintf("change-%d", page), "failed")}, fmt.Sprintf("page-%d", page)
 		})
-		got, err := c.evidence(context.Background(), c.selection.Binding, completeRef())
-		if err != nil || got.FileChangeCount != evidencePageCount || !reflect.DeepEqual(got.Gaps, unprovenGaps(GapTruncated)) || len(f.seen("thread/items/list")) != evidencePageCount {
+		got, err := c.Evidence(context.Background(), c.selection.Binding, completeRef())
+		if err != nil || got.FileChangeCount != evidencePageCount || !reflect.DeepEqual(got.Gaps, unprovenGaps(clientport.GapTruncated)) || len(f.seen("thread/items/list")) != evidencePageCount {
 			t.Fatalf("bounded pages: %+v %v", got, err)
 		}
 	})
@@ -441,12 +436,12 @@ func TestSourceOnlyEvidenceDisclosesNothingInDoubt(t *testing.T) {
 					return epochNotice(peer, c.connection, "account/updated")
 				}
 			}
-			got, err := c.evidence(context.Background(), c.selection.Binding, completeRef())
+			got, err := c.Evidence(context.Background(), c.selection.Binding, completeRef())
 			want := task.ErrUnknown
 			if mode == "running" {
 				want = task.ErrState
 			}
-			if !errors.Is(err, want) || !reflect.DeepEqual(got, Evidence{}) {
+			if !errors.Is(err, want) || !reflect.DeepEqual(got, clientport.TurnEvidence{}) {
 				t.Fatalf("disclosed in doubt: %+v %v", got, err)
 			}
 		})
@@ -461,7 +456,7 @@ func TestSourceOnlyEvidenceRefusesAnotherTargetWithoutLaunch(t *testing.T) {
 		binding task.Binding
 		ref     task.Reference
 	}{{other, completeRef()}, {c.selection.Binding, task.Reference{ThreadID: "thread-exact"}}, {c.selection.Binding, task.Reference{ThreadID: "thread-exact", TurnID: "turn/other"}}} {
-		if got, err := c.evidence(context.Background(), test.binding, test.ref); !errors.Is(err, task.ErrIdentity) || !reflect.DeepEqual(got, Evidence{}) {
+		if got, err := c.Evidence(context.Background(), test.binding, test.ref); !errors.Is(err, task.ErrIdentity) || !reflect.DeepEqual(got, clientport.TurnEvidence{}) {
 			t.Fatalf("foreign target: %+v %v", got, err)
 		}
 	}
