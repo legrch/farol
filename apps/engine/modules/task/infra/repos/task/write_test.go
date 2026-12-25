@@ -1,10 +1,12 @@
 package task
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -137,6 +139,66 @@ func TestProgressKeepsAnEndedAdmissionClosed(t *testing.T) {
 			op, err := j.Lookup(filesystemCtx, "create")
 			if err != nil || len(op.Events.Events) != 1 {
 				t.Fatal("end of the turn lost", op, err)
+			}
+		})
+	}
+}
+
+// fullJournal has no room for a message. meanwhile runs inside that refusal.
+type fullJournal struct {
+	repo.AdmissionJournal
+	meanwhile func()
+	refusal   error
+}
+
+func (j *fullJournal) Admit(ctx context.Context, i task.Intent, revision uint64, prepared task.Task) (*repo.Admission, error) {
+	if i.Action != task.Message || j.refusal == nil {
+		return j.AdmissionJournal.Admit(ctx, i, revision, prepared)
+	}
+	if j.meanwhile != nil {
+		j.meanwhile()
+	}
+	return nil, j.refusal
+}
+
+// A message the journal has no room for costs the turn nothing. A fence that came
+// meanwhile stands, and any other refusal closes the route as before.
+func TestAMessageRefusedAsFullLeavesTheRouteAsItWas(t *testing.T) {
+	for name, tc := range map[string]struct {
+		refusal error
+		fenced  bool
+		current bool
+	}{
+		"full":                  {task.ErrFull, false, true},
+		"full and fenced since": {task.ErrFull, true, false},
+		"another refusal":       {task.ErrUnavailable, false, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			j, _ := filesystemFixture(t)
+			full := &fullJournal{AdmissionJournal: j}
+			_, route, _ := executionOwner(t, full)
+			reservationCurrent(t, route, true)
+			before, err := route.Read(filesystemCtx, "task")
+			if err != nil {
+				t.Fatal(err)
+			}
+			message := task.Intent{OperationID: "message", TaskID: "task", Action: task.Message, Digest: strings.Repeat("b", 64), Binding: before.Task.Binding, Parent: before.Task.Parent, Expected: before.Task.Reference, Admission: before.Task.Admission.Binding}
+			full.refusal = tc.refusal
+			if tc.fenced {
+				full.meanwhile = route.Fence
+			}
+			if out, err := route.Admit(filesystemCtx, message, before.Revision, before.Task); out != nil || !errors.Is(err, tc.refusal) {
+				t.Fatal(out, err)
+			}
+			reservationCurrent(t, route, tc.current)
+			if (route.Sendable(task.Message) == nil) != tc.current {
+				t.Fatal("sendable", route.Sendable(task.Message))
+			}
+			// Once there is room again the running turn takes a message.
+			full.refusal = nil
+			out, err := route.Admit(filesystemCtx, message, before.Revision, before.Task)
+			if (err == nil && out.Claimed) != tc.current {
+				t.Fatal("the next message", out, err)
 			}
 		})
 	}

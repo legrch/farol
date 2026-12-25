@@ -63,7 +63,7 @@ func (c *Client) observe(parent context.Context, b task.Binding, ref task.Refere
 			})
 		}
 	}
-	if err := readThread(ctx, read, b, ref.ThreadID); err != nil {
+	if err := c.member(ctx, read, b, ref.ThreadID); err != nil {
 		return client.Observation{}, task.ErrUnknown
 	}
 	lifecycle, err := readTurn(ctx, read, ref)
@@ -97,7 +97,7 @@ func (c *Client) observe(parent context.Context, b task.Binding, ref task.Refere
 	}
 	// History is a non-atomic read. Check exact membership again after awaited
 	// turn/item pages; a changed project/writer/model cannot disclose the result.
-	if err := readThread(ctx, read, b, ref.ThreadID); err != nil {
+	if err := c.member(ctx, read, b, ref.ThreadID); err != nil {
 		return client.Observation{}, task.ErrUnknown
 	}
 	if err := c.current(ctx, qualified.epoch); err != nil {
@@ -126,13 +126,35 @@ func (c *Client) readWitness(ctx context.Context, qualified qualification) error
 
 type historyRead func(context.Context, string, any) (map[string]json.RawMessage, error)
 
-func readThread(ctx context.Context, read historyRead, b task.Binding, id string) error {
+// member proves the thread of a task. Under a selection that only stops that is the
+// very thread and no more: its folder, model and project may have changed since.
+func (c *Client) member(ctx context.Context, read historyRead, b task.Binding, id string) error {
+	if c.selection.StopOnly {
+		_, err := namedThread(ctx, read, id)
+		return err
+	}
+	return readThread(ctx, read, b, id)
+}
+
+// namedThread is what Codex answers of the thread with exactly this ID.
+func namedThread(ctx context.Context, read historyRead, id string) (map[string]json.RawMessage, error) {
 	m, err := read(ctx, "thread/read", map[string]any{"threadId": id, "includeTurns": false})
+	if err != nil {
+		return nil, err
+	}
+	thread, ok := object(m, "thread")
+	if !ok || !equals(thread, "id", id) {
+		return nil, task.ErrUnknown
+	}
+	return thread, nil
+}
+
+func readThread(ctx context.Context, read historyRead, b task.Binding, id string) error {
+	thread, err := namedThread(ctx, read, id)
 	if err != nil {
 		return err
 	}
-	thread, ok := object(m, "thread")
-	if !ok || !equals(thread, "id", id) || !equals(thread, "projectId", b.ProjectID) || !equals(thread, "cwd", b.Writer.Path) || !equals(thread, "model", b.Model) {
+	if !equals(thread, "projectId", b.ProjectID) || !equals(thread, "cwd", b.Writer.Path) || !equals(thread, "model", b.Model) {
 		return task.ErrUnknown
 	}
 	return nil

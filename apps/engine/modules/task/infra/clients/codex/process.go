@@ -112,16 +112,9 @@ func (b *nativeBoundary) Verify(ctx context.Context, s Selection) error {
 	return b.verify(ctx, s, false)
 }
 
-// verify checks the whole selection. running says that the executable's bytes
-// are about to run.
-func (b *nativeBoundary) verify(ctx context.Context, s Selection, running bool) error {
-	if ctx.Err() != nil || !s.valid() {
-		return task.ErrUnavailable
-	}
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	identities := map[string]string{}
-	for _, root := range []task.Root{s.Binding.Project, s.Binding.Writer} {
+// folders checks the physical project and writer and the Git identity they share.
+func folders(ctx context.Context, b task.Binding) error {
+	for _, root := range []task.Root{b.Project, b.Writer} {
 		st, n, err := metadata(root.Path)
 		if err != nil || !st.IsDir() || strconv.FormatUint(uint64(n.Dev), 10) != root.Device || strconv.FormatUint(n.Ino, 10) != root.Inode {
 			return task.ErrIdentity
@@ -131,14 +124,34 @@ func (b *nativeBoundary) verify(ctx context.Context, s Selection, running bool) 
 			return task.ErrIdentity
 		}
 	}
-	st, _, err := metadata(s.Binding.Project.GitCommonDirectory)
+	st, _, err := metadata(b.Project.GitCommonDirectory)
 	if err != nil || !st.IsDir() {
 		return task.ErrIdentity
 	}
-	identities["scratch"], err = scratchIdentity(s)
+	return nil
+}
+
+// verify checks the whole selection, and of one that only stops all but the
+// folders. running says that the executable's bytes are about to run.
+func (b *nativeBoundary) verify(ctx context.Context, s Selection, running bool) error {
+	if ctx.Err() != nil || !s.valid() {
+		return task.ErrUnavailable
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	// A turn is stopped wherever its folder went and whatever branch it is on:
+	// nothing that only stops works in the folder.
+	if !s.StopOnly {
+		if err := folders(ctx, s.Binding); err != nil {
+			return err
+		}
+	}
+	identities := map[string]string{}
+	scratch, err := scratchIdentity(s)
 	if err != nil {
 		return err
 	}
+	identities["scratch"] = scratch
 	st, n, err := metadata(s.SocketPath)
 	if err != nil || st.Mode()&os.ModeSocket == 0 || n.Uid != uint32(os.Getuid()) {
 		return task.ErrIdentity

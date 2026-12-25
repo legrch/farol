@@ -24,6 +24,7 @@ type Selection struct {
 	ScratchDevice, ScratchInode uint64
 	// StopOnly is a selection over which a turn is only looked at and
 	// interrupted: nothing starts or steers a turn, and no item of one is read.
+	// Only such a selection is verified without its folders, model and project.
 	StopOnly bool
 }
 

@@ -132,6 +132,55 @@ func TestStoredTasksInNestedFoldersAreReadAndStopped(t *testing.T) {
 	}
 }
 
+// A Chat neither starts nor goes on where a handed off task is at work, or may be.
+func TestAChatTakesNoFolderOfAHandedOffTask(t *testing.T) {
+	for path, busy := range map[string]bool{"/fixture/writer": true, "/fixture": true, "/fixture/writer/inner": true, "/fixture/writer-two": false} {
+		for _, ended := range []bool{false, true} {
+			j, m := filesystemFixture(t)
+			// The Chat's own task has completed a turn before.
+			filesystemLaunch(t, j, task.Codex)
+			chat := filesystemComplete(t, j)
+			i, handed := filesystemCreate(task.Codex)
+			i.OperationID, i.TaskID, i.Admission.TaskID, i.Parent = "handed", "handed", "handed", task.Parent{}
+			i.Binding.Writer.Path = path
+			handed.ID, handed.Admission.Binding, handed.Parent, handed.Binding = i.TaskID, i.Admission, i.Parent, i.Binding
+			if _, err := j.Admit(filesystemCtx, i, 0, handed); err != nil {
+				t.Fatal(path, err)
+			}
+			if ended {
+				ref := task.Reference{ThreadID: "handed-thread", TurnID: "handed-turn"}
+				handed.Reference, handed.Lifecycle, handed.DispatchID, handed.Admission.State = ref, task.Completed, i.OperationID, task.AdmissionClosed
+				if err := j.Finish(filesystemCtx, i.OperationID, task.Receipt{State: task.Known, Reference: ref, Lifecycle: task.Completed}, handed); err != nil {
+					t.Fatal(path, err)
+				}
+			}
+			writes, refused := m.writes, busy && !ended
+			before, err := j.Read(filesystemCtx, chat.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			next := task.Intent{OperationID: "next", TaskID: chat.ID, Action: task.Continue, Binding: chat.Binding, Parent: chat.Parent, Expected: chat.Reference, Admission: chat.Admission.Binding, Digest: i.Digest}
+			next.Admission.TaskEpoch, next.Admission.TurnID = 2, "next-turn"
+			prepared := chat
+			prepared.Admission = task.ExecutionAdmission{Binding: next.Admission, State: task.AdmissionActive}
+			_, err = j.Admit(filesystemCtx, next, before.Revision, prepared)
+			if errors.Is(err, task.ErrBusy) != refused || !refused && err != nil {
+				t.Fatal(path, ended, "continue", err)
+			}
+			create, started := filesystemCreate(task.Codex)
+			create.OperationID, create.TaskID, create.Admission.TaskID = "second", "second", "second"
+			started.ID, started.Admission.Binding = create.TaskID, create.Admission
+			_, err = j.Admit(filesystemCtx, create, 0, started)
+			if errors.Is(err, task.ErrBusy) != refused || !refused && err != nil {
+				t.Fatal(path, ended, "create", err)
+			}
+			if refused && m.writes != writes || j.Fenced() {
+				t.Fatal(path, ended, "a refusal was stored", m.writes-writes)
+			}
+		}
+	}
+}
+
 // A task without a parent goes on only while no other one took its folder.
 func TestAContinueIsStoredOnlyInAFreeFolder(t *testing.T) {
 	for _, taken := range []bool{false, true} {

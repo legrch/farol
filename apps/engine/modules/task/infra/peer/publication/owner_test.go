@@ -7,6 +7,7 @@ import (
 
 	publicationct "github.com/legrch/farol/apps/engine/modules/computer/contracts/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 )
 
 func TestTheOwnersWayNeedsNoRightButACurrentRouteOfTheTask(t *testing.T) {
@@ -40,5 +41,33 @@ func TestTheOwnersWayNeedsNoRightButACurrentRouteOfTheTask(t *testing.T) {
 	scratch.opens = 0
 	if got, err := way.Owner(ctx, binding); got != nil || err != task.ErrUnavailable || scratch.opens != 0 {
 		t.Fatal("a withdrawn route is a way", got, err, scratch.opens)
+	}
+}
+
+// The folder of a turn may move while its route is current. The live way is given
+// as ever, and beside it the one that only stops.
+func TestTheWayThatOnlyStopsStandsBesideACurrentRoute(t *testing.T) {
+	ctx := context.Background()
+	s := approved(t, true)
+	if got, err := s.way.Stopping(ctx, s.binding); got != nil || err != task.ErrUnavailable {
+		t.Fatal("a route nobody read", got, err)
+	}
+	s.seen(t)
+	live, err := s.way.Owner(ctx, s.binding)
+	if err != nil || codexclient.SelectedProfile(live.Selection).Selection.StopOnly {
+		t.Fatal(live, err)
+	}
+	stop, err := s.way.Stopping(ctx, s.binding)
+	if err != nil || !codexclient.SelectedProfile(stop.Selection).Selection.StopOnly || stop.Capabilities != (task.Capabilities{Cancel: true}) || stop.Selection.Binding() != s.binding {
+		t.Fatal(stop, err)
+	}
+	// What it is verified by is the selection that says so.
+	if err := stop.Authority.Recheck(ctx, s.binding); err != nil {
+		t.Fatal(err)
+	}
+	other := s.binding
+	other.Model = "other"
+	if got, err := s.way.Stopping(ctx, other); got != nil || err != task.ErrUnavailable {
+		t.Fatal("another task's way", got, err)
 	}
 }

@@ -79,12 +79,12 @@ func allowed(method string) bool {
 	return false
 }
 
-// stopping are the calls of a selection that only stops: its own qualification,
-// where a turn stands, and the interrupt. None starts or steers a turn, and none
+// stopping are the calls of a selection that only stops: the handshake, where a
+// turn stands, and the interrupt. None starts or steers a turn, and none
 // reads an item of one.
 func stopping(method string) bool {
 	switch method {
-	case "initialize", "model/list", "project/list", "thread/read", "thread/turns/list", "turn/interrupt":
+	case "initialize", "thread/read", "thread/turns/list", "turn/interrupt":
 		return true
 	}
 	return false

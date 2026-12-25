@@ -114,7 +114,8 @@ type OwnerStop struct {
 }
 
 // Stop is always admitted: it needs no grant, lease or switch. It is Service.Stop
-// over the owner's way, so Codex is asked once per OperationID. An error says
+// over the owner's way, so Codex is asked once per OperationID. Where that way does
+// not pass, the one that proves only Codex and the turn is taken. An error says
 // that nothing of this stop is stored or sent only when it is not
 // task.ErrUnknown: without a way, or with a task that cannot be stopped.
 func (o *Owner) Stop(ctx context.Context, c OwnerStop) (*StopResult, error) {
@@ -128,14 +129,39 @@ func (o *Owner) Stop(ctx context.Context, c OwnerStop) (*StopResult, error) {
 	if found == nil || !o.owns(found.Task) {
 		return nil, task.ErrNotFound
 	}
-	s := &Service{d: o.d}
-	s.d.Grants = way{o.ways, found.Task.Binding}
-	out, err := s.Stop(ctx, StopCommand{Caller: owner, OperationID: c.OperationID, TaskID: c.TaskID, DispatchID: c.DispatchID})
+	out, err := o.stop(ctx, c, way{o.ways.Owner, found.Task.Binding})
+	if unproven(err) && ctx.Err() == nil {
+		// The journal is asked first again, so what was stored is only told.
+		if again, failed := o.stop(ctx, c, way{o.ways.Stopping, found.Task.Binding}); failed == nil {
+			out, err = again, nil
+		}
+	}
 	if err != nil && !errors.Is(err, task.ErrConflict) && o.stored(ctx, c) {
 		// An earlier call stored this stop, and it may have been sent.
 		return nil, task.ErrUnknown
 	}
 	return out, err
+}
+
+func (o *Owner) stop(ctx context.Context, c OwnerStop, over way) (*StopResult, error) {
+	s := &Service{d: o.d}
+	s.d.Grants = over
+	return s.Stop(ctx, StopCommand{Caller: owner, OperationID: c.OperationID, TaskID: c.TaskID, DispatchID: c.DispatchID})
+}
+
+// unproven says that a stop may have failed for what its way proves beyond Codex
+// and the turn. The other errors are of the request itself. A refused state may be
+// the route's own; the turn's is refused the same over any way.
+func unproven(err error) bool {
+	if err == nil {
+		return false
+	}
+	for _, own := range []error{task.ErrInvalid, task.ErrNotFound, task.ErrConflict, ErrDispatch, capability.ErrHandoffHeld} {
+		if errors.Is(err, own) {
+			return false
+		}
+	}
+	return true
 }
 
 // stored says that the journal has this stop, or cannot say that it has not.
@@ -149,10 +175,10 @@ func owner(context.Context) error { return nil }
 
 // way is the grant the service's stop asks for, read for one binding.
 type way struct {
-	ways    capability.HandoffOwners
+	ask     func(context.Context, task.Binding) (*capability.HandoffGrant, error)
 	binding task.Binding
 }
 
 func (w way) Current(ctx context.Context) (*capability.HandoffGrant, error) {
-	return w.ways.Owner(ctx, w.binding)
+	return w.ask(ctx, w.binding)
 }

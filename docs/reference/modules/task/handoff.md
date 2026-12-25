@@ -97,8 +97,9 @@ other, `/a/b` and `/a/bc` do not. A worktree below its project is such a folder.
 Paths that differ in letter case only are different, as for a grant. The journal
 checks that in the update that stores the create, and the same for a continue.
 Two such tasks that it already holds stay readable, and each can be stopped.
-The refusal names no task. A Chat does not ask the same: it can start a task in a
-folder that is busy.
+The refusal names no task. A Chat is refused the same way, for a start and for a
+next turn, where a task without a Chat parent is at work. Two tasks of Chats may
+share a folder.
 
 ## What is seen now
 
@@ -152,8 +153,8 @@ that cannot be checked or shown because Codex or the grant has changed, or the
 grant is over.
 
 Farol asks the caller and the grant once more right before it writes to Codex. An
-effect that it keeps back there is refused with `TASK_NOT_SENT`: no byte of it
-left. After a create or a continue the folder and the task are free again, and
+effect that it keeps back there, or on the way there once it is stored, is refused
+with `TASK_NOT_SENT`: no byte of it left. After a create or a continue the folder and the task are free again, and
 after a message or a stop the turn runs on and takes another one, also when the
 caller is gone for good by then. A create may
 leave an empty Codex thread, which nothing names any more. From the first byte on
@@ -285,12 +286,23 @@ stop:
 - it is of the binding stored with the task, with the Codex file, socket and
   private folder that a grant of this run was read with while its route was live;
   a late read of an older route replaces nothing;
+- it proves Codex and the turn, not the folder: the file, the socket and the
+  private folder at every use, and with Codex exactly this thread and this turn.
+  A folder that moved, a branch or HEAD Farol does not follow, and a model or
+  project that Codex lists no more hold no stop back;
 - the file is measured again at every use, and the interrupt proof is the one of
   that read, or the one the desktop measured last of the same file, in a launch
   with or without the rights. A proof measured of another file leaves no way;
 - it looks where a turn stands and interrupts it. It sends no call that starts or
   steers a turn and reads no item of one. The connector's grants never come from
   it, and it has no expiry of the route.
+
+The same selection is taken beside a current route that does not pass: a stop that
+the route's proofs refuse is asked again over it, under the same operation ID, so
+it is sent once at most. The engine then opens a client of its own for it, and the
+one of the running turn is closed. Create, message and continue never go over it:
+its client refuses them, its connection sends none of their calls, and its grant
+offers a cancel alone.
 
 A task stored under other device or inode numbers than the route was read with,
 as after a volume was renumbered, has no way once the route is gone, and
@@ -377,4 +389,7 @@ fails, gives no proof, is not tried again and tells the owner nothing.
   the handoff is switched on.
 - A stored time of a task, so that the list is in the order of creation.
 - An end for a create or a continue that was lost on its way to Codex, as told
-  under Lost answers.
+  under Lost answers. An engine that ends between storing one and sending it leaves
+  the same: the outcome is rightly unknown, and the task keeps its folder for good.
+  **This is a condition for switching the feature on:** the owner needs a way to
+  release such a folder by an explicit act, and decides what that way is.

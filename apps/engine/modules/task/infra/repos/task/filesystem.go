@@ -286,14 +286,19 @@ func (j *Filesystem) Read(ctx context.Context, id string) (*repo.Snapshot, error
 	return &snapshot, nil
 }
 
-// filesystemFolderBusy refuses a second worker in a folder. No Chat turn waits
-// for a task without a parent, and nobody else sees what a Chat started
-// meanwhile: the folder is looked at in the same update that stores the intent.
+// filesystemFolderBusy refuses a second worker in a folder where one of the two is
+// a handed off task, which has no parent. No Chat turn waits for such a task, and
+// nobody else sees what a Chat started meanwhile: the folder is looked at in the
+// same update that stores the intent. Two tasks of Chats may share a folder.
 func filesystemFolderBusy(image *filesystemImage, i task.Intent) bool {
-	if i.Parent != (task.Parent{}) || i.Admission == (task.AdmissionBinding{}) {
+	if i.Admission == (task.AdmissionBinding{}) {
 		return false
 	}
+	chat := i.Parent != (task.Parent{})
 	for id, other := range image.Tasks {
+		if chat && other.Task.Parent != (task.Parent{}) {
+			continue
+		}
 		if id != i.TaskID && other.Task.Occupies(i.Binding.Writer, other.Pending) {
 			return true
 		}
@@ -368,7 +373,9 @@ func (j *Filesystem) admit(ctx context.Context, i task.Intent, revision uint64, 
 			if !found {
 				return false, task.ErrNotFound
 			}
-			if i.Action == task.Continue && filesystemFolderBusy(image, i) {
+			// The next turn of a Chat's Claude task is a resume; a handed off one has none.
+			next := i.Action == task.Continue || i.Action == task.Resume && i.Parent != (task.Parent{})
+			if next && filesystemFolderBusy(image, i) {
 				return false, task.ErrBusy
 			}
 			if err := filesystemPrepare(image, before.Task, prepared, i); err != nil {

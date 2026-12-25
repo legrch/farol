@@ -216,10 +216,14 @@ func (s *Service) executeWithDispatch(ctx context.Context, req mutationCommand, 
 	// authority. Check immediately before Dispatch, including observed dispatch.
 	// A withdrawal after publication retains the pending intent as unknown;
 	// never settle it as rejection, issue another admission or call the provider.
+	// A task without a parent has no such caller, and is told that nothing was sent.
 	// That read may also have waited while the journal broke or admission was
 	// withdrawn, so the owned route is asked last.
 	if s.recheckParent(ctx, intent.Parent) != nil || s.sendable(intent.Action) != nil {
 		_ = progress.Close(func() error { return nil })
+		if intent.Parent == (task.Parent{}) {
+			return s.unsent(ctx, intent, prepared), nil
+		}
 		return unknown, nil
 	}
 	var receipt task.Receipt
@@ -266,6 +270,23 @@ func (s *Service) executeWithDispatch(ctx context.Context, req mutationCommand, 
 		return withheld(unknown, receipt, err)
 	}
 	return response(intent, receipt), nil
+}
+
+// unsent settles a stored effect that never reached its provider, so that it does
+// not hold the task and its folder. The caller may be gone by then. What the
+// journal cannot store stays unknown.
+func (s *Service) unsent(ctx context.Context, intent task.Intent, prepared task.Task) *mutationResult {
+	receipt := task.Receipt{State: task.Rejected, Code: task.NotSent}
+	next, err := apply(prepared, intent, receipt)
+	if err == nil {
+		closeAdmission(&next)
+		err = s.journal.Finish(context.WithoutCancel(ctx), intent.OperationID, receipt, next)
+	}
+	if err != nil {
+		s.fence()
+		return response(intent, task.Receipt{State: task.Uncertain})
+	}
+	return response(intent, receipt)
 }
 
 // admit stores the intent. An operation is pending here only when a stop takes its

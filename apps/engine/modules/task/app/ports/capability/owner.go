@@ -13,4 +13,9 @@ import (
 // HandoffGrants it is read afresh on every call.
 type HandoffOwners interface {
 	Owner(context.Context, task.Binding) (*HandoffGrant, error)
+	// Stopping is the way that proves the Codex, the thread and the turn, and
+	// nothing of the folder, the model or the project. Its grant offers a cancel
+	// alone, and its client sends nothing else that changes a task. It is for a
+	// stop that Owner's way did not pass.
+	Stopping(context.Context, task.Binding) (*HandoffGrant, error)
 }
