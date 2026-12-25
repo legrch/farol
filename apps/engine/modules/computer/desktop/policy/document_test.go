@@ -29,6 +29,8 @@ type owner struct {
 	outcome service.Outcome
 	quiet   bool
 	unread  bool
+	// shown is what a snapshot answers in place of a document that is damaged.
+	shown *service.SnapshotResult
 	// left is what the last engine left open.
 	left service.WithholdCommand
 }
@@ -75,6 +77,9 @@ func (o *owner) Retract(_ context.Context, command service.RetractCommand) (*ser
 }
 
 func (o *owner) Snapshot(context.Context, service.SnapshotQuery) (*service.SnapshotResult, error) {
+	if o.shown != nil {
+		return o.shown, nil
+	}
 	return &service.SnapshotResult{Error: "SETTINGS_CORRUPT", Sequence: 9, Served: peer.Served{Kind: peer.ServedNone}}, nil
 }
 
@@ -118,6 +123,34 @@ func call(t *testing.T, d Document, method, operation, body string) (*envelope.O
 		}
 	}
 	return outcome, answer
+}
+
+// A change changes nothing only over a document that the file is known to have.
+func TestWhatLeavesTheSettingsAsTheyAre(t *testing.T) {
+	const other = `{"failure":"unsupported","selectedPath":"/y/codex","canonicalPath":"/y/codex"}`
+	saved, revision := provenCodex(t), "1"
+	for name, row := range map[string]struct {
+		shown     *service.SnapshotResult
+		input     string
+		revision  *string
+		unchanged bool
+	}{
+		"another file":             {&service.SnapshotResult{Document: saved}, other, nil, true},
+		"the saved file":           {&service.SnapshotResult{Document: saved}, `{"failure":"unsupported","selectedPath":"/x/codex"}`, nil, false},
+		"a link to the saved file": {&service.SnapshotResult{Document: saved}, `{"failure":"unsupported","selectedPath":"/y/link","canonicalPath":"/x/codex"}`, nil, false},
+		"no saved Codex":           {&service.SnapshotResult{Document: saved.With("nativeHosts.codex", nil)}, other, nil, false},
+		"a file not read back":     {&service.SnapshotResult{Document: saved, Unread: true}, other, nil, false},
+		"no document":              {nil, other, nil, false},
+		"an input that is none":    {&service.SnapshotResult{Document: saved}, `{"failure":"else"}`, nil, false},
+		"asked over a revision":    {&service.SnapshotResult{Document: saved}, other, &revision, false},
+	} {
+		o := &owner{t: t, shown: row.shown}
+		got := Document{Owner: o}.Unchanged(t.Context(), wire.SettingsDocumentChange{Kind: "codexHostFailure", Now: "2026-12-23T00:00:00.000Z",
+			Input: row.input, Revision: row.revision})
+		if got != row.unchanged || len(o.asked) != 0 {
+			t.Error(name, got, o.asked)
+		}
+	}
 }
 
 // unheld is an authority that nobody holds.

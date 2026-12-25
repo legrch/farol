@@ -221,6 +221,22 @@ func (d Document) Announced(body wire.SettingsDocumentChange) func(context.Conte
 	}
 }
 
+// Unchanged reports a change that would leave the settings as they are shown, for
+// the owner of the authority: there is nothing to stop anything for. Where the
+// file may hold another document than the shown one, nobody can say so.
+func (d Document) Unchanged(ctx context.Context, body wire.SettingsDocumentChange) bool {
+	change, err := Decided(Asked{Kind: body.Kind, Now: body.Now, Input: []byte(body.Input)})
+	if err != nil || body.Revision != nil {
+		return false
+	}
+	shown, err := d.Owner.Snapshot(ctx, service.SnapshotQuery{})
+	if err != nil || shown.Document == nil || shown.Unread {
+		return false
+	}
+	next, err := change(shown.Document)
+	return err == nil && next == shown.Document
+}
+
 func (d Document) change(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
 	var body wire.SettingsDocumentChange
 	if !effected(request, "SettingsDocumentChange", &body) {

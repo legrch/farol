@@ -236,6 +236,9 @@ type SnapshotResult struct {
 	// Withheld says that the document grants what a refused write was to take
 	// away, so that it is not published until that is settled.
 	Withheld bool
+	// Unread says that the file may hold another document than this one: a write
+	// was sent and never read back.
+	Unread   bool
 	Sequence uint64
 	Served   peer.Served
 }
@@ -253,7 +256,7 @@ func (s *Service) shown() *SnapshotResult {
 	if s.held == nil {
 		return &SnapshotResult{Error: s.fault, Held: s.holding, Withheld: s.withheld, Sequence: s.sequence, Served: s.served}
 	}
-	return &SnapshotResult{Document: settings.Floored(s.held, s.floor), Held: s.holding, Withheld: s.withheld, Sequence: s.sequence, Served: s.served}
+	return &SnapshotResult{Document: settings.Floored(s.held, s.floor), Held: s.holding, Withheld: s.withheld, Unread: s.unread, Sequence: s.sequence, Served: s.served}
 }
 
 // mark records that what is shown changed. The caller holds mu.
@@ -333,11 +336,14 @@ func (s *Service) take(held, saved *document.Object) bool {
 
 // reread adopts a document read again after a write, as a load reads it: what
 // a load withdraws is withdrawn, under the floor, and nothing is migrated or
-// written. The floor and the adoption are one. saved is what the file has.
-func (s *Service) reread(d, saved *document.Object) bool {
+// written. The floor and the adoption are one. saved is what the file has, and
+// unread says that nobody can say so.
+func (s *Service) reread(d, saved *document.Object, unread bool) bool {
 	s.mu.lock()
 	defer s.mu.unlock()
-	return s.take(s.invalidated(d), saved)
+	taken := s.take(s.invalidated(d), saved)
+	s.unread = taken && unread
+	return taken
 }
 
 // invalidated is the document without what settings of an older build may not
@@ -366,7 +372,7 @@ func (s *Service) again() bool {
 	if err != nil || saved == nil {
 		return false
 	}
-	return s.reread(saved, saved)
+	return s.reread(saved, saved, false)
 }
 
 // lose records a write whose outcome is unknown. It takes no turn: a fence

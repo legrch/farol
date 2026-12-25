@@ -153,7 +153,9 @@ saved file is gone, it takes its place.
 the path that was checked (`selectedPath`), the file it leads to and, where no
 file is at the saved path any more, that path (`missingPath`). The change
 `codexHost` is then refused with `CODEX_HOST_INCOMPATIBLE`, and
-`codexHostFailure` of another file writes nothing. A saved file that could not be
+`codexHostFailure` of another file writes nothing: it is answered before the
+change is admitted, so a running connector or an unfinished Stop neither refuses
+it nor is stopped for it, and the owner reads why the check failed. A saved file that could not be
 looked at is not stated as gone, so it stays.
 
 The saved Codex is judged as the file has it: a host change that was not saved

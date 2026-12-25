@@ -569,11 +569,10 @@ func (s *Service) store(ctx context.Context, w writing) Outcome {
 		// What was not sent left the file as it was.
 		fallback, unread, file = before, sent, s.inFile()
 	}
-	if !s.reread(fallback, file) {
+	if !s.reread(fallback, file, unread) {
 		s.lose()
 		return failed(codeWriteFailed)
 	}
-	s.unread = unread
 	// A credential settlement only: the fallback read returning exactly the
 	// saved document is the proof the first readback would have given. A write
 	// that withdrew authority keeps the stricter rule.

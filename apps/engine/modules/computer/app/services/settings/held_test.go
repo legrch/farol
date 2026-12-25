@@ -619,6 +619,9 @@ func TestAReductionOverAFileThatCannotBeReadIsHeld(t *testing.T) {
 			if got := change(t, s, ChangeCommand{Edit: opensComputer}); got.Status != Unknown || got.Withheld || !w.served {
 				t.Fatal(got.Status, got.Code, got.Withheld, w.served)
 			}
+			if shown, err := s.Snapshot(t.Context(), SnapshotQuery{}); err != nil || !shown.Unread {
+				t.Fatal("shown as what the file has", err)
+			}
 			w.submit, w.loads, w.mark.write = nil, 1, row.mark
 			got := owned(t, s, row.change)
 			outcome(t, got, Refused, row.code)
