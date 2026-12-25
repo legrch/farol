@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/repo"
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/repos/codec"
+	"github.com/legrch/farol/pkg/trace"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -236,6 +237,7 @@ func (r *Repo) checkDirectory() error {
 }
 
 func (r *Repo) checkpoint(point string) error {
+	trace.Step("journal-" + point)
 	if r.step == nil {
 		return nil
 	}

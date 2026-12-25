@@ -5,6 +5,8 @@ package move
 import (
 	"testing"
 
+	"github.com/legrch/farol/pkg/trace"
+
 	"golang.org/x/sys/unix"
 )
 
@@ -18,6 +20,9 @@ func disposableMove(l int, ln string, r int, rn string, exchange bool) error {
 }
 
 func TestLinuxHasNoProductionBackend(t *testing.T) {
+	if trace.On {
+		t.Skip("the desk build has its own backend")
+	}
 	if b := productionBackend(); b != nil {
 		t.Fatalf("unqualified platform gained a production backend: %T", b)
 	}

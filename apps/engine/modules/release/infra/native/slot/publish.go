@@ -8,6 +8,7 @@ import (
 	"errors"
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/store"
 	"github.com/legrch/farol/pkg/limit"
+	"github.com/legrch/farol/pkg/trace"
 	"golang.org/x/sys/unix"
 	"io"
 	"os"
@@ -88,6 +89,7 @@ func New(directory *os.File) (*Publisher, error) {
 	return &Publisher{directory: directory, identity: before.identity()}, nil
 }
 func (p *Publisher) checkpoint(point string) error {
+	trace.Step("binding-" + point)
 	if p.step != nil {
 		return p.step(point)
 	}

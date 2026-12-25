@@ -653,6 +653,13 @@ describe("candidate-local Go backend build contract", () => {
       ],
     },
     { Settings: [...binaryInfo().Settings, { Key: "GOOS", Value: "darwin" }] },
+    // A tagged build, the updater's Linux desk seam among them (pkg/trace).
+    {
+      Settings: [
+        ...binaryInfo().Settings,
+        { Key: "-tags", Value: "farol_linux_desk" },
+      ],
+    },
   ])("rejects contradictory binary identity: %j", async (overrides) => {
     const f = await fixture({ info: binaryInfo(overrides) });
     await refuses(f, "GO_BACKEND_BINARY_IDENTITY_INVALID");

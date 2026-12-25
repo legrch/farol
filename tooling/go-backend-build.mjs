@@ -915,6 +915,8 @@ function assertBinaryInfo(info, platform) {
     settings.get("-trimpath") !== "true" ||
     settings.get("-compiler") !== "gc" ||
     settings.get("-buildmode") !== "exe" ||
+    // A release has no build tag: pkg/trace's Linux seam is one.
+    settings.has("-tags") ||
     [...settings.keys()].some((key) => key.startsWith("vcs"))
   )
     fail("BINARY_IDENTITY_INVALID");
