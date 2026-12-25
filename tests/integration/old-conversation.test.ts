@@ -159,7 +159,9 @@ async function launch(state: string) {
   const bridge = new RetainedConversationBridge(core.client);
   // The window's notice that a file was kept aside.
   const notice = vi.fn();
-  const retained = createRetainedConversation(() => bridge, notice);
+  // Its notice that the record was not read.
+  const unread = vi.fn();
+  const retained = createRetainedConversation(() => bridge, notice, unread);
   // What the start does before it opens the page.
   const address = await retained.recover(null);
   const session = createChatGptSession({
@@ -170,7 +172,7 @@ async function launch(state: string) {
   } as never) as ReturnType<
     typeof createChatGptSession<ProductConfigurationResult>
   >;
-  return { core, retained, notice, address, session };
+  return { core, retained, notice, unread, address, session };
 }
 
 const own = "chatgpt-conversation.json";
@@ -237,6 +239,9 @@ describe.each<
       expect(started.retained.view()).toBe(old.view);
       expect(started.address).toBeNull();
       expect(started.notice).toHaveBeenCalledTimes(old.notices);
+      expect(started.unread).toHaveBeenCalledTimes(
+        old.view === "unavailable" ? 1 : 0,
+      );
       const refused = started.session.admissionFailure();
       if (old.refusal === null) expect(refused).toBeNull();
       else expect(refused).toMatchObject({ ok: false, error: old.refusal });

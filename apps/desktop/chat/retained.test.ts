@@ -49,6 +49,33 @@ const shown = (owner: ReturnType<typeof createRetainedConversation>) => [
 ];
 const nothing = ["unavailable", "unavailable", failed];
 
+describe("a record that the start could not read", () => {
+  it.each([
+    ["refused", refused, 1],
+    ["unknown", unknown, 1],
+    ["new", done("new"), 0],
+    ["set aside", done("new", { setAside: true }), 0],
+  ] as const)("is said where the answer is %s", async (_, answer, times) => {
+    const unread = vi.fn();
+    const go = { recover: async () => answer, remove: async () => refused };
+    const owner = createRetainedConversation(() => go, undefined, unread);
+    expect(await owner.recover(null)).toBeNull();
+    expect(unread).toHaveBeenCalledTimes(times);
+    // Only the start opens a page without it.
+    await owner.remove();
+    await owner.reopen(null, () => undefined);
+    expect(unread).toHaveBeenCalledTimes(times);
+  });
+
+  it("is not said where there was no engine to ask", async () => {
+    const unread = vi.fn();
+    const owner = createRetainedConversation(() => null, undefined, unread);
+    expect(await owner.recover(null)).toBeNull();
+    expect(owner.view()).toBe("unavailable");
+    expect(unread).not.toHaveBeenCalled();
+  });
+});
+
 describe("a record that Go set aside", () => {
   // One engine, whose recover answers as the scene sets it.
   function setAside(first: RetainedAnswer = done("new", { setAside: true })) {

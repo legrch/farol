@@ -16,6 +16,11 @@ describe("the notice about the page", () => {
     [{ kind: "address-refused" }, "Farol does not open", undefined],
     [{ kind: "sign-in-failed" }, "sign-in page did not open", "again"],
     [{ kind: "conversation-set-aside" }, "kept that file aside", undefined],
+    [
+      { kind: "conversation-unread" },
+      "tries again at the next start",
+      undefined,
+    ],
   ] as const)("says %j and offers its one step", (notice, text, action) => {
     vi.useFakeTimers();
     const onAnswer = vi.fn();
