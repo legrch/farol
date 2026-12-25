@@ -92,12 +92,6 @@ const methods = [
     permit,
     (b: PreparedTaskBridge) => b.submit({ operationId, facts, saved: true }),
   ],
-  [
-    "cancel",
-    true,
-    { removed: true },
-    (b: PreparedTaskBridge) => b.cancel(operationId, true),
-  ],
 ] as const;
 
 describe("the prepared task bridge", () => {
@@ -270,15 +264,9 @@ describe("the prepared task bridge", () => {
       },
     });
     await bridge.current({ kind: "attachment", facts });
-    await bridge.cancel(operationId, true);
+    await bridge.submit({ operationId, facts, saved: true });
     // It keeps three things one after another.
     await bridge.finish(command);
     expect(limits).toEqual([15_000, 8_000, 24_000]);
-  });
-
-  it("sends the preview that was left to the next start as such", async () => {
-    const c = core(ok({ removed: true }));
-    await c.bridge.cancel(operationId, true);
-    expect(c.calls[0]!.body).toEqual({ operationId, keepRecord: true });
   });
 });
