@@ -130,24 +130,29 @@ func (c *Connector) Ended(ctx context.Context, query EndedQuery) (*EndedResult, 
 		c.d.Ledger.With(func(repo.LedgerHeld[*Attempt]) {
 			service, known = p.service, p.result != nil || p.service == nil
 		})
-		if !known && !service.over() {
+		if !known && !service.over(ctx) {
 			return &EndedResult{}, nil
 		}
 	}
 	return &EndedResult{Ended: true}, nil
 }
 
-// over reports that no child of this engine runs: it told its end, or there was
-// none. What a lost answer to the start left is not known.
-func (s *Service) over() bool {
+// over reports that no child of this engine runs: it shows its end now, or there
+// was none. What a lost answer to the start left is not known.
+//
+// completed is no such end: it is the notification alone, which also comes where
+// the supervisor left processes. Nor is uncertain the opposite: a read or a cancel
+// that failed once sets it for good. So the retained child is asked for the facts
+// that a capture asks for. It answers from memory, also after ctx is over.
+func (s *Service) over(ctx context.Context) bool {
 	s.gate.Lock()
-	defer s.gate.Unlock()
-	if !s.spawning {
-		return true
+	if !s.started {
+		defer s.gate.Unlock()
+		var refused *Failure
+		return !s.spawning || errors.As(s.refusal, &refused) && !refused.Unknown
 	}
-	if s.started {
-		return s.completed
-	}
-	var refused *Failure
-	return errors.As(s.refusal, &refused) && !refused.Unknown
+	child, handle := s.child, s.handle
+	s.gate.Unlock()
+	observed, err := child.Read(context.WithoutCancel(ctx), Window{})
+	return err == nil && validObservation(observed, handle, Window{}) && observed.Completed() != Unknown
 }

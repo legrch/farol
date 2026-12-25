@@ -240,8 +240,9 @@ Over a desktop that closed before it asked, the hold is granted over changes and
 commands of the connector. Quit ends them, and the way back to the earlier version
 closes first so that a command cannot keep the owner on this one. The update's Stop
 then waits up to five seconds, and no longer than the Quit, until every command has
-ended. Where that is not confirmed the update of a Quit is put off
-(`CONNECTOR_STOP_UNCONFIRMED`); a restore goes on.
+ended: its result is kept, or its supervisor is known to have ended. Where that is
+not confirmed the update of a Quit is put off (`CONNECTOR_STOP_UNCONFIRMED`); a
+restore goes on.
 
 The desktop asks for an update before it closes, so that one that has to wait
 disturbs no work, and tells Go before that of all that ended. Only the
