@@ -1745,6 +1745,21 @@ describe("release update driver over a pipe", () => {
     expect(wire.driver.snapshot()).toMatchObject(view);
   });
 
+  it("gives its ports the core it asks, and then the one that replaced it", async () => {
+    const wire = pipe();
+    const over = vi.fn();
+    wire.driver = new UpdateDriver(
+      wire.client,
+      wire.ports as unknown as InstalledUpdaterPorts,
+      over,
+    );
+    expect(over.mock.calls).toEqual([[wire.client]]);
+    await wire.ready(choices);
+    await wire.lose();
+    const next = replaced(wire)!;
+    expect(over.mock.calls).toEqual([[wire.client], [next.client]]);
+  });
+
   // The driver over the core that replaced the lost one, or null.
   function replaced(wire: ReturnType<typeof pipe>) {
     const next = pipe();

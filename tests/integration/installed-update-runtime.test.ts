@@ -1349,10 +1349,12 @@ describe("installed updater composition (disposable filesystem and mocked native
     };
   }
 
-  // Go plays only its part of the exchange here: it asks for one effect.
-  function scriptedCore() {
+  // Go plays only its part of the exchange here: it asks for one effect, and does
+  // each work of an update as its test says, or at once.
+  function scriptedCore(results: Record<string, object> = {}) {
     const methods: string[] = [];
     const answers: unknown[] = [];
+    const works: { kind: string; body: unknown }[] = [];
     let held: ((reply: Outcome) => void) | undefined;
     const reply = (value: object) =>
       ({
@@ -1370,6 +1372,20 @@ describe("installed updater composition (disposable filesystem and mocked native
       lost: false,
     });
     const request = async (name: string, body: unknown): Promise<Outcome> => {
+      if (name === "release.delivery.begin") {
+        works.push(body as (typeof works)[number]);
+        return ok({ work: "work" });
+      }
+      if (name === "release.delivery.wait")
+        return ok(
+          results[works.at(-1)!.kind] ?? {
+            state: "done",
+            result:
+              works.at(-1)!.kind === "cleanup"
+                ? { complete: true, incomplete: false, kept: 0 }
+                : {},
+          },
+        );
       const method = name.slice("release.update.".length);
       methods.push(method);
       if (method === "open" || method === "status") return state;
@@ -1383,7 +1399,7 @@ describe("installed updater composition (disposable filesystem and mocked native
         held = resolve;
       });
     };
-    return { core: { request }, methods, answers };
+    return { core: { request }, methods, answers, works };
   }
 
   // No core at all, and one that is gone before it asked for anything.
@@ -1461,7 +1477,9 @@ describe("installed updater composition (disposable filesystem and mocked native
     const record = await fs.readFile(ready, "utf8");
     const downloads = mocks.download.mock.calls.length;
 
-    const go = scriptedCore();
+    const go = scriptedCore({
+      verify: { state: "done", result: { app: "/stage/Farol.app" } },
+    });
     const second = (await createInstalledUpdateRuntime({
       ...options(),
       updateCore: go.core,
@@ -1472,6 +1490,13 @@ describe("installed updater composition (disposable filesystem and mocked native
     await vi.waitFor(() => expect(go.answers).toHaveLength(1));
     expect(go.answers[0]).toMatchObject({ effect: "1" });
     expect(JSON.stringify(go.answers[0])).toContain(manifest.buildId);
+    // Go judged the kept archive; the desktop only asked it to.
+    expect(go.works.map(({ kind }) => kind)).toStrictEqual([
+      "cleanup",
+      "verify",
+      "discard",
+    ]);
+    expect(go.works[1]!.body).toMatchObject({ manifest });
     await second.close();
     expect(await fs.readFile(ready, "utf8")).toBe(record);
     expect(mocks.download).toHaveBeenCalledTimes(downloads);
@@ -1486,6 +1511,116 @@ describe("installed updater composition (disposable filesystem and mocked native
     });
     await third.close();
   });
+
+  // The class decides here as Go's updater does; the core brings the update in.
+  const overCore = (core: ReturnType<typeof scriptedCore>["core"]) =>
+    composeInstalledUpdates(
+      options(),
+      (ports) => new InstalledUpdater(ports),
+      undefined,
+      core,
+    );
+  const found = {
+    state: "done",
+    result: { manifest, notes: "What is new" },
+  };
+
+  it("has Go find, download and offer an update", async () => {
+    const downloadId = "9".repeat(32);
+    const handle = path.join(path.dirname(ready), "download", "archive.zip");
+    const go = scriptedCore({
+      find: found,
+      download: { state: "done", result: { handle, downloadId } },
+    });
+    const controller = (await overCore(go.core))!;
+    await controller.initialize();
+    await controller.check();
+    expect(controller.snapshot()).toMatchObject({
+      phase: "available",
+      version: manifest.version,
+    });
+    await controller.download();
+    expect(controller.snapshot()).toMatchObject({
+      phase: "ready",
+      version: manifest.version,
+    });
+    expect(go.works.map(({ kind }) => kind)).toStrictEqual([
+      "cleanup",
+      "find",
+      "download",
+      "retain",
+    ]);
+    expect(go.works[1]!.body).toStrictEqual({
+      version: build.version,
+      buildVersion: build.buildVersion,
+      channel: "owner-beta",
+    });
+    expect(go.works[2]!.body).toMatchObject({
+      buildId: manifest.buildId,
+      image: {
+        extractor: expect.stringMatching(/\/update-archive\.py$/u),
+        verifier: expect.stringMatching(/\/update-package\.mjs$/u),
+        node: expect.stringMatching(/^\//u),
+      },
+    });
+    expect(go.works[3]!.body).toStrictEqual({ handle });
+    // Go writes the record, and nothing of the desktop did the work beside it.
+    expect(mocks.discover).not.toHaveBeenCalled();
+    expect(mocks.download).not.toHaveBeenCalled();
+    await expect(fs.access(ready)).rejects.toThrow();
+    await controller.close();
+  });
+
+  it.each([
+    [
+      "find",
+      { code: "UPDATE_RATE_LIMITED", unknown: false },
+      { phase: "failed", code: "UPDATE_RATE_LIMITED" },
+    ],
+    [
+      "download",
+      { code: "UPDATE_DISK_FULL", unknown: false },
+      { phase: "failed", code: "UPDATE_DISK_FULL" },
+    ],
+    [
+      "download",
+      { code: "UPDATE_PACKAGE_MISMATCH", unknown: true },
+      {
+        phase: "failed",
+        code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
+        recoveryRequired: true,
+      },
+    ],
+    [
+      "retain",
+      { code: "UPDATE_READY_COMMIT_UNKNOWN", unknown: true },
+      {
+        phase: "failed",
+        code: "UPDATE_READY_COMMIT_UNKNOWN",
+        recoveryRequired: true,
+      },
+    ],
+  ] as const)(
+    "says what Go could not do in %s: %o",
+    async (kind, failure, view) => {
+      const go = scriptedCore({
+        find: found,
+        download: {
+          state: "done",
+          result: { handle: "/stage/archive.zip", downloadId: "9".repeat(32) },
+        },
+        [kind]: { state: "failed", ...failure },
+      });
+      const controller = (await overCore(go.core))!;
+      await controller.initialize();
+      await controller.check();
+      if (kind !== "find") await controller.download();
+      expect(controller.snapshot()).toMatchObject(view);
+      expect(mocks.discover).not.toHaveBeenCalled();
+      expect(mocks.download).not.toHaveBeenCalled();
+      await controller.close();
+    },
+  );
 
   it.each(["initialize", "manual next discovery"] as const)(
     "preserves completed OTA evidence during %s",

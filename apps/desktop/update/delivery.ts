@@ -1,0 +1,271 @@
+import { randomUUID } from "node:crypto";
+import type {
+  ReleaseManifest,
+  RetainedReleaseManifest,
+} from "../../../src/modules/release/domain/github";
+import {
+  BridgeError,
+  RequestNotSentError,
+  type Client,
+} from "../bridge/client.ts";
+import {
+  validate,
+  type Json,
+  type Outcome,
+  type ReleaseDeliveryCleaned,
+  type ReleaseDeliveryFound,
+  type ReleaseDeliveryImage,
+  type ReleaseDeliveryOpened,
+  type ReleaseDeliveryStaged,
+  type ReleaseDeliveryState,
+} from "../bridge/wire.ts";
+
+// How long Go may hold one wait, and how much longer the client waits for it.
+const WAIT_MS = 10_000;
+const REPLY_MS = 20_000;
+// A request refused for want of room ran nothing, and a wait changes nothing, so
+// both are sent again. begin gives up; a wait does once Go refuses it for good.
+const ATTEMPTS = 5;
+const RETRY_MS = 50;
+
+type Core = Pick<Client, "request">;
+
+/** A step that did not succeed. `unknown`: what is on disk was not established. */
+export type DeliveryFailure = Readonly<{
+  ok: false;
+  code: string;
+  unknown: boolean;
+  reason?: string;
+  retryAt?: number;
+}>;
+type Delivered<T> = Readonly<{ ok: true; value: T }> | DeliveryFailure;
+
+export type DeliveryProgress = (
+  progress:
+    | Readonly<{ stage: "transferring"; receivedBytes: number }>
+    | Readonly<{ stage: "verifying" }>,
+) => void;
+
+/** A kept archive; one without an id lies in the update root itself. */
+export type KeptArchive = Readonly<{
+  handle: string;
+  downloadId?: string | undefined;
+  manifest: RetainedReleaseManifest;
+}>;
+
+const pause = (attempt: number) =>
+  new Promise((resolve) => setTimeout(resolve, RETRY_MS * attempt));
+
+/**
+ * Go's owner of an update from its release to the offer to restart. The desktop
+ * says what to do and where the tools of the running application are; Go does it,
+ * one piece of work after another. A core that is gone throws: what it left is
+ * judged by the core of the next start.
+ */
+export class UpdateDelivery {
+  constructor(
+    private core: Core,
+    private readonly root: string,
+    private readonly image: () => Promise<ReleaseDeliveryImage>,
+  ) {}
+
+  /** The core that replaced a lost one takes the work from here on. */
+  over(core: Core): void {
+    this.core = core;
+  }
+
+  /** Gives up what is on the network, for good. A package is judged to its end. */
+  cancel(): void {
+    // A core that cannot be told is gone, and its work with it.
+    void once(this.core, "release.delivery.cancel", {}).catch(() => undefined);
+  }
+
+  async find(
+    installed: Readonly<{ version: string; buildVersion: string }>,
+    channel: "stable" | "owner-beta",
+  ): Promise<Delivered<{ manifest: ReleaseManifest; notes?: string } | null>> {
+    const found = await this.run<ReleaseDeliveryFound>("find", {
+      version: installed.version,
+      buildVersion: installed.buildVersion,
+      channel,
+    });
+    if (!found.ok) return found;
+    const { manifest, notes } = found.value;
+    return {
+      ok: true,
+      value:
+        manifest === undefined
+          ? null
+          : {
+              // Go admitted every field of it, and the wire is its own.
+              manifest: manifest as unknown as ReleaseManifest,
+              ...(notes ? { notes } : {}),
+            },
+    };
+  }
+
+  async download(
+    buildId: string,
+    progress?: DeliveryProgress,
+  ): Promise<Delivered<ReleaseDeliveryStaged>> {
+    return this.run(
+      "download",
+      { buildId, image: await this.image() },
+      progress,
+    );
+  }
+
+  /** Offers the package that download returned. */
+  retain(handle: string): Promise<Delivered<unknown>> {
+    return this.run("retain", { handle });
+  }
+
+  /** Unpacks a kept archive again and judges it. It stays until discard. */
+  async verify(
+    archive: KeptArchive,
+  ): Promise<Delivered<ReleaseDeliveryOpened>> {
+    return this.run("verify", { ...kept(archive), image: await this.image() });
+  }
+
+  discard(handle: string): Promise<Delivered<unknown>> {
+    return this.run("discard", { handle });
+  }
+
+  reclaim(archive: KeptArchive): Promise<Delivered<unknown>> {
+    return this.run("reclaim", kept(archive));
+  }
+
+  /** The cleanup of a start. Only the one owner of the profile asks for it. */
+  cleanup(): Promise<Delivered<ReleaseDeliveryCleaned>> {
+    return this.run("cleanup", {});
+  }
+
+  /** Ends a download that an ended process left behind. */
+  reconcile(): Promise<Delivered<unknown>> {
+    return this.run("reconcile", {});
+  }
+
+  private async run<T>(
+    kind: keyof typeof results,
+    body: Json,
+    progress?: DeliveryProgress,
+  ): Promise<Delivered<T>> {
+    const { core } = this;
+    const begun = await this.begin(core, { kind, root: this.root, body });
+    let stage: string | undefined;
+    for (;;) {
+      const state = await this.wait(core, begun);
+      if (state.state === "failed")
+        return {
+          ok: false,
+          code: state.code ?? "UPDATE_STAGING_OUTCOME_UNKNOWN",
+          unknown: state.unknown !== false || state.code === undefined,
+          ...(state.reason ? { reason: state.reason } : {}),
+          ...(state.retryAt ? { retryAt: Number(state.retryAt) } : {}),
+        };
+      if (state.state === "done") {
+        if (!validate(results[kind], state.result)) throw unanswered();
+        return { ok: true, value: state.result as T };
+      }
+      if (state.stage === "transferring")
+        progress?.({
+          stage: "transferring",
+          receivedBytes: Number(state.receivedBytes ?? 0),
+        });
+      else if (state.stage === "verifying" && stage !== "verifying")
+        progress?.({ stage: "verifying" });
+      stage = state.stage;
+    }
+  }
+
+  private async begin(core: Core, body: Json): Promise<string> {
+    const outcome = await once(core, "release.delivery.begin", body);
+    if (
+      outcome?.status !== "ok" ||
+      !validate("ReleaseDeliveryBegun", outcome.data)
+    )
+      throw unanswered();
+    return (outcome.data as { work: string }).work;
+  }
+
+  private async wait(core: Core, work: string): Promise<ReleaseDeliveryState> {
+    for (let refused = 0; ;) {
+      let outcome: Outcome | null;
+      try {
+        outcome = await sent(core, "release.delivery.wait", {
+          work,
+          deadlineMillis: String(Date.now() + WAIT_MS),
+        });
+      } catch (error) {
+        // An answer that is late, after this Mac slept, is asked for again.
+        if (
+          !(error instanceof BridgeError) ||
+          error.state !== "unknown" ||
+          error.code !== "response_timeout"
+        )
+          throw error;
+        outcome = null;
+      }
+      if (
+        outcome?.status === "ok" &&
+        validate("ReleaseDeliveryState", outcome.data)
+      )
+        return outcome.data as ReleaseDeliveryState;
+      // A deadline that passed on its way is refused, and nothing else is.
+      if (outcome !== null && ++refused >= ATTEMPTS) throw unanswered();
+      await pause(1 + refused);
+    }
+  }
+}
+
+const results = {
+  find: "ReleaseDeliveryFound",
+  download: "ReleaseDeliveryStaged",
+  retain: "Empty",
+  verify: "ReleaseDeliveryOpened",
+  discard: "Empty",
+  reclaim: "Empty",
+  cleanup: "ReleaseDeliveryCleaned",
+  reconcile: "Empty",
+} as const;
+
+const kept = ({ handle, downloadId, manifest }: KeptArchive) => ({
+  handle,
+  ...(downloadId === undefined ? {} : { downloadId }),
+  manifest: manifest as unknown as Json,
+});
+
+const unanswered = () => new BridgeError("unknown", "update_delivery_lost");
+
+/** An effect that runs at most once; null when Go never had room for it. */
+async function once(core: Core, method: string, body: Json) {
+  const operationId = randomUUID();
+  for (let attempt = 1; ; attempt++) {
+    const outcome = await sent(core, method, body, { operationId });
+    if (outcome !== null || attempt >= ATTEMPTS) return outcome;
+    await pause(attempt);
+  }
+}
+
+/** Null for a request that was refused for want of room: it did not run. */
+async function sent(
+  core: Core,
+  method: string,
+  body: Json,
+  options: Readonly<{ operationId?: string }> = {},
+): Promise<Outcome | null> {
+  try {
+    const outcome = await core.request(method, body, {
+      ...options,
+      timeoutMs: REPLY_MS,
+    });
+    return outcome.status === "unavailable" &&
+      outcome.code === "handler_backpressure"
+      ? null
+      : outcome;
+  } catch (error) {
+    if (error instanceof RequestNotSentError && error.code === "backpressure")
+      return null;
+    throw error;
+  }
+}

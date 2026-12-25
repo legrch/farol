@@ -386,7 +386,11 @@ export class UpdateDriver {
   constructor(
     private readonly client: Pick<Client, "request">,
     private readonly ports: InstalledUpdaterPorts,
+    // Told of the core of this lifetime, whose methods the ports use too.
+    private readonly over: (client: Pick<Client, "request">) => void = () =>
+      undefined,
   ) {
+    over(client);
     this.automatic = ports.readAutomaticUpdatePreference
       ? {
           status: "blocked",
@@ -606,7 +610,7 @@ export class UpdateDriver {
   successor(client: Pick<Client, "request">): UpdateDriver | null {
     if (!this.succeeds || this.isClosing()) return null;
     this.succeeds = false;
-    const next = new UpdateDriver(client, this.ports);
+    const next = new UpdateDriver(client, this.ports, this.over);
     next.limit = this.limit;
     return next;
   }

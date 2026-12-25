@@ -6,6 +6,7 @@ import {
   behindSaveMillis,
   Client,
   ReadExpiredError,
+  engineEnvironment,
   spawnCore,
   type NativeCoreLaunch,
   type BackendLifecycleObservation,
@@ -812,6 +813,19 @@ describe("inherited Shell startup metadata", () => {
     };
     return { ...f, native, pipe };
   }
+  it("starts the engine without another trust store", () => {
+    const given = {
+      PATH: "/bin",
+      TZ: "Europe/Lisbon",
+      SSL_CERT_FILE: "/other.pem",
+      SSL_CERT_DIR: "/other",
+    };
+    expect(engineEnvironment(given)).toEqual({
+      PATH: "/bin",
+      TZ: "Europe/Lisbon",
+    });
+    expect(given.SSL_CERT_FILE).toBe("/other.pem");
+  });
   it("copies bytes to descriptor 3 once, before the same child handshake", async () => {
     const f = setup();
     const chunks: Buffer[] = [];
@@ -828,6 +842,7 @@ describe("inherited Shell startup metadata", () => {
     expect(Buffer.concat(chunks).toString()).toBe("synthetic startup metadata");
     expect(vi.mocked(spawn).mock.calls[0]?.[1]).toContain("--shell-support-fd");
     expect(vi.mocked(spawn).mock.calls[0]?.[2]).toEqual({
+      env: engineEnvironment(process.env),
       stdio: ["pipe", "pipe", "pipe", "pipe"],
     });
     expect(JSON.stringify(vi.mocked(spawn).mock.calls)).not.toContain(
@@ -858,6 +873,7 @@ describe("inherited Shell startup metadata", () => {
       "3",
     ]);
     expect(vi.mocked(spawn).mock.calls[0]![2]).toEqual({
+      env: engineEnvironment(process.env),
       stdio: ["pipe", "pipe", "pipe", "pipe"],
     });
     await client.close();
@@ -1296,7 +1312,10 @@ describe("native backend launch binding", () => {
         "--store-mode",
         "open",
       ],
-      { stdio: ["pipe", "pipe", "pipe"] },
+      {
+        env: engineEnvironment(process.env),
+        stdio: ["pipe", "pipe", "pipe"],
+      },
     );
     expect(profile.close).not.toHaveBeenCalled();
     await client.close();
@@ -1464,6 +1483,7 @@ describe("optional trusted Codex read launch", () => {
           "/app/tmp",
         ]);
       expect(vi.mocked(spawn).mock.calls[0]![2]).toEqual({
+        env: engineEnvironment(process.env),
         stdio: ["pipe", "pipe", "pipe"],
       });
       await client.close();

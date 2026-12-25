@@ -1,0 +1,248 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ReleaseManifest } from "../../../src/modules/release/domain/github";
+import { BridgeError, RequestNotSentError } from "../bridge/errors.ts";
+import { validate, type Json, type Outcome } from "../bridge/wire.ts";
+import { UpdateDelivery } from "./delivery";
+
+const digest = "a".repeat(64);
+const id = "c".repeat(32);
+const manifest = { version: "0.5.35" } as ReleaseManifest;
+const image = { extractor: "/x", verifier: "/v", node: "/n" };
+
+type Answer = Outcome | Error;
+const ok = (data: unknown): Outcome => ({ status: "ok", data }) as Outcome;
+const state = (fields: object) => ok(fields);
+const done = (result: unknown) => state({ state: "done", result });
+
+/** A core whose waits answer one after another; every request is kept. */
+function core(waits: Answer[], begins: Answer[] = []) {
+  const requests: { method: string; body: Json; operationId?: string }[] = [];
+  const request = vi.fn(
+    async (
+      method: string,
+      body: Json,
+      options: { operationId?: string } = {},
+    ) => {
+      requests.push({
+        method: method.replace("release.delivery.", ""),
+        body,
+        ...options,
+      });
+      const next =
+        method === "release.delivery.wait"
+          ? waits.shift()
+          : method === "release.delivery.begin"
+            ? (begins.shift() ?? ok({ work: "w1" }))
+            : ok({});
+      if (!next) throw new BridgeError("unavailable", "backend_unavailable");
+      if (next instanceof Error) throw next;
+      return next;
+    },
+  );
+  return {
+    request,
+    requests,
+    begun: () => requests.filter(({ method }) => method === "begin"),
+  };
+}
+
+const over = (served: ReturnType<typeof core>) =>
+  new UpdateDelivery(served, "/p/installed-updates", async () => image);
+
+beforeEach(() => void vi.useFakeTimers({ shouldAdvanceTime: true }));
+afterEach(() => void vi.useRealTimers());
+
+describe("the update that Go brings in", () => {
+  it("sends every kind of work in its own shape", async () => {
+    const shapes: Record<string, string> = {
+      find: "ReleaseDeliveryFind",
+      download: "ReleaseDeliveryDownload",
+      retain: "ReleaseDeliveryHandle",
+      discard: "ReleaseDeliveryHandle",
+      verify: "ReleaseDeliveryPackage",
+      reclaim: "ReleaseDeliveryPackage",
+      cleanup: "Empty",
+      reconcile: "Empty",
+    };
+    const served = core([
+      done({ complete: true, incomplete: false, kept: 0 }),
+      done({}),
+      done({ manifest, notes: "notes" }),
+      done({ handle: "/h", downloadId: id }),
+      done({}),
+      done({ app: "/a" }),
+      done({}),
+      done({}),
+    ]);
+    const delivery = over(served);
+    expect(await delivery.cleanup()).toEqual({
+      ok: true,
+      value: { complete: true, incomplete: false, kept: 0 },
+    });
+    await delivery.reconcile();
+    expect(
+      await delivery.find({ version: "0.5.34", buildVersion: "89" }, "stable"),
+    ).toEqual({ ok: true, value: { manifest, notes: "notes" } });
+    expect(await delivery.download(digest)).toEqual({
+      ok: true,
+      value: { handle: "/h", downloadId: id },
+    });
+    await delivery.retain("/h");
+    const archive = { handle: "/h", downloadId: id, manifest };
+    expect(await delivery.verify(archive)).toEqual({
+      ok: true,
+      value: { app: "/a" },
+    });
+    await delivery.discard("/h");
+    await delivery.reclaim({ handle: "/h", manifest });
+    expect(served.begun().map(({ body }) => (body as { kind: string }).kind))
+      // Each kind once, in the order asked for.
+      .toEqual([
+        "cleanup",
+        "reconcile",
+        "find",
+        "download",
+        "retain",
+        "verify",
+        "discard",
+        "reclaim",
+      ]);
+    for (const { body, operationId } of served.begun()) {
+      const { kind, body: inner } = body as { kind: string; body: unknown };
+      expect(operationId).toBeTruthy();
+      expect(validate("ReleaseDeliveryBegin", body), kind).toBe(true);
+      expect(validate(shapes[kind]!, inner), kind).toBe(true);
+    }
+  });
+
+  it("says that there is no update", async () => {
+    expect(
+      await over(core([done({})])).find(
+        { version: "0.5.34", buildVersion: "89" },
+        "owner-beta",
+      ),
+    ).toEqual({ ok: true, value: null });
+  });
+
+  it("follows a download to its end", async () => {
+    const running = (stage: string, receivedBytes: string) =>
+      state({ state: "running", stage, receivedBytes });
+    const progress = vi.fn();
+    await over(
+      core([
+        state({ state: "running" }),
+        running("transferring", "1"),
+        running("transferring", "9"),
+        running("verifying", "9"),
+        running("verifying", "9"),
+        done({ handle: "/h", downloadId: id }),
+      ]),
+    ).download(digest, progress);
+    expect(progress.mock.calls.map(([told]) => told)).toEqual([
+      { stage: "transferring", receivedBytes: 1 },
+      { stage: "transferring", receivedBytes: 9 },
+      { stage: "verifying" },
+    ]);
+  });
+
+  it("keeps what Go says of a failure", async () => {
+    const failed = (fields: object) =>
+      over(core([state({ state: "failed", ...fields })])).reconcile();
+    expect(
+      await failed({
+        code: "UPDATE_RATE_LIMITED",
+        unknown: false,
+        reason: "http_status",
+        retryAt: "1700",
+      }),
+    ).toEqual({
+      ok: false,
+      code: "UPDATE_RATE_LIMITED",
+      unknown: false,
+      reason: "http_status",
+      retryAt: 1700,
+    });
+    // A failure that does not say it is known is not.
+    expect(await failed({ code: "UPDATE_DISK_FULL" })).toMatchObject({
+      unknown: true,
+    });
+    expect(await failed({ unknown: false })).toEqual({
+      ok: false,
+      code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
+      unknown: true,
+    });
+  });
+
+  it("asks again where nothing ran or only the answer was late", async () => {
+    const busy = {
+      status: "unavailable",
+      code: "handler_backpressure",
+    } as Outcome;
+    const served = core(
+      [
+        busy,
+        new RequestNotSentError(),
+        new BridgeError("unknown", "response_timeout"),
+        { status: "refused", code: "invalid_ingress_request" } as Outcome,
+        done({}),
+      ],
+      [busy, new RequestNotSentError(), ok({ work: "w2" })],
+    );
+    expect(await over(served).discard("/h")).toMatchObject({ ok: true });
+    // One work, whatever it took to ask for it.
+    expect(
+      new Set(served.begun().map(({ operationId }) => operationId)).size,
+    ).toBe(1);
+    expect(served.requests.at(-1)?.body).toMatchObject({ work: "w2" });
+  });
+
+  it("never begins twice after an answer was lost", async () => {
+    const served = core([], [new BridgeError("unknown", "response_timeout")]);
+    await expect(over(served).discard("/h")).rejects.toThrow(
+      "response_timeout",
+    );
+    expect(served.begun()).toHaveLength(1);
+  });
+
+  it.each([
+    ["a core that is gone", []],
+    ["a work Go does not know", Array<Answer>(9).fill({ status: "refused" })],
+    ["a result of another kind", [done({ app: 7 })]],
+  ])("throws for %s", async (_name, waits) => {
+    await expect(
+      over(core(waits as Answer[])).verify({ handle: "/h", manifest }),
+    ).rejects.toThrow(BridgeError);
+  });
+
+  it("works over the core that replaced a lost one", async () => {
+    const lost = core([]);
+    const next = core([done({})]);
+    const delivery = over(lost);
+    await expect(delivery.reconcile()).rejects.toThrow();
+    delivery.over(next);
+    expect(await delivery.reconcile()).toMatchObject({ ok: true });
+    expect(lost.begun()).toHaveLength(1);
+  });
+
+  it("cancels without waiting, whether or not a core hears it", async () => {
+    const served = core([]);
+    over(served).cancel();
+    expect(served.requests).toEqual([
+      expect.objectContaining({
+        method: "cancel",
+        operationId: expect.any(String),
+      }),
+    ]);
+    // One refused for want of room is told again, or the download would go on.
+    served.request.mockRejectedValueOnce(new RequestNotSentError());
+    over(served).cancel();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(served.requests).toHaveLength(2);
+    served.request.mockRejectedValueOnce(
+      new BridgeError("unavailable", "backend_unavailable"),
+    );
+    over(served).cancel();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(served.requests).toHaveLength(2);
+  });
+});
