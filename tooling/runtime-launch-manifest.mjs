@@ -326,14 +326,15 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "computer.go-watchdog",
-      "apps/engine/modules/computer/infra/process/watchdog_darwin.go",
-      "nativeWatchdogHost.Start",
+      "apps/engine/modules/computer/infra/process/spawn.go",
+      "startWatchdog",
       "go.Command",
-      "selection.Executable.Path",
-      "app-bundled-electron",
+      "path",
+      "app-owned-go-executable",
+      ["farol-backend"],
     ),
-    // The watchdog as a mode of this application's own binary: it starts the one
-    // confined command that the engine prepared.
+    // That watchdog, a mode of the same binary, starts the one confined command
+    // that the engine prepared.
     launch(
       "computer.go-watchdog-command",
       "apps/engine/modules/computer/infra/process/anchor.go",

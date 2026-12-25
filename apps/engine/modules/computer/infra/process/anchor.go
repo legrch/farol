@@ -22,9 +22,6 @@ import (
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
-// WatchdogCommand is the engine's closed mode that runs Watchdog.
-const WatchdogCommand = "shell-watchdog"
-
 const (
 	// watchdogDescriptor is the watchdog's end of the engine's socket pair.
 	watchdogDescriptor = 3

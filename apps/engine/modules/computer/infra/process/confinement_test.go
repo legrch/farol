@@ -633,14 +633,11 @@ func bundleFixtureCPU(t *testing.T) platformFixture {
 	bundle := ProtectedBundle{"/Users/owner/Applications/Farol.app", authority.RootIdentity{Device: "1", Inode: "42"}}
 	// Match the accepted package placement while retaining explicit fake facts.
 	backendFacts := f.facts.files[f.descriptor.Backend.Path]
-	watchdogFacts := f.facts.files[f.descriptor.Watchdog.Path]
 	f.descriptor.Backend.Path = bundle.Path + "/Contents/Resources/app/farol-backend"
-	f.descriptor.Watchdog.Path = bundle.Path + "/Contents/Frameworks/Electron Runtime.app/Contents/MacOS/Electron"
-	backendFacts.path, watchdogFacts.path = f.descriptor.Backend.Path, f.descriptor.Watchdog.Path
-	f.facts.files[backendFacts.path], f.facts.files[watchdogFacts.path] = backendFacts, watchdogFacts
+	backendFacts.path = f.descriptor.Backend.Path
+	f.facts.files[backendFacts.path] = backendFacts
 	f.facts.backendPath = backendFacts.path
-	f.watchdog.Executable = f.descriptor.Watchdog
-	f.policy.ProtectedImages = []ExecutablePin{f.descriptor.Backend, f.descriptor.Watchdog}
+	f.policy.ProtectedImages = []ExecutablePin{f.descriptor.Backend}
 	f.descriptor.ProtectedBundle = cloneProtectedBundle(&bundle)
 	f.policy.ProtectedBundle = cloneProtectedBundle(&bundle)
 	f.facts.directories[bundle.Path] = platformDirectoryFacts{bundle.Path, "apfs", dataVolumePath, bundle.Identity, true, false, ""}
@@ -743,15 +740,11 @@ func TestProtectedBundleRejectsInvalidSelectionsAndSupport(t *testing.T) {
 	if validSelection(f.policy) {
 		t.Fatal("legacy bundle selection accepted")
 	}
-	for _, which := range []string{"backend", "watchdog"} {
+	for _, outside := range []string{"-sibling/backend", ""} {
 		f := bundleFixtureCPU(t)
-		if which == "backend" {
-			f.descriptor.Backend.Path = f.descriptor.ProtectedBundle.Path + "-sibling/backend"
-		} else {
-			f.descriptor.Watchdog.Path = f.descriptor.ProtectedBundle.Path
-		}
+		f.descriptor.Backend.Path = f.descriptor.ProtectedBundle.Path + outside
 		if validPlatformSupport(f.descriptor) {
-			t.Fatal("component outside bundle accepted", which)
+			t.Fatal("backend outside bundle accepted", f.descriptor.Backend.Path)
 		}
 	}
 }
@@ -768,7 +761,7 @@ func TestProtectedBundleFrozenAndIncludedInPolicyReservationAndSupport(t *testin
 		t.Fatal(err)
 	}
 	strategy := f.strategy(t)
-	selected, err := strategy.Select(context.Background(), f.policy, f.original, f.watchdog)
+	selected, err := strategy.Select(context.Background(), f.policy, f.original)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -826,7 +819,7 @@ func TestProtectedBundleFrozenAndIncludedInPolicyReservationAndSupport(t *testin
 	// Nil remains the existing individually pinned class and selection shape.
 	legacy := platformFixtureCPU(t)
 	strategyNil := legacy.strategy(t)
-	if _, err := strategyNil.Select(context.Background(), legacy.policy, legacy.original, legacy.watchdog); err != nil {
+	if _, err := strategyNil.Select(context.Background(), legacy.policy, legacy.original); err != nil {
 		t.Fatal("nil class lost", err)
 	}
 }
@@ -849,7 +842,7 @@ func TestProtectedBundlePlatformRejectsCrossedBindingsAndPhysicalDrift(t *testin
 			case "pins-missing":
 				f.policy.ProtectedImages = nil
 			}
-			if selected, err := strategy.Select(context.Background(), f.policy, f.original, f.watchdog); err == nil || selected != nil {
+			if selected, err := strategy.Select(context.Background(), f.policy, f.original); err == nil || selected != nil {
 				t.Fatal("crossed protection accepted")
 			}
 		})
@@ -883,9 +876,9 @@ func TestProtectedBundlePlatformRejectsCrossedBindingsAndPhysicalDrift(t *testin
 		})
 	}
 	f := bundleFixtureCPU(t)
-	value := f.facts.files[f.descriptor.Watchdog.Path]
+	value := f.facts.files[f.descriptor.Backend.Path]
 	value.identity.Device = "2"
-	f.facts.files[f.descriptor.Watchdog.Path] = value
+	f.facts.files[f.descriptor.Backend.Path] = value
 	if _, err := newRootScopedPlatformStrategy(context.Background(), f.descriptor, f.clock, f.facts); err == nil {
 		t.Fatal("bundle component on another device accepted")
 	}
@@ -965,7 +958,7 @@ func TestProtectedBundleUsesExistingWatchdogReservationAndRelease(t *testing.T) 
 			template := copyCommand(pf.original)
 			template.Binding, template.Confinement = nil, nil
 			template.Args, template.Input = nil, nil
-			preparer, err := NewRootScopedSupervisedPreparer("cli", template, pf.policy, pf.strategy(t), pf.watchdog, context.Background(), f.clock)
+			preparer, err := NewRootScopedSupervisedPreparer("cli", template, pf.policy, pf.strategy(t), context.Background(), f.clock)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -1067,6 +1060,10 @@ func TestProtectedBundleSelectionDigestAndOriginalDeadline(t *testing.T) {
 // Unapproved user Git config now selects /dev/null and scratch XDG config. This
 // intentionally changes the invocation/selection digest, not the profile or
 // support digests. The frozen selection below includes that narrower environment.
+// All three changed once more when the engine's image became its own watchdog: the
+// support lost the helper pin and the source digest, and the profile lost the
+// write denials for that second image and its parents. In the product the denial of
+// the whole bundle covers both.
 func TestProtectedBundleNilPreservesFrozenBaselineDigests(t *testing.T) {
 	f := platformFixtureCPU(t)
 	if f.policy.UserGitSettings || !slices.Contains(f.original.Environment, "GIT_CONFIG_GLOBAL=/dev/null") ||
@@ -1074,7 +1071,7 @@ func TestProtectedBundleNilPreservesFrozenBaselineDigests(t *testing.T) {
 		t.Fatal("frozen unapproved selection omitted the explicit config restriction")
 	}
 	strategy := f.strategy(t)
-	selected, err := strategy.Select(context.Background(), f.policy, f.original, f.watchdog)
+	selected, err := strategy.Select(context.Background(), f.policy, f.original)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1082,9 +1079,9 @@ func TestProtectedBundleNilPreservesFrozenBaselineDigests(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if plan.digest != "3aee32564e93dfe3948599bf93a5cf7ce105f9622a5111e02a238f8b15c55e9a" ||
-		strategy.Binding().SupportSHA256 != "d4fedcdb8be2faef765b57e849add5738d2e6299b462634ef1d4d4ea2169e84b" ||
-		selected.Binding().SelectionSHA256 != "684537ecc4ae70c14274fccb7e501c2e3ef32e2d33d9242b8744407788ed3794" {
+	if plan.digest != "1229257beb2a4b48058c4e0187e194407c9f1991c82017d8eec0285dc8f004f2" ||
+		strategy.Binding().SupportSHA256 != "bffc1d66d8c42bb0fc587deb5d3116649f920ea8fd8efd8ac18db96cec78849b" ||
+		selected.Binding().SelectionSHA256 != "e31946aab4606f5ddf2a4896d97999a27957f411d88f970ed856ab7e6a4aefe7" {
 		t.Fatalf("nil bundle altered frozen baseline digests: profile=%s support=%s selection=%s", plan.digest, strategy.Binding().SupportSHA256, selected.Binding().SelectionSHA256)
 	}
 }

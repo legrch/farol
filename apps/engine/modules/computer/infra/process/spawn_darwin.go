@@ -129,3 +129,14 @@ func pinnedExecutable(pin ExecutablePin) (*os.File, error) {
 	}
 	return file, nil
 }
+
+type nativeWatchdogHost struct{}
+
+func (nativeWatchdogHost) Start(ctx context.Context, engine ExecutablePin, cwd string, check func() error) (watchdogProcess, watchdogChannel, error) {
+	image, err := pinnedExecutable(engine)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer image.Close() // Retain measured bytes through the single helper start.
+	return startWatchdog(ctx, engine.Path, cwd, check)
+}

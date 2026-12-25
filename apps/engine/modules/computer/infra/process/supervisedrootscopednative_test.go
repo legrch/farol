@@ -20,11 +20,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
-// One fresh, disposable compiler/transport witness. The SAME Node resource,
-// retained helper/socket, decoder and Child supervise a root-scoped Bash command.
-// No public constructor, permissive Qualification, production activation or
-// descendant settlement. Select ONLY this test under a fresh native-lane grant;
-// never use it to replay TestNativeWatchdogTransport's historical failed attempt.
+// One fresh, disposable compiler/transport witness: this test binary as the
+// watchdog, started from its own measured pin as production does, the engine's
+// decoder and Child supervise a root-scoped Bash command. No public constructor,
+// permissive Qualification, production activation or descendant settlement.
+// Select ONLY this test under a fresh native-lane grant.
 func TestNativeRootScopedSupervisorBash(t *testing.T) {
 	nativeRootScopedSupervisorBash(t, false)
 }
@@ -37,16 +37,15 @@ func TestNativeRootScopedPinnedSleepCancellation(t *testing.T) {
 }
 
 func nativeRootScopedSupervisorBash(t *testing.T, cancelSleep bool) {
-	selection := nativeWatchdogResource(t) // One explicit pinned resource export.
 	base, err := os.MkdirTemp("/private/tmp", "farol-supervised-bash-")
 	if err != nil {
 		t.Fatal(err)
 	}
 	accepted := false
 	var scratch string
-	var f *nativeWatchdogFixture
+	var f *watchdogTransport
 	t.Cleanup(func() {
-		// Registered before nativeWatchdogStart: its exact IPC/Wait cleanup runs
+		// Registered before newWatchdogTransport: its exact IPC/Wait cleanup runs
 		// first. A partial snapshot is evidence, never completion or permission
 		// to signal a PID, retry dispatch, or remove an unresolved synthetic tree.
 		if !accepted || t.Failed() {
@@ -81,31 +80,25 @@ func nativeRootScopedSupervisorBash(t *testing.T, cancelSleep bool) {
 			}
 		}
 	})
-	must := func(err error) {
-		t.Helper()
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
 	scratch, err = os.MkdirTemp("/private/tmp", "farol-supervised-bash-scratch-")
-	must(err)
+	must(t, err)
 	identity := func(path string) authority.RootIdentity {
 		t.Helper()
 		info, err := os.Lstat(path)
-		must(err)
+		must(t, err)
 		id := info.Sys().(*syscall.Stat_t)
 		return authority.RootIdentity{Device: strconv.FormatUint(uint64(id.Dev), 10), Inode: strconv.FormatUint(id.Ino, 10)}
 	}
 	hash := func(path string) string {
 		t.Helper()
 		data, err := os.ReadFile(path)
-		must(err)
+		must(t, err)
 		sum := sha256.Sum256(data)
 		return hex.EncodeToString(sum[:])
 	}
 	root, home := filepath.Join(base, "project"), filepath.Join(base, "home")
 	for _, dir := range []string{root, home} {
-		must(os.Mkdir(dir, 0700))
+		must(t, os.Mkdir(dir, 0700))
 	}
 	s, command := rootScopedFixture(t)
 	s.RootVolumeOnly = true
@@ -114,9 +107,9 @@ func nativeRootScopedSupervisorBash(t *testing.T, cancelSleep bool) {
 	s.Executables = []ExecutablePin{{Path: "/bin/bash", SHA256: hash("/bin/bash")}}
 	if cancelSleep {
 		raw, err := os.ReadFile("../../../../../../tooling/shell-platform.json")
-		must(err)
+		must(t, err)
 		var declaration struct{ Executables []ExecutablePin }
-		must(json.Unmarshal(raw, &declaration))
+		must(t, json.Unmarshal(raw, &declaration))
 		found := false
 		for _, pin := range declaration.Executables {
 			if pin.Path == "/bin/sleep" {
@@ -154,7 +147,7 @@ exit 7
 	command.Input, command.Write = nil, false
 	command.Environment = seatbeltEnvironment(s, false)
 	plan, err := compileSeatbelt(s, command)
-	must(err)
+	must(t, err)
 	if len(plan.roots) != 1 || !hasParameterRule(plan, "allow file-read*", "subpath", root) ||
 		hasParameterRule(plan, "allow file-read*", "subpath", home) ||
 		hasParameterRule(plan, "allow file-read*", "subpath", base) ||
@@ -168,14 +161,13 @@ exit 7
 	}
 	// All retained files are synthetic. Keep the exact profile and expected
 	// bytes outside the command root if an assertion or native outcome is unknown.
-	must(os.WriteFile(filepath.Join(base, "profile.sb"), []byte(plan.source), 0600))
-	must(os.WriteFile(filepath.Join(base, "stdout.expected"), wantOut, 0600))
-	must(os.WriteFile(filepath.Join(base, "stderr.expected"), wantErr, 0600))
+	must(t, os.WriteFile(filepath.Join(base, "profile.sb"), []byte(plan.source), 0600))
+	must(t, os.WriteFile(filepath.Join(base, "stdout.expected"), wantOut, 0600))
+	must(t, os.WriteFile(filepath.Join(base, "stderr.expected"), wantErr, 0600))
 
-	f = nativeWatchdogStart(t, selection) // Existing 12s bound + 2s IPC-only cleanup.
-	f.observed.mutex.Lock()
-	f.observed.supervisor = processsvc.SupervisorRunning
-	f.observed.mutex.Unlock()
+	f = newWatchdogTransport(t, func(ctx context.Context, image, directory string, check func() error) (watchdogProcess, watchdogChannel, error) {
+		return nativeWatchdogHost{}.Start(ctx, ExecutablePin{Path: image, SHA256: hash(image)}, directory, check)
+	})
 	deadline, _ := f.ctx.Deadline()
 	args := append(append(append([]string(nil), plan.arguments...), command.Executable), command.Args...)
 	prepare := watchdogPrepare{Type: "prepare", ID: f.child.id, Executable: seatbeltExecutable,
@@ -185,77 +177,69 @@ exit 7
 		prepare.Environment[name] = value
 	}
 	rawPrepare, err := json.MarshalIndent(prepare, "", "  ")
-	must(err)
-	must(os.WriteFile(filepath.Join(base, "prepare-snapshot.json"), rawPrepare, 0600))
+	must(t, err)
+	must(t, os.WriteFile(filepath.Join(base, "prepare-snapshot.json"), rawPrepare, 0600))
 	t.Logf("one confined supervised Bash attempt: tree=%s scratch=%s bashSHA256=%s mechanismSHA256=%s profileSHA256=%s helperPID=%d correlation=%s",
-		base, scratch, command.ExecutableSHA256, s.MechanismSHA256, plan.digest, f.retained.Pid, f.child.id)
+		base, scratch, command.ExecutableSHA256, s.MechanismSHA256, plan.digest, f.command.Process.Pid, f.child.id)
 	if err := f.child.send(f.ctx, prepare); err != nil {
-		f.fail(t, "single confined prepare write", err)
+		t.Fatal("single confined prepare write", err)
 	}
 	if err := f.child.await(f.ctx, f.child.prepared); err != nil {
-		f.fail(t, "original confined prepared frame", err)
+		t.Fatal("original confined prepared frame", err)
 	}
 	if err := f.child.send(f.ctx, watchdogControl{Type: "start", ID: f.child.id}); err != nil {
-		f.fail(t, "single confined release", err)
+		t.Fatal("single confined release", err)
 	}
 	if err := f.child.await(f.ctx, f.child.ready); err != nil {
-		f.fail(t, "original confined ready frame", err)
+		t.Fatal("original confined ready frame", err)
 	}
 	if cancelSleep {
 		for {
 			out, err := f.observed.Read(f.ctx, processsvc.Window{})
 			if err != nil || out.Root != processsvc.RootRunning || out.OutputDrained || out.CancelRequested {
-				f.fail(t, "original sleep readiness/root unavailable; no cancel", err)
+				t.Fatal("original sleep readiness/root unavailable; no cancel", err)
 			}
 			if bytes.Equal(out.Stdout, wantOut) {
 				break
 			}
 			select {
 			case <-f.ctx.Done():
-				f.fail(t, "original sleep readiness deadline; no retry", f.ctx.Err())
+				t.Fatal("original sleep readiness deadline; no retry", f.ctx.Err())
 			case <-time.After(10 * time.Millisecond):
 			}
 		}
 		receipt, err := f.observed.Cancel(f.ctx)
 		if err != nil || receipt == nil || receipt.Status != processsvc.CancelRequested || receipt.Handle != f.observed.Handle() {
-			f.fail(t, "single original confined cancel ACK unavailable; no retry", err)
+			t.Fatal("single original confined cancel ACK unavailable; no retry", err)
 		}
 	}
-	f.settle(t) // Existing exact owning Cmd.Wait witness and decoder/Child closure.
-	observation, err := f.observed.Read(context.Background(), processsvc.Window{})
+	observation := f.ended() // The one Wait, the drained decoder and the group's end.
 	knownExit := observation.ExitCode != nil && *observation.ExitCode == rootCode && observation.ExitSignal == 0
 	if cancelSleep {
 		knownExit = observation.ExitCode == nil && observation.ExitSignal == int(syscall.SIGKILL)
 	}
-	if err != nil || observation.Supervisor != processsvc.SupervisorExited || observation.Root != processsvc.RootExited ||
-		!observation.Waited || !knownExit || !observation.OutputDrained || observation.OutputLimitReached ||
-		observation.CancelRequested != cancelSleep || observation.TimedOut || observation.AuthorityLost ||
-		observation.GroupCleanup != processsvc.CleanupUnverified || observation.DescendantCleanup != processsvc.CleanupUnverified {
-		f.fail(t, "known root/supervisor facts unavailable or cleanup overclaimed", err)
+	if !knownExit || observation.CancelRequested != cancelSleep {
+		t.Fatalf("known root exit unavailable: %+v", observation)
 	}
 	var actual []byte
 	for offset := uint64(0); offset < uint64(len(wantOut)); {
 		page, err := f.observed.Read(context.Background(), processsvc.Window{StdoutOffset: offset})
 		if err != nil || page.StdoutNext <= offset || page.StdoutNext > uint64(len(wantOut)) {
-			f.fail(t, "bounded retained output page unavailable", err)
+			t.Fatal("bounded retained output page unavailable", err)
 		}
 		actual = append(actual, page.Stdout...)
 		offset = page.StdoutNext
 	}
 	if !bytes.Equal(actual, wantOut) || !bytes.Equal(observation.Stderr, wantErr) ||
 		observation.StdoutBytes != uint64(len(wantOut)) || observation.StderrBytes != uint64(len(wantErr)) {
-		f.fail(t, "original drained binary/text output differs", nil)
+		t.Fatal("original drained binary/text output differs")
 	}
 	f.child.mutex.Lock()
 	closed, uncertain := f.child.rootClosed, f.child.uncertain
 	f.child.mutex.Unlock()
 	if !closed || uncertain {
-		f.fail(t, "original root close unknown or promoted to cohort evidence", nil)
-	}
-	f.helperExit(t, true) // Exact helper self-SIGKILL; command root independently exited 7.
-	if _, err := f.child.Wait(); err == nil || f.witness.calls.Load() != 1 {
-		f.fail(t, "repeat decoder Wait reached the original helper", err)
+		t.Fatal("original root close unknown or promoted to cohort evidence")
 	}
 	accepted = true
-	t.Log("known root code, drained binary/text output and original supervisor exit; group/descendants unverified; no production qualification")
+	t.Log("known root code, drained binary/text output and original supervisor exit; original group gone, descendants unverified; no production qualification")
 }

@@ -14,10 +14,7 @@ import { desktopStatePaths } from "./paths";
 
 declare const __FAROL_GO_CORE__: unknown;
 declare const __FAROL_GO_RESOURCES__: unknown;
-declare const __FAROL_GO_SHELL__: {
-  readonly support: unknown;
-  readonly watchdogSourceBase64: string;
-} | null;
+declare const __FAROL_GO_SHELL__: { readonly support: unknown } | null;
 
 // A legacy build has no Go declaration; a Go build never falls back after a
 // failed launch, publication or operation. The builder supplies these
@@ -33,13 +30,7 @@ export function readCompiledDeclarations() {
     compiledGoShell:
       typeof __FAROL_GO_SHELL__ === "undefined" || __FAROL_GO_SHELL__ === null
         ? undefined
-        : {
-            support: __FAROL_GO_SHELL__.support,
-            watchdogSource: Buffer.from(
-              __FAROL_GO_SHELL__.watchdogSourceBase64,
-              "base64",
-            ),
-          },
+        : { support: __FAROL_GO_SHELL__.support },
   };
 }
 

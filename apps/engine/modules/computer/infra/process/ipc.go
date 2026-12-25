@@ -24,8 +24,8 @@ const watchdogChunkLimit = 48 * 1024
 // Allow that fragmentation plus controls, while bounding padded JSON work.
 const watchdogWireLimit = 512 * 1024 * 1024
 
-// Node's existing JSON serialization uses newline-delimited private IPC. These
-// values are resource-specific messages, not another public authority protocol.
+// Newline-delimited JSON over the private socket pair. These values are messages
+// between one engine and its watchdog, not another public authority protocol.
 type watchdogPrepare struct {
 	Type        string            `json:"type"`
 	ID          string            `json:"id"`

@@ -751,7 +751,6 @@ func TestGitRuntimePackagedProfileReusesPathParameters(t *testing.T) {
 	s.ProtectedBundle = &ProtectedBundle{Path: bundle, Identity: authority.RootIdentity{Device: "1", Inode: "55"}}
 	s.ProtectedImages = []ExecutablePin{
 		{Path: bundle + "/Contents/Resources/app/farol-backend", SHA256: strings.Repeat("d", 64)},
-		{Path: bundle + "/Contents/Frameworks/Electron Runtime.app/Contents/MacOS/Electron", SHA256: strings.Repeat("e", 64)},
 	}
 	s.RootVolumeOnly = true
 	command.Executable = "/bin/bash"

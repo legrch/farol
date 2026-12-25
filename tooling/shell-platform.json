@@ -9,7 +9,7 @@
   "compilerInputs": [
     {
       "path": "apps/engine/modules/computer/infra/process/anchor.go",
-      "sha256": "271bda72fda06a812bebe821dd4ef76ef8e320c5fbff338bf2b2d30af3491ad2"
+      "sha256": "d08d7ab60d9e9f8913b053d5bb163508e807f7fb0cbcd1ce3fc76e2ec0f86726"
     },
     {
       "path": "apps/engine/modules/computer/infra/process/audit.go",
@@ -45,7 +45,7 @@
     },
     {
       "path": "apps/engine/modules/computer/infra/process/ipc.go",
-      "sha256": "26e03e5a4b267ff14af9487f26fd50c1be365b767f67eade05e825856d22d9c9"
+      "sha256": "bac8b1acad2e8e90b53f156d589499deeaaaf7b9012c422c5c7f0d70c3d03a9c"
     },
     {
       "path": "apps/engine/modules/computer/infra/process/macho.go",
@@ -81,7 +81,7 @@
     },
     {
       "path": "apps/engine/modules/computer/infra/process/platform.go",
-      "sha256": "e2b075ca921a2ee30cd953aaf7bd7e8af98483262fb50ed7dd7e1045cf618371"
+      "sha256": "3131ae6c842a03c0eed3c8c1d04d21c08ca3ed2dcd9e2a03cb65ed657bf1dd95"
     },
     {
       "path": "apps/engine/modules/computer/infra/process/platform_darwin.go",
@@ -108,27 +108,22 @@
       "sha256": "fbaee291344d7194bd34dbe4b97d9165512e37c2de170f2c6d9e7b88a3ebf8a0"
     },
     {
+      "path": "apps/engine/modules/computer/infra/process/spawn.go",
+      "sha256": "088be0e82c92e0391f0c4a5aedb588a279037c870798601bdeddff17d875b1d4"
+    },
+    {
       "path": "apps/engine/modules/computer/infra/process/spawn_darwin.go",
-      "sha256": "63b1bdb2991aceb835768f1d6bd99912133dea71e6b7c391575daf240b7ff1f0"
+      "sha256": "684d63755215680a7d44c02b020b953eebc4a26fc68e859de5a0d425a80a3f26"
     },
     {
       "path": "apps/engine/modules/computer/infra/process/unsupported.go",
-      "sha256": "cb3eba0024934035d81363a56bff27455601b27ffe3803ccded55ca24e96b686"
+      "sha256": "fae9d45d050ae519935dd2c0e0128e825ab58712915ac34e4d7992b4847a6412"
     },
     {
       "path": "apps/engine/modules/computer/infra/process/watchdog.go",
-      "sha256": "60028c661edb8dc7dfb909ceaccf85eeecb6d5a1f5ed1da7479dcdd325c68ca6"
-    },
-    {
-      "path": "apps/engine/modules/computer/infra/process/watchdog_darwin.go",
-      "sha256": "f48e73862cce4078d4533da080519e6eed6b266d54d650bd021a6264007b0856"
+      "sha256": "72e9276da0f230877990ccc2c3cab63d8426468f26ba99ee2fa9d8634f896729"
     }
   ],
-  "watchdogSource": {
-    "path": "src/modules/computer/infra/native/watchdog.ts",
-    "fileSHA256": "fd9ab143f959faece257ce9d2cdc1b862a0585c41ce41e3d5750ffc2cb1ec5f9",
-    "sourceSHA256": "48c1f613543ab960ac712f4718b83eb9732a81db9f678ee6e4f5a7b3877dc1a1"
-  },
   "mechanism": {
     "path": "/usr/bin/sandbox-exec",
     "sha256": "58839ef01b4eef8aac0d2aa8f9d1c074ae45aafe3533965b030672450064acc8"
@@ -185,7 +180,6 @@
       "sha256": "e58a03fdaa8f8016ed4ab361ae24aa41067bf729085b231cb22412e31a7bd846"
     }
   ],
-  "watchdogSHA256": "ad321e34b2795d1910ff1a24f2b4249269f556dc7184ea64f353a851339f1582",
   "runtime": {
     "version": "44.4.2",
     "treeDigestVersion": "farol.tree-digest/v2",

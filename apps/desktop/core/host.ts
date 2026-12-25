@@ -74,7 +74,6 @@ import {
 } from "./drain.ts";
 import {
   refuseInvalidFreshLaunch,
-  refuseInvalidShellSource,
   refuseMissingShellResources,
   refuseUnconfirmedPreviousDrain,
   shellAppRoot,
@@ -105,12 +104,7 @@ export type DesktopCoreSelection = Readonly<{
   compiledResources?: unknown;
   // Optional, independently qualified builder input. A runtime file, renderer
   // value, or successful measurement cannot supply this release selection.
-  compiledShell?:
-    | Readonly<{
-        support: unknown;
-        watchdogSource: Uint8Array;
-      }>
-    | undefined;
+  compiledShell?: Readonly<{ support: unknown }> | undefined;
   // Captured before the new host writes its run marker. Only the exact prior
   // host's confirmed drain can clear that marker; Go terminal bytes cannot.
   previousHostDrainConfirmed: boolean;
@@ -764,18 +758,14 @@ export async function startDesktopGoCore(
   const settings = selection.settings();
   const artifact = readDesktopCoreDeclaration(selection.artifactRoot, expected);
   // Capture trusted inputs before yielding to resource IO. The support parser
-  // freezes its copy; the source copy cannot be changed by the caller later.
+  // freezes its copy, which the caller cannot change later.
   const selectedShell = selection.compiledShell;
-  refuseInvalidShellSource(selectedShell);
   const shell = selectedShell
-    ? {
-        support: bindShellSupportDeclaration(
-          selectedShell.support,
-          selectedShell.support,
-          expected,
-        ),
-        source: Buffer.from(selectedShell.watchdogSource),
-      }
+    ? bindShellSupportDeclaration(
+        selectedShell.support,
+        selectedShell.support,
+        expected,
+      )
     : undefined;
   refuseMissingShellResources(shell !== undefined, selection.compiledResources);
   const qualificationDeadline =
@@ -802,7 +792,7 @@ export async function startDesktopGoCore(
     shellBundle = await unlessAbandoned(
       attestShellRuntime(
         appRoot,
-        shell.support,
+        shell,
         qualificationDeadline,
         selection.onQualificationObservation,
       ),
@@ -850,12 +840,11 @@ export async function startDesktopGoCore(
     // still ran above; optional Shell cannot add storage or force a migration.
     const shellMetadata =
       shell && shellBundle && storage.settingsMutations
-        ? encodeShellLaunch(shell.support, shell.support, expected, {
+        ? encodeShellLaunch(shell, shell, expected, {
             profileId: storage.profileId,
             hostLifetimeId,
             childLaunchId,
             appRoot: shellBundle,
-            watchdogSource: shell.source,
           })
         : undefined;
     qualifiedShell = shellMetadata !== undefined;

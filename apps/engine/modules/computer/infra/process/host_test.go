@@ -423,7 +423,7 @@ func TestHostRuntimePlatformBindsExactPlanAndRechecksBeforeDispatch(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	selected, err := strategy.Select(context.Background(), f.policy, f.original, f.watchdog)
+	selected, err := strategy.Select(context.Background(), f.policy, f.original)
 	if err != nil {
 		t.Fatal(err)
 	}

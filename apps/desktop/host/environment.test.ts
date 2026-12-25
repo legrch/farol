@@ -119,22 +119,16 @@ describe("compiled Go declarations", () => {
     expect(readCompiledDeclarations().compiledGoShell).toBeUndefined();
   });
 
-  it("passes the builder's declarations through and decodes the watchdog", () => {
+  it("passes the builder's declarations through", () => {
     const core = { binary: "core" };
     const resources = { resources: true };
     vi.stubGlobal("__FAROL_GO_CORE__", core);
     vi.stubGlobal("__FAROL_GO_RESOURCES__", resources);
-    vi.stubGlobal("__FAROL_GO_SHELL__", {
-      support: "support",
-      watchdogSourceBase64: Buffer.from("watchdog").toString("base64"),
-    });
+    vi.stubGlobal("__FAROL_GO_SHELL__", { support: "support" });
     const declared = readCompiledDeclarations();
     expect(declared.compiledGoCore).toBe(core);
     expect(declared.compiledGoResources).toBe(resources);
-    expect(declared.compiledGoShell).toEqual({
-      support: "support",
-      watchdogSource: Buffer.from("watchdog"),
-    });
+    expect(declared.compiledGoShell).toEqual({ support: "support" });
   });
 });
 

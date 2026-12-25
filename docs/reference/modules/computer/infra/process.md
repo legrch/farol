@@ -364,8 +364,8 @@ refused/unknown operations are neither replayed nor replaced.
 The opt-in `approved-roots-v1` compiler is documented in [Root-scoped access and approvals](../../../../../docs/sandbox-approvals.md). It preserves the existing process/lease/journal owners; the compiler alone grants no execution authority. Current conditional product wiring is described above. The strict credential-alias gate below remains historical evidence for the legacy policy, not a qualification of the new root-scoped contract.
 
 This source slice owns one process operation in Go. Its controlled tests do not
-qualify native execution. The root-scoped product producer reuses the existing
-watchdog resource.
+qualify native execution. The root-scoped product producer uses the same
+watchdog.
 
 The opt-in Darwin test `TestNativeSeatbeltCredentialAliases` is an explicit
 native policy gate (`go test -tags farol_native_process
@@ -758,27 +758,38 @@ Platform record `macos-26A434-arm64-installed-runtime-v29` pins the same sources
 
 ### The watchdog as a mode of the engine's executable
 
-`farol shell-watchdog` (`anchor.go`, its messages in `message.go`) is the same
-watchdog as an ordinary POSIX program: one goroutine that leads the group, takes
-one `prepare` and one `start` on descriptor 3, and writes the messages that
-`ipc.go` reads. It refuses to run outside a group of its own or without that
-socket, opens no file of Farol and reads no environment. Its tests run the real
-program over real commands. They have run on Linux only.
+The engine starts the shell watchdog from its own image: `spawn.go` runs the
+measured `Backend` pin as `farol shell-watchdog` (`anchor.go`, its messages in
+`message.go`), with an empty environment, the measured `cwd`, a group of its own
+and one end of a socket pair as descriptor 3. The pair is made under
+`syscall.ForkLock`, so no other process that the engine starts can inherit the
+engine's end and keep the watchdog from seeing the engine's death.
 
-**The engine does not start it yet.** The packaged Shell still runs the Node
-source of `src/modules/computer/infra/native/watchdog.ts`; the switch and the
-removal of that source come next.
+The watchdog is an ordinary POSIX program: one goroutine that leads the group,
+takes one `prepare` and one `start`, and writes the messages that `ipc.go` reads.
+It refuses to run outside a group of its own or without that socket, opens no file
+of Farol and reads no environment. The launch metadata carries no program text and
+no separate helper image any more (`farol-shell-launch/2`,
+`farol-shell-support/2`).
 
-**Not qualified on macOS.** `tooling/shell-platform.json` pins the two new files
-so that the package can be built, but the record keeps the name of
-`macos-26A434-arm64-installed-runtime-v29`, whose own native qualification is
-still owed. No native run has covered these bytes. Before a merge, the Lead runs
-on a Mac with build `26A434`, outside any sandbox, with
-`FAROL_TEST_WATCHDOG_NODE` set as above while the Node source is still there:
+The transport tests in `spawn_test.go` run that whole path on Linux and on macOS. On
+Linux they also run a confined command under it. There the Linux fence stands in for `/usr/bin/sandbox-exec`: the engine's half, the watchdog and the fence
+are the real ones, and the Seatbelt profile is not judged. This is a test of the
+macOS route on Linux, not the Linux product route, which keeps the fence's own
+supervisor.
+
+**Not qualified on macOS.** `tooling/shell-platform.json` pins these files so that
+the package can be built. No native run has covered these bytes. Before a merge, the
+Lead runs on a Mac with build `26A434`, outside any sandbox, on the exact commit:
 
 ```sh
-go test -count=1 -v ./apps/engine/modules/computer/infra/process -run '^TestWatchdog'
+go test -count=1 -v ./apps/engine/modules/computer/infra/process -run 'Watchdog'
 go test -count=1 -v -tags farol_native_process -skip 'TestNativeSeatbeltCredentialAliases' ./apps/engine/modules/computer/infra/process
+go test -count=1 -v -tags farol_native_root_scoped,farol_native_process ./apps/engine/modules/computer/infra/process -run '^TestNativeRootScoped(SupervisorBash|PinnedSleepCancellation)$'
+go test -count=1 -v -tags farol_native_process ./apps/engine/boot/container -run '^TestNativeFreshShell'
 ```
 
-Both must pass on the exact commit, and only then does the record get a new name.
+The first two judge the program and the Seatbelt rules, the third a confined Bash
+under the watchdog with its output and its cancellation, the fourth two engines in
+turn with a real Shell command each. All must pass, and only then does the record
+get the name of a qualified one.

@@ -5,7 +5,6 @@ package process
 import (
 	"bufio"
 	"bytes"
-	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -39,8 +38,14 @@ func TestMain(m *testing.M) {
 	if len(os.Args) == 5 && os.Args[1] == "watchdog-engine" {
 		os.Exit(anchorEngine(os.Args[2], os.Args[3], os.Args[4]))
 	}
+	if len(os.Args) > 1 && platformModes[os.Args[1]] != nil {
+		os.Exit(platformModes[os.Args[1]](os.Args[2:]))
+	}
 	os.Exit(m.Run())
 }
+
+// platformModes are what this test binary also is on one platform only.
+var platformModes = map[string]func([]string) int{}
 
 const (
 	refuseRoot = "refuse-root"
@@ -748,49 +753,9 @@ func TestWatchdogTakesAnUnreadInputForNoFailure(t *testing.T) {
 }
 
 // The engine's own half of the channel, over the real watchdog.
-func TestWatchdogSpeaksWithTheEnginesHalf(t *testing.T) {
-	for _, stop := range []bool{false, true} {
-		r := newAnchorRun(t, "")
-		ctx, cancel := context.WithTimeout(context.Background(), anchorPatience)
-		defer cancel()
-		deadline, _ := ctx.Deadline()
-		var stdout, stderr bytes.Buffer
-		child := newWatchdogChild(anchorProcess{r}, r.channel, deadline, anchorClock{}, &stdout, &stderr)
-		child.id = anchorID
-		go child.receive()
-		script := "printf out; printf err >&2; exit 7"
-		if stop {
-			script = "sleep 600"
-		}
-		must(t, child.send(ctx, anchorPrepare(r.directory, 5*time.Minute, nil, "/bin/sh", "-c", script)))
-		must(t, child.await(ctx, child.prepared))
-		must(t, child.send(ctx, watchdogControl{Type: "start", ID: anchorID}))
-		must(t, child.await(ctx, child.ready))
-		if stop {
-			must(t, child.Kill())
-		}
-		result, err := child.Wait()
-		must(t, err)
-		if !result.Waited || !result.Drained || !result.supervisorExited {
-			t.Fatalf("stop %v: %+v", stop, result)
-		}
-		if stop && (result.Code != nil || result.Signal != int(syscall.SIGKILL)) ||
-			!stop && (result.Code == nil || *result.Code != 7 || stdout.String() != "out" || stderr.String() != "err") {
-			t.Fatalf("stop %v: %+v %q %q", stop, result, stdout.String(), stderr.String())
-		}
-	}
-}
-
 type anchorClock struct{}
 
 func (anchorClock) Now() time.Time { return time.Now() }
-
-type anchorProcess struct{ run *anchorRun }
-
-func (p anchorProcess) Wait() error {
-	p.run.ended(0, syscall.SIGKILL)
-	return nil
-}
 
 var anchorStages = []string{"started", "prepared", "running", "blocked", "draining"}
 

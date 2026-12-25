@@ -1,46 +1,52 @@
-//go:build darwin
+//go:build unix
 
 package process
 
 import (
 	"context"
 	"errors"
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
-	"golang.org/x/sys/unix"
 	"io"
 	"net"
 	"os"
 	"os/exec"
 	"syscall"
 	"time"
+
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"golang.org/x/sys/unix"
 )
 
-type nativeWatchdogHost struct{}
 type nativeWatchdogProcess struct{ command *exec.Cmd }
 
-func (nativeWatchdogHost) Start(ctx context.Context, selection WatchdogSelection, cwd string, check func() error) (watchdogProcess, watchdogChannel, error) {
-	image, err := pinnedExecutable(selection.Executable)
-	if err != nil {
-		return nil, nil, err
+// startWatchdog starts one watchdog, the engine's image at path in its closed
+// mode, as the leader of a new group and with one end of a socket pair.
+func startWatchdog(ctx context.Context, path, cwd string, check func() error) (watchdogProcess, watchdogChannel, error) {
+	refuse := func() (watchdogProcess, watchdogChannel, error) {
+		return nil, nil, &processdomain.NativeFailure{Reason: processdomain.RefusalHelperPreflight}
 	}
-	defer image.Close() // Retain measured bytes through the single helper start.
+	// The engine starts other processes too. One that starts between the two
+	// calls would inherit the engine's end and keep a watchdog alive without it.
+	syscall.ForkLock.RLock()
 	pair, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM, 0)
-	if err != nil {
-		return nil, nil, &processsvc.NativeFailure{Reason: processsvc.RefusalHelperPreflight}
+	if err == nil {
+		unix.CloseOnExec(pair[0])
+		unix.CloseOnExec(pair[1])
 	}
-	unix.CloseOnExec(pair[0])
-	unix.CloseOnExec(pair[1])
+	syscall.ForkLock.RUnlock()
+	if err != nil {
+		return refuse()
+	}
 	parent := os.NewFile(uintptr(pair[0]), "watchdog-parent")
 	child := os.NewFile(uintptr(pair[1]), "watchdog-child")
 	defer child.Close()
 	connection, err := net.FileConn(parent)
 	parent.Close()
 	if err != nil {
-		return nil, nil, &processsvc.NativeFailure{Reason: processsvc.RefusalHelperPreflight}
+		return refuse()
 	}
-	command := exec.Command(selection.Executable.Path, "-e", string(selection.Source), "--", "--farol-go-prepared-v1")
+	command := exec.Command(path, WatchdogCommand)
 	command.Dir = cwd
-	command.Env = []string{"ELECTRON_RUN_AS_NODE=1", "NODE_CHANNEL_FD=3", "NODE_CHANNEL_SERIALIZATION_MODE=json", "FAROL_SHELL_WATCHDOG_MODE=" + watchdogMode}
+	command.Env = []string{}
 	command.ExtraFiles = []*os.File{child}
 	command.Stdout, command.Stderr = io.Discard, io.Discard
 	command.WaitDelay = time.Second
@@ -56,10 +62,11 @@ func (nativeWatchdogHost) Start(ctx context.Context, selection WatchdogSelection
 	}
 	return process, channel, startErr
 }
+
 func (p *nativeWatchdogProcess) Wait() error {
 	err := p.command.Wait()
 	if p.command.ProcessState == nil {
-		return &processsvc.NativeFailure{Unknown: true}
+		return &processdomain.NativeFailure{Unknown: true}
 	}
 	if err == nil {
 		return nil
@@ -69,7 +76,7 @@ func (p *nativeWatchdogProcess) Wait() error {
 	if _, ok := err.(*exec.ExitError); ok {
 		return nil
 	}
-	return &processsvc.NativeFailure{Unknown: true}
+	return &processdomain.NativeFailure{Unknown: true}
 }
 
 // GroupGone only queries the PGID established by this retained helper. A reused

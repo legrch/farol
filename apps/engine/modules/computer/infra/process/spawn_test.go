@@ -1,0 +1,541 @@
+//go:build unix
+
+package process
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"io"
+	"net"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"syscall"
+	"testing"
+	"time"
+
+	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	processcontract "github.com/legrch/farol/apps/engine/modules/computer/contracts/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/fence"
+)
+
+// CPU-only syscall/clock values: no OS group is queried or signalled here.
+func TestWatchdogGroupObservationIsBoundedReadOnlyAndFailsClosed(t *testing.T) {
+	for _, mode := range []string{"gone", "reaped-later", "alive-or-reused", "denied", "unexpected"} {
+		t.Run(mode, func(t *testing.T) {
+			now := time.Unix(1, 0)
+			calls := 0
+			result := observeWatchdogGroupGone(1234, now.Add(25*time.Millisecond), func(pid int, sig syscall.Signal) error {
+				calls++
+				if pid != -1234 || sig != 0 {
+					t.Fatal("cleanup probe sent an effect")
+				}
+				switch mode {
+				case "gone":
+					return syscall.ESRCH
+				case "reaped-later":
+					if calls > 1 {
+						return syscall.ESRCH
+					}
+					return nil
+				case "denied":
+					return syscall.EPERM
+				case "unexpected":
+					return errors.New("controlled query failure")
+				default:
+					return nil
+				}
+			}, func() time.Time { return now }, func(d time.Duration) { now = now.Add(d) })
+			if result != (mode == "gone" || mode == "reaped-later") || calls > 4 {
+				t.Fatal("group existence/error became cleanup proof or unbounded polling", result, calls)
+			}
+		})
+	}
+	if observeWatchdogGroupGone(0, time.Time{}, nil, nil, nil) {
+		t.Fatal("unsafe group identity accepted")
+	}
+}
+
+func TestChildGroupWitnessNeverPromotesDescendantsOrUnknownWait(t *testing.T) {
+	for _, bad := range []bool{false, true} {
+		code := 0
+		root := &ownedDouble{result: make(chan waited, 1)}
+		child := &Child{handle: "group-observation", process: root, supervisor: processsvc.SupervisorRunning, root: processsvc.RootRunning, done: make(chan struct{}), signalUnknown: bad}
+		root.result <- waited{result: exit{Code: &code, Waited: true, Drained: true, supervisorExited: true, groupGone: true}}
+		child.wait()
+		out, err := child.Read(context.Background(), processsvc.Window{})
+		if err != nil || (out.GroupCleanup == processsvc.CleanupConfirmed) == bad || out.DescendantCleanup != processsvc.CleanupUnverified {
+			t.Fatal("group proof repaired unknown control or became arbitrary descendant proof", out, err)
+		}
+	}
+}
+
+// watchdogTransport is one real watchdog as the engine starts it, with the
+// engine's own decoder and Child over it. The commands are not confined.
+type watchdogTransport struct {
+	*testing.T
+	*nativeWatchdogProcess
+	ctx       context.Context
+	directory string
+	waits     atomic.Int32
+	child     *watchdogChild
+	observed  *Child
+}
+
+func (f *watchdogTransport) Wait() error {
+	f.waits.Add(1)
+	return f.nativeWatchdogProcess.Wait()
+}
+
+type watchdogStart func(ctx context.Context, image, directory string, check func() error) (watchdogProcess, watchdogChannel, error)
+
+func newWatchdogTransport(t *testing.T, start watchdogStart) *watchdogTransport {
+	t.Helper()
+	image, err := os.Executable()
+	must(t, err)
+	directory, err := filepath.EvalSymlinks(t.TempDir())
+	must(t, err)
+	ctx, cancel := context.WithTimeout(context.Background(), anchorPatience)
+	t.Cleanup(cancel)
+	checks := 0
+	process, channel, err := start(ctx, image, directory, func() error { checks++; return ctx.Err() })
+	must(t, err)
+	f := &watchdogTransport{T: t, nativeWatchdogProcess: process.(*nativeWatchdogProcess), ctx: ctx, directory: directory}
+	command := f.command
+	if _, socket := channel.(*net.UnixConn); !socket || checks != 1 || command.Path != image || len(command.Args) != 2 || command.Args[1] != WatchdogCommand ||
+		command.Env == nil || len(command.Env) != 0 || command.Dir != directory || len(command.ExtraFiles) != 1 ||
+		command.Cancel != nil || command.WaitDelay != time.Second || !command.SysProcAttr.Setpgid {
+		t.Errorf("not the one start of the engine's image: %d checks, %+v", checks, command)
+	}
+	f.observed = &Child{handle: "transport", supervisor: processsvc.SupervisorRunning, root: processsvc.RootRunning,
+		group: processsvc.CleanupPending, descendants: processsvc.CleanupPending, done: make(chan struct{})}
+	deadline, _ := ctx.Deadline()
+	f.child = newWatchdogChild(f, channel, deadline, anchorClock{}, output{f.observed, false}, output{f.observed, true})
+	f.child.id, f.observed.process = anchorID, f.child
+	go f.child.receive()
+	go f.observed.wait()
+	t.Cleanup(func() {
+		f.child.close()
+		f.settle()
+	})
+	return f
+}
+
+func (f *watchdogTransport) settle() {
+	f.Helper()
+	select {
+	case <-f.observed.done:
+	case <-time.After(anchorPatience):
+		f.Fatal("the watchdog did not end")
+	}
+}
+
+func (f *watchdogTransport) prepare(prepare watchdogPrepare) {
+	f.Helper()
+	must(f.T, f.child.send(f.ctx, prepare))
+	must(f.T, f.child.await(f.ctx, f.child.prepared))
+}
+
+func (f *watchdogTransport) shell(script string) watchdogPrepare {
+	return anchorPrepare(f.directory, anchorPatience, nil, "/bin/sh", "-c", script)
+}
+
+func (f *watchdogTransport) run(prepare watchdogPrepare) {
+	f.Helper()
+	f.prepare(prepare)
+	must(f.T, f.child.send(f.ctx, watchdogControl{Type: "start", ID: anchorID}))
+	must(f.T, f.child.await(f.ctx, f.child.ready))
+}
+
+func (f *watchdogTransport) read(window processsvc.Window) *processsvc.Observation {
+	f.Helper()
+	out, err := f.observed.Read(f.ctx, window)
+	must(f.T, err)
+	return out
+}
+
+// printed waits until the running command wrote exactly text.
+func (f *watchdogTransport) printed(text string) {
+	f.Helper()
+	if !eventually(func() bool { return string(f.read(processsvc.Window{}).Stdout) == text }) {
+		f.Fatalf("not %q", f.read(processsvc.Window{}).Stdout)
+	}
+	if out := f.read(processsvc.Window{}); out.Root != processsvc.RootRunning || out.Supervisor != processsvc.SupervisorRunning || out.OutputDrained || out.CancelRequested {
+		f.Fatalf("not running: %+v", out)
+	}
+}
+
+func (f *watchdogTransport) cancel() {
+	f.Helper()
+	receipt, err := f.observed.Cancel(f.ctx)
+	if err != nil || receipt.Status != processsvc.CancelRequested || receipt.Handle != f.observed.Handle() {
+		f.Fatal(receipt, err)
+	}
+}
+
+// ended is what the engine knows after a command that ran: the watchdog killed
+// its group and itself, once, and nothing is claimed of an escaped descendant.
+func (f *watchdogTransport) ended() *processsvc.Observation {
+	f.Helper()
+	f.settle()
+	out := f.read(processsvc.Window{})
+	status := f.command.ProcessState.Sys().(syscall.WaitStatus)
+	if !status.Signaled() || status.Signal() != syscall.SIGKILL || out.Supervisor != processsvc.SupervisorExited || out.Root != processsvc.RootExited ||
+		!out.Waited || !out.OutputDrained || out.OutputLimitReached || out.TimedOut || out.AuthorityLost ||
+		out.GroupCleanup != processsvc.CleanupConfirmed || out.DescendantCleanup != processsvc.CleanupUnverified {
+		f.Fatalf("watchdog %v, %+v", f.command.ProcessState, out)
+	}
+	if _, err := f.child.Wait(); err == nil || f.waits.Load() != 1 {
+		f.Fatal("a second wait reached the watchdog", err)
+	}
+	return out
+}
+
+func TestStartedWatchdogKeepsStreamsAndExitCode(t *testing.T) {
+	input := bytes.Repeat([]byte{0, 255, 'A', '\n'}, 16*1024+1) // More than one message.
+	for _, code := range []int{0, 7} {
+		f := newWatchdogTransport(t, startWatchdog)
+		prepare := f.shell(`[ "$PWD" = "$EXPECTED" ] || exit 91
+[ "$1" = "opaque argument λ" ] || exit 92
+cat; printf '\000\377ERR\n' >&2; exit "$2"`)
+		prepare.Args = append(prepare.Args, "sh", "opaque argument λ", strconv.Itoa(code))
+		prepare.Environment["EXPECTED"], prepare.Stdin = f.directory, base64.StdEncoding.EncodeToString(input)
+		f.run(prepare)
+		out := f.ended()
+		var stdout []byte
+		for len(stdout) < len(input) {
+			page := f.read(processsvc.Window{StdoutOffset: uint64(len(stdout))})
+			if len(page.Stdout) == 0 {
+				break
+			}
+			stdout = append(stdout, page.Stdout...)
+		}
+		if out.ExitCode == nil || *out.ExitCode != code || out.ExitSignal != 0 || out.CancelRequested ||
+			!bytes.Equal(stdout, input) || out.StdoutBytes != uint64(len(input)) || string(out.Stderr) != "\x00\xffERR\n" {
+			t.Fatalf("exit %d: %d of %d bytes, %q, %+v", code, len(stdout), len(input), out.Stderr, out)
+		}
+	}
+}
+
+func TestStartedWatchdogClaimsNothingOfACommandThatNeverRan(t *testing.T) {
+	for _, stop := range []bool{false, true} {
+		f := newWatchdogTransport(t, startWatchdog)
+		f.prepare(f.shell(": > started"))
+		if stop {
+			// The end of the channel may overtake the answer to the stop.
+			var failure *processsvc.NativeFailure
+			if err := f.child.Kill(); err != nil && (!errors.As(err, &failure) || !failure.Unknown) {
+				t.Fatal(err)
+			}
+		} else {
+			f.child.close()
+		}
+		f.settle()
+		out := f.read(processsvc.Window{})
+		f.child.mutex.Lock()
+		started, uncertain, answered := f.child.startSent || f.child.readySeen || f.child.rootExited, f.child.uncertain, f.child.stopSeen
+		f.child.mutex.Unlock()
+		if started || !uncertain || answered != stop || out.Waited || out.OutputDrained || out.ExitCode != nil || out.ExitSignal != 0 ||
+			out.StdoutBytes+out.StderrBytes != 0 || out.GroupCleanup != processsvc.CleanupUnverified || out.DescendantCleanup != processsvc.CleanupUnverified {
+			t.Fatalf("stop %v: %v %v %+v", stop, uncertain, answered, out)
+		}
+		if status := f.command.ProcessState; !status.Exited() || status.ExitCode() != watchdogUnused {
+			t.Fatal(status)
+		}
+		if _, err := os.Lstat(filepath.Join(f.directory, "started")); !errors.Is(err, os.ErrNotExist) {
+			t.Fatal("the command ran", err)
+		}
+	}
+}
+
+// member is a process of the command's group that says a last word on TERM.
+const member = `/bin/sh -c 'trap "echo final; echo final >&2; exit 0" TERM; echo ready; echo ready >&2; : > up; sleep 600 & wait' & `
+
+func TestStartedWatchdogEndsTheWholeGroup(t *testing.T) {
+	for name, test := range map[string]struct {
+		script, output string
+		cancel         bool
+	}{
+		"cancelled":     {member + "wait", "ready\nfinal\n", true},
+		"left behind":   {member + "until [ -e up ]; do sleep 0.05; done; exit 7", "ready\nfinal\n", false},
+		"open pipe":     {"sleep 600 & echo done >&2; echo done; exit 7", "done\n", false},
+		"nobody behind": {"echo done >&2; echo done; exit 7", "done\n", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newWatchdogTransport(t, startWatchdog)
+			f.run(f.shell(test.script))
+			if test.cancel {
+				f.printed("ready\n")
+				f.cancel()
+			}
+			out := f.ended()
+			f.child.mutex.Lock()
+			closed, uncertain, answered := f.child.rootClosed, f.child.uncertain, f.child.stopSeen
+			f.child.mutex.Unlock()
+			if !closed || uncertain || answered != test.cancel || out.CancelRequested != test.cancel ||
+				string(out.Stdout) != test.output || string(out.Stderr) != test.output {
+				t.Fatalf("%v %v %v %q %q", closed, uncertain, answered, out.Stdout, out.Stderr)
+			}
+			if test.cancel && (out.ExitCode != nil || out.ExitSignal != int(syscall.SIGKILL)) ||
+				!test.cancel && (out.ExitCode == nil || *out.ExitCode != 7 || out.ExitSignal != 0) {
+				t.Fatalf("exit %+v", out)
+			}
+		})
+	}
+}
+
+// Every process is asked for by the number that it wrote itself and is only
+// looked at: the one stop goes through the engine's Child.
+func TestStartedWatchdogEndsAnOrdinaryTree(t *testing.T) {
+	f := newWatchdogTransport(t, startWatchdog)
+	must(t, os.WriteFile(filepath.Join(f.directory, "leaf.sh"), []byte(`trap "echo leaf-final; exit 0" TERM
+echo $$ > leaf; sleep 600 & wait`), 0o600))
+	must(t, os.WriteFile(filepath.Join(f.directory, "middle.sh"), []byte(`trap : TERM
+/bin/sh leaf.sh & leaf=$!
+echo $$ > middle
+wait $leaf; status=$?
+if [ $status -gt 128 ]; then wait $leaf; status=$?; fi
+echo leaf-waited-$status`), 0o600))
+	f.run(f.shell(`/bin/sh middle.sh & echo $$ > root
+until [ -s leaf ] && [ -s middle ]; do sleep 0.05; done; echo ready; wait`))
+	f.printed("ready\n")
+	helper := f.command.Process.Pid
+	tree := map[int]bool{helper: true}
+	for _, name := range []string{"root", "middle", "leaf"} {
+		raw, err := os.ReadFile(filepath.Join(f.directory, name))
+		must(t, err)
+		pid, err := strconv.Atoi(strings.TrimSpace(string(raw)))
+		must(t, err)
+		group, err := syscall.Getpgid(pid)
+		if err != nil || group != helper || pid <= 1 || tree[pid] {
+			t.Fatal(name, pid, "is not another member of", helper, group, err)
+		}
+		tree[pid] = true
+	}
+	f.cancel()
+	out := f.ended()
+	if out.ExitCode != nil || out.ExitSignal != int(syscall.SIGKILL) || !out.CancelRequested || string(out.Stdout) != "ready\nleaf-final\nleaf-waited-0\n" || len(out.Stderr) != 0 {
+		t.Fatalf("%+v %q %q", out, out.Stdout, out.Stderr)
+	}
+	for pid := range tree {
+		if !eventually(func() bool { _, err := syscall.Getpgid(pid); return errors.Is(err, syscall.ESRCH) }) {
+			t.Error("still there", pid)
+		}
+	}
+}
+
+func TestWatchdogIsNotStartedWithoutItsOwner(t *testing.T) {
+	refusal := errors.New("the owner is gone")
+	ended, cancel := context.WithCancel(context.Background())
+	cancel()
+	for _, ctx := range []context.Context{context.Background(), ended} {
+		process, channel, err := startWatchdog(ctx, "/bin/sh", t.TempDir(), func() error { return refusal })
+		var failure *processsvc.NativeFailure
+		if process != nil || channel != nil || !errors.As(err, &failure) || failure.Unknown {
+			t.Fatal(process, channel, err)
+		}
+	}
+}
+
+// Linux has no sandbox-exec, which is what the engine's order names. These
+// tests put fencedCommand in its place: the same command behind the kernel
+// fence of Linux. Everything else is the engine's own: selection, reservation,
+// lease, order, start, program, decoder and result. The Linux product keeps
+// the fence's own supervisor and takes no part of this.
+const fencedMode = "fenced-command"
+
+func init() {
+	platformModes[fence.Command], platformModes[fencedMode] = fence.Run, fencedCommand
+}
+
+// fencedCommand runs one command in the fence and ends with its exit code.
+func fencedCommand(arguments []string) int {
+	const refused = 96
+	root, scratch, command := arguments[0], arguments[1], arguments[2:]
+	system, err := fence.Survey(context.Background())
+	if err != nil || system.Tools[0].Path != command[0] {
+		return refused
+	}
+	tree := func(path string, access fence.Access) fence.Tree {
+		var status syscall.Stat_t
+		_ = syscall.Lstat(path, &status) // The fence refuses what was not measured.
+		return fence.Tree{Path: path, Device: uint64(status.Dev), Inode: status.Ino, Access: access}
+	}
+	directory, err := os.Getwd()
+	if err != nil {
+		return refused
+	}
+	input, err := io.ReadAll(os.Stdin)
+	if err != nil {
+		return refused
+	}
+	running, err := fence.Start(context.Background(), fence.Launch{Plan: fence.Plan{
+		Executable: system.Tools[0], Arguments: command[1:], Environment: os.Environ(), Cwd: directory, System: system.Trees, Files: system.Files,
+		Roots: []fence.Tree{tree(root, fence.Write)}, Scratch: tree(scratch, fence.Private), Budget: time.Minute,
+	}, Input: input, Stdout: os.Stdout, Stderr: os.Stderr, Check: func() error { return nil }})
+	if err != nil {
+		return refused
+	}
+	if result, err := running.Wait(); err == nil && result.Code != nil && result.Drained && result.Clean {
+		return *result.Code
+	}
+	return refused
+}
+
+// fencedHost is the engine's start of a watchdog with the one exchange above.
+type fencedHost struct {
+	command, root, scratch string
+	engine                 ExecutablePin
+}
+
+func (h *fencedHost) Start(ctx context.Context, engine ExecutablePin, directory string, check func() error) (watchdogProcess, watchdogChannel, error) {
+	h.engine = engine
+	process, channel, err := startWatchdog(ctx, engine.Path, directory, check)
+	if channel != nil {
+		channel = &fencedChannel{channel, h}
+	}
+	return process, channel, err
+}
+
+type fencedChannel struct {
+	watchdogChannel
+	host *fencedHost
+}
+
+func (c *fencedChannel) Write(raw []byte) (int, error) {
+	var order watchdogPrepare
+	if json.Unmarshal(raw, &order) == nil && order.Type == "prepare" && order.Executable == seatbeltExecutable {
+		at := slices.Index(order.Args, c.host.command)
+		order.Executable, order.Args = c.host.engine.Path, append([]string{fencedMode, c.host.root, c.host.scratch}, order.Args[at:]...)
+		changed, err := json.Marshal(order)
+		if err != nil {
+			return 0, err
+		}
+		if _, err := c.watchdogChannel.Write(append(changed, '\n')); err != nil {
+			return 0, err
+		}
+		return len(raw), nil
+	}
+	return c.watchdogChannel.Write(raw)
+}
+
+// startFenced takes one command from its admission to its start.
+func startFenced(t *testing.T, script string, input []byte) (*watchdogFixture, *processcontract.StartResponse, string) {
+	t.Helper()
+	if !fence.Supported || os.Geteuid() == 0 {
+		t.Skip("NOT RUN: needs the fence of Linux, which refuses root")
+	}
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	must(t, err)
+	root, scratch, outside := filepath.Join(base, "work"), filepath.Join(base, "farol-shell-1"), filepath.Join(base, "outside")
+	must(t, os.Mkdir(root, 0o700))
+	must(t, os.Mkdir(scratch, 0o700))
+	must(t, os.WriteFile(outside, []byte("untouched"), 0o600))
+	system, err := fence.Survey(context.Background())
+	must(t, err)
+
+	selection, command := rootScopedFixture(t)
+	command.Root, command.Cwd, command.Write = root, root, true
+	command.RootIdentity, err = LiveRootIdentity(root)
+	must(t, err)
+	command.Executable, command.ExecutableSHA256 = system.Tools[0].Path, system.Tools[0].SHA256
+	selection.Executables = []ExecutablePin{{command.Executable, command.ExecutableSHA256}}
+	selection.Snapshot.Participant.Grant.Workspaces[0].Root = root
+	selection.Snapshot.Approval.Workspaces[0].Root = root
+	selection.Snapshot.Approval.Workspaces[0].RootIdentity = command.RootIdentity
+	command.Environment = seatbeltEnvironment(selection, true)
+	f := newWatchdogFixtureFor(t, selection, command, &confinementEvidenceDouble{})
+	image, err := os.Executable()
+	must(t, err)
+	host := &fencedHost{command: command.Executable, root: root, scratch: scratch}
+	f.preparer.boundary.engine.Path, f.preparer.boundary.host = image, host
+
+	invocation := sampleInvocation()
+	invocation.Arguments, invocation.Input = []string{"--noprofile", "--norc", "-c", script, "bash", outside}, input
+	_, err = f.route.Prepare(context.Background(), processcontract.PrepareRequest{OperationID: "operation", Invocation: invocation})
+	must(t, err)
+	f.preparer.selected.schedule = f.timers.schedule
+	started, err := f.route.Start(context.Background(), processcontract.StartRequest{OperationID: "operation"})
+	must(t, err)
+	if host.engine.Path != image || f.reservation.calls != 1 {
+		t.Fatal("not one reserved start of the engine's image", host.engine, f.reservation.calls)
+	}
+	t.Cleanup(func() {
+		raw, err := os.ReadFile(outside)
+		if err != nil || string(raw) != "untouched" {
+			t.Errorf("the command left its fence: %q %v", raw, err)
+		}
+	})
+	return f, started, root
+}
+
+func readFenced(t *testing.T, f *watchdogFixture, handle string) *processcontract.ReadResponse {
+	t.Helper()
+	out, err := f.route.Read(context.Background(), processcontract.ReadRequest{Handle: handle})
+	must(t, err)
+	return out
+}
+
+func settleFenced(t *testing.T, f *watchdogFixture) {
+	t.Helper()
+	select {
+	case <-f.child().done:
+	case <-time.After(anchorPatience):
+		t.Fatal("the watchdog did not end")
+	}
+}
+
+func TestWatchdogRunsAFencedCommandForTheEngine(t *testing.T) {
+	input := bytes.Repeat([]byte{0, 255, '\n'}, 32*1024)
+	f, started, root := startFenced(t, `cat > made
+[ "$PWD" = "${1%/outside}/work" ] || exit 91
+if cat "$1" 2>/dev/null; then exit 92; fi
+if echo changed 2>/dev/null > "$1"; then exit 93; fi
+printf out; printf err >&2; exit 7`, input)
+	settleFenced(t, f)
+	out := readFenced(t, f, started.Handle)
+	if out.State != processcontract.Exited || out.ExitCode == nil || *out.ExitCode != 7 || out.StdoutBase64 != "b3V0" || out.StderrBase64 != "ZXJy" ||
+		!out.RootWaited || !out.OutputDrained || out.GroupCleanup != processcontract.CleanupConfirmed || out.DescendantCleanup != processcontract.CleanupUnverified {
+		t.Fatalf("%+v", out)
+	}
+	if made, err := os.ReadFile(filepath.Join(root, "made")); err != nil || !bytes.Equal(made, input) {
+		t.Fatalf("%d of %d bytes: %v", len(made), len(input), err)
+	}
+	again, err := f.route.Start(context.Background(), processcontract.StartRequest{OperationID: "operation"})
+	if err != nil || again.Handle != started.Handle || f.reservation.calls != 1 {
+		t.Fatal("a second start", again, err)
+	}
+}
+
+func TestWatchdogCancelsAFencedCommandForTheEngine(t *testing.T) {
+	f, started, root := startFenced(t, "echo $$ > pid; sleep 600", nil)
+	var pid int
+	if !eventually(func() bool {
+		raw, _ := os.ReadFile(filepath.Join(root, "pid"))
+		var err error
+		pid, err = strconv.Atoi(strings.TrimSpace(string(raw)))
+		return err == nil
+	}) {
+		t.Fatal("the command did not start")
+	}
+	if _, err := f.route.Cancel(context.Background(), processcontract.CancelRequest{Handle: started.Handle}); err != nil {
+		t.Fatal(err)
+	}
+	settleFenced(t, f)
+	out := readFenced(t, f, started.Handle)
+	if out.ExitCode != nil || out.ExitSignal != int(syscall.SIGKILL) || !out.RootWaited || !out.OutputDrained ||
+		out.GroupCleanup != processcontract.CleanupConfirmed || out.DescendantCleanup != processcontract.CleanupUnverified {
+		t.Fatalf("%+v", out)
+	}
+	// The command is no member of the watchdog's group on Linux: the fence's
+	// supervisor ends it when the stopped process no longer holds it.
+	if !eventually(func() bool { _, err := os.Stat("/proc/" + strconv.Itoa(pid)); return os.IsNotExist(err) }) {
+		t.Fatal("the command outlived its cancel", pid)
+	}
+}

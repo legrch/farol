@@ -346,7 +346,6 @@ function shellSelection(): DesktopCoreSelection {
     compiledResources: { synthetic: "independent-resource-selection" },
     compiledShell: {
       support,
-      watchdogSource: Buffer.from(shellFixture.host.watchdogSource),
     },
   };
 }
@@ -1048,27 +1047,9 @@ describe("normal Go host startup", () => {
     expect(start).not.toHaveBeenCalled();
   });
 
-  it.each([Buffer.alloc(0), Buffer.alloc(65537)])(
-    "refuses an unbounded or empty watchdog before resource IO",
-    async (watchdogSource) => {
-      const input = shellSelection();
-      await expect(
-        startDesktopGoCore({
-          ...input,
-          compiledShell: { ...input.compiledShell!, watchdogSource },
-        }),
-      ).rejects.toThrow("invalid_shell_launch_metadata");
-      expect(ports.resources).not.toHaveBeenCalled();
-      expect(ports.runtime).not.toHaveBeenCalled();
-      expect(ports.provision).not.toHaveBeenCalled();
-    },
-  );
-
-  it("freezes the Shell source and support before asynchronous qualification", async () => {
+  it("freezes the Shell support before asynchronous qualification", async () => {
     const input = shellSelection();
-    const source = Buffer.from(input.compiledShell!.watchdogSource);
     ports.resources.mockImplementationOnce(async () => {
-      input.compiledShell!.watchdogSource.fill(0);
       (
         input.compiledShell!.support as typeof shellFixture.declaration
       ).qualification.osBuild = "25A999";
@@ -1079,16 +1060,19 @@ describe("normal Go host startup", () => {
     const payload = JSON.parse(
       Buffer.from(start.mock.calls[0]![1]!.shellMetadata!).toString(),
     );
-    expect(payload.WatchdogSourceBase64).toBe(source.toString("base64"));
     expect(payload.Support.OSBuild).toBe(
       shellFixture.declaration.qualification.osBuild,
     );
     await host.close();
   });
 
-  it("closes the original profile when selected watchdog source does not match", async () => {
+  it("closes the original profile when the Shell launch cannot be encoded", async () => {
     const input = shellSelection();
-    input.compiledShell!.watchdogSource.fill(0);
+    ports.runtime.mockResolvedValueOnce({
+      path: "/synthetic/Farol.app",
+      device: "0",
+      inode: "22",
+    });
     await expect(startDesktopGoCore(input)).rejects.toThrow(
       "invalid_shell_launch_metadata",
     );

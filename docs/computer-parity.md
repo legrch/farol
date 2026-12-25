@@ -83,7 +83,7 @@ override that guard. The exact bounded operation evidence is retained privately.
 
 Current source contains a build-selected Shell route and Go factory. The exact
 platform expectations live in `tooling/shell-platform.json`: macOS `26A434`,
-ARM64, the complete process implementation source set, watchdog resource,
+ARM64, the complete process implementation source set,
 system mechanism/import/tool hashes and the independently pinned Electron
 runtime. The builder refuses changed inputs instead of updating these pins.
 After authenticating its Go output it compiles the resulting support into the
