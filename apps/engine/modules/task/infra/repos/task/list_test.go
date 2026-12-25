@@ -217,8 +217,9 @@ func TestAContinueIsStoredOnlyInAFreeFolder(t *testing.T) {
 	}
 }
 
-// The next turn of a Chat's Claude task is a resume, and waits for the folder too.
-func TestAChatResumesNoTaskInAFolderOfAHandedOffTask(t *testing.T) {
+// The next turn of a Chat's Claude task is a resume. That it waits for the folder too is
+// older than this test, which only holds it: without the resume in Admit it fails.
+func TestTheFolderCheckHoldsForAResumeOfAChat(t *testing.T) {
 	for _, taken := range []bool{false, true} {
 		j, m := filesystemFixture(t)
 		launched := filesystemLaunch(t, j, task.Claude)
