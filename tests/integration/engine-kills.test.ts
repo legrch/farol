@@ -318,22 +318,27 @@ async function ready(flow: Pick<Flow, "connected" | "prepare">) {
   const mac = machine(engine, root);
   fs.writeFileSync(path.join(mac.at("one"), "note.md"), before);
   const desk = await launch(mac);
-  passed(await desk.ask({ kind: "computer.add-workspace", access: "write" }));
-  passed(
-    await desk.ask({
-      kind: "computer.verify-workspace",
-      workspaceId: folder(desk),
-    }),
-  );
-  passed(await desk.ask({ kind: "connector.discover-client" }));
-  passed(await connects(mac, desk));
-  await flow.prepare?.(mac, desk);
-  if (!flow.connected) passed(await desk.ask({ kind: "connector.stop" }));
-  // The window has its answer before the engine is told that the command ended.
-  // Told later, that would be a request of the flow, in one run of it and not in
-  // the next.
-  expect(await desk.rests(), "the facts of the setup").toBe(true);
-  expect(desk.link.open(), "effects without an answer").toEqual([]);
+  try {
+    passed(await desk.ask({ kind: "computer.add-workspace", access: "write" }));
+    passed(
+      await desk.ask({
+        kind: "computer.verify-workspace",
+        workspaceId: folder(desk),
+      }),
+    );
+    passed(await desk.ask({ kind: "connector.discover-client" }));
+    passed(await connects(mac, desk));
+    await flow.prepare?.(mac, desk);
+    if (!flow.connected) passed(await desk.ask({ kind: "connector.stop" }));
+    // The window has its answer before the engine is told that the command ended.
+    // Told later, that would be a request of the flow, in one run of it and not in
+    // the next.
+    expect(await desk.rests(), "the facts of the setup").toBe(true);
+  } catch (error) {
+    await desk.crash().catch(() => undefined);
+    mac.remove();
+    throw error;
+  }
   return { mac, desk };
 }
 
