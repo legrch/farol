@@ -38,6 +38,52 @@ func TestAMovedApprovalIsWithdrawnBeforeTheWriteAndPublishedAfterIt(t *testing.T
 	}
 }
 
+// A measurement the served publication lacks travels with the change that states
+// it, also where that moves no approval.
+func TestAWritePublishesWhatTheAuthorityHasMeasuredSince(t *testing.T) {
+	s, w := open(t, verified(t))
+	stated := func() func() { return func() {} }
+	w.behind = true
+	outcome(t, change(t, s, ChangeCommand{Beside: stated, Edit: func(d *document.Object) (*document.Object, error) {
+		return d.With("general.openAtLaunch", "computer"), nil
+	}}), Done, "")
+	if order := w.order(); order != "withdraw save publish" {
+		t.Fatal(order)
+	}
+	// While a Stop refuses every serving call the measurement waits: the write
+	// that moves nothing else is still saved.
+	w.withdraw, w.restricted = errStop, true
+	outcome(t, change(t, s, ChangeCommand{Beside: stated, Edit: func(d *document.Object) (*document.Object, error) {
+		return d.With("general.openAtLaunch", "home"), nil
+	}}), Done, "")
+	if order := w.order(); order != "save" {
+		t.Fatal("a measurement alone asked for a withdrawal under a Stop", order)
+	}
+}
+
+// Any other write leaves the access that is served alone while a measurement is
+// behind: it is told to the publication in force, and a failure of that is no
+// failure of the write.
+func TestAnUnrelatedWriteWithdrawsNothingForAMeasurement(t *testing.T) {
+	for name, failure := range map[string]error{"told": nil, "not told": errPort} {
+		s, w := open(t, verified(t))
+		w.behind, w.withdraw, w.amend = true, errPort, failure
+		outcome(t, change(t, s, ChangeCommand{Beside: func() func() { return nil }, Edit: func(d *document.Object) (*document.Object, error) {
+			return d.With("general.openAtLaunch", "computer"), nil
+		}}), Done, "")
+		if order := w.order(); order != "save amend" || s.doubted != nil || s.lost() || w.published.Text("general.openAtLaunch") != "computer" {
+			t.Fatal(name, order)
+		}
+		// So does the record of an edit under way.
+		if got := replace(t, s, ReplaceCommand{Expected: slot(t, s), Next: pending()}); got.Publication != repo.DocumentCommitted {
+			t.Fatal(name, got.Publication)
+		}
+		if order := w.order(); order != "lease save amend" {
+			t.Fatal(name, "an edit", order)
+		}
+	}
+}
+
 // Only a write that provably did not happen is refused. Anything after the
 // replacement was submitted, or after a serving call may have taken effect, is
 // unknown.
@@ -188,6 +234,41 @@ func TestPublishServesTheCurrentDocument(t *testing.T) {
 	got, _ = s.Publish(t.Context(), PublishCommand{})
 	if got.Status != Unknown || got.Code != codeUnavailable {
 		t.Fatalf("a failed publication: %+v", got)
+	}
+}
+
+// What a check nobody asked for found is taken under the turn over the saved
+// document. Nothing is written, and the approval is served anew only where that
+// changed what publications carry.
+func TestPublishThatTakesWritesNothing(t *testing.T) {
+	saved := verified(t)
+	for name, row := range map[string]struct {
+		takes, behind bool
+		status        Status
+		order         string
+	}{
+		"nothing taken":           {behind: true, status: Refused},
+		"held for no publication": {takes: true, status: Done},
+		"told to the publication": {takes: true, behind: true, status: Done, order: "amend"},
+	} {
+		s, w := open(t, saved)
+		w.behind, w.asked = row.behind, nil
+		before, _ := s.Snapshot(t.Context(), SnapshotQuery{})
+		given := 0
+		got, err := s.Publish(t.Context(), PublishCommand{Takes: func(d *document.Object) bool {
+			if len(s.turn) != 1 || !document.Same(d, before.Document) {
+				t.Error(name, "not the saved document under the turn")
+			}
+			given++
+			return row.takes
+		}})
+		if order := w.order(); err != nil || got.Status != row.status || order != row.order || given != 1 {
+			t.Fatalf("%s: %+v %v %q", name, got, err, order)
+		}
+		// A taken measurement is a new state: what the desktop is asked for changed.
+		if (got.Sequence > before.Sequence) != row.takes {
+			t.Fatal(name, "sequence", before.Sequence, got.Sequence)
+		}
 	}
 }
 

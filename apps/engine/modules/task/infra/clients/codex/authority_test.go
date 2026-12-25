@@ -400,14 +400,48 @@ func TestSelectionAuthorityInterruptBindsFullOriginalSelection(t *testing.T) {
 		Verifier: authorityVerifier(func(context.Context, Selection) error { return nil }), Now: time.Now}); a != nil || !errors.Is(err, task.ErrUnavailable) {
 		t.Fatal("unbound interrupt grant accepted", err)
 	}
-	// A lifetime keeps the right it was sealed with: withdrawing or adding
-	// stop is a change of the publication like any other.
-	for name, c := range map[string]struct{ sealed, current AuthoritySnapshot }{"withdrawn": {granted, plain}, "added": {plain, granted}} {
+	// A lifetime keeps the right it was sealed with: withdrawing stop is a
+	// change of the publication like any other.
+	a, f := authorityFixture(t, granted)
+	f.change(func(s *AuthoritySnapshot) { *s = plain })
+	if err := a.Recheck(context.Background(), plain.Selection.Binding); !errors.Is(err, task.ErrIdentity) {
+		t.Fatal("withdrawn stop right authorized", err)
+	}
+}
+
+// The proofs arrive while an engine runs. One that joins where there was none
+// ends nothing that was sealed before it; one that is gone or changed does.
+func TestSelectionAuthorityAdmitsAProofThatJoins(t *testing.T) {
+	plain := authoritySnapshot()
+	proven := plain
+	proven.Message, proven.Interrupt, proven.Measured = messageQualification(plain.Selection), authorityInterrupt(plain.Selection), true
+	another := proven
+	another.Message.Witness.SchemaSHA256 = strings.Repeat("7", 64)
+	stopless := proven
+	stopless.Interrupt = InterruptQualification{}
+	unread := proven
+	unread.Measured = false
+	moved := proven
+	moved.HostGeneration, moved.GrantHostGeneration, moved.Handoff.HostGeneration = moved.HostGeneration+1, moved.HostGeneration+1, moved.HostGeneration+1
+	for name, c := range map[string]struct {
+		sealed, current AuthoritySnapshot
+		refused         bool
+	}{
+		"joined":              {sealed: plain, current: proven},
+		"one joined":          {sealed: stopless, current: proven},
+		"read since":          {sealed: unread, current: proven},
+		"gone":                {sealed: proven, current: plain, refused: true},
+		"one gone":            {sealed: proven, current: stopless, refused: true},
+		"forgotten":           {sealed: proven, current: unread, refused: true},
+		"changed":             {sealed: proven, current: another, refused: true},
+		"joined with another": {sealed: plain, current: moved, refused: true},
+	} {
 		t.Run(name, func(t *testing.T) {
 			a, f := authorityFixture(t, c.sealed)
 			f.change(func(s *AuthoritySnapshot) { *s = c.current })
-			if err := a.Recheck(context.Background(), plain.Selection.Binding); !errors.Is(err, task.ErrIdentity) {
-				t.Fatal("changed stop right authorized", err)
+			err := a.Recheck(context.Background(), plain.Selection.Binding)
+			if c.refused != errors.Is(err, task.ErrIdentity) || !c.refused && err != nil {
+				t.Fatal(err)
 			}
 		})
 	}

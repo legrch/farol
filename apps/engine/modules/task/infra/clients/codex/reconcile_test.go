@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -89,14 +90,40 @@ func TestSourceOnlyNewTurnAfterAKnownOneNeedsTheFollowupWitness(t *testing.T) {
 	}
 }
 
-// Without the message witness neither the ID nor the order it is read in is
-// qualified, so nothing is read.
-func TestSourceOnlyNewTurnNeedsTheMessageWitness(t *testing.T) {
-	for _, known := range []task.Reference{completeRef(), {ThreadID: "thread-exact"}} {
+// The message witness is held in memory, so a restart forgets it. A lost start
+// is looked for without it, and its own operation ID alone names the turn.
+func TestSourceOnlyNewTurnMatchesTheSentIDWithoutTheMessageWitness(t *testing.T) {
+	added := map[string]any{"id": "turn-lost", "status": "inProgress"}
+	for name, tc := range map[string]struct {
+		named any
+		found bool
+	}{
+		"the sent ID":      {named: "op-lost", found: true},
+		"another ID":       {named: "op-other"},
+		"no ID":            {named: nil},
+		"the sent as text": {named: nil},
+	} {
 		c, f := newFollowupFixture(t)
-		id, found, err := c.NewTurn(context.Background(), c.selection.Binding, known, "op-lost")
-		if id != "" || found || !errors.Is(err, task.ErrUnknown) || len(f.requests) != 0 {
-			t.Fatal(known, id, found, err, len(f.requests))
+		turns := []any{added, map[string]any{"id": "turn-exact", "status": "completed"}}
+		f.handle = func(q fixtureRequest) (any, bool) {
+			switch q.method {
+			case "thread/turns/list":
+				return map[string]any{"data": turns, "nextCursor": nil}, false
+			case "thread/items/list":
+				text := "work"
+				if name == "the sent as text" {
+					text = "op-lost"
+				}
+				return openedWith(q, userMessage(tc.named, text)), false
+			}
+			return followupResponse(f, q)
+		}
+		id, found, err := c.NewTurn(context.Background(), c.selection.Binding, completeRef(), "op-lost")
+		if found != tc.found || found != (id == "turn-lost") || !found && id != "" || err != nil {
+			t.Fatal(name, id, found, err)
+		}
+		if len(f.seen("turn/start"))+len(f.seen("turn/steer"))+len(f.seen("turn/interrupt")) != 0 {
+			t.Fatal(name, "a read sent an effect")
 		}
 	}
 }
@@ -223,6 +250,158 @@ func TestSourceOnlyNewTurnThatCannotBeReadIsAnError(t *testing.T) {
 	})
 }
 
+// A steer of a handed off task is named as its start is, and only where the ID
+// is proven to come back. A delegation's steer is sent as ever.
+func TestSourceOnlyOnlyAProvenHandedOffSteerNamesItsMessage(t *testing.T) {
+	const steer = `{%s"expectedTurnId":"turn-exact","input":[{"text":"source-only bounded request","type":"text"}],"threadId":"thread-exact"}`
+	for _, handed := range []bool{false, true} {
+		for _, proven := range []bool{false, true} {
+			c, f := newMessageFixture(t)
+			if proven {
+				c.message = messageQualification(c.selection)
+			}
+			d := messageDispatch(c.selection, "op-steer")
+			named := ""
+			if handed {
+				d.Intent.Parent = task.Parent{}
+				if proven {
+					named = `"clientUserMessageId":"op-steer",`
+				}
+			}
+			r, err := c.Dispatch(context.Background(), d, func(task.Reference) error { return nil })
+			if err != nil || r.State != task.Known || len(f.seen("turn/steer")) != 1 {
+				t.Fatal(handed, proven, r, err)
+			}
+			raw, err := json.Marshal(f.seen("turn/steer")[0].params)
+			if err != nil || string(raw) != fmt.Sprintf(steer, named) {
+				t.Fatal(handed, proven, string(raw), err)
+			}
+		}
+	}
+}
+
+// turnItems serves the pages of one turn's items, in order, and repeats the last.
+func turnItems(f *pipeFixture, pages ...any) {
+	served := 0
+	f.handle = func(q fixtureRequest) (any, bool) {
+		if q.method != "thread/items/list" {
+			return f.response(q)
+		}
+		page := pages[min(served, len(pages)-1)]
+		served++
+		return page, false
+	}
+}
+
+func itemPage(next any, items ...map[string]any) any {
+	rows := []any{}
+	for _, item := range items {
+		rows = append(rows, map[string]any{"turnId": "turn-exact", "item": item})
+	}
+	return map[string]any{"data": rows, "nextCursor": next}
+}
+
+func TestSourceOnlySteeredReadsTheWholeTurn(t *testing.T) {
+	agent := map[string]any{"id": "item-agent", "type": "agentMessage", "text": "op-steer"}
+	opening, other, sent := userMessage("op-start", "start"), userMessage(nil, "owner"), userMessage("op-steer", "more")
+	cases := map[string]struct {
+		pages []any
+		found bool
+		reads int
+	}{
+		"among the first items": {pages: []any{itemPage(nil, opening, agent, sent)}, found: true, reads: 1},
+		"on a later page":       {pages: []any{itemPage("two", opening, agent), itemPage("three", other), itemPage(nil, sent)}, found: true, reads: 3},
+		"before the end":        {pages: []any{itemPage("two", sent)}, found: true, reads: 1},
+		"not in the turn":       {pages: []any{itemPage("two", opening, other), itemPage(nil, agent)}, reads: 2},
+		"an empty turn":         {pages: []any{itemPage(nil)}, reads: 1},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			c, f := newLookupFixture(t)
+			turnItems(f, tc.pages...)
+			found, err := c.Steered(context.Background(), c.selection.Binding, completeRef(), "op-steer")
+			if found != tc.found || err != nil || len(f.seen("thread/items/list")) != tc.reads {
+				t.Fatal(found, err, len(f.seen("thread/items/list")))
+			}
+			if len(f.seen("turn/start"))+len(f.seen("turn/steer"))+len(f.seen("turn/interrupt")) != 0 {
+				t.Fatal("a read sent an effect")
+			}
+		})
+	}
+}
+
+// A read that failed or was cut short is never "no message".
+func TestSourceOnlySteeredThatDidNotReadTheTurnIsAnError(t *testing.T) {
+	agent := map[string]any{"id": "item-agent", "type": "agentMessage", "text": "work"}
+	cases := map[string]struct {
+		method string
+		reply  any
+		drop   bool
+		later  any
+	}{
+		"membership lost":        {method: "thread/read", drop: true},
+		"another thread":         {method: "thread/read", reply: map[string]any{"thread": map[string]any{"id": "thread-other"}}},
+		"items lost":             {method: "thread/items/list", drop: true},
+		"items without rows":     {method: "thread/items/list", reply: map[string]any{"nextCursor": nil}},
+		"items without a cursor": {method: "thread/items/list", reply: map[string]any{"data": []any{}}},
+		"items of another turn":  {method: "thread/items/list", reply: openedWith(fixtureRequest{params: map[string]json.RawMessage{"turnId": json.RawMessage(`"turn-other"`)}}, userMessage("op-steer", ""))},
+		"client ID not a string": {method: "thread/items/list", reply: itemPage(nil, userMessage(7, ""))},
+		"a cursor that repeats":  {method: "thread/items/list", reply: itemPage("again", agent)},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			c, f := newLookupFixture(t)
+			f.handle = func(q fixtureRequest) (any, bool) {
+				switch {
+				case q.method == tc.method:
+					return tc.reply, tc.drop
+				case q.method == "thread/items/list":
+					return itemPage(nil, userMessage("op-steer", "more")), false
+				}
+				return f.response(q)
+			}
+			found, err := c.Steered(context.Background(), c.selection.Binding, completeRef(), "op-steer")
+			if found || !errors.Is(err, task.ErrUnknown) || len(f.seen(tc.method)) == 0 {
+				t.Fatal(found, err)
+			}
+		})
+	}
+	// The bound read without a failure is all there will ever be of the turn.
+	t.Run("longer than the bound", func(t *testing.T) {
+		c, f := newLookupFixture(t)
+		page := 0
+		f.handle = func(q fixtureRequest) (any, bool) {
+			if q.method != "thread/items/list" {
+				return f.response(q)
+			}
+			page++
+			return itemPage(fmt.Sprint("page-", page), agent), false
+		}
+		found, err := c.Steered(context.Background(), c.selection.Binding, completeRef(), "op-steer")
+		if found || err != nil || len(f.seen("thread/items/list")) != evidencePageCount {
+			t.Fatal(found, err, len(f.seen("thread/items/list")))
+		}
+		for _, q := range f.seen("thread/items/list") {
+			if string(q.params["limit"]) != strconv.Itoa(evidencePageLimit) {
+				t.Fatal("items asked for", string(q.params["limit"]))
+			}
+		}
+	})
+}
+
+// Without the message witness nothing is read. A Codex that was measured and
+// lacks it keeps no IDs; of one that was not measured that is not known.
+func TestSourceOnlySteeredNeedsTheMessageWitness(t *testing.T) {
+	for measured, want := range map[bool]error{true: task.ErrUnsupported, false: task.ErrUnknown} {
+		c, f := newFollowupFixture(t)
+		c.measured = measured
+		found, err := c.Steered(context.Background(), c.selection.Binding, completeRef(), "op-steer")
+		if found || !errors.Is(err, want) || len(f.requests) != 0 {
+			t.Fatal(measured, found, err, len(f.requests))
+		}
+	}
+}
+
 func messageQualification(s Selection) MessageQualification {
 	return MessageQualification{Selection: s, Witness: MessageSchemaWitness{Kind: MessageSchemaKind, Protocol: s.Protocol, BaseSchemaSHA256: s.SchemaSHA256, SchemaSHA256: strings.Repeat("9", 64)}}
 }
@@ -310,6 +489,52 @@ func TestSourceOnlyMessageQualificationBindsWholeSelection(t *testing.T) {
 			change(&q)
 			if c, err := New(options(q)); c != nil || !errors.Is(err, task.ErrInvalid) {
 				t.Fatal("unbound message grant accepted", err)
+			}
+		})
+	}
+}
+
+// A page too large for the transport ends the connection, and no look reads past
+// it: it is the bound of the search, as it is of Observe.
+func TestSourceOnlySteeredTakesAnOversizedPageAsItsBound(t *testing.T) {
+	c, f := newLookupFixture(t)
+	answer := map[string]any{"id": "item-final", "type": "agentMessage", "phase": "final_answer", "text": strings.Repeat("x", maxMessageBytes)}
+	turnItems(f, itemPage("two", userMessage("op-start", "start")), itemPage(nil, answer))
+	found, err := c.Steered(context.Background(), c.selection.Binding, completeRef(), "op-steer")
+	if found || err != nil || len(f.seen("thread/items/list")) != 2 {
+		t.Fatal(found, err, len(f.seen("thread/items/list")))
+	}
+}
+
+// Paging stops while there is time left to check what was read, and a look that
+// had a fair window takes that as its bound. One with less says nothing: a later
+// look with more time would read further.
+func TestSourceOnlySteeredStopsPagingBeforeItsTimeIsOver(t *testing.T) {
+	agent := map[string]any{"id": "item-agent", "type": "agentMessage", "text": "work"}
+	for name, tc := range map[string]struct {
+		window time.Duration
+		want   error
+	}{
+		"a fair window": {window: 6 * time.Second},
+		"a short one":   {window: 2 * time.Second, want: task.ErrUnknown},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, f := newLookupFixture(t)
+			page := 0
+			f.handle = func(q fixtureRequest) (any, bool) {
+				if q.method != "thread/items/list" {
+					return f.response(q)
+				}
+				time.Sleep(300 * time.Millisecond)
+				page++
+				return itemPage(fmt.Sprint("page-", page), agent), false
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), tc.window)
+			defer cancel()
+			found, err := c.Steered(ctx, c.selection.Binding, completeRef(), "op-steer")
+			read := len(f.seen("thread/items/list"))
+			if found || !errors.Is(err, tc.want) || read == 0 || read >= evidencePageCount {
+				t.Fatal(found, err, read)
 			}
 		})
 	}

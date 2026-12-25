@@ -1,8 +1,10 @@
 # Computer private mutation repository
 
-Source-only Go adapter for the existing `PrivateWorkspaceMutationStore` contract.
+Go adapter for the record format of the former TypeScript mutation store.
 No boot registration, schema/TS changes, legacy-state inspection, migration,
 repair, runtime activation, filesystem qualification or execution is included.
+`Retired` stands apart: it only reads what an earlier release left under the launch
+root, for [an update's drain](../../connector.md#the-desktop-calls).
 
 `New(ctx, Root)` takes an explicit, independently qualified existing private root
 and physical identity. Both that root and its `mutations` child must already

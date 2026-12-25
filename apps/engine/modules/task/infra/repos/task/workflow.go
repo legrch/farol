@@ -193,6 +193,37 @@ func (j *Filesystem) ReserveWorkflow(ctx context.Context, workflowID, taskID, op
 	return &WorkflowReservation{workflowID, taskID, operationID, true}, nil
 }
 
+// ReleaseWorkflow gives back a reservation whose launch was refused before its intent
+// was stored. Only the caller that claimed it knows that; a stored operation or task of
+// that name shows the contrary.
+func (j *Filesystem) ReleaseWorkflow(ctx context.Context, workflowID, taskID, operationID string) error {
+	if ctx == nil || !wf.ID(workflowID) || !wf.ID(taskID) || !wf.ID(operationID) {
+		return task.ErrInvalid
+	}
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.update(ctx, func(image *filesystemImage) (bool, error) {
+		if image.Workflows == nil {
+			return false, task.ErrNotFound
+		}
+		held, found := image.Workflows.Reservations[operationID]
+		if !found {
+			return false, task.ErrNotFound
+		}
+		if held != (workflowLaunch{workflowID, taskID, operationID}) {
+			return false, task.ErrIdentity
+		}
+		if _, stored := image.Operations[operationID]; stored {
+			return false, task.ErrConflict
+		}
+		if _, stored := image.Tasks[taskID]; stored {
+			return false, task.ErrConflict
+		}
+		delete(image.Workflows.Reservations, operationID)
+		return true, nil
+	})
+}
+
 func filesystemWorkflowsValid(image *filesystemImage) bool {
 	w := image.Workflows
 	if w == nil {

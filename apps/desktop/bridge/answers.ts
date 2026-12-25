@@ -330,14 +330,14 @@ const causes = table([
   ],
   [
     "TASK_PROJECT_BUSY",
-    "A task already works in this folder: see it with coding_task_list.",
+    "A task already works in this folder, or in one inside or around it: see it with coding_task_list.",
   ],
   [
     "TASK_REVISION_CHANGED",
     "The folder is at another revision now: call coding_project_list and use its revision.",
   ],
   [
-    "TASK_STATE_REFUSED TASK_IDENTITY_MISMATCH TASK_RUNTIME_IDENTITY_MISMATCH",
+    "TASK_STATE_REFUSED TASK_DISPATCH_CHANGED TASK_IDENTITY_MISMATCH TASK_RUNTIME_IDENTITY_MISMATCH",
     "The task is not in a state for this, or the dispatchId is not the current one: read coding_task_status.",
   ],
   [

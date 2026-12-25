@@ -27,3 +27,9 @@ func TestPreservedInspectionUnsupported(t *testing.T) {
 		t.Fatal("unsupported platform accepted observation")
 	}
 }
+
+func TestRetiredRecordsUnsupported(t *testing.T) {
+	if settled, err := (Retired{Root: "/private/tmp/not-opened"}).Settled(context.Background()); settled || err == nil {
+		t.Fatal("unsupported platform settled the retired records")
+	}
+}

@@ -131,10 +131,10 @@ func TestOnlyAChangeOfTheSettingsIsAnnounced(t *testing.T) {
 	r := &route{announces: true}
 	calls := r.calls()
 	announced := []string{}
-	calls.Announced = func(body wire.SettingsDocumentChange) func(context.Context) func(bool) {
-		return func(context.Context) func(bool) {
+	calls.Announced = func(body wire.SettingsDocumentChange) func(context.Context) func(bool) string {
+		return func(context.Context) func(bool) string {
 			announced = append(announced, body.Kind)
-			return func(bool) { announced = append(announced, "retracted") }
+			return func(bool) string { announced = append(announced, "retracted"); return "" }
 		}
 	}
 	for _, body := range []string{
@@ -188,6 +188,19 @@ func TestEachKindHoldsItsOwn(t *testing.T) {
 	r.refuses = true
 	if got := ask[wire.ComputerAuthorityHeld](t, calls, "computer.authority.hold", `{"kind":"update"}`); got.Status != "refused" || got.Id != nil || text(got.HeldBy) != "authority-change" || text(got.Running) != "computer.rename" {
 		t.Fatal(got)
+	}
+	// Only a granted hold of an update tells of the tasks handed off.
+	calls.HandedOff = func() string { return "some" }
+	for kind, told := range map[string]string{"agent": "", "check": "", "update": "some"} {
+		r.refuses = false
+		if got := ask[wire.ComputerAuthorityHeld](t, calls, "computer.authority.hold", `{"kind":"`+kind+`"}`); got.Status != "done" || text(got.HandedOff) != told {
+			t.Fatal(kind, got.Status, text(got.HandedOff))
+		}
+		ask[wire.ComputerAuthorityReleased](t, calls, "computer.authority.release", `{"id":"hold"}`)
+	}
+	r.refuses = true
+	if got := ask[wire.ComputerAuthorityHeld](t, calls, "computer.authority.hold", `{"kind":"update"}`); got.HandedOff != nil {
+		t.Fatal("told without a hold", *got.HandedOff)
 	}
 	// Once closed only the update that closed it still holds.
 	r.refuses, r.facts.Closed = false, true

@@ -481,6 +481,46 @@ func TestSourceOnlyMessageInvalidationWhileWriteLockQueued(t *testing.T) {
 	}
 }
 
+// The proofs of a publication can join while Codex holds a correction: its
+// acknowledgement is still recorded. One that goes leaves it unknown.
+func TestSourceOnlyMessageAcknowledgedWhileTheProofsChange(t *testing.T) {
+	prove := func(s *AuthoritySnapshot) {
+		s.Message, s.Interrupt, s.Measured = messageQualification(s.Selection), authorityInterrupt(s.Selection), true
+	}
+	unprove := func(s *AuthoritySnapshot) {
+		s.Message, s.Interrupt, s.Measured = MessageQualification{}, InterruptQualification{}, false
+	}
+	for name, tc := range map[string]struct {
+		sealed, during func(*AuthoritySnapshot)
+		want           task.ReceiptState
+	}{
+		"join": {sealed: unprove, during: prove, want: task.Known},
+		"go":   {sealed: prove, during: unprove, want: task.Uncertain},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, f := newMessageFixture(t)
+			snapshot := authoritySnapshot()
+			snapshot.Selection = c.selection
+			h, x := &snapshot.Handoff, c.selection
+			h.ExecutablePath, h.ExecutableSHA256, h.Protocol, h.SchemaSHA256 = x.ExecutablePath, x.ExecutableSHA256, x.Protocol, x.SchemaSHA256
+			tc.sealed(&snapshot)
+			authority, published := authorityFixture(t, snapshot)
+			c.recheck = authority.Recheck
+			c.dispatchRecheck = func(context.Context, task.Intent) error { return nil }
+			f.handle = func(q fixtureRequest) (any, bool) {
+				if q.method == "turn/steer" {
+					published.change(tc.during)
+				}
+				return messageResponse(f, q)
+			}
+			r, err := c.Message(context.Background(), messageDispatch(c.selection, "steer-over-proofs"), func(task.Reference) error { return nil })
+			if err != nil || r.State != tc.want || len(f.seen("turn/steer")) != 1 {
+				t.Fatalf("%+v %v", r, err)
+			}
+		})
+	}
+}
+
 func TestSourceOnlyMessageCompletionAfterACKIsNotRollbackOrResult(t *testing.T) {
 	c, f := newMessageFixture(t)
 	ready := make(chan net.Conn, 1)

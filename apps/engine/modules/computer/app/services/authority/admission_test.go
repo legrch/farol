@@ -4,6 +4,8 @@ import (
 	"context"
 	"slices"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	grant "github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -622,14 +624,90 @@ func TestAChangeIsAnnouncedBeforeAnythingIsStopped(t *testing.T) {
 			Apply: func(context.Context) (capability.Recorded, error) {
 				return capability.Recorded{Status: capability.RecordDone}, w.reached("apply")
 			},
-			Announce: func(context.Context) func(bool) {
+			Announce: func(context.Context) func(bool) string {
 				_ = w.reached("announce")
-				return func(refused bool) { _ = w.reached(map[bool]string{true: "retract", false: "unknown"}[refused]) }
+				return func(refused bool) string {
+					_ = w.reached(map[bool]string{true: "retract", false: "unknown"}[refused])
+					return ""
+				}
 			}}); err != nil {
 			t.Fatal(err)
 		}
 		if !slices.Equal(w.asked, row.order) {
 			t.Error(name, w.asked)
 		}
+	}
+}
+
+// Where the owner of the settings alone holds what was taken away, the unknown
+// answer says so in place of the Stop's own code. It stays unknown, and neither a
+// refusal nor a change that was made says it.
+func TestAnUnmadeChangeSaysWhatARestartMayGiveBack(t *testing.T) {
+	const here = "HELD_HERE"
+	for name, row := range map[string]struct {
+		given  func(*world)
+		held   string
+		status Status
+		code   string
+	}{
+		"a drain that ends":         {func(w *world) { w.running, w.failures["halt"] = true, true }, here, Unknown, here},
+		"a drain that ends, marked": {func(w *world) { w.running, w.failures["halt"] = true, true }, "", Unknown, codeUnconfirmed},
+		"an idle Stop fails":        {func(w *world) { w.failures["begin"] = true }, here, Unknown, here},
+		"an idle Stop not asked":    {func(w *world) { w.failures["idle"] = true }, here, Refused, codeTransition},
+		"made":                      {func(*world) {}, here, Done, ""},
+	} {
+		s, w := open(t)
+		row.given(w)
+		got, err := s.Change(context.Background(), ChangeCommand{Command: command(t, folders),
+			Apply: func(context.Context) (capability.Recorded, error) {
+				return capability.Recorded{Status: capability.RecordDone}, nil
+			},
+			Announce: func(context.Context) func(bool) string { return func(bool) string { return row.held } }})
+		if err != nil || got.Status != row.status || got.Code != row.code {
+			t.Error(name, got.Status, got.Code, err)
+		}
+	}
+}
+
+// The mark of the change hangs until its limit, and then the Stop ends unknown.
+// The answer comes after that one limit, stays unknown, says what a restart may
+// give back and shows a change that was not made. The next change is admitted.
+func TestAHangingAnnouncementBeforeAnUnknownStopIsAnswered(t *testing.T) {
+	const here, limit = "HELD_HERE", 2 * time.Second
+	for name, given := range map[string]func(*world){
+		"a drain":      func(w *world) { w.running, w.failures["halt"] = true, true },
+		"an idle Stop": func(w *world) { w.failures["begin"] = true },
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				s, w := open(t)
+				given(w)
+				began := time.Now()
+				got, err := s.Change(context.Background(), ChangeCommand{Command: command(t, folders),
+					Apply: func(context.Context) (capability.Recorded, error) {
+						t.Error("the change was made")
+						return capability.Recorded{Status: capability.RecordDone}, nil
+					},
+					Announce: func(context.Context) func(bool) string {
+						time.Sleep(limit)
+						return func(refused bool) string {
+							if refused {
+								t.Error("an unknown Stop is no refusal")
+							}
+							return here
+						}
+					}})
+				if err != nil || got.Status != Unknown || got.Code != here || got.Applied {
+					t.Fatal(got.Status, got.Code, got.Applied, err)
+				}
+				if waited := time.Since(began); waited != limit {
+					t.Fatal(waited)
+				}
+				w.running, w.failures = false, map[string]bool{}
+				if next := change(t, s, w, rename); next.Status != Done {
+					t.Fatal(next.Status, next.Code)
+				}
+			})
+		})
 	}
 }

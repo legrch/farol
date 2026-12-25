@@ -51,6 +51,11 @@ const codes = new Set([
   "MCP_REPLAY_DIFFERS",
   "MCP_REPLAY_CHANGED_THE_FILE",
   "ADAPTER_END_UNEXPECTED",
+  // What it asserts of the launch file of a connector that is gone.
+  "LAUNCH_ROOT_KEPT",
+  "RESTORED_LAUNCH_DIFFERS",
+  "RESTORED_LAUNCH_REPLACED",
+  "ADAPTER_REACHED_NO_ADDRESS",
   "core_retirement_prepare_unconfirmed",
   "core_retirement_publication_crossed",
   "core_retirement_browser_unconfirmed",

@@ -48,6 +48,12 @@ This is native adapter composition, not normal Electron startup, a tunnel,
 ChatGPT-client, installed workflow or complete network-containment qualification.
 The standalone entry is not registered in an aggregate by this documentation.
 
+On Linux only, `--run-native --tested-app` takes no pins and drives the test
+application under `_output/linux-app` in place of a candidate. It qualifies no
+candidate, and the Shell modes are reported as not run there. The hosted
+`go-computer-mcp` lane is this mode; see
+[Continuous integration](development/ci.md).
+
 The shared identity import surface in `tooling/harness-identity.ts` and witness
 configuration in `tooling/exact-package-witness-inputs.mjs` are declared
 attested harness entries. The candidate builder compiles them and their transitive

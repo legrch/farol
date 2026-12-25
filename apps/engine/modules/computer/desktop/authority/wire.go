@@ -41,7 +41,7 @@ type Calls struct {
 	Settings func(wire.SettingsDocumentChange) (func(context.Context) (capability.Recorded, error), error)
 	// Announced tells the owner of the settings of such a change before it is
 	// made, and of one that is then not made. It may be absent.
-	Announced func(wire.SettingsDocumentChange) func(context.Context) (unmade func(refused bool))
+	Announced func(wire.SettingsDocumentChange) func(context.Context) (unmade func(refused bool) (code string))
 	// Desktop is what only the desktop knows, and Slot the connector's one task.
 	Desktop capability.ResumeDesktop
 	Slot    interface {
@@ -51,6 +51,9 @@ type Calls struct {
 	// Commanded is told as a change begins, and as it was answered.
 	Commanded func(ctx context.Context, answered bool)
 	Holds     *Holds
+	// HandedOff says whether a handed-off task is unfinished: none, some or
+	// unknown. An update is told it with its hold.
+	HandedOff func() string
 	// NewID names a hold.
 	NewID func() string
 	// State is the settings document as its owner now shows it.
@@ -241,7 +244,7 @@ func (c Calls) change(ctx context.Context, body wire.ComputerAuthorityChange) (*
 		apply := read.command.Apply
 		read.command.Apply = func(ctx context.Context) (capability.Recorded, error) { return apply(settingssvc.ByOwner(ctx)) }
 		if announce := read.command.Announce; announce != nil {
-			read.command.Announce = func(ctx context.Context) func(bool) { return announce(settingssvc.ByOwner(ctx)) }
+			read.command.Announce = func(ctx context.Context) func(bool) string { return announce(settingssvc.ByOwner(ctx)) }
 		}
 	}
 	result, err := c.Authority.Change(ctx, read.command)
@@ -285,6 +288,9 @@ func (c Calls) hold(ctx context.Context, body wire.ComputerAuthorityHold) (*enve
 		id := c.NewID()
 		c.Holds.Keep(ctx, id, release)
 		answer.Status, answer.Code, answer.Id = "done", nil, &id
+		if body.Kind == "update" && c.HandedOff != nil {
+			answer.HandedOff = optional(c.HandedOff())
+		}
 	}
 	var err error
 	answer.State, err = c.shown(ctx)

@@ -21,6 +21,7 @@ import {
   openAuthority,
   ScriptedReservation,
 } from "../../../tests/support/desktop-admission";
+import { askedCheckRunning, startCodexRecheck } from "../host/recheck";
 
 // Composition with scripted runtime/browser ports. No helper, installed image,
 // real provider or production profile is exercised here; the cases about the
@@ -39,6 +40,7 @@ function fixture(
     phase: "unavailable",
     code: "UPDATE_NOT_INSTALLED",
   },
+  hostCheck: () => boolean = () => false,
 ) {
   vi.useFakeTimers();
   const admission = openAdmission({
@@ -46,7 +48,7 @@ function fixture(
     directChatStart: () => false,
     workspaceEdit: () => false,
     codexAgent: () => false,
-    hostCheck: () => false,
+    hostCheck,
     connectorStart: () => false,
     engineRestart: () => false,
     engineDown: () => false,
@@ -443,12 +445,13 @@ describe("installed update host", () => {
       stopped: object,
       resumed: object = { status: "done", answer: { outcome: "started" } },
       quit?: { deadlineAt: number },
+      hostCheck?: () => boolean,
     ) {
       const root = await fs.realpath(
         await fs.mkdtemp(path.join(os.tmpdir(), "farol-update-host-")),
       );
       roots.push(root);
-      const f = fixture();
+      const f = fixture(undefined, hostCheck);
       vi.useRealTimers();
       const order: string[] = [];
       f.connection.stop.mockImplementation(async (kind) => {
@@ -499,6 +502,52 @@ describe("installed update host", () => {
         undefined,
       );
       expect(h.transition.current()).not.toBeNull();
+    });
+
+    it.each(["some", "unknown"] as const)(
+      "is not stopped while a handed-off task is %s under the hold",
+      async (handedOff) => {
+        const h = await admitted(done);
+        const release = vi.fn(async () => undefined);
+        vi.spyOn(h.ports.authority, "hold").mockResolvedValue({
+          held: true,
+          release,
+          handedOff,
+        });
+        expect(await h.acquire()).toEqual({
+          ok: false,
+          code: "UPDATE_TASK_ROUTE_NEEDS_DRAIN",
+        });
+        expect(h.order).toEqual([]);
+        expect(release).toHaveBeenCalledOnce();
+        expect(h.admission.installedUpdateAdmission).toBe(false);
+      },
+    );
+
+    it("is given back where a task was handed off before it stopped", async () => {
+      const h = await admitted({
+        status: "done",
+        answer: { drain: "drain-1", handedOff: "some" },
+      });
+      expect(await h.acquire()).toEqual({
+        ok: false,
+        code: "UPDATE_TASK_ROUTE_NEEDS_DRAIN",
+      });
+      expect(h.order.at(-1)).toBe("resume:false:false");
+      expect(h.connection.resume).toHaveBeenCalledOnce();
+    });
+
+    it("stops for the update where Go says that none is unfinished", async () => {
+      const h = await admitted({
+        status: "done",
+        answer: { drain: "drain-1", handedOff: "none" },
+      });
+      vi.spyOn(h.ports.authority, "hold").mockResolvedValue({
+        held: true,
+        release: async () => undefined,
+        handedOff: "none",
+      });
+      expect(await h.acquire()).toMatchObject({ ok: true });
     });
 
     it("is given back once, for the drain Go named, after everything is released", async () => {
@@ -624,6 +673,49 @@ describe("installed update host", () => {
       h.admission.beginQuit();
       await result.release();
       expect(h.connection.resume).not.toHaveBeenCalled();
+    });
+
+    it("goes on at Quit while the desktop's own Codex check hangs", async () => {
+      const running = new Set<Readonly<{ close: () => Promise<void> }>>();
+      const deadlineAt = Date.now() + 60_000;
+      const h = await admitted(done, undefined, { deadlineAt }, () =>
+        askedCheckRunning(running),
+      );
+      const probe = vi.fn(() => new Promise<never>(() => undefined));
+      const prove = vi.fn();
+      startCodexRecheck(
+        {
+          documents: () => ({
+            unproven: {
+              executablePath: "/scripted/codex",
+              executableSha256: "a".repeat(64),
+            },
+            prove,
+          }),
+          admission: h.admission,
+          probe,
+          scratchRoot: () => "/scripted/scratch",
+          buildId: "c".repeat(64),
+        },
+        running,
+      );
+      await vi.waitFor(() => expect(probe).toHaveBeenCalledOnce());
+      h.admission.beginQuit();
+      const admissions: unknown[] = [];
+      h.updater.applyOnNormalQuit.mockImplementation(async () => {
+        const result = await h.acquire();
+        admissions.push(result.ok ? "admitted" : result.code);
+        if (result.ok) await result.release();
+        return { status: "skipped", code: "UPDATE_NOT_INSTALLED" };
+      });
+      await h.host.quitPreparation.prepare({
+        deadlineAt,
+        canStartEffect: () => true,
+      });
+      expect(admissions).toEqual(["admitted"]);
+      // Still running: Quit's own drain gives it up after the update.
+      expect(running.size).toBe(1);
+      expect(prove).not.toHaveBeenCalled();
     });
 
     it("passes the deadline of the Quit it is prepared in", async () => {

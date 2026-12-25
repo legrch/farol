@@ -18,6 +18,12 @@ import (
 // selected provider receives the earlier execution context at the consumer port.
 type executionKey struct{}
 
+// endingKey holds what ends an execution before its deadline.
+type endingKey struct{}
+
+// reserve is what an effect keeps for settlement after its execution.
+const reserve = 2 * time.Second
+
 // Within derives a context bounded by an absolute deadline.
 type Within func(context.Context, time.Time) (context.Context, context.CancelFunc)
 
@@ -44,7 +50,7 @@ func (b *Budget) Effect(parent context.Context, millis string) (context.Context,
 	if !settlement.After(now) {
 		return nil, nil, task.ErrInvalid
 	}
-	execution := settlement.Add(-2 * time.Second)
+	execution := settlement.Add(-reserve)
 	if !execution.After(now) {
 		return nil, nil, task.ErrInvalid
 	}
@@ -52,6 +58,42 @@ func (b *Budget) Effect(parent context.Context, millis string) (context.Context,
 	// caller ceiling without moving this metadata or restarting either budget.
 	total, cancel := b.within(parent, settlement)
 	return context.WithValue(total, executionKey{}, execution), cancel, nil
+}
+
+// Until keeps the execution of an effect inside the lease it was admitted under,
+// with the same time left to settle and to answer in it. An intent stored too late
+// to be sent is then a known refusal, not an unknown outcome at the end of the
+// lease. It never extends the execution, and cancels nothing.
+func (b *Budget) Until(ctx context.Context, lease time.Time) context.Context {
+	end := lease.Add(-reserve)
+	if execution, ok := ctx.Value(executionKey{}).(time.Time); ok && !end.Before(execution) {
+		return ctx
+	}
+	return context.WithValue(ctx, executionKey{}, end)
+}
+
+// Ending ends every execution under ctx also once ended is closed. The rest of
+// ctx stays, to settle and to answer in. A nil one never ends any.
+func Ending(ctx context.Context, ended <-chan struct{}) context.Context {
+	if ended == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, endingKey{}, ended)
+}
+
+func ending(ctx context.Context) <-chan struct{} {
+	ended, _ := ctx.Value(endingKey{}).(<-chan struct{})
+	return ended
+}
+
+// ended says that Ending ended the executions under ctx.
+func ended(ctx context.Context) bool {
+	select {
+	case <-ending(ctx):
+		return true
+	default:
+		return false
+	}
 }
 
 type provider struct {
@@ -73,11 +115,30 @@ func (b *Budget) Provider(selected client.Provider) client.Provider {
 	return bounded
 }
 
-func (b *Budget) execution(ctx context.Context) (context.Context, context.CancelFunc) {
+// Execution is the part of ctx that a provider may use. The rest stays to settle
+// and to answer in. Without a budget it is all of ctx.
+func (b *Budget) Execution(ctx context.Context) (context.Context, context.CancelFunc) {
+	bounded, cancel := ctx, context.CancelFunc(func() {})
 	if deadline, ok := ctx.Value(executionKey{}).(time.Time); ok {
-		return b.within(ctx, deadline)
+		bounded, cancel = b.within(ctx, deadline)
 	}
-	return ctx, func() {}
+	over := ending(ctx)
+	if over == nil {
+		return bounded, cancel
+	}
+	execution, end := context.WithCancel(bounded)
+	if ended(ctx) {
+		end() // Nothing begins in it any more.
+	} else {
+		go func() {
+			select {
+			case <-over:
+				end()
+			case <-execution.Done():
+			}
+		}()
+	}
+	return execution, func() { end(); cancel() }
 }
 
 func (b *Budget) expired(ctx context.Context) error {
@@ -92,7 +153,7 @@ func (b *Budget) expired(ctx context.Context) error {
 }
 
 func (p *provider) Supports(ctx context.Context, binding task.Binding) (task.Capabilities, error) {
-	execution, cancel := p.budget.execution(ctx)
+	execution, cancel := p.budget.Execution(ctx)
 	defer cancel()
 	if err := p.budget.expired(execution); err != nil {
 		return task.Capabilities{}, err
@@ -114,6 +175,9 @@ func (b *Budget) beforeDispatch(ctx, execution context.Context) (task.Receipt, e
 	if err := b.expired(ctx); err != nil {
 		return task.Receipt{}, err
 	}
+	if ended(ctx) {
+		return task.Receipt{State: task.Rejected, Code: task.NotSent}, nil
+	}
 	if err := b.expired(execution); err != nil {
 		if _, budgeted := ctx.Value(executionKey{}).(time.Time); budgeted && errors.Is(err, context.DeadlineExceeded) {
 			// Only this dispatch has not begun. Settle its original admitted
@@ -126,7 +190,7 @@ func (b *Budget) beforeDispatch(ctx, execution context.Context) (task.Receipt, e
 }
 
 func (p *provider) Dispatch(ctx context.Context, dispatch client.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
-	execution, cancel := p.budget.execution(ctx)
+	execution, cancel := p.budget.Execution(ctx)
 	defer cancel()
 	if receipt, err := p.budget.beforeDispatch(ctx, execution); err != nil || receipt.State == task.Rejected {
 		return receipt, err
@@ -135,7 +199,7 @@ func (p *provider) Dispatch(ctx context.Context, dispatch client.Dispatch, progr
 }
 
 func (p *observedProvider) DispatchObserved(ctx context.Context, dispatch client.Dispatch, progress func(task.Reference) error, record func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
-	execution, cancel := p.budget.execution(ctx)
+	execution, cancel := p.budget.Execution(ctx)
 	defer cancel()
 	if receipt, err := p.budget.beforeDispatch(ctx, execution); err != nil || receipt.State == task.Rejected {
 		return receipt, err

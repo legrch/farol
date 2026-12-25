@@ -44,6 +44,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
+	systemclock "github.com/legrch/farol/pkg/clock"
 )
 
 var scope = settings.Scope{ProfileID: "00000000-0000-4000-8000-00000000f00d", OwnerID: "owner-desktop"}
@@ -209,6 +210,9 @@ func (d *desktop) Withdraw(context.Context) (peer.DocumentPublisher, error) {
 // Served is not part of the recorded calls.
 func (d *desktop) Served() peer.Served        { return peer.Served{Kind: peer.ServedNone} }
 func (d *desktop) Hold(context.Context) error { return nil }
+func (d *desktop) Behind() bool               { return false }
+
+func (d *desktop) Amend(context.Context, *document.Object) error { return nil }
 
 func (d *desktop) Publish(_ context.Context, saved *document.Object) error {
 	if d.step.Fault == "publish" {
@@ -237,7 +241,7 @@ func (d *desktop) start(ctx context.Context) service.Status {
 	}
 	d.file = file
 	d.service = service.New(service.Dependencies{
-		Documents: faults{file, d}, Held: file.Held(), History: d, Tasks: d, Models: d, Delivery: true, WithTimeout: context.WithTimeout,
+		Documents: faults{file, d}, Held: file.Held(), Timers: systemclock.System{}, History: d, Tasks: d, Models: d, Delivery: true, WithTimeout: context.WithTimeout,
 		NewID: func() string { return d.newID },
 	})
 	loaded := answered(d.service.Initialize(ctx, service.InitializeCommand{})).Status

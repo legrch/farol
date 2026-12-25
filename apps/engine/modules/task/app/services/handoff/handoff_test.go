@@ -8,6 +8,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -43,10 +44,34 @@ type codex struct {
 	mu         sync.Mutex
 	dispatched []task.Intent
 	turns      map[string]clientport.Observation
+	// order has the turns as they started, and messages the ID each opens with.
+	order    []string
+	messages map[string]string
+	// steered has the IDs of the messages each turn took. unnamed is a Codex that
+	// keeps none, and unread one whose turn's items cannot be read.
+	steered         map[string][]string
+	unnamed, unread bool
 	// sinks take what a running turn reports after its dispatch has answered.
-	sinks map[string]func() error
-	// lost starts the turn and loses the answer; down answers no observation.
-	lost, down bool
+	sinks map[string]func(task.ExecutionEvent) error
+	// lost is where the answer to a write goes missing, empty for nowhere: "start"
+	// before the thread is known, "thread" after it was recorded, "turn" once the
+	// turn runs or the control was taken, "recorded" after that was recorded too.
+	lost string
+	// down answers no read, and costs a client that asks its one connection.
+	down bool
+	// hang holds a read of a turn until its context ends, when set.
+	hang chan struct{}
+	// seen runs once a turn was read, before anything of it is stored.
+	seen func()
+	// taken runs once Codex has acknowledged a stop, before its receipt is stored.
+	taken func()
+	// began runs once Codex runs a turn, before Farol records it.
+	began func()
+	// reported is what an ended turn says it did, nil when it cannot be read, and
+	// asked has the turns that were asked for it. reading runs during such a read.
+	reported *clientport.TurnEvidence
+	asked    []task.Reference
+	reading  func()
 }
 
 type codexClient struct {
@@ -54,75 +79,193 @@ type codexClient struct {
 	binding  task.Binding
 	dispatch func(context.Context, task.Intent) error
 	closed   atomic.Bool
+	// blocked is what the real client becomes after an unknown outcome.
+	blocked atomic.Bool
+	// severed is a client that lost its one connection.
+	severed atomic.Bool
 }
 
 func (c *codexClient) Close(context.Context) error { c.closed.Store(true); return nil }
 func (c *codexClient) Supports(context.Context, task.Binding) (task.Capabilities, error) {
+	if c.blocked.Load() || c.closed.Load() {
+		return task.Capabilities{}, task.ErrUnknown
+	}
 	return task.Capabilities{Create: true, Continue: true, Message: true, Cancel: true}, nil
 }
+
+// Dispatch records a thread before it starts a turn in it, and a control only
+// once it was taken, as the real one does. It asks before each write, and one that
+// it kept back is a refusal.
 func (c *codexClient) Dispatch(ctx context.Context, d clientport.Dispatch, record func(task.Reference) error) (task.Receipt, error) {
-	if err := c.dispatch(ctx, d.Intent); err != nil {
-		return task.Receipt{}, err
+	kept := func() (task.Receipt, error) {
+		c.blocked.Store(true)
+		return task.Receipt{State: task.Rejected, Code: task.NotSent}, nil
+	}
+	if c.dispatch(ctx, d.Intent) != nil {
+		return kept()
 	}
 	c.mu.Lock()
-	c.dispatched = append(c.dispatched, d.Intent)
-	at := task.Reference{ThreadID: "thread-" + d.Intent.TaskID, TurnID: "turn-" + d.Intent.OperationID}
-	c.turns[at.TurnID] = clientport.Observation{Reference: at, Lifecycle: task.Running}
-	lost := c.lost
-	c.mu.Unlock()
-	if lost {
-		return task.Receipt{}, task.ErrUnknown
+	defer c.mu.Unlock()
+	i, at := d.Intent, d.Intent.Expected
+	if i.Action == task.Cancel && c.turns[at.TurnID].Lifecycle != task.Running {
+		return task.Receipt{State: task.Rejected, Code: "CODEX_ACTIVE_TURN_REQUIRED"}, nil
 	}
-	return task.Receipt{State: task.Known, Reference: at, Lifecycle: task.Running}, record(at)
+	c.dispatched = append(c.dispatched, i)
+	unknown := task.Receipt{State: task.Uncertain}
+	c.blocked.Store(c.lost != "")
+	if c.lost == "start" {
+		return unknown, nil
+	}
+	if i.Action == task.Message {
+		if c.steered == nil {
+			c.steered = map[string][]string{}
+		}
+		c.steered[at.TurnID] = append(c.steered[at.TurnID], i.OperationID)
+	}
+	if i.Action == task.Create {
+		at.ThreadID = "thread-" + i.TaskID
+		if err := record(at); err != nil {
+			return unknown, err
+		}
+	}
+	if c.lost == "thread" {
+		return unknown, nil
+	}
+	if i.Action == task.Create {
+		if c.dispatch(ctx, i) != nil {
+			return kept()
+		}
+	}
+	if i.Action == task.Create || i.Action == task.Continue {
+		at.TurnID = "turn-" + i.OperationID
+		c.starts(at, i.OperationID)
+		if c.began != nil {
+			c.began()
+		}
+	}
+	if c.lost == "turn" {
+		return unknown, nil
+	}
+	if err := record(at); err != nil || c.lost == "recorded" {
+		return unknown, err
+	}
+	return task.Receipt{State: task.Known, Reference: at, Lifecycle: task.Running, CancelRequested: i.Action == task.Cancel}, nil
+}
+
+// starts adds a running turn. The caller holds the lock.
+func (c *codex) starts(at task.Reference, messageID string) {
+	c.messages[at.TurnID] = messageID
+	c.turns[at.TurnID], c.order = clientport.Observation{Reference: at, Lifecycle: task.Running}, append(c.order, at.TurnID)
 }
 
 // DispatchObserved is what the Task service calls on the real client too. A turn
 // that cannot deliver its events costs the client its connection.
 func (c *codexClient) DispatchObserved(ctx context.Context, d clientport.Dispatch, record func(task.Reference) error, event func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
 	receipt, err := c.Dispatch(ctx, d, record)
-	if err == nil && receipt.State == task.Known {
+	if err != nil || receipt.State != task.Known {
+		return receipt, err
+	}
+	if i := d.Intent; i.Action == task.Create || i.Action == task.Continue {
+		sequence := uint64(0)
 		c.mu.Lock()
-		defer c.mu.Unlock()
-		c.sinks[d.Intent.OperationID] = func() error {
+		c.sinks[i.OperationID] = func(e task.ExecutionEvent) error {
 			if c.closed.Load() {
 				return nil
 			}
-			err := event(context.Background(), task.ExecutionEvent{RunID: d.Intent.TaskID, DispatchID: d.Intent.OperationID, EventID: "event", StreamID: "stream", Generation: 1, SourceSequence: 1,
-				TimestampMillis: 1, Kind: task.ToolStarted, Source: task.RuntimeEvidence, Reference: receipt.Reference, ItemID: "item"})
+			sequence++
+			e.RunID, e.DispatchID, e.StreamID, e.Generation, e.SourceSequence, e.TimestampMillis = i.TaskID, i.OperationID, "stream", 1, sequence, 1
+			e.Source, e.Reference = task.RuntimeEvidence, receipt.Reference
+			err := event(context.Background(), e)
 			if err != nil {
 				c.closed.Store(true)
 			}
 			return err
 		}
+		c.mu.Unlock()
+	} else if i.Action == task.Cancel && c.taken != nil {
+		c.taken()
 	}
-	return receipt, err
+	return receipt, nil
 }
-func (c *codexClient) Observe(_ context.Context, binding task.Binding, at task.Reference) (clientport.Observation, error) {
+func (c *codexClient) Observe(ctx context.Context, binding task.Binding, at task.Reference) (clientport.Observation, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if binding != c.binding || !at.Complete(task.Codex) {
 		return clientport.Observation{}, task.ErrIdentity
 	}
-	if c.down || c.closed.Load() {
+	if c.hang != nil {
+		c.hang <- struct{}{}
+		<-ctx.Done()
+	}
+	if !c.connected(ctx) {
 		return clientport.Observation{}, task.ErrUnknown
+	}
+	if c.seen != nil {
+		c.seen()
 	}
 	return c.turns[at.TurnID], nil
 }
+
+// connected is false for good once a read has failed. The caller holds the lock.
+func (c *codexClient) connected(ctx context.Context) bool {
+	if c.down || ctx.Err() != nil {
+		c.severed.Store(true)
+	}
+	return !c.severed.Load() && !c.closed.Load()
+}
+
+func (c *codexClient) Steered(ctx context.Context, binding task.Binding, at task.Reference, messageID string) (bool, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	switch {
+	case binding != c.binding || !at.Complete(task.Codex):
+		return false, task.ErrIdentity
+	case c.unnamed:
+		return false, task.ErrUnsupported
+	case c.unread || !c.connected(ctx):
+		return false, task.ErrUnknown
+	}
+	return slices.Contains(c.steered[at.TurnID], messageID), nil
+}
+
+func (c *codexClient) Lifecycle(ctx context.Context, binding task.Binding, at task.Reference) (task.Lifecycle, error) {
+	seen, err := c.Observe(ctx, binding, at)
+	return seen.Lifecycle, err
+}
+
+// NewTurn finds the one turn after the known one, if that opens with the message.
+func (c *codexClient) NewTurn(ctx context.Context, binding task.Binding, known task.Reference, messageID string) (string, bool, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if binding != c.binding || known.ThreadID == "" {
+		return "", false, task.ErrIdentity
+	}
+	if !c.connected(ctx) {
+		return "", false, task.ErrUnknown
+	}
+	found, passed := []string{}, known.TurnID == ""
+	for _, id := range c.order {
+		if passed && c.turns[id].Reference.ThreadID == known.ThreadID {
+			found = append(found, id)
+		}
+		passed = passed || id == known.TurnID
+	}
+	if len(found) != 1 || c.messages[found[0]] != messageID {
+		return "", false, nil
+	}
+	return found[0], true, nil
+}
 func (c *codex) sent() int { c.mu.Lock(); defer c.mu.Unlock(); return len(c.dispatched) }
 
-// report delivers the first event of a running turn, once.
-func (c *codex) report(t *testing.T, operation string) {
-	t.Helper()
+// report delivers one more event of a turn, if somebody listens to it.
+func (c *codex) report(operation string, event task.ExecutionEvent) error {
 	c.mu.Lock()
 	sink := c.sinks[operation]
-	delete(c.sinks, operation)
 	c.mu.Unlock()
 	if sink == nil {
-		return
+		return nil
 	}
-	if err := sink(); err != nil {
-		t.Fatal("the running turn lost its connection", err)
-	}
+	return sink(event)
 }
 func (c *codex) end(operation string, as task.Lifecycle, text string) {
 	c.mu.Lock()
@@ -196,11 +339,37 @@ type adapter struct {
 func (a adapter) Observe(ctx context.Context, binding task.Binding, at task.Reference) (clientport.Observation, error) {
 	return a.client.Observe(ctx, binding, at)
 }
+func (a adapter) Lifecycle(ctx context.Context, binding task.Binding, at task.Reference) (task.Lifecycle, error) {
+	return a.client.Lifecycle(ctx, binding, at)
+}
+func (a adapter) NewTurn(ctx context.Context, binding task.Binding, known task.Reference, messageID string) (string, bool, error) {
+	return a.client.NewTurn(ctx, binding, known, messageID)
+}
+func (a adapter) Steered(ctx context.Context, binding task.Binding, at task.Reference, messageID string) (bool, error) {
+	return a.client.Steered(ctx, binding, at, messageID)
+}
 func (a adapter) Apply(ctx context.Context, e capability.HandoffEffect) (task.Receipt, error) {
-	if e.Action != task.Create {
-		return task.Receipt{}, task.ErrUnsupported
+	switch e.Action {
+	case task.Create:
+		out, err := a.Create(ctx, tasksvc.CreateCommand{OperationID: e.OperationID, TaskID: e.TaskID, Message: e.Message, Selection: e.Selection})
+		if err != nil {
+			return task.Receipt{}, err
+		}
+		return out.Receipt, nil
+	case task.Continue:
+		out, err := a.ContinueExact(ctx, tasksvc.ContinueExactCommand{OperationID: e.OperationID, TaskID: e.TaskID, Message: e.Message, ExpectedDispatchID: e.DispatchID})
+		if err != nil {
+			return task.Receipt{}, err
+		}
+		return out.Receipt, nil
+	case task.Message:
+		out, err := a.MessageExact(ctx, tasksvc.MessageExactCommand{OperationID: e.OperationID, TaskID: e.TaskID, Message: e.Message, ExpectedDispatchID: e.DispatchID})
+		if err != nil {
+			return task.Receipt{}, err
+		}
+		return out.Receipt, nil
 	}
-	out, err := a.Create(ctx, tasksvc.CreateCommand{OperationID: e.OperationID, TaskID: e.TaskID, Message: e.Message, Selection: e.Selection})
+	out, err := a.CancelExact(ctx, tasksvc.CancelExactCommand{OperationID: e.OperationID, TaskID: e.TaskID, ExpectedDispatchID: e.DispatchID, ExpectedReference: e.Expected, Replaces: e.Replaces})
 	if err != nil {
 		return task.Receipt{}, err
 	}
@@ -242,7 +411,7 @@ func start(t *testing.T) *engine {
 	if err := unix.Lstat(path, &st); err != nil {
 		t.Fatal(err)
 	}
-	e := &engine{t: t, root: taskrepo.FilesystemRoot{ProfileID: "profile", Path: path, Device: uint64(st.Dev), Inode: uint64(st.Ino)}, codex: &codex{turns: map[string]clientport.Observation{}, sinks: map[string]func() error{}}}
+	e := &engine{t: t, root: taskrepo.FilesystemRoot{ProfileID: "profile", Path: path, Device: uint64(st.Dev), Inode: uint64(st.Ino)}, codex: &codex{turns: map[string]clientport.Observation{}, messages: map[string]string{}, sinks: map[string]func(task.ExecutionEvent) error{}}}
 	return e.run(grant())
 }
 
@@ -290,11 +459,17 @@ func creating(operation string) CreateCommand {
 }
 func (e *engine) created(operation string) string {
 	e.t.Helper()
+	before := e.codex.sent()
 	out, err := e.Create(context.Background(), creating(operation))
 	if err != nil || !out.Accepted || out.Receipt.State != task.Known || out.DispatchID != operation {
 		e.t.Fatal("create", out, err)
 	}
-	e.codex.report(e.t, operation)
+	if e.codex.sent() == before {
+		return out.TaskID
+	}
+	if err := e.codex.report(operation, task.ExecutionEvent{EventID: "tool", Kind: task.ToolStarted, ItemID: "item"}); err != nil {
+		e.t.Fatal("the running turn lost its connection", err)
+	}
 	return out.TaskID
 }
 func (e *engine) status(taskID string) *StatusResult {
