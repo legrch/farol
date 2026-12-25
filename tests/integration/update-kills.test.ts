@@ -2,7 +2,8 @@
 // process of its own, the real Go helper, a GitHub that is a folder. The app,
 // the helper and the engine's one short publisher are killed at every durable
 // step, one kill a machine, alone and with the other process right after. The
-// owner then does only what the window offers. What the machines have in place
+// owner then does only what the window offers, and ends on the new release, or
+// on the old one where Farol cannot know what an ended process did. What the machines have in place
 // of macOS is said in tests/support/update-desk/desk.ts, so codesign, open,
 // renamex_np, LaunchServices and lsof are not shown here.
 import fs from "node:fs";
@@ -24,13 +25,16 @@ const DURABLE =
   /(create-after|publish-before|rename-after|ack-before|exchange-before|exchange-after|rename-before|move-sync-after|open-before|open-after) \d+$/u;
 
 /** One place of each kind a kill can leave behind: the first two of a step the
- * app repeats, the first four of one the helper repeats, its writes of the same
- * record among them. */
+ * app repeats, but every write of the record that says how far it is, and the
+ * first four of one the helper repeats, its writes of the same record among
+ * them. */
 const places = (trace: readonly string[]) =>
   trace.filter((line) => {
     const app = line.startsWith("app");
     const count = Number(line.slice(line.lastIndexOf(" ") + 1));
-    return app ? count <= 2 : DURABLE.test(line) && count <= 4;
+    if (app)
+      return count <= 2 || / installed-updates\/ready\.json /u.test(line);
+    return DURABLE.test(line) && count <= 4;
   });
 
 /** The places where the other process is alive too, to be killed right after. */
@@ -54,6 +58,42 @@ const MUST = [
   /^run-live-release-helper open-before/u,
   /^app2 /u,
 ];
+
+/**
+ * Where a kill leaves an outcome that Farol does not guess at
+ * (docs/installed-update-runtime.md): the old release stays, runs and says this
+ * code, asks nothing of GitHub and starts no second helper. A folder in which
+ * no lease was written yet is given up after a day; the others stay.
+ */
+const FENCED = [
+  {
+    // The extraction has no lease yet.
+    place: /\/lease\.json(\.0\.tmp \d+| 1)$/u,
+    code: "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
+    day: true,
+  },
+  {
+    // The lease says that an extractor is being started, and names none.
+    place: /\/lease\.json\.[25]\.tmp \d+$/u,
+    code: "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
+    day: false,
+  },
+  {
+    // The helper is wanted, and no record names its process yet.
+    place: / (spawn(ed)? run-live-release-helper|rename \S+\/ready\.json 4)/u,
+    code: "UPDATE_HELPER_EXIT_UNCONFIRMED",
+    day: false,
+  },
+] as const;
+
+/** A day passes for what an interrupted verifier left. */
+function age(mac: Machine) {
+  const updates = path.join(mac.profile, "installed-updates");
+  const then = Date.now() / 1000 - 25 * 3600;
+  for (const name of fs.readdirSync(updates, { recursive: true }) as string[])
+    if (/^farol-update-verify-[^/]+$/u.test(path.basename(name)))
+      fs.utimesSync(path.join(updates, name), then, then);
+}
 
 const helpers = (mac: Machine) =>
   mac
@@ -84,6 +124,10 @@ async function owner(
   const sentinel = path.join(mac.profile, "farol-state/owner-note");
   fs.writeFileSync(sentinel, "the owner's\n", { mode: 0o600 });
   if (kill) fs.writeFileSync(mac.at("kill"), kill.place);
+  const fence = kill && FENCED.find(({ place }) => place.test(kill.place));
+  // How often a launch met the fence, and what GitHub had been asked by then.
+  let met = 0;
+  let asked = 0;
   let pending = kill !== undefined;
   let app: App | null = null;
   let consumed = 0;
@@ -123,10 +167,10 @@ async function owner(
           break;
         }
       }
-      const asked = mac.opened()[consumed];
-      if (asked) {
+      const opened = mac.opened()[consumed];
+      if (opened) {
         consumed++;
-        app = mac.start(asked.slice(asked.indexOf("--args") + 1));
+        app = mac.start(opened.slice(opened.indexOf("--args") + 1));
       } else if (helpers(mac).length === 0) app = mac.start();
       else await delay(20);
       continue;
@@ -170,6 +214,15 @@ async function owner(
       }
     } else if (view?.phase === "failed") {
       said.push(`failed ${view.code} recovery=${view.recoveryRequired}`);
+      if (fence?.code === view.code && view.recoveryRequired && met < 2) {
+        // A second launch says the same.
+        if (met++ === 0) asked = mac.requests().length;
+        else if (!fence.day) break;
+        app.quit();
+        await Promise.race([app.exited, delay(10_000)]);
+        if (met === 2) age(mac);
+        continue;
+      }
       // A quit and a new start is what every failure leaves possible.
       if (checks++ < 4) await press(app, { kind: "check" });
       else if (checks < 8) {
@@ -191,8 +244,13 @@ async function owner(
   const left = mac.processes();
   if (left.length)
     wrong.push(`left running: ${left.map((one) => one.command.join(" "))}`);
-  if ((await mac.installed()) !== "new" && !wrong.length)
-    wrong.push("the new release was never installed");
+  if (fence && met < 2) wrong.push(`${fence.code} was not said twice`);
+  const stays = fence !== undefined && !fence.day;
+  if (stays && mac.requests().length > asked)
+    wrong.push("GitHub was asked again behind an unknown outcome");
+  const last = await mac.installed();
+  if (last !== (stays ? "old" : "new") && !wrong.length)
+    wrong.push(`the slot holds ${last} at the end`);
   if (read(sentinel) !== "the owner's\n")
     wrong.push("the owner's file changed");
   const receipt = read(
@@ -242,9 +300,11 @@ describe.runIf(process.platform === "linux")("an installed update", () => {
       const { wrong, said } = await owner(mac);
       found = places(mac.trace());
       console.log(found.join("\n"));
-      expect({ wrong, said }).toEqual({
+      // The launch checks by itself; the owner may come before its answer.
+      const pressed = said.filter((command) => !command.includes("check"));
+      expect({ wrong, pressed }).toEqual({
         wrong: [],
-        said: ['{"kind":"check"}', '{"kind":"download"}', '{"kind":"restart"}'],
+        pressed: ['{"kind":"download"}', '{"kind":"restart"}'],
       });
       for (const step of MUST)
         expect(
