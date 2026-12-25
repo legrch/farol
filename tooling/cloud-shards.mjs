@@ -181,15 +181,18 @@ export const fileSeconds = Object.freeze({
   "tests/integration/source-identity.test.mjs": 4,
   "tests/integration/source-privacy.test.mjs": 10,
   "tests/integration/task-model-discovery.test.ts": 6,
-  "tests/integration/update-kills.test.ts": 270,
   "tests/tooling/install-release.test.mjs": 114,
   "tests/tooling/owner-preview-artifact.test.mjs": 4,
   "tests/unit/farol-model-report-identity.test.mjs": 60,
-  "tests/unit/go-backend-build.test.mjs": 329,
   "tests/unit/launch-snapshot-registration.test.mjs": 4,
   "tests/unit/operations-log.test.ts": 33,
   "tests/unit/operations-outcomes.test.ts": 5,
   "tests/unit/owner-beta-update-pair.test.mjs": 13,
+  // As measured on a hosted Linux machine. The first two are a part's longest
+  // work by far, so they must not meet in one.
+  "tests/integration/update-kills.test.ts": 310,
+  "tests/renderer/window-refusals.test.tsx": 290,
+  "tests/unit/go-backend-build.test.mjs": 45,
 });
 
 function laneOf(name) {
