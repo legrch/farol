@@ -29,9 +29,7 @@ function fixture() {
     })),
     showMessageBox: vi.fn(async () => ({ response: 0 })),
   };
-  const configuration = vi.fn(() => null);
   const ports = {
-    configuration,
     configurationFailure: (error: string) => ({ ok: false, error }),
     facts: vi.fn(() => facts),
     desktopGoCore: () => state.core,
@@ -54,7 +52,6 @@ describe("shell workspace owners", () => {
   it("reads nothing main declares later until the first call", () => {
     const { ports } = fixture();
     expect(ports.facts).not.toHaveBeenCalled();
-    expect(ports.configuration).not.toHaveBeenCalled();
   });
 
   it("builds the folder host once", async () => {

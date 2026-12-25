@@ -11,19 +11,16 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ProductConfigurationResultSchema,
-  ProductSettingsSchema,
   type ApprovedProductWorkspace,
-  type ProductSettings,
 } from "../../../src/pkg/product-settings/contract";
 import { createWorkspaceCommands, type WorkspaceCommandPorts } from "./files";
 
 // The owner-workspace commands over real temporary directories and a fixture
 // standing in for main-process state. Every owner is read through a getter the
 // test can change after the factory is built, so a test proves a value is taken
-// at the call, not at construction. The Go core and the dialog are fakes; the
+// at the call, not at construction. The dialog is a fake; the
 // folders the picked file is measured against are real.
 
-const workspaceId = "00000000-0000-4000-8000-000000000001";
 const roots: string[] = [];
 
 async function scratch(): Promise<string> {
@@ -40,82 +37,9 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-function readiness() {
-  return {
-    visited: false,
-    skipped: false,
-    configured: false,
-    reachable: "unknown" as const,
-    verified: null,
-    needsAction: "Complete this step.",
-    unavailable: null,
-    outcomeUnknown: false,
-  };
-}
-
-function settingsOf(options: {
-  root: string;
-  generation: number;
-  verifiedRevision: number | null;
-  identity: boolean;
-}): ProductSettings {
-  const parsed = ProductSettingsSchema.parse({
-    schema: 1,
-    revision: 1,
-    general: {
-      openAtLaunch: "browser",
-      sidebarDefault: "full",
-      activityDetail: "summary",
-    },
-    computer: {
-      computerId: "00000000-0000-4000-8000-000000000010",
-      generation: options.generation,
-      name: "This Mac",
-      workspaces: [
-        {
-          workspaceId,
-          root: options.root,
-          label: "Primary",
-          access: "read",
-          excludedPaths: [],
-          ...(options.identity
-            ? { rootIdentity: { device: "1", inode: "2" } }
-            : {}),
-        },
-      ],
-    },
-    nativeHosts: { generation: 1, codex: null },
-    setup: {
-      journey: { currentStep: "verify", dismissed: false },
-      chatgpt: readiness(),
-      computer: readiness(),
-      connect: readiness(),
-      hosts: readiness(),
-      verify: readiness(),
-    },
-  });
-  if (options.verifiedRevision !== null)
-    (
-      parsed as { setup: { computer: { verified: unknown } } }
-    ).setup.computer.verified = {
-      profile: "computer.local.read/1",
-      configRevision: options.verifiedRevision,
-      workspaceId,
-      runtimeGeneration: "runtime:build",
-      buildId: "0".repeat(64),
-      protocol: "readonly-workspace/1",
-      verifiedAt: "2026-01-01T00:00:00.000Z",
-    };
-  return parsed;
-}
-
 type Failure = { ok: false; error: string };
 
 type Fixture = {
-  settings: ProductSettings | null;
-  core: {
-    listSettingsWorkspace: ReturnType<typeof vi.fn>;
-  } | null;
   window: object | null;
   dialog: { canceled: boolean; filePaths: string[] };
   env: Record<string, string | undefined>;
@@ -123,8 +47,6 @@ type Fixture = {
 
 function build(initial: Partial<Fixture> = {}) {
   const state: Fixture = {
-    settings: null,
-    core: null,
     window: {},
     dialog: { canceled: false, filePaths: [] },
     env: {},
@@ -133,17 +55,7 @@ function build(initial: Partial<Fixture> = {}) {
   const failure = vi.fn((error: string): Failure => ({ ok: false, error }));
   const showOpenDialog = vi.fn(async () => state.dialog);
   const ports = {
-    configuration: () =>
-      state.settings === null
-        ? null
-        : {
-            snapshot: () => ({
-              status: "ready" as const,
-              settings: state.settings!,
-            }),
-          },
     configurationFailure: failure,
-    desktopGoCore: () => state.core,
     window: () => state.window,
     showOpenDialog,
     env: state.env,
@@ -157,12 +69,13 @@ function build(initial: Partial<Fixture> = {}) {
 }
 
 function approved(root: string): ApprovedProductWorkspace {
-  return settingsOf({
+  return {
+    workspaceId: "00000000-0000-4000-8000-000000000001",
     root,
-    generation: 1,
-    verifiedRevision: null,
-    identity: false,
-  }).computer.workspaces[0]!;
+    label: "Primary",
+    access: "read",
+    excludedPaths: [],
+  };
 }
 
 const labels = { title: "Choose a file", buttonLabel: "Choose" } as const;
@@ -389,108 +302,5 @@ describe("picked file", () => {
         dialog: { canceled: false, filePaths: ["relative.txt"] },
       }).commands.pickedWorkspaceFile(root, labels),
     ).resolves.toBe("invalid");
-  });
-});
-
-describe("list", () => {
-  function core(root: string, extra: Record<string, unknown> = {}) {
-    const rootRecord = { path: root, device: "1", inode: "2" };
-    return {
-      inspectSettingsWorkspace: vi.fn(async () => ({ root: rootRecord })),
-      listSettingsWorkspace: vi.fn(async () => ({
-        root: rootRecord,
-        entries: ["a", "b/"],
-        truncated: false,
-        ...extra,
-      })),
-    };
-  }
-  const settingsAt = (root: string, generation = 5) =>
-    settingsOf({ root, generation, verifiedRevision: null, identity: true });
-  const target = (root: string) => ({ workspaceId, root });
-
-  it("lists: entries and truncation pass through, the saved identity is ignored", async () => {
-    const root = await scratch();
-    for (const truncated of [false, true]) {
-      const fake = core(root, { truncated });
-      const { commands } = build({ core: fake, settings: settingsAt(root) });
-      await expect(
-        commands.listOwnerWorkspace(5, target(root), { device: "x" }, "sub"),
-      ).resolves.toEqual({ ok: true, entries: ["a", "b/"], truncated });
-      expect(fake.listSettingsWorkspace).toHaveBeenCalledWith(
-        5,
-        workspaceId,
-        "sub",
-      );
-    }
-  });
-
-  it("lists: a missing core refuses and reports only when asked to", async () => {
-    const root = await scratch();
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const { commands } = build({ settings: settingsAt(root) });
-    await expect(
-      commands.listOwnerWorkspace(5, target(root), null, "."),
-    ).resolves.toEqual({ ok: false, code: "SETTINGS_UNAVAILABLE" });
-    expect(warn).not.toHaveBeenCalled();
-    await expect(
-      commands.listOwnerWorkspace(5, target(root), null, ".", "settings.list"),
-    ).resolves.toEqual({ ok: false, code: "SETTINGS_UNAVAILABLE" });
-    expect(JSON.parse(String(warn.mock.calls[0]![1]))).toMatchObject({
-      action: "settings.list",
-      stage: "go-unavailable",
-    });
-  });
-
-  it("lists: a moved root or a changed generation is a root change and reports", async () => {
-    const root = await scratch();
-    const other = await scratch();
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    for (const initial of [
-      { core: core(other), settings: settingsAt(root) },
-      { core: core(root), settings: settingsAt(root, 6) },
-      { core: core(root), settings: null },
-    ]) {
-      const { commands } = build(initial);
-      await expect(
-        commands.listOwnerWorkspace(
-          5,
-          target(root),
-          null,
-          ".",
-          "settings.list",
-        ),
-      ).resolves.toEqual({ ok: false, code: "WORKSPACE_ROOT_CHANGED" });
-    }
-    expect(warn).toHaveBeenCalledTimes(3);
-    expect(JSON.parse(String(warn.mock.calls[0]![1]))).toMatchObject({
-      stage: "root-recheck",
-      cause: "WORKSPACE_ROOT_CHANGED",
-    });
-  });
-
-  it("lists: a refused Go call is a read failure", async () => {
-    const root = await scratch();
-    const fake = core(root);
-    fake.listSettingsWorkspace.mockRejectedValue(new Error("boom"));
-    const { commands } = build({
-      core: fake,
-      settings: settingsAt(root),
-    });
-    await expect(
-      commands.listOwnerWorkspace(5, target(root), null, "."),
-    ).resolves.toEqual({ ok: false, code: "WORKSPACE_READ_FAILED" });
-  });
-
-  it("takes the Go core at the call, not at construction", async () => {
-    const root = await scratch();
-    const fixture = build({ settings: settingsAt(root) });
-    await expect(
-      fixture.commands.listOwnerWorkspace(5, target(root), null, "."),
-    ).resolves.toMatchObject({ ok: false });
-    fixture.state.core = core(root);
-    await expect(
-      fixture.commands.listOwnerWorkspace(5, target(root), null, "."),
-    ).resolves.toMatchObject({ ok: true });
   });
 });

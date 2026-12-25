@@ -1,11 +1,5 @@
 import path from "node:path";
 import type { BrowserWindow, OpenDialogOptions } from "electron";
-import type { DesktopGoCore } from "../core/host";
-import {
-  reportComputerCheckDiagnostic,
-  refuseComputerSettingsList,
-} from "../connector/diagnostic";
-import type { ProductConfigurationService } from "./product";
 import {
   type ApprovedProductWorkspace,
   type ProductConfigurationResult,
@@ -19,14 +13,9 @@ import {
 // verification action that does stays in main.
 
 export type WorkspaceCommandPorts = Readonly<{
-  configuration: () => Pick<ProductConfigurationService, "snapshot"> | null;
   configurationFailure: (
     error: Extract<ProductConfigurationResult, { ok: false }>["error"],
   ) => ProductConfigurationResult;
-  desktopGoCore: () => Pick<
-    DesktopGoCore,
-    "documents" | "listSettingsWorkspace" | "operationsLink"
-  > | null;
   window: () => BrowserWindow | null;
   showOpenDialog: (
     window: BrowserWindow,
@@ -36,14 +25,7 @@ export type WorkspaceCommandPorts = Readonly<{
 }>;
 
 export function createWorkspaceCommands(ports: WorkspaceCommandPorts) {
-  const {
-    configuration,
-    configurationFailure,
-    desktopGoCore,
-    window,
-    showOpenDialog,
-    env,
-  } = ports;
+  const { configurationFailure, window, showOpenDialog, env } = ports;
 
   // The file the owner picks inside a folder, as the absolute path chosen.
   async function pickedWorkspaceFile(
@@ -117,65 +99,9 @@ export function createWorkspaceCommands(ports: WorkspaceCommandPorts) {
     }
   }
 
-  // Path-bound approval: a list is bound by path and generation; the Go root
-  // identity is a live measurement and is not compared with the saved pair.
-  async function listOwnerWorkspace(
-    generation: number,
-    workspace: Pick<ApprovedProductWorkspace, "workspaceId" | "root">,
-    _savedIdentity: unknown,
-    relativePath: string,
-    diagnosticAction?: string,
-  ): Promise<
-    | { ok: true; entries: string[]; truncated: boolean }
-    | { ok: false; code: string }
-  > {
-    const core = desktopGoCore();
-    if (!core) {
-      if (diagnosticAction)
-        reportComputerCheckDiagnostic(
-          console.warn,
-          diagnosticAction,
-          "go-unavailable",
-          null,
-        );
-      return { ok: false, code: "SETTINGS_UNAVAILABLE" };
-    }
-    try {
-      const result = await core.listSettingsWorkspace(
-        generation,
-        workspace.workspaceId,
-        relativePath,
-      );
-      const current = configuration()?.snapshot();
-      if (
-        result.root.path !== workspace.root ||
-        current?.status !== "ready" ||
-        current.settings.computer.generation !== generation
-      ) {
-        if (diagnosticAction)
-          reportComputerCheckDiagnostic(
-            console.warn,
-            diagnosticAction,
-            "root-recheck",
-            { code: "WORKSPACE_ROOT_CHANGED" },
-          );
-        return { ok: false, code: "WORKSPACE_ROOT_CHANGED" };
-      }
-      return {
-        ok: true,
-        entries: result.entries,
-        truncated: result.truncated,
-      };
-    } catch (error) {
-      // A refused/unknown Go call never selects the legacy executor.
-      return refuseComputerSettingsList(error, console.warn, diagnosticAction);
-    }
-  }
-
   return {
     pickedWorkspaceFile,
     selectedWorkspaceFile,
     workspaceReadFailure,
-    listOwnerWorkspace,
   };
 }

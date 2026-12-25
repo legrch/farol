@@ -73,7 +73,6 @@ export function composeTasks(
   // The owner's workspace dialogs and commands and the operations log. Every
   // port that names a later declaration is a getter, read on first use.
   const workspaces = createShellWorkspace({
-    configuration: cells.desk.configuration.get,
     configurationFailure: base.configurationFailure,
     facts: () => done.desktopFacts,
     desktopGoCore: cells.desk.goCore.get,

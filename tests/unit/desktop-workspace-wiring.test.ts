@@ -33,7 +33,7 @@ const stateSource = path.resolve(
 describe("workspace host wiring in main", () => {
   it("lends each cell as a late getter", async () => {
     const { body } = await read();
-    for (const name of ["configuration", "window"] as const)
+    for (const name of ["window"] as const)
       expect(body).toContain(lends(name).trim());
   });
 

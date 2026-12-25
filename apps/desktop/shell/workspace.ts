@@ -29,7 +29,7 @@ export type ShellWorkspacePorts = Readonly<
     | "showMessageBox"
     | "desktopGoCore"
   > &
-    Omit<WorkspaceCommandPorts, "showOpenDialog" | "desktopGoCore"> & {
+    Omit<WorkspaceCommandPorts, "showOpenDialog"> & {
       desktopGoCore: () => DesktopGoCore | null;
       facts: () => WorkspaceHostPorts["facts"];
       dialog: Readonly<{
