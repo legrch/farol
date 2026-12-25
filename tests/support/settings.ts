@@ -359,16 +359,6 @@ export class OwnerConfigurationService extends ProductConfigurationService {
     return this.ask("clearCodexRoute", {});
   }
 
-  async recordCodexHostLiveVerification(
-    input: unknown,
-  ): Promise<MutationResult> {
-    return this.ask("codexLive", input);
-  }
-
-  async recordCodexHostLiveFailure(input: unknown): Promise<MutationResult> {
-    return this.ask("codexLiveFailure", { failure: input });
-  }
-
   async clearCodexHost(): Promise<MutationResult> {
     return this.ask("clearCodexHost", {});
   }

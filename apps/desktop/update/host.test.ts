@@ -21,7 +21,7 @@ import {
   openAuthority,
   ScriptedReservation,
 } from "../../../tests/support/desktop-admission";
-import { askedCheckRunning, startCodexRecheck } from "../host/recheck";
+import { startCodexRecheck } from "../host/recheck";
 
 // Composition with scripted runtime/browser ports. No helper, installed image,
 // real provider or production profile is exercised here; the cases about the
@@ -40,7 +40,6 @@ function fixture(
     phase: "unavailable",
     code: "UPDATE_NOT_INSTALLED",
   },
-  hostCheck: () => boolean = () => false,
 ) {
   vi.useFakeTimers();
   const admission = openAdmission({
@@ -48,7 +47,6 @@ function fixture(
     directChatStart: () => false,
     workspaceEdit: () => false,
     codexAgent: () => false,
-    hostCheck,
     connectorStart: () => false,
     engineRestart: () => false,
     engineDown: () => false,
@@ -445,13 +443,12 @@ describe("installed update host", () => {
       stopped: object,
       resumed: object = { status: "done", answer: { outcome: "started" } },
       quit?: { deadlineAt: number },
-      hostCheck?: () => boolean,
     ) {
       const root = await fs.realpath(
         await fs.mkdtemp(path.join(os.tmpdir(), "farol-update-host-")),
       );
       roots.push(root);
-      const f = fixture(undefined, hostCheck);
+      const f = fixture();
       vi.useRealTimers();
       const order: string[] = [];
       f.connection.stop.mockImplementation(async (kind) => {
@@ -678,9 +675,7 @@ describe("installed update host", () => {
     it("goes on at Quit while the desktop's own Codex check hangs", async () => {
       const running = new Set<Readonly<{ close: () => Promise<void> }>>();
       const deadlineAt = Date.now() + 60_000;
-      const h = await admitted(done, undefined, { deadlineAt }, () =>
-        askedCheckRunning(running),
-      );
+      const h = await admitted(done, undefined, { deadlineAt });
       const probe = vi.fn(() => new Promise<never>(() => undefined));
       const prove = vi.fn();
       startCodexRecheck(

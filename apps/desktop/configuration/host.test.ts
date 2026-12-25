@@ -6,7 +6,6 @@ import {
   fixtureWorkspaceId,
   guidedSettingsFixture,
 } from "../../../tests/fixtures/guided-onboarding";
-import { describeTaskModels } from "../../../src/pkg/owner-config/contract";
 import {
   ProductConfigurationResultSchema,
   ProductSettingsSchema,
@@ -49,26 +48,8 @@ const hostRecord = {
   },
 } as const;
 
-const routeRecord = {
-  transport: "codex-shared-proxy/v1",
-  socketPath: "/fixture/codex.sock",
-  expectedCodexHome: "/fixture/codex-home",
-  workspaceId: fixtureWorkspaceId,
-  projectId,
-  projectRoot: "/fixture/project",
-  projectIdentity: { device: "5", inode: "10" },
-  gitCommonDirectory: "/fixture/project/.git",
-  execution: { sandbox: "read-only", approvalPolicy: "on-request" },
-  harness: "codex",
-  computerGeneration: 1,
-  hostGeneration: 1,
-  approvedAt: verifiedAt,
-  expiresAt: 4_102_444_800_000,
-} as const;
-
 type SettingsOptions = Readonly<{
   codex?: object | null;
-  taskRoute?: object | null;
   revision?: number;
   workspace?: object;
 }>;
@@ -85,7 +66,7 @@ function settings(options: SettingsOptions = {}) {
     nativeHosts: {
       generation: 1,
       codex: options.codex === undefined ? hostRecord : options.codex,
-      taskRoute: options.taskRoute === undefined ? null : options.taskRoute,
+      taskRoute: null,
     },
   });
 }
@@ -116,7 +97,6 @@ class FakeProxy {
     thread: { id: threadId, projectId, cwd: "/fixture/writer" },
   }));
   close = vi.fn(() => undefined);
-  closeAndWait = vi.fn(async () => true);
 }
 
 // One scene scripts every port; tests change only what the branch under test
@@ -128,13 +108,11 @@ function scene() {
     agentActive: boolean;
     connectorRunning: boolean;
     goCore: unknown;
-    compiled: unknown;
   } = {
     snapshot: ready(),
     agentActive: false,
     connectorRunning: false,
     goCore: null,
-    compiled: null,
   };
   const failure = (error: string): ProductConfigurationResult =>
     ProductConfigurationResultSchema.parse({
@@ -151,15 +129,6 @@ function scene() {
     ...extra,
   });
   const proxy = new FakeProxy();
-  const catalogueResult: { value: object } = {
-    value: {
-      status: "ready",
-      source: "model/list",
-      scope: "fixture-scope",
-      observedAt: 1,
-      models: [],
-    },
-  };
   const attach = vi.fn(async (input: unknown) => {
     events.push("attach");
     void input;
@@ -200,17 +169,6 @@ function scene() {
     }
     resolve = authority.resolve;
   }
-  const catalogueConstructions: unknown[][] = [];
-  class Catalogue {
-    constructor(...constructionArguments: unknown[]) {
-      catalogueConstructions.push(constructionArguments);
-    }
-    async read(options: unknown) {
-      events.push("catalogue");
-      void options;
-      return catalogueResult.value;
-    }
-  }
   const fileSystem = {
     chmod: vi.fn(async (..._arguments: unknown[]) => undefined),
     lstat: vi.fn(async (..._arguments: unknown[]): Promise<Stat> => ({
@@ -230,7 +188,6 @@ function scene() {
   const boundary = {
     configuration: () => configuration,
     desktopGoCore: () => state.goCore,
-    compiledGoCore: () => state.compiled,
     desktopAdmission,
     // Go's change of the document, as what each command asks of it.
     authorityCommands: {
@@ -261,7 +218,6 @@ function scene() {
       searched: ["/fixture/bin"],
     })),
     SharedCodexProxyHost: { attach },
-    ReadCodexModelCatalogue: Catalogue,
     PhysicalCodexHandoffAuthority: Authority,
     exactProject: vi.fn(async (..._arguments: unknown[]) => true),
     fileSystem,
@@ -285,8 +241,6 @@ function scene() {
     attach,
     authority,
     grants,
-    catalogueResult,
-    catalogueConstructions,
     fileSystem,
     desktopAdmission,
     stderr,
@@ -505,238 +459,6 @@ describe("host.verify-codex", () => {
       expect(s.configuration.clearCodexHost).not.toHaveBeenCalled();
     },
   );
-});
-
-describe("host.refresh-codex-task-models", () => {
-  const refresh = { kind: "host.refresh-codex-task-models" };
-  const routed = (options: SettingsOptions = {}) =>
-    ready({ taskRoute: routeRecord, ...options });
-
-  it.each([
-    ["an occupied host lane", "lane"],
-    ["an active Codex task", "agent"],
-  ] as const)("refuses %s before reading settings", async (_name, kind) => {
-    const s = scene();
-    s.state.snapshot = routed();
-    const held = kind === "lane" ? await occupied(s) : null;
-    s.state.agentActive = kind === "agent";
-    expect(await s.run(refresh)).toMatchObject({
-      error: "CODEX_HOST_TASK_IN_PROGRESS",
-    });
-    expect(s.configuration.snapshot).not.toHaveBeenCalled();
-    held?.release();
-  });
-
-  it("refuses unreadable settings", async () => {
-    const s = scene();
-    s.state.snapshot = unavailableSnapshot;
-    expect(await s.run(refresh)).toMatchObject({
-      error: "SETTINGS_UNAVAILABLE",
-    });
-  });
-
-  it.each([
-    [
-      "no verified host",
-      routed({ codex: { ...hostRecord, localVerification: null } }),
-    ],
-    ["no route", ready()],
-    [
-      "an expired route",
-      ready({ taskRoute: { ...routeRecord, expiresAt: 1 } }),
-    ],
-    [
-      "a route for another host generation",
-      ready({ taskRoute: { ...routeRecord, hostGeneration: 2 } }),
-    ],
-    [
-      "a route for another Computer generation",
-      ready({ taskRoute: { ...routeRecord, computerGeneration: 2 } }),
-    ],
-  ] as const)(
-    "refuses %s before touching the host",
-    async (_name, snapshot) => {
-      const s = scene();
-      s.state.snapshot = snapshot;
-      expect(await s.run(refresh)).toMatchObject({
-        error: "CODEX_TASK_ROUTE_UNAVAILABLE",
-      });
-      expect(s.attach).not.toHaveBeenCalled();
-      expect(s.desktopAdmission.occupied("codex-host-task")).toBe(false);
-    },
-  );
-
-  it("reads a fresh catalogue under the host lane, then cleans up in order", async () => {
-    const s = scene();
-    s.state.snapshot = routed();
-    s.boundary.codexAgentOperationActive.mockImplementation(() => false);
-    s.attach.mockImplementation(async (input: unknown) => {
-      s.events.push("attach");
-      expect(s.desktopAdmission.occupied("codex-host-task")).toBe(true);
-      expect(input).toEqual({
-        executablePath: "/fixture/codex",
-        executableSha256: sha("a"),
-        socketPath: "/fixture/codex.sock",
-        cwd: "/fixture/scratch",
-        expectedCodexHome: "/fixture/codex-home",
-      });
-      return s.proxy;
-    });
-    const result = await s.run(refresh);
-    expect(result).toMatchObject({
-      ok: true,
-      evidence: {
-        kind: "host.task-models",
-        view: {
-          harness: "codex",
-          catalogue: { status: "ready", scope: "fixture-scope" },
-        },
-      },
-    });
-    expect(s.events).toEqual(["attach", "catalogue", "rm"]);
-    expect(s.fileSystem.chmod).toHaveBeenCalledWith("/fixture/scratch", 0o700);
-    expect(s.proxy.closeAndWait).toHaveBeenCalledOnce();
-    expect(s.catalogueConstructions[0]?.[0]).toBe(s.proxy);
-    expect(s.fileSystem.rm).toHaveBeenCalledWith("/fixture/scratch", {
-      recursive: true,
-      force: true,
-    });
-    expect(s.desktopAdmission.occupied("codex-host-task")).toBe(false);
-  });
-
-  it("reports an unavailable catalogue when attach fails, and still releases", async () => {
-    const s = scene();
-    s.state.snapshot = routed();
-    s.attach.mockRejectedValue(new Error("attach"));
-    expect(await s.run(refresh)).toMatchObject({
-      ok: true,
-      evidence: {
-        view: {
-          catalogue: {
-            status: "unavailable",
-            code: "TASK_MODEL_CATALOG_UNAVAILABLE",
-          },
-        },
-      },
-    });
-    expect(s.desktopAdmission.occupied("codex-host-task")).toBe(false);
-    expect(s.fileSystem.rm).toHaveBeenCalledOnce();
-  });
-
-  it.each([
-    [
-      "a proxy that cannot confirm its exit",
-      (s: Scene) => s.proxy.closeAndWait.mockResolvedValue(false),
-    ],
-    [
-      "an unverified proxy cleanup",
-      (s: Scene) =>
-        s.attach.mockRejectedValue(new Error("CODEX_PROXY_CLEANUP_UNVERIFIED")),
-    ],
-    [
-      "a settings revision that moved",
-      (s: Scene) =>
-        s.proxy.closeAndWait.mockImplementation(async () => {
-          s.state.snapshot = ready({
-            taskRoute: routeRecord,
-            revision: 2,
-          });
-          return true;
-        }),
-    ],
-  ] as const)(
-    "marks the catalogue changed after %s",
-    async (_name, arrange) => {
-      const s = scene();
-      s.state.snapshot = routed();
-      arrange(s);
-      expect(await s.run(refresh)).toMatchObject({
-        ok: true,
-        evidence: {
-          view: {
-            catalogue: {
-              status: "unavailable",
-              code: "TASK_MODEL_CATALOG_CHANGED",
-            },
-          },
-        },
-      });
-      expect(s.desktopAdmission.occupied("codex-host-task")).toBe(false);
-    },
-  );
-
-  it("never removes scratch it could not verify closed", async () => {
-    const s = scene();
-    s.state.snapshot = routed();
-    s.proxy.closeAndWait.mockResolvedValue(false);
-    await s.run(refresh);
-    expect(s.fileSystem.rm).not.toHaveBeenCalled();
-  });
-
-  describe("on a Go build", () => {
-    const goView = (result: object) =>
-      describeTaskModels(undefined, "codex", result as never);
-    function core(s: Scene) {
-      const describe = vi.fn(
-        async (
-          _revision: unknown,
-          _tasks: unknown,
-          _harness: unknown,
-          result: unknown,
-        ) => goView(result as object),
-      );
-      s.state.compiled = "go";
-      s.state.goCore = { describeTaskModels: describe };
-      return describe;
-    }
-
-    it("fails when the selected core is gone", async () => {
-      const s = scene();
-      s.state.snapshot = routed();
-      s.state.compiled = "go";
-      s.state.goCore = null;
-      expect(await s.run(refresh)).toMatchObject({
-        error: "CODEX_TASK_ROUTE_UNAVAILABLE",
-      });
-    });
-
-    it("never falls back to the legacy policy when the core fails", async () => {
-      const s = scene();
-      s.state.snapshot = routed();
-      core(s).mockRejectedValue(new Error("go"));
-      expect(await s.run(refresh)).toMatchObject({
-        error: "CODEX_TASK_ROUTE_UNAVAILABLE",
-      });
-    });
-
-    it("refuses when the core or settings changed during description", async () => {
-      const s = scene();
-      s.state.snapshot = routed();
-      core(s).mockImplementation(async (_r, _t, _h, result) => {
-        s.state.goCore = { describeTaskModels: vi.fn() };
-        return goView(result as object);
-      });
-      expect(await s.run(refresh)).toMatchObject({
-        error: "CODEX_TASK_ROUTE_REFUSED",
-      });
-    });
-
-    it("returns the core's view for the current revision", async () => {
-      const s = scene();
-      s.state.snapshot = routed();
-      const describe = core(s);
-      expect(await s.run(refresh)).toMatchObject({
-        ok: true,
-        evidence: { kind: "host.task-models", view: { harness: "codex" } },
-      });
-      expect(describe).toHaveBeenCalledExactlyOnceWith(
-        1,
-        undefined,
-        "codex",
-        expect.objectContaining({ status: "ready" }),
-      );
-    });
-  });
 });
 
 describe("host.configure-codex-tasks", () => {

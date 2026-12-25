@@ -383,7 +383,6 @@ export function createInstalledUpdateHost(host: InstalledUpdateHostPorts) {
               root: host.launchRoot(),
               drained: (work) => host.drained(work),
               settings: snapshot.settings,
-              ...(quit ? { deadlineAt: quit.deadlineAt } : {}),
               desktopWorkSettled,
               stillCurrent: () => {
                 const current = host.configuration()?.snapshot();

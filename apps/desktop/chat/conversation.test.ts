@@ -241,7 +241,7 @@ const B = "/c/bbbbbbbb-0000";
 const GPT_A = "/g/g-example/c/aaaaaaaa-0000";
 const GPT_B = "/g/g-example/c/bbbbbbbb-0000";
 const clock = { now: 5_000_000 };
-// The page-turn epoch a Route B turn leaves in its page. Nothing clears it: a
+// The page-turn epoch a turn or a Cancel leaves in its page. Nothing clears it: a
 // document that was never marked (or was reloaded) simply has none, which the
 // page reads as 0.
 const TURN_KEY = Symbol.for("farol.cancel.turn");
@@ -306,16 +306,8 @@ const kindOf = (script: string): "bind" | "click" | "probe" =>
 
 type CancelTurn = {
   epoch: number;
-  dispatchIdentityUrl: string | null;
-  pinnedConversationUrl: string | null;
-  // Whether the turn reached its dispatch intent; sent unless a test says not.
+  // Whether the turn's Send left; sent unless a test says not.
   dispatched?: boolean;
-  // Where the turn's own message was last seen; on the conversation the turn
-  // names unless a test says otherwise.
-  correlatedConversationUrl?: string | null;
-  // Whether a thread's admission began the turn; the task's own unless a test
-  // says otherwise.
-  admitted?: boolean;
 };
 
 type CancelInput = {
@@ -323,12 +315,9 @@ type CancelInput = {
   observedRunning?: boolean;
   loaded?: boolean;
   noSurface?: boolean;
-  routeB?: boolean;
   turn?: CancelTurn | null;
   // The route's page-turn epoch when the Cancel starts; the turn's own, or 0.
   epoch?: number;
-  // A turn was admitted on the route and has not begun running.
-  admitting?: boolean;
   moved?: boolean;
   // Replaces the route's document generation read.
   documentGeneration?: () => number;
@@ -348,12 +337,11 @@ type CancelState = {
   // The route's observation generation, and how often it was ended.
   observation: number;
   generation: number;
-  // The route's page-turn epoch: only ever advanced by a turn's admission.
+  // The route's page-turn epoch: only ever advanced by a turn's start.
   epoch: number;
   // The route's document generation: advanced by every full navigation and
   // reload of the window.
   document: number;
-  admitting: boolean;
   turn: CancelTurn | null;
   stopped: number;
   clicks: number;
@@ -368,7 +356,6 @@ function cancelHarness(input: CancelInput = {}) {
     generation: 0,
     epoch: input.epoch ?? input.turn?.epoch ?? 0,
     document: 1,
-    admitting: input.admitting ?? false,
     turn: input.turn ?? null,
     stopped: 0,
     clicks: 0,
@@ -376,9 +363,6 @@ function cancelHarness(input: CancelInput = {}) {
   const page = contents(`${ORIGIN}${state.doc.path}`);
   page.getURL = () => `${ORIGIN}${state.doc.path}`;
   state.surface = input.noSurface ? null : surface(page);
-  // A Route B turn marks its page when it starts.
-  if (input.routeB && input.turn) markTurn(state.doc, input.turn.epoch);
-  else if (input.routeB && state.epoch > 0) markTurn(state.doc, state.epoch);
   clock.now = 5_000_000;
   const scripts: string[] = [];
   page.executeJavaScript.mockImplementation((script: string) => {
@@ -407,22 +391,11 @@ function cancelHarness(input: CancelInput = {}) {
       state.generation += 1;
     },
     observedRunning: () => input.observedRunning ?? false,
-    admittedAsRouteB: () => input.routeB ?? false,
     epoch: () => state.epoch,
     documentGeneration: input.documentGeneration ?? (() => state.document),
-    admitting: () => state.admitting,
     moved: () => input.moved ?? false,
     turn: () =>
-      state.turn === null
-        ? null
-        : {
-            dispatched: true,
-            admitted: true,
-            correlatedConversationUrl:
-              state.turn.pinnedConversationUrl ??
-              state.turn.dispatchIdentityUrl,
-            ...state.turn,
-          },
+      state.turn === null ? null : { dispatched: true, ...state.turn },
     now: () => clock.now,
     newToken: () => {
       tokens += 1;
@@ -474,7 +447,7 @@ const stamped = (doc: Doc): boolean =>
   );
 
 describe("cancelling a task", () => {
-  it("leaves the observation of a route that is not Route B alone when there is no page to cancel", async () => {
+  it("leaves the observation alone when there is no page to cancel", async () => {
     // Nothing was verified and nothing clicked: no effect on any generation.
     for (const input of [{ noSurface: true }, { loaded: false }] as const) {
       const harness = cancelHarness(input);
@@ -486,17 +459,6 @@ describe("cancelling a task", () => {
     destroyed.state.surface?.destroy();
     expect(await destroyed.cancel()).toBe("not_running");
     expect(destroyed.state.generation).toBe(0);
-  });
-
-  it("leaves the observation of a Route B route alone when there is no page to cancel", async () => {
-    // No turn of Farol's is in flight: refused before anything, so nothing
-    // was bound or clicked and no turn is ended.
-    for (const input of [{ noSurface: true }, { loaded: false }] as const) {
-      const harness = cancelHarness({ ...input, routeB: true, epoch: 1 });
-      expect(await harness.cancel()).toBe("page_changed");
-      expect(harness.state.generation).toBe(0);
-      expect(harness.scripts).toEqual([]);
-    }
   });
 
   it("is not running when the stop control is absent for a task never seen running", async () => {
@@ -556,19 +518,16 @@ describe("cancelling a task", () => {
   });
 
   it("clicks nothing and ends nothing when another turn replaced the epoch the caller named", async () => {
-    // An owner task, a Route B turn in flight, and one not yet sent, which a
-    // Cancel would otherwise end without the page.
-    const sent = { epoch: 1, dispatchIdentityUrl: `${ORIGIN}${A}` };
+    // An owner task, a turn in flight, and one not yet sent, which a Cancel
+    // would otherwise end without the page.
     for (const input of [
       { doc: newDoc(A, { stop: true }) },
       {
         doc: newDoc(A, { stop: true }),
-        routeB: true,
-        turn: { ...sent, pinnedConversationUrl: `${ORIGIN}${A}` },
+        turn: { epoch: 1 },
       },
       {
-        routeB: true,
-        turn: { ...sent, pinnedConversationUrl: null, dispatched: false },
+        turn: { epoch: 1, dispatched: false },
       },
     ] satisfies CancelInput[]) {
       const harness = cancelHarness(input);
@@ -585,26 +544,11 @@ describe("cancelling a task", () => {
     }
   });
 
-  it("touches no page the owner did not cancel on, unless a turn names the conversation", async () => {
-    const page = () => {
-      const { doc, onDelay } = stopping(A);
-      doc.stop = true;
-      return { doc, onDelay, moved: true };
-    };
-    const browsed = cancelHarness(page());
+  it("touches no page the owner did not cancel on", async () => {
+    const browsed = cancelHarness({ ...stopping(A), moved: true });
     expect(await browsed.cancel()).toBe("page_changed");
     expect(browsed.scripts).toEqual([]);
     expect(browsed.state.clicks).toBe(0);
-    const pinned = cancelHarness({
-      ...page(),
-      routeB: true,
-      turn: {
-        epoch: 0,
-        dispatchIdentityUrl: `${ORIGIN}${A}`,
-        pinnedConversationUrl: `${ORIGIN}${A}`,
-      },
-    });
-    expect(await pinned.cancel()).toBe("cancelled");
   });
 
   it("cancels as ever at the epoch the caller named, and keeps a stale call away from a running one", async () => {
@@ -1014,249 +958,24 @@ describe("cancelling a task is single-flight", () => {
   });
 });
 
-describe("cancelling a task chooses its binding by how the task started", () => {
-  const home = `${ORIGIN}/`;
-  const pinned = (
-    url: string | null,
-    dispatch: string | null = home,
-    epoch = 1,
-  ): CancelTurn => ({
-    epoch,
-    dispatchIdentityUrl: dispatch,
-    pinnedConversationUrl: url,
-  });
-
-  it("binds a Route B turn to the conversation it pinned", async () => {
-    const harness = cancelHarness({
-      ...stopping(A),
-      routeB: true,
-      turn: pinned(`${ORIGIN}${A}`),
-    });
-    expect(await harness.cancel()).toBe("cancelled");
-    expect(kinds(harness.scripts)[0]).toBe("bind");
-    expect(harness.state.clicks).toBe(1);
-  });
-
-  it("refuses a Route B cancel whose pinned conversation is no longer shown, before superseding the turn", async () => {
-    const doc = newDoc(B, { stop: true });
-    const harness = cancelHarness({
-      doc,
-      routeB: true,
-      turn: pinned(`${ORIGIN}${A}`),
-    });
-    expect(await harness.cancel()).toBe("page_changed");
-    expect(harness.state.clicks).toBe(0);
-    expect(harness.state.generation).toBe(0);
-    expect(harness.state.stopped).toBe(0);
-    // The page shown is read again on the main side before the bind: it is not
-    // the conversation the turn relies on, so no script is even sent.
-    expect(harness.scripts).toEqual([]);
-    expect(stamped(doc)).toBe(false);
-  });
-
-  it("falls back to the address the turn was dispatched from while nothing is pinned", async () => {
-    const same = cancelHarness({
-      ...stopping(GPT_A),
-      routeB: true,
-      turn: pinned(null, `${ORIGIN}${GPT_A}`),
-    });
-    expect(await same.cancel()).toBe("cancelled");
-
-    const moved = cancelHarness({
-      doc: newDoc(GPT_B, { stop: true }),
-      routeB: true,
-      turn: pinned(null, `${ORIGIN}${GPT_A}`),
-    });
-    expect(await moved.cancel()).toBe("page_changed");
-    expect(moved.state.clicks).toBe(0);
-    expect(moved.state.generation).toBe(0);
-  });
-
-  it("refuses a Route B cancel before the turn's own new-chat address is pinned", async () => {
-    const harness = cancelHarness({
-      doc: newDoc(A, { stop: true }),
-      routeB: true,
-      turn: pinned(null),
-    });
-    expect(await harness.cancel()).toBe("page_changed");
-    expect(harness.state.clicks).toBe(0);
-    expect(harness.state.generation).toBe(0);
-  });
-
-  it("binds the page shown at Cancel for a route nothing was admitted on, whatever its turn says", async () => {
-    const running = stopping(B);
-    const harness = cancelHarness({
-      ...running,
-      routeB: false,
-      turn: pinned(`${ORIGIN}${A}`),
-    });
+describe("cancelling a task binds the page shown at Cancel", () => {
+  it.each([
+    ["an owner Browser task", null],
+    ["a turn Farol has in flight", { epoch: 1 }],
+  ])("for %s", async (_name, turn) => {
+    const running = stopping(A);
+    const harness = cancelHarness({ ...running, turn });
     expect(await harness.cancel()).toBe("cancelled");
     expect(kinds(harness.scripts)[0]).toBe("bind");
     expect(stamped(running.doc)).toBe(true);
-  });
-
-  it("refuses, touching nothing, on a Route B route with no turn of Farol's in flight", async () => {
-    // The last turn ended (lost its page, say) and the page shown runs
-    // something else: its Stop is not this task's.
-    const running = stopping(B);
-    const harness = cancelHarness({
-      ...running,
-      routeB: true,
-      turn: null,
-      epoch: 1,
-      observedRunning: true,
-    });
-    expect(await harness.cancel()).toBe("page_changed");
-    expect(harness.scripts).toEqual([]);
-    expect(harness.state.clicks).toBe(0);
-    expect(stamped(running.doc)).toBe(false);
-    expect(harness.state.generation).toBe(0);
-    expect(harness.state.stopped).toBe(0);
-  });
-
-  it("never ends or binds a turn on a Route B route that no thread's admission began", async () => {
-    // A summary Farol runs on the task's own route, before and after it sent.
-    for (const dispatched of [false, true]) {
-      const running = stopping(A);
-      const harness = cancelHarness({
-        ...running,
-        routeB: true,
-        observedRunning: true,
-        turn: { ...pinned(`${ORIGIN}${A}`), admitted: false, dispatched },
-      });
-      expect(await harness.cancel()).toBe("page_changed");
-      expect(harness.scripts).toEqual([]);
-      expect(harness.state.clicks).toBe(0);
-      expect(harness.state.generation).toBe(0);
-      expect(harness.state.stopped).toBe(0);
-    }
-  });
-
-  it("refuses on a Route B route once its turn of this epoch has ended, whatever a later turn says", async () => {
-    // A turn of another epoch is not this Cancel's turn either.
-    const running = stopping(A);
-    const harness = cancelHarness({
-      ...running,
-      routeB: true,
-      epoch: 2,
-      turn: pinned(`${ORIGIN}${A}`, home, 1),
-    });
-    expect(await harness.cancel()).toBe("page_changed");
-    expect(harness.scripts).toEqual([]);
-    expect(harness.state.clicks).toBe(0);
-  });
-
-  it("binds the page shown at Cancel for an owner Browser task", async () => {
-    const running = stopping(A);
-    const harness = cancelHarness(running);
-    expect(await harness.cancel()).toBe("cancelled");
-    expect(stamped(running.doc)).toBe(true);
-  });
-});
-
-describe("a Stop click needs a pin the turn's own message was seen on", () => {
-  const home = `${ORIGIN}/`;
-  // Sent from the home page. The pin is the first conversation the page
-  // showed; `correlated` is where a probe last saw the turn's own message.
-  const sent = (pinned: string, correlated: string | null): CancelTurn => ({
-    epoch: 1,
-    dispatchIdentityUrl: home,
-    pinnedConversationUrl: pinned,
-    correlatedConversationUrl: correlated,
-  });
-
-  it("refuses as not yet bound, touching nothing, when the owner moved to another conversation before the turn's message was seen", async () => {
-    // B is running a turn of its own, and the provisional pin names it.
-    const doc = newDoc(B, { stop: true });
-    const harness = cancelHarness({
-      doc,
-      routeB: true,
-      observedRunning: true,
-      turn: sent(`${ORIGIN}${B}`, null),
-    });
-    expect(await harness.cancel()).toBe("not_yet_bound");
-    expect(harness.scripts).toEqual([]);
-    expect(harness.state.clicks).toBe(0);
-    expect(stamped(doc)).toBe(false);
-    expect(harness.state.generation).toBe(0);
-    expect(harness.state.stopped).toBe(0);
-  });
-
-  it("refuses as not yet bound while the turn's message was seen only on another address than its pin", async () => {
-    const doc = newDoc(B, { stop: true });
-    const harness = cancelHarness({
-      doc,
-      routeB: true,
-      observedRunning: true,
-      turn: sent(`${ORIGIN}${B}`, home),
-    });
-    expect(await harness.cancel()).toBe("not_yet_bound");
-    expect(harness.scripts).toEqual([]);
-    expect(harness.state.generation).toBe(0);
-  });
-
-  it("cancels on the pin once the turn's message was seen there, and a refused Cancel can be asked again", async () => {
-    const running = stopping(A);
-    const harness = cancelHarness({
-      ...running,
-      routeB: true,
-      turn: sent(`${ORIGIN}${A}`, null),
-    });
-    expect(await harness.cancel()).toBe("not_yet_bound");
-    expect(harness.scripts).toEqual([]);
-    harness.state.turn = sent(`${ORIGIN}${A}`, `${ORIGIN}${A}`);
-    expect(await harness.cancel()).toBe("cancelled");
-    expect(harness.scripts[0]).toContain(JSON.stringify(`${ORIGIN}${A}`));
     expect(harness.state.clicks).toBe(1);
-    expect(harness.state.generation).toBe(1);
-    expect(harness.state.stopped).toBe(1);
-  });
-
-  it("never clicks once the turn's message is no longer seen on its pin, after the bind", async () => {
-    const doc = newDoc(A, { stop: true });
-    const harness = cancelHarness({
-      doc,
-      routeB: true,
-      observedRunning: true,
-      turn: sent(`${ORIGIN}${A}`, `${ORIGIN}${A}`),
-      answer: (script) => {
-        if (kindOf(script) === "bind")
-          harness.state.turn = sent(`${ORIGIN}${A}`, null);
-        return undefined;
-      },
-    });
-    expect(await harness.cancel()).toBe("page_changed");
-    expect(kinds(harness.scripts)).toEqual(["bind"]);
-    expect(harness.state.clicks).toBe(0);
-    expect(harness.state.generation).toBe(0);
-    expect(harness.state.stopped).toBe(0);
-  });
-
-  it("asks no correlation on a route Farol does not submit for", async () => {
-    const running = stopping(B);
-    const harness = cancelHarness({ ...running, routeB: false, turn: null });
-    expect(await harness.cancel()).toBe("cancelled");
   });
 });
 
 describe("cancelling a task is bound when it starts, not when a script runs", () => {
-  const home = `${ORIGIN}/`;
-  const turnOf = (
-    epoch: number,
-    pinned: string | null,
-    dispatch: string | null = home,
-  ): CancelTurn => ({
-    epoch,
-    dispatchIdentityUrl: dispatch,
-    pinnedConversationUrl: pinned,
-  });
-
   const cases: [string, CancelInput][] = [
     ["an owner Browser task", {}],
-    [
-      "a route nothing was admitted on",
-      { routeB: false, turn: turnOf(1, `${ORIGIN}${B}`) },
-    ],
+    ["a turn Farol has in flight", { turn: { epoch: 1 } }],
   ];
   it.each(cases)(
     "never clicks a page the owner navigated to before the bind script ran: %s",
@@ -1293,11 +1012,8 @@ describe("cancelling a task is bound when it starts, not when a script runs", ()
 });
 
 describe("cancelling a task never ends a turn it did not start on", () => {
-  const home = `${ORIGIN}/`;
   const turnOf = (epoch: number): CancelTurn => ({
     epoch,
-    dispatchIdentityUrl: home,
-    pinnedConversationUrl: `${ORIGIN}${A}`,
   });
   // The old turn settles and the next one is admitted on the same
   // conversation: the route's epoch advances and the page is marked with it.
@@ -1313,7 +1029,6 @@ describe("cancelling a task never ends a turn it did not start on", () => {
     let started = false;
     const harness = cancelHarness({
       ...running,
-      routeB: true,
       turn: turnOf(1),
       answer: (script) => {
         if (kindOf(script) === "bind" && !started) {
@@ -1330,32 +1045,10 @@ describe("cancelling a task never ends a turn it did not start on", () => {
     expect(harness.state.turn?.epoch).toBe(2);
   });
 
-  it("clicks nothing when the turn ended on its own while the page was bound, even though no turn was admitted since", async () => {
-    // A turn's end does not advance the epoch, so the epoch alone cannot say
-    // that the page still belongs to the turn this Cancel was asked for. The
-    // turn is captured when the Cancel starts and read again before the click.
-    const running = stopping(A);
-    const harness = cancelHarness({
-      ...running,
-      routeB: true,
-      turn: turnOf(1),
-      answer: (script) => {
-        if (kindOf(script) === "bind") harness.state.turn = null;
-        return undefined;
-      },
-    });
-    expect(await harness.cancel()).toBe("page_changed");
-    expect(kinds(harness.scripts)).toEqual(["bind"]);
-    expect(harness.state.clicks).toBe(0);
-    expect(harness.state.generation).toBe(0);
-    expect(harness.state.stopped).toBe(0);
-  });
-
   it("is a refusal, with no click, when a successor turn has marked the page while the script was queued", async () => {
     const running = stopping(A);
     const harness = cancelHarness({
       ...running,
-      routeB: true,
       turn: turnOf(1),
       answer: (script) => {
         if (kindOf(script) === "click") successor(harness);
@@ -1376,7 +1069,6 @@ describe("cancelling a task never ends a turn it did not start on", () => {
     const running = stopping(A);
     const harness = cancelHarness({
       ...running,
-      routeB: true,
       turn: turnOf(1),
       answer: (script) => {
         if (kindOf(script) !== "click") return undefined;
@@ -1398,7 +1090,6 @@ describe("cancelling a task never ends a turn it did not start on", () => {
     const running = stopping(A);
     const harness = cancelHarness({
       ...running,
-      routeB: true,
       turn: turnOf(1),
     });
     expect(await harness.cancel()).toBe("cancelled");
@@ -1412,7 +1103,6 @@ describe("cancelling a task never ends a turn it did not start on", () => {
     const running = stopping(A);
     const harness = cancelHarness({
       ...running,
-      routeB: true,
       turn: turnOf(1),
       onDelay: (count) => {
         if (count === 1) {
@@ -1438,20 +1128,17 @@ describe("cancelling a task never ends a turn it did not start on", () => {
     expect(harness.state.observation).toBe(1);
   });
 
-  it("never touches the page for a Route B turn that has not been sent, and ends its preparation", async () => {
-    // Turn A timed out locally but its Stop is still on the page; B is
-    // admitted and is still preparing when it is cancelled. The visible Stop
+  it("never touches the page for a turn that has not been sent, and ends its preparation", async () => {
+    // Turn A timed out locally but its Stop is still on the page; B
+    // has begun and is still preparing when it is cancelled. The visible Stop
     // is A's, so no script of any kind is sent.
     const doc = newDoc(A, { stop: true });
     const preparing: CancelTurn = {
       epoch: 2,
-      dispatchIdentityUrl: null,
-      pinnedConversationUrl: null,
       dispatched: false,
     };
     const harness = cancelHarness({
       doc,
-      routeB: true,
       turn: preparing,
       observedRunning: true,
     });
@@ -1464,31 +1151,13 @@ describe("cancelling a task never ends a turn it did not start on", () => {
     expect(harness.state.stopped).toBe(0);
   });
 
-  it("ends an unsent turn's preparation locally on a route that is not Route B too", async () => {
-    const harness = cancelHarness({
-      doc: newDoc(A, { stop: true }),
-      turn: {
-        epoch: 0,
-        dispatchIdentityUrl: null,
-        pinnedConversationUrl: null,
-        dispatched: false,
-      },
-    });
-    expect(await harness.cancel()).toBe("cancelled");
-    expect(harness.scripts).toEqual([]);
-    expect(harness.state.generation).toBe(1);
-  });
-
   it("goes through the page once the turn reached its dispatch intent", async () => {
     // From the dispatch intent to the confirmed Send the click may have
     // happened, so the turn is cancelled through the page like any sent one.
     const harness = cancelHarness({
       ...stopping(A),
-      routeB: true,
       turn: {
         epoch: 1,
-        dispatchIdentityUrl: `${ORIGIN}${A}`,
-        pinnedConversationUrl: `${ORIGIN}${A}`,
         dispatched: true,
       },
     });
@@ -1499,11 +1168,8 @@ describe("cancelling a task never ends a turn it did not start on", () => {
 });
 
 describe("every effect of a cancel is guarded by the page-turn epoch it started on", () => {
-  const home = `${ORIGIN}/`;
   const turnOf = (epoch: number): CancelTurn => ({
     epoch,
-    dispatchIdentityUrl: home,
-    pinnedConversationUrl: `${ORIGIN}${A}`,
   });
   // A turn is admitted: the epoch advances, and the turn marks its page.
   const startTurn = (
@@ -1542,7 +1208,6 @@ describe("every effect of a cancel is guarded by the page-turn epoch it started 
 
   it("clicks nothing in the page once a successor turn has started, however late the script runs", async () => {
     const { script, doc } = await heldClick({
-      routeB: true,
       turn: turnOf(1),
     });
     let clicks = 0;
@@ -1557,15 +1222,11 @@ describe("every effect of a cancel is guarded by the page-turn epoch it started 
     expect(clicks).toBe(1);
   });
 
-  // A Cancel with no turn in flight touches a page only on a route Farol does
-  // not submit for (an owner Browser task); its turns, a summary say, still
-  // advance the epoch, so the no-turn cases below run there.
   it("clicks nothing for a Cancel that started with no turn once a successor has come and gone", async () => {
     // The Cancel started after turn 1 ended, holding epoch 1. Turn 2 is then
     // admitted, marks the page, runs and ends: its end leaves the mark as it
     // is, so the queued click still finds a different epoch and refuses.
     const { script, doc } = await heldClick({
-      routeB: false,
       turn: null,
       epoch: 1,
     });
@@ -1584,7 +1245,6 @@ describe("every effect of a cancel is guarded by the page-turn epoch it started 
     let started = false;
     const harness = cancelHarness({
       ...running,
-      routeB: false,
       turn: null,
       answer: (script) => {
         if (kindOf(script) === "bind" && !started) {
@@ -1605,7 +1265,6 @@ describe("every effect of a cancel is guarded by the page-turn epoch it started 
     const running = stopping(A);
     const harness = cancelHarness({
       ...running,
-      routeB: false,
       turn: null,
       answer: (script) => {
         if (kindOf(script) !== "click") return undefined;
@@ -1626,7 +1285,6 @@ describe("every effect of a cancel is guarded by the page-turn epoch it started 
     const running = stopping(A);
     const harness = cancelHarness({
       ...running,
-      routeB: true,
       turn: turnOf(1),
       onDelay: (count) => {
         if (count === 1) {
@@ -1645,7 +1303,6 @@ describe("every effect of a cancel is guarded by the page-turn epoch it started 
     const running = stopping(A);
     const harness = cancelHarness({
       ...running,
-      routeB: false,
       turn: null,
       onDelay: (count) => {
         if (count === 1) {
@@ -1665,7 +1322,6 @@ describe("every effect of a cancel is guarded by the page-turn epoch it started 
     const running = stopping(A);
     const harness = cancelHarness({
       ...running,
-      routeB: false,
       turn: null,
       epoch: 1,
       onDelay: (count) => {
@@ -1688,7 +1344,6 @@ describe("every effect of a cancel is guarded by the page-turn epoch it started 
     const running = stopping(A);
     const harness = cancelHarness({
       ...running,
-      routeB: false,
       turn: null,
       epoch: 1,
       answer: (script) => {
@@ -1711,7 +1366,6 @@ describe("every effect of a cancel is guarded by the page-turn epoch it started 
     let held = true;
     const harness = cancelHarness({
       doc,
-      routeB: false,
       turn: null,
       epoch: 1,
       answer: (script) => {
@@ -1734,7 +1388,7 @@ describe("every effect of a cancel is guarded by the page-turn epoch it started 
 
   it("refuses to bind a page already marked with a later epoch, and leaves it untouched", async () => {
     const doc = newDoc(A, { stop: true });
-    const harness = cancelHarness({ doc, routeB: false, turn: null, epoch: 2 });
+    const harness = cancelHarness({ doc, turn: null, epoch: 2 });
     // A later turn marked the page after this Cancel took its epoch.
     markTurn(doc, 3);
     expect(await harness.cancel()).toBe("page_changed");
@@ -1750,7 +1404,6 @@ describe("every effect of a cancel is guarded by the page-turn epoch it started 
     const running = stopping(A);
     const harness = cancelHarness({
       ...running,
-      routeB: false,
       turn: null,
       epoch: 4,
     });
@@ -1765,7 +1418,6 @@ describe("every effect of a cancel is guarded by the page-turn epoch it started 
     const running = stopping(A);
     const harness = cancelHarness({
       ...running,
-      routeB: true,
       turn: turnOf(1),
       answer: (script) => {
         if (kindOf(script) !== "probe") return undefined;
@@ -1783,7 +1435,6 @@ describe("every effect of a cancel is guarded by the page-turn epoch it started 
     const running = stopping(A);
     const harness = cancelHarness({
       ...running,
-      routeB: true,
       turn: turnOf(1),
       onDelay: (count) => {
         if (count === 1) {
@@ -1900,27 +1551,7 @@ describe("a cancel is bound to the document it started on and to a turn that is 
     expect(harness.state.stopped).toBe(0);
   });
 
-  it("refuses before any effect when a turn is admitted and has not begun running", async () => {
-    // The route is Route B with a turn being admitted: the page shown is not
-    // that turn's page, and the older task's Stop must not be clicked.
-    const doc = newDoc(A, { stop: true });
-    const harness = cancelHarness({
-      doc,
-      routeB: true,
-      turn: null,
-      epoch: 2,
-      admitting: true,
-      observedRunning: true,
-    });
-    expect(await harness.cancel()).toBe("page_changed");
-    expect(harness.scripts).toEqual([]);
-    expect(harness.state.clicks).toBe(0);
-    expect(stamped(doc)).toBe(false);
-    expect(harness.state.generation).toBe(0);
-    expect(harness.state.stopped).toBe(0);
-  });
-
-  it("ends no Route B turn on a path that did not verify a bind and a click", async () => {
+  it("ends no turn on a path that did not verify a bind and a click", async () => {
     // An unreadable bind answer, a refused bind, a bind that stalls, a click
     // that stalls and a page with no Stop control.
     const answers: [string, NonNullable<CancelInput["answer"]>][] = [
@@ -1938,11 +1569,8 @@ describe("a cancel is bound to the document it started on and to a turn that is 
     for (const [, answer] of answers) {
       const harness = cancelHarness({
         doc: newDoc(A, { stop: true }),
-        routeB: true,
         turn: {
           epoch: 1,
-          dispatchIdentityUrl: `${ORIGIN}/`,
-          pinnedConversationUrl: `${ORIGIN}${A}`,
         },
         answer,
       });
@@ -1954,11 +1582,8 @@ describe("a cancel is bound to the document it started on and to a turn that is 
     }
     const idle = cancelHarness({
       doc: newDoc(A),
-      routeB: true,
       turn: {
         epoch: 1,
-        dispatchIdentityUrl: `${ORIGIN}/`,
-        pinnedConversationUrl: `${ORIGIN}${A}`,
       },
     });
     expect(await idle.cancel()).toBe("not_running");
@@ -1972,7 +1597,6 @@ describe("a cancel is bound to the document it started on and to a turn that is 
     const doc = newDoc(A);
     const harness = cancelHarness({
       doc,
-      routeB: false,
       turn: null,
       epoch: 1,
       answer: (script) => {
@@ -2009,7 +1633,6 @@ describe("a cancel is bound to the document it started on and to a turn that is 
     const running = stopping(A);
     const harness = cancelHarness({
       ...running,
-      routeB: false,
       turn: null,
       epoch: 1,
       answer: (script) => {
@@ -2021,8 +1644,6 @@ describe("a cancel is bound to the document it started on and to a turn that is 
         harness.state.epoch = 2;
         harness.state.turn = {
           epoch: 2,
-          dispatchIdentityUrl: null,
-          pinnedConversationUrl: null,
         };
         return answer;
       },
@@ -2035,11 +1656,9 @@ describe("a cancel is bound to the document it started on and to a turn that is 
   });
 });
 
-describe("a cancel of a turn Farol sends on a route that is not Route B", () => {
+describe("a cancel of a turn that was sent", () => {
   const sending = (): CancelTurn => ({
     epoch: 0,
-    dispatchIdentityUrl: null,
-    pinnedConversationUrl: null,
   });
 
   it("ends nothing before any page call, however slow the bind is", async () => {
@@ -2080,10 +1699,9 @@ describe("a cancel of a turn Farol sends on a route that is not Route B", () => 
     const doc = newDoc(B, { stop: true });
     const harness = cancelHarness({
       doc,
-      turn: { ...sending(), pinnedConversationUrl: `${ORIGIN}${A}` },
+      turn: sending(),
     });
-    // Bound to the page shown at Cancel (not Route B), which is B: fine, and
-    // the observation is ended only once the Stop was activated.
+    // The observation is ended only once the Stop was activated.
     expect(harness.state.generation).toBe(0);
     await harness.cancel();
     expect(harness.state.generation).toBe(1);
@@ -2106,7 +1724,7 @@ describe("a cancel of a turn Farol sends on a route that is not Route B", () => 
   });
 
   it("does not click, and is a refusal, when a successor turn starts on the same document while the click is pending", async () => {
-    // Every turn has an epoch, Route B or not: the successor marks the page
+    // Every turn has an epoch of its own: the successor marks the page
     // and advances the route's epoch, so the first Cancel's queued click is
     // refused by the page, which proves nothing was clicked.
     const doc = newDoc(A, { stop: true });
@@ -2150,8 +1768,7 @@ describe("a cancel of a turn Farol sends on a route that is not Route B", () => 
     const doc = newDoc(A, { stop: true });
     const harness = cancelHarness({
       doc,
-      routeB: true,
-      turn: { ...sending(), epoch: 1, pinnedConversationUrl: `${ORIGIN}${A}` },
+      turn: { epoch: 1 },
       answer: (_script, call) => (call === 1 ? HOLD : undefined),
       onDelay: (count) => {
         if (count === 1) doc.stop = false;
@@ -2166,8 +1783,6 @@ describe("a cancel of a turn Farol sends on a route that is not Route B", () => 
     harness.state.epoch = 2;
     harness.state.turn = {
       epoch: 2,
-      dispatchIdentityUrl: null,
-      pinnedConversationUrl: `${ORIGIN}${A}`,
     };
     markTurn(doc, 2);
     const newer = harness.cancel();
@@ -2183,21 +1798,6 @@ describe("a cancel of a turn Farol sends on a route that is not Route B", () => 
     // Only the newer Cancel clicked and recorded; the older one touched nothing.
     expect(harness.state.clicks).toBe(1);
     expect(harness.state.stopped).toBe(1);
-  });
-
-  it("leaves a Route B turn observed until its stop was clicked", async () => {
-    const harness = cancelHarness({
-      doc: newDoc(A, { stop: true }),
-      routeB: true,
-      turn: { ...sending(), epoch: 1, pinnedConversationUrl: `${ORIGIN}${A}` },
-      answer: (script) => (kindOf(script) === "bind" ? HOLD : undefined),
-    });
-    const running = harness.cancel();
-    await flush();
-    expect(harness.state.generation).toBe(0);
-    harness.timers.at(-1)!.fire();
-    await running;
-    expect(harness.state.generation).toBe(0);
   });
 });
 
@@ -2223,7 +1823,6 @@ describe("every click answer is read only against an unchanged epoch and documen
     async (_name, answer) => {
       const harness = cancelHarness({
         doc: newDoc(A, { stop: true }),
-        routeB: false,
         turn: null,
         epoch: 1,
         observedRunning: true,
@@ -2280,31 +1879,14 @@ describe("every click answer is read only against an unchanged epoch and documen
 describe("every await between a cancel's admission and its click re-verifies the identity captured at admission", () => {
   const turn: CancelTurn = {
     epoch: 1,
-    dispatchIdentityUrl: `${ORIGIN}/`,
-    pinnedConversationUrl: `${ORIGIN}${A}`,
   };
   type Harness = ReturnType<typeof cancelHarness>;
   // What changes about the identity the Cancel captured, at the awaited step.
   const changes: [string, (harness: Harness) => void][] = [
     [
-      "the turn settled (the epoch did not move)",
-      (harness) => {
-        harness.state.turn = null;
-      },
-    ],
-    [
       "the page shows another conversation",
       (harness) => {
         harness.state.doc.path = B;
-      },
-    ],
-    [
-      "the turn pinned another conversation (the page is back where it was)",
-      (harness) => {
-        harness.state.turn = {
-          ...harness.state.turn!,
-          pinnedConversationUrl: `${ORIGIN}${B}`,
-        };
       },
     ],
     [
@@ -2333,7 +1915,6 @@ describe("every await between a cancel's admission and its click re-verifies the
         let harness: Harness;
         harness = cancelHarness({
           doc,
-          routeB: true,
           turn,
           observedRunning: true,
           answer: (script) => {
@@ -2370,20 +1951,16 @@ describe("every await between a cancel's admission and its click re-verifies the
   // After a click may have happened, the same identity is read after every
   // await: the click answer and each confirmation poll. A mismatch is unknown,
   // and nothing is recorded, superseded or called cancelled.
-  const afterClick: [string, (harness: Harness) => void][] = [
-    ...changes.filter(([name]) => !name.startsWith("the turn settled")),
-  ];
   describe.each(["the click answer", "a confirmation poll"])(
     "after a click, while waiting for %s",
     (step) => {
-      it.each(afterClick)(
+      it.each(changes)(
         "ends outcome_unknown, recording nothing, when %s",
         async (_name, change) => {
           const doc = newDoc(A, { stop: true });
           let harness: Harness;
           harness = cancelHarness({
             doc,
-            routeB: true,
             turn,
             observedRunning: true,
             answer: (script) => {
@@ -2431,14 +2008,13 @@ describe("every await between a cancel's admission and its click re-verifies the
       ["an expired script", () => ({ expired: true })],
     ];
     describe.each(noClick)("answering %s", (_shape, forced) => {
-      it.each(afterClick)(
+      it.each(changes)(
         "ends page_changed, recording and superseding nothing, when %s",
         async (_name, change) => {
           const doc = newDoc(A, { stop: false });
           let harness: Harness;
           harness = cancelHarness({
             doc,
-            routeB: true,
             turn,
             observedRunning: true,
             answer: (script) => {
@@ -2462,7 +2038,6 @@ describe("every await between a cancel's admission and its click re-verifies the
     const doc = newDoc(A, { stop: true });
     const harness = cancelHarness({
       doc,
-      routeB: true,
       turn: { ...turn, dispatched: false },
       observedRunning: true,
     });
@@ -2474,47 +2049,10 @@ describe("every await between a cancel's admission and its click re-verifies the
     expect(harness.state.clicks).toBe(0);
   });
 
-  it("refuses when the turn pins another conversation during the bind and the owner navigates back, and leaves everything as it was", async () => {
-    // A turn sent from the home page is unpinned: the Cancel binds the home
-    // page. While the bind is pending the turn pins its new conversation, and
-    // the owner returns to the home page in the same document: path, epoch and
-    // document all match the capture again, but the turn names another
-    // conversation, so the Stop on this page is not its Stop.
-    const home = newDoc("/", { stop: true });
-    const unpinned: CancelTurn = {
-      epoch: 1,
-      dispatchIdentityUrl: `${ORIGIN}/`,
-      pinnedConversationUrl: null,
-    };
-    let harness: Harness;
-    harness = cancelHarness({
-      doc: home,
-      routeB: true,
-      turn: unpinned,
-      observedRunning: true,
-      answer: (script) => {
-        if (kindOf(script) !== "bind") return undefined;
-        const answer = runInPage(script, home, () => undefined);
-        harness.state.turn = {
-          ...unpinned,
-          pinnedConversationUrl: `${ORIGIN}${B}`,
-        };
-        return answer;
-      },
-    });
-    expect(await harness.cancel()).toBe("page_changed");
-    expect(harness.state.clicks).toBe(0);
-    expect(clickScripts(harness.scripts)).toEqual([]);
-    expect(harness.state.generation).toBe(0);
-    expect(harness.state.observation).toBe(1);
-    expect(harness.state.stopped).toBe(0);
-  });
-
   it("clicks when nothing changed, so the table above is not vacuous", async () => {
     const running = stopping(A);
     const harness = cancelHarness({
       ...running,
-      routeB: true,
       turn,
       observedRunning: true,
     });
@@ -2528,7 +2066,6 @@ describe("every await between a cancel's admission and its click re-verifies the
     const doc = newDoc(A, { stop: true });
     const harness = cancelHarness({
       doc,
-      routeB: true,
       turn,
       observedRunning: true,
     });

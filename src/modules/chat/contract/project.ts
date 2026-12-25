@@ -1,6 +1,19 @@
-import type { HandoffHost } from "../port/handoff";
-import { identifier, object } from "./handoffvalidation";
+/** The running Codex, as far as Farol asks it by itself. */
+export interface HandoffHost {
+  request(method: string, params: unknown): Promise<unknown>;
+}
 
+function object(value: unknown): Record<string, unknown> | null {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+function identifier(value: unknown): value is string {
+  return typeof value === "string" && /^[A-Za-z0-9_-]{1,120}$/u.test(value);
+}
+
+/** Whether exactly this saved project of Codex, and no other, has the folder. */
 export async function exactProject(
   host: HandoffHost,
   projectId: string,

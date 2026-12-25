@@ -34,7 +34,10 @@ import {
 } from "../../src/pkg/product-settings/contract";
 import { ownerSettingsComputerApproval } from "../support/approval";
 import { SYNTHETIC_ROOT_IDENTITY } from "../fixtures/root-identity";
-import { storedAgentVerification } from "../fixtures/agent-verification";
+import {
+  storedAgentVerification,
+  storedLiveVerification,
+} from "../fixtures/agent-verification";
 
 import { taskPolicy, fixtureTaskModelPolicy } from "../fixtures/task-policy";
 import { createWorkspaceHost } from "../../apps/desktop/configuration/workspace";
@@ -3190,81 +3193,8 @@ describe("Farol product configuration", () => {
     });
   });
 
-  it("records live Codex readiness only for the exact selected contract", async () => {
-    const root = await stateRoot();
-    const service = new ProductConfigurationService(
-      new ProductSettingsStore({ root }),
-      dependencies(),
-    );
-    await service.initialize();
-    await service.recordCodexHost({
-      executablePath: "/Users/example/bin/codex",
-      executableSha256: "a".repeat(64),
-      version: "0.153.4",
-      protocol: "codex-app-server/v2",
-      schemaSha256: "b".repeat(64),
-      buildId: "c".repeat(64),
-    });
-
-    const live = await service.recordCodexHostLiveVerification({
-      model: "gpt-6-astra",
-      executableSha256: "a".repeat(64),
-      schemaSha256: "b".repeat(64),
-      buildId: "c".repeat(64),
-    });
-
-    expect(live).toMatchObject({
-      ok: true,
-      snapshot: {
-        status: "ready",
-        settings: {
-          nativeHosts: {
-            generation: 2,
-            codex: {
-              liveVerification: {
-                model: "gpt-6-astra",
-                executableSha256: "a".repeat(64),
-                schemaSha256: "b".repeat(64),
-                buildId: "c".repeat(64),
-                dynamicTool: "farol_ping",
-                verifiedAt: "2026-09-16T10:00:00.000Z",
-              },
-            },
-          },
-          setup: {
-            hosts: {
-              configured: true,
-              reachable: "reachable",
-              needsAction: null,
-              unavailable: null,
-              outcomeUnknown: false,
-              verified: {
-                profile: "codex.app-server.live/1",
-                configRevision: 2,
-                workspaceId: null,
-                runtimeGeneration: "a".repeat(64),
-                buildId: "c".repeat(64),
-                protocol: "codex-app-server/v2",
-                verifiedAt: "2026-09-16T10:00:00.000Z",
-              },
-            },
-          },
-        },
-      },
-    });
-
-    await expect(
-      service.recordCodexHostLiveVerification({
-        model: "gpt-6-astra",
-        executableSha256: "d".repeat(64),
-        schemaSha256: "b".repeat(64),
-        buildId: "c".repeat(64),
-      }),
-    ).resolves.toMatchObject({ ok: false, error: "SETTINGS_INPUT_INVALID" });
-  });
-
-  // No code writes a native Agent proof any more. A file an earlier version
-  // wrote still opens, and the proof still goes when the folders it names change.
+  // No code writes a live or a native Agent proof any more. A file an earlier
+  // version wrote still opens, and the proof of the Agent still goes when the folders it names change.
   it("opens an earlier version's native Agent proof and drops it on a folder change", async () => {
     const root = await stateRoot();
     const writer = new ProductConfigurationService(
@@ -3299,21 +3229,20 @@ describe("Farol product configuration", () => {
       schemaSha256: "b".repeat(64),
       buildId: "c".repeat(64),
     });
-    const checked = await writer.recordCodexHostLiveVerification({
-      model: "gpt-6-astra",
-      executableSha256: "a".repeat(64),
-      schemaSha256: "b".repeat(64),
-      buildId: "c".repeat(64),
-    });
-    if (checked.snapshot.status !== "ready")
-      throw new Error("settings missing");
-    const held = checked.snapshot.settings;
+    const checked = writer.snapshot();
+    if (checked.status !== "ready") throw new Error("settings missing");
+    const held = checked.settings;
     writeSettings(root, {
       ...held,
       nativeHosts: {
         ...held.nativeHosts,
         codex: {
           ...held.nativeHosts.codex!,
+          liveVerification: storedLiveVerification({
+            executableSha256: "a".repeat(64),
+            schemaSha256: "b".repeat(64),
+            buildId: "c".repeat(64),
+          }),
           agentVerification: storedAgentVerification({
             executableSha256: "a".repeat(64),
             schemaSha256: "b".repeat(64),
@@ -3338,7 +3267,10 @@ describe("Farol product configuration", () => {
       status: "ready",
       settings: {
         nativeHosts: {
-          codex: { agentVerification: { workspaceId, hostRole: "default" } },
+          codex: {
+            liveVerification: { dynamicTool: "farol_ping" },
+            agentVerification: { workspaceId, hostRole: "default" },
+          },
         },
         setup: { verify: { recovery: "rejoin_agent" } },
       },
@@ -3357,60 +3289,6 @@ describe("Farol product configuration", () => {
             verify: {
               verified: null,
               needsAction: "Run the native Agent lineage check.",
-            },
-          },
-        },
-      },
-    });
-  });
-
-  it("retains an outcome-unknown live host turn without permitting a blind green retry", async () => {
-    const root = await stateRoot();
-    const service = new ProductConfigurationService(
-      new ProductSettingsStore({ root }),
-      dependencies(),
-    );
-    await service.initialize();
-    await service.recordCodexHost({
-      executablePath: "/Users/example/bin/codex",
-      executableSha256: "a".repeat(64),
-      version: "0.153.4",
-      protocol: "codex-app-server/v2",
-      schemaSha256: "b".repeat(64),
-      buildId: "c".repeat(64),
-    });
-    await service.recordCodexHostLiveVerification({
-      model: "gpt-6-astra",
-      executableSha256: "a".repeat(64),
-      schemaSha256: "b".repeat(64),
-      buildId: "c".repeat(64),
-    });
-
-    const failed = await service.recordCodexHostLiveFailure("outcome_unknown");
-
-    expect(failed).toMatchObject({
-      ok: true,
-      snapshot: {
-        status: "ready",
-        settings: {
-          nativeHosts: {
-            codex: {
-              localVerification: {
-                executableSha256: "a".repeat(64),
-                schemaSha256: "b".repeat(64),
-                buildId: "c".repeat(64),
-              },
-              liveVerification: null,
-            },
-          },
-          setup: {
-            hosts: {
-              configured: true,
-              reachable: "unknown",
-              verified: null,
-              outcomeUnknown: true,
-              needsAction:
-                "Inspect the Codex host before deliberately running another live check.",
             },
           },
         },
@@ -4358,7 +4236,7 @@ describe("Farol product configuration", () => {
       ProductConfigurationCommandSchema.safeParse({
         kind: "host.run-codex-smoke",
       }).success,
-    ).toBe(true);
+    ).toBe(false);
     expect(
       ProductConfigurationEvidenceSchema.safeParse({
         kind: "host.codex-probe",

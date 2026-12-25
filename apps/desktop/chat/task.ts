@@ -387,22 +387,6 @@ export function submittedProbeFailureCode(
     : "CHATGPT_TASK_ERROR";
 }
 
-// The same signals when only observing an already-sent turn: a sign-in is then
-// reported as such.
-export function observedProbeFailureCode(
-  probe: ProbeSignals,
-):
-  | "CHATGPT_SIGN_IN_REQUIRED"
-  | "CHATGPT_USAGE_LIMITED"
-  | "CHATGPT_TASK_ERROR"
-  | null {
-  if (!probe.signInVisible && !probe.errorVisible) return null;
-  if (probe.signInVisible) return "CHATGPT_SIGN_IN_REQUIRED";
-  return probe.errorKind === "usage_limited"
-    ? "CHATGPT_USAGE_LIMITED"
-    : "CHATGPT_TASK_ERROR";
-}
-
 export type CorrelationStep =
   | Readonly<{ kind: "none" | "keep" | "changed" }>
   | Readonly<{ kind: "adopt"; id: string; userId: string }>;
@@ -435,50 +419,6 @@ export function assistantCorrelation(
   return {
     kind: probeAssistantId === correlatedAssistantId ? "keep" : "changed",
   };
-}
-
-// Observing an already-sent turn: the user turn is known, so a probe that has
-// not reached it, or has no assistant turn yet, only waits.
-export type ObservedTurnDecision =
-  | Readonly<{ kind: "wait" }>
-  | Readonly<{ kind: "changed" }>
-  | Readonly<{ kind: "adopt" | "keep"; assistantId: string }>;
-
-export function observedTurnDecision(
-  probeUserId: string | null,
-  probeAssistantId: string | null,
-  inputUserId: string,
-  correlatedAssistantId: string | null,
-): ObservedTurnDecision {
-  if (probeUserId !== inputUserId) return { kind: "wait" };
-  if (probeAssistantId === null) return { kind: "wait" };
-  if (correlatedAssistantId === null)
-    return { kind: "adopt", assistantId: probeAssistantId };
-  return probeAssistantId === correlatedAssistantId
-    ? { kind: "keep", assistantId: probeAssistantId }
-    : { kind: "changed" };
-}
-
-export function observationAdmissionRefusal(
-  facts: Readonly<{
-    updateAdmission: boolean;
-    taskInFlight: boolean;
-    turnUserId: string;
-    prompt: string;
-  }>,
-): "CHATGPT_TASK_IN_PROGRESS" | "CHATGPT_TASK_OUTPUT_CHANGED" | null {
-  if (facts.updateAdmission || facts.taskInFlight)
-    return "CHATGPT_TASK_IN_PROGRESS";
-  if (!facts.turnUserId || !facts.prompt) return "CHATGPT_TASK_OUTPUT_CHANGED";
-  return null;
-}
-
-export function observedReadinessCode(
-  state: ChatGptPageObservation["state"],
-): "CHATGPT_SIGN_IN_REQUIRED" | "CHATGPT_UI_UNRECOGNIZED" {
-  return state === "signed_out"
-    ? "CHATGPT_SIGN_IN_REQUIRED"
-    : "CHATGPT_UI_UNRECOGNIZED";
 }
 
 // The reply text --------------------------------------------------------------------

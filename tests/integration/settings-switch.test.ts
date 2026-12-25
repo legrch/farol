@@ -353,7 +353,6 @@ const admission = () =>
     directChatStart: idle,
     workspaceEdit: idle,
     codexAgent: idle,
-    hostCheck: idle,
     connectorStart: idle,
     engineRestart: () => false,
     engineDown: () => false,

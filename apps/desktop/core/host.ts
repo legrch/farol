@@ -25,7 +25,6 @@ import { ChatHistoryBridge } from "../bridge/history.ts";
 import { RecoveryArchiveReader } from "../recovery/archive.ts";
 import { ReadonlyTaskBridge } from "../bridge/readonly.ts";
 import { TaskModelPolicyBridge } from "../bridge/policy.ts";
-import { TaskModelCatalogueBridge } from "../bridge/catalogue.ts";
 import { CodexDiscoveryBridge } from "../bridge/discovery.ts";
 import { TaskRegistryBridge } from "../bridge/registry.ts";
 import { OperationLedgerBridge } from "../bridge/operation.ts";
@@ -156,7 +155,6 @@ export class DesktopGoCore {
   private readonly historyBridge: ChatHistoryBridge;
   private readonly retiredArchiveReader: RecoveryArchiveReader;
   private readonly taskModelPolicy: TaskModelPolicyBridge;
-  private readonly taskModelCatalogue: TaskModelCatalogueBridge;
   // Go's search for the local Codex executables.
   readonly codexDiscovery: CodexDiscoveryBridge;
   // Go's settings document: the changes asked of it and the states it shows.
@@ -218,7 +216,6 @@ export class DesktopGoCore {
       client.verifiedContext,
     );
     this.taskModelPolicy = new TaskModelPolicyBridge(client);
-    this.taskModelCatalogue = new TaskModelCatalogueBridge(client);
     this.codexDiscovery = new CodexDiscoveryBridge(client);
     this.liveTasks = new TaskRegistryBridge(client);
     this.tunnel = new TunnelBridge(client);
@@ -392,24 +389,6 @@ export class DesktopGoCore {
         "host_task_model_policy_unavailable",
       );
     return this.taskModelPolicy.resolve(revision, config, selection);
-  }
-  describeTaskModels(
-    revision: number,
-    config: unknown,
-    harness: string,
-    catalogue: unknown,
-  ) {
-    if (this.closeResult)
-      throw new BridgeError(
-        "unavailable",
-        "host_task_model_catalogue_unavailable",
-      );
-    return this.taskModelCatalogue.describe(
-      revision,
-      config,
-      harness,
-      catalogue,
-    );
   }
   currentComputerConnectorBinding() {
     return this.backendAvailable ? this.connector?.currentBinding : undefined;

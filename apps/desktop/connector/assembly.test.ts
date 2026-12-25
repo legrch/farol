@@ -31,7 +31,6 @@ function fixture() {
     directChatStart: () => false,
     workspaceEdit: () => false,
     codexAgent: () => false,
-    hostCheck: () => false,
     connectorStart: () => state.startInFlight.get() !== null,
     engineRestart: () => false,
     engineDown: () => false,

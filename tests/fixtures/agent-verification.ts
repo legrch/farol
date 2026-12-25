@@ -1,3 +1,21 @@
+// The live check of Codex an earlier version stored under
+// `nativeHosts.codex.liveVerification`. Nothing writes it any more; a settings
+// file that holds one still opens.
+export function storedLiveVerification(
+  bound: Readonly<{
+    executableSha256: string;
+    schemaSha256: string;
+    buildId: string;
+  }>,
+) {
+  return {
+    model: "gpt-6-astra" as const,
+    dynamicTool: "farol_ping" as const,
+    verifiedAt: "2026-09-16T10:00:00.000Z",
+    ...bound,
+  };
+}
+
 // The native Agent proof an earlier version stored under
 // `nativeHosts.codex.agentVerification`. Nothing writes it any more; a settings
 // file that holds one still opens.

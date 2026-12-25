@@ -8,13 +8,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   CodexProxyFailure,
   SharedCodexProxyHost,
+  HandoffNotSubmittedError,
 } from "../../src/modules/chat/infra/native/proxy";
 import {
   codexTaskRouteFailureCode,
   codexTaskRouteFailureRecord,
   codexTaskRouteRefusalRecord,
 } from "../../src/apps/desktop/codex-task-route-error";
-import { HandoffNotSubmittedError } from "../../src/modules/chat/app/service/codex";
 import { ProductConfigurationResultSchema } from "../../src/pkg/product-settings/contract";
 
 // Disposable Node child only. No Codex binary, socket, account, or owner app.
@@ -151,7 +151,7 @@ describe("shared proxy closed diagnostics", () => {
       "CODEX_SHARED_PROXY_LAUNCH_FAILED",
     );
     expect(JSON.stringify(error)).not.toMatch(/private|owner|codex/u);
-    await expect(host.request("thread/start", {})).rejects.toBeInstanceOf(
+    await expect(host.request("project/list", {})).rejects.toBeInstanceOf(
       HandoffNotSubmittedError,
     );
     expect(launch).toHaveBeenCalledTimes(1);
@@ -203,7 +203,7 @@ describe("shared proxy closed diagnostics", () => {
         }).success,
       ).toBe(true);
       expect(JSON.stringify(error)).not.toMatch(/private|owner|account/u);
-      await expect(f.host.request("thread/start", {})).rejects.toBeInstanceOf(
+      await expect(f.host.request("project/list", {})).rejects.toBeInstanceOf(
         HandoffNotSubmittedError,
       );
       expect(f.launches()).toBe(1);
@@ -263,23 +263,23 @@ describe("shared proxy closed diagnostics", () => {
     if (!child) throw new Error("Disposable child missing");
     const writes = vi.spyOn(child.stdin, "write");
     const error = await f.host
-      .request("turn/start", {})
+      .request("thread/read", {})
       .catch((cause: unknown) => cause);
     expect(error).toBeInstanceOf(CodexProxyFailure);
     expect(error).not.toBeInstanceOf(HandoffNotSubmittedError);
     expect((error as CodexProxyFailure).diagnostic).toEqual({
       phase: "request",
-      method: "turn/start",
+      method: "thread/read",
       result: "timeout",
     });
     expect(f.host.terminalDiagnostic()).toEqual(
       (error as CodexProxyFailure).diagnostic,
     );
-    await expect(f.host.request("turn/start", {})).rejects.toBeInstanceOf(
+    await expect(f.host.request("thread/read", {})).rejects.toBeInstanceOf(
       HandoffNotSubmittedError,
     );
     expect(clientMessages(writes.mock.calls.map(([bytes]) => bytes))).toEqual([
-      { id: 2, method: "turn/start", params: {} },
+      { id: 2, method: "thread/read", params: {} },
     ]);
     expect(f.launches()).toBe(1);
     expect(await f.host.closeAndWait()).toBe(true);

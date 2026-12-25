@@ -29,9 +29,9 @@ describe("the E2E lane selector", () => {
   });
 
   it("selects a segment by its own name", () => {
-    const selection = createSelection(["--only=n04b-model"]);
-    expect(selection?.segments).toEqual(["n04b-model"]);
-    expect(isSegmentSelected(selection, "n04b-model")).toBe(true);
+    const selection = createSelection(["--only=fence-unheld"]);
+    expect(selection?.segments).toEqual(["fence-unheld"]);
+    expect(isSegmentSelected(selection, "fence-unheld")).toBe(true);
     expect(isSegmentSelected(selection, "live-tasks")).toBe(false);
   });
 
@@ -46,8 +46,8 @@ describe("the E2E lane selector", () => {
 
   it("accumulates several selectors and keeps every owning segment", () => {
     expect(
-      createSelection(["--only=n04b-model,window-close"])?.segments,
-    ).toEqual(["demo-main", "n04b-model"]);
+      createSelection(["--only=fence-unheld,window-close"])?.segments,
+    ).toEqual(["demo-main", "fence-unheld"]);
     expect(createSelection(["--only=isolated-start"])?.segments).toEqual([
       "legacy-start-order",
     ]);
@@ -57,7 +57,7 @@ describe("the E2E lane selector", () => {
     expect(() => createSelection(["--only=no-such-case"])).toThrow(
       /E2E_UNKNOWN_SELECTION:no-such-case/u,
     );
-    expect(() => createSelection(["--only=n04b-model,typo"])).toThrow(
+    expect(() => createSelection(["--only=fence-unheld,typo"])).toThrow(
       /E2E_UNKNOWN_SELECTION:typo/u,
     );
     expect(() => createSelection(["--only="])).toThrow(/E2E_EMPTY_SELECTION/u);
@@ -77,8 +77,8 @@ describe("the E2E lane selector", () => {
   });
 
   it("keeps resolution independent of the order selectors arrive in", () => {
-    const forward = resolveSelection(["n04b-model", "ux34-sidebar"]);
-    const backward = resolveSelection(["ux34-sidebar", "n04b-model"]);
+    const forward = resolveSelection(["fence-unheld", "ux34-sidebar"]);
+    const backward = resolveSelection(["ux34-sidebar", "fence-unheld"]);
     expect(forward.segments).toEqual(backward.segments);
   });
 });

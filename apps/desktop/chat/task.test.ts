@@ -17,10 +17,6 @@ import {
   isTaskDocumentUnavailable,
   isValidAppTargetName,
   nextStablePolls,
-  observationAdmissionRefusal,
-  observedProbeFailureCode,
-  observedReadinessCode,
-  observedTurnDecision,
   pageLostAcrossAwait,
   pinnedConversationAfter,
   preparedTaskDecision,
@@ -270,15 +266,6 @@ describe("readiness", () => {
     [undefined, "failed_before_submit", "CHATGPT_UI_UNRECOGNIZED"],
   ] as const)("readinessRefusal(%s) is %s / %s", (observed, state, code) => {
     expect(readinessRefusal(observed)).toEqual({ state, code });
-  });
-
-  it.each([
-    ["signed_out", "CHATGPT_SIGN_IN_REQUIRED"],
-    ["unreachable", "CHATGPT_UI_UNRECOGNIZED"],
-    ["unsupported", "CHATGPT_UI_UNRECOGNIZED"],
-    ["authenticated", "CHATGPT_UI_UNRECOGNIZED"],
-  ] as const)("observedReadinessCode(%s) is %s", (state, code) => {
-    expect(observedReadinessCode(state)).toBe(code);
   });
 
   it("reads a missing temporary chat as unrecognized only for the connector profile", () => {
@@ -569,13 +556,9 @@ describe("what a probe says", () => {
 
   it("says nothing for a quiet page", () => {
     expect(submittedProbeFailureCode(quiet)).toBeNull();
-    expect(observedProbeFailureCode(quiet)).toBeNull();
     // An error kind without a visible error is not an error.
     expect(
       submittedProbeFailureCode({ ...quiet, errorKind: "usage_limited" }),
-    ).toBeNull();
-    expect(
-      observedProbeFailureCode({ ...quiet, errorKind: "usage_limited" }),
     ).toBeNull();
   });
 
@@ -593,21 +576,6 @@ describe("what a probe says", () => {
     [{ errorVisible: true, errorKind: "none" }, "CHATGPT_TASK_ERROR"],
   ] as const)("a submitted task with %j fails as %s", (change, code) => {
     expect(submittedProbeFailureCode({ ...quiet, ...change })).toBe(code);
-  });
-
-  it.each([
-    [{ signInVisible: true }, "CHATGPT_SIGN_IN_REQUIRED"],
-    [
-      { signInVisible: true, errorVisible: true, errorKind: "usage_limited" },
-      "CHATGPT_SIGN_IN_REQUIRED",
-    ],
-    [
-      { errorVisible: true, errorKind: "usage_limited" },
-      "CHATGPT_USAGE_LIMITED",
-    ],
-    [{ errorVisible: true, errorKind: "generic" }, "CHATGPT_TASK_ERROR"],
-  ] as const)("an observed turn with %j fails as %s", (change, code) => {
-    expect(observedProbeFailureCode({ ...quiet, ...change })).toBe(code);
   });
 });
 
@@ -648,44 +616,6 @@ describe("turn correlation", () => {
         expect(step.id).toBe(probeAssistant);
         expect(step.userId).toBe(heldUser);
       }
-    },
-  );
-
-  it.each([
-    ["u2", "a1", "u1", null, { kind: "wait" }],
-    [null, "a1", "u1", null, { kind: "wait" }],
-    ["u1", null, "u1", null, { kind: "wait" }],
-    ["u1", null, "u1", "a1", { kind: "wait" }],
-    ["u1", "a1", "u1", null, { kind: "adopt", assistantId: "a1" }],
-    ["u1", "a1", "u1", "a1", { kind: "keep", assistantId: "a1" }],
-    ["u1", "a2", "u1", "a1", { kind: "changed" }],
-  ])(
-    "observedTurnDecision(%s, %s, %s, %s)",
-    (probeUser, probeAssistant, inputUser, held, out) => {
-      expect(
-        observedTurnDecision(probeUser, probeAssistant, inputUser, held),
-      ).toEqual(out);
-    },
-  );
-
-  it.each([
-    [false, false, "u", "p", null],
-    [true, false, "u", "p", "CHATGPT_TASK_IN_PROGRESS"],
-    [false, true, "u", "p", "CHATGPT_TASK_IN_PROGRESS"],
-    [true, true, "", "", "CHATGPT_TASK_IN_PROGRESS"],
-    [false, false, "", "p", "CHATGPT_TASK_OUTPUT_CHANGED"],
-    [false, false, "u", "", "CHATGPT_TASK_OUTPUT_CHANGED"],
-  ])(
-    "observationAdmissionRefusal(update=%s, inFlight=%s, user=%j, prompt=%j) is %s",
-    (updateAdmission, taskInFlight, turnUserId, prompt, out) => {
-      expect(
-        observationAdmissionRefusal({
-          updateAdmission,
-          taskInFlight,
-          turnUserId,
-          prompt,
-        }),
-      ).toBe(out);
     },
   );
 });

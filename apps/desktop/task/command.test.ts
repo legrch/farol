@@ -992,22 +992,6 @@ describe("task.cancel", () => {
     expect(h.gate.inFlight()).toBe(false);
   });
 
-  it("reports a turn not yet bound to its conversation as a refusal, with nothing recorded, published or saved", async () => {
-    const only = task(1, { lifecycle: "running" });
-    const h = await build({ tasks: [only] });
-    h.routes.set(only.taskId, {
-      setTitle: () => undefined,
-      holdSend,
-      cancelActiveTask: async () => "not_yet_bound",
-    });
-    expect(await h.run({ kind: "task.cancel", taskId: only.taskId })).toEqual(
-      h.failure("TASK_CANCEL_NOT_YET_BOUND"),
-    );
-    expect(h.events).toEqual(["admission"]);
-    expect(h.registry.get(only.taskId)?.lifecycle).toBe("running");
-    expect(h.gate.inFlight()).toBe(false);
-  });
-
   it("refuses a second Cancel of the same task at once, cancelling once", async () => {
     const only = task(1, { lifecycle: "running" });
     const h = await build({ tasks: [only] });
@@ -1041,7 +1025,7 @@ describe("task.cancel", () => {
   });
 
   describe("of a turn that is not sent yet", () => {
-    // A turn admitted on the real route and waiting for its dispatch intent to
+    // A turn running on the real route and waiting for its dispatch intent to
     // be written, its last step before Send.
     async function unsent() {
       const only = task(1, { lifecycle: "running" });
@@ -1051,7 +1035,6 @@ describe("task.cancel", () => {
         overrides: { turnEpoch: () => route.pageTurnEpoch() },
       });
       h.routes.set(only.taskId, route);
-      route.admitRouteBTurn();
       const intent = deferred();
       const reached = deferred();
       const turn = route.runReadonlyTask("hello", [], {

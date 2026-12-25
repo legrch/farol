@@ -199,7 +199,6 @@ describe("conversation slice", () => {
       directChatStart: () => false,
       workspaceEdit: () => false,
       codexAgent: () => false,
-      hostCheck: () => false,
       connectorStart: () => false,
       engineRestart: () => false,
       engineDown: () => false,

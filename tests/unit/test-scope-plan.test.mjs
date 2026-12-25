@@ -73,7 +73,7 @@ describe("source test scopes", () => {
     );
   });
   it("keeps a native storage suite outside unit and fast scopes", () => {
-    const pure = "src/modules/computer/infra/repo/workspaces.test.ts";
+    const pure = "src/modules/chat/contract/project.test.ts";
     const native = "tests/integration/core-profile-storage.test.ts";
     for (const scope of ["unit", "fast"]) {
       const selected = selectedFiles(planTests(scope, files));

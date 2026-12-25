@@ -8,8 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { SharedCodexProxyHost } from "./proxy";
-import { HandoffNotSubmittedError } from "../../app/service/codex";
+import { HandoffNotSubmittedError, SharedCodexProxyHost } from "./proxy";
 
 const EXPECTED_HOME = "/fixture/codex-home";
 const PROXY_FIXTURE =
@@ -96,7 +95,7 @@ fixtureInput.on("data", (chunk) => {
         },
       }) + "\n");
     } else if (process.env.FIXTURE_MODE === "experimental-api" &&
-        ["project/list", "thread/turns/list", "thread/items/list"].includes(request.method) &&
+        ["project/list", "thread/read"].includes(request.method) &&
         (!experimentalApi || initializedCount !== 1)) {
       fixtureOutput.write(JSON.stringify({
         id: request.id,
@@ -201,17 +200,12 @@ function fixture(mode = "normal", timeoutMs = 1_000): SharedCodexProxyHost {
 }
 
 describe("shared Codex proxy transport fixture", () => {
-  it("negotiates experimental API before saved project and paged task reads", async () => {
-    // The selected handoff protocol uses experimental project and pagination
-    // methods. This pipe-only fixture reproduces the documented opt-in gate;
+  it("negotiates experimental API before it reads a saved project or a thread", async () => {
+    // The saved projects are an experimental method of the protocol. This pipe-only fixture reproduces the documented opt-in gate;
     // it never contacts an installed Codex server or an owner profile.
     const host = fixture("experimental-api");
     try {
-      for (const method of [
-        "project/list",
-        "thread/turns/list",
-        "thread/items/list",
-      ]) {
+      for (const method of ["project/list", "thread/read"]) {
         const params =
           method === "project/list"
             ? { cursor: null }
@@ -227,9 +221,17 @@ describe("shared Codex proxy transport fixture", () => {
           initializedCount: 1,
         });
       }
-      await expect(host.request("thread/delete", {})).rejects.toThrow(
-        "CODEX_SHARED_METHOD_DENIED",
-      );
+      // Nothing that starts, steers or names work of Codex can be asked.
+      for (const method of [
+        "thread/start",
+        "thread/name/set",
+        "turn/start",
+        "turn/steer",
+        "thread/delete",
+      ])
+        await expect(host.request(method, {})).rejects.toThrow(
+          "CODEX_SHARED_METHOD_DENIED",
+        );
     } finally {
       expect(await host.closeAndWait()).toBe(true);
     }
@@ -250,7 +252,7 @@ describe("shared Codex proxy transport fixture", () => {
     const host = new SharedCodexProxyHost(launch, EXPECTED_HOME);
     hosts.push(host);
     try {
-      await expect(host.request("thread/start", {})).rejects.toMatchObject({
+      await expect(host.request("project/list", {})).rejects.toMatchObject({
         diagnostic: {
           phase: "initialize",
           method: "initialize",
@@ -258,7 +260,7 @@ describe("shared Codex proxy transport fixture", () => {
           rpcCode: -32600,
         },
       });
-      await expect(host.request("thread/start", {})).rejects.toBeInstanceOf(
+      await expect(host.request("project/list", {})).rejects.toBeInstanceOf(
         HandoffNotSubmittedError,
       );
       expect(launch).toHaveBeenCalledTimes(1);
@@ -273,67 +275,6 @@ describe("shared Codex proxy transport fixture", () => {
     ).toEqual(["initialize"]);
   });
 
-  it("forwards scoped database-only task metadata without creating work", async () => {
-    const host = fixture();
-    const params = {
-      projectId: "project",
-      cwd: "/fixture/writer",
-      cursor: null,
-      limit: 50,
-      sortKey: "updated_at",
-      sortDirection: "desc",
-      archived: false,
-      useStateDbOnly: true,
-    };
-    expect(await host.request("thread/list", params)).toEqual({
-      method: "thread/list",
-      params,
-    });
-    expect(await host.closeAndWait()).toBe(true);
-  });
-  it("forwards only the supported title setter on the owned proxy fixture", async () => {
-    const host = fixture();
-    expect(
-      await host.request("thread/name/set", {
-        threadId: "fixture",
-        name: "Title",
-      }),
-    ).toEqual({
-      method: "thread/name/set",
-      params: { threadId: "fixture", name: "Title" },
-    });
-    expect(await host.closeAndWait()).toBe(true);
-  });
-  it("does not write a read frame when admission expires while connection completes", async () => {
-    const clock = vi.spyOn(Date, "now").mockReturnValue(1000);
-    let child: ChildProcessWithoutNullStreams | undefined;
-    const host = new SharedCodexProxyHost(() => {
-      child = spawn(process.execPath, ["-e", PROXY_FIXTURE], {
-        stdio: ["pipe", "pipe", "pipe"],
-        env: { FIXTURE_MODE: "normal" },
-      });
-      return child;
-    }, EXPECTED_HOME);
-    hosts.push(host);
-    try {
-      await host.connect();
-      if (!child) throw new Error("Owned fixture process missing");
-      const writes = vi.spyOn(child.stdin, "write");
-      const connect = host.connect.bind(host);
-      vi.spyOn(host, "connect").mockImplementation(async () => {
-        await connect();
-        clock.mockReturnValue(3000);
-      });
-      await expect(
-        host.request("thread/read", { threadId: "selected" }, 2000),
-      ).rejects.toThrow("CODEX_SHARED_DEADLINE_EXPIRED");
-      expect(writes).not.toHaveBeenCalled();
-      expect(await host.closeAndWait()).toBe(true);
-    } finally {
-      clock.mockRestore();
-      await host.closeAndWait();
-    }
-  });
   it.skipIf(!process.env.FAROL_CODEX_PROXY_BINARY)(
     "uses the installed CLI proxy against only a disposable owned socket",
     async () => {
@@ -454,10 +395,10 @@ describe("shared Codex proxy transport fixture", () => {
 
   it("refuses a different serving profile before a task request", async () => {
     const host = fixture("wrong-home");
-    await expect(host.request("thread/start", {})).rejects.toBeInstanceOf(
+    await expect(host.request("project/list", {})).rejects.toBeInstanceOf(
       HandoffNotSubmittedError,
     );
-    await expect(host.request("thread/start", {})).rejects.toThrow(
+    await expect(host.request("project/list", {})).rejects.toThrow(
       "CODEX_SHARED_HOST_UNAVAILABLE",
     );
   });
@@ -465,10 +406,10 @@ describe("shared Codex proxy transport fixture", () => {
   it("does not reconnect or replay when the proxy drops an acknowledgement", async () => {
     const host = fixture("drop");
     await expect(
-      host.request("turn/start", { threadId: "issued-thread" }),
+      host.request("thread/read", { threadId: "issued-thread" }),
     ).rejects.not.toBeInstanceOf(HandoffNotSubmittedError);
     await expect(
-      host.request("turn/start", { threadId: "issued-thread" }),
+      host.request("thread/read", { threadId: "issued-thread" }),
     ).rejects.toThrow("CODEX_SHARED_HOST_UNAVAILABLE");
   });
 
@@ -480,11 +421,7 @@ describe("shared Codex proxy transport fixture", () => {
     );
     await new Promise((resolve) => setTimeout(resolve, 30));
     await expect(
-      host.request("turn/steer", {
-        threadId: "issued-thread",
-        expectedTurnId: "issued-turn",
-        input: [{ type: "text", text: "one" }],
-      }),
+      host.request("thread/read", { threadId: "issued-thread" }),
     ).rejects.toBeInstanceOf(HandoffNotSubmittedError);
     host.close();
     const outcomes = await Promise.allSettled(pending);

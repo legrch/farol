@@ -295,7 +295,7 @@ describe("configuration dispatch", () => {
       const f = build();
       f.settings.current = null;
       for (const kind of [
-        "host.run-codex-smoke",
+        "host.verify-codex",
         "connector.test-connection",
         "chatgpt.deep-test-status",
         "computer.rename",
@@ -322,20 +322,6 @@ describe("configuration dispatch", () => {
       ).toHaveBeenCalledExactlyOnceWith(command("support.export"));
       expect(f.configurationFailure).not.toHaveBeenCalled();
     });
-
-    it.each(["host.run-codex-smoke"])(
-      "refuses the retired %s before any host owner is reached",
-      async (kind) => {
-        const f = build();
-        await expect(
-          f.dispatch.configureAdmittedProduct(command(kind)),
-        ).resolves.toEqual(failure("CODEX_HOST_MODEL_UNAVAILABLE"));
-        expect(f.configurationFailure).toHaveBeenCalledExactlyOnceWith(
-          "CODEX_HOST_MODEL_UNAVAILABLE",
-        );
-        untouched(f);
-      },
-    );
 
     it("routes the explicit connection check to the connector check, not the connector", async () => {
       const f = build();
@@ -450,14 +436,11 @@ describe("configuration dispatch", () => {
       "connector.verify-separate-app",
       "connector.stop",
     ];
-    // The two retired Codex checks are refused before the switch, so they are
-    // not routable labels even though the host case still names them.
     const hostLabels = [
       "host.select-codex",
       "host.discover-codex",
       "host.select-discovered-codex",
       "host.verify-codex",
-      "host.refresh-codex-task-models",
       "host.configure-codex-tasks",
       "host.clear-codex-tasks",
       "host.remove-codex",

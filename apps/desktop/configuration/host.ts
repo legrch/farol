@@ -1,7 +1,6 @@
 import os from "node:os";
 import path from "node:path";
 import type { chmod, lstat, mkdtemp, realpath, rm } from "node:fs/promises";
-import { describeTaskModels } from "../../../src/pkg/owner-config/contract";
 import {
   ProductConfigurationResultSchema,
   type ProductConfigurationCommand,
@@ -21,10 +20,9 @@ import type { ProductConfigurationService } from "./product";
 import type { DesktopAdmission } from "../host/admission";
 import type { DesktopGoCore } from "../core/host";
 
-// The retired live smoke command is refused at admission and never arrives.
-export type HostConfigurationCommand = Exclude<
-  Extract<ProductConfigurationCommand, { kind: `host.${string}` }>,
-  { kind: "host.run-codex-smoke" }
+export type HostConfigurationCommand = Extract<
+  ProductConfigurationCommand,
+  { kind: `host.${string}` }
 >;
 
 /** The commands that record a Codex host as it was just measured. */
@@ -38,18 +36,10 @@ export type CodexHostCommand = Extract<
   }
 >;
 
-type Catalogue = Parameters<typeof describeTaskModels>[2];
-// The shared proxy as these commands use it. The real class also satisfies the
-// catalogue and handoff host interfaces.
+// The shared proxy as the approval of a task route uses it.
 export type CodexProxy = Readonly<{
-  request(
-    method: string,
-    params: unknown,
-    deadlineAt?: number,
-  ): Promise<unknown>;
-  modelCatalogueScope?(): string;
+  request(method: string, params: unknown): Promise<unknown>;
   close(): void;
-  closeAndWait(): Promise<boolean>;
 }>;
 
 type HandoffGrant = Readonly<{
@@ -71,7 +61,6 @@ type HandoffGrant = Readonly<{
 export type ConfigurationHostPorts = Readonly<{
   configuration: () => ProductConfigurationService | null;
   desktopGoCore: () => DesktopGoCore | null;
-  compiledGoCore: () => unknown;
   desktopAdmission: Pick<DesktopAdmission, "occupied" | "reserveAdmitted">;
   authorityCommands: AuthorityCommands;
   connectorRunning: () => boolean;
@@ -102,14 +91,6 @@ export type ConfigurationHostPorts = Readonly<{
       }>,
     ) => Promise<CodexProxy>;
   }>;
-  ReadCodexModelCatalogue: new (
-    host: CodexProxy,
-    now: () => number,
-  ) => Readonly<{
-    read: (
-      options: Readonly<{ fresh: true; deadlineAt: number }>,
-    ) => Promise<Catalogue>;
-  }>;
   PhysicalCodexHandoffAuthority: new (
     grant: HandoffGrant,
   ) => Readonly<{ resolve: (workspaceId: string) => Promise<unknown> }>;
@@ -132,7 +113,6 @@ export function createConfigurationHost(ports: ConfigurationHostPorts) {
   const {
     configuration,
     desktopGoCore,
-    compiledGoCore,
     desktopAdmission,
     authorityCommands,
     connectorRunning,
@@ -144,7 +124,6 @@ export function createConfigurationHost(ports: ConfigurationHostPorts) {
     reverifyDiscoveredCandidate,
     discoverExecutables,
     SharedCodexProxyHost,
-    ReadCodexModelCatalogue,
     PhysicalCodexHandoffAuthority,
     exactProject,
     fileSystem,
@@ -163,8 +142,7 @@ export function createConfigurationHost(ports: ConfigurationHostPorts) {
       : null;
   }
 
-  // Main retains parsed-command admission, the retired-model refusal of the
-  // smoke check, and its settings-availability guard.
+  // Main retains parsed-command admission and its settings-availability guard.
   async function configureAdmittedHost(
     command: HostConfigurationCommand,
   ): Promise<ProductConfigurationResult> {
@@ -247,127 +225,6 @@ export function createConfigurationHost(ports: ConfigurationHostPorts) {
           command,
           snapshot.settings.nativeHosts.codex.executablePath,
         );
-      }
-      case "host.refresh-codex-task-models": {
-        if (
-          desktopAdmission.occupied("codex-host-task") ||
-          codexAgentOperationActive()
-        )
-          return configurationFailure("CODEX_HOST_TASK_IN_PROGRESS");
-        const snapshot = configuration()!.snapshot();
-        if (snapshot.status !== "ready")
-          return configurationFailure("SETTINGS_UNAVAILABLE");
-        const settings = snapshot.settings;
-        const selected = settings.nativeHosts.codex;
-        const route = settings.nativeHosts.taskRoute;
-        if (
-          !selected?.localVerification ||
-          !route ||
-          route.expiresAt <= Date.now() ||
-          route.hostGeneration !== settings.nativeHosts.generation ||
-          route.computerGeneration !== settings.computer.generation
-        )
-          return configurationFailure("CODEX_TASK_ROUTE_UNAVAILABLE");
-        const codexAdmission =
-          desktopAdmission.reserveAdmitted("codex-host-task");
-        let proxy: CodexProxy | null = null;
-        let scratch: string | null = null;
-        let result: Catalogue = {
-          status: "unavailable",
-          code: "TASK_MODEL_CATALOG_UNAVAILABLE",
-        };
-        let cleaned = true;
-        try {
-          const refused = await codexAdmission.refusal();
-          if (refused) return configurationFailure(refused);
-          scratch = await realpath(
-            await mkdtemp(path.join(os.tmpdir(), "farol-model-catalogue-")),
-          );
-          await chmod(scratch, 0o700);
-          proxy = await SharedCodexProxyHost.attach({
-            executablePath: selected.executablePath,
-            executableSha256: selected.executableSha256,
-            socketPath: route.socketPath,
-            cwd: scratch,
-            expectedCodexHome: route.expectedCodexHome,
-          });
-          result = await new ReadCodexModelCatalogue(proxy, Date.now).read({
-            fresh: true,
-            deadlineAt: route.expiresAt,
-          });
-        } catch (error) {
-          if (
-            error instanceof Error &&
-            error.message === "CODEX_PROXY_CLEANUP_UNVERIFIED"
-          )
-            cleaned = false;
-          result = {
-            status: "unavailable",
-            code: "TASK_MODEL_CATALOG_UNAVAILABLE",
-          };
-        } finally {
-          if (proxy) cleaned = await proxy.closeAndWait().catch(() => false);
-          if (scratch && cleaned)
-            await rm(scratch, { recursive: true, force: true }).catch(() => {
-              cleaned = false;
-            });
-          codexAdmission.release();
-        }
-        const current = configuration()!.snapshot();
-        if (
-          !cleaned ||
-          current.status !== "ready" ||
-          current.settings.revision !== settings.revision ||
-          route.expiresAt <= Date.now()
-        )
-          result = {
-            status: "unavailable",
-            code: "TASK_MODEL_CATALOG_CHANGED",
-          };
-        const core = desktopGoCore();
-        let view;
-        if (compiledGoCore() === null) {
-          // Explicit controller compatibility only. A selected Go error never
-          // invokes this legacy policy implementation.
-          view = describeTaskModels(
-            current.status === "ready" ? current.settings.tasks : undefined,
-            "codex",
-            result,
-          );
-        } else {
-          if (!core)
-            return configurationFailure("CODEX_TASK_ROUTE_UNAVAILABLE");
-          try {
-            view = await core.describeTaskModels(
-              current.status === "ready"
-                ? current.settings.revision
-                : settings.revision,
-              current.status === "ready" ? current.settings.tasks : undefined,
-              "codex",
-              result,
-            );
-          } catch {
-            return configurationFailure("CODEX_TASK_ROUTE_UNAVAILABLE");
-          }
-          const latest = configuration()!.snapshot();
-          if (
-            desktopGoCore() !== core ||
-            route.expiresAt <= Date.now() ||
-            latest.status !== current.status ||
-            (latest.status === "ready" &&
-              current.status === "ready" &&
-              latest.settings.revision !== current.settings.revision)
-          )
-            return configurationFailure("CODEX_TASK_ROUTE_REFUSED");
-        }
-        return ProductConfigurationResultSchema.parse({
-          ok: true,
-          snapshot: current,
-          evidence: {
-            kind: "host.task-models",
-            view,
-          },
-        });
       }
       case "host.configure-codex-tasks": {
         const refuseRoute = (

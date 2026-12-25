@@ -11,8 +11,6 @@ export function taskActionFeedback(label: string, result: Intent) {
       return `${label}: Another action is still in progress. Wait for its result.`;
     if (result.code === "TASK_CANCEL_PAGE_CHANGED")
       return `${label}: Not cancelled. The ChatGPT window no longer shows this task's turn. Use Stop in the ChatGPT window if something is still running there.`;
-    if (result.code === "TASK_CANCEL_NOT_YET_BOUND")
-      return `${label}: Not cancelled yet. ChatGPT has not shown this turn's message. Try again in a moment, or use Stop in the ChatGPT window.`;
     return `${label}: Could not be completed.`;
   }
   return `${label}: Confirmed.`;

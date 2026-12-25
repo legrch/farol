@@ -41,7 +41,6 @@ export type TaskCommandError =
   | "TASK_NOT_RUNNING"
   | "TASK_CANCEL_FAILED"
   | "TASK_CANCEL_PAGE_CHANGED"
-  | "TASK_CANCEL_NOT_YET_BOUND"
   | "AGENT_ALREADY_RUNNING"
   | "AGENT_ASSIGNMENT_OUTCOME_UNKNOWN";
 
@@ -76,9 +75,6 @@ const CANCEL_FAILURES: Readonly<
   not_running: "TASK_NOT_RUNNING",
   // The page is not the one this Cancel is bound to: nothing was clicked.
   page_changed: "TASK_CANCEL_PAGE_CHANGED",
-  // The turn's own message has not been seen on its conversation yet: nothing
-  // was clicked, and the owner can ask again.
-  not_yet_bound: "TASK_CANCEL_NOT_YET_BOUND",
   outcome_unknown: "TASK_CANCEL_FAILED",
 };
 
@@ -350,11 +346,7 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
           const result = await route.cancelActiveTask(epoch ?? -1);
           // Nothing was clicked, so the task and its record stay exactly as
           // they were.
-          if (
-            result === "not_running" ||
-            result === "page_changed" ||
-            result === "not_yet_bound"
-          ) {
+          if (result === "not_running" || result === "page_changed") {
             return taskFailure(CANCEL_FAILURES[result]);
           }
           // A route that is gone, or on another turn by now, leaves nothing to

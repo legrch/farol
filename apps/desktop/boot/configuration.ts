@@ -39,7 +39,6 @@ export function composeConfiguration(
     env: process.env,
     configuration: cells.desk.configuration.get,
     desktopGoCore: cells.desk.goCore.get,
-    compiledGoCore: () => base.declarations.compiledGoCore,
     supportWithoutCore: createSupportWithoutCore({
       compiledArtifact: base.declarations.compiledGoCore,
       compiledResources: base.declarations.compiledGoResources,
@@ -131,7 +130,6 @@ export function composeConfiguration(
     discardPreparedReadonlyTask: done.discardPreparedReadonlyTask,
     readonlyAccountCurrent: done.readonlyAccountCurrent,
     SharedCodexProxyHost: parts.SharedCodexProxyHost,
-    ReadCodexModelCatalogue: parts.ReadCodexModelCatalogue,
     PhysicalCodexHandoffAuthority: parts.PhysicalCodexHandoffAuthority,
     exactProject: parts.exactProject,
   });

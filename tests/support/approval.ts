@@ -1,4 +1,3 @@
-import { identityBoundWorkspaces } from "../../src/modules/computer/infra/repo/workspaces";
 import type { ProductSettings } from "../../src/pkg/product-settings/contract";
 
 const LIFETIME_MS = 12 * 60 * 60 * 1_000;
@@ -12,7 +11,12 @@ export function ownerSettingsComputerApproval(
   settings: ProductSettings,
   now: number,
 ) {
-  const workspaces = identityBoundWorkspaces(settings.computer.workspaces);
+  // A folder without a verified identity is in no approval.
+  const workspaces = settings.computer.workspaces.flatMap((workspace) =>
+    workspace.rootIdentity
+      ? [{ ...workspace, rootIdentity: workspace.rootIdentity }]
+      : [],
+  );
   const writeEnabled = workspaces.some(
     (workspace) => workspace.access === "write",
   );

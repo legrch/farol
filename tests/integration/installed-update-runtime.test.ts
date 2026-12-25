@@ -2433,7 +2433,6 @@ describe("installed updater composition (disposable filesystem and mocked native
         };
       });
       const stopOwnedClients = vi.fn(async () => undefined);
-      const openTaskReader = vi.fn();
       const controller = await createInstalledUpdateRuntime({
         ...options(),
         build: { ...build, version: current.version, buildId: current.buildId },
@@ -2442,11 +2441,9 @@ describe("installed updater composition (disposable filesystem and mocked native
           // its independent durable-work check refuses the operation.
           if (releaseUnconfirmed) return { ok: true as const, release };
           const drained = await drainInstalledComputerWork({
-            routeConfigured: true,
             exclusive: (work) => work(),
             desktopWorkSettled,
             taskKeys: async () => [],
-            openTaskReader,
             stillCurrent: () => true,
             stopOwnedClients,
           });
@@ -2478,7 +2475,6 @@ describe("installed updater composition (disposable filesystem and mocked native
           ? "UPDATE_BROWSER_RELEASE_UNCONFIRMED"
           : "UPDATE_WORK_PENDING",
       });
-      expect(openTaskReader).not.toHaveBeenCalled();
       expect(mocks.helper).not.toHaveBeenCalled();
       expect(quit).not.toHaveBeenCalled();
       expect(release).toHaveBeenCalledOnce();

@@ -83,7 +83,6 @@ export type ConfigurationAssemblyPorts = Readonly<
       | "preparedTasks"
       | "retainedConversation"
     > &
-    Pick<Host, "compiledGoCore"> &
     Pick<
       FolderCommandPorts,
       | "selectedWorkspace"
@@ -99,7 +98,6 @@ export type ConfigurationAssemblyPorts = Readonly<
       | "verifyCodexExecutable"
       | "reverifyDiscoveredCandidate"
       | "SharedCodexProxyHost"
-      | "ReadCodexModelCatalogue"
       | "PhysicalCodexHandoffAuthority"
       | "exactProject"
       | "writeStderr"
@@ -286,7 +284,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
     return (configurationHostCache ??= createConfigurationHost({
       configuration,
       desktopGoCore,
-      compiledGoCore: ports.compiledGoCore,
       desktopAdmission,
       authorityCommands: ports.authorityCommands,
       connectorRunning,
@@ -298,7 +295,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       reverifyDiscoveredCandidate: ports.reverifyDiscoveredCandidate,
       discoverExecutables,
       SharedCodexProxyHost: ports.SharedCodexProxyHost,
-      ReadCodexModelCatalogue: ports.ReadCodexModelCatalogue,
       PhysicalCodexHandoffAuthority: ports.PhysicalCodexHandoffAuthority,
       exactProject: ports.exactProject,
       fileSystem: { chmod, lstat, mkdtemp, realpath, rm },

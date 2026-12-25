@@ -10,10 +10,7 @@ type Updates = Parameters<typeof createInstalledUpdateHost>[0];
 export type DesktopParts = Readonly<
   Pick<
     ConfigurationAssemblyPorts,
-    | "SharedCodexProxyHost"
-    | "ReadCodexModelCatalogue"
-    | "PhysicalCodexHandoffAuthority"
-    | "exactProject"
+    "SharedCodexProxyHost" | "PhysicalCodexHandoffAuthority" | "exactProject"
   > & {
     createDesktopHelperLifetime: Updates["createHelperLifetime"];
     announceDrainedQuit: () => boolean;

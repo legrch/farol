@@ -454,7 +454,6 @@ function setupReply(
       directChatStart: idle,
       workspaceEdit: idle,
       codexAgent: idle,
-      hostCheck: idle,
       connectorStart: idle,
       engineRestart: idle,
       engineDown: idle,

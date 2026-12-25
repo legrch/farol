@@ -403,7 +403,7 @@
       }
     },
     {
-      "name": "a Route B turn retries with no hooks",
+      "name": "a turn with no hooks retries",
       "hooks": "none",
       "attempts": [
         {
@@ -427,7 +427,7 @@
       }
     },
     {
-      "name": "a Route B turn does not retry a lost answer",
+      "name": "a turn with no hooks does not retry a lost answer",
       "hooks": "none",
       "attempts": [
         {

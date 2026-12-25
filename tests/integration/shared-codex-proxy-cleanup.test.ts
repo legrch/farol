@@ -5,8 +5,10 @@ import { WebSocketServer } from "ws";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { SharedCodexProxyHost } from "../../src/modules/chat/infra/native/proxy";
-import { HandoffNotSubmittedError } from "../../src/modules/chat/app/service/codex";
+import {
+  HandoffNotSubmittedError,
+  SharedCodexProxyHost,
+} from "../../src/modules/chat/infra/native/proxy";
 
 // No native child, signal, socket, daemon or owner state is used by this fixture.
 function fixture(kill: (signal?: NodeJS.Signals | number) => boolean) {
@@ -94,7 +96,7 @@ describe("owned proxy cleanup refusal fixture", () => {
       const again = f.host.closeAndWait();
       await vi.advanceTimersByTimeAsync(2_500);
       expect(await again).toBe(false);
-      await expect(f.host.request("turn/start", {})).rejects.toThrow(
+      await expect(f.host.request("thread/read", {})).rejects.toThrow(
         "CODEX_SHARED_HOST_UNAVAILABLE",
       );
       expect(f.child.kill.mock.calls).toEqual([["SIGTERM"]]);

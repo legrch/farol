@@ -12,15 +12,21 @@ The Computer MCP server that served these tools, and the saved ChatGPT handoff
 (its service, private journal, bridge, Browser helper and the
 `FAROL_SAVED_CHAT_PREVIEW` launch opt-in), were removed on 2026-12-23; no product
 launch reached them. A journal an earlier version wrote under
-`<state>/saved-chat-handoff` is left as it is. The sections below record the
-source contracts as they were qualified, not a route the product serves.
+`<state>/saved-chat-handoff` is left as it is. The TypeScript chain of the
+persistent Codex task (its service, journal and catalogue reader) followed on
+2026-12-25: nothing had reached it since that server went. Its journal under
+`<state>/codex-task-journal` is left as it is, and an update waits while one of its
+records is younger than a grant could last, or while the grant of the saved route
+runs. The sections below record the source contracts as they were qualified, not a
+route the product serves; the route that takes their place is
+[the handoff in Go](reference/modules/task/handoff.md).
 
 ## Two different destinations
 
 | Route                      | Owner-visible result                                                                            | Current standalone state                                                                                           |
 | -------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
 | Saved ChatGPT conversation | A normal-history browser conversation with an exact first message and later reopen proof        | Integrated source; synthetic page/local IPC/MCP and packaged fake endpoint fixtures; no live Browser/account proof |
-| Persistent Codex task      | One task in an **existing saved Codex project**, one issued turn, status and exact final answer | Integrated create/status/result; disposable connector fixtures; no live task                                       |
+| Persistent Codex task      | One task in an **existing saved Codex project**, one issued turn, status and exact final answer | Removed; its successor in Go is switched off                                                                       |
 | Product Agent              | A correlated child of the current host task                                                     | Removed; it was neither of the handoff routes above                                                                |
 
 The V0 browser route is documented in the V0 repository's
