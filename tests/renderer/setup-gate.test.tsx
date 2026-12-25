@@ -7,7 +7,10 @@ import type {
   WindowSnapshot,
 } from "../../src/ui/renderer/contract";
 import type { ProductSettings } from "../../src/pkg/product-settings/contract";
-import { setupStepCheck } from "../../src/ui/renderer/setup-gate";
+import {
+  folderRefusal,
+  setupStepCheck,
+} from "../../src/ui/renderer/setup-gate";
 import type { SetupCheckpoint } from "../../src/ui/renderer/setup-checklist";
 import {
   buildId,
@@ -105,6 +108,31 @@ it.each([
     expect(result.actionError?.cause).toBe(cause);
   },
 );
+it.each(["connection", "attachment"] as const)(
+  "says a refused Connect was not made, on the %s page",
+  async (step) => {
+    const h = await mount({ step });
+    const snapshot = syntheticSnapshot(h.c.getSnapshot(), step, "missing");
+    for (const kind of ["start", "repair", "save-and-connect"]) {
+      const id = `settings:connector.${kind}:`;
+      const code = "AUTHORITY_CHANGE_IN_PROGRESS";
+      const result = setupStepCheck(
+        { ...snapshot, intents: { [id]: { id, state: "refused", code } } },
+        step,
+      );
+      expect(result.cause).toBe(
+        "Not connected: another change in Farol is not finished. Try again later; if this stays, export a diagnostic for support.",
+      );
+    }
+  },
+);
+it("keeps the sentence of an access change refused beside another", () => {
+  const id = "settings:computer.update-access:";
+  const code = "AUTHORITY_CHANGE_IN_PROGRESS";
+  expect(folderRefusal({ id, state: "refused", code })).toBe(
+    "Not changed: another change in Farol is not finished. Try again later; if this stays, export a diagnostic for support.",
+  );
+});
 it("says when a start refused for the number made lately can be tried again", async () => {
   const h = await mount({ step: "connection" });
   // Nothing connected: a start that was refused leaves no check to stand on.

@@ -3,7 +3,6 @@ import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   actionFeedback,
-  connectRefusal,
   feedbackPage,
   intention,
   retainedSetupIntents,
@@ -13,6 +12,7 @@ import {
   useSettingsFeedback,
   useSetupIntents,
 } from "./intents";
+import { connectRefusal } from "../../../src/ui/renderer/setup-gate";
 import type {
   Intent,
   RendererFacade,
