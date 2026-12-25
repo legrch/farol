@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ReleaseManifest } from "../../../src/modules/release/domain/github";
+import type { RetainedUpdateManifest } from "../../../src/modules/release/contract/updater";
 import { BridgeError, RequestNotSentError } from "../bridge/errors.ts";
 import { validate, type Json, type Outcome } from "../bridge/wire.ts";
 import { UpdateDelivery } from "./delivery";
 
 const digest = "a".repeat(64);
 const id = "c".repeat(32);
-const manifest = { version: "0.5.35" } as ReleaseManifest;
+const manifest = { version: "0.5.35" } as unknown as RetainedUpdateManifest;
 const image = { extractor: "/x", verifier: "/v", node: "/n" };
 
 type Answer = Outcome | Error;
@@ -206,7 +206,10 @@ describe("the update that Go brings in", () => {
 
   it.each([
     ["a core that is gone", []],
-    ["a work Go does not know", Array<Answer>(9).fill({ status: "refused" })],
+    [
+      "a work Go does not know",
+      Array<Answer>(9).fill({ status: "refused", code: "x" } as Outcome),
+    ],
     ["a result of another kind", [done({ app: 7 })]],
   ])("throws for %s", async (_name, waits) => {
     await expect(

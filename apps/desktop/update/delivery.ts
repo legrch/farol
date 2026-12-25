@@ -1,8 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type {
-  ReleaseManifest,
-  RetainedReleaseManifest,
-} from "../../../src/modules/release/domain/github";
+import type { RetainedUpdateManifest } from "../../../src/modules/release/contract/updater";
 import {
   BridgeError,
   RequestNotSentError,
@@ -50,7 +47,7 @@ export type DeliveryProgress = (
 export type KeptArchive = Readonly<{
   handle: string;
   downloadId?: string | undefined;
-  manifest: RetainedReleaseManifest;
+  manifest: RetainedUpdateManifest;
 }>;
 
 const pause = (attempt: number) =>
@@ -83,7 +80,7 @@ export class UpdateDelivery {
   async find(
     installed: Readonly<{ version: string; buildVersion: string }>,
     channel: "stable" | "owner-beta",
-  ): Promise<Delivered<{ manifest: ReleaseManifest; notes?: string } | null>> {
+  ): Promise<Delivered<{ manifest: Json; notes?: string } | null>> {
     const found = await this.run<ReleaseDeliveryFound>("find", {
       version: installed.version,
       buildVersion: installed.buildVersion,
@@ -96,11 +93,7 @@ export class UpdateDelivery {
       value:
         manifest === undefined
           ? null
-          : {
-              // Go admitted every field of it, and the wire is its own.
-              manifest: manifest as unknown as ReleaseManifest,
-              ...(notes ? { notes } : {}),
-            },
+          : { manifest, ...(notes ? { notes } : {}) },
     };
   }
 
@@ -110,7 +103,7 @@ export class UpdateDelivery {
   ): Promise<Delivered<ReleaseDeliveryStaged>> {
     return this.run(
       "download",
-      { buildId, image: await this.image() },
+      { buildId, image: imageBody(await this.image()) },
       progress,
     );
   }
@@ -124,7 +117,10 @@ export class UpdateDelivery {
   async verify(
     archive: KeptArchive,
   ): Promise<Delivered<ReleaseDeliveryOpened>> {
-    return this.run("verify", { ...kept(archive), image: await this.image() });
+    return this.run("verify", {
+      ...kept(archive),
+      image: imageBody(await this.image()),
+    });
   }
 
   discard(handle: string): Promise<Delivered<unknown>> {
@@ -210,7 +206,7 @@ export class UpdateDelivery {
         outcome?.status === "ok" &&
         validate("ReleaseDeliveryState", outcome.data)
       )
-        return outcome.data as ReleaseDeliveryState;
+        return outcome.data as unknown as ReleaseDeliveryState;
       // A deadline that passed on its way is refused, and nothing else is.
       if (outcome !== null && ++refused >= ATTEMPTS) throw unanswered();
       await pause(1 + refused);
@@ -234,6 +230,8 @@ const kept = ({ handle, downloadId, manifest }: KeptArchive) => ({
   ...(downloadId === undefined ? {} : { downloadId }),
   manifest: manifest as unknown as Json,
 });
+
+const imageBody = (image: ReleaseDeliveryImage) => image as unknown as Json;
 
 const unanswered = () => new BridgeError("unknown", "update_delivery_lost");
 

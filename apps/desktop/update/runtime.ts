@@ -3016,12 +3016,17 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
       } catch {
         return preferencesUnreadable();
       }
+      // Go admitted every field of the manifest, and the wire is its own.
+      const next = found.value && {
+        ...found.value,
+        manifest: found.value.manifest as unknown as ReleaseManifest,
+      };
       candidate = candidateSkipped(
-        found.value?.manifest.version,
+        next?.manifest.version,
         preferences.skipped?.version,
       )
         ? null
-        : found.value;
+        : next;
       return discoveryView(candidate, declinedBuildId, preferences);
     },
     download: async (onProgress) => {
@@ -3409,6 +3414,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
   };
   const controller = decide(
     recordedUpdaterPorts(options.operations, updaterPorts),
+    delivery,
   );
   const apply = async (
     update: ReadyUpdate,
