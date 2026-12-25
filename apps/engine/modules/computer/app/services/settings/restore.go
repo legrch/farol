@@ -70,7 +70,7 @@ func (s *Service) missed(ctx context.Context, change settings.Change, outcome Ou
 		s.finish()
 		// The loss itself withdrew nothing where a Stop was being recorded.
 		_ = s.fence(ctx)
-		if outcome.Status != Done && !s.recorded && !s.kept(s.asked).None() && !s.mayServe() {
+		if outcome.Status != Done && s.heldAlone() {
 			outcome.Code = heldHere[outcome.Status]
 		}
 	}
@@ -162,7 +162,7 @@ func (s *Service) Withhold(ctx context.Context, command WithholdCommand) (*Withh
 			s.inherit(ByOwner(ctx), before, change)
 		}
 	}
-	s.record(s.asked)
+	s.record()
 	s.judge()
 	return &WithholdResult{}, nil
 }
@@ -349,7 +349,7 @@ func (s *Service) StartRestore(ctx context.Context, _ StartRestoreCommand) (*Sta
 		}()
 		if late {
 			s.turn.lock()
-			s.record(s.asked)
+			s.record()
 			s.turn.unlock()
 		}
 		_, _ = s.Restore(context.WithoutCancel(ctx), RestoreCommand{})

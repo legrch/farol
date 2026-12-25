@@ -131,10 +131,10 @@ func TestOnlyAChangeOfTheSettingsIsAnnounced(t *testing.T) {
 	r := &route{announces: true}
 	calls := r.calls()
 	announced := []string{}
-	calls.Announced = func(body wire.SettingsDocumentChange) func(context.Context) func(bool) {
-		return func(context.Context) func(bool) {
+	calls.Announced = func(body wire.SettingsDocumentChange) func(context.Context) func(bool) string {
+		return func(context.Context) func(bool) string {
 			announced = append(announced, body.Kind)
-			return func(bool) { announced = append(announced, "retracted") }
+			return func(bool) string { announced = append(announced, "retracted"); return "" }
 		}
 	}
 	for _, body := range []string{

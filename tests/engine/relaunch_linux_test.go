@@ -2,6 +2,7 @@ package engine
 
 import (
 	"encoding/json"
+	"net"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -350,6 +351,118 @@ func TestANarrowingWhoseStopIsNotRecordedOutlivesARelaunch(t *testing.T) {
 		t.Fatalf("%+v, the mark %q", again.State, fx.marked(t))
 	}
 	next.end(t)
+}
+
+// withdrawable reads a file through the connector that runs and the folder through the
+// window, and answers a check that neither is served any more: the connector is
+// gone, and the publication the window held then opens nothing.
+func (e *engine) withdrawable(t *testing.T) (ended func()) {
+	t.Helper()
+	c := e.joins()
+	c.discover()
+	c.read("notes.txt")
+	c.ok("computer.member.leave", wire.ComputerMemberLeave{}, "")
+	shown := data[wire.SettingsDocumentState](t, "SettingsDocumentState",
+		e.ok("computer.settings.document.next", wire.SettingsDocumentNext{After: "0", DeadlineMillis: soon(time.Second)}, ""))
+	if shown.Publication == nil {
+		t.Fatalf("nothing is published: %+v", shown)
+	}
+	listing := wire.ComputerSettingsListRequest{Publication: *shown.Publication, WorkspaceId: e.fx.folder, RelativePath: "."}
+	e.ok("computer.settings.list", listing, "")
+	return func() {
+		t.Helper()
+		if stream, err := net.Dial("unix", c.opened.Endpoint.SocketPath); err == nil {
+			_ = stream.Close()
+			t.Fatal("the connector still answers")
+		}
+		e.refused("computer.settings.list", listing, "")
+	}
+}
+
+// The same narrowing where the disk takes neither the stopped settings nor the
+// mark: the answer says that a restart may give the access back, and the next
+// start knows nothing of the narrowing.
+func TestANarrowingWhoseStopIsNeitherRecordedNorMarkedSaysSo(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes past the folder's mode")
+	}
+	t.Parallel()
+	policy := func(policy string) wire.ComputerAuthorityChange {
+		return command("computer.update-file-policy", "policy", map[string]any{"filePolicy": policy}, "filePolicy")
+	}
+	fx := newFixture(t)
+	fx.write(t, "workspace/notes.txt", "kept\n")
+	client := fx.standIn(t)
+	e := fx.start(t)
+	e.approve(fx.workspace, "read")
+	e.authority("widen", policy("approved-roots-v1"))
+	e.push(client, false)
+	e.choose(client)
+	e.connects("connect")
+	ended := e.withdrawable(t)
+	must(t, os.Chmod(fx.state, 0o500))
+	t.Cleanup(func() { _ = os.Chmod(fx.state, 0o700) })
+	made := e.changed(e.ok("computer.authority.change", policy(""), "narrow"))
+	must(t, os.Chmod(fx.state, 0o700))
+	if made.Status != "unknown" || value(made.Code) != "SETTINGS_UNCONFIRMED_HELD_UNTIL_RESTART" || made.Recorded ||
+		made.State.Withheld == nil || made.State.Served != "none" {
+		t.Fatalf("%s %s, %+v", made.Status, value(made.Code), made)
+	}
+	// The Stop is not finished and restricts for as long as this engine lives.
+	ended()
+	e.kill(t)
+	if !strings.Contains(string(fx.saved(t)), `"approved-roots-v1"`) || fx.marked(t) != "" {
+		t.Fatalf("the mark %q beside %s", fx.marked(t), fx.saved(t))
+	}
+	next, answer := fx.relaunched(t)
+	if answer.State.Withheld != nil {
+		t.Fatalf("%s %s, %+v", answer.Status, value(answer.Code), answer.State)
+	}
+	next.kill(t)
+}
+
+// The same narrowing where the disk hangs under the mark instead: the answer does
+// not wait for it and says the same. The mark that arrives late gives nothing
+// back, and the next start holds what it names.
+func TestANarrowingWhoseMarkHangsUnderAnUnrecordedStopSaysSo(t *testing.T) {
+	t.Parallel()
+	policy := func(policy string) wire.ComputerAuthorityChange {
+		return command("computer.update-file-policy", "policy", map[string]any{"filePolicy": policy}, "filePolicy")
+	}
+	fx := newFixture(t)
+	faults := newDisk(t, fx)
+	fx.write(t, "workspace/notes.txt", "kept\n")
+	client := fx.standIn(t)
+	e := fx.start(t)
+	e.approve(fx.workspace, "read")
+	e.authority("widen", policy("approved-roots-v1"))
+	e.push(client, false)
+	e.choose(client)
+	e.connects("connect")
+	ended := e.withdrawable(t)
+	faults.arm(&saving, noSpace)
+	free := faults.hang(t, step{"rename", heldMark, 1})
+	made := e.changed(e.ok("computer.authority.change", policy(""), "narrow"))
+	if came, fired := faults.disarm(); !fired || made.Status != "unknown" || value(made.Code) != "SETTINGS_UNCONFIRMED_HELD_UNTIL_RESTART" ||
+		made.Recorded || made.State.Withheld == nil || made.State.Served != "none" {
+		t.Fatalf("%s %s, %+v; %v", made.Status, value(made.Code), made, came)
+	}
+	ended()
+	if fx.marked(t) != "" {
+		t.Fatalf("the mark %q", fx.marked(t))
+	}
+	free()
+	until(t, "the late mark", func() bool { return fx.marked(t) != "" })
+	// Whatever becomes of another change over that Stop, its state says it.
+	again := e.changed(e.ok("computer.authority.change", command("computer.rename", "rename", map[string]any{"name": "Studio"}), "rename"))
+	if again.State.Withheld == nil || again.State.Served != "none" {
+		t.Fatalf("%s %s, %+v", again.Status, value(again.Code), again.State)
+	}
+	ended()
+	e.kill(t)
+	next, answer := fx.relaunched(t)
+	closed(t, answer)
+	next.kill(t)
 }
 
 // Whatever the mark holds, Farol starts. One that is not read as it was written

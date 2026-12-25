@@ -21,8 +21,10 @@ type ChangeCommand struct {
 	// made, once the command is admitted and before anything is stopped for it.
 	// Where the change is then not made, unmade is called: refused says that the
 	// answer is a refusal, and otherwise nobody knows what became of what was
-	// asked before the change. It may be absent.
-	Announce func(context.Context) (unmade func(refused bool))
+	// asked before the change. The code it then returns, where there is one, says
+	// that a restart may give back what was taken away, and is answered in place
+	// of the Stop's own. It may be absent.
+	Announce func(context.Context) (unmade func(refused bool) (code string))
 }
 
 // ChangeResult is its answer. Applied says Apply ran, and the outcome is its
@@ -96,8 +98,11 @@ func (s *Service) change(ctx context.Context, command ChangeCommand, result *Cha
 		}
 		unmade := command.Announce(ctx)
 		return func() {
-			if !result.Applied {
-				unmade(outcome.Status == Refused)
+			if result.Applied {
+				return
+			}
+			if code := unmade(outcome.Status == Refused); code != "" && outcome.Status == Unknown {
+				outcome.Code = code
 			}
 		}
 	}

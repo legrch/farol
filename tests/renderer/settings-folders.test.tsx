@@ -694,7 +694,7 @@ describe("Setup Folders page", () => {
           ],
           [
             "SETTINGS_UNCONFIRMED_HELD_UNTIL_RESTART",
-            "Farol could not confirm that this change was saved. It stopped serving your files now, but a restart of Farol may give back the access you took away. Make the change again.",
+            "Farol could not confirm that this change was saved. It stopped serving your files now, but a restart of Farol may give back the access you took away. Make the change again. If Farol refuses it, quit Farol, open it again and make the change at once.",
           ],
         ] as const
       ).map(([code, said]) => [change_, code, said] as const),

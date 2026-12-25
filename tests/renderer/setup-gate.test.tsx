@@ -1520,6 +1520,13 @@ describe("a saved caveat and what came after it", () => {
     expect(await said(lost)).toContain(restart);
     expect(await said(kept, lost)).toContain(restart);
     expect(await said(lost, kept)).not.toContain(restart);
+    // A narrowing that a Stop of unknown end kept from being made says it too.
+    const narrowed: Row = [
+      "settings:computer.update-file-policy:",
+      "unknown",
+      "SETTINGS_UNCONFIRMED_HELD_UNTIL_RESTART",
+    ];
+    expect(await said(narrowed)).toContain(restart);
   });
 
   it("says the newest of two caveats", async () => {

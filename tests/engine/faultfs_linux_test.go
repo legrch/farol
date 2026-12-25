@@ -116,6 +116,9 @@ type disk struct {
 	fail    *step
 	how     failure
 	fired   bool
+	// hung is a step that waits, beside the one to fail, until freed is closed.
+	hung  *step
+	freed chan struct{}
 	// slow is how long each call of a slow volume takes. An engine that left may
 	// still be served when it changes.
 	slow atomic.Int64
@@ -137,6 +140,19 @@ func (d *disk) arm(fail *step, how failure) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.armed, d.seen, d.order, d.fail, d.how, d.fired = true, map[string]int{}, nil, fail, how, false
+}
+
+// hang has that step of an armed disk wait until it is freed, at the latest as the
+// test ends. It is then carried out, and every other step goes on meanwhile.
+func (d *disk) hang(t *testing.T, at step) (free func()) {
+	t.Helper()
+	freed := make(chan struct{})
+	free = sync.OnceFunc(func() { close(freed) })
+	t.Cleanup(free)
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.hung, d.freed = &at, freed
+	return free
 }
 
 // disarm ends it: the steps in the order they came, and whether the one to fail
@@ -218,6 +234,8 @@ type verdict struct {
 // serve answers until no process holds the filter any more.
 func (d *disk) serve(listener int) {
 	defer unix.Close(listener)
+	var hanging sync.WaitGroup
+	defer hanging.Wait()
 	control := func(request uintptr, argument unsafe.Pointer) unix.Errno {
 		_, _, errno := unix.Syscall(unix.SYS_IOCTL, uintptr(listener), request, uintptr(argument))
 		return errno
@@ -241,13 +259,21 @@ func (d *disk) serve(listener int) {
 			continue // The caller died.
 		}
 		reply := verdict{ID: n.ID, Flags: unix.SECCOMP_USER_NOTIF_FLAG_CONTINUE}
-		if errno := d.due(n); errno != 0 {
+		errno, freed := d.due(n)
+		if errno != 0 {
 			reply = verdict{ID: n.ID, Error: -int32(errno)}
 		}
-		time.Sleep(time.Duration(d.slow.Load()))
-		// A signal that met the lock left the caller unanswered.
-		for control(unix.SECCOMP_IOCTL_NOTIF_SEND, unsafe.Pointer(&reply)) == unix.EINTR {
+		send := func() {
+			// A signal that met the lock left the caller unanswered.
+			for control(unix.SECCOMP_IOCTL_NOTIF_SEND, unsafe.Pointer(&reply)) == unix.EINTR {
+			}
 		}
+		if freed != nil {
+			hanging.Go(func() { <-freed; send() })
+			continue
+		}
+		time.Sleep(time.Duration(d.slow.Load()))
+		send()
 	}
 }
 
@@ -338,40 +364,45 @@ func (d *disk) own(file string) (string, bool) {
 }
 
 // due records the call and answers the error it is to fail with, or nothing.
-func (d *disk) due(n notice) unix.Errno {
+// A call that is to hang answers what it waits for.
+func (d *disk) due(n notice) (unix.Errno, <-chan struct{}) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if !d.armed {
-		return 0
+		return 0, nil
 	}
 	c := trapped{notice: n, thread: strconv.Itoa(int(n.Process))}
 	// The processes the engine starts keep the filter and are left alone.
 	if program, err := os.Stat("/proc/" + c.thread + "/exe"); err != nil || !os.SameFile(program, d.program) {
-		return 0
+		return 0, nil
 	}
 	kind, file := c.what()
 	name, own := d.own(file)
 	// Of the removals only that of the mark is a step: the others are not faulted.
 	if !own || kind == "remove" && name != heldMark {
-		return 0
+		return 0, nil
 	}
 	d.seen[kind+" "+name]++
 	at := step{kind, name, d.seen[kind+" "+name]}
 	d.order = append(d.order, at)
+	if d.hung != nil && *d.hung == at {
+		d.hung = nil
+		return 0, d.freed
+	}
 	if d.fail == nil || d.fired || *d.fail != at {
-		return 0
+		return 0, nil
 	}
 	d.fired = true
 	if d.how.then != nil {
 		d.how.then(int(n.Process))
-		return d.how.errno
+		return d.how.errno, nil
 	}
 	if d.how.lost {
 		if err := c.carryOut(); err != nil {
 			fmt.Fprintln(os.Stderr, "faults: the call was not carried out:", at, err)
 		}
 	}
-	return d.how.errno
+	return d.how.errno, nil
 }
 
 // carryOut does for the waiting thread what it asked.
