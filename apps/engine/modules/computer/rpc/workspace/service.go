@@ -6,9 +6,8 @@ package workspace
 
 import (
 	"connectrpc.com/connect/v2"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
-	"google.golang.org/protobuf/proto"
+	"github.com/legrch/farol/pkg/invocation"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
@@ -23,7 +22,4 @@ func Register(server *connect.Server) {
 
 // OuterName is the name the contract gives method for the desktop, or "" when
 // it gives none.
-func OuterName(method protoreflect.MethodDescriptor) string {
-	name, _ := proto.GetExtension(method.Options(), computerv1.E_OuterName).(string)
-	return name
-}
+func OuterName(method protoreflect.MethodDescriptor) string { return invocation.Name(method) }

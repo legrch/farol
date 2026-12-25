@@ -57,6 +57,19 @@ describe("unresolved actions", () => {
     ).toEqual([DEFAULT]);
   });
 
+  it("does not forbid to repeat a change that a restart may undo", () => {
+    const [cause] = causeOf(
+      snapshotOf(
+        unknown(
+          "settings:computer.remove-workspace:one",
+          "SETTINGS_UNCONFIRMED_HELD_UNTIL_RESTART",
+        ),
+      ),
+    );
+    expect(cause).toContain("Make the change again.");
+    expect(cause).not.toContain("do not repeat");
+  });
+
   it("reports Farol's check of an unknown file outcome, then the folder's failure, without asking the owner to look", () => {
     // The window takes the owner's word, whatever the folders hold.
     const marked = (folderCheck?: string) =>

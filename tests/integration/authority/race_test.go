@@ -185,7 +185,7 @@ func composed(t *testing.T) *around {
 	world, slot, lifecycle := a.racing, new(admission.Slot), launchRoot(t, root)
 	tunnel := racingTunnel{world}
 	a.changes = service.New(service.Dependencies{Records: adapter.Records{Settings: a.saved}, Stops: idleJournal{}, Continuity: world,
-		Lifecycle: lifecycle, Connector: adapter.Connector{Tunnel: tunnel, Slot: slot, Session: world, Starts: &a.stops},
+		Lifecycle: lifecycle, Connector: adapter.Connector{Tunnel: tunnel, Slot: slot, Session: world, Starts: &a.stops, Ended: func(bool) {}},
 		Receipts: world, Desktop: world, Now: time.Now, NewID: name})
 	a.records = starting.Records{Settings: a.saved}
 	a.stops.Service = start.New(start.Dependencies{Records: a.records, Reservation: starting.Reservation{Authority: a.changes}, Slot: slot,

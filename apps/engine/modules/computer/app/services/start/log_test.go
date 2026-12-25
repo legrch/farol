@@ -139,3 +139,21 @@ func TestTheCloseOfAQuitLeavesTheRowToItsStop(t *testing.T) {
 	signalClosed(t, s)
 	w.wrote(t, closed(capability.LogStart, unknownStart))
 }
+
+// The start of the window's folder flow is Farol's.
+func TestTheRowSaysWhoAskedForAStart(t *testing.T) {
+	for _, row := range []struct {
+		command StartCommand
+		source  string
+	}{
+		{StartCommand{}, capability.LogOwner},
+		{StartCommand{Resume: true}, capability.LogFarol},
+		{StartCommand{Change: true}, capability.LogFarol},
+	} {
+		w, s := newWorld(t, "stopped")
+		if outcome := run(t, s, row.command); outcome.Status != Done {
+			t.Fatal(outcome)
+		}
+		w.wrote(t, opened(row.source, capability.LogStart), closed(capability.LogStart, capability.ConnectorEnd{}))
+	}
+}

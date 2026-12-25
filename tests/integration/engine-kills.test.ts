@@ -660,6 +660,39 @@ it.each([
   60_000,
 );
 
+// The app goes too, and the next one is told of nothing: the mark beside the
+// settings holds the removal, no connector comes by itself, and the owner has the
+// same card.
+it(
+  "holds a removal that was not saved after a relaunch",
+  () =>
+    connectedMac(async (mac, desk) => {
+      desk.link.arm({
+        method: "computer.authority.change",
+        nth: 1,
+        how: "unread",
+      });
+      await remove(mac, desk);
+      await desk.restarted(1);
+      expect(held(desk), "before the relaunch").toBe(NOT_SAVED);
+      await desk.crash();
+      const next = await launch(mac);
+      await waitFor("the card", () => held(next) === NOT_SAVED);
+      expect(folders(next)).toEqual([mac.at("one")]);
+      expect(refusal(await connects(mac, next)), "Connect").toBe(NOT_SAVED);
+      expect(mac.clients(), "a client over it").toEqual([]);
+      expect(
+        refusal(await next.ask({ kind: "computer.keep-settings" })),
+        "his way out",
+      ).toBeUndefined();
+      expect(held(next), "after it").toBeUndefined();
+      expect(refusal(await connects(mac, next)), "Connect").toBeUndefined();
+      await back(mac, next);
+      return next;
+    }),
+  60_000,
+);
+
 it(
   "comes back three times, and then waits for the owner",
   () =>

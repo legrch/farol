@@ -148,6 +148,8 @@ func (quiet) Supersede()                    {}
 func (quiet) Started(context.Context)       {}
 func (quiet) Stop(context.Context) error    { return nil }
 func (quiet) Stopped(capability.StopRecord) {}
+func (quiet) Ended(bool)                    {}
+func (quiet) GivesBack() connector.Refusal  { return "" }
 func (quiet) Suspend()                      {}
 func (quiet) Wake()                         {}
 func (quiet) View(context.Context) (connector.FolderCheck, bool) {

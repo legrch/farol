@@ -9,7 +9,7 @@ const rename = {
 } as ProductConfigurationCommand;
 const effect = { change: { kind: "rename", now: "n", input: "{}" } };
 
-function harness(answer: object = { status: "done", answer: {} }) {
+function harness(answer: object = { status: "done", answer: { state: {} } }) {
   const order: string[] = [];
   const state = { told: true, agent: false };
   const ask = vi.fn(async (method: string) => {
@@ -42,7 +42,7 @@ describe("the desktop's change of the authority", () => {
     h.ask.mockImplementation(async (method: string) => {
       h.order.push(method);
       seen.push(h.authority.changing());
-      return { status: "done", answer: {} };
+      return { status: "done", answer: { state: {} } };
     });
     await expect(h.authority.change(rename, effect)).resolves.toMatchObject({
       status: "done",
@@ -127,7 +127,7 @@ describe("the desktop's change of the authority", () => {
     h.ask.mockImplementationOnce(
       () =>
         new Promise((resolve) => {
-          finish = () => resolve({ status: "done", answer: {} });
+          finish = () => resolve({ status: "done", answer: { state: {} } });
         }),
     );
     const first = h.authority.change(rename, effect);
@@ -220,10 +220,25 @@ describe("an owner's change that may not be saved", () => {
     await h.makes({ add: { access: "read" } }, LOST);
     await h.makes(change("codexHostFailure"), LOST);
     expect(h.kinds()).toEqual([]);
-    // What it withholds is in its memory alone.
+    // What it withholds may be in its memory alone.
     await h.makes(change("remove"), answered("refused", true));
     await h.makes(change("access"), answered("unknown", true));
     expect(h.kinds()).toEqual(["remove", "access"]);
+  });
+
+  it("outlives another change that leaves access withheld", async () => {
+    const h = setup();
+    await h.makes(change("remove"), answered("refused", true));
+    const withheld = { ...DONE, answer: { state: { withheld: true } } };
+    await h.makes(change("access"), answered("refused", true));
+    await h.makes(change("rename"), withheld);
+    expect(h.kinds()).toEqual(["remove", "access"]);
+    // Made at last, a change is open no longer, whatever another one withholds.
+    const again = change("access");
+    await h.makes({ change: { ...again.change, now: "later" } }, withheld);
+    expect(h.kinds()).toEqual(["remove"]);
+    await h.makes(change("remove"), DONE);
+    expect(h.kinds()).toEqual([]);
   });
 
   it("is not ended by a change made while it was still asked", async () => {

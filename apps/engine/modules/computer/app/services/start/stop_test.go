@@ -58,14 +58,15 @@ func unconfirmedStop(t *testing.T, name string, outcome Outcome) {
 }
 
 func TestTheStopHaltsAndSaysWhoAsked(t *testing.T) {
-	for _, owner := range []bool{true, false} {
+	for owner, ended := range map[StopCommand]connector.SessionEnd{{Owner: true}: connector.EndedByOwner,
+		{Owner: true, Change: true}: connector.EndedByChange, {}: connector.EndedByQuit} {
 		w, s := connected(t)
-		outcome := stop(t, s, context.Background(), StopCommand{Owner: owner})
+		outcome := stop(t, s, context.Background(), owner)
 		if outcome.Status != Done || outcome.Code != "" || w.running || w.binding != nil ||
 			!slices.Equal(w.calls(), wholeStop) {
 			t.Fatal(owner, outcome.Status, outcome.Code, w.calls())
 		}
-		if !slices.Equal(w.orders, []capability.CloseOrder{{Ended: StopCommand{Owner: owner}.ended(), ClientGone: true}}) {
+		if !slices.Equal(w.orders, []capability.CloseOrder{{Ended: ended, ClientGone: true}}) {
 			t.Fatal(owner, w.orders)
 		}
 		// Quit asks again after an owner's Stop: nothing open is no error.

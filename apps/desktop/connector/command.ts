@@ -108,12 +108,14 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
     }
   }
 
-  // The newest Stop of this window, and whether it is under way.
+  // The newest Stop of this window, how many are under way, and whether the
+  // owner asked for the newest.
   let newest: Promise<ProductConfigurationResult> | null = null;
-  let stopping = false;
+  let stopping = 0;
+  let owners = false;
 
   const occupied = () =>
-    stopping || ports.desktopAdmission.occupied("connector-task");
+    stopping > 0 || ports.desktopAdmission.occupied("connector-task");
 
   /** What became of the runtime of a start by a Stop asked during it. */
   type Overtaken = "no" | "stopped" | "unconfirmed";
@@ -178,12 +180,13 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
 
   function start(
     repair: boolean,
-    resumeAfterQuit = false,
+    /** The folder flow asks, which no owner pressed. */
+    resume = false,
   ): Promise<ProductConfigurationResult> {
     return observeOperation(
       ports.operationsStore(),
       {
-        source: resumeAfterQuit ? "Setup" : "You",
+        source: resume ? "Setup" : "You",
         kind: repair ? "connection.repair" : "connection.start",
         target: {},
       },
@@ -193,7 +196,9 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
             const link = ports.connection();
             if (!link)
               return ports.configurationFailure("SETTINGS_UNAVAILABLE");
-            const reply = await link.start(repair ? "repair" : "start");
+            const reply = await link.start(
+              repair ? "repair" : resume ? "resume" : "start",
+            );
             const by = await overtaken();
             if (reply.status === "done")
               return succeeded(
@@ -217,14 +222,19 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
     );
   }
 
-  /** The owner's Stop. Go stops, records and clears its receipt. */
-  function stop(): Promise<ProductConfigurationResult> {
-    if (stopping && newest) return newest;
-    stopping = true;
-    return (newest = stopNow());
+  /**
+   * The owner's Stop, or the folder flow's. Go stops, records and clears its
+   * receipt. One that is asked during another joins it, but Go hears of every
+   * Disconnect: the owner's never joins the flow's.
+   */
+  function stop(resume = false): Promise<ProductConfigurationResult> {
+    if (stopping > 0 && newest && (resume || owners)) return newest;
+    stopping += 1;
+    owners = !resume;
+    return (newest = stopNow(resume));
   }
 
-  async function stopNow(): Promise<ProductConfigurationResult> {
+  async function stopNow(resume: boolean): Promise<ProductConfigurationResult> {
     // Where nothing holds the window it does: the passive status reads nothing
     // of a connector that is being stopped.
     const admission = ports.desktopAdmission.occupied("connector-task")
@@ -235,11 +245,15 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
       ports.observeStatus("stopping");
       return await observeOperation(
         ports.operationsStore(),
-        { source: "You", kind: "connection.stop", target: {} },
+        {
+          source: resume ? "Setup" : "You",
+          kind: "connection.stop",
+          target: {},
+        },
         async () => {
           const link = ports.connection();
           if (!link) return ports.configurationFailure("SETTINGS_UNAVAILABLE");
-          const reply = await link.stop("owner");
+          const reply = await link.stop(resume ? "change" : "owner");
           if (reply.status === "done") return succeeded();
           return ports.configurationFailure(
             codeOf(
@@ -251,7 +265,7 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
         },
       );
     } finally {
-      stopping = false;
+      stopping -= 1;
       unhurried();
       admission?.release();
       ports.observeStatus("stopped");

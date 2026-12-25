@@ -75,6 +75,16 @@ type Dependencies struct {
 	BuildID string
 }
 
+// ending is who ended a live connector, where that is known and no start used it
+// up. A change of the authority or the window's folder flow may be given back; a
+// Stop of the owner stands until he connects.
+type ending uint8
+
+const (
+	byChange ending = iota + 1
+	byOwner
+)
+
 // gate is a lock held by filling it.
 type gate chan struct{}
 
@@ -114,6 +124,8 @@ type Service struct {
 	// unsaved: the settings did not take the owner's last Stop. Farol starts
 	// nothing by itself until they do, or the owner connects.
 	unsaved bool
+	// endedBy is who ended the last live connector of this engine.
+	endedBy ending
 	// superseded: the owner took the connector over before the launch resume.
 	superseded        bool
 	suspended, closed bool
@@ -276,6 +288,12 @@ func (s *Service) restores(restoring bool, stops uint64) {
 	s.givingBack, s.givingBackStops = restoring, stops
 }
 
+// intends reports that Farol itself still means to give the saved connection
+// back. The caller holds mu.
+func (s *Service) intends() bool {
+	return s.givingBack && s.givingBackStops == s.stops && s.stopping == 0 && !s.unsaved && !s.closed
+}
+
 // ViewQuery asks what the window says about the saved connection and about an
 // unknown file mark.
 type ViewQuery struct{}
@@ -295,7 +313,7 @@ func (s *Service) View(ctx context.Context, _ ViewQuery) (*ViewResult, error) {
 	marked := held != nil && held.Flag("setup.computer.outcomeUnknown")
 	s.mu.lock()
 	defer s.mu.unlock()
-	seen := &ViewResult{Restoring: s.givingBack && s.givingBackStops == s.stops && s.stopping == 0 && !s.unsaved && !s.closed}
+	seen := &ViewResult{Restoring: s.intends()}
 	switch {
 	case !marked:
 	case s.shown == "":

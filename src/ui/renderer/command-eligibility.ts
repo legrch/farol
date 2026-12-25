@@ -34,6 +34,17 @@ export function outcomeUnconfirmed(intent: Intent | undefined): boolean {
   );
 }
 
+/**
+ * A withdrawal of access that is neither known as saved nor marked for the next
+ * start of Farol. Unlike other unknown outcomes it is to be made again.
+ */
+export function toMakeAgain(intent: Intent): boolean {
+  return (
+    intent.state === "unknown" &&
+    intent.code === "SETTINGS_UNCONFIRMED_HELD_UNTIL_RESTART"
+  );
+}
+
 /** A write of the general settings, which a read of the saved value answers. */
 export const GENERAL_WRITE = "settings:general.update:";
 
@@ -77,16 +88,29 @@ export function shownByRead(intent: Intent): boolean {
     shownBySettings.has(kind as Kind) &&
     (intent.code === "SETTINGS_WRITE_FAILED" ||
       (intent.state === "unknown" &&
-        intent.code === "CONFIGURATION_OUTCOME_UNKNOWN"))
+        intent.code === "CONFIGURATION_OUTCOME_UNKNOWN") ||
+      toMakeAgain(intent))
   );
 }
 
 /** The window's own Stop. Only one under way holds another. */
 export const STOP_INTENT = "settings:connector.stop:";
+/** The Stop of this window's folder flow, which holds none of the owner's. */
+export const FLOW_STOP_INTENT = `${STOP_INTENT}folders`;
+/** Either Stop of this window. */
+export function isStop(id: string | undefined): boolean {
+  return id === STOP_INTENT || id === FLOW_STOP_INTENT;
+}
 export const STOP_UNCONFIRMED =
   "Farol could not confirm that the connection stopped. You may press Disconnect again on Connect this Mac.";
 export function unconfirmedStop(intent: Intent | undefined): boolean {
-  return intent?.id === STOP_INTENT && outcomeUnconfirmed(intent);
+  return isStop(intent?.id) && outcomeUnconfirmed(intent);
+}
+/** Whether a Stop of this window, the owner's or its folder flow's, is that. */
+export function anyStopUnconfirmed(snapshot: WindowSnapshot): boolean {
+  return [STOP_INTENT, FLOW_STOP_INTENT].some((id) =>
+    unconfirmedStop(snapshot.intents[id]),
+  );
 }
 
 /**
@@ -321,7 +345,7 @@ export function earlierClientSaid(
   snapshot: WindowSnapshot,
 ): string | null {
   for (const { id, code } of results) {
-    const said = earlierClientSentence(code, id === STOP_INTENT, snapshot);
+    const said = earlierClientSentence(code, isStop(id), snapshot);
     if (said) return said;
   }
   return null;

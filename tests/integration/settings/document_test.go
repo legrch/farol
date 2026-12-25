@@ -13,7 +13,11 @@
 //   - setup.hosts.unavailable: the sentence for an unsupported version names a
 //     version and not a build.
 //
-// The rows where that shows are listed in settings-document-differs.json with
+// It also holds what a refused change was to take away until that change is made
+// or the owner keeps the saved settings. The desktop ended that with his next
+// change, so the replay keeps the settings before it.
+//
+// The rows where the two places show are listed in settings-document-differs.json with
 // the digest of what Go does there. Each of them must still be the recorded row
 // once the two are undone. Every other row is the recording's.
 package settings_test
@@ -236,7 +240,7 @@ func (d *desktop) start(ctx context.Context) service.Status {
 	}
 	d.file = file
 	d.service = service.New(service.Dependencies{
-		Documents: faults{file, d}, History: d, Tasks: d, Models: d, Delivery: true, WithTimeout: context.WithTimeout,
+		Documents: faults{file, d}, Held: file.Held(), History: d, Tasks: d, Models: d, Delivery: true, WithTimeout: context.WithTimeout,
 		NewID: func() string { return d.newID },
 	})
 	loaded := answered(d.service.Initialize(ctx, service.InitializeCommand{})).Status
@@ -525,6 +529,22 @@ func (d *desktop) stop(ctx context.Context) (string, service.Status) {
 	return map[service.Status]string{service.Done: "committed", service.Refused: "not_written", service.Unknown: "unknown"}[result.Status], result.Status
 }
 
+// keeps is the owner's word for the saved settings, where a refused change of his
+// is still held. The desktop took his next change for that.
+func (d *desktop) keeps(ctx context.Context) {
+	if !answered(d.service.Snapshot(ctx, service.SnapshotQuery{})).Withheld {
+		return
+	}
+	step, events, plain, file := d.step, d.events, d.plain, d.fileDigest()
+	d.step = row{}
+	kept := answered(d.service.Change(ctx, service.ChangeCommand{Keep: true,
+		Edit: func(held *document.Object) (*document.Object, error) { return held, nil }}))
+	if kept.Status != service.Done || kept.Withheld || d.fileDigest() != file {
+		d.t.Fatalf("keeping the saved settings: %v %s", kept.Status, kept.Code)
+	}
+	d.step, d.events, d.plain = step, events, plain
+}
+
 // run makes the row's call and answers the desktop's word for the result with
 // the service's status, where the call has one.
 func (d *desktop) run(ctx context.Context) (string, service.Status) {
@@ -556,11 +576,11 @@ func (d *desktop) run(ctx context.Context) (string, service.Status) {
 	case "clearPendingWorkspaceEdit":
 		return word(answered(d.service.Clear(ctx, service.ClearCommand{OperationID: d.text(0)})).Outcome)
 	}
-	// A change of the authority is the owner's write, which ends what a refused
-	// one held back. Where the recorded desktop asked nothing, the owner here
+	// A change of the authority is the owner's write. Where the recorded desktop asked nothing, the owner here
 	// would still publish an owed approval: the replay keeps to what was recorded.
 	if kind, _, _ := d.shape(); admission.Applied(kind) && len(d.step.E) > 0 {
 		ctx = service.ByOwner(ctx)
+		d.keeps(ctx)
 	}
 	run := d.command()
 	if run == nil {

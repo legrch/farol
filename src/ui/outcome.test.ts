@@ -73,6 +73,7 @@ describe("classifyConfigurationResponse", () => {
 it("distinguishes a settings write with failed readback from a refusal without effects", () => {
   for (const error of [
     "SETTINGS_WRITE_FAILED",
+    "SETTINGS_UNCONFIRMED_HELD_UNTIL_RESTART",
     "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
     "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN",
     "CONNECTOR_STOP_UNCONFIRMED",

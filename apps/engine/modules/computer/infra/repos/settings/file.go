@@ -1,6 +1,8 @@
 // Package settings keeps config.json, the owner's settings document, as the
 // desktop kept it: one private file of a bounded size, replaced whole through a
 // synced sibling. It never treats an older preview's settings as a first run.
+// Beside it is resume-held, the mark of access that was taken away and may not
+// be saved.
 package settings
 
 import (
@@ -280,7 +282,7 @@ func (f *File) Save(next *document.Object, fence repo.DocumentFence) (bool, erro
 	case !private(info):
 		return false, settings.Unsafe
 	}
-	temporary, err := f.stage(raw)
+	temporary, err := f.stage(name, raw)
 	if err != nil {
 		return false, err
 	}
@@ -310,8 +312,8 @@ func (f *File) Save(next *document.Object, fence repo.DocumentFence) (bool, erro
 	return true, f.sync()
 }
 
-// sibling creates a new private file beside the document.
-func (f *File) sibling() (*os.File, error) {
+// sibling creates a new private file beside the one of that name.
+func (f *File) sibling(name string) (*os.File, error) {
 	var id [16]byte
 	if _, err := rand.Read(id[:]); err != nil {
 		return nil, err
@@ -333,9 +335,9 @@ func written(file *os.File, raw []byte) error {
 	return err
 }
 
-// stage writes the synced sibling the rename publishes.
-func (f *File) stage(raw []byte) (string, error) {
-	file, err := f.sibling()
+// stage writes the synced sibling the rename publishes under that name.
+func (f *File) stage(name string, raw []byte) (string, error) {
+	file, err := f.sibling(name)
 	if err != nil {
 		return "", err
 	}
@@ -364,7 +366,7 @@ func (f *File) Room() error {
 // nameless is an open sibling that no name leads to any more, so a process that
 // ends while it is written leaves nothing behind.
 func (f *File) nameless() (*os.File, error) {
-	file, err := f.sibling()
+	file, err := f.sibling(name)
 	if err != nil {
 		return nil, err
 	}

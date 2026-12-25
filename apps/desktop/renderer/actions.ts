@@ -1,14 +1,16 @@
 import { pendingStarts } from "../../../src/ui/renderer/cancel";
 import {
+  anyStopUnconfirmed,
   earlierClientClosed,
   earlierClientSaid,
   earlierClientSentence,
   fencesNothing,
-  STOP_INTENT,
   STOP_UNCONFIRMED,
+  toMakeAgain,
   unconfirmedStop,
 } from "../../../src/ui/renderer/command-eligibility";
 import type { Intent, WindowSnapshot } from "../../../src/ui/renderer/contract";
+import { savedCaveat } from "../../../src/ui/renderer/setup-gate";
 import { engineDown } from "../../../src/pkg/ipc/runtime";
 
 export type UnresolvedAction = Readonly<{
@@ -42,7 +44,7 @@ export function stopRowCause(
   if (
     snapshot.configuration?.status !== "ready" ||
     pendingStarts(snapshot).length > 0 ||
-    unconfirmedStop(snapshot.intents[STOP_INTENT]) ||
+    anyStopUnconfirmed(snapshot) ||
     snapshot.configuration.settings.connectors.secureMcp.runtime !== null
   )
     return STOP_UNCONFIRMED;
@@ -119,7 +121,9 @@ export function unresolvedActions(
               ? down
                 ? "This Stop was not confirmed."
                 : STOP_UNCONFIRMED
-              : "Farol could not confirm the result. The action may have taken effect; do not repeat it.")),
+              : toMakeAgain(intent)
+                ? savedCaveat(intent)!
+                : "Farol could not confirm the result. The action may have taken effect; do not repeat it.")),
       code: intent.code,
     }));
   for (const entry of snapshot.activity) {

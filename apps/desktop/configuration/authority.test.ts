@@ -52,6 +52,17 @@ describe("the owner's commands over the authority", () => {
       "SETTINGS_SAVED_ACCESS_UNPROVEN",
       "SETTINGS_SAVED_ACCESS_UNPROVEN",
     ],
+    // Neither saved nor marked: each keeps its own word.
+    [
+      "refused",
+      "SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART",
+      "SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART",
+    ],
+    [
+      "unknown",
+      "SETTINGS_UNCONFIRMED_HELD_UNTIL_RESTART",
+      "SETTINGS_UNCONFIRMED_HELD_UNTIL_RESTART",
+    ],
     // Withdrawn after its stop was admitted: that is no plain busy.
     ["unknown", "AUTHORITY_CHANGE_IN_PROGRESS", "SETTINGS_WRITE_FAILED"],
     ["unknown", "SETTINGS_UNAVAILABLE", "SETTINGS_WRITE_FAILED"],
@@ -76,6 +87,14 @@ describe("the owner's commands over the authority", () => {
         answer,
       }),
     ).toBe(shown);
+    // A restart that gives the access back is said before what was stopped.
+    expect(
+      authorityFailure({
+        status: "refused",
+        code: "SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART",
+        answer,
+      }),
+    ).toBe("SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART");
     // Any other refusal keeps its own word.
     expect(
       authorityFailure({

@@ -1,0 +1,13 @@
+syntax = "proto3";
+
+package farol.method.v1;
+
+import "google/protobuf/descriptor.proto";
+
+option go_package = "github.com/legrch/farol/gen/method/v1;methodv1";
+
+extend google.protobuf.MethodOptions {
+  // The name a method has for the desktop. Naming a method publishes nothing:
+  // boot lists the procedures it opens.
+  string outer_name = 51001;
+}

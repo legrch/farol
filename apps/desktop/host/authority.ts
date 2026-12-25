@@ -45,12 +45,17 @@ const mayBeOpen = (reply: AuthorityReply): boolean =>
     ? reply.answer.state.withheld === true
     : reply.status === "unknown";
 
+/** The same change asked again: when it was asked is no part of it. */
+const same = (a: SettingsDocumentChange, b: SettingsDocumentChange): boolean =>
+  a.kind === b.kind && a.input === b.input;
+
 export function createDesktopAuthority(ports: DesktopAuthorityPorts) {
   // The changes of this window that Go has not answered yet.
   let asked = 0;
   // The owner's changes that may not be saved: those without an answer, and
-  // those that the engine which refused them holds in its memory alone. His next
-  // change that is made ends the ones asked before it.
+  // those that the engine which refused them withholds. The ones asked before
+  // his next change that is made end with it, unless Go says that access is
+  // still withheld: it does not say of which, so then only the same change ends.
   const open = new Set<SettingsDocumentChange>();
 
   function refused(
@@ -91,9 +96,13 @@ export function createDesktopAuthority(ports: DesktopAuthorityPorts) {
       });
       if (reply.answer) refused(command.kind, reply.answer);
       if (!owners(effect)) return reply;
-      if (reply.status === "done")
-        for (const earlier of before) open.delete(earlier);
-      else if ("change" in effect && mayBeOpen(reply)) open.add(effect.change);
+      if (reply.status === "done") {
+        const withheld = reply.answer?.state.withheld === true;
+        for (const earlier of before)
+          if (!withheld || ("change" in effect && same(earlier, effect.change)))
+            open.delete(earlier);
+      } else if ("change" in effect && mayBeOpen(reply))
+        open.add(effect.change);
       return reply;
     } finally {
       asked -= 1;

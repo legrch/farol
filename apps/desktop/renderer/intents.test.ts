@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   actionFeedback,
+  connectRefusal,
   feedbackPage,
   intention,
   retainedSetupIntents,
@@ -29,6 +30,30 @@ const intent = (
 const snap = (intents: Record<string, Intent>) =>
   ({ intents }) as unknown as WindowSnapshot;
 const facade = () => ({}) as unknown as RendererFacade;
+
+describe("a connection that was not made", () => {
+  const start = "settings:connector.start:";
+  it("is not called a change that was not made", () => {
+    const code = "AUTHORITY_CHANGE_IN_PROGRESS";
+    expect(connectRefusal(intent(start, "refused", code))).toMatch(
+      /^Not connected: another change/u,
+    );
+    for (const other of [
+      intent(start, "unknown", code),
+      intent(start, "refused", "CONNECTOR_START_FAILED"),
+      intent("settings:connector.stop:", "refused", code),
+    ])
+      expect(connectRefusal(other)).toBeNull();
+  });
+
+  it("is told as the owner's own Disconnect only to the folder flow", () => {
+    const refused = intent(start, "refused", "CONNECTOR_STOPPED_BY_OWNER");
+    expect(actionFeedback({ ...refused, cancelled: true })).toBe(
+      "Saved. This Mac stays disconnected, as you left it.",
+    );
+    expect(actionFeedback(refused)).toContain("could not be completed");
+  });
+});
 
 describe("intention", () => {
   it.each([

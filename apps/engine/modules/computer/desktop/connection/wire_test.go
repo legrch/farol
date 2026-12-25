@@ -64,6 +64,21 @@ func TestNoCommandRunsWithoutItsShapeAndAFreshOperation(t *testing.T) {
 	}
 }
 
+// Only a start and the Stop that a page asks can be the folder flow's.
+func TestNoOtherKindIsTheFolderFlows(t *testing.T) {
+	methods := Calls{Claim: func(string) error { return nil }}.Methods()
+	for name, kinds := range map[string][]string{"computer.connector.start": {"repair"},
+		"computer.connector.stop": {"quit", "update", "renewed"}} {
+		for _, kind := range kinds {
+			got, err := methods[name].Handle(context.Background(), envelope.Request{OperationID: "fresh",
+				Body: json.RawMessage(`{"kind":"` + kind + `","resume":true}`)})
+			if err != nil || got.Status != "refused" {
+				t.Fatal(name, kind, got, err)
+			}
+		}
+	}
+}
+
 func TestASessionIsShownWithItsBindingAndNothingMore(t *testing.T) {
 	bound := connector.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "3"}
 	const named = `"binding":{"buildId":"build","profileId":"profile","backendGeneration":"backend","runtimeId":"runtime","connectorGeneration":"3"}`

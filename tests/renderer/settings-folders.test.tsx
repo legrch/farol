@@ -29,11 +29,13 @@ function quiet(value = twoFolders()) {
 async function folders(
   value = readySettings(),
   folderCheck?: NonNullable<Parameters<typeof mount>[0]>["folderCheck"],
+  accessHeld?: NonNullable<Parameters<typeof mount>[0]>["accessHeld"],
 ) {
   const h = await mount({
     step: "folders",
     value,
     ...(folderCheck ? { folderCheck } : {}),
+    ...(accessHeld ? { accessHeld } : {}),
   });
   const row = (name: string) =>
     h.host.querySelector<HTMLElement>(
@@ -435,7 +437,10 @@ describe("Setup Folders page", () => {
     h.reply(reply);
     await h.click("Re-check");
     await vi.waitFor(() => expect(reply).toHaveBeenCalled());
-    expect(reply.mock.calls[0]![0]).toEqual({ kind: "connector.stop" });
+    expect(reply.mock.calls[0]![0]).toEqual({
+      kind: "connector.stop",
+      resume: true,
+    });
   });
 
   it.each(["checking", "waiting"] as const)(
@@ -673,6 +678,59 @@ describe("Setup Folders page", () => {
       else await h.click("Remove scratch");
       await vi.waitFor(() =>
         expect(h.host.textContent!.split(said)).toHaveLength(2),
+      );
+    },
+  );
+
+  // Neither saved nor marked: a restart of Farol could give the access back. The
+  // page says that instead of the card, and the owner may make the change again.
+  it.each(
+    (["read only", "removal"] as const).flatMap((change_) =>
+      (
+        [
+          [
+            "SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART",
+            "This change was not saved. Farol stopped serving your files now, but a restart of Farol would give back the access you took away. Make the change again.",
+          ],
+          [
+            "SETTINGS_UNCONFIRMED_HELD_UNTIL_RESTART",
+            "Farol could not confirm that this change was saved. It stopped serving your files now, but a restart of Farol may give back the access you took away. Make the change again.",
+          ],
+        ] as const
+      ).map(([code, said]) => [change_, code, said] as const),
+    ),
+  )(
+    "says of a %s that a restart could give the access back (%s)",
+    async (change_, code, said) => {
+      const h = await folders(
+        reducible(),
+        undefined,
+        "SETTINGS_CHANGE_NOT_SAVED",
+      );
+      h.reply(async () => ({
+        ok: false,
+        error: code,
+        snapshot: h.configuration(),
+      }));
+      const again = () =>
+        change_ === "read only"
+          ? change(controls(h).readOnly, "read")
+          : h.click("Remove scratch");
+      await again();
+      await vi.waitFor(() =>
+        expect(h.host.textContent!.split(said)).toHaveLength(2),
+      );
+      expect(h.host.textContent).not.toContain("may not have been saved");
+      expect(h.host.textContent).not.toContain("do not repeat");
+      await again();
+      await vi.waitFor(() =>
+        expect(
+          h
+            .sent()
+            .filter(({ kind }) =>
+              /^computer\.(?:remove-workspace|update-access)$/u.test(kind),
+            ),
+        ).toHaveLength(2),
       );
     },
   );
@@ -1113,6 +1171,10 @@ describe("Setup Folders page after a failed check of a connected Mac", () => {
     [
       "AUTHORITY_STOP_UNFINISHED",
       "Not connected: an earlier change did not finish. Quit Farol, open it again and connect again.",
+    ],
+    [
+      "AUTHORITY_CHANGE_IN_PROGRESS",
+      "Not connected: another change in Farol is not finished. Try again later; if this stays, export a diagnostic for support.",
     ],
     [
       "CONNECTOR_START_FAILED",

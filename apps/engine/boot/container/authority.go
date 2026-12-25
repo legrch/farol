@@ -13,6 +13,7 @@ import (
 	approvalct "github.com/legrch/farol/apps/engine/modules/computer/contracts/approval"
 	auditdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/audit"
 	authoritydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/authority"
+	connectiondesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connection"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	folderdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/folder"
 	hostdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/host"
@@ -46,6 +47,8 @@ type authorityArea struct {
 	facts     hostdesktop.Desktop
 	starts    *lateStarts
 	authority *authoritysvc.Service
+	// resume is told what a change ended, once it is composed.
+	resume connectiondesktop.Resume
 }
 
 // lateStarts is the start owner as the authority's owner asks it: that one is
@@ -73,8 +76,9 @@ func (a *authorityArea) compose() {
 	a.authority = authoritysvc.New(authoritysvc.Dependencies{
 		Records: authoritydesktop.Records{Settings: a.settings}, Stops: r.ingress.stopOwner,
 		Continuity: authoritydesktop.Continuity{Continuity: r.ingress.continuityOwner}, Lifecycle: lifecycle,
-		Connector: authoritydesktop.Connector{Tunnel: a.tunnel, Slot: a.slot, Session: session, Starts: a.starts},
-		Receipts:  r.launch.receipts, Desktop: a.facts, Now: time.Now, NewID: folderdesktop.NewID,
+		Connector: authoritydesktop.Connector{Tunnel: a.tunnel, Slot: a.slot, Session: session, Starts: a.starts,
+			Ended: func(live bool) { a.resume.Ended(live) }},
+		Receipts: r.launch.receipts, Desktop: a.facts, Now: time.Now, NewID: folderdesktop.NewID,
 	})
 	a.starts.Service = startsvc.New(startsvc.Dependencies{
 		Records: startdesktop.Records{Settings: a.settings}, Reservation: startdesktop.Reservation{Authority: a.authority},
@@ -112,7 +116,7 @@ func (a *authorityArea) route() *folderdesktop.Wire {
 // calls is the desktop route of a change and of the holds that exclude one.
 func (a *authorityArea) calls(commanded func(context.Context, bool)) authoritydesktop.Calls {
 	document := a.runtime.document
-	return authoritydesktop.Calls{Authority: a.authority, Folders: a.folders, Settings: document.Applied, Desktop: a.facts,
+	return authoritydesktop.Calls{Authority: a.authority, Folders: a.folders, Settings: document.Applied, Announced: document.Announced, Desktop: a.facts,
 		Slot: a.slot, Commanded: commanded, Holds: authoritydesktop.NewHolds(), NewID: folderdesktop.NewID,
 		State: document.Shown, Claim: document.Claim}
 }

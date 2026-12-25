@@ -396,6 +396,38 @@ describe("one explicit Setup workspace access transition", () => {
     ]);
   });
 
+  // Each ground is only the wish: the engine judges the marked start.
+  it.each([
+    ["the saved connection reads ready", true, false],
+    ["the plan names one from before the pick", false, true],
+  ])(
+    "asks for the connection back, and is done where that is refused: %s",
+    async (_name, ready, connectWhenConfigured) => {
+      const f = fixture();
+      if (!ready) f.settings.connectors.secureMcp.runtime = null;
+      const original = f.run.getMockImplementation()!;
+      f.run.mockImplementation(async (command) =>
+        command.kind === "connector.start" ? "refused" : original(command),
+      );
+      expect(
+        await f.controller.run(
+          f.port,
+          { workspaceId: fixtureWorkspaceId, connectWhenConfigured },
+          onboardingFacts(f.settings, fixtureBuildId),
+        ),
+      ).toEqual({ ok: true, reconnected: false });
+      expect(f.controller.requiresReadback()).toBe(false);
+      expect(
+        f.run.mock.calls
+          .map(([command]) => command)
+          .filter(({ kind }) => kind.startsWith("connector.")),
+      ).toEqual([
+        ...(ready ? [{ kind: "connector.stop", resume: true }] : []),
+        { kind: "connector.start", resume: true },
+      ]);
+    },
+  );
+
   it.each([
     ["set aside by an unsupported Codex version", 1, ["connector.start"]],
     ["in use", 0, []],

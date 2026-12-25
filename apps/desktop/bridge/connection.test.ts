@@ -159,6 +159,16 @@ describe("the connection client", () => {
     expect(h.of("connector.start")).toHaveLength(1);
   });
 
+  it("marks what the folder flow asks", () => {
+    const h = harness();
+    void h.connection.start("resume");
+    void h.connection.stop("change");
+    expect(h.calls.map(({ body }) => body)).toEqual([
+      { kind: "start", resume: true },
+      { kind: "owner", resume: true },
+    ]);
+  });
+
   it("reads the state after a lost answer and never asks again", async () => {
     const h = harness();
     const reply = h.connection.start("start");

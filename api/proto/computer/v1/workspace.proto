@@ -2,15 +2,9 @@ syntax = "proto3";
 
 package farol.computer.v1;
 
-import "google/protobuf/descriptor.proto";
+import "method/v1/name.proto";
 
 option go_package = "github.com/legrch/farol/gen/computer/v1;computerv1";
-
-extend google.protobuf.MethodOptions {
-  // The name a method has for the desktop. Naming a method publishes nothing:
-  // boot lists the procedures it opens.
-  string outer_name = 51001;
-}
 
 // The calls on approved workspaces. IDs name the binding a call expects and
 // grant nothing. There is no listener: boot opens the methods on its own pipe.
@@ -21,24 +15,24 @@ extend google.protobuf.MethodOptions {
 service WorkspaceService {
   // Reads one text file, whole or in part.
   rpc Read(ReadRequest) returns (ReadResponse) {
-    option (outer_name) = "computer.workspace.read";
+    option (farol.method.v1.outer_name) = "computer.workspace.read";
   }
   // Names what one folder holds, without looking into its folders.
   rpc List(ListRequest) returns (ListResponse) {
-    option (outer_name) = "computer.workspace.list";
+    option (farol.method.v1.outer_name) = "computer.workspace.list";
   }
   // Finds a text in the files of one folder and the folders below it.
   rpc Search(SearchRequest) returns (SearchResponse) {
-    option (outer_name) = "computer.workspace.search";
+    option (farol.method.v1.outer_name) = "computer.workspace.search";
   }
   // Names the workspaces the caller may use, and those whose folder is refused.
   rpc Catalogue(CatalogueRequest) returns (CatalogueResponse) {
-    option (outer_name) = "computer.workspace.catalogue";
+    option (farol.method.v1.outer_name) = "computer.workspace.catalogue";
   }
   // Reads the instructions that apply in one folder: its own and those of every
   // folder above it, up to the root.
   rpc Bootstrap(BootstrapRequest) returns (BootstrapResponse) {
-    option (outer_name) = "computer.workspace.bootstrap";
+    option (farol.method.v1.outer_name) = "computer.workspace.bootstrap";
   }
 }
 

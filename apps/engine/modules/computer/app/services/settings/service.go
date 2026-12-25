@@ -44,7 +44,13 @@ const (
 	codeNotPending    = "WORKSPACE_MUTATION_NOT_PENDING"
 	codeLeaseLost     = "WORKSPACE_MUTATION_PROMOTION_PENDING"
 	codeAlreadyServed = "COMPUTER_AUTHORITY_ALREADY_BOUND"
+	// What the owner took away is neither saved, or not known as saved, nor
+	// marked: this engine withholds it, and the next start of Farol may not.
+	codeNotSavedHeldHere    = "SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART"
+	codeUnconfirmedHeldHere = "SETTINGS_UNCONFIRMED_HELD_UNTIL_RESTART"
 )
+
+var heldHere = map[Status]string{Refused: codeNotSavedHeldHere, Unknown: codeUnconfirmedHeldHere}
 
 // ruled are the refusals a rule may answer with. Another one means the rule
 // could not read the request: no rule ruled.
@@ -63,6 +69,7 @@ var (
 	errReadBack   = errors.New("SETTINGS_READ_BACK_FAILED")
 	errMissing    = errors.New("the settings document of an approved profile is missing")
 	errTasks      = errors.New("TASK_CURRENT_SETTINGS_UNAVAILABLE")
+	errNoMark     = errors.New("no mark of withheld access is kept")
 )
 
 // gate is a lock held by filling it.
@@ -92,6 +99,9 @@ type Outcome struct {
 // nothing excludes a guarded edit from an update.
 type Dependencies struct {
 	Documents repo.Documents
+	// Held is the mark of what the owner took away and is not known as saved. It
+	// may be absent: then only this service withholds that, and says so.
+	Held repo.HeldMark
 	// History is asked before a first document is saved over none.
 	History repo.DocumentHistory
 	// Stops is asked whether a pending original Stop refuses every serving call
@@ -126,7 +136,10 @@ type Service struct {
 	// served is what the publication served at the last mark.
 	served peer.Served
 	held   *document.Object
-	fault  string
+	// saved is the document as the file has it, as far as it was read. held may
+	// lack what a host check or an older build's settings withdrew unsaved.
+	saved *document.Object
+	fault string
 	// holding says that a reduction was saved over a withdrawal that failed: the
 	// code of that answer, shown until this engine ends.
 	holding string
@@ -149,14 +162,22 @@ type Service struct {
 	retry     time.Time
 	restoring chan struct{}
 	stopped   bool
+	// unmarked says that the mark could not be brought to what it is to say; it is
+	// tried again beside the window's asking, not before remark.
+	unmarked bool
+	remark   time.Time
 	// The rest is read and written inside a turn.
 	authority peer.DocumentAuthority
 	// withdrawn says the approval is withdrawn and no publication used it.
 	withdrawn bool
-	// asked are the documents that writes since the last publication asked for
-	// to take something away: until the owner writes, what is published gives no
-	// more than any of them. A nil one stands for a change that is not known.
-	asked []*document.Object
+	// asked are the reductions that are not known as saved: what is published
+	// gives no more than any of them; see held.go.
+	asked []reduction
+	// announced is the owner's reduction under way. recalled says the mark was
+	// read, onDisk what it was last given to say, and recorded that it does.
+	announced          *settings.Reduction
+	recalled, recorded bool
+	onDisk             settings.HeldAccess
 	// inherited says that asked holds a change of the engine before this one, or
 	// one that is not known: what is published may still be there.
 	inherited bool
@@ -209,7 +230,7 @@ type SnapshotResult struct {
 	Error    string
 	Held     string
 	// Withheld says that the document grants what a refused write was to take
-	// away, so that it is not published until the owner writes.
+	// away, so that it is not published until that is settled.
 	Withheld bool
 	Sequence uint64
 	Served   peer.Served
@@ -261,6 +282,19 @@ func (s *Service) current() *document.Object {
 	return s.held
 }
 
+// inFile is the document as the file has it, nil where nobody can say.
+func (s *Service) inFile() *document.Object {
+	if s.unread {
+		return nil
+	}
+	s.mu.lock()
+	defer s.mu.unlock()
+	if s.fenced || s.held == nil {
+		return nil
+	}
+	return s.saved
+}
+
 func (s *Service) floored(d *document.Object) *document.Object {
 	s.mu.lock()
 	defer s.mu.unlock()
@@ -278,15 +312,16 @@ func (s *Service) lost() bool {
 func (s *Service) adopt(d *document.Object) bool {
 	s.mu.lock()
 	defer s.mu.unlock()
-	return s.take(d)
+	return s.take(d, d)
 }
 
-// take is adopt for a caller that holds mu.
-func (s *Service) take(d *document.Object) bool {
+// take has held as the current document, over the one the file has, for a caller
+// that holds mu.
+func (s *Service) take(held, saved *document.Object) bool {
 	if s.fenced {
 		return false
 	}
-	s.held, s.fault = d, ""
+	s.held, s.saved, s.fault = held, saved, ""
 	s.unread = false
 	s.mark()
 	return true
@@ -294,11 +329,11 @@ func (s *Service) take(d *document.Object) bool {
 
 // reread adopts a document read again after a write, as a load reads it: what
 // a load withdraws is withdrawn, under the floor, and nothing is migrated or
-// written. The floor and the adoption are one.
-func (s *Service) reread(d *document.Object) bool {
+// written. The floor and the adoption are one. saved is what the file has.
+func (s *Service) reread(d, saved *document.Object) bool {
 	s.mu.lock()
 	defer s.mu.unlock()
-	return s.take(s.invalidated(d))
+	return s.take(s.invalidated(d), saved)
 }
 
 // invalidated is the document without what settings of an older build may not
@@ -327,7 +362,7 @@ func (s *Service) again() bool {
 	if err != nil || saved == nil {
 		return false
 	}
-	return s.reread(saved)
+	return s.reread(saved, saved)
 }
 
 // lose records a write whose outcome is unknown. It takes no turn: a fence
