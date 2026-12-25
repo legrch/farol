@@ -278,7 +278,8 @@ func (s *Service) commit(ctx context.Context, w writing) Outcome {
 		asked, s.announced = s.announced, nil
 	}
 	s.settleMark()
-	if outcome.Status != Done && s.unkept(asked) {
+	// His word took the mark off before the save that failed.
+	if outcome.Status != Done && (s.unkept(asked) || w.keep && s.heldAlone()) {
 		outcome.Code = heldHere[outcome.Status]
 	}
 	return s.judged(outcome)

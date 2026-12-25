@@ -155,6 +155,34 @@ func TestAHangingRemovalUnderTheOwnersWordIsSaid(t *testing.T) {
 	})
 }
 
+// The owner's word took the mark off, the save after it failed, and the mark is not
+// written again: this engine alone holds the access, and the answer says so.
+func TestAWordThatIsNotSavedAndNotMarkedAgainIsSaid(t *testing.T) {
+	for name, hangs := range map[string]bool{"the disk hangs": true, "the disk refuses": false} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				s, w := open(t, verified(t))
+				w.save = errPort
+				outcome(t, owned(t, s, removal), Refused, codeWriteFailed)
+				release := func() {}
+				if hangs {
+					release = w.mark.hangs("write")
+				} else {
+					w.mark.write = errPort
+				}
+				outcome(t, owned(t, s, keep), Refused, codeNotSavedHeldHere)
+				withheld(t, s, w, true)
+				release()
+				synctest.Wait()
+				w.mark.write = nil
+				later(t, s, w)
+				withheld(t, s, w, true)
+				withheld(t, relaunch(t, w), w, true)
+			})
+		})
+	}
+}
+
 // A mark that gives no answer at the start holds everything, and Farol starts.
 // The mark itself is left as it is, and the owner's word ends the hold once the
 // disk answers.
