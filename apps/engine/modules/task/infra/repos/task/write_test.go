@@ -142,6 +142,44 @@ func TestALaunchRefusedForItsFolderSpendsNoEpoch(t *testing.T) {
 	}
 }
 
+// The next turn of a task is refused for its folder and asked again: the same turn is
+// taken, and until then the one before it stands.
+func TestAContinueRefusedForItsFolderCanBeAskedAgain(t *testing.T) {
+	j, _ := filesystemFixture(t)
+	launched := filesystemLaunch(t, j, task.Codex)
+	prepared := filesystemComplete(t, j)
+	store := &busyJournal{AdmissionJournal: j, busy: true}
+	o, _ := New(store, launched.ID)
+	scope := ownerSelection()
+	scope.TaskEpoch, scope.TurnID = 2, "next-turn"
+	r, err := o.Select(scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := r.Read(filesystemCtx, launched.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i, _ := filesystemCreate(task.Codex)
+	i.OperationID, i.Action, i.Expected = "next", task.Continue, launched.Reference
+	i.Admission.TaskEpoch, i.Admission.TurnID = 2, "next-turn"
+	prepared.Admission = task.ExecutionAdmission{Binding: i.Admission, State: task.AdmissionActive}
+	for range 2 {
+		if out, err := r.Admit(filesystemCtx, i, before.Revision, prepared); out != nil || !errors.Is(err, task.ErrBusy) {
+			t.Fatal(out, err)
+		}
+		reservationCurrent(t, r, false)
+		if o.binding != launched.Admission.Binding {
+			t.Fatal("the turn before was given up", o.binding)
+		}
+	}
+	store.busy = false
+	if out, err := r.Admit(filesystemCtx, i, before.Revision, prepared); err != nil || !out.Claimed {
+		t.Fatal("refused for good", out, err)
+	}
+	reservationCurrent(t, r, true)
+}
+
 // A turn whose admission ended while an operation on it was pending stays closed
 // through that operation's progress: its own end follows the reply, is recorded
 // before Finish, and a route left unavailable would refuse it.
