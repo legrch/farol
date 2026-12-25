@@ -13,7 +13,6 @@ import { SetupStepIdSchema } from "./setup.ts";
 
 export { WorkspaceAccessCheckIdSchema } from "./scalar.ts";
 export {
-  CodexAgentVerificationFieldsSchema,
   CodexHostSelectionSchema,
   CodexTaskSelectionSchema,
   CodexTaskSourceRecordSchema,

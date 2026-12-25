@@ -95,7 +95,6 @@ export const unsent: string[] = [
   "host.discover-codex",
   "host.refresh-codex-task-models",
   "host.remove-codex",
-  "host.run-codex-agent-check",
   "host.run-codex-smoke",
   "host.run-route-b-check",
   "host.select-codex",

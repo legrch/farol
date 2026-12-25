@@ -1,14 +1,6 @@
 import { useState } from "react";
-import { engineDown } from "../../pkg/ipc/runtime";
 import type { Intent, RendererFacade, WindowSnapshot } from "./contract";
 import type { ProductTaskCommand } from "../../modules/chat/contract/product-task";
-import { EMPTY_AGENT_DRAFT } from "../draft";
-import {
-  agentAuthorityUnchanged,
-  AGENT_AUTHORITY_CHANGED,
-} from "../shell-action-policy";
-import type { AgentAuthority } from "../shell-action-policy";
-import { ProductAgentScopeSelectionSchema } from "../../modules/chat/contract/product-task";
 export function taskActionFeedback(label: string, result: Intent) {
   if (result.state === "pending") return `${label}: In progress…`;
   if (result.state === "unknown")
@@ -35,19 +27,7 @@ export function TaskEditor({
   const task = snapshot.tasks.tasks.find(
     (item) => item.taskId === snapshot.destination.taskId,
   );
-  const settings =
-    snapshot.configuration?.status === "ready"
-      ? snapshot.configuration.settings
-      : null;
-  const [workspaceId, setWorkspaceId] = useState(
-    settings?.computer.workspaces[0]?.workspaceId ?? "",
-  );
-  const [fields, setFields] = useState(
-    () =>
-      facade.draft.restore(snapshot.destination.taskId) ?? EMPTY_AGENT_DRAFT,
-  );
   const [label, setLabel] = useState(task?.label ?? "");
-  const [feedback, setFeedback] = useState<string | null>(null);
   const [returned, setReturned] = useState<
     Record<string, { result: Intent; retained: Intent | undefined }>
   >({});
@@ -57,8 +37,6 @@ export function TaskEditor({
     ["pin", "Pin"],
     ["cancel", "Cancel work"],
     ["close", "Close chat"],
-    ["agent", "Agent assignment"],
-    ["rejoin", "Observe Agent"],
   ] as const;
   const resultFor = (id: string) => {
     const current = snapshot.intents[id];
@@ -122,23 +100,6 @@ export function TaskEditor({
       )}
     </section>
   );
-  const authority: AgentAuthority | null =
-    settings && workspaceId
-      ? {
-          workspaceId,
-          configGeneration: settings.computer.generation,
-          hostExecutablePath:
-            settings.nativeHosts.codex?.executablePath ?? null,
-        }
-      : null;
-  const [composedUnder, setComposedUnder] = useState(
-    () => facade.draft.composedUnder() ?? authority,
-  );
-  const pending = snapshot.intents[`agent:${task?.taskId}`]?.state;
-  const change = (next: typeof fields) => {
-    setFields(next);
-    facade.draft.capture(snapshot.destination.taskId, next, composedUnder);
-  };
   if (!task)
     return (
       <div>
@@ -146,43 +107,6 @@ export function TaskEditor({
         <p>No current chat is selected.</p>
       </div>
     );
-  const unchanged = agentAuthorityUnchanged(composedUnder, authority);
-  const submit = () => {
-    if (!unchanged) {
-      setFeedback(AGENT_AUTHORITY_CHANGED);
-      return;
-    }
-    const lines = (value: string) =>
-      value
-        .split("\n")
-        .map((item) => item.trim())
-        .filter(Boolean);
-    const scope = ProductAgentScopeSelectionSchema.safeParse(
-      fields.mode === "workspace"
-        ? { mode: "workspace", excludedPaths: lines(fields.exclusions) }
-        : fields.mode === "subtree"
-          ? {
-              mode: "subtree",
-              relativeRoot: fields.subtree,
-              excludedPaths: lines(fields.exclusions),
-            }
-          : { mode: "exact", relativePaths: lines(fields.paths) },
-    );
-    if (!scope.success) {
-      setFeedback("Review the relative paths and exclusions.");
-      return;
-    }
-    run(
-      {
-        kind: "task.start-agent",
-        taskId: task.taskId,
-        workspaceId,
-        objective: fields.objective,
-        scope: scope.data,
-      },
-      "agent",
-    );
-  };
   return (
     <div>
       <div className="field">
@@ -219,7 +143,10 @@ export function TaskEditor({
         <button
           disabled={
             disabled("cancel") ||
-            !["running", "event_driven"].includes(task.lifecycle)
+            // A running Agent of an earlier version: Cancel is what records
+            // how it ended as unknown, whatever the chat itself is doing.
+            (task.agent?.phase !== "running" &&
+              !["running", "event_driven"].includes(task.lifecycle))
           }
           onClick={() =>
             run({ kind: "task.cancel", taskId: task.taskId }, "cancel")
@@ -237,133 +164,6 @@ export function TaskEditor({
         </button>
       </div>
       {resultView}
-      <h3>Agent assignment</h3>
-      <p className="description">
-        Use only the currently approved workspace and scope. Closing this panel
-        does not cancel work.
-      </p>
-      <div className="field">
-        <label htmlFor="agent-workspace">Approved folder</label>
-        <select
-          id="agent-workspace"
-          value={workspaceId}
-          onChange={(event) => {
-            setWorkspaceId(event.target.value);
-            const next = authority
-              ? { ...authority, workspaceId: event.target.value }
-              : null;
-            setComposedUnder(next);
-            facade.draft.capture(task.taskId, fields, next);
-          }}
-        >
-          {settings?.computer.workspaces.map((workspace) => (
-            <option key={workspace.workspaceId} value={workspace.workspaceId}>
-              {workspace.label}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className="field">
-        <label htmlFor="agent-objective">Assignment</label>
-        <textarea
-          id="agent-objective"
-          value={fields.objective}
-          maxLength={8000}
-          onChange={(event) =>
-            change({ ...fields, objective: event.target.value })
-          }
-        />
-      </div>
-      <div className="field">
-        <label htmlFor="agent-scope">Scope</label>
-        <select
-          id="agent-scope"
-          value={fields.mode}
-          onChange={(event) => change({ ...fields, mode: event.target.value })}
-        >
-          <option value="workspace">Approved folder</option>
-          <option value="subtree">One subfolder</option>
-          <option value="exact">Exact files</option>
-        </select>
-      </div>
-      {fields.mode === "subtree" && (
-        <div className="field">
-          <label htmlFor="agent-subtree">Relative subfolder</label>
-          <input
-            id="agent-subtree"
-            value={fields.subtree}
-            onChange={(event) =>
-              change({ ...fields, subtree: event.target.value })
-            }
-          />
-        </div>
-      )}
-      {fields.mode === "exact" && (
-        <div className="field">
-          <label htmlFor="agent-paths">Relative file paths, one per line</label>
-          <textarea
-            id="agent-paths"
-            value={fields.paths}
-            onChange={(event) =>
-              change({ ...fields, paths: event.target.value })
-            }
-          />
-        </div>
-      )}
-      {fields.mode !== "exact" && (
-        <div className="field">
-          <label htmlFor="agent-exclusions">
-            Relative exclusions, one per line
-          </label>
-          <textarea
-            id="agent-exclusions"
-            value={fields.exclusions}
-            onChange={(event) =>
-              change({ ...fields, exclusions: event.target.value })
-            }
-          />
-        </div>
-      )}
-      {!unchanged && <p role="alert">{AGENT_AUTHORITY_CHANGED}</p>}
-      {feedback && <p role="status">{feedback}</p>}
-      <div className="control-row">
-        <button
-          className="primary"
-          disabled={
-            snapshot.status !== "current" ||
-            !authority ||
-            !settings?.computer.workspaces.some(
-              (workspace) => workspace.workspaceId === workspaceId,
-            ) ||
-            !unchanged ||
-            !fields.objective.trim() ||
-            pending === "pending" ||
-            pending === "unknown" ||
-            task.agent?.phase === "running"
-          }
-          onClick={submit}
-        >
-          Run Agent
-        </button>
-        {task.agent && !engineDown(snapshot.engine) && (
-          <button
-            disabled={disabled("rejoin")}
-            onClick={() =>
-              run({ kind: "task.rejoin-agent", taskId: task.taskId }, "rejoin")
-            }
-          >
-            Observe same Agent
-          </button>
-        )}
-        <button
-          onClick={() => {
-            setComposedUnder(authority);
-            facade.draft.capture(task.taskId, fields, authority);
-          }}
-        >
-          Review current authority
-        </button>
-      </div>
     </div>
   );
 }

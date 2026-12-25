@@ -1,22 +1,11 @@
 import { randomUUID } from "node:crypto";
-import fs from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  PrivateProductAgentStore,
-  ProductAgentInputSchema,
-  type ProductAgentInput,
-} from "./inputs";
+import { createAgentRecords } from "./agent";
 import { TaskMutationGate } from "./gate";
 import type {
   ShellOverlay,
   SurfaceSection,
 } from "../../../src/apps/desktop/surface-layout";
-import {
-  ProductSettingsSchema,
-  type ProductSettings,
-} from "../../../src/pkg/product-settings/contract";
 import {
   ProductTaskCommandResultSchema,
   ProductTaskCommandSchema,
@@ -44,144 +33,19 @@ vi.mock("electron", () => ({
   session: { fromPartition: vi.fn() },
 }));
 
-// The `task.*` command switch over the local task owner and a real registry, a
-// real private Agent store in a temporary root and the real command schema. Main's owners are
-// scripted: each `let` is a field the ports read afresh and write through the
-// setters, and every effect appends to one ordered log. No window, route,
-// provider or installed profile runs.
+// The `task.*` command switch over the local task owner and a real registry and
+// the real command schema. Main's owners are scripted: each `let` is a field the
+// ports read afresh and write through the setters, and every effect appends to
+// one ordered log. No window, route, provider or installed profile runs.
 type Result =
   | Readonly<{ ok: true; selectedTaskId: string | null }>
   | Readonly<{ ok: false; error: TaskCommandError }>;
 type Ports = TaskCommandsPorts<Result>;
 type Route = Ports["liveTaskRoutes"] extends Map<string, infer R> ? R : never;
 
-const roots: string[] = [];
-afterEach(async () => {
-  vi.restoreAllMocks();
-  await Promise.all(
-    roots
-      .splice(0)
-      .map((root) => fs.rm(root, { recursive: true, force: true })),
-  );
-});
-
-async function temporaryRoot(): Promise<string> {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), "farol-command-"));
-  roots.push(root);
-  return root;
-}
+afterEach(() => vi.restoreAllMocks());
 
 const WORKSPACE_ID = "00000000-0000-4000-8000-000000000001";
-const COMPUTER_ID = "00000000-0000-4000-8000-000000000010";
-const ROOT = "/workspace/approved";
-const GENERATION = 7;
-const TIMESTAMP = "2026-09-20T12:00:00.000Z";
-const EXECUTABLE_SHA = "1".repeat(64);
-const SCHEMA_SHA = "3".repeat(64);
-const BUILD_ID = "5".repeat(64);
-const NOW = Date.UTC(2026, 8, 20, 12, 0, 0);
-
-function readiness() {
-  return {
-    visited: false,
-    skipped: false,
-    configured: false,
-    reachable: "unknown" as const,
-    verified: null,
-    needsAction: "Complete this step.",
-    unavailable: null,
-    outcomeUnknown: false,
-  };
-}
-
-function settingsOf(excludedPaths: string[] = []): ProductSettings {
-  return ProductSettingsSchema.parse({
-    schema: 1,
-    revision: 1,
-    general: {
-      openAtLaunch: "browser",
-      sidebarDefault: "full",
-      activityDetail: "summary",
-    },
-    computer: {
-      computerId: COMPUTER_ID,
-      generation: GENERATION,
-      name: "This Mac",
-      workspaces: [
-        {
-          workspaceId: WORKSPACE_ID,
-          root: ROOT,
-          label: "Primary",
-          access: "read",
-          excludedPaths,
-        },
-      ],
-    },
-    nativeHosts: {
-      generation: 1,
-      codex: {
-        executablePath: "/usr/local/bin/codex",
-        executableSha256: EXECUTABLE_SHA,
-        version: "1.0.0",
-        protocol: "codex-app-server/v2" as const,
-        schemaSha256: SCHEMA_SHA,
-        verifiedAt: TIMESTAMP,
-        liveVerification: {
-          model: "gpt-6-astra" as const,
-          executableSha256: EXECUTABLE_SHA,
-          schemaSha256: SCHEMA_SHA,
-          buildId: BUILD_ID,
-          dynamicTool: "farol_ping" as const,
-          verifiedAt: TIMESTAMP,
-        },
-        agentVerification: {
-          model: "gpt-6-astra" as const,
-          executableSha256: EXECUTABLE_SHA,
-          schemaSha256: SCHEMA_SHA,
-          buildId: BUILD_ID,
-          workspaceId: WORKSPACE_ID,
-          computerGeneration: GENERATION,
-          transport: "codex-native-agent/spawn-prompt-sha256-v1" as const,
-          authorityRole: "agent" as const,
-          hostRole: null,
-          delegationDigest: "7".repeat(64),
-          parentThreadSha256: "8".repeat(64),
-          childThreadSha256: "9".repeat(64),
-          boundedRunning: true as const,
-          modelTurnsSubmitted: 1 as const,
-          fallbackAllowed: false as const,
-          descendantCount: 0 as const,
-          resultRefProtocol: "codex-app-server" as const,
-          resultRetention: "durable" as const,
-          parentDelivery: "acknowledged" as const,
-          workspaceEnforcement: "verified" as const,
-          verifiedAt: TIMESTAMP,
-        },
-      },
-    },
-    setup: {
-      journey: { currentStep: "verify", dismissed: false },
-      chatgpt: readiness(),
-      computer: {
-        ...readiness(),
-        reachable: "reachable",
-        outcomeUnknown: false,
-        verified: {
-          profile: "farol",
-          configRevision: GENERATION,
-          workspaceId: WORKSPACE_ID,
-          runtimeGeneration: "next-1",
-          buildId: BUILD_ID,
-          protocol: "next-1",
-          verifiedAt: TIMESTAMP,
-        },
-      },
-      connect: readiness(),
-      hosts: readiness(),
-      verify: readiness(),
-    },
-  });
-}
 
 function task(
   index: number,
@@ -231,15 +95,6 @@ const holdSend = () => () => undefined;
 // Every answer already given has been taken.
 const answered = () => new Promise((resolve) => setImmediate(resolve));
 
-const start = (taskId: string, extra: Record<string, unknown> = {}) => ({
-  kind: "task.start-agent",
-  taskId,
-  workspaceId: WORKSPACE_ID,
-  objective: "Find the marker.",
-  scope: { mode: "workspace", excludedPaths: [] },
-  ...extra,
-});
-
 async function build(
   options: Readonly<{
     tasks?: ProductTask[];
@@ -256,9 +111,6 @@ async function build(
   });
   for (const seeded of options.tasks ?? [])
     expect(registry.admit(seeded).status).toBe("admitted");
-  const agentStore = new PrivateProductAgentStore({
-    root: path.join(await temporaryRoot(), "agent"),
-  });
   const routes = new Map<string, Route>();
   const gate = new TaskMutationGate();
   const state = {
@@ -266,20 +118,14 @@ async function build(
     section: "settings" as SurfaceSection,
     overlay: "task-menu" as ShellOverlay,
     setupOpen: true,
-    expiry: null as Readonly<{ taskId: string; timer: NodeJS.Timeout }> | null,
-    session: null as Readonly<{ taskId: string }> | null,
-    settings: settingsOf() as ProductSettings | null,
     admissionClosed: false,
     engineDown: false,
     admissionReady: true,
     route: {} as unknown,
-    pending: null as string | null,
     persistFails: false,
     // A promotion holds the lease new work takes.
     leaseBusy: false,
     surfaceOpens: true,
-    assignmentMatches: true,
-    agentStore: agentStore as PrivateProductAgentStore | null,
   };
   const log = (event: string) => events.push(event);
   const fakeRoute = (id: string): Route => ({
@@ -306,9 +152,6 @@ async function build(
     },
     ports: {
       publishTasksState: () => log("publishTasks"),
-      agentStartRolledBack: async (taskId) => {
-        await state.agentStore!.remove(taskId).catch(() => undefined);
-      },
     },
   });
   const unhurried = vi.fn();
@@ -352,26 +195,10 @@ async function build(
       log(`setup:${value}`);
       state.setupOpen = value;
     },
-    productAgentEnabled: true,
-    activeProductAgentSession: () => state.session,
-    persistedProductAgentExpiry: () => state.expiry,
-    setPersistedProductAgentExpiry: (value) => {
-      log("expiry:null");
-      state.expiry = value;
-    },
-    configuration: () => ({
-      snapshot: () => {
-        log("snapshot");
-        return state.settings
-          ? { status: "ready", settings: state.settings }
-          : { status: "error", error: "SETTINGS_READ_FAILED" };
-      },
-    }),
-    productAgentStore: () => state.agentStore,
     chatGptRoute: () => state.route,
     routeBTaskLifecycle: {
       // As the lifecycle does: Go judges the close, then the task goes.
-      close: async (taskId, desktop, admitted) => {
+      close: async (taskId, desktop) => {
         const judged = await taskSteps(owner, {
           ...desktop,
           command: "close",
@@ -380,15 +207,11 @@ async function build(
         });
         if (!judged.ok)
           return { ok: false, code: judged.code as TaskCloseRefusal };
-        admitted?.();
         log(`close:${taskId}`);
         registry.remove(taskId);
-        return { ok: true, contextDeletion: "deleted", agentInput: "removed" };
+        return { ok: true, contextDeletion: "deleted" };
       },
     },
-    buildId: BUILD_ID,
-    randomUUID,
-    now: () => NOW,
     applyLayout: () => log("applyLayout"),
     publishLayout: () => log("publishLayout"),
     publishTasksState: () => log("publishTasks"),
@@ -401,27 +224,8 @@ async function build(
       log(`route:${label}`);
       return fakeRoute(taskId);
     },
-    pendingProductAgentTaskId: () => state.pending,
-    productAgentAssignmentBinding: () => "b".repeat(64),
-    productAgentAssignmentMatches: () => state.assignmentMatches,
-    productAgentUnknownSummaryFromTask: (agent) => ({
-      ...agent,
-      phase: "outcome_unknown",
-      parentDelivery: "not_applicable",
-      resultAvailable: false,
-    }),
-    persistProductAgentSummary: async ({ taskId }, summary) => {
-      log(`summary:${taskId}:${summary.phase}`);
-      return true;
-    },
-    executeProductAgent: async (target, input, context, admission) => {
-      log(`execute:${admission}:${target.taskId}:${input.workspaceId}`);
-      expect(context.workspace.workspaceId).toBe(WORKSPACE_ID);
-      return { ok: true, selectedTaskId: target.taskId };
-    },
-    cancelProductAgentTask: async (target) => {
-      log(`cancel-agent:${target.taskId}`);
-      return { ok: true, selectedTaskId: target.taskId };
+    recordAgentUnknown: async (target) => {
+      log(`agent-unknown:${target.taskId}`);
     },
     ...options.overrides,
   };
@@ -438,7 +242,6 @@ async function build(
     go,
     gate,
     state,
-    agentStore,
     epochs,
     threads,
     goCancel,
@@ -1065,29 +868,6 @@ describe("task.close", () => {
     expect(h.state.selected).toBe(first.taskId);
   });
 
-  it("cancels the persisted expiry of the closing task only, through the setter", async () => {
-    const [first, second] = [task(1), task(2)];
-    const timer = setTimeout(() => undefined, 60_000);
-    const clear = vi.spyOn(globalThis, "clearTimeout");
-    try {
-      const own = await build({ tasks: [first, second] });
-      own.state.expiry = { taskId: second.taskId, timer };
-      await own.run({ kind: "task.close", taskId: second.taskId });
-      expect(clear).toHaveBeenCalledWith(timer);
-      expect(own.state.expiry).toBeNull();
-      expect(own.events).toContain("expiry:null");
-
-      clear.mockClear();
-      const other = await build({ tasks: [first, second] });
-      other.state.expiry = { taskId: first.taskId, timer };
-      await other.run({ kind: "task.close", taskId: second.taskId });
-      expect(clear).not.toHaveBeenCalledWith(timer);
-      expect(other.state.expiry).toEqual({ taskId: first.taskId, timer });
-    } finally {
-      clearTimeout(timer);
-    }
-  });
-
   it("reads the selection after the awaited close, not before", async () => {
     const [first, second] = [task(1), task(2)];
     const closing = deferred();
@@ -1097,11 +877,7 @@ describe("task.close", () => {
         routeBTaskLifecycle: {
           close: async () => {
             await closing.promise;
-            return {
-              ok: true,
-              contextDeletion: "deleted",
-              agentInput: "removed",
-            };
+            return { ok: true, contextDeletion: "deleted" };
           },
         },
       },
@@ -1133,39 +909,51 @@ describe("task.cancel", () => {
     );
   });
 
-  it("hands a running agent to the Agent cancellation and does nothing else", async () => {
+  it("records an earlier version's running agent as unknown, says so and does nothing else", async () => {
     const only = task(1, { agent: agentOf("running") });
     const h = await build({ tasks: [only] });
-    expect(await h.run({ kind: "task.cancel", taskId: only.taskId })).toEqual({
-      ok: true,
-      selectedTaskId: only.taskId,
-    });
-    expect(h.events).toEqual(["admission", `cancel-agent:${only.taskId}`]);
+    expect(await h.run({ kind: "task.cancel", taskId: only.taskId })).toEqual(
+      h.failure("AGENT_ASSIGNMENT_OUTCOME_UNKNOWN"),
+    );
+    expect(h.events).toEqual(["admission", `agent-unknown:${only.taskId}`]);
+    expect(h.registry.get(only.taskId)?.lifecycle).toBe(only.lifecycle);
     expect(h.gate.inFlight()).toBe(false);
   });
 
-  it("forwards the Agent cancellation's own receipt, whatever it is, and writes nothing", async () => {
-    for (const error of [
-      "AGENT_ASSIGNMENT_OUTCOME_UNKNOWN",
-      "AGENT_CANCEL_RACED_COMPLETION",
-    ] as const) {
-      const only = task(1, { agent: agentOf("running") });
-      const h = await build({
-        tasks: [only],
-        overrides: {
-          cancelProductAgentTask: async (target) => {
-            h.events.push(`cancel-agent:${target.taskId}`);
-            return { ok: false, error };
-          },
-        },
-      });
-      expect(await h.run({ kind: "task.cancel", taskId: only.taskId })).toEqual(
-        h.failure(error),
-      );
-      expect(h.events).toEqual(["admission", `cancel-agent:${only.taskId}`]);
-      expect(h.registry.get(only.taskId)?.lifecycle).toBe(only.lifecycle);
-      expect(h.gate.inFlight()).toBe(false);
-    }
+  it("on an idle chat records that agent unknown and permits Close, without the browser", async () => {
+    const only = task(1, { agent: agentOf("running") });
+    let records: ReturnType<typeof createAgentRecords> | undefined;
+    const h = await build({
+      tasks: [only],
+      overrides: {
+        recordAgentUnknown: (target) => records!.recordAgentUnknown(target),
+      },
+    });
+    records = createAgentRecords({
+      owner: h.owner,
+      publishTasksState: () => undefined,
+    });
+    const route = {
+      setTitle: vi.fn(),
+      holdSend: vi.fn(holdSend),
+      cancelActiveTask: vi.fn(async () => "cancelled" as const),
+    };
+    h.routes.set(only.taskId, route);
+
+    expect(await h.run({ kind: "task.cancel", taskId: only.taskId })).toEqual(
+      h.failure("AGENT_ASSIGNMENT_OUTCOME_UNKNOWN"),
+    );
+    expect(h.registry.get(only.taskId)?.agent?.phase).toBe("outcome_unknown");
+    expect(route.holdSend).not.toHaveBeenCalled();
+    expect(route.cancelActiveTask).not.toHaveBeenCalled();
+    expect(h.goCancel).not.toHaveBeenCalled();
+    // Saved and shown; no surface is opened and no route is built.
+    expect(h.events).toEqual(["admission", "persist", "publishTasks"]);
+
+    expect(
+      await h.run({ kind: "task.close", taskId: only.taskId }),
+    ).toMatchObject({ ok: true });
+    expect(h.registry.get(only.taskId)).toBeNull();
   });
 
   it("refuses a completed agent the parent has not taken", async () => {
@@ -1757,220 +1545,6 @@ describe("task.create-chatgpt", () => {
   });
 });
 
-describe("task.start-agent", () => {
-  it("is refused while the Agent route is off", async () => {
-    const only = task(1);
-    const h = await build({
-      tasks: [only],
-      overrides: { productAgentEnabled: false },
-    });
-    expect(await h.run(start(only.taskId))).toEqual(
-      h.failure("AGENT_NOT_READY"),
-    );
-    expect(h.events).toEqual(["admission"]);
-    expect(h.gate.inFlight()).toBe(false);
-  });
-
-  it("refuses an unknown task and a task that is not a ChatGPT task", async () => {
-    const fixture = task(1, { provider: "fixture" });
-    const h = await build({ tasks: [fixture] });
-    expect(await h.run(start("nope"))).toEqual(h.failure("TASK_NOT_FOUND"));
-    expect(await h.run(start(fixture.taskId))).toEqual(
-      h.failure("TASK_NOT_FOUND"),
-    );
-  });
-
-  it("refuses while another task's session or pending agent is live, but not its own", async () => {
-    const [first, second] = [task(1), task(2)];
-    const h = await build({ tasks: [first, second] });
-    h.state.session = { taskId: second.taskId };
-    expect(await h.run(start(first.taskId))).toEqual(
-      h.failure("AGENT_ALREADY_RUNNING"),
-    );
-    h.state.session = null;
-    h.state.pending = second.taskId;
-    expect(await h.run(start(first.taskId))).toEqual(
-      h.failure("AGENT_ALREADY_RUNNING"),
-    );
-    // The same task's own pending agent is not a conflict.
-    h.state.pending = first.taskId;
-    h.state.session = { taskId: first.taskId };
-    expect((await h.run(start(first.taskId))).ok).toBe(true);
-  });
-
-  it("refuses an unknown outcome and an agent that is running or undelivered", async () => {
-    const cases: [
-      string,
-      NonNullable<ProductTask["agent"]>,
-      TaskCommandError,
-    ][] = [
-      [
-        "outcome unknown",
-        agentOf("outcome_unknown"),
-        "AGENT_ASSIGNMENT_OUTCOME_UNKNOWN",
-      ],
-      ["running", agentOf("running"), "AGENT_ALREADY_RUNNING"],
-      ["undelivered", agentOf("completed", "pending"), "AGENT_ALREADY_RUNNING"],
-    ];
-    for (const [, agent, error] of cases) {
-      const only = task(1, { agent });
-      const h = await build({ tasks: [only] });
-      expect(await h.run(start(only.taskId))).toEqual(h.failure(error));
-      expect(h.state.settings).not.toBeNull();
-      expect(h.events).toEqual(["admission"]);
-    }
-  });
-
-  it("refuses when the configuration is not ready or no context matches", async () => {
-    const only = task(1);
-    const h = await build({ tasks: [only] });
-    h.state.settings = null;
-    expect(await h.run(start(only.taskId))).toEqual(
-      h.failure("AGENT_NOT_READY"),
-    );
-    h.state.settings = settingsOf();
-    expect(
-      await h.run(start(only.taskId, { workspaceId: "other-workspace" })),
-    ).toEqual(h.failure("AGENT_NOT_READY"));
-    h.state.agentStore = null;
-    expect(await h.run(start(only.taskId))).toEqual(
-      h.failure("AGENT_NOT_READY"),
-    );
-  });
-
-  it("refuses a scope that falls inside an excluded path", async () => {
-    const only = task(1);
-    const h = await build({ tasks: [only] });
-    h.state.settings = settingsOf([`${ROOT}/secret`]);
-    expect(
-      await h.run(
-        start(only.taskId, {
-          scope: { mode: "subtree", relativeRoot: "secret", excludedPaths: [] },
-        }),
-      ),
-    ).toEqual(h.failure("AGENT_SCOPE_INVALID"));
-    expect(await h.agentStore.load(only.taskId)).toBeNull();
-  });
-
-  it("builds, saves, marks the task running, publishes and executes a new agent", async () => {
-    const only = task(1);
-    const h = await build({ tasks: [only] });
-    const result = await h.run(start(only.taskId));
-    expect(result).toEqual({ ok: true, selectedTaskId: only.taskId });
-    const saved = await h.agentStore.load(only.taskId);
-    expect(saved).toMatchObject({
-      taskId: only.taskId,
-      sessionId: only.sessionId,
-      workspaceId: WORKSPACE_ID,
-      scope: { mode: "subtree", root: ROOT },
-      objective: "Find the marker.",
-      taskEpoch: GENERATION,
-      computerGeneration: GENERATION,
-      generation: 1,
-      executableSha256: EXECUTABLE_SHA,
-      schemaSha256: SCHEMA_SHA,
-      buildId: BUILD_ID,
-      expiresAt: NOW + 30 * 60_000,
-      createdAt: new Date(NOW).toISOString(),
-    } satisfies Partial<ProductAgentInput>);
-    expect(ProductAgentInputSchema.safeParse(saved).success).toBe(true);
-    const ids = new Set([
-      saved?.assignmentId,
-      saved?.authorityId,
-      saved?.parentParticipantId,
-      saved?.agentParticipantId,
-    ]);
-    expect(ids.size).toBe(4);
-    expect(h.registry.get(only.taskId)?.agent).toEqual({
-      assignmentBindingSha256: "b".repeat(64),
-      phase: "running",
-      workspaceId: WORKSPACE_ID,
-      parentDelivery: "not_applicable",
-      workspaceEnforcement: "not_applicable",
-      resultAvailable: false,
-    });
-    expect(h.events).toEqual([
-      "admission",
-      "snapshot",
-      "persist",
-      "publishTasks",
-      "publishTasks",
-      `execute:new:${only.taskId}:${WORKSPACE_ID}`,
-    ]);
-    expect(h.gate.inFlight()).toBe(false);
-  });
-
-  it("samples the configuration before the awaited save", async () => {
-    const only = task(1);
-    const h = await build({ tasks: [only] });
-    const save = vi.spyOn(h.agentStore, "save");
-    save.mockImplementationOnce(async () => {
-      h.events.push("save");
-    });
-    await h.run(start(only.taskId));
-    expect(h.events.indexOf("snapshot")).toBeLessThan(h.events.indexOf("save"));
-  });
-
-  it("returns a failed input save as unavailable input state and marks nothing", async () => {
-    const only = task(1);
-    const h = await build({ tasks: [only] });
-    vi.spyOn(h.agentStore, "save").mockRejectedValueOnce(new Error("SAVE"));
-    expect(await h.run(start(only.taskId))).toEqual(
-      h.failure("AGENT_INPUT_STATE_UNAVAILABLE"),
-    );
-    expect(h.registry.get(only.taskId)?.agent ?? null).toBeNull();
-    expect(h.events).toEqual(["admission", "snapshot"]);
-    expect(h.gate.inFlight()).toBe(false);
-  });
-
-  it("removes the saved input and rolls back when the durable mark fails to save", async () => {
-    const only = task(1);
-    const h = await build({ tasks: [only] });
-    h.state.persistFails = true;
-    expect(await h.run(start(only.taskId))).toEqual(
-      h.failure("TASK_STATE_UNAVAILABLE"),
-    );
-    expect(h.registry.get(only.taskId)?.agent ?? null).toBeNull();
-    expect(await h.agentStore.load(only.taskId)).toBeNull();
-    // Nothing was stored, so nothing is published: the unsaved Agent was never
-    // shown.
-    expect(h.events).not.toContain("publishTasks");
-  });
-
-  it("leaves no saved input when a promotion holds the lease", async () => {
-    const only = task(1);
-    const h = await build({ tasks: [only] });
-    h.state.leaseBusy = true;
-    expect(await h.run(start(only.taskId))).toEqual(
-      h.failure("TASK_ROUTE_UNAVAILABLE"),
-    );
-    expect(await h.agentStore.load(only.taskId)).toBeNull();
-  });
-
-  it("leaves no saved input when the owner refuses the start for another reason", async () => {
-    const only = task(1);
-    const h = await build({ tasks: [only] });
-    vi.spyOn(h.go, "observe").mockResolvedValueOnce({
-      status: "refused",
-      code: "TASK_NOT_FOUND",
-    });
-    expect(await h.run(start(only.taskId))).toEqual(
-      h.failure("TASK_NOT_FOUND"),
-    );
-    expect(await h.agentStore.load(only.taskId)).toBeNull();
-  });
-
-  it("keeps the saved input when it is not known whether the start was stored", async () => {
-    const only = task(1);
-    const h = await build({ tasks: [only] });
-    h.go.loseNext();
-    expect(await h.run(start(only.taskId))).toEqual(
-      h.failure("TASK_OUTCOME_UNKNOWN"),
-    );
-    expect(await h.agentStore.load(only.taskId)).not.toBeNull();
-  });
-});
-
 describe("a change that may be stored", () => {
   it.each([
     { kind: "task.rename", label: "Renamed" },
@@ -1987,137 +1561,5 @@ describe("a change that may be stored", () => {
           : { ...command, taskId: only.taskId },
       ),
     ).toEqual(h.failure("TASK_OUTCOME_UNKNOWN"));
-  });
-});
-
-describe("task.rejoin-agent", () => {
-  async function stored(
-    only: ProductTask,
-    h: Awaited<ReturnType<typeof build>>,
-  ) {
-    await h.agentStore.save(
-      ProductAgentInputSchema.parse({
-        taskId: only.taskId,
-        sessionId: only.sessionId,
-        assignmentId: "assignment-1",
-        authorityId: "authority-1",
-        parentParticipantId: "main-1",
-        agentParticipantId: "agent-1",
-        taskEpoch: 0,
-        generation: 1,
-        workspaceId: WORKSPACE_ID,
-        scope: { mode: "subtree", root: ROOT },
-        excludedPaths: [],
-        objective: "Find the marker.",
-        computerGeneration: GENERATION,
-        executableSha256: EXECUTABLE_SHA,
-        schemaSha256: SCHEMA_SHA,
-        buildId: BUILD_ID,
-        expiresAt: NOW + 60_000,
-        createdAt: TIMESTAMP,
-      }),
-    );
-  }
-
-  it("refuses a task that has no agent to rejoin", async () => {
-    const only = task(1);
-    const h = await build({ tasks: [only] });
-    expect(
-      await h.run({ kind: "task.rejoin-agent", taskId: only.taskId }),
-    ).toEqual(h.failure("AGENT_REJOIN_UNAVAILABLE"));
-    expect(h.events).toEqual(["admission"]);
-  });
-
-  it("is refused while the Agent route is off, and for another task's session", async () => {
-    const [first, second] = [task(1, { agent: agentOf("running") }), task(2)];
-    const off = await build({
-      tasks: [first],
-      overrides: { productAgentEnabled: false },
-    });
-    expect(
-      await off.run({ kind: "task.rejoin-agent", taskId: first.taskId }),
-    ).toEqual(off.failure("AGENT_NOT_READY"));
-    const busy = await build({ tasks: [first, second] });
-    busy.state.session = { taskId: second.taskId };
-    expect(
-      await busy.run({ kind: "task.rejoin-agent", taskId: first.taskId }),
-    ).toEqual(busy.failure("AGENT_ALREADY_RUNNING"));
-  });
-
-  it("executes a rejoin from the stored input and a fresh configuration", async () => {
-    const only = task(1, { agent: agentOf("running") });
-    const h = await build({ tasks: [only] });
-    await stored(only, h);
-    expect(
-      await h.run({ kind: "task.rejoin-agent", taskId: only.taskId }),
-    ).toEqual({ ok: true, selectedTaskId: only.taskId });
-    expect(h.events).toEqual([
-      "admission",
-      "snapshot",
-      `execute:rejoin:${only.taskId}:${WORKSPACE_ID}`,
-    ]);
-    expect(h.gate.inFlight()).toBe(false);
-  });
-
-  it("reads the configuration after the awaited load, not before", async () => {
-    const only = task(1, { agent: agentOf("running") });
-    const h = await build({ tasks: [only] });
-    await stored(only, h);
-    const real = h.agentStore.load.bind(h.agentStore);
-    vi.spyOn(h.agentStore, "load").mockImplementationOnce(async (taskId) => {
-      const input = await real(taskId);
-      h.events.push("loaded");
-      h.state.settings = null;
-      return input;
-    });
-    expect(
-      await h.run({ kind: "task.rejoin-agent", taskId: only.taskId }),
-    ).toEqual(h.failure("AGENT_NOT_READY"));
-    expect(h.events).toEqual(["admission", "loaded", "snapshot"]);
-  });
-
-  it("refuses a missing input and an unreadable one without recording anything", async () => {
-    const only = task(1, { agent: agentOf("running") });
-    const h = await build({ tasks: [only] });
-    expect(
-      await h.run({ kind: "task.rejoin-agent", taskId: only.taskId }),
-    ).toEqual(h.failure("AGENT_REJOIN_UNAVAILABLE"));
-    vi.spyOn(h.agentStore, "load").mockRejectedValueOnce(new Error("LOAD"));
-    expect(
-      await h.run({ kind: "task.rejoin-agent", taskId: only.taskId }),
-    ).toEqual(h.failure("AGENT_INPUT_STATE_UNAVAILABLE"));
-    expect(h.events.some((event) => event.startsWith("summary:"))).toBe(false);
-  });
-
-  it("records an unknown summary when the stored input is not this agent's", async () => {
-    const only = task(1, { agent: agentOf("running") });
-    const h = await build({ tasks: [only] });
-    await stored(only, h);
-    h.state.assignmentMatches = false;
-    expect(
-      await h.run({ kind: "task.rejoin-agent", taskId: only.taskId }),
-    ).toEqual(h.failure("AGENT_REJOIN_UNAVAILABLE"));
-    expect(h.events).toEqual([
-      "admission",
-      `summary:${only.taskId}:outcome_unknown`,
-    ]);
-  });
-
-  it("still refuses when recording that summary fails", async () => {
-    const only = task(1, { agent: agentOf("running") });
-    const h = await build({
-      tasks: [only],
-      overrides: {
-        persistProductAgentSummary: async () => {
-          throw new Error("SUMMARY");
-        },
-      },
-    });
-    await stored(only, h);
-    h.state.assignmentMatches = false;
-    expect(
-      await h.run({ kind: "task.rejoin-agent", taskId: only.taskId }),
-    ).toEqual(h.failure("AGENT_REJOIN_UNAVAILABLE"));
-    expect(h.gate.inFlight()).toBe(false);
   });
 });

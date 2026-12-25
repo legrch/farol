@@ -174,8 +174,6 @@ export const recordedChanges: ReadonlySet<string> = new Set([
   "selectApp",
   "codexHost",
   "codexHostFailure",
-  "codexAgent",
-  "codexAgentFailure",
 ]);
 
 const members = (value: unknown): Record<string, unknown> =>

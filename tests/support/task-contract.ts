@@ -264,7 +264,7 @@ export function describeTaskOwner(
       } as const;
       value(await owner.observe(task, { conversation }));
       value(await owner.observe(task, { context }));
-      value(await owner.observe(task, { agentStart: agent }));
+      value(await owner.observe(task, { agent }));
       expect(owner.conversationUrl(task.taskId)).toBe(conversation);
       expect(held(task.taskId)).toMatchObject({ context, agent });
       value(await owner.observe(task, { agent: null }));

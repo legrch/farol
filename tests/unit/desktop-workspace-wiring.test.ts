@@ -47,7 +47,7 @@ describe("workspace host wiring in main", () => {
   it("lends main's own dialog module and the live environment", async () => {
     const { source, body } = await read();
     expect(body).toContain(" dialog, ");
-    expect(source).toContain('import { app, dialog } from "electron";');
+    expect(source).toContain('import { dialog } from "electron";');
     // The live environment object, so a seam set after start is still seen.
     expect(body).toContain("env: process.env,");
   });

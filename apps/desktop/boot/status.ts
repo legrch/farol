@@ -122,7 +122,6 @@ export function composeStatus(
           cells.connector.startupChecking.get(),
         ),
       chatGptConversationState: done.chatGptConversationState,
-      productAgentCapabilityAvailable: done.productAgentCapabilityAvailable,
       currentWindowState: done.currentWindowState,
       credentialRecovery: later.credentialRecovery,
     }));
@@ -150,8 +149,8 @@ export function composeStatus(
   });
 
   // The model route's readers and the Codex host path helpers are assembled in
-  // apps/desktop/model/assembly.ts. The three host paths also serve the
-  // connector and product-agent code.
+  // apps/desktop/model/assembly.ts. The two host paths also serve the
+  // connector code.
   const modelHost = assembleModelHost({
     env: process.env,
     app,
@@ -168,12 +167,6 @@ export function composeStatus(
 
   async function codexHostRuntimeRoot(): Promise<string> {
     return modelHost.codexHostRuntimeRoot();
-  }
-
-  async function codexHostHomeOption(): Promise<
-    Readonly<{ codexHomePath?: string }>
-  > {
-    return modelHost.codexHostHomeOption();
   }
 
   async function codexHostProcessHomePath(): Promise<string> {
@@ -359,7 +352,6 @@ export function composeStatus(
     recordChatGptSignInOutcome,
     modelHost,
     codexHostRuntimeRoot,
-    codexHostHomeOption,
     codexHostProcessHomePath,
     e2eCodexExecutable,
     selectedCodexExecutable,

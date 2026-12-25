@@ -351,14 +351,6 @@ export class ProductConfigurationService {
     });
   }
 
-  async recordCodexAgentVerification(input: unknown): Promise<MutationResult> {
-    return this.ask("codexAgent", input);
-  }
-
-  async recordCodexAgentFailure(input: unknown): Promise<MutationResult> {
-    return this.ask("codexAgentFailure", { failure: input });
-  }
-
   async recordCodexHostFailure(
     input: unknown,
     version?: string | null,

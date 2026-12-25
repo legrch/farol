@@ -25,8 +25,6 @@ export type DesktopStatePaths = {
   readonly modelEndpoint: string;
   readonly codexHostProbe: string;
   readonly codexHostRuntime: string;
-  readonly codexAgentAssignments: string;
-  readonly productAgentInputs: string;
   readonly workspaceMutations: string;
   readonly callerRelay: string;
 };
@@ -58,8 +56,6 @@ export function desktopStatePaths(
     modelEndpoint: path.join(priv, "model-endpoint"),
     codexHostProbe: path.join(state, "codex-host-probe"),
     codexHostRuntime: path.join(state, "codex-host-runtime"),
-    codexAgentAssignments: path.join(state, "native-agent-assignments"),
-    productAgentInputs: path.join(state, "product-agent-inputs"),
     workspaceMutations: path.join(state, "workspace-mutations"),
     callerRelay: path.join(tmpdir, `farol-relay-${profile}`),
   });

@@ -99,7 +99,6 @@ describe("ChatGPT read-only host wiring in main", () => {
   it("holds no authority port and builds no authority", async () => {
     const { source, owner } = await factoryBody();
     for (const name of [
-      "nativeWorkspace",
       "deriveTaskGrant",
       "createParticipantAuthority",
       "InMemoryAuthorityRepository",

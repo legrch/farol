@@ -33,7 +33,6 @@ const COMMANDS: Readonly<Record<string, readonly Choice[]>> = {
   pin: [PRESENT],
   close: [TASK, flag("busy")],
   cancel: [TASK, cleared("route"), ["turn", ["none", "admitting", "running"]]],
-  agent: [],
 };
 const THREAD = [
   flag("closing"),

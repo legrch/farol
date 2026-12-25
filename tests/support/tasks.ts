@@ -274,19 +274,16 @@ function judgedFacts(
 }
 
 const NAMED_STEPS: Readonly<Record<string, readonly string[]>> = {
-  close: ["remove", "input", "context", "route"],
-  clean: ["input", "context", "open"],
+  close: ["remove", "context", "route"],
+  clean: ["context", "open"],
   create: [],
   activate: [],
   rename: [],
   pin: [],
   pass: [],
 };
-export const orderSteps = (
-  command: string,
-  answer: string,
-): readonly string[] =>
-  command === "agent" ? [] : (NAMED_STEPS[answer] ?? [answer]);
+export const orderSteps = (answer: string): readonly string[] =>
+  NAMED_STEPS[answer] ?? [answer];
 
 /**
  * Go's judgement of a command, answered from the frozen table over the tasks a
@@ -303,7 +300,7 @@ export function judge(
     );
     return /^[A-Z_]+$/.test(answer)
       ? { status: "refused", code: answer }
-      : { status: "done", value: orderSteps(query.command, answer) };
+      : { status: "done", value: orderSteps(answer) };
   };
 }
 
@@ -470,8 +467,7 @@ export function fakeRegistry(options: FakeOptions = {}): FakeRegistry {
   });
 
   function observe(ref: TaskRef, fact: TaskFact) {
-    const start = "agentStart" in fact;
-    return change("observe", { leased: start, drained: !start }, (draft) => {
+    return change("observe", { drained: true }, (draft) => {
       const index = find(draft, ref);
       const task = draft.tasks[index]!;
       const lifecycle = task.lifecycle;
@@ -492,17 +488,6 @@ export function fakeRegistry(options: FakeOptions = {}): FakeRegistry {
           move(draft, index, "completed");
       } else if ("conversation" in fact) {
         draft.urls.set(ref.taskId, fact.conversation);
-      } else if ("agentStart" in fact) {
-        if (
-          draft.tasks.some(
-            (other) => other.taskId !== ref.taskId && pending(other.agent),
-          )
-        )
-          refuse("AGENT_ALREADY_RUNNING");
-        if (task.agent?.phase === "outcome_unknown")
-          refuse("AGENT_ASSIGNMENT_OUTCOME_UNKNOWN");
-        if (pending(task.agent)) refuse("AGENT_ALREADY_RUNNING");
-        patch(draft, index, { agent: fact.agentStart });
       } else if ("agent" in fact) {
         if (fact.agent !== null || task.agent !== undefined)
           patch(draft, index, { agent: fact.agent });
@@ -815,7 +800,6 @@ export function remoteOwner(
     selectionMoved: () => undefined,
     publishTasksState: () => undefined,
     turnMark: () => 0,
-    agentStartRolledBack: async () => undefined,
     ...options.ports,
   });
   return { owner, registry: go.registry, go };

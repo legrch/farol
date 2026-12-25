@@ -122,7 +122,7 @@ async function run() {
     chatGptWindowPresentationOption: () => ({}),
     applyLayout: none,
     initializeLiveTaskState: nothing,
-    recoverProductAgentExpiry: nothing,
+    recoverAgentRecord: nothing,
     installIpc: none,
     installApplicationMenu: none,
     nativeMenuBarEnabled: no,

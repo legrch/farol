@@ -6,7 +6,6 @@ import {
   containsLexically,
   isCanonicalAbsolutePath,
   isWithin,
-  relativeBelow,
 } from "./within";
 
 // Rows are [root, candidate, exact, comparable]: `exact` is what a grant may
@@ -47,14 +46,5 @@ describe("containment", () => {
     }
     expect(isCanonicalAbsolutePath("/")).toBe(true);
     expect(isCanonicalAbsolutePath("/a/b")).toBe(true);
-  });
-
-  it("slices the part below a root, including the filesystem root", () => {
-    expect(relativeBelow("/", "/")).toBe(".");
-    expect(relativeBelow("/", "/a/b")).toBe("a/b");
-    expect(relativeBelow("/a", "/a")).toBe(".");
-    expect(relativeBelow("/a", "/a/b/c")).toBe("b/c");
-    expect(relativeBelow("/a", "/ab")).toBeNull();
-    expect(relativeBelow("/a/b", "/a")).toBeNull();
   });
 });

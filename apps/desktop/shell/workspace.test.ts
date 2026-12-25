@@ -1,7 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { GoSettingsListWorkspace } from "../configuration/directory";
-import type { ProductSettings } from "../../../src/pkg/product-settings/contract";
 import { createShellWorkspace, type ShellWorkspacePorts } from "./workspace";
 import { fakeOperationsLog } from "../../../tests/support/operations-log";
 
@@ -21,11 +19,9 @@ function fixture() {
   const state = {
     window: null as object | null,
     core: null as object | null,
-    compiled: null as unknown,
     env: {} as Record<string, string | undefined>,
   };
   const facts = { changed: vi.fn(async () => true) };
-  const nativeWorkspace = { execute: vi.fn() };
   const dialog = {
     showOpenDialog: vi.fn(async () => ({
       canceled: true,
@@ -39,15 +35,13 @@ function fixture() {
     configurationFailure: (error: string) => ({ ok: false, error }),
     facts: vi.fn(() => facts),
     desktopGoCore: () => state.core,
-    compiledGoCore: () => state.compiled,
-    nativeWorkspace,
     window: () => state.window,
     dialog,
     discoverExecutables: vi.fn(),
     env: state.env,
   };
   const shell = createShellWorkspace(ports as unknown as ShellWorkspacePorts);
-  return { state, ports, dialog, nativeWorkspace, shell };
+  return { state, ports, dialog, shell };
 }
 
 const workspace = {
@@ -103,16 +97,6 @@ describe("shell workspace owners", () => {
       "notes.md",
     );
     expect(dialog.showOpenDialog).not.toHaveBeenCalled();
-  });
-
-  it("reads the compiled declaration and the Go core at the call", async () => {
-    const { shell, state, nativeWorkspace } = fixture();
-    const settings = { computer: { generation: 1 } } as ProductSettings;
-    expect(shell.codexAgentCheckWorkspace(settings)).toBe(nativeWorkspace);
-    state.compiled = {};
-    expect(shell.codexAgentCheckWorkspace(settings)).toBeInstanceOf(
-      GoSettingsListWorkspace,
-    );
   });
 
   it("maps failures through the configuration failure it was given", async () => {

@@ -7357,7 +7357,6 @@
           "type": "TaskRegistryConversation",
           "optional": true
         },
-        "agentStart": { "type": "TaskRegistryAgent", "optional": true },
         "agent": { "type": "TaskRegistryAgentReport", "optional": true },
         "context": { "type": "TaskRegistryContextReport", "optional": true }
       }
@@ -7403,7 +7402,6 @@
             "pin",
             "close",
             "cancel",
-            "agent",
             "thread"
           ]
         },

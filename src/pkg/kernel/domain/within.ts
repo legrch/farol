@@ -65,11 +65,3 @@ export function comparableWithin(root: string, candidate: string): boolean {
   }
   return comparableContainsLexically(root, candidate);
 }
-
-// The part of `candidate` below `root`, or "." for the root itself. Slicing
-// `root.length + 1` is wrong for `/`, whose own trailing slash is its prefix.
-export function relativeBelow(root: string, candidate: string): string | null {
-  if (candidate === root) return ".";
-  if (!containsLexically(root, candidate)) return null;
-  return candidate.slice(root === "/" ? 1 : root.length + 1);
-}

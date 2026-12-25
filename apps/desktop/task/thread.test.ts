@@ -3,7 +3,6 @@ import { scriptedLink } from "../../../tests/support/link";
 import type { ContextLink, ContextSessionCallbacks } from "../bridge/session";
 import type { ChatSessionAsk } from "../bridge/wire";
 import { TaskMutationGate } from "./gate";
-import { agentCells } from "../host/state";
 import { assembleTaskThread, type ThreadAssemblyPorts } from "./thread";
 
 // The thread side over fake owners: building it starts nothing, and each
@@ -52,7 +51,6 @@ function fixture(owner: object = {}) {
     liveTaskRegistry: { get: () => null },
     liveTaskRoutes: new Map([["task", route]]),
     liveTaskConversationUrls: new Map(),
-    agent: agentCells(),
     callerRelay,
     connectRouteTurns,
     connectContextSession,
@@ -102,7 +100,6 @@ describe("task thread assembly", () => {
     ).resolves.toEqual({
       ok: true,
       contextDeletion: "deleted",
-      agentInput: "removed",
     });
     expect(sessions).toHaveLength(1);
   });

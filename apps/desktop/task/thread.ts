@@ -4,7 +4,6 @@ import type { TaskOwner } from "./owner";
 import { startRouteBRuntime } from "../runtime/route";
 import { createRouteBTaskLifecycle } from "../runtime/lifecycle";
 import type { TaskMutationGate } from "./gate";
-import type { agentCells } from "../host/state";
 import { createContextHost, type ContextHostPorts } from "./context";
 import { createRouteTurns, type RouteTurnsPorts } from "./turns";
 
@@ -39,7 +38,6 @@ export type ThreadAssemblyPorts = Pick<
     tasksLoaded: () => boolean;
     writable: () => boolean;
     liveTaskRoutes: Map<string, ChatGptRoute>;
-    agent: ReturnType<typeof agentCells>;
     admissionReady: () => boolean;
   }>;
 
@@ -52,7 +50,6 @@ export function assembleTaskThread(ports: ThreadAssemblyPorts) {
     owner,
     tasksLoaded,
     liveTaskRoutes,
-    agent,
     publishTasksState,
     openLiveTaskSurface,
     createLiveChatGptRoute,
@@ -73,9 +70,6 @@ export function assembleTaskThread(ports: ThreadAssemblyPorts) {
     holdMutations: () => taskMutations.tryEnter(),
     admissionReady: ports.admissionReady,
     openTask: (threadId, claim) => contextHost.openRouteBTask(threadId, claim),
-    removeAgentInput: async (taskId) => {
-      await agent.store.get()?.remove(taskId);
-    },
     removeTask: (taskId) => {
       const task = owner.ref(taskId);
       return task

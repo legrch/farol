@@ -323,7 +323,7 @@ describe("configuration dispatch", () => {
       expect(f.configurationFailure).not.toHaveBeenCalled();
     });
 
-    it.each(["host.run-codex-smoke", "host.run-codex-agent-check"])(
+    it.each(["host.run-codex-smoke"])(
       "refuses the retired %s before any host owner is reached",
       async (kind) => {
         const f = build();
@@ -526,9 +526,7 @@ describe("configuration dispatch", () => {
       );
       const routed = routes.flatMap(([, , labels]) => labels);
       expect(new Set(routed).size).toBe(routed.length);
-      expect([...named].sort()).toEqual(
-        [...routed, "host.run-codex-agent-check"].sort(),
-      );
+      expect([...named].sort()).toEqual([...routed].sort());
     });
 
     it("yields the original refusal for a kind no case names", async () => {

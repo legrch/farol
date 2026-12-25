@@ -308,7 +308,7 @@ export async function launch(mac: Machine) {
     chatGptWindowPresentationOption: () => ({}),
     applyLayout: none,
     initializeLiveTaskState: nothing,
-    recoverProductAgentExpiry: nothing,
+    recoverAgentRecord: nothing,
     installIpc: none,
     installApplicationMenu: none,
     nativeMenuBarEnabled: no,

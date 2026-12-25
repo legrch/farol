@@ -7,17 +7,12 @@ import type {
 import { taskSteps, type RegistryAnswer, type TaskOwner } from "../task/owner";
 
 export type TaskContextDeletion = "deleted" | "failed" | "none";
-export type AgentInputRemoval = "removed" | "failed";
 
 // A close either did not happen, or it happened and reports what became of
 // the private state it then removed: a deletion that failed is named, never
 // folded into an unqualified success.
 export type TaskCloseResult =
-  | Readonly<{
-      ok: true;
-      contextDeletion: TaskContextDeletion;
-      agentInput: AgentInputRemoval;
-    }>
+  | Readonly<{ ok: true; contextDeletion: TaskContextDeletion }>
   | Readonly<{
       ok: false;
       code: TaskCloseRefusal;
@@ -72,7 +67,6 @@ export type RouteBTaskLifecyclePorts = Readonly<{
     threadId: string,
     claim: RouteBTaskClaim,
   ): Promise<RouteBSurfaceAdmission>;
-  removeAgentInput(taskId: string): Promise<void>;
   // Removes the task and saves that; anything but `done` keeps it.
   removeTask(taskId: string): Promise<RegistryAnswer<null>>;
   deleteContext(taskId: string): Promise<TaskContextDeletion>;
@@ -81,12 +75,7 @@ export type RouteBTaskLifecyclePorts = Readonly<{
 
 export type RouteBTaskLifecycle = Readonly<{
   admit(threadId: string): Promise<RouteBTaskAdmission>;
-  // `admitted` is called once, before the first step of a close that goes on.
-  close(
-    taskId: string,
-    desktop: TaskCloseFacts,
-    admitted?: () => void,
-  ): Promise<TaskCloseResult>;
+  close(taskId: string, desktop: TaskCloseFacts): Promise<TaskCloseResult>;
   closing(taskId: string): boolean;
   // Null with no close of the task under way; else whether it goes on, answered
   // once Go has judged it.
@@ -131,13 +120,6 @@ export function createRouteBTaskLifecycle(
     steps: readonly string[],
   ): Promise<string | null> => {
     for (const step of steps) {
-      if (step === "input") {
-        try {
-          await ports.removeAgentInput(threadId);
-        } catch {
-          return "TASK_CONTEXT_RESIDUE";
-        }
-      }
       if (
         step === "context" &&
         (await ports.deleteContext(threadId)) === "failed"
@@ -169,9 +151,7 @@ export function createRouteBTaskLifecycle(
         });
         // Whatever was judged, nothing private is cleared under an open page,
         // without the mutation or of a task that is held.
-        const clearing =
-          judged.ok &&
-          (judged.steps.includes("input") || judged.steps.includes("context"));
+        const clearing = judged.ok && judged.steps.includes("context");
         if (clearing && (held === null || ports.holdsTask(threadId))) {
           code = "TASK_STATE_UNAVAILABLE";
         } else {
@@ -214,7 +194,7 @@ export function createRouteBTaskLifecycle(
         release: () => held?.release(),
       };
     },
-    close: async (taskId, desktop, admitted) => {
+    close: async (taskId, desktop) => {
       // A turn, summary or held initial request of this task's thread is
       // using its private context right now, or another close is under way.
       const busy = closing.has(taskId) || ports.owns(taskId);
@@ -240,8 +220,6 @@ export function createRouteBTaskLifecycle(
         if (!judged.ok) {
           return { ok: false, code: judged.code as TaskCloseRefusal };
         }
-        admitted?.();
-        let agentInput: AgentInputRemoval = "removed";
         let contextDeletion: TaskContextDeletion = "none";
         let removed = false;
         for (const step of judged.steps) {
@@ -268,19 +246,12 @@ export function createRouteBTaskLifecycle(
           }
           // What fails from here on leaves private state of a task that is
           // already gone, and is named.
-          if (step === "input") {
-            try {
-              await ports.removeAgentInput(taskId);
-            } catch {
-              agentInput = "failed";
-            }
-          }
           if (step === "context") {
             contextDeletion = await ports.deleteContext(taskId);
           }
           if (step === "route") ports.disposeRoute(taskId);
         }
-        return { ok: true, contextDeletion, agentInput };
+        return { ok: true, contextDeletion };
       } finally {
         if (!busy) {
           closing.delete(taskId);

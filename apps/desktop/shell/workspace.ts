@@ -89,9 +89,6 @@ export function createShellWorkspace(ports: ShellWorkspacePorts) {
     workspaceReadFailure: (
       ...args: Parameters<Commands["workspaceReadFailure"]>
     ) => commands().workspaceReadFailure(...args),
-    codexAgentCheckWorkspace: (
-      ...args: Parameters<Commands["codexAgentCheckWorkspace"]>
-    ) => commands().codexAgentCheckWorkspace(...args),
     operationsStore: (): OperationsStore =>
       (log ??= new OperationsStore(() => desktopGoCore()?.operationsLink)),
     openedOperationsStore: (): OperationsStore | undefined => log,

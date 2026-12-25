@@ -23,7 +23,7 @@ func TestStepsJudgesOverTheCommittedTasksAndWritesNothing(t *testing.T) {
 
 	must[*OpenResult](t)(w.s.Open(background, OpenCommand{}))
 	result := must[*StepsResult](t)(w.s.Steps(background, query))
-	want := []registry.Step{registry.RemoveStep, registry.InputStep, registry.ContextStep, registry.RouteStep}
+	want := []registry.Step{registry.RemoveStep, registry.ContextStep, registry.RouteStep}
 	if !slices.Equal(result.Steps, want) || w.disk.saves != 0 {
 		t.Fatalf("%v, saves %d", result.Steps, w.disk.saves)
 	}

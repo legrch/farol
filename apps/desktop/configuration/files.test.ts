@@ -15,7 +15,6 @@ import {
   type ApprovedProductWorkspace,
   type ProductSettings,
 } from "../../../src/pkg/product-settings/contract";
-import { GoSettingsListWorkspace } from "./directory";
 import { createWorkspaceCommands, type WorkspaceCommandPorts } from "./files";
 
 // The owner-workspace commands over real temporary directories and a fixture
@@ -117,7 +116,6 @@ type Fixture = {
   core: {
     listSettingsWorkspace: ReturnType<typeof vi.fn>;
   } | null;
-  compiledGoCore: unknown;
   window: object | null;
   dialog: { canceled: boolean; filePaths: string[] };
   env: Record<string, string | undefined>;
@@ -127,13 +125,11 @@ function build(initial: Partial<Fixture> = {}) {
   const state: Fixture = {
     settings: null,
     core: null,
-    compiledGoCore: null,
     window: {},
     dialog: { canceled: false, filePaths: [] },
     env: {},
     ...initial,
   };
-  const nativeWorkspace = { execute: vi.fn() };
   const failure = vi.fn((error: string): Failure => ({ ok: false, error }));
   const showOpenDialog = vi.fn(async () => state.dialog);
   const ports = {
@@ -148,15 +144,12 @@ function build(initial: Partial<Fixture> = {}) {
           },
     configurationFailure: failure,
     desktopGoCore: () => state.core,
-    compiledGoCore: () => state.compiledGoCore,
-    nativeWorkspace,
     window: () => state.window,
     showOpenDialog,
     env: state.env,
   } as unknown as WorkspaceCommandPorts;
   return {
     state,
-    nativeWorkspace,
     failure,
     showOpenDialog,
     commands: createWorkspaceCommands(ports),
@@ -476,18 +469,17 @@ describe("list", () => {
     });
   });
 
-  it("lists: a refused Go call never selects the legacy executor", async () => {
+  it("lists: a refused Go call is a read failure", async () => {
     const root = await scratch();
     const fake = core(root);
     fake.listSettingsWorkspace.mockRejectedValue(new Error("boom"));
-    const { commands, nativeWorkspace } = build({
+    const { commands } = build({
       core: fake,
       settings: settingsAt(root),
     });
     await expect(
       commands.listOwnerWorkspace(5, target(root), null, "."),
     ).resolves.toEqual({ ok: false, code: "WORKSPACE_READ_FAILED" });
-    expect(nativeWorkspace.execute).not.toHaveBeenCalled();
   });
 
   it("takes the Go core at the call, not at construction", async () => {
@@ -500,72 +492,5 @@ describe("list", () => {
     await expect(
       fixture.commands.listOwnerWorkspace(5, target(root), null, "."),
     ).resolves.toMatchObject({ ok: true });
-  });
-});
-
-describe("Codex agent check workspace", () => {
-  const settings = settingsOf({
-    root: "/workspace/primary",
-    generation: 7,
-    verifiedRevision: null,
-    identity: true,
-  });
-  const descriptor = {
-    workspaceId,
-    root: "/workspace/primary",
-    deniedPaths: [],
-    approvedRoot: { path: "/workspace/primary", device: "1", inode: "2" },
-  };
-  const listRequest = {
-    workspace: descriptor,
-    operation: { kind: "workspace.list", relativePath: "." },
-  } as never;
-
-  it("keeps the native workspace only for the legacy build", () => {
-    const { commands, nativeWorkspace } = build({ compiledGoCore: null });
-    expect(commands.codexAgentCheckWorkspace(settings)).toBe(nativeWorkspace);
-  });
-
-  it("lists through the Go settings list in a Go build, at the check's generation", async () => {
-    const core = {
-      listSettingsWorkspace: vi.fn(async () => ({
-        root: { path: "/workspace/primary", device: "1", inode: "2" },
-        entries: ["a"],
-        truncated: true,
-      })),
-    };
-    const fixture = build({
-      compiledGoCore: { go: true },
-      core,
-      settings,
-    });
-    const chosen = fixture.commands.codexAgentCheckWorkspace(settings);
-    expect(chosen).toBeInstanceOf(GoSettingsListWorkspace);
-    expect(chosen).not.toBe(fixture.nativeWorkspace);
-    await expect(chosen.execute(listRequest)).resolves.toEqual({
-      ok: true,
-      value: { kind: "workspace.entries", entries: ["a"], truncated: true },
-    });
-    expect(core.listSettingsWorkspace).toHaveBeenCalledWith(
-      7,
-      workspaceId,
-      ".",
-    );
-    expect(fixture.nativeWorkspace.execute).not.toHaveBeenCalled();
-  });
-
-  it("fails the list with a closed refusal and never reaches the native workspace", async () => {
-    const fixture = build({
-      compiledGoCore: { go: true },
-      core: null,
-      settings,
-    });
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    const chosen = fixture.commands.codexAgentCheckWorkspace(settings);
-    await expect(chosen.execute(listRequest)).resolves.toEqual({
-      ok: false,
-      error: { code: "WORKSPACE_HELPER_FAILED", retry: "never" },
-    });
-    expect(fixture.nativeWorkspace.execute).not.toHaveBeenCalled();
   });
 });

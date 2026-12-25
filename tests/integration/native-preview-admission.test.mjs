@@ -1111,15 +1111,13 @@ describe("hidden disposable Setup admission", () => {
       }
     },
   );
-  it.each(["FAROL_MODEL_ENABLED", "FAROL_BACKED_PRODUCT_AGENT_ENABLED"])(
+  it.each(["FAROL_MODEL_ENABLED"])(
     "refuses an enabled %s source gate",
     async (gate) => {
       const selected = await selection();
       vi.resetModules();
       vi.doMock("../../apps/desktop/host/features.ts", () => ({
         FAROL_MODEL_ENABLED: gate === "FAROL_MODEL_ENABLED",
-        FAROL_BACKED_PRODUCT_AGENT_ENABLED:
-          gate === "FAROL_BACKED_PRODUCT_AGENT_ENABLED",
       }));
       try {
         const guarded = await import("../e2e/native-preview-admission.mjs");

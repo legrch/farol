@@ -629,10 +629,10 @@ it("R25 R26 R29 task input/caret/composition survive unchanged host layout", asy
     c.navigate({ area: "chatgpt", taskId: "task-1" });
     c.overlay("task");
   });
-  const input = host.querySelector<HTMLTextAreaElement>("#agent-objective")!;
+  const input = host.querySelector<HTMLInputElement>("#task-label")!;
   await act(async () => {
     const setter = Object.getOwnPropertyDescriptor(
-      HTMLTextAreaElement.prototype,
+      HTMLInputElement.prototype,
       "value",
     )!.set!;
     setter.call(input, "folder inventory");
@@ -652,9 +652,8 @@ it("R25 R26 R29 task input/caret/composition survive unchanged host layout", asy
       overlay: "none",
     }),
   );
-  expect(host.querySelector("#agent-objective")).toBe(input);
+  expect(host.querySelector("#task-label")).toBe(input);
   expect(input.value).toBe("folder inventory");
-  expect(button(host, "Run Agent").disabled).toBe(true);
   expect(input.selectionStart).toBe(6);
   expect(c.getSnapshot().overlay).toBe("task");
   expect(f.api.task).not.toHaveBeenCalled();
@@ -1327,22 +1326,9 @@ it("R13 R14 R23 disconnected and incompatible displays retain inspection and cla
     kind: "chatgpt.open-browser",
   });
 });
-it("R16 R25 R27 R28 task actions and assignment scope survive panels without restoring old authority", async () => {
+it("R16 R27 the task panel's actions name its own chat", async () => {
   const { host, c, f } = await mount();
-  const data = bootstrap();
-  data.configuration.settings.computer.workspaces = [
-    {
-      workspaceId: "22222222-2222-4222-8222-222222222222",
-      label: "Project",
-      root: "/approved/project",
-      access: "read",
-      excludedPaths: [],
-      rootIdentity: { device: "1", inode: "2" },
-    },
-  ];
-  vi.mocked(f.api.bootstrap).mockResolvedValue(data);
   await act(async () => {
-    await c.refresh();
     f.emit("tasks", {
       revision: 1,
       tasks: [{ ...task(), lifecycle: "running" }],
@@ -1350,24 +1336,14 @@ it("R16 R25 R27 R28 task actions and assignment scope survive panels without res
     c.navigate({ area: "chatgpt", taskId: "task-1" });
     c.overlay("task");
   });
-  const edit = async (selector: string, value: string, event = "input") =>
-    act(async () => {
-      const input = host.querySelector<
-        HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
-      >(selector)!;
-      const prototype =
-        input instanceof HTMLTextAreaElement
-          ? HTMLTextAreaElement.prototype
-          : input instanceof HTMLSelectElement
-            ? HTMLSelectElement.prototype
-            : HTMLInputElement.prototype;
-      Object.getOwnPropertyDescriptor(prototype, "value")!.set!.call(
-        input,
-        value,
-      );
-      input.dispatchEvent(new Event(event, { bubbles: true }));
-    });
-  await edit("#task-label", "Renamed");
+  await act(async () => {
+    const input = host.querySelector<HTMLInputElement>("#task-label")!;
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )!.set!.call(input, "Renamed");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
   for (const label of ["Rename", "Pin", "Cancel work", "Close chat"])
     await act(async () => button(host, label).click());
   expect(f.api.task).toHaveBeenCalledWith({
@@ -1379,54 +1355,6 @@ it("R16 R25 R27 R28 task actions and assignment scope survive panels without res
     kind: "task.cancel",
     taskId: "task-1",
   });
-  await edit("#agent-objective", "Inventory the source files");
-  await edit("#agent-scope", "subtree", "change");
-  await edit("#agent-subtree", "../outside");
-  await edit("#agent-exclusions", "private");
-  await act(async () => button(host, "Run Agent").click());
-  expect(host.textContent).toContain("Review the relative paths");
-  await edit("#agent-subtree", "src");
-  await act(async () => button(host, "Run Agent").click());
-  expect(f.api.task).toHaveBeenCalledWith(
-    expect.objectContaining({
-      kind: "task.start-agent",
-      scope: {
-        mode: "subtree",
-        relativeRoot: "src",
-        excludedPaths: ["private"],
-      },
-    }),
-  );
-  await edit("#agent-scope", "exact", "change");
-  await edit("#agent-paths", "src/a.ts\nsrc/b.ts");
-  await act(async () => button(host, "Run Agent").click());
-  expect(f.api.task).toHaveBeenCalledWith(
-    expect.objectContaining({
-      scope: { mode: "exact", relativePaths: ["src/a.ts", "src/b.ts"] },
-    }),
-  );
-  await act(async () => {
-    c.overlay("none");
-    c.overlay("task");
-  });
-  expect(
-    host.querySelector<HTMLTextAreaElement>("#agent-objective")?.value,
-  ).toBe("Inventory the source files");
-  const changed = bootstrap();
-  changed.configuration.settings.computer.workspaces =
-    data.configuration.settings.computer.workspaces;
-  changed.configuration.settings.computer.generation = 2;
-  changed.configuration.settings.revision = 2;
-  vi.mocked(f.api.bootstrap).mockResolvedValue(changed);
-  await act(async () => c.refresh());
-  expect(button(host, "Run Agent").disabled).toBe(true);
-  await act(async () => button(host, "Review current authority").click());
-  expect(button(host, "Run Agent").disabled).toBe(false);
-  await edit(
-    "#agent-workspace",
-    "22222222-2222-4222-8222-222222222222",
-    "change",
-  );
 });
 it("R29 R34 Enter navigation prevents browser activation of the restored search trigger", async () => {
   const { host, c } = await mount();
@@ -1495,18 +1423,6 @@ it("Goal17 retained ChatGPT navigation has no shell launcher and preserves draft
     c.navigate({ area: "chatgpt", taskId: "task-1" });
     f.emit("route", { state: "loaded" });
   });
-  c.draft.capture(
-    "task-1",
-    {
-      mode: "workspace",
-      objective: "Retain this task draft",
-      subtree: "",
-      paths: "",
-      exclusions: "",
-    },
-    null,
-  );
-  const draft = c.draft.restore("task-1");
   c.conversationDraft.capture("retained-conversation", "Unsent text", 2, 5);
   const conversation = c.conversationDraft.read("retained-conversation");
   const configuration = c.getSnapshot().configuration;
@@ -1525,8 +1441,6 @@ it("Goal17 retained ChatGPT navigation has no shell launcher and preserves draft
     );
     expect(host.querySelector("main")?.textContent).not.toContain("Sign in");
     expect(c.getSnapshot().destination.taskId).toBe("task-1");
-    expect(c.draft.restore("task-1")).toBe(draft);
-    expect(draft?.objective).toBe("Retain this task draft");
     expect(c.conversationDraft.read("retained-conversation")).toBe(
       conversation,
     );

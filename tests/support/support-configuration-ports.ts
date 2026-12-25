@@ -28,7 +28,6 @@ const defaults: ConfigurationSupportPorts = {
   buildIdentity: trap("buildIdentity"),
   runtimeState: fn("runtimeState"),
   runtime: fn("runtime"),
-  productAgentCapabilityAvailable: fn("productAgentCapabilityAvailable"),
   // It reaches no state: a report that knows of no fault.
   hostFacts: () => ({}),
   routeBRuntime: fn("routeBRuntime"),

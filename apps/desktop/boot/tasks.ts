@@ -1,5 +1,4 @@
-import { app, dialog } from "electron";
-import path from "node:path";
+import { dialog } from "electron";
 import { discoverExecutables } from "../host/discovery";
 import type { DesktopAdmission } from "../host/admission";
 import { createShellWorkspace } from "../shell/workspace";
@@ -7,9 +6,8 @@ import { assembleTasks, type TaskAssemblyPorts } from "../task/assembly";
 import type { AuthorityStep } from "./authority";
 import type { DesktopBase } from "./base";
 
-// The workspace adapter, the task state and its hosts, and the owner's
-// workspace commands. Everything named in `later` is built after this step and
-// read only when a call runs.
+// The task state and its hosts, and the owner's workspace commands. Everything
+// named in `later` is built after this step and read only when a call runs.
 
 export type TaskStepPorts = Pick<
   TaskAssemblyPorts,
@@ -20,14 +18,9 @@ export type TaskStepPorts = Pick<
   | "publishTaskSurfaceStatus"
   | "chatGptWindowPresentationOption"
   | "liveChatGptSurfaceFactory"
-  | "codexHostRuntimeRoot"
-  | "codexHostProcessHomePath"
-  | "codexHostHomeOption"
 > &
   Readonly<{
     desktopAdmission: () => DesktopAdmission;
-    /** The directory the installed update host says resources are read from. */
-    resourceDirectory: () => string;
   }>;
 
 export function composeTasks(
@@ -35,32 +28,23 @@ export function composeTasks(
   done: AuthorityStep,
   later: TaskStepPorts,
 ) {
-  const { cells, parts } = base;
+  const { cells } = base;
   const {
-    buildIdentity,
     runtimeEnvironment,
     activeDesktopIdentity,
     displayProductName,
-    statePaths,
     demoMode,
     expectedTasks,
   } = base.environment;
-  const nativeWorkspace = parts.createNativeWorkspace(() =>
-    path.join(later.resourceDirectory(), "computer-safe-open.py"),
-  );
   // The task state and its hosts; see apps/desktop/task/assembly.ts.
   const tasks = assembleTasks({
     desktopGoCore: cells.desk.goCore.get,
-    agent: cells.agent,
     env: process.env,
-    statePaths,
     demoMode,
     expectedTasks,
     activeDesktopIdentity,
     displayProductName,
     runtimeEnvironment,
-    buildIdentity,
-    nativeWorkspace,
     contextOwnerId: base.contextOwnerId,
     contextProviderProfileId: base.contextProviderProfileId,
     contextModel: base.contextModel,
@@ -69,9 +53,7 @@ export function composeTasks(
     chatGptHomeUrl: cells.chat.homeUrl.get,
     chatGptE2eOrigin: cells.chat.e2eOrigin.get,
     chatGptRoute: cells.chat.route.get,
-    configuration: cells.desk.configuration.get,
     desktopAdmission: later.desktopAdmission,
-    authority: () => done.desktopAuthority,
     agentChanged: () => void done.desktopFacts.changed(),
     operationsStore: () => workspaces.operationsStore(),
     selectedTaskId: cells.surface.selectedTaskId.get,
@@ -87,14 +69,6 @@ export function composeTasks(
     chatGptWindowPresentationOption: later.chatGptWindowPresentationOption,
     liveChatGptSurfaceFactory: later.liveChatGptSurfaceFactory,
     chatGptTaskAdmissionReady: base.chatGptTaskAdmissionReady,
-    tempPath: () => app.getPath("temp"),
-    codexHostRuntimeRoot: later.codexHostRuntimeRoot,
-    codexHostProcessHomePath: later.codexHostProcessHomePath,
-    codexHostHomeOption: later.codexHostHomeOption,
-    CodexNativeAgentHost: parts.CodexNativeAgentHost,
-    PrivateAssignmentStore: parts.PrivateAssignmentStore,
-    CancelAgentAssignment: parts.CancelAgentAssignment,
-    AcknowledgeAgentResult: parts.AcknowledgeAgentResult,
   });
   // The owner's workspace dialogs and commands and the operations log. Every
   // port that names a later declaration is a getter, read on first use.
@@ -103,8 +77,6 @@ export function composeTasks(
     configurationFailure: base.configurationFailure,
     facts: () => done.desktopFacts,
     desktopGoCore: cells.desk.goCore.get,
-    compiledGoCore: () => base.declarations.compiledGoCore,
-    nativeWorkspace,
     window: cells.view.window.get,
     dialog,
     discoverExecutables,
@@ -112,7 +84,6 @@ export function composeTasks(
   });
 
   return {
-    nativeWorkspace,
     ...tasks,
     ...workspaces,
   };

@@ -43,8 +43,6 @@ describe("desktopStatePaths", () => {
       modelEndpoint: `${p}/model-endpoint`,
       codexHostProbe: `${s}/codex-host-probe`,
       codexHostRuntime: `${s}/codex-host-runtime`,
-      codexAgentAssignments: `${s}/native-agent-assignments`,
-      productAgentInputs: `${s}/product-agent-inputs`,
       workspaceMutations: `${s}/workspace-mutations`,
       callerRelay: `/var/folders/t/farol-relay-${relay}`,
     });

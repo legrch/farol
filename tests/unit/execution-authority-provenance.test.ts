@@ -11,8 +11,7 @@ import {
 // How a path denial reports the provenance of the restriction that denied
 // it. `deriveTaskGrant` and `narrowTaskGrant` never produce "unknown", so
 // the participants here are built by hand, the way an authority
-// reconstructed from an external record is (see
-// `task/probe.ts`'s `participant()`).
+// reconstructed from an external record is.
 
 function participant(
   input: Readonly<{

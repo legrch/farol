@@ -66,9 +66,8 @@ export type WorkspaceScope = SubtreeWorkspaceScope | ExactWorkspaceScope;
 
 // "unknown" is never produced by this module: `deriveTaskGrant` and
 // `narrowTaskGrant` below always stamp a concrete source. It exists so an
-// authority reconstructed from an external record that predates provenance
-// (see `task/probe.ts`'s `participant()`) can say so
-// honestly instead of being coerced into looking like an ordinary grant.
+// authority reconstructed from an external record that predates provenance can
+// say so honestly instead of being coerced into looking like an ordinary grant.
 export type WorkspaceRestrictionSource =
   "task-grant" | "owner-restriction" | "unknown";
 export type ExclusionRestrictionSource =

@@ -32,6 +32,7 @@ import { goCoreExecutable, RuledConfigurationService } from "../support/rules";
 import { scriptedSupportPorts } from "../support/support-configuration-ports";
 import { supportHostFacts } from "../../apps/desktop/configuration/facts";
 import { SecureMcpConnectorRuntime } from "../../apps/desktop/connector/remote";
+import { storedAgentVerification } from "../fixtures/agent-verification";
 import { SYNTHETIC_ROOT_IDENTITY } from "../fixtures/root-identity";
 
 const roots: string[] = [];
@@ -168,7 +169,6 @@ async function scene(
       buildIdentity,
       runtimeState: () => "ready",
       runtime: () => ({ identity: "farol-runtime" }),
-      productAgentCapabilityAvailable: () => false,
       routeBRuntime: () => null,
       taskSurfaceFailures: new Map(),
       hostFacts,
@@ -271,27 +271,25 @@ describe("content-free support export", () => {
       ...host,
       model: "gpt-6-astra",
     });
-    await configuration.recordCodexAgentVerification({
-      ...host,
-      model: "gpt-6-astra",
-      workspaceId: workspace.workspaceId,
-      // Native-agent evidence must qualify the generation the identity
-      // binding produced.
-      computerGeneration: verified.snapshot.settings.computer.generation,
-      transport: "codex-native-agent/spawn-prompt-sha256-v1",
-      authorityRole: "critic",
-      hostRole: "HOST-ROLE-CANARY",
-      delegationDigest: "f".repeat(64),
-      parentThreadSha256: "1".repeat(64),
-      childThreadSha256: "2".repeat(64),
-      boundedRunning: true,
-      modelTurnsSubmitted: 1,
-      fallbackAllowed: false,
-      descendantCount: 0,
-      resultRefProtocol: "codex-app-server",
-      resultRetention: "durable",
-      parentDelivery: "acknowledged",
-      workspaceEnforcement: "verified",
+    // The proof an earlier version stored: nothing writes one any more.
+    const checked = configuration.snapshot();
+    if (checked.status !== "ready") throw new Error("settings missing");
+    await configuration.seed({
+      ...checked.settings,
+      nativeHosts: {
+        ...checked.settings.nativeHosts,
+        codex: {
+          ...checked.settings.nativeHosts.codex!,
+          agentVerification: storedAgentVerification({
+            ...host,
+            workspaceId: workspace.workspaceId,
+            // Native-agent evidence must qualify the generation the identity
+            // binding produced.
+            computerGeneration: verified.snapshot.settings.computer.generation,
+            hostRole: "HOST-ROLE-CANARY",
+          }),
+        },
+      },
     });
     store.setWorkspaceLabels([workspace]);
     store.record(

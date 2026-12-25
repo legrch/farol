@@ -2,11 +2,7 @@ import type { SetupCompletionContext } from "../../../src/ui/setup-completion";
 import type { SecureMcpConnectorRuntime } from "../connector/remote";
 import type { ChatGptTaskJournalRecord } from "../../../src/apps/desktop/chatgpt/record";
 import type { ChatGptSignInOutcomeDiagnostic } from "../../../src/apps/desktop/chatgpt/route";
-import type { PrivateProductAgentStore } from "../task/inputs";
-import type { ProductTaskCommandResult } from "../../../src/modules/chat/contract/product-task";
 import type { PendingChatGptReadonlyTask } from "../configuration/chatgpt";
-import type { ActiveCodexAgentCheck } from "../configuration/host";
-import type { ProductAgentSession } from "../task/ports";
 import type { QuitTrace, QuitTracePhase } from "../quit/trace";
 import type { RuntimeReady } from "../runtime/start";
 import type { EngineState } from "../../../src/pkg/ipc/runtime";
@@ -117,16 +113,6 @@ export function recoveryCells() {
     deepTests: createCell<readonly ChatGptTaskJournalRecord[]>([]),
     /** False until the recorded deep tests were read back successfully. */
     deepTestsReady: createCell(false),
-  };
-}
-
-/** The Codex agent's owners; Quit takes the three that hold a process. */
-export function agentCells() {
-  return {
-    store: createCell<PrivateProductAgentStore | null>(null),
-    check: createSlot<ActiveCodexAgentCheck>(),
-    session: createSlot<ProductAgentSession<ProductTaskCommandResult>>(),
-    expiry: createSlot<Readonly<{ taskId: string; timer: NodeJS.Timeout }>>(),
   };
 }
 
@@ -257,7 +243,6 @@ export function hostCells(selectedTaskId: string) {
     chat: chatHostCells(),
     desk: desktopCells(),
     work: workspaceCells(),
-    agent: agentCells(),
     chatTask: chatTaskCells(),
     connector: connectorCells(),
     recovery: recoveryCells(),

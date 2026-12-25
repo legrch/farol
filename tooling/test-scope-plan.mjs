@@ -46,13 +46,11 @@ export const integrationUnitFiles = Object.freeze([
   "apps/desktop/host/build.test.ts",
   "apps/desktop/host/peer.test.ts",
   "apps/desktop/operations/interrupted.test.ts",
-  "apps/desktop/task/probe.test.ts",
   "apps/desktop/provider/process.test.ts",
   "apps/desktop/provider/chatgpt.test.ts",
   "apps/desktop/provider/contract.test.ts",
   "apps/desktop/provider/probe.test.ts",
   "apps/desktop/model/block.test.ts",
-  "apps/desktop/task/inputs.test.ts",
   "apps/desktop/provider/owner.test.ts",
   "apps/desktop/runtime/check.test.ts",
   "apps/desktop/runtime/route.test.ts",
@@ -103,7 +101,6 @@ export const unitIntegrationFiles = Object.freeze([
   "tests/integration/owner-fixture-supervisor.test.mjs",
 ]);
 export const fastIntegrationFiles = Object.freeze([
-  "tests/integration/agent-delivery.test.ts",
   "tests/unit/codex-caller-relay.test.ts",
 ]);
 // One file that kills an update at every step: minutes alone, so it would take

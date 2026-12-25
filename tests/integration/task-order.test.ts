@@ -79,7 +79,7 @@ async function outcome(command: string, facts: Facts): Promise<string> {
     });
     return /^[A-Z_]+$/.test(answer)
       ? { status: "refused", code: answer }
-      : { status: "done", value: orderSteps(query.command, answer) };
+      : { status: "done", value: orderSteps(answer) };
   };
   const gate = new TaskMutationGate();
   if (facts.pending === "1") gate.tryEnter();
@@ -94,7 +94,6 @@ async function outcome(command: string, facts: Facts): Promise<string> {
     holdMutations: () => gate.tryEnter(),
     admissionReady: () => facts.ready === "1",
     openTask: async () => ({ ok: true, surface: {} as never }),
-    removeAgentInput: async () => void reached.push("input"),
     removeTask: async () => {
       reached.push("close");
       return held
@@ -148,7 +147,6 @@ async function outcome(command: string, facts: Facts): Promise<string> {
     pin: { kind: "task.pin", taskId, pinned: true },
     close: { kind: "task.close", taskId },
     cancel: { kind: "task.cancel", taskId },
-    agent: { kind: "task.rejoin-agent", taskId },
   }[command] ?? { kind };
   const route = {
     setTitle: () => undefined,
@@ -207,10 +205,6 @@ async function outcome(command: string, facts: Facts): Promise<string> {
     setSection: () => undefined,
     setShellOverlay: () => undefined,
     setSetupOpen: () => undefined,
-    productAgentEnabled: false,
-    activeProductAgentSession: () => null,
-    persistedProductAgentExpiry: () => null,
-    setPersistedProductAgentExpiry: () => undefined,
     chatGptRoute: () => (facts.page === "1" ? {} : null),
     routeBTaskLifecycle: lifecycle,
     applyLayout: () => undefined,
@@ -222,15 +216,14 @@ async function outcome(command: string, facts: Facts): Promise<string> {
     },
     chatGptTaskAdmissionReady: () => facts.ready === "1",
     createLiveChatGptRoute: () => route,
-    cancelProductAgentTask: async () => {
+    recordAgentUnknown: async () => {
       reached.push("agent");
-      return "done";
+      return done;
     },
   } as unknown as TaskCommandsPorts<string>;
   const result = await createTaskCommands<string>(ports).run(request);
-  if (command === "agent") {
-    return result === "AGENT_NOT_READY" ? "pass" : result;
-  }
+  // Cancel of an earlier version's Agent: recorded, and answered as unknown.
+  if (result === "AGENT_ASSIGNMENT_OUTCOME_UNKNOWN") return reached[0]!;
   return result === "done" ? reached[0]! : result;
 }
 

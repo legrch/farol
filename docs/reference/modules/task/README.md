@@ -148,10 +148,9 @@ answer only where it is one of that command's whole plans
 sent and the tasks it holds allow. It removes nothing private before the task's
 removal is done, and clears nothing of a thread under an open page, without its
 mutation or of a task it holds. A close is named whole, so a
-core lost after the removal leaves the context reported as kept while the input
-and the route still go; a removal that is not proven stops it there. The desktop
-keeps the mutation gate, the closing threads and the order of its own start and
-rejoin of an Agent. A turn or a summary that arrives while its thread's close is
+core lost after the removal leaves the context reported as kept while the
+route still goes; a removal that is not proven stops it there. The desktop
+keeps the mutation gate and the closing threads. A turn or a summary that arrives while its thread's close is
 under way first waits for Go's judgement: where the close goes on it is refused
 as `TASK_CLOSING` before anything is read, held or recorded for it, also when the
 close has ended meanwhile; where Go refused the close it goes on as any other.
@@ -298,13 +297,10 @@ written. Its consumer is the turn service of Chat's `chat.route` methods.
 | `settle`    | no    | yes         | revision and the task              |
 | `cancel`    | no    | yes         | revision and a ticket, no write    |
 | `cancelled` | no    | yes         | revision and the task              |
-| `observe`   | \*    | \*          | revision and the task              |
+| `observe`   | no    | yes         | revision and the task              |
 | `edit`      | no    | refused     | revision and the task              |
 | `close`     | no    | refused     | revision                           |
 | `drain`     | no    | yes         | revision and what is still running |
-
-\* `observe` with `agentStart` is new work: it holds the lease and a drained
-service refuses it. Its other facts take no lease and are still recorded.
 
 A change answer carries only the changed task. A pin can reorder the list, which
 `read` shows. `close` removes the task; ending the service is not on the wire.

@@ -383,8 +383,8 @@ func TestNothingIsTouchedOrAnsweredBeforeOpen(t *testing.T) {
 			_, err := w.s.Observe(background, ObserveCommand{ID: "t", TurnID: w.turnOf("t"), Opened: &on})
 			return err
 		},
-		"agent start": func() error {
-			_, err := w.s.Observe(background, ObserveCommand{ID: "t", TurnID: w.turnOf("t"), AgentStart: &registry.AgentSummary{}})
+		"agent": func() error {
+			_, err := w.s.Observe(background, ObserveCommand{ID: "t", TurnID: w.turnOf("t"), Agent: &registry.AgentSummary{}})
 			return err
 		},
 		"edit": func() error {
