@@ -1720,7 +1720,7 @@ it("R24 checking follows recovery eligibility without offering a downgrade", asy
 });
 
 it.each([
-  "MODEL_ENDPOINT_UNAVAILABLE",
+  "MODEL_CONFIG_ROLLBACK_FAILED",
   "CHATGPT_SIGN_IN_IN_PROGRESS",
   "TASK_OPERATION_IN_PROGRESS",
   "SUPPORT_EXPORT_CANCELLED",

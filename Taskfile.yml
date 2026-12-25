@@ -153,7 +153,7 @@ tasks:
       - /usr/bin/python3 -I ./scripts/assert-owner-untouched.py -- node tooling/test-scopes.mjs --scope=integration {{.CLI_ARGS}}
 
   test:fast:
-    desc: Unit/component plus four explicit browser-free integration files
+    desc: Unit/component selection
     cmds:
       - /usr/bin/python3 -I ./scripts/assert-owner-untouched.py -- node tooling/test-scopes.mjs --scope=fast {{.CLI_ARGS}}
 

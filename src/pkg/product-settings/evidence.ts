@@ -2,10 +2,6 @@ import { z } from "zod";
 import { ReadConversationViewSchema } from "./conversation.ts";
 import { TaskModelCatalogueViewSchema } from "../owner-config/contract.ts";
 import {
-  CHATGPT_MODEL_ID,
-  FAROL_PROVIDER_ID,
-} from "../model-route/contract.ts";
-import {
   CanonicalAbsolutePathSchema,
   CanonicalTimestampSchema,
   IdentifierSchema,
@@ -170,13 +166,6 @@ export const ProductConfigurationEvidenceSchema = z.discriminatedUnion("kind", [
     executableSha256: Sha256Schema,
     schemaSha256: Sha256Schema,
     capabilities: CodexHostCapabilitiesSchema,
-  }),
-  z.strictObject({
-    kind: z.literal("host.route-b"),
-    provider: z.literal(FAROL_PROVIDER_ID),
-    model: z.literal(CHATGPT_MODEL_ID),
-    deltaCount: z.number().int().positive(),
-    observedCharacters: z.number().int().nonnegative(),
   }),
   z.strictObject({
     kind: z.literal("connector.client-probe"),
@@ -430,81 +419,8 @@ export const ProductConfigurationEvidenceSchema = z.discriminatedUnion("kind", [
     withoutCore: z.literal(true).optional(),
   }),
   z.strictObject({
-    kind: z.literal("model.status"),
-    // Never "not running": Farol reports that as a plain command failure
-    // (MODEL_ENDPOINT_UNAVAILABLE) so a caller cannot mistake a stale
-    // evidence value for the current state.
-    state: z.enum(["port_conflict", "listening", "connected"]),
-    port: z.number().int().positive().nullable(),
-    requestsServed: z.number().int().nonnegative(),
-    // On a port conflict: what the authenticated loopback identity probe
-    // found holding the port, once "Check status" has looked.
-    occupant: z.enum(["unprobed", "farol", "foreign", "vacated"]).optional(),
-  }),
-  z.strictObject({
-    kind: z.literal("model.config-preview"),
-    configPath: CanonicalAbsolutePathSchema,
-    providerBlockStatus: z.enum([
-      "noop",
-      "install",
-      "update",
-      "conflict",
-      "insecure_permissions",
-      "symlink",
-      "malformed",
-    ]),
-    providerBlockDiff: z.string().optional(),
-    // The diff never carries a bearer-token literal; this says one was
-    // replaced by the fixed placeholder.
-    providerBlockTokenRedacted: z.boolean().optional(),
-    // Set when the block declares no compaction capability, because the
-    // selected Codex is not known to take it: long threads cannot be compacted
-    // through Farol there.
-    providerBlockCompaction: z.literal("unavailable").optional(),
-    providerBlockConflicts: z
-      .array(z.strictObject({ table: z.string(), line: z.string() }))
-      .optional(),
-    providerBlockInsecureMode: z.number().int().nonnegative().optional(),
-    providerSelectionRequested: z.boolean(),
-    providerSelectionStatus: z
-      .enum(["noop", "install", "update", "conflict", "symlink", "malformed"])
-      .optional(),
-    providerSelectionDiff: z.string().optional(),
-    providerSelectionConflicts: z
-      .array(z.strictObject({ table: z.string(), line: z.string() }))
-      .optional(),
-  }),
-  z.strictObject({
-    kind: z.literal("model.config-applied"),
-    providerBlockApplied: z.boolean(),
-    providerSelectionApplied: z.boolean(),
-    restartStep: z.literal("restart_codex_to_apply"),
-    // Read-only process-table scan for the verified Codex executable at
-    // apply time: decides which restart note the control shows.
-    codexHost: z.enum(["running", "not_running", "unknown"]),
-  }),
-  z.strictObject({
     kind: z.literal("model.config-rollback"),
     providerBlockRestored: z.boolean(),
     providerSelectionRestored: z.boolean(),
-  }),
-  z.strictObject({
-    kind: z.literal("model.token-rotated"),
-    // True when the consented block carried the old literal and was
-    // rewritten in place with the new one.
-    providerBlockUpdated: z.boolean(),
-    providerBlockStatus: z.enum([
-      "noop",
-      "install",
-      "update",
-      "conflict",
-      "insecure_permissions",
-      "symlink",
-      "malformed",
-      // S35-H2-1: no managed block is installed, so none was rewritten.
-      "not_present",
-      // The rewrite that carried the new literal actually landed.
-      "applied",
-    ]),
   }),
 ]);

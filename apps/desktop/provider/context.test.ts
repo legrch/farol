@@ -4,16 +4,15 @@ import type {
   ContextSessionBridge,
   ContextSessionCallbacks,
 } from "../bridge/session";
-import type { ChatSessionAsk, ChatSessionView } from "../bridge/wire";
-import limits from "../../../tests/fixtures/handoff-limits.json";
+import type { ChatSessionView } from "../bridge/wire";
 import {
   createCodexContextController,
   taskContextView,
   type CodexContextControllerOptions,
 } from "./context";
 
-// The controller over a scripted bridge: what Go asks reaches the fence or the
-// pages, and what the product asks reaches Go.
+// The controller over a scripted bridge: what Go shows reaches the task, and what
+// the product asks reaches Go.
 
 const view: ChatSessionView = {
   task: "task-1",
@@ -35,15 +34,10 @@ async function build(
     poll: vi.fn(async () => void events.push("poll")),
     open: vi.fn(async (owner: string, profile: string) => {
       events.push(`open:${owner}:${profile}`);
-      return { status: more.open ?? "done", value: limits };
+      return { status: more.open ?? "done", value: null };
     }),
     restore: vi.fn(async () => ({ status: "done", value: {} })),
     delete: vi.fn(async () => more.remove),
-    drain: vi.fn(async () => void events.push("drain")),
-    compact: vi.fn(),
-    prepare: vi.fn(),
-    confirm: vi.fn(),
-    deliver: vi.fn(),
   };
   const onContextView = vi.fn();
   const options: CodexContextControllerOptions = {
@@ -55,22 +49,10 @@ async function build(
         ? null
         : (bridge as unknown as ContextSessionBridge);
     },
-    summaryRoutes: {
-      retained: () => null,
-      createFallback: () => {
-        throw new Error("NO_FALLBACK");
-      },
-      forget: async () => true,
-    },
     onContextView,
   };
   const controller = await createCodexContextController(options);
-  const ask = (kind: string, more: Partial<ChatSessionAsk> = {}) =>
-    callbacks.ask({ ask: "1", kind, ...more } as ChatSessionAsk, {
-      history: async () => [],
-      note: async () => true,
-    });
-  return { controller, bridge, events, ask, callbacks, onContextView };
+  return { controller, bridge, events, callbacks, onContextView };
 }
 
 describe("context controller start", () => {
@@ -88,40 +70,7 @@ describe("context controller start", () => {
   });
 });
 
-describe("what Go asks of the desktop", () => {
-  it("answers no handoff question about a compaction that is not open", async () => {
-    const h = await build();
-    await expect(
-      h.ask("handoff", { operation: "op-1", checkpoint: "e30=" }),
-    ).resolves.toEqual({ code: "HOST_COMPACTION_REQUEST_INVALID" });
-  });
-
-  it("hands a page ask to the pages", async () => {
-    const h = await build();
-    await expect(
-      h.ask("open", {
-        operation: "op-1",
-        task: "task-1",
-        source: "retained_agent",
-      }),
-    ).resolves.toEqual({ found: false });
-  });
-
-  it("says a view was taken only once its task has it", async () => {
-    const h = await build();
-    let taken = () => {};
-    h.onContextView.mockImplementationOnce(
-      () => new Promise<void>((resolve) => (taken = resolve)),
-    );
-    h.callbacks.view(view);
-    let viewed = false;
-    const done = h.controller!.viewed().then(() => (viewed = true));
-    await new Promise((resolve) => setImmediate(resolve));
-    expect(viewed).toBe(false);
-    taken();
-    await done;
-  });
-
+describe("what Go shows of a task", () => {
   it("publishes what a task shows", async () => {
     const h = await build();
     h.callbacks.view(view);
@@ -161,11 +110,5 @@ describe("what the product asks of Go", () => {
     await expect(h.controller!.delete("task-1", "chatgpt")).resolves.toBe(
       outcome,
     );
-  });
-
-  it("stops new compactions before it waits for the open ones", async () => {
-    const h = await build();
-    await h.controller!.drain();
-    expect(h.bridge.drain).toHaveBeenCalledOnce();
   });
 });

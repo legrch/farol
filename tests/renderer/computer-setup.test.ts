@@ -235,11 +235,7 @@ describe("current Computer setup projection", () => {
     async (state) => {
       const current = await snapshot();
       for (const kind of [
-        "model.preview",
-        "model.apply",
         "model.rollback",
-        "model.rotate-token",
-        "model.status",
         "chatgpt.open-browser",
         "chatgpt.present-browser",
       ]) {
@@ -280,7 +276,7 @@ describe("current Computer setup projection", () => {
     };
     expect(computerSetup(next).ready).toBe(false);
     expect(commandAllowed(next, "connector.repair")).toBe(false);
-    expect(commandAllowed(next, "model.status")).toBe(false);
+    expect(commandAllowed(next, "model.rollback")).toBe(false);
   });
   it("lets the access check and Stop through a saved unknown file outcome, and nothing else", async () => {
     const value = configured();
@@ -323,13 +319,11 @@ describe("current Computer setup projection", () => {
       expect(computerSetup(await snapshot(value)).ready).toBe(false);
     },
   );
-  it("allows a new model observation without retrying an unknown status or clearing an unknown apply", async () => {
+  it("keeps an unknown rollback of the Codex block to itself", async () => {
     const current = await snapshot();
-    const id = "settings:model.apply:";
+    const id = "settings:model.rollback:";
     const unknown = { id, state: "unknown" as const, code: null };
     const next = { ...current, intents: { [id]: unknown } };
-    expect(commandAllowed(next, "model.status")).toBe(true);
-    expect(commandAllowed(next, "model.apply")).toBe(false);
     expect(commandAllowed(next, "model.rollback")).toBe(false);
     expect(commandAllowed(next, "connector.repair")).toBe(true);
     expect(commandAllowed(next, "computer.check-folder", workspaceId)).toBe(
@@ -338,25 +332,12 @@ describe("current Computer setup projection", () => {
     expect(commandAllowed(next, "computer.check-folder", "missing")).toBe(
       false,
     );
-    const observation = "settings:model.status:";
-    expect(
-      commandAllowed(
-        {
-          ...next,
-          intents: {
-            ...next.intents,
-            [observation]: { id: observation, state: "unknown", code: null },
-          },
-        },
-        "model.status",
-      ),
-    ).toBe(false);
     expect(next.intents[id]).toBe(unknown);
   });
   it("fails closed for missing retention, mismatched intent IDs and uncertain writer refusals", async () => {
     const current = await snapshot();
     const local = {
-      id: "settings:model.apply:",
+      id: "settings:model.rollback:",
       state: "unknown" as const,
       code: null,
     };
@@ -382,9 +363,9 @@ describe("current Computer setup projection", () => {
       computerSetup({
         ...current,
         intents: {
-          "settings:model.apply:foreign": {
+          "settings:model.rollback:foreign": {
             ...local,
-            id: "settings:model.apply:foreign",
+            id: "settings:model.rollback:foreign",
           },
         },
       }).ready,

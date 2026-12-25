@@ -11,9 +11,7 @@ import {
   ProductTaskCommandSchema,
   type ProductTask,
 } from "../../../src/modules/chat/contract/product-task";
-import type { RouteCancellation } from "../provider/remote";
 import { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
-import { scriptedLink } from "../../../tests/support/link";
 import { remoteOwner, TestRegistry } from "../../../tests/support/tasks";
 import {
   createTaskCommands,
@@ -21,7 +19,6 @@ import {
   type TaskCommandsPorts,
 } from "./command";
 import { taskSteps } from "./owner";
-import { createRouteTurns } from "./turns";
 import { BridgeError } from "../bridge/client";
 import { TaskRegistryBridge } from "../bridge/registry";
 import type { Context, Outcome } from "../bridge/wire";
@@ -136,12 +133,6 @@ async function build(
   // The route's page-turn epoch, which its admission of a turn advances.
   const epochs = new Map<string, number>();
   const turnEpoch = (taskId: string) => epochs.get(taskId) ?? 0;
-  // What Go runs for each thread, and its Cancel of one.
-  const threads = new Map<string, "admitting" | "left" | number>();
-  const goCancel = vi.fn(
-    async (_taskId: string, _epoch: number): Promise<RouteCancellation> =>
-      "cancelled",
-  );
   // The real owner: it logs what a command saves and publishes.
   const { owner, go } = remoteOwner({
     registry,
@@ -173,10 +164,6 @@ async function build(
     owner,
     writable: options.withStore === false ? () => false : owner.writable,
     turnEpoch,
-    routeTurns: {
-      turn: (taskId) => threads.get(taskId) ?? "none",
-      cancel: goCancel,
-    },
     liveTaskRoutes: routes,
     selectedTaskId: () => state.selected,
     setSelectedTaskId: (value) => {
@@ -196,7 +183,7 @@ async function build(
       state.setupOpen = value;
     },
     chatGptRoute: () => state.route,
-    routeBTaskLifecycle: {
+    taskLifecycle: {
       // As the lifecycle does: Go judges the close, then the task goes.
       close: async (taskId, desktop) => {
         const judged = await taskSteps(owner, {
@@ -243,8 +230,6 @@ async function build(
     gate,
     state,
     epochs,
-    threads,
-    goCancel,
     failure,
     run: (value: unknown) => commands.run(value),
   };
@@ -484,11 +469,10 @@ describe("the refusal guards at the top", () => {
                 taskId: "held",
                 sessionId: "held",
                 turnId: "turn",
-                label: "Codex task 1",
+                label: "ChatGPT task 1",
                 hasComputer: false,
                 pinned: false,
                 lifecycle: "idle",
-                turnInFlight: false,
               },
             ],
           },
@@ -814,7 +798,7 @@ describe("task.close", () => {
     const h = await build({
       tasks: [first, second],
       overrides: {
-        routeBTaskLifecycle: {
+        taskLifecycle: {
           close: async () => ({
             ok: false,
             code: "TASK_OPERATION_IN_PROGRESS",
@@ -874,7 +858,7 @@ describe("task.close", () => {
     const h = await build({
       tasks: [first, second],
       overrides: {
-        routeBTaskLifecycle: {
+        taskLifecycle: {
           close: async () => {
             await closing.promise;
             return { ok: true, contextDeletion: "deleted" };
@@ -959,7 +943,6 @@ describe("task.cancel", () => {
       // Every Cancel holds the sends of its page until Go has judged it.
       expect(release).toHaveBeenCalledTimes(1);
       expect(route.cancelActiveTask).not.toHaveBeenCalled();
-      expect(h.goCancel).not.toHaveBeenCalled();
       // Saved and shown; no surface is opened and no route is built.
       expect(h.events).toEqual(["admission", "persist", "publishTasks"]);
 
@@ -1023,89 +1006,6 @@ describe("task.cancel", () => {
     expect(h.events).toEqual(["admission"]);
     expect(h.registry.get(only.taskId)?.lifecycle).toBe("running");
     expect(h.gate.inFlight()).toBe(false);
-  });
-
-  it.each([
-    ["cancelled", null],
-    ["not_running", "TASK_NOT_RUNNING"],
-    ["outcome_unknown", "TASK_CANCEL_FAILED"],
-  ] as const)(
-    "stops the page a Go core that is gone left, answered %s, and writes nothing",
-    async (stopped, error) => {
-      const only = task(1, { lifecycle: "outcome_unknown" });
-      const h = await build({ tasks: [only] });
-      const cancelActiveTask = vi.fn(async () => stopped);
-      h.routes.set(only.taskId, {
-        setTitle: () => undefined,
-        holdSend,
-        cancelActiveTask,
-      });
-      h.epochs.set(only.taskId, 3);
-      h.threads.set(only.taskId, "left");
-      expect(await h.run({ kind: "task.cancel", taskId: only.taskId })).toEqual(
-        error === null
-          ? { ok: true, selectedTaskId: only.taskId }
-          : h.failure(error),
-      );
-      expect(cancelActiveTask).toHaveBeenCalledExactlyOnceWith(3);
-      expect(h.goCancel).not.toHaveBeenCalled();
-      expect(h.events).toEqual(["admission"]);
-      expect(h.registry.get(only.taskId)?.lifecycle).toBe("outcome_unknown");
-    },
-  );
-
-  // The route ends only a turn its thread's admission began, never a summary.
-  it("does not end a summary that a Go core that is gone left on a thread's page", async () => {
-    const only = task(1, { lifecycle: "outcome_unknown" });
-    const { route, page } = sendingRoute();
-    let running = true;
-    const go = scriptedLink();
-    const turns = createRouteTurns({
-      connect: () => go.link,
-      closeUnderWay: () => null,
-      leftSummary: () => running,
-      desktop: {
-        stop: async () => "outcome_unknown",
-        tasksChanged: () => undefined,
-      },
-    });
-    const h = await build({
-      tasks: [only],
-      overrides: {
-        turnEpoch: () => route.pageTurnEpoch(),
-        routeTurns: turns,
-      },
-    });
-    h.routes.set(only.taskId, route);
-    // The thread had a turn on this page before.
-    route.admitRouteBTurn(1);
-    route.endRouteBAdmission();
-    const intent = deferred();
-    const reached = deferred();
-    const summary = route
-      .runReadonlyTask("summary", [], {
-        onDispatchIntent: () => {
-          reached.resolve();
-          return intent.promise;
-        },
-      })
-      .finally(() => (running = false));
-    await reached.promise;
-
-    expect(await h.run({ kind: "task.cancel", taskId: only.taskId })).toEqual(
-      h.failure("TASK_CANCEL_PAGE_CHANGED"),
-    );
-    expect(go.sent).toEqual([]);
-    expect(page.sends).toBe(0);
-    expect(h.events).toEqual(["admission"]);
-    expect(h.registry.get(only.taskId)?.lifecycle).toBe("outcome_unknown");
-    expect(turns.owner().held(only.taskId)).toBe(true);
-
-    // The summary was not stopped: it goes on to its Send.
-    intent.resolve();
-    await summary;
-    expect(page.sends).toBe(1);
-    expect(turns.owner().held(only.taskId)).toBe(false);
   });
 
   it("refuses a second Cancel of the same task at once, cancelling once", async () => {
@@ -1186,9 +1086,9 @@ describe("task.cancel", () => {
     it("sends nothing while the owner's ticket takes a round trip", async () => {
       const { h, only, page, turn, intent, cancel } = await unsent();
       const ticket = h.owner.cancel;
-      vi.spyOn(h.owner, "cancel").mockImplementation(async (ref, epoch) => {
+      vi.spyOn(h.owner, "cancel").mockImplementation(async (ref) => {
         await new Promise((resolve) => setTimeout(resolve, 50));
-        return ticket(ref, epoch);
+        return ticket(ref);
       });
       intent.resolve();
       expect(await cancel()).toEqual({
@@ -1241,12 +1141,11 @@ describe("task.cancel", () => {
     });
   });
 
-  describe("of a Codex thread's turn, which Go runs", () => {
-    async function thread(turn: "admitting" | number) {
+  describe("against the page's own turn", () => {
+    async function shown() {
       const only = task(1, { lifecycle: "running" });
       const h = await build({ tasks: [only] });
       h.epochs.set(only.taskId, 3);
-      h.threads.set(only.taskId, turn);
       const release = vi.fn();
       const held = vi.fn((_epoch: number) => release);
       const cancelActiveTask = vi.fn(async () => "cancelled" as const);
@@ -1255,7 +1154,6 @@ describe("task.cancel", () => {
         holdSend: held,
         cancelActiveTask,
       });
-      const ticket = vi.spyOn(h.owner, "cancel");
       const written = vi.spyOn(h.owner, "cancelled");
       const cancel = () => h.run({ kind: "task.cancel", taskId: only.taskId });
       return {
@@ -1264,76 +1162,15 @@ describe("task.cancel", () => {
         held,
         release,
         cancelActiveTask,
-        ticket,
         written,
         cancel,
       };
     }
 
-    it("refuses a Cancel while the turn is being admitted and asks nothing", async () => {
-      const t = await thread("admitting");
-      expect(await t.cancel()).toEqual(
-        t.h.failure("TASK_CANCEL_NOT_YET_BOUND"),
-      );
-      expect(t.h.goCancel).not.toHaveBeenCalled();
-      expect(t.ticket).not.toHaveBeenCalled();
-      expect(t.cancelActiveTask).not.toHaveBeenCalled();
-      expect(t.held).toHaveBeenCalledExactlyOnceWith(3);
-      expect(t.release).toHaveBeenCalledOnce();
-      expect(t.h.gate.inFlight()).toBe(false);
-    });
-
-    it("asks Go once for its turn, holds the Send meanwhile and shows what Go wrote", async () => {
-      const t = await thread(7);
-      const answer = deferred<RouteCancellation>();
-      t.h.goCancel.mockImplementation(() => answer.promise);
-      const cancelling = t.cancel();
-      // Both in the tick the command was admitted in.
-      expect(t.held).toHaveBeenCalledExactlyOnceWith(3);
-      // The turn is the one of that tick, whatever the page does while Go
-      // judges the Cancel.
-      t.h.threads.set(t.only.taskId, 8);
-      await answered();
-      expect(t.h.goCancel).toHaveBeenCalledExactlyOnceWith(t.only.taskId, 7);
-      expect(t.release).not.toHaveBeenCalled();
-      expect(await t.cancel()).toEqual(
-        t.h.failure("TASK_OPERATION_IN_PROGRESS"),
-      );
-      // What Go wrote in its own process.
-      t.h.registry.setLifecycle(t.only.taskId, "cancelled");
-      answer.resolve("cancelled");
-      expect(await cancelling).toEqual({
-        ok: true,
-        selectedTaskId: t.only.taskId,
-      });
-      expect(t.release).toHaveBeenCalledOnce();
-      expect(t.h.go.sent.at(-1)).toBe("read");
-      expect(t.ticket).not.toHaveBeenCalled();
-      expect(t.written).not.toHaveBeenCalled();
-      // Go stops the page over `desktop.stop`, not this command.
-      expect(t.cancelActiveTask).not.toHaveBeenCalled();
-    });
-
-    it.each([
-      ["not_running", "TASK_NOT_RUNNING"],
-      ["page_changed", "TASK_CANCEL_PAGE_CHANGED"],
-      ["not_yet_bound", "TASK_CANCEL_NOT_YET_BOUND"],
-      ["outcome_unknown", "TASK_CANCEL_FAILED"],
-      ["unavailable", "TASK_STATE_UNAVAILABLE"],
-    ] as const)("answers Go's %s as %s", async (result, code) => {
-      const t = await thread(7);
-      t.h.goCancel.mockResolvedValue(result);
-      expect(await t.cancel()).toEqual(t.h.failure(code));
-      expect(t.h.goCancel).toHaveBeenCalledTimes(1);
-      expect(t.release).toHaveBeenCalledOnce();
-      expect(t.written).not.toHaveBeenCalled();
-    });
-
-    it("writes nothing for a page's Cancel once a turn advanced the page", async () => {
-      const t = await thread(7);
-      t.h.threads.delete(t.only.taskId);
+    it("writes nothing once another turn advanced the page", async () => {
+      const t = await shown();
       t.cancelActiveTask.mockImplementation(async () => {
-        // The Codex host starts a turn while the Cancel runs.
+        // Another turn starts while the Cancel runs.
         t.h.epochs.set(t.only.taskId, 4);
         return "cancelled";
       });
@@ -1345,21 +1182,19 @@ describe("task.cancel", () => {
       expect(t.h.registry.get(t.only.taskId)?.lifecycle).toBe("running");
     });
 
-    it("tickets a page's Cancel with no turn's epoch and names the page's own to the route", async () => {
-      const t = await thread(7);
-      t.h.threads.delete(t.only.taskId);
+    it("holds the Send meanwhile, names the page's turn to the route and writes its end once", async () => {
+      const t = await shown();
       expect(await t.cancel()).toEqual({
         ok: true,
         selectedTaskId: t.only.taskId,
       });
-      expect(t.ticket).toHaveBeenCalledExactlyOnceWith(expect.anything(), 0);
+      expect(t.held).toHaveBeenCalledExactlyOnceWith(3);
+      expect(t.release).toHaveBeenCalledOnce();
       expect(t.cancelActiveTask).toHaveBeenCalledExactlyOnceWith(3);
       expect(t.written).toHaveBeenCalledExactlyOnceWith(
         expect.any(String),
-        0,
         "cancelled",
       );
-      expect(t.h.goCancel).not.toHaveBeenCalled();
     });
 
     it("refuses a Cancel of a task that is not running, reaching no route", async () => {

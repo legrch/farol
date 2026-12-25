@@ -7,9 +7,6 @@
 package engine
 
 import (
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/hex"
 	"os"
 	"path/filepath"
 	"strings"
@@ -93,7 +90,6 @@ func TestAPipeClosedUnderTheDesktopsOpenReadsEndsTheEngine(t *testing.T) {
 			yes := true
 			e.start("chat.browser.next", wire.BrowserNext{DeadlineMillis: soon(14 * time.Second)}, "")
 			e.start("chat.session.next", wire.Empty{}, "")
-			e.start("chat.route.next", wire.Empty{}, "")
 			e.start("computer.connector.observe", wire.ComputerConnectorObserve{After: seen.Sequence, DeadlineMillis: soon(14 * time.Second)}, "")
 			e.start("computer.settings.document.next", wire.SettingsDocumentNext{After: state.Sequence, DeadlineMillis: soon(14 * time.Second)}, "")
 			e.start("computer.tunnel.observe", wire.ComputerTunnelObserve{Next: &yes}, "")
@@ -404,86 +400,6 @@ func TestAPipeClosedWhileAChangeWaitsForAMember(t *testing.T) {
 			next.end(t)
 		})
 	}
-}
-
-// The compaction of a chat asked the desktop to submit and waits to hear of it.
-// The next engine tells the outcome as unknown and asks no second submit.
-func TestAPipeClosedWhileACompactionWaitsForTheDesktopNeverSubmitsAgain(t *testing.T) {
-	t.Parallel()
-	fx := newFixture(t)
-	compact := func(e *engine, operation string) wire.ChatSessionNext {
-		e.ok("task.registry.open", wire.Empty{}, "open-tasks-"+operation)
-		e.ok("chat.session.open", wire.ChatSessionOwner{Owner: ownerID, Profile: "profile"}, "open-context")
-		history := []byte(`[{"type":"message","role":"user","content":[{"type":"input_text","text":"hello"}]},` +
-			`{"type":"message","role":"assistant","content":[{"type":"output_text","text":"hi"}]}]`)
-		sum := sha256.Sum256(history)
-		upload := data[wire.ChatSessionUpload](t, "ChatSessionUpload", e.ok("chat.session.source.open",
-			wire.ChatSessionSource{Key: thread, Length: uint32(len(history)), Sha256: hex.EncodeToString(sum[:])}, operation+"-source"))
-		e.ok("chat.session.source.part", wire.ChatSessionPart{Upload: upload.Upload, Index: 0, Data: base64.StdEncoding.EncodeToString(history)}, operation+"-part")
-		e.ok("chat.session.compact", wire.ChatSessionCompact{Thread: thread, Turn: "turn", Model: "farol/chatgpt", Boundary: "boundary",
-			Variant: "streamed_compaction_item", Upload: upload.Upload}, operation)
-		// The desktop answers up to the submit, which it takes and leaves.
-		yes, current := true, "https://chatgpt.com/c/1"
-		for range 16 {
-			got := data[wire.ChatSessionNext](t, "ChatSessionNext", e.ok("chat.session.next", wire.Empty{}, ""))
-			if got.Done != nil || got.Ask != nil && got.Ask.Kind == "submit" {
-				return got
-			}
-			if got.Ask == nil {
-				continue
-			}
-			answer := wire.ChatSessionAnswer{Ask: got.Ask.Ask}
-			switch got.Ask.Kind {
-			case "open":
-				answer.Found, answer.Current = &yes, &current
-			case "reset":
-				answer.Reset = &yes
-			}
-			e.ok("chat.session.answer", answer, "answer-"+got.Ask.Ask)
-		}
-		t.Fatal("neither done nor asked to submit")
-		return wire.ChatSessionNext{}
-	}
-
-	e := fx.start(t)
-	asked := compact(e, "compact")
-	if asked.Ask == nil {
-		t.Fatalf("no submit was asked: %+v", asked.Done)
-	}
-	user := "user-1"
-	current := "https://chatgpt.com/c/1"
-	e.ok("chat.session.note", wire.ChatSessionNote{Ask: asked.Ask.Ask, UserId: &user, Url: &current}, "note")
-	e.goes(false, leavingBound)
-
-	next := fx.start(t)
-	got := compact(next, "compact-again")
-	if got.Done == nil || got.Done.Compacted == nil || value(got.Done.Compacted.Code) != "FAROL_COMPACTION_SUMMARY_OUTCOME_UNKNOWN" {
-		t.Fatalf("the same compaction once more: %+v %+v", got.Ask, got.Done)
-	}
-	next.end(t)
-}
-
-// The route asked the desktop to stop an answer and waits to hear of it.
-func TestAPipeClosedWhileTheRouteWaitsForAStopIsNeverSentAgain(t *testing.T) {
-	t.Parallel()
-	fx := newFixture(t)
-	e := fx.start(t)
-	e.approve(fx.workspace, "read")
-	e.ok("task.registry.open", wire.Empty{}, "open-tasks")
-	_, epoch := e.sentTurn()
-	e.start("chat.route.cancel", wire.ChatRouteCancel{Thread: thread, Epoch: epoch}, "cancel")
-	for asked := false; !asked; {
-		asked = data[wire.ChatRouteNext](t, "ChatRouteNext", e.ok("chat.route.next", wire.Empty{}, "")).Stop != nil
-	}
-	e.goes(false, leavingBound)
-
-	next := fx.start(t)
-	next.ok("task.registry.open", wire.Empty{}, "open-tasks-again")
-	if task := next.tasks()[thread]; task.TurnInFlight || task.Lifecycle != "outcome_unknown" {
-		t.Errorf("the thread's task after the pipe closed: %+v", task)
-	}
-	next.resent("admit-after")
-	next.end(t)
 }
 
 // asks waits for the client to have run one command that many times.

@@ -2,9 +2,8 @@
 // desktop's owners that outlive the first: work is under way in the first when
 // it ends, and nothing of it reaches the second. What an engine received is read
 // from its own copy of its pipe, never from this side. The engine is the
-// tests/fixtures/route-turn command: `farol serve` takes a state directory only
-// with a native profile. No window, provider, tunnel or account; the pages are
-// stand-ins, so this says nothing of what a real page does meanwhile. The steps
+// tests/fixtures/task-registry command: `farol serve` takes a state directory only
+// with a native profile. No window, provider, tunnel, page or account. The steps
 // of a restart run in their real order; the ones of an owner that is not here do
 // nothing.
 import { execFileSync } from "node:child_process";
@@ -28,7 +27,6 @@ import {
 } from "../../apps/desktop/bridge/client.ts";
 import { Decoder } from "../../apps/desktop/bridge/frame.ts";
 import { TaskRegistryBridge } from "../../apps/desktop/bridge/registry.ts";
-import { RouteTurnBridge } from "../../apps/desktop/bridge/route.ts";
 import { SettingsDocuments } from "../../apps/desktop/bridge/settings.ts";
 import type { Request } from "../../apps/desktop/bridge/wire.ts";
 import type { EngineState } from "../../src/pkg/ipc/runtime.ts";
@@ -39,20 +37,15 @@ import {
 import { createCell } from "../../apps/desktop/host/cell.ts";
 import { createSequence } from "../../apps/desktop/host/sequence.ts";
 import { OperationsStore } from "../../apps/desktop/operations/store.ts";
-import { createRouteTurns } from "../../apps/desktop/task/turns.ts";
-import { admitted, started } from "../support/link.ts";
-
-const UNKNOWN = "FAROL_TURN_STATE_UNKNOWN";
-const completed = { state: "completed", code: null, matches: true } as const;
 
 let directory: string;
 let executable: string;
 beforeAll(() => {
   directory = realpathSync(mkdtempSync(path.join(tmpdir(), "farol-restart-")));
-  executable = path.join(directory, "route-turn");
+  executable = path.join(directory, "task-registry");
   execFileSync(
     "go",
-    ["build", "-o", executable, "./tests/fixtures/route-turn"],
+    ["build", "-o", executable, "./tests/fixtures/task-registry"],
     { cwd: process.cwd() },
   );
 }, 300_000);
@@ -71,35 +64,41 @@ async function launch(
   spawning: () => void = () => undefined,
 ) {
   const record = path.join(directory, `received-${++launches}`);
-  process.env.ROUTE_TURN_RECEIVED = record;
-  process.env.ROUTE_TURN_FAULTS = faults;
+  process.env.TASK_REGISTRY_RECEIVED = record;
+  process.env.TASK_REGISTRY_FAULTS = faults;
   let client: Client;
   try {
-    client = await spawnCore(executable, "profile", "route-turn-cpu", 15_000, {
-      profile: {
-        beforeSpawn: () => {
-          spawning();
-          return {
-            state: "qualified",
-            binding: {
-              profileId: "profile",
-              root: directory,
-              home: directory,
-              device: "1",
-              inode: "1",
-            },
-          };
+    client = await spawnCore(
+      executable,
+      "profile",
+      "task-registry-peer",
+      15_000,
+      {
+        profile: {
+          beforeSpawn: () => {
+            spawning();
+            return {
+              state: "qualified",
+              binding: {
+                profileId: "profile",
+                root: directory,
+                home: directory,
+                device: "1",
+                inode: "1",
+              },
+            };
+          },
+          close: () => ({ state: "closed" }),
         },
-        close: () => ({ state: "closed" }),
+        ownerId: "owner",
+        computerId: "computer",
+        storeMode: "open",
+        stateDirectory: state,
       },
-      ownerId: "owner",
-      computerId: "computer",
-      storeMode: "open",
-      stateDirectory: state,
-    });
+    );
   } finally {
-    delete process.env.ROUTE_TURN_RECEIVED;
-    delete process.env.ROUTE_TURN_FAULTS;
+    delete process.env.TASK_REGISTRY_RECEIVED;
+    delete process.env.TASK_REGISTRY_FAULTS;
   }
   clients.push(client);
   return {
@@ -118,7 +117,6 @@ type Engine = Awaited<ReturnType<typeof launch>>;
 
 // Each piece of work under way, by its method and what only it says.
 const underWay: readonly (readonly [method: string, said: string])[] = [
-  ["chat.route.begin", '"turn":"2"'],
   ["computer.settings.document.change", "2026-12-24T00:00:01.000Z"],
   ["operation.log.append", "workspace-under-way"],
   ["task.registry.edit", "Label under way"],
@@ -163,30 +161,21 @@ async function working() {
   // The cell of the current engine, as main holds it.
   const cell = { engine: first };
 
-  const turns = createRouteTurns({
-    connect: (callbacks) => new RouteTurnBridge(cell.engine.client, callbacks),
-    closeUnderWay: () => null,
-    leftSummary: () => false,
-    desktop: {
-      stop: async () => "outcome_unknown",
-      tasksChanged: () => undefined,
-    },
-  });
   const store = new OperationsStore(() => cell.engine.client);
   const settings = new SettingsDocuments(first.client, () => undefined);
   const tasks = new TaskRegistryBridge(first.client);
   expect((await tasks.open()).status).toBe("done");
 
-  const owner = turns.owner();
-  const ended = vi.fn();
-  owner.watch(ended);
-  // One turn's page runs, and the claim of another is being written.
-  const running = await started(owner, "thread-running");
-  const claiming = await admitted(owner, "thread-claiming");
-  expect((await tasks.read()).status).toBe("done");
+  // A task whose page works.
+  const made = await tasks.admit();
+  if (made.status !== "done") throw new Error(made.code);
+  const { taskId } = made.value;
+  const running = await tasks.observe(tasks.ref(taskId)!, {
+    activity: "running",
+  });
+  expect(running.status).toBe("done");
   const { pid } = (await first.client.request("core.status", {}))
     .data as unknown as { pid: string };
-  // Before the claim is held, which Go answers by itself after 5 s.
   await refusedTheTasks(state);
 
   for (const held of [
@@ -195,9 +184,6 @@ async function working() {
     "operation.log.append",
   ])
     writeFileSync(path.join(faults, held), "");
-  const claim = owner.claim(claiming);
-  // Its rejection is taken in unknown() below.
-  claim.catch(() => undefined);
   const change = settings.change(
     "general",
     "2026-12-24T00:00:01.000Z",
@@ -205,43 +191,38 @@ async function working() {
   );
   recorded(store, "workspace-under-way");
   await vi.waitFor(
-    () => expect(times(first, underWay[2]!)).toBe(1),
+    () => expect(times(first, underWay[1]!)).toBe(1),
     engineReads,
   );
   // Last: Go reads nothing more while a task change waits.
-  const edit = tasks.edit(tasks.ref("thread-running")!, {
+  const edit = tasks.edit(tasks.ref(taskId)!, {
     label: "Label under way",
   });
   await vi.waitFor(
-    () =>
-      expect(underWay.map((work) => times(first, work))).toEqual([1, 1, 1, 1]),
+    () => expect(underWay.map((work) => times(first, work))).toEqual([1, 1, 1]),
     engineReads,
   );
   let answered = 0;
   const answer = () => void (answered += 1);
-  for (const asked of [claim, change, edit]) void asked.then(answer, answer);
+  for (const asked of [change, edit]) void asked.then(answer, answer);
 
   const end = new Promise<ClientEnd>((resolve) => {
     first.client.onEnded(resolve);
   });
-  const restart = follow(state, cell, turns);
+  const restart = follow(state, cell);
   return {
     state,
     first,
     restart,
     pid: Number(pid),
     end,
-    turns,
     store,
     settings,
-    running,
-    claiming,
-    ended,
-    // How much of the claim, the change and the edit the engine has answered:
-    // none, or it was not lost with the engine.
+    taskId,
+    // How much of the change and the edit the engine has answered: none, or it
+    // was not lost with the engine.
     answered: () => answered,
     unknown: async () => {
-      await expect(claim).rejects.toThrow(UNKNOWN);
       expect(await change).toEqual({ status: "unknown" });
       expect(await edit).toMatchObject({ status: "unknown", seen: null });
       await vi.waitFor(
@@ -268,11 +249,7 @@ async function refusedTheTasks(state: string): Promise<void> {
 }
 
 /** The restart as main composes it, over the owners this test has. */
-function follow(
-  state: string,
-  cell: { engine: Engine },
-  turns: ReturnType<typeof createRouteTurns>,
-) {
+function follow(state: string, cell: { engine: Engine }) {
   type TestCore = Core & Readonly<{ engine: Engine }>;
   const core = (engine: Engine): TestCore => ({
     engine,
@@ -320,10 +297,7 @@ function follow(
       tasks: async () => {
         next.opened = await new TaskRegistryBridge(cell.engine.client).open();
       },
-      context: async () => {
-        await turns.replace();
-        return true;
-      },
+      context: async () => true,
       folders: async () => true,
       resume: () => undefined,
     },
@@ -338,7 +312,7 @@ async function restarted(
   desktop: Desktop,
   terminal: ClientEnd["terminal"],
 ): Promise<Engine> {
-  const { end, restart, store, turns } = desktop;
+  const { end, restart, store, taskId } = desktop;
   const { cell, next, shown, work } = restart;
   const before = launches;
   // The exact old process was seen to end; nothing starts before.
@@ -359,26 +333,13 @@ async function restarted(
   const { settings, opened } = next;
   if (!settings || opened?.status !== "done")
     throw new Error("RESTART_STEP_SKIPPED");
-  // The turn that ran is unknown, and no change under way was made.
+  // What ran is unknown, and no change under way was made.
   expect(opened.value.tasks).toMatchObject([
-    { taskId: "thread-running", lifecycle: "outcome_unknown" },
+    { taskId, lifecycle: "outcome_unknown" },
   ]);
   expect(opened.value.tasks[0]!.label).not.toBe("Label under way");
 
   // The owners go on over the new engine.
-  const owner = turns.owner();
-  expect(desktop.ended).toHaveBeenCalledWith(desktop.running, 1, UNKNOWN);
-  // A thread stays held until its page of the first engine has ended here.
-  for (const [thread, turn] of [
-    ["thread-running", desktop.running],
-    ["thread-claiming", desktop.claiming],
-  ] as const) {
-    expect(owner.held(thread)).toBe(true);
-    await expect(owner.settle(turn, completed)).rejects.toThrow(UNKNOWN);
-    expect(owner.held(thread)).toBe(false);
-  }
-  await started(owner, "thread-new");
-  expect(turns.turn("thread-new")).toBeGreaterThan(1);
   expect(
     await settings.change(
       "general",
@@ -403,19 +364,13 @@ function nothingTwice(first: Engine, second: Engine): void {
   ).toEqual([]);
   // The bridges give every request new identities, so a request made again
   // would pass above: what was under way is looked for by what it says.
-  expect(underWay.map((work) => times(second, work))).toEqual([0, 0, 0, 0]);
+  expect(underWay.map((work) => times(second, work))).toEqual([0, 0, 0]);
   // And the new engine read exactly what the steps and the new work asked.
-  const methods = after
-    .map(({ method }) => method)
-    .filter((method) => method !== "chat.route.next");
+  const methods = after.map(({ method }) => method);
   const logged = (method: string) => method.startsWith("operation.log.");
   expect(methods.filter((method) => !logged(method))).toEqual([
     "core.handshake",
     "task.registry.open",
-    "chat.route.receive",
-    "chat.route.admit",
-    "chat.route.begin",
-    "chat.route.start",
     "computer.settings.document.change",
   ]);
   // The log is sent on its own time.

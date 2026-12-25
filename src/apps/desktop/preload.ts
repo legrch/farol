@@ -74,11 +74,6 @@ if (process.argv.includes("--farol-updates")) {
       ipcRenderer.invoke(channels.retiredReplies, request) as Promise<unknown>,
     task: (command: unknown) =>
       ipcRenderer.invoke(channels.task, command) as Promise<unknown>,
-    control: (taskId: string, action: string) =>
-      ipcRenderer.invoke(channels.control, {
-        taskId,
-        action,
-      }) as Promise<unknown>,
     setNavigationShortcuts: (shortcuts: unknown) =>
       ipcRenderer.invoke(
         channels.navigationShortcuts,

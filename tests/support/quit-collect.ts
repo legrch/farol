@@ -4,15 +4,8 @@ import type { OwnedCloser } from "../../apps/desktop/quit/drain";
 
 // Build the real Quit collection step over a characterization context whose
 // fields stand in for main's owners. Each field is read when the collection
-// runs, never when it is built, and each one-shot slot is cleared as main's
-// takes clear theirs. Test-only; it grants no host authority.
+// runs, never when it is built. Test-only; it grants no host authority.
 type Context = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
-
-function take(context: Context, name: string): any {
-  const value = context[name] ?? null;
-  context[name] = null;
-  return value;
-}
 
 export function collectFromContext(
   context: Context,
@@ -37,17 +30,6 @@ export function collectFromContext(
       settleConnectorStops: async () => undefined,
       connectorStopsEnded: async () => undefined,
       flushOperationsLog: async () => context.flushOperationsLog?.(),
-      takeModelLifecycle: () => take(context, "modelLifecycle"),
-      takeRouteB: () => {
-        const routeB = context.contextHost.routeB.get();
-        context.contextHost.routeB.set(null);
-        return routeB;
-      },
-      takeRelay: () => {
-        const relay = context.bridge.relay.get();
-        context.bridge.relay.set(null);
-        return relay;
-      },
       disposeChatGptRoutes: () => context.disposeChatGptRoutes(),
       disposeRuntimeTaskViews: () => context.disposeTaskViews("runtime"),
       stopRuntime: () => context.stopRuntime(),

@@ -7,7 +7,6 @@ import {
   guidedSettingsFixture,
 } from "../../../tests/fixtures/guided-onboarding";
 import { describeTaskModels } from "../../../src/pkg/owner-config/contract";
-import { CHATGPT_MODEL_ID } from "../../../src/pkg/model-route/contract";
 import {
   ProductConfigurationResultSchema,
   ProductSettingsSchema,
@@ -130,14 +129,12 @@ function scene() {
     connectorRunning: boolean;
     goCore: unknown;
     compiled: unknown;
-    routeB: unknown;
   } = {
     snapshot: ready(),
     agentActive: false,
     connectorRunning: false,
     goCore: null,
     compiled: null,
-    routeB: null,
   };
   const failure = (error: string): ProductConfigurationResult =>
     ProductConfigurationResultSchema.parse({
@@ -188,23 +185,6 @@ function scene() {
       return okResult();
     }),
   };
-  const probeResult = {
-    executablePath: "/fixture/codex",
-    executableSha256: sha("a"),
-    version: "1.0.0",
-    protocol: "codex-app-server/v2",
-    schemaSha256: sha("b"),
-    taskSource: null,
-  };
-  const probeCodexHost = vi.fn(async (..._arguments: unknown[]) => {
-    events.push("probe");
-    return probeResult;
-  });
-  const client = { close: vi.fn(async () => undefined) };
-  const launchCodexAppServer = vi.fn(async (..._arguments: unknown[]) => {
-    events.push("launch");
-    return client;
-  });
   const selectedCodexExecutable = vi.fn(async () => "/fixture/picked");
   const verifyCodexExecutable = vi.fn(async (..._arguments: unknown[]) => {
     events.push("verify");
@@ -246,15 +226,11 @@ function scene() {
     }),
   };
   const desktopAdmission = admissionFixture({}).desktopAdmission;
-  const hostCheckClients = new Set<unknown>();
   const stderr: string[] = [];
   const boundary = {
     configuration: () => configuration,
     desktopGoCore: () => state.goCore,
     compiledGoCore: () => state.compiled,
-    routeBRuntime: () => state.routeB,
-    hostCheckClients,
-    buildIdentity: () => ({ buildId: fixtureBuildId, version: "9.9.9" }),
     desktopAdmission,
     // Go's change of the document, as what each command asks of it.
     authorityCommands: {
@@ -284,26 +260,6 @@ function scene() {
       candidates: [],
       searched: ["/fixture/bin"],
     })),
-    probeCodexHost,
-    statePaths: () => ({
-      codexHostProbe: "/fixture/probe",
-    }),
-    chatGptTaskAdmissionReady: vi.fn(() => true),
-    runRouteBHostCheck: vi.fn(async (...routeArguments: unknown[]) => {
-      events.push("route-b");
-      const dependencies = routeArguments[1] as {
-        launch: (input: unknown) => Promise<unknown>;
-      };
-      await dependencies.launch({ fixture: true });
-      expect(hostCheckClients.size).toBe(1);
-      return { status: "passed", deltaCount: 2, observedCharacters: 5 };
-    }),
-    runCodexChatGptHostRoute: vi.fn(async () => undefined),
-    launchCodexAppServer,
-    codexHostRuntimeRoot: vi.fn(async () => "/fixture/runtime"),
-    codexHostProcessHomePath: vi.fn(async () => "/fixture/home"),
-    tempPath: () => "/fixture/temp",
-    ROUTE_B_MODEL: CHATGPT_MODEL_ID,
     SharedCodexProxyHost: { attach },
     ReadCodexModelCatalogue: Catalogue,
     PhysicalCodexHandoffAuthority: Authority,
@@ -327,16 +283,12 @@ function scene() {
     configuration,
     proxy,
     attach,
-    probeCodexHost,
-    launchCodexAppServer,
-    client,
     authority,
     grants,
     catalogueResult,
     catalogueConstructions,
     fileSystem,
     desktopAdmission,
-    hostCheckClients,
     stderr,
     selectedCodexExecutable,
     verifyCodexExecutable,
@@ -1039,171 +991,6 @@ describe("host.clear-codex-tasks", () => {
       ok: true,
     });
     expect(s.configuration.clearCodexTaskRoute).toHaveBeenCalledOnce();
-  });
-});
-
-describe("host.run-route-b-check", () => {
-  const check = { kind: "host.run-route-b-check" };
-  const routeB = (calls: () => number) => ({
-    endpoint: { baseUrl: "http://127.0.0.1:1", token: "fixture" },
-    provider: { diagnostics: () => ({ toolCalls: calls() }) },
-  });
-
-  it.each([
-    ["an occupied host lane", "lane"],
-    ["an active Codex task", "agent"],
-  ] as const)("refuses %s first", async (_name, kind) => {
-    const s = scene();
-    const held = kind === "lane" ? await occupied(s) : null;
-    s.state.agentActive = kind === "agent";
-    expect(await s.run(check)).toMatchObject({
-      error: "CODEX_HOST_TASK_IN_PROGRESS",
-    });
-    expect(s.configuration.snapshot).not.toHaveBeenCalled();
-    held?.release();
-  });
-
-  it("refuses unreadable settings and a missing host", async () => {
-    const s = scene();
-    s.state.snapshot = unavailableSnapshot;
-    expect(await s.run(check)).toMatchObject({ error: "SETTINGS_UNAVAILABLE" });
-    s.state.snapshot = ready({ codex: null });
-    expect(await s.run(check)).toMatchObject({
-      error: "CODEX_HOST_NOT_CONFIGURED",
-    });
-    expect(s.probeCodexHost).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    [
-      "a probe that fails",
-      (s: Scene) => s.probeCodexHost.mockRejectedValue(new Error("x")),
-    ],
-    [
-      "a changed executable digest",
-      (s: Scene) =>
-        s.probeCodexHost.mockResolvedValue({
-          executablePath: "/fixture/codex",
-          executableSha256: sha("f"),
-          version: "1.0.0",
-          protocol: "codex-app-server/v2",
-          schemaSha256: sha("b"),
-          taskSource: null,
-        }),
-    ],
-  ] as const)(
-    "invalidates host readiness on %s before refusing",
-    async (_name, arrange) => {
-      const s = scene();
-      arrange(s);
-      expect(await s.run(check)).toMatchObject({
-        error: "CODEX_HOST_RECHECK_REQUIRED",
-      });
-      expect(
-        s.configuration.recordCodexHostFailure,
-      ).toHaveBeenCalledExactlyOnceWith("unreachable");
-      expect(s.boundary.chatGptTaskAdmissionReady).not.toHaveBeenCalled();
-      expect(s.desktopAdmission.occupied("codex-host-task")).toBe(false);
-    },
-  );
-
-  it("records an inspector's refusal as an unsupported version", async () => {
-    const s = scene();
-    s.probeCodexHost.mockRejectedValue(
-      Object.assign(new Error("CODEX_HOST_INCOMPATIBLE"), {
-        refused: {
-          code: "CODEX_HOST_COMPACTION_UNAVAILABLE",
-          version: "0.177.4",
-        },
-      }),
-    );
-    await s.run(check);
-    expect(
-      s.configuration.recordCodexHostFailure,
-    ).toHaveBeenCalledExactlyOnceWith("unsupported", "0.177.4");
-  });
-
-  it("returns a failed invalidation instead of the refusal", async () => {
-    const s = scene();
-    s.probeCodexHost.mockRejectedValue(new Error("x"));
-    s.configuration.recordCodexHostFailure.mockResolvedValue({
-      ok: false,
-      error: "SETTINGS_WRITE_FAILED",
-      snapshot: s.state.snapshot,
-    } as never);
-    expect(await s.run(check)).toMatchObject({
-      error: "SETTINGS_WRITE_FAILED",
-    });
-  });
-
-  it("refuses a ChatGPT connection that is not verified", async () => {
-    const s = scene();
-    s.boundary.chatGptTaskAdmissionReady.mockReturnValue(false);
-    expect(await s.run(check)).toMatchObject({
-      error: "CHATGPT_CONNECTION_NOT_VERIFIED",
-    });
-    expect(s.boundary.runRouteBHostCheck).not.toHaveBeenCalled();
-  });
-
-  it("refuses when Route B is unavailable", async () => {
-    const s = scene();
-    s.state.routeB = null;
-    expect(await s.run(check)).toMatchObject({ error: "ROUTE_B_UNAVAILABLE" });
-    expect(s.boundary.runRouteBHostCheck).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    ["failed", "ROUTE_B_HOST_START_FAILED"],
-    ["outcome_unknown", "ROUTE_B_OUTCOME_UNKNOWN"],
-  ] as const)("maps a %s check without retrying", async (status, code) => {
-    const s = scene();
-    s.state.routeB = routeB(() => 0);
-    s.boundary.runRouteBHostCheck.mockResolvedValue({ status } as never);
-    expect(await s.run(check)).toMatchObject({ ok: false, error: code });
-    expect(s.boundary.runRouteBHostCheck).toHaveBeenCalledOnce();
-    expect(s.hostCheckClients.size).toBe(0);
-    expect(s.desktopAdmission.occupied("codex-host-task")).toBe(false);
-  });
-
-  it("refuses a check during which a tool was used", async () => {
-    const s = scene();
-    let calls = 0;
-    s.state.routeB = routeB(() => calls);
-    s.boundary.runRouteBHostCheck.mockImplementation(async () => {
-      calls += 1;
-      return { status: "passed", deltaCount: 1, observedCharacters: 1 };
-    });
-    expect(await s.run(check)).toMatchObject({
-      error: "ROUTE_B_CHECK_TOOL_USED",
-    });
-  });
-
-  it("proves the route under the host lane and forgets its clients afterwards", async () => {
-    const s = scene();
-    s.state.routeB = routeB(() => 0);
-    expect(await s.run(check)).toMatchObject({
-      ok: true,
-      evidence: {
-        kind: "host.route-b",
-        provider: "farol",
-        model: CHATGPT_MODEL_ID,
-        deltaCount: 2,
-        observedCharacters: 5,
-      },
-    });
-    expect(s.events).toEqual(["probe", "route-b", "launch"]);
-    expect(s.boundary.runRouteBHostCheck).toHaveBeenCalledWith(
-      expect.objectContaining({
-        executablePath: "/fixture/codex",
-        runtimeRoot: "/fixture/runtime",
-        homePath: "/fixture/home",
-        tempPath: "/fixture/temp",
-        clientVersion: "9.9.9",
-      }),
-      expect.anything(),
-    );
-    expect(s.hostCheckClients.size).toBe(0);
-    expect(s.desktopAdmission.occupied("codex-host-task")).toBe(false);
   });
 });
 

@@ -28,8 +28,8 @@ export type CollectPorts = Readonly<{
   told: () => Promise<boolean>;
   toldQuitBudgetMs: number;
   desktopGoCore: () => DesktopGoCore | null;
-  /** Waits for the admitted turns' ends and the live tasks' commands, drains
-   * the registry and takes no more; see task/remote. */
+  /** Waits for the live tasks' commands, drains the registry and takes no more;
+   * see task/remote. */
   closeTaskSaves: (deadlineAt: number) => Promise<void>;
   /** The barrier of the task saves: every admitted command has ended. */
   commandsEnded: (deadlineAt: number) => Promise<void>;
@@ -44,9 +44,6 @@ export type CollectPorts = Readonly<{
   /** Rejects while a Stop the owner asked for has no answer that it is done. */
   connectorStopsEnded: () => Promise<void>;
   flushOperationsLog: () => Promise<void>;
-  takeModelLifecycle: () => Readonly<{ stop: () => Promise<void> }> | null;
-  takeRouteB: () => Closeable | null;
-  takeRelay: () => Closeable | null;
   disposeChatGptRoutes: () => void;
   disposeRuntimeTaskViews: () => void;
   stopRuntime: () => void;
@@ -137,10 +134,9 @@ export function quitCollect(
         );
       },
     };
-    // The routes are disposed and Route B is closed below, which starts the end
-    // of its turns; the wait is for their own reports and the commands those
-    // queue, then `task.registry.drain`, all ahead of the core's close. The
-    // one budget leaves the core time to close behind a turn or a save that
+    // The routes are disposed below; the wait is for their own reports and the
+    // commands those queue, then `task.registry.drain`, all ahead of the core's
+    // close. The one budget leaves the core time to close behind a save that
     // never ends.
     const taskSaves: OwnedCloser = {
       name: "live-task-saves",
@@ -178,15 +174,6 @@ export function quitCollect(
         core ? closeUpdater : null,
       ),
     );
-    const model = ports.takeModelLifecycle();
-    if (model) {
-      closers.push({ name: "model-endpoint", close: () => model.stop() });
-    }
-    const routeB = ports.takeRouteB();
-    if (routeB) closers.push({ name: "route-b", close: () => routeB.close() });
-    const relay = ports.takeRelay();
-    if (relay)
-      closers.push({ name: "caller-relay", close: () => relay.close() });
     step("chat-routes", ports.disposeChatGptRoutes);
     step("task-views", ports.disposeRuntimeTaskViews);
     step("runtime-stop", ports.stopRuntime);

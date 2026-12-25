@@ -54,7 +54,7 @@ func TestTheLiveTasksLiveInTheLaunchStateDirectory(t *testing.T) {
 		}
 		opened := call("task.registry.open", `{}`)
 		if named {
-			if admitted := call("task.registry.admit", `{"origin":"owner"}`); opened.Status != "ok" || admitted.Status != "ok" {
+			if admitted := call("task.registry.admit", `{}`); opened.Status != "ok" || admitted.Status != "ok" {
 				t.Fatal(opened.Status, opened.Code, admitted.Status, admitted.Code)
 			}
 			for _, name := range []string{filepath.Join("live-tasks", "live-tasks.json"), "promotion.lease"} {

@@ -6,15 +6,12 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/registry"
 )
 
-type CancelCommand struct {
-	ID, TurnID string
-	Epoch      uint64
-}
+type CancelCommand struct{ ID, TurnID string }
 
 type CancelResult struct {
 	Revision uint64
-	// Ticket names this Cancel. It is bound to the task, its admission and the
-	// epoch, and dies with the process.
+	// Ticket names this Cancel. It is bound to the task and its admission, and
+	// dies with the process.
 	Ticket string
 }
 
@@ -29,7 +26,7 @@ func (s *Service) Cancel(_ context.Context, cmd CancelCommand) (*CancelResult, e
 	if err := admission(s.state, cmd.ID, cmd.TurnID); err != nil {
 		return nil, err
 	}
-	ticket, err := s.state.StartCancel(cmd.ID, cmd.Epoch)
+	ticket, err := s.state.StartCancel(cmd.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -43,23 +40,20 @@ func (s *Service) Cancel(_ context.Context, cmd CancelCommand) (*CancelResult, e
 
 type CancelledCommand struct {
 	Ticket string
-	// Epoch is the route's epoch now, after the page answered.
-	Epoch  uint64
 	Result registry.CancelResult
 }
 
 type CancelledResult struct{ Change }
 
 // Cancelled writes what the page answered. A ticket is used up by the result it
-// wrote; a result that was not saved may be reported again. An unknown ticket is
-// a turn that is no longer this Cancel's.
+// wrote; a result that was not saved may be reported again.
 func (s *Service) Cancelled(ctx context.Context, cmd CancelledCommand) (*CancelledResult, error) {
 	var id string
 	next, err := s.apply(ctx, change{drained: true, transition: func(r registry.Registry) (registry.Registry, error) {
 		for task, held := range s.tickets {
 			if held.name == cmd.Ticket {
 				id = task
-				return r.FinishCancel(held.ticket, cmd.Epoch, cmd.Result)
+				return r.FinishCancel(held.ticket, cmd.Result)
 			}
 		}
 		return r, registry.ErrStale

@@ -15,19 +15,14 @@ func agent(phase registry.AgentPhase) *registry.AgentSummary {
 
 func TestObserveTakesOneFactAtATime(t *testing.T) {
 	w := opened(t)
-	w.thread("t")
+	id := w.admit()
 	observe := func(cmd ObserveCommand) Task {
 		t.Helper()
-		cmd.ID, cmd.TurnID = "t", w.turnOf("t")
+		cmd.ID, cmd.TurnID = id, w.turnOf(id)
 		return *must[*ObserveResult](t)(w.s.Observe(background, cmd)).Task
 	}
 	failed, loaded := false, true
 	idle, running := registry.ActivityIdle, registry.ActivityRunning
-	// The thread's first turn is open: an idle page does not end it.
-	if got := observe(ObserveCommand{Activity: &idle}).Lifecycle; got != registry.Running {
-		t.Fatal(got)
-	}
-	w.settle("t", 1, registry.TurnCompleted)
 	if got := observe(ObserveCommand{Opened: &failed}).Lifecycle; got != registry.Failed {
 		t.Fatal(got)
 	}
@@ -59,8 +54,8 @@ func TestObserveTakesOneFactAtATime(t *testing.T) {
 		t.Fatal(got)
 	}
 	relative := "chatgpt.com/c/1"
-	turn := w.turnOf("t")
-	for _, cmd := range []ObserveCommand{{ID: "t", TurnID: turn}, {ID: "t", TurnID: turn, Opened: &loaded, Activity: &idle}, {ID: "t", TurnID: turn, Conversation: &relative}} {
+	turn := w.turnOf(id)
+	for _, cmd := range []ObserveCommand{{ID: id, TurnID: turn}, {ID: id, TurnID: turn, Opened: &loaded, Activity: &idle}, {ID: id, TurnID: turn, Conversation: &relative}} {
 		_, err := w.s.Observe(background, cmd)
 		refused(t, err, registry.ErrValue)
 	}
@@ -68,10 +63,10 @@ func TestObserveTakesOneFactAtATime(t *testing.T) {
 
 func TestAFactAboutAnAgentTakesNoLease(t *testing.T) {
 	w := opened(t)
-	w.thread("t")
+	id := w.admit()
 	held := map[bool]int{}
 	w.disk.during = func() { held[w.lease.holding()]++ }
-	must[*ObserveResult](t)(w.s.Observe(background, ObserveCommand{ID: "t", TurnID: w.turnOf("t"), Agent: agent(registry.AgentUnknown)}))
+	must[*ObserveResult](t)(w.s.Observe(background, ObserveCommand{ID: id, TurnID: w.turnOf(id), Agent: agent(registry.AgentUnknown)}))
 	if held[true] != 0 || held[false] != 1 {
 		t.Fatal(held)
 	}

@@ -1,4 +1,4 @@
-// Package clock gives the owner of the Route B turns the time and its alarms.
+// Package clock gives the services of this module the time and its alarms.
 package clock
 
 import (

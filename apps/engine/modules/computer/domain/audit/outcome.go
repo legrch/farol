@@ -22,7 +22,6 @@ const (
 	providerError     = "provider_error"
 	outcomeUnknown    = "OPERATION_OUTCOME_UNKNOWN"
 	resultUnconfirmed = "OPERATION_RESULT_UNCONFIRMED"
-	modelUnconfirmed  = "MODEL_TERMINAL_UNCONFIRMED"
 )
 
 // outcomes is the closed vocabulary: every code and outcome kind that may be
@@ -283,30 +282,6 @@ func answered(kind string, value json.RawMessage, rejected bool) verdict {
 		return result(with(v, "status", `"completed"`))
 	}
 	return observed(kind, v)
-}
-
-// streamed is how one model turn ended by the terminal frames of its stream:
-// first is the closed view of the first one, nil where none arrived. More than
-// one cannot confirm a completion, and nor can a stream that broke.
-func streamed(first json.RawMessage, repeated, broken bool) verdict {
-	out := verdict{unknown, ""}
-	if first != nil {
-		v, _ := members(first)
-		out = result(v)
-		if out.code == "" && textIs(v["outcome"], "response.failed") {
-			out.code = "MODEL_RESPONSE_FAILED"
-		}
-	}
-	if repeated || broken {
-		out.outcome = unknown
-		if out.code != unmapped {
-			out.code = modelUnconfirmed
-		}
-	}
-	if out.code == "" && out.outcome == unknown {
-		out.code = modelUnconfirmed
-	}
-	return out
 }
 
 // recordable is v as a row holds it: an unlisted code is a provider's error, and

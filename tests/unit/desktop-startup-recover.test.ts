@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   recoverChat,
   recoverEngineContext,
@@ -9,18 +9,6 @@ import {
 // point where a Quit can end startup, is recorded as it is reached. No core,
 // window or route exists here.
 
-// The order is that of a model route that is on; the switch is off in a build.
-const modelRoute = vi.hoisted(() => ({ on: true }));
-vi.mock("../../apps/desktop/host/features", async (original) => ({
-  ...(await original<typeof import("../../apps/desktop/host/features")>()),
-  get FAROL_MODEL_ENABLED() {
-    return modelRoute.on;
-  },
-}));
-afterEach(() => {
-  modelRoute.on = true;
-});
-
 type Args = Parameters<typeof recoverChat>;
 
 const retained = "https://chat.example/c/retained";
@@ -28,7 +16,8 @@ const retained = "https://chat.example/c/retained";
 function setup({
   url = retained as string | null,
   fail = "",
-}: { url?: string | null; fail?: string } = {}) {
+  fenced = true,
+}: { url?: string | null; fail?: string; fenced?: boolean } = {}) {
   const log: string[] = [];
   const routes: { initialUrl: string }[] = [];
   const step = (name: string) => {
@@ -80,13 +69,11 @@ function setup({
     initializeLiveTaskState: later("tasks.live", undefined),
     recoverAgentRecord: later("agent.record", undefined),
     contextHost: {
-      fenceRecorded: later("context.fence", false),
+      fenceRecorded: later("context.fence", fenced),
       leaveContextStore: () => step("context.leave"),
       initializeCodexContextController: later("context.controller", undefined),
       reconcileContextAfterRestart: later("context.reconcile", undefined),
-      initializeRouteBRuntime: later("routeb.runtime", undefined),
     },
-    bridge: { initializeCallerRelay: later("relay.initialize", undefined) },
   };
   const configuration = {
     custody: later("custody.settle", undefined),
@@ -121,25 +108,22 @@ const records = [
   "proceed",
 ];
 const route = ["route.create", "route.publish"];
-const owners = [
-  "tasks.live",
-  "proceed",
-  "agent.record",
+const owners = ["tasks.live", "proceed", "agent.record", "proceed"];
+// What stands in the fence is reconciled over the context store.
+const reconciled = [
+  "context.fence",
   "proceed",
   "context.controller",
   "proceed",
   "context.reconcile",
   "proceed",
-  "relay.initialize",
-  "proceed",
-  "routeb.runtime",
 ];
 
 describe("startup recovery", () => {
   it("reads the records, opens the route, then starts the owners", async () => {
     const { log, routes, run } = setup();
     await run();
-    expect(log).toEqual([...records, ...route, ...owners]);
+    expect(log).toEqual([...records, ...route, ...owners, ...reconciled]);
     expect(routes).toEqual([expect.objectContaining({ initialUrl: retained })]);
   });
 
@@ -186,21 +170,17 @@ describe("startup recovery", () => {
       "proceed",
       "later.conversation",
       "proceed",
-      "context.controller",
-      "proceed",
-      "context.reconcile",
-      "proceed",
+      ...reconciled,
     ]);
   });
 
-  it("starts nothing of the model route while it is off, in any engine", async () => {
-    modelRoute.on = false;
-    const { log, args, run } = setup();
+  it("leaves the context store alone while no fence stands, in any engine", async () => {
+    const { log, args, run } = setup({ fenced: false });
     await run();
     expect(log).toEqual([
       ...records,
       ...route,
-      ...owners.slice(0, owners.indexOf("context.controller")),
+      ...owners,
       "context.fence",
       "proceed",
       "context.leave",
@@ -254,10 +234,9 @@ describe("startup recovery", () => {
   it.each([
     ["tasks.live", "task-state"],
     ["agent.record", "task-state"],
+    ["context.fence", "context"],
     ["context.controller", "context"],
     ["context.reconcile", "context"],
-    ["relay.initialize", "context"],
-    ["routeb.runtime", "context"],
   ])("ends at a failed %s under its boundary", async (fail, phase) => {
     const { log, run } = setup({ fail });
     await expect(run()).rejects.toMatchObject({ phase });

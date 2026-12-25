@@ -55,7 +55,7 @@ export type ReplaceSteps<Core> = Readonly<{
   records(): Promise<unknown>;
   /** The live tasks are taken over. */
   tasks(): Promise<void>;
-  /** The context, and the Route B turns behind it. As `facts`, told again. */
+  /** The context of an earlier version. As `facts`, told again. */
   context(): Promise<boolean>;
   /** Whether the approved folders are settled, so that a resume may start. */
   folders(): Promise<boolean>;

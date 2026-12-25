@@ -82,16 +82,6 @@
     },
     {
       "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/provider/chatgpt.ts",
-      "detail": "Imports module internals: src/modules/chat/infra/client/codec.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/provider/continuity.ts",
-      "detail": "Imports module internals: src/modules/chat/infra/client/codec.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
       "file": "apps/desktop/update/adoption.ts",
       "detail": "Imports module internals: src/modules/release/app/github-release.ts"
     },
@@ -282,11 +272,6 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "src/apps/desktop/codex-caller-relay.ts",
-      "detail": "File name is not one lowercase word: codex-caller-relay"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "src/apps/desktop/codex-task-route-error.ts",
       "detail": "File name is not one lowercase word: codex-task-route-error"
     },
@@ -299,21 +284,6 @@
       "code": "TS_FILE_WORD",
       "file": "src/apps/desktop/dev-profile-directory.ts",
       "detail": "File name is not one lowercase word: dev-profile-directory"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/apps/desktop/farol-model-endpoint.ts",
-      "detail": "File name is not one lowercase word: farol-model-endpoint"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/apps/desktop/farol-model-lifecycle.ts",
-      "detail": "File name is not one lowercase word: farol-model-lifecycle"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/apps/desktop/farol-model-runtime-state.ts",
-      "detail": "File name is not one lowercase word: farol-model-runtime-state"
     },
     {
       "code": "TS_FILE_WORD",
@@ -457,11 +427,6 @@
     },
     {
       "code": "TS_FOLDER_WORD",
-      "file": "src/pkg/caller-relay",
-      "detail": "Folder name is not one lowercase word: caller-relay"
-    },
-    {
-      "code": "TS_FOLDER_WORD",
       "file": "src/pkg/model-route",
       "detail": "Folder name is not one lowercase word: model-route"
     },
@@ -489,16 +454,6 @@
       "code": "TS_LAYER_FOLDER",
       "file": "src/modules/chat/contract",
       "detail": "Folder outside the TS1 module tree: contract (target contracts/<feature>)"
-    },
-    {
-      "code": "TS_LAYER_FOLDER",
-      "file": "src/modules/chat/domain",
-      "detail": "Files directly in grouping folder: domain (target domain/<concept>/)"
-    },
-    {
-      "code": "TS_LAYER_FOLDER",
-      "file": "src/modules/chat/infra/client",
-      "detail": "Folder outside the TS1 module tree: infra/client (target infra/clients/<system>)"
     },
     {
       "code": "TS_LAYER_FOLDER",
@@ -617,11 +572,6 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/codex-caller-relay.ts",
-      "detail": "File with behavior has no co-located test: codex-caller-relay.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "src/apps/desktop/codex-task-route-error.ts",
       "detail": "File with behavior has no co-located test: codex-task-route-error.test.ts"
     },
@@ -634,21 +584,6 @@
       "code": "TS_TEST_MISSING",
       "file": "src/apps/desktop/dev-profile-directory.ts",
       "detail": "File with behavior has no co-located test: dev-profile-directory.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/farol-model-endpoint.ts",
-      "detail": "File with behavior has no co-located test: farol-model-endpoint.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/farol-model-lifecycle.ts",
-      "detail": "File with behavior has no co-located test: farol-model-lifecycle.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/farol-model-runtime-state.ts",
-      "detail": "File with behavior has no co-located test: farol-model-runtime-state.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
@@ -699,11 +634,6 @@
       "code": "TS_TEST_MISSING",
       "file": "src/modules/release/app/github-release.ts",
       "detail": "File with behavior has no co-located test: github-release.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/pkg/caller-relay/protocol.ts",
-      "detail": "File with behavior has no co-located test: protocol.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",

@@ -45,14 +45,14 @@ it.each(["host.run-codex-smoke"])(
   },
 );
 
-it("leaves the separate ChatGPT route eligible for its normal checks", async () => {
+it("leaves another host command eligible for its normal checks", async () => {
   const run = vm.runInNewContext(`${code}\nconfigureAdmittedProduct`, {
     configuration: () => ({}),
     configurationFailure: () => {
       throw Error("UNEXPECTED_REFUSAL");
     },
   }) as (command: { kind: string }) => Promise<unknown>;
-  await expect(run({ kind: "host.run-route-b-check" })).resolves.toEqual({
+  await expect(run({ kind: "host.verify-codex" })).resolves.toEqual({
     allowed: true,
   });
 });

@@ -479,11 +479,11 @@ it at OpenAI. Where a copy may be once it is replaced:
 | The [preserved pair](../../../installed-update-runtime.md) | on purpose: the maintainer's supervised update copies the whole profile, with the key of that day. A key replaced later is still in it, so revoke that one at OpenAI       |
 | A backup of the Mac that the owner makes                   | as of its day; not Farol's                                                                                                                                                 |
 
-The token of the local model endpoint is swept the same way beside its own file.
-Its block in the owner's Codex `config.toml` carries it too: a backup Farol makes
+The block that an earlier version wrote into the owner's Codex `config.toml`
+carries the token of its model endpoint: a backup Farol makes
 of that file has the token withheld, and a rollback removes what an earlier write
 or version left there, or fails. Two Farol apps can share that `config.toml`, so
-both looks leave a temporary younger than a minute, which another app may be
+the look leaves a temporary younger than a minute, which another app may be
 writing. A rollback that met one has removed the block and still fails: asking
 again a minute later removes the rest.
 
@@ -828,23 +828,23 @@ the word for every start of the process, the launch's own included: nothing more
 is sent and a client that is not ready is waited for no longer. A start that had
 sent its client answers as one that a Quit overtook does.
 
-| Waiting                                                                                      | Ends by                        | Longest wait after the pipe's end       |
-| -------------------------------------------------------------------------------------------- | ------------------------------ | --------------------------------------- |
-| `chat.browser.next` and the turns that wait for the page                                     | `PeerGone` of the exchange     | none                                    |
-| `chat.session.next` and what a context job asked, `chat.route.next` and a Stop it handed out | the request, the owner's close | none                                    |
-| `release.update.next` and an effect the desktop has not answered                             | the channel's context          | none                                    |
-| `computer.connector.observe`, `settings.document.next`, `tunnel.observe`, `member.observe`   | the request                    | none                                    |
-| A check whose message is authorized, a question about a file                                 | no request is held open        | none                                    |
-| A start: the client's readiness                                                              | `PeerGone`                     | none                                    |
-| A start: the client's probe and doctor                                                       | any withdrawal                 | TERM at once, a kill after 1 s          |
-| A start: the publication and the open of the session                                         | their own bounds, kept         | 5 s each; the publication gate has none |
-| A start: the lifecycle's preparation                                                         | its own bound, kept            | 5 s                                     |
-| A start: the write of the client's profile                                                   | its own bound, kept            | 15 s, then the stop is unknown          |
-| A stop of the tunnel client                                                                  | the client's end, kept         | 500 ms of grace, then a kill            |
-| A stop with a member of the connector that has not left                                      | the member leaving, kept       | 5 s, then the stop is unconfirmed       |
-| `computer.folder.list`, `search`, `preview` and `check` reading a root on a disk that hangs  | the read's own bound           | 20 s                                    |
-| A write of the updater under way                                                             | its channel's close            | 5 s, then the close fails               |
-| The connector's session and what its socket runs                                             | `Shutdown` of the connector    | 5 s                                     |
+| Waiting                                                                                     | Ends by                        | Longest wait after the pipe's end       |
+| ------------------------------------------------------------------------------------------- | ------------------------------ | --------------------------------------- |
+| `chat.browser.next` and the turns that wait for the page                                    | `PeerGone` of the exchange     | none                                    |
+| `chat.session.next`                                                                         | the request, the owner's close | none                                    |
+| `release.update.next` and an effect the desktop has not answered                            | the channel's context          | none                                    |
+| `computer.connector.observe`, `settings.document.next`, `tunnel.observe`, `member.observe`  | the request                    | none                                    |
+| A check whose message is authorized, a question about a file                                | no request is held open        | none                                    |
+| A start: the client's readiness                                                             | `PeerGone`                     | none                                    |
+| A start: the client's probe and doctor                                                      | any withdrawal                 | TERM at once, a kill after 1 s          |
+| A start: the publication and the open of the session                                        | their own bounds, kept         | 5 s each; the publication gate has none |
+| A start: the lifecycle's preparation                                                        | its own bound, kept            | 5 s                                     |
+| A start: the write of the client's profile                                                  | its own bound, kept            | 15 s, then the stop is unknown          |
+| A stop of the tunnel client                                                                 | the client's end, kept         | 500 ms of grace, then a kill            |
+| A stop with a member of the connector that has not left                                     | the member leaving, kept       | 5 s, then the stop is unconfirmed       |
+| `computer.folder.list`, `search`, `preview` and `check` reading a root on a disk that hangs | the read's own bound           | 20 s                                    |
+| A write of the updater under way                                                            | its channel's close            | 5 s, then the close fails               |
+| The connector's session and what its socket runs                                            | `Shutdown` of the connector    | 5 s                                     |
 
 A change of the authority, of the key or of a folder's record runs to its end
 whatever becomes of the request. All of this holds for a pipe that closed with a
@@ -1166,7 +1166,7 @@ a member to leave.
 - An unreadable, foreign or half-written file refuses new work and is left
   where it is, the cut markers below apart. The fence reconciliation drops what
   the context store no longer holds as running. A launch runs it when the
-  [context owner starts](../chat/README.md): with the model route off, only
+  [context owner starts](../chat/README.md): only
   where a record stands.
 - A `stopping`, `revoked-` or `active-` marker that holds only a beginning of its
   content, the empty one included, was cut short, as by a full disk, and stands

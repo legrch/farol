@@ -54,10 +54,7 @@ export function armQuit(
     stagingCleanups: cells.chatTask.stagingCleanups,
     hostCheckClients: cells.work.hostCheckClients,
     desktopGoCore: cells.desk.goCore.get,
-    stopTaskAdmission: () => {
-      done.operationLedger.stop();
-      done.stopTaskAdmission();
-    },
+    stopTaskAdmission: () => done.operationLedger.stop(),
     // One order inside one deadline, ahead of the core's close: the admitted
     // commands and the task saves, then the conversation their tasks are kept
     // in, then the ledger.
@@ -78,9 +75,6 @@ export function armQuit(
     connectorStopsEnded: done.connectorStops.ended,
     connectorStartInFlight: cells.connector.startInFlight.get,
     startupConnectionChecking: cells.connector.startupChecking.get,
-    takeModelLifecycle: cells.desk.modelLifecycle.take,
-    routeB: done.contextHost.routeB,
-    relay: done.bridge.relay,
     disposeChatGptRoutes: done.disposeChatGptRoutes,
     disposeRuntimeTaskViews: () => done.disposeTaskViews("runtime"),
     stopRuntime: done.stopRuntime,

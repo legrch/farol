@@ -4,7 +4,6 @@ import { UpdateChannel } from "../bridge/channel";
 import { UpdateDriver } from "../bridge/update";
 import type { Outcome } from "../bridge/wire";
 import { createConnectorStops } from "../connector/stops";
-import { admitted, scriptedLink, started } from "../../../tests/support/link";
 import type { CollectPorts } from "./collect";
 import { createCleanups } from "./cleanups";
 import { createOperationLedger } from "../chat/ledger";
@@ -12,7 +11,6 @@ import { createPreparedTasks } from "../chat/prepared";
 import { done, preparedBridge } from "../../../tests/support/prepared";
 import { quitCollect } from "./collect";
 import { createQuitDrain, type QuitDrainReceipt } from "../quit/drain";
-import { createRouteTurns } from "../task/turns";
 import { remoteOwner, TestRegistry } from "../../../tests/support/tasks";
 
 // Quit's collection over recording owners: which closers come out, in what
@@ -59,9 +57,6 @@ function ports(log: string[], overrides: Partial<CollectPorts> = {}) {
     settleConnectorStops: () => Promise.resolve(),
     connectorStopsEnded: () => Promise.resolve(),
     flushOperationsLog: () => Promise.resolve(),
-    takeModelLifecycle: () => null,
-    takeRouteB: () => null,
-    takeRelay: () => null,
     disposeChatGptRoutes: () => void log.push("dispose-routes"),
     disposeRuntimeTaskViews: () => void log.push("dispose-views"),
     stopRuntime: () => void log.push("stop-runtime"),
@@ -93,11 +88,6 @@ describe("quitCollect", () => {
     const closers = quitCollect(
       ports(log, {
         hostCheckClients: [closeable(log, "check-client")],
-        takeModelLifecycle: () => ({
-          stop: () => Promise.resolve(void log.push("model-stop")),
-        }),
-        takeRouteB: () => closeable(log, "route-b-close"),
-        takeRelay: () => closeable(log, "relay-close"),
       }),
     )({ deadlineAt: 5_000 });
     expect(closers.map((closer) => closer.name)).toEqual([
@@ -105,9 +95,6 @@ describe("quitCollect", () => {
       "attachment-staging",
       "host-check",
       "live-task-saves",
-      "model-endpoint",
-      "route-b",
-      "caller-relay",
     ]);
     expect(log).toEqual(["dispose-routes", "dispose-views", "stop-runtime"]);
   });
@@ -123,14 +110,14 @@ describe("quitCollect", () => {
       const closers = quitCollect(
         ports(log, {
           ...removing(go),
-          takeRouteB: () => closeable(log, "route-b"),
+          hostCheckClients: [closeable(log, "check-client")],
         }),
       )({ deadlineAt: 5_000 });
       expect(closers.map((closer) => closer.name)).toEqual([
         "installed-updater",
         "attachment-staging",
+        "host-check",
         "live-task-saves",
-        "route-b",
       ]);
       const results = await Promise.allSettled(
         closers.map((closer) => closer.close()),
@@ -270,15 +257,15 @@ describe("quitCollect", () => {
     const closers = quitCollect(
       ports(log, {
         startupConfirmed: () => false,
-        takeRouteB: () => closeable(log, "route-b"),
+        hostCheckClients: [closeable(log, "check-client")],
       }),
     )({ deadlineAt: 5_000 });
     expect(closers.map((closer) => closer.name)).toEqual([
       "installed-updater",
       "startup",
       "attachment-staging",
+      "host-check",
       "live-task-saves",
-      "route-b",
     ]);
     await expect(closers[1]!.close()).rejects.toThrow(
       "quit_startup_unconfirmed",
@@ -292,8 +279,7 @@ describe("quitCollect", () => {
     };
     const closers = quitCollect(
       ports(log, {
-        takeRouteB: () => closeable(log, "route-b"),
-        takeRelay: () => closeable(log, "relay"),
+        hostCheckClients: [closeable(log, "check-client")],
         disposeChatGptRoutes: fail("routes"),
         disposeRuntimeTaskViews: fail("views"),
         stopRuntime: fail("stop"),
@@ -302,7 +288,7 @@ describe("quitCollect", () => {
     const results = await Promise.allSettled(
       closers.map((closer) => closer.close()),
     );
-    expect(log).toEqual(["installed-updater", "route-b", "relay"]);
+    expect(log).toEqual(["installed-updater", "check-client"]);
     expect(
       closers
         .filter((_, index) => results[index]?.status === "rejected")
@@ -495,8 +481,6 @@ describe("quitCollect and the live task saves", () => {
     options: Readonly<{
       routesSave?: boolean;
       dependentSaves?: boolean;
-      // A Route B turn admitted before Quit, which only the test ends.
-      turn?: boolean;
       budgetMs?: number;
       flushFails?: boolean;
       /** The disk takes nothing: the first save fails when the test says so. */
@@ -537,18 +521,6 @@ describe("quitCollect and the live task saves", () => {
       page = page === "idle" ? "running" : "idle";
       void owner.observe(owner.ref("task")!, { activity: page });
     };
-    // The real tracker over Go's turns, which write their tasks in Go.
-    const link = scriptedLink();
-    const turns = createRouteTurns({
-      connect: () => link.link,
-      closeUnderWay: () => null,
-      leftSummary: () => false,
-      desktop: {
-        stop: async () => "cancelled",
-        tasksChanged: () => undefined,
-      },
-    });
-    const turnsOwner = turns.owner();
     let receipt: QuitDrainReceipt | null = null;
     const quit = vi.fn(() => void log.push("quit"));
     const drain = createQuitDrain({
@@ -557,15 +529,12 @@ describe("quitCollect and the live task saves", () => {
       onClaim: [
         {
           name: "task-admission",
-          run: () => {
-            log.push("admission-stopped");
-            void turns.close();
-          },
+          run: () => void log.push("admission-stopped"),
         },
       ],
       collect: quitCollect(
         ports(log, {
-          closeTaskSaves: (deadlineAt) => owner.seal(deadlineAt, turns.close()),
+          closeTaskSaves: (deadlineAt) => owner.seal(deadlineAt),
           taskSaveQuitBudgetMs: options.budgetMs ?? 1_000,
           now: () => Date.now(),
           flushOperationsLog: async () => {
@@ -594,24 +563,11 @@ describe("quitCollect and the live task saves", () => {
     });
     const beforeQuit = () => drain.onBeforeQuit({ preventDefault: () => {} });
     const finished = () => vi.waitFor(() => expect(quit).toHaveBeenCalled());
-    // A turn whose page runs; `endTurn` reports its page to Go.
-    const running = options.turn ? await started(turnsOwner) : null;
-    const endTurn = async () => {
-      log.push("turn-ended");
-      await turnsOwner.settle(running!, {
-        state: "completed",
-        code: null,
-        matches: true,
-      });
-    };
     return {
       log,
       saves,
       // Each command the owner sent to the registry, in order.
       sent: go.sent,
-      link,
-      turnsOwner,
-      endTurn,
       save,
       beforeQuit,
       finished,
@@ -635,6 +591,7 @@ describe("quitCollect and the live task saves", () => {
     expect(h.quit).not.toHaveBeenCalled();
     h.saves[0]!.resolve();
     await h.finished();
+    before(h.log, "admission-stopped", "dispose-routes");
     before(h.log, "dispose-routes", "save-end:1");
     before(h.log, "save-end:1", "core-close");
     before(h.log, "log-flush", "core-close");
@@ -702,52 +659,6 @@ describe("quitCollect and the live task saves", () => {
       drained: false,
       unconfirmed: ["live-task-saves"],
     });
-  });
-
-  it("holds the drain for a claimed turn until Go answered its end, then closes the core", async () => {
-    const h = await harness({ turn: true });
-    const answer = h.link.hold("settle");
-    h.beforeQuit();
-    const ending = h.endTurn();
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(h.sent).not.toContain("drain");
-    expect(h.log).not.toContain("core-close");
-    expect(h.quit).not.toHaveBeenCalled();
-    answer();
-    await ending;
-    await h.finished();
-    expect(h.sent.at(-1)).toBe("drain");
-    before(h.log, "turn-ended", "core-close");
-    expect(h.receipt()).toEqual({ drained: true, unconfirmed: [] });
-  });
-
-  it("records a turn that never ends as unconfirmed in time, and writes nothing for it later", async () => {
-    const h = await harness({ turn: true, budgetMs: 30 });
-    h.beforeQuit();
-    await h.finished();
-    before(h.log, "core-close", "quit");
-    expect(h.receipt()).toEqual({
-      drained: false,
-      unconfirmed: ["live-task-saves"],
-    });
-    const sent = [...h.sent];
-    await h.endTurn();
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(h.sent).toEqual(sent);
-    expect(h.saves).toHaveLength(0);
-  });
-
-  it("claims no turn once Quit is claimed, before any route is disposed", async () => {
-    const h = await harness();
-    const late = await admitted(h.turnsOwner, "late");
-    h.beforeQuit();
-    await h.finished();
-    before(h.log, "admission-stopped", "dispose-routes");
-    await expect(h.turnsOwner.claim(late)).resolves.toEqual({
-      kind: "refused",
-      code: "TASK_ROUTE_UNAVAILABLE",
-    });
-    expect(h.link.sent).not.toContain("begin");
   });
 });
 

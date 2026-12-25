@@ -3,21 +3,17 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { composition, everyStep, lends } from "../support/composition";
 
-// The model route readers and the Codex host path helpers live in
-// apps/desktop/runtime/model.ts, bound to the build's constants in
-// apps/desktop/model/assembly.ts; both are tested there. Nothing else checks
-// which main-process state each port reads, that the names main keeps still
-// reach the one owner, or that every factory still receives them by their old
-// names, so a swapped getter or a port left on a stale copy would pass every
-// other test. This asserts the wiring as text; it executes nothing from the composition.
+// The Codex host path helpers live in apps/desktop/runtime/model.ts, bound to the
+// path functions in apps/desktop/model/assembly.ts; both are tested there.
+// Nothing else checks which main-process state each port reads, that the names
+// main keeps still reach the one owner, or that every factory still receives
+// them by their old names, so a swapped getter or a port left on a stale copy
+// would pass every other test. This asserts the wiring as text; it executes
+// nothing from the composition.
 
 const connectorAssemblySource = path.resolve(
   import.meta.dirname,
   "../../apps/desktop/connector/assembly.ts",
-);
-const endpointSource = path.resolve(
-  import.meta.dirname,
-  "../../apps/desktop/runtime/endpoint.ts",
 );
 const configurationAssemblySource = path.resolve(
   import.meta.dirname,
@@ -38,24 +34,10 @@ async function read(): Promise<{
   return { source, block, flat: source.replace(/\s+/g, " ") };
 }
 
-describe("model route host wiring in main", () => {
-  it("publishes the model endpoint to its owner before its start is awaited", async () => {
-    const endpoint = await readFile(endpointSource, "utf8");
-    const published = endpoint.indexOf("\n  ports.publish(lifecycle);");
-    const started = endpoint.indexOf(
-      "\n  if (lifecycle) await startModelEndpoint(lifecycle);",
-    );
-    expect(published).toBeGreaterThan(0);
-    expect(started).toBeGreaterThan(published);
-    expect(composition("owners")).toContain(
-      "publish: cells.desk.modelLifecycle.set,",
-    );
-  });
-
-  it("lends each cell as a late getter", async () => {
+describe("Codex host path wiring in main", () => {
+  it("lends the window as a late getter", async () => {
     const { block } = await read();
-    for (const name of ["window", "configuration", "modelLifecycle"] as const)
-      expect(block).toContain(lends(name));
+    expect(block).toContain(lends("window"));
   });
 
   it("shares each const owner, helper and pure function by reference, assigning nothing back", async () => {
@@ -64,7 +46,6 @@ describe("model route host wiring in main", () => {
       "app",
       "dialog",
       "os",
-      "statePaths",
       "buildIdentity",
       "buildEnvironment",
       "activeDesktopIdentity",
@@ -73,7 +54,7 @@ describe("model route host wiring in main", () => {
     expect(block).toContain(" env: process.env,");
     expect(block).not.toMatch(/\(value\) =>/);
     expect(block).not.toMatch(/ set[A-Z]\w*:/);
-    // The constants and pure readers are bound once, in the assembly.
+    // The pure readers are bound once, in the assembly.
     const assembly = (
       await readFile(
         path.resolve(
@@ -84,7 +65,7 @@ describe("model route host wiring in main", () => {
       )
     ).replace(/\s+/g, " ");
     expect(assembly).toContain(
-      "createModelHost({ ...ports, FAROL_MODEL_ENABLED, FAROL_PROVIDER_ID, ROUTE_B_MODEL, desktopCodexConfigPath, desktopCodexChildHomes, detectCodexHostPresence, });",
+      "createModelHost({ ...ports, desktopCodexConfigPath, desktopCodexChildHomes, });",
     );
   });
 
@@ -97,12 +78,6 @@ describe("model route host wiring in main", () => {
       "Farol-Support-",
       "showSaveDialog",
       "FAROL_MODEL_E2E_CODEX_CONFIG_PATH",
-      "resp_e2e",
-      "msg_e2e",
-      "S35-TA-2",
-      "bearer-token",
-      "detectCodexHostPresence({",
-      "CODEX_HOST_RUNTIME_UNSAFE",
       "CODEX_HOST_HOME_UNSAFE",
       "CODEX_HOST_PROCESS_HOME_UNSAFE",
       "desktopCodexChildHomes(buildEnvironment",
@@ -117,22 +92,11 @@ describe("model route host wiring in main", () => {
     for (const name of [
       "selectedSupportExportTarget",
       "farolModelCodexConfigPath",
-      "farolModelProviderSpec",
-      "farolModelCodexHostPresence",
-    ])
+    ]) {
       expect(configuration).toContain(`${name}: done.modelHost.${name},`);
-    expect(composition("owners")).toContain(
-      "syntheticTurn: done.modelHost.syntheticModelTurnHandler,",
-    );
-    for (const name of [
-      "selectedSupportExportTarget",
-      "farolModelCodexConfigPath",
-      "syntheticModelTurnHandler",
-      "farolModelProviderSpec",
-      "farolModelCodexHostPresence",
-    ])
       expect(everyStep()).not.toContain(`function ${name}(`);
-    // The two host paths also serve the connector code.
+    }
+    // The host's home also serves the connector code.
     const source = composition("status");
     const wrapper = (header: string, call: string) => {
       const begin = source.indexOf(header);
@@ -141,10 +105,6 @@ describe("model route host wiring in main", () => {
         `${header}\n  return modelHost.${call};\n}\n`,
       );
     };
-    wrapper(
-      "async function codexHostRuntimeRoot(): Promise<string> {",
-      "codexHostRuntimeRoot()",
-    );
     wrapper(
       "async function codexHostProcessHomePath(): Promise<string> {",
       "codexHostProcessHomePath()",
@@ -158,18 +118,14 @@ describe("model route host wiring in main", () => {
     expect(everyStep()).not.toContain("new ComputerLifetime(");
   });
 
-  it("still passes the wrappers to each factory by their old names", async () => {
-    // The configuration's connector-host ports, its model and support
-    // factories, and the model start.
+  it("still passes them to each factory by their old names", async () => {
+    // The configuration's model and support factories, and the connector.
     const configuration = composition("configuration");
-    for (const name of ["codexHostRuntimeRoot", "codexHostProcessHomePath"]) {
-      expect(configuration).toContain(`${name}: done.${name},`);
-    }
     const assembly = (
       await readFile(configurationAssemblySource, "utf8")
     ).replace(/\s+/g, " ");
     expect(assembly).toContain(
-      " farolModelProviderSpec: ports.farolModelProviderSpec, farolModelCodexConfigPath: ports.farolModelCodexConfigPath, farolModelCodexHostPresence: ports.farolModelCodexHostPresence, previewFarolModelConfigBlock,",
+      " farolModelCodexConfigPath: ports.farolModelCodexConfigPath, rollbackFarolModelConfigBlock, rollbackFarolModelProviderSelection,",
     );
     expect(configuration).toContain(
       "openExternal: (url) => shell.openExternal(url),",
@@ -181,25 +137,6 @@ describe("model route host wiring in main", () => {
     expect(composition("owners").replace(/\s+/g, " ")).toContain(
       "const homePath = await done.codexHostProcessHomePath(); proceed(); const connectorRuntime = new SecureMcpConnectorRuntime( { root: statePaths().secureMcpConnector, homePath,",
     );
-  });
-
-  it("keeps the synthetic reply behind the E2E double gate", async () => {
-    const endpoint = (await readFile(endpointSource, "utf8")).replace(
-      /\s+/g,
-      " ",
-    );
-    expect(endpoint).toContain(
-      'const modelSyntheticReply = ports.env.FAROL_E2E === "1" ? ports.env.FAROL_MODEL_E2E_SYNTHETIC_REPLY : undefined;',
-    );
-    expect(endpoint).toContain("syntheticReply: modelSyntheticReply,");
-    const flat = composition("owners").replace(/\s+/g, " ");
-    expect(flat).toContain(
-      "env: process.env, stateRoot: statePaths().modelEndpoint,",
-    );
-    expect(flat).toContain(
-      "syntheticTurn: done.modelHost.syntheticModelTurnHandler,",
-    );
-    expect(flat).not.toContain("syntheticModelTurnHandler(");
   });
 
   it("creates the owner after the values it copies and before any startup step", () => {

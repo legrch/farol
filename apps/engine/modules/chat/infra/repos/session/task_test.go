@@ -115,6 +115,24 @@ func TestKeepsEverythingWhileAnOperationIsNotProvenOver(t *testing.T) {
 	}
 }
 
+// A process that ended before it gave its lease back leaves it, and no later
+// compaction takes it over: the deletion does, but only from the dead.
+func TestDeletesPastTheLeaseOfAProcessThatIsGone(t *testing.T) {
+	dir := root(t)
+	ended := as(opened(t, dir), 4101, 'a', true)
+	cycle(t, ended, 1)
+	admit(t, ended, numbered(2))
+	refusal(t, as(opened(t, dir), 4102, 'b', true).DeleteTask(ctx, binding), "CONTEXT_ADMISSION_OWNER_AMBIGUOUS")
+	s := as(opened(t, dir), 4102, 'b', false)
+	check(t, s.DeleteTask(ctx, binding))
+	if _, found, err := s.Load(ctx, binding); found || err != nil {
+		t.Error(found, err)
+	}
+	if _, err := os.Stat(leaseFile(t, s)); !errors.Is(err, os.ErrNotExist) {
+		t.Error("the lease is still there", err)
+	}
+}
+
 func TestListsEveryTaskDirectory(t *testing.T) {
 	s := opened(t, root(t))
 	if got, err := s.Tasks(ctx); len(got) != 0 || err != nil {

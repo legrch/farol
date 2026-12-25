@@ -1,6 +1,5 @@
 import { app, BrowserWindow, dialog, powerMonitor } from "electron";
 import { promises as rawFs } from "original-fs";
-import { startCodexCallerRelay } from "../../../src/apps/desktop/codex-caller-relay";
 import { createInstalledUpdateRuntime } from "../update/runtime";
 import { ChatGptSignInBlockLedger } from "../../../src/apps/desktop/chatgpt/route";
 import { channels } from "../../../src/pkg/ipc/channels";
@@ -12,8 +11,6 @@ import { assembleConnector } from "../connector/assembly";
 import { DesktopAdmission } from "../host/admission";
 import { askedCheckRunning } from "../host/recheck";
 import { retainedRoutes } from "../host/stop";
-import { exposeRelayDirectory } from "../host/witness";
-import { createBridge } from "../runtime/bridge";
 import { createUpdateDockAttention } from "../update/attention";
 import { createInstalledUpdateHost } from "../update/host";
 import { configurationNotice } from "../window/notify";
@@ -22,8 +19,8 @@ import type { DesktopBase } from "./base";
 import type { ShellStep } from "./shell";
 import type { TaskStep } from "./tasks";
 
-// Admission, the connector, the installed update host and the two local
-// bridges. Nothing here starts; each reads later owners when it runs.
+// Admission, the connector and the installed update host. Nothing here starts;
+// each reads later owners when it runs.
 
 export type ServiceStepPorts = Readonly<{
   applyLayout: () => void;
@@ -161,21 +158,11 @@ export function composeServices(
   // clean, so a stale block from a previous attempt is never shown as current
   // (UX34-07); the rule itself is unit-tested with the ledger.
   const chatGptSignInBlocked = new ChatGptSignInBlockLedger();
-  // The relay owns its handle; the composition reads it through the cell the
-  // owner exposes.
-  const bridge = createBridge({
-    statePaths,
-    isolatedE2EHome,
-    startCodexCallerRelay,
-  });
-  exposeRelayDirectory(app, process.env, () => bridge.directoryWitness.get());
-
   return {
     desktopAdmission,
     connectorHost,
     installedUpdates,
     chatGptSignInBlocked,
-    bridge,
     operationLedger,
     preparedTasks,
     retainedConversation,

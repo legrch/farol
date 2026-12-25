@@ -1,8 +1,10 @@
 # Farol provider and model identity
 
-Status: accepted naming and extension contract. The implementation currently serves
-one ChatGPT route. Default-resolution policy below is a requirement for the pending
-public model-selection/Send integration, not a claim that live selection is complete.
+Status: accepted naming and extension contract. Farol serves no model to Codex: the
+switched-off Responses endpoint, its Codex configuration and its host check were
+removed on 25 December 2026. What is kept of them is the removal of a managed block
+that an earlier version wrote into a Codex configuration (`model.rollback`). The
+default-resolution policy below is a requirement for a future route, not a claim.
 
 ## Wire identity, not development generation
 
@@ -14,26 +16,19 @@ model = "chatgpt"
 ```
 
 App Server uses the equivalent `modelProvider: "farol"` and `model: "chatgpt"`.
-The provider table is `model_providers.farol`. Farol receives the provider-local
-`model` in a Responses request; that request body does not need another provider
-selector. The endpoint and authenticated connection already select Farol.
+The provider table is `model_providers.farol`.
 
 `farol/chatgpt` is a derived display name (`provider/model`), never the wire model.
 A slash is not interpreted as an instruction to switch providers. Supplying
 `model: "farol/chatgpt"`, the former `legacy-route/chatgpt`, or an unregistered model
-to the current production route is a refusal before a model operation, not an alias
+is a refusal before a model operation, not an alias
 rewrite. Whitespace, case and punctuation are not silently normalized.
 
 The canonical constants, provider-local name schema and exact current catalogue
-live in `src/pkg/model-route/contract.ts`. The ordinary generated Codex config,
-app-owned host launch, route evidence, parent/child checks and endpoint use the same
-identity. A model catalogue label is not proof of the upstream execution model.
+live in `src/pkg/model-route/contract.ts`. A model catalogue label is not proof of the upstream execution model.
 
-Only `chatgpt` is advertised by the production route today. No DeepSeek, Kimi,
+The catalogue holds only `chatgpt`. No DeepSeek, Kimi,
 version pin or additional effort is enabled merely by adding syntax for a name.
-The low-level continuity test composition still accepts its two exact historical
-Mind/Drive fixture IDs as distinct configured fixtures; neither is offered by the
-production catalogue, nor treated as a spelling of `chatgpt`.
 
 ## Codex Responses contract observer
 
@@ -136,20 +131,6 @@ claim that all ChatGPT effort modes are wired. Names such as Instant or Pro are 
 automatically interchangeable with the host's reasoning-effort enum. Capability
 mapping belongs to the adapter and requires actual supported selection evidence.
 
-## Native child routing
-
-The parent starts with the explicit Farol provider-local route and with provider
-fallback disabled. For the qualified installed-host path, native child creation
-omits `model` and `reasoning_effort` overrides and sets `fork_context=false` with
-the exact bounded child prompt. Overrides use a separate built-in model catalogue;
-they must not be used to force a custom route by guessing a built-in replacement.
-
-Verify actual parent/child linkage, retained provider/model and each observed
-provider request. Child-result delivery, TaskGrant enforcement, cancellation and
-same-child recovery remain independent checks. A successful synthetic child is not
-full Product Agent or live ChatGPT acceptance. Advertised `skills.list/read` are
-not granted solely because the catalogue contains them.
-
 ## Compatibility and isolation
 
 The former public pair was `legacy_provider` / `legacy-route/chatgpt`. New tasks use only
@@ -160,19 +141,12 @@ recovery after restart, including the old neutral route with the same `chatgpt`
 mode suffix.
 
 A new build cannot silently resume a saved old-route task under the new identity.
-The host continuation adapter reads only retained route metadata before
-`turn/start`, requires the exact provider/model/thread, and still checks retained
-results after completion. This is a configured-route check, not upstream telemetry.
-Keep the old task inspectable; finish it with compatible owned bytes, or perform a
-separately verified explicit context transition. Never repeat an unknown operation
+Keep the old task inspectable. Never repeat an unknown operation
 or replace a child to get past an identity mismatch.
 
-Generated managed config uses separate canonical fields. Existing managed blocks
-can be previewed and explicitly applied through the existing consented config
-workflow; this migration does not edit a personal Codex config or restart the
-owner's host. Foreign `model_providers.farol` entries remain conflicts, not targets
-for overwrite. Preserve unrelated bytes, backups, independent selection consent
-and rollback. Existing shared marker/version formats are not reinterpreted.
+Farol writes no managed block any more. The removal of an existing one preserves
+unrelated bytes and foreign `model_providers.farol` entries, and does not restart the
+owner's host. Existing shared marker/version formats are not reinterpreted.
 
 Development coexistence is a different concern. The standalone source, Preview/Dev application
 IDs, browser partitions, state directories, temporary process names and private
@@ -180,23 +154,6 @@ IDs, browser partitions, state directories, temporary process names and private
 tool names and opaque call/receipt prefixes are not model IDs; their compatibility
 is unchanged by this provider migration. A tested product cutover owns their later
 migration. The final product brand and all new protocol names are Farol.
-
-## Verification boundary
-
-The naming change must preserve same-turn incremental status/commentary/answer
-output, tool-result continuation, checkpoint ownership, exact provider/model
-refusals and inherited child routing. Run canonical-name real-host synthetic
-fixtures as well as deterministic tests. Preserve evidence class and exact source
-identity: neither a syntax test nor a synthetic provider qualifies live browser
-selection or proves a newer upstream default is available.
-
-The host contract is described in the primary documentation:
-
-- [Codex configuration reference](https://developers.openai.com/codex/config-reference)
-- [Codex App Server](https://developers.openai.com/codex/app-server)
-
-These references describe the host fields, not Farol's floating-alias policy or a
-promise that every host version supports the same native child overrides.
 
 ## Qualified public code wrapper regression
 
@@ -224,7 +181,7 @@ node tests/e2e/chatgpt-public-source.e2e.mjs --build-only
 ```
 
 Its `--run-native` lane requires the already established native authority boundary;
-build-only never counts as a native PASS. Model and Product Agent remain disabled.
+build-only never counts as a native PASS.
 No account/profile/Send operation or imported upstream bridge is part of this fix.
 
 ## Readiness ordering regression
@@ -249,31 +206,4 @@ read refuses before upload/Send with the proper no-submit classification. This
 never rewrites an acknowledgement or makes an unknown submission retryable. The existing closing diagnostics remain a separate pre-close snapshot;
 they are not reusable public readiness or Send permission. No automatic retry or
 replay is introduced after an unknown submission. Native/account/replacement proof
-and Model enablement remain separate and unqualified.
-
-## Assembled source transport fixture
-
-route-b-provider-assembly.test.ts composes the real ChatGptRoute text-profile
-admission/poll path, chatGptTaskConversation adapter, Responses/SSE provider and
-caller relay on disposable local transports with controlled page answers.
-A tool round preserves the committed prefix and appends the exact tool result
-in the next response, with one route run and one mock Send. Wire assertions
-require the exact ordered deltas, matching message/response identity and one
-terminal frame per response. Foreign and repeated
-continuations refuse. A second synthetic turn proves the public server-side
-ServerResponse.destroyed state before advancing page output after client loss;
-the route settles outcome-unknown and an initial-request replay cannot send again.
-
-The fixture executes no command, browser Send, account operation or model request.
-Page probe answers are synthetic; there is no native DOM or installed/live parity.
-It covers the text profile, not the candidate rich visible-output profile.
-It proves fail-closed loss behavior, not automatic recovery of a lost initial
-stream. Runtime loss/recovery for a real provider remains NOT_QUALIFIED.
-Model and Product Agent remain disabled. Fixture cleanup retains an original
-assertion while attempting every owned transport/root cleanup, including setup
-failures after relay creation. An injected provider-start rejection verifies the
-original error, completion of the real relay close and removal of the already-
-created socket/root. A second fault fixture aborts before tool continuation and
-requires the original assertion with awaited cleanup and no unhandled rejection;
-its pending invoke has an immediate handler without replacing the promise used
-by positive assertions.
+remains separate and unqualified.

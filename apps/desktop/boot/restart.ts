@@ -9,7 +9,6 @@ import { createReplacement, type Replacement } from "../core/replace";
 import { reconnectGoSettings } from "../core/settings";
 import { endCodexRecheck } from "../host/recheck";
 import type { Sequence } from "../host/sequence";
-import { startRouteRuntime } from "../task/launch";
 import { isPromotionLeaseHeldSync } from "../update/lease";
 import { configurationNotice } from "../window/notify";
 import type { DesktopBase } from "./base";
@@ -114,11 +113,7 @@ export function composeRestart(
         recoverWithin(RECORDS_MS, "restart_records_pending", recoverRecords),
       tasks: () => done.initializeLiveTaskState(),
       context: async () => {
-        await recoverEngineContext(done, proceed, () =>
-          contextHost.replaceRouteTurns(),
-        );
-        // Startup could not open it over an engine that was already lost.
-        await startRouteRuntime(done);
+        await recoverEngineContext(done, proceed);
         // Go holds what the reconciliation found before it admits a start.
         return done.desktopFacts.changed();
       },

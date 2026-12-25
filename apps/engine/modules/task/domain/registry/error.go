@@ -13,6 +13,6 @@ var (
 	ErrRevision  = errors.New("live task revision is exhausted")
 	ErrMissing   = errors.New("TASK_NOT_FOUND")
 	ErrIdle      = errors.New("TASK_NOT_RUNNING")
-	ErrStale     = errors.New("live task turn was replaced")
+	ErrStale     = errors.New("live task admission was replaced")
 	ErrBusy      = errors.New("AGENT_ALREADY_RUNNING")
 )

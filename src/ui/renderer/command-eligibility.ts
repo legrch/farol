@@ -15,13 +15,7 @@ const kinds = new Set<string>(
     (option) => option.shape.kind.value,
   ),
 );
-const modelCommands = new Set<Kind>([
-  "model.status",
-  "model.preview",
-  "model.apply",
-  "model.rollback",
-  "model.rotate-token",
-]);
+const modelCommands = new Set<Kind>(["model.rollback"]);
 const browserCommands = new Set<Kind>([
   "chatgpt.open-browser",
   "chatgpt.present-browser",
@@ -136,7 +130,7 @@ export function supportExportAdmitted(snapshot: WindowSnapshot): boolean {
 }
 
 // This is presentation admission, never owner authority. Dependency proof:
-// configuration/dispatch.ts configureAdmittedProduct's model cases touch the model endpoint or
+// configuration/dispatch.ts configureAdmittedProduct's model case touches the
 // Codex config only; browser presentation/toggle do not save ProductSettings.
 // Sign-in/verify DO call markSetupVisited/recordChatGptObservation -> commit,
 // so their uncertain replies stay shared, even though ChatGPT is optional.
@@ -385,7 +379,6 @@ export function dependencyFences(
   snapshot: WindowSnapshot,
   target: Dependency,
   local: readonly Intent[] = [],
-  observingModel = false,
   observingAttachment = false,
   recovering = false,
   // Leaves out the saved unknown file outcome, which fences everything else.
@@ -475,7 +468,6 @@ export function dependencyFences(
       (observingAttachment || attachmentConfirmed)
     )
       return;
-    if (observingModel && source === "model") return;
     if (!conflicts(source, target)) return;
     pending ||= intent.state === "pending";
     unknown ||= intent.state === "unknown";
@@ -513,7 +505,7 @@ export function onlyFileMark(
   local: readonly Intent[] = [],
 ) {
   const fences = (settling: boolean) =>
-    dependencyFences(snapshot, "computer", local, false, false, false, settling)
+    dependencyFences(snapshot, "computer", local, false, false, settling)
       .unknown;
   return fences(false) && !fences(true);
 }
@@ -593,7 +585,6 @@ export function commandAllowed(
     snapshot,
     commandDependency(kind),
     local,
-    kind === "model.status",
     kind === "connector.check-attachment" ||
       kind === "connector.verify-separate-app",
     kind === "connector.save-and-connect" &&

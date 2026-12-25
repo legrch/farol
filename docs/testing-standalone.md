@@ -1,7 +1,7 @@
 # Standalone test entrypoints
 
-This source inventory covers the 23 `tests/e2e/*.e2e.mjs` entrypoints at
-`c3616b5a2371a9d78dbaa1c8adc435974328760c`. It records existing selectors and
+This source inventory covers the `tests/e2e/*.e2e.mjs` entrypoints that stood at
+`c3616b5a2371a9d78dbaa1c8adc435974328760c` and are still here. It records existing selectors and
 prerequisites, not execution or acceptance. The later C09 TSX discovery correction
 does not register these scripts in `test:unit`, `test:integration` or `test:fast`.
 See [testing scopes](testing.md) for the commands that are implemented.
@@ -179,9 +179,6 @@ workflow or foreground OS focus.
 | `guided-setup-selection.e2e.mjs`   | Retired legacy composite for all declared selector combinations                                                   | Validates its ordered selectors, then emits `NOT_RUN`, `qualifying: false` before harness effects. Its removed overview, advanced-policy and challenge-card prerequisites prevent current native coverage; exit zero is not acceptance.                                                                                      |
 | `setup-config-error.e2e.mjs`       | Assembled application: default Dev + Preview; `--dev-only`; `--packaged`                                          | Main artifact, Electron/Playwright, disposable malformed/unsafe configuration. Owner-preview idle admission applies.                                                                                                                                                                                                         |
 | `go-core-startup.e2e.mjs`          | Assembled application: exact artifact invocation and cases below                                                  | Schema-4 normal main plus Go core; packaged case also binds schema-7 artifact metadata. Hidden disposable profile and exclusive native lane.                                                                                                                                                                                 |
-| `dev-route-b-host.e2e.mjs`         | Native-client compatibility: default; `--visible-output`; optional `--report=<path>`                              | esbuild, supported real Codex App Server, disposable HOME/CODEX_HOME and synthetic upstream. Host absence is exit 3, not pass.                                                                                                                                                                                               |
-| `farol-model-codex-exec.e2e.mjs`   | Native-client compatibility: default; optional `--report=<file>`                                                  | Node/esbuild and real Codex, optionally `FAROL_MODEL_E2E_CODEX_BIN`, synthetic SSE. Includes selection/rotation/revocation/restart/rollback/no-retry phases. Inherited environment and process-presence observation are not complete isolation. Host absence is exit 3.                                                      |
-| `codex-agent-inventory.e2e.mjs`    | Native-client compatibility: default; `--lineage`                                                                 | esbuild, real App Server and synthetic Responses. Lineage adds native synthetic spawn/wait. Skills are not invoked; this does not qualify Product Agent.                                                                                                                                                                     |
 | `codex-responses-contract.e2e.mjs` | Native-client compatibility: `--binary=<path> --sha256=<digest> --version=<exact-output> --source-commit=<40hex>` | macOS, independently selected binary digest/version, disposable home/workspace and synthetic Responses server. Real create/resume observation; no Farol/Go business-delivery ACK or live-provider claim. Source commit is caller-selected metadata.                                                                          |
 
 ## Scenarios that must remain separate
@@ -233,10 +230,9 @@ startup.
 
 ## Coverage union and prerequisites
 
-Twelve entries have no Task/npm alias at the inventoried source: both MCP fault
+Ten entries have no Task/npm alias at the inventoried source: both MCP fault
 wrappers, Claude MCP, grant renewal, public-source DOM, Go Chat composition,
-Go core startup, React shell, onboarding visual, Farol-model exec, Codex agent
-inventory and Responses compatibility. Existing aliases also do not enumerate
+Go core startup, React shell, onboarding visual and Responses compatibility. Existing aliases also do not enumerate
 every scenario flag. A future aggregate must account for both, without treating
 alias presence as coverage.
 

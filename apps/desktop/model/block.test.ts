@@ -4,17 +4,10 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
-  FAROL_MODEL_HOST_TUNING,
-  FAROL_MODEL_TOKEN_PLACEHOLDER,
-  applyFarolModelConfigBlock,
-  applyFarolModelProviderSelection,
-  previewFarolModelConfigBlock,
-  previewFarolModelProviderSelection,
   rollbackFarolModelConfigBlock,
   rollbackFarolModelProviderSelection,
-  type FarolModelProviderSelection,
-  type FarolModelProviderSpec,
 } from "./block";
+import { FAROL_MODEL_TOKEN_PLACEHOLDER } from "./redact";
 
 const roots: string[] = [];
 
@@ -47,44 +40,23 @@ async function exists(target: string): Promise<boolean> {
   );
 }
 
-// The provider-local default alias, not an exact upstream version pin.
-const MODEL = "chatgpt";
-
-const envKeySpec: FarolModelProviderSpec = {
-  providerName: "farol",
-  displayName: "Farol",
-  baseUrl: "http://127.0.0.1:54217",
-  model: MODEL,
-  wireApi: "responses",
-  delivery: { mode: "env-key", envKeyName: "FAROL_MODEL_TOKEN" },
-};
-
-const bearerTokenSpec: FarolModelProviderSpec = {
-  ...envKeySpec,
-  delivery: { mode: "bearer-token", token: "s3cr3t-token" },
-};
-
-const selection: FarolModelProviderSelection = {
-  providerName: "farol",
-  model: MODEL,
-};
-
 const BLOCK_BEGIN = "# BEGIN FAROL MANAGED BLOCK — do not edit by hand";
 const BLOCK_END = "# END FAROL MANAGED BLOCK";
 const SELECTION_BEGIN =
   "# BEGIN FAROL MANAGED MODEL_PROVIDER SELECTION — do not edit by hand";
 const SELECTION_END = "# END FAROL MANAGED MODEL_PROVIDER SELECTION";
 
-/** The exact block text the module must write for `spec`. */
-function blockFor(spec: FarolModelProviderSpec): string {
-  return [
+const ENV_KEY = 'env_key = "FAROL_MODEL_TOKEN"';
+const TOKEN = 'experimental_bearer_token = "s3cr3t-token"';
+
+/** The provider block as an earlier version wrote it. */
+const blockFor = (credential = ENV_KEY, provider = "farol") =>
+  [
     BLOCK_BEGIN,
-    `[model_providers.${spec.providerName}]`,
-    `name = "${spec.displayName}"`,
-    `base_url = "${spec.baseUrl}"`,
-    spec.delivery.mode === "env-key"
-      ? `env_key = "${spec.delivery.envKeyName}"`
-      : `experimental_bearer_token = "${spec.delivery.token}"`,
+    `[model_providers.${provider}]`,
+    'name = "Farol"',
+    'base_url = "http://127.0.0.1:54217"',
+    credential,
     'wire_api = "responses"',
     "requires_openai_auth = false",
     "request_max_retries = 0",
@@ -92,419 +64,84 @@ function blockFor(spec: FarolModelProviderSpec): string {
     "stream_idle_timeout_ms = 120000",
     BLOCK_END,
   ].join("\n");
-}
 
-function selectionFor(target: FarolModelProviderSelection): string {
-  return [
+const selectionFor = (provider = "farol", model = "chatgpt") =>
+  [
     SELECTION_BEGIN,
-    `model_provider = "${target.providerName}"`,
-    `model = "${target.model}"`,
+    `model_provider = "${provider}"`,
+    `model = "${model}"`,
     SELECTION_END,
   ].join("\n");
+
+// What an earlier version did to the file: one region after one separator, the
+// former bytes beside it, and a mark on a file that it created.
+async function installed(
+  configPath: string,
+  region: string,
+  suffix: string,
+  offset: (before: string) => number,
+): Promise<void> {
+  const before = await fs.readFile(configPath, "utf8").catch(() => null);
+  const text = before ?? "";
+  if (before === null)
+    await fs.writeFile(`${configPath}.farol-created`, "", { mode: 0o600 });
+  await fs.writeFile(`${configPath}${suffix}`, text, { mode: 0o600 });
+  const at = offset(text);
+  await fs.writeFile(
+    configPath,
+    `${text.slice(0, at)}${at === 0 ? "" : "\n"}${region}\n${text.slice(at)}`,
+  );
 }
 
-describe("Farol Model managed provider block", () => {
-  it("previews and updates only owned route fields without relabelling foreign state", async () => {
+const installBlock = (configPath: string, block = blockFor()) =>
+  installed(configPath, block, ".farol-backup", (text) => text.length);
+
+// In front of the first table, and never inside the provider block.
+const installSelection = (configPath: string, selection = selectionFor()) =>
+  installed(configPath, selection, ".farol-selection-backup", (text) => {
+    const block = text.indexOf(BLOCK_BEGIN);
+    const table = text.search(/^\[/mu);
+    const candidates = [
+      ...(table === -1 ? [] : [table]),
+      ...(block === -1 ? [] : [Math.max(0, block - 1)]),
+    ];
+    return candidates.length === 0 ? text.length : Math.min(...candidates);
+  });
+
+describe("the managed provider block of an earlier version", () => {
+  it("goes with its selection under any provider name, and foreign text stays", async () => {
     const unrelated = '[unrelated]\nlabel = "legacy-route/chatgpt"\n';
     const configPath = await disposableConfig(unrelated);
-    const oldSpec = {
-      ...envKeySpec,
-      providerName: "legacy_provider",
-      displayName: "Farol",
-      model: "legacy-route/chatgpt",
-    };
-    await applyFarolModelConfigBlock(configPath, oldSpec);
-    await applyFarolModelProviderSelection(configPath, oldSpec);
-    const before = await fs.readFile(configPath, "utf8");
-    const blockPreview = await previewFarolModelConfigBlock(
+    await installBlock(configPath, blockFor(ENV_KEY, "legacy_provider"));
+    await installSelection(
       configPath,
-      envKeySpec,
+      selectionFor("legacy_provider", "legacy-route/chatgpt"),
     );
-    const selectionPreview = await previewFarolModelProviderSelection(
-      configPath,
-      selection,
-    );
-    expect(blockPreview.status).toBe("update");
-    expect(selectionPreview.status).toBe("update");
-    expect(await fs.readFile(configPath, "utf8")).toBe(before);
-    await applyFarolModelConfigBlock(configPath, envKeySpec);
-    await applyFarolModelProviderSelection(configPath, selection);
-    const updated = await fs.readFile(configPath, "utf8");
-    expect(updated).toContain('model_provider = "farol"');
-    expect(updated).toContain('model = "chatgpt"');
-    expect(updated).toContain("[model_providers.farol]");
-    expect(updated).not.toContain("[model_providers.legacy_provider]");
-    expect(updated).toContain(unrelated);
     await rollbackFarolModelProviderSelection(configPath);
     await rollbackFarolModelConfigBlock(configPath);
     expect(await fs.readFile(configPath, "utf8")).toBe(unrelated);
   });
 
-  it("installs into a config file that does not exist yet, and never writes a profile", async () => {
-    const configPath = path.join(await disposableRoot(), "sub", "config.toml");
-
-    const preview = await previewFarolModelConfigBlock(configPath, envKeySpec);
-    expect(preview.status).toBe("install");
-
-    const result = await applyFarolModelConfigBlock(configPath, envKeySpec);
-    expect(result.status).toBe("applied");
-    const contents = await fs.readFile(configPath, "utf8");
-    expect(contents).toBe(`${blockFor(envKeySpec)}\n`);
-    expect(contents).toContain("[model_providers.farol]");
-    expect(contents).toContain('base_url = "http://127.0.0.1:54217"');
-    expect(contents).toContain('env_key = "FAROL_MODEL_TOKEN"');
-    expect(contents).not.toContain("[profiles.");
-    expect(contents).not.toContain("experimental_bearer_token");
-  });
-
-  it("pins the host retry contract in the block: no openai auth, no request or stream retries, a 120 s idle timeout (P1-3)", async () => {
-    const configPath = await disposableConfig("[unrelated]\nfoo = 1\n");
-    await applyFarolModelConfigBlock(configPath, envKeySpec);
-    const contents = await fs.readFile(configPath, "utf8");
-    const block = contents.slice(
-      contents.indexOf(BLOCK_BEGIN),
-      contents.indexOf(BLOCK_END),
-    );
-    const lines = block.split("\n");
-    expect(lines).toContain("requires_openai_auth = false");
-    expect(lines).toContain("request_max_retries = 0");
-    expect(lines).toContain("stream_max_retries = 0");
-    expect(lines).toContain("stream_idle_timeout_ms = 120000");
-    // The same values Farol's own internally launched host is given.
-    expect(FAROL_MODEL_HOST_TUNING).toEqual({
-      requiresOpenAiAuth: false,
-      requestMaxRetries: 0,
-      streamMaxRetries: 0,
-      streamIdleTimeoutMs: 120_000,
-    });
-  });
-
-  it("preserves every other byte exactly: the block is appended after one separator line, nothing is trimmed", async () => {
-    const other = [
-      "[some_other_section]",
-      'key = "value"',
-      "",
-      "[model_providers.openai]",
-      'name = "OpenAI"',
-      "",
-    ].join("\n");
-    const configPath = await disposableConfig(other);
-
-    await applyFarolModelConfigBlock(configPath, envKeySpec);
-    const contents = await fs.readFile(configPath, "utf8");
-    expect(contents).toBe(`${other}\n${blockFor(envKeySpec)}\n`);
-
-    const rollback = await rollbackFarolModelConfigBlock(configPath);
-    expect(rollback.status).toBe("restored");
-    expect(await fs.readFile(configPath, "utf8")).toBe(other);
-  });
-
-  it("preserves a file with no trailing newline, and a CRLF file, byte for byte through apply and rollback", async () => {
-    const noNewline = await disposableConfig("a = 1");
-    await applyFarolModelConfigBlock(noNewline, envKeySpec);
-    expect(await fs.readFile(noNewline, "utf8")).toBe(
-      `a = 1\n${blockFor(envKeySpec)}\n`,
-    );
-    await rollbackFarolModelConfigBlock(noNewline);
-    expect(await fs.readFile(noNewline, "utf8")).toBe("a = 1");
-
-    const crlf = await disposableConfig("a = 1\r\nb = 2\r\n");
-    await applyFarolModelConfigBlock(crlf, envKeySpec);
-    expect(await fs.readFile(crlf, "utf8")).toBe(
-      `a = 1\r\nb = 2\r\n\n${blockFor(envKeySpec)}\n`,
-    );
-    await rollbackFarolModelConfigBlock(crlf);
-    expect(await fs.readFile(crlf, "utf8")).toBe("a = 1\r\nb = 2\r\n");
-  });
-
-  it("is idempotent: a second apply of the same spec is a no-op", async () => {
-    const configPath = await disposableConfig("[unrelated]\nfoo = 1\n");
-    const first = await applyFarolModelConfigBlock(configPath, envKeySpec);
-    expect(first.status).toBe("applied");
-    const afterFirst = await fs.readFile(configPath, "utf8");
-
-    const second = await applyFarolModelConfigBlock(configPath, envKeySpec);
-    expect(second.status).toBe("noop");
-    const afterSecond = await fs.readFile(configPath, "utf8");
-    expect(afterSecond).toBe(afterFirst);
-
-    const preview = await previewFarolModelConfigBlock(configPath, envKeySpec);
-    expect(preview.status).toBe("noop");
-  });
-
-  it("updates the block in place when the spec changes (e.g. a new port), leaving what follows it where it was", async () => {
-    const configPath = await disposableConfig("[unrelated]\nfoo = 1\n");
-    await applyFarolModelConfigBlock(configPath, envKeySpec);
-    const ownerAddition = '[mcp_servers.x]\ncommand = "y"\n';
-    await fs.appendFile(configPath, ownerAddition);
-
-    const changed: FarolModelProviderSpec = {
-      ...envKeySpec,
-      baseUrl: "http://127.0.0.1:9999",
-    };
-    const preview = await previewFarolModelConfigBlock(configPath, changed);
-    expect(preview.status).toBe("update");
-
-    const result = await applyFarolModelConfigBlock(configPath, changed);
-    expect(result.status).toBe("applied");
-    const contents = await fs.readFile(configPath, "utf8");
-    expect(contents).toBe(
-      `[unrelated]\nfoo = 1\n\n${blockFor(changed)}\n${ownerAddition}`,
-    );
-    expect(contents).not.toContain("54217");
-    // Still exactly one managed block.
-    expect(contents.match(/BEGIN FAROL MANAGED BLOCK/gu)?.length).toBe(1);
-  });
-
-  it("previews a block written without the compaction capability as an update", async () => {
-    const configPath = await disposableConfig("");
-    await applyFarolModelConfigBlock(configPath, envKeySpec);
-    const preview = await previewFarolModelConfigBlock(configPath, {
-      ...envKeySpec,
-      remoteCompaction: true,
-    });
-    expect(preview).toMatchObject({
-      status: "update",
-      diff: expect.stringContaining("remote_compaction"),
-    });
-  });
-
-  it("rotating the token (bearer-token delivery) rewrites the block and is still idempotent", async () => {
-    const configPath = path.join(await disposableRoot(), "config.toml");
-
-    const first = await applyFarolModelConfigBlock(configPath, bearerTokenSpec);
-    expect(first.status).toBe("applied");
-    expect(await fs.readFile(configPath, "utf8")).toContain(
-      'experimental_bearer_token = "s3cr3t-token"',
-    );
-
-    const rotated: FarolModelProviderSpec = {
-      ...bearerTokenSpec,
-      delivery: { mode: "bearer-token", token: "rotated-token" },
-    };
-    const preview = await previewFarolModelConfigBlock(configPath, rotated);
-    expect(preview.status).toBe("update");
-    const applied = await applyFarolModelConfigBlock(configPath, rotated);
-    expect(applied.status).toBe("applied");
-    const contents = await fs.readFile(configPath, "utf8");
-    expect(contents).toContain('experimental_bearer_token = "rotated-token"');
-    expect(contents).not.toContain("s3cr3t-token");
-
-    const noop = await applyFarolModelConfigBlock(configPath, rotated);
-    expect(noop.status).toBe("noop");
-  });
-
-  it("redacts every bearer-token literal from the preview diff and says that it did", async () => {
-    const configPath = path.join(await disposableRoot(), "config.toml");
-    const install = await previewFarolModelConfigBlock(
-      configPath,
-      bearerTokenSpec,
-    );
-    expect(install.status).toBe("install");
-    if (install.status !== "install") return;
-    expect(install.diff).not.toContain("s3cr3t-token");
-    expect(install.diff).toContain(
-      `+experimental_bearer_token = "${FAROL_MODEL_TOKEN_PLACEHOLDER}"`,
-    );
-    expect(install.tokenRedacted).toBe(true);
-
-    await applyFarolModelConfigBlock(configPath, bearerTokenSpec);
-    const rotated: FarolModelProviderSpec = {
-      ...bearerTokenSpec,
-      delivery: { mode: "bearer-token", token: "rotated-token" },
-    };
-    const update = await previewFarolModelConfigBlock(configPath, rotated);
-    expect(update.status).toBe("update");
-    if (update.status !== "update") return;
-    // Neither the old literal (a "-" line) nor the new one (a "+" line).
-    expect(update.diff).not.toContain("s3cr3t-token");
-    expect(update.diff).not.toContain("rotated-token");
-    expect(update.diff).toContain("experimental_bearer_token");
-    expect(update.tokenRedacted).toBe(true);
-
-    const envKey = await previewFarolModelConfigBlock(
-      path.join(await disposableRoot(), "config.toml"),
-      envKeySpec,
-    );
-    expect(envKey.status).toBe("install");
-    if (envKey.status === "install") {
-      expect(envKey.tokenRedacted).toBe(false);
-      expect(envKey.diff).toContain('+env_key = "FAROL_MODEL_TOKEN"');
-    }
-  });
-
-  it("reports a conflict for a foreign entry of the same name and never overwrites it", async () => {
-    const foreign = [
-      "[model_providers.farol]",
-      'name = "Hand written"',
-      "",
-    ].join("\n");
-    const configPath = await disposableConfig(foreign);
-
-    const preview = await previewFarolModelConfigBlock(configPath, envKeySpec);
-    expect(preview.status).toBe("conflict");
-    if (preview.status === "conflict") {
-      expect(preview.conflicts[0]?.table).toBe("model_providers.farol");
-    }
-
-    const result = await applyFarolModelConfigBlock(configPath, envKeySpec);
-    expect(result.status).toBe("conflict");
-    const contents = await fs.readFile(configPath, "utf8");
-    expect(contents).toBe(foreign);
-  });
-
-  describe("detects every spelling of a foreign provider entry and leaves the file byte-identical (P2-2)", () => {
-    const providerForms: readonly [string, string][] = [
-      [
-        "[model_providers] table with an inline farol entry",
-        '[model_providers]\nfarol = { name = "x", base_url = "http://h" }\n',
-      ],
-      [
-        "root-level dotted key",
-        'model_providers.farol.base_url = "http://h"\n',
-      ],
-      [
-        "quoted header (basic string)",
-        '[model_providers."farol"]\nname = "x"\n',
-      ],
-      [
-        "quoted header (literal string)",
-        "[model_providers.'farol']\nname = \"x\"\n",
-      ],
-      ["spaced header", '[ model_providers . farol ]\nname = "x"\n'],
-      [
-        "header with a trailing comment",
-        '[model_providers.farol] # hand written\nname = "x"\n',
-      ],
-      ["array-of-tables header", '[[model_providers.farol]]\nname = "x"\n'],
-      [
-        "[model_providers] table with a dotted quoted key",
-        '[model_providers]\n"farol".name = "x"\n',
-      ],
-      [
-        "root-level inline table nesting farol",
-        'model_providers = { farol = { name = "x" } }\n',
-      ],
-      [
-        "sub-table header under farol",
-        "[model_providers.farol.extra]\nk = 1\n",
-      ],
-    ];
-
-    it.each(providerForms)("%s", async (_name, foreign) => {
-      const configPath = await disposableConfig(foreign);
-      const preview = await previewFarolModelConfigBlock(
-        configPath,
-        envKeySpec,
+  it("leaves a file with no trailing newline, and a CRLF file, byte for byte", async () => {
+    for (const before of ["a = 1", "a = 1\r\nb = 2\r\n"]) {
+      const configPath = await disposableConfig(before);
+      await installBlock(configPath);
+      expect(await fs.readFile(configPath, "utf8")).toBe(
+        `${before}\n${blockFor()}\n`,
       );
-      expect(preview.status).toBe("conflict");
-      if (preview.status === "conflict") {
-        expect(preview.conflicts.length).toBeGreaterThan(0);
-        expect(
-          preview.conflicts[0]?.table.startsWith("model_providers.farol"),
-        ).toBe(true);
-      }
-      const result = await applyFarolModelConfigBlock(configPath, envKeySpec);
-      expect(result.status).toBe("conflict");
-      expect(await fs.readFile(configPath)).toEqual(Buffer.from(foreign));
-    });
-
-    it.each([
-      ["a different provider", '[model_providers.openai]\nname = "OpenAI"\n'],
-      [
-        "a name that merely shares the prefix",
-        '[model_providers.farolx]\nname = "x"\n',
-      ],
-      [
-        "farol under an unrelated table",
-        '[mcp_servers]\nfarol = { command = "x" }\n',
-      ],
-    ])("does not mistake %s for a conflict", async (_name, benign) => {
-      const configPath = await disposableConfig(benign);
-      const preview = await previewFarolModelConfigBlock(
-        configPath,
-        envKeySpec,
-      );
-      expect(preview.status).toBe("install");
-    });
-  });
-
-  it("declining changes nothing at all", async () => {
-    const configPath = await disposableConfig("[unrelated]\nfoo = 1\n");
-    const before = await fs.readFile(configPath, "utf8");
-    await previewFarolModelConfigBlock(configPath, envKeySpec);
-    const after = await fs.readFile(configPath, "utf8");
-    expect(after).toBe(before);
-  });
-
-  it("refuses a literal-token write against a group-readable config.toml, saying exactly why", async () => {
-    const configPath = await disposableConfig("[unrelated]\nfoo = 1\n");
-    await fs.chmod(configPath, 0o640);
-
-    const preview = await previewFarolModelConfigBlock(
-      configPath,
-      bearerTokenSpec,
-    );
-    expect(preview.status).toBe("insecure_permissions");
-    if (preview.status === "insecure_permissions") {
-      expect(preview.mode).toBe(0o640);
+      await rollbackFarolModelConfigBlock(configPath);
+      expect(await fs.readFile(configPath, "utf8")).toBe(before);
     }
-
-    const before = await fs.readFile(configPath, "utf8");
-    const result = await applyFarolModelConfigBlock(
-      configPath,
-      bearerTokenSpec,
-    );
-    expect(result.status).toBe("insecure_permissions");
-    expect(await fs.readFile(configPath, "utf8")).toBe(before);
-  });
-
-  it("refuses a literal-token write against a world-readable config.toml", async () => {
-    const configPath = await disposableConfig("[unrelated]\nfoo = 1\n");
-    await fs.chmod(configPath, 0o644);
-    const result = await applyFarolModelConfigBlock(
-      configPath,
-      bearerTokenSpec,
-    );
-    expect(result.status).toBe("insecure_permissions");
-  });
-
-  it("does not refuse an env-key delivery against a group-readable config.toml (no secret in the file)", async () => {
-    const configPath = await disposableConfig("[unrelated]\nfoo = 1\n");
-    await fs.chmod(configPath, 0o644);
-    const result = await applyFarolModelConfigBlock(configPath, envKeySpec);
-    expect(result.status).toBe("applied");
-  });
-
-  it("creates a brand new config.toml 0600 for a literal-token delivery", async () => {
-    const configPath = path.join(await disposableRoot(), "config.toml");
-    const result = await applyFarolModelConfigBlock(
-      configPath,
-      bearerTokenSpec,
-    );
-    expect(result.status).toBe("applied");
-    expect((await fs.stat(configPath)).mode & 0o777).toBe(0o600);
   });
 
   it("refuses a symlinked config.toml with a closed status and never writes through it", async () => {
     const root = await disposableRoot();
     const target = path.join(root, "real.toml");
-    await fs.writeFile(target, "[unrelated]\nfoo = 1\n", { mode: 0o600 });
+    const held = `[unrelated]\nfoo = 1\n\n${blockFor()}\n`;
+    await fs.writeFile(target, held, { mode: 0o600 });
     const configPath = path.join(root, "config.toml");
     await fs.symlink(target, configPath);
 
-    expect(
-      (await previewFarolModelConfigBlock(configPath, envKeySpec)).status,
-    ).toBe("symlink");
-    expect(
-      (await applyFarolModelConfigBlock(configPath, envKeySpec)).status,
-    ).toBe("symlink");
-    expect(
-      (await previewFarolModelProviderSelection(configPath, selection)).status,
-    ).toBe("symlink");
-    expect(
-      (await applyFarolModelProviderSelection(configPath, selection)).status,
-    ).toBe("symlink");
     expect((await rollbackFarolModelConfigBlock(configPath)).status).toBe(
       "symlink",
     );
@@ -512,32 +149,31 @@ describe("Farol Model managed provider block", () => {
       "symlink",
     );
     expect((await fs.lstat(configPath)).isSymbolicLink()).toBe(true);
-    expect(await fs.readFile(target, "utf8")).toBe("[unrelated]\nfoo = 1\n");
+    expect(await fs.readFile(target, "utf8")).toBe(held);
   });
 
-  it("writes the backup atomically and never through a symlink planted at the backup path", async () => {
-    const root = await disposableRoot();
-    const victim = path.join(root, "victim");
-    await fs.writeFile(victim, "do not touch", { mode: 0o600 });
-    const configPath = path.join(root, "config.toml");
-    await fs.writeFile(configPath, "[unrelated]\nfoo = 1\n", { mode: 0o644 });
+  it("never takes the token out of a file behind a symlink planted at the backup path", async () => {
+    const configPath = await disposableConfig("[unrelated]\nfoo = 1\n");
+    await installBlock(configPath, blockFor(TOKEN));
+    const held = await fs.readFile(configPath, "utf8");
+    const victim = path.join(path.dirname(configPath), "victim");
+    await fs.writeFile(victim, held, { mode: 0o600 });
+    await fs.rm(`${configPath}.farol-backup`);
     await fs.symlink(victim, `${configPath}.farol-backup`);
 
-    const result = await applyFarolModelConfigBlock(configPath, envKeySpec);
-    expect(result.status).toBe("applied");
-    expect(await fs.readFile(victim, "utf8")).toBe("do not touch");
-    const backup = await fs.lstat(`${configPath}.farol-backup`);
-    expect(backup.isSymbolicLink()).toBe(false);
-    expect(backup.isFile()).toBe(true);
-    expect(backup.mode & 0o777).toBe(0o600);
-    expect(await fs.readFile(`${configPath}.farol-backup`, "utf8")).toBe(
-      "[unrelated]\nfoo = 1\n",
+    expect((await rollbackFarolModelConfigBlock(configPath)).status).toBe(
+      "restored",
     );
+    expect(await fs.readFile(victim, "utf8")).toBe(held);
+    expect(
+      (await fs.lstat(`${configPath}.farol-backup`)).isSymbolicLink(),
+    ).toBe(true);
     // No stray temporary file is left behind.
-    const leftovers = (await fs.readdir(root)).filter((name) =>
-      name.endsWith(".tmp"),
-    );
-    expect(leftovers).toEqual([]);
+    expect(
+      (await fs.readdir(path.dirname(configPath))).filter((name) =>
+        name.endsWith(".tmp"),
+      ),
+    ).toEqual([]);
   });
 
   // A file that a write left whose process died a while ago.
@@ -550,17 +186,12 @@ describe("Farol Model managed provider block", () => {
   it("leaves a write of another Farol alone and says that a copy stays", async () => {
     const configPath = await disposableConfig("[unrelated]\nfoo = 1\n");
     await fs.chmod(configPath, 0o600);
-    await applyFarolModelConfigBlock(configPath, bearerTokenSpec);
+    await installBlock(configPath, blockFor(TOKEN));
     const written = path.join(
       path.dirname(configPath),
       ".config.toml.0f8fad5b-d9cb-469f-a165-70867728950e.tmp",
     );
     await leave(written, "s3cr3t-token", 0);
-    // An apply beside it goes on and does not take it away.
-    expect(
-      (await applyFarolModelProviderSelection(configPath, selection)).status,
-    ).toBe("applied");
-    expect(await exists(written)).toBe(true);
     await expect(rollbackFarolModelConfigBlock(configPath)).rejects.toThrow(
       "may still be in use",
     );
@@ -577,7 +208,7 @@ describe("Farol Model managed provider block", () => {
   it("removes every other copy of the token when one stays", async () => {
     const configPath = await disposableConfig("[unrelated]\nfoo = 1\n");
     await fs.chmod(configPath, 0o600);
-    await applyFarolModelConfigBlock(configPath, bearerTokenSpec);
+    await installBlock(configPath, blockFor(TOKEN));
     const held = await fs.readFile(configPath, "utf8");
     const beside = (name: string) => path.join(path.dirname(configPath), name);
     // The first look meets a file it may not touch, and one backup is no file.
@@ -602,31 +233,11 @@ describe("Farol Model managed provider block", () => {
     expect(await fs.readFile(backup, "utf8")).not.toContain("s3cr3t-token");
   });
 
-  it("keeps no copy of the token in a backup", async () => {
-    const before =
-      '[model_providers.mine]\nexperimental_bearer_token = "my-own"\n';
-    const configPath = await disposableConfig(before);
-    await fs.chmod(configPath, 0o600);
-    await applyFarolModelConfigBlock(configPath, bearerTokenSpec);
-    await applyFarolModelProviderSelection(configPath, selection);
-    await applyFarolModelConfigBlock(configPath, {
-      ...bearerTokenSpec,
-      delivery: { mode: "bearer-token", token: "n3xt-token" },
-    });
-    for (const suffix of [".farol-backup", ".farol-selection-backup"]) {
-      const backup = await fs.readFile(`${configPath}${suffix}`, "utf8");
-      expect(backup).toContain(FAROL_MODEL_TOKEN_PLACEHOLDER);
-      expect(backup).not.toContain("s3cr3t-token");
-      // The rest is the owner's own text, as it stood.
-      expect(backup).toContain(before);
-    }
-  });
-
   it("removes the copies of the token that earlier writes left when it is rolled back", async () => {
     const before = "[unrelated]\nfoo = 1\n";
     const configPath = await disposableConfig(before);
     await fs.chmod(configPath, 0o600);
-    await applyFarolModelConfigBlock(configPath, bearerTokenSpec);
+    await installBlock(configPath, blockFor(TOKEN));
     const root = path.dirname(configPath);
     const held = await fs.readFile(configPath, "utf8");
     const died = "0f8fad5b-d9cb-469f-a165-70867728950e";
@@ -653,6 +264,13 @@ describe("Farol Model managed provider block", () => {
       )
         holding.push(name);
     expect(holding).toEqual([path.basename(foreign)]);
+    // The rest of a backup is the owner's own text, as it stood.
+    const backup = await fs.readFile(
+      `${configPath}.farol-selection-backup`,
+      "utf8",
+    );
+    expect(backup).toContain(FAROL_MODEL_TOKEN_PLACEHOLDER);
+    expect(backup).toContain(before);
   });
 
   it.skipIf(process.geteuid?.() === 0)(
@@ -686,7 +304,7 @@ describe("Farol Model managed provider block", () => {
     await fs.chmod(configPath, 0o640);
     const beforeMode = (await fs.stat(configPath)).mode & 0o777;
 
-    await applyFarolModelConfigBlock(configPath, envKeySpec);
+    await installBlock(configPath);
     expect(await fs.readFile(configPath, "utf8")).not.toBe(before);
 
     const rollback = await rollbackFarolModelConfigBlock(configPath);
@@ -698,7 +316,7 @@ describe("Farol Model managed provider block", () => {
   it("rollback removes the file entirely when it did not exist before", async () => {
     const configPath = path.join(await disposableRoot(), "config.toml");
 
-    await applyFarolModelConfigBlock(configPath, envKeySpec);
+    await installBlock(configPath);
     expect(await exists(configPath)).toBe(true);
 
     await rollbackFarolModelConfigBlock(configPath);
@@ -708,7 +326,7 @@ describe("Farol Model managed provider block", () => {
   it("rollback removes exactly the managed region and keeps what the owner added afterwards (P2-3)", async () => {
     const before = "[unrelated]\nfoo = 1\n";
     const configPath = await disposableConfig(before);
-    await applyFarolModelConfigBlock(configPath, envKeySpec);
+    await installBlock(configPath);
     const ownerAddition = '[mcp_servers.x]\ncommand = "y"\n';
     await fs.appendFile(configPath, ownerAddition);
 
@@ -719,25 +337,10 @@ describe("Farol Model managed provider block", () => {
     );
   });
 
-  it("apply(A) then apply(B) then rollback equals the pre-Farol bytes (P2-3)", async () => {
-    const before = "[unrelated]\nfoo = 1\n";
-    const configPath = await disposableConfig(before);
-    await applyFarolModelConfigBlock(configPath, envKeySpec);
-    await applyFarolModelConfigBlock(configPath, {
-      ...envKeySpec,
-      baseUrl: "http://127.0.0.1:9999",
-    });
-    expect(await fs.readFile(configPath, "utf8")).toContain("9999");
-
-    const rollback = await rollbackFarolModelConfigBlock(configPath);
-    expect(rollback.status).toBe("restored");
-    expect(await fs.readFile(configPath, "utf8")).toBe(before);
-  });
-
   it("rollback never restores from the backup: a tampered backup changes nothing about the result (P2-3)", async () => {
     const before = "[unrelated]\nfoo = 1\n";
     const configPath = await disposableConfig(before);
-    await applyFarolModelConfigBlock(configPath, envKeySpec);
+    await installBlock(configPath);
     await fs.writeFile(`${configPath}.farol-backup`, "[tampered]\nx = 1\n", {
       mode: 0o600,
     });
@@ -749,7 +352,7 @@ describe("Farol Model managed provider block", () => {
 
   it("refuses to roll back when the END marker is missing, leaving the file unchanged (P2-3)", async () => {
     const configPath = await disposableConfig("[unrelated]\nfoo = 1\n");
-    await applyFarolModelConfigBlock(configPath, envKeySpec);
+    await installBlock(configPath);
     const torn = (await fs.readFile(configPath, "utf8")).replace(
       `${BLOCK_END}\n`,
       "",
@@ -759,41 +362,11 @@ describe("Farol Model managed provider block", () => {
     const rollback = await rollbackFarolModelConfigBlock(configPath);
     expect(rollback.status).toBe("malformed");
     expect(await fs.readFile(configPath, "utf8")).toBe(torn);
-
-    // Neither preview nor apply will touch a torn region either.
-    expect(
-      (await previewFarolModelConfigBlock(configPath, envKeySpec)).status,
-    ).toBe("malformed");
-    expect(
-      (await applyFarolModelConfigBlock(configPath, envKeySpec)).status,
-    ).toBe("malformed");
-    expect(await fs.readFile(configPath, "utf8")).toBe(torn);
-  });
-
-  it("refuses to write after a multi-line string that never closes", async () => {
-    for (const opener of ['"""', "'''"]) {
-      const before = `[unrelated]\nnote = ${opener}unfinished\nfoo = 1\n`;
-      const configPath = await disposableConfig(before);
-      expect(
-        (await previewFarolModelConfigBlock(configPath, envKeySpec)).status,
-      ).toBe("malformed");
-      expect(
-        (await applyFarolModelConfigBlock(configPath, envKeySpec)).status,
-      ).toBe("malformed");
-      expect(
-        (await previewFarolModelProviderSelection(configPath, selection))
-          .status,
-      ).toBe("malformed");
-      expect(
-        (await applyFarolModelProviderSelection(configPath, selection)).status,
-      ).toBe("malformed");
-      expect(await fs.readFile(configPath, "utf8")).toBe(before);
-    }
   });
 
   it("refuses a marker that was moved off its own line or duplicated", async () => {
     const configPath = await disposableConfig("[unrelated]\nfoo = 1\n");
-    await applyFarolModelConfigBlock(configPath, envKeySpec);
+    await installBlock(configPath);
     const applied = await fs.readFile(configPath, "utf8");
 
     await fs.writeFile(
@@ -820,180 +393,13 @@ describe("Farol Model managed provider block", () => {
   });
 });
 
-describe("Farol Model provider selection (separate consent)", () => {
-  it("is not written unless applied separately, even after the provider block is installed", async () => {
-    const configPath = await disposableConfig("[unrelated]\nfoo = 1\n");
-    await applyFarolModelConfigBlock(configPath, envKeySpec);
-    const contents = await fs.readFile(configPath, "utf8");
-    expect(contents).not.toContain("model_provider =");
-    expect(contents).not.toMatch(/^model = /mu);
-  });
-
-  it("writes both model_provider and model inside one consented region, before the first table header (P1-1)", async () => {
-    const configPath = await disposableConfig("[unrelated]\nfoo = 1\n");
-    await applyFarolModelConfigBlock(configPath, envKeySpec);
-
-    const preview = await previewFarolModelProviderSelection(
-      configPath,
-      selection,
-    );
-    expect(preview.status).toBe("install");
-    if (preview.status === "install") {
-      expect(preview.diff).toContain('+model_provider = "farol"');
-      expect(preview.diff).toContain(`+model = "${MODEL}"`);
-    }
-
-    const applied = await applyFarolModelProviderSelection(
-      configPath,
-      selection,
-    );
-    expect(applied.status).toBe("applied");
-
-    const contents = await fs.readFile(configPath, "utf8");
-    expect(contents).toBe(
-      `${selectionFor(selection)}\n[unrelated]\nfoo = 1\n\n${blockFor(envKeySpec)}\n`,
-    );
-    const region = contents.slice(
-      contents.indexOf(SELECTION_BEGIN),
-      contents.indexOf(SELECTION_END),
-    );
-    expect(region.split("\n")).toContain('model_provider = "farol"');
-    expect(region.split("\n")).toContain(`model = "${MODEL}"`);
-    expect(contents.indexOf("model_provider =")).toBeLessThan(
-      contents.indexOf("["),
-    );
-  });
-
-  it("goes in front of the provider block, never inside it, when the block is the first table in the file", async () => {
-    const configPath = path.join(await disposableRoot(), "config.toml");
-    await applyFarolModelConfigBlock(configPath, envKeySpec);
-    const applied = await applyFarolModelProviderSelection(
-      configPath,
-      selection,
-    );
-    expect(applied.status).toBe("applied");
-
-    const contents = await fs.readFile(configPath, "utf8");
-    // At offset 0 a region owns no leading separator, so the two regions
-    // stand back to back; each is still exactly removable on its own.
-    expect(contents).toBe(
-      `${selectionFor(selection)}\n${blockFor(envKeySpec)}\n`,
-    );
-    expect(contents.indexOf(SELECTION_END)).toBeLessThan(
-      contents.indexOf(BLOCK_BEGIN),
-    );
-
-    // A block re-apply (a port change) leaves the selection where it is.
-    await applyFarolModelConfigBlock(configPath, {
-      ...envKeySpec,
-      baseUrl: "http://127.0.0.1:9999",
-    });
-    const rewritten = await fs.readFile(configPath, "utf8");
-    expect(
-      rewritten.startsWith(`${selectionFor(selection)}\n${BLOCK_BEGIN}`),
-    ).toBe(true);
-    expect(rewritten).toContain("9999");
-  });
-
-  it("is idempotent, and updates in place when the model changes", async () => {
-    const configPath = await disposableConfig("[unrelated]\nfoo = 1\n");
-    await applyFarolModelConfigBlock(configPath, envKeySpec);
-    await applyFarolModelProviderSelection(configPath, selection);
-    const afterFirst = await fs.readFile(configPath, "utf8");
-
-    const second = await applyFarolModelProviderSelection(
-      configPath,
-      selection,
-    );
-    expect(second.status).toBe("noop");
-    expect(await fs.readFile(configPath, "utf8")).toBe(afterFirst);
-
-    const changed = { ...selection, model: "legacy-route/other" };
-    const preview = await previewFarolModelProviderSelection(
-      configPath,
-      changed,
-    );
-    expect(preview.status).toBe("update");
-    await applyFarolModelProviderSelection(configPath, changed);
-    const contents = await fs.readFile(configPath, "utf8");
-    expect(contents).toBe(
-      `${selectionFor(changed)}\n[unrelated]\nfoo = 1\n\n${blockFor(envKeySpec)}\n`,
-    );
-    expect(
-      contents.match(/BEGIN FAROL MANAGED MODEL_PROVIDER SELECTION/gu)?.length,
-    ).toBe(1);
-  });
-
-  it("reports a conflict for a foreign top-level model_provider line and never overwrites it", async () => {
-    const foreign = [
-      'model_provider = "openai"',
-      "",
-      "[unrelated]",
-      "foo = 1",
-      "",
-    ].join("\n");
-    const configPath = await disposableConfig(foreign);
-
-    const preview = await previewFarolModelProviderSelection(
-      configPath,
-      selection,
-    );
-    expect(preview.status).toBe("conflict");
-
-    const result = await applyFarolModelProviderSelection(
-      configPath,
-      selection,
-    );
-    expect(result.status).toBe("conflict");
-    expect(await fs.readFile(configPath, "utf8")).toBe(foreign);
-  });
-
-  describe("detects every spelling of a foreign root-table model_provider or model key (P2-2)", () => {
-    it.each([
-      ["bare model_provider", 'model_provider = "openai"\n[t]\nk = 1\n'],
-      ["bare model", 'model = "gpt-5"\n[t]\nk = 1\n'],
-      ["quoted model_provider", '"model_provider" = "openai"\n'],
-      ["literal-quoted model", "'model' = \"gpt-5\"\n"],
-      ["no spaces and a trailing comment", 'model_provider="openai" # mine\n'],
-      ["dotted model key", "model.name = 1\n"],
-    ])("%s", async (_name, foreign) => {
-      const configPath = await disposableConfig(foreign);
-      const preview = await previewFarolModelProviderSelection(
-        configPath,
-        selection,
-      );
-      expect(preview.status).toBe("conflict");
-      const result = await applyFarolModelProviderSelection(
-        configPath,
-        selection,
-      );
-      expect(result.status).toBe("conflict");
-      expect(await fs.readFile(configPath)).toEqual(Buffer.from(foreign));
-    });
-
-    it.each([
-      ["model inside a profile table", '[profiles.work]\nmodel = "gpt-5"\n'],
-      ["model_provider inside a table", '[t]\nmodel_provider = "openai"\n'],
-      [
-        "a key that merely shares the prefix",
-        'model_reasoning_effort = "high"\n',
-      ],
-    ])("does not mistake %s for a conflict", async (_name, benign) => {
-      const configPath = await disposableConfig(benign);
-      const preview = await previewFarolModelProviderSelection(
-        configPath,
-        selection,
-      );
-      expect(preview.status).toBe("install");
-    });
-  });
-
+describe("the managed provider selection of an earlier version", () => {
   it("rollback removes exactly the selection region without touching the provider block", async () => {
     const configPath = await disposableConfig("[unrelated]\nfoo = 1\n");
-    await applyFarolModelConfigBlock(configPath, envKeySpec);
+    await installBlock(configPath);
     const withBlockOnly = await fs.readFile(configPath, "utf8");
 
-    await applyFarolModelProviderSelection(configPath, selection);
+    await installSelection(configPath);
     expect(await fs.readFile(configPath, "utf8")).not.toBe(withBlockOnly);
 
     const rollback = await rollbackFarolModelProviderSelection(configPath);
@@ -1008,8 +414,8 @@ describe("Farol Model provider selection (separate consent)", () => {
     const before = "[unrelated]\nfoo = 1\n";
     for (const selectionFirst of [true, false]) {
       const configPath = await disposableConfig(before);
-      await applyFarolModelConfigBlock(configPath, envKeySpec);
-      await applyFarolModelProviderSelection(configPath, selection);
+      await installBlock(configPath);
+      await installSelection(configPath);
       if (selectionFirst) {
         await rollbackFarolModelProviderSelection(configPath);
         await rollbackFarolModelConfigBlock(configPath);
@@ -1021,42 +427,36 @@ describe("Farol Model provider selection (separate consent)", () => {
     }
 
     const created = path.join(await disposableRoot(), "config.toml");
-    await applyFarolModelConfigBlock(created, envKeySpec);
-    await applyFarolModelProviderSelection(created, selection);
+    await installBlock(created);
+    await installSelection(created);
     await rollbackFarolModelProviderSelection(created);
     await rollbackFarolModelConfigBlock(created);
     expect(await exists(created)).toBe(false);
   });
 
-  it("lifts a selection an earlier build nested inside the provider block back out on the next block apply", async () => {
-    // The layout HEAD's insert-before-first-table produced for a fresh
-    // file: the selection landed between the block's BEGIN marker and its
-    // own table header.
-    const block = blockFor(envKeySpec).split("\n");
-    const legacy = [
+  it("stays, lifted out of the provider block that an early build put it in", async () => {
+    const block = blockFor().split("\n");
+    const nested = [
       block[0],
       "",
-      selectionFor(selection),
+      selectionFor(),
       "",
       ...block.slice(1),
       "",
     ].join("\n");
-    const configPath = await disposableConfig(legacy);
-
-    const applied = await applyFarolModelConfigBlock(configPath, envKeySpec);
-    expect(applied.status).toBe("applied");
-    const contents = await fs.readFile(configPath, "utf8");
-    expect(contents).toBe(
-      `${selectionFor(selection)}\n${blockFor(envKeySpec)}\n`,
-    );
-
-    // Each region is now independently removable, in either order.
-    expect((await rollbackFarolModelProviderSelection(configPath)).status).toBe(
+    const configPath = await disposableConfig(nested);
+    expect((await rollbackFarolModelConfigBlock(configPath)).status).toBe(
       "restored",
     );
-    expect(await fs.readFile(configPath, "utf8")).toBe(
-      `${blockFor(envKeySpec)}\n`,
+    expect(await fs.readFile(configPath, "utf8")).toBe(`${selectionFor()}\n`);
+
+    const behind = await disposableConfig(`a = 1\n${nested}b = 2\n`);
+    await rollbackFarolModelConfigBlock(behind);
+    expect(await fs.readFile(behind, "utf8")).toBe(
+      `a = 1\n${selectionFor()}\nb = 2\n`,
     );
+    await rollbackFarolModelProviderSelection(behind);
+    expect(await fs.readFile(behind, "utf8")).toBe("a = 1\nb = 2\n");
   });
 
   it("reports not_present when nothing has been applied yet", async () => {
@@ -1066,276 +466,10 @@ describe("Farol Model provider selection (separate consent)", () => {
   });
 });
 
-describe("Farol Model preview evidence never carries a bearer token", () => {
-  const spellings: ReadonlyArray<readonly [string, string]> = [
-    [
-      "an inline table",
-      'model_providers.farol = { experimental_bearer_token = "fixture-token" }',
-    ],
-    [
-      "a nested inline table",
-      'model_providers = { farol = { experimental_bearer_token = "fixture-token" } }',
-    ],
-    [
-      "a dotted key",
-      'model_providers.farol.experimental_bearer_token = "fixture-token"',
-    ],
-    [
-      "a quoted key",
-      '[model_providers.farol]\n"experimental_bearer_token" = "fixture-token"',
-    ],
-    [
-      "a single-quoted value",
-      "model_providers.farol = { experimental_bearer_token = 'fixture-token' }",
-    ],
-    [
-      "an escaped quote in the value",
-      'model_providers.farol = { experimental_bearer_token = "fixture\\"-token" }',
-    ],
-  ];
-
-  it.each(spellings)(
-    "redacts a conflicting entry written as %s",
-    async (_name, line) => {
-      const configPath = await disposableConfig(`${line}\n`);
-      const preview = await previewFarolModelConfigBlock(
-        configPath,
-        envKeySpec,
-      );
-      const applied = await applyFarolModelConfigBlock(configPath, envKeySpec);
-      for (const result of [preview, applied]) {
-        expect(result.status).toBe("conflict");
-        expect(JSON.stringify(result)).not.toContain("fixture");
-      }
-    },
-  );
-
-  it("redacts a foreign token that appears as selection diff context", async () => {
-    const configPath = await disposableConfig(
-      [
-        'other = { experimental_bearer_token = "fixture-token" }',
-        "[model_providers.other]",
-        'experimental_bearer_token = "fixture-token"',
-        "",
-      ].join("\n"),
-    );
-    const preview = await previewFarolModelProviderSelection(
-      configPath,
-      selection,
-    );
-    expect(preview.status).toBe("install");
-    if (preview.status === "install") {
-      expect(preview.diff).toContain(FAROL_MODEL_TOKEN_PLACEHOLDER);
-      expect(preview.diff).not.toContain("fixture");
-    }
-  });
-
-  it("redacts a foreign token that appears as provider diff context", async () => {
-    const configPath = await disposableConfig(
-      [
-        "[model_providers.other]",
-        "foreign = { a = 1, experimental_bearer_token = 'fixture-token' }",
-        "",
-      ].join("\n"),
-    );
-    const preview = await previewFarolModelConfigBlock(configPath, envKeySpec);
-    expect(preview.status).toBe("install");
-    if (preview.status === "install") {
-      expect(preview.diff).not.toContain("fixture");
-      expect(preview.tokenRedacted).toBe(true);
-    }
-  });
-});
-
-describe("Farol Model evidence redacts a token whose opening line is folded out of the diff", () => {
-  const secretLines = ["fixture-token-one", "fixture-token-two"];
-  const tail = ["pad 1", "pad 2", ...secretLines, '"""', ""];
-
-  function assertClean(text: string): void {
-    for (const line of secretLines) expect(text).not.toContain(line);
-    expect(text).not.toContain("fixture");
-  }
-
-  it("keeps the provider diff clean", async () => {
-    const configPath = await disposableConfig(
-      [
-        "[model_providers.other]",
-        'experimental_bearer_token = """',
-        "pad 0",
-        ...tail,
-      ].join("\n"),
-    );
-    const preview = await previewFarolModelConfigBlock(configPath, envKeySpec);
-    expect(preview.status).toBe("install");
-    if (preview.status === "install") {
-      assertClean(preview.diff);
-      expect(preview.tokenRedacted).toBe(true);
-    }
-  });
-
-  it("keeps the selection diff clean", async () => {
-    const configPath = await disposableConfig(
-      [
-        'experimental_bearer_token = """',
-        "pad 0",
-        "pad 0b",
-        ...tail,
-        "[other]",
-        "x = 1",
-        "",
-      ].join("\n"),
-    );
-    const preview = await previewFarolModelProviderSelection(
-      configPath,
-      selection,
-    );
-    expect(preview.status).toBe("install");
-    if (preview.status === "install") {
-      assertClean(preview.diff);
-      expect(preview.diff).not.toContain("pad 0b");
-    }
-  });
-
-  it("keeps a conflict line clean for a malformed escaped-key value", async () => {
-    const configPath = await disposableConfig(
-      '[model_providers.farol]\n"experimental\\u005fbearer_token" = fixture-token\n',
-    );
-    const preview = await previewFarolModelConfigBlock(configPath, envKeySpec);
-    expect(preview.status).toBe("conflict");
-    expect(JSON.stringify(preview)).not.toContain("fixture");
-  });
-
-  it("still shows a rotated token as a change, without either value", async () => {
-    const configPath = await disposableConfig();
-    await applyFarolModelConfigBlock(configPath, bearerTokenSpec);
-    const rotated: FarolModelProviderSpec = {
-      ...bearerTokenSpec,
-      delivery: { mode: "bearer-token", token: "rotated-token" },
-    };
-    const update = await previewFarolModelConfigBlock(configPath, rotated);
-    expect(update.status).toBe("update");
-    if (update.status === "update") {
-      expect(update.diff).toMatch(/^-experimental_bearer_token = /mu);
-      expect(update.diff).toMatch(/^\+experimental_bearer_token = /mu);
-    }
-  });
-});
-
-describe("Farol Model conflict evidence never carries part of a multi-line token", () => {
-  it("withholds nothing it should show and shows nothing of the token (provider)", async () => {
-    const configPath = await disposableConfig(
-      [
-        "[model_providers.farol]",
-        'experimental_bearer_token = """',
-        "fixture-mark = 1",
-        '"""',
-        "",
-      ].join("\n"),
-    );
-    const preview = await previewFarolModelConfigBlock(configPath, envKeySpec);
-    expect(preview.status).toBe("conflict");
-    expect(JSON.stringify(preview)).not.toContain("fixture");
-  });
-
-  it("does not turn a continuation line into a selection conflict", async () => {
-    const configPath = await disposableConfig(
-      [
-        'experimental_bearer_token = """',
-        "model.fixture-mark = 1",
-        "model_provider = 2",
-        '"""',
-        "[other]",
-        "x = 1",
-        "",
-      ].join("\n"),
-    );
-    const preview = await previewFarolModelProviderSelection(
-      configPath,
-      selection,
-    );
-    expect(preview.status).toBe("install");
-    expect(JSON.stringify(preview)).not.toContain("fixture");
-  });
-
-  it("returns only redacted table and line for a real conflict next to a token", async () => {
-    const configPath = await disposableConfig(
-      [
-        'model = "mine"',
-        'experimental_bearer_token = """',
-        "fixture-mark-value",
-        '"""',
-        "",
-      ].join("\n"),
-    );
-    const preview = await previewFarolModelProviderSelection(
-      configPath,
-      selection,
-    );
-    expect(preview.status).toBe("conflict");
-    expect(JSON.stringify(preview)).not.toContain("fixture");
-  });
-});
-
-describe("Farol Model planning sees escaped quoted keys and multi-line array values", () => {
-  it("refuses a selection beside an escaped model_provider key", async () => {
-    const original = '"model\\u005fprovider" = "other"\n';
-    const configPath = await disposableConfig(original);
-    const preview = await previewFarolModelProviderSelection(
-      configPath,
-      selection,
-    );
-    expect(preview.status).toBe("conflict");
-    const applied = await applyFarolModelProviderSelection(
-      configPath,
-      selection,
-    );
-    expect(applied.status).toBe("conflict");
-    expect(await fs.readFile(configPath, "utf8")).toBe(original);
-  });
-
-  it("refuses a provider beside an escaped provider-name header", async () => {
-    const original = '[model_providers."far\\u006fl"]\nname = "mine"\n';
-    const configPath = await disposableConfig(original);
-    const preview = await previewFarolModelConfigBlock(configPath, envKeySpec);
-    expect(preview.status).toBe("conflict");
-    const applied = await applyFarolModelConfigBlock(configPath, envKeySpec);
-    expect(applied.status).toBe("conflict");
-    expect(await fs.readFile(configPath, "utf8")).toBe(original);
-  });
-
-  it("keeps a multi-line array token value out of selection and provider diffs", async () => {
-    const lines = [
-      "experimental_bearer_token = [",
-      '  "fixture-mark-value",',
-      '  "fixture-more-value",',
-      "]",
-    ];
-    const selectionPath = await disposableConfig(
-      [...lines, "[other]", "x = 1", ""].join("\n"),
-    );
-    const selectionPreview = await previewFarolModelProviderSelection(
-      selectionPath,
-      selection,
-    );
-    expect(selectionPreview.status).toBe("install");
-    expect(JSON.stringify(selectionPreview)).not.toContain("fixture");
-
-    const providerPath = await disposableConfig(
-      ["[model_providers.other]", ...lines, ""].join("\n"),
-    );
-    const providerPreview = await previewFarolModelConfigBlock(
-      providerPath,
-      envKeySpec,
-    );
-    expect(providerPreview.status).toBe("install");
-    expect(JSON.stringify(providerPreview)).not.toContain("fixture");
-  });
-});
-
 describe("Farol Model rollback never joins owner lines", () => {
   it("keeps both owner lines when the owner removed the blank separator before the block", async () => {
     const configPath = await disposableConfig("a = 1\n");
-    await applyFarolModelConfigBlock(configPath, envKeySpec);
+    await installBlock(configPath);
     const applied = await fs.readFile(configPath, "utf8");
     const edited = applied.replace("a = 1\n\n", "a = 1\n") + "b = 2\n";
     await fs.writeFile(configPath, edited);
@@ -1345,9 +479,9 @@ describe("Farol Model rollback never joins owner lines", () => {
     expect(await fs.readFile(configPath, "utf8")).toBe("a = 1\nb = 2\n");
   });
 
-  it("keeps both owner lines when selection planning removes its own region", async () => {
+  it("keeps both owner lines when the selection is removed", async () => {
     const configPath = await disposableConfig("a = 1\n[unrelated]\nb = 2\n");
-    await applyFarolModelProviderSelection(configPath, selection);
+    await installSelection(configPath);
     const applied = await fs.readFile(configPath, "utf8");
     await fs.writeFile(
       configPath,

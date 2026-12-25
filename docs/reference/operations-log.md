@@ -37,20 +37,19 @@ workspace, request ID, diagnostic), its time and duration, the sender's
 lifecycle ID and phase, the execution references of a command, and exactly one
 report of how it went:
 
-| Report     | What the sender gives                                                                         |
-| ---------- | --------------------------------------------------------------------------------------------- |
-| `stated`   | An outcome and code the caller itself states; every start is stated `pending`.                |
-| `answered` | The closed view of what an action returned or, marked `rejected`, of what it threw.           |
-| `thrown`   | The action threw before it returned a promise. The exception is not read.                     |
-| `stream`   | A model turn: the closed view of the first terminal frame, whether another came, and a break. |
+| Report     | What the sender gives                                                               |
+| ---------- | ----------------------------------------------------------------------------------- |
+| `stated`   | An outcome and code the caller itself states; every start is stated `pending`.      |
+| `answered` | The closed view of what an action returned or, marked `rejected`, of what it threw. |
+| `thrown`   | The action threw before it returned a promise. The exception is not read.           |
 
 The closed view (`operations/answer.ts`) holds only the fields the rules read and
 in them only words of the vocabulary; anything else is `?`. Messages, bodies and
 names stay in the sender. `domain/audit` reads from a report the outcome and the
 code, mints the row ID, resolves the workspace, adds the fields of a command's
 row, keeps a diagnostic only for a read's own path refusal and counts a code
-outside the vocabulary. The rows it builds are replayed against rows, answers and
-streams recorded from the earlier desktop rules (`testdata/desktop-*.json`).
+outside the vocabulary. The rows it builds are replayed against rows and answers
+recorded from the earlier desktop rules (`testdata/desktop-*.json`).
 
 A confirmed start of a command (`computer_shell_start`, `done`) is stored with
 its operation reference `accepted`; until then the sender only holds the one it
@@ -203,8 +202,7 @@ fields, configuration evidence/connector receipts and MCP data
 (`domain/audit/outcome.go`). Unknown or unconfirmed evidence dominates every
 contradictory terminal assertion, including `ok: true`, explicit failure/refusal
 and HTTP errors. Pending evidence stays pending; `ok: false` alone supplies no
-refusal proof. Model terminal frames and handler reasons use the same mapping,
-and a code that says unknown or pending outweighs a stated outcome.
+refusal proof. A code that says unknown or pending outweighs a stated outcome.
 `CHATGPT_CONVERSATION_UNCONFIRMED` therefore remains unknown.
 
 `tests/unit/operations-outcome-inventory.ts` discovers TS contract/producer code
@@ -221,10 +219,8 @@ schemas independently reject records outside the vocabulary. Existing invalid di
 lines are counted as corruption and excluded from snapshots/export; they are not
 rewritten or replayed. The core validates the same closed schema before it stores
 a row, with the lists generated from the TypeScript mapping into
-`domain/audit/inventory.go` by `tooling/generate-operation-vocabulary.mjs`. The
-HTTP model adapter uses the same vocabulary before returning upstream refusal
-codes. Model SSE frames and action results remain
-unchanged outside the diagnostic projection.
+`domain/audit/inventory.go` by `tooling/generate-operation-vocabulary.mjs`.
+Action results remain unchanged outside the diagnostic projection.
 
 A code that an earlier build recorded and the vocabulary has since lost is not an
 invalid line. The core reads it as `OPERATION_CODE_UNMAPPED` and keeps the
@@ -358,7 +354,7 @@ the operations IPC; no renderer label map grants trust.
 | `operations/configuration.ts`: every `configurationOperation` command                                                                              | Only command `workspaceId`, optional `relativePath`, and Farol's fixed Git category/root directory are selected. The recorder resolves the ID; absent/unresolved workspace drops the path. Add labels, filesystem roots, exclusions, executable settings, thread IDs and other configuration payloads are excluded. |
 | Same: every `configurationResultTarget` receipt                                                                                                    | Only receipt `workspaceId`, optional `relativePath`, and Farol's fixed Git category/root directory; the same recorder resolves against the updated owner configuration, including Add. No independent label substitution.                                                                                           |
 | `bridge/computer.ts`, `change.ts`, `process.ts`, `verification.ts`, `selected.ts`                                                                  | Go contract adapters return typed results, not operation targets. The enclosing MCP observer selects the fields above; Go response identifiers cannot add target fields.                                                                                                                                            |
-| `operations/turn.ts`: Responses turn and compaction; `browser/chat.ts`: Consult send and turn                                                      | Empty targets. Request/provider conversation, thread, turn, response and model-route identifiers are excluded.                                                                                                                                                                                                      |
+| `browser/chat.ts`: Consult send and turn                                                                                                           | Empty targets. Request/provider conversation, thread, turn, response and model-route identifiers are excluded.                                                                                                                                                                                                      |
 | `src/apps/desktop/main.ts`: task configuration, Codex chat turns, backend/connector lifecycle, connection health/start/repair/stop, Hub start/stop | Empty targets. IDs and lifecycle/provider payloads are excluded; source/kind remain the closed vocabulary.                                                                                                                                                                                                          |
 | `operations/updater.ts`: recovery/check/download/apply/apply-on-quit/restore/rollback                                                              | Empty targets. Update versions, build IDs and provider metadata cannot enter targets.                                                                                                                                                                                                                               |
 
@@ -391,7 +387,7 @@ and renderer fixtures, not live Go/provider, installed or native acceptance.
 | `computer.add-workspace`, `computer.remove-workspace`, `computer.update-access`, exclusions and file/command policy changes                                                            | You                    | Same configuration boundary; Add resolves the saved workspace label after success               |
 | Other validated `computer.*`, `chatgpt.*`, `support.export`, settings commands                                                                                                         | You                    | Same configuration boundary; only named target metadata is selected                             |
 | `host.*`, `model.*`, `task.*`                                                                                                                                                          | Codex                  | Configuration and task-command boundaries                                                       |
-| `model.responses.turn`, `model.responses.compact`                                                                                                                                      | Codex                  | The original model handler and consumed SSE stream; event names only                            |
+| `model.responses.turn`, `model.responses.compact`                                                                                                                                      | Codex                  | No current producer; the closed kinds stay so retained journals read                            |
 | `chatgpt.consult.send`, `chatgpt.consult.turn`                                                                                                                                         | ChatGPT                | Go Browser adapter's existing send contract and terminal observation callback                   |
 | `chat.turn`                                                                                                                                                                            | Codex                  | No current producer; the closed kind stays so retained journals read                            |
 | `update.check`, `update.download`, `update.apply`, `update.apply-on-quit`, `update.recover`, `update.rollback`, `update.recovery-check`                                                | Updater                | Injected updater ports, including automatic and normal-Quit paths                               |
@@ -584,11 +580,11 @@ torn and corrupt lines, unsafe files, two writers, a full disk, paging, lookup
 and process ends, with golden rows frozen from the earlier TypeScript writer
 read and written byte for byte.
 
-The classification, row building, stream and interrupted-notice rules are Go
+The classification, row building and interrupted-notice rules are Go
 tests of the same packages. `tests/unit/operations-log.test.ts` exercises
 use-case metadata/source mapping, what each observer reports, the queue bounds,
 name order, lost answers, a missing core, Quit with a batch in flight, snapshot
-deadlines, privacy, SSE terminals and every updater port over an in-memory log
+deadlines, privacy and every updater port over an in-memory log
 (`tests/support/operations-log.ts`).
 `tests/unit/operations-paths.test.ts` dispatches an MCP tool through real
 composition with fixture socket/lifecycle ports and checks that Desktop's store

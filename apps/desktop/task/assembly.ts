@@ -21,8 +21,8 @@ import { createTaskSurface, type TaskSurfacePorts } from "./surface";
 import { assembleTaskThread, type ThreadAssemblyPorts } from "./thread";
 
 // The task state and its hosts: the task owner and the tasks' routes, the
-// route, surface and command owners (each built once on first use) and the Codex
-// thread side. Main lends its own owners, one it declares later as a function,
+// route, surface and command owners (each built once on first use) and what a
+// task's close takes with it. Main lends its own owners, one it declares later as a function,
 // and takes back what its other code calls.
 
 type RoutePorts = TaskRoutesPorts<ChatGptRoute>;
@@ -30,20 +30,15 @@ type SurfacePorts = TaskSurfacePorts<ProductTaskCommandResult>;
 type DemoPorts = Parameters<typeof createProductTasksState>[0];
 export type TaskAssemblyPorts = Pick<
   ThreadAssemblyPorts,
-  | "contextOwnerId"
-  | "contextProviderProfileId"
-  | "contextModel"
-  | "callerRelay"
-  | "agentInputs"
+  "contextOwnerId" | "contextProviderProfileId" | "contextModel" | "agentInputs"
 > &
   Readonly<{
     /** A task changed: Go is told whether one still owes an Agent's result. */
     agentChanged: () => void;
-    // The Go core, which owns the live tasks and the Route B turns; null while
-    // there is none.
+    // The Go core, which owns the live tasks; null while there is none.
     desktopGoCore: () => Pick<
       DesktopGoCore,
-      "liveTasks" | "connectRouteTurns" | "connectContextSession" | "lifetime"
+      "liveTasks" | "connectContextSession" | "lifetime"
     > | null;
     env: Readonly<Record<string, string | undefined>>;
     demoMode: boolean;
@@ -100,11 +95,10 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
       ports.agentChanged();
       publishTasksState();
     },
-    turnMark: (taskId) => thread.routeTurns.mark(taskId),
   });
 
   // Not while the engine is lost, up to the end of its restart: the tasks are
-  // open on the new one before the turns and the context are.
+  // open on the new one before the context is.
   const writable = () =>
     taskOwner.writable() && !ports.desktopAdmission().engineDown();
 
@@ -169,35 +163,8 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
     await taskOwner.open();
   }
 
-  // Quit: no Route B turn is claimed and no compaction starts from here on,
-  // and the saves close behind the ends of those begun before.
-  let contextDrained: Promise<void> | null = null;
-  function drainContext(): Promise<void> {
-    return (contextDrained ??=
-      thread.contextHost.controller.get()?.drain() ?? Promise.resolve());
-  }
-
-  function stopTaskAdmission(): void {
-    void thread.routeTurns.close();
-    void drainContext();
-  }
-
-  // A compaction still open near the deadline stays unknown with its fence
-  // raised: it does not fail the saves of the tasks.
   function closeLiveTaskSaves(deadlineAt: number): Promise<void> {
-    let timer: NodeJS.Timeout | undefined;
-    const bounded = new Promise<void>((resolve) => {
-      timer = setTimeout(resolve, Math.max(0, deadlineAt - Date.now() - 1_000));
-    });
-    const context = Promise.race([drainContext(), bounded])
-      .catch(() => undefined)
-      .finally(() => clearTimeout(timer));
-    return taskOwner.seal(
-      deadlineAt,
-      Promise.all([thread.routeTurns.close(), context]).then(
-        ([written]) => written,
-      ),
-    );
+    return taskOwner.seal(deadlineAt);
   }
 
   function createManagedChatGptRoute(
@@ -212,13 +179,6 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
     initialUrl?: string,
   ): ChatGptRoute {
     return taskRoutes().live(taskId, label, initialUrl);
-  }
-
-  function createContextSummaryFallbackRoute(
-    task: Readonly<{ taskId: string }>,
-    recoveredConversationUrl?: string,
-  ): ChatGptRoute {
-    return taskRoutes().contextSummaryFallback(task, recoveredConversationUrl);
   }
 
   function publishTasksState(): void {
@@ -248,24 +208,14 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
     contextOwnerId: ports.contextOwnerId,
     contextProviderProfileId: ports.contextProviderProfileId,
     contextModel: ports.contextModel,
-    taskMutations,
     owner: taskOwner,
-    connectRouteTurns: (callbacks) =>
-      ports.desktopGoCore()?.connectRouteTurns(callbacks) ?? null,
     connectContextSession: (callbacks) =>
       ports.desktopGoCore()?.connectContextSession(callbacks) ?? null,
     observeLaunch: () => ports.desktopGoCore()?.lifetime.observe() ?? null,
-    tasksChanged: taskOwner.refresh,
     tasksLoaded: taskOwner.loaded,
-    writable,
     liveTaskRoutes,
-    admissionReady: ports.chatGptTaskAdmissionReady,
-    callerRelay: ports.callerRelay,
     agentInputs: ports.agentInputs,
     publishTasksState,
-    openLiveTaskSurface,
-    createLiveChatGptRoute,
-    createContextSummaryFallbackRoute,
   });
 
   const { runProductTaskCommand } = assembleTaskDispatch({
@@ -283,8 +233,7 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
     setShellOverlay: ports.setShellOverlay,
     setSetupOpen: ports.setSetupOpen,
     chatGptRoute: ports.chatGptRoute,
-    routeBTaskLifecycle: thread.routeBTaskLifecycle,
-    routeTurns: thread.routeTurns,
+    taskLifecycle: thread.taskLifecycle,
     applyLayout: ports.applyLayout,
     publishLayout: ports.publishLayout,
     publishTasksState,
@@ -305,7 +254,6 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
     contextHost: thread.contextHost,
     productTasksState,
     initializeLiveTaskState,
-    stopTaskAdmission,
     closeLiveTaskSaves,
     createManagedChatGptRoute,
     taskFailure,

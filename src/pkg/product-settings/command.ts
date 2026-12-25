@@ -82,7 +82,6 @@ export const ProductConfigurationCommandSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("host.clear-codex-tasks") }),
   z.strictObject({ kind: z.literal("host.remove-codex") }),
   z.strictObject({ kind: z.literal("host.run-codex-smoke") }),
-  z.strictObject({ kind: z.literal("host.run-route-b-check") }),
   z.strictObject({ kind: z.literal("connector.discover-client") }),
   z.strictObject({
     kind: z.literal("connector.save-and-connect"),
@@ -296,15 +295,5 @@ export const ProductConfigurationCommandSchema = z.discriminatedUnion("kind", [
     currentStep: SetupStepIdSchema,
     dismissed: z.boolean(),
   }),
-  z.strictObject({ kind: z.literal("model.status") }),
-  z.strictObject({
-    kind: z.literal("model.preview"),
-    selectAsDefault: z.boolean(),
-  }),
-  z.strictObject({
-    kind: z.literal("model.apply"),
-    selectAsDefault: z.boolean(),
-  }),
   z.strictObject({ kind: z.literal("model.rollback") }),
-  z.strictObject({ kind: z.literal("model.rotate-token") }),
 ]);

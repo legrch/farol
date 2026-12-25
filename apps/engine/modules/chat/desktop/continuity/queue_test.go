@@ -5,23 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
-
-type put struct {
-	answer wire.ChatSessionAnswer
-	err    error
-}
-
-func asked(q *queue, ctx context.Context, out *question, bound time.Duration) chan put {
-	done := make(chan put, 1)
-	go func() {
-		answer, err := q.put(ctx, out, bound)
-		done <- put{answer, err}
-	}()
-	return done
-}
 
 func taken(t *testing.T, q *queue) wire.ChatSessionNext {
 	t.Helper()
@@ -32,149 +17,105 @@ func taken(t *testing.T, q *queue) wire.ChatSessionNext {
 	return item
 }
 
-func TestQueue(t *testing.T) {
+func TestTheQueueHoldsTheNewestViewOfATaskAndEveryResult(t *testing.T) {
 	q := newQueue()
-	out := &question{ask: wire.ChatSessionAsk{Kind: "open"}, blob: make([]byte, partBytes+1)}
-	noted := 0
-	out.note = func(client.PageTurn) error { noted++; return nil }
-	done := asked(q, context.Background(), out, 0)
-	item := taken(t, q)
-	id := item.Ask.Ask
-	for index, size := range []int{partBytes, 1} {
-		if data, ok := q.part(id, uint32(index)); !ok || len(data) != size {
-			t.Fatal(index, len(data))
-		}
-	}
-	if _, ok := q.part(id, 2); ok {
-		t.Fatal("past the end")
-	}
-	if q.noted(id, client.PageTurn{}) != nil || noted != 1 {
-		t.Fatal("a note of an open ask is recorded")
-	}
-	if !q.reply(wire.ChatSessionAnswer{Ask: id}) || q.reply(wire.ChatSessionAnswer{Ask: id}) {
-		t.Fatal("one answer each")
-	}
-	if got := <-done; got.err != nil {
-		t.Fatal(got.err)
-	}
-	if q.noted(id, client.PageTurn{}) != errLost || noted != 1 {
-		t.Fatal("nothing is noted after the answer")
-	}
-
-	// A queued ask was never handed out, so nothing answers it, and a caller
-	// that gives up takes it back.
-	ctx, cancel := context.WithCancel(context.Background())
-	done = asked(q, ctx, &question{}, 0)
-	for {
-		q.mu.Lock()
-		queued := len(q.items)
-		q.mu.Unlock()
-		if queued == 1 {
-			break
-		}
-		time.Sleep(time.Millisecond)
-	}
-	if q.reply(wire.ChatSessionAnswer{Ask: "2"}) {
-		t.Fatal("answered before it was taken")
-	}
-	cancel()
-	if got := <-done; got.err != errUntaken || len(q.items) != 0 || len(q.asks) != 0 {
-		t.Fatal(got, q.items)
-	}
-
-	q.takeWait = time.Millisecond
-	if got := <-asked(q, context.Background(), &question{}, 0); got.err != errUntaken {
-		t.Fatal("an ask nobody takes ends", got)
-	}
-	q.takeWait = time.Minute
-	done = asked(q, context.Background(), &question{}, 20*time.Millisecond)
-	taken(t, q)
-	if got := <-done; got.err != errLost {
-		t.Fatal("a quick ask ends", got)
-	}
-
 	q.show(wire.ChatSessionView{Task: "a", Epoch: "1"})
+	q.done(wire.ChatSessionDone{Job: "1"})
 	q.show(wire.ChatSessionView{Task: "b", Epoch: "1"})
+	q.done(wire.ChatSessionDone{Job: "2"})
 	q.show(wire.ChatSessionView{Task: "a", Epoch: "2"})
-	if first, second := taken(t, q), taken(t, q); first.View.Task != "b" || second.View.Epoch != "2" {
-		t.Fatal("the newest view of each task", first.View, second.View)
+	if item := taken(t, q); item.Done == nil || item.Done.Job != "1" {
+		t.Fatalf("%+v", item)
+	}
+	if item := taken(t, q); item.View == nil || item.View.Task != "b" {
+		t.Fatalf("%+v", item)
+	}
+	if item := taken(t, q); item.Done == nil || item.Done.Job != "2" {
+		t.Fatalf("%+v", item)
+	}
+	if item := taken(t, q); item.View == nil || item.View.Task != "a" || item.View.Epoch != "2" {
+		t.Fatalf("%+v", item)
 	}
 	q.pollWait = time.Millisecond
-	if item := taken(t, q); item.Ask != nil || item.View != nil {
-		t.Fatal("an empty poll", item)
-	}
-
-	done = asked(q, context.Background(), &question{}, 0)
-	q.pollWait = time.Minute
-	taken(t, q)
-	ctx, cancel = context.WithCancel(context.Background())
-	go func() { <-done; cancel() }()
-	q.polling = true
-	if _, busy := q.take(ctx); !busy {
-		t.Fatal("one consumer")
-	}
-	q.polling = false
-	cancel()
-	q.quiesce()
-	if _, err := q.put(context.Background(), &question{}, 0); err != errUntaken {
-		t.Fatal("nothing is asked of a closing process")
+	if item := taken(t, q); item.Done != nil || item.View != nil {
+		t.Fatalf("an empty poll: %+v", item)
 	}
 }
 
-// A close waits for no timer: every ask ends, also one whose caller cannot give
-// it up, and says whether the desktop had it.
-func TestQuiesceEndsEveryWaitingAsk(t *testing.T) {
-	q := newQueue()
-	detached := context.WithoutCancel(context.Background())
-	had := asked(q, detached, &question{}, quickWait)
-	taken(t, q)
-	queued := asked(q, detached, &question{}, 0)
+// polls starts a poll and returns once it is waiting.
+func polls(ctx context.Context, q *queue) chan wire.ChatSessionNext {
+	out := make(chan wire.ChatSessionNext, 1)
+	go func() {
+		item, _ := q.take(ctx)
+		out <- item
+	}()
 	for {
 		q.mu.Lock()
-		waiting := len(q.items)
+		waiting := q.polling
 		q.mu.Unlock()
-		if waiting == 1 {
-			break
+		if waiting {
+			return out
 		}
 		time.Sleep(time.Millisecond)
 	}
-	q.quiesce()
-	q.quiesce()
-	for _, c := range []struct {
-		done <-chan put
-		want error
-	}{{had, errLost}, {queued, errUntaken}} {
-		select {
-		case got := <-c.done:
-			if got.err != c.want {
-				t.Fatal(got, c.want)
-			}
-		case <-time.After(5 * time.Second):
-			t.Fatal("an ask outlived the close", c.want)
-		}
+}
+
+func ends(t *testing.T, poll chan wire.ChatSessionNext) wire.ChatSessionNext {
+	t.Helper()
+	select {
+	case item := <-poll:
+		return item
+	case <-time.After(5 * time.Second):
+		t.Fatal("the poll still waits")
+		return wire.ChatSessionNext{}
 	}
 }
 
-func TestEndsTheAskOfADesktopThatStoppedPolling(t *testing.T) {
+func TestOnePollWaitsForTheNextItem(t *testing.T) {
 	q := newQueue()
-	q.silenceWait, q.pollWait = 100*time.Millisecond, time.Millisecond
-	// A turn on a page has no bound of its own.
-	done := asked(q, context.Background(), &question{}, 0)
-	taken(t, q)
-	for started := time.Now(); time.Since(started) < 3*q.silenceWait; time.Sleep(5 * time.Millisecond) {
-		q.take(context.Background())
-		select {
-		case got := <-done:
-			t.Fatal("ended while its desktop was polling", got)
-		default:
-		}
+	q.pollWait = time.Minute
+	poll := polls(context.Background(), q)
+	if _, busy := q.take(context.Background()); !busy {
+		t.Fatal("two polls at once")
 	}
-	select {
-	case got := <-done:
-		if got.err != errLost {
-			t.Fatal(got)
-		}
-	case <-time.After(10 * q.silenceWait):
-		t.Fatal("the ask outlived its desktop")
+	q.done(wire.ChatSessionDone{Job: "1"})
+	if item := ends(t, poll); item.Done == nil {
+		t.Fatalf("%+v", item)
 	}
+}
+
+// Its answer would reach nobody, so the item stays for the next one.
+func TestAPollWhoseCallerIsGoneTakesNothing(t *testing.T) {
+	q := newQueue()
+	q.pollWait = time.Minute
+	ctx, cancel := context.WithCancel(context.Background())
+	poll := polls(ctx, q)
+	cancel()
+	ends(t, poll)
+	q.done(wire.ChatSessionDone{Job: "1"})
+	if item, _ := q.take(ctx); item.Done != nil {
+		t.Fatalf("%+v", item)
+	}
+	if item := taken(t, q); item.Done == nil {
+		t.Fatal("the item is lost")
+	}
+}
+
+func TestAClosingProcessKeepsNoPollWaiting(t *testing.T) {
+	q := newQueue()
+	q.pollWait = time.Minute
+	poll := polls(context.Background(), q)
+	q.quiesce()
+	q.quiesce()
+	ends(t, poll)
+	// What is queued is still handed out, and the next poll does not wait.
+	q.done(wire.ChatSessionDone{Job: "1"})
+	if item := taken(t, q); item.Done == nil {
+		t.Fatal("the result is lost")
+	}
+	ends(t, func() chan wire.ChatSessionNext {
+		out := make(chan wire.ChatSessionNext, 1)
+		go func() { item, _ := q.take(context.Background()); out <- item }()
+		return out
+	}())
 }

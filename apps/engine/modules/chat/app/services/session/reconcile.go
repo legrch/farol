@@ -133,6 +133,17 @@ func concluded(ctx context.Context, deps RecoverDependencies, one unfinished) bo
 	return current.Operation.SummaryDispatch == session.ResultReceived
 }
 
+// turnOver says of the code a session is blocked with that only a completed
+// turn gives it: nothing of that summary is still running.
+func turnOver(code string) bool {
+	switch code {
+	case session.ContentInvalid.Error(), session.ContentOversized.Error(), session.QuestionsOverflow.Error(),
+		"SUMMARY_CHECKPOINT_REFUSED", "SUMMARY_SOURCE_CURSOR_MISSING", "CONTEXT_SUMMARY_CLEANUP_FAILED":
+		return true
+	}
+	return false
+}
+
 // View is what a task shows of its context. An empty Source is none.
 type View struct {
 	Epoch  int64
@@ -271,6 +282,19 @@ func (c *Continuity) closed(ctx context.Context, binding session.Binding) {
 	case confirmedByHost(current):
 		_ = c.compaction.Retired(context.WithoutCancel(ctx), cmd)
 	}
+}
+
+// confirmedByHost reports a compaction past its offer: the host holds it, and
+// what is left of it is its retirement.
+func confirmedByHost(s session.Session) bool {
+	if s.Operation == nil {
+		return false
+	}
+	if s.Phase == session.HostContextConfirmed || s.Phase == session.OldEpochRetired {
+		return true
+	}
+	_, err := s.ResumeSourceRetirementCleanup()
+	return err == nil && s.Phase != session.HandoffOffered
 }
 
 // recorded keeps what a start concluded, after the fence follows it. A record

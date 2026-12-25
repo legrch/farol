@@ -169,7 +169,6 @@ async function scene(
       buildIdentity,
       runtimeState: () => "ready",
       runtime: () => ({ identity: "farol-runtime" }),
-      routeBRuntime: () => null,
       taskSurfaceFailures: new Map(),
       hostFacts,
     }),

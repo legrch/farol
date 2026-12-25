@@ -5,7 +5,6 @@ import type {
 import { withinQuitDeadline } from "../quit/drain";
 import type {
   RegistryAnswer,
-  TaskAdmission,
   TaskEdit,
   TaskFact,
   TaskOwner,
@@ -44,17 +43,6 @@ export type RemoteTaskOwnerPorts = Readonly<{
   // The selection moved off a task that is gone: the window is laid out again.
   selectionMoved: () => void;
   publishTasksState: () => void;
-  // Changes when a turn of Go's begins or ends on the task.
-  turnMark: (taskId: string) => number;
-}>;
-
-// What says that the tasks another writer of the same registry wrote to, Go's
-// Route B turns, have ended.
-export type WritersEnded = Readonly<{
-  // The tasks of the turns claimed in this run.
-  tasks: ReadonlySet<string>;
-  // The end of one of them was not confirmed.
-  unconfirmed: boolean;
 }>;
 
 export type RemoteTaskOwner = TaskOwner &
@@ -74,18 +62,8 @@ export type RemoteTaskOwner = TaskOwner &
      * always so where open gave this run no tasks and was not unknown.
      */
     saved(): Promise<boolean>;
-    /**
-     * Go may have changed the tasks with no command of this process: they are
-     * read again and published. One read at a time, and one more where this was
-     * called meanwhile; none once Quit has sealed.
-     */
-    refresh(): void;
-    /**
-     * Quit: waits for `writers`, repays, drains, takes no more. A task of an
-     * ended turn that Go still reports as running has a write it owes, so the
-     * saves are not confirmed.
-     */
-    seal(deadlineAt: number, writers: Promise<WritersEnded>): Promise<void>;
+    /** Quit: repays, drains, takes no more. */
+    seal(deadlineAt: number): Promise<void>;
   }>;
 
 const UNAVAILABLE = {
@@ -117,12 +95,6 @@ type About = Readonly<{
   report?: Report;
   value?: string | undefined;
 }>;
-
-// An observation a turn has passed: neither sent nor owed.
-const PASSED = {
-  status: "refused",
-  code: "TASK_OBSERVATION_PASSED",
-} as const;
 
 type NotSent = Extract<
   RegistryAnswer<never>,
@@ -414,7 +386,7 @@ export function createRemoteTaskOwner(
   // Another core has read the file, which decides what the last one did not
   // answer, so the doubts of the run end. Of what was owed, certainly not
   // stored, an address is still sent, and what a page did unless the file holds
-  // the task's outcome as unknown: a turn's unknown outcome stays unknown.
+  // the task's outcome as unknown, which stays unknown.
   async function takeOver(
     state: ProductTasksState,
     before: ProductTasksState | null,
@@ -515,20 +487,6 @@ export function createRemoteTaskOwner(
       return !go || held() === null ? UNAVAILABLE : ask(() => go.read());
     });
   };
-  let reading = false;
-  let raised = false;
-  const refresh = (): void => {
-    raised = true;
-    if (reading) return;
-    reading = true;
-    void (async () => {
-      while (raised && !sealed) {
-        raised = false;
-        await read();
-      }
-      reading = false;
-    })();
-  };
 
   return {
     get state() {
@@ -539,7 +497,6 @@ export function createRemoteTaskOwner(
       held() === null ? null : (source()?.conversationUrl(taskId) ?? null),
     open,
     read,
-    refresh,
     // A judgement changes nothing, so it waits behind no command.
     steps: (query) => {
       // Nothing goes behind Quit's drain. A desktop that takes no command
@@ -557,15 +514,15 @@ export function createRemoteTaskOwner(
         ? ask(() => go.steps(query))
         : Promise.resolve<RegistryAnswer<readonly string[]>>(UNAVAILABLE);
     },
-    admit: (request: TaskAdmission) => command((go) => go.admit(request)),
-    cancel: (task: TaskRef, epoch) =>
+    admit: () => command((go) => go.admit()),
+    cancel: (task: TaskRef) =>
       command(
         // A new ticket would make Go refuse the result still owed for the
         // older one, so none is asked for while one is owed.
         async (go) =>
           owed.get(task.taskId)?.some((item) => item.report === "cancelled")
             ? UNAVAILABLE
-            : go.cancel(task, epoch),
+            : go.cancel(task),
         { taskId: task.taskId },
         async (answer) => {
           if (answer.status === "done") {
@@ -573,11 +530,11 @@ export function createRemoteTaskOwner(
           }
         },
       ),
-    cancelled: (ticket, epoch, result) => {
+    cancelled: (ticket, result) => {
       // Known once the ticket was answered, which the caller waited for.
       const taskId = [...tickets].find(([, latest]) => latest === ticket)?.[0];
       return command(
-        (go) => go.cancelled(ticket, epoch, result),
+        (go) => go.cancelled(ticket, result),
         { taskId, report: "cancelled" },
         async () => {
           if (taskId !== undefined && tickets.get(taskId) === ticket) {
@@ -586,30 +543,17 @@ export function createRemoteTaskOwner(
         },
       );
     },
-    observe: (task, fact: TaskFact) => {
-      // What a page or a window showed may be sent late, queued or owed. Once a
-      // turn has begun or ended since, it would undo what Go wrote then.
-      const seen =
-        "activity" in fact || "window" in fact
-          ? ports.turnMark(task.taskId)
-          : null;
-      return command(
-        async (go) =>
-          seen !== null && seen !== ports.turnMark(task.taskId)
-            ? PASSED
-            : (heldAddress(task, fact) ?? go.observe(task, fact)),
-        {
-          taskId: task.taskId,
-          ...("activity" in fact
-            ? { report: "activity", value: fact.activity }
-            : "window" in fact
-              ? { report: "window", value: fact.window }
-              : "conversation" in fact
-                ? { report: "conversation" }
-                : {}),
-        },
-      );
-    },
+    observe: (task, fact: TaskFact) =>
+      command(async (go) => heldAddress(task, fact) ?? go.observe(task, fact), {
+        taskId: task.taskId,
+        ...("activity" in fact
+          ? { report: "activity", value: fact.activity }
+          : "window" in fact
+            ? { report: "window", value: fact.window }
+            : "conversation" in fact
+              ? { report: "conversation" }
+              : {}),
+      }),
     edit: (task, change: TaskEdit) =>
       command((go) => go.edit(task, change), { taskId: task.taskId }),
     close: (task) =>
@@ -644,10 +588,8 @@ export function createRemoteTaskOwner(
         !unconfirmed
       );
     },
-    seal: async (deadlineAt, writers) => {
+    seal: async (deadlineAt) => {
       const ended = async (): Promise<void> => {
-        const written = await writers;
-        if (written.unconfirmed) unconfirmed = true;
         let last: Promise<unknown>;
         do {
           void repayAll();
@@ -658,14 +600,7 @@ export function createRemoteTaskOwner(
         const go = current();
         if (gaveUp || !go || held() === null) return;
         const drained = await ask(() => go.drain());
-        if (drained.status === "done") {
-          unconfirmed ||= drained.value.running.some(
-            (task) =>
-              written.tasks.has(task.taskId) &&
-              (task.lifecycle === "running" || task.turnInFlight === true),
-          );
-          return;
-        }
+        if (drained.status === "done") return;
         throw new Error(
           drained.status === "refused"
             ? "LIVE_TASK_SAVE_FAILED"

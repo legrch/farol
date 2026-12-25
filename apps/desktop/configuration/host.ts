@@ -2,16 +2,12 @@ import os from "node:os";
 import path from "node:path";
 import type { chmod, lstat, mkdtemp, realpath, rm } from "node:fs/promises";
 import { describeTaskModels } from "../../../src/pkg/owner-config/contract";
-import { FAROL_PROVIDER_ID } from "../../../src/pkg/model-route/contract";
 import {
   ProductConfigurationResultSchema,
   type ProductConfigurationCommand,
   type ProductConfigurationResult,
 } from "../../../src/pkg/product-settings/contract";
 import type { AuthorityCommands } from "./authority";
-import type { launchCodexAppServer } from "../provider/process";
-import type { runCodexChatGptHostRoute } from "../provider/route";
-import type { probeCodexHost } from "../provider/probe";
 import {
   codexTaskRouteFailureCode,
   codexTaskRouteFailureRecord,
@@ -22,10 +18,7 @@ import type {
   discoverExecutables,
 } from "../host/discovery";
 import type { ProductConfigurationService } from "./product";
-import type { runRouteBHostCheck } from "../runtime/check";
-import type { ROUTE_B_MODEL, RouteBRuntime } from "../runtime/route";
 import type { DesktopAdmission } from "../host/admission";
-import { codexRefusal } from "../operations/codex";
 import type { DesktopGoCore } from "../core/host";
 
 // The retired live smoke command is refused at admission and never arrives.
@@ -43,10 +36,6 @@ export type CodexHostCommand = Extract<
       | "host.select-discovered-codex"
       | "host.verify-codex";
   }
->;
-
-export type CodexAppServerClient = Awaited<
-  ReturnType<typeof launchCodexAppServer>
 >;
 
 type Catalogue = Parameters<typeof describeTaskModels>[2];
@@ -83,9 +72,6 @@ export type ConfigurationHostPorts = Readonly<{
   configuration: () => ProductConfigurationService | null;
   desktopGoCore: () => DesktopGoCore | null;
   compiledGoCore: () => unknown;
-  routeBRuntime: () => RouteBRuntime | null;
-  hostCheckClients: Set<Pick<CodexAppServerClient, "close">>;
-  buildIdentity: () => Readonly<{ buildId: string; version: string }>;
   desktopAdmission: Pick<DesktopAdmission, "occupied" | "reserveAdmitted">;
   authorityCommands: AuthorityCommands;
   connectorRunning: () => boolean;
@@ -105,18 +91,6 @@ export type ConfigurationHostPorts = Readonly<{
     requestedPath: string,
   ) => Promise<DiscoveryCandidate | "stale" | "declined">;
   discoverExecutables: typeof discoverExecutables;
-  probeCodexHost: typeof probeCodexHost;
-  statePaths: () => Readonly<{
-    codexHostProbe: string;
-  }>;
-  chatGptTaskAdmissionReady: () => boolean;
-  runRouteBHostCheck: typeof runRouteBHostCheck;
-  runCodexChatGptHostRoute: typeof runCodexChatGptHostRoute;
-  launchCodexAppServer: typeof launchCodexAppServer;
-  codexHostRuntimeRoot: () => Promise<string>;
-  codexHostProcessHomePath: () => Promise<string>;
-  tempPath: () => string;
-  ROUTE_B_MODEL: typeof ROUTE_B_MODEL;
   SharedCodexProxyHost: Readonly<{
     attach: (
       input: Readonly<{
@@ -159,9 +133,6 @@ export function createConfigurationHost(ports: ConfigurationHostPorts) {
     configuration,
     desktopGoCore,
     compiledGoCore,
-    routeBRuntime,
-    hostCheckClients,
-    buildIdentity,
     desktopAdmission,
     authorityCommands,
     connectorRunning,
@@ -172,16 +143,6 @@ export function createConfigurationHost(ports: ConfigurationHostPorts) {
     verifyCodexExecutable,
     reverifyDiscoveredCandidate,
     discoverExecutables,
-    probeCodexHost,
-    statePaths,
-    chatGptTaskAdmissionReady,
-    runRouteBHostCheck,
-    runCodexChatGptHostRoute,
-    launchCodexAppServer,
-    codexHostRuntimeRoot,
-    codexHostProcessHomePath,
-    tempPath,
-    ROUTE_B_MODEL,
     SharedCodexProxyHost,
     ReadCodexModelCatalogue,
     PhysicalCodexHandoffAuthority,
@@ -628,103 +589,6 @@ export function createConfigurationHost(ports: ConfigurationHostPorts) {
           return configurationFailure("AUTHORITY_CHANGE_IN_PROGRESS");
         }
         return authorityCommands.change(command, "clearCodexRoute", {});
-      case "host.run-route-b-check": {
-        if (
-          desktopAdmission.occupied("codex-host-task") ||
-          codexAgentOperationActive()
-        ) {
-          return configurationFailure("CODEX_HOST_TASK_IN_PROGRESS");
-        }
-        const snapshot = configuration()!.snapshot();
-        if (snapshot.status !== "ready") {
-          return configurationFailure("SETTINGS_UNAVAILABLE");
-        }
-        const selected = snapshot.settings.nativeHosts.codex;
-        if (!selected) return configurationFailure("CODEX_HOST_NOT_CONFIGURED");
-        const codexAdmission =
-          desktopAdmission.reserveAdmitted("codex-host-task");
-        // The check closes its host itself; quit reaches it meanwhile.
-        const routeBCheckClients: CodexAppServerClient[] = [];
-        try {
-          const refused = await codexAdmission.refusal();
-          if (refused) return configurationFailure(refused);
-          const probe = await probeCodexHost({
-            executablePath: selected.executablePath,
-            scratchRoot: statePaths().codexHostProbe,
-          }).catch((error: unknown) => ({ failed: codexRefusal(error) }));
-          if (
-            "failed" in probe ||
-            probe.executableSha256 !== selected.executableSha256 ||
-            probe.schemaSha256 !== selected.schemaSha256 ||
-            probe.version !== selected.version ||
-            probe.protocol !== selected.protocol
-          ) {
-            const refusal = "failed" in probe ? probe.failed : null;
-            const invalidated = refusal
-              ? await configuration()!.recordCodexHostFailure(
-                  "unsupported",
-                  refusal.version,
-                )
-              : await configuration()!.recordCodexHostFailure("unreachable");
-            if (!invalidated.ok) {
-              return ProductConfigurationResultSchema.parse(invalidated);
-            }
-            return configurationFailure("CODEX_HOST_RECHECK_REQUIRED");
-          }
-          if (!chatGptTaskAdmissionReady()) {
-            return configurationFailure("CHATGPT_CONNECTION_NOT_VERIFIED");
-          }
-          const checkRouteB = routeBRuntime();
-          if (!checkRouteB) return configurationFailure("ROUTE_B_UNAVAILABLE");
-          const endpoint = checkRouteB.endpoint;
-          const toolCallsBefore = checkRouteB.provider.diagnostics().toolCalls;
-          const checked = await runRouteBHostCheck(
-            {
-              executablePath: selected.executablePath,
-              runtimeRoot: await codexHostRuntimeRoot(),
-              homePath: await codexHostProcessHomePath(),
-              tempPath: tempPath(),
-              clientVersion: buildIdentity().version,
-              endpoint,
-            },
-            {
-              launch: async (input) => {
-                const client = await launchCodexAppServer(input);
-                hostCheckClients.add(client);
-                routeBCheckClients.push(client);
-                return client;
-              },
-              route: (client, input) => runCodexChatGptHostRoute(client, input),
-            },
-          );
-          if (checked.status === "failed") {
-            return configurationFailure("ROUTE_B_HOST_START_FAILED");
-          }
-          if (checked.status === "outcome_unknown") {
-            return configurationFailure("ROUTE_B_OUTCOME_UNKNOWN");
-          }
-          if (
-            checkRouteB.provider.diagnostics().toolCalls !== toolCallsBefore
-          ) {
-            return configurationFailure("ROUTE_B_CHECK_TOOL_USED");
-          }
-          return ProductConfigurationResultSchema.parse({
-            ok: true,
-            snapshot: configuration()!.snapshot(),
-            evidence: {
-              kind: "host.route-b",
-              provider: FAROL_PROVIDER_ID,
-              model: ROUTE_B_MODEL,
-              deltaCount: checked.deltaCount,
-              observedCharacters: checked.observedCharacters,
-            },
-          });
-        } finally {
-          for (const client of routeBCheckClients)
-            hostCheckClients.delete(client);
-          codexAdmission.release();
-        }
-      }
       case "host.remove-codex":
         const refused = hostRefusal();
         if (refused) return refused;

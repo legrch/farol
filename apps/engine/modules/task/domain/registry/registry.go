@@ -1,5 +1,5 @@
 // Package registry holds the rules of the live tasks, the ChatGPT tabs: their
-// identity and limit, their turns and Cancel, and their restore, as pure values.
+// identity and limit, their Cancel and their restore, as pure values.
 // The service that owns this state and the file it is stored in are built over
 // these values.
 package registry
@@ -10,15 +10,14 @@ import "slices"
 // unknown or completed one included, and none is ever evicted.
 const Capacity = 5
 
-// Stored is what the live-task file holds. It has no turn: a turn belongs to the
-// run that submitted it.
+// Stored is what the live-task file holds.
 type Stored struct {
 	Revision uint64
 	Tasks    []Task
 }
 
 // Live is a task as this run publishes it: without the conversation URL, which
-// is only stored, and with the turn, which is only published.
+// is only stored.
 type Live struct {
 	ID, SessionID, TurnID         string
 	Label                         string
@@ -28,15 +27,10 @@ type Live struct {
 	Lifecycle                     Lifecycle
 	Agent                         AgentSummary
 	Context                       ContextSummary
-	TurnInFlight                  bool
 }
 
 // entry holds only comparable values, so a copy of the slice shares nothing.
-type entry struct {
-	task     Task
-	inFlight bool
-	turn     turn
-}
+type entry struct{ task Task }
 
 // Registry is one state, and its zero value is the empty one. A transition
 // never changes the state it is called on: it returns the next one, or that
@@ -85,7 +79,7 @@ func (e entry) live() Live {
 		RequestedModel: t.RequestedModel, ObservedModel: t.ObservedModel,
 		RequestedMode: t.RequestedMode, ObservedMode: t.ObservedMode,
 		HasComputer: t.HasComputer, Pinned: t.Pinned, Lifecycle: t.Lifecycle,
-		Agent: t.Agent, Context: t.Context, TurnInFlight: e.inFlight,
+		Agent: t.Agent, Context: t.Context,
 	}
 }
 
@@ -116,4 +110,13 @@ func (r Registry) advance(next Registry) (Registry, error) {
 		return r, ErrRevision
 	}
 	return next, nil
+}
+
+// move sets the lifecycle and reports the revision steps it took.
+func (e *entry) move(to Lifecycle) uint64 {
+	if e.task.Lifecycle == to {
+		return 0
+	}
+	e.task.Lifecycle = to
+	return 1
 }

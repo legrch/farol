@@ -43,10 +43,6 @@ export type RegistryAnswer<T> =
 /** The task a command is about and the admission that made it. */
 export type TaskRef = Readonly<Pick<ProductTask, "taskId" | "turnId">>;
 
-export type TaskAdmission =
-  | Readonly<{ origin: "owner" }>
-  | Readonly<{ origin: "thread"; threadId: string; epoch: number }>;
-
 /** One observed fact; `null` clears what the task holds. */
 export type TaskFact =
   | Readonly<{ window: "opened" | "failed" }>
@@ -56,11 +52,6 @@ export type TaskFact =
   | Readonly<{ context: ProductTaskContext | null }>;
 
 export type TaskTicket = Readonly<{ revision: number; ticket: string }>;
-
-export type TaskDrained = Readonly<{
-  revision: number;
-  running: readonly ProductTask[];
-}>;
 
 // Calls the client may make without an answer having taken them.
 export const neverSent = new Set([
@@ -87,8 +78,7 @@ export const taskPlans: Readonly<
   rename: [[]],
   pin: [[]],
   close: [["remove", "context", "route"]],
-  cancel: [["agent"], ["turn"], ["page"]],
-  thread: [["surface"], ["open"], ["context", "open"]],
+  cancel: [["agent"], ["page"]],
 };
 
 /**
@@ -102,13 +92,6 @@ function allows(
   held: ProductTasksState | null,
 ): boolean {
   const task = held?.tasks.find((item) => item.taskId === query.task);
-  if (query.command === "thread") {
-    if (query.closing || !query.writable) return false;
-    if (query.surface) return step === "surface";
-    if (step === "surface" || query.pending || !query.ready) return false;
-    // Private state is cleared only for a thread no task is held for.
-    return step !== "context" || (held !== null && !task);
-  }
   if (query.closed || query.demo || query.pending) return false;
   if (query.command === "activate") return true;
   if (!query.writable) return false;
@@ -120,11 +103,7 @@ function allows(
     case "close":
       return !query.busy && !owing;
     case "cancel":
-      return (
-        !owing &&
-        Boolean(query.route) &&
-        query.turn === (step === "turn" ? "running" : undefined)
-      );
+      return !owing && Boolean(query.route);
     default:
       return true;
   }
@@ -211,51 +190,17 @@ export class TaskRegistryBridge {
     );
   }
 
-  admit(request: TaskAdmission): Promise<RegistryAnswer<ProductTask>> {
-    const thread = request.origin === "thread" ? request : null;
-    return this.change(
-      "task.registry.admit",
-      "TaskRegistryAdmit",
-      thread
-        ? {
-            origin: "thread",
-            threadId: thread.threadId,
-            epoch: String(thread.epoch),
-          }
-        : { origin: "owner" },
-      thread ? [thread.threadId] : [],
-      (task) => thread === null || task.taskId === thread.threadId,
-    );
+  /** A new task of the owner. */
+  admit(): Promise<RegistryAnswer<ProductTask>> {
+    return this.change("task.registry.admit", "Empty", {}, [], () => true);
   }
 
-  begin(task: TaskRef, epoch: number): Promise<RegistryAnswer<ProductTask>> {
-    return this.turn("task.registry.begin", task, epoch);
-  }
-
-  launch(task: TaskRef, epoch: number): Promise<RegistryAnswer<ProductTask>> {
-    return this.turn("task.registry.launch", task, epoch);
-  }
-
-  settle(
-    task: TaskRef,
-    epoch: number,
-    result: "completed" | "outcome_unknown",
-  ): Promise<RegistryAnswer<ProductTask>> {
-    return this.about("task.registry.settle", "TaskRegistrySettle", task, {
-      epoch: String(epoch),
-      result,
-    });
-  }
-
-  async cancel(
-    task: TaskRef,
-    epoch: number,
-  ): Promise<RegistryAnswer<TaskTicket>> {
+  async cancel(task: TaskRef): Promise<RegistryAnswer<TaskTicket>> {
     const answer = await this.afterUnknown(
       this.send(
         "task.registry.cancel",
-        "TaskRegistryTurn",
-        { taskId: task.taskId, turnId: task.turnId, epoch: String(epoch) },
+        "TaskRegistryRef",
+        { taskId: task.taskId, turnId: task.turnId },
         [task.taskId, task.turnId],
         "TaskRegistryTicket",
         (data) => {
@@ -271,13 +216,12 @@ export class TaskRegistryBridge {
 
   cancelled(
     ticket: string,
-    epoch: number,
     result: "cancelled" | "outcome_unknown",
   ): Promise<RegistryAnswer<ProductTask>> {
     return this.change(
       "task.registry.cancelled",
       "TaskRegistryCancelled",
-      { ticket, epoch: String(epoch), result },
+      { ticket, result },
       [ticket],
       () => true,
     );
@@ -328,7 +272,7 @@ export class TaskRegistryBridge {
     const answer = await this.afterUnknown(
       this.send(
         "task.registry.close",
-        "TaskRegistryClose",
+        "TaskRegistryRef",
         { taskId: task.taskId, turnId: task.turnId },
         [task.taskId, task.turnId],
         "TaskRegistryChange",
@@ -343,7 +287,8 @@ export class TaskRegistryBridge {
     return { status: "done", value: null };
   }
 
-  async drain(): Promise<RegistryAnswer<TaskDrained>> {
+  /** Quit: the revision everything stored is at. */
+  async drain(): Promise<RegistryAnswer<number>> {
     const answer = await this.afterUnknown(
       this.send(
         "task.registry.drain",
@@ -352,29 +297,13 @@ export class TaskRegistryBridge {
         [],
         "TaskRegistryDrained",
         (data) => {
-          const value = data as TaskRegistryDrained;
-          const running = parseTasks(value.revision, value.running);
-          return running === null
-            ? null
-            : {
-                revision: running.state.revision,
-                running: running.state.tasks,
-              };
+          const { revision } = data as TaskRegistryDrained;
+          return revisionSchema.safeParse(Number(revision)).data ?? null;
         },
       ),
     );
-    if (answer.status === "done") await this.catchUp(answer.value.revision);
+    if (answer.status === "done") await this.catchUp(answer.value);
     return answer;
-  }
-
-  private turn(
-    method: "task.registry.begin" | "task.registry.launch",
-    task: TaskRef,
-    epoch: number,
-  ): Promise<RegistryAnswer<ProductTask>> {
-    return this.about(method, "TaskRegistryTurn", task, {
-      epoch: String(epoch),
-    });
   }
 
   // A command that names its task and admission, and answers that task.
@@ -614,7 +543,7 @@ const revisionSchema = ProductTasksStateSchema.shape.revision;
 
 // A wire task in today's shape; `null` where today's parsers would not take it.
 function parseTask(task: TaskRegistryTask): Parsed | null {
-  const { conversationUrl, context, turnInFlight, ...rest } = task;
+  const { conversationUrl, context, ...rest } = task;
   const address =
     conversationUrl === undefined
       ? null
@@ -627,7 +556,6 @@ function parseTask(task: TaskRegistryTask): Parsed | null {
     observedMode: null,
     ...rest,
     provider: "chatgpt",
-    ...(turnInFlight ? { turnInFlight } : {}),
     ...(context
       ? {
           context: {
@@ -671,14 +599,7 @@ function parseChange(data: unknown): Change | null {
 }
 
 // The published fields a command can change, one revision step each.
-const stepped = [
-  "label",
-  "pinned",
-  "lifecycle",
-  "turnInFlight",
-  "agent",
-  "context",
-] as const;
+const stepped = ["label", "pinned", "lifecycle", "agent", "context"] as const;
 
 // The revision steps an answer shows against the held tasks: one for a task
 // that appeared or went, else one for each field that differs. `null` where the
