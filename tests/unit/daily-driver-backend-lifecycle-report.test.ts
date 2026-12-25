@@ -5,7 +5,7 @@ import { parse } from "@babel/parser";
 import { afterEach, expect, it, vi } from "vitest";
 import { createCoreReporters } from "../../apps/desktop/core/report";
 import { createTotalOperationsRecorder } from "../../apps/desktop/operations/recorder";
-import { desktopCoreArtifactRoot } from "../../apps/desktop/dev-core-layout";
+import { desktopCoreArtifactRoot } from "../../apps/desktop/core/layout";
 import type {
   DesktopCoreSelection,
   DesktopGoCore,
@@ -299,6 +299,7 @@ function startPorts(
     browser: (() => {
       throw Error("NOT_CALLED");
     }) as never,
+    abandon: new AbortController().signal,
   };
 }
 
@@ -415,7 +416,7 @@ it("keeps the original lifecycle diagnostic when operations recording throws", (
 
 // Exercise the actual sink through the actual closed-code recorder: the outcome
 // each observation states, with its code unchanged. A code that says unknown
-// outweighs the statement where the row is stored (modules/computer audit).
+// outweighs the statement where the row is stored (apps/engine/modules/computer audit).
 const lifecycleRecordingCases: [string, Record<string, unknown>, string][] = [
   ["requested clean exit", {}, "done"],
   // Stated done; the log owner stores this code as unknown.

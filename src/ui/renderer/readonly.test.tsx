@@ -157,6 +157,22 @@ async function mount(configuration = configured(), metadata = preview()) {
   };
 }
 describe("ChatReadonly bounded component", () => {
+  it("says that a running connection has to end first and allows another try", async () => {
+    const h = await mount();
+    await h.select();
+    vi.mocked(h.f.api.configure).mockResolvedValueOnce({
+      ok: false,
+      error: "CONNECTOR_STOP_REQUIRED",
+      snapshot: h.configuration,
+    });
+    await h.click("Choose file…");
+    expect(h.host.textContent).toContain(
+      "Press Disconnect on Connect this Mac first",
+    );
+    expect(h.button("Choose file…").disabled).toBe(false);
+    expect(h.c.getSnapshot().readPreview).toBeNull();
+  });
+
   it("explains a known complete-prompt byte refusal and allows another file choice", async () => {
     const h = await mount();
     await h.select();
@@ -867,7 +883,8 @@ describe("ChatReadonly bounded component", () => {
     await h.select();
     await h.click("Choose file…");
     expect(h.button("Choose file…").disabled).toBe(false);
-    expect(h.host.textContent).toContain("Prepare was refused");
+    expect(h.host.textContent).toContain("Cancelled.");
+    expect(h.host.textContent).not.toContain("refused");
     await h.click("Choose file…");
     expect(h.calls()).toHaveLength(2);
     expect(h.button("Discard preview").disabled).toBe(false);

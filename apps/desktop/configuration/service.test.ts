@@ -31,6 +31,7 @@ function build(current: () => Core | null) {
   createConfigurationService({
     root: "/state",
     desktopGoCore: current as never,
+    unanswered: () => [],
   });
   return { options: captured.options! };
 }

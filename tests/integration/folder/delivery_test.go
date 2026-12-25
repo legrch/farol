@@ -13,24 +13,24 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/computer/app/port"
-	"github.com/legrch/farol/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/modules/computer/app/ports/repo"
-	operationsvc "github.com/legrch/farol/modules/computer/app/services/operation"
-	publicationsvc "github.com/legrch/farol/modules/computer/app/services/publication"
-	owner "github.com/legrch/farol/modules/computer/app/services/settings"
-	workspacect "github.com/legrch/farol/modules/computer/contracts/workspace"
-	connectordesktop "github.com/legrch/farol/modules/computer/desktop/connector"
-	adapter "github.com/legrch/farol/modules/computer/desktop/folder"
-	settingsdesktop "github.com/legrch/farol/modules/computer/desktop/settings"
-	"github.com/legrch/farol/modules/computer/domain/authority"
-	"github.com/legrch/farol/modules/computer/domain/settings"
-	"github.com/legrch/farol/modules/computer/infra/filesystem"
-	accessrepo "github.com/legrch/farol/modules/computer/infra/repos/access"
-	mutationrepo "github.com/legrch/farol/modules/computer/infra/repos/mutation"
-	store "github.com/legrch/farol/modules/computer/infra/repos/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
+	publicationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
+	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
+	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
+	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
+	adapter "github.com/legrch/farol/apps/engine/modules/computer/desktop/folder"
+	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
+	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	systemclock "github.com/legrch/farol/pkg/clock"
-	transport "github.com/legrch/farol/transport/desktop"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 const (
@@ -96,7 +96,7 @@ func TestTheComposedEditIsDeliveredOverTheRealOwners(t *testing.T) {
 	held, err := accessrepo.Create(state, accessrepo.Binding{ProfileID: liveProfile, OwnerID: "owner-desktop", ComputerID: computer}, accessrepo.Clock{})
 	must(t, err)
 	t.Cleanup(func() { _ = held.Close() })
-	claims, err := operationsvc.New(operationsvc.Dependencies{Gate: new(sync.Mutex), Revoked: func() bool { return false }, Valid: transport.ValidID,
+	claims, err := operationsvc.New(operationsvc.Dependencies{Gate: new(sync.Mutex), Revoked: func() bool { return false }, Valid: envelope.ValidID,
 		Unavailable: workspacect.StoreUnavailable})
 	must(t, err)
 	claim := func(operation string) error {
@@ -109,7 +109,7 @@ func TestTheComposedEditIsDeliveredOverTheRealOwners(t *testing.T) {
 			return publicationsvc.ClaimFunc(claim), nil
 		},
 		Store: accessrepo.NewPublication(func() accessrepo.Held { return held }, workspacect.StoreUnavailable), Codec: connectordesktop.Digest{},
-		Identity: identity, Clock: func() port.Clock { return accessrepo.Clock{} }, Timers: systemclock.System{}, NewID: transport.NewID,
+		Identity: identity, Clock: func() port.Clock { return accessrepo.Clock{} }, Timers: systemclock.System{}, NewID: envelope.NewID,
 		Unavailable: workspacect.StoreUnavailable, PublicationUnknown: settingsdesktop.PublicationUnknown})
 	must(t, err)
 

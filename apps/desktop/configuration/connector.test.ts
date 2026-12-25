@@ -8,7 +8,6 @@ import {
   buildEngine,
   RuledConfigurationService as ProductConfigurationService,
 } from "../../../tests/support/rules";
-import type { CustodyReply } from "../bridge/settings";
 import { mappedOperationOutcome } from "../renderer/operation-outcomes";
 import { fixtureTaskModelPolicy } from "../../../tests/fixtures/task-policy";
 import { admissionFixture } from "../../../tests/support/desktop-admission";
@@ -40,13 +39,11 @@ function fixture() {
   const start = vi.fn(async () => result);
   const stop = vi.fn(async () => result);
   const verifyClient = vi.fn(async () => result);
-  const selected = vi.fn(async () => "cancelled");
   const boundary = {
     configuration: () => ({ snapshot: () => snapshot }),
     configurationFailure: (error: string) =>
       ProductConfigurationResultSchema.parse({ ok: false, error, snapshot }),
     connectorCommands: () => ({ start, stop }),
-    selectedTunnelClientExecutable: selected,
     verifyTunnelClientExecutable: verifyClient,
   };
   // One test-only cast admits partial owners. Each test may call only the
@@ -54,26 +51,28 @@ function fixture() {
   const handler = createConfigurationConnector(
     boundary as unknown as ConfigurationConnectorPorts,
   );
-  return { handler, result, start, stop, verifyClient, selected };
+  return { handler, result, start, stop, verifyClient };
 }
 
 describe("connector configuration command routing", () => {
   it.each([
-    ["connector.start", false],
-    ["connector.repair", true],
-  ] as const)("asks %s of the one commands owner", async (kind, repair) => {
+    [{ kind: "connector.start" }, [false, undefined]],
+    [{ kind: "connector.start", resume: true }, [false, true]],
+    [{ kind: "connector.repair" }, [true]],
+  ] as const)("asks %j of the one commands owner", async (command, asked) => {
     const f = fixture();
-    expect(await f.handler.configureAdmittedConnector({ kind })).toBe(f.result);
-    expect(f.start).toHaveBeenCalledExactlyOnceWith(repair);
+    expect(await f.handler.configureAdmittedConnector(command)).toBe(f.result);
+    expect(f.start).toHaveBeenCalledExactlyOnceWith(...asked);
     expect(f.verifyClient).not.toHaveBeenCalled();
   });
 
-  it("asks connector.stop of the one commands owner", async () => {
+  it.each([
+    [{ kind: "connector.stop" }, undefined],
+    [{ kind: "connector.stop", resume: true }, true],
+  ] as const)("asks %j of the one commands owner", async (command, resume) => {
     const f = fixture();
-    expect(
-      await f.handler.configureAdmittedConnector({ kind: "connector.stop" }),
-    ).toBe(f.result);
-    expect(f.stop).toHaveBeenCalledOnce();
+    expect(await f.handler.configureAdmittedConnector(command)).toBe(f.result);
+    expect(f.stop).toHaveBeenCalledExactlyOnceWith(resume);
     expect(f.start).not.toHaveBeenCalled();
   });
 
@@ -89,18 +88,6 @@ describe("connector configuration command routing", () => {
       }),
     ).toMatchObject({ ok: false, error: "AUTHORITY_CHANGE_IN_PROGRESS" });
     expect(f.start).not.toHaveBeenCalled();
-    expect(f.selected).not.toHaveBeenCalled();
-  });
-
-  it("stops cancelled selection before any verification effect", async () => {
-    const f = fixture();
-    expect(
-      await f.handler.configureAdmittedConnector({
-        kind: "connector.select-client",
-      }),
-    ).toMatchObject({ ok: false, error: "TUNNEL_CLIENT_PICKER_CANCELLED" });
-    expect(f.selected).toHaveBeenCalledOnce();
-    expect(f.verifyClient).not.toHaveBeenCalled();
   });
 });
 
@@ -268,7 +255,6 @@ async function harness({ recovered = false } = {}) {
   if (recovered)
     service.engine = { ...buildEngine(base, buildId), mutations: true };
   await service.initialize();
-  const asked = vi.spyOn(service, "custody");
   const admission = admissionFixture({}).desktopAdmission;
   const failure = (error: string) =>
     ProductConfigurationResultSchema.parse({
@@ -313,6 +299,8 @@ async function harness({ recovered = false } = {}) {
       { operationId: randomUUID() },
     );
   const connect = vi.fn();
+  // Statements scripted for the next save-and-connect; undefined: none came.
+  const statements: (CredentialStatement | undefined)[] = [];
   const commands = createConnectorCommands({
     connection: () => {
       const bridge = connection();
@@ -341,7 +329,15 @@ async function harness({ recovered = false } = {}) {
     configurationFailure: failure,
     desktopAdmission: admission,
     buildIdentity: () => ({ buildId }),
-    connectorCommands: () => commands,
+    connectorCommands: () => ({
+      ...commands,
+      saveAndConnect: (...args: Parameters<typeof commands.saveAndConnect>) => {
+        if (statements.length === 0) return commands.saveAndConnect(...args);
+        const statement = statements.shift();
+        if (statement !== undefined) args[1](statement);
+        return Promise.resolve(failure("SETTINGS_WRITE_FAILED"));
+      },
+    }),
     deliverConfigurationReply: (
       _kind: string,
       value: ProductConfigurationResult,
@@ -349,27 +345,29 @@ async function harness({ recovered = false } = {}) {
     // One test-only cast admits the partial owner: each case drives only the
     // credential routes, and any other port would fail loudly.
   } as unknown as ConfigurationConnectorPorts);
-  const configure = (runtimeKey: string | null, tunnelId = "replacement") =>
-    handler.configureAdmittedConnector({
-      kind: "connector.configure",
+  // The fenced-key cases below script the statement; the real core's own key
+  // change is asked of it directly, as Go's owner of the key answers it.
+  const configure = async (runtimeKey: string, tunnelId = "replacement") => {
+    const { result } = await service.custody("configure", {
       tunnelId,
-      runtimeKey,
+      key: runtimeKey,
     });
+    return ProductConfigurationResultSchema.parse(result);
+  };
   return {
     base,
     service,
     handler,
     admission,
-    asked,
+    statements,
     connect,
     commands,
     link,
     connection,
     recoveryChanged,
     keyFile,
-    configure,
     // Over a core that was told of the desktop.
-    keyed: async (runtimeKey: string | null, tunnelId?: string) => {
+    keyed: async (runtimeKey: string, tunnelId?: string) => {
       await link();
       return configure(runtimeKey, tunnelId);
     },
@@ -428,48 +426,6 @@ function connected(snapshot: ProductConfigurationSnapshot) {
 }
 
 describe("a connector key change over the real core", () => {
-  it("saves the key and the tunnel in Go", async () => {
-    const h = await harness();
-
-    expect(await h.keyed(NEW_KEY)).toMatchObject({ ok: true });
-
-    expect(await fs.readFile(h.keyFile, "utf8")).toBe(NEW_KEY);
-    expect((await fs.stat(h.keyFile)).mode & 0o777).toBe(0o600);
-    expect(connected(h.service.snapshot())).toMatchObject({
-      tunnelId: "replacement",
-      credential: "stored",
-      connect: { outcomeUnknown: false },
-    });
-    expect(h.handler.credentialRecovery()).toBeNull();
-    expect(h.recoveryChanged).not.toHaveBeenCalled();
-  });
-
-  it("asks nothing where Go cannot be told of the desktop", async () => {
-    const h = await harness();
-    vi.spyOn(h.admission, "told").mockResolvedValue(false);
-
-    expect(await h.keyed(NEW_KEY)).toMatchObject({
-      ok: false,
-      error: "SETTINGS_UNAVAILABLE",
-    });
-
-    expect(h.asked).not.toHaveBeenCalled();
-    expect(h.admission.occupied("connector-task")).toBe(false);
-  });
-
-  it("asks nothing beside another connector command of this window", async () => {
-    const h = await harness();
-    const other = h.admission.reserveAdmitted("connector-task");
-
-    expect(await h.keyed(NEW_KEY)).toMatchObject({
-      ok: false,
-      error: "CONNECTOR_ALREADY_RUNNING",
-    });
-
-    expect(h.asked).not.toHaveBeenCalled();
-    other.release();
-  });
-
   // Go judges this from what it holds itself, not from what a request says.
   // That a connector which runs or lost an answer keeps its key is Go's
   // TestTheProcessIsWhatItsOwnersHold; the running one is also tried below.
@@ -498,6 +454,10 @@ describe("a connector key change over the real core", () => {
     const reply = await h.saveAndConnect(NEW_KEY);
 
     expect(await fs.readFile(h.keyFile, "utf8")).toBe(NEW_KEY);
+    expect((await fs.stat(h.keyFile)).mode & 0o777).toBe(0o600);
+    expect(connected(h.service.snapshot()).connect.outcomeUnknown).toBe(false);
+    expect(h.handler.credentialRecovery()).toBeNull();
+    expect(h.recoveryChanged).not.toHaveBeenCalled();
     // No tunnel client is verified here: the key is kept, the start is not.
     expect(reply.connectorSetup).toMatchObject({
       state: "refused",
@@ -612,6 +572,10 @@ describe("a connector key change over the real core", () => {
   });
 });
 
+type CredentialStatement = Parameters<
+  Parameters<ReturnType<typeof createConnectorCommands>["saveAndConnect"]>[1]
+>[0];
+
 // What the desktop does with the key owner's statement. The statements are
 // scripted over a document fenced as a failed settlement leaves it; Go's own
 // judgement of them is tested in Go.
@@ -632,73 +596,49 @@ async function fenced() {
     revision: held.revision,
     tunnelId: "replacement" as string | null,
   };
-  const answers = (answer: CustodyReply) =>
-    h.asked.mockResolvedValueOnce({
-      result:
-        answer.status === "done"
-          ? { ok: true, snapshot: h.service.snapshot() }
-          : {
-              ok: false,
-              error:
-                answer.status === "unknown"
-                  ? "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN"
-                  : (answer.code as "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN"),
-              snapshot: h.service.snapshot(),
-            },
-      answer,
-    });
-  const stated = (held: typeof recovery | null): CustodyReply => ({
-    status: "refused",
-    code: "SETTINGS_WRITE_FAILED",
-    recovery: held && {
+  const stated = (held: typeof recovery | null): CredentialStatement =>
+    held && {
       generation: String(held.generation),
       revision: String(held.revision),
       ...(held.tunnelId === null ? {} : { tunnelId: held.tunnelId }),
-    },
-  });
-  return { ...h, recovery, answers, stated };
+    };
+  // The window saves, and Go's answer says this of a retry.
+  const hears = (statement: CredentialStatement | undefined) => {
+    h.statements.push(statement);
+    return h.saveAndConnect(NEW_KEY);
+  };
+  return { ...h, recovery, hears, stated };
 }
 
 describe("credential recovery publication", () => {
   it("publishes what Go says a retry can settle, and announces it once", async () => {
     const h = await fenced();
     expect(h.handler.credentialRecovery()).toBeNull();
-    h.answers(h.stated(h.recovery));
 
-    await h.keyed(NEW_KEY);
+    await h.hears(h.stated(h.recovery));
 
     expect(h.handler.credentialRecovery()).toEqual(h.recovery);
     h.handler.credentialRecovery();
-    h.answers(h.stated(h.recovery));
-    await h.keyed(NEW_KEY);
+    await h.hears(h.stated(h.recovery));
     expect(h.recoveryChanged).toHaveBeenCalledOnce();
   });
 
   it("keeps the statement over a lost answer and drops it when Go says none", async () => {
     const h = await fenced();
-    h.answers(h.stated(h.recovery));
-    await h.keyed(NEW_KEY);
-    h.answers({ status: "unknown" });
+    await h.hears(h.stated(h.recovery));
 
-    const lost = await h.keyed(NEW_KEY);
+    await h.hears(undefined);
 
-    expect(lost).toMatchObject({
-      ok: false,
-      error: "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN",
-    });
-    if (!lost.ok) expect(mappedOperationOutcome(lost.error)).toBe("unknown");
     expect(h.handler.credentialRecovery()).toEqual(h.recovery);
 
-    h.answers(h.stated(null));
-    await h.keyed(NEW_KEY);
+    await h.hears(h.stated(null));
     expect(h.handler.credentialRecovery()).toBeNull();
     expect(h.recoveryChanged).toHaveBeenCalledTimes(2);
   });
 
   it("drops the statement once another Settings write moves the revision", async () => {
     const h = await fenced();
-    h.answers(h.stated(h.recovery));
-    await h.keyed(NEW_KEY);
+    await h.hears(h.stated(h.recovery));
     const before = h.service.snapshot();
     if (before.status !== "ready") throw new Error("settings missing");
     expect(
@@ -723,9 +663,7 @@ describe("credential recovery publication", () => {
         connect: { ...before.settings.setup.connect, outcomeUnknown: false },
       },
     });
-    h.answers(h.stated(h.recovery));
-
-    await h.keyed(NEW_KEY);
+    await h.hears(h.stated(h.recovery));
 
     expect(h.handler.credentialRecovery()).toBeNull();
   });
@@ -735,8 +673,7 @@ describe("credential recovery publication", () => {
     async (tunnelId) => {
       const h = await fenced();
       const recovery = { ...h.recovery, tunnelId };
-      h.answers(h.stated(recovery));
-      await h.keyed(NEW_KEY);
+      await h.hears(h.stated(recovery));
       // What the window holds: the fenced document and the statement about it.
       const window = (
         credentialRecovery: typeof recovery | null,
@@ -753,9 +690,12 @@ describe("credential recovery publication", () => {
         true,
       );
       expect(commandAllowed(window(shown), "connector.start")).toBe(false);
+      // Without the statement a key may still name the bare fence, for Go to
+      // judge, and nothing else passes it.
       expect(commandAllowed(window(null), "connector.save-and-connect")).toBe(
-        false,
+        true,
       );
+      expect(commandAllowed(window(null), "connector.start")).toBe(false);
 
       await h.saveAndConnect(NEW_KEY, shown);
 

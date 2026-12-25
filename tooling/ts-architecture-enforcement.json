@@ -2,14 +2,66 @@
   "version": 1,
   "source": "5b490cdf765ad86cffe363d8106e39bbe6b1236f",
   "migrated": {
-    "TS_LAYER_FOLDER": [],
-    "TS_FOLDER_WORD": [],
-    "TS_FILE_WORD": [],
-    "TS_TEST_MISSING": [],
-    "TS_TEST_ORPHAN": [],
-    "TS_BOOT_TEST": [],
-    "TS_BOOT_LOGIC": [],
-    "TS_APP_MODULE_INTERNAL": []
+    "TS_LAYER_FOLDER": ["apps", "boot", "desktop", "pkg", "task", "ui"],
+    "TS_FOLDER_WORD": [
+      "agent",
+      "apps",
+      "boot",
+      "chat",
+      "computer",
+      "desktop",
+      "release",
+      "task",
+      "ui"
+    ],
+    "TS_FILE_WORD": ["boot", "task"],
+    "TS_TEST_MISSING": ["boot", "task"],
+    "TS_TEST_ORPHAN": [
+      "agent",
+      "apps",
+      "boot",
+      "chat",
+      "computer",
+      "desktop",
+      "pkg",
+      "release",
+      "task",
+      "ui"
+    ],
+    "TS_BOOT_TEST": [
+      "agent",
+      "apps",
+      "boot",
+      "chat",
+      "computer",
+      "desktop",
+      "pkg",
+      "release",
+      "task",
+      "ui"
+    ],
+    "TS_BOOT_LOGIC": [
+      "agent",
+      "apps",
+      "boot",
+      "chat",
+      "computer",
+      "desktop",
+      "pkg",
+      "release",
+      "task",
+      "ui"
+    ],
+    "TS_APP_MODULE_INTERNAL": [
+      "agent",
+      "boot",
+      "chat",
+      "computer",
+      "pkg",
+      "release",
+      "task",
+      "ui"
+    ]
   },
   "exceptions": [],
   "baseline": [
@@ -329,31 +381,6 @@
       "detail": "Imports module internals: src/modules/computer/infra/repo/in-memory-authorities.ts"
     },
     {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/verification.ts",
-      "detail": "Imports module internals: src/modules/computer/app/service/readonly.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/verification.ts",
-      "detail": "Imports module internals: src/modules/computer/domain/authority.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/verification.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/repo/approvals.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/verification.ts",
-      "detail": "Imports module internals: src/modules/computer/infra/repo/in-memory-authorities.ts"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "apps/desktop/about-panel.ts",
-      "detail": "File name is not one lowercase word: about-panel"
-    },
-    {
       "code": "TS_FILE_WORD",
       "file": "apps/desktop/bridge/connector-host.ts",
       "detail": "File name is not one lowercase word: connector-host"
@@ -380,18 +407,8 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "apps/desktop/dev-core-layout.ts",
-      "detail": "File name is not one lowercase word: dev-core-layout"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "apps/desktop/go-core-quit-closers.ts",
       "detail": "File name is not one lowercase word: go-core-quit-closers"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "apps/desktop/operations/model-turn.ts",
-      "detail": "File name is not one lowercase word: model-turn"
     },
     {
       "code": "TS_FILE_WORD",
@@ -525,11 +542,6 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "src/apps/desktop/saved-chat-page-scripts.ts",
-      "detail": "File name is not one lowercase word: saved-chat-page-scripts"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "src/apps/desktop/surface-layout.ts",
       "detail": "File name is not one lowercase word: surface-layout"
     },
@@ -617,11 +629,6 @@
       "code": "TS_FILE_WORD",
       "file": "src/modules/computer/infra/authority-contract-handler.ts",
       "detail": "File name is not one lowercase word: authority-contract-handler"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/modules/computer/infra/readonly-contract-handler.ts",
-      "detail": "File name is not one lowercase word: readonly-contract-handler"
     },
     {
       "code": "TS_FILE_WORD",
@@ -727,11 +734,6 @@
       "code": "TS_FILE_WORD",
       "file": "src/ui/update-block-message.ts",
       "detail": "File name is not one lowercase word: update-block-message"
-    },
-    {
-      "code": "TS_FOLDER_WORD",
-      "file": "apps/desktop/computer-mcp",
-      "detail": "Folder name is not one lowercase word: computer-mcp"
     },
     {
       "code": "TS_FOLDER_WORD",
@@ -855,11 +857,6 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/about-panel.ts",
-      "detail": "File with behavior has no co-located test: about-panel.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "apps/desktop/bridge/connector-host.ts",
       "detail": "File with behavior has no co-located test: connector-host.test.ts"
     },
@@ -885,48 +882,8 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/computer-mcp/main.ts",
-      "detail": "File with behavior has no co-located test: main.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/dev-core-layout.ts",
-      "detail": "File with behavior has no co-located test: dev-core-layout.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "apps/desktop/go-core-quit-closers.ts",
       "detail": "File with behavior has no co-located test: go-core-quit-closers.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/operations/configuration.ts",
-      "detail": "File with behavior has no co-located test: configuration.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/operations/model-turn.ts",
-      "detail": "File with behavior has no co-located test: model-turn.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/operations/observe.ts",
-      "detail": "File with behavior has no co-located test: observe.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/operations/recorder.ts",
-      "detail": "File with behavior has no co-located test: recorder.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/operations/store.ts",
-      "detail": "File with behavior has no co-located test: store.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/operations/target.ts",
-      "detail": "File with behavior has no co-located test: target.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
@@ -1080,11 +1037,6 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/saved-chat-page-scripts.ts",
-      "detail": "File with behavior has no co-located test: saved-chat-page-scripts.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "src/apps/desktop/surface-layout.ts",
       "detail": "File with behavior has no co-located test: surface-layout.test.ts"
     },
@@ -1145,11 +1097,6 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "src/modules/chat/domain/turn.ts",
-      "detail": "File with behavior has no co-located test: turn.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "src/modules/chat/infra/native/sha256-handoff-request-digester.ts",
       "detail": "File with behavior has no co-located test: sha256-handoff-request-digester.test.ts"
     },
@@ -1170,11 +1117,6 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "src/modules/computer/infra/readonly-contract-handler.ts",
-      "detail": "File with behavior has no co-located test: readonly-contract-handler.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "src/modules/computer/infra/repo/in-memory-authorities.ts",
       "detail": "File with behavior has no co-located test: in-memory-authorities.test.ts"
     },
@@ -1187,11 +1129,6 @@
       "code": "TS_TEST_MISSING",
       "file": "src/modules/release/app/github-release.ts",
       "detail": "File with behavior has no co-located test: github-release.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/pkg/artifact-tree-digest/digest.ts",
-      "detail": "File with behavior has no co-located test: digest.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",

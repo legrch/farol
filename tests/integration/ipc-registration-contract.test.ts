@@ -117,13 +117,19 @@ function table(): ReadonlyArray<Registered> {
     UPDATES_PANEL_SIZE: { width: 400, height: 340 },
     selectedVisibleTestPlacement: unused,
     configuration: () => null,
-    operationsStore: () => ({ setWorkspaceLabels: unused, snapshot: unused }),
+    operationsStore: () => ({
+      setWorkspaceLabels: unused,
+      snapshot: unused,
+      view: unused,
+    }),
     startupConnectionChecking: () => false,
     connectionAdmissionInProgress: () => false,
     runSelfTestCommand: unused,
     desktopGoCore: () => null,
     installedUpdateCommandSchema: { safeParse: () => ({ success: false }) },
     bootstrap: unused,
+    engine: { state: unused, restarts: unused, retry: unused },
+    quit: unused,
     configureProduct: unused,
     configurationFailure: (error) => ({ failure: error }),
     readChatHistoryView: unused,
@@ -146,6 +152,7 @@ function table(): ReadonlyArray<Registered> {
     chatGptRoute: () => null,
     liveTaskRoutes: { get: unused },
     applyRendererLayout: unused,
+    pageNotice: unused,
   };
   createIpc(ports).install();
   return recorded;
@@ -154,9 +161,11 @@ function table(): ReadonlyArray<Registered> {
 // A request that carries each channel past its own validation to its sender
 // check, and, were that check ignored, on to a port that throws.
 const requests: Readonly<Record<string, readonly unknown[]>> = {
+  [channels.engine]: ["quit"],
   [channels.installedUpdate]: [{ kind: "check" }, "operation"],
   [channels.navigationShortcuts]: [defaultNavigationShortcuts],
   [channels.browserHistory]: [{ taskId: "task-1", direction: 1 }],
+  [channels.pageNotice]: [{ action: "read" }],
 };
 
 /** The renderer-to-main registrations of the product channels. */
@@ -195,6 +204,7 @@ describe("privileged IPC registration contract", () => {
       channels.selfTest,
       channels.installedUpdate,
       channels.bootstrap,
+      channels.engine,
       channels.configuration,
       channels.chatHistory,
       channels.retiredReplies,
@@ -202,12 +212,13 @@ describe("privileged IPC registration contract", () => {
       channels.navigationShortcuts,
       channels.control,
       channels.browserHistory,
+      channels.pageNotice,
       channels.layout,
     ]);
     // The kind each registration has always had: only the layout report is a
     // one-way send; every other channel answers its caller.
     expect(found.map((entry) => entry.kind)).toEqual([
-      ...Array<Kind>(11).fill("handle"),
+      ...Array<Kind>(13).fill("handle"),
       "on",
     ]);
 

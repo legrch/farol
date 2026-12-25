@@ -1,8 +1,7 @@
 import type { ProductConfigurationSnapshot } from "../../../src/pkg/product-settings/contract";
 import type { TaskModelPolicyResolver } from "../bridge/policy";
+import type { SettingsDocumentChange } from "../bridge/wire";
 
-export const WORKSPACE_DRIFT_NEEDS_ACTION =
-  "Farol withdrew a folder check because that folder no longer matches the one you approved. Check each folder; remove and add again any that keeps refusing, then connect.";
 export type ProductSettingsStoreOptions = Readonly<{ root: string }>;
 
 export type ProductConfigurationDependencies = Readonly<{
@@ -12,6 +11,8 @@ export type ProductConfigurationDependencies = Readonly<{
   // The Computer identity a first run already gave the native profile, when
   // the settings themselves are not yet saved.
   computerId?: () => string | null;
+  /** The owner's changes that may not be saved. */
+  unanswered?: () => readonly SettingsDocumentChange[];
 }>;
 
 export type MutationResult = Readonly<
@@ -27,6 +28,10 @@ export type MutationResult = Readonly<
         | "SETUP_INCOMPLETE"
         | "AUTHORITY_CHANGE_IN_PROGRESS"
         | "SETTINGS_WRITE_FAILED"
+        | "SETTINGS_NOT_SAVED"
+        | "SETTINGS_NOT_SAVED_CONNECTION_STOPPED"
+        | "SETTINGS_NOT_SAVED_KEY_SAVED"
+        | "SETTINGS_NOT_SAVED_FOLDER_SAVED"
         | "CONNECTOR_APP_VERIFICATION_STATE_CHANGED"
         | "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN"
         | "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN"

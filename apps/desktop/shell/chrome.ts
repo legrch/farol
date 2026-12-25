@@ -8,7 +8,7 @@ import type {
 import type { WindowOpenOutcome } from "../window/policy";
 import type { StartupSplash, StartupSplashOptions } from "../window/splash";
 import type { NavigationShortcuts } from "../../../src/pkg/ipc/shortcuts";
-import { ABOUT_PANEL_SIZE, DesktopAboutPanel } from "../about-panel";
+import { ABOUT_PANEL_SIZE, DesktopAboutPanel } from "./about";
 import { DesktopUpdatesPanel } from "../updates-panel";
 import { aboutCommand, applicationMenu } from "./menu";
 import { createShellRequests, type ShellRequestPorts } from "./request";
@@ -43,13 +43,15 @@ export type ShellChromePorts = Readonly<{
   /** Runs window-open work inside its failure containment. */
   contain: (work: () => Promise<void>) => Promise<WindowOpenOutcome>;
   ensureWindow: () => Promise<void>;
+  /** True once the window has loaded and may be shown. */
+  windowPresented: () => boolean;
   window: () => BrowserWindow | null;
   placement: (size: Size) => Readonly<{ bounds: Rectangle }>;
   openSplash: (options: StartupSplashOptions) => StartupSplash;
   navigationShortcuts: () => NavigationShortcuts;
   /** The navigation publisher, declared after the chrome. */
   publisher: () => ShellRequestPorts["publishShellAction"];
-  requestSidebarToggle: () => void;
+  requestSidebarToggle: (action: "toggle-sidebar" | "show-sidebar") => void;
   requestQuickSwitcher: () => void;
 }>;
 
@@ -99,6 +101,18 @@ export function createShellChrome(ports: ShellChromePorts) {
     shellRequests().requestSettings();
   }
 
+  // With no window there is nothing to hide, and the one that opens shows the
+  // sidebar.
+  function requestSidebar(): void {
+    // A window that is still loading shows no sidebar to toggle.
+    const window = ports.window();
+    const action =
+      ports.windowPresented() && window !== null && !window.isDestroyed()
+        ? "toggle-sidebar"
+        : "show-sidebar";
+    shellRequests().inWindow(() => ports.requestSidebarToggle(action));
+  }
+
   function installApplicationMenu(): void {
     ports.menu.setApplicationMenu(
       ports.menu.buildFromTemplate(
@@ -110,8 +124,9 @@ export function createShellChrome(ports: ShellChromePorts) {
             about: requestAbout,
             updates: requestUpdates,
             settings: requestSettings,
-            toggleSidebar: ports.requestSidebarToggle,
-            quickSwitcher: ports.requestQuickSwitcher,
+            toggleSidebar: requestSidebar,
+            quickSwitcher: () =>
+              shellRequests().inWindow(ports.requestQuickSwitcher),
           },
         }),
       ),
@@ -125,7 +140,12 @@ export function createShellChrome(ports: ShellChromePorts) {
     splash?.close();
   }
 
+  function startupReading(): void {
+    startupSplash?.reading();
+  }
+
   function showStartupSplash(): void {
+    if (startupSplash) return;
     openOwnerStartupSplash({
       windowMode: ports.windowMode,
       ownerBackgroundOnly: ports.ownerBackgroundOnly,
@@ -157,6 +177,7 @@ export function createShellChrome(ports: ShellChromePorts) {
     requestSettings,
     installApplicationMenu,
     showStartupSplash,
+    startupReading,
     closeStartupSplash,
     nativeMenuBarEnabled,
   };

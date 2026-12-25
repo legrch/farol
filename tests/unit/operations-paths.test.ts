@@ -14,7 +14,7 @@ import {
   protocolMinor,
   maxFrameBytes,
 } from "../../apps/desktop/bridge/wire";
-import { runGoComputerMcp } from "../../apps/desktop/computer-mcp/entry";
+import { runGoComputerMcp } from "../../apps/desktop/mcp/entry";
 import { answered, fakeOperationsLog } from "../support/operations-log";
 
 // Real composition/store and SDK tool dispatch over an in-memory operations log.
@@ -105,6 +105,10 @@ vi.mock("../../apps/desktop/bridge/connector", () => ({
       };
     }
   },
+}));
+// The process reads no real stdin here.
+vi.mock("../../apps/desktop/mcp/lines", () => ({
+  boundedStdio: () => undefined,
 }));
 vi.mock("@modelcontextprotocol/server/stdio", () => ({
   serveStdio: (factory: () => McpServer) => {

@@ -87,7 +87,7 @@ This Mac has folders. Diagnostics can be useful evidence.
         self.assertEqual([], self.errors())
 
     def test_new_module_markdown_is_refused_including_uppercase_extension(self):
-        for name in ("modules/computer/access.md", "modules/task/README.MD"):
+        for name in ("apps/engine/modules/computer/access.md", "apps/engine/modules/task/README.MD"):
             with self.subTest(name=name):
                 self.write(name, "# Scattered\n")
                 self.assertTrue(any(name in error and "belongs under docs/" in error for error in self.errors()))
@@ -107,6 +107,10 @@ This Mac has folders. Diagnostics can be useful evidence.
         self.assertEqual([], self.errors())
         (self.root / name).unlink()
         self.assertTrue(any("stale placement exception" in error for error in self.errors()))
+
+    def test_an_emptied_page_is_refused(self):
+        self.write("docs/setup.md", "\n")
+        self.assertTrue(any("docs/setup.md: empty page" in error for error in self.errors()))
 
     def test_links_outside_reader_pages_are_checked(self):
         self.write("docs/reference/modules/chat/lifecycle.md", "# Lifecycle\n\n[Missing](absent.md)\n")
@@ -129,8 +133,8 @@ This Mac has folders. Diagnostics can be useful evidence.
         self.assertEqual([], self.errors())
 
     def test_repeated_heading_anchors_and_source_links_resolve(self):
-        self.write("modules/chat/source.go", "package chat\n")
-        self.write("docs/reference/example.md", "# Example\n\n## Repeated\n\n## Repeated\n\n[Again](#repeated-1) [Source](../../modules/chat/source.go)\n")
+        self.write("apps/engine/modules/chat/source.go", "package chat\n")
+        self.write("docs/reference/example.md", "# Example\n\n## Repeated\n\n## Repeated\n\n[Again](#repeated-1) [Source](../../apps/engine/modules/chat/source.go)\n")
         self.assertEqual([], self.errors())
 
     def test_frozen_archive_links_are_not_rewritten_or_linted(self):

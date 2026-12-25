@@ -1,0 +1,308 @@
+{
+  "acknowledge": {
+    "status": "ok",
+    "code": "",
+    "data": "{\"operationId\":\"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\"kind\":\"attachment\",\"phase\":\"delivery_acknowledged\",\"createdAt\":\"2026-12-24T11:00:00.120Z\",\"updatedAt\":\"2026-12-24T12:00:00.007Z\",\"result\":{\"state\":\"completed\",\"code\":\"DONE_1\",\"deltaCount\":\"3\",\"observedCharacters\":\"9007199254740991\",\"attachmentCount\":\"4\",\"totalBytes\":\"20971520\",\"stagingCleanup\":\"pending_startup_cleanup\"}}",
+    "writes": 1
+  },
+  "acknowledge again": {
+    "status": "ok",
+    "code": "",
+    "data": "{\"operationId\":\"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\"kind\":\"readonly\",\"phase\":\"delivery_acknowledged\",\"createdAt\":\"2026-12-24T11:00:00.120Z\",\"updatedAt\":\"2026-12-24T11:00:01.120Z\",\"result\":{\"state\":\"send_requested\",\"deltaCount\":\"0\",\"observedCharacters\":\"0\",\"attachmentCount\":\"0\",\"totalBytes\":\"0\"}}",
+    "writes": 0
+  },
+  "acknowledge again lost": {
+    "status": "unknown",
+    "code": "CHATGPT_TASK_JOURNAL_FAILED",
+    "data": "",
+    "writes": 0
+  },
+  "acknowledge an attempt": {
+    "status": "ok",
+    "code": "",
+    "data": "{\"operationId\":\"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\"kind\":\"readonly\",\"phase\":\"delivery_acknowledged\",\"createdAt\":\"2026-12-24T11:00:00.120Z\",\"updatedAt\":\"2026-12-24T12:00:00.007Z\",\"result\":{\"state\":\"send_requested\",\"deltaCount\":\"0\",\"observedCharacters\":\"0\",\"attachmentCount\":\"0\",\"totalBytes\":\"0\"}}",
+    "writes": 1
+  },
+  "acknowledge another": {
+    "status": "refused",
+    "code": "CHATGPT_TASK_JOURNAL_NOT_FOUND",
+    "data": "",
+    "writes": 0
+  },
+  "acknowledge caller left": {
+    "status": "refused",
+    "code": "CHATGPT_TASK_JOURNAL_FAILED",
+    "data": "",
+    "writes": 0
+  },
+  "acknowledge empty body": {
+    "status": "refused",
+    "code": "invalid_ingress_request",
+    "data": "",
+    "writes": 0
+  },
+  "acknowledge excluded": {
+    "status": "refused",
+    "code": "CHATGPT_TASK_PROMOTION_PENDING",
+    "data": "",
+    "writes": 0
+  },
+  "acknowledge no ID": {
+    "status": "refused",
+    "code": "CHATGPT_TASK_JOURNAL_FAILED",
+    "data": "",
+    "writes": 0
+  },
+  "acknowledge nothing": {
+    "status": "refused",
+    "code": "CHATGPT_TASK_JOURNAL_NOT_FOUND",
+    "data": "",
+    "writes": 0
+  },
+  "acknowledge prepared": {
+    "status": "refused",
+    "code": "CHATGPT_TASK_JOURNAL_TRANSITION",
+    "data": "",
+    "writes": 0
+  },
+  "acknowledge unknown": {
+    "status": "unknown",
+    "code": "CHATGPT_TASK_JOURNAL_FAILED",
+    "data": "",
+    "writes": 1
+  },
+  "acknowledge unnamed": {
+    "status": "refused",
+    "code": "invalid_ingress_request",
+    "data": "",
+    "writes": 0
+  },
+  "acknowledge unrecovered": {
+    "status": "refused",
+    "code": "CHATGPT_TASK_JOURNAL_FAILED",
+    "data": "",
+    "writes": 0
+  },
+  "acknowledge unsaved": {
+    "status": "refused",
+    "code": "CHATGPT_TASK_JOURNAL_FAILED",
+    "data": "",
+    "writes": 1
+  },
+  "read acknowledged": {
+    "status": "ok",
+    "code": "",
+    "data": "{\"record\":{\"operationId\":\"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\"kind\":\"readonly\",\"phase\":\"delivery_acknowledged\",\"createdAt\":\"2026-12-24T11:00:00.120Z\",\"updatedAt\":\"2026-12-24T11:00:01.120Z\",\"result\":{\"state\":\"send_requested\",\"deltaCount\":\"0\",\"observedCharacters\":\"0\",\"attachmentCount\":\"0\",\"totalBytes\":\"0\"}}}",
+    "writes": 0
+  },
+  "read an attempt": {
+    "status": "ok",
+    "code": "",
+    "data": "{\"record\":{\"operationId\":\"7c2e9d14-8b5f-4a36-a0d7-13f4c9e82b6a\",\"kind\":\"readonly\",\"phase\":\"result_retained\",\"createdAt\":\"2026-12-24T11:00:00.120Z\",\"updatedAt\":\"2026-12-24T11:00:01.120Z\",\"result\":{\"state\":\"completed\",\"code\":\"DONE_1\",\"deltaCount\":\"3\",\"observedCharacters\":\"9007199254740991\",\"attachmentCount\":\"4\",\"totalBytes\":\"20971520\",\"stagingCleanup\":\"pending_startup_cleanup\"}}}",
+    "writes": 0
+  },
+  "read caller left": {
+    "status": "refused",
+    "code": "CHATGPT_TASK_JOURNAL_FAILED",
+    "data": "",
+    "writes": 0
+  },
+  "read corrupt": {
+    "status": "refused",
+    "code": "CHATGPT_TASK_JOURNAL_CORRUPT",
+    "data": "",
+    "writes": 0
+  },
+  "read field twice": {
+    "status": "refused",
+    "code": "invalid_ingress_request",
+    "data": "",
+    "writes": 0
+  },
+  "read intended": {
+    "status": "ok",
+    "code": "",
+    "data": "{\"record\":{\"operationId\":\"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\"kind\":\"readonly\",\"phase\":\"dispatch_intent\",\"createdAt\":\"2026-12-24T11:00:00.120Z\",\"updatedAt\":\"2026-12-24T11:00:01.120Z\"}}",
+    "writes": 0
+  },
+  "read no attempt": {
+    "status": "refused",
+    "code": "CHATGPT_TASK_JOURNAL_FAILED",
+    "data": "",
+    "writes": 0
+  },
+  "read nothing": {
+    "status": "ok",
+    "code": "",
+    "data": "{}",
+    "writes": 0
+  },
+  "read null attempt": {
+    "status": "refused",
+    "code": "invalid_ingress_request",
+    "data": "",
+    "writes": 0
+  },
+  "read operation ID": {
+    "status": "refused",
+    "code": "invalid_ingress_request",
+    "data": "",
+    "writes": 0
+  },
+  "read prepared": {
+    "status": "ok",
+    "code": "",
+    "data": "{\"record\":{\"operationId\":\"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\"kind\":\"readonly\",\"phase\":\"prepared\",\"createdAt\":\"2026-12-24T11:00:00.120Z\",\"updatedAt\":\"2026-12-24T11:00:01.120Z\"}}",
+    "writes": 0
+  },
+  "read retained": {
+    "status": "ok",
+    "code": "",
+    "data": "{\"record\":{\"operationId\":\"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\"kind\":\"attachment\",\"phase\":\"result_retained\",\"createdAt\":\"2026-12-24T11:00:00.120Z\",\"updatedAt\":\"2026-12-24T11:00:01.120Z\",\"result\":{\"state\":\"completed\",\"code\":\"DONE_1\",\"deltaCount\":\"3\",\"observedCharacters\":\"9007199254740991\",\"attachmentCount\":\"4\",\"totalBytes\":\"20971520\",\"stagingCleanup\":\"pending_startup_cleanup\"}}}",
+    "writes": 0
+  },
+  "read short attempt": {
+    "status": "refused",
+    "code": "invalid_ingress_request",
+    "data": "",
+    "writes": 0
+  },
+  "read unreadable": {
+    "status": "refused",
+    "code": "CHATGPT_TASK_JOURNAL_FAILED",
+    "data": "",
+    "writes": 0
+  },
+  "read unsafe": {
+    "status": "refused",
+    "code": "CHATGPT_TASK_JOURNAL_UNSAFE",
+    "data": "",
+    "writes": 0
+  },
+  "recover acknowledged": {
+    "status": "ok",
+    "code": "",
+    "data": "{\"records\":[]}",
+    "writes": 0
+  },
+  "recover caller left": {
+    "status": "refused",
+    "code": "CHATGPT_TASK_JOURNAL_FAILED",
+    "data": "",
+    "writes": 0
+  },
+  "recover deep": {
+    "status": "ok",
+    "code": "",
+    "data": "{\"records\":[{\"operationId\":\"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\"kind\":\"readonly\",\"phase\":\"result_retained\",\"createdAt\":\"2026-12-24T11:00:00.120Z\",\"updatedAt\":\"2026-12-24T12:00:00.007Z\",\"result\":{\"state\":\"outcome_unknown\",\"code\":\"CHATGPT_TASK_INTERRUPTED_AFTER_INTENT\",\"deltaCount\":\"0\",\"observedCharacters\":\"0\",\"attachmentCount\":\"0\",\"totalBytes\":\"0\"}},{\"operationId\":\"7c2e9d14-8b5f-4a36-a0d7-13f4c9e82b6a\",\"kind\":\"readonly\",\"phase\":\"result_retained\",\"createdAt\":\"2026-12-24T11:00:00.120Z\",\"updatedAt\":\"2026-12-24T11:00:01.120Z\",\"result\":{\"state\":\"completed\",\"code\":\"DONE_1\",\"deltaCount\":\"3\",\"observedCharacters\":\"9007199254740991\",\"attachmentCount\":\"4\",\"totalBytes\":\"20971520\",\"stagingCleanup\":\"pending_startup_cleanup\"}}]}",
+    "writes": 2
+  },
+  "recover deep excluded": {
+    "status": "refused",
+    "code": "CHATGPT_TASK_PROMOTION_PENDING",
+    "data": "",
+    "writes": 0
+  },
+  "recover deep half done": {
+    "status": "unknown",
+    "code": "CHATGPT_TASK_JOURNAL_FAILED",
+    "data": "",
+    "writes": 2
+  },
+  "recover deep left": {
+    "status": "refused",
+    "code": "CHATGPT_TASK_JOURNAL_FAILED",
+    "data": "",
+    "writes": 0
+  },
+  "recover deep nothing": {
+    "status": "ok",
+    "code": "",
+    "data": "{\"records\":[]}",
+    "writes": 0
+  },
+  "recover deep twice": {
+    "status": "refused",
+    "code": "CHATGPT_TASK_JOURNAL_FAILED",
+    "data": "",
+    "writes": 2
+  },
+  "recover deep unreadable": {
+    "status": "refused",
+    "code": "DEEP_TEST_RECOVERY_UNAVAILABLE",
+    "data": "",
+    "writes": 0
+  },
+  "recover deep unsaved": {
+    "status": "refused",
+    "code": "CHATGPT_TASK_JOURNAL_FAILED",
+    "data": "",
+    "writes": 1
+  },
+  "recover fresh": {
+    "status": "ok",
+    "code": "",
+    "data": "{\"records\":[]}",
+    "writes": 1
+  },
+  "recover fresh intended": {
+    "status": "ok",
+    "code": "",
+    "data": "{\"records\":[]}",
+    "writes": 0
+  },
+  "recover half a body": {
+    "status": "refused",
+    "code": "invalid_ingress_request",
+    "data": "",
+    "writes": 0
+  },
+  "recover intended": {
+    "status": "ok",
+    "code": "",
+    "data": "{\"records\":[{\"operationId\":\"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\"kind\":\"readonly\",\"phase\":\"result_retained\",\"createdAt\":\"2026-12-24T11:00:00.120Z\",\"updatedAt\":\"2026-12-24T12:00:00.007Z\",\"result\":{\"state\":\"outcome_unknown\",\"code\":\"CHATGPT_TASK_INTERRUPTED_AFTER_INTENT\",\"deltaCount\":\"0\",\"observedCharacters\":\"0\",\"attachmentCount\":\"0\",\"totalBytes\":\"0\"}}]}",
+    "writes": 1
+  },
+  "recover nothing": {
+    "status": "ok",
+    "code": "",
+    "data": "{\"records\":[]}",
+    "writes": 0
+  },
+  "recover prepared": {
+    "status": "ok",
+    "code": "",
+    "data": "{\"records\":[]}",
+    "writes": 1
+  },
+  "recover retained": {
+    "status": "ok",
+    "code": "",
+    "data": "{\"records\":[{\"operationId\":\"0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90\",\"kind\":\"readonly\",\"phase\":\"result_retained\",\"createdAt\":\"2026-12-24T11:00:00.120Z\",\"updatedAt\":\"2026-12-24T11:00:01.120Z\",\"result\":{\"state\":\"completed\",\"code\":\"DONE_1\",\"deltaCount\":\"3\",\"observedCharacters\":\"9007199254740991\",\"attachmentCount\":\"4\",\"totalBytes\":\"20971520\",\"stagingCleanup\":\"pending_startup_cleanup\"}}]}",
+    "writes": 0
+  },
+  "recover twice": {
+    "status": "refused",
+    "code": "CHATGPT_TASK_JOURNAL_FAILED",
+    "data": "",
+    "writes": 0
+  },
+  "recover unknown": {
+    "status": "unknown",
+    "code": "CHATGPT_TASK_JOURNAL_FAILED",
+    "data": "",
+    "writes": 1
+  },
+  "recover unnamed": {
+    "status": "refused",
+    "code": "invalid_ingress_request",
+    "data": "",
+    "writes": 0
+  },
+  "recover unsaved": {
+    "status": "refused",
+    "code": "CHATGPT_TASK_JOURNAL_FAILED",
+    "data": "",
+    "writes": 1
+  }
+}

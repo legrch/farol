@@ -18,7 +18,7 @@ import type {
 import type { DesktopAdmission } from "../host/admission";
 import { observeOperation } from "../operations/observe";
 import type { OperationsStore } from "../operations/store";
-import { unrecordedEffect } from "./unrecorded";
+import { notSaved, unrecordedEffect } from "./unrecorded";
 
 // The owner's commands over the one Secure MCP connector. Go starts, stops,
 // repairs and saves; this asks once and tells the window what Go answered. A
@@ -36,7 +36,10 @@ export type SaveAndConnectCommand = Extract<
 
 export type ConnectorCommandPorts = Readonly<{
   connection: () => Pick<ConnectionBridge, "start" | "stop" | "connect"> | null;
-  desktopAdmission: Pick<DesktopAdmission, "occupied" | "reserveAdmitted">;
+  desktopAdmission: Pick<
+    DesktopAdmission,
+    "occupied" | "reserveAdmitted" | "hurry"
+  >;
   setStartInFlight: (value: Promise<void> | null) => void;
   operationsStore: () => OperationsStore;
   configurationFailure: (
@@ -57,7 +60,7 @@ function codeOf(
   unknown: Failure,
 ): Failure {
   const known = codes.safeParse(reply.code).data;
-  if (reply.status === "refused") return known ?? refused;
+  if (reply.status === "refused") return notSaved(known ?? refused);
   return unrecordedEffect(known ?? unknown, unknown);
 }
 
@@ -105,12 +108,14 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
     }
   }
 
-  // The newest Stop of this window, and whether it is under way.
+  // The newest Stop of this window, how many are under way, and whether the
+  // owner asked for the newest.
   let newest: Promise<ProductConfigurationResult> | null = null;
-  let stopping = false;
+  let stopping = 0;
+  let owners = false;
 
   const occupied = () =>
-    stopping || ports.desktopAdmission.occupied("connector-task");
+    stopping > 0 || ports.desktopAdmission.occupied("connector-task");
 
   /** What became of the runtime of a start by a Stop asked during it. */
   type Overtaken = "no" | "stopped" | "unconfirmed";
@@ -138,10 +143,11 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
   }
 
   // Go answers a withdrawn start as unknown: a runtime of unknown outcome where
-  // the client was sent, and a failed start where only records or the session
-  // were written. A confirmed Stop settled either: nothing runs, so the start
-  // did not succeed. Every other unknown stays one.
+  // the client was sent, a failed start where only records or the session were
+  // written, or a wait for an earlier client. A confirmed Stop settled any of
+  // them: nothing runs, so the start did not succeed. Every other stays unknown.
   const withdrawn = [
+    "CONNECTOR_EARLIER_CLIENT_ENDING",
     "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
     "CONNECTOR_START_FAILED",
   ];
@@ -153,14 +159,34 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
     reply.status === "unknown" &&
     withdrawn.includes(reply.code ?? "");
 
+  // A start refused for the number made lately says when one is admitted again.
+  const reopening = (
+    result: ProductConfigurationResult,
+    retryAtMillis: string | undefined,
+  ): ProductConfigurationResult =>
+    result.ok || retryAtMillis === undefined
+      ? result
+      : { ...result, retryAtMillis };
+  // Go says of a start it does not call refused that its client is gone and
+  // that is saved: nothing of it is open, so it reads as refused.
+  const ended = <
+    Reply extends Readonly<{
+      status: string;
+      answer?: Readonly<{ clientGone?: boolean | undefined }> | undefined;
+    }>,
+  >(
+    reply: Reply,
+  ) => (reply.answer?.clientGone ? { ...reply, status: "refused" } : reply);
+
   function start(
     repair: boolean,
-    resumeAfterQuit = false,
+    /** The folder flow asks, which no owner pressed. */
+    resume = false,
   ): Promise<ProductConfigurationResult> {
     return observeOperation(
       ports.operationsStore(),
       {
-        source: resumeAfterQuit ? "Setup" : "You",
+        source: resume ? "Setup" : "You",
         kind: repair ? "connection.repair" : "connection.start",
         target: {},
       },
@@ -170,7 +196,9 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
             const link = ports.connection();
             if (!link)
               return ports.configurationFailure("SETTINGS_UNAVAILABLE");
-            const reply = await link.start(repair ? "repair" : "start");
+            const reply = await link.start(
+              repair ? "repair" : resume ? "resume" : "start",
+            );
             const by = await overtaken();
             if (reply.status === "done")
               return succeeded(
@@ -178,41 +206,54 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
               );
             if (settledBy(by, reply))
               return ports.configurationFailure("CONNECTOR_START_FAILED");
-            return ports.configurationFailure(
-              codeOf(
-                reply,
-                "CONNECTOR_START_FAILED",
-                "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
+            return reopening(
+              ports.configurationFailure(
+                codeOf(
+                  ended(reply),
+                  "CONNECTOR_START_FAILED",
+                  "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
+                ),
+                attemptOf(reply.answer?.attempt),
               ),
-              attemptOf(reply.answer?.attempt),
+              reply.answer?.retryAtMillis,
             );
           }),
         ),
     );
   }
 
-  /** The owner's Stop. Go stops, records and clears its receipt. */
-  function stop(): Promise<ProductConfigurationResult> {
-    if (stopping && newest) return newest;
-    stopping = true;
-    return (newest = stopNow());
+  /**
+   * The owner's Stop, or the folder flow's. Go stops, records and clears its
+   * receipt. One that is asked during another joins it, but Go hears of every
+   * Disconnect: the owner's never joins the flow's.
+   */
+  function stop(resume = false): Promise<ProductConfigurationResult> {
+    if (stopping > 0 && newest && (resume || owners)) return newest;
+    stopping += 1;
+    owners = !resume;
+    return (newest = stopNow(resume));
   }
 
-  async function stopNow(): Promise<ProductConfigurationResult> {
+  async function stopNow(resume: boolean): Promise<ProductConfigurationResult> {
     // Where nothing holds the window it does: the passive status reads nothing
     // of a connector that is being stopped.
     const admission = ports.desktopAdmission.occupied("connector-task")
       ? null
       : ports.desktopAdmission.reserveAdmitted("connector-task");
+    const unhurried = ports.desktopAdmission.hurry();
     try {
       ports.observeStatus("stopping");
       return await observeOperation(
         ports.operationsStore(),
-        { source: "You", kind: "connection.stop", target: {} },
+        {
+          source: resume ? "Setup" : "You",
+          kind: "connection.stop",
+          target: {},
+        },
         async () => {
           const link = ports.connection();
           if (!link) return ports.configurationFailure("SETTINGS_UNAVAILABLE");
-          const reply = await link.stop("owner");
+          const reply = await link.stop(resume ? "change" : "owner");
           if (reply.status === "done") return succeeded();
           return ports.configurationFailure(
             codeOf(
@@ -224,7 +265,8 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
         },
       );
     } finally {
-      stopping = false;
+      stopping -= 1;
+      unhurried();
       admission?.release();
       ports.observeStatus("stopped");
     }
@@ -285,6 +327,9 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
             snapshot: result.snapshot,
             ...(receipt.connectorAttempt
               ? { connectorAttempt: receipt.connectorAttempt }
+              : {}),
+            ...(result.retryAtMillis
+              ? { retryAtMillis: result.retryAtMillis }
               : {}),
           }),
       connectorSetup: receipt,
@@ -391,18 +436,25 @@ export function createConnectorCommands(ports: ConnectorCommandPorts) {
             "connection",
             false,
           );
+        const failure = codeOf(
+          ended(reply),
+          "CONNECTOR_START_FAILED",
+          "CONNECTOR_SETUP_STEP_UNCONFIRMED",
+        );
         return receipted(
           identity,
-          ports.configurationFailure(
-            codeOf(
-              reply,
-              "CONNECTOR_START_FAILED",
-              "CONNECTOR_SETUP_STEP_UNCONFIRMED",
+          reopening(
+            ports.configurationFailure(
+              // The first step is done: what was typed is saved.
+              failure === "SETTINGS_NOT_SAVED" && answer.step === "connection"
+                ? "SETTINGS_NOT_SAVED_KEY_SAVED"
+                : failure,
+              attemptOf(answer.attempt),
             ),
-            attemptOf(answer.attempt),
+            answer.retryAtMillis,
           ),
           answer.step,
-          reply.status === "unknown",
+          ended(reply).status === "unknown",
         );
       }),
     );

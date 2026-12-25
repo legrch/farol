@@ -1,0 +1,59 @@
+syntax = "proto3";
+
+package farol.chat.v1;
+
+import "method/v1/name.proto";
+
+option go_package = "github.com/legrch/farol/gen/chat/v1;chatv1";
+
+// The two reads of retired stored replies. A stored reply stays an unconfirmed
+// observation: nothing here acknowledges, delivers or continues it.
+//
+// api/desktop/v1/schema.json decides which bodies are admitted. A message has
+// the name of its shape there without the word Chat, and the same JSON fields.
+service ArchiveService {
+  // Names up to 32 replies in the order of their keys.
+  rpc List(ArchiveListRequest) returns (ArchivePage) {
+    option (farol.method.v1.outer_name) = "chat.retired.list";
+  }
+  // Reads the one reply that has both the key and the digest.
+  rpc Read(ArchiveReadRequest) returns (ArchiveReply) {
+    option (farol.method.v1.outer_name) = "chat.retired.read";
+  }
+}
+
+message ArchiveListRequest {
+  // The last key of the page before, empty for the first page.
+  string after = 1;
+}
+
+message ArchivePage {
+  string observation = 1;
+  repeated ArchiveSummary entries = 2;
+  // Empty on the last page.
+  string next = 3;
+  bool unresolved = 4;
+}
+
+message ArchiveReadRequest {
+  string key = 1;
+  // 32 bytes in lowercase hex.
+  string digest = 2;
+}
+
+message ArchiveReply {
+  string observation = 1;
+  ArchiveSummary summary = 2;
+  string text = 3;
+}
+
+message ArchiveSummary {
+  string key = 1;
+  string digest = 2;
+  string backend_generation = 3;
+  string operation_id = 4;
+  string result_id = 5;
+  string conversation_id = 6;
+  string recorded_outcome = 7;
+  uint32 bytes = 8;
+}

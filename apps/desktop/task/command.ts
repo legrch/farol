@@ -114,7 +114,12 @@ export type TaskCommandsPorts<Result> = Readonly<{
   parseCommand: (value: unknown) => TaskCommandParse;
   taskFailure: (error: TaskCommandError) => Result;
   taskSuccess: (taskId: string | null) => Result;
-  desktopAdmission: Readonly<{ closed: () => boolean }>;
+  desktopAdmission: Readonly<{
+    closed: () => boolean;
+    engineDown: () => boolean;
+    // Until its release no slow effect of Go is waited for past its limit.
+    hurry: () => () => void;
+  }>;
   demoMode: boolean;
   taskMutations: Readonly<{
     tryEnter: () => Readonly<{ release: () => void }> | null;
@@ -309,9 +314,15 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
   async function run(value: unknown): Promise<Result> {
     const command = parseCommand(value);
     if (!command.success) return taskFailure("TASK_COMMAND_INVALID");
+    // The judge is not there. The answer is the one it gives while the desktop
+    // takes no command: nothing was done, and the owner can ask again.
+    if (desktopAdmission.engineDown())
+      return taskFailure("TASK_OPERATION_IN_PROGRESS");
     // Claimed before anything is awaited, so that two commands can never both
     // be told that no other one holds it.
     const mutation = taskMutations.tryEnter();
+    const unhurried =
+      command.data.kind === "task.cancel" ? desktopAdmission.hurry() : null;
     try {
       const desktop = {
         closed: desktopAdmission.closed(),
@@ -544,7 +555,7 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
           const judged = await taskSteps(owner, {
             ...query,
             route: route !== undefined,
-            ...(turn === "none"
+            ...(turn === "none" || turn === "left"
               ? {}
               : { turn: turn === "admitting" ? "admitting" : "running" }),
           });
@@ -555,6 +566,14 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
           // Go passes only a Cancel with a page and a turn that can be named.
           if (!route || turn === "admitting") {
             return taskFailure("TASK_NOT_FOUND");
+          }
+          if (turn === "left") {
+            // A page of a Go core that is gone: the core of now knows no turn
+            // to take a ticket for, and the task stays unknown.
+            const result = await route.cancelActiveTask(epoch ?? -1);
+            return result === "cancelled"
+              ? taskSuccess(command.data.taskId)
+              : taskFailure(TURN_CANCEL_FAILURES[result]);
           }
           if (turn !== "none") {
             // Go's turn: it takes the ticket, asks this process to stop the
@@ -644,6 +663,7 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
       }
       return taskSuccess(task.taskId);
     } finally {
+      unhurried?.();
       mutation?.release();
     }
   }

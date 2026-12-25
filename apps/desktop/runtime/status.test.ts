@@ -19,6 +19,8 @@ type State = {
       "farol-runtime" | "farol-dev-runtime" | "farol-owner-preview-runtime";
   } | null;
   runtimeState: "starting" | "ready";
+  engine: "running" | "restarting" | "restarted" | "stopped";
+  engineRestarts: number;
   desktopGoCore: { historyContext: unknown; limitedSession: boolean } | null;
   configuration: { snapshot: () => unknown } | null;
   selectedTaskId: string;
@@ -53,6 +55,8 @@ function build(options: Build = {}) {
   const state: State = {
     runtime: readyRuntime,
     runtimeState: "ready",
+    engine: "running",
+    engineRestarts: 0,
     desktopGoCore: null,
     configuration: null,
     selectedTaskId: "",
@@ -75,6 +79,11 @@ function build(options: Build = {}) {
   const ports = {
     runtime: () => state.runtime,
     runtimeState: () => state.runtimeState,
+    engine: {
+      state: () => state.engine,
+      restarts: () => state.engineRestarts,
+      retry: () => {},
+    },
     desktopGoCore: () =>
       fake<ReturnType<RuntimeStatusPorts["desktopGoCore"]>>(
         state.desktopGoCore,
@@ -151,6 +160,7 @@ function build(options: Build = {}) {
       });
     },
     currentConnectionStatus: () => ({ connection: "status" }),
+    connectionRuntime: () => "restoring",
     credentialRecovery: () => state.credentialRecovery,
     chatGptConversationState: () => "retained",
     productAgentCapabilityAvailable: () => true,
@@ -181,10 +191,13 @@ const payloadKeys = [
   "legacySetupTestMode",
   "configuration",
   "runtimeState",
+  "engine",
+  "engineRestarts",
   "independentSession",
   "browserRouteState",
   "browserHistoryState",
   "connectionStatus",
+  "connectionRuntime",
   "credentialRecovery",
   "runtimeError",
   "runtimeIdentity",
@@ -244,10 +257,13 @@ describe("bootstrap payload", () => {
       legacySetupTestMode: false,
       configuration: snapshot,
       runtimeState: "ready",
+      engine: "running",
+      engineRestarts: 0,
       independentSession: true,
       browserRouteState: { state: "loaded" },
       browserHistoryState: { taskId: "", back: true, forward: false },
       connectionStatus: { connection: "status" },
+      connectionRuntime: "restoring",
       credentialRecovery: null,
       runtimeError: null,
       runtimeIdentity: "farol-runtime",
@@ -286,6 +302,16 @@ describe("bootstrap payload", () => {
     expect(next.selectedTaskId).toBe("task-9");
     expect(next.chatgptRecoveryPending).toBe(false);
   });
+
+  it.each(["running", "restarting", "restarted", "stopped"] as const)(
+    "tells a window that reads it that the engine is %s",
+    (engine) => {
+      const { status, state } = build();
+      state.engine = engine;
+      state.engineRestarts = 2;
+      expect(status.bootstrap()).toMatchObject({ engine, engineRestarts: 2 });
+    },
+  );
 
   it("carries the retained credential recovery the owner holds, afresh at every call", () => {
     const { status, state } = build();

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { BridgeError, type Client } from "./client.ts";
+import { behindSaveMillis, BridgeError, type Client } from "./client.ts";
 import { parseJSON } from "./frame.ts";
 import {
   validate,
@@ -45,6 +45,7 @@ export class TaskModelCatalogueBridge {
     const id = randomUUID();
     const outcome = await this.client.request("task.models.describe", body, {
       id,
+      timeoutMs: behindSaveMillis,
     });
     const current = this.client.verifiedContext;
     if (

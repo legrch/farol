@@ -38,7 +38,6 @@ function scene() {
     route: {} as unknown,
     conversation: null as GoReadonlyConversation | null,
     pending: null as PendingChatGptReadonlyTask | null,
-    pendingAttachment: null as unknown,
     conversationFailure: null as ReturnType<typeof base.failure> | null,
     kept: null as "CHATGPT_TASK_REQUIRES_REVIEW" | null,
   };
@@ -54,7 +53,6 @@ function scene() {
       base.events.push(`conversation:${value === null ? "null" : "value"}`);
     },
     pendingChatGptReadonlyTask: () => state.pending,
-    pendingChatGptAttachmentTask: () => state.pendingAttachment as never,
     desktopAdmission: base.admission,
     configurationFailure: base.failure,
     chatGptConversationAdmissionFailure: () => state.conversationFailure,
@@ -108,19 +106,6 @@ describe("readonly slice", () => {
       "CHATGPT_TASK_IN_PROGRESS",
     );
     lane.release();
-  });
-
-  it("returns the conversation admission failure before a pending attachment preview", async () => {
-    const s = scene();
-    s.state.conversationFailure = s.failure("CHATGPT_CONVERSATION_REFUSED");
-    s.state.pendingAttachment = { operationId };
-    expect(failureOf(await s.handler.configureReadonly(prepare))).toBe(
-      "CHATGPT_CONVERSATION_REFUSED",
-    );
-    s.state.conversationFailure = null;
-    expect(failureOf(await s.handler.configureReadonly(prepare))).toBe(
-      "CHATGPT_TASK_PREVIEW_PENDING",
-    );
   });
 
   it("refuses an unqualified prepare and releases the chat lane", async () => {
@@ -185,7 +170,7 @@ describe("readonly slice", () => {
 
 // The observed entry over the real transport of the read-only commands and the
 // conversation client. Go and the browser are scripted replies; no real Send
-// happens. What Go judges and sends is modules/chat/app/services/read's.
+// happens. What Go judges and sends is apps/engine/modules/chat/app/services/read's.
 const busyCode = "CHATGPT_CONVERSATION_BUSY";
 const attempt = (n: number) => `00000000-0000-4000-8000-00000000001${n}`;
 const context = { profileId: "profile", backendGeneration: "backend" };
@@ -367,6 +352,7 @@ function submitting() {
     goReadonlyConversation: () => state.conversation,
     pendingChatGptReadonlyTask: () => state.pending,
     readonlyAccountCommands: new ReadAccountCommands(),
+    lostChat: { answer: () => null },
   } as Partial<ConfigurationObservedPorts> as ConfigurationObservedPorts);
   const submit = (n: number) =>
     configureProductObserved({

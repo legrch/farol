@@ -10,17 +10,17 @@
 > obligations and evidence limits; it does not establish fresh execution,
 > packaging, installation or live-provider acceptance.
 
-For current source ownership, follow [Go authority](../../../../modules/computer/domain/authority/),
-[workspace application services](../../../../modules/computer/app/services/workspace/),
-[published workspace contracts](../../../../modules/computer/contracts/workspace/),
-[native filesystem guards](../../../../modules/computer/infra/filesystem/), the
-[durable authority owner](../../../../modules/computer/infra/repos/access/), and
-[trusted operation composition](../../../../boot/container/computer.go).
+For current source ownership, follow [Go authority](../../../../apps/engine/modules/computer/domain/authority/),
+[workspace application services](../../../../apps/engine/modules/computer/app/services/workspace/),
+[published workspace contracts](../../../../apps/engine/modules/computer/contracts/workspace/),
+[native filesystem guards](../../../../apps/engine/modules/computer/infra/filesystem/), the
+[durable authority owner](../../../../apps/engine/modules/computer/infra/repos/access/), and
+[trusted operation composition](../../../../apps/engine/boot/container/computer.go).
 
-Current [file-policy meanings](../../../../modules/computer/domain/authority/policy.go) distinguish
+Current [file-policy meanings](../../../../apps/engine/modules/computer/domain/authority/policy.go) distinguish
 trusted root-scoped `approved-roots-v1` from legacy protected-file policy.
-[Native policy](../../../../modules/computer/infra/filesystem/workspace.go) and
-[policy selection](../../../../modules/computer/infra/filesystem/policy.go) must match the approved mode.
+[Native policy](../../../../apps/engine/modules/computer/infra/filesystem/workspace.go) and
+[policy selection](../../../../apps/engine/modules/computer/infra/filesystem/policy.go) must match the approved mode.
 Root-scoped policy removes implicit filename bans while retaining explicit
 exclusions, exact scope, physical-root/no-follow guards, byte bounds and race
 checks. The mandatory-name description below records the historical policy.
@@ -44,15 +44,13 @@ Core. Production integration belongs to the program integrator.
 | Write/edit       | `safe_open.py`, mutable app service and mutation repository                      | Hash/size-bound edit, create-only collision, durable operation binding before effects, publication-before-response ambiguity. A lost response is unknown, never replay or Python fallback.                                                                                       |
 | Shell/process    | Go `app/services/process`; `native/watchdog.ts` source                           | Durable exclusive intent, exact request fingerprint, process-group lifetime, paged raw output, timeout/cancel, sticky signal denial, explicit unverified detached descendants. Terminal root exit does not prove cleanup.                                                        |
 | Fixed Git        | `native/snapshot.ts`, `native/verification.ts`, snapshot verbs in `safe_open.py` | Independent APFS clone, bounded metadata/tracked snapshot and source identities, literal filtered paths, declared tracked-only coverage and exact linked-worktree metadata approval. No copy/hardlink fallback.                                                                  |
-| MCP              | `desktop/bridge`, `computer-mcp/entry.ts`, fence, lifecycle                      | Caller authority is admitted from trusted state. A tool declaration alone does not prove the serving runtime. Fence `retry:later` is an admission refusal before effects; effect failures retain `retry:never`.                                                                  |
+| MCP              | `desktop/bridge`, `mcp/entry.ts`, fence, lifecycle                               | Caller authority is admitted from trusted state. A tool declaration alone does not prove the serving runtime. Fence `retry:later` is an admission refusal before effects; effect failures retain `retry:never`.                                                                  |
 
 Shell start/read/cancel and fixed Git status/head are present in the current MCP
 source. Ordinary Git uses approved shell command authority and separate Git
 history approval. The existing Chat Computer port and Product Agent peer do not
 admit general shell. Migration must not widen those grants to claim route parity.
-The Settings Git status/head buttons are separate: by owner decision of
-2026-10-20 they are unavailable in Go-aware builds (`WORKSPACE_COMMAND_UNAVAILABLE`)
-and run only in the explicit legacy build.
+The window has no Git status or HEAD command of its own.
 
 ## Unknown and reconnect
 

@@ -1,0 +1,69 @@
+package task
+
+import "testing"
+
+func TestProviderSemanticsStayDistinct(t *testing.T) {
+	caps := Capabilities{Create: true, Continue: true, Resume: true, Message: true, Cancel: true}
+	for _, p := range []Provider{Codex, Claude} {
+		ref := Reference{ThreadID: "thread", TurnID: "turn"}
+		if p == Claude {
+			ref = Reference{SessionID: "session", InvocationID: "invocation"}
+		}
+		value := Task{Binding: Binding{Provider: p}, Reference: ref, Lifecycle: Completed}
+		if value.Allows(Continue, caps) != (p == Codex) || value.Allows(Resume, caps) != (p == Claude) || value.Allows(Message, caps) {
+			t.Fatal(p)
+		}
+		value.Lifecycle = Running
+		if !value.Allows(Message, caps) || value.Allows(Resume, caps) || value.Allows(Continue, caps) {
+			t.Fatal(p)
+		}
+		value.CancelRequested = true
+		if value.Allows(Cancel, caps) {
+			t.Fatal("duplicate cancel")
+		}
+	}
+}
+func TestLineageOnlyExtendsSameIdentity(t *testing.T) {
+	r := Reference{ThreadID: "thread"}
+	if !r.Extend(Reference{ThreadID: "thread", TurnID: "turn"}, Codex) || r.Extend(Reference{ThreadID: "foreign"}, Codex) || r.Extend(Reference{SessionID: "session"}, Codex) {
+		t.Fatal("lineage accepted foreign binding")
+	}
+}
+func TestUnknownAndNeedsInputDoNotAuthorizeContinuation(t *testing.T) {
+	for _, state := range []Lifecycle{Unknown, NeedsInput, Refused} {
+		value := Task{Binding: Binding{Provider: Codex}, Reference: Reference{ThreadID: "thread", TurnID: "turn"}, Lifecycle: state}
+		if value.Allows(Continue, Capabilities{Continue: true}) {
+			t.Fatal(state)
+		}
+	}
+}
+
+func TestAFolderIsBoundByItsPath(t *testing.T) {
+	root := Root{Path: "/project", Device: "1", Inode: "2", GitCommonDirectory: "/project/.git"}
+	b := Binding{Provider: Codex, ProjectID: "project", Project: root, Writer: root, ConfigDigest: "digest"}
+	renumbered := b
+	renumbered.Project.Device, renumbered.Project.Inode, renumbered.Writer.Device, renumbered.Writer.Inode = "3", "4", "5", "6"
+	if !b.Same(renumbered) {
+		t.Fatal("a renumbered volume is another folder")
+	}
+	for name, change := range map[string]func(*Binding){
+		"project": func(b *Binding) { b.Project.Path = "/other" },
+		"writer":  func(b *Binding) { b.Writer.Path = "/other" },
+		"git":     func(b *Binding) { b.Writer.GitCommonDirectory = "/other" },
+		"policy":  func(b *Binding) { b.ConfigDigest = "other" },
+	} {
+		other := renumbered
+		change(&other)
+		if b.Same(other) {
+			t.Fatal(name, "is not compared")
+		}
+	}
+	for lifecycle, pending := range map[Lifecycle]string{Running: "", Unknown: "", Completed: "operation"} {
+		if !(Task{Binding: b, Lifecycle: lifecycle}).Occupies(renumbered.Writer, pending) {
+			t.Fatal("the folder is free beside", lifecycle, pending)
+		}
+	}
+	if (Task{Binding: b, Lifecycle: Completed}).Occupies(root, "") || (Task{Binding: b, Lifecycle: Running}).Occupies(Root{Path: "/other"}, "") {
+		t.Fatal("the folder is taken by nobody")
+	}
+}

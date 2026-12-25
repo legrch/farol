@@ -4,7 +4,7 @@ design-lab/desktop-shell-2026-10/
 docs/archive/coordinator-20261010/frozen/
 docs/archive/distribution-20261010/originals/
 # Exact independent oracle bytes also enter the pinned physical-tree digest.
-modules/release/infra/native/identity/testdata/oracle.json
+apps/engine/modules/release/infra/native/identity/testdata/oracle.json
 # Native-managed nested checkouts are independent candidates, not this source.
 /.claude/worktrees/
 # One step per line: a table for people and two languages, not formatted source.
@@ -31,9 +31,13 @@ tests/fixtures/authority-change-*.json
 # Recorded from the desktop automatic resume, one row per line; Go replays them.
 tests/fixtures/connector-resume-cases.json
 # What the desktop's own log rules answered before they moved to Go, replayed there.
-modules/computer/domain/audit/testdata/desktop-*.json
+apps/engine/modules/computer/domain/audit/testdata/desktop-*.json
 # Recorded from the desktop operation observers, one case per line; Go replays it.
 tests/fixtures/connector-log-cases.json
 tests/fixtures/connector-log-reports.json
 # The support report as the desktop wrote it, byte for byte; Go compares it.
-modules/computer/domain/evidence/testdata/
+apps/engine/modules/computer/domain/evidence/testdata/
+# Written by tooling/release-vocabulary.mjs from the last release: one word per line.
+tests/fixtures/release-vocabulary/release.json
+# The installer record as TypeScript writes it, byte for byte; Go reads it.
+apps/engine/modules/release/infra/native/install/testdata/installer-custody-record.json

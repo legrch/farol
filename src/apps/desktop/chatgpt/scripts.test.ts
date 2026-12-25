@@ -30,8 +30,6 @@ const exportedText: Readonly<Record<string, string>> = {
     "f55e8364781ff44ae5c9d0de341bbc89bfab313104b1a8f53c5421598771084f",
   temporaryInstantProfileProbe:
     "179d9ad16a895f9f3d162c8458ee3cda981b6995c9a22f65df1268c57175cd21",
-  toggleChatGptSidebarScript:
-    "ed50835e8df388cf5cbb28ee5c57937318b7f3223a7c56d23cef0460e52d5be2",
 };
 
 const builtText: Readonly<Record<string, () => string>> = {

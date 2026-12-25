@@ -2,6 +2,7 @@
 
 ## Reference documents
 
+- [Task handoff](handoff.md)
 - [Control contract](contracts/control.md)
 - [Observation contract](contracts/observation.md)
 - [Selected thread contract](contracts/selectedthread.md)
@@ -110,9 +111,26 @@ those steps stay. The remote owner keeps no rule of its own:
   Go's plus one for every such change. Closing the task forgets both.
 - `open` builds the routes of the stored tasks, all or none. With no Go core, or
   where open is refused, there are no tasks and every command is
-  `unavailable` with `TASK_STATE_UNAVAILABLE`.
+  `unavailable` with `TASK_STATE_UNAVAILABLE`. An open that certainly gave none
+  is asked for again by a later read, judgement or command, one at a time and no
+  sooner than 5 s after the last; an unknown one is not repeated. Only the open
+  of the start selects the first task. The command
+  that asks may itself still be refused, and what else a start does with the
+  tasks, the context reconcile among it, is not repeated.
+- `open` under another Go core than the one that gave the tasks takes over: every
+  task keeps its page, a route is made only for a task that has none, and that of
+  a task no longer held goes, the selection moving from such a task to the first
+  one held, or to none. Until that open has read the file the last tasks are only
+  shown, and the new core is sent nothing. Then the doubts of the run end, also
+  one that an earlier core's unknown first open left. Of what was owed a
+  conversation address is still sent, and a page's activity unless the file holds
+  the task's outcome as unknown; a command asked of the last core is answered
+  `unavailable`.
 - A refused native Agent start removes the saved Agent input; an unknown or
   unsent one keeps it.
+- A task's route reports the conversation its page shows and clears it on the
+  home page only. A window closed on another page that is no conversation, such
+  as a sign-in page, leaves the stored one.
 
 Whether a task command goes on is Go's (`domain/registry/command.go`,
 `task.registry.steps`). The desktop sends what only it knows: whether it takes
@@ -213,9 +231,9 @@ with the locked one,
 `Release` empties the record and closes without removing the file, and a holder
 that dies loses the lock. `tests/integration/lease` holds it against the
 TypeScript lease run from source; it needs macOS and Node 24 and skips
-otherwise. The hosted `native` job runs it through `task test:core`; the Linux
-`portable_core` job skips it. Both packages build for macOS and Linux and answer
-unavailable elsewhere.
+otherwise. The hosted `native` job runs it through `task test:core:native`; on
+Linux the `portable_core_rest` job skips it. Both packages build for macOS and
+Linux and answer unavailable elsewhere.
 
 ## Live task service and its desktop methods
 
@@ -226,6 +244,15 @@ next state, the repository saves it, and only then is it what the service holds
 and answers. A change that leaves the file as it is saves nothing. The adapter is
 `desktop/registry`; none of its methods is concurrent, so answers leave in the
 order of their revisions.
+
+Go reads one request after the other, so any request waits behind a running
+save. A `read`, `steps`, `task.model.resolve` or `task.models.describe` that is not
+answered in 15 seconds is lost alone. A command has 8 seconds and those 15 for what
+runs before it. Then the desktop asks whether Go still answers, and an answer of the
+command that comes before that one still counts, unless Quit, an update or an
+owner's Stop is waiting. A command without any is unknown, is never sent again and
+ends the desktop's client. The
+[client's rule](../../../desktop-core.md#wire-and-generation) decides both.
 
 The host names the state directory with the launch flag
 `--state-directory <absolute clean path>`, the one directory that holds
@@ -597,7 +624,7 @@ The pre-K0 disposable module scaffold is retired; Task packages are verified by
 the accepted root module without another module. Root checks are:
 
 ```sh
-go test -race ./modules/task/...
+go test -race ./apps/engine/modules/task/...
 go test -race ./...
 go vet ./...
 node tooling/check-go-architecture.mjs

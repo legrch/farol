@@ -24,6 +24,10 @@ export type RouteBConversationSurface = Readonly<{
     attachments: readonly [],
     observer: ChatGptTaskObserver,
   ): Promise<ChatGptReadonlyTaskResult>;
+  // The conversation the next prompt goes into: the one shown, or the one the
+  // page will open again. Null for a new one.
+  currentConversationUrl?(): string | null;
+  retainedConversationUrl?(): string | null;
 }>;
 
 export type RouteBSurfaceAdmission =
@@ -110,6 +114,7 @@ function conversationResult(
             ? "CHATGPT_SIGN_IN_REQUIRED"
             : "CHATGPT_TASK_ERROR")),
     outputText: result.outputText ?? "",
+    conversation: result.conversationUrl ?? null,
     observedProvider: "chatgpt-web",
     // The page does not report the model or mode it used for this turn.
     observedModel: null,
@@ -262,7 +267,14 @@ async function runStarted(
   observer: Parameters<CodexChatGptConversation["run"]>[1],
 ): Promise<CodexChatGptConversationResult> {
   let toolTurn: ReturnType<RouteBToolRelay["openTurn"]> | null = null;
-  let prompt = input.prompt;
+  const shown = () =>
+    surface.currentConversationUrl?.() ??
+    surface.retainedConversationUrl?.() ??
+    null;
+  const chosen = observer.promptFor?.(shown());
+  // A prompt cut for one conversation goes into no other.
+  const pinned = chosen?.conversation ?? null;
+  let prompt = chosen?.prompt ?? input.prompt;
   if (input.tools.length > 0 && relay) {
     try {
       toolTurn = relay.openTurn({
@@ -292,8 +304,13 @@ async function runStarted(
           }
           await observer.onVisibleItem(item);
         },
-        ...(sends
-          ? { grant: sends, beforeSend: () => sends.open?.() !== false }
+        ...(sends ? { grant: sends } : {}),
+        ...(sends || pinned !== null
+          ? {
+              beforeSend: () =>
+                sends?.open?.() !== false &&
+                (pinned === null || shown() === pinned),
+            }
           : {}),
       }),
     );
@@ -317,9 +334,11 @@ export async function startRouteBRuntime(
   // A fresh token per start: only a host this process launched knows it.
   const token = randomBytes(32).toString("base64url");
   // A summary writes the thread's private context too, so while Farol's tasks
-  // are not open none is started.
-  const inner = options.compaction;
-  const compaction: CodexChatGptCompaction = {
+  // are not open none is started, nor asked of the turns' owner, who may be
+  // gone.
+  const whileReady = (
+    inner: CodexChatGptCompaction,
+  ): CodexChatGptCompaction => ({
     compact: async (input) =>
       options.ready()
         ? inner.compact(input)
@@ -327,7 +346,7 @@ export async function startRouteBRuntime(
     ...(inner.prepareTurn
       ? { prepareTurn: (input) => inner.prepareTurn!(input) }
       : {}),
-  };
+  });
   const { owner } = options;
   const provider = await startCodexChatGptProvider({
     model: ROUTE_B_MODEL,
@@ -335,7 +354,9 @@ export async function startRouteBRuntime(
     conversation: chatGptTaskConversation(options.surfaces, options.relay),
     owner,
     ready: options.ready,
-    compaction: admittedCompaction(compaction, owner),
+    compaction: whileReady(
+      admittedCompaction(whileReady(options.compaction), owner),
+    ),
   });
   return {
     endpoint: { baseUrl: `${provider.baseUrl}/v1`, token },

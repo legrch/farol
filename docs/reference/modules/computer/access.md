@@ -16,10 +16,65 @@ owner-owned, and mode 0700. `Binding` supplies the exact profile, owner and
 Computer identities from trusted host state. None comes from a workspace body.
 
 `Create` is an explicit new-state operation: it writes an empty current view and
-never replaces an existing file. It does not fabricate approval or participants.
-`Open` restores an existing protected view; missing, unsafe or corrupt state is
+never replaces a file. It does not fabricate approval or participants. `Open`
+restores an existing protected view; missing, unsafe or corrupt state is
 unavailable. Do not turn an `Open` failure into a `Create` fallback. A possibly
-published creation is observed through `Open`, not repeated.
+published creation is observed through `Open`, or through another `Create`, which
+accepts a store that is byte for byte the empty first snapshot of the same binding
+and refuses every other one. That is what a core that outlived its desktop made
+while the next desktop was choosing to create. Where there is no store, `Create`
+writes nothing if the lock holds a transition mark, or a journal or a witness of
+one stands: only a served profile leaves those.
+
+`Create` writes the first snapshot under the private name
+`.computer-access-first.tmp`, syncs it and renames it into place without
+replacing, so no part of a store is ever at the store's name: a creation that was
+killed or met a full disk published nothing and can be run again.
+
+The desktop asks its core to create until the store is published, and only over a
+profile holding no more than what is made before that, all of it the user's own
+and private, the lock still empty (`apps/desktop/bridge/storage.ts`). Anything
+else there is a former life, and a missing store stays refused. A lock that holds
+the transition mark is such a sign. The rest is judged from which files are
+there, so a served profile that never journalled a transition, stripped back to
+exactly the first files (an interrupted restore, a cleaner), is taken for a new
+one and gets an empty store under the same `profileId`. Nothing stored beside
+`go-core` tells the two apart: releases before the core wrote the settings
+document and the launch root's lifecycle markers. The new store holds nothing;
+what is served from then on is what the settings document says, and what only the
+lost files restricted is gone with them.
+
+Every other write of the store makes its file under a private name too
+(`.computer-access-<hex>.tmp` and its siblings), and a killed one leaves it. The
+next opening, alone under the lock, removes the private files of exactly those
+names. Anything else stays, for the chat recovery's exact inventory to refuse.
+The exception is the first write of the transition journal, which no product code
+asks for yet: it is made at the journal's own name, and one that was cut short
+refuses the store.
+
+The original Stop ledger and the connection-check history have a permanent
+witness of their first presence, and a witness without its journal refuses the
+store. Their first write therefore goes in this order: the bytes, synced, under
+`.computer-<journal>-first.tmp`; the witness, published whole; the journal's own
+name. A kill or a full disk before the witness leaves a journal that was never
+there. From the moment the witness may be published the bytes stay: after a kill,
+or a failure that the write reports as unknown and after which the store takes
+nothing more, the next opening names them. It does so only for bytes it reads as
+a whole first journal of this binding, a ledger of one entry, at admission, or a
+check history whose last entry is a claim. A Stop named that way restricts until
+the next proven fresh start, which may be the one that named it.
+
+0.5.34 neither reads nor removes those bytes, so a witness left without its
+journal stays refused there until this release has opened the store. The other
+way round: if this release is killed before the witness, and 0.5.34 then makes
+that journal itself before this release opens the store again, the old bytes are
+still there. Were the journal lost after that with its witness standing, they
+would be named in its place, as a Stop at admission or a claimed check, both of
+which restrict.
+
+A profile an earlier release already left broken is not repaired: a store cut
+short at its own name, or anything the desktop does not know beside a missing
+store (a Finder `.DS_Store` included), stays refused.
 
 The owner holds an exclusive native `flock` on its private lock file until
 `Close`. A second owner, including another process, cannot acquire this state.
@@ -42,6 +97,26 @@ wins; a later update does not retract bytes already admitted by the callback.
 `access.New()` remains the explicitly disposable K1 in-memory fixture. It is not
 an activation fallback for `Create`/`Open`.
 
+## Closed-profile recovery
+
+Chat's recovery and inspection commands require an exact inventory of a closed
+profile's Computer root
+([`ComputerNames` and `ComputerExtra`](../../../../apps/engine/modules/chat/domain/recovery/namespace.go)).
+Always there: `computer-access.json`, the empty `computer-access.lock` and
+`.mutation-writer.lock`, and `mutations/`. There once used: the Stop ledger, the
+connection-check history and the predecessor's check journal, each with its
+witness; and the private files of this store's writes, which a killed one leaves
+until the next opening. Recovery reads none of the second group, but refuses by
+name a pair that this store could never open again: a journal without its
+witness, or a witness without its journal or, for the Stop ledger and the check
+history, the bytes of its first write. Everything else
+refuses, the transition journal included: no product code writes it, and its
+mark in the lock refuses the root by itself. The previous release requires the
+first group alone, so it refuses a used profile as it did before.
+
+[A test](../../../../tests/engine/recovery_test.go) reads the names these stores
+spell for their root and fails on one the inventory does not know.
+
 ## Trusted ingress
 
 The Go methods below are privileged composition methods, not wire methods:
@@ -53,13 +128,16 @@ The Go methods below are privileged composition methods, not wire methods:
 | `Admit(ctx, revision, admission, participant)`    | Derive from the current stored approval through existing domain rules. An existing identical participant is observed without a write; rebinding its identity or policy is refused. |
 | `Delegate(ctx, revision, parentID, delegation)`   | Narrow the active parent's existing grant through the same domain rules.                                                                                                           |
 | `RevokeApproval(ctx, revision)`                   | Remove approval and retain its last generation. Cached approval at that generation cannot restore it.                                                                              |
-| `RevokeParticipant(ctx, revision, participantID)` | Revoke that lineage and retain its identities across restart.                                                                                                                      |
+| `RevokeParticipant(ctx, revision, participantID)` | Revoke that lineage. Its identities stay saved until a later write needs their room.                                                                                               |
 
 Revisions are optimistic concurrency checks inside native serialization. A stale
 revision cannot overwrite a newer revocation. They are not stable operation IDs
-or a second journal/claim engine. Tombstones prevent stale admission or startup
-restore from silently resurrecting consent. Reapproval requires a later owner
-approval generation; it is an explicit owner update, not renewal.
+or a second journal/claim engine. The approval generation is kept durably, so
+startup restore cannot silently resurrect consent. A participant's revocation
+lasts while the participant is saved; once it is removed to make room it is
+remembered for the current backend lifetime, and later lifetimes rely on freshly
+minted participant identities. Reapproval requires a later owner approval
+generation; it is an explicit owner update, not renewal.
 
 The existing `authority.Derive`, `Create`, `Delegate`, `Narrow` and authorization
 rules remain the policy mechanism. Raw participants cannot be put into this
@@ -73,6 +151,32 @@ admission identity and narrowing. The store validates their relationship; it
 does not manufacture UI consent, import a request-supplied launch document, or
 claim that UID checks alone prove which peer sent a command.
 
+## Who admits a participant
+
+Three services save one, and a shipped window reaches only the first:
+
+| Admits                      | Reached                                                                   | Saves         | Revokes                              |
+| --------------------------- | ------------------------------------------------------------------------- | ------------- | ------------------------------------ |
+| `app/services/session` open | ChatGPT, through the connector                                            | one an open   | the session's close or the next open |
+| `app/services/intent` admit | `chat.readonly.prepare`, sent only from the Chat sheet that nothing opens | one a preview | nobody                               |
+| `app/services/relay` bind   | tests alone compose it (`ChatComputer`)                                   | one a turn    | nobody                               |
+
+The connector keeps at most one participant that is not revoked. A close revokes
+it, or keeps it for the next open of the same connector generation and
+publication, which resumes it; an open that cannot resume it revokes it before
+it admits another. A conversation and a tool call of ChatGPT save nothing: a
+call derives its execution lease in memory. So a run saves one identity for its
+first connection and one more for each connection that follows a Stop or a
+change of the key, the tunnel or the approval, at most 32 in ten minutes. All but
+the last are revoked, and removed when room is needed: participants in use never
+reach the bound.
+
+The read intent and the relay revoke nothing when their preview or turn is over.
+Should a window reach either again, its owner has to revoke the participant
+then: the Chat read service once a preview is discarded or its turn has ended,
+the relay once its turn has ended. The Store cannot tell that from a saved
+entry.
+
 ## Native persistence and uncertainty
 
 `computer-access.json` and `computer-access.lock` live only in the directory
@@ -82,20 +186,35 @@ replaced by this adapter. The current-view format is a versioned canonical JSON
 document. Counters are decimal strings; expiry preserves the existing positive
 safe Unix-millisecond representation. Domain and public wire DTOs are unchanged.
 
-Writes are bounded to 1 MiB and 256 retained participant identities, the
-bounds of the 0.5.24 reader, so the retained predecessor opens every snapshot
-this build writes from one within them. After a rollback from a later release,
-a snapshot already above 256 may still be rewritten without growing, so
-revocation and approval renewal are never blocked; admission is refused while
-it is above. Reads have no participant count limit, only a 16 MiB
-corruption guard, so a later release's larger snapshot opens here. The write
-bound is lifted in the release after next, once the rollback predecessor reads
-larger snapshots. Revoked participants are kept. Connector reconnects within
-one backend lifetime and connector generation resume one participant, so the
-bound counts generations, backend lifetimes and other admissions, not
-reconnects. Workspace,
-exclusion and exact-path bounds retain the existing admission limits. Saturation
-fails closed before publication; identities or exclusions are never dropped.
+Writes are bounded to 1 MiB and 256 retained participant identities, the bounds
+of the 0.5.24 reader, so the retained predecessor opens every snapshot this
+build writes from one within them. After a rollback from a later release, a
+write that adds nothing to a snapshot already above either bound still passes:
+one that keeps a count above 256 without growing it, or that adds no
+participant and no byte beside the revision number. So revocation and approval
+renewal are never blocked; an admission first makes room as below, which brings
+the snapshot within the bounds. Reads have no participant count limit, only a
+16 MiB corruption guard, so a later release's larger snapshot opens here. The
+write bound is lifted in the release after next, once the rollback predecessor
+reads larger snapshots. Connector reconnects within one backend lifetime and
+connector generation resume one participant, so the bound counts generations,
+backend lifetimes and other admissions, not reconnects. Workspace, exclusion
+and exact-path bounds retain the existing admission limits.
+
+Participants are kept until an admission, a delegation or an approval would
+pass a write bound. A larger approval can do so by itself, and no connection
+admits anyone before it is saved. Only then are the ones that are provably gone
+removed, in the same commit: a revoked participant, and one that was already
+saved when this backend opened the Store. The Store's lock is held for the
+backend lifetime, and a backend keeps the participants it works with in memory
+only, so none saved by an earlier one can be used again. An unfinished effect
+loses nothing: its journal carries its whole binding, and every access check
+reads the current caller's participant, not the recorded one. The parents of a
+participant that stays, stay with it. Within the backend lifetime a removed
+participant answers as a revoked one: it reads as absent, its identity is not
+admitted again and a revocation of it succeeds. What the running backend
+admitted and did not revoke is never removed; where those alone fill a bound,
+the write fails closed before publication. Exclusions are never dropped.
 The internal encoding has exactly one form: unknown, duplicate, missing,
 differently cased keys, invalid enums/counters and trailing data are refused.
 
@@ -150,13 +269,13 @@ if err != nil {
 native := filesystem.New(trustedHome)
 service := workspacesvc.New(owner, native, clock)
 contract := workspacect.New(service)
-// Register the existing desktop.ReadMethod with Core's exact backend context.
+// Open the read of apps/engine/modules/computer/rpc/workspace with Core's exact backend context.
 // Root lifetime drains work and closes owner once.
 ```
 
 Proposed shared changes remain with their owners:
 
-- Core/Lead `boot/container/serve.go`: inject the repository/native/live clock into
+- Core/Lead `apps/engine/boot/container/serve.go`: inject the repository/native/live clock into
   existing constructors and existing method registration; own drain/teardown.
   No read wire, handwritten socket protocol, or default approval is required.
 - Desktop/Lead: transfer current owner approval updates and participant admission
@@ -170,9 +289,9 @@ Proposed shared changes remain with their owners:
 The accepted-base Go read still uses its original grant expiry behavior. The
 separate [reissue and execution-lease slice](leases.md) can supply an explicit
 operation-owned repository under trusted current task admission; it does not
-activate that route or claim same-chat renewal. Current settings/launch migration,
-public trusted-ingress registration, packaging, installed state and same-chat
-Brain/code qualification remain incomplete. No active TS/Python executor is removed.
+activate that route or claim same-chat renewal. Current settings/launch
+migration, public trusted-ingress registration, packaging, installed state and
+same-chat Brain/code qualification remain incomplete.
 
 ## Evidence
 

@@ -2,7 +2,11 @@
 // did, as recorded in tests/fixtures/authority-change-cases.json: every
 // command must answer the same code, call the connector, the lifecycle, the
 // stop journal, the settings and the receipt in the same order, hand the journal
-// the same bytes and leave the same settings.
+// the same bytes and leave the same settings. Seven rows were since edited. Six
+// for a stop left unfinished: three have a new answer, three gained a read of
+// the stop journal. One for a drain over a continuity record that cannot be
+// read: the desktop said a change was in progress, and none is, so it is
+// refused as SETTINGS_UNAVAILABLE.
 package authority_test
 
 import (
@@ -22,22 +26,22 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
+	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
+	adapter "github.com/legrch/farol/apps/engine/modules/computer/desktop/authority"
+	launch "github.com/legrch/farol/apps/engine/modules/computer/desktop/lifecycle"
+	starting "github.com/legrch/farol/apps/engine/modules/computer/desktop/start"
+	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	receipts "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/receipt"
+	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/modules/computer/app/ports/client"
-	"github.com/legrch/farol/modules/computer/app/ports/repo"
-	service "github.com/legrch/farol/modules/computer/app/services/authority"
-	owner "github.com/legrch/farol/modules/computer/app/services/settings"
-	"github.com/legrch/farol/modules/computer/app/services/start"
-	adapter "github.com/legrch/farol/modules/computer/desktop/authority"
-	launch "github.com/legrch/farol/modules/computer/desktop/lifecycle"
-	starting "github.com/legrch/farol/modules/computer/desktop/start"
-	connector "github.com/legrch/farol/modules/computer/domain/connector"
-	"github.com/legrch/farol/modules/computer/domain/document"
-	journal "github.com/legrch/farol/modules/computer/domain/journal"
-	"github.com/legrch/farol/modules/computer/domain/settings"
-	receipts "github.com/legrch/farol/modules/computer/infra/repos/receipt"
-	store "github.com/legrch/farol/modules/computer/infra/repos/settings"
 )
 
 const fixtures = "../../fixtures/"
@@ -301,7 +305,8 @@ type session struct {
 	d *bench
 }
 
-func (s session) Binding() (connector.Binding, bool) { return s.d.Binding() }
+func (s session) Binding() (connector.Binding, bool)           { return s.d.Binding() }
+func (session) LimitReached(context.Context) (time.Time, bool) { return time.Time{}, false }
 func (s session) Last() connector.Session {
 	binding, open := s.Binding()
 	return connector.Session{Binding: binding, Open: open}
@@ -330,7 +335,7 @@ func (s starts) State(context.Context, start.StateQuery) (*start.StateResult, er
 func over(d *bench, lifecycle capability.StartLifecycle, stopped capability.StartTunnel, sessions capability.StartSession) adapter.Connector {
 	owner := start.New(start.Dependencies{Records: nothingShown{}, Stops: unrecorded{d}, Slot: d, Reservation: reserved{d},
 		Lifecycle: lifecycle, Tunnel: stopped, Session: sessions, Desktop: onDesktop{}, Log: unlogged{}})
-	return adapter.Connector{Tunnel: stopped, Slot: d, Session: sessions, Starts: starts{owner, d}}
+	return adapter.Connector{Tunnel: stopped, Slot: d, Session: sessions, Starts: starts{owner, d}, Ended: func(bool) {}}
 }
 
 // unrecorded is the journal as the owner of the stops looks at it, apart from
@@ -340,6 +345,7 @@ type unrecorded struct{ *bench }
 func (u unrecorded) Status(context.Context) (journal.StopLedger, error) {
 	return journal.StopLedger{}, nil
 }
+func (unrecorded) ForgetReleasedStop(context.Context) error { return nil }
 
 // reserved is the start owner's view of the reservation the change holds.
 type reserved struct{ d *bench }
@@ -415,6 +421,8 @@ func (d *bench) Advance(
 	}{parentID, phase, closure, intent, saved, cleanup})
 	return journal.StopEntry{Phase: phase}, d.note("phase:" + string(phase))
 }
+
+func (d *bench) Clear(context.Context) error { return d.note("receipt:clear") }
 
 func (d *bench) Remove(_ context.Context, parentID, effectID string) (journal.Removal, error) {
 	if err := d.note("receipt:remove"); err != nil {
@@ -555,11 +563,13 @@ func replay(t *testing.T, c row, texts map[string]string) {
 	}
 	// The desktop advances the journal to stop_ack once its connector is
 	// confirmed stopped, and to settings_ack once the stopped settings are
-	// written: the answer says both, whatever became of the change.
+	// written: the answer says both, whatever became of the change. A change
+	// which only takes access away journals neither, and says its halt.
 	reached := func(phase string) bool {
 		return slices.ContainsFunc(c.E, func(event string) bool { return strings.HasPrefix(event, phase) })
 	}
-	if result.ConnectorStopped != reached("phase:stop_ack") || result.SettingsStopped != reached("phase:settings_ack") {
+	halted := !slices.Contains(c.E, "admit") && slices.Contains(c.E, "connector:stop") && reached("lifecycle:confirm")
+	if result.ConnectorStopped != (halted || reached("phase:stop_ack")) || result.SettingsStopped != reached("phase:settings_ack") {
 		t.Error("says stopped", result.ConnectorStopped, result.SettingsStopped)
 	}
 	// Refused says that nothing of the change was written or admitted.

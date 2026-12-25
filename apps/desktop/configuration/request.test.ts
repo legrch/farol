@@ -4,13 +4,14 @@ import { createConfigurationRequest } from "./request";
 const failure = (error: string) => ({ ok: false, error }) as never;
 
 function harness() {
-  const state = { closed: false, ready: true, counted: 0 };
+  const state = { closed: false, leaving: false, ready: true, counted: 0 };
   const run = vi.fn(async () => ({ ok: true }) as never);
   const deliver = vi.fn((_kind: string, result: unknown) => result as never);
   const { configureNewProductRequest } = createConfigurationRequest({
     configuration: () => (state.ready ? {} : null),
     desktopAdmission: {
-      closed: () => state.closed,
+      closed: () => state.closed || state.leaving,
+      leaving: () => state.leaving,
       withConfigurationRequest: async (work) => {
         state.counted += 1;
         try {
@@ -85,10 +86,18 @@ describe("one Settings request", () => {
     });
     expect(h.deliver).toHaveBeenCalledWith("support.export", { ok: true });
 
+    // Without an engine too, where any other command is refused.
     h.state.closed = true;
+    await expect(h.ask({ kind: "support.export" })).resolves.toEqual({
+      ok: true,
+    });
+    await expect(h.ask({ kind: "model.status" })).resolves.toMatchObject({
+      error: "AUTHORITY_CHANGE_IN_PROGRESS",
+    });
+    h.state.leaving = true;
     await expect(h.ask({ kind: "support.export" })).resolves.toMatchObject({
       error: "AUTHORITY_CHANGE_IN_PROGRESS",
     });
-    expect(h.run).toHaveBeenCalledTimes(1);
+    expect(h.run).toHaveBeenCalledTimes(2);
   });
 });

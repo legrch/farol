@@ -2,6 +2,7 @@ import { commandAllowed } from "../../src/ui/renderer/command-eligibility";
 import { describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import type {
+  Intent,
   RendererFacade,
   WindowSnapshot,
 } from "../../src/ui/renderer/contract";
@@ -50,6 +51,272 @@ it("reports an unavailable bundled helper without asking for a separate installa
     kind: "guide",
     label: "Read the installation guide",
     destination: "setup-guide",
+  });
+});
+it("says that a refused step saved nothing", async () => {
+  const h = await mount({ step: "connection" });
+  const id = "settings:connector.save-and-connect:";
+  const snapshot = syntheticSnapshot(
+    h.c.getSnapshot(),
+    "connection",
+    "refused",
+  );
+  const result = setupStepCheck(
+    {
+      ...snapshot,
+      intents: {
+        [id]: { id, state: "refused", code: "SETTINGS_NOT_SAVED" },
+      },
+    },
+    "connection",
+  );
+  // The earlier check of this step stands, so the refusal is under its action.
+  expect(result.actionError?.cause).toBe(
+    "Not saved: Farol could not write its settings, and the saved ones are as they were. Try again.",
+  );
+});
+it.each([
+  [
+    "SETTINGS_NOT_SAVED_CONNECTION_STOPPED",
+    "Not saved: Farol stopped the connection for this change, but could not write its settings. Try again, then connect again.",
+  ],
+  [
+    "SETTINGS_NOT_SAVED_KEY_SAVED",
+    "Your connection details are saved, but Farol could not record the connection in its settings. Press Connect again.",
+  ],
+  [
+    "SETTINGS_NOT_SAVED_FOLDER_SAVED",
+    "The folder is saved, its check is not. Check it again.",
+  ],
+])(
+  "says what had happened before a refused write (%s)",
+  async (code, cause) => {
+    const h = await mount({ step: "connection" });
+    const id = "settings:connector.save-and-connect:";
+    const snapshot = syntheticSnapshot(
+      h.c.getSnapshot(),
+      "connection",
+      "refused",
+    );
+    const result = setupStepCheck(
+      { ...snapshot, intents: { [id]: { id, state: "refused", code } } },
+      "connection",
+    );
+    expect(result.actionError?.cause).toBe(cause);
+  },
+);
+it("says when a start refused for the number made lately can be tried again", async () => {
+  const h = await mount({ step: "connection" });
+  // Nothing connected: a start that was refused leaves no check to stand on.
+  const snapshot = syntheticSnapshot(
+    h.c.getSnapshot(),
+    "connection",
+    "missing",
+  );
+  const id = "settings:connector.start:synthetic";
+  const result = setupStepCheck(
+    {
+      ...snapshot,
+      intents: {
+        [id]: { id, state: "refused", code: "CONNECTOR_START_LIMIT" },
+      },
+    },
+    "connection",
+  );
+  expect(result.state).toBe("refused");
+  expect(result.cause).toContain("Wait up to ten minutes");
+  // With the time Go named, rounded up to the minute, it says when.
+  const at = Date.UTC(2030, 0, 1, 12, 4, 30);
+  const timed = setupStepCheck(
+    {
+      ...snapshot,
+      intents: {
+        [id]: {
+          id,
+          state: "refused",
+          code: "CONNECTOR_START_LIMIT",
+          retryAtMillis: String(at),
+        },
+      },
+    },
+    "connection",
+  );
+  const shown = new Date(at + 30_000).toLocaleTimeString(undefined, {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  expect(timed.cause).toContain(`Connect again at ${shown} or later.`);
+});
+// Whichever of the two the window holds first.
+it.each([
+  [
+    "settings:connector.save-and-connect:465a9d2b-2080-4324-8d68-190efb462e01",
+    "Not saved: Farol could not write its settings, and the saved ones are as they were. Try again.",
+  ],
+  [
+    "settings:connector.start:",
+    "The connection started, but its health check did not finish. The connection is not confirmed.",
+  ],
+])("says the newest of two refusals (%s)", async (newest, cause) => {
+  const h = await mount({ step: "connection" });
+  const keyed =
+    "settings:connector.save-and-connect:465a9d2b-2080-4324-8d68-190efb462e01";
+  const started = "settings:connector.start:";
+  const snapshot = syntheticSnapshot(
+    h.c.getSnapshot(),
+    "connection",
+    "refused",
+  );
+  const result = setupStepCheck(
+    {
+      ...snapshot,
+      intents: {
+        [keyed]: { id: keyed, state: "refused", code: "SETTINGS_NOT_SAVED" },
+        [started]: {
+          id: started,
+          state: "refused",
+          code: "CONNECTOR_POLLING_EXPIRED",
+        },
+      },
+      setupCheckOrder: {
+        [keyed]: newest === keyed ? 1002 : 1001,
+        [started]: newest === started ? 1002 : 1001,
+      },
+    },
+    "connection",
+  );
+  expect(result.actionError?.cause ?? result.cause).toBe(cause);
+});
+it.each([
+  [
+    "settings:connector.save-and-connect:465a9d2b-2080-4324-8d68-190efb462e01",
+    "enter the key again",
+  ],
+  ["settings:connector.start:", "connect again"],
+  ["settings:connector.repair:", "connect again"],
+])("says what ends an unfinished stop to %s", async (id, next) => {
+  const h = await mount({ step: "connection" });
+  const result = setupStepCheck(
+    {
+      ...syntheticSnapshot(h.c.getSnapshot(), "connection", "refused"),
+      intents: {
+        [id]: { id, state: "refused", code: "AUTHORITY_STOP_UNFINISHED" },
+      },
+    },
+    "connection",
+  );
+  expect(result.actionError?.cause ?? result.cause).toBe(
+    `Not connected: an earlier change did not finish. Quit Farol, open it again and ${next}. If this stays, export a diagnostic for support.`,
+  );
+});
+// The refusal of an engine that was replaced since, before what the new one says.
+describe("an unfinished stop that a later command outlived", () => {
+  const start = "settings:connector.start:";
+  const keyed =
+    "settings:connector.save-and-connect:465a9d2b-2080-4324-8d68-190efb462e01";
+  const unfinished = "AUTHORITY_STOP_UNFINISHED";
+  type Later = Partial<Intent> & Readonly<{ id: string }>;
+  type Order = Readonly<Record<string, number>>;
+  const said = async (
+    later: Later,
+    order: Order,
+    step: SetupCheckpoint = "connection",
+    earlier = start,
+  ) => {
+    const h = await mount({ step: "connection" });
+    const result = setupStepCheck(
+      {
+        ...syntheticSnapshot(h.c.getSnapshot(), "connection", "refused"),
+        intents: {
+          [earlier]: { id: earlier, state: "refused", code: unfinished },
+          [later.id]: { state: "refused", code: null, ...later },
+        },
+        setupCheckOrder: order,
+      },
+      step,
+    );
+    return `${result.cause} ${result.actionError?.cause ?? ""}`;
+  };
+  const newer = (id: string, earlier = start) => ({
+    [earlier]: 1001,
+    [id]: 1002,
+  });
+  const old = "an earlier change did not finish";
+
+  it("lets the refusal of the next key speak", async () => {
+    const text = await said(
+      { id: keyed, code: "CONNECTOR_CREDENTIAL_STORE_FAILED" },
+      newer(keyed),
+    );
+    expect(text).toContain("Farol could not use the key storage on this Mac.");
+    expect(text).not.toContain(old);
+  });
+
+  it.each([
+    ["settings:connector.stop:", start],
+    ["settings:connector.repair:", start],
+    [keyed, start],
+    [start, "settings:connector.stop:"],
+  ])("is over once %s was applied after %s", async (id, earlier) => {
+    for (const step of ["connection", "folders"] as const)
+      expect(
+        await said({ id, state: "applied" }, newer(id, earlier), step, earlier),
+      ).not.toContain(old);
+  });
+
+  it.each<[string, Later, Order]>([
+    [
+      "an older refusal",
+      { id: keyed, code: "CONNECTOR_CREDENTIAL_STORE_FAILED" },
+      { [start]: 1002, [keyed]: 1001 },
+    ],
+    [
+      "a refusal of no known order",
+      { id: keyed, code: "CONNECTOR_CREDENTIAL_STORE_FAILED" },
+      { [keyed]: 1001 },
+    ],
+    ["the same refusal", { id: keyed, code: unfinished }, newer(keyed)],
+    ["an unconfirmed one", { id: keyed, state: "unknown" }, newer(keyed)],
+    ["a cancelled one", { id: keyed, cancelled: true }, newer(keyed)],
+    [
+      "one refused beside another change",
+      { id: keyed, code: "AUTHORITY_CHANGE_IN_PROGRESS" },
+      newer(keyed),
+    ],
+    [
+      "one refused beside another command",
+      { id: keyed, code: "CONNECTOR_ALREADY_RUNNING" },
+      newer(keyed),
+    ],
+  ])("still speaks beside %s", async (_name, later, order) => {
+    expect(await said(later, order)).toContain(old);
+  });
+
+  it("leaves a change that was not saved before what came later", async () => {
+    const id = "settings:connector.start:";
+    const h = await mount({ step: "connection" });
+    const result = setupStepCheck(
+      {
+        ...syntheticSnapshot(h.c.getSnapshot(), "connection", "refused"),
+        intents: {
+          [id]: {
+            id,
+            state: "refused",
+            code: "SETTINGS_NOT_SAVED_CONNECTION_STOPPED",
+          },
+          [keyed]: {
+            id: keyed,
+            state: "refused",
+            code: "CONNECTOR_CREDENTIAL_STORE_FAILED",
+          },
+        },
+        setupCheckOrder: newer(keyed),
+      },
+      "connection",
+    );
+    expect(result.actionError?.cause ?? result.cause).toContain(
+      "Not saved: Farol stopped the connection for this change",
+    );
   });
 });
 const states = [
@@ -363,6 +630,14 @@ describe("rendered Setup gate", () => {
     expect(
       h.host.querySelector(".setup-action-error")?.querySelectorAll("button"),
     ).toHaveLength(1);
+    // One refusal, one alert, and it stays the refusal's after a new render.
+    const role = (name: string) =>
+      h.host.querySelector(name)?.getAttribute("role");
+    for (let render = 0; render < 2; render++) {
+      expect(role(".setup-gate-status")).toBe("status");
+      expect(role(".setup-action-error")).toBe("alert");
+      await h.renderSetup({ ...snapshot }, facade);
+    }
     await h.remount(snapshot, facade);
     expect(h.button("Continue")?.disabled).toBe(false);
     expect(h.host.textContent).toContain("✓ Connected");
@@ -1070,7 +1345,7 @@ describe("workspace identity refusal takes precedence over stale green UI", () =
 
 describe("a refused workspace check names its reason", () => {
   it.each([
-    ["WORKSPACE_NOT_FOUND", "no longer exists or was moved"],
+    ["WORKSPACE_NOT_FOUND", "no longer exists or was moved. Remove it"],
     ["WORKSPACE_PATH_REFUSED", "may belong to another user of this Mac"],
     ["WORKSPACE_READ_FAILED", "Farol could not check this workspace"],
   ])("%s", async (code, text) => {
@@ -1087,5 +1362,138 @@ describe("a refused workspace check names its reason", () => {
     );
     expect(result.state).toBe("refused");
     expect(result.cause).toContain(text);
+  });
+});
+
+describe("an add that found the folder list full says so", () => {
+  it.each([
+    ["success-current", "success"],
+    ["success-stale", "refused"],
+  ] as const)("over folders %s", async (base, state) => {
+    const h = await mount({ step: "folders" });
+    const snapshot = syntheticSnapshot(h.c.getSnapshot(), "folders", base);
+    const id = "settings:computer.add-workspace:";
+    const result = setupStepCheck(
+      {
+        ...snapshot,
+        intents: {
+          [id]: { id, state: "refused", code: "WORKSPACE_LIMIT_REACHED" },
+        },
+      },
+      "folders",
+      base === "success-stale",
+    );
+    expect(result.state).toBe(state);
+    expect(result.actionError?.cause ?? result.cause).toBe(
+      "Farol can hold 32 folders. Remove one first.",
+    );
+  });
+});
+
+describe("a refused ChatGPT check on the last step", () => {
+  const refusedWith = async (code: string) => {
+    const h = await mount({ step: "attachment" });
+    const snapshot = syntheticSnapshot(
+      h.c.getSnapshot(),
+      "attachment",
+      "success-current",
+    );
+    const id = "settings:connector.verify-app:";
+    return setupStepCheck(
+      { ...snapshot, intents: { [id]: { id, state: "refused", code } } },
+      "attachment",
+    );
+  };
+  it("offers ChatGPT itself when it is signed out", async () => {
+    const result = await refusedWith("CHATGPT_SIGN_IN_REQUIRED");
+    expect((result.action ?? result.actionError?.action)?.label).toBe(
+      "Open ChatGPT",
+    );
+  });
+  it("says a general sentence for a code without its own text", async () => {
+    const result = await refusedWith(
+      "CONNECTOR_APP_VERIFICATION_BEFORE_SUBMIT_FAILED",
+    );
+    const cause = result.actionError?.cause ?? result.cause;
+    expect(cause).toBe(
+      "The ChatGPT check did not finish. Run it again; if it keeps failing, quit and reopen Farol.",
+    );
+  });
+});
+
+describe("a saved caveat and what came after it", () => {
+  const remove = `settings:computer.remove-workspace:${workspaceId}`;
+  const add = "settings:computer.add-workspace:";
+  const stop = "settings:connector.stop:";
+  const unstopped =
+    "Saved. Farol could not confirm that the connection stopped. Quit Farol and open it again.";
+  const held =
+    "Saved. Farol stopped serving the earlier access but could not record that.";
+  type Row = readonly [
+    id: string,
+    state: "applied" | "refused" | "unknown",
+    code: string | null,
+  ];
+  const saved: Row = [remove, "applied", "CONNECTOR_STOP_UNCONFIRMED"];
+  const refused: Row = [add, "refused", "WORKSPACE_LIMIT_REACHED"];
+  const stopped: Row = [stop, "applied", null];
+  // What the folders step says of these, in the order they were answered.
+  async function said(...rows: readonly Row[]) {
+    const h = await mount({ step: "folders" });
+    const snapshot = syntheticSnapshot(
+      h.c.getSnapshot(),
+      "folders",
+      "success-current",
+    );
+    const result = setupStepCheck(
+      {
+        ...snapshot,
+        intents: Object.fromEntries(
+          rows.map(([id, state, code]) => [id, { id, state, code }]),
+        ),
+        setupCheckOrder: Object.fromEntries(
+          rows.map(([id], at) => [id, at + 1]),
+        ),
+      },
+      "folders",
+    );
+    return result.actionError?.cause ?? result.cause;
+  }
+
+  it("says a later refusal, and the caveat over an earlier one", async () => {
+    const alone = await said(refused);
+    expect(alone).not.toBe(unstopped);
+    expect(await said(saved, refused)).toBe(alone);
+    expect(await said(refused, saved)).toBe(unstopped);
+  });
+
+  it("drops an unconfirmed stop that a later Stop answered, not an earlier", async () => {
+    expect(await said(saved, stopped)).not.toBe(unstopped);
+    expect(await said(stopped, saved)).toBe(unstopped);
+  });
+
+  it("says that a restart may give the access back until the settings are kept", async () => {
+    const lost: Row = [
+      remove,
+      "unknown",
+      "SETTINGS_UNCONFIRMED_HELD_UNTIL_RESTART",
+    ];
+    const kept: Row = ["settings:computer.keep-settings:", "applied", null];
+    const restart = "a restart of Farol may give back the access you took away";
+    expect(await said(lost)).toContain(restart);
+    expect(await said(kept, lost)).toContain(restart);
+    expect(await said(lost, kept)).not.toContain(restart);
+  });
+
+  it("says the newest of two caveats", async () => {
+    const before: Row = [
+      `settings:computer.update-access:${workspaceId}`,
+      "applied",
+      "SETTINGS_SAVED_ACCESS_HELD",
+    ];
+    expect(await said(before, saved)).toBe(unstopped);
+    expect(await said(saved, before)).toContain(held);
+    // A Stop answers the unconfirmed stop and no access that is still held.
+    expect(await said(before, saved, stopped)).toContain(held);
   });
 });

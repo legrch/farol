@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
+import { disposeEach } from "../chat/dispose";
 import type { RouteTurnOwner } from "../provider/owner";
 import {
   taskContextView,
@@ -19,6 +20,9 @@ import type {
 import type { SummaryFenceRecovery } from "../recovery/fence";
 import type { ChatSessionRestored } from "../bridge/wire";
 import { createCell } from "../host/cell";
+import { failure } from "../../../src/pkg/kernel/domain/result";
+import type { CodexChatGptCompaction } from "../provider/chatgpt";
+import type { ContextSummaryRoute } from "../chat/summary";
 
 // The Route B and context-controller host: the page of a Codex host thread's
 // first turn, the private context controller, the Route B runtime and the
@@ -58,6 +62,8 @@ export type ContextHostPorts = Readonly<{
   ) => ChatGptRoute;
   // The bridge to Go's context owner; null without a Go core.
   connectContextSession: CodexContextControllerOptions["connect"];
+  // Go's launch root as it stands; null without a Go core.
+  observeLaunch: () => Promise<Readonly<{ fenced: boolean }>> | null;
   createCodexContextController: typeof createCodexContextController;
   startRouteBRuntime: typeof startRouteBRuntime;
 }>;
@@ -79,6 +85,7 @@ export function createContextHost(ports: ContextHostPorts) {
     createLiveChatGptRoute,
     createContextSummaryFallbackRoute,
     connectContextSession,
+    observeLaunch,
     createCodexContextController,
     startRouteBRuntime,
   } = ports;
@@ -88,6 +95,54 @@ export function createContextHost(ports: ContextHostPorts) {
   // not started while it holds nothing (or never ran).
   const summaryFenceRecovery = createCell<SummaryFenceRecovery | null>(null);
   const routeBRuntime = createCell<RouteBRuntime | null>(null);
+
+  // The summary pages that still run, by task, each with the start of the
+  // controller that asked for it: a page runs on when the core it was asked by
+  // has ended.
+  const summaryPages = new Map<string, Set<Readonly<{ start: number }>>>();
+  let controllerStarts = 0;
+  // The pages opened for a summary alone. Their core asks for their end.
+  const fallbacks = new Set<Pick<ChatGptRoute, "dispose">>();
+
+  async function whilePageRuns<T>(
+    taskId: string,
+    start: number,
+    page: Promise<T>,
+  ): Promise<T> {
+    const pages = summaryPages.get(taskId) ?? new Set();
+    const running = { start };
+    summaryPages.set(taskId, pages.add(running));
+    try {
+      return await page;
+    } finally {
+      pages.delete(running);
+      if (pages.size === 0) summaryPages.delete(taskId);
+    }
+  }
+
+  function summaryRoute(
+    taskId: string,
+    start: number,
+    route: ChatGptRoute,
+  ): ContextSummaryRoute {
+    return {
+      runReadonlyTask: (...input) =>
+        whilePageRuns(taskId, start, route.runReadonlyTask(...input)),
+      observeReadonlyTask: (input) =>
+        whilePageRuns(taskId, start, route.observeReadonlyTask(input)),
+      currentConversationUrl: () => route.currentConversationUrl(),
+      retainedConversationUrl: () => route.retainedConversationUrl(),
+      resetConversation: () => route.resetConversation(),
+      dispose: () => route.dispose(),
+    };
+  }
+
+  // Whether a summary page of a controller before the current one still runs
+  // for the task. One of the current controller is its own core's to hold.
+  const leftSummary = (taskId: string): boolean =>
+    [...(summaryPages.get(taskId) ?? [])].some(
+      ({ start }) => start < controllerStarts,
+    );
 
   // The claim of a Codex host thread's first turn admitted its task in Go; here
   // it gets what a new Browser task gets: a route and an opened surface.
@@ -115,9 +170,20 @@ export function createContextHost(ports: ContextHostPorts) {
     return { ok: true, surface: route };
   }
 
+  // The runtime outlives a Go core and each core has its own controller, so the
+  // controller is read at each call. Without one a call answers as for a core
+  // that did not.
+  const compaction: CodexChatGptCompaction = {
+    compact: async (input) =>
+      contextController.get()?.continuity.compact(input) ??
+      failure("FAROL_COMPACTION_STATE_FAILED"),
+    prepareTurn: async (input) =>
+      contextController.get()?.continuity.prepareTurn(input) ??
+      failure("FAROL_COMPACTION_RECONCILIATION_FAILED"),
+  };
+
   async function initializeRouteBRuntime(): Promise<void> {
-    const controller = contextController.get();
-    if (!controller || routeBRuntime.get()) return;
+    if (!contextController.get() || routeBRuntime.get()) return;
     const relay = callerRelay();
     try {
       routeBRuntime.set(
@@ -125,7 +191,7 @@ export function createContextHost(ports: ContextHostPorts) {
           owner: routeTurnOwner(),
           surfaces: routeBTaskSurfaces,
           ready: writable,
-          compaction: controller.continuity,
+          compaction,
           ...(relay ? { relay } : {}),
         }),
       );
@@ -135,12 +201,57 @@ export function createContextHost(ports: ContextHostPorts) {
     }
   }
 
+  // A record may stand wherever Go does not say that none does.
+  async function fenceRecorded(): Promise<boolean> {
+    try {
+      return (await observeLaunch())?.fenced !== false;
+    } catch {
+      return true;
+    }
+  }
+
+  // With the model route off and no record in the fence there is nothing to
+  // reconcile, so the store is not opened: what an earlier run left in it is
+  // neither read nor changed.
+  let openedForClose: Promise<unknown> | null = null;
+  function leaveContextStore(): void {
+    contextController.set(null);
+    openedForClose = null;
+    summaryFenceRecovery.set({ status: "untouched" });
+  }
+
+  // The context owner a closed task is deleted through. A store this launch
+  // left alone is opened for it, once: what the task held there goes with it.
+  async function contextOfClosedTask(): Promise<CodexContextController | null> {
+    if (
+      !contextController.get() &&
+      summaryFenceRecovery.get()?.status === "untouched"
+    ) {
+      await (openedForClose ??= initializeCodexContextController().catch(
+        () => undefined,
+      ));
+    }
+    return contextController.get();
+  }
+
   async function initializeCodexContextController(): Promise<void> {
     // While a summary-only phase runs, Go fences the connector's Computer
     // tools. A summary a crash interrupted may still be running on its page, so
     // the fence a previous run raised is never cleared here:
     // reconcileContextAfterRestart has Go bring it in line with its context
     // store before any work is admitted.
+    const start = (controllerStarts += 1);
+    const fallback = (task: Readonly<{ taskId: string }>, url?: string) => {
+      const route = createContextSummaryFallbackRoute(task, url);
+      fallbacks.add(route);
+      return {
+        ...summaryRoute(task.taskId, start, route),
+        dispose: () => {
+          fallbacks.delete(route);
+          route.dispose();
+        },
+      };
+    };
     contextController.set(
       await createCodexContextController({
         ownerId: contextOwnerId,
@@ -148,9 +259,12 @@ export function createContextHost(ports: ContextHostPorts) {
         connect: connectContextSession,
         liveTask: (taskId) => owner.ref(taskId) !== null,
         summaryRoutes: {
-          retained: (task) => liveTaskRoutes.get(task.taskId) ?? null,
-          createFallback: createContextSummaryFallbackRoute,
-          recoverFallback: createContextSummaryFallbackRoute,
+          retained: (task) => {
+            const route = liveTaskRoutes.get(task.taskId);
+            return route ? summaryRoute(task.taskId, start, route) : null;
+          },
+          createFallback: fallback,
+          recoverFallback: fallback,
           forget: async (task) => {
             const ref = owner.ref(task.taskId);
             // A task that is gone keeps no address.
@@ -168,6 +282,15 @@ export function createContextHost(ports: ContextHostPorts) {
         },
       }),
     );
+  }
+
+  // The core that opened these pages is gone and its request for their end never
+  // comes. Its fence is not known to hold either, until the next one said so.
+  function forgetController(): void {
+    summaryFenceRecovery.set(null);
+    const pages = [...fallbacks];
+    fallbacks.clear();
+    disposeEach(pages);
   }
 
   function fenceRecovery(restored: ChatSessionRestored): SummaryFenceRecovery {
@@ -242,7 +365,12 @@ export function createContextHost(ports: ContextHostPorts) {
     controller: contextController,
     recovery: summaryFenceRecovery,
     routeB: routeBRuntime,
+    leftSummary,
     openRouteBTask,
+    fenceRecorded,
+    leaveContextStore,
+    contextOfClosedTask,
+    forgetController,
     initializeCodexContextController,
     reconcileContextAfterRestart,
     initializeRouteBRuntime,

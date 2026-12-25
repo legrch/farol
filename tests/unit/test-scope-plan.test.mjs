@@ -33,11 +33,18 @@ const selectedFiles = (plan) =>
   plan.suites.flatMap((suite) => suite.files ?? []);
 
 describe("source test scopes", () => {
-  it("runs the rest of a cloud shard after a red suite, never after a blocked one", () => {
-    expect(stopsScope("FAIL", false)).toBe(true);
-    expect(stopsScope("FAIL", true)).toBe(false);
-    expect(stopsScope("BLOCKED", true)).toBe(true);
-    expect(stopsScope("PASS", false)).toBe(false);
+  it("runs the rest after a red suite of the portable profile or of a shard, never after a blocked one", () => {
+    const portable = { portable: true };
+    expect(stopsScope("FAIL")).toBe(true);
+    expect(stopsScope("FAIL", { killed: false })).toBe(true);
+    expect(stopsScope("FAIL", portable)).toBe(false);
+    expect(stopsScope("FAIL", { ...portable, killed: true })).toBe(true);
+    expect(stopsScope("FAIL", { shard: true, killed: true })).toBe(false);
+    expect(stopsScope("BLOCKED", { ...portable, shard: true })).toBe(true);
+    expect(stopsScope("PASS", portable)).toBe(false);
+    // A run that went on is as red as one that stopped.
+    const report = { failed: 1, notRun: 0, blocked: 0, scopeErrors: [] };
+    expect(scopeStatus(report)).toBe("FAIL");
   });
   it("gives a test a path that starts nothing when Electron is not installed", () => {
     const { ELECTRON_OVERRIDE_DIST_PATH: replaced } = mainVitestConfig.test.env;
@@ -222,10 +229,10 @@ describe("source test scopes", () => {
     for (const file of unitIntegrationFiles)
       expect(classified.nodeUnit).toContain(file);
     expect(classified.goUnit).toContain(
-      "./modules/chat/app/services/lifecycle",
+      "./apps/engine/modules/chat/app/services/lifecycle",
     );
     expect(classified.goIntegration).toContain(
-      "./modules/chat/infra/repos/handoff",
+      "./apps/engine/modules/chat/infra/repos/handoff",
     );
   });
 

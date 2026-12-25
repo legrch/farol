@@ -94,9 +94,13 @@ describe("workspace host wiring in main", () => {
     expect(composition("startup")).toContain(
       "const driftSettled = await done.withdrawDriftedWorkspaceChecksAtLaunch();",
     );
+    // Once more for an engine started in place of a lost one.
     expect(
       everyStep().match(/withdrawDriftedWorkspaceChecksAtLaunch\(/g),
-    ).toHaveLength(1);
+    ).toHaveLength(2);
+    expect(composition("restart")).toContain(
+      "folders: () => done.withdrawDriftedWorkspaceChecksAtLaunch(),",
+    );
   });
 
   it("lets Quit look at the operations log without opening one", () => {

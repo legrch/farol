@@ -71,6 +71,7 @@ export const integrationUnitFiles = Object.freeze([
   "src/modules/computer/infra/native/readonly.test.ts",
   "src/modules/computer/infra/native/verification.test.ts",
   "src/modules/computer/infra/native/snapshot.test.ts",
+  "src/pkg/artifact-tree-digest/digest.test.ts",
   "src/pkg/lock/linux.test.ts",
   "src/pkg/lock/open.test.ts",
   "src/modules/release/infra/native/helper.test.ts",
@@ -167,14 +168,14 @@ export function classifyTests(files) {
     } else if (file.endsWith("_test.go")) {
       const directory = path.posix.dirname(file);
       if (
-        /^modules\/[^/]+\/(app|domain)(\/|$)/u.test(directory) ||
+        /^apps\/engine\/modules\/[^/]+\/(app|domain)(\/|$)/u.test(directory) ||
         directory === "pkg/ipc"
       ) {
         goUnit.add("./" + directory);
       } else if (directory.startsWith("resources/native/go/")) {
         goRelease.add("./" + directory.slice("resources/native/go/".length));
       } else if (
-        /^(boot|gen|modules|pkg|tests\/(native|fixtures|integration|engine)|transport)(\/|$)/u.test(
+        /^(apps\/engine|gen|pkg|tests\/(native|fixtures|integration|engine))(\/|$)/u.test(
           directory,
         )
       ) {
@@ -289,6 +290,8 @@ export function planTests(scope, files, only) {
       narrow(classified.renderer),
       "vitest.renderer.config.ts",
     );
+    // One file presses every command under every refusal: four minutes alone.
+    if (plan.at(-1)?.id === "renderer-unit") plan.at(-1).timeoutMs = 600000;
     if (narrow(nodeSelftests).length)
       plan.push({
         id: "node-git-cloud",
@@ -304,6 +307,7 @@ export function planTests(scope, files, only) {
         : classified.nodeUnit;
     vitest("node-" + scope, selected);
     vitest("renderer-unit", classified.renderer, "vitest.renderer.config.ts");
+    plan.at(-1).timeoutMs = 300000;
     go("go-unit", classified.goUnit);
   } else {
     // Native/compiler files can each take over a minute. Bound serial groups

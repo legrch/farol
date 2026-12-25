@@ -58,19 +58,31 @@ async function service(
 // A core that records each request and answers as told.
 function core(answer: () => SettingsReply | Promise<SettingsReply>) {
   let show: (state: SettingsDocumentState) => void = () => {};
+  let announce = () => {};
   let sequence = 0;
   const link = {
     change: vi.fn<SettingsLink["change"]>(async () => answer()),
     custody: vi.fn(async (): Promise<CustodyReply> => answer()),
-    follow: ((follower: typeof show) => {
+    settled: vi.fn(async () => true),
+    follow: ((follower: typeof show, told = () => {}) => {
       show = follower;
+      announce = told;
     }) as SettingsLink["follow"],
   };
   return {
     link,
+    announce: () => announce(),
     // Go shows the document as its own text.
-    show: ({ document, error }: { document?: object; error?: string }) =>
+    show: ({
+      document,
+      error,
+      ...said
+    }: { document?: object; error?: string } & Pick<
+      SettingsDocumentState,
+      "held" | "withheld"
+    >) =>
       show({
+        ...said,
         sequence: String(++sequence),
         served: "none",
         ...(document === undefined
@@ -152,6 +164,85 @@ describe("before the core runs", () => {
   });
 });
 
+describe("access that a change may have left", () => {
+  const open = (kind: string, input: object) => ({
+    kind,
+    now: at,
+    input: JSON.stringify(input),
+  });
+  async function withheld(...changes: ReturnType<typeof open>[]) {
+    const h = await attached(undefined, { unanswered: () => changes });
+    const document = guidedSettingsFixture();
+    const [folder] = document.computer.workspaces;
+    folder!.access = "write";
+    h.show({ document, withheld: true });
+    return { ...h, document };
+  }
+  const { workspaceId, label } =
+    guidedSettingsFixture().computer.workspaces[0]!;
+
+  it("is said before what asks for a restart, which would give it back", async () => {
+    const h = await withheld();
+    h.show({
+      document: h.document,
+      held: "SETTINGS_SAVED_ACCESS_HELD",
+      withheld: true,
+    });
+    expect(h.view.snapshot()).toMatchObject({
+      accessHeld: "SETTINGS_CHANGE_NOT_SAVED",
+    });
+    h.show({ document: h.document, held: "SETTINGS_SAVED_ACCESS_HELD" });
+    expect(h.view.snapshot()).toMatchObject({
+      accessHeld: "SETTINGS_SAVED_ACCESS_HELD",
+    });
+  });
+
+  it.each([
+    ["a folder", [open("remove", { workspaceId })], "folder"],
+    [
+      "a folder that was to be read only before",
+      [
+        open("access", { workspaceId, access: "read" }),
+        open("remove", { workspaceId }),
+        open("access", { workspaceId, access: "read" }),
+      ],
+      "folder",
+    ],
+    [
+      "writing",
+      [
+        open("rename", { name: "a" }),
+        open("access", { workspaceId, access: "read" }),
+      ],
+      "writing",
+    ],
+  ])("names %s where that is all", async (_name, changes, allowed) => {
+    const h = await withheld(...changes);
+    expect(h.view.snapshot()).toMatchObject({
+      accessStays: { allowed, folder: label },
+    });
+    // Nothing is said once Go withholds nothing.
+    h.show({ document: h.document });
+    expect(h.view.snapshot()).not.toHaveProperty("accessStays");
+  });
+
+  it.each([
+    ["no change is known", []],
+    ["the folder is gone", [open("remove", { workspaceId: "gone" })]],
+    [
+      "another kind is among them",
+      [open("remove", { workspaceId }), open("commands", { commands: "none" })],
+    ],
+    ["it gave more", [open("access", { workspaceId, access: "write" })]],
+    ["it cannot be read", [{ kind: "remove", now: at, input: "{" }]],
+  ])("names nothing where %s", async (_name, changes) => {
+    const h = await withheld(...changes);
+    const snapshot = h.view.snapshot();
+    expect(snapshot).toMatchObject({ accessHeld: "SETTINGS_CHANGE_NOT_SAVED" });
+    expect(snapshot).not.toHaveProperty("accessStays");
+  });
+});
+
 describe("what Go answers", () => {
   it("is shown whole, and only what Go showed last", async () => {
     const h = await attached();
@@ -165,6 +256,15 @@ describe("what Go answers", () => {
     expect(h.view.snapshot()).toMatchObject({ status: "error" });
     h.show({ document: { schema: 99 } });
     expect(h.view.snapshot()).toMatchObject({ status: "error" });
+  });
+
+  it("asks Go for the settled state, and has none before a core", async () => {
+    const { view } = await service();
+    await expect(view.settled()).resolves.toBe(false);
+    const h = await attached();
+    h.link.settled.mockResolvedValueOnce(false);
+    await expect(h.view.settled()).resolves.toBe(false);
+    await expect(h.view.settled()).resolves.toBe(true);
   });
 
   it("is not replaced by reading the file once the core is attached", async () => {
@@ -181,6 +281,10 @@ describe("what Go answers", () => {
   it.each<[SettingsReply, string]>([
     [{ status: "refused", code: "WORKSPACE_NOT_FOUND" }, "WORKSPACE_NOT_FOUND"],
     [{ status: "refused", code: "SOMETHING_NEWER" }, "SETTINGS_UNAVAILABLE"],
+    [
+      { status: "refused", code: "SETTINGS_WRITE_FAILED" },
+      "SETTINGS_NOT_SAVED",
+    ],
     [{ status: "unknown" }, "SETTINGS_WRITE_FAILED"],
     [
       { status: "unknown", code: "SETTINGS_INPUT_INVALID" },
@@ -231,6 +335,11 @@ describe("what Go answers", () => {
       "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
     ],
     [{ status: "unknown" }, "attach", "SETTINGS_WRITE_FAILED"],
+    [
+      { status: "refused", code: "SETTINGS_WRITE_FAILED" },
+      "settle",
+      "SETTINGS_NOT_SAVED",
+    ],
   ])(
     "reads the key owner's %j to %s as %s, asked once",
     async (reply, call, error) => {
@@ -265,6 +374,55 @@ describe("what Go answers", () => {
   });
 });
 
+describe("the link of a core started in place of a lost one", () => {
+  const revised = (revision: number) => ({
+    ...guidedSettingsFixture(),
+    revision,
+  });
+
+  it("is asked and shown from then on, and the old one no more", async () => {
+    const h = await service();
+    const old = core(() => done);
+    const announced = vi.fn();
+    h.view.attachDocuments(old.link, announced);
+    old.show({ document: revised(3) });
+    const next = core(() => done);
+    const told = vi.fn();
+    await h.view.replaceDocuments(next.link, told);
+    // Until the new core shows its own, the last document stays.
+    expect(shown(h.view).revision).toBe(3);
+    next.show({ document: revised(5) });
+    next.announce();
+    old.show({ document: revised(9) });
+    old.announce();
+    expect(shown(h.view).revision).toBe(5);
+    expect(announced).not.toHaveBeenCalled();
+    expect(told).toHaveBeenCalledOnce();
+    await h.view.updateGeneral({});
+    expect(old.link.change).not.toHaveBeenCalled();
+    expect(next.link.change).toHaveBeenCalledOnce();
+  });
+
+  it("leaves a change under way unknown and never sends it again", async () => {
+    let answer!: (reply: SettingsReply) => void;
+    const h = await attached(
+      () => new Promise<SettingsReply>((resolve) => (answer = resolve)),
+    );
+    const change = h.view.updateGeneral({});
+    await vi.waitFor(() => expect(h.link.change).toHaveBeenCalled());
+    const next = core(() => done);
+    const replaced = h.view.replaceDocuments(next.link);
+    answer({ status: "unknown" });
+    await expect(change).resolves.toMatchObject({
+      ok: false,
+      error: "SETTINGS_WRITE_FAILED",
+    });
+    await replaced;
+    expect(next.link.change).not.toHaveBeenCalled();
+    expect(h.link.change).toHaveBeenCalledOnce();
+  });
+});
+
 describe("the requests", () => {
   it.each<
     [string, (s: ProductConfigurationService) => Promise<unknown>, object]
@@ -290,6 +448,11 @@ describe("the requests", () => {
       "codexHostFailure",
       (s) => s.recordCodexHostFailure("f"),
       { failure: "f" },
+    ],
+    [
+      "codexHostFailure",
+      (s) => s.recordCodexHostFailure("unsupported", "0.177.4"),
+      { failure: "unsupported", version: "0.177.4" },
     ],
     ["visitStep", (s) => s.markSetupVisited("verify"), { step: "verify" }],
   ])("asks Go for %s", async (kind, ask, input) => {

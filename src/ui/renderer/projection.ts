@@ -1,10 +1,12 @@
 import type { z } from "zod";
 import { shellGeometry } from "../../pkg/shell-layout/geometry";
+import { engineDown } from "../../pkg/ipc/runtime";
 import type { BootstrapProjectionSchema } from "../../../apps/desktop/renderer/snapshot";
 import {
   canGoBack,
   canGoForward,
   currentDestination,
+  reduceHistory,
   type History,
 } from "../../../apps/desktop/renderer/history";
 import { browserPresentationAllowed } from "./command-eligibility";
@@ -38,11 +40,13 @@ export function layoutArguments(
         ? "settings"
         : "activity",
     state.destination.taskId,
-    state.status !== "current" &&
-      !(
-        state.destination.area === "chatgpt" &&
-        browserPresentationAllowed(state)
-      ),
+    // The message of an engine that keeps stopping must not lie behind a page.
+    state.engine === "stopped" ||
+      (state.status !== "current" &&
+        !(
+          state.destination.area === "chatgpt" &&
+          browserPresentationAllowed(state)
+        )),
     false,
     sidebar,
     state.overlay === "none"
@@ -71,6 +75,46 @@ export function launchDestination(launch: LaunchPage): Partial<Destination> {
 /** Incomplete setup always starts at Welcome. */
 export function welcomeDestination(current: Destination): Destination {
   return { ...current, area: "setup", page: "general", setupStep: "overview" };
+}
+
+/**
+ * The chat to show instead of the shown one, which these tasks no longer hold:
+ * the first of them, as main selects. Null while the shown one stays, as a chat
+ * the owner closed here does: its page says how the close ended.
+ */
+export function selectionAfter(
+  state: WindowSnapshot,
+  tasks: WindowSnapshot["tasks"],
+): string | null {
+  const shown = state.destination.taskId;
+  const holds = (list: WindowSnapshot["tasks"]) =>
+    list.tasks.some((task) => task.taskId === shown);
+  const close = state.intents[`close:${shown}`];
+  if (close && close.state !== "refused") return null;
+  return holds(state.tasks) && !holds(tasks) ? mainSelects(tasks) : null;
+}
+
+/** The chat main selects in place of one these tasks do not hold. */
+function mainSelects(tasks: WindowSnapshot["tasks"]): string {
+  return tasks.tasks[0]?.taskId ?? "";
+}
+
+/**
+ * History travel that lands on a chat the tasks no longer hold, shown as the one
+ * main selects and kept so in that entry.
+ */
+export function withoutGoneTask(
+  history: History,
+  tasks: WindowSnapshot["tasks"],
+): History {
+  const destination = currentDestination(history);
+  const { taskId } = destination;
+  if (taskId === "" || tasks.tasks.some((task) => task.taskId === taskId))
+    return history;
+  return reduceHistory(history, {
+    kind: "replace",
+    destination: { ...destination, taskId: mainSelects(tasks) },
+  });
 }
 
 /** The window state published when navigation pushes a new destination. */
@@ -133,6 +177,10 @@ export function bootstrapPatch(input: {
       sourceDirty: data.build.sourceDirty,
     },
     runtime: data.runtimeState,
+    connectionRuntime: data.connectionRuntime,
+    ...(data.engine
+      ? { engine: data.engine, engineRestarts: data.engineRestarts ?? 0 }
+      : {}),
     window:
       state.window === input.windowAtStart ? data.windowState : state.window,
   };
@@ -145,7 +193,8 @@ export function startupStatus(
 ): "stale" | "current" {
   return overflow ||
     state.configuration?.status !== "ready" ||
-    state.runtime !== "ready"
+    state.runtime !== "ready" ||
+    engineDown(state.engine)
     ? "stale"
     : "current";
 }

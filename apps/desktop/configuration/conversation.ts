@@ -39,7 +39,6 @@ export type ConversationPorts = Pick<
   | "goReadonlyConversation"
   | "setGoReadonlyConversation"
   | "pendingChatGptReadonlyTask"
-  | "pendingChatGptAttachmentTask"
   | "recoverableChatGptTask"
   | "setRecoverableChatGptTask"
   | "recoverableChatGptObservationPersisted"
@@ -68,7 +67,6 @@ export function createChatgptConversation(ports: ConversationPorts) {
     goReadonlyConversation,
     setGoReadonlyConversation,
     pendingChatGptReadonlyTask,
-    pendingChatGptAttachmentTask,
     recoverableChatGptTask,
     setRecoverableChatGptTask,
     recoverableChatGptObservationPersisted,
@@ -101,7 +99,6 @@ export function createChatgptConversation(ports: ConversationPorts) {
           goReadonlyConversation() ||
           desktopAdmission.occupied("chatgpt-task") ||
           pendingChatGptReadonlyTask() ||
-          pendingChatGptAttachmentTask() ||
           recoverableChatGptTask() ||
           snapshot.settings.setup.chatgpt.outcomeUnknown ||
           desktopAdmission.installedUpdateAdmission ||
@@ -335,7 +332,7 @@ export function createChatgptConversation(ports: ConversationPorts) {
         if (desktopAdmission.occupied("chatgpt-task")) {
           return configurationFailure("CHATGPT_TASK_IN_PROGRESS");
         }
-        if (pendingChatGptReadonlyTask() || pendingChatGptAttachmentTask()) {
+        if (pendingChatGptReadonlyTask()) {
           return configurationFailure("CHATGPT_TASK_PREVIEW_PENDING");
         }
         const snapshot = configuration()!.snapshot();

@@ -6,11 +6,12 @@ function fixture() {
   const flags = {
     chatGptReadonlyTask: false,
     directChatStart: false,
-    chatGptAttachmentTask: false,
     workspaceEdit: false,
     codexAgent: false,
     hostCheck: false,
     connectorStart: false,
+    engineRestart: false,
+    engineDown: false,
   };
   const pending = Object.fromEntries(
     Object.keys(flags).map((key) => [
@@ -19,6 +20,7 @@ function fixture() {
     ]),
   ) as DesktopPendingWork;
   const told: object[] = [];
+  const hurried = { count: 0 };
   const leave = vi.fn(async () => undefined);
   const facts = {
     // What a push made at this moment would say.
@@ -35,11 +37,33 @@ function fixture() {
       leave,
     })),
   };
-  const admission: DesktopAdmission = new DesktopAdmission(pending, facts);
-  return { admission, flags, facts, told, leave };
+  const admission: DesktopAdmission = new DesktopAdmission(
+    pending,
+    facts,
+    () => {
+      hurried.count += 1;
+      return () => {
+        hurried.count -= 1;
+      };
+    },
+  );
+  return { admission, flags, facts, told, leave, hurried };
 }
 
 describe("DesktopAdmission", () => {
+  it("hurries slow effects for an update until it is released, and for Quit for good", () => {
+    const { admission, hurried } = fixture();
+    const update = admission.enterUpdate()!;
+    expect(admission.enterUpdate()).toBeNull();
+    expect(hurried.count).toBe(1);
+    update.release();
+    update.release();
+    expect(hurried.count).toBe(0);
+    admission.beginQuit();
+    admission.enterUpdate()!.release();
+    expect(hurried.count).toBe(1);
+  });
+
   it("keeps Quit latched after its original update preparation releases", () => {
     const { admission } = fixture();
     admission.beginQuit();
@@ -118,10 +142,10 @@ describe("DesktopAdmission", () => {
   it.each([
     "chatGptReadonlyTask",
     "directChatStart",
-    "chatGptAttachmentTask",
     "workspaceEdit",
     "codexAgent",
     "hostCheck",
+    "engineRestart",
   ] as const)("prioritizes pending %s over connector activity", (key) => {
     const { admission, flags } = fixture();
     flags[key] = true;
@@ -129,6 +153,35 @@ describe("DesktopAdmission", () => {
     expect(admission.updateBlocker(true)).toBe("UPDATE_WORK_PENDING");
     flags[key] = false;
     expect(admission.updateBlocker(true)).toBe("UPDATE_CONNECTOR_ACTIVE");
+  });
+
+  it("is closed while the engine is not there, which is no leaving", () => {
+    const { admission, flags } = fixture();
+    expect(admission.closed()).toBe(false);
+    flags.engineDown = true;
+    expect(admission.closed()).toBe(true);
+    expect(admission.acquire("chatgpt-task")).toBeNull();
+    expect(admission.leaving()).toBe(false);
+    // It blocks no update by itself; Go, which an update has to hold, does.
+    expect(admission.updateBlocker(true)).toBeNull();
+    flags.engineDown = false;
+    expect(admission.closed()).toBe(false);
+    admission.beginQuit();
+    expect(admission.leaving()).toBe(true);
+    expect(admission.engineDown()).toBe(false);
+  });
+
+  it("is working while a request or a piece of work it admitted is open", async () => {
+    const { admission } = fixture();
+    expect(admission.working()).toBe(false);
+    const work = admission.acquire("chatgpt-task")!;
+    expect(admission.working()).toBe(true);
+    work.release();
+    expect(admission.working()).toBe(false);
+    await admission.withConfigurationRequest(async () => {
+      expect(admission.working()).toBe(true);
+    });
+    expect(admission.working()).toBe(false);
   });
 
   it.each(["chatgpt-task", "workspace-mutation", "codex-host-task"] as const)(

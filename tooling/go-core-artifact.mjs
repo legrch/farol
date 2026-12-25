@@ -51,7 +51,7 @@ export function declarationFromBuiltCore(built, identity) {
   if (
     !built ||
     built.inputExact !== true ||
-    built.entry !== "./cmd/farol" ||
+    built.entry !== "./apps/engine/cmd/farol" ||
     built.goVersion !== "go1.27.3" ||
     built.cgoEnabled !== false ||
     built.trimpath !== true ||

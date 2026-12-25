@@ -13,6 +13,21 @@ export type CredentialRecovery = Readonly<{
   tunnelId: string | null;
 }>;
 
+/**
+ * The fence of a key change and nothing else that is unknown. Whoever raised it
+ * may be gone; Go takes a new key over it by the same rule (`CredentialFenced`).
+ */
+export function credentialFenced(settings: ProductSettings): boolean {
+  const held = settings.connectors.secureMcp;
+  return (
+    settings.setup.connect.outcomeUnknown &&
+    held.appVerificationPending !== true &&
+    held.runtime === null &&
+    held.challenge === null &&
+    held.attachment === null
+  );
+}
+
 /** An external app check never implies an uncertain credential or helper write. */
 export function connectorRuntimeUncertain(settings: ProductSettings): boolean {
   return (

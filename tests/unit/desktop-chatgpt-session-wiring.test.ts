@@ -52,7 +52,6 @@ describe("ChatGPT session wiring in main", () => {
       "chatGptRoute",
       "goReadonlyConversation",
       "directChatStart",
-      "window",
     ] as const) {
       expect(body).toContain(` ${name}: ports.${name},`);
       expect(lent).toContain(lends(name));
@@ -88,16 +87,6 @@ describe("ChatGPT session wiring in main", () => {
     }
   });
 
-  it("opens the real dialog and reads the real environment", async () => {
-    const { body, lent } = await factoryBody();
-    expect(body).toContain("showOpenDialog: ports.showOpenDialog,");
-    expect(body).toContain("env: ports.env,");
-    expect(lent).toContain(
-      "showOpenDialog: (owner, options) => dialog.showOpenDialog(owner, options),",
-    );
-    expect(lent).toContain("env: process.env,");
-  });
-
   it("keeps only thin wrappers, each reaching the one lazily built instance", async () => {
     const { owner } = await factoryBody();
     const flatOwner = owner.replace(/\s+/g, " ");
@@ -105,10 +94,8 @@ describe("ChatGPT session wiring in main", () => {
       "conversationState()",
       "admissionFailure()",
       "continuity()",
-      "preSubmitObservation(code)",
       "retain(...task)",
       "journalObservation(result)",
-      "selectedAttachmentPaths()",
     ])
       expect(flatOwner).toContain(`{ return chatGptSession().${call}; }`);
     // Each keeps the name main binds, over that call.
@@ -116,10 +103,8 @@ describe("ChatGPT session wiring in main", () => {
       ["chatGptConversationState", "conversationState"],
       ["chatGptConversationAdmissionFailure", "admissionFailure"],
       ["chatGptConversationContinuity", "continuity"],
-      ["chatGptAppPreSubmitObservation", "preSubmitObservation"],
       ["retainChatGptConversation", "retain"],
       ["chatGptJournalObservation", "journalObservation"],
-      ["selectedChatGptAttachmentPaths", "selectedAttachmentPaths"],
     ]) {
       const at = flatOwner.indexOf(` ${name}(`);
       expect(at, name).toBeGreaterThanOrEqual(0);
@@ -142,15 +127,18 @@ describe("ChatGPT session wiring in main", () => {
     );
     // Startup recovery writes each owner through its own setter: a swapped or
     // dropped mapping would publish state to the wrong owner.
-    for (const [setter, member] of [
-      ["setRecoverableTask", "task"],
-      ["setObservationPersisted", "observationPersisted"],
+    // Neither does once the recovery was given up on.
+    for (const [setter, value, member] of [
+      ["setRecoverableTask", "task", "task"],
+      ["setObservationPersisted", "persisted", "observationPersisted"],
     ])
-      expect(recovery).toContain(` ${setter}: cells.recovery.${member}.set,`);
+      expect(recovery).toContain(
+        ` ${setter}: (${value}) => { current(); cells.recovery.${member}.set(${value}); },`,
+      );
     // Go recovers both kinds of journal, each told how this start began.
     for (const deep of [false, true])
       expect(recovery).toContain(
-        `recoveredOperations(done.operationLedger, ${deep}, freshStartup)`,
+        `recoveredOperations(reads.ledger, ${deep}, freshStartup)`,
       );
     expect(recovery).toContain(
       "publishDeepTests(deepTests, { setTests: cells.recovery.deepTests.set, setReady: cells.recovery.deepTestsReady.set, });",
@@ -161,7 +149,11 @@ describe("ChatGPT session wiring in main", () => {
     );
     // Go alone reads the retained conversation, with the fixture's origin.
     expect(recovery).toContain(
-      "const retainedUrl = await done.retainedConversation.recover(e2eChatGptOrigin);",
+      "const retainedUrl = await reads.conversation.recover( cells.chat.e2eOrigin.get(), );",
+    );
+    // Startup asks both reads of the owners this run holds.
+    expect(recovery).toContain(
+      "recoverEngineRecords( base, done, { ledger: done.operationLedger, conversation: done.retainedConversation, }, admission, configuration, proceed, );",
     );
     expect(recovery).toContain(
       "const chatGptInitialUrl = retainedUrl ?? chatGptUrl;",
@@ -171,8 +163,6 @@ describe("ChatGPT session wiring in main", () => {
       "chatGptConversationAdmissionFailure",
       "retainChatGptConversation",
       "chatGptJournalObservation",
-      "chatGptAppPreSubmitObservation",
-      "selectedChatGptAttachmentPaths",
     ]) {
       expect(composition("configuration").replace(/\s+/g, " ")).toContain(
         ` ${lent}: done.${lent},`,

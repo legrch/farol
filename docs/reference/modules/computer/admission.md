@@ -1,18 +1,18 @@
 # Computer selected-owner peer adapters
 
 Status: Computer-owned source adapter only. This slice starts from pinned
-dependency-only UNACCEPTED 94c2beb1e81a08f7f36656d88fb4a59885ea5992;
-accepted integration remains acb131d9e7d483296d4edac262cf881cddfb91bb.
-Chat/Task admission and Computer authority/lease/discovery dependencies are not
-production acceptance. There is no normal app registration, authority producer,
-real Chat/Task owner, persistence adapter, package or installed G1 qualification
-in this slice. Active TS/Python routes remain authoritative.
+dependency-only UNACCEPTED 94c2beb1e81a08f7f36656d88fb4a59885ea5992; accepted
+integration remains acb131d9e7d483296d4edac262cf881cddfb91bb. Chat/Task
+admission and Computer authority/lease/discovery dependencies are not production
+acceptance. There is no normal app registration, authority producer, real
+Chat/Task owner, persistence adapter, package or installed G1 qualification in
+this slice.
 
 ## Published owners and consumer mapping
 
 infra/peer/admission.NewChat accepts only the concrete published
-modules/chat/contracts/admission.Current for one ordinary model turn.
-NewTask accepts only modules/task/contracts/admission.Contract for one
+apps/engine/modules/chat/contracts/admission.Current for one ordinary model turn.
+NewTask accepts only apps/engine/modules/task/contracts/admission.Contract for one
 delegated coding task. Both implement Computer's existing
 peer.CurrentTaskAdmission; their private interfaces support labelled injected
 contract doubles in tests, not additional production constructors.
@@ -76,13 +76,13 @@ A constructor or new request cannot extend an old operation's fixed deadline.
 Turn/call/body generation correlation still belongs to the actual owning route;
 the peer's membership projection is not per-call dispatch permission.
 
-The current Core desktop.ReadMethod accepts a preconstructed Computer contract.
-Registering a contract with one fixed lease for an entire connection would reuse
-one operation's admission/deadline. Core must supply operation-owned construction
-after parsing and trusted owner selection, preserving its existing schema and
-response mapping. It must also validate the active owning call's turn/generation/
-CallID; a response echo matching request IDs is correlation, not owner proof.
-This slice does not modify that common method or introduce a competing wire.
+Each typed call of `apps/engine/modules/computer/rpc/workspace` asks a factory for the
+contract of its operation. Registering a contract with one fixed lease for an
+entire connection would reuse one operation's admission/deadline. Core must
+supply operation-owned construction after parsing and trusted owner selection,
+preserving its existing schema and response mapping. It must also validate the
+active owning call's turn/generation/CallID; a response echo matching request
+IDs is correlation, not owner proof. This slice introduces no competing wire.
 
 Order remains native Computer qualification -> Computer snapshot gate ->
 synchronous published Chat/Task owner gate -> pure inspection/disclosure.

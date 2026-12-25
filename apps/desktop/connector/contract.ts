@@ -7,7 +7,7 @@ import { identityBoundWorkspaces } from "../host/workspaces";
 import { COMPUTER_TASK_GRANT_LIFETIME_MS } from "../../../src/modules/computer/infra/repo/settings";
 import { resolveOwnerTaskModel } from "../configuration/owner";
 
-const AUTHORITY_LIFETIME_MS = COMPUTER_TASK_GRANT_LIFETIME_MS;
+export const AUTHORITY_LIFETIME_MS = COMPUTER_TASK_GRANT_LIFETIME_MS;
 
 // The saved task route as the update drain opens it: the pinned host and the
 // grant its reader is confined to.

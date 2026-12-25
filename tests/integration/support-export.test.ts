@@ -1,6 +1,8 @@
 // The support report over the real core: the desktop's own command, a real
 // `farol serve` that reads its log and its settings, and the file it writes.
+import type { ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
+import { once } from "node:events";
 import fs from "node:fs/promises";
 import { realpathSync } from "node:fs";
 import os from "node:os";
@@ -28,6 +30,8 @@ import { OperationsStore } from "../../apps/desktop/operations/store";
 import { openAdmission } from "../support/desktop-admission";
 import { goCoreExecutable, RuledConfigurationService } from "../support/rules";
 import { scriptedSupportPorts } from "../support/support-configuration-ports";
+import { supportHostFacts } from "../../apps/desktop/configuration/facts";
+import { SecureMcpConnectorRuntime } from "../../apps/desktop/connector/remote";
 import { SYNTHETIC_ROOT_IDENTITY } from "../fixtures/root-identity";
 
 const roots: string[] = [];
@@ -109,6 +113,7 @@ type Core = "running" | "none" | "gone";
 async function scene(
   core: Core = "running",
   held: "read" | "unreadable" | "absent" = "read",
+  hostFacts: () => object = () => ({}),
 ) {
   const root = realpathSync(
     await fs.mkdtemp(path.join(os.tmpdir(), "farol-support-export-")),
@@ -135,6 +140,8 @@ async function scene(
   const store = new OperationsStore(() => configuration.core!.client);
   stores.push(store);
   const sent: SupportExportRequest[] = [];
+  // Stands before the request to the running core is written.
+  const hooks: { exporting?: () => void } = {};
   const bundle = await bundled(root);
   const chosen = { target: path.join(root, "Farol-Support.json") };
   const handler = createConfigurationSupport(
@@ -150,6 +157,7 @@ async function scene(
           : {
               exportSupport: (body) => {
                 sent.push(body);
+                hooks.exporting?.();
                 return exportSupport(configuration.core!.client, body);
               },
             },
@@ -163,6 +171,7 @@ async function scene(
       productAgentCapabilityAvailable: () => false,
       routeBRuntime: () => null,
       taskSurfaceFailures: new Map(),
+      hostFacts,
     }),
   );
   // The window's command through every guard main has on its way.
@@ -181,11 +190,12 @@ async function scene(
     desktopAdmission: openAdmission({
       chatGptReadonlyTask: () => false,
       directChatStart: () => false,
-      chatGptAttachmentTask: () => false,
       workspaceEdit: () => false,
       codexAgent: () => false,
       hostCheck: () => false,
       connectorStart: () => false,
+      engineRestart: () => false,
+      engineDown: () => false,
     }),
     deliverConfigurationReply: dispatch.deliverConfigurationReply,
     configureAdmittedProduct: dispatch.configureAdmittedProduct,
@@ -195,7 +205,17 @@ async function scene(
     const content = await fs.readFile(chosen.target);
     return { content, report: JSON.parse(content.toString("utf8")) };
   };
-  return { root, configuration, store, sent, chosen, bundle, run, written };
+  return {
+    root,
+    configuration,
+    store,
+    sent,
+    hooks,
+    chosen,
+    bundle,
+    run,
+    written,
+  };
 }
 
 async function addWorkspace(
@@ -379,6 +399,78 @@ describe("content-free support export", () => {
     expect(content.toString("utf8")).not.toContain(workspace.workspaceId);
   });
 
+  // What ended, and on what, is in no log where the engine is gone.
+  it.each(["running", "none"] as const)(
+    "says what ended and what it runs on, with a core %s",
+    async (core) => {
+      const facts = {
+        osVersion: "15.1.0",
+        engineSha256: "d".repeat(64),
+        update: { phase: "failed", code: "UPDATE_NETWORK_FAILURE" },
+        tunnel: {
+          current: false,
+          wasRunning: true,
+          unresolved: true,
+          exited: true,
+          exitCode: 1,
+        },
+        ends: [
+          {
+            at: "2026-12-23T10:00:00.000Z",
+            source: "go-backend",
+            phase: "active",
+            event: "child-close",
+            code: "backend_child_closed",
+            state: "observed",
+            signal: "SIGKILL",
+            forced: false,
+          },
+        ],
+      };
+      const s = await scene(core, "read", () => facts);
+      expect(await s.run()).toMatchObject({ ok: true });
+      const { report } = await s.written();
+      expect(report).toMatchObject({
+        system: { osVersion: facts.osVersion },
+        engine: { sha256: facts.engineSha256 },
+        update: facts.update,
+        tunnel: facts.tunnel,
+        ends: facts.ends,
+      });
+    },
+  );
+
+  it("does not say running of the tunnel of a core that is gone", async () => {
+    // As the desktop keeps it: the dead core's last observation still stands.
+    const link = {
+      tunnel: {} as never,
+      connection: { seen: { running: true, unresolved: false } as never },
+      backendAvailable: false,
+    };
+    const tunnel = new SecureMcpConnectorRuntime(
+      { root: "/r", homePath: "/h", tempPath: "/t" },
+      { core: () => link },
+    );
+    const s = await scene("gone", "read", () =>
+      supportHostFacts({
+        systemVersion: () => undefined,
+        engine: () => {
+          throw new Error("undeclared");
+        },
+        update: () => ({ phase: "unavailable" }) as never,
+        tunnel: () => tunnel.lastKnown(),
+        ends: () => [],
+      }),
+    );
+    expect(await s.run()).toMatchObject({ ok: true });
+    const { report } = await s.written();
+    expect((report as { tunnel?: unknown }).tunnel).toEqual({
+      current: false,
+      wasRunning: true,
+      unresolved: false,
+    });
+  });
+
   it("names a removed folder's operations as unknown, whatever the desktop queued", async () => {
     const s = await scene();
     const workspace = await addWorkspace(
@@ -515,6 +607,60 @@ describe("content-free support export", () => {
       expect(s.sent).toHaveLength(core === "running" ? 2 : 1);
     },
   );
+
+  // The process of the running core, to end it as a crash would.
+  const engineProcess = (configuration: RuledConfigurationService) =>
+    (configuration.core!.client as unknown as { child: ChildProcess }).child;
+
+  it("gives a file through the one-shot run after the engine process died", async () => {
+    const s = await scene();
+    const child = engineProcess(s.configuration);
+    const closed = once(child, "close");
+    child.kill("SIGKILL");
+    await closed;
+
+    expect(await s.run()).toMatchObject({
+      ok: true,
+      evidence: { kind: "support.exported", withoutCore: true },
+    });
+
+    const { report } = await s.written();
+    expect(report).toMatchObject({
+      build: buildIdentity,
+      operations: { readIncomplete: true },
+    });
+    expect(s.sent).toHaveLength(2);
+  });
+
+  it("leaves the answer unknown when the engine dies with the export request, and the next save writes", async () => {
+    const s = await scene();
+    const child = engineProcess(s.configuration);
+    // Stopped before the request is written and killed after: the request is
+    // sent, and no answer to it can have been given. No race decides this.
+    s.hooks.exporting = () => {
+      child.kill("SIGSTOP");
+      setImmediate(() => child.kill("SIGKILL"));
+    };
+
+    expect(await s.run()).toMatchObject({
+      ok: false,
+      error: "SUPPORT_EXPORT_OUTCOME_UNKNOWN",
+    });
+    // Nothing was run a second time and nothing was written.
+    expect(s.sent).toHaveLength(1);
+    await expect(fs.access(s.chosen.target)).rejects.toThrow("ENOENT");
+
+    expect(await s.run()).toMatchObject({
+      ok: true,
+      evidence: { kind: "support.exported", withoutCore: true },
+    });
+    const { content, report } = await s.written();
+    expect(report).toMatchObject({ build: buildIdentity });
+    expect((await fs.stat(s.chosen.target)).mode & 0o777).toBe(0o600);
+    expect(content.toString("utf8")).toBe(
+      `${JSON.stringify(report, null, 2)}\n`,
+    );
+  }, 90_000);
 
   it("keeps the writer's refusals and starts nothing that fails the recheck", async () => {
     const s = await scene("none");

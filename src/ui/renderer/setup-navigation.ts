@@ -39,24 +39,36 @@ export function setupChecklist(
         inputsChanged && (step === "connection" || step === "attachment"),
         local,
       );
-      allGatesAllowed = allGatesAllowed && check.allowed;
+      // A page signed out after setup is said in its step, with Sign in; it
+      // does not undo the setup.
+      const allowed = check.allowed || (completed && step === "signin");
+      allGatesAllowed = allGatesAllowed && allowed;
       // A live chooser/save can block commands without invalidating a receipt.
       // Live health cannot retain verification through UNKNOWN or stale evidence.
+      // A saved runtime that does not run verifies nothing about the connection,
+      // whatever was confirmed over it.
+      const idle =
+        (step === "connection" || step === "attachment") &&
+        snapshot.connectionRuntime !== "running";
       const verified =
-        check.allowed ||
-        // A read-only recheck reports its own outcome in Activity. It cannot
-        // revoke a still-current attachment merely by waiting or refusing.
-        (step === "attachment" &&
-          confirmed[step] &&
-          check.state === "refused" &&
-          !inputsChanged &&
-          settings?.connectors.secureMcp.challenge === null &&
-          [...Object.values(snapshot.intents), ...local].some((intent) =>
-            /^settings:connector\.verify-app:[a-f0-9]{64}$/u.test(intent.id),
-          )) ||
-        (check.state === "pending" &&
-          confirmed[step] &&
-          !(inputsChanged && (step === "connection" || step === "attachment")));
+        !idle &&
+        (allowed ||
+          // A read-only recheck reports its own outcome in Activity. It cannot
+          // revoke a still-current attachment merely by waiting or refusing.
+          (step === "attachment" &&
+            confirmed[step] &&
+            check.state === "refused" &&
+            !inputsChanged &&
+            settings?.connectors.secureMcp.challenge === null &&
+            [...Object.values(snapshot.intents), ...local].some((intent) =>
+              /^settings:connector\.verify-app:[a-f0-9]{64}$/u.test(intent.id),
+            )) ||
+          (check.state === "pending" &&
+            confirmed[step] &&
+            !(
+              inputsChanged &&
+              (step === "connection" || step === "attachment")
+            )));
       const liveState = verified
         ? "verified"
         : check.state === "pending"

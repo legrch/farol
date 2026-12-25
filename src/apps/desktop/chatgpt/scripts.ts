@@ -118,19 +118,6 @@ export function collapseChatGptSidebarScript(): string {
   })()`;
 }
 
-export const toggleChatGptSidebarScript = `(() => {
-  const cancel = globalThis.__farolDefaultSidebarCollapse;
-  if (typeof cancel === "function") cancel();
-  const labels = new Set(["Close sidebar", "Collapse sidebar", "Hide sidebar",
-    "Open sidebar", "Show sidebar", "Expand sidebar", "Toggle sidebar"]);
-  const button = [...document.querySelectorAll("button[aria-label]")].find(
-    (candidate) => labels.has(candidate.getAttribute("aria-label")) &&
-      candidate.getClientRects().length > 0 && !candidate.disabled);
-  if (!button) return false;
-  button.click();
-  return true;
-})()`;
-
 // Connector checks must not inherit the owner's current conversation or model.
 // These probes intentionally inspect provider controls instead of trusting a
 // URL parameter or a saved ChatGPT preference as proof of the active mode.

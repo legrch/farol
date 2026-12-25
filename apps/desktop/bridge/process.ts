@@ -3,6 +3,7 @@ import {
   type NativeRefusalReason,
 } from "../renderer/native-refusal";
 import { BridgeError, type Client } from "./client.ts";
+import { neverWritten } from "./errors.ts";
 import type { ComputerCall } from "./computer.ts";
 import { frame } from "./frame.ts";
 import {
@@ -431,7 +432,9 @@ export class ConnectorProcessBridge {
       const raw = snapshot(
         await this.client.request(method, body as unknown as Json, {
           id: current.requestId,
-          timeoutMs: current.timeoutMs ?? 10000,
+          ...(current.timeoutMs === undefined
+            ? {}
+            : { timeoutMs: current.timeoutMs }),
           ...(kind === "read" ? {} : { operationId: effectOperationId! }),
         }),
       ) as unknown as Outcome;
@@ -528,6 +531,8 @@ export class ConnectorProcessBridge {
       } catch {
         code = "invalid_connector_process_response";
       }
+      if (neverWritten(error))
+        return failure(kind === "read" ? "unavailable" : "refused", code);
       return failure("unknown", code);
     }
   }

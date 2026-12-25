@@ -172,9 +172,11 @@ function fixture() {
       process: { env: {} },
       secureMcpConnectorRuntime: {
         isRunning: () => true,
+        getTunnelObservation: () => null,
         hasUnresolvedEffect: () => false,
       },
       desktopGoCore: {
+        backendAvailable: true,
         observeComputerConnectorVerification: readGo,
         expectComputerConnectorStatusCheck: vi.fn(async () => {}),
       },

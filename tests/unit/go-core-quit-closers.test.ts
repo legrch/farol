@@ -22,7 +22,10 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
 
 describe("actual Quit record composition flushes final operation observations", () => {
   function recording(shutdown?: () => Promise<boolean>) {
@@ -165,6 +168,28 @@ describe("Go core Quit dependency retains original closer promises", () => {
     expect(closeCore).toHaveBeenCalledTimes(1);
   });
 
+  it("does not start a core close where the dependent's deadline timer fires a millisecond early", async () => {
+    vi.useFakeTimers();
+    const armed = globalThis.setTimeout;
+    vi.stubGlobal("setTimeout", (run: () => void, ms = 0) =>
+      armed(run, ms > 1 ? ms - 1 : ms),
+    );
+    const deadlineAt = Date.now() + 1_000;
+    const closeCore = vi.fn(async () => undefined);
+    const closers = goCoreQuitClosers(
+      { name: "connector", close: () => new Promise<void>(() => {}) },
+      closeCore,
+      () => Date.now() < deadlineAt,
+      deadlineAt,
+    );
+    const refused = expect(closers[1]!.close()).rejects.toThrow(
+      "GO_CORE_QUIT_DEADLINE_EXPIRED",
+    );
+    await vi.advanceTimersByTimeAsync(1_000);
+    await refused;
+    expect(closeCore).not.toHaveBeenCalled();
+  });
+
   it("does not start a late core close after the dependent original Promise crosses the drain deadline", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(1_000_000);
@@ -267,7 +292,6 @@ describe("actual desktop Quit collection", () => {
       goCoreQuitClosers,
       desktopGoCore: core,
       installedUpdates: { close: async () => {} },
-      pendingChatGptAttachmentTask: null,
       activeCodexAgentCheck: null,
       activeProductAgentSession: null,
       persistedProductAgentExpiry: null,

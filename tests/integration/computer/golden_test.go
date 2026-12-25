@@ -3,14 +3,18 @@
 // Package computer_test holds the Go owners of the launch root to the rows the
 // TypeScript owners recorded before they were deleted. A row's
 // tree is what TypeScript leaves, so Go reads it here; the tree a call leaves
-// is compared byte for byte, so TypeScript reads what Go writes.
+// is compared byte for byte, so TypeScript reads what Go writes. Where Go
+// differs on purpose, testdata/<owner>.differs.json says why and what it
+// answers and leaves instead.
 package computer_test
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -21,15 +25,15 @@ import (
 	"testing"
 	"time"
 
-	service "github.com/legrch/farol/modules/computer/app/services/fence"
-	lifetimes "github.com/legrch/farol/modules/computer/app/services/lifecycle"
-	domain "github.com/legrch/farol/modules/computer/domain/fence"
-	proven "github.com/legrch/farol/modules/computer/domain/receipt"
-	files "github.com/legrch/farol/modules/computer/infra/repos/fence"
-	markers "github.com/legrch/farol/modules/computer/infra/repos/lifecycle"
-	receiptfiles "github.com/legrch/farol/modules/computer/infra/repos/receipt"
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/fence"
+	lifetimes "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
+	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
+	proven "github.com/legrch/farol/apps/engine/modules/computer/domain/receipt"
+	files "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
+	markers "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
+	receiptfiles "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/receipt"
 	"github.com/legrch/farol/pkg/ipc"
-	"github.com/legrch/farol/pkg/kernel/domain/failure"
 )
 
 type node struct {
@@ -50,6 +54,44 @@ type row struct {
 	Name    string   `json:"name"`
 	Tree    []node   `json:"tree"`
 	Scripts []script `json:"scripts"`
+}
+
+// difference is where Go answers a row otherwise than was recorded. Each of its
+// scripts stands for the recorded one with the same calls.
+type difference struct {
+	Name    string   `json:"name"`
+	Why     string   `json:"why"`
+	Scripts []script `json:"scripts"`
+}
+
+func decode(t *testing.T, name string, into any) {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("testdata", name))
+	if err == nil {
+		err = json.Unmarshal(raw, into)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// differences are those of one owner, by row and calls.
+func differences(t *testing.T, name string) map[string]script {
+	t.Helper()
+	var listed []difference
+	if _, err := os.Stat(filepath.Join("testdata", name+".differs.json")); err == nil {
+		decode(t, name+".differs.json", &listed)
+	}
+	found := map[string]script{}
+	for _, each := range listed {
+		if each.Why == "" {
+			t.Fatal("no reason for", each.Name)
+		}
+		for _, one := range each.Scripts {
+			found[fmt.Sprintf("%s %q", each.Name, one.Calls)] = one
+		}
+	}
+	return found
 }
 
 // owner answers one call on one launch root, remembering what its process would.
@@ -399,7 +441,7 @@ func receipt(t *testing.T, root string) owner {
 	}
 }
 
-// Go differs from the record in one thing on purpose: a fresh start takes back
+// Of every row, Go differs in one more thing on purpose: a fresh start takes back
 // the empty mutation directory of a holder that died, which the TypeScript left
 // in place with the fence shut.
 func reclaimed(calls [][]string, after []node) []node {
@@ -415,14 +457,10 @@ func TestGoOwnersAnswerAsTheTypeScriptRecorded(t *testing.T) {
 		"lifecycle": lifecycle,
 		"receipt":   receipt,
 	} {
-		raw, err := os.ReadFile(filepath.Join("testdata", name+".json"))
-		if err != nil {
-			t.Fatal(err)
-		}
 		var rows []row
-		if err := json.Unmarshal(raw, &rows); err != nil {
-			t.Fatal(err)
-		}
+		decode(t, name+".json", &rows)
+		differs := differences(t, name)
+		unused := maps.Clone(differs)
 		if len(rows) == 0 {
 			t.Fatal("no rows")
 		}
@@ -433,6 +471,8 @@ func TestGoOwnersAnswerAsTheTypeScriptRecorded(t *testing.T) {
 					t.Fatal(err)
 				}
 				for _, want := range each.Scripts {
+					key := fmt.Sprintf("%s %q", each.Name, want.Calls)
+					changed, listed := differs[key]
 					root, err := filepath.EvalSymlinks(t.TempDir())
 					if err == nil {
 						err = os.Chmod(root, 0o700)
@@ -445,6 +485,15 @@ func TestGoOwnersAnswerAsTheTypeScriptRecorded(t *testing.T) {
 					var answers []string
 					for _, one := range want.Calls {
 						answers = append(answers, call(one[0], one[1:]))
+					}
+					if listed {
+						slices.SortStableFunc(want.After, func(a, b node) int { return strings.Compare(a.Path, b.Path) })
+						slices.SortStableFunc(changed.After, func(a, b node) int { return strings.Compare(a.Path, b.Path) })
+						if reflect.DeepEqual(changed, want) {
+							t.Errorf("%q is listed and does not differ", want.Calls)
+						}
+						want = changed
+						delete(unused, key)
 					}
 					if !slices.Equal(answers, want.Answers) {
 						t.Errorf("%q\nanswers %q\n   want %q", want.Calls, answers, want.Answers)
@@ -462,6 +511,9 @@ func TestGoOwnersAnswerAsTheTypeScriptRecorded(t *testing.T) {
 					}
 				}
 			})
+		}
+		for key := range unused {
+			t.Errorf("%s: listed as different and not among the rows: %s", name, key)
 		}
 	}
 }

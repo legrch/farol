@@ -1,6 +1,3 @@
-import path from "node:path";
-import type { BrowserWindow, OpenDialogOptions } from "electron";
-import { z } from "zod";
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import type { ChatGptTaskJournalResult } from "../../../src/apps/desktop/chatgpt/record";
 import type { RetainedAnswer } from "../bridge/retained";
@@ -29,15 +26,9 @@ export type ChatGptSessionPorts<Failure> = Readonly<{
   chatGptRoute: () => Pick<ChatGptRoute, "currentConversationUrl"> | null;
   goReadonlyConversation: () => object | null;
   directChatStart: () => object | null;
-  window: () => BrowserWindow | null;
   activeDesktopIdentity: Readonly<{ chatGptPartition: string }>;
   buildIdentity: Readonly<{ buildId: string }>;
   configurationFailure: (error: ChatGptSessionFailureCode) => Failure;
-  showOpenDialog: (
-    window: BrowserWindow,
-    options: OpenDialogOptions,
-  ) => Promise<Readonly<{ canceled: boolean; filePaths: string[] }>>;
-  env: Readonly<Record<string, string | undefined>>;
 }>;
 
 export function createChatGptSession<Failure>(
@@ -48,12 +39,9 @@ export function createChatGptSession<Failure>(
     chatGptRoute,
     goReadonlyConversation,
     directChatStart,
-    window,
     activeDesktopIdentity,
     buildIdentity,
     configurationFailure,
-    showOpenDialog,
-    env,
   } = ports;
 
   function chatGptConversationState(): ReturnType<
@@ -145,51 +133,11 @@ export function createChatGptSession<Failure>(
       : { state: "unsupported" as const };
   }
 
-  async function selectedChatGptAttachmentPaths(): Promise<
-    readonly string[] | "cancelled" | "invalid"
-  > {
-    if (env.FAROL_E2E === "1") {
-      try {
-        const parsed = z
-          .array(z.string().refine((value) => path.isAbsolute(value)))
-          .min(1)
-          .max(4)
-          .safeParse(
-            JSON.parse(env.FAROL_E2E_ATTACHMENTS ?? "null") as unknown,
-          );
-        return parsed.success ? parsed.data : "invalid";
-      } catch {
-        return "invalid";
-      }
-    }
-    const owner = window();
-    if (!owner) return "invalid";
-    const selected = await showOpenDialog(owner, {
-      title: "Choose up to four attachments",
-      buttonLabel: "Review Attachments",
-      properties: ["openFile", "multiSelections"],
-      filters: [
-        {
-          name: "Supported images and documents",
-          extensions: ["png", "jpg", "jpeg", "webp", "pdf", "txt", "md"],
-        },
-      ],
-      securityScopedBookmarks: false,
-    });
-    if (selected.canceled) return "cancelled";
-    if (selected.filePaths.length < 1 || selected.filePaths.length > 4) {
-      return "invalid";
-    }
-    return selected.filePaths;
-  }
-
   return {
     conversationState: chatGptConversationState,
     admissionFailure: chatGptConversationAdmissionFailure,
     continuity: chatGptConversationContinuity,
-    preSubmitObservation: chatGptAppPreSubmitObservation,
     retain: retainChatGptConversation,
     journalObservation: chatGptJournalObservation,
-    selectedAttachmentPaths: selectedChatGptAttachmentPaths,
   };
 }

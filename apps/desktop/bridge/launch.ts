@@ -63,12 +63,16 @@ export interface NativeCoreLaunch {
   // The directory of the live tasks and the promotion lease. Given, the Go
   // task registry can be opened; the product does not give it.
   readonly stateDirectory?: string;
+  // Told while the started engine says that its start still reads.
+  readonly onStartReading?: () => void;
   // Produced by the independently verified packaged host. The private Go
   // decoder binds these bytes to this exact profile/build/host/child launch.
   readonly shellMetadata?: Uint8Array;
   readonly onLifecycleObservation?: (
     observation: BackendLifecycleObservation,
   ) => void;
+  // Fires when the start is no longer wanted; see StartAbandoned.
+  readonly abandon?: AbortSignal | undefined;
 }
 
 // Startup checks that need nothing but the launcher input. Their order

@@ -129,8 +129,11 @@ function boundPreview(snapshot: WindowSnapshot) {
 }
 function feedback(result: Intent, action: "Prepare" | "Discard"): string {
   if (result.state === "unknown") return UNKNOWN;
+  if (result.cancelled) return "Cancelled.";
   if (result.code === "CHATGPT_PROMPT_TOO_LARGE")
     return "The file and its context exceed the 8192-byte message limit. Choose a smaller text file.";
+  if (result.code === "CONNECTOR_STOP_REQUIRED")
+    return "Press Disconnect on Connect this Mac first, then choose the file again.";
   if (result.state !== "applied")
     return `${action} was refused. Check the current status before continuing.`;
   return action === "Discard"

@@ -3,9 +3,9 @@
 Status: source-only implementation in the `computer-write` writer based on full
 `829bb0fb368734daa14566b4cc3b1f25019a9036` (unaccepted dependency). No root
 registration, common schema/generated change, durable journal implementation,
-TS/Python executor retirement, package, installation or live qualification is
-included. Lead owns canonical native/race/aggregate checks, cumulative review,
-commit and integration. Existing refused/unknown operations remain frozen.
+package, installation or live qualification is included. Lead owns canonical
+native/race/aggregate checks, cumulative review, commit and integration.
+Existing refused/unknown operations remain frozen.
 
 ## Selected execution and durable intent
 
@@ -84,6 +84,19 @@ are preserved. Result bytes are bounded. The app validates receipt kind/path,
 preimage hash, replacement bounds and SHA shapes; the native producer computes the
 actual pre/post digest and final observation.
 
+A file that is not UTF-8 or holds a NUL byte is not text: an edit refuses it as
+`WORKSPACE_NOT_TEXT`, as a read does, so that nothing is changed that could not be
+read. That covers UTF-16 with and without a byte-order mark.
+
+A file over 256 KiB cannot be read whole. A window read of a file that can still be
+edited, up to 8 MiB, names the digest of the whole file as `fileSha256`, taken from
+the same read the window is cut from; `sha256` stays the name of the digest of bytes
+that were all shown. The engine does not ask which of the two a write was given.
+
+A write stores exactly its content, while a read's text leaves out a leading
+byte-order mark. The read answer ChatGPT gets says `byteOrderMark: true` for such a
+file, and the tool description says that content beginning with U+FEFF keeps it.
+
 ## Native publication and ownership limits
 
 The native producer uses descriptor-relative no-follow traversal. The saved
@@ -120,7 +133,8 @@ parent checks plus exact absence are rechecked with the owner locks held through
 the one mkdir attempt. Directory fsync and no-follow open occur after release;
 a successful parent creation is already a possible effect, so any later failure
 or cancellation is unknown. Private sibling staging is mode 0700; its candidate is
-exclusive/no-follow, written, chmod'd and fsync'd. Existing target mode is preserved.
+exclusive/no-follow, written, chmod'd and fsync'd. An existing target keeps its mode
+and [the rest of what the owner has on it](#what-a-replacement-keeps).
 Traversal, content preparation, private staging and candidate fsync remain outside
 the owner gates. The final callback repeats current owner/generation/lease/policy/descriptor validation,
 cancellation and pinned-directory/name checks with the existing access owner
@@ -143,6 +157,10 @@ attempt and no executor retry. Unsupported swap refuses without weak rename.
 
 Cleanup deletes only an immediately verified owned staging candidate or checked
 original, removes only the same empty stage directory by rmdir, and never recurses.
+A default access list on the folder can take from the owner part of the mode the
+stage was created with: the stage is given it again, its special bits kept, among
+them the group a new file takes. A stage its owner cannot even open holds
+nothing, is removed by rmdir, and the edit is refused.
 Uncertain cleanup retains the stage and reports unknown. After the last workspace
 mutation, parent fsync and final descriptor readback require the candidate's inode,
 single link, mode/owner, size, modification time and exact digest. Failure/cancel
@@ -174,6 +192,63 @@ stronger confinement/ownership claim follows from the injected tests. Missing,
 skipped, repeated or late publication callbacks never add another syscall; a
 lost/swallowed guard acknowledgement after an attempted publication remains
 unknown, retaining staging evidence without retry or cleanup.
+
+## What a replacement keeps
+
+A replacement is a new file, so before the exchange it is given what the owner
+had on the old one. The old file is read before anything is staged. An edit that
+would lose something that restricts or grants access is refused with
+`WORKSPACE_METADATA_NOT_KEPT`: the target is not touched and the private stage
+is removed. A new file is given nothing, and nothing is written into the old one.
+
+| On the old file                                                                                       | Decision                                                                                                                                                                                                                        |
+| ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Mode                                                                                                  | Kept, set-ID and sticky bits included                                                                                                                                                                                           |
+| Group                                                                                                 | Set. Where it cannot be, the edit is refused if the group decides something: its bits differ from those for others, the file is set-group-ID, or a POSIX access list names the owning group                                     |
+| Owner                                                                                                 | Set only where the account may give a file away; otherwise the account owns the new file                                                                                                                                        |
+| POSIX access list, macOS access list                                                                  | Kept as it is, or the edit is refused. A list that the directory would add to the new file is taken off                                                                                                                         |
+| A macOS entry that denies delete                                                                      | Refused: a replacement removes the file                                                                                                                                                                                         |
+| Immutable or append-only, and macOS `SF_NOUNLINK`, `SF_RESTRICTED`, `UF_DATAVAULT`                    | Refused                                                                                                                                                                                                                         |
+| `com.apple.quarantine`, `com.apple.rootless`; Linux `security.*`, `trusted.*`, `system.*`             | Kept, or the edit is refused                                                                                                                                                                                                    |
+| Every other extended attribute: tags, comments, Finder information, the resource fork, Linux `user.*` | Kept; left out only where the new file cannot hold it                                                                                                                                                                           |
+| `com.apple.macl`, `com.apple.provenance`, `com.apple.decmpfs`, `security.ima`, `security.evm`         | Not copied. The system writes them for itself, and refuses a copy or derives them from the old content. `com.apple.macl`, the grant macOS gives an app whose user chose the file, is given again when the user chooses it again |
+| macOS hidden, no-dump, opaque and tracked flags                                                       | Kept where the volume takes them                                                                                                                                                                                                |
+| macOS creation date                                                                                   | Kept where the volume takes it. Linux cannot set one                                                                                                                                                                            |
+| Modification time                                                                                     | New, as the content is                                                                                                                                                                                                          |
+
+A macOS folder passes its inheritable entries to what is created in it, the
+private stage included, and they grant whatever the stage's mode says. For a
+replacement the stage's list is taken off and read back before anything is
+written there, or the edit is refused and the stage removed: no other account can
+open the new content while it waits for the exchange, and the folder cannot
+forbid the attributes being copied. A new file is staged under the folder's
+entries, as the file it becomes has them: whoever they admit can read its content
+before it is published, also when publication is then refused. On Linux the
+stage's mode keeps others out in both cases. For a replacement the folder's
+default list is taken off the stage too, so that the candidate is made with its
+own mode and can be given its attributes. A folder whose default list takes from
+the owner the right to read what is made in it is refused.
+
+A file with more than 64 extended attributes, or more than 1 MiB of values, is
+refused. A change of any of this after it was read changes the old file's status
+time, which the recheck before the exchange reports as a conflict.
+
+The release before this one does not know `WORKSPACE_METADATA_NOT_KEPT` and
+refuses to start over a journal record that holds it, so this release reads the
+code and never stores it in the journal: the journal gets
+`WORKSPACE_PATH_REFUSED`, which that release reads. The answer to the edit keeps
+the exact code; an observation or a replay from the record shows the stored one
+until the next release stores the code itself. The first record format, the task
+one, never holds it. Only the journal is mapped. The operations log records the
+exact code, and the release before this one reads such a row as a corrupt line:
+it counts it and leaves it out, and while the line is there it records no
+terminal fact of a command (`unavailable`).
+
+macOS has no interface for access lists without cgo, so the adapter reads and
+writes the `ATTR_CMN_EXTENDED_SECURITY` attribute through
+`fgetattrlist`/`fsetattrlist`, reads the list back and refuses on any
+difference. The macOS rows are proven only by the `preserve_darwin_test.go` tests on
+a Mac; hosted Linux compiles them and does not run them.
 
 ## Verification boundary
 

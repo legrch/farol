@@ -1,7 +1,8 @@
 # ADR-0004: Passive ports, capabilities and formats at the edge
 
-Status: Proposed, reviewed.
+Status: Accepted
 Date: 2026-12-22
+Accepted: 2026-12-24
 Amends: [ADR-0001](0001-application-operations.md) (capabilities) and
 [ADR-0002](0002-uniform-names-tests-composition.md) (the admitted shape of
 `app`). Goes with [ADR-0005](0005-assembly-container.md), which decides who

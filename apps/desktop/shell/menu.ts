@@ -5,7 +5,7 @@ import type {
 } from "electron";
 import type { WindowOpenOutcome } from "../window/policy";
 import type { SidebarShortcut } from "../../../src/pkg/ipc/shortcuts";
-import type { AboutPanelOptions } from "../about-panel";
+import type { AboutPanelOptions } from "./about";
 
 /** The owner commands the application menu invokes. Each one decides on its
  * own whether Quit or an installed-update admission refuses it. */

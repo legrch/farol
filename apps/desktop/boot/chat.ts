@@ -1,9 +1,9 @@
-import { dialog } from "electron";
 import type { ProductConfigurationResult } from "../../../src/pkg/product-settings/contract";
 import type { PendingChatGptReadonlyTask } from "../configuration/chatgpt";
 import { assembleChatTasks } from "../chat/assembly";
 import { readonlyAccountCurrent as readonlyAccountCurrentCheck } from "../chat/current";
 import { ReadAccountCommands } from "../chat/commands";
+import { createLostChat } from "../chat/lost";
 import type { ReadonlyDiscard } from "../chat/readonly";
 import type { ReadAccountConfirmation } from "../chat/verification";
 import type { DesktopBase } from "./base";
@@ -50,12 +50,9 @@ export function composeChat(
     desktopGoCore: cells.desk.goCore.get,
     readonlyAccountConfirmations,
     readonlyDiscardAttempts,
-    window: cells.view.window.get,
     activeDesktopIdentity,
     buildIdentity,
     configurationFailure: base.configurationFailure,
-    showOpenDialog: (owner, options) => dialog.showOpenDialog(owner, options),
-    env: process.env,
   });
   const readonlyAccountCurrent = readonlyAccountCurrentCheck({
     configuration: cells.desk.configuration.get,
@@ -66,7 +63,16 @@ export function composeChat(
     buildId: buildIdentity.buildId,
   });
 
+  const lostChat = createLostChat({
+    conversation: cells.chat.readonlyConversation,
+    directStart: cells.chat.directStart,
+    readonlyTask: cells.chatTask.readonlyTask,
+    configurationFailure: base.configurationFailure,
+    snapshot: () => cells.desk.configuration.get()!.snapshot(),
+  });
+
   return {
+    lostChat,
     readonlyAccountCommands,
     readonlyAccountConfirmations,
     deepTestRequests,

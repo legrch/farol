@@ -19,15 +19,19 @@ export type ConnectorPurpose = "manual-diagnostic" | null;
 export type DesktopPendingWork = Readonly<{
   chatGptReadonlyTask(): boolean;
   directChatStart(): boolean;
-  chatGptAttachmentTask(): boolean;
   workspaceEdit(): boolean;
   codexAgent(): boolean;
   hostCheck(): boolean;
   connectorStart(): boolean;
+  /** A lost Go core is being started again. */
+  engineRestart(): boolean;
+  /** It is lost and none has its place, also where none is started any more. */
+  engineDown(): boolean;
 }>;
 
 export class DesktopAdmission {
   private quitting = false;
+  private readonly quit = new AbortController();
   private update: DesktopReservation | null = null;
   private requests = 0;
   private readonly work = new Map<DesktopWork, DesktopReservation>();
@@ -36,14 +40,32 @@ export class DesktopAdmission {
   constructor(
     private readonly pending: DesktopPendingWork,
     private readonly facts: Pick<DesktopFactsOwner, "changed" | "enter">,
+    /**
+     * Until its release nothing waits for a slow effect of Go past that one's
+     * limit. Quit and an update hold it, and an owner's Stop while it runs.
+     */
+    readonly hurry: () => () => void,
   ) {}
 
+  /** No new command is taken: the app is leaving, or its engine is not there. */
   closed(): boolean {
+    return this.leaving() || this.engineDown();
+  }
+
+  /** Quit or an update has this run of the app. */
+  leaving(): boolean {
     return this.quitting || this.update !== null;
+  }
+
+  /** The engine was lost; what needs none of it is still taken. */
+  engineDown(): boolean {
+    return this.pending.engineDown();
   }
 
   beginQuit(): void {
     this.quitting = true;
+    this.quit.abort();
+    this.hurry();
     void this.facts.changed();
   }
 
@@ -56,6 +78,11 @@ export class DesktopAdmission {
     return this.quitting;
   }
 
+  /** Fires once when Quit begins, for what Quit can end early. */
+  get quitSignal(): AbortSignal {
+    return this.quit.signal;
+  }
+
   get installedUpdateAdmission(): boolean {
     return this.update !== null;
   }
@@ -66,6 +93,11 @@ export class DesktopAdmission {
 
   get connectorTaskAdmissionPurpose(): ConnectorPurpose {
     return this.purpose;
+  }
+
+  /** A Settings request or a piece of work this admitted has not ended. */
+  working(): boolean {
+    return this.requests > 0 || this.work.size > 0;
   }
 
   occupied(kind: DesktopWork): boolean {
@@ -115,10 +147,12 @@ export class DesktopAdmission {
   // after its existing owner has checked the original preparation context.
   enterUpdate(): DesktopReservation | null {
     if (this.update !== null) return null;
+    const unhurried = this.hurry();
     const reservation = {
       release: () => {
         if (this.update !== reservation) return;
         this.update = null;
+        unhurried();
         void this.facts.changed();
       },
     };
@@ -145,10 +179,10 @@ export class DesktopAdmission {
       this.update !== null ||
       !admissionCurrent ||
       this.requests > 0 ||
+      this.pending.engineRestart() ||
       this.occupied("chatgpt-task") ||
       this.pending.chatGptReadonlyTask() ||
       this.pending.directChatStart() ||
-      this.pending.chatGptAttachmentTask() ||
       this.pending.workspaceEdit() ||
       this.occupied("workspace-mutation") ||
       this.occupied("codex-host-task") ||

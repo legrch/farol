@@ -1,5 +1,7 @@
 import { app, shell } from "electron";
+import { parseCoreArtifactDeclaration } from "../bridge/attested";
 import { assembleConfiguration } from "../configuration/assembly";
+import { supportHostFacts } from "../configuration/facts";
 import type { AuthorityStep } from "./authority";
 import { createSupportWithoutCore } from "../core/evidence";
 import { coreArtifactRoot } from "../core/start";
@@ -53,6 +55,17 @@ export function composeConfiguration(
           runtimeEnvironment,
         }),
     }),
+    supportHostFacts: () =>
+      supportHostFacts({
+        // Electron's alone; process.release would name the kernel's instead.
+        systemVersion: () => process.getSystemVersion?.(),
+        // Without a declaration it throws, and the report names no engine.
+        engine: () =>
+          parseCoreArtifactDeclaration(base.declarations.compiledGoCore),
+        update: () => done.installedUpdates.view,
+        tunnel: () => cells.connector.runtime.get()?.lastKnown() ?? null,
+        ends: done.recentEnds,
+      }),
     window: cells.view.window.get,
     runtime: cells.run.ready.get,
     runtimeState: cells.run.state.get,
@@ -73,8 +86,6 @@ export function composeConfiguration(
     setGoReadonlyConversation: cells.chat.readonlyConversation.set,
     pendingChatGptReadonlyTask: cells.chatTask.readonlyTask.get,
     setPendingChatGptReadonlyTask: cells.chatTask.readonlyTask.set,
-    pendingChatGptAttachmentTask: cells.chatTask.attachmentTask.get,
-    setPendingChatGptAttachmentTask: cells.chatTask.attachmentTask.set,
     getPreviewedEdit: cells.work.edit.get,
     setPreviewedEdit: cells.work.edit.set,
     activeCodexAgentCheck: cells.agent.check.get,
@@ -99,12 +110,12 @@ export function composeConfiguration(
     directory: base.directory,
     statePaths,
     operationsStore: done.operationsStore,
-    verificationWorkspaceAction: done.verificationWorkspaceAction,
     liveTaskRoutes: done.liveTaskRoutes,
     taskSurfaceFailures: cells.views.taskSurfaceFailures,
     hostCheckClients: cells.work.hostCheckClients,
     chatGptSignInBlocked: done.chatGptSignInBlocked,
     readonlyAccountCommands: done.readonlyAccountCommands,
+    lostChat: done.lostChat,
     readonlyAccountConfirmations: done.readonlyAccountConfirmations,
     deepTestAcknowledgements: done.deepTestAcknowledgements,
     deepTestRequests: done.deepTestRequests,
@@ -118,11 +129,9 @@ export function composeConfiguration(
     applyLayout: done.applyLayout,
     currentSurfaceLayout: done.currentSurfaceLayout,
     selectedWorkspace: done.selectedWorkspace,
-    verifiedProductWorkspace: done.verifiedProductWorkspace,
     selectedWorkspaceFile: done.selectedWorkspaceFile,
     pickedWorkspaceFile: done.pickedWorkspaceFile,
     workspaceReadFailure: done.workspaceReadFailure,
-    workspaceCommandFailure: done.workspaceCommandFailure,
     reverifyDiscoveredCandidate: done.reverifyDiscoveredCandidate,
     codexAgentCheckWorkspace: done.codexAgentCheckWorkspace,
     selectedSupportExportTarget: done.modelHost.selectedSupportExportTarget,
@@ -135,7 +144,6 @@ export function composeConfiguration(
     selectedCodexExecutable: done.selectedCodexExecutable,
     e2eCodexExecutable: done.e2eCodexExecutable,
     verifyCodexExecutable: done.verifyCodexExecutable,
-    selectedTunnelClientExecutable: done.selectedTunnelClientExecutable,
     e2eTunnelClientExecutable: done.e2eTunnelClientExecutable,
     verifyTunnelClientExecutable: done.verifyTunnelClientExecutable,
     chatGptConversationContinuity: done.chatGptConversationContinuity,
@@ -143,12 +151,9 @@ export function composeConfiguration(
       done.chatGptConversationAdmissionFailure,
     retainChatGptConversation: done.retainChatGptConversation,
     chatGptJournalObservation: done.chatGptJournalObservation,
-    chatGptAppPreSubmitObservation: done.chatGptAppPreSubmitObservation,
-    chatGptAttachmentTaskPreview: done.chatGptAttachmentTaskPreview,
     chatGptReadonlyTaskPreview: done.chatGptReadonlyTaskPreview,
     discardPreparedReadonlyTask: done.discardPreparedReadonlyTask,
     readonlyAccountCurrent: done.readonlyAccountCurrent,
-    selectedChatGptAttachmentPaths: done.selectedChatGptAttachmentPaths,
     SharedCodexProxyHost: parts.SharedCodexProxyHost,
     ReadCodexModelCatalogue: parts.ReadCodexModelCatalogue,
     PhysicalCodexHandoffAuthority: parts.PhysicalCodexHandoffAuthority,

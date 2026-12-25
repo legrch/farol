@@ -57,7 +57,6 @@ import {
   openTemporaryPersonalizationScript,
   selectTemporaryPersonalizationScript,
   taskProbeScript,
-  toggleChatGptSidebarScript,
   readinessProbe,
   installManualAppGateScript,
   prepareTaskScript,
@@ -1394,60 +1393,6 @@ it("stops the initial sidebar collapse after ChatGPT exposes Show sidebar", () =
   expect(clears).toBe(1);
 });
 
-it.each([false, true])(
-  "cancels pending default collapse when the owner toggles (initial collapse=%s)",
-  (initialCollapse) => {
-    let tick: (() => void) | null = null;
-    let collapsed = false;
-    let clicks = 0;
-    let now = 1000;
-    const control = {
-      disabled: false,
-      getAttribute: (name: string) =>
-        name === "aria-label"
-          ? collapsed
-            ? "Open sidebar"
-            : "Close sidebar"
-          : null,
-      getClientRects: () => [1],
-      click: () => {
-        collapsed = !collapsed;
-        clicks += 1;
-      },
-    };
-    const context = vm.createContext({
-      document: {
-        querySelectorAll: () => [control],
-        addEventListener: vi.fn(),
-        removeEventListener: vi.fn(),
-      },
-      setInterval: (callback: () => void) => {
-        tick = callback;
-        return 1;
-      },
-      clearInterval: () => {
-        tick = null;
-      },
-      Date: { now: () => now },
-      Set,
-    });
-    vm.runInContext(collapseChatGptSidebarScript(), context);
-    if (initialCollapse) {
-      tick!();
-      expect(clicks).toBe(1);
-    }
-    now = 1020;
-    expect(vm.runInContext(toggleChatGptSidebarScript, context)).toBe(true);
-    const ownerChoice = collapsed;
-    const afterOwnerClicks = clicks;
-    expect(tick).toBeNull();
-    now = 1500;
-    (tick as (() => void) | null)?.();
-    expect(collapsed).toBe(ownerChoice);
-    expect(clicks).toBe(afterOwnerClicks);
-  },
-);
-
 it.each(["pointerdown", "pointerover", "pointermove", "keydown"])(
   "stops delayed hydration collapse on trusted owner %s",
   (eventKind) => {
@@ -1480,26 +1425,6 @@ it.each(["pointerdown", "pointerover", "pointermove", "keydown"])(
       expect(remove).toHaveBeenCalledWith(kind, pointer, true);
   },
 );
-
-it("toggles the provider sidebar through its own visible control", () => {
-  let clicks = 0;
-  const button = {
-    disabled: false,
-    getAttribute: (name: string) =>
-      name === "aria-label" ? "Show sidebar" : null,
-    getClientRects: () => [1],
-    click: () => {
-      clicks += 1;
-    },
-  };
-  expect(
-    vm.runInNewContext(toggleChatGptSidebarScript, {
-      document: { querySelectorAll: () => [button] },
-      Set,
-    }),
-  ).toBe(true);
-  expect(clicks).toBe(1);
-});
 
 const attachment: StagedChatGptAttachment = {
   name: "evidence.md",
@@ -10288,26 +10213,6 @@ it("detects the visible composer when hydration retains an earlier hidden match"
   });
   expect(answer).toEqual({ composerVisible: true, signInVisible: false });
 });
-it("toggles the current provider's Toggle sidebar control", () => {
-  const click = vi.fn();
-  expect(
-    vm.runInNewContext(toggleChatGptSidebarScript, {
-      document: {
-        querySelectorAll: () => [
-          {
-            disabled: false,
-            getAttribute: () => "Toggle sidebar",
-            getClientRects: () => [1],
-            click,
-          },
-        ],
-      },
-      Set,
-    }),
-  ).toBe(true);
-  expect(click).toHaveBeenCalledOnce();
-});
-
 it.each([-3, -105])(
   "ignores superseded auth failure %s and observes the current ordinary DOM",
   async (code) => {

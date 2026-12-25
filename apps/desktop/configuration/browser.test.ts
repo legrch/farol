@@ -26,7 +26,11 @@ function scene() {
       base.events.push("retryFailedOpen");
       return { status: "opened" };
     }),
-    toggleSidebar: vi.fn(async () => true),
+    pageLost: vi.fn(() => false),
+    openForSignIn: vi.fn(async (): Promise<{ status: string }> => {
+      base.events.push("openForSignIn");
+      return { status: "opened" };
+    }),
   };
   state.route = route;
   const ports = scriptedChatgptPorts({
@@ -46,6 +50,7 @@ function scene() {
     applyLayout: () => {
       base.events.push("applyLayout");
     },
+    SIGN_IN_WINDOW_TITLE: "Sign in title",
   });
   return { ...base, state, route, handler: createChatgptBrowser(ports) };
 }
@@ -92,31 +97,24 @@ describe("browser slice", () => {
     expect(failureOf(result)).toBe("CHATGPT_SIGN_IN_IN_PROGRESS");
   });
 
+  it("reloads a lost page within the open sign-in", async () => {
+    const s = scene();
+    s.state.openGeneration = 1;
+    s.route.pageLost.mockReturnValue(true);
+    const result = await s.handler.configureBrowser({
+      kind: "chatgpt.open-browser",
+    });
+    expect(result).toMatchObject({ ok: true });
+    expect(s.route.openForSignIn).toHaveBeenCalledExactlyOnceWith(
+      "Sign in title",
+    );
+    expect(s.route.retryFailedOpen).not.toHaveBeenCalled();
+    expect(s.state.openGeneration).toBe(1);
+  });
+
   it("selects the home surface, applies the layout and retries the failed open once", async () => {
     const s = scene();
     await s.handler.configureBrowser({ kind: "chatgpt.open-browser" });
     expect(s.events).toEqual(["home:true", "applyLayout", "retryFailedOpen"]);
-  });
-
-  it("toggles the live route of the selected task", async () => {
-    const s = scene();
-    const live = { toggleSidebar: vi.fn(async () => false) };
-    s.state.taskId = "task-1";
-    s.state.liveRoutes.set("task-1", live);
-    const result = await s.handler.configureBrowser({
-      kind: "chatgpt.toggle-sidebar",
-    });
-    expect(failureOf(result)).toBe("CHATGPT_PAGE_UNREACHABLE");
-    expect(s.route.toggleSidebar).not.toHaveBeenCalled();
-  });
-
-  it("toggles the home route while the home surface is open without a task", async () => {
-    const s = scene();
-    s.state.homeOpen = true;
-    const result = await s.handler.configureBrowser({
-      kind: "chatgpt.toggle-sidebar",
-    });
-    expect(result).toMatchObject({ ok: true });
-    expect(s.route.toggleSidebar).toHaveBeenCalledTimes(1);
   });
 });

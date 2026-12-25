@@ -11,10 +11,7 @@ import type {
 type BrowserCommand = Extract<
   ChatgptConfigurationCommand,
   {
-    kind:
-      | "chatgpt.present-browser"
-      | "chatgpt.open-browser"
-      | "chatgpt.toggle-sidebar";
+    kind: "chatgpt.present-browser" | "chatgpt.open-browser";
   }
 >;
 
@@ -24,14 +21,13 @@ export type BrowserPorts = Pick<
   | "chatGptRoute"
   | "chatGptSignInOpenGeneration"
   | "selectedTaskId"
-  | "browserHomeSurfaceOpen"
   | "setBrowserHomeSurfaceOpen"
   | "desktopAdmission"
-  | "liveTaskRoutes"
   | "configurationFailure"
   | "embeddedBrowserEnabled"
   | "applyLayout"
->;
+> &
+  Readonly<{ SIGN_IN_WINDOW_TITLE: string }>;
 
 export function createChatgptBrowser(ports: BrowserPorts) {
   const {
@@ -39,13 +35,12 @@ export function createChatgptBrowser(ports: BrowserPorts) {
     chatGptRoute,
     chatGptSignInOpenGeneration,
     selectedTaskId,
-    browserHomeSurfaceOpen,
     setBrowserHomeSurfaceOpen,
     desktopAdmission,
-    liveTaskRoutes,
     configurationFailure,
     embeddedBrowserEnabled,
     applyLayout,
+    SIGN_IN_WINDOW_TITLE,
   } = ports;
 
   async function configureBrowser(
@@ -87,7 +82,10 @@ export function createChatgptBrowser(ports: BrowserPorts) {
         if (!embeddedBrowserEnabled() || !chatGptRoute()) {
           return configurationFailure("CHATGPT_ROUTE_UNAVAILABLE");
         }
-        if (chatGptSignInOpenGeneration() !== null) {
+        // An open sign-in holds its page, unless that page is lost: it is then
+        // loaded anew within the same sign-in.
+        const signingIn = chatGptSignInOpenGeneration() !== null;
+        if (signingIn && !chatGptRoute()!.pageLost()) {
           return configurationFailure("CHATGPT_SIGN_IN_IN_PROGRESS");
         }
         if (
@@ -100,28 +98,14 @@ export function createChatgptBrowser(ports: BrowserPorts) {
         applyLayout();
         let opened: Awaited<ReturnType<ChatGptRoute["open"]>>;
         try {
-          opened = await chatGptRoute()!.retryFailedOpen();
+          opened = signingIn
+            ? await chatGptRoute()!.openForSignIn(SIGN_IN_WINDOW_TITLE)
+            : await chatGptRoute()!.retryFailedOpen();
         } catch {
           opened = { status: "unreachable" };
         }
         if (opened.status !== "opened") {
           applyLayout();
-          return configurationFailure("CHATGPT_PAGE_UNREACHABLE");
-        }
-        return ProductConfigurationResultSchema.parse({
-          ok: true,
-          snapshot: configuration()!.snapshot(),
-        });
-      }
-      case "chatgpt.toggle-sidebar": {
-        const visibleRoute =
-          browserHomeSurfaceOpen() && selectedTaskId() === ""
-            ? chatGptRoute()
-            : liveTaskRoutes.get(selectedTaskId());
-        if (!embeddedBrowserEnabled() || !visibleRoute) {
-          return configurationFailure("CHATGPT_ROUTE_UNAVAILABLE");
-        }
-        if (!(await visibleRoute.toggleSidebar())) {
           return configurationFailure("CHATGPT_PAGE_UNREACHABLE");
         }
         return ProductConfigurationResultSchema.parse({

@@ -60,11 +60,11 @@ function composeDesktop(base: DesktopBase): DesktopSteps {
     closed: () => services.desktopAdmission.closed(),
     updater: () => services.installedUpdates.updater,
     requestUpdateCheck: () => services.installedUpdates.requestCheck(),
-    recoverWindowOpenFailure: () => views.recoverWindowOpenFailure(),
+    recoverWindowOpenFailure: (error) => views.recoverWindowOpenFailure(error),
     ensureWindow: () => views.ensureWindow(),
     placement: (size) => views.selectedVisibleTestPlacement(size),
     publisher: () => navigation.publishShellAction,
-    requestSidebarToggle: () => navigation.requestSidebarToggle(),
+    requestSidebarToggle: (action) => navigation.requestSidebarToggle(action),
     requestQuickSwitcher: () => navigation.requestQuickSwitcher(),
   });
   const services: ServiceStep = composeServices(
@@ -72,6 +72,7 @@ function composeDesktop(base: DesktopBase): DesktopSteps {
     { ...authority, ...tasks, ...shell },
     {
       applyLayout: () => navigation.applyLayout(),
+      stopsAnswered: () => configuration.connectorStops.answered(),
     },
   );
   const navigation: NavigationStep = composeNavigation(

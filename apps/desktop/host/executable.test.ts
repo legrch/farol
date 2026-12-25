@@ -1,4 +1,11 @@
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -46,7 +53,8 @@ const codexProbe = {
   version: "1.2.3",
   protocol: "codex-app-server/v2",
   schemaSha256: sha("b"),
-  taskSource: null,
+  // What the record is given whole; only the handoff's answer is read here.
+  taskSource: { handoff: { status: "supported" } },
   capabilities: {
     dynamicTools: true,
     correlatedToolCalls: true,
@@ -72,6 +80,10 @@ async function fixture() {
     running: false as boolean | null,
     window: { id: "window" } as { id: string } | null,
     env: {} as Record<string, string | undefined>,
+    // The Codex the settings hold, where they hold one.
+    saved: undefined as string | undefined,
+    // Whether the handoff of the saved one was proven on this machine.
+    proven: false,
     dialog: { canceled: false, filePaths: [] as string[] },
     codexProbe: vi.fn(
       async (..._arguments: unknown[]) => codexProbe as unknown,
@@ -80,9 +92,11 @@ async function fixture() {
     recordCodexHost: vi.fn(async (_input: unknown): Promise<Recorded> => ({
       ok: true,
     })),
-    recordCodexHostFailure: vi.fn(async (_kind: string): Promise<Recorded> => ({
-      ok: true,
-    })),
+    recordCodexHostFailure: vi.fn(
+      async (..._input: unknown[]): Promise<Recorded> => ({
+        ok: true,
+      }),
+    ),
     recordTunnel: vi.fn(async (_input: unknown): Promise<Recorded> => ({
       ok: true,
     })),
@@ -95,12 +109,29 @@ async function fixture() {
         kind === "codexHost"
           ? await state.recordCodexHost(input)
           : await state.recordCodexHostFailure(
-              (input as { failure: string }).failure,
+              ...(Object.values(input) as [string, string?]),
             );
       return result.ok ? { ok: true, snapshot } : { ...result, snapshot };
     },
   };
   const configuration = {
+    snapshot: () =>
+      state.saved === undefined
+        ? snapshot
+        : {
+            status: "ready",
+            settings: {
+              nativeHosts: {
+                codex: {
+                  executablePath: state.saved,
+                  localVerification: state.proven ? {} : null,
+                  taskSource: state.proven
+                    ? { evidence: { handoff: { status: "supported" } } }
+                    : null,
+                },
+              },
+            },
+          },
     recordSecureMcpTunnelClient: async (input: unknown) => {
       const result = await state.recordTunnel(input);
       return result.ok ? { ok: true, snapshot } : { ...result, snapshot };
@@ -265,7 +296,7 @@ describe("verifyCodexExecutable", () => {
       version: "1.2.3",
       protocol: "codex-app-server/v2",
       schemaSha256: sha("b"),
-      taskSource: null,
+      taskSource: { handoff: { status: "supported" } },
       buildId: sha("c"),
     });
     expect(result).toEqual({
@@ -307,6 +338,96 @@ describe("verifyCodexExecutable", () => {
     expect(s.state.recordCodexHostFailure).not.toHaveBeenCalled();
   });
 
+  it.each(["CODEX_HOST_INCOMPATIBLE", "CODEX_HOST_PROBE_FAILED"])(
+    "keeps the saved Codex as it is when another file is refused with %s",
+    async (thrown) => {
+      const s = await fixture();
+      s.state.saved = await file(s.directory, "kept", "codex");
+      const picked = await file(s.directory, "picked", "codex");
+      s.state.codexProbe.mockRejectedValue(new Error(thrown));
+      expect(await s.subject.verifyCodexExecutable(command, picked)).toEqual(
+        failed(thrown),
+      );
+      expect(s.state.recordCodexHostFailure).not.toHaveBeenCalled();
+    },
+  );
+
+  const unproven = {
+    ...codexProbe,
+    taskSource: {
+      handoff: {
+        status: "unavailable",
+        code: "CODEX_HOST_HANDOFF_UNAVAILABLE",
+      },
+    },
+  };
+
+  it("keeps the proven Codex when the handoff of another file is refused", async () => {
+    const s = await fixture();
+    s.state.saved = await file(s.directory, "kept", "codex");
+    s.state.proven = true;
+    const picked = await file(s.directory, "picked", "codex");
+    s.state.codexProbe.mockResolvedValue(unproven);
+    expect(await s.subject.verifyCodexExecutable(command, picked)).toEqual(
+      failed("CODEX_HOST_INCOMPATIBLE"),
+    );
+    expect(s.state.recordCodexHost).not.toHaveBeenCalled();
+    expect(s.state.recordCodexHostFailure).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["nothing proven is saved", false, false],
+    ["the proven file is gone", true, true],
+  ])(
+    "saves a Codex without a proven handoff where %s",
+    async (_case, proven, gone) => {
+      const s = await fixture();
+      s.state.saved = await file(s.directory, "kept", "codex");
+      s.state.proven = proven;
+      if (gone) await rm(s.state.saved);
+      const picked = await file(s.directory, "picked", "codex");
+      s.state.codexProbe.mockResolvedValue(unproven);
+      await s.subject.verifyCodexExecutable(command, picked);
+      expect(s.state.recordCodexHost).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("records what a check of the proven file itself now says", async () => {
+    const s = await fixture();
+    s.state.saved = await file(s.directory, "kept", "codex");
+    s.state.proven = true;
+    s.state.codexProbe.mockResolvedValue(unproven);
+    await s.subject.verifyCodexExecutable(command, s.state.saved);
+    expect(s.state.recordCodexHost).toHaveBeenCalledTimes(1);
+  });
+
+  it("replaces the proven Codex with another whose handoff is proven", async () => {
+    const s = await fixture();
+    s.state.saved = await file(s.directory, "kept", "codex");
+    s.state.proven = true;
+    const picked = await file(s.directory, "picked", "codex");
+    await s.subject.verifyCodexExecutable(command, picked);
+    expect(s.state.recordCodexHost).toHaveBeenCalledTimes(1);
+  });
+
+  it("records a failed check of the saved Codex, also through a link to it", async () => {
+    const s = await fixture();
+    s.state.saved = await file(s.directory, "kept", "codex");
+    const link = path.join(s.directory, "codex-link");
+    await symlink(s.state.saved, link);
+    s.state.codexProbe.mockRejectedValue(new Error("CODEX_HOST_PROBE_FAILED"));
+    for (const checked of [s.state.saved, link]) {
+      await s.subject.verifyCodexExecutable(command, checked);
+    }
+    await rm(s.state.saved);
+    await s.subject.verifyCodexExecutable(command, s.state.saved);
+    expect(s.state.recordCodexHostFailure.mock.calls).toEqual([
+      ["unreachable"],
+      ["unreachable"],
+      ["unreachable"],
+    ]);
+  });
+
   it("refuses a stale discovery candidate without recording a failure", async () => {
     const s = await fixture();
     s.state.codexProbe.mockRejectedValue(
@@ -345,6 +466,23 @@ describe("verifyCodexExecutable", () => {
       );
     },
   );
+
+  it("records the version an inspector refused", async () => {
+    const s = await fixture();
+    s.state.codexProbe.mockRejectedValue(
+      Object.assign(new Error("CODEX_HOST_INCOMPATIBLE"), {
+        refused: {
+          code: "CODEX_HOST_COMPACTION_UNAVAILABLE",
+          version: "0.177.4",
+        },
+      }),
+    );
+    await s.subject.verifyCodexExecutable(command, "/fixture/codex");
+    expect(s.state.recordCodexHostFailure).toHaveBeenCalledExactlyOnceWith(
+      "unsupported",
+      "0.177.4",
+    );
+  });
 
   it("treats a thrown non-error as an unreachable host", async () => {
     const s = await fixture();
@@ -393,24 +531,6 @@ describe("e2eTunnelClientExecutable", () => {
       s.state.env.FAROL_E2E_TUNNEL_CLIENT = value;
       expect(s.subject.e2eTunnelClientExecutable()).toBe("invalid");
     }
-  });
-});
-
-describe("selectedTunnelClientExecutable", () => {
-  it("is the bundled client, with no dialog", async () => {
-    const s = await fixture();
-    expect(await s.subject.selectedTunnelClientExecutable()).toBe(s.bundled);
-    expect(s.showOpenDialog).not.toHaveBeenCalled();
-  });
-
-  it("is the E2E fixture while one is named, and invalid for a bad one", async () => {
-    const s = await fixture();
-    const target = await file(s.directory, "fixture-tunnel");
-    s.state.env.FAROL_E2E = "1";
-    s.state.env.FAROL_E2E_TUNNEL_CLIENT = target;
-    expect(await s.subject.selectedTunnelClientExecutable()).toBe(target);
-    s.state.env.FAROL_E2E_TUNNEL_CLIENT = "relative";
-    expect(await s.subject.selectedTunnelClientExecutable()).toBe("invalid");
   });
 });
 

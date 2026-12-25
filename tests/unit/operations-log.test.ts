@@ -46,7 +46,7 @@ import {
 import {
   recordedModelTurn,
   recordedCompaction,
-} from "../../apps/desktop/operations/model-turn";
+} from "../../apps/desktop/operations/turn";
 import type { ProductConfigurationCommand } from "../../src/pkg/product-settings/contract";
 import { routeBModelTurnHandler } from "../../src/apps/desktop/farol-model-endpoint";
 import { recordedUpdaterPorts } from "../../apps/desktop/operations/updater";
@@ -207,14 +207,12 @@ const table = [
   ["connector.stop", "Setup"],
   ["connector.repair", "Setup"],
   ["connector.discover-client", "Setup"],
-  ["connector.select-discovered-client", "Setup"],
   ["computer.add-workspace", "You"],
   ["computer.remove-workspace", "You"],
   ["computer.update-access", "You"],
   ["computer.list-workspace", "You"],
   ["computer.search-workspace", "You"],
   ["computer.apply-workspace-edit", "You"],
-  ["computer.run-git-status", "You"],
   ["support.export", "You"],
   ["host.run-route-b-check", "Codex"],
   ["model.apply", "Codex"],
@@ -568,10 +566,6 @@ it("extracts target-only metadata from a sealed workspace receipt", () => {
     workspace: "w",
     relativePath: "README.md",
   });
-  expect(
-    configurationOperation({ kind: "computer.run-git-head", workspaceId: "w" })
-      .target,
-  ).toEqual({ workspace: "w", command: "git", relativePath: "." });
 });
 
 const metadata = {
@@ -1831,6 +1825,22 @@ it("bounds label loading when the log stalls", async () => {
     release.resolve();
   }
 });
+it.each(["late", "refused"])(
+  "keeps the names it knows when a refresh is %s",
+  async (mode) => {
+    const { store, log } = setup();
+    store.setWorkspaceLabels([{ workspaceId: "w", label: "Docs" }]);
+    expect(await store.flush(5000)).toBe(true);
+    log.intercept = (method) =>
+      method !== "operation.log.labels"
+        ? undefined
+        : mode === "late"
+          ? new Promise(() => {})
+          : Promise.reject(new Error("no log"));
+    await store.loadWorkspaceLabels(10, true);
+    expect(store.workspaceLabel("w")).toBe("Docs");
+  },
+);
 it("does not let an older MCP label refresh replace a newer owner update", async () => {
   const { store } = setup();
   let finish!: (labels: OperationWorkspaceLabels) => void;
@@ -2519,3 +2529,29 @@ it.each([
     });
   },
 );
+
+it("keeps a running operation shown as running although the log has gaps", async () => {
+  const { store, log } = setup();
+  const finish = store.begin(metadata);
+  store.record({ ...metadata, kind: "not a kind" } as never, "done", null, 1);
+  await store.flush(5000);
+  // One torn line, and one write another process failed.
+  log.intercept = (method, body) => {
+    if (method !== "operation.log.snapshot") return undefined;
+    const reply = log.take(method, body) as unknown as {
+      data: { corruptLines: number; diagnostics: { writeFailures: number } };
+    };
+    reply.data.corruptLines = 1;
+    reply.data.diagnostics.writeFailures = 1;
+    return Promise.resolve(reply as never);
+  };
+  const gaps = await store.snapshot(5000);
+  expect(gaps).toMatchObject({
+    corruptLines: 1,
+    writeFailures: 1,
+    droppedEntries: 1,
+  });
+  expect(gaps.activeLifecycleIds).toHaveLength(1);
+  finish("done", null, 1);
+  expect((await store.snapshot(5000)).activeLifecycleIds).toEqual([]);
+});

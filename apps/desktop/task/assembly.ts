@@ -58,7 +58,7 @@ export type TaskAssemblyPorts = Pick<
     // there is none.
     desktopGoCore: () => Pick<
       DesktopGoCore,
-      "liveTasks" | "connectRouteTurns" | "connectContextSession"
+      "liveTasks" | "connectRouteTurns" | "connectContextSession" | "lifetime"
     > | null;
     agent: ReturnType<typeof agentCells>;
     env: Readonly<Record<string, string | undefined>>;
@@ -74,7 +74,8 @@ export type TaskAssemblyPorts = Pick<
     chatGptRoute: () => unknown;
     desktopAdmission: () => ReturnType<
       DispatchAssemblyPorts["desktopAdmission"]
-    >;
+    > &
+      SurfacePorts["desktopAdmission"];
     selectedTaskId: () => string;
     setSelectedTaskId: (value: string) => void;
     setSection: (value: SurfaceSection) => void;
@@ -111,7 +112,12 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
     createLiveChatGptRoute,
     liveTaskRoutes,
     chatGptHomeUrl,
+    selectedTaskId: ports.selectedTaskId,
     setSelectedTaskId: ports.setSelectedTaskId,
+    selectionMoved: () => {
+      ports.applyLayout();
+      ports.publishLayout();
+    },
     // Every change of what is held passes here, an Agent's end and its
     // acknowledgement included: Go is told whether one still works.
     publishTasksState: () => {
@@ -123,6 +129,11 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
       await agent.store.get()?.remove(taskId);
     },
   });
+
+  // Not while the engine is lost, up to the end of its restart: the tasks are
+  // open on the new one before the turns and the context are.
+  const writable = () =>
+    taskOwner.writable() && !ports.desktopAdmission().engineDown();
 
   function taskRoutes() {
     return (taskRoutesCache ??= createTaskRoutes({
@@ -288,9 +299,10 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
       ports.desktopGoCore()?.connectRouteTurns(callbacks) ?? null,
     connectContextSession: (callbacks) =>
       ports.desktopGoCore()?.connectContextSession(callbacks) ?? null,
+    observeLaunch: () => ports.desktopGoCore()?.lifetime.observe() ?? null,
     tasksChanged: taskOwner.refresh,
     tasksLoaded: taskOwner.loaded,
-    writable: taskOwner.writable,
+    writable,
     liveTaskRoutes,
     agent,
     admissionReady: ports.chatGptTaskAdmissionReady,
@@ -308,7 +320,7 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
     demoMode,
     taskMutations,
     owner: taskOwner,
-    writable: taskOwner.writable,
+    writable,
     liveTaskRoutes,
     selectedTaskId: ports.selectedTaskId,
     setSelectedTaskId: ports.setSelectedTaskId,

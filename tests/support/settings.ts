@@ -348,6 +348,7 @@ const commands: Readonly<Record<string, string>> = {
   history: "computer.update-git-history",
   commands: "computer.update-commands",
   policy: "computer.update-file-policy",
+  keep: "computer.keep-settings",
   codexRoute: "host.configure-codex-tasks",
   clearCodexRoute: "host.clear-codex-tasks",
   clearCodexHost: "host.remove-codex",
@@ -412,6 +413,7 @@ export function approving(documents: SettingsDocuments): SettingsLink {
       return reply;
     },
     custody: (call, body) => documents.custody(call, body),
+    settled: () => documents.settled(),
     follow: (...follower) => documents.follow(...follower),
   };
 }

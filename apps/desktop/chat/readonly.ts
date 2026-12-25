@@ -1,13 +1,12 @@
 import type { ReadAccountConfirmation } from "./verification";
 import type {
-  PendingChatGptAttachmentTask,
   PendingChatGptReadonlyTask,
   ReadonlyDiscard,
 } from "../configuration/chatgpt";
 import type { DesktopGoCore } from "../core/host";
 
-// The two pending ChatGPT tasks the owner can still send, as the preview each
-// one shows, and how a read-only preview is given up.
+// The pending read-only task the owner can still send, as the preview it shows,
+// and how that preview is given up.
 // Main keeps the pending read-only task as a `let`: the getter reads it afresh
 // and the setter clears it, so a change made while a withdrawal waits is seen
 // at the next read. The confirmations and the discard attempts are main's own
@@ -18,7 +17,7 @@ import type { DesktopGoCore } from "../core/host";
 
 export type { ReadonlyDiscard };
 
-// How much of a file Go puts in a message: modules/chat/domain/read.
+// How much of a file Go puts in a message: apps/engine/modules/chat/domain/read.
 const MAX_CHATGPT_CONTEXT_CHARACTERS = 24_000;
 
 type ReadonlyCore = Readonly<{
@@ -77,23 +76,6 @@ export function createReadonlyHost(ports: ReadonlyHostPorts) {
     };
   }
 
-  function chatGptAttachmentTaskPreview(
-    pending: PendingChatGptAttachmentTask,
-  ): Readonly<Record<string, unknown>> {
-    return {
-      kind: "chatgpt.attachment-task-preview",
-      operationId: pending.operationId,
-      attachments: pending.attachments.attachments.map(
-        ({ stagedPath: _stagedPath, ...attachment }) => attachment,
-      ),
-      totalBytes: pending.attachments.attachments.reduce(
-        (total, attachment) => total + attachment.bytes,
-        0,
-      ),
-      expiresAt: pending.expiresAt,
-    };
-  }
-
   // Go takes its read intent back first, and only then gives the task up.
   async function withdrawGoReadonlyAdmission(
     operationId: string,
@@ -139,7 +121,6 @@ export function createReadonlyHost(ports: ReadonlyHostPorts) {
 
   return {
     chatGptReadonlyTaskPreview,
-    chatGptAttachmentTaskPreview,
     discardPreparedReadonlyTask,
   };
 }

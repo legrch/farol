@@ -4,7 +4,7 @@ import { PreparedTaskBridge } from "./prepared.ts";
 import type { ChatTaskFinish, Json, Outcome } from "./wire.ts";
 
 // The client over a scripted core. The real Go owner answers these methods in
-// modules/chat/desktop/task.
+// apps/engine/modules/chat/desktop/task.
 
 const context = { profileId: "profile", backendGeneration: "1" };
 const operationId = "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90";
@@ -258,8 +258,8 @@ describe("the prepared task bridge", () => {
     expect(await core(ok(finished)).bridge.finish(pageless)).toEqual(lost);
   });
 
-  // A timeout ends the whole client, and the question waits its turn behind a
-  // command that writes, which has eight seconds of its own.
+  // The question waits its turn behind a command that writes, which has eight
+  // seconds of its own.
   it("gives the question longer than a command in front of it", async () => {
     const limits: (number | undefined)[] = [];
     const bridge = new PreparedTaskBridge({

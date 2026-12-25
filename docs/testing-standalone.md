@@ -9,7 +9,7 @@ See [testing scopes](testing.md) for the commands that are implemented.
 The external Go connector switch has additional tests outside this historical
 E2E inventory. `tests/unit/go-computer-mcp.test.ts` uses the MCP SDK in memory;
 connector client/host/launch/verification unit files use bounded offline fixtures.
-`go test -race -p 1 -run '^TestNativeConnectorSocket' ./transport/desktop`
+`go test -race -p 1 -run '^TestNativeConnectorSocket' ./pkg/socket`
 uses real disposable Darwin sockets and files and needs the exclusive native
 lane. It does not launch Electron, a child backend or a provider. Existing E2E
 scripts that construct `computer-launch.json` select the legacy adapter; they do
@@ -88,7 +88,7 @@ Connector mutations have separate lower-layer evidence:
   use injected authority, journal and native ports to check one-effect execution,
   expiry, current read guards and retained uncertainty.
 - `TestConnectorContract*` checks explicit DTO mapping and original result copies.
-- `TestConnectorMutationRead*` in `boot/container/` joins the real connector/execution read
+- `TestConnectorMutationRead*` in `tests/integration/computerroot` joins the real connector/execution read
   policy with injected storage and endpoint, including final withdrawal.
 - `TestConnectorMutationRoot*` joins the same mutation owner, Settings operation
   ledger and retirement gate. It checks concurrent duplicates, current-authorized
@@ -109,22 +109,23 @@ Connector mutations have separate lower-layer evidence:
 These selectors neither run native effects nor qualify the external mutation
 route, clean retirement, installed recovery or a live ChatGPT connector.
 
-`go test -race -p 1 -run '^TestNativeConnectorMutation' ./boot/... -ingress-native`
-uses the normal Go runtime with an actual private Darwin socket, mutation journal
-and disposable workspace. It covers create, collision, exact-hash edit, stale
-preimage refusal, reconnect observation, duplicate suppression and current
-authority withdrawal. Workspace approval and the inherited host open call remain
-fixtures. No Electron, child backend, MCP process, provider or real host retirement
-is exercised. It requires the exclusive native lane. The adjacent
-`TestNativeSettingsMutation*` suites protect the shared owner's Settings and
-retirement behavior, with explicit fixture terminal/host facts.
+`go test -race -p 1 -run '^TestNativeConnectorMutation' ./tests/engine`
+builds the real `farol` binary and starts it the way the desktop does, with an
+actual private socket, mutation journal and disposable workspace. It covers
+create, collision, exact-hash edit, stale preimage refusal, reconnect
+observation, duplicate suppression and current authority withdrawal. Workspace
+consent, the browser page and the MCP adapter are the test's own. No Electron,
+MCP process, provider or real host retirement is exercised. It needs no flag and
+no exclusive native lane. The `TestNativeSettingsMutation*` suites in
+`apps/engine/boot/container` protect the shared owner's Settings and retirement
+behavior, with explicit fixture terminal/host facts; they need `-ingress-native`.
 
-The gated tests of `boot` and `boot/container` skip in a plain `go test`. The
-core gate runs them in the `ingress-native` step
-(`node tooling/check-ingress-native.mjs`): both whole packages with
+The gated tests skip in a plain `go test`. The core gate runs them in the
+`ingress-native` step (`node tooling/check-ingress-native.mjs`): every package
+that has one, listed there, as a whole with
 `-ingress-native`, one package at a time and without `-race`. The step is part of
-`task test:core` (the `portable_core` job, the `linux.yml` core job and
-`task ci`) and of `task test:core:native` (the Mac core lane), and these run it
+`task test:core` (the `portable_core_rest` job, the `linux.yml` job of that
+part and `task ci`) and of `task test:core:native` (the Mac core lane), and these run it
 after their race run. The cloud shards schedule it as a step of its own, not tied
 to the race run of these packages. It drops test selection flags from `GOFLAGS`
 and fails when a package passed no test or a test skipped for want of the flag. Tests behind other flags or the

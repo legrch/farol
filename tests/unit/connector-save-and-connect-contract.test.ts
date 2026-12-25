@@ -70,22 +70,8 @@ describe("connector.save-and-connect recovery identity", () => {
 });
 
 describe("connector.save-and-connect command boundary", () => {
-  it("accepts an exact UUIDv4/build/key command and keeps legacy configure", () => {
+  it("accepts an exact UUIDv4/build/key command", () => {
     expect(ProductConfigurationCommandSchema.parse(command)).toEqual(command);
-    expect(
-      ProductConfigurationCommandSchema.safeParse({
-        kind: "connector.configure",
-        tunnelId: command.tunnelId,
-        runtimeKey: null,
-      }).success,
-    ).toBe(true);
-    expect(
-      ProductConfigurationCommandSchema.safeParse({
-        kind: "connector.configure",
-        tunnelId: command.tunnelId,
-        runtimeKey: command.runtimeKey,
-      }).success,
-    ).toBe(true);
   });
 
   it.each([
@@ -114,20 +100,12 @@ describe("connector.save-and-connect command boundary", () => {
     ).toBe(false);
   });
 
-  it("uses the same key length and printable ASCII limits as configure", () => {
-    for (const runtimeKey of ["!".repeat(20), "~".repeat(512)]) {
+  it("takes keys at both ends of the printable ASCII limits", () => {
+    for (const runtimeKey of ["!".repeat(20), "~".repeat(512)])
       expect(
         ProductConfigurationCommandSchema.safeParse({ ...command, runtimeKey })
           .success,
       ).toBe(true);
-      expect(
-        ProductConfigurationCommandSchema.safeParse({
-          kind: "connector.configure",
-          tunnelId: command.tunnelId,
-          runtimeKey,
-        }).success,
-      ).toBe(true);
-    }
   });
 });
 

@@ -7,8 +7,8 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/legrch/farol/boot"
-	"github.com/legrch/farol/boot/container"
+	"github.com/legrch/farol/apps/engine/boot"
+	"github.com/legrch/farol/apps/engine/boot/container"
 )
 
 // descriptors identifies every open descriptor by number and file.

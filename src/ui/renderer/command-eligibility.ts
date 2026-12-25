@@ -1,6 +1,9 @@
 import { setupCompletionChecks } from "../setup-completion";
-import { stoppableStart } from "./cancel";
-import { connectorRuntimeUncertain } from "../../pkg/product-settings/uncertainty";
+import {
+  connectorRuntimeUncertain,
+  credentialFenced,
+  type CredentialRecovery,
+} from "../../pkg/product-settings/uncertainty";
 import { ProductConfigurationCommandSchema } from "../../pkg/product-settings/contract";
 import type { ProductConfigurationCommand } from "../../pkg/product-settings/contract";
 import type { Intent, WindowSnapshot } from "./contract";
@@ -22,8 +25,93 @@ const modelCommands = new Set<Kind>([
 const browserCommands = new Set<Kind>([
   "chatgpt.open-browser",
   "chatgpt.present-browser",
-  "chatgpt.toggle-sidebar",
 ]);
+
+/** An outcome nobody confirmed: lost, or a write that failed at an unknown point. */
+export function outcomeUnconfirmed(intent: Intent | undefined): boolean {
+  return (
+    intent?.state === "unknown" || intent?.code === "SETTINGS_WRITE_FAILED"
+  );
+}
+
+/**
+ * A withdrawal of access that is neither known as saved nor marked for the next
+ * start of Farol. Unlike other unknown outcomes it is to be made again.
+ */
+export function toMakeAgain(intent: Intent): boolean {
+  return (
+    intent.state === "unknown" &&
+    intent.code === "SETTINGS_UNCONFIRMED_HELD_UNTIL_RESTART"
+  );
+}
+
+/** A write of the general settings, which a read of the saved value answers. */
+export const GENERAL_WRITE = "settings:general.update:";
+
+// The commands whose whole effect the saved settings show. A key, a running
+// connector and a test in ChatGPT are not in them, and the access checks have
+// their own stricter readback.
+const shownBySettings = new Set<Kind>([
+  "computer.rename",
+  "computer.add-workspace",
+  "computer.remove-workspace",
+  "computer.update-exclusions",
+  "computer.update-access",
+  "computer.update-git-history",
+  "computer.update-commands",
+  "computer.update-file-policy",
+  "computer.keep-settings",
+  "host.select-codex",
+  "host.select-discovered-codex",
+  "host.verify-codex",
+  "host.remove-codex",
+  "host.configure-codex-tasks",
+  "host.clear-codex-tasks",
+  "connector.select-chatgpt-app",
+  "setup.progress",
+]);
+
+/**
+ * A write nobody confirmed that a read of the saved settings answers: what it
+ * left is what the read shows. Its own outcome stays as recorded.
+ */
+export function answeredByRead(intent: Intent): boolean {
+  return !intent.savedValueRead && shownByRead(intent);
+}
+
+/** Whether what such a write left is in the saved settings at all. */
+export function shownByRead(intent: Intent): boolean {
+  if (intent.id === GENERAL_WRITE) return outcomeUnconfirmed(intent);
+  const [scope, kind] = intent.id.split(":");
+  return (
+    scope === "settings" &&
+    shownBySettings.has(kind as Kind) &&
+    (intent.code === "SETTINGS_WRITE_FAILED" ||
+      (intent.state === "unknown" &&
+        intent.code === "CONFIGURATION_OUTCOME_UNKNOWN") ||
+      toMakeAgain(intent))
+  );
+}
+
+/** The window's own Stop. Only one under way holds another. */
+export const STOP_INTENT = "settings:connector.stop:";
+/** The Stop of this window's folder flow, which holds none of the owner's. */
+export const FLOW_STOP_INTENT = `${STOP_INTENT}folders`;
+/** Either Stop of this window. */
+export function isStop(id: string | undefined): boolean {
+  return id === STOP_INTENT || id === FLOW_STOP_INTENT;
+}
+export const STOP_UNCONFIRMED =
+  "Farol could not confirm that the connection stopped. You may press Disconnect again on Connect this Mac.";
+export function unconfirmedStop(intent: Intent | undefined): boolean {
+  return isStop(intent?.id) && outcomeUnconfirmed(intent);
+}
+/** Whether a Stop of this window, the owner's or its folder flow's, is that. */
+export function anyStopUnconfirmed(snapshot: WindowSnapshot): boolean {
+  return [STOP_INTENT, FLOW_STOP_INTENT].some((id) =>
+    unconfirmedStop(snapshot.intents[id]),
+  );
+}
 
 /**
  * A support export changes no state of Farol, and a second one is harmless:
@@ -37,7 +125,7 @@ export function fencesNothing(id: string): boolean {
 /** The window's intentions that may hold something else up. */
 export function fencingIntents(snapshot: WindowSnapshot): Intent[] {
   return Object.values(snapshot.intents).filter(
-    (intent) => !fencesNothing(intent.id),
+    (intent) => !fencesNothing(intent.id) && !intent.savedValueRead,
   );
 }
 
@@ -90,6 +178,19 @@ function conflicts(source: Dependency, target: Dependency): boolean {
 }
 
 /**
+ * A command that only takes access away: a folder, the right to write in one,
+ * or the commands. Nothing unconfirmed holds it, only its own send under way:
+ * Go withdraws the approval before it writes, and judges the rest.
+ */
+export function takesAway(command: ProductConfigurationCommand): boolean {
+  return (
+    command.kind === "computer.remove-workspace" ||
+    (command.kind === "computer.update-access" && command.access === "read") ||
+    (command.kind === "computer.update-commands" && command.commands === "none")
+  );
+}
+
+/**
  * Whether main's retained credential recovery names exactly the fenced
  * document this window holds. Advisory presentation, never owner authority:
  * main re-validates generation, revision, key digest and tunnel on every retry.
@@ -104,10 +205,55 @@ export function credentialRecoveryMatches(snapshot: WindowSnapshot): boolean {
     settings.revision === recovery.revision
   );
 }
+/**
+ * What a key entered now can settle: the recovery main retains, or the bare
+ * fence of a change that nobody can finish any more, which any new key settles.
+ * Go judges the name either way, so one that main could not tell in time is
+ * refused there.
+ */
+export function recoverableKeyFence(
+  snapshot: WindowSnapshot,
+): CredentialRecovery | null {
+  if (snapshot.credentialRecovery && credentialRecoveryMatches(snapshot))
+    return snapshot.credentialRecovery;
+  if (
+    snapshot.configuration?.status !== "ready" ||
+    !credentialFenced(snapshot.configuration.settings)
+  )
+    return null;
+  const { connectors, revision } = snapshot.configuration.settings;
+  return {
+    generation: connectors.secureMcp.generation,
+    revision,
+    tunnelId: null,
+  };
+}
 // The failed attempt of the one command that may recover the fence. Its
 // receipt is the uncertainty main holds the recovery for; it stops fencing only
 // that command, and only while the exact recovery is retained.
 const recoverableAttempt = /^settings:connector\.save-and-connect:/u;
+
+// A test records each attempt under its own operation id, so the next attempt
+// does not replace the last one. Other ids name the subject the action is on.
+const separateAttempt = /^(connection-test:run|deep-test:run):/u;
+
+/** Whether a later attempt of the same action was applied after this one. */
+export function refusalAnswered(
+  intent: Intent,
+  intents: WindowSnapshot["intents"],
+): boolean {
+  const action = separateAttempt.exec(intent.id)?.[1];
+  if (!action) return false;
+  const keys = Object.keys(intents);
+  return keys.slice(keys.indexOf(intent.id) + 1).some((key) => {
+    const later = intents[key]!;
+    return (
+      key.startsWith(`${action}:`) &&
+      later.state === "applied" &&
+      !later.cancelled
+    );
+  });
+}
 
 /**
  * An uncertain save-and-connect receipt the current document has outgrown.
@@ -127,6 +273,7 @@ export function attemptOutgrown(
   snapshot: WindowSnapshot,
   local: readonly Intent[] = [],
 ): boolean {
+  if (earlierClientClosed(intent, snapshot)) return true;
   if (
     !recoverableAttempt.test(intent.id) ||
     intent.state === "pending" ||
@@ -156,6 +303,70 @@ export function attemptOutgrown(
   });
 }
 
+// What a Stop or a start says where an earlier connection's client was still
+// open. Go asks about it by itself; the window says only what Go told it.
+const earlierClientSentences = {
+  closing: {
+    stop: "The previous connection is still closing. Farol checks again by itself.",
+    start:
+      "The previous connection is still closing. You may start again when it has closed.",
+  },
+  open: {
+    stop: "The previous connection has not closed, and Farol has stopped checking. Restarting your Mac ends it.",
+    start:
+      "The previous connection has not closed, and Farol has stopped checking. Restarting your Mac ends it.",
+  },
+  closed: {
+    stop: "The previous connection has closed.",
+    start: "The previous connection has closed. You may start again.",
+  },
+} as const;
+export const EARLIER_CLIENT_ENDING = "CONNECTOR_EARLIER_CLIENT_ENDING";
+
+/**
+ * The sentence for a Stop or start result with that code, null where the code is
+ * another or Go says nothing of that client any more.
+ */
+export function earlierClientSentence(
+  code: string | null | undefined,
+  ofStop: boolean,
+  snapshot: WindowSnapshot,
+): string | null {
+  const configuration = snapshot.configuration;
+  const phase =
+    configuration?.status === "ready" ? configuration.earlierClient : undefined;
+  if (code !== EARLIER_CLIENT_ENDING || !phase) return null;
+  return earlierClientSentences[phase][ofStop ? "stop" : "start"];
+}
+
+/** That sentence for the first of these results that has one. */
+export function earlierClientSaid(
+  results: readonly Intent[],
+  snapshot: WindowSnapshot,
+): string | null {
+  for (const { id, code } of results) {
+    const said = earlierClientSentence(code, isStop(id), snapshot);
+    if (said) return said;
+  }
+  return null;
+}
+
+// Such a result once Go says the client closed and the Stop it owed for it is
+// done: the receipt and its rows keep their outcome, fence nothing more and are
+// no unresolved action.
+export function earlierClientClosed(
+  result: Readonly<{ code: string | null }>,
+  snapshot: WindowSnapshot,
+) {
+  const configuration = snapshot.configuration;
+  return (
+    result.code === EARLIER_CLIENT_ENDING &&
+    configuration?.status === "ready" &&
+    configuration.earlierClient === "closed" &&
+    !configuration.settings.setup.connect.outcomeUnknown
+  );
+}
+
 const editReceipt =
   /^(?:settings:computer\.apply-workspace-edit|observe):(.+)$/u;
 // An edit of unknown outcome whose delivery is recorded leaves only the saved
@@ -179,8 +390,8 @@ export function dependencyFences(
   recovering = false,
   // Leaves out the saved unknown file outcome, which fences everything else.
   settlingFileMark = false,
-  // The Stop itself passes this window's pending start, and nothing else.
-  stopping = false,
+  // Told each intention that makes the outcome unknown.
+  holds?: (intent: Intent) => void,
 ) {
   const settings =
     snapshot.configuration?.status === "ready"
@@ -198,7 +409,11 @@ export function dependencyFences(
   let pending = false;
   let unknown = Boolean(
     settings &&
-    (settings.computer.pendingEdit ||
+    // The hold of an undelivered edit ends with its folder.
+    (settings.computer.workspaces.some(
+      (workspace) =>
+        workspace.workspaceId === settings.computer.pendingEdit?.workspaceId,
+    ) ||
       (!settlingFileMark && settings.setup.computer.outcomeUnknown) ||
       // A recoverable credential fence is the connect fence alone; an
       // uncertain runtime still refuses through the explicit term below.
@@ -212,7 +427,7 @@ export function dependencyFences(
       (settings.setup.chatgpt.outcomeUnknown && conflicts("chat", target))),
   );
   const inspect = (intent: Intent, key = intent.id, retained = true) => {
-    if (fencesNothing(intent.id)) return;
+    if (fencesNothing(intent.id) || intent.savedValueRead) return;
     if (attemptOutgrown(intent, snapshot, local)) return;
     if (deliveredUnknownEdit(intent, snapshot)) return;
     if (
@@ -223,10 +438,11 @@ export function dependencyFences(
       return;
     // A writer may return a refusal after an uncertain save/read-back. A
     // refused receipt is not proof that its publication never happened.
-    if (intent.code === "SETTINGS_WRITE_FAILED") unknown = true;
+    if (intent.code === "SETTINGS_WRITE_FAILED") {
+      unknown = true;
+      holds?.(intent);
+    }
     if (intent.state !== "pending" && intent.state !== "unknown") return;
-    if (stopping && key === intent.id && stoppableStart(snapshot, intent))
-      return;
     // These commands retain their own original-attempt custody. Explicit
     // connection checks publish attachment only after Go verification through
     // the existing writer; SETTINGS_WRITE_FAILED was fenced above. External
@@ -263,6 +479,7 @@ export function dependencyFences(
     if (!conflicts(source, target)) return;
     pending ||= intent.state === "pending";
     unknown ||= intent.state === "unknown";
+    if (intent.state === "unknown") holds?.(intent);
   };
   Object.entries(snapshot.intents).forEach(([key, intent]) =>
     inspect(intent, key),
@@ -314,6 +531,7 @@ export function commandAllowed(
   kind: Kind,
   workspaceId?: string,
   local: readonly Intent[] = [],
+  reduces = kind === "computer.remove-workspace",
 ) {
   if (kind === "chatgpt.present-browser")
     return (
@@ -346,10 +564,19 @@ export function commandAllowed(
   const id = `settings:${kind}:${workspaceId ?? ""}`;
   if (
     [snapshot.intents[id], ...local.filter((item) => item.id === id)].some(
-      (item) => item?.state === "pending" || item?.state === "unknown",
+      (item) =>
+        item?.state === "pending" ||
+        (!reduces &&
+          item?.state === "unknown" &&
+          id !== STOP_INTENT &&
+          !item.savedValueRead &&
+          !earlierClientClosed(item, snapshot)),
     )
   )
     return false;
+  // The owner's Stop always goes to Go, which takes it over whatever is
+  // uncertain or under way; a second press waits for the first.
+  if (kind === "connector.stop") return true;
   if (
     workspaceId &&
     !snapshot.configuration.settings.computer.workspaces.some(
@@ -357,6 +584,7 @@ export function commandAllowed(
     )
   )
     return false;
+  if (reduces) return true;
   // Owner Ping is a tunnel diagnostic (@Farol + challenge). Workspace
   // continuity and unrelated Computer pending edits must not disable Send;
   // main still validates the live runtime before the prompt leaves.
@@ -369,10 +597,13 @@ export function commandAllowed(
     kind === "connector.check-attachment" ||
       kind === "connector.verify-separate-app",
     kind === "connector.save-and-connect" &&
-      credentialRecoveryMatches(snapshot),
-    // The access check settles that mark, and the owner's Stop is never held.
-    kind === "computer.verify-workspace" || kind === "connector.stop",
-    kind === "connector.stop",
+      recoverableKeyFence(snapshot) !== null,
+    // The access check settles that mark.
+    kind === "computer.verify-workspace",
   );
-  return !fences.pending && !fences.unknown;
+  // The owner's word on the settings that are saved asks about no unconfirmed
+  // result, and Go serves nothing until he gives it or makes his change.
+  return (
+    !fences.pending && (!fences.unknown || kind === "computer.keep-settings")
+  );
 }

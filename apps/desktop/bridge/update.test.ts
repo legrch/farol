@@ -1402,6 +1402,12 @@ const portFiles = [
 
 const excluded: Readonly<Record<string, string>> = {
   TASK_RUNNING: "why obligations.ts calls a task open; no port returns it",
+  UPDATE_ADOPTION_DISK_FULL:
+    "adoption reads a manifest and writes no download; no port returns it",
+  UPDATE_ADOPTION_STAGE_UNAVAILABLE:
+    "adoption stages no archive; no port returns it",
+  UPDATE_ADOPTION_DOWNLOAD_TIMED_OUT:
+    "adoption downloads no archive; no port returns it",
   UPDATE_FORWARD_ONLY: "host.ts shows it where no updater exists",
   UPDATE_INITIALIZATION_FAILED: "host.ts shows it where no updater exists",
   UPDATE_NOT_INSTALLED: "host.ts shows it where no updater exists",
@@ -1413,7 +1419,9 @@ const thrown = /(?:new Error\(|\.message\s*[!=]==)\s*$/u;
 
 describe("release update codes", () => {
   const shared = fixture<Codes>("release-update-codes.json");
-  const recheckable = source("modules/release/domain/update/refusal.go")
+  const recheckable = source(
+    "apps/engine/modules/release/domain/update/refusal.go",
+  )
     .split("var recheckable = []string{")[1]!
     .split("}")[0]!
     .match(/UPDATE_[A-Z_]+/gu)!;

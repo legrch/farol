@@ -26,7 +26,7 @@ import { ProductSettingsSchema } from "../../src/pkg/product-settings/contract";
 // close lifecycles and the obligations reader are the production ones; the
 // registry is the tests' fake of the Go one, and only the window, the route,
 // the settings and the Agent run are scripted. How Go classifies a failing
-// filesystem call is `modules/task/infra/repos/registry`'s tests'.
+// filesystem call is `apps/engine/modules/task/infra/repos/registry`'s tests'.
 
 const stamp = "2026-09-18T16:00:00.000Z";
 const points = ["not saved", "not confirmed"] as const;
@@ -192,7 +192,7 @@ async function build(seed: ProductTask[]) {
     currentWindow: () => null,
     demoMode: false,
     channels: { tasksState: "tasks" },
-    desktopAdmission: { closed: () => false },
+    desktopAdmission: { closed: () => false, quitInProgress: false },
     owner: {
       get state() {
         return owner.state;
@@ -261,7 +261,11 @@ async function build(seed: ProductTask[]) {
     parseCommand: (value: unknown) => ({ success: true, data: value as never }),
     taskFailure: surface.taskFailure,
     taskSuccess: surface.taskSuccess,
-    desktopAdmission: { closed: () => false },
+    desktopAdmission: {
+      closed: () => false,
+      engineDown: () => false,
+      hurry: () => () => undefined,
+    },
     demoMode: false,
     taskMutations: new TaskMutationGate(),
     owner,

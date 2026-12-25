@@ -459,11 +459,12 @@ check_stopped || fail 'production process appeared; installed app preserved'
 # The next call may perform the one native namespace effect. Preserve this
 # private attempt directory on any refusal or unconfirmed result from it.
 retain=yes
+printf '%s\n' 'Writing Farol to disk and placing it in Applications; a slow disk can take several minutes...'
 "$backend" run-install-release-swap \
   --staged-app "$tmp/staged.app" \
   --manifest "$tmp/farol-release.json" \
   --installed "$installed" \
-  --evidence "$tmp" || fail 'native placement refused or unconfirmed; inspect retained recovery files, do not repeat'
+  --evidence "$tmp" || fail "native placement refused or unconfirmed; keep the recovery directory; if $installed exists, open it, and run this command again only if it does not: the installer decides under its lock"
 /usr/bin/codesign --verify --strict "$installed/Contents/Resources/app/farol-backend" || fail 'installed backend signature verification failed; inspect retained recovery files'
 /usr/bin/codesign --verify --strict --ignore-resources "$installed/Contents/Frameworks/Electron Runtime.app/Contents/MacOS/Electron" || fail 'installed Electron signature verification failed; inspect retained recovery files'
 nonce=$(/usr/bin/uuidgen | /usr/bin/tr '[:upper:]' '[:lower:]') || fail 'cannot create launch nonce'
@@ -473,7 +474,8 @@ case "$nonce" in
 esac
 proof="$tmp/startup-proof.json"
 suffix=${tmp##*.}
-/usr/bin/open "$installed" --args "--farol-install-proof=$suffix:$nonce" || fail 'launch request failed; inspect retained recovery files'
+# -n: a process still running from this bundle would otherwise only be activated.
+/usr/bin/open -n "$installed" --args "--farol-install-proof=$suffix:$nonce" || fail 'launch request failed; inspect retained recovery files'
 count=0
 while check_stopped main; do
   [ "$count" -lt 30 ] || fail 'launch not confirmed; inspect retained recovery files'
@@ -481,13 +483,20 @@ while check_stopped main; do
   count=$((count + 1))
 done
 # A live PID can be held by a modal startup error. Only the new primary can
-# publish this nonce-bound proof after its main startup has completed.
+# publish this nonce-bound proof after its main startup has completed. A start
+# that reads a long history takes minutes: past 45 seconds the wait goes on, for
+# up to ten minutes, only while the primary that was started still runs.
 count=0
+starting=
 while [ ! -e "$proof" ]; do
   check_stopped main && fail 'Farol exited before startup confirmation; inspect retained recovery files'
-  [ "$count" -lt 45 ] || fail 'Farol startup unconfirmed; inspect retained recovery files'
+  [ -n "$starting" ] || starting=$(running main-instance 2>/dev/null) || starting=
+  if [ "$count" -ge 45 ]; then
+    [ "$count" -lt 600 ] && [ -n "$starting" ] && [ "$(running main-instance)" = "$starting" ] || fail 'Farol startup unconfirmed; inspect retained recovery files'
+  fi
   /bin/sleep 1
   count=$((count + 1))
+  [ $((count % 30)) -ne 0 ] || printf '%s\n' 'Farol is still starting. If it shows a message, answer it there.'
 done
 main_pid=$(running main-pid) || fail 'confirmed startup process identity unavailable'
 main_instance=$(running main-instance) || fail 'confirmed startup process instance unavailable'

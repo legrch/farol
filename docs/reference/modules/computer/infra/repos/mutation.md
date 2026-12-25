@@ -98,9 +98,9 @@ before, with every entry where it was.
 
 - **One name** (a replacement not yet renamed, or a first publication not yet
   linked): the file moves, under its own name and without replacing anything, to
-  `mutations-leftovers/`, a private (0700) directory beside `mutations/`,
-  created for the first file that moves into it. Both directories are synced.
-  Its bytes are kept.
+  `computer-leftovers/`, a private (0700) directory in the desktop's state
+  directory, created for the first file that moves into it. Both directories are
+  synced. Its bytes are kept.
 - **Two names** (linked, the stage name not yet removed): only the stage name is
   removed. Moving it would leave the record with two links, which no reader
   accepts; the bytes stay in the published record.
@@ -109,7 +109,16 @@ A move that is refused or not confirmed refuses the start with
 `FRESH_SESSION_PROCESS_SAFETY_UNCONFIRMED` and
 `COMPUTER_MUTATION_STORE_NOT_SETTLED`. A kill between any two steps leaves a
 store the next fresh start settles. Nothing reads or removes
-`mutations-leftovers/`.
+`computer-leftovers/`.
+
+A stage file is kept because it can be the only copy of something: the result of
+a command or an edit that ran and was never published, or a piece of a command's
+output. It never holds the owner's files. It is kept outside the profile because
+the previous release, to which an update can be rolled back, inspects the
+Computer root, the journal and the profile by their exact names and lists nothing
+beside them. The state directory is two above a Computer root the product laid
+out (`go-core/computer`). A root anywhere else has none: nothing is written above
+it and the start refuses with the stage file where it is.
 
 A kill while a command's output is saved also leaves published chunks that no
 terminal result names. The history qualifier admits such a chunk only under its
@@ -121,51 +130,72 @@ self-test inventory read through this one qualifier, so none of them refuses
 that store later; the preserved inspections and the retention planner (which
 nothing calls yet) are unchanged and refuse an unnamed chunk.
 
+Builds that no release carried kept these files in `mutations-leftovers/` inside
+the Computer root, where the recovery inspections refuse them. Only a Dev profile
+can hold that directory. The fresh start moves its files to `computer-leftovers/`
+and removes it, when it is a private directory that holds only private stage
+files of one name each. Otherwise it stays as it is.
+
 No other reader moves anything. The staging baseline, the closed-store and
 preserved inspections and the self-test inventory still refuse over a stage file.
 The folder journal reads only `mutations/` and refuses while the stage file of
-the record it wants is there. Chat's closed-host recovery inventory of the
-Computer root admits exactly that one name beside its own, only as a private
-directory, and never reads it.
+the record it wants is there. What Chat's closed-host recovery admits in the
+Computer root is in
+[access](../../access.md#closed-profile-recovery).
 
 ## Preselected owner Completed observation
 
 Known limitation: the separately selected preserved-record inspection and its
 IPC contract remain limited to 128 records. Fresh-start history inspection does
 not change that recovery limit or grant permission to replay an unknown effect.
-The fresh inspection streams the namespace. Three limits are separate:
+The fresh inspection streams the namespace and reads each record once, and once
+more only one that had changed just before (below). Three limits are separate:
 
 - **Aggregate.** There is no limit on the number of retained files or on their
-  total size. Memory follows the count of records (a witness and a decoded
-  parent or child per record), never their bytes: a store of 24 MiB of output
-  records keeps under 1/32 of that live after a full collection.
+  total size. What stays in memory is, per record, its key and the stamp of its
+  file; a decoded record stays only while a later check asks for it (an
+  unfinished process, a scratch folder and its cleanups, a self-test, an output
+  chunk that has not met its terminal). An ordinary settled write leaves nothing
+  else. A store of 24 MiB of output records keeps under 1/32 of that live after a
+  full collection.
 - **Per record.** Each record is still capped at 64 KiB (`maxRecordBytes`),
   must be a private (mode 0600, owner, one link) regular file of at least one
-  byte, and is read once per pass under a stable stat. A larger or malformed
-  record refuses.
-- **Descriptors.** One record descriptor is open at a time, plus the directory
-  being listed, so it runs within a descriptor limit of 128. The earlier
-  inspection held one descriptor per record.
+  byte, and is read under a stable stat. A larger or malformed record refuses.
+- **Readers.** At most a batch of 256 records is in memory, read and decoded by
+  no more than eight readers, so no more than eight record descriptors are open
+  at once and the inspection runs within a descriptor limit of 128.
 
-It lists the directory in batches. A first listing only validates names, so a
-name that is not a record key (a leftover stage file, for example) refuses
-before any record is opened. A second listing opens one record at a time,
-decodes it, keeps no record bytes and closes it. Each record keeps a witness (its
-stat and the digest of its bytes), and every group check (a cleanup child with its
-scratch parent, an output chunk with the terminal that names it) runs after the
-last record, so the verdict does not depend on listing order. A record that
-cannot be observed outranks one that fails qualification, as before. A third
-listing reads every record again and requires the same names, stat and bytes,
-and a final stat of every name catches a record that changed after its own second
-read. Every refusal other than the two former aggregate limits is unchanged: a
-malformed record, a record that is not private or not a regular file, a foreign
-identity, an orphan or incomplete output publication and cancellation. Native
-qualification covers a store past 4,096 files and 64 MiB at a descriptor limit
-of 128, agreement with the earlier hold-everything inspection under those walls,
-and the refusal order under several faults. Cold-start time grows linearly:
-3,332 files took about 0.3 s, 33,332 files about 3.3 s on one Mac. The 15 s
-startup handshake still bounds how large a store can be inspected synchronously;
-a later retention executor and time budget address that.
+It lists the directory in batches. The names are checked first, so a name that is
+not a record key (a leftover stage file, for example) refuses before any record
+is opened; the listing that looks for stage files does that under the same hold
+of the writer lock. A second listing reads each record, decodes it once, keeps no
+record bytes and closes it. A record says its schema version and kind at the
+start of its canonical line, which chooses its decoder; every decoder requires
+the whole canonical line. Records are counted one at a time in the order of the
+listing, and every group check (a cleanup child with its scratch parent, an
+output chunk with the terminal that names it) holds in any order. A record that
+cannot be observed outranks one that fails qualification. The write that the
+cleanup of a scratch file undoes is the one record read a second time.
+
+A last listing requires the same names, each still the same unchanged file:
+device, inode, size, modification and change times. A file system stamps those by
+its clock tick, so a record that had changed within 100 ms before it was read, or
+is stamped ahead, is read once more and compared by its digest; for every other a
+writer that ignores the lock is seen by what it does to the file's stat.
+The state root and the journal directory must be unchanged, which is checked
+before and after each listing of the names and at the end. Every refusal other than the two former
+aggregate limits is unchanged: a malformed record, a record that is not private
+or not a regular file, a foreign identity, an orphan or incomplete output
+publication and cancellation. Native qualification covers a store past 4,096
+files and 64 MiB at a descriptor limit of 128, agreement with the earlier
+hold-everything inspection, one read per record, and the refusal order under
+several faults.
+
+A start grows linearly with the store. `TestFreshStartAtScale` in
+`inventory_test.go` times it over synthetic records when `-fresh-scale` names the
+counts. The size of the store does not bound a start: the inspection counts what
+it has listed and read, and the desktop waits for as long as the count grows (see
+[a start that still reads](../../../../../startup-recovery.md#a-start-that-still-reads)).
 The separate staging baseline still inspects at most 128 records; beyond that,
 the optional Deep test is unavailable. Historical writable processes without
 confirmed descendant cleanup can independently withhold that test. Supporting

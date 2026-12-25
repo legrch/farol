@@ -222,14 +222,24 @@ os.execv("/bin/sleep", ["sleep", "30"])
   });
 
   it("locks a descriptor that already has the number of the tool's slot", () => {
-    // The next open takes the lowest free number: make that one the slot.
-    const slot = openSync("/dev/null", "r");
-    closeSync(slot);
-    const held = flockLock({
-      tool: flock,
-      timeoutMs: 5_000,
-      slot,
-    }).openLockSync(file, create, "exclusive");
+    // The next open takes the lowest free number: make that one the slot. A
+    // thread of the runner may open or close a file in between; then again.
+    let slot = -1;
+    let held = -1;
+    for (
+      let tries = 0;
+      tries < 100 && (tries === 0 || held !== slot);
+      tries++
+    ) {
+      if (held !== -1) closeSync(held);
+      slot = openSync("/dev/null", "r");
+      closeSync(slot);
+      held = flockLock({
+        tool: flock,
+        timeoutMs: 5_000,
+        slot,
+      }).openLockSync(file, create, "exclusive");
+    }
     try {
       expect(held).toBe(slot);
       expect(() => lock().openLockSync(file, create, "shared")).toThrow(

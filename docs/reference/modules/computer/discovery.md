@@ -2,7 +2,7 @@
 
 Status: owned source/native fixture implementation; UNACCEPTED dependencies and
 required boundary review remain pending. No public route, installed runtime or
-owner/provider acceptance is claimed. The active TS/Python executors remain.
+owner/provider acceptance is claimed.
 
 ## Composition proposal
 
@@ -118,7 +118,7 @@ recovery states rather than successful checks.
 
 ## Git metadata discovery
 
-[`infra/filesystem.GitMetadata`](../../../../modules/computer/infra/filesystem/metadata.go)
+[`infra/filesystem.GitMetadata`](../../../../apps/engine/modules/computer/infra/filesystem/metadata.go)
 finds where Git keeps the repository of a measured workspace root. The inspection
 of a workspace root runs it under the approval's history choice and answers the
 Git metadata with the access result; the folder verification records that answer.

@@ -5,6 +5,7 @@
 // retries.
 //
 import type { OperationRecord } from "../bridge/operation";
+import { withinQuitDeadline } from "../quit/drain";
 import type { OperationLedger } from "./ledger";
 
 // Two steps publish through setter ports, not a returned value: between their
@@ -51,6 +52,41 @@ export async function recoveredOperations(
   const answer = await ledger.recover(deep, fresh);
   if (answer.status !== "done") throw new Error(answer.code);
   return answer.value;
+}
+
+/**
+ * One recovery of a later engine, given up on after `ms`. Its waits may still
+ * end then, with the next engine in place: from there on `current` throws, so
+ * that it asks and writes nothing.
+ */
+export async function recoverWithin<T>(
+  ms: number,
+  code: string,
+  run: (current: () => void) => Promise<T>,
+): Promise<T> {
+  let over = false;
+  const current = () => {
+    if (over) throw new Error(code);
+  };
+  try {
+    return await withinQuitDeadline(run(current), Date.now() + ms, code);
+  } finally {
+    over = true;
+  }
+}
+
+/** The two reads of a recovery out of one reopen, for a later engine. */
+export function reopenedLedger(
+  ledger: Pick<OperationLedger, "reopen">,
+  current: () => void,
+): Pick<OperationLedger, "recover"> {
+  let reopened: ReturnType<OperationLedger["reopen"]> | undefined;
+  return {
+    recover: async (deep, fresh) => {
+      const answers = await (reopened ??= ledger.reopen(fresh, current));
+      return deep ? answers.deep : answers.task;
+    },
+  };
 }
 
 export type DeepTestRecovery<Attempt> =

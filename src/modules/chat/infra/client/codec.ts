@@ -22,6 +22,9 @@ export type ParsedHostCompaction = Readonly<{
   }>;
   sourceBoundary: string;
   history: readonly unknown[];
+  // The newest user messages as they were sent, which a unary replacement
+  // gives back.
+  sentMessages?: readonly unknown[];
 }>;
 
 export type HostCompactionEndpoint = "responses_compact" | "responses";
@@ -32,6 +35,11 @@ export type HostCompactionErrorCode =
   | "HOST_COMPACTION_IDENTITY_INVALID"
   | "HOST_COMPACTION_IDENTITY_MISMATCH"
   | "HOST_COMPACTION_VARIANT_UNSUPPORTED"
+  | "HOST_COMPACTION_LOCAL_UNSUPPORTED"
+  | "HOST_COMPACTION_FORM_UNSUPPORTED"
+  | "HOST_COMPACTION_PHASE_UNSUPPORTED"
+  | "HOST_COMPACTION_TRIGGER_UNSUPPORTED"
+  | "HOST_COMPACTION_MID_TURN_UNSUPPORTED"
   | "HOST_COMPACTION_TRIGGER_MISSING"
   | "HOST_COMPACTION_TRIGGER_INVALID"
   | "HOST_COMPACTION_BINDING_MISMATCH"
@@ -83,16 +91,61 @@ const metadataSchema = z.looseObject({
   request_kind: z.string().min(1).max(80).optional(),
 });
 
-const streamedCompactionMetadataSchema = z.looseObject({
+// What a streamed compaction says about itself. Every field decides.
+const streamedMetadataSchema = z.looseObject({
   request_kind: z.literal("compaction"),
   compaction: z.looseObject({
-    implementation: z.literal("responses"),
-    phase: z.literal("standalone_turn"),
-    reason: z.literal("user_requested"),
-    strategy: z.literal("memento"),
-    trigger: z.literal("manual"),
+    implementation: z.string(),
+    phase: z.string(),
+    reason: z.string(),
+    strategy: z.string(),
+    trigger: z.string(),
   }),
 });
+
+// The measured forms whose answer Codex takes: phase to trigger and reason.
+const PHASES: ReadonlyMap<string, readonly [string, string]> = new Map([
+  ["standalone_turn", ["manual", "user_requested"]],
+  ["pre_turn", ["auto", "context_limit"]],
+]);
+
+type CompactionMetadata = z.infer<typeof metadataSchema>;
+
+const declaresOperation = (carrier: CompactionMetadata) =>
+  carrier.request_kind !== undefined || carrier.compaction !== undefined;
+
+function spelledOperation(carrier: CompactionMetadata): string {
+  const parsed = streamedMetadataSchema.safeParse(carrier);
+  if (!parsed.success) return JSON.stringify([carrier.request_kind]);
+  const { implementation, phase, reason, strategy, trigger } =
+    parsed.data.compaction;
+  return JSON.stringify([implementation, phase, reason, strategy, trigger]);
+}
+
+// Why this streamed form is not taken, or null for one that is.
+function streamedRefusal(
+  carrier: CompactionMetadata,
+): HostCompactionErrorCode | null {
+  const parsed = streamedMetadataSchema.safeParse(carrier);
+  if (!parsed.success) return "HOST_COMPACTION_FORM_UNSUPPORTED";
+  const { implementation, phase, reason, strategy, trigger } =
+    parsed.data.compaction;
+  // Codex's local compaction takes the assistant text of the answer as its
+  // summary and drops a compaction item, then reports success.
+  if (implementation === "responses")
+    return "HOST_COMPACTION_LOCAL_UNSUPPORTED";
+  if (implementation !== "responses_compaction_v2" || strategy !== "memento") {
+    return "HOST_COMPACTION_FORM_UNSUPPORTED";
+  }
+  // The turn waits for a tool result, which the history Codex sends after a
+  // compaction no longer holds.
+  if (phase === "mid_turn") return "HOST_COMPACTION_MID_TURN_UNSUPPORTED";
+  const expected = PHASES.get(phase);
+  if (!expected) return "HOST_COMPACTION_PHASE_UNSUPPORTED";
+  return trigger === expected[0] && reason === expected[1]
+    ? null
+    : "HOST_COMPACTION_TRIGGER_UNSUPPORTED";
+}
 
 const compactionRequestMetadataSchema = z.looseObject({
   request_kind: z.literal("compaction"),
@@ -100,10 +153,6 @@ const compactionRequestMetadataSchema = z.looseObject({
 
 export function isHostCompactionRequestMetadata(candidate: unknown): boolean {
   return compactionRequestMetadataSchema.safeParse(candidate).success;
-}
-
-export function isStreamedHostCompactionMetadata(candidate: unknown): boolean {
-  return streamedCompactionMetadataSchema.safeParse(candidate).success;
 }
 
 function parseMetadata(candidate: unknown) {
@@ -142,6 +191,9 @@ const publicStatusSchema = z.strictObject({
     )
     .max(512),
   status: z.enum(["in_progress", "completed", "incomplete"]).optional(),
+  // Codex returns both on every reasoning item, empty.
+  content: z.null().optional(),
+  encrypted_content: z.null().optional(),
 });
 
 const customToolHistorySchema = z.discriminatedUnion("type", [
@@ -191,6 +243,237 @@ function isTransparentHistoryItem(candidate: unknown): boolean {
     typeof item.encrypted_content === "string" &&
     item.encrypted_content.startsWith(HOST_CHECKPOINT_PREFIX)
   );
+}
+
+// What the context owner keeps of a history: its record of an original holds
+// 1 MiB and 4096 items (`apps/engine/modules/chat/infra/repos/session`), the rest of the
+// record included.
+export const KEPT_HISTORY_BYTES = 960 * 1_024;
+const KEPT_HISTORY_ITEMS = 4_000;
+const KEPT_TEXT_UNITS = 32 * 1_024;
+const ATTACHMENT_LEFT_OUT =
+  "[Farol: an image or file was left out of this history.]";
+// Text is cut no shorter than this before a history is given up.
+const KEPT_TEXT_FLOOR = 256;
+// A longer output is no receipt: `tokenPoints` in the context owner.
+const RECEIPT_CHARACTERS = 160;
+const SENT_MESSAGE_BYTES = 2 * 1_024 * 1_024;
+const BASE64_DATA_URL = /^data:[\w.+-]+\/[\w.+-]+(?:;[\w.+=-]+)*;base64,/u;
+
+const stored = (item: unknown): number =>
+  Buffer.byteLength(JSON.stringify(item), "utf8");
+
+type Item = Record<string, unknown>;
+
+const object = (candidate: unknown): candidate is Item =>
+  Boolean(candidate) &&
+  typeof candidate === "object" &&
+  !Array.isArray(candidate);
+
+// A compaction item and a marker line carry the earlier checkpoint. Neither is
+// cut or left out: a history that no longer names it carries none.
+export const carriesCheckpoint = (item: unknown): boolean =>
+  object(item) &&
+  (item.type === "compaction" ||
+    messageText(item).includes(HOST_CHECKPOINT_PREFIX));
+
+function slimmed(value: unknown, textUnits: number): unknown {
+  if (typeof value === "string") {
+    if (BASE64_DATA_URL.test(value)) {
+      return ATTACHMENT_LEFT_OUT;
+    }
+    if (value.length <= textUnits) return value;
+    const head = Math.floor((textUnits * 3) / 4);
+    const tail = textUnits - head;
+    return `${value.slice(0, head)}\n[Farol: ${value.length - textUnits} characters were left out.]\n${value.slice(-tail)}`;
+  }
+  if (Array.isArray(value)) {
+    return value.map((entry) => slimmed(entry, textUnits));
+  }
+  if (!object(value)) return value;
+  if (value.type === "input_image" || value.type === "input_file") {
+    return { type: "input_text", text: ATTACHMENT_LEFT_OUT };
+  }
+  return Object.fromEntries(
+    Object.entries(value).map(([key, entry]) => [
+      key,
+      slimmed(entry, textUnits),
+    ]),
+  );
+}
+
+// The positions that stay or go together: a tool call with its result, and
+// every other item alone.
+function units(history: readonly unknown[]) {
+  const all: { at: number[]; last: number; kept: boolean }[] = [];
+  const open = new Map<string, (typeof all)[number]>();
+  history.forEach((item, index) => {
+    const type = object(item) ? String(item.type) : "";
+    const call = object(item) ? item.call_id : undefined;
+    const held = typeof call === "string" ? open.get(call) : undefined;
+    if (held && type.endsWith("_output")) {
+      held.at.push(index);
+      held.last = index;
+      held.kept = false;
+      open.delete(call as string);
+      return;
+    }
+    // A call without a result is an effect nobody has seen end: it stays.
+    const unanswered = typeof call === "string" && type.endsWith("_call");
+    const unit = {
+      at: [index],
+      last: index,
+      kept: unanswered || carriesCheckpoint(item),
+    };
+    if (unanswered) open.set(call, unit);
+    all.push(unit);
+  });
+  return all.sort((a, b) => b.last - a.last);
+}
+
+// What is left of an answered call whose text is not kept: enough to say that
+// it ran and ended, with the receipt its output was, if it was one.
+function stub(item: unknown): unknown {
+  if (!object(item)) return null;
+  const { type, call_id, name, output } = item;
+  if (type === "function_call") {
+    return { type, call_id, name, arguments: "" };
+  }
+  if (type === "custom_tool_call") return { type, call_id, name, input: "" };
+  if (type !== "function_call_output" && type !== "custom_tool_call_output") {
+    return null;
+  }
+  const receipt =
+    typeof output === "string" &&
+    output.length <= RECEIPT_CHARACTERS &&
+    !/\s/u.test(output);
+  return { type, call_id, output: receipt ? output : "[left out]" };
+}
+
+type Measure = (item: unknown) => number;
+
+// One attempt at cutting a history, with texts no longer than `textUnits`.
+function cutHistory(
+  history: readonly unknown[],
+  maximum: number,
+  measure: Measure,
+  textUnits: number,
+): unknown[] | null {
+  // An item and the comma after it.
+  const size = (item: unknown) => measure(item) + 1;
+  const total = (items: readonly unknown[]) =>
+    items.reduce<number>((sum, item) => sum + size(item), 0);
+  const items = history.map((item) =>
+    carriesCheckpoint(item) ? item : slimmed(item, textUnits),
+  );
+  if (items.length <= KEPT_HISTORY_ITEMS && total(items) <= maximum) {
+    return items;
+  }
+  const marker = (count: number) => ({
+    type: "message",
+    role: "user",
+    content: [
+      {
+        type: "input_text",
+        text: `[Farol: ${count > 0 ? `${count} earlier items of this history were left out to fit; ` : ""}of some tool calls only that they ran is kept.]`,
+      },
+    ],
+  });
+  const all = units(items);
+  const chosen = new Map<number, unknown>();
+  let used = size(marker(items.length));
+  for (const at of all.filter((u) => u.kept).flatMap((u) => u.at)) {
+    chosen.set(at, items[at]);
+    used += size(items[at]);
+  }
+  // Every answered call first stays as a stub, newest first, in half of what
+  // is left: the text of the newest units takes the rest.
+  const answered = all.filter((u) => !u.kept && u.at.length > 1);
+  const room = used + Math.floor((maximum - used) / 2);
+  for (const unit of answered) {
+    const stubs = unit.at.map((at) => stub(items[at]));
+    const bytes = total(stubs);
+    if (
+      used + bytes > room ||
+      chosen.size + stubs.length >= KEPT_HISTORY_ITEMS
+    ) {
+      break;
+    }
+    unit.at.forEach((at, index) => chosen.set(at, stubs[index]));
+    used += bytes;
+  }
+  let newest = false;
+  const optional = all.filter((u) => !u.kept);
+  for (const unit of optional) {
+    const added = unit.at.filter((at) => !chosen.has(at)).length;
+    const bytes =
+      total(unit.at.map((at) => items[at])) -
+      total(unit.at.flatMap((at) => (chosen.has(at) ? [chosen.get(at)] : [])));
+    if (used + bytes > maximum || chosen.size + added >= KEPT_HISTORY_ITEMS) {
+      break;
+    }
+    unit.at.forEach((at) => chosen.set(at, items[at]));
+    used += bytes;
+    newest = true;
+  }
+  if ((optional.length > 0 && !newest) || used > maximum) return null;
+  const result: unknown[] = [];
+  let marked = false;
+  const left = items.length - chosen.size;
+  items.forEach((_item, at) => {
+    if (chosen.has(at)) result.push(chosen.get(at));
+    else if (!marked) {
+      result.push(marker(left));
+      marked = true;
+    }
+  });
+  // Only stubs differ from the history: say so as well.
+  if (!marked) result.unshift(marker(0));
+  return result;
+}
+
+// A history cut to `maximum`, the same for the same history. One that fits and
+// has no attachment is returned as it is. Otherwise attachments are replaced,
+// texts are cut and only the newest items are kept whole, beside the ones that
+// must stay and a stub of every answered call that fits; texts are cut shorter
+// still before a history is given up. One marker stands for what was left out.
+export function boundedHistory(
+  history: readonly unknown[],
+  maximum: number,
+  measure: Measure = stored,
+): unknown[] | null {
+  if (maximum < 1) return null;
+  const whole = history.map((item) =>
+    carriesCheckpoint(item) ? item : slimmed(item, Number.MAX_SAFE_INTEGER),
+  );
+  if (
+    whole.length <= KEPT_HISTORY_ITEMS &&
+    whole.reduce<number>((sum, item) => sum + measure(item) + 1, 0) <= maximum
+  ) {
+    return whole;
+  }
+  let textUnits = Math.max(
+    KEPT_TEXT_FLOOR,
+    Math.min(KEPT_TEXT_UNITS, Math.floor(maximum / 8)),
+  );
+  for (;;) {
+    const cut = cutHistory(history, maximum, measure, textUnits);
+    if (cut || textUnits === KEPT_TEXT_FLOOR) return cut;
+    textUnits = Math.max(KEPT_TEXT_FLOOR, Math.floor(textUnits / 2));
+  }
+}
+
+// The newest user messages a replacement may give back, as they were sent.
+function newestMessages(history: readonly unknown[]): unknown[] {
+  const messages = history.filter(isRetainableUserMessage);
+  let bytes = 0;
+  let first = messages.length;
+  while (first > 0) {
+    bytes += stored(messages[first - 1]);
+    if (bytes > SENT_MESSAGE_BYTES && first < messages.length) break;
+    first -= 1;
+  }
+  return structuredClone(messages.slice(first));
 }
 
 function sourceBoundary(
@@ -265,33 +548,25 @@ export function parseHostCompactionRequest(
     if (parsed.data.stream !== true) {
       return failure("HOST_COMPACTION_VARIANT_UNSUPPORTED");
     }
-    const last = parsed.data.input.at(-1);
-    const explicitTrigger = isCompactionTrigger(last);
-    const metadataTrigger =
-      isStreamedHostCompactionMetadata(headerIdentity) ||
-      isStreamedHostCompactionMetadata(embeddedIdentity);
     // Both carriers may be present, but one must not contradict the other
-    // about the operation this request represents. Unknown automatic/native
-    // forms remain unsupported; a manual declaration cannot mask one.
+    // about the operation this request represents.
+    const [first, second] = [headerIdentity, embeddedIdentity].filter(
+      (carrier): carrier is CompactionMetadata =>
+        carrier !== null && declaresOperation(carrier),
+    );
     if (
-      headerIdentity &&
-      embeddedIdentity &&
-      (headerIdentity.request_kind !== undefined ||
-        headerIdentity.compaction !== undefined) &&
-      (embeddedIdentity.request_kind !== undefined ||
-        embeddedIdentity.compaction !== undefined) &&
-      (headerIdentity.request_kind !== embeddedIdentity.request_kind ||
-        isStreamedHostCompactionMetadata(headerIdentity) !==
-          isStreamedHostCompactionMetadata(embeddedIdentity))
+      first &&
+      second &&
+      spelledOperation(first) !== spelledOperation(second)
     ) {
       return failure("HOST_COMPACTION_IDENTITY_MISMATCH");
     }
-    if (!explicitTrigger && !metadataTrigger) {
+    const refused = streamedRefusal(first ?? identity);
+    if (refused) return failure(refused);
+    if (!isCompactionTrigger(parsed.data.input.at(-1))) {
       return failure("HOST_COMPACTION_TRIGGER_MISSING");
     }
-    history = explicitTrigger
-      ? parsed.data.input.slice(0, -1)
-      : parsed.data.input;
+    history = parsed.data.input.slice(0, -1);
     if (history.some(isCompactionTrigger)) {
       return failure("HOST_COMPACTION_TRIGGER_INVALID");
     }
@@ -302,7 +577,10 @@ export function parseHostCompactionRequest(
     return failure("HOST_COMPACTION_OPAQUE");
   }
 
-  const exactHistory = structuredClone(history);
+  // The boundary names the history as the host sent it, so a repeated request
+  // is recognised; what is kept of it follows from it alone.
+  const kept = boundedHistory(history, KEPT_HISTORY_BYTES);
+  if (!kept) return failure("COMPACTION_BUDGET_EXCEEDED");
   return success({
     variant,
     identity: {
@@ -315,9 +593,12 @@ export function parseHostCompactionRequest(
       identity.thread_id,
       identity.turn_id,
       parsed.data.model,
-      exactHistory,
+      history,
     ),
-    history: exactHistory,
+    history: structuredClone(kept),
+    ...(variant === "unary_replacement_history"
+      ? { sentMessages: newestMessages(history) }
+      : {}),
   });
 }
 
@@ -519,7 +800,7 @@ export function buildHostCompactionHandoff(
       : failure("COMPACTION_BUDGET_EXCEEDED");
   }
   const retained = retainedUserTail(
-    request.history,
+    request.sentMessages ?? request.history,
     options.retainedTailMaximumBytes,
   );
   if (!retained.ok) return retained;

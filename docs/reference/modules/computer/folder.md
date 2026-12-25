@@ -78,7 +78,8 @@ the look already under way there and starts no second one. Reads of a root that
 are within their bound do not refuse each other.
 
 The desktop waits 16 seconds for a list, a search and a preview, so there it
-reads a lost answer as `WORKSPACE_READ_FAILED` before Go answers.
+reads a lost answer as `WORKSPACE_READ_FAILED` before Go answers. Only that call
+is lost: the core and the connector go on.
 
 The desktop measures the folder itself at a pick
 (`apps/desktop/configuration/workspace.ts`): that identity is what the add
@@ -93,8 +94,10 @@ request's deadline only as far as the file system honours it.
 
 The recheck over an unknown file mark is the
 [resume owner's](connector.md#the-go-owner-of-the-automatic-resume): after a
-verification of its own that may or may not have been recorded it only reads the
-settings again.
+verification of its own that may or may not have been recorded it reads the
+settings again, and they [settle it](settings.md#unknown-outcome). One that did
+not end judged nothing: the resume makes one more and withdraws nothing for it,
+whatever bound it met.
 
 `tests/integration/folder` replays the recorded rows of
 `tests/fixtures/folder-cases.json` and `folder-refusal-cases.json` against the Go
@@ -105,6 +108,11 @@ and nothing records them again. `tests/integration/go-core-startup.test.ts` and
 Kept as the desktop has it:
 
 - An acknowledgement needs the outcome offered in this process.
+- The window records delivery for every refusal that is the edit's own outcome,
+  among them every code a failed record can be answered with, so a refused edit
+  observed after a restart does not stay pending.
+  `tests/fixtures/stored-edit-refusals.json` names each stored code and its
+  answer; the owner's test and the window's test both read it.
 - An edit of the desktop's own journal is answered from that journal: a completed
   or failed record as it says, no record as never admitted, a prepared or unknown
   record as unknown with the mark on the Computer. A record that cannot be read
@@ -153,6 +161,15 @@ Decided differences:
   turn and the file write itself take no context, so the limit does not reach
   them.
 - A pick ends by either clock, monotonic or wall, as a preview does.
+- An approval holds 32 folders and 32 excluded paths in all; the document holds
+  64 folders and 32 paths per folder. An add to a list of 32 folders or more is
+  refused with `WORKSPACE_LIMIT_REACHED`, and a change that would add excluded
+  paths past 32 in all with `SETTINGS_INPUT_INVALID`, for which the window has no
+  control. A folder that an older profile saved without an identity is held to
+  the same limits when a check or a bind would add it to what is served. The
+  desktop saved all of these and could then publish nothing. A document that
+  already holds more keeps opening and taking changes, the folders page says why,
+  and it serves no folder until it is within both limits.
 - A label or an identifier the file cannot carry is refused before the writer is
   asked.
 - A refusal after a legacy folder was bound is answered as done with its code,
@@ -165,15 +182,19 @@ Decided differences:
 
 ## What `serve` composes
 
-`startFolders` (`boot/container/settings.go`) composes the commands for a launch
+`startFolders` (`apps/engine/boot/container/settings.go`) composes the commands for a launch
 that serves a settings document: `Records` over the settings writer; `Published` for
 `Browse.Open` and `Edits.Publication`; `NewEdits` over the mutation owner and
 `Slots`, which stores the pending edit through the same writer; `Journal` of
 `infra/repos/folder` over the state directory's `workspace-mutations`; and the
 roots of this machine. A mutation owner composes one delivery, so this is the
 only one: retirement freezes it in process, and no wire method delivers, observes
-or acknowledges an edit beside these commands. A launch without mutation storage
-refuses an edit before anything is saved.
+or acknowledges an edit beside these commands. An edit of unknown outcome holds
+the next edit until the folder of that one passed a check, and it holds the
+retirement until its own folder passed a check after it or is no longer approved.
+The retirement then reads the outcome once more: an edit whose end the journal does
+not hold durably still leaves it unconfirmed.
+A launch without mutation storage refuses an edit before anything is saved.
 
 | Window command                                         | Owner calls                                                                                                          |
 | ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |

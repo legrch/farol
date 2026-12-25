@@ -153,6 +153,77 @@ describe("authenticated private installed execution image", () => {
       expect(await treeDigest(app)).toBe(digest);
     },
   );
+  it("removes on a later launch what a full disk left of a capture", async () => {
+    const captures = path.join(parent, "installed-execution");
+    copy.mockImplementationOnce(async (_source, destination) => {
+      await fs.mkdir(destination);
+      await fs.writeFile(path.join(destination, "partial"), "half");
+      throw Object.assign(new Error("disk full"), { code: "ENOSPC" });
+    });
+    await expect(capture()).rejects.toMatchObject({ code: "ENOSPC" });
+    const [left] = await fs.readdir(captures);
+    expect(left).toMatch(new RegExp(`^\\.capture-${process.pid}-`, "u"));
+    // As a later launch finds it: the process it names is gone.
+    const dead = 4_000_001;
+    const id = left!.slice(`.capture-${process.pid}-`.length);
+    await fs.rename(
+      path.join(captures, left!),
+      path.join(captures, `.capture-${dead}-${id}`),
+    );
+    const kill = process.kill.bind(process);
+    vi.spyOn(process, "kill").mockImplementation((pid, signal) => {
+      if (pid === dead)
+        throw Object.assign(new Error("no process"), { code: "ESRCH" });
+      return kill(pid, signal);
+    });
+    await capture();
+    expect(await fs.readdir(captures)).toEqual([digest]);
+    // A completed cache does not keep a later leftover either.
+    await fs.mkdir(path.join(captures, `.capture-${dead}-${id}`), {
+      mode: 0o700,
+    });
+    await capture();
+    expect(await fs.readdir(captures)).toEqual([digest]);
+    expect(copy).toHaveBeenCalledTimes(2);
+  });
+  it("keeps every capture it cannot prove unused and its own", async () => {
+    const captures = path.join(parent, "installed-execution");
+    await fs.mkdir(captures, { mode: 0o700 });
+    const outside = path.join(root, "unrelated-directory");
+    await fs.mkdir(outside, { mode: 0o700 });
+    await fs.writeFile(path.join(outside, "canary"), "unchanged");
+    const dead = 4_000_001;
+    const other = 4_000_002;
+    const id = "11111111-1111-4111-8111-111111111111";
+    const kept = [
+      `.capture-${process.pid}-${id}`,
+      `.capture-${process.ppid}-${id}`,
+      `.capture-${other}-${id}`,
+      // An earlier version named no process, so nothing can prove it unused.
+      `.capture-${id}`,
+    ];
+    for (const name of kept)
+      await fs.mkdir(path.join(captures, name), { mode: 0o700 });
+    const open = `.capture-${dead}-22222222-2222-4222-8222-222222222222`;
+    await fs.mkdir(path.join(captures, open), { mode: 0o755 });
+    const link = `.capture-${dead}-${id}`;
+    await fs.symlink(outside, path.join(captures, link));
+    const kill = process.kill.bind(process);
+    vi.spyOn(process, "kill").mockImplementation((pid, signal) => {
+      if (pid === dead)
+        throw Object.assign(new Error("no process"), { code: "ESRCH" });
+      if (pid === other)
+        throw Object.assign(new Error("not ours"), { code: "EPERM" });
+      return kill(pid, signal);
+    });
+    await capture();
+    expect((await fs.readdir(captures)).sort()).toEqual(
+      [...kept, open, link, digest].sort(),
+    );
+    expect(await fs.readFile(path.join(outside, "canary"), "utf8")).toBe(
+      "unchanged",
+    );
+  });
   it("reuses only a fully authenticated private image", async () => {
     const first = await capture();
     const second = await capture();

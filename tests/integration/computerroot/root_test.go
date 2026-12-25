@@ -1,0 +1,135 @@
+// Package computerroot_test runs the Computer root of one backend: its
+// publication, read intents, connector, Settings mutations and self-test over
+// one set of locks and one claim set. The module's owners are real. The Access
+// Store, the native writer, the journals, the clock and the endpoint are
+// doubles, so a test can fail or hold one step of theirs.
+//
+// The owners are bound by the functions that apps/engine/boot/container binds the
+// product's root with. This file only holds the root's state, so that a test can
+// replace a double or take a lock.
+package computerroot_test
+
+import (
+	"cmp"
+	"context"
+	"sync"
+
+	"github.com/legrch/farol/apps/engine/boot/container"
+	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
+	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
+	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
+	selftestdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/selftest"
+	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
+)
+
+// ComputerIngress is the root as these tests hold it: the four locks its owners
+// share, the owners themselves and the parts a test replaces.
+type ComputerIngress struct {
+	effects            sync.Mutex   // serializes publication/admission IO, never current guards
+	approvalProjection sync.RWMutex // joins acknowledged time-only Store changes with Settings
+	mu                 sync.Mutex   // root state; the claim set's gate
+	guard              struct {
+		mu sync.Mutex // the activation fence
+	}
+	root                *publication.Service
+	store               accessrepo.Held
+	intents             *intentsvc.Service // read intents over the root's gates
+	native              computerstore.Workspace
+	clock               computerport.Clock
+	peer                wire.Context
+	ownerID, computerID string
+	operations          *operationsvc.Service // claim set of this lifetime over mu
+	route               *connectordesktop.Holder
+	typed               connectordesktop.Typed // the calls of the typed contract
+	// The late parts: trusted composition assigns them after the connector is
+	// built, and the connector reads them when it calls.
+	mutations *settingsdesktop.Owner
+	processes computercapability.ShellSelection
+}
+
+// shared is this root as its owners share it.
+func (s *ComputerIngress) shared() rootinfra.Root {
+	return rootinfra.Root{Effects: &s.effects, Fence: &s.guard.mu, State: &s.mu, Projection: &s.approvalProjection,
+		Store: func() accessrepo.Held { return s.store }, Native: func() computerstore.Workspace { return s.native },
+		Clock: s.publicationClock, Identity: s.publicationIdentity, Claim: s.claim}
+}
+
+func (s *ComputerIngress) claim(operation string) error {
+	_, err := s.operations.Claim(context.Background(), operationsvc.ClaimCommand{OperationID: operation})
+	return err
+}
+
+// publicationIdentity is the root identity a publication belongs to.
+func (s *ComputerIngress) publicationIdentity() computerrepo.PublicationIdentity {
+	return computerrepo.PublicationIdentity{ProfileID: s.peer.ProfileId, BackendGeneration: s.peer.BackendGeneration, OwnerID: s.ownerID, ComputerID: s.computerID}
+}
+
+// publicationClock is the root's clock, or the Store's when none was
+// selected.
+func (s *ComputerIngress) publicationClock() computerport.Clock {
+	return cmp.Or(s.clock, computerport.Clock(accessrepo.Clock{}))
+}
+
+// refreshCurrentApproval refreshes the attached renewal, or the owner's own
+// publication when none is attached.
+func (s *ComputerIngress) refreshCurrentApproval(ctx context.Context) error {
+	_, err := s.root.Refresh(ctx, publication.RefreshCommand{Attached: true})
+	return err
+}
+
+// freezeForRetirement joins the original publication/admission work under
+// its existing effects gate. Closure is permanent even if withdrawal or later
+// capture fails.
+func (s *ComputerIngress) freezeForRetirement(ctx context.Context) error {
+	if err := connectordesktop.Owned(s != nil); err != nil {
+		return err
+	}
+	_, err := s.root.Freeze(ctx, publication.FreezeCommand{})
+	return err
+}
+
+func (s *ComputerIngress) lateMutations() *settingsdesktop.Owner { return s.mutations }
+
+func (s *ComputerIngress) lateShell() computercapability.ShellSelection { return s.processes }
+
+func (s *ComputerIngress) selfTest(connector *connectordesktop.Connector) selftestdesktop.Join[*connectordesktop.Slot, connectordesktop.SlotPort] {
+	return container.ConnectorSelfTest(s.shared(), s.root, connector, s.lateMutations, s.lateShell)
+}
+
+func (s *ComputerIngress) Methods() map[string]envelope.Method {
+	return container.ComputerMethods(s.shared(), s.root, s.route, s.typed, nil)
+}
+
+// settingsMutations is the mutation owner of computer; no computer has no root.
+func settingsMutations(computer *ComputerIngress, writes computercapability.RelayMutations) (*settingsdesktop.Owner, error) {
+	if computer == nil {
+		computer = &ComputerIngress{}
+	}
+	return container.SettingsMutations(computer.shared(), computer.root, computer.operations, writes)
+}
+
+func (s *ComputerIngress) settingsAuthority(ctx context.Context, requested wire.ComputerAuthorityPublication) (*publication.Lease, error) {
+	return container.SettingsSource(s.shared(), s.root).Authority(ctx, requested)
+}
+
+func (s *ComputerIngress) settingsReads() settingsdesktop.Browse {
+	return container.SettingsReads(s.shared(), s.root)
+}
+
+func (s *ComputerIngress) publisher() settingsdesktop.Publisher {
+	return container.SettingsPublisher(s.shared(), s.root, nil)
+}
+
+// Deactivate withdraws the owner's authority at this root.
+func (s *ComputerIngress) Deactivate(ctx context.Context, operation string) (*wire.ComputerAuthorityDeactivateResponse, error) {
+	return s.publisher().Deactivate(ctx, operation)
+}

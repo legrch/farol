@@ -40,7 +40,7 @@ describe("executable host wiring in main", () => {
   it("shares the const owners and the function ports by reference", async () => {
     const { source, body } = await read();
     expect(body).toContain(
-      " statePaths, buildIdentity, directory, configurationFailure: base.configurationFailure, probeCodexHost, probeTunnelClient,",
+      " statePaths, buildIdentity, directory, configurationFailure: base.configurationFailure, probeCodexHost: recordedCodexProbe(done.operationsStore, probeCodexHost), probeTunnelClient,",
     );
     expect(source).toMatch(/\nconst \{ cells, directory \} = base;/);
     expect(source).toMatch(
@@ -84,9 +84,6 @@ describe("executable host wiring in main", () => {
       'function e2eTunnelClientExecutable(): string | "invalid" | undefined { return executableHost().e2eTunnelClientExecutable(); }',
     );
     expect(flat).toContain(
-      "return executableHost().selectedTunnelClientExecutable(); }",
-    );
-    expect(flat).toContain(
       "return executableHost().verifyTunnelClientExecutable( executablePath, expectedDiscovery, ); }",
     );
   });
@@ -117,7 +114,6 @@ describe("executable host wiring in main", () => {
       "assembleConfiguration",
     );
     for (const name of [
-      "selectedTunnelClientExecutable",
       "e2eTunnelClientExecutable",
       "verifyTunnelClientExecutable",
       "selectedCodexExecutable",

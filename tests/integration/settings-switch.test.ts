@@ -351,11 +351,12 @@ const admission = () =>
   openAdmission({
     chatGptReadonlyTask: idle,
     directChatStart: idle,
-    chatGptAttachmentTask: idle,
     workspaceEdit: idle,
     codexAgent: idle,
     hostCheck: idle,
     connectorStart: idle,
+    engineRestart: () => false,
+    engineDown: () => false,
   });
 
 describe("Quit and an installed update around a change", () => {

@@ -11,7 +11,8 @@ model/effort, grant lifetime, and a mandatory current-grant recheck. `New` is in
 `Options.RecheckDispatch` is immutable, mutation-only trusted Root wiring. Root
 must create the original retained Client with the exact initiating Parent peer
 and owning Task/journal intention check already connected. It receives the
-actual `task.Intent` before each `thread/start` / `turn/start` / `turn/steer` write, after all
+actual `task.Intent` before each `thread/start` / `turn/start` / `turn/steer` /
+`turn/interrupt` write, after all
 awaited qualification/history, write-lock waiting and frame construction. It
 checks current original Parent and exact selected Task/binding/intent; it does
 not issue admission. Its owner-gate callback performs value checks only and
@@ -38,8 +39,8 @@ Schema evidence and initialize home/platform checks do not identify an account
 or prove Codex Desktop visibility. No live installed capability is claimed here.
 
 With a dispatch hook present, `Supports` performs fresh project/model catalogue
-checks on one connection and advertises create and active Message. Continue additionally requires the independent bound witness
-described below; an ordinary create/status selection leaves it unsupported.
+checks on one connection and advertises create and active Message. Continue and Cancel each additionally require their own independent bound witness
+described below; an ordinary create/status selection leaves both unsupported.
 An effort-capable model requires the resolved binding's explicit effort; the client never rewrites the binding with a guessed default.
 Create reserves its bounded local operation fence before qualification, sends
 one `thread/start`, publishes its verified lineage, then sends one `turn/start`
@@ -60,6 +61,73 @@ Go Task result contract. Requests retain the existing 8 KiB message limit. Dupli
 malformed data, cursor cycles, partial results and changed grant/connection epoch
 are unknown. Observation never settles a pending mutation or issues admission.
 Provider terminal evidence and parent delivery acknowledgement remain separate.
+
+`ProfileClients.Evidence` reads what the same stored items show of the work of
+one exact ended turn, under the checks of Observe; a running turn is refused. It
+has no caller and no wire shape: the result is a Go value with the lifecycle, the
+exit codes of the first 64 command items, the names of changed files, counts of
+command, file change and other items, and a list of gaps.
+
+It needs the message witness, which covers the `asc` order it asks
+`thread/items/list` in, and is unknown without it. A stored item carries diffs
+and output, so it asks for 10 items a page, to the reach of 3200 items, and stops
+paging while a quarter of its time is left, which `truncated` tells. One reply
+over the transport's 8 MiB still ends the connection it came on. So the read
+opens a client of its own, with no dispatch check, and closes it: the client that
+controls live work is not the one at risk. A turn with so large a page has no
+answer, and asking again gives the same.
+
+**What it gives is what Codex reported, not what Farol saw.** Farol has seen no
+process exit and looks at no file, which is why the fields are called
+`ReportedCommands`, `ReportedExitCode` and `ReportedPaths`. A caller that shows
+them says so.
+
+- An exit code is an integer 0 to 255 of a command marked `completed` or
+  `failed`. A `declined` or `inProgress` one has none, and neither has a command
+  that could not be started, for which Codex stores -1.
+- A name is the `path`, and for a move also the `move_path`, of a file change
+  item marked `completed`; the diff is never decoded. It is given relative to the
+  writer root, and only when the stored path is absolute and clean, lies under
+  that root by name, and is at most 1024 bytes of valid text without control,
+  format or line-separating characters, variation selectors or characters drawn
+  as nothing. U+FE0F alone of those stays, as part of an emoji in a name. Every
+  other mention is counted in `UnnamedPathCount`, so a name with a joined emoji
+  is counted and not given. The first 64 distinct names are given. A name may be
+  of a file that a move or a delete took away.
+- A command or file change item whose status is missing or is none of
+  `completed`, `failed`, `declined` and `inProgress`, and a completed change that
+  cannot be read, make the whole answer unknown.
+- Names are the owner's project data. They are only in the returned value; the
+  client logs and stores none, and the answer holds no command line, output, file
+  content or other vendor text.
+
+No path, command or file change field is part of the host schema selection in
+`apps/desktop/hostschema`, which covers only `thread/items/list`, its entries
+(`turnId`, `item`) and the `agentMessage` item. The shapes above are those of the
+schema that CLI 0.177.4 generates, and no check holds a host to them: a changed
+exit code field gives no code, and a changed file change shape gives no answer.
+
+CLI 0.177.4 was run once on macOS with a temporary `CODEX_HOME`, no account and a
+scripted model on the loopback interface. It stored:
+
+| What happened                             | Stored                               |
+| ----------------------------------------- | ------------------------------------ |
+| `false`, `exit 3`, a missing program      | `failed` with 1, 3 and 127           |
+| a shell that killed itself                | `failed` with 137                    |
+| a working directory that does not exist   | `failed` with -1                     |
+| a patch with relative and `..` paths      | `completed`, absolute clean paths    |
+| a move                                    | old `path`, new `kind.move_path`     |
+| a patch that could not write one file     | `failed`, and another file written   |
+| a patch that did not match                | no item at all                       |
+| a command still running at the turn's end | no item until the command has exited |
+
+That is one version with one permission setting, and no refused approval: it is
+not a qualification of any host. So every answer carries `changed_paths` (commands
+write files, and a failed change may have written), `command_lines` (what ran is
+not read) and `history_completeness` (a late command is added afterwards, and
+nothing proves that history keeps everything). `exit_codes` means some command
+has none; `other_items` means an item that is no command, file change or message
+may have done work; `truncated` means a bound was reached.
 
 Task's profile lifetime claims this same lazy client for one read over the exact
 thread and turn of the existing Computer authority publication, which Root names
@@ -87,9 +155,37 @@ claimed-client, physical release and late-exit uncertainty still block cleanup.
 Scratch closure releases only original descriptors and retains every directory.
 The scratch owner's qualified device and inode travel with its path, and the
 native boundary compares them on every verification, including the first one and
-the one before launch, before and after it hashes the executable. The client
-still starts by path, so a swap by the same user between the last check and the
-start itself is not detected.
+the one before launch, before it looks at the executable and again after. The
+client still starts by path, so a swap by the same user between the last check
+and the start itself is not detected.
+
+A changed executable can act only by being started: bytes swapped in between
+their measurement and the start would run as the proxy and carry every later
+request and effect. After the start a change on disk does not reach the running
+proxy and only means that the selected Codex is no longer the one the grant
+names, so no further effect may be sent once it is seen. The native boundary
+therefore hashes the executable in full before every start. Any other
+verification hashes it only when the boundary has no full measurement to rest
+on: none yet, or the name no longer leads to the measured file with the same
+device, inode, size, mode, owner, group, link count, modification and change
+time. A file changed less than two seconds before a measurement is not rested
+on, since a coarse file clock can give a second write the same times. Grant,
+publication and lease checks happen as often as before.
+
+Those times show a write, a rename, a change of mode and new times set with
+`utimes`, since a user cannot set the change time back. They do not show at once
+a store through a writable shared mapping that already existed when the file was
+read: on macOS they move only when the mapping goes away, so such a change stays
+unseen until then or until the next start. Nothing runs from it, because the
+running proxy was started from bytes read in full and the next start reads them
+in full again.
+
+One composition takes its grant check and its clients from the same
+`NewNative`. Their boundaries share the latest measurement and nothing else: each
+keeps its own account of the socket, scratch and executable it has seen. So the
+first operation of a client reads an unchanged executable twice, once for the
+grant and once before the start. The measurement lives in memory only and is
+never stored or restored.
 
 The portable `task.codex.selected.read` method is registered only on an admitted
 connector when trusted composition explicitly selects `NativeLaunch.CodexRead`
@@ -108,7 +204,7 @@ joins, trusted launcher wiring, current account/host qualification, final review
 and one real external T0 read remain separate gates. No create, Continue, active
 steer or Shell authority follows from this read.
 
-Completed-parent follow-up uses `Task.Continue`, never `Message`. Trusted boot
+Follow-up of an ended turn uses `Task.Continue`, never `Message`. Trusted boot
 must supply `Options.Followup` with a `codex-followup-schema/v1` witness from
 `inspectCodexFollowupHostContract`. Its independent digest covers the descending
 `thread/turns/list` sort direction as well as the baseline handoff snapshot. The
@@ -129,12 +225,16 @@ replacement. Never replace a client to replay a pending/unknown operation, recov
 a refused launch, reconnect a lost transport, or bypass a denial.
 
 Continue verifies the same project/writer/model-bound thread and the exact latest
-completed parent using descending history. It sends exactly one `turn/start` on
+parent turn, completed, failed or interrupted, using descending history. A
+running or unrecognized parent status is refused. It sends exactly one `turn/start` on
 that thread, with pinned model/effort and policy, publishes the new exact pair,
-and requires the history prefix to be `[new turn, completed parent]` before a known
-ACK. Failed or interrupted parents remain unsupported by this first slice even
-though the neutral Task model allows them. The vendor method has no parent CAS;
+and requires the history prefix to be `[new turn, parent]`, the parent ended as
+observed before the write, before a known ACK. The vendor method has no parent CAS;
 a concurrent mutation or contradictory post-effect history becomes sticky unknown.
+The client accepts completed, failed and interrupted parents, while
+`app/services/profile` `Selector.Continue` currently selects only a completed
+task with a closed admission, so neither a failed turn nor a stopped one is
+followed up through it.
 Partial/lost ACKs, persistence callback failure and post-effect grant/epoch changes
 retain available lineage and fence all later mutations. No reconnect is attempted.
 
@@ -150,7 +250,8 @@ active-turn precondition prevents substituting a completed or replacement turn.
 The membership reread shares the original deadline/epoch and is a point-in-time
 witness; the vendor supplies no remote project/writer/model membership CAS.
 An exact completion notice during qualification/write-lock/owner-hook waiting
-also prevents the write. No thread, turn, reconnect or replacement is started.
+also prevents the write, and so does one for the last turn reported ended while
+nothing controlled it. No thread, turn, reconnect or replacement is started.
 
 Only an ACK naming the same exact turn publishes the existing reference once.
 Missing, crossed or malformed ACKs, failed persistence callbacks and post-effect
@@ -159,7 +260,81 @@ Running is a nonterminal control acknowledgement, not fresh lifecycle or result
 evidence: completion after the ACK does not invent cancellation, rollback or
 retry. Steering preserves the original execution dispatch's event sink, including
 when called through `DispatchObserved`; its ACK does not reassign terminal facts
-to the Message operation. Cancel and turn interrupt remain unsupported.
+to the Message operation.
+
+A start whose reply was lost is settled by reading, never by sending again.
+`NewTurn` (port `client.TurnFinder`) takes the thread, the last turn known
+before the send (or the thread alone when it had none) and the client message ID
+of the lost start, and reads only `thread/read`,
+`thread/turns/list` and `thread/items/list`. It answers that turn's ID as found
+when all of this holds: the exact project/writer/model-bound thread has exactly
+one newer turn; the same page reaches the known, ended turn, or with no known
+turn the thread has one turn and no more; and the `clientId` of the first user
+message of that turn is that ID. A lookup needs the message witness below, and a
+known turn also the follow-up witness, which covers the newest-first order.
+
+Not found is a complete, valid read without exactly one such turn. A lookup that
+could not be made or read is an error that wraps `task.ErrUnknown`, never "not
+found": an unavailable client, a lost connection or an elapsed budget, another
+thread, a missing message witness, a page without rows or cursor, a malformed or
+repeated row, a thread that ends without its known turn, a page that holds no
+known turn although it had room for it, a page with a cursor and no turn at all,
+a newer turn after one that still runs, a `clientId` that is neither null nor a
+string, and a first user message that may be on a page that was not read.
+
+Not found never says that there will be no turn. A server that accepted a start
+may run it later, after the sending client and its connection are gone, and no
+method read here names a queued request or bounds that delay.
+
+A create or follow-up of a task with an admission and no Chat parent, which is a
+handed off task, sends `clientUserMessageId` on its `turn/start`: the operation
+ID, which the journal stores with the intent before the send, is used for one
+send only and becomes the dispatch ID of the turn. What a Chat delegation sends
+does not change. Message text is compared nowhere, so a turn typed by hand in
+Codex does not settle the operation, whatever it says. A turn with another
+`clientId`, none, or from a Codex that keeps none is not found, never a guess.
+
+That the schema has `TurnStartParams.clientUserMessageId`, the user message's
+`clientId` and the `asc` order of `thread/items/list`, which makes the first
+message read the first one sent, is a fact of its own: a
+`codex-message-schema/v1` witness from
+`inspectCodexMessageHostContract`, supplied as `Options.Message` and bound to the
+whole selection like the follow-up one. The handoff witness does not ask for the
+any of them, so a Codex without them keeps everything else. Without the witness
+this client refuses create and follow-up of a handed off task with
+`TASK_CONTROL_NOT_QUALIFIED` before it reads or sends anything, and a lookup is
+an error before it reads anything.
+
+The host probe computes the schema fact beside the handoff witness and keeps it
+in memory; no saved form has a place for it, and nothing carries it to the
+publication yet, so `Published` never sets `Message`. That an installed Codex
+gives the ID back is established by its schema only, not by a recorded run.
+
+Cancel interrupts one exact active turn. It is unsupported unless trusted
+composition supplies `Options.Interrupt`: a `codex-interrupt-schema/v1` witness
+with its own digest, bound to the whole immutable selection like the follow-up
+one. Zero is the default: `Supports` then reports no Cancel, and a Cancel is
+refused before any host check or launch. `AuthoritySnapshot` and
+`ProfileSelection` carry the witness to the profile lifetime's clients, and
+`ProfileSelection.Interrupts` reports it. It is absent by default: no host
+inspection emits it and a publication has no field for it, so production
+composition cannot enable stop. Granting or withdrawing it changes the sealed
+snapshot like any other change of the publication. Even over a granted
+selection, a Chat turn's task never advertises stop, because its lifetime's
+write hook refuses the interrupt. With a witness, Cancel takes the steps of
+Message: the same intent and admission checks (an empty message; a complete or
+absent parent), one unique active turn between two thread membership reads, the
+dispatch hook, and the refusal of the turn whose completion was reported last.
+It then sends one `turn/interrupt` with `threadId` and `turnId`; the vendor's
+matching reply is the acknowledgement, and the client reads nothing from its
+body. A known receipt is `running` with `cancelRequested`: the stop was
+requested and acknowledged, and only a later observation says how the turn
+ended, which may be `completed`. A refusal before the write is a known no-effect
+receipt. A lost reply, an RPC error, a failed persistence callback or a
+post-reply grant/account change is unknown and fences all later mutations, and
+so does a refusal at the write boundary. A client already fenced by an earlier
+uncertain mutation sends no interrupt. Through `DispatchObserved` the stopped
+turn keeps its original event sink.
 
 The source producer and controlled-peer tests do not activate product control or
 qualify the serving instance, account, provider or native host. Trusted Root must
@@ -193,22 +368,22 @@ recovery or a production tool catalogue. Those gates and integration remain Lead
 
 ## Opt-in original proxy lifetime qualification
 
-`nativeclose_test.go` authors one macOS-only target for the original
+`process_test.go` authors one target, built on macOS and Linux, for the original
 `NativeBoundary.Verify`/`Launch`, real `nativeProcess.Close`/`Wait`, and current
 Client late original registration. Lead qualified the six selected cases on
 macOS with Go 1.26.2 on 9 October 2026; the original terminal and retained
 unknown diagnostics are recorded under
 `_output/evidence/connection-reliability-20261009/task-native-proxy-26f1e19e/`.
-This is bounded adapter evidence, not provider or product acceptance.
-Native execution and integration belong to Lead. Ordinary test collection has
-no fixture effects. Without `FAROL_TASK_NATIVE_PROXY_QUALIFICATION=1`, this
-target explicitly skips; a skip is not native qualification.
+This is bounded adapter evidence, not provider or product acceptance. Native
+execution and integration belong to Lead. Ordinary test collection has no
+fixture effects. Without `FAROL_TASK_NATIVE_PROXY_QUALIFICATION=1`, this target
+explicitly skips; a skip is not native qualification.
 
 After freezing the source, Lead runs only this target from the repository root,
 upfront in the host-native lane, with the local Go toolchain/dependencies:
 
 ```sh
-GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off FAROL_TASK_NATIVE_PROXY_QUALIFICATION=1 go test ./modules/task/infra/clients/codex -run '^TestNativeOriginalProxyLifetimeQualification$' -count=1 -timeout=60s -v
+GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off FAROL_TASK_NATIVE_PROXY_QUALIFICATION=1 go test ./apps/engine/modules/task/infra/clients/codex -run '^TestNativeOriginalProxyLifetimeQualification$' -count=1 -timeout=60s -v
 ```
 
 The cases cover selected original Close/Wait and exact child exit; changed
@@ -225,16 +400,17 @@ if the child exits promptly.
 Real signal refusal is not deliberately induced; existing hermetic refusal
 tests remain separate evidence, not native refusal qualification.
 
-Every case creates a fresh private `/private/tmp/farol-proxy-*` root, disposable
-Git repository, owned Unix socket and fixed synthetic executable bytes. The
-helper accepts exactly `app-server proxy --sock <owned socket>`; `/bin/bash`
-builtins alone install a TERM trap, write PID markers and self-exit after a
-ten-second deadline (a pending builtin read is bounded to one second). It has
-no descendants or provider protocol and never connects the socket. Verify uses
-normal host UID, executable, Git and filesystem semantics. Project and writer
-share this one fixture Git root; separate-worktree topology is not covered.
-The Client grant clock and authority callback remain controlled test ports;
-this does not qualify current owner consent or real host/provider selection.
+Every case creates a fresh private `farol-proxy-*` root in `temporaryRoot`
+(`/private/tmp` on macOS, `/tmp` on Linux), disposable Git repository, owned
+Unix socket and fixed synthetic executable bytes. The helper accepts exactly
+`app-server proxy --sock <owned socket>`; `/bin/bash` builtins alone install a
+TERM trap, write PID markers and self-exit after a ten-second deadline (a
+pending builtin read is bounded to one second). It has no descendants or
+provider protocol and never connects the socket. Verify uses normal host UID,
+executable, Git and filesystem semantics. Project and writer share this one
+fixture Git root; separate-worktree topology is not covered. The Client grant
+clock and authority callback remain controlled test ports; this does not qualify
+current owner consent or real host/provider selection.
 
 The suite has a 45-second shared context, three-second fixture Git init,
 two-second readiness and unchanged original two-second Client cleanup budgets.
@@ -264,8 +440,10 @@ groups/descendants, packaging, installed Farol, Dev or live outputs.
 
 Files carry one admitted word each. `selection.go` owns the trusted `Selection`
 and its validators, `boundary.go` the consumer-owned `Boundary` and `Process`
-ports, `qualification.go` the follow-up schema witness, `client.go` the
-`Options`, limits and `Client`, `event.go` observed dispatch and notifications,
+ports, `qualification.go` the follow-up and interrupt schema witnesses,
+`message.go` the shared control of a running turn, `cancel.go` its interrupt,
+`evidence.go` the read of an ended turn's commands and changes,
+`client.go` the `Options`, limits and `Client`, `event.go` observed dispatch and notifications,
 `proxy.go` and `websocket.go` the App Server transport, `json.go` the strict
 parser and field accessors. Each file has its co-located unit test; exported
 names are unchanged.

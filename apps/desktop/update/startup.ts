@@ -10,8 +10,11 @@ import {
 import { treeDigest } from "../../../src/pkg/artifact-tree-digest/digest";
 import {
   ADOPTED_BASELINE_FILE,
+  INSTALLER_RECORD_BYTES,
   SHARED_SLOT,
   adoptedRecordFor,
+  completeInstallerPlacement,
+  holdInstallerCustody,
   installerManifestForAdoption,
   publishAdoptedRecord,
   readAdoptedRecord,
@@ -34,6 +37,7 @@ import {
 } from "./record";
 import {
   canonicalOwnedDirectory,
+  diskFull,
   privateDirectory,
   readRecord,
   readReadyRecord,
@@ -127,6 +131,7 @@ export type InstalledUpdateRelaunchOptions = Readonly<{
     // Startup adoption only: real-absence probe and atomic record publisher.
     recordAbsent?: typeof recordAbsent;
     writeRecord?: (file: string, value: unknown) => Promise<void>;
+    holdInstaller?: typeof holdInstallerCustody;
     rejectedDirectory?: Readonly<{
       openDirectory: typeof openRejectedDirectory;
       lstat: typeof readRejectedEntry;
@@ -305,18 +310,45 @@ export function createStartup(ports: StartupPorts) {
     }
     let raw: unknown | null;
     try {
-      raw = await (options.observation?.readRecord ?? readRecord)(
-        file,
-        true,
-        undefined,
-        4096,
-      );
+      const read = () =>
+        (options.observation?.readRecord ?? readRecord)(
+          file,
+          true,
+          undefined,
+          INSTALLER_RECORD_BYTES,
+        );
+      // A double without the installer's lock proves nothing about it.
+      const hold =
+        options.observation?.holdInstaller ??
+        (options.observation ? async () => null : holdInstallerCustody);
+      raw = await completeInstallerPlacement({
+        record: await read(),
+        profile,
+        build,
+        read,
+        hold: () => hold(custody),
+        installedDigest: async () =>
+          options.observation
+            ? AcceptedBuild.parse(
+                await options.observation.readBuild(
+                  options.directory,
+                  SHARED_SLOT,
+                  30000,
+                ),
+              ).digest
+            : treeDigest(SHARED_SLOT, options.physicalFiles),
+        write: (record) =>
+          (options.observation?.writeRecord ?? writeRecord)(file, record),
+      });
       if (
         raw === null &&
         !(await (options.observation?.recordAbsent ?? recordAbsent)(file))
       )
         throw new Error("UPDATE_INSTALLER_CUSTODY_UNCONFIRMED");
-    } catch {
+    } catch (error) {
+      // A disk with no room for the settled record needs space, not the
+      // custody folder moved aside.
+      if (diskFull(error)) throw new Error("UPDATE_INSTALLER_RECORD_DISK_FULL");
       throw new Error("UPDATE_INSTALLER_CUSTODY_UNCONFIRMED");
     }
     return installerManifestForAdoption(raw, profile, build);
@@ -586,7 +618,11 @@ export function createStartup(ports: StartupPorts) {
           let manifest = installedManifest;
           if (!manifest) {
             const resolved = await ports.adoptionManifest({ build, root });
-            if (!resolved.ok) throw new Error(resolved.code);
+            // The notice names the time GitHub's limit ends.
+            if (!resolved.ok)
+              throw Object.assign(new Error(resolved.code), {
+                retryAt: resolved.retryAt,
+              });
             manifest = resolved.value;
           }
           let measured: string;
@@ -646,7 +682,9 @@ export function createStartup(ports: StartupPorts) {
           read,
           write: options.observation?.writeRecord ?? writeRecord,
         });
-      } catch {
+      } catch (error) {
+        // The errno goes through: the owner is told to free space.
+        if (diskFull(error)) throw error;
         throw new Error("UPDATE_ADOPTION_RECORD_UNWRITTEN");
       }
       if (!published) {

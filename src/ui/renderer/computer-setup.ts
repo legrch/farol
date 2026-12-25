@@ -18,7 +18,15 @@ export function computerSetup(snapshot: WindowSnapshot) {
       ? snapshot.configuration.settings
       : null;
   const buildId = snapshot.buildId ?? "";
-  const facts = onboardingFacts(settings, buildId);
+  // A runtime saved as ready is what Farol wants to restore. It is a connection
+  // only while this core observes it running.
+  const running = snapshot.connectionRuntime === "running";
+  const saved = onboardingFacts(settings, buildId);
+  const facts = {
+    ...saved,
+    runtimeCurrent: saved.runtimeCurrent && running,
+    attachmentCurrent: saved.attachmentCurrent && running,
+  };
   const connector = settings?.connectors.secureMcp;
   const runtime = connector?.runtime;
   const verified = settings?.setup.computer.verified;
@@ -97,6 +105,8 @@ export function computerSetup(snapshot: WindowSnapshot) {
     externalAccessVerified: admissible && attachmentCurrent,
     externalChallenge,
     embeddedChatGPT: signInPresentation(snapshot).label,
+    // The saved readiness of the embedded page, which a test needs.
+    embeddedReady: embedded === "ready",
     label: onlyFileMark(snapshot)
       ? folderCheck(snapshot) === "checking"
         ? "Connection check pending"

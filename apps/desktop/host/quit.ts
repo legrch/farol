@@ -262,8 +262,6 @@ export function assembleQuit(ports: QuitPorts): void {
           ports.desktopGoCore() !== null ||
           ports.compiledGoCore === null),
       installedUpdates: ports.installedUpdates,
-      preparedTasks: ports.preparedTasks,
-      takeAttachmentTask: ports.takeAttachmentTask,
       stagingCleanups: ports.stagingCleanups,
       takeAgentCheck: ports.takeAgentCheck,
       takeProductAgent: ports.takeProductAgent,
@@ -278,6 +276,8 @@ export function assembleQuit(ports: QuitPorts): void {
       connectorStartInFlight: ports.connectorStartInFlight,
       startupConnectionChecking: ports.startupConnectionChecking,
       connectorStartQuitBudgetMs: CONNECTOR_START_QUIT_BUDGET_MS,
+      settleConnectorStops: ports.settleConnectorStops,
+      connectorStopsEnded: ports.connectorStopsEnded,
       // The log's last flush needs the core, so it precedes its close. The
       // record step reports the same answer.
       flushOperationsLog: async () => {

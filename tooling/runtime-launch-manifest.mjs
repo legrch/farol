@@ -56,7 +56,7 @@ function freeze(value) {
 }
 export const RUNTIME_LAUNCH_MANIFEST = freeze({
   schema: "farol-runtime-launches/1",
-  roots: ["src", "apps/desktop", "modules", "boot", "cmd"],
+  roots: ["src", "apps/desktop", "apps/engine", "cmd"],
   launches: [
     launch(
       "release.update-go",
@@ -106,7 +106,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
       "desktop.codex-probe",
       "apps/desktop/provider/probe.ts",
       "runCodexProbe",
-      "execFile",
+      "spawn",
       "command.executablePath",
       "optional-user-executable",
     ),
@@ -194,7 +194,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     // Volume identity observation for the native workspace anchor.
     launch(
       "computer.workspace-volume-identity",
-      "modules/computer/infra/lease/anchor_darwin.go",
+      "apps/engine/modules/computer/infra/lease/anchor_darwin.go",
       "darwinOperations.metadata",
       "go.CommandContext",
       '"/usr/sbin/diskutil"',
@@ -202,7 +202,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "task.codex-signature",
-      "modules/task/infra/clients/signature/signature_darwin.go",
+      "apps/engine/modules/task/infra/clients/signature/signature_darwin.go",
       "codesign",
       "go.CommandContext",
       '"/usr/bin/codesign"',
@@ -210,7 +210,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "release.helper-relaunch",
-      "modules/release/infra/native/process/launch.go",
+      "apps/engine/modules/release/infra/native/process/launch.go",
       "Open",
       "go.CommandContext",
       '"/usr/bin/open"',
@@ -218,7 +218,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "release.installer-signatures",
-      "modules/release/infra/native/install/signature.go",
+      "apps/engine/modules/release/infra/native/install/signature.go",
       "verifySignatures",
       "go.CommandContext",
       '"/usr/bin/codesign"',
@@ -226,7 +226,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "release.installed-executable-signatures",
-      "modules/release/infra/native/process/signature.go",
+      "apps/engine/modules/release/infra/native/process/signature.go",
       "VerifyExecutableSignatures",
       "go.CommandContext",
       '"/usr/bin/codesign"',
@@ -234,7 +234,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "release.installer-process-observation",
-      "modules/release/infra/native/install/process.go",
+      "apps/engine/modules/release/infra/native/install/process.go",
       "listProcesses",
       "go.CommandContext",
       '"/bin/ps"',
@@ -242,7 +242,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "release.installer-helper-observation",
-      "modules/release/infra/native/install/profile.go",
+      "apps/engine/modules/release/infra/native/install/profile.go",
       "helperExited",
       "go.CommandContext",
       '"/bin/ps"',
@@ -250,7 +250,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "release.desktop-lifetime-runtime",
-      "modules/release/infra/native/desktop/lifetime_darwin.go",
+      "apps/engine/modules/release/infra/native/desktop/lifetime_darwin.go",
       "Run",
       "go.Command",
       "runtime",
@@ -258,7 +258,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "release.go-process-observation",
-      "modules/release/infra/native/probe/boundary.go",
+      "apps/engine/modules/release/infra/native/probe/boundary.go",
       "nativeBoundary.prepare",
       "go.Command",
       '"/bin/ps"',
@@ -310,7 +310,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "task.go-proxy",
-      "modules/task/infra/clients/codex/process.go",
+      "apps/engine/modules/task/infra/clients/codex/process.go",
       "nativeBoundary.Launch",
       "go.Command",
       "s.ExecutablePath",
@@ -318,7 +318,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "computer.go-command",
-      "modules/computer/infra/process/spawn_darwin.go",
+      "apps/engine/modules/computer/infra/process/spawn_darwin.go",
       "nativeBoundary.Start",
       "go.Command",
       "launch.command.Executable",
@@ -326,7 +326,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "computer.go-watchdog",
-      "modules/computer/infra/process/watchdog_darwin.go",
+      "apps/engine/modules/computer/infra/process/watchdog_darwin.go",
       "nativeWatchdogHost.Start",
       "go.Command",
       "selection.Executable.Path",
@@ -336,7 +336,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     // anchor, and the tunnel-client it runs.
     launch(
       "computer.go-tunnel-anchor",
-      "modules/computer/infra/tunnel/spawn.go",
+      "apps/engine/modules/computer/infra/tunnel/spawn.go",
       "spawn",
       "go.Command",
       "anchor[0]",
@@ -345,7 +345,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "computer.go-tunnel-command",
-      "modules/computer/infra/tunnel/execute.go",
+      "apps/engine/modules/computer/infra/tunnel/execute.go",
       "runCommand",
       "go.CommandContext",
       "run.path",
@@ -354,7 +354,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "computer.go-tunnel-client",
-      "modules/computer/infra/tunnel/anchor.go",
+      "apps/engine/modules/computer/infra/tunnel/anchor.go",
       "Anchor",
       "go.Command",
       "arguments[0]",
@@ -366,7 +366,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     // own, and that stage becomes the user's command by descriptor.
     launch(
       "computer.go-fence-supervisor",
-      "modules/computer/infra/fence/launch_linux.go",
+      "apps/engine/modules/computer/infra/fence/launch_linux.go",
       "Process.spawn",
       "go.Command",
       '"/proc/self/exe"',
@@ -378,7 +378,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     // before the real exec by descriptor, which this inventory cannot see.
     launch(
       "computer.go-fence-command",
-      "modules/computer/infra/fence/stage_linux.go",
+      "apps/engine/modules/computer/infra/fence/stage_linux.go",
       "become",
       "go.syscall.Exec",
       '""',

@@ -174,6 +174,20 @@ describe("the Save support file button", () => {
     expect(w.general.button().disabled).toBe(false);
   });
 
+  it("says a closed save dialog was cancelled, and saves again", async () => {
+    const w = await window_();
+    vi.mocked(w.f.api.configure).mockResolvedValue({
+      ok: false,
+      error: "SUPPORT_EXPORT_CANCELLED",
+      snapshot: bootstrap().configuration,
+    } as never);
+    await w.press(w.general);
+    expect(w.general.text()).toContain("Cancelled.");
+    expect(w.general.text()).not.toContain("could not be completed");
+    expect(w.general.button().disabled).toBe(false);
+    expect(w.sheet.text()).toContain("No unresolved actions.");
+  });
+
   it.each([
     ["main could not confirm it", "SUPPORT_EXPORT_OUTCOME_UNKNOWN"],
     ["the reply was lost", null],
@@ -199,6 +213,19 @@ describe("the Save support file button", () => {
     expect(w.sheet.text()).toContain("No unresolved actions.");
     expect(commandAllowed(w.c.getSnapshot(), "general.update")).toBe(true);
     expect(w.general.button("Check for updates").disabled).toBe(false);
+  });
+
+  it("says a closed save dialog was cancelled, not that it failed", async () => {
+    const w = await window_();
+    vi.mocked(w.f.api.configure).mockResolvedValue({
+      ok: false,
+      error: "SUPPORT_EXPORT_CANCELLED",
+      snapshot: bootstrap().configuration,
+    } as never);
+    await w.press(w.general);
+    expect(w.general.text()).toContain("Cancelled.");
+    expect(w.general.text()).not.toContain("could not be completed");
+    expect(w.general.button().disabled).toBe(false);
   });
 
   it("is off until the window knows its build", async () => {

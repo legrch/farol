@@ -2,12 +2,7 @@ import { describe, expect, it } from "vitest";
 import { initial } from "../../../apps/desktop/renderer/snapshot";
 import { settings } from "../../../tests/renderer/fixture";
 import type { ProductSettings } from "../../pkg/product-settings/contract";
-import {
-  keySavePatch,
-  overtakenStart,
-  pendingStarts,
-  stoppableStart,
-} from "./cancel";
+import { overtakenStart, pendingStarts, STOPPED_BY_OWNER } from "./cancel";
 import { commandAllowed } from "./command-eligibility";
 import type { Intent, WindowSnapshot } from "./contract";
 
@@ -26,7 +21,6 @@ const pending = (id: string): Intent => ({
 function snapshot(
   intents: Intent[] = [],
   change: (value: ProductSettings) => void = () => {},
-  keySaves?: Record<string, number>,
 ): WindowSnapshot {
   const value = settings();
   value.connectors.secureMcp.credential = "stored";
@@ -39,26 +33,44 @@ function snapshot(
     buildId: "3".repeat(64),
     configuration: { status: "ready", settings: value },
     intents: Object.fromEntries(intents.map((item) => [item.id, item])),
-    ...(keySaves ? { keySaves } : {}),
   };
 }
 const stoppable = (value: WindowSnapshot, local: Intent[] = []) =>
   commandAllowed(value, "connector.stop", undefined, local);
 
-describe("a Stop over a pending start", () => {
-  it.each([start, repair])("passes the pending %s", (id) => {
+describe("the owner's Stop", () => {
+  it.each([start, repair, save])(
+    "goes over a %s under way or of unknown outcome",
+    (id) => {
+      const unknown: Intent = { id, state: "unknown", code: null };
+      expect(stoppable(snapshot([pending(id)]))).toBe(true);
+      expect(stoppable(snapshot([unknown]))).toBe(true);
+      expect(stoppable(snapshot([pending(start)]), [unknown])).toBe(true);
+    },
+  );
+
+  it.each([
+    "settings:computer.apply-workspace-edit:operation",
+    "settings:general.update:",
+    "settings:connector.check-health:",
+    "update",
+  ])("goes over the pending %s, which holds other commands", (id) => {
     expect(stoppable(snapshot([pending(id)]))).toBe(true);
-    // The page's own retained receipt of the same start holds it no more.
-    expect(stoppable(snapshot([pending(id)]), [pending(id)])).toBe(true);
+    expect(commandAllowed(snapshot([pending(id)]), "connector.start")).toBe(
+      false,
+    );
   });
 
-  it("leaves every other command refused", () => {
-    const value = snapshot([pending(start)]);
+  it("goes over every saved unknown outcome, and nothing else does", () => {
+    const value = snapshot([], (settings) => {
+      settings.setup.connect.outcomeUnknown = true;
+      settings.setup.hosts.outcomeUnknown = true;
+    });
+    expect(stoppable(value)).toBe(true);
     for (const kind of [
       "connector.start",
       "connector.repair",
       "connector.save-and-connect",
-      "connector.configure",
       "connector.check-health",
       "computer.verify-workspace",
       "general.update",
@@ -66,122 +78,20 @@ describe("a Stop over a pending start", () => {
       expect(commandAllowed(value, kind), kind).toBe(false);
   });
 
-  it("is sent once", () => {
-    expect(stoppable(snapshot([pending(start), pending(stop)]))).toBe(false);
-    expect(
-      stoppable(
-        snapshot([pending(start), { ...pending(stop), state: "unknown" }]),
-      ),
-    ).toBe(false);
-  });
-
-  it.each([start, repair, save])("keeps the unknown %s fencing", (id) => {
-    const unknown: Intent = { id, state: "unknown", code: null };
-    expect(stoppable(snapshot([unknown]))).toBe(false);
-    expect(stoppable(snapshot([pending(start)]), [unknown])).toBe(false);
-  });
-
-  it.each([
-    "settings:computer.apply-workspace-edit:operation",
-    "settings:computer.verify-workspace:workspace",
-    "settings:general.update:",
-    "settings:connector.configure:",
-    "settings:connector.discover-client:",
-    "settings:connector.check-health:",
-    "update",
-  ])("keeps the pending %s fencing", (id) => {
-    expect(stoppable(snapshot([pending(id)]))).toBe(false);
-    expect(stoppable(snapshot([pending(start), pending(id)]))).toBe(false);
-  });
-
-  it("keeps a saved unknown outcome fencing", () => {
-    for (const change of [
-      (value: ProductSettings) => {
-        value.setup.connect.outcomeUnknown = true;
-      },
-      (value: ProductSettings) => {
-        value.setup.hosts.outcomeUnknown = true;
-      },
-    ])
-      expect(stoppable(snapshot([pending(start)], change))).toBe(false);
-  });
-
-  it("passes a save-and-connect only once its key is written", () => {
-    const intents = [pending(save)];
-    // Sent at generation 4; no write of the key is shown yet.
-    expect(stoppable(snapshot(intents, undefined, { [save]: 4 }))).toBe(false);
-    // The fence is up.
-    expect(
-      stoppable(
-        snapshot(
-          intents,
-          (value) => {
-            value.connectors.secureMcp.generation = 5;
-            value.setup.connect.outcomeUnknown = true;
-          },
-          { [save]: 4 },
-        ),
-      ),
-    ).toBe(false);
-    // Written: the connector starts now.
-    const written = snapshot(
-      intents,
-      (value) => {
-        value.connectors.secureMcp.generation = 5;
-      },
-      { [save]: 4 },
+  it("is sent once while it is under way, and again after it went unconfirmed", () => {
+    expect(stoppable(snapshot([pending(stop)]))).toBe(false);
+    expect(stoppable(snapshot(), [pending(stop)])).toBe(false);
+    expect(stoppable(snapshot([{ ...pending(stop), state: "unknown" }]))).toBe(
+      true,
     );
-    expect(stoppable(written)).toBe(true);
-    expect(stoppable(written, [pending(save)])).toBe(true);
-    // Of a save this window knows nothing about, nothing is passed.
-    expect(stoppable(snapshot(intents))).toBe(false);
   });
 
-  it("passes no released fence before the key of its retry is written", () => {
-    // Released, at the generation it was sent over: the write is still to come.
-    const released = snapshot([pending(save)], undefined, { [save]: 4 });
-    expect(stoppable(released)).toBe(false);
-  });
-
-  it("says what a save had to pass when it was sent", () => {
-    const command = {
-      kind: "connector.save-and-connect" as const,
-      operationId: "465a9d2b-2080-4324-8d68-190efb462e01",
-      buildId: "3".repeat(64),
-      tunnelId: "tunnel_fixture",
-      runtimeKey: "synthetic-private-key",
-    };
-    expect(keySavePatch(snapshot(), command, save)).toEqual({
-      keySaves: { [save]: 4 },
-    });
-    const fenced = snapshot([], (value) => {
-      value.setup.connect.outcomeUnknown = true;
-    });
-    const retry = (tunnelId: string | null) => ({
-      ...command,
-      recovery: { generation: 4, revision: 1, tunnelId },
-    });
-    // A retry that completes the saved key writes under the raised generation.
-    expect(keySavePatch(fenced, retry("tunnel_fixture"), save)).toEqual({
-      keySaves: { [save]: 3 },
-    });
-    // One that only releases the fence raises it again, as a plain save does.
-    for (const sent of [retry(null), command])
-      expect(keySavePatch(fenced, sent, save)).toEqual({
-        keySaves: { [save]: 4 },
-      });
-    expect(
-      keySavePatch(snapshot(), { kind: "connector.start" }, start),
-    ).toBeNull();
-  });
-
-  it("names the pending starts, stoppable yet or not", () => {
+  it("names the pending starts", () => {
     const value = snapshot([
       pending(save),
       pending("settings:general.update:"),
     ]);
     expect(pendingStarts(value)).toEqual([save]);
-    expect(stoppableStart(value, pending(save))).toBe(false);
     expect(pendingStarts(snapshot(), [pending(repair)])).toEqual([repair]);
   });
 
@@ -208,6 +118,16 @@ describe("a Stop over a pending start", () => {
           Promise.resolve({ id: stop, state, code: null }),
         ),
       ).toBe(refused);
+    // Go's word that the owner disconnected ends only the folder flow's start.
+    const disconnected = { ...refused, code: STOPPED_BY_OWNER };
+    expect(await overtakenStart(disconnected, undefined, true)).toEqual({
+      ...disconnected,
+      cancelled: true,
+    });
+    expect(await overtakenStart(disconnected, undefined)).toBe(disconnected);
+    expect(await overtakenStart(refused, undefined, true)).toBe(refused);
+    const stopped = { ...disconnected, id: stop };
+    expect(await overtakenStart(stopped, undefined, true)).toBe(stopped);
     const unknown: Intent = { id: start, state: "unknown", code: null };
     expect(await overtakenStart(unknown, done)).toBe(unknown);
   });

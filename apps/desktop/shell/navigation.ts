@@ -1,3 +1,4 @@
+import { shellGeometry } from "../../../src/pkg/shell-layout/geometry";
 import { randomUUID } from "node:crypto";
 import type {
   BrowserWindow,
@@ -59,6 +60,10 @@ export type SurfaceNavigationPorts = Readonly<{
   signInSurfaceId: string;
   /** `compactBrowserSelected` for this launch's environment and modes. */
   compactBrowser(): boolean;
+  /** The retained home document has nothing to show: the renderer says why. */
+  browserPageLost(): boolean;
+  /** A notice about the home page stands above it. */
+  browserNotice(): boolean;
   productTasksState(): Readonly<{
     tasks: ReadonlyArray<Readonly<{ taskId: string }>>;
   }>;
@@ -154,7 +159,19 @@ export function surfaceLayout(host: SurfaceNavigationPorts) {
       compactBrowser: host.compactBrowser(),
       checkFeedbackVisible: state.checkFeedbackVisible,
     });
-    return { ...layout, showBrowserHome };
+    if (!showBrowserHome || !host.browserNotice())
+      return { ...layout, showBrowserHome };
+    const page = layout.pageBounds;
+    const strip = shellGeometry.pageNotice;
+    return {
+      ...layout,
+      pageBounds: {
+        ...layout.pageBounds,
+        y: page.y + strip,
+        height: Math.max(1, page.height - strip),
+      },
+      showBrowserHome,
+    };
   }
 
   function applyLayout(): void {
@@ -163,7 +180,8 @@ export function surfaceLayout(host: SurfaceNavigationPorts) {
     const visibleTaskId =
       !host.quitInProgress() &&
       !host.installedUpdateAdmission() &&
-      layout.pageVisible
+      layout.pageVisible &&
+      !(layout.showBrowserHome && host.browserPageLost())
         ? layout.showBrowserHome
           ? host.signInSurfaceId
           : state.selectedTaskId
@@ -267,11 +285,16 @@ export function shellCommands(
     window.webContents.focus();
   }
 
-  function requestSidebarToggle(): void {
+  function requestSidebarToggle(
+    action: "toggle-sidebar" | "show-sidebar" = "toggle-sidebar",
+  ): void {
     const window = host.window();
     if (host.quitInProgress() || host.installedUpdateAdmission()) return;
     if (!window || window.isDestroyed()) return;
-    publishShellAction("toggle-sidebar", "sidebar-command");
+    // Each action is spelled at its publish: the provenance test reads them.
+    if (action === "show-sidebar")
+      publishShellAction("show-sidebar", "sidebar-command");
+    else publishShellAction("toggle-sidebar", "sidebar-command");
   }
 
   function closeShellOverlay(): void {

@@ -66,7 +66,7 @@ func (e *engine) tasks() map[string]wire.TaskRegistryTask {
 // A routed turn with one tool call, from the page's request to its answer: the
 // call and its output cross as IDs and digests, the thread's task follows the
 // turn and the same request is never sent a second time, in this run or after a
-// restart. The route's own rules are covered in modules/chat/desktop/route.
+// restart. The route's own rules are covered in apps/engine/modules/chat/desktop/route.
 func TestARoutedTurnCallsAToolAnswersAndIsNeverSentAgain(t *testing.T) {
 	t.Parallel()
 	fx := newFixture(t)

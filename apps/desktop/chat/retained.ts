@@ -21,7 +21,7 @@ type Known = Readonly<Pick<ChatSaved, "view" | "refusal">>;
 export type Removal = Readonly<{ dismissed: string | null }>;
 
 // What is shown before Go has answered, and after a change it did not answer as
-// done: nothing is known until the next start.
+// done: nothing is known until the next start or a replaced engine answered.
 const UNKNOWN: Known = {
   view: "unavailable",
   refusal: "CHATGPT_CONVERSATION_STATE_FAILED",
@@ -39,6 +39,22 @@ export type RetainedConversation = Readonly<{
   holds(mark: number): boolean;
   /** The start's one read: the retained address to open, or null for home. */
   recover(fixtureOrigin: string | null): Promise<string | null>;
+  /**
+   * The engine was replaced. Once the calls of the old one have ended, the new
+   * one reads the record; only a record it really read ends what was left
+   * unconfirmed. No mark taken before holds afterwards, and the open page stays.
+   * Called after the ledger's reopen has resolved: that one waits for the
+   * admitted commands, and Go reads this record after the ledger recovered.
+   * `current` throws once that engine was given up on: nothing is asked or kept.
+   */
+  reopen(fixtureOrigin: string | null, current: () => void): Promise<void>;
+  /**
+   * The window read that a file was set aside, or the owner dismissed it: Go is
+   * asked once more, which is how it keeps that. Until then the next start says
+   * it again. Nothing of the answer is shown; one not answered done is asked
+   * again at the next of these.
+   */
+  told(): Promise<void>;
   /**
    * What the finished task reports of the conversation. `send` is the one
    * command that finishes the task, asked once whatever is known here; without
@@ -66,6 +82,8 @@ const FAILED = "CHATGPT_CONVERSATION_STATE_FAILED";
 
 export function createRetainedConversation(
   bridge: () => RetainedBridge | null,
+  // Go set a record it could not use aside: the owner is told.
+  setAside: () => void = () => {},
 ): RetainedConversation {
   let known = UNKNOWN;
   // How often what is known was set.
@@ -74,11 +92,16 @@ export function createRetainedConversation(
     known = next;
     changes += 1;
   };
-  // A change was answered unknown. That is final for this run: no further
+  // A change was answered unknown. That is final for this engine: no further
   // change leaves and no answer replaces what is shown.
   let unconfirmed = false;
   // A finished task came after the seal.
   let unkept = false;
+  // An engine said that it set a file aside, and nobody has seen that yet.
+  let untold: {
+    go: RetainedBridge;
+    fixtureOrigin: string | null;
+  } | null = null;
   let sealed = false;
   const flying = new Set<Promise<unknown>>();
 
@@ -128,6 +151,12 @@ export function createRetainedConversation(
     return answer;
   }
 
+  // Raises the notice for the engine that answered; only that one is told.
+  function raise(go: RetainedBridge | null, fixtureOrigin: string | null) {
+    untold = go && { go, fixtureOrigin };
+    setAside();
+  }
+
   // `close` takes no more calls from the tick that saw none under way.
   async function settled(close = false): Promise<void> {
     while (flying.size > 0) await Promise.all(flying);
@@ -143,11 +172,37 @@ export function createRetainedConversation(
     // It saves the record of a task the last run missed, so an unknown answer
     // is unconfirmed as that of any change.
     recover: async (fixtureOrigin) => {
+      const go = bridge();
       const answer = await change(
         ask((go) => go.recover(fixtureOrigin)),
         false,
       );
-      return answer.status === "done" ? (answer.value.address ?? null) : null;
+      if (answer.status !== "done") return null;
+      if (answer.value.setAside) raise(go, fixtureOrigin);
+      return answer.value.address ?? null;
+    },
+    reopen: async (fixtureOrigin, current) => {
+      // A late answer of the old engine must not replace the new one's.
+      await settled();
+      current();
+      const go = bridge();
+      const answer = await call(ask((next) => next.recover(fixtureOrigin)));
+      current();
+      // Go reads once for a run: a repeat answers done with what it knows,
+      // which is nothing where its read or its save failed.
+      const read =
+        answer.status === "done" && answer.value.view !== "unavailable";
+      unconfirmed = answer.status === "unknown" || (!read && unconfirmed);
+      keep(answer.status === "done" ? answer.value : UNKNOWN);
+      if (answer.status === "done" && answer.value.setAside)
+        raise(go, fixtureOrigin);
+    },
+    told: async () => {
+      const said = untold;
+      if (!said || bridge() !== said.go) return;
+      untold = null;
+      const answer = await call(ask((go) => go.recover(said.fixtureOrigin)));
+      if (answer.status !== "done") untold ??= said;
     },
     // A record that was not saved leaves the conversation unavailable, also
     // where nothing was written: the save is never repeated.

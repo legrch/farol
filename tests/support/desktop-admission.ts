@@ -28,8 +28,9 @@ export function openFacts(): DesktopFactsOwner {
 export function openAdmission(
   pending: DesktopPendingWork,
   facts = openFacts(),
+  hurry: () => () => void = () => () => undefined,
 ): DesktopAdmission {
-  return new DesktopAdmission(pending, facts);
+  return new DesktopAdmission(pending, facts, hurry);
 }
 
 /** The desktop's authority over a real core, with nothing under way. */
@@ -87,6 +88,7 @@ export function openAuthority(
 ): DesktopAuthority {
   return {
     changing: () => false,
+    unanswered: () => [],
     change: async () => {
       throw new Error("no change of the authority was expected");
     },
@@ -119,7 +121,6 @@ export function admissionFixture<T extends object>(
   const admission = openAdmission({
     chatGptReadonlyTask: () => Boolean(state.pendingChatGptReadonlyTask),
     directChatStart: () => Boolean(state.directChatStart),
-    chatGptAttachmentTask: () => Boolean(state.pendingChatGptAttachmentTask),
     workspaceEdit: () => Boolean(state.pendingWorkspaceEdit),
     codexAgent: () =>
       (state.codexAgentOperationActive as (() => boolean) | undefined)?.() ??
@@ -129,6 +130,8 @@ export function admissionFixture<T extends object>(
         (state.hostCheckClients as Map<unknown, unknown> | undefined)?.size,
       ),
     connectorStart: () => Boolean(state.connectorStartInFlight),
+    engineRestart: () => false,
+    engineDown: () => false,
   });
   for (const [name, kind] of Object.entries({
     chatGptTaskAdmission: "chatgpt-task",

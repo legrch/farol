@@ -86,7 +86,7 @@ function build(options: Options = {}) {
     sent: false,
     observeError: null as unknown,
     preflight: { ready: true } as
-      { ready: true } | { ready: false; stage: string },
+      { ready: true } | { ready: false; stage: string; signedOut?: true },
     attemptExists: false as boolean | "throw",
     routeResult: { state: "receipt_confirmed" } as {
       state: string;
@@ -213,11 +213,12 @@ function build(options: Options = {}) {
     {
       chatGptReadonlyTask: () => false,
       directChatStart: () => false,
-      chatGptAttachmentTask: () => false,
       workspaceEdit: () => false,
       codexAgent: () => false,
       hostCheck: () => false,
       connectorStart: () => false,
+      engineRestart: () => false,
+      engineDown: () => false,
     },
     facts,
   );
@@ -439,9 +440,21 @@ describe("refusals before any ChatGPT message", () => {
       ],
       [
         "the browser document is not ready",
-        "CONNECTOR_APP_VERIFICATION_NOT_READY",
+        "CHATGPT_ROUTE_UNAVAILABLE",
         (f) => {
           f.state.preflight = { ready: false, stage: "initial-readiness" };
+          f.settings.setup.connect.outcomeUnknown = false;
+        },
+      ],
+      [
+        "ChatGPT is signed out",
+        "CHATGPT_SIGN_IN_REQUIRED",
+        (f) => {
+          f.state.preflight = {
+            ready: false,
+            stage: "initial-readiness",
+            signedOut: true,
+          };
           f.settings.setup.connect.outcomeUnknown = false;
         },
       ],
@@ -728,8 +741,14 @@ describe("the claim and the single message", () => {
     },
   );
 
-  it("does not claim, and so does not send, when the binding moves before dispatch", async () => {
+  it("sends nothing when Go refuses the claim of a binding that moved before dispatch", async () => {
     const f = fresh();
+    f.claim.mockImplementation(async () =>
+      f.answered(
+        { code: "CONNECTOR_APP_VERIFICATION_STATE_CHANGED" },
+        "refused",
+      ),
+    );
     f.live.route!.runReadonlyTask.mockImplementation(
       async (_prompt, _files, hooks) => {
         f.connector.generation++;
@@ -742,7 +761,8 @@ describe("the claim and the single message", () => {
     expect(await f.verifySecureMcpApp()).toMatchObject({
       error: "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
     });
-    expect(f.claim).not.toHaveBeenCalled();
+    expect(f.claim).toHaveBeenCalledTimes(1);
+    expect(f.owner.configuration!.clear).not.toHaveBeenCalled();
     expect(f.send).not.toHaveBeenCalled();
   });
 
@@ -786,6 +806,29 @@ describe("the claim and the single message", () => {
       expect(f.send).not.toHaveBeenCalled();
     },
   );
+
+  it.each([
+    [
+      "not_authenticated",
+      "CHATGPT_SIGN_IN_REQUIRED",
+      "CHATGPT_SIGN_IN_REQUIRED",
+    ],
+    [
+      "failed_before_submit",
+      "CHATGPT_PAGE_UNREACHABLE",
+      "CHATGPT_ROUTE_UNAVAILABLE",
+    ],
+    [
+      "failed_before_submit",
+      "CHATGPT_TASK_IN_PROGRESS",
+      "CHATGPT_TASK_IN_PROGRESS",
+    ],
+  ])("says what a %s page (%s) is: %s", async (state, code, said) => {
+    const f = fresh();
+    f.state.routeResult = { state, code };
+    expect(await f.verifySecureMcpApp()).toMatchObject({ error: said });
+    expect(f.send).not.toHaveBeenCalled();
+  });
 
   it.each(["failed_before_submit", "not_authenticated"])(
     "names any other %s refusal as before-submit and withdraws the mark",
@@ -1073,6 +1116,12 @@ describe("owners are read at the moment of use, after every await", () => {
   it("reads the settings service afresh in the document check and in dispatch", async () => {
     const f = fresh();
     const later = f.makeConfiguration();
+    later.claim.mockImplementation(async () =>
+      f.answered(
+        { code: "CONNECTOR_APP_VERIFICATION_STATE_CHANGED" },
+        "refused",
+      ),
+    );
     later.snapshot.mockImplementation(() => ({
       status: "ready" as const,
       settings: {
@@ -1088,11 +1137,11 @@ describe("owners are read at the moment of use, after every await", () => {
         return { ready: true };
       },
     );
-    await f.verifySecureMcpApp();
-    // Dispatch read the replacement too: its binding is stale, so no claim.
     expect(await f.verifySecureMcpApp()).toMatchObject({
-      ok: false,
+      error: "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
     });
+    // Dispatch asked the replacement too, which refuses the stale binding.
+    expect(later.claim).toHaveBeenCalledTimes(1);
     expect(f.claim).not.toHaveBeenCalled();
     expect(f.send).not.toHaveBeenCalled();
     expect(later.snapshot).toHaveBeenCalled();

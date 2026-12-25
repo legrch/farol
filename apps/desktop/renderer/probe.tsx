@@ -1,7 +1,12 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import type { RendererFacade, Intent } from "../../../src/ui/renderer/contract";
+import type {
+  RendererFacade,
+  Intent,
+  WindowSnapshot,
+} from "../../../src/ui/renderer/contract";
 import { commandAllowed } from "../../../src/ui/renderer/command-eligibility";
 import { chatGptPreSubmitRemedy } from "../../../src/ui/remedy";
+import { engineDown } from "../../../src/pkg/ipc/runtime";
 
 type Steps = NonNullable<Intent["connectionCheck"]>["steps"];
 type State = Readonly<{
@@ -10,6 +15,8 @@ type State = Readonly<{
   operationId: string | null;
   // What the Ping did at each best-effort step; only for a Ping that ran now.
   steps?: Steps | undefined;
+  // The connection a Ping was made on; its success speaks of no other.
+  connection?: string;
 }>;
 const idle: State = { phase: "idle", code: null, operationId: null };
 
@@ -39,6 +46,20 @@ function owner(facade: RendererFacade) {
   }
   return value;
 }
+// What a Ping reaches: the app, the tunnel, its running client and the folders.
+function connectionOf(snapshot: WindowSnapshot) {
+  if (snapshot.configuration?.status !== "ready") return "";
+  const { computer, connectors } = snapshot.configuration.settings;
+  const connector = connectors.secureMcp;
+  return JSON.stringify([
+    connector.chatgptApp?.name ?? null,
+    connector.tunnelId,
+    connector.generation,
+    connector.runtime?.state ?? null,
+    connector.runtime?.runtimeGeneration ?? null,
+    computer.generation,
+  ]);
+}
 const text = (state: State): string => {
   if (state.phase === "preparing" || state.phase === "testing")
     return "Pinging ChatGPT in a temporary chat…";
@@ -49,11 +70,7 @@ const text = (state: State): string => {
   if (state.phase === "unknown")
     return "Could not confirm that ChatGPT reached this Mac. You can ping again.";
   if (state.phase === "refused") {
-    // Transient: the refusal clears by itself once the other work ends.
-    if (
-      state.code === "CHATGPT_TASK_IN_PROGRESS" ||
-      state.code === "CONNECTION_CHECK_PENDING"
-    )
+    if (busyPingRefusal(state.code))
       return "ChatGPT is busy with another check or task. Nothing was sent. Try again when it finishes.";
     // Persistent: pinging again hits the same refusal, so name the remedy.
     if (state.code === "CONNECTION_CHECK_SETUP_UNRESOLVED")
@@ -69,6 +86,31 @@ const text = (state: State): string => {
   }
   return "";
 };
+
+/** A refusal that ends by itself once ChatGPT's other work does. */
+export const busyPingRefusal = (code: string | null): boolean =>
+  code === "CHATGPT_TASK_IN_PROGRESS" || code === "CONNECTION_CHECK_PENDING";
+
+/** What stopped a Ping that was refused. */
+export const pingRefusalText = (code: string | null): string =>
+  text({ phase: "refused", code, operationId: null });
+
+/** What holds a Ping back, when the window can tell: its one cause, or none. */
+function pingCause(snapshot: WindowSnapshot): string | null {
+  // The engine's own notice speaks for itself.
+  if (engineDown(snapshot.engine)) return null;
+  if (snapshot.status === "starting" || snapshot.runtime === "starting")
+    return "Farol is still starting.";
+  if (
+    snapshot.status !== "current" ||
+    snapshot.runtime !== "ready" ||
+    !snapshot.buildId
+  )
+    return "Farol could not read the current status.";
+  return snapshot.configuration?.status !== "ready"
+    ? "Farol could not read the current settings."
+    : null;
+}
 
 /** Presentation only. Both controls issue the SAME explicit original command.
  * Main and Go select/validate bootstrap or fresh status. An attachment, previous
@@ -100,6 +142,7 @@ export async function runExplicitConnectionTest(
     };
   }
   active.running = true;
+  const connection = connectionOf(snapshot);
   const operationId = crypto.randomUUID();
   const intentId = `connection-test:run:${operationId}`;
   publish({ phase: "preparing", code: null, operationId });
@@ -126,6 +169,7 @@ export async function runExplicitConnectionTest(
           : "refused",
       code: result.code ?? null,
       operationId,
+      connection,
       steps:
         result.state === "applied" ? result.connectionCheck?.steps : undefined,
     });
@@ -165,10 +209,14 @@ export function useConnectionTest(facade: RendererFacade) {
   );
   // Keep refused/done/unknown copy until the next Ping. Clearing it while
   // Connected hid the only explanation when Send was refused in one second.
+  // Only a success is withdrawn, once the connection it reached is gone.
+  const outdated =
+    state.phase === "done" &&
+    state.connection !== connectionOf(facade.getSnapshot());
   return {
     state,
     busy: state.phase === "preparing" || state.phase === "testing",
-    message: text(state),
+    message: outdated ? "" : text(state),
   };
 }
 export function ConnectionTestButton({
@@ -177,12 +225,15 @@ export function ConnectionTestButton({
   primary = false,
   toolbar = false,
   manualFeedback = "",
+  manualStep,
 }: {
   facade: RendererFacade;
   disabled?: boolean;
   primary?: boolean;
   toolbar?: boolean;
   manualFeedback?: string;
+  // The one step that the feedback above asks for, where the window has it.
+  manualStep?: Readonly<{ label: string; run(): void }> | undefined;
 }) {
   const test = useConnectionTest(facade);
   const snapshot = facade.getSnapshot();
@@ -199,6 +250,9 @@ export function ConnectionTestButton({
       arrow.current?.focus();
     previousOverlay.current = snapshot.overlay;
   }, [snapshot.overlay, toolbar]);
+  const offered = commandAllowed(snapshot, "connector.test-connection");
+  // Held by the page as well, there is more than one thing to say.
+  const cause = offered || disabled || test.busy ? null : pingCause(snapshot);
   return (
     <div
       className="connection-test-control"
@@ -214,14 +268,17 @@ export function ConnectionTestButton({
           {manualFeedback}
         </span>
       )}
+      {toolbar && manualStep && (
+        <button type="button" className="subtle" onClick={manualStep.run}>
+          {manualStep.label}
+        </button>
+      )}
       <button
         className={primary ? "primary" : undefined}
-        title="Check that ChatGPT can reach this Mac, in a temporary chat"
-        disabled={
-          disabled ||
-          test.busy ||
-          !commandAllowed(snapshot, "connector.test-connection")
+        title={
+          cause ?? "Check that ChatGPT can reach this Mac, in a temporary chat"
         }
+        disabled={disabled || test.busy || !offered}
         onClick={() => void runExplicitConnectionTest(facade)}
       >
         {test.busy

@@ -1,0 +1,258 @@
+import fs from "node:fs";
+import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
+import { explainAnswer } from "../../../apps/desktop/bridge/partial.ts";
+import {
+  bundleComputerMcp,
+  computerMcp,
+  connectorRoot,
+} from "../../fixtures/computer-mcp-process.ts";
+import {
+  serveConnector,
+  type Fields,
+} from "../../fixtures/connector-engine.ts";
+
+// What the tool list says, held against the Go core: every number in a live
+// tool's description is one of Go's limits, or one the MCP process enforces and
+// this file walks up to; and a refused argument is told what it broke.
+let adapter: Awaited<ReturnType<typeof bundleComputerMcp>>;
+beforeAll(async () => {
+  adapter = await bundleComputerMcp();
+}, 60_000);
+afterAll(() => adapter.remove());
+
+const cleanup: (() => unknown)[] = [];
+afterEach(async () => {
+  while (cleanup.length) await cleanup.pop()!();
+});
+
+const methods = [
+  ...["catalogue", "bootstrap", "list", "read", "search"],
+  ...["write", "edit", "remove", "mutation.read"],
+]
+  .map((name) => "computer.workspace." + name)
+  .concat(["start", "read", "cancel"].map((n) => "computer.process." + n));
+
+async function chat() {
+  const asked: [string, Fields][] = [];
+  const { launch } = await connectorRoot(cleanup, (path, binding, token) =>
+    serveConnector(path, binding, token, methods, (method, body) => {
+      asked.push([method, body]);
+      return { code: "PROCESS_UNAVAILABLE" };
+    }),
+  );
+  return { asked, ...(await computerMcp(cleanup, adapter.bundle, launch)) };
+}
+
+// A limit as Go writes it: a number or a product of numbers.
+const number = "([0-9]+(?: ?\\* ?[0-9]+)*)";
+function go(file: string, written: string): number {
+  const found = fs
+    .readFileSync(`apps/engine/modules/computer/${file}.go`, "utf8")
+    .match(new RegExp(written.replace("N", number)))?.[1];
+  expect(found, `${file}: ${written}`).toBeDefined();
+  return found!.split("*").reduce((all, factor) => all * Number(factor), 1);
+}
+const size = (bytes: number) =>
+  bytes % (1024 * 1024) === 0
+    ? `${bytes / (1024 * 1024)} MiB`
+    : `${bytes / 1024} KiB`;
+
+// The MCP process's own limits, which nothing in Go enforces as such; the test
+// below walks up to each of them.
+const argumentBytes = 256 * 1024;
+const readLength = 65536;
+
+const fileBytes = () => go("domain/mutation/operation", "MaxBytes = N");
+const output = () => go("domain/process/observation", "MaximumOutput = N");
+const window = () => go("domain/process/observation", "WindowBytes = N");
+const searchFile = () =>
+  go("infra/filesystem/limit", "searchFileBytes +=\\s*N");
+const whole = () => go("infra/filesystem/workspace", "maxReadBytes = N");
+const commandBytes = () =>
+  go("infra/shell/shell", "len\\(request\\.Command\\) > N");
+const stdinBytes = () =>
+  go("infra/shell/shell", "len\\(request\\.Stdin\\) > N");
+
+// Every number a description may hold, with where it comes from.
+const said = (): Record<string, string[]> => ({
+  computer_workspace_write: [
+    `${size(argumentBytes)} of UTF-8`,
+    `at most ${size(fileBytes())}`,
+  ],
+  computer_workspace_remove: [`at most ${size(fileBytes())}`],
+  computer_workspace_edit: [
+    `1 to ${go("domain/mutation/operation", "MaxEdits = N")} exact`,
+    `at most ${size(fileBytes())}`,
+    `${size(argumentBytes)} of UTF-8`,
+  ],
+  computer_workspace_read: [
+    `Whole reads are bounded to ${size(whole())}`,
+    "offset defaults to 0",
+    `length to ${readLength}`,
+    `from ${go("infra/filesystem/read", "Range\\.Length < N")} to ${whole()}`,
+  ],
+  computer_workspace_list: [
+    `bounded to ${go("infra/filesystem/list", "len\\(result\\.Entries\\) == N")} entries`,
+  ],
+  computer_workspace_bootstrap: [
+    `At most ${size(go("app/services/workspace/bootstrap", "bytes > N"))} of instructions`,
+  ],
+  computer_workspace_search: [
+    `bounded to ${go("infra/filesystem/input", "units > N")} UTF-8 bytes`,
+    `over ${size(searchFile())}`,
+    `at most ${size(go("infra/filesystem/limit", "searchTotalBytes +=\\s*N"))}`,
+    `about ${go("infra/filesystem/limit", "searchTime +=\\s*N \\* time\\.Second")} seconds`,
+    `at most ${go("infra/filesystem/limit", "searchMatches +=\\s*N")} matches`,
+    `at most ${go("infra/filesystem/limit", "searchLineRunes +=\\s*N")} Unicode scalars`,
+  ],
+  computer_shell_start: [
+    `after ${go("domain/authority/lifetime", "ProcessExecutionLifetime = N \\* time\\.Minute")} minutes`,
+    `reaches ${size(output())}`,
+    `command takes at most ${size(commandBytes())} and stdin ${size(stdinBytes())}`,
+  ],
+  computer_shell_read: [
+    `up to ${size(window())} of each`,
+    "waits up to 8 seconds",
+  ],
+});
+
+it("says no number that is not one of Go's limits", async () => {
+  const model = await chat();
+  const tools = await model.tools();
+  const tied = said();
+  expect(tools.map((tool) => tool.name)).toEqual(
+    expect.arrayContaining(Object.keys(tied)),
+  );
+  for (const tool of tools) {
+    let rest = tool.description!;
+    for (const phrase of tied[tool.name] ?? []) {
+      expect(rest, tool.name).toContain(phrase);
+      rest = rest.replace(phrase, "");
+    }
+    // Digits that are part of a name.
+    expect(
+      rest.replace(/sha256|SHA-256|RE2|UTF-8|Base64/giu, ""),
+      tool.name,
+    ).not.toMatch(/[0-9]/u);
+  }
+});
+
+it("names as refused only patterns that Go's own test refuses", async () => {
+  const model = await chat();
+  const described = (await model.tools()).find(
+    (tool) => tool.name === "computer_workspace_search",
+  )!.description!;
+  const refused = fs.readFileSync(
+    "apps/engine/modules/computer/infra/filesystem/input_test.go",
+    "utf8",
+  );
+  for (const pattern of ["(a+)+", "(ab|cd)+", "https?|ftp", "a+b+"]) {
+    expect(described).toContain(pattern);
+    expect(refused).toContain(`\`${pattern}\``);
+  }
+});
+
+it("says in an answer the limits Go has", () => {
+  const message = (tool: string, data: Fields) => {
+    const answer: { status: string; data: Fields; message?: string } = {
+      status: "ok",
+      data,
+    };
+    return explainAnswer(tool, answer).message;
+  };
+  expect(message("computer_workspace_search", { scanLimited: true })).toContain(
+    `over ${size(searchFile())}`,
+  );
+  expect(
+    message("computer_workspace_search", { unshown: { tooLarge: 1 } }),
+  ).toContain(`1 file over ${size(searchFile())}`);
+  const stream = {
+    state: "terminal",
+    stdoutBase64: "",
+    stderrBase64: "",
+    stdoutOffset: "0",
+    stderrOffset: "0",
+    stdoutNext: "0",
+    stderrNext: "0",
+    stdoutBytes: "1",
+    stderrBytes: "0",
+    outputLimitReached: true,
+  };
+  const read = message("computer_shell_read", stream);
+  expect(read).toContain(`${size(window())} of each`);
+  expect(read).toContain(`reached ${size(output())}`);
+});
+
+it("takes an argument up to its limit and says what a refused one broke", async () => {
+  const model = await chat();
+  const file = { workspaceId: "workspace", relativePath: "a.txt" };
+  const create = (content: string, operationId = "write-1") =>
+    [
+      "computer_workspace_write",
+      { ...file, operationId, content, expectedSha256: null },
+    ] as const;
+  const start = (command: string, stdin?: string) =>
+    [
+      "computer_shell_start",
+      {
+        operationId: "command-1",
+        workspaceId: "workspace",
+        relativeCwd: ".",
+        command,
+        write: false,
+        ...(stdin === undefined ? {} : { stdin }),
+      },
+    ] as const;
+  const edit = (edits: unknown[]) =>
+    [
+      "computer_workspace_edit",
+      { ...file, operationId: "edit-1", expectedSha256: "a".repeat(64), edits },
+    ] as const;
+  const search = (pattern: string, relativePath = ".") =>
+    [
+      "computer_workspace_search",
+      { workspaceId: "workspace", relativePath, pattern },
+    ] as const;
+  const pair = (bytes: number) => ({
+    oldText: "a",
+    newText: "b".repeat(bytes - 1),
+  });
+  const most = go("domain/mutation/operation", "MaxEdits = N");
+  const pattern = go("infra/filesystem/input", "units > N");
+
+  // At the limit the request leaves for Go.
+  for (const [name, args] of [
+    create("a".repeat(argumentBytes)),
+    start("a".repeat(commandBytes()), "a".repeat(stdinBytes())),
+    edit(Array.from({ length: most }, () => pair(2))),
+    edit([pair(argumentBytes)]),
+    search("a".repeat(pattern)),
+  ]) {
+    const before = model.asked.length;
+    await model.call(name, args);
+    expect(model.asked.length, name).toBe(before + 1);
+  }
+
+  // Past it nothing is asked of Go, and the words say what broke.
+  const before = model.asked.length;
+  for (const [[name, args], words] of [
+    [create("a".repeat(argumentBytes + 1)), "at most 256 KiB"],
+    [create("a", "with a space"), "starting with a letter or digit"],
+    [start("a".repeat(commandBytes() + 1)), "at most 64 KiB"],
+    [start("a", "a".repeat(stdinBytes() + 1)), "at most 256 KiB"],
+    [edit(Array.from({ length: most + 1 }, () => pair(2))), String(most)],
+    [edit([pair(argumentBytes + 1)]), "together may take at most 256 KiB"],
+    [edit([{ oldText: "a", newText: "a" }]), "must differ from newText"],
+    [search("a".repeat(pattern + 1)), String(pattern)],
+    [search("a", "../x"), "no . or .. part"],
+    [search("a", "a//b"), "doubled /"],
+    [search("a", "a\nb"), "control character"],
+  ] as const)
+    expect(await model.text(name, args), name).toContain(words);
+  expect(model.asked.length).toBe(before);
+
+  await model.call("computer_workspace_read", { ...file, offset: 0 });
+  expect(model.asked.at(-1)![1]).toMatchObject({
+    range: { length: readLength },
+  });
+});

@@ -36,6 +36,7 @@ import { ResponseRound } from "./round.ts";
 import {
   authorized,
   json,
+  MAX_COMPACTION_BYTES,
   readBody,
   refusal,
   startStream,
@@ -44,6 +45,7 @@ import {
 import {
   compactionMetadataHeader,
   compactionEvents,
+  compactionRefusal,
   streamedCompactionRequestWith,
 } from "./compaction.ts";
 import { callDigest, mentionsOf, outputOf, replayOf } from "./continuation.ts";
@@ -66,7 +68,11 @@ import {
 import { textDeltaSchema, visibleItemSchema } from "./stream.ts";
 import { modelCatalogue } from "./catalogue.ts";
 export { modelCatalogue };
-import { MAX_PROMPT_CHARACTERS, promptFromInput } from "./prompt.ts";
+import {
+  MAX_PROMPT_CHARACTERS,
+  promptFromInput,
+  TypedMessages,
+} from "./prompt.ts";
 export { MAX_PROMPT_CHARACTERS };
 import {
   compactionMarkerKind,
@@ -122,6 +128,8 @@ export type CodexChatGptConversationResult = Readonly<{
   observedProvider: string | null;
   observedModel: string | null;
   observedMode: string | null;
+  // The conversation the turn ended in, when the page named it.
+  conversation?: string | null;
 }>;
 
 export type CodexChatGptConversation = Readonly<{
@@ -131,6 +139,12 @@ export type CodexChatGptConversation = Readonly<{
       onTextDelta(delta: CodexChatGptTextDelta): void | Promise<void>;
       onVisibleItem?(item: VisibleOutputItem): void | Promise<void>;
       onToolCall(request: CodexNativeToolRequest): Promise<string>;
+      // The prompt to type into the conversation the page has open, when it can
+      // say which: what that conversation already holds is left out.
+      // A named conversation is the only one that prompt may be sent into.
+      promptFor?(
+        conversation: string | null,
+      ): Readonly<{ prompt: string; conversation: string | null }>;
       // The turn's place on its thread, taken around the task's admission.
       turn: RouteTurnSteps;
     }>,
@@ -155,6 +169,9 @@ export type CodexChatGptCompaction = Readonly<{
       endpoint: HostCompactionEndpoint;
       body: unknown;
       metadataHeader: string | undefined;
+      // Called once the body has been read into its bounded form and is not
+      // held any longer.
+      parsed?: () => void;
     }>,
   ): Promise<Result<HostCompactionHandoff, CodexChatGptCompactionErrorCode>>;
   // `delivered` is called once the turn carrying `trustedContext` completed
@@ -244,6 +261,8 @@ class ActiveProviderTurn {
   private answering = false;
   private sequence = 0;
   private text = "";
+  // The page answered or called a tool, so the prompt is in its conversation.
+  private proven = false;
   private streamMode: "unset" | "text" | "visible" = "unset";
   private readonly visibleIds = new Set<string>();
   private readonly visibleDeliveries = new Set<Deferred<void>>();
@@ -279,6 +298,11 @@ class ActiveProviderTurn {
     private readonly onToolCallObserved: () => void,
     private readonly onTerminal: () => void,
     private readonly acknowledge: () => void,
+    private readonly promptFor: (
+      conversation: string | null,
+    ) => Readonly<{ prompt: string; conversation: string | null }>,
+    // The page proved that the prompt reached a conversation.
+    private readonly reached: (conversation: string | null) => void,
   ) {
     this.tag = turnTag(input.identity);
     this.registry = CodexNativeToolRegistry.parse(data.tools);
@@ -306,6 +330,7 @@ class ActiveProviderTurn {
           onTextDelta: (delta) => this.observeDelta(delta),
           onVisibleItem: (item) => this.observeVisibleItem(item),
           onToolCall: (request) => this.requestTool(request),
+          promptFor: this.promptFor,
           turn: this.steps(),
         }),
       )
@@ -507,6 +532,9 @@ class ActiveProviderTurn {
       this.hear(this.refused);
       return;
     }
+    if (this.proven || result.state === "completed") {
+      this.reached(result.conversation ?? null);
+    }
     await this.settle(
       result.state === "failed_before_submit"
         ? "not_submitted"
@@ -680,6 +708,7 @@ class ActiveProviderTurn {
     const parsed = textDeltaSchema.safeParse(input);
     if (!parsed.success) this.failStream();
     const delta = parsed.data;
+    this.proven = true;
     if (
       this.state !== "running" ||
       this.streamMode === "visible" ||
@@ -704,6 +733,7 @@ class ActiveProviderTurn {
     const parsed = visibleItemSchema.safeParse(input);
     if (!parsed.success) this.failStream();
     const item = parsed.data;
+    this.proven = true;
     const separator = this.visibleIds.size > 0 ? 2 : 0;
     if (
       this.state !== "running" ||
@@ -739,6 +769,7 @@ class ActiveProviderTurn {
     if (this.state !== "running" || this.awaited || this.ending) {
       throw new Error("FAROL_TOOL_CALL_STATE_INVALID");
     }
+    this.proven = true;
     let resolved: ResolvedCodexNativeToolCall;
     try {
       resolved = this.registry.resolve(request);
@@ -819,6 +850,7 @@ async function handleResponses(
   response: ServerResponse,
   options: ProviderOptions,
   turns: Map<TurnRef, ActiveProviderTurn>,
+  typed: TypedMessages,
   onToolCallObserved: () => void,
   onRefusal: (code: string) => void,
 ): Promise<void> {
@@ -830,6 +862,13 @@ async function handleResponses(
   }
   if (parsed.data.model !== options.model) {
     refusal(response, 422, "FAROL_MODEL_UNAVAILABLE");
+    return;
+  }
+  // An owner that is not there is asked nothing: its lost answer would leave
+  // unknown what was certainly not done.
+  if (!options.ready()) {
+    onRefusal("TASK_STATE_UNAVAILABLE");
+    refusal(response, 503, "TASK_STATE_UNAVAILABLE");
     return;
   }
   const identity = identityFromRequest(parsed.data);
@@ -887,6 +926,7 @@ async function handleResponses(
       response,
       options,
       turns,
+      typed,
       onToolCallObserved,
       onRefusal,
     );
@@ -922,8 +962,19 @@ async function prepareInput(
   data: ResponseRequest,
   options: Pick<ProviderOptions, "compaction">,
   onRefusal: (code: string) => void,
-  refuse: (status: number, code: string) => void | Promise<void>,
-): Promise<Readonly<{ prompt: string; completed?: () => void }> | null> {
+  refuse: (
+    status: number,
+    code: string,
+    message?: string,
+  ) => void | Promise<void>,
+): Promise<Readonly<{
+  prompt: string;
+  // The ids of the messages the last composed prompt carries.
+  carried: () => readonly string[];
+  // The prompt for a conversation that holds `held`.
+  promptWithout: (held: ReadonlySet<string>) => string;
+  completed?: () => void;
+}> | null> {
   let trustedContext: string | null = null;
   let contextDelivered: (() => void) | undefined;
   if (options.compaction?.prepareTurn) {
@@ -937,13 +988,21 @@ async function prepareInput(
     trustedContext = prepared.value.trustedContext;
     contextDelivered = prepared.value.delivered;
   }
-  const prompt = promptFromInput(
-    data.input,
-    trustedContext,
-    HOST_CHECKPOINT_PREFIX,
-  );
+  let carried: readonly string[] = [];
+  const compose = (held?: ReadonlySet<string>) =>
+    promptFromInput(data.input, trustedContext, HOST_CHECKPOINT_PREFIX, {
+      ...(held ? { held } : {}),
+      carries: (ids) => {
+        carried = ids;
+      },
+    });
+  const prompt = compose();
   if (prompt === null) {
-    await refuse(422, "FAROL_INPUT_UNSUPPORTED");
+    await refuse(
+      422,
+      "FAROL_INPUT_UNSUPPORTED",
+      `This turn has no text to send, or its newest message together with the restored task context is longer than the ${MAX_PROMPT_CHARACTERS} characters one ChatGPT turn takes.`,
+    );
     return null;
   }
   try {
@@ -955,6 +1014,8 @@ async function prepareInput(
   }
   return {
     prompt,
+    carried: () => carried,
+    promptWithout: (held) => compose(held) ?? prompt,
     ...(contextDelivered ? { completed: contextDelivered } : {}),
   };
 }
@@ -984,15 +1045,16 @@ async function serveInitialRequest(
   response: ServerResponse,
   options: ProviderOptions,
   turns: Map<TurnRef, ActiveProviderTurn>,
+  typed: TypedMessages,
   onToolCallObserved: () => void,
   onRefusal: (code: string) => void,
 ): Promise<void> {
   const { owner, answerMs = ANSWER_MS } = options;
   // Before the record is asked for, the request is given up and then refused.
   const abandon = () => ask(owner.abandon(ref), answerMs);
-  const refuse = async (status: number, code: string) => {
+  const refuse = async (status: number, code: string, message?: string) => {
     await abandon();
-    refusal(response, status, code);
+    refusal(response, status, code, message);
   };
   // Preparing writes the thread's private context, which a restart removes
   // for a task that was never stored.
@@ -1045,7 +1107,9 @@ async function serveInitialRequest(
     await ask(owner.end(ref, "unstarted", round), answerMs);
     return;
   }
-  const { prompt, completed } = prepared;
+  const { prompt, carried, promptWithout, completed } = prepared;
+  // The conversation the page had open when it asked for its prompt.
+  let into: string | null = null;
   let turn: ActiveProviderTurn;
   try {
     turn = new ActiveProviderTurn(
@@ -1064,6 +1128,16 @@ async function serveInitialRequest(
       onToolCallObserved,
       () => turns.delete(ref),
       () => completed?.(),
+      (conversation) => {
+        into = conversation;
+        const cut = promptWithout(typed.of(identity.threadId, conversation));
+        return {
+          prompt: cut,
+          conversation: cut === prompt ? null : conversation,
+        };
+      },
+      (conversation) =>
+        typed.confirm(identity.threadId, conversation ?? into, carried()),
     );
   } catch (error) {
     onRefusal(toolCatalogueCode(error));
@@ -1085,14 +1159,17 @@ async function serveInitialRequest(
 
 async function handleCompaction(
   endpoint: HostCompactionEndpoint,
-  raw: unknown,
+  // Holds the only reference to the request's body, which is taken from it.
+  held: { value: unknown },
   request: IncomingMessage,
   response: ServerResponse,
   options: ProviderOptions,
+  // The body is no longer held.
+  done: () => void,
 ): Promise<void> {
   // Compaction is a new request on the selected route, even when it reads a
   // historical checkpoint. Never relabel a stale alias as the current model.
-  if (!record(raw) || raw.model !== options.model) {
+  if (!record(held.value) || held.value.model !== options.model) {
     refusal(response, 422, "FAROL_MODEL_UNAVAILABLE");
     return;
   }
@@ -1100,13 +1177,20 @@ async function handleCompaction(
     refusal(response, 501, "FAROL_COMPACTION_UNAVAILABLE");
     return;
   }
-  const result = await options.compaction.compact({
+  const input = {
     endpoint,
-    body: structuredClone(raw),
+    body: held.value as unknown,
     metadataHeader: compactionMetadataHeader(request),
-  });
+    parsed: () => {
+      input.body = undefined;
+      done();
+    },
+  };
+  held.value = undefined;
+  const result = await options.compaction.compact(input);
   if (!result.ok) {
-    refusal(response, 422, result.error.code);
+    const { code } = result.error;
+    refusal(response, 422, code, compactionRefusal(code));
     return;
   }
   const handoff = result.value;
@@ -1135,9 +1219,22 @@ async function handleCompaction(
   response.end();
 }
 
+// Codex reads `context_length_exceeded` as a full context window and compacts
+// before its next turn; after any other word the same history comes back.
+async function refuseTooLarge(
+  response: ServerResponse,
+  model: string,
+): Promise<void> {
+  const round = new ResponseRound(response, model);
+  await round.open();
+  await round.fail("context_length_exceeded");
+}
+
 async function readProviderBody(
   request: IncomingMessage,
   response: ServerResponse,
+  tooLarge: () => Promise<void>,
+  bound: Readonly<{ maximum?: number; enlarge?: () => boolean }> = {},
 ): Promise<Readonly<{ ok: true; value: unknown }> | Readonly<{ ok: false }>> {
   if (
     request.headers["content-type"]?.split(";", 1)[0] !== "application/json"
@@ -1146,11 +1243,17 @@ async function readProviderBody(
     return { ok: false };
   }
   try {
-    return { ok: true, value: await readBody(request) };
+    return {
+      ok: true,
+      value: await readBody(request, bound.maximum, bound.enlarge),
+    };
   } catch (error) {
     const code =
       error instanceof Error ? error.message : "FAROL_REQUEST_INVALID";
-    refusal(response, code === "FAROL_REQUEST_TOO_LARGE" ? 413 : 400, code);
+    if (code === "FAROL_REQUEST_TOO_LARGE") await tooLarge();
+    else if (code === "FAROL_COMPACTION_BUSY") {
+      refusal(response, 503, code, compactionRefusal(code));
+    } else refusal(response, 400, code);
     return { ok: false };
   }
 }
@@ -1181,6 +1284,8 @@ export async function startCodexChatGptProvider(
   let toolCalls = 0;
   let compactionRequests = 0;
   let lastRefusalCode: string | null = null;
+  // Whether a compaction above the ordinary bound is being held.
+  let largeCompaction = false;
   let lastInputKinds: string[] = [];
   let lastInputRoles: string[] = [];
   let lastInputContentKinds: string[] = [];
@@ -1192,6 +1297,7 @@ export async function startCodexChatGptProvider(
   let lastRequestKindCompaction = false;
   let lastRequestKindShape: string[] = [];
   const turns = new Map<TurnRef, ActiveProviderTurn>();
+  const typed = new TypedMessages();
   options.owner.watch((ref, round, code) => turns.get(ref)?.ended(round, code));
   // Turn requests being handled; those without a response yet are refused by
   // a close.
@@ -1217,10 +1323,43 @@ export async function startCodexChatGptProvider(
         (url.pathname === "/v1/responses" ||
           url.pathname === "/v1/responses/compact")
       ) {
-        const body = await readProviderBody(request, response);
-        if (!body.ok) return;
-        if (!server.listening) {
-          refusal(response, 409, "FAROL_PROVIDER_CLOSED");
+        // The header names a compaction before its body is read.
+        const compacting =
+          url.pathname === "/v1/responses/compact" ||
+          streamedCompactionRequest(null, compactionMetadataHeader(request));
+        // Whether this request holds the one place for a large body.
+        let large = false;
+        const released = () => {
+          if (large) largeCompaction = false;
+          large = false;
+        };
+        const body = await readProviderBody(
+          request,
+          response,
+          async () => {
+            lastRefusalCode = "FAROL_REQUEST_TOO_LARGE";
+            if (!compacting) {
+              await refuseTooLarge(response, options.model);
+              return;
+            }
+            const code = "FAROL_COMPACTION_HISTORY_TOO_LARGE";
+            refusal(response, 422, code, compactionRefusal(code));
+          },
+          compacting
+            ? {
+                maximum: MAX_COMPACTION_BYTES,
+                enlarge: () => {
+                  if (largeCompaction) return false;
+                  largeCompaction = true;
+                  large = true;
+                  return true;
+                },
+              }
+            : {},
+        );
+        if (!body.ok || !server.listening) {
+          released();
+          if (body.ok) refusal(response, 409, "FAROL_PROVIDER_CLOSED");
           return;
         }
         lastInputKinds = inputKinds(body.value);
@@ -1244,13 +1383,18 @@ export async function startCodexChatGptProvider(
               : null;
         if (endpoint !== null) {
           compactionRequests += 1;
-          await handleCompaction(
-            endpoint,
-            body.value,
-            request,
-            response,
-            options,
-          );
+          try {
+            await handleCompaction(
+              endpoint,
+              body,
+              request,
+              response,
+              options,
+              released,
+            );
+          } finally {
+            released();
+          }
           return;
         }
         responseRequests += 1;
@@ -1261,6 +1405,7 @@ export async function startCodexChatGptProvider(
             response,
             options,
             turns,
+            typed,
             () => {
               toolCalls += 1;
             },

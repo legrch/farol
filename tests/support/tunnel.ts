@@ -55,10 +55,10 @@ async function parts(root: string, spawned: (client: Client) => void) {
     [
       "build",
       "-ldflags",
-      `-X github.com/legrch/farol/boot.BuildID=${buildId}`,
+      `-X github.com/legrch/farol/apps/engine/boot.BuildID=${buildId}`,
       "-o",
       binary,
-      "./cmd/farol",
+      "./apps/engine/cmd/farol",
     ],
     { cwd: path.resolve(import.meta.dirname, "../..") },
   );

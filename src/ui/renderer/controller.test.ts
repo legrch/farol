@@ -583,7 +583,7 @@ describe("Goal18 explicit ChatGPT host presentation", () => {
     f.emit("tasks", { revision: 2, tasks: [] });
     c.navigate({ area: "setup" });
     c.travel(-1);
-    expect(c.getSnapshot().destination.taskId).toBe("retained");
+    expect(c.getSnapshot().destination.taskId).toBe("");
     expect(f.api.configure).toHaveBeenCalledTimes(1);
     expect(f.api.task).not.toHaveBeenCalled();
     c.dispose();
@@ -1506,6 +1506,47 @@ describe("F0 window owner", () => {
       c.dispose();
     },
   );
+  it("leaves a chat that the tasks no longer hold, as main has", async () => {
+    const f = fixture();
+    const c = new WindowController(f.api);
+    await c.start();
+    f.emit("tasks", { revision: 5, tasks: [task("kept"), task("removed")] });
+    c.navigate({ area: "chatgpt", taskId: "removed" });
+    f.emit("tasks", { revision: 6, tasks: [task("kept")] });
+    expect(c.getSnapshot().destination).toMatchObject({
+      area: "chatgpt",
+      taskId: "kept",
+    });
+    expect(vi.mocked(f.api.layout).mock.calls.at(-1)?.[1]).toBe("kept");
+    f.emit("tasks", { revision: 7, tasks: [] });
+    expect(c.getSnapshot().destination.taskId).toBe("");
+    expect(f.api.task).not.toHaveBeenCalled();
+    c.dispose();
+  });
+  it("does not go Back to a chat that the tasks no longer hold", async () => {
+    const f = fixture();
+    const c = new WindowController(f.api);
+    await c.start();
+    const shown = () => c.getSnapshot().destination;
+    f.emit("tasks", { revision: 5, tasks: [task("kept"), task("removed")] });
+    c.navigate({ area: "chatgpt", taskId: "removed" });
+    f.emit("tasks", { revision: 6, tasks: [task("kept")] });
+    c.navigate({ area: "home" });
+    c.travel(-1);
+    await vi.waitFor(() => expect(shown().area).toBe("chatgpt"));
+    expect(shown().taskId).toBe("kept");
+    // Visited earlier and removed while another page was shown.
+    f.emit("tasks", { revision: 7, tasks: [task("kept"), task("gone")] });
+    c.navigate({ taskId: "gone" });
+    c.navigate({ area: "home" });
+    c.navigate({ area: "activity" });
+    f.emit("tasks", { revision: 8, tasks: [task("kept")] });
+    c.travel(-1);
+    c.travel(-1);
+    await vi.waitFor(() => expect(shown().area).toBe("chatgpt"));
+    expect(shown().taskId).toBe("kept");
+    c.dispose();
+  });
   it("does not restore a bootstrap selector removed by a newer buffered task list", async () => {
     const f = fixture();
     const reply = deferred<unknown>();
@@ -3168,6 +3209,30 @@ it("R35 native sidebar actions use the single renderer owner and collapse withou
     c.dispose();
   }
 });
+it("keeps the sidebar a menu asked to show, over the saved default", async () => {
+  const f = fixture();
+  const reply = deferred<unknown>();
+  vi.mocked(f.api.bootstrap).mockReturnValue(reply.promise);
+  const c = new WindowController(f.api);
+  const started = c.start();
+  const show = (eventId: string) =>
+    f.emit("action", {
+      action: "show-sidebar",
+      eventId,
+      source: "sidebar-command",
+      authWindowGeneration: null,
+    });
+  show("11111111-1111-4111-8111-111111111111");
+  const data = bootstrap();
+  data.configuration.settings.general.sidebarDefault = "rail";
+  reply.resolve(data);
+  await started;
+  expect(c.getSnapshot().sidebar).toBe("full");
+  c.toggleSidebar(false);
+  show("22222222-2222-4222-8222-222222222222");
+  expect(c.getSnapshot().sidebar).toBe("full");
+  c.dispose();
+});
 it("R17 unknown connector intention retains only a digest rather than the runtime key", async () => {
   const f = fixture();
   const c = new WindowController(f.api);
@@ -3175,7 +3240,9 @@ it("R17 unknown connector intention retains only a digest rather than the runtim
   vi.mocked(f.api.configure).mockRejectedValue(new Error("reply lost"));
   const runtimeKey = "explicit-test-runtime-key-000000000000";
   const command = {
-    kind: "connector.configure" as const,
+    kind: "connector.save-and-connect" as const,
+    operationId: "11111111-1111-4111-8111-111111111111",
+    buildId: bootstrap().build.buildId,
     tunnelId: "owner-tunnel",
     runtimeKey,
   };

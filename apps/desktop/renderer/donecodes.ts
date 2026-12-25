@@ -45,6 +45,8 @@ export const doneCodes = [
   "recent",
   "recent_transport",
   "reconciled",
+  // A launch that had no context store to reconcile and changed nothing.
+  "untouched",
   "relocated",
   "response.completed",
   "rolled_back",
@@ -54,4 +56,6 @@ export const doneCodes = [
   // The resume Farol runs by itself.
   "started",
   "passed",
+  // A reduction saved over a withdrawal that failed, served by nothing.
+  "SETTINGS_SAVED_ACCESS_HELD",
 ] as const;

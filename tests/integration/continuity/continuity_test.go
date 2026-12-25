@@ -15,10 +15,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/chat/app/ports/client"
-	chat "github.com/legrch/farol/modules/chat/app/services/session"
-	"github.com/legrch/farol/modules/chat/domain/session"
-	store "github.com/legrch/farol/modules/chat/infra/repos/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	chat "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	store "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session"
 )
 
 const (
@@ -123,6 +123,15 @@ func (p *product) Observe(context.Context, session.SummaryAsk, session.Original)
 		return session.SummaryReceipt{Outcome: session.ReceiptNotSubmitted}, nil
 	}
 	return summary(), nil
+}
+
+// Known is what this provider knows without being asked: that nothing was.
+func (p *product) Known(ctx context.Context, ask session.SummaryAsk, original session.Original) (session.SummaryReceipt, bool, error) {
+	if slices.Contains(p.effects(), "request") {
+		return session.SummaryReceipt{}, false, nil
+	}
+	receipt, err := p.Observe(ctx, ask, original)
+	return receipt, true, err
 }
 
 func (p *product) Conclude(context.Context, session.SummaryAsk) error { return nil }

@@ -1,0 +1,14 @@
+{
+  "doctor": {
+    "status": "unknown",
+    "step": "connection",
+    "code": "CONNECTOR_DOCTOR_FAILED",
+    "clientGone": true
+  },
+  "run": {
+    "status": "unknown",
+    "step": "connection",
+    "code": "CONNECTOR_RUNTIME_UNREACHABLE",
+    "clientGone": true
+  }
+}

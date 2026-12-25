@@ -97,6 +97,8 @@ describe("the saved conversation bridge", () => {
     ["remove", { ...fresh, continuity: "unavailable" }, "unknown"],
     ["remove", { ...fresh, dismissed: id }, "done"],
     ["recover", { ...opened, dismissed: id }, "unknown"],
+    ["recover", { ...fresh, setAside: true }, "done"],
+    ["remove", { ...fresh, setAside: true }, "unknown"],
     ["retain", { ...kept, dismissed: id }, "unknown"],
   ] as const)(
     "takes an answer of %s, %o, as %s",

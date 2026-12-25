@@ -1,12 +1,13 @@
 import {
   FAROL_BUNDLE_ID,
-  GITHUB_RELEASES_API,
+  GITHUB_RELEASE_PAGES,
   GITHUB_RELEASE_REPOSITORY,
   MAX_ARCHIVE_BYTES,
   MAX_MANIFEST_BYTES,
   MAX_NEWER_FORMAT_SKIPS,
   MAX_RELEASES_JSON_BYTES,
   RELEASE_MANIFEST_ASSET,
+  RELEASE_PAGE_SIZE,
   RETAINED_GITHUB_RELEASE_REPOSITORY,
   type GithubReleaseErrorCode,
   type GithubReleasePorts,
@@ -53,8 +54,11 @@ function hasExactKeys(value: RecordValue, keys: readonly string[]): boolean {
   );
 }
 
-function failure<T>(code: GithubReleaseErrorCode): Outcome<T> {
-  return { ok: false, code };
+function failure<T>(
+  code: GithubReleaseErrorCode,
+  retryAt?: number,
+): Outcome<T> {
+  return { ok: false, code, ...(retryAt === undefined ? {} : { retryAt }) };
 }
 
 function assetUrl(tag: string, name: string): string {
@@ -291,39 +295,85 @@ function allowedUrl(value: string, allowAssetRedirect: boolean): boolean {
   }
 }
 
-/**
- * Fetch the fixed bounded release catalogue. Shared by discovery and adoption so
- * both apply identical size, provenance and completeness checks.
- */
-async function fetchReleaseCatalogue(
+/** Fetch one page of the release catalogue from its exact URL. */
+async function fetchReleasePage(
+  url: string,
   ports: Pick<GithubReleasePorts, "fetchJson">,
 ): Promise<Outcome<readonly unknown[]>> {
   let fetched;
   try {
-    fetched = await ports.fetchJson(
-      GITHUB_RELEASES_API,
-      MAX_RELEASES_JSON_BYTES,
-    );
+    fetched = await ports.fetchJson(url, MAX_RELEASES_JSON_BYTES);
   } catch {
     return failure("network_failure");
   }
-  if (!fetched.ok) return failure(fetched.kind);
+  if (!fetched.ok) return failure(fetched.kind, fetched.retryAt);
   if (
     !validResponseUrl(
-      GITHUB_RELEASES_API,
+      url,
       fetched.value.finalUrl,
       fetched.value.redirects,
       false,
     )
   )
     return failure("wrong_provenance");
-  if (!Array.isArray(fetched.value.value) || fetched.value.value.length > 100)
+  if (
+    !Array.isArray(fetched.value.value) ||
+    fetched.value.value.length > RELEASE_PAGE_SIZE
+  )
     return failure("invalid_release_metadata");
-  // A full page does not establish that the fixed bounded catalogue is complete.
-  // Never report "up to date" or choose a partial maximum from truncated metadata.
-  if (fetched.value.value.length === 100)
-    return failure("release_catalogue_incomplete");
   return { ok: true, value: fetched.value.value as readonly unknown[] };
+}
+
+function releaseIds(page: readonly unknown[]): number[] | null {
+  const ids = page.map((entry) => object(entry)?.id);
+  return ids.every((id) => Number.isSafeInteger(id) && (id as number) > 0)
+    ? (ids as number[])
+    : null;
+}
+
+/**
+ * Pages are separate requests: a release published or removed between two of
+ * them shifts every later one, so an entry can be read twice or not at all. The
+ * catalogue counts only when no id repeats and every full page reads the same
+ * again; the next check can clear a refusal. One page needs no such proof.
+ */
+async function confirmCatalogue(
+  pages: readonly (readonly unknown[])[],
+  ports: Pick<GithubReleasePorts, "fetchJson">,
+): Promise<Outcome<readonly unknown[]>> {
+  const releases = pages.flat();
+  if (pages.length === 1) return { ok: true, value: releases };
+  const ids = releaseIds(releases);
+  if (!ids) return failure("invalid_release_metadata");
+  if (new Set(ids).size !== ids.length)
+    return failure("release_catalogue_incomplete");
+  for (let index = 0; index < pages.length - 1; index += 1) {
+    const again = await fetchReleasePage(GITHUB_RELEASE_PAGES[index]!, ports);
+    if (!again.ok) return again;
+    if (String(releaseIds(again.value)) !== String(releaseIds(pages[index]!)))
+      return failure("release_catalogue_incomplete");
+  }
+  return { ok: true, value: releases };
+}
+
+/**
+ * Fetch the whole bounded release catalogue. Shared by discovery and adoption so
+ * both apply identical size, provenance and completeness checks.
+ */
+async function fetchReleaseCatalogue(
+  ports: Pick<GithubReleasePorts, "fetchJson">,
+): Promise<Outcome<readonly unknown[]>> {
+  const pages: (readonly unknown[])[] = [];
+  for (const url of GITHUB_RELEASE_PAGES) {
+    const page = await fetchReleasePage(url, ports);
+    if (!page.ok) return page;
+    pages.push(page.value);
+    if (page.value.length < RELEASE_PAGE_SIZE)
+      return confirmCatalogue(pages, ports);
+  }
+  // A full last page does not establish that the catalogue is complete. Never
+  // report "up to date" or choose a partial maximum from truncated metadata.
+  return failure("release_catalogue_incomplete");
 }
 
 /** Fetch and strictly parse the exact manifest asset of one selected release. */
@@ -345,7 +395,8 @@ async function fetchReleaseManifest(
   } catch {
     return failure("network_failure");
   }
-  if (!manifestResponse.ok) return failure(manifestResponse.kind);
+  if (!manifestResponse.ok)
+    return failure(manifestResponse.kind, manifestResponse.retryAt);
   if (
     !validResponseUrl(
       manifestAsset.url,
@@ -545,7 +596,7 @@ export async function downloadAndVerifyGithubUpdate(
   } catch {
     return failure("network_failure");
   }
-  if (!downloaded.ok) return failure(downloaded.kind);
+  if (!downloaded.ok) return failure(downloaded.kind, downloaded.retryAt);
   const archive = downloaded.value;
   if (
     !validResponseUrl(

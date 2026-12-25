@@ -1,7 +1,8 @@
 # ADR-0005: Assembly container
 
-Status: Proposed, reviewed.
+Status: Accepted
 Date: 2026-12-22
+Accepted: 2026-12-24
 Supersedes: decision 3 of
 [ADR-0002](0002-uniform-names-tests-composition.md) (composition root).
 Goes with [ADR-0004](0004-passive-ports-and-capabilities.md).
@@ -58,6 +59,7 @@ boot/boot.go             build identity, command table, exit code
 boot/container/<area>.go one area: storage, chat, computer, settings, task,
                          authority, connector, recovery, release
 boot/container/serve.go  the serve root: start order and both shutdown protocols
+boot/bind/<module>.go    the typed calls of one module that are opened
 pkg/assembly/            Once and Lazy
 ```
 
@@ -186,8 +188,8 @@ executed tests per platform is compared before and after.
 
 The checker refuses:
 
-- `pkg/assembly` imported by anything but `boot`, and `boot/container` imported
-  by `cmd`;
+- `pkg/assembly` imported by anything but `boot`, and `boot/container` or
+  `boot/bind` imported by `cmd`;
 - in `boot/container`, a type that is not an unexported struct, except the three
   wiring structs of `serve`;
 - in `boot/container`, a struct that declares a field of an area or of

@@ -7,6 +7,7 @@ import {
   type DeepObserver,
   type DeepRouteResult,
 } from "../../../tests/support/deep-test-fixture";
+import { connectorAppBindingCurrent } from "../connector/check";
 import {
   fixtureBuildId,
   fixtureWorkspaceId,
@@ -26,6 +27,13 @@ afterEach(async () => {
 });
 
 const inProgress = { ok: false, error: "CHATGPT_TASK_IN_PROGRESS" };
+// Each refusal of a Full check names its own cause, so the owner is told the
+// one thing to do about it.
+const refusal = (error: string) => ({ ok: false, error });
+const offScreen = refusal("CHATGPT_ROUTE_UNAVAILABLE");
+const notRunning = refusal("CONNECTION_CHECK_RUNTIME_NOT_RUNNING");
+const unresolved = refusal("CONNECTION_CHECK_SETUP_UNRESOLVED");
+const unreadable = refusal("SETTINGS_UNAVAILABLE");
 const notReady = { ok: false, error: "CONNECTOR_APP_VERIFICATION_NOT_READY" };
 const journalFailed = { ok: false, error: "CHATGPT_TASK_JOURNAL_FAILED" };
 
@@ -177,69 +185,138 @@ describe("runManualDeepTest", () => {
       expect(f.state.browserHome).toBe(false);
     });
 
-    const refusals: [string, (f: DeepFixture) => unknown][] = [
-      ["no configuration owner", (f) => void (f.state.owner = null)],
-      ["no go core", (f) => void (f.state.core = null)],
-      ["backend unavailable", (f) => void (f.state.backendAvailable = false)],
-      ["no connector runtime", (f) => void (f.state.connector = null)],
-      ["no connector binding", (f) => void (f.state.binding = null as never)],
+    const refusals: [string, object, (f: DeepFixture) => unknown][] = [
+      [
+        "no configuration owner",
+        unreadable,
+        (f) => void (f.state.owner = null),
+      ],
+      ["no go core", unreadable, (f) => void (f.state.core = null)],
+      [
+        "backend unavailable",
+        unreadable,
+        (f) => void (f.state.backendAvailable = false),
+      ],
+      [
+        "no connector runtime",
+        notRunning,
+        (f) => void (f.state.connector = null),
+      ],
+      [
+        "no connector binding",
+        notRunning,
+        (f) => void (f.state.binding = null as never),
+      ],
       [
         "settings not ready",
+        unreadable,
         (f) =>
           void (f.state.snapshot = {
             status: "error",
             error: "SETTINGS_READ_FAILED",
           }),
       ],
-      ["recovery not ready", (f) => void (f.state.recoveryReady = false)],
-      ["desktop closed", (f) => f.admission.beginQuit()],
+      [
+        "recovery not ready",
+        journalFailed,
+        (f) => void (f.state.recoveryReady = false),
+      ],
+      ["desktop closed", inProgress, (f) => f.admission.beginQuit()],
       [
         "chatgpt task occupied",
+        inProgress,
         (f) => void f.admission.reserveAdmitted("chatgpt-task"),
       ],
       [
         "connector task occupied",
+        inProgress,
         (f) => void f.admission.reserveAdmitted("connector-task"),
       ],
       [
         "pending readonly task",
+        inProgress,
         (f) => void (f.state.pendingReadonly = { pending: true }),
       ],
       [
-        "pending attachment task",
-        (f) => void (f.state.pendingAttachment = { pending: true }),
+        "a direct chat starting",
+        inProgress,
+        (f) => void (f.state.directStart = { starting: true }),
+      ],
+      [
+        "a conversation running",
+        inProgress,
+        (f) => void (f.state.readonlyConversation = { running: true }),
       ],
       [
         "recoverable task",
+        refusal("CHATGPT_TASK_RESULT_UNREAD"),
         (f) => void (f.state.recoverableTask = { recoverable: true }),
       ],
       [
         "connector start in flight",
+        inProgress,
         (f) => void (f.state.connectorStart = Promise.resolve()),
       ],
-      ["connector not running", (f) => void (f.state.running = false)],
+      [
+        "connector not running",
+        notRunning,
+        (f) => void (f.state.running = false),
+      ],
       [
         "tunnel observation",
+        notRunning,
         (f) => void (f.state.tunnelObservation = { observed: true }),
       ],
       [
         "unresolved connector effect",
+        unresolved,
         (f) => void (f.state.unresolvedEffect = true),
       ],
-      ["page not visible", (f) => void (f.state.pageVisible = false)],
-      ["not the browser section", (f) => void (f.state.section = "computer")],
+      [
+        "stopped with an unresolved effect",
+        unresolved,
+        (f) => {
+          f.state.running = false;
+          f.state.unresolvedEffect = true;
+        },
+      ],
+      [
+        "unknown tunnel observation",
+        unresolved,
+        (f) => void (f.state.tunnelObservation = { state: "outcome_unknown" }),
+      ],
+      [
+        "an unconfirmed ChatGPT step",
+        unresolved,
+        (f) => void (f.settings.setup.chatgpt.outcomeUnknown = true),
+      ],
+      [
+        "page not visible",
+        offScreen,
+        (f) => void (f.state.pageVisible = false),
+      ],
+      [
+        "not the browser section",
+        offScreen,
+        (f) => void (f.state.section = "computer"),
+      ],
       [
         "a shell overlay",
+        offScreen,
         (f) => void (f.state.shellOverlay = "quick-switcher"),
       ],
-      ["captured target gone", (f) => void (f.state.targetValid = false)],
+      [
+        "captured target gone",
+        offScreen,
+        (f) => void (f.state.targetValid = false),
+      ],
     ];
     it.each(refusals)(
-      "refuses with %s and logs the refusal",
-      async (_name, arrange) => {
+      "refuses with %s as its own cause and logs the refusal",
+      async (_name, answer, arrange) => {
         const f = await deepFixture();
         arrange(f);
-        expect(await f.run(randomUUID(), "")).toEqual(inProgress);
+        expect(await f.run(randomUUID(), "")).toEqual(answer);
         expectNoSend(f);
         expect(consoleError).toHaveBeenCalledWith(
           expect.stringContaining("FAROL_DEEP_TEST_REFUSED"),
@@ -251,22 +328,42 @@ describe("runManualDeepTest", () => {
       },
     );
 
-    it("returns the conversation admission failure unchanged", async () => {
+    // Folders are saved and none is checked now: the check still has one, and
+    // the currency check must compare the same one.
+    it("sends while no folder has a current check", async () => {
       const f = await deepFixture();
-      const failure = {
-        ok: false,
-        error: "CHATGPT_CONVERSATION_REVIEW_REQUIRED",
+      f.state.workspaceSelection = undefined;
+      f.state.attachment = null;
+      f.settings.setup.computer.verified!.configRevision = 2;
+      const connector = f.settings.connectors.secureMcp;
+      connector.attachment = null;
+      connector.chatgptApp = {
+        name: "Farol",
+        tunnelId: connector.tunnelId!,
+        connectorGeneration: connector.generation,
       };
-      f.state.conversationFailure = failure;
-      expect(await f.run(randomUUID(), "")).toBe(failure);
-      expectNoSend(f);
+      connector.challenge = {
+        value: randomUUID(),
+        challengeSha256: "c".repeat(64),
+        computerGeneration: 1,
+        runtimeGeneration: connector.runtime!.runtimeGeneration,
+        buildId: fixtureBuildId,
+        preparedAt: "2026-01-01T00:00:00.000Z",
+      };
+      f.bindingCurrent.mockImplementation((...args) =>
+        connectorAppBindingCurrent(
+          ...(args as unknown as Parameters<typeof connectorAppBindingCurrent>),
+        ),
+      );
+      expect(await f.run()).toMatchObject({ ok: true });
+      expect(f.send).toHaveBeenCalledOnce();
     });
 
     it("asks again for a conversation started while the challenge was stored", async () => {
       const f = await deepFixture();
       f.state.attachment = null;
       f.recordSecureMcpChallenge.mockImplementationOnce(async () => {
-        f.state.conversationFailure = inProgress;
+        f.state.readonlyConversation = { running: true };
         return {
           ok: true,
           snapshot: {
@@ -293,7 +390,7 @@ describe("runManualDeepTest", () => {
           },
         };
       });
-      expect(await f.run(randomUUID(), "")).toBe(inProgress);
+      expect(await f.run(randomUUID(), "")).toEqual(inProgress);
       expectNoSend(f);
       expect(f.admission.occupied("chatgpt-task")).toBe(false);
       expect(f.admission.occupied("connector-task")).toBe(false);
@@ -312,17 +409,17 @@ describe("runManualDeepTest", () => {
     ])("refuses %s in the settings", async (_name, mutate) => {
       const f = await deepFixture();
       mutate(f.settings);
-      expect(await f.run(randomUUID(), "")).toEqual(inProgress);
+      expect(await f.run(randomUUID(), "")).toEqual(unresolved);
       expectNoSend(f);
     });
 
     it("refuses an uncertain connector runtime and an unheld fence", async () => {
       const f = await deepFixture();
       f.state.runtimeUncertain = true;
-      expect(await f.run(randomUUID(), "")).toEqual(inProgress);
+      expect(await f.run(randomUUID(), "")).toEqual(unresolved);
       f.state.runtimeUncertain = false;
       f.state.fenceAdmissible = false;
-      expect(await f.run(randomUUID(), "")).toEqual(inProgress);
+      expect(await f.run(randomUUID(), "")).toEqual(unresolved);
       expectNoSend(f);
     });
   });
@@ -354,7 +451,7 @@ describe("runManualDeepTest", () => {
       await vi.advanceTimersByTimeAsync(1400);
       expect(settled).toBe(false);
       await vi.advanceTimersByTimeAsync(200);
-      expect(await pending).toEqual(inProgress);
+      expect(await pending).toEqual(offScreen);
       expectNoSend(f);
     });
 
@@ -365,7 +462,7 @@ describe("runManualDeepTest", () => {
       await new Promise((resolve) => setTimeout(resolve, 5));
       f.state.selectedTaskId = "task-b";
       f.state.shellOverlay = "none";
-      expect(await pending).toEqual(inProgress);
+      expect(await pending).toEqual(offScreen);
       expectNoSend(f);
     });
 
@@ -375,7 +472,7 @@ describe("runManualDeepTest", () => {
       const pending = f.run();
       await new Promise((resolve) => setTimeout(resolve, 5));
       f.state.section = "computer";
-      expect(await pending).toEqual(inProgress);
+      expect(await pending).toEqual(offScreen);
       expectNoSend(f);
     });
 
@@ -396,7 +493,7 @@ describe("runManualDeepTest", () => {
       await new Promise((resolve) => setTimeout(resolve, 5));
       f.state.browserHome = false;
       f.state.shellOverlay = "none";
-      expect(await pending).toEqual(inProgress);
+      expect(await pending).toEqual(offScreen);
       expectNoSend(f);
     });
 
@@ -406,7 +503,7 @@ describe("runManualDeepTest", () => {
       const pending = f.run();
       f.state.targetValid = false;
       f.state.shellOverlay = "none";
-      expect(await pending).toEqual(inProgress);
+      expect(await pending).toEqual(offScreen);
       expectNoSend(f);
     });
   });
@@ -415,23 +512,26 @@ describe("runManualDeepTest", () => {
     it("refuses without a selected ChatGPT app", async () => {
       const f = await deepFixture();
       f.state.appName = null;
-      expect(await f.run()).toEqual(notReady);
+      expect(await f.run()).toEqual(refusal("CONNECTOR_APP_TARGET_REQUIRED"));
       expectNoSend(f);
     });
 
     it.each([
       [
         "a runtime that is not ready",
+        notRunning,
         (f: DeepFixture) =>
           void ((connector(f).runtime as { state: string }).state = "stopped"),
       ],
       [
         "no tunnel",
+        refusal("CONNECTION_CHECK_CONNECTOR_NOT_SET_UP"),
         (f: DeepFixture) =>
           void ((connector(f) as { tunnelId: string | null }).tunnelId = null),
       ],
       [
         "a pending app verification",
+        unresolved,
         (f: DeepFixture) =>
           void ((
             connector(f) as { appVerificationPending: boolean }
@@ -439,6 +539,7 @@ describe("runManualDeepTest", () => {
       ],
       [
         "a different build",
+        notRunning,
         (f: DeepFixture) =>
           void (f.state.binding = {
             buildId: "other",
@@ -447,19 +548,23 @@ describe("runManualDeepTest", () => {
       ],
       [
         "a different connector generation",
+        notRunning,
         (f: DeepFixture) =>
           void (f.state.binding = {
             buildId: fixtureBuildId,
             connectorGeneration: "2",
           }),
       ],
-    ])("refuses %s without minting a challenge", async (_name, arrange) => {
-      const f = await deepFixture();
-      arrange(f);
-      expect(await f.run()).toEqual(notReady);
-      expect(f.recordSecureMcpChallenge).not.toHaveBeenCalled();
-      expectNoSend(f);
-    });
+    ])(
+      "refuses %s without minting a challenge",
+      async (_name, said, arrange) => {
+        const f = await deepFixture();
+        arrange(f);
+        expect(await f.run()).toEqual(said);
+        expect(f.recordSecureMcpChallenge).not.toHaveBeenCalled();
+        expectNoSend(f);
+      },
+    );
 
     it("refuses when the challenge cannot be issued", async () => {
       const f = await deepFixture();
@@ -525,6 +630,7 @@ describe("runManualDeepTest", () => {
           tunnelId: "tunnel_ui_fixture",
           appName: "Farol",
         }),
+        expect.any(Function),
       );
       expect(f.send).toHaveBeenCalledTimes(1);
     });
@@ -539,6 +645,7 @@ describe("runManualDeepTest", () => {
       expect(f.bindingCurrent).toHaveBeenLastCalledWith(
         expect.anything(),
         expect.objectContaining({ workspaceId: "attached-workspace" }),
+        expect.any(Function),
       );
       const g = await deepFixture();
       g.state.attachment = {
@@ -550,6 +657,7 @@ describe("runManualDeepTest", () => {
       expect(g.bindingCurrent).toHaveBeenLastCalledWith(
         expect.anything(),
         expect.objectContaining({ workspaceId: fixtureWorkspaceId }),
+        expect.any(Function),
       );
     });
   });
@@ -590,7 +698,9 @@ describe("runManualDeepTest", () => {
       const f = await deepFixture();
       const id = randomUUID();
       f.state.bindingCurrent = false;
-      expect(await f.run(id)).toEqual(journalFailed);
+      expect(await f.run(id)).toEqual(
+        refusal("CONNECTOR_APP_VERIFICATION_STATE_CHANGED"),
+      );
       expect(phase(f, id)).toBeNull();
       expectNoSend(f);
     });
@@ -706,7 +816,7 @@ describe("runManualDeepTest", () => {
       expect(phase(f, id)).toBe("prepared");
       expect(f.admission.occupied("chatgpt-task")).toBe(false);
       expect(f.admission.occupied("connector-task")).toBe(false);
-      expect(await f.run()).toEqual(inProgress);
+      expect(await f.run()).toEqual(journalFailed);
       expect(f.route.runReadonlyTask).toHaveBeenCalledTimes(1);
     });
   });

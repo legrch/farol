@@ -5,6 +5,8 @@ These pages explain source contracts and evidence. They are separate from the [u
 ## Status and release readiness
 
 - [Current status](status.md) — public release, installed observations, source candidates and planned work.
+- [What a shipped launch reaches](reachable.md) — surfaces, who reaches them and what switches them on.
+- [TypeScript policy: settings, connector and host](typescript-policy-connector.md) — what the desktop still decides and where it belongs.
 - [First-install readiness](install-readiness.md) — concrete blockers for a supported recipient installation.
 - [Documentation verification](documentation-verification.md) — audit pins, checked journeys, limitations and screenshot requirements.
 - [Acceptance history](acceptance-history.md) — preserved previous documentation index with dated OTA and File witnesses.
@@ -19,6 +21,7 @@ These pages explain source contracts and evidence. They are separate from the [u
 - [Agent workflow proposal](../agent-workflows/README.md), [inference](../inference/README.md) and [model capability routing](../model-capabilities/README.md). Presence in this list is not activation.
 
 - [App operations log](operations-log.md) — metadata recording, profile retention and Activity evidence.
+- [Tool answers](tool-answers.md) — what a Computer MCP answer that is not `ok` tells ChatGPT to do next.
 
 ## Installation, update and developer diagnostics
 

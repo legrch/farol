@@ -263,7 +263,7 @@ vi.mock("../../apps/desktop/host/features", () => ({
   farolBackedProductAgentRoute: () => ({ model: "model", effort: "low" }),
 }));
 
-import { createPromotionFence } from "../../apps/desktop/host/fence";
+import { createPromotionFence } from "../support/fence";
 import { agentCells } from "../../apps/desktop/host/state";
 import {
   assembleTasks,
@@ -545,7 +545,11 @@ function main(
     },
     displayProductName: "Farol",
     runtimeEnvironment: "production",
-    desktopAdmission: () => ({ closed: () => false }),
+    desktopAdmission: () => ({
+      closed: () => false,
+      engineDown: () => false,
+      hurry: () => () => undefined,
+    }),
     selectedTaskId: () => selected,
     setSelectedTaskId: (value: string) => {
       selected = value;

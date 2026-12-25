@@ -3,10 +3,18 @@ export const connectorSetupCodes = [
   "SETTINGS_UNAVAILABLE",
   "SETTINGS_INPUT_INVALID",
   "SETTINGS_WRITE_FAILED",
+  "SETTINGS_READ_FAILED",
+  "SETTINGS_NOT_SAVED",
+  "SETTINGS_CHANGE_NOT_SAVED",
+  "SETTINGS_NOT_SAVED_KEY_SAVED",
+  "SETTINGS_SAVED_ACCESS_UNPROVEN",
   "AUTHORITY_CHANGE_IN_PROGRESS",
+  "AUTHORITY_STOP_UNFINISHED",
   "CONNECTOR_ALREADY_RUNNING",
   "CONNECTOR_STOP_REQUIRED",
   "CONNECTOR_STOP_UNCONFIRMED",
+  "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
+  "CONNECTOR_EARLIER_CLIENT_ENDING",
   "CONNECTOR_CONFIGURE_FAILED",
   "CONNECTOR_CREDENTIAL_REQUIRED",
   "CONNECTOR_CREDENTIAL_STORE_FAILED",
@@ -15,6 +23,8 @@ export const connectorSetupCodes = [
   "CONNECTOR_WORKSPACE_LIMIT",
   "CONNECTOR_DOCTOR_FAILED",
   "CONNECTOR_START_FAILED",
+  "CONNECTOR_START_LIMIT",
+  "CONNECTOR_EXECUTION_RESOURCES_UNCONFIRMED",
   "CONNECTOR_RUNTIME_UNREACHABLE",
   "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
   "COMPUTER_FENCE_UNHELD",
@@ -22,13 +32,14 @@ export const connectorSetupCodes = [
   "WORKSPACE_ROOT_CHANGED",
   "TUNNEL_CLIENT_EXECUTABLE_UNSAFE",
   "TUNNEL_CLIENT_INCOMPATIBLE",
+  "TUNNEL_CLIENT_PROBE_FAILED",
+  "TUNNEL_CLIENT_SELECTION_INVALID",
   "TUNNEL_CLIENT_DISCOVERY_CANDIDATE_STALE",
   "CONNECTOR_SETUP_BINDING_CHANGED",
   "CONNECTOR_RECOVERY_STALE",
   "CONNECTOR_SETUP_STEP_UNCONFIRMED",
 ] as const;
 export type ConnectorSetupCode = (typeof connectorSetupCodes)[number];
-export type ConnectorSetupStep = "credentials" | "connection";
 export type ConnectorSetupStage =
   | "credential-admission"
   | "credentials"
@@ -67,11 +78,13 @@ export type ConnectorSetupReceipt = Readonly<{
 }>;
 
 const codes = new Set<string>(connectorSetupCodes);
-const uncertainCodes = new Set<ConnectorSetupCode>([
+export const uncertainCodes = new Set<ConnectorSetupCode>([
   "SETTINGS_WRITE_FAILED",
   "CONNECTOR_STOP_UNCONFIRMED",
+  "CONNECTOR_EARLIER_CLIENT_ENDING",
   "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN",
   "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
+  "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
   "CONNECTOR_SETUP_STEP_UNCONFIRMED",
 ]);
 const uuid =
@@ -167,31 +180,6 @@ export function connectorSetupStepResult(
   value: unknown,
 ): ConnectorSetupStepResult {
   return parseStepResult(value) ?? unconfirmed();
-}
-
-/** Validate request correlation only; this is never authority or provenance proof. */
-export function readConnectorSetupIdentity(
-  value: unknown,
-): ConnectorSetupIdentity | null {
-  try {
-    const input = record(value);
-    if (
-      !input ||
-      Object.keys(input).length !== 2 ||
-      !exactKeys(input, ["operationId", "buildId"]) ||
-      typeof input.operationId !== "string" ||
-      !uuid.test(input.operationId) ||
-      typeof input.buildId !== "string" ||
-      !sha256.test(input.buildId)
-    )
-      return null;
-    return Object.freeze({
-      operationId: input.operationId,
-      buildId: input.buildId,
-    });
-  } catch {
-    return null;
-  }
 }
 
 /** Strict readback of THIS protocol; additional receipt fields are refused. */

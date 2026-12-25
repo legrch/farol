@@ -7,16 +7,16 @@ import {
   menuBarAttentionTemplate1x,
   menuBarAttentionTemplate2x,
 } from "./assets";
-import type { ConnectionStatusView } from "../renderer/status";
+import type { ConnectionTone } from "../renderer/tone";
 
 type IconState = "filled" | "hollow" | "attention";
+// Filled says more than calm does: a recent poll and a current attachment.
 export function menuBarIconState(
-  state: ConnectionStatusView["state"],
+  tone: ConnectionTone,
   attached: boolean,
 ): IconState {
-  if (state === "checking" || state === "reconnecting") return "hollow";
-  if (state === "recent_transport") return attached ? "filled" : "hollow";
-  return "attention";
+  if (tone === "attention") return "attention";
+  return tone === "calm" && attached ? "filled" : "hollow";
 }
 
 type MenuBarStatus = Readonly<{

@@ -1,0 +1,31 @@
+package audit
+
+import "testing"
+
+// A line an earlier build wrote is that build's record of what happened: a code
+// the vocabulary has since lost must not hide it.
+func TestALineWithARetiredCodeKeepsWhatItSaysHappened(t *testing.T) {
+	for _, code := range []string{"FAROL_GO_OUTCOME_UNKNOWN", "chat_caller_delivery_lost"} {
+		for name, in := range map[string]map[string]any{"first": valid(), "execution": execution()} {
+			in["code"], in["outcome"] = code, "unknown"
+			entry, ok := stored(t, in)
+			if !ok || entry.Outcome != "unknown" || entry.Code == nil || *entry.Code != unmapped {
+				t.Fatal(code, name, ok, entry.Outcome, entry.Code)
+			}
+		}
+		in := valid()
+		in["code"] = code
+		if at, ok := Time(Marshal(in)); !ok || at != 1 {
+			t.Error(code, "retention cannot date the line")
+		}
+	}
+}
+
+// No build writes a retired code again.
+func TestNoNewRowTakesARetiredCode(t *testing.T) {
+	in := valid()
+	in["code"] = "FAROL_GO_OUTCOME_UNKNOWN"
+	if _, ok := Recorded(Marshal(in), nil, nil); ok {
+		t.Fatal("recorded")
+	}
+}

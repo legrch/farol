@@ -10,9 +10,13 @@ import {
   ChatGptTaskJournalOperationIdSchema,
   type ChatGptTaskJournalRecord,
 } from "../../../src/apps/desktop/chatgpt/record";
+import { connectionCheckRuntimeRefusal } from "../connector/connection";
 import type { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/uncertainty";
-import type { connectorWorkspaceSelection } from "../../../src/pkg/product-settings/choice";
 import type { selectedConnectorApp } from "../../../src/pkg/product-settings/connector-app-selection";
+import type {
+  ConnectorAppVerificationBinding,
+  connectorCheckWorkspace,
+} from "../connector/check";
 import type { currentConnectorAttachment } from "../connector/wait";
 import type { ProductConfigurationService } from "./product";
 import type { SecureMcpConnectorRuntime } from "../connector/remote";
@@ -29,19 +33,6 @@ type DeepRoute = Pick<
   ChatGptRoute,
   "captureManualTaskTarget" | "runReadonlyTask"
 >;
-
-// The binding the check proves its attachment against. Main's own helper
-// (`connectorAppBindingCurrent`) declares the same closed shape.
-export type ConnectorAppVerificationBinding = Readonly<{
-  tunnelId: string;
-  connectorGeneration: number;
-  computerGeneration: number;
-  runtimeGeneration: string;
-  challengeSha256: string;
-  buildId: string;
-  workspaceId: string | null;
-  appName?: string;
-}>;
 
 // Main owns the mutable state and the helper definitions. Everything here is a
 // late getter, setter or callback, bound to its real receiver at call time; the
@@ -72,9 +63,10 @@ export type ConfigurationDeepPorts = Readonly<{
   recoverableDeepTests: () => readonly ChatGptTaskJournalRecord[];
   setRecoverableDeepTests: (value: readonly ChatGptTaskJournalRecord[]) => void;
   pendingChatGptReadonlyTask: () => object | null;
-  pendingChatGptAttachmentTask: () => object | null;
   recoverableChatGptTask: () => object | null;
   connectorStartInFlight: () => Promise<void> | null;
+  directChatStart: () => object | null;
+  goReadonlyConversation: () => object | null;
   summaryFenceRecovery: () => SummaryFenceRecovery | null;
   desktopAdmission: Pick<
     DesktopAdmission,
@@ -89,16 +81,16 @@ export type ConfigurationDeepPorts = Readonly<{
   configurationFailure: (
     code: Extract<ProductConfigurationResult, { ok: false }>["error"],
   ) => ProductConfigurationResult;
-  chatGptConversationAdmissionFailure: () => ProductConfigurationResult | null;
   currentSurfaceLayout: () => Readonly<{ pageVisible: boolean }> | null;
   connectorRuntimeUncertain: typeof connectorRuntimeUncertain;
   computerConnectorAdmission: typeof computerConnectorAdmission;
   currentConnectorAttachment: typeof currentConnectorAttachment;
   selectedConnectorApp: typeof selectedConnectorApp;
-  connectorWorkspaceSelection: typeof connectorWorkspaceSelection;
+  connectorCheckWorkspace: typeof connectorCheckWorkspace;
   connectorAppBindingCurrent: (
     settings: ProductSettings,
     expected: ConnectorAppVerificationBinding,
+    workspaceOf?: (settings: ProductSettings) => string | null | undefined,
   ) => boolean;
 }>;
 
@@ -120,23 +112,28 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
     recoverableDeepTests,
     setRecoverableDeepTests,
     pendingChatGptReadonlyTask,
-    pendingChatGptAttachmentTask,
     recoverableChatGptTask,
     connectorStartInFlight,
+    directChatStart,
+    goReadonlyConversation,
     summaryFenceRecovery,
     desktopAdmission,
     operationLedger,
     buildIdentity,
     configurationFailure,
-    chatGptConversationAdmissionFailure,
     currentSurfaceLayout,
     connectorRuntimeUncertain,
     computerConnectorAdmission,
     currentConnectorAttachment,
     selectedConnectorApp,
-    connectorWorkspaceSelection,
+    connectorCheckWorkspace,
     connectorAppBindingCurrent,
   } = ports;
+
+  // The check types into the page on screen and reads no reply, so what is
+  // saved of a conversation does not refuse it; a conversation under way does.
+  const conversationRunning = () =>
+    directChatStart() !== null || goReadonlyConversation() !== null;
 
   async function runManualDeepTest(
     operationId: string,
@@ -174,48 +171,76 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
     const route =
       routeTaskId === "" ? chatGptRoute() : liveTaskRoutes.get(routeTaskId);
     const binding = core?.currentComputerConnectorBinding();
+    // Each cause answers as itself, so that the owner is told the one thing to
+    // do about it. Other work comes first: it ends by itself.
+    const refuse = (
+      code: Extract<ProductConfigurationResult, { ok: false }>["error"],
+    ): ProductConfigurationResult => {
+      console.error(
+        `FAROL_DEEP_TEST_REFUSED ${code} chatgpt=${desktopAdmission.occupied("chatgpt-task")} connector=${desktopAdmission.occupied("connector-task")} running=${connector?.isRunning() ?? false} page=${currentSurfaceLayout()?.pageVisible === true} section=${section()} overlay=${shellOverlay()} home=${browserHomeSurfaceOpen()} task=${routeTaskId}`,
+      );
+      return configurationFailure(code);
+    };
     if (
-      routeTaskId !== expectedTaskId ||
-      !owner ||
-      !core ||
-      !core.backendAvailable ||
-      !connector ||
-      !route ||
-      route !== originalRoute ||
-      !targetCurrent() ||
-      !binding ||
-      snapshot?.status !== "ready" ||
-      !deepTestRecoveryReady() ||
       desktopAdmission.closed() ||
       desktopAdmission.occupied("chatgpt-task") ||
       desktopAdmission.occupied("connector-task") ||
       pendingChatGptReadonlyTask() !== null ||
-      pendingChatGptAttachmentTask() !== null ||
-      recoverableChatGptTask() !== null ||
-      connectorStartInFlight() !== null ||
-      !connector.isRunning() ||
-      connector.getTunnelObservation() !== null ||
-      connector.hasUnresolvedEffect() ||
+      conversationRunning() ||
+      connectorStartInFlight() !== null
+    )
+      return refuse("CHATGPT_TASK_IN_PROGRESS");
+    // It does not end by itself: the owner clears it from the refusal.
+    if (recoverableChatGptTask() !== null)
+      return refuse("CHATGPT_TASK_RESULT_UNREAD");
+    if (
+      !owner ||
+      !core ||
+      !core.backendAvailable ||
+      snapshot?.status !== "ready"
+    )
+      return refuse("SETTINGS_UNAVAILABLE");
+    if (!deepTestRecoveryReady()) return refuse("CHATGPT_TASK_JOURNAL_FAILED");
+    const settings = snapshot.settings;
+    const live = settings.connectors.secureMcp.runtime;
+    // The same ordered causes as Ping, plus what only a Full check waits for.
+    const cause = connectionCheckRuntimeRefusal({
+      appSelected: selectedConnectorApp(settings.connectors.secureMcp) !== null,
+      workspaceKnown: true,
+      tunnelPresent: settings.connectors.secureMcp.tunnelId !== null,
+      runtimeState: live?.state ?? "missing",
+      // Without a binding nothing runs; it is not a connection never set up.
+      buildCurrent: !binding || binding.buildId === buildIdentity.buildId,
+      generationsCurrent:
+        !binding ||
+        binding.connectorGeneration ===
+          String(settings.connectors.secureMcp.generation),
+      running:
+        Boolean(binding) &&
+        connector?.isRunning() === true &&
+        connector.getTunnelObservation() === null,
+      unresolvedEffect:
+        connector?.hasUnresolvedEffect() === true ||
+        connector?.getTunnelObservation()?.state === "outcome_unknown" ||
+        connectorRuntimeUncertain(settings) ||
+        settings.connectors.secureMcp.appVerificationPending === true ||
+        settings.setup.chatgpt.outcomeUnknown ||
+        settings.setup.computer.outcomeUnknown ||
+        Boolean(settings.computer.pendingEdit) ||
+        !computerConnectorAdmission(summaryFenceRecovery()).admissible,
+    });
+    if (cause) return refuse(cause);
+    if (
+      routeTaskId !== expectedTaskId ||
+      !route ||
+      route !== originalRoute ||
+      !targetCurrent() ||
       !currentSurfaceLayout()?.pageVisible ||
       section() !== "browser" ||
       shellOverlay() !== "none" ||
       (routeTaskId === "" && !browserHomeSurfaceOpen())
-    ) {
-      console.error(
-        `FAROL_DEEP_TEST_REFUSED chatgpt=${desktopAdmission.occupied("chatgpt-task")} connector=${desktopAdmission.occupied("connector-task")} running=${connector?.isRunning() ?? false} page=${currentSurfaceLayout()?.pageVisible === true} section=${section()} overlay=${shellOverlay()} home=${browserHomeSurfaceOpen()} task=${routeTaskId}`,
-      );
-      return configurationFailure("CHATGPT_TASK_IN_PROGRESS");
-    }
-    const conversationFailure = chatGptConversationAdmissionFailure();
-    if (conversationFailure) return conversationFailure;
-    const settings = snapshot.settings;
-    if (
-      settings.computer.pendingEdit ||
-      settings.setup.computer.outcomeUnknown ||
-      connectorRuntimeUncertain(settings) ||
-      !computerConnectorAdmission(summaryFenceRecovery()).admissible
     )
-      return configurationFailure("CHATGPT_TASK_IN_PROGRESS");
+      return refuse("CHATGPT_ROUTE_UNAVAILABLE");
     const selected = settings.connectors.secureMcp;
     const attachment = currentConnectorAttachment(
       settings,
@@ -233,26 +258,10 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
       challenge.buildId === runtime.buildId &&
       challenge.runtimeGeneration === runtime.runtimeGeneration &&
       challenge.computerGeneration === runtime.computerGeneration;
-    if (
-      !appName ||
-      !runtime ||
-      runtime.state !== "ready" ||
-      !selected.tunnelId ||
-      selected.appVerificationPending === true ||
-      binding.buildId !== buildIdentity.buildId ||
-      binding.connectorGeneration !== String(selected.generation) ||
-      (!attachment && !challengeCurrent)
-    ) {
-      if (
-        !appName ||
-        !runtime ||
-        runtime.state !== "ready" ||
-        !selected.tunnelId ||
-        selected.appVerificationPending === true ||
-        binding.buildId !== buildIdentity.buildId ||
-        binding.connectorGeneration !== String(selected.generation)
-      )
-        return configurationFailure("CONNECTOR_APP_VERIFICATION_NOT_READY");
+    // The causes above have named each of these; the types still ask.
+    if (!appName || !selected.tunnelId || !runtime || !connector || !binding)
+      return refuse("CONNECTOR_APP_VERIFICATION_NOT_READY");
+    if (!attachment && !challengeCurrent) {
       const issued = await owner.recordSecureMcpChallenge({
         challenge: randomUUID(),
         runtimeGeneration: runtime.runtimeGeneration,
@@ -270,20 +279,11 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
       )
         return configurationFailure("CONNECTOR_APP_VERIFICATION_NOT_READY");
     }
-    if (!appName || !runtime || runtime.state !== "ready" || !selected.tunnelId)
-      return configurationFailure("CONNECTOR_APP_VERIFICATION_NOT_READY");
-    let workspaceId =
-      attachment?.workspaceId ?? connectorWorkspaceSelection(settings);
-    if (workspaceId === undefined) {
-      const verifiedId = settings.setup.computer.verified?.workspaceId;
-      workspaceId =
-        verifiedId &&
-        settings.computer.workspaces.some(
-          (item) => item.workspaceId === verifiedId,
-        )
-          ? verifiedId
-          : (settings.computer.workspaces[0]?.workspaceId ?? null);
-    }
+    // Folders may be saved with none checked now. The currency check below
+    // chooses the same way, or it would call every such check changed.
+    const workspaceOf = (current: typeof settings) =>
+      attachment?.workspaceId ?? connectorCheckWorkspace(current);
+    const workspaceId = workspaceOf(settings);
     const challengeSha256 =
       attachment?.challengeSha256 ?? challenge?.challengeSha256;
     if (!challengeSha256)
@@ -326,18 +326,17 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
         computerConnectorAdmission(summaryFenceRecovery()).admissible &&
         !latest.settings.setup.chatgpt.outcomeUnknown &&
         latest.settings.connectors.secureMcp.appVerificationPending !== true &&
-        connectorAppBindingCurrent(latest.settings, expected)
+        connectorAppBindingCurrent(latest.settings, expected, workspaceOf)
       );
     };
-    // The challenge above may have been awaited: ask for the lane and for the
-    // saved conversation again.
+    // The challenge above may have been awaited: ask for the lanes and for a
+    // conversation again.
     if (
       desktopAdmission.occupied("chatgpt-task") ||
-      desktopAdmission.occupied("connector-task")
+      desktopAdmission.occupied("connector-task") ||
+      conversationRunning()
     )
       return configurationFailure("CHATGPT_TASK_IN_PROGRESS");
-    const changed = chatGptConversationAdmissionFailure();
-    if (changed) return changed;
     const chatAdmission = desktopAdmission.reserveAdmitted("chatgpt-task");
     const connectorAdmission = desktopAdmission.reserveAdmitted(
       "connector-task",
@@ -352,7 +351,9 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
       if (refused) return configurationFailure(refused);
       covered = await authority.hold("check");
       if (!covered.held) return configurationFailure(authorityFailure(covered));
-      if (!isCurrent()) throw new Error("DEEP_TEST_CHANGED");
+      // Nothing is stored yet, so a change seen here is only a refusal.
+      if (!isCurrent())
+        return refuse("CONNECTOR_APP_VERIFICATION_STATE_CHANGED");
       const begun = await operationLedger.begin(operationId, test, appName);
       // An unknown answer may have stored the attempt: it is not a refusal.
       prepared = begun.status !== "refused";

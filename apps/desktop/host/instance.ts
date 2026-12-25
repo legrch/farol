@@ -1,15 +1,18 @@
+import type { Dialog } from "electron";
 import {
   acknowledgementFailureCode,
   decideSecondInstance,
   sameLaunchIdentity,
   secondInstanceRefusalMessage,
   type foreignAcknowledgementCount,
+  type InstanceAcknowledgement,
   type InstanceRequest,
   type LaunchIdentity,
   type waitForInstanceAcknowledgement,
   type writeInstanceAcknowledgement,
 } from "./peer";
 import { containWindowOpenFailure } from "../window/policy";
+import { startupNoticeAllowed } from "./reason";
 import { primaryStartupReady, type PrimaryStartup } from "./single";
 import type { DesktopAdmission } from "./admission";
 
@@ -28,6 +31,29 @@ export const secondInstanceResultPrefix = "FAROL_SECOND_INSTANCE_RESULT:";
 /** Written on stderr when the acknowledgement could not be published or found. */
 export const secondInstanceAcknowledgementPrefix =
   "FAROL_SECOND_INSTANCE_ACK_FAILED:";
+// A second launch waits ten seconds for its answer: a startup still running at
+// half of that says so, instead of leaving it to report silence.
+const STARTING_AFTER_MS = 5_000;
+
+/** True once `work` settles; false when `milliseconds` pass first. */
+function settlesWithin(
+  work: Promise<unknown>,
+  milliseconds: number,
+): Promise<boolean> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => resolve(false), milliseconds);
+    work.then(
+      () => {
+        clearTimeout(timer);
+        resolve(true);
+      },
+      (error: unknown) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+}
 
 export type InstanceApp = Readonly<{
   getPath: (name: "userData") => string;
@@ -40,6 +66,7 @@ export type InstanceApp = Readonly<{
       additionalData: unknown,
     ) => void,
   ) => unknown;
+  requestSingleInstanceLock: () => boolean;
   releaseSingleInstanceLock: () => void;
   quit: () => void;
   exit: (code: number) => void;
@@ -58,13 +85,20 @@ export type InstancePorts = Readonly<{
   runtimeStopping: () => boolean;
   runtimeState: () => "starting" | "ready";
   window: () => Readonly<{ isDestroyed: () => boolean }> | null;
+  /** True once startup opened the window, also after the owner closed it. */
+  openedAtStartup: () => boolean;
   taskViewKinds: Pick<Map<string, "runtime" | "chatgpt">, "values">;
   expectedTasks: Readonly<{ length: number }>;
   ensureWindow: () => Promise<void>;
-  recoverWindowOpenFailure: () => void;
+  recoverWindowOpenFailure: (error: unknown) => void;
   writeInstanceAcknowledgement: typeof writeInstanceAcknowledgement;
   waitForInstanceAcknowledgement: typeof waitForInstanceAcknowledgement;
   foreignAcknowledgementCount: typeof foreignAcknowledgementCount;
+  dialog: Pick<Dialog, "showErrorBox">;
+  env: NodeJS.ProcessEnv;
+  argv: readonly string[];
+  /** True while an update, maintenance or a starting Farol holds the lease. */
+  promotionLeaseHeld: (userData: string) => boolean;
 }>;
 
 export function createInstance(ports: InstancePorts) {
@@ -78,6 +112,7 @@ export function createInstance(ports: InstancePorts) {
     runtimeStopping,
     runtimeState,
     window,
+    openedAtStartup,
     taskViewKinds,
     expectedTasks,
     ensureWindow,
@@ -85,17 +120,20 @@ export function createInstance(ports: InstancePorts) {
     writeInstanceAcknowledgement,
     waitForInstanceAcknowledgement,
     foreignAcknowledgementCount,
+    dialog,
+    env,
+    argv,
+    promotionLeaseHeld,
   } = ports;
 
-  function isPrimaryReady(): boolean {
-    const current = window();
+  function ready(windowReady: boolean): boolean {
     return primaryStartupReady({
       stopping:
         desktopAdmission.quitInProgress ||
         runtimeStopping() ||
         desktopAdmission.installedUpdateAdmission,
       runtimeState: runtimeState(),
-      windowReady: current !== null && !current.isDestroyed(),
+      windowReady,
       taskViewCount: [...taskViewKinds.values()].filter(
         (kind) => kind === "runtime",
       ).length,
@@ -103,44 +141,34 @@ export function createInstance(ports: InstancePorts) {
     });
   }
 
-  async function handleSecondInstance(candidate: unknown): Promise<void> {
-    const decision = decideSecondInstance(launchIdentity, candidate);
-    if (!decision) return;
-    let status = decision.status;
-    if (
-      status === "reopened" &&
-      (desktopAdmission.quitInProgress ||
-        runtimeStopping() ||
-        desktopAdmission.installedUpdateAdmission)
-    ) {
-      // Quit/update owns admission: acknowledge that it cannot take this launch
-      // instead of reopening a window that is about to close.
-      status = "reopen-failed";
-    }
-    if (status === "reopened") {
-      try {
-        await primaryStartup.whenReady();
-        // Quit/update may have begun while this launch waited for startup: check
-        // again before opening a window that is about to close.
-        if (
-          desktopAdmission.quitInProgress ||
-          runtimeStopping() ||
-          desktopAdmission.installedUpdateAdmission
-        ) {
-          status = "reopen-failed";
-        } else {
-          const outcome = await containWindowOpenFailure(
-            ensureWindow,
-            recoverWindowOpenFailure,
-          );
-          if (outcome === "failed" || !isPrimaryReady()) {
-            status = "reopen-failed";
-          }
-        }
-      } catch {
-        status = "reopen-failed";
-      }
-    }
+  function hasWindow(): boolean {
+    const current = window();
+    return current !== null && !current.isDestroyed();
+  }
+
+  function isPrimaryReady(): boolean {
+    return ready(hasWindow());
+  }
+
+  // Startup owes an opened window, not one that still stands: the owner may
+  // close it while the last steps run, and that is not a failed start.
+  function isStartupComplete(): boolean {
+    return ready(openedAtStartup() || hasWindow());
+  }
+
+  // Quit or an update owns admission.
+  function leaving(): boolean {
+    return (
+      desktopAdmission.quitInProgress ||
+      runtimeStopping() ||
+      desktopAdmission.installedUpdateAdmission
+    );
+  }
+
+  async function acknowledge(
+    candidate: unknown,
+    status: InstanceAcknowledgement["status"],
+  ): Promise<void> {
     try {
       await writeInstanceAcknowledgement(
         app.getPath("userData"),
@@ -158,6 +186,43 @@ export function createInstance(ports: InstancePorts) {
         `${secondInstanceAcknowledgementPrefix}${acknowledgementFailureCode(error)}\n`,
       );
     }
+  }
+
+  async function handleSecondInstance(candidate: unknown): Promise<void> {
+    const decision = decideSecondInstance(launchIdentity, candidate);
+    if (!decision) return;
+    // Acknowledge that it cannot take this launch, of this build or another,
+    // instead of reopening a window that is about to close, or asking the owner
+    // to quit a Farol that is already leaving.
+    let status = leaving() ? "reopen-failed" : decision.status;
+    let answered = false;
+    if (status === "reopened") {
+      try {
+        const ready = primaryStartup.whenReady();
+        if (!(await settlesWithin(ready, STARTING_AFTER_MS))) {
+          // That launch leaves; the window still opens here when it can.
+          await acknowledge(candidate, "starting");
+          answered = true;
+          await ready;
+        }
+        // Quit/update may have begun while this launch waited for startup: check
+        // again before opening a window that is about to close.
+        if (leaving()) {
+          status = "reopen-failed";
+        } else {
+          const outcome = await containWindowOpenFailure(
+            ensureWindow,
+            recoverWindowOpenFailure,
+          );
+          if (outcome === "failed" || !isPrimaryReady()) {
+            status = "reopen-failed";
+          }
+        }
+      } catch {
+        status = "reopen-failed";
+      }
+    }
+    if (!answered) await acknowledge(candidate, status);
   }
 
   // Registered by the primary, from inside its startup, at the one place main
@@ -179,6 +244,49 @@ export function createInstance(ports: InstancePorts) {
     app.exit(1);
   }
 
+  // A launch opened by hand that leaves without a window says why. Never in
+  // Dev: `task dev` may run unattended without saying so, and a modal box would
+  // hang it.
+  function watched(): boolean {
+    return (
+      !instanceRequest.backgroundOnly &&
+      launchIdentity.environment !== "dev" &&
+      startupNoticeAllowed(env, argv)
+    );
+  }
+
+  function tell(title: string, message: string): void {
+    if (!watched()) return;
+    try {
+      dialog.showErrorBox(title, message);
+    } catch {
+      // The result line is already written; the quit below still happens.
+    }
+  }
+
+  // No box about a running Farol that has gone meanwhile, which the lock being
+  // granted shows, or that is being updated.
+  function tellAboutRunning(message: string): void {
+    if (!watched()) return;
+    try {
+      if (app.requestSingleInstanceLock()) {
+        app.releaseSingleInstanceLock();
+        return;
+      }
+      if (promotionLeaseHeld(app.getPath("userData"))) return;
+    } catch {
+      return;
+    }
+    tell("Farol is already running", message);
+  }
+
+  // A primary still being admitted, for minutes after an update, answers no one.
+  function unanswered(): void {
+    tellAboutRunning(
+      "The running Farol has not answered. It may still be starting, or checking an update it just installed. Its window opens by itself; if none appears in a few minutes, quit that Farol and open it again.",
+    );
+  }
+
   // A launch that did not get the lock waits for the primary's acknowledgement
   // and exits with what it learned.
   function settleSecondInstance(): void {
@@ -187,6 +295,17 @@ export function createInstance(ports: InstancePorts) {
       instanceRequest,
     )
       .then(async (acknowledgement) => {
+        if (
+          acknowledgement?.status === "starting" &&
+          sameLaunchIdentity(launchIdentity, acknowledgement)
+        ) {
+          stderr.write(
+            "Farol is still starting and opens its window when it has.\n",
+          );
+          stderr.write(`${secondInstanceResultPrefix}unverified\n`);
+          app.quit();
+          return;
+        }
         const accepted =
           acknowledgement?.status === "reopened" &&
           sameLaunchIdentity(launchIdentity, acknowledgement);
@@ -211,6 +330,15 @@ export function createInstance(ports: InstancePorts) {
             stderr.write(
               `${secondInstanceAcknowledgementPrefix}${foreign === 0 ? "absent" : `foreign:${foreign}`}\n`,
             );
+            unanswered();
+          } else if (acknowledgement.status !== "reopen-failed") {
+            // Another build, whether it refused or reopened. A running Farol
+            // that answers "reopen-failed" is quitting, updating or failing to
+            // open its window: a box would only stay in the way.
+            tell(
+              "A different version of Farol is running",
+              "Quit the running Farol first, then open this one again.",
+            );
           }
           app.quit();
           return;
@@ -221,14 +349,22 @@ export function createInstance(ports: InstancePorts) {
         stderr.write(`${secondInstanceResultPrefix}reopened\n`);
         app.quit();
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         stderr.write(`${secondInstanceResultPrefix}unverified\n`);
+        // Not a timeout: the running one may well have answered.
+        stderr.write(
+          `${secondInstanceAcknowledgementPrefix}${acknowledgementFailureCode(error)}\n`,
+        );
+        tellAboutRunning(
+          "Farol could not read the running Farol's answer, so this launch closed. If no Farol window appears, quit that Farol and open it again.\n\nCode: INSTANCE_ANSWER_UNREADABLE",
+        );
         app.quit();
       });
   }
 
   return {
     isPrimaryReady,
+    isStartupComplete,
     handleSecondInstance,
     listenForSecondInstance,
     refuseDevReopen,

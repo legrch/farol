@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SettingsDocuments, SettingsPolicyBridge } from "./settings.ts";
-import { BridgeError, RequestNotSentError, type Client } from "./client.ts";
+import { SettingsDocuments } from "./settings.ts";
+import {
+  BridgeError,
+  ReadExpiredError,
+  RequestNotSentError,
+  type Client,
+} from "./client.ts";
 import type { Context, Json, Outcome, SettingsDocumentState } from "./wire.ts";
 
 // A scripted peer: no core, pipe or file. What the document bridge asks, what
@@ -14,6 +19,7 @@ type Call = Readonly<{
   body: Json;
   id: string;
   operationId?: string | undefined;
+  late?: ((outcome: Outcome) => void) | undefined;
   answer: (outcome: Partial<Outcome>) => void;
   fail: (error: unknown) => void;
 }>;
@@ -28,7 +34,11 @@ function harness() {
     request: ((
       method: string,
       body: Json,
-      options: { id: string; operationId?: string },
+      options: {
+        id: string;
+        operationId?: string;
+        late?: (outcome: Outcome) => void;
+      },
     ) =>
       new Promise((resolve, reject) => {
         calls.push({
@@ -36,6 +46,7 @@ function harness() {
           body,
           id: options.id,
           operationId: options.operationId,
+          late: options.late,
           answer: (outcome) =>
             resolve({
               status: "ok",
@@ -121,6 +132,40 @@ describe("the settings document bridge", () => {
     expect(h.announced()).toBe(1);
     // The next wait asks after the newest state shown.
     expect(h.call("document.next")[1]!.body).toMatchObject({ after: "5" });
+  });
+
+  it("names what a lost core left open, and says what this one withholds", async () => {
+    const h = harness();
+    expect(h.documents.withheld).toBeUndefined();
+    const open = { kind: "remove", now: at, input: "{}" };
+    const reply = h.documents.publish([open]);
+    const [asked] = h.call("document.publish");
+    expect(asked!.body).toEqual({ unanswered: [open] });
+    asked!.answer({
+      data: {
+        status: "refused",
+        code: "SETTINGS_UNAVAILABLE",
+        state: { ...state("7"), withheld: true },
+      } as unknown as Json,
+    });
+    await expect(reply).resolves.toMatchObject({ status: "refused" });
+    expect(h.documents.withheld).toBe(true);
+    const next = h.documents.publish();
+    expect(h.call("document.publish")[1]!.body).toEqual({});
+    h.call("document.publish")[1]!.answer(done("8"));
+    await next;
+    expect(h.documents.withheld).toBe(false);
+    // More than one request takes: it says only that there are some.
+    void h.documents.publish(Array.from({ length: 33 }, () => open));
+    void h.documents.publish(
+      Array.from({ length: 2 }, () => ({
+        ...open,
+        input: "x".repeat(300_000),
+      })),
+    );
+    for (const { body } of h.call("document.publish").slice(2))
+      expect(body).toEqual({ withheld: true });
+    expect(h.call("document.publish")).toHaveLength(4);
   });
 
   it("shows what was answered before anyone followed", async () => {
@@ -314,6 +359,31 @@ describe("the settings document bridge", () => {
     expect(h.announced()).toBe(1);
   });
 
+  it("reads the settled state, and says where there is none", async () => {
+    const h = harness();
+    await expect(h.documents.settled()).resolves.toBe(false);
+    expect(h.calls).toEqual([]);
+    h.follow();
+    const read = h.documents.settled();
+    const own = h.call("document.next")[1]!;
+    expect(own.body).toMatchObject({ after: "0", settled: true });
+    own.answer({ data: state("3") as unknown as Json });
+    await expect(read).resolves.toBe(true);
+    expect(h.shown).toEqual(["3"]);
+    const busy = h.documents.settled();
+    h.call("document.next")[2]!.answer({
+      status: "unavailable",
+      code: "settings_document_unsettled",
+    });
+    await expect(busy).resolves.toBe(false);
+    const lost = h.documents.settled();
+    h.call("document.next")[3]!.fail(
+      new BridgeError("unknown", "backend_unavailable"),
+    );
+    await expect(lost).resolves.toBe(false);
+    expect(h.documents.state).toBe("running");
+  });
+
   it("ends the wait quietly when the core retires", async () => {
     const h = harness();
     h.follow();
@@ -429,6 +499,67 @@ describe("the settings document bridge", () => {
     expect(h.documents.state).toBe("running");
   });
 
+  // Only the wait's own answer is a clean end: a retiring core must not be
+  // acknowledged over one that never came.
+  it.each([
+    ["during", "before"],
+    ["after", "during the pause after"],
+  ])(
+    "is unknown when the stop comes %s an unanswered wait expired",
+    async (_name, when) => {
+      vi.useFakeTimers();
+      const h = harness();
+      h.follow();
+      let stopped: Promise<void> | undefined;
+      if (when === "before") stopped = h.documents.stop();
+      h.call("document.next")[0]!.fail(new ReadExpiredError());
+      await settle();
+      stopped ??= h.documents.stop();
+      await vi.advanceTimersByTimeAsync(100);
+      await stopped;
+      expect(h.documents.state).toBe("unknown");
+      expect(h.call("document.next")).toHaveLength(1);
+    },
+  );
+
+  it("stops cleanly once a later wait was answered", async () => {
+    vi.useFakeTimers();
+    const h = harness();
+    h.follow();
+    h.call("document.next")[0]!.fail(new ReadExpiredError());
+    await settle();
+    await vi.advanceTimersByTimeAsync(100);
+    const stopped = h.documents.stop();
+    h.call("document.next")[1]!.answer({
+      status: "unavailable",
+      code: "settings_document_quiet",
+    });
+    await stopped;
+    expect(h.documents.state).toBe("stopped");
+  });
+
+  // The caller was told unknown and shows the old settings, and the next wait's
+  // answer is then no newer than what is shown.
+  it("tells the window of settings a late answer brought", async () => {
+    const h = harness();
+    h.follow();
+    const reply = h.documents.change("rename", at, "{}");
+    const change = h.call("document.change")[0]!;
+    change.fail(new ReadExpiredError());
+    await expect(reply).resolves.toEqual({ status: "unknown" });
+    change.late!({
+      status: "ok",
+      requestId: change.id,
+      operationId: change.operationId,
+      context: peer,
+      ...done("2"),
+    } as Outcome);
+    h.call("document.next")[0]!.answer({ data: state("2") as unknown as Json });
+    await settle();
+    expect(h.shown).toEqual(["2"]);
+    expect(h.announced()).toBe(1);
+  });
+
   it("stops after the wait in flight and asks for no other", async () => {
     const h = harness();
     h.follow();
@@ -438,50 +569,6 @@ describe("the settings document bridge", () => {
     expect(h.documents.state).toBe("stopped");
     expect(h.call("document.next")).toHaveLength(1);
     expect(() => h.follow()).toThrow("host_settings_store_unavailable");
-  });
-});
-
-describe("SettingsPolicyBridge", () => {
-  const ask = (answer: Partial<Outcome>) =>
-    new SettingsPolicyBridge({
-      verifiedContext: peer,
-      request: (async (
-        _method: string,
-        _body: unknown,
-        options: { id: string },
-      ) => ({
-        requestId: options.id,
-        context: peer,
-        ...answer,
-      })) as Client["request"],
-    }).decide(7, "{}", "{}");
-  const ok = (revision = "7") => ({
-    status: "ok" as const,
-    data: { revision, patch: '{"revision":8}' },
-  });
-
-  it("takes an answer for the asked revision", async () => {
-    await expect(ask(ok())).resolves.toEqual({
-      status: "answered",
-      patch: '{"revision":8}',
-    });
-  });
-
-  it("never hands on a patch of another revision", async () => {
-    await expect(ask(ok("6"))).rejects.toMatchObject({ state: "unknown" });
-  });
-
-  it("takes a rule's refusal as an answer and nothing else", async () => {
-    await expect(
-      ask({ status: "refused", code: "WORKSPACE_NOT_FOUND" }),
-    ).resolves.toEqual({ status: "refused", code: "WORKSPACE_NOT_FOUND" });
-    for (const status of ["unavailable", "unknown"] as const)
-      await expect(ask({ status })).rejects.toMatchObject({
-        state: "unavailable",
-      });
-    await expect(ask({ ...ok(), requestId: "another" })).rejects.toMatchObject({
-      state: "unknown",
-    });
   });
 });
 

@@ -481,6 +481,17 @@ export function readAccountReceipt(
   };
 }
 
+// The owner closed a native dialog: their own choice, and nothing was done.
+export const dismissedDialogs: ReadonlySet<string> = new Set([
+  "CHATGPT_ATTACHMENT_PICKER_CANCELLED",
+  "CODEX_HOST_PICKER_CANCELLED",
+  "CONNECTOR_APP_VERIFICATION_OWNER_CONSENT_REQUIRED",
+  "SUPPORT_EXPORT_CANCELLED",
+  "TUNNEL_CLIENT_PICKER_CANCELLED",
+  "WORKSPACE_FILE_PICKER_CANCELLED",
+  "WORKSPACE_PICKER_CANCELLED",
+]);
+
 /**
  * The intent an answered reply settles to. A valid refusal can still describe
  * an effect whose acknowledgement was lost, so the state comes from the
@@ -496,15 +507,29 @@ export function configurationIntent(
     id: intention,
     state: configurationEffectOutcome(outcome),
     code: result.ok
-      ? result.evidence?.kind === "chatgpt.deep-test-result"
-        ? result.evidence.code
-        : null
+      ? (result.caveat ??
+        (result.evidence?.kind === "chatgpt.deep-test-result"
+          ? result.evidence.code
+          : null))
       : result.error,
+    ...(!result.ok && dismissedDialogs.has(result.error)
+      ? { cancelled: true as const }
+      : {}),
     ...(result.connectorSetup ? { connectorSetup: result.connectorSetup } : {}),
     ...(command.kind === "chatgpt.verify" &&
     result.ok &&
     result.evidence?.kind === "chatgpt.readiness"
       ? { chatGptReadiness: result.evidence }
+      : {}),
+    ...(command.kind === "chatgpt.run-deep-test" &&
+    result.ok &&
+    result.evidence?.kind === "chatgpt.deep-test-result"
+      ? { deepTestRetained: true as const }
+      : {}),
+    ...(command.kind === "chatgpt.recover-task-result" &&
+    result.ok &&
+    result.evidence?.kind === "chatgpt.task-recovery"
+      ? { retainedTask: result.evidence.operationId }
       : {}),
     ...(command.kind === "connector.test-connection" &&
     result.ok &&
@@ -527,6 +552,9 @@ export function configurationIntent(
       : {}),
     ...(!result.ok && result.connectorAttempt
       ? { connectorAttempt: result.connectorAttempt }
+      : {}),
+    ...(!result.ok && result.retryAtMillis
+      ? { retryAtMillis: result.retryAtMillis }
       : {}),
   };
 }

@@ -1,5 +1,11 @@
 import type { ProductConfigurationCommand } from "../../pkg/product-settings/contract";
-import { fencesNothing } from "./command-eligibility";
+import {
+  fencesNothing,
+  FLOW_STOP_INTENT,
+  isStop,
+  EARLIER_CLIENT_ENDING,
+  unconfirmedStop,
+} from "./command-eligibility";
 import type { Intent, WindowSnapshot } from "./contract";
 
 /**
@@ -52,30 +58,38 @@ export function ordersSetupCheck(key: string): boolean {
 export const TASK_CANCEL_UNCONFIRMED = "TASK_CANCEL_FAILED";
 
 /**
- * The result to record for a key once a command settles. A refused task Cancel
+ * The result to record for a key once a command settles. A refused Stop or
+ * task Cancel says nothing of an earlier one that may have run, so it never
+ * replaces that unconfirmed result, save the refusal that no further Stop can
+ * get past: the owner has to read it. A refused task Cancel
  * touched nothing on the page: the main process answers a click it ran with a
  * success or `TASK_CANCEL_FAILED`, never a refusal, whatever happens to its
- * save afterwards. So a refusal never replaces the retained unknown result of
- * an unconfirmed Cancel: that click may have run, and only a verified answer
- * may resolve it. `earlier` is the key's intent as it stood before the command.
+ * save afterwards. Only a verified answer may resolve the earlier one.
+ * `earlier` is the key's intent as it stood before the command.
  */
 export function keepsUnconfirmedCancel(
   earlier: Intent | undefined,
   result: Intent,
 ): Intent {
-  return earlier?.state === "unknown" &&
-    earlier.code === TASK_CANCEL_UNCONFIRMED &&
-    result.state === "refused"
+  return earlier &&
+    (unconfirmedStop(earlier) ||
+      (earlier.state === "unknown" &&
+        earlier.code === TASK_CANCEL_UNCONFIRMED)) &&
+    result.state === "refused" &&
+    !(isStop(result.id) && result.code === "AUTHORITY_STOP_UNFINISHED")
     ? { id: earlier.id, state: earlier.state, code: earlier.code }
     : result;
 }
 
 /**
  * A settled result keeps its latch only while its outcome is unknown, except
- * for a Cancel whose click is unconfirmed: a repeat that is dispatched clicks
+ * for the owner's Stop, which may be pressed again and Go settles, and for a
+ * Cancel whose click is unconfirmed: a repeat that is dispatched clicks
  * nothing, since a turn gets one Stop. The window offers none, and the result
  * itself stays unknown and retained either way. An export fences nothing, so
- * an unknown one does not hold the next.
+ * an unknown one does not hold the next. A start or Stop that only waited for
+ * an earlier connection's client holds no latch either: its command stays
+ * fenced until Go says that client closed, and is then pressed again.
  */
 export function releasesLatch(
   result: Intent,
@@ -85,6 +99,8 @@ export function releasesLatch(
   return (
     result.state !== "unknown" ||
     result.code === TASK_CANCEL_UNCONFIRMED ||
+    result.code === EARLIER_CLIENT_ENDING ||
+    isStop(result.id) ||
     fencesNothing(result.id)
   );
 }
@@ -111,6 +127,19 @@ export function recoveryRetryPatch(
       },
     };
   return null;
+}
+
+/**
+ * A confirmed Stop of the owner answers the folder flow's before it, whose own
+ * end was not known: nothing of that one is left to say.
+ */
+export function answeredFlowStopPatch(
+  state: WindowSnapshot,
+): Partial<WindowSnapshot> | null {
+  if (state.intents[FLOW_STOP_INTENT]?.state !== "unknown") return null;
+  const intents = { ...state.intents };
+  delete intents[FLOW_STOP_INTENT];
+  return { intents };
 }
 
 /** The unknown intent an acknowledged edit restores for its original submit. */

@@ -1,10 +1,40 @@
+import { constants } from "node:fs";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { resolveAdoptionManifest } from "./adoption";
+import { openLock } from "../../../src/pkg/lock/open.ts";
+import {
+  completeInstallerPlacement,
+  holdInstallerCustody,
+  resolveAdoptionManifest,
+} from "./adoption";
+import { readRecord, writeRecord } from "./records";
+import { createStartup } from "./startup";
+import { treeDigest } from "../../../src/pkg/artifact-tree-digest/digest";
 import {
   GITHUB_RELEASES_API,
   type ReleaseManifest,
 } from "../../../src/modules/release/domain/github";
 import type { BuildIdentity } from "../../../src/pkg/build-info/identity";
+
+// The production startup measures the one shared slot. No test reads it: the
+// name is redirected to a directory of this file's own.
+const slot = vi.hoisted(() => ({ path: "/farol-test-has-no-slot" }));
+vi.mock("../../../src/pkg/artifact-tree-digest/digest", async (original) => {
+  const actual =
+    await original<
+      typeof import("../../../src/pkg/artifact-tree-digest/digest")
+    >();
+  return {
+    ...actual,
+    treeDigest: (directory: string, files?: typeof fs) =>
+      actual.treeDigest(
+        directory === "/Applications/Farol.app" ? slot.path : directory,
+        files,
+      ),
+  };
+});
 
 const digest = (character: string) => character.repeat(64);
 const version = "0.2.7";
@@ -107,6 +137,23 @@ describe("first-launch adoption of a newer release format", () => {
     });
   });
 
+  it("passes on when GitHub's limit ends", async () => {
+    expect(
+      await resolveAdoptionManifest({
+        build,
+        fetchJson: async () => ({
+          ok: false,
+          kind: "rate_limited",
+          retryAt: 90_000,
+        }),
+      }),
+    ).toEqual({
+      ok: false,
+      code: "UPDATE_ADOPTION_RATE_LIMITED",
+      retryAt: 90_000,
+    });
+  });
+
   it("keeps the other published-manifest failures on their own codes", async () => {
     expect(
       await resolveAdoptionManifest({
@@ -114,5 +161,198 @@ describe("first-launch adoption of a newer release format", () => {
         fetchJson: fetchJsonFor({ ...manifest, signing: "developer-id" }),
       }),
     ).toEqual({ ok: false, code: "UPDATE_ADOPTION_INVALID_MANIFEST" });
+  });
+});
+
+// Holding the installer's own lock is the proof that no installer runs.
+describe("installer custody lock", () => {
+  it("is held only while no installer holds it", async () => {
+    const custody = await fs.mkdtemp(path.join(os.tmpdir(), "custody-"));
+    const lock = path.join(custody, "lock");
+    try {
+      // No installer ever made one: nothing to prove with.
+      expect(await holdInstallerCustody(custody)).toBeNull();
+      await fs.writeFile(lock, "", { mode: 0o600 });
+      const installer = await openLock(lock, constants.O_RDWR, "exclusive");
+      expect(await holdInstallerCustody(custody)).toBeNull();
+      await installer.close();
+      const release = await holdInstallerCustody(custody);
+      await expect(
+        openLock(lock, constants.O_RDWR, "exclusive"),
+      ).rejects.toMatchObject({ code: "EAGAIN" });
+      await release!();
+      await (await openLock(lock, constants.O_RDWR, "exclusive")).close();
+    } finally {
+      await fs.rm(custody, { recursive: true, force: true });
+    }
+  });
+});
+
+// The installer reads with Go what this startup writes with TypeScript. One
+// file of bytes stands between them: custody_test.go reads the same one.
+describe("a settled installer record", () => {
+  const fixture = new URL(
+    "../../engine/modules/release/infra/native/install/testdata/installer-custody-record.json",
+    import.meta.url,
+  );
+  const profile =
+    "/Users/farol-fixture/Library/Application Support/io.github.legrch.farol";
+  const release = { ...manifest, version: "0.5.20", buildVersion: "76" };
+  release.archiveName = "Farol-0.5.20-darwin-arm64.zip";
+  release.archiveSize = 1024;
+  release.sourceCommit = "a".repeat(40);
+  const running = { ...build, version: "0.5.20", buildVersion: "76" };
+  const pending = (over: Record<string, unknown> = {}) => ({
+    schema: "farol.bootstrap-install/2",
+    id: "0123456789abcdef".repeat(2),
+    phase: "pending",
+    version: release.version,
+    buildId: release.buildId,
+    digest: release.artifactSha256,
+    installed: "/Applications/Farol.app",
+    profile,
+    manifest: release,
+    ...over,
+  });
+
+  it("is written in the bytes the installer's reader is tested with", async () => {
+    const custody = await fs.realpath(
+      await fs.mkdtemp(path.join(os.tmpdir(), "custody-")),
+    );
+    const file = path.join(custody, "current.json");
+    try {
+      await fs.writeFile(path.join(custody, "lock"), "", { mode: 0o600 });
+      await writeRecord(file, pending());
+      await completeInstallerPlacement({
+        record: await readRecord(file, true, undefined, 4096),
+        profile,
+        build: running,
+        read: () => readRecord(file, true, undefined, 4096),
+        hold: () => holdInstallerCustody(custody),
+        installedDigest: async () => release.artifactSha256,
+        write: (record) => writeRecord(file, record),
+      });
+      expect(await fs.readFile(file, "utf8")).toBe(
+        await fs.readFile(fixture, "utf8"),
+      );
+    } finally {
+      await fs.rm(custody, { recursive: true, force: true });
+    }
+  });
+
+  // The reader takes 4096 bytes. "completed" is two bytes longer than
+  // "pending", so a record that fits as written can stop fitting when settled.
+  it.each([
+    [4096, 1],
+    [4097, 0],
+  ])("of %d bytes is written %d times", async (size, writes) => {
+    const bytes = (value: unknown) =>
+      Buffer.byteLength(`${JSON.stringify(value)}\n`);
+    const long = `${profile}${"x".repeat(
+      size - bytes(pending({ phase: "completed" })),
+    )}`;
+    const record = pending({ profile: long });
+    const write = vi.fn(async () => undefined);
+    await completeInstallerPlacement({
+      record,
+      profile: long,
+      build: running,
+      read: async () => record,
+      hold: async () => async () => undefined,
+      installedDigest: async () => release.artifactSha256,
+      write,
+    });
+    expect(write).toHaveBeenCalledTimes(writes);
+  });
+
+  // The production branch of startup itself: the real lock, the real tree
+  // digest and the real record writer, in a home and a slot of the test's own.
+  async function installation() {
+    const home = await fs.realpath(
+      await fs.mkdtemp(path.join(os.tmpdir(), "settle-")),
+    );
+    const custody = path.join(
+      home,
+      "Library/Application Support/io.github.legrch.farol-installer",
+    );
+    await fs.mkdir(custody, { recursive: true, mode: 0o700 });
+    await fs.writeFile(path.join(custody, "lock"), "", { mode: 0o600 });
+    slot.path = path.join(home, "Farol.app");
+    await fs.mkdir(path.join(slot.path, "Contents"), { recursive: true });
+    await fs.writeFile(path.join(slot.path, "Contents/Info.plist"), "placed");
+    await fs.symlink("Info.plist", path.join(slot.path, "Contents/link"));
+    const installed = {
+      ...release,
+      artifactSha256: await treeDigest(slot.path, fs),
+    };
+    const file = path.join(custody, "current.json");
+    await writeRecord(
+      file,
+      pending({ manifest: installed, digest: installed.artifactSha256 }),
+    );
+    vi.spyOn(os, "userInfo").mockReturnValue({
+      ...os.userInfo(),
+      homedir: home,
+    });
+    const settle = () =>
+      createStartup({} as never).readInstallerManifestForStartup(
+        {
+          directory: "/unused",
+          physicalFiles: fs,
+        } as never,
+        profile,
+        running,
+      );
+    const dispose = async () => {
+      vi.restoreAllMocks();
+      slot.path = "/farol-test-has-no-slot";
+      await fs.rm(home, { recursive: true, force: true });
+    };
+    return { custody, file, installed, settle, dispose };
+  }
+
+  it("is completed by startup when the slot holds the recorded tree", async () => {
+    const at = await installation();
+    try {
+      expect(await at.settle()).toEqual(at.installed);
+      expect(JSON.parse(await fs.readFile(at.file, "utf8"))).toMatchObject({
+        phase: "completed",
+      });
+      await (
+        await openLock(
+          path.join(at.custody, "lock"),
+          constants.O_RDWR,
+          "exclusive",
+        )
+      ).close();
+    } finally {
+      await at.dispose();
+    }
+  });
+
+  it("says the disk is full when the settling write finds it so", async () => {
+    const at = await installation();
+    try {
+      const before = await fs.readFile(at.file, "utf8");
+      const open = fs.open.bind(fs);
+      vi.spyOn(fs, "open").mockImplementation((async (...args: unknown[]) => {
+        const handle = await open(...(args as Parameters<typeof fs.open>));
+        if (String(args[0]).startsWith(`${at.file}.`))
+          handle.writeFile = async () => {
+            throw Object.assign(new Error("ENOSPC"), { code: "ENOSPC" });
+          };
+        return handle;
+      }) as never);
+      await expect(at.settle()).rejects.toThrow(
+        "UPDATE_INSTALLER_RECORD_DISK_FULL",
+      );
+      expect(await fs.readFile(at.file, "utf8")).toBe(before);
+      expect((await fs.readdir(at.custody)).sort()).toEqual([
+        "current.json",
+        "lock",
+      ]);
+    } finally {
+      await at.dispose();
+    }
   });
 });

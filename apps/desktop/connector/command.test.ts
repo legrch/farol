@@ -44,15 +44,26 @@ function harness() {
     connect: vi.fn(),
   };
   const busy = () => false;
-  const desktopAdmission = openAdmission({
-    chatGptReadonlyTask: busy,
-    directChatStart: busy,
-    chatGptAttachmentTask: busy,
-    workspaceEdit: busy,
-    codexAgent: busy,
-    hostCheck: busy,
-    connectorStart: busy,
-  });
+  const hurried = { count: 0 };
+  const desktopAdmission = openAdmission(
+    {
+      chatGptReadonlyTask: busy,
+      directChatStart: busy,
+      workspaceEdit: busy,
+      codexAgent: busy,
+      hostCheck: busy,
+      connectorStart: busy,
+      engineRestart: () => false,
+      engineDown: () => false,
+    },
+    undefined,
+    () => {
+      hurried.count += 1;
+      return () => {
+        hurried.count -= 1;
+      };
+    },
+  );
   const inFlight: boolean[] = [];
   const observed: string[] = [];
   let core: ConnectorCommandPorts["connection"] = () => link;
@@ -74,6 +85,7 @@ function harness() {
     link,
     shown,
     desktopAdmission,
+    hurried,
     inFlight,
     observed,
     gone: () => (core = () => null),
@@ -90,6 +102,24 @@ const failure = (result: ProductConfigurationResult) =>
   result.ok ? "done" : result.error;
 
 describe("the owner's connector commands", () => {
+  it("hurries slow effects while a Stop runs, and for nothing else", async () => {
+    const h = harness();
+    // Counted here and judged below: a Stop keeps what its link throws.
+    const during: number[] = [];
+    h.link.start.mockImplementation(async () => {
+      during.push(h.hurried.count);
+      return { status: "refused" };
+    });
+    await h.commands.start(false);
+    h.link.stop.mockImplementation(async () => {
+      during.push(h.hurried.count);
+      throw new Error("lost");
+    });
+    await h.commands.stop().catch(() => undefined);
+    expect(during).toEqual([0, 1]);
+    expect(h.hurried.count).toBe(0);
+  });
+
   it("asks one start, holds the window's admission and tells the runtime", async () => {
     const h = harness();
     h.link.start.mockImplementation(async () => {
@@ -128,6 +158,38 @@ describe("the owner's connector commands", () => {
     expect(h.link.start).toHaveBeenCalledOnce();
   });
 
+  it("tells the start limit by its own code, to Start, Repair and Save-and-connect", async () => {
+    const h = harness();
+    const limit = { status: "refused", code: "CONNECTOR_START_LIMIT" };
+    h.link.start.mockResolvedValue(limit);
+    expect(failure(await h.commands.start(false))).toBe(
+      "CONNECTOR_START_LIMIT",
+    );
+    expect(failure(await h.commands.start(true))).toBe("CONNECTOR_START_LIMIT");
+    // The time Go named for the next start reaches the window.
+    const named = { ...limit, retryAtMillis: "1900000600000" };
+    h.link.start.mockResolvedValue({ ...limit, answer: { ...named, state } });
+    expect(await h.commands.start(false)).toMatchObject({
+      error: "CONNECTOR_START_LIMIT",
+      retryAtMillis: "1900000600000",
+    });
+    h.link.connect.mockResolvedValue({
+      ...limit,
+      answer: { ...named, step: "connection", state },
+    });
+    const saved = await h.commands.saveAndConnect(save, () => {});
+    expect(failure(saved)).toBe("CONNECTOR_START_LIMIT");
+    expect(saved).toMatchObject({ retryAtMillis: "1900000600000" });
+    // A certain refusal: the key is saved and nothing was started.
+    expect(saved.connectorSetup).toMatchObject({
+      credentials: "saved",
+      connection: "refused",
+      stoppedAt: "connection",
+      state: "refused",
+      code: "CONNECTOR_START_LIMIT",
+    });
+  });
+
   it("asks the owner's Stop at once, whatever this window runs", async () => {
     const h = harness();
     h.link.stop.mockResolvedValue({ status: "done" });
@@ -159,6 +221,44 @@ describe("the owner's connector commands", () => {
     h.link.stop.mockResolvedValueOnce({ status: "unknown" });
     expect(failure(await h.commands.stop())).toBe("CONNECTOR_STOP_UNCONFIRMED");
     expect(h.link.stop).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks for the folder flow by its own words", async () => {
+    const h = harness();
+    h.link.stop.mockResolvedValue({ status: "done" });
+    h.link.start.mockResolvedValue({
+      status: "refused",
+      code: "CONNECTOR_STOPPED_BY_OWNER",
+    });
+    expect((await h.commands.stop(true)).ok).toBe(true);
+    expect(failure(await h.commands.start(false, true))).toBe(
+      "CONNECTOR_STOPPED_BY_OWNER",
+    );
+    expect(h.link.stop.mock.calls).toEqual([["change"]]);
+    expect(h.link.start.mock.calls).toEqual([["resume"]]);
+  });
+
+  it("sends the owner's Disconnect during the folder flow's Stop", async () => {
+    const h = harness();
+    const flows = deferred<object>();
+    const his = deferred<object>();
+    h.link.stop
+      .mockReturnValueOnce(flows.promise)
+      .mockReturnValueOnce(his.promise);
+    const flow = h.commands.stop(true);
+    const owner = h.commands.stop();
+    // The flow's next one joins his.
+    const joined = h.commands.stop(true);
+    expect(h.link.stop.mock.calls).toEqual([["change"], ["owner"]]);
+    flows.resolve({ status: "done" });
+    expect((await flow).ok).toBe(true);
+    expect(failure(await h.commands.start(false, true))).toBe(
+      "CONNECTOR_ALREADY_RUNNING",
+    );
+    his.resolve({ status: "unknown" });
+    expect(failure(await owner)).toBe("CONNECTOR_STOP_UNCONFIRMED");
+    expect(await joined).toBe(await owner);
+    expect(h.link.start).not.toHaveBeenCalled();
   });
 
   describe("a start that a Stop withdrew", () => {
@@ -201,6 +301,15 @@ describe("the owner's connector commands", () => {
         { status: "done" },
       );
       expect(failure(unsaved.start)).toBe("SETTINGS_WRITE_FAILED");
+    });
+
+    it("settles a start that only waited for an earlier client", async () => {
+      const waited = {
+        status: "unknown",
+        code: "CONNECTOR_EARLIER_CLIENT_ENDING",
+      };
+      const { start } = await overtaken(waited, { status: "done" });
+      expect(failure(start)).toBe("CONNECTOR_START_FAILED");
     });
 
     // Cancelled before the client was sent, after a record or the session.
@@ -260,6 +369,15 @@ describe("the owner's connector commands", () => {
     h.link.start.mockResolvedValue({ status: "unknown", code });
     expect(failure(await h.commands.start(false))).toBe(shown);
     expect(h.link.start).toHaveBeenCalledOnce();
+  });
+
+  it("reads a start whose record Go refused as not saved", async () => {
+    const h = harness();
+    h.link.start.mockResolvedValue({
+      status: "refused",
+      code: "SETTINGS_WRITE_FAILED",
+    });
+    expect(failure(await h.commands.start(false))).toBe("SETTINGS_NOT_SAVED");
   });
 
   it("carries the identities of an open whose answer Go lost", async () => {
@@ -327,6 +445,22 @@ describe("save and connect as one command of Go", () => {
     expect(recovered.mock.calls).toEqual([[null]]);
   });
 
+  it.each([
+    ["connection", "SETTINGS_NOT_SAVED_KEY_SAVED"],
+    ["credentials", "SETTINGS_NOT_SAVED"],
+  ])("says what a write refused at %s had saved", async (step, shown) => {
+    const h = harness();
+    h.link.connect.mockResolvedValue(
+      answered("refused", step, { code: "SETTINGS_WRITE_FAILED" }),
+    );
+    const result = await h.commands.saveAndConnect(save, () => {});
+    expect(failure(result)).toBe(shown);
+    expect(result.connectorSetup).toMatchObject({
+      stoppedAt: step,
+      code: shown,
+    });
+  });
+
   it("names the key change it means to settle", async () => {
     const h = harness();
     h.link.connect.mockResolvedValue(answered("done", "complete"));
@@ -352,6 +486,12 @@ describe("save and connect as one command of Go", () => {
       ["not-started", "not-started"],
     ],
     [
+      "refused",
+      "credential-admission",
+      "AUTHORITY_STOP_UNFINISHED",
+      ["not-started", "not-started"],
+    ],
+    [
       "unknown",
       "credentials",
       "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN",
@@ -364,6 +504,12 @@ describe("save and connect as one command of Go", () => {
       ["saved", "not-started"],
     ],
     ["refused", "connection", "CONNECTOR_DOCTOR_FAILED", ["saved", "refused"]],
+    [
+      "refused",
+      "connection",
+      "CONNECTOR_RUNTIME_UNREACHABLE",
+      ["saved", "refused"],
+    ],
     [
       "unknown",
       "connection",

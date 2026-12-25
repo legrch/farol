@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { earlierClientRowCause, stopRowCause } from "./actions";
+import { engineDown } from "../../../src/pkg/ipc/runtime";
 import { operationSources, operationOutcomes } from "./operations-contract";
 import {
   activityCategory,
@@ -24,6 +26,27 @@ const auditReason: Record<string, string> = {
   source_incomplete: "Original output is incomplete",
 };
 
+// The log holds up to 20000 rows, far more than a page can render.
+const pageSize = 100;
+
+/**
+ * How many of the newest-first groups are shown: one page, every group as new as
+ * the oldest one already shown, and the linked one. A newer row pushes nothing
+ * out, so what the owner reads stays.
+ */
+function shownCount(
+  groups: readonly ActivityEntry[][],
+  floor: number,
+  linked: string | null | undefined,
+): number {
+  let count = Math.min(pageSize, groups.length);
+  while (count < groups.length && groups[count]![0]!.at >= floor) count++;
+  const link = groups.findIndex((group) =>
+    group.some((row) => row.id === linked),
+  );
+  return Math.max(count, link + 1);
+}
+
 export function OperationsActivity({
   snapshot,
   facade,
@@ -35,37 +58,72 @@ export function OperationsActivity({
   const [category, setCategory] = useState("requests");
   const [outcome, setOutcome] = useState("all");
   const [query, setQuery] = useState("");
-  const rows = [...snapshot.activity]
-    .sort((a, b) => b.at - a.at)
-    .filter(
-      (row) =>
-        (category === "all" ||
-          activityCategory(row) === category ||
-          (category === "requests" &&
-            row.id === snapshot.destination.activityId)) &&
-        (source === "all" || row.source === source),
-    );
-  const groups = activityGroups(rows).filter(
-    (group) =>
-      (outcome === "done"
-        ? activityGroupResult(group).outcome === "done" &&
-          !activityGroupResult(group).issue
-        : group.some(
+  // The time of the oldest shown group, under the filters it was shown with.
+  const [shown, setShown] = useState({ filters: "", floor: Infinity });
+  const section = useRef<HTMLElement>(null);
+  // The first group a press revealed, which takes the focus.
+  const reveal = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (reveal.current === null) return;
+    section.current
+      ?.querySelectorAll(":scope > .operation-row, :scope > .operation-group")
+      [reveal.current]?.querySelector("summary")
+      ?.focus({ preventScroll: true });
+    reveal.current = null;
+  });
+  // The log holds up to 20000 rows: gone through when it or a filter changes,
+  // and not whenever something else in the window does.
+  const linked = snapshot.destination.activityId;
+  const grouped = useMemo(
+    () =>
+      activityGroups(
+        [...snapshot.activity]
+          .sort((a, b) => b.at - a.at)
+          .filter(
             (row) =>
-              outcome === "all" ||
-              (outcome === "attention"
-                ? row.outcome === "unknown" || row.outcome === "pending"
-                : outcome === "issues"
-                  ? activityResult(row).issue
-                  : outcome === "failed"
-                    ? row.outcome === "failed" ||
-                      activityResult(row).outcome === "failed"
-                    : row.outcome === outcome),
-          )) &&
-      group.some((row) =>
-        activitySearchText(row).includes(query.toLowerCase()),
+              (category === "all" ||
+                activityCategory(row) === category ||
+                (category === "requests" && row.id === linked)) &&
+              (source === "all" || row.source === source),
+          ),
       ),
+    [snapshot.activity, source, category, linked],
   );
+  const groups = useMemo(
+    () =>
+      grouped.filter(
+        (group) =>
+          (outcome === "done"
+            ? activityGroupResult(group).outcome === "done" &&
+              !activityGroupResult(group).issue
+            : group.some(
+                (row) =>
+                  outcome === "all" ||
+                  (outcome === "attention"
+                    ? row.outcome === "unknown" || row.outcome === "pending"
+                    : outcome === "issues"
+                      ? activityResult(row).issue
+                      : outcome === "failed"
+                        ? row.outcome === "failed" ||
+                          activityResult(row).outcome === "failed"
+                        : row.outcome === outcome),
+              )) &&
+          (query === "" ||
+            group.some((row) =>
+              activitySearchText(row).includes(query.toLowerCase()),
+            )),
+      ),
+    [grouped, outcome, query],
+  );
+  const filters = JSON.stringify([source, category, outcome, query]);
+  const count = shownCount(
+    groups,
+    shown.filters === filters ? shown.floor : Infinity,
+    snapshot.destination.activityId,
+  );
+  const oldest = count ? groups[count - 1]![0]!.at : Infinity;
+  if (shown.filters !== filters || oldest < shown.floor)
+    setShown({ filters, floor: oldest });
   const renderRow = (row: ActivityEntry) => (
     <details
       className="operation-row"
@@ -179,14 +237,20 @@ export function OperationsActivity({
       )}
       {row.outcome === "pending" && (
         <p role="status">
-          Waiting for the result. This entry updates when the operation
-          finishes.
+          {row.inFlight
+            ? "Waiting for the result. This entry updates when the operation finishes."
+            : row.lifecycle?.phase === "started"
+              ? "No result is recorded yet. The operation may still be running. Check what it did before repeating it."
+              : "No final result is recorded in this entry. Check what the operation did before repeating it."}
         </p>
       )}
       {row.outcome === "unknown" && (
         <>
           <p>
-            The recorded outcome remains unconfirmed. Do not repeat the action.
+            {earlierClientRowCause(snapshot, row) ??
+              (row.kind === "connection.stop"
+                ? stopRowCause(snapshot, row, engineDown(snapshot.engine))
+                : "The recorded outcome remains unconfirmed. Do not repeat the action.")}
           </p>
           <button onClick={() => facade.overlay("unresolved-actions")}>
             Review unresolved actions
@@ -205,7 +269,11 @@ export function OperationsActivity({
     (diagnostics?.rejectedMetadata ?? 0) > 0;
   const logDetails = logGaps || (diagnostics?.unmappedCodes ?? 0) > 0;
   return (
-    <section className="operations-activity" aria-label="Operations log">
+    <section
+      ref={section}
+      className="operations-activity"
+      aria-label="Operations log"
+    >
       <p className="description">
         What Farol did, with recorded outcomes. Metadata is kept for up to 30
         days within the storage limit.
@@ -266,7 +334,7 @@ export function OperationsActivity({
       {groups.length === 0 ? (
         <p role="status">No matching activity.</p>
       ) : (
-        groups.map((group) => {
+        groups.slice(0, count).map((group) => {
           if (group.length === 1) return renderRow(group[0]!);
           const start = group.find(
             (row) => row.kind === "computer_shell_start",
@@ -295,6 +363,23 @@ export function OperationsActivity({
             </details>
           );
         })
+      )}
+      {count < groups.length && (
+        <button
+          type="button"
+          onClick={() => {
+            reveal.current = count;
+            const last = Math.min(count + pageSize, groups.length) - 1;
+            setShown({ filters, floor: groups[last]![0]!.at });
+          }}
+        >
+          Show older activity
+        </button>
+      )}
+      {groups.length > pageSize && (
+        <p className="description">
+          Showing {count} of {groups.length} entries.
+        </p>
       )}
       {diagnostics && logDetails && (
         <details className="activity-log-details">

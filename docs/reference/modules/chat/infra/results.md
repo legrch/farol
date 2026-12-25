@@ -31,8 +31,9 @@ claims durable restart delivery. Root's admission/restart reconciliation must ke
 unknown work fenced when bytes are unavailable. The content-free lifecycle journal
 records metadata and never supplies missing answer bytes. Activity gets no payload.
 
-CPU tests cover real copies, bounds, conflict/no eviction, lifetime shutdown and the
-actual lifecycle + browser Exchange adapter with this production retention owner.
-The journal and Exchange in those tests are strict doubles. They do not qualify
-native persistence, the pipe, Electron/provider delivery, restart recovery or the
-installed product. Normal serve wiring remains Root-owned and unverified here.
+CPU tests cover real copies, bounds, conflict/no eviction, lifetime shutdown and
+the actual lifecycle + browser Exchange adapter with this production retention
+owner. The journal and Exchange in those tests are strict doubles. They do not
+qualify native persistence, the pipe, Electron/provider delivery, restart
+recovery or the installed product. Normal serve composes the [durable
+adapter](results/durable.md), not this one.

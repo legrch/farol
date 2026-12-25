@@ -1,10 +1,11 @@
 // Which Go packages the Mac must test. A package whose files, imports and
 // platform checks are the same for Darwin and Linux is tested on Linux only, by
 // `task test:core`. Pure: tooling/check-core-native.mjs reads the source tree.
+import { goRaceTimeout } from "./core-test-plan.mjs";
 
 // The composition root wires the Darwin adapters, whatever its own files say.
 export const alwaysNative = Object.freeze([
-  "github.com/legrch/farol/boot/container",
+  "github.com/legrch/farol/apps/engine/boot/container",
 ]);
 // It builds the core for the host and drives that process over inherited pipes,
 // unlike the other protocol files, which read source only.
@@ -134,6 +135,7 @@ export function nativeCoreSteps(plan, { node, go }) {
           "test",
           "-p=2",
           "-race",
+          ...(dir === "." ? [goRaceTimeout] : []),
           ...selected.map(({ rel }) => (rel === "." ? "." : "./" + rel)),
         ],
         ...cwd,

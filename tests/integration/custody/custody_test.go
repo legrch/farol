@@ -21,17 +21,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/modules/computer/app/ports/repo"
-	service "github.com/legrch/farol/modules/computer/app/services/custody"
-	owner "github.com/legrch/farol/modules/computer/app/services/settings"
-	adapter "github.com/legrch/farol/modules/computer/desktop/custody"
-	"github.com/legrch/farol/modules/computer/desktop/policy"
-	connector "github.com/legrch/farol/modules/computer/domain/connector"
-	"github.com/legrch/farol/modules/computer/domain/document"
-	"github.com/legrch/farol/modules/computer/domain/settings"
-	files "github.com/legrch/farol/modules/computer/infra/repos/custody"
-	store "github.com/legrch/farol/modules/computer/infra/repos/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
+	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
+	adapter "github.com/legrch/farol/apps/engine/modules/computer/desktop/custody"
+	"github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
+	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	files "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/custody"
+	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 )
 
 const (
@@ -242,6 +242,7 @@ func (d *desktop) ReserveKeyChange(context.Context) (func(), capability.Recorded
 
 func (d *desktop) Running(context.Context) bool    { return d.setup.Running }
 func (d *desktop) Unresolved(context.Context) bool { return d.setup.Unresolved }
+func (d *desktop) Absent(context.Context) bool     { return !d.setup.Running && !d.setup.Unresolved }
 
 func (d *desktop) Proof(context.Context) (*capability.VerificationProof, error) {
 	d.events = append(d.events, "proof")
@@ -628,5 +629,54 @@ func TestASelectionThatMovedDuringTheProofRecordsNothing(t *testing.T) {
 	}
 	if moved == "" || d.digest("state", "config.json") != moved {
 		t.Fatal("the attachment was written")
+	}
+}
+
+// A key change that ended with its process leaves the fence in the real
+// settings and either key in the real file. The next process takes it over with
+// the key the owner enters, and it is settled for the one after.
+func TestTheNextProcessSettlesALostKeyChange(t *testing.T) {
+	const lost, entered = "fixture-runtime-key-lost-0000000", "fixture-runtime-key-entered-0000"
+	for name, during := range map[string]string{"the key was replaced": "key-unknown", "the settlement was not saved": ""} {
+		t.Run(name, func(t *testing.T) {
+			d, _ := prepared(t, nil)
+			d.setup.Running, d.step = false, row{During: during, Faults: []fault{{On: "complete", Kind: "save"}}}
+			change := func(key string, setup *service.Setup) service.Outcome {
+				secret := connector.NewSecret(key)
+				out, err := d.service.Configure(context.Background(), service.ConfigureCommand{TunnelID: "tunnel_entered", Key: &secret, Setup: setup})
+				must(t, err)
+				return out.Outcome
+			}
+			if out := change(lost, nil); out.Status != service.Unknown {
+				t.Fatal("the change was not cut off", out.Code)
+			}
+			d.step, d.save = row{}, false
+			d.start()
+			fence := adapter.Records{Settings: d.owner}.Current(context.Background())
+			named := &service.Setup{Recovery: &service.Recovery{Generation: fence.Count("connectors.secureMcp.generation"), Revision: fence.Count("revision")}}
+			if out := change(entered, nil); out.Status != service.Refused {
+				t.Fatal("a key that names no fence was taken", out.Code)
+			}
+			if out := change(entered, named); out.Status != service.Done {
+				t.Fatal("the fence was not settled", out.Code)
+			}
+			if out := change(lost, named); out.Status != service.Refused || out.Code != "CONNECTOR_RECOVERY_STALE" {
+				t.Fatal("a second key over the same fence", out.Code)
+			}
+			d.start()
+			settled := adapter.Records{Settings: d.owner}.Current(context.Background())
+			if settled.Flag("setup.connect.outcomeUnknown") || settled.Text("connectors.secureMcp.tunnelId") != "tunnel_entered" {
+				t.Fatal("the fence came back")
+			}
+			held, err := os.ReadFile(d.path("private", "control-plane-api-key"))
+			must(t, err)
+			beside, err := os.ReadDir(d.path("private"))
+			must(t, err)
+			written, err := os.ReadFile(d.path("state", "config.json"))
+			must(t, err)
+			if string(held) != entered || len(beside) != 1 || strings.Contains(string(written), "fixture-runtime-key") {
+				t.Fatal("the key file does not hold the entered key alone")
+			}
+		})
 	}
 }

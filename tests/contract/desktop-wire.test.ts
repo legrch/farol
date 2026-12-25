@@ -41,10 +41,10 @@ beforeAll(() => {
     [
       "build",
       "-ldflags",
-      "-X github.com/legrch/farol/boot.BuildID=k0-test",
+      "-X github.com/legrch/farol/apps/engine/boot.BuildID=k0-test",
       "-o",
       executable,
-      "./cmd/farol",
+      "./apps/engine/cmd/farol",
     ],
     { cwd: process.cwd() },
   );
@@ -450,7 +450,8 @@ it("cleans up its exact owned child after fatal timeout without an explicit clos
   await expect(client.request("core.status", {})).rejects.toMatchObject({
     state: "unavailable",
   });
-});
+  // The child ignores the end of its input for the five seconds it is given.
+}, 15000);
 
 it("isolates a throwing observer from a response in the same frame buffer", async () => {
   const { client, child } = await fixture(`
@@ -735,6 +736,29 @@ it("rejects missing or unknown method kinds before generating peers", () => {
         { stdio: "pipe" },
       ),
     ).toThrow("invalid method classification");
+  }
+  // Only a known effect, named once, may be relied on to be answered in order.
+  for (const ordered of [
+    undefined,
+    ["task.list"],
+    ["task.unknown"],
+    ["task.create", "task.create"],
+  ]) {
+    writeFileSync(
+      join(root, "api/desktop/v1/schema.json"),
+      JSON.stringify({
+        generator: "farol-wire/2",
+        methods: { "task.create": "effect", "task.list": "read" },
+        ordered,
+      }),
+    );
+    expect(() =>
+      execFileSync(
+        process.execPath,
+        [join(root, "tooling/generate-desktop-wire.mjs")],
+        { stdio: "pipe" },
+      ),
+    ).toThrow("invalid ordered methods");
   }
 });
 

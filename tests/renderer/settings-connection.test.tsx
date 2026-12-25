@@ -2,8 +2,8 @@ import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { ProductConfigurationCommand } from "../../src/pkg/product-settings/contract";
 import { unavailableConnectionStatus } from "../../apps/desktop/renderer/status";
-import { deferred, settings } from "./fixture";
-import { change, mount, readySettings } from "./setup-fixture";
+import { bootstrap, deferred, settings } from "./fixture";
+import { change, mount, readySettings, workspaceId } from "./setup-fixture";
 
 // Pins the Setup "Connect this Mac" page (ConnectMac) and "Sign in" page
 // (SignInStep) through the real renderer and controller with scripted
@@ -133,7 +133,7 @@ describe("Setup Connect this Mac page", () => {
     const prompt = hint(h.host)!;
     expect(prompt.className).toBe("description");
     const status = h.gate();
-    expect(status.getAttribute("role")).toBe("alert");
+    expect(status.getAttribute("role")).toBe("status");
     expect(status.getAttribute("data-result-state")).toBe("missing");
     expect(status.querySelector("strong")?.textContent).toBe("Your next step");
     expect(status.querySelector("p")?.textContent).toBe(
@@ -212,7 +212,18 @@ describe("Setup Connect this Mac page", () => {
     expect(done.hasAttribute("class")).toBe(false);
     expect(h.button("Connect")).toBeUndefined();
     expect(h.button("Disconnect")).toBeTruthy();
-    expect(h.gate().getAttribute("data-result-state")).toBe("success");
+    // The step still lets the owner on; its box does not say it is connected.
+    expect(h.gate().getAttribute("data-result-state")).toBe("refused");
+    expect(h.gate().querySelector("strong")?.textContent).toBe(
+      "Connection needs attention",
+    );
+    expect(h.gate().querySelector("p")?.textContent).toBe(
+      "The connection is saved, but Farol cannot confirm that it is live. The current connection is unavailable.",
+    );
+    expect(h.host.textContent).not.toContain("This Mac is connected");
+    expect(h.host.textContent).not.toContain("Ready to continue");
+    expect(h.button("Refresh status")).toBeTruthy();
+    expect(h.button("Continue")!.disabled).toBe(false);
   });
 
   it("asks to reconnect when the saved runtime is not reachable", async () => {
@@ -221,7 +232,7 @@ describe("Setup Connect this Mac page", () => {
     expect(h.button("Disconnect")!.disabled).toBe(false);
     expect(hint(h.host)).toBeTruthy();
     const status = h.gate();
-    expect(status.getAttribute("role")).toBe("alert");
+    expect(status.getAttribute("role")).toBe("status");
     expect(status.getAttribute("data-result-state")).toBe("stale");
     expect(status.querySelector("p")?.textContent).toBe(
       "The connection details changed or need checking again. Connect using the current details.",
@@ -414,7 +425,7 @@ describe("Setup Connect this Mac page", () => {
     expect(hint(h.host)).toBeUndefined();
     const status = h.gate();
     expect(status.getAttribute("data-result-state")).toBe("pending");
-    expect(status.getAttribute("role")).toBe("alert");
+    expect(status.getAttribute("role")).toBe("status");
     expect(status.querySelector("strong")?.textContent).toBe("Checking…");
     expect(status.querySelector("p")?.textContent).toBe(
       "Connection check is still in progress. Wait for its result.",
@@ -439,7 +450,7 @@ describe("Setup Connect this Mac page", () => {
       "This step needs attention",
     );
     expect(status.querySelector("p")?.textContent).toBe(
-      "Connection could not be checked. Review this step before continuing.",
+      "The connection helper stopped or did not become ready. Try Connect again; if it keeps failing, restart Farol.",
     );
     expect(texts(status, "button")).toEqual(["Read the setup guide"]);
     expect(hint(h.host)).toBeUndefined();
@@ -455,6 +466,57 @@ describe("Setup Connect this Mac page", () => {
         destination: "setup-guide",
       }),
     );
+  });
+
+  it("connects at the second press once the earlier client closed", async () => {
+    const h = await connection({ value: stored("none") });
+    const told = (earlierClient: "closing" | "closed") => ({
+      ...h.configuration(),
+      earlierClient,
+    });
+    h.reply(async () => ({
+      ok: false,
+      error: "CONNECTOR_EARLIER_CLIENT_ENDING",
+      snapshot: told("closing"),
+    }));
+    await h.click("Connect");
+    const cause = () => h.gate().querySelector("p")?.textContent;
+    expect(cause()).toBe(
+      "The previous connection is still closing. You may start again when it has closed.",
+    );
+    expect(h.button("Connect")!.disabled).toBe(true);
+    // The notice only asks the window to read the bootstrap again.
+    vi.mocked(h.f.api.bootstrap).mockImplementation(async () => ({
+      ...bootstrap(),
+      configuration: told("closed"),
+    }));
+    await act(async () => h.f.emit("configuration", told("closed")));
+    expect(cause()).toBe(
+      "The previous connection has closed. You may start again.",
+    );
+    h.reply(async () => h.reflect());
+    await h.click("Connect");
+    expect(h.sent().filter((c) => c.kind === "connector.start")).toHaveLength(
+      2,
+    );
+  });
+
+  it("says that Farol asks by itself, also where a Stop holds the folders", async () => {
+    const h = await connection({ value: readySettings() });
+    h.reply(async () => ({
+      ok: false,
+      error: "CONNECTOR_EARLIER_CLIENT_ENDING",
+      snapshot: { ...h.configuration(), earlierClient: "closing" as const },
+    }));
+    await h.click("Disconnect");
+    const sentence =
+      "The previous connection is still closing. Farol checks again by itself.";
+    expect(h.gate().querySelector("p")?.textContent).toBe(sentence);
+    await h.navigate("folders");
+    expect(
+      h.host.querySelector(".workspace-row-result > span")?.textContent,
+    ).toBe(sentence);
+    expect(h.gate().querySelector("p")?.textContent).toBe(sentence);
   });
 
   it("explains a missing connection helper and points to the installation guide", async () => {
@@ -542,7 +604,7 @@ describe("Setup Connect this Mac page", () => {
     expect(h.sent()).toHaveLength(1);
   });
 
-  it("fences the page after a disconnect whose outcome is unknown", async () => {
+  it("holds everything but Disconnect after one of unknown outcome, because the owner may press the Stop again", async () => {
     const h = await connection({ value: readySettings() });
     h.reply(async () => {
       throw Error("scripted lost reply");
@@ -550,8 +612,75 @@ describe("Setup Connect this Mac page", () => {
     await h.click("Disconnect");
     expect(h.sent()).toEqual([{ kind: "connector.stop" }]);
     expect(h.gate().getAttribute("data-result-state")).toBe("unknown");
-    expect(h.button("Disconnect")!.disabled).toBe(true);
+    expect(h.gate().querySelector("p")!.textContent).toBe(
+      "Farol could not confirm that the connection stopped. You may press Disconnect again on Connect this Mac.",
+    );
+    expect(h.button("Disconnect")!.disabled).toBe(false);
     expect(h.button("Continue")!.disabled).toBe(true);
+    await h.click("Disconnect");
+    expect(h.sent()).toEqual([
+      { kind: "connector.stop" },
+      { kind: "connector.stop" },
+    ]);
+  });
+});
+
+describe("the refused Disconnect that only a restart ends", () => {
+  const refuse = (h: Awaited<ReturnType<typeof connection>>, error: string) =>
+    h.reply(async () => ({ ok: false, error, snapshot: h.configuration() }));
+  const lose = (h: Awaited<ReturnType<typeof connection>>) =>
+    h.reply(async () => {
+      throw Error("scripted lost reply");
+    });
+  it.each([
+    ["a confirmed connection", async () => {}],
+    [
+      "another refusal before it",
+      async (h: Awaited<ReturnType<typeof connection>>) => {
+        refuse(h, "CONNECTOR_RUNTIME_UNREACHABLE");
+        await act(async () => {
+          await h.c.configure(
+            { kind: "connector.check-health" },
+            "settings:connector.check-health:",
+          );
+        });
+      },
+    ],
+    [
+      "a folder change of unknown outcome",
+      async (h: Awaited<ReturnType<typeof connection>>) => {
+        lose(h);
+        await act(async () => {
+          await h.c.configure(
+            {
+              kind: "computer.update-access",
+              workspaceId,
+              access: "write",
+            },
+            `settings:computer.update-access:${workspaceId}`,
+          );
+        });
+        expect(h.gate().getAttribute("data-result-state")).toBe("unknown");
+      },
+    ],
+    [
+      "an unconfirmed Stop before it",
+      async (h: Awaited<ReturnType<typeof connection>>) => {
+        lose(h);
+        await h.click("Disconnect");
+        expect(h.gate().textContent).toContain("press Disconnect again");
+      },
+    ],
+  ])("says so on the page over %s", async (_name, before) => {
+    const h = await connection({ value: readySettings() });
+    await before(h);
+    refuse(h, "AUTHORITY_STOP_UNFINISHED");
+    await h.click("Disconnect");
+    expect(h.sent().at(-1)).toEqual({ kind: "connector.stop" });
+    expect(h.host.textContent).toContain(
+      "Not disconnected: an earlier change did not finish. Quit Farol and open it again.",
+    );
+    expect(h.host.textContent).not.toContain("press Disconnect again");
   });
 });
 
@@ -571,11 +700,11 @@ describe("Setup Sign in page", () => {
     expect(action.type).toBe("button");
     expect(action.disabled).toBe(false);
     const status = h.gate();
-    expect(status.getAttribute("role")).toBe("alert");
+    expect(status.getAttribute("role")).toBe("status");
     expect(status.getAttribute("data-result-state")).toBe("missing");
     expect(status.querySelector("strong")?.textContent).toBe("Your next step");
     expect(status.querySelector("p")?.textContent).toBe(
-      "Sign-in has no current confirmed check. Complete this step before continuing.",
+      "ChatGPT is signed out. Choose Sign in, then return here.",
     );
     expect(texts(status, "button")).toEqual(["Read the setup guide"]);
     expect(h.button("Continue")!.disabled).toBe(true);

@@ -91,7 +91,7 @@ export async function buildLinuxApp(root = repository) {
 
   await bundle({
     ...node,
-    entryPoints: ["apps/desktop/computer-mcp/main.ts"],
+    entryPoints: ["apps/desktop/mcp/main.ts"],
     outfile: at("computer-mcp.cjs"),
   });
   await bundle({
@@ -172,10 +172,10 @@ export async function buildLinuxApp(root = repository) {
       "build",
       "-trimpath",
       "-buildvcs=false",
-      `-ldflags=-X=github.com/legrch/farol/boot.BuildID=${identity.buildId}`,
+      `-ldflags=-X=github.com/legrch/farol/apps/engine/boot.BuildID=${identity.buildId}`,
       "-o",
       at("farol-backend"),
-      "./cmd/farol",
+      "./apps/engine/cmd/farol",
     ],
     {
       cwd: root,

@@ -330,6 +330,114 @@ describe("what the desktop reads of Go's tunnel", () => {
     expect(tunnel.isRunning()).toBe(false);
   });
 
+  it("shows nothing of an ended core, and running only by its successor", async () => {
+    const old = core();
+    const next = core();
+    let current = old;
+    const tunnel = new SecureMcpConnectorRuntime(
+      { root: "/r", homePath: "/h", tempPath: "/t" },
+      { core: () => current.link },
+    );
+    old.run();
+    Object.assign(old.answers, { ready: true, verdict: "healthy" });
+    await tunnel.observeTransport(sha("d"));
+    expect(tunnel.isRunning()).toBe(true);
+    let release!: () => void;
+    old.delay(new Promise<void>((resolve) => (release = resolve)));
+    const sample = tunnel.observeTransport(sha("d"));
+    old.kill();
+    // The host has not yet put the successor in the old core's place.
+    tunnel.reset(old.link);
+    expect(tunnel.isRunning()).toBe(false);
+    expect(tunnel.hasUnresolvedEffect()).toBe(false);
+    release();
+    await sample;
+    expect(tunnel.isRunning()).toBe(false);
+    current = next;
+    expect(tunnel.isRunning()).toBe(false);
+    next.run();
+    expect(tunnel.isRunning()).toBe(true);
+  });
+
+  it("says what it last knew of a core that is gone, and not as running", () => {
+    const host = core();
+    const tunnel = runtime(host);
+    host.run();
+    expect(tunnel.lastKnown()).toEqual({
+      current: true,
+      running: true,
+      unresolved: false,
+    });
+    host.kill();
+    expect(tunnel.lastKnown()).toEqual({
+      current: false,
+      wasRunning: true,
+      unresolved: false,
+    });
+    // The host saw its child end: what it knew of the tunnel stays on record.
+    tunnel.reset(host.link);
+    expect(tunnel.lastKnown()).toEqual({
+      current: false,
+      wasRunning: true,
+      unresolved: false,
+    });
+  });
+
+  it("is current again only when the successor has shown its tunnel", () => {
+    const old = core();
+    const next = core();
+    let current = old;
+    const tunnel = new SecureMcpConnectorRuntime(
+      { root: "/r", homePath: "/h", tempPath: "/t" },
+      { core: () => current.link },
+    );
+    old.run();
+    old.kill();
+    tunnel.reset(old.link);
+    current = next;
+    const past = { current: false, wasRunning: true, unresolved: false };
+    expect(tunnel.lastKnown()).toEqual(past);
+    next.show({ running: false, unresolved: false });
+    expect(tunnel.lastKnown()).toEqual({
+      current: true,
+      running: false,
+      unresolved: false,
+    });
+  });
+
+  it("knows nothing of a tunnel no core ever showed", () => {
+    const host = core();
+    host.kill();
+    expect(runtime(host).lastKnown()).toBeNull();
+  });
+
+  it("ends the call an ended core never answered and serves the next", async () => {
+    const old = core();
+    const next = core();
+    let current = old;
+    const tunnel = new SecureMcpConnectorRuntime(
+      { root: "/r", homePath: "/h", tempPath: "/t" },
+      { core: () => current.link },
+    );
+    old.on("probe", { done: "never" });
+    const lost = expect(tunnel.probe(picked)).rejects.toThrow(
+      "TUNNEL_CLIENT_PROBE_FAILED",
+    );
+    await vi.waitFor(() =>
+      expect(old.sent("observe").length).toBeGreaterThan(0),
+    );
+    old.kill();
+    tunnel.reset(old.link);
+    await lost;
+    current = next;
+    next.on("probe", answered);
+    await expect(tunnel.probe(picked)).resolves.toMatchObject({
+      version: "1.0.0",
+    });
+    expect(next.sent("probe")).toHaveLength(1);
+    expect(old.sent("probe")).toHaveLength(1);
+  });
+
   it("observes an exit, its report and what Go judges", async () => {
     const host = core();
     const observed: ConnectorRuntimeLifecycleObservation[] = [];

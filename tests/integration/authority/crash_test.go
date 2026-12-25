@@ -16,23 +16,23 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/modules/computer/app/ports/repo"
-	service "github.com/legrch/farol/modules/computer/app/services/authority"
-	connectors "github.com/legrch/farol/modules/computer/app/services/connector"
-	"github.com/legrch/farol/modules/computer/app/services/lifecycle"
-	owner "github.com/legrch/farol/modules/computer/app/services/settings"
-	"github.com/legrch/farol/modules/computer/app/services/start"
-	adapter "github.com/legrch/farol/modules/computer/desktop/authority"
-	launch "github.com/legrch/farol/modules/computer/desktop/lifecycle"
-	"github.com/legrch/farol/modules/computer/domain/document"
-	journal "github.com/legrch/farol/modules/computer/domain/journal"
-	"github.com/legrch/farol/modules/computer/domain/settings"
-	"github.com/legrch/farol/modules/computer/infra/admission"
-	"github.com/legrch/farol/modules/computer/infra/repos/access"
-	markers "github.com/legrch/farol/modules/computer/infra/repos/lifecycle"
-	receipts "github.com/legrch/farol/modules/computer/infra/repos/receipt"
-	store "github.com/legrch/farol/modules/computer/infra/repos/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
+	connectors "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
+	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
+	adapter "github.com/legrch/farol/apps/engine/modules/computer/desktop/authority"
+	launch "github.com/legrch/farol/apps/engine/modules/computer/desktop/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	markers "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
+	receipts "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/receipt"
+	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 )
 
 // steps are the durable records and effects of one drain in their order, each
@@ -389,11 +389,25 @@ func TestADeathAfterEveryStepLeavesAReadableJournal(t *testing.T) {
 			if begun := at >= slices.Index(points, "lifecycle:begin"); unconfirmed != begun {
 				t.Fatal("the lifecycle's marker", unconfirmed, begun)
 			}
-			// Until the stop is complete no new change runs.
+			// Until the stop is complete, or a fresh start has proven the run that
+			// wrote it over, no new change runs.
 			got, _ := run(t, again, next, `{"kind":"computer.rename","name":"Another"}`)
-			if pending && (got.Status != service.Refused || got.Code != "AUTHORITY_CHANGE_IN_PROGRESS" || got.Applied) ||
+			if pending && (got.Status != service.Refused || got.Code != "AUTHORITY_STOP_UNFINISHED" || got.Applied) ||
 				!pending && got.Status != service.Done {
 				t.Fatal("a change after the death", got.Status, got.Code)
+			}
+			// The release leaves the settings and the entry as the death left
+			// them, whatever phase that was.
+			kept := settings.DocumentDigest(saved(t, root))
+			bound, err := reopened.SettleInheritedStop(context.Background(), true)
+			must(t, err)
+			after, err := reopened.ObserveOriginalStop(context.Background(), id("01"))
+			must(t, err)
+			if bound || after.Phase != entry.Phase || settings.DocumentDigest(saved(t, root)) != kept {
+				t.Fatal("the release", bound, after.Phase)
+			}
+			if got, _ := run(t, again, &fuse{}, `{"kind":"computer.rename","name":"Released"}`); pending && got.Status != service.Done {
+				t.Fatal("a change after the release", got.Status, got.Code)
 			}
 		})
 	}

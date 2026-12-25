@@ -14,6 +14,7 @@ import {
   type OwnerStoppedCapture,
 } from "./capture";
 import type { ConnectorSupervisorPorts } from "./ports";
+import type { DesktopGoCore } from "../core/host";
 import { statusBody } from "./projection";
 import type { ComputerConnectorReport } from "../bridge/wire";
 
@@ -318,9 +319,10 @@ export function connectorWatch(
     currentConnectionStatus,
   } = status;
   // Closing tells Go that the desktop stops: nothing it does by itself goes on.
-  const connectorTransportWatch: Held<{ close(): void } | null> = {
-    current: null,
-  };
+  const connectorTransportWatch: Held<Readonly<{
+    link: DesktopGoCore["connection"];
+    close(): void;
+  }> | null> = { current: null };
   const connectorTransportTimer: Held<NodeJS.Timeout | null> = {
     current: null,
   };
@@ -339,26 +341,54 @@ export function connectorWatch(
     currentConnectionStatus();
   }
 
+  const observeStatus = () => {
+    void connectorConnection
+      .sample()
+      .then(currentConnectionStatus)
+      .catch(() => undefined);
+  };
+
+  function tellPower(): void {
+    host.powerMonitor().on("suspend", () => {
+      connectorConnection.suspend();
+      currentConnectionStatus();
+      void host.desktopGoCore()?.connection.signal("sleep");
+    });
+    host.powerMonitor().on("resume", () => {
+      connectorConnection.resume();
+      void host.desktopGoCore()?.connection.signal("wake");
+      observeStatus();
+    });
+  }
+
   // From here the window hears of every change Go shows, the launch's own
-  // resume among them.
-  function followConnection(): void {
-    const link = host.desktopGoCore()?.connection;
-    if (!link || connectorTransportWatch.current || host.quitInProgress())
+  // resume among them, and Go hears of sleep and wake. `shown` is told of each
+  // too, also during Quit. A core started in place
+  // of a lost one is followed in its stead.
+  let unwatch = (): void => {};
+  function followConnection(shown: () => void = () => {}): void {
+    const core = host.desktopGoCore();
+    const link = core?.connection;
+    const followed = connectorTransportWatch.current;
+    if (!core || !link || followed?.link === link || host.quitInProgress())
       return;
-    link.follow(changed, reportConnectorTransport);
+    unwatch();
+    // No watch of Go tells that its core ended, and it runs nothing any more.
+    unwatch = core.onEnded(() => changed());
+    if (followed) void followed.link.unfollow();
+    else tellPower();
+    link.follow(() => {
+      shown();
+      changed();
+    }, reportConnectorTransport);
     connectorTransportWatch.current = {
+      link,
       close: () => void link.resume({ kind: "close" }),
     };
   }
 
   function startConnectorTransportWatch(): void {
     if (connectorTransportTimer.current || host.quitInProgress()) return;
-    const observeStatus = () => {
-      void connectorConnection
-        .sample()
-        .then(currentConnectionStatus)
-        .catch(() => undefined);
-    };
     connectorTransportTimer.current = setInterval(observeStatus, 30_000);
     connectorTransportTimer.current.unref();
     connectorStatusTimer.current = setInterval(currentConnectionStatus, 1000);
@@ -398,16 +428,6 @@ export function connectorWatch(
           )
           .catch(() => undefined);
       });
-    host.powerMonitor().on("suspend", () => {
-      connectorConnection.suspend();
-      currentConnectionStatus();
-      void host.desktopGoCore()?.connection.signal("sleep");
-    });
-    host.powerMonitor().on("resume", () => {
-      connectorConnection.resume();
-      void host.desktopGoCore()?.connection.signal("wake");
-      observeStatus();
-    });
   }
 
   return {

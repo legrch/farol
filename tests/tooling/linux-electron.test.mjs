@@ -515,3 +515,37 @@ describe("the proof of the Linux lane filter", () => {
     },
   );
 });
+
+// The runner builds the test application before the lanes, on Linux only, so a
+// source that moved would otherwise show first as a red hosted run.
+describe("the Linux test application's sources", () => {
+  const read = (file) => fs.readFileSync(path.resolve(file), "utf8");
+  const text = read("tests/support/linux-app/build.mjs");
+  const named = [
+    ...text.matchAll(/"((?:apps|src|resources|tests)\/[^"$]+\.\w+)"/gu),
+  ].map(([, file]) => file);
+
+  it("exist where the build names them", () => {
+    expect(named).toContain("src/apps/desktop/preload.ts");
+    expect(named.filter((file) => !fs.existsSync(path.resolve(file)))).toEqual(
+      [],
+    );
+    expect(text).toContain('"./apps/engine/cmd/farol"');
+    expect(fs.existsSync(path.resolve("apps/engine/cmd/farol"))).toBe(true);
+  });
+
+  it("are the ones that the production build compiles", () => {
+    const production = read("tooling/build.mjs");
+    expect(
+      named.filter(
+        (file) => !file.startsWith("tests/") && !production.includes(file),
+      ),
+    ).toEqual([]);
+  });
+
+  it("stamp the build id where the production build does", () => {
+    const symbol = "apps/engine/boot.BuildID";
+    expect(text).toContain(symbol);
+    expect(read("tooling/go-backend-build.mjs")).toContain(symbol);
+  });
+});

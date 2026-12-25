@@ -225,7 +225,7 @@ describe("connector owners lent to the launch resume and Quit", () => {
   it("lets the launch resume see a cancel and end the connection check", () => {
     const source = flat();
     expect(source).toContain(
-      "cancelled: cells.connector.startupResumeCancelled.get,",
+      "cancelled: replaced?.cancelled ?? cells.connector.startupResumeCancelled.get,",
     );
     expect(source).toContain(
       "finishConnectionCheck: () => { cells.connector.startupChecking.set(false); },",

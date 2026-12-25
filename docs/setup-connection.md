@@ -1,12 +1,12 @@
 # Set up Farol with ChatGPT
 
-Open **Setup**, choose **Start setup**, and follow **Sign in → Workspaces → Connect this Mac → Add to ChatGPT**. The progress line shows the checks that passed. Select any step in it to review that step; navigation does not run its action. **Continue** stays disabled until the current step passes. **Back** lets you review an earlier step without repeating an action.
+Open **Setup**, choose **Start setup**, and follow **Sign in → Workspaces → Connect this Mac → Add to ChatGPT**. The progress line shows the checks that passed. Select any step in it to review that step; navigation does not run its action. **Continue** stays disabled until the current step passes. **Previous step** lets you review an earlier step without repeating an action.
 
 Setup uses your own ChatGPT account and the workspaces you approve on this Mac. Opening Setup does not reset your profile, replace a key or send a ChatGPT message. A returning profile keeps its saved settings. A saved check permits Continue only while its evidence still matches the current inputs: the signed-in document, every workspace and its access, the tunnel ID/key/helper generation, and the selected ChatGPT app. Sign-in needs a successful check in the current window. Farol runs that check automatically after the owner login flow or for a previously verified session. Unknown, pending, refused, missing and stale results all block Continue and show a cause with one recovery action. Refresh observes an existing result; it never resubmits an unknown action. Editing the tunnel ID or entering a replacement key withdraws Continue until the new inputs pass their check.
 
 ## 1. Sign in
 
-Choose **Sign in**, or **Open ChatGPT** if Farol cannot recognize the existing page. Farol opens the retained ChatGPT page inside the same shell, with the sidebar still available. The toolbar shows **Setup · Sign in** and **Back to setup**. Finish signing in, then choose **Back to setup** to return to the Sign in step. Closing a sign-in popup, a failed or cancelled sign-in, and passive page observations never return you automatically. You can visit another area and select ChatGPT again without replacing its retained document or starting sign-in again. If a retained page later fails to load, Farol keeps it and shows the failure with a next action. Navigation does not retry it. When your signed-in page is recognized, Farol automatically saves the account-readiness check needed by the embedded ChatGPT test. **Check sign-in** remains available if the step still needs confirmation. Opening a page alone is not a passed check.
+Choose **Sign in**, or **Open ChatGPT** if Farol cannot recognize the existing page. Farol opens the retained ChatGPT page inside the same shell, with the sidebar still available. The toolbar shows **Setup · Sign in** and **Back to setup**. Finish signing in, then choose **Back to setup** to return to the Sign in step. Closing a sign-in popup, a failed or cancelled sign-in, and passive page observations never return you automatically. You can visit another area and select ChatGPT again without replacing its retained document or starting sign-in again. If the page fails to load, crashes or stops responding, Farol says so in its place and offers **Reload ChatGPT**, which opens the address the page was on when that is a chatgpt.com page other than a sign-in step. Navigation does not retry it. An address the page is refused is named in a line above the page; **Open in browser** appears only right after you pressed, in the page, a link that leads there, directly or through a redirect, and the address is an ordinary https one. The page draws its links, so check the named site before opening it; the button can be pressed a second after the line appears. What the page asks for by itself is said once until another page replaces it. A sign-in popup that fails or stays blank is closed, and the line offers **Try again**. When your signed-in page is recognized, Farol automatically saves the account-readiness check needed by the embedded ChatGPT test. **Check sign-in** remains available if the step still needs confirmation. Opening a page alone is not a passed check.
 
 When **✓ Sign-in checked** appears, choose **Continue**. There is no skip in this guided flow. A connection used outside Farol can still have independent external verification; that does not replace this flow's sign-in check.
 
@@ -32,7 +32,7 @@ The three cards show **Create a tunnel → Create a key → Copy both here**. Se
 3. In the same organization's API keys, create a key named **Farol** with **Restricted** permissions. Allow **Tunnels: Read and Use**. Copy the key when it is shown.
 4. Enter the **Tunnel ID** and **Key** in Farol, then choose **Connect** once.
 
-Connect validates the `tunnel-client` bundled with Farol, saves the key through Farol's credential owner, starts the connection and checks its health. Only **✓ Connected** lets you continue. This is a local connection check; the next step separately verifies access from ChatGPT.
+Connect validates the `tunnel-client` bundled with Farol, saves the key through Farol's credential owner, starts the connection and checks its health. Only **✓ Connected** lets you continue. After a restart Farol restores the saved connection by itself and says **Connecting again…**; where it will not, it says **Not connected**, and **Connect** is the one step. This is a local connection check; the next step separately verifies access from ChatGPT.
 
 A saved key is never read back into the form. The field clears on submission. For a returning profile, leave the field empty to use the saved key; enter a replacement only when details need to change. Connect uses the existing stop operation before replacing details on a running connection.
 
@@ -44,7 +44,7 @@ If a key cannot be saved, check this account's key storage before reconnecting. 
 
 ## 4. Add to ChatGPT
 
-The second three-card strip shows **Settings → Connectors**, **Add Farol: name, Tunnel, ID**, and **Test in ChatGPT**. Select a card to open its step-by-step instructions; the instructions stay open until you close them. Choose **Open ChatGPT Apps**, then open **Settings → Apps → Create** in ChatGPT and enter:
+The second three-card strip shows **Settings → Connectors**, **Enter your app details**, and **Test in ChatGPT**. Select a card to open its step-by-step instructions; the instructions stay open until you close them. Choose **Open ChatGPT Apps**, then open **Settings → Apps → Create** in ChatGPT and enter:
 
 | Field      | Value                                         |
 | ---------- | --------------------------------------------- |
@@ -58,31 +58,22 @@ Return to Farol and choose **Test in ChatGPT** once. Farol selects the exact app
 
 **✓ Everything works** means ChatGPT used Farol, reached this Mac and verified access to the approved workspace. The existing bounded check lists the approved root and verifies a receipt; it does **not** read a file's contents or prove that a README was read. A model's reply alone, a saved app name or a local connection is insufficient.
 
-Choose **Start using Farol** when all four steps have current checks. This opens Home. Home shows **Finish setup** until the four checks are current. Once ready, it shows connection status, with **Check local connection** under **Connection details**, any items needing attention and the latest activity with **Show all**.
+Choose **Start using Farol** when all four steps have current checks. This opens Home. Home shows **Finish setup** until the four checks are current. Once ready, it shows connection status with **Connection details**, any items needing attention and the latest activity with **Show all**.
 
-After setup is complete, ordinary restarts and updates restore the local connection without sending another ChatGPT verification message. Home and the sidebar remember the saved ChatGPT setup. Without a current transport observation they show a neutral completed state; a recent transport observation can show **Tunnel connected**. Only a current attachment check says **ChatGPT can reach this Mac**. A real connection failure or an unconfirmed operation still needs attention. **Check local connection** asks only about the connection on this Mac; **Test connection** in ChatGPT remains an optional, explicit diagnostic. Saved setup never grants current file or command access.
+After setup is complete, ordinary restarts and updates restore the local connection without sending another ChatGPT verification message. Home and the sidebar remember the saved ChatGPT setup. While the tunnel runs they show **Connected**. Only a current attachment check says **ChatGPT can reach this Mac**. A real connection failure or an unconfirmed operation still needs attention. **Check local connection**, under **Connection details** on Home, checks the local connection; **Ping** in the ChatGPT toolbar remains an optional, explicit diagnostic. Saved setup never grants current file or command access.
 
 The sidebar stays visible on every page, including Setup. Use **Collapse sidebar** or **Expand sidebar** (⌃⌘S, also in the View menu) to switch between icons and labels. Farol remembers this choice. Narrow windows show the icon rail automatically and restore labels when widened. The renderer matches the native browser placement: 62 px collapsed, 58 px at compact widths (850 px and below), and 214 px expanded. Hover an icon for its name and state. Settings has its own **General**, **Appearance** and **Keyboard shortcuts** section list inside the page. Activity filters stay inside Activity.
 
 ## Chat conversations
 
-Open **ChatGPT**, then choose **Chat conversations** in its toolbar. To start
-with a typed message, choose **Check account**, review the signed-in account in
-ChatGPT, and choose **Use this account and send** only for the account you intend
-to use. A workspace-backed conversation requires a verified workspace with
-read-only access: choose a text file, review its metadata, inspect and confirm
-the account, then explicitly send. Opening this sheet never reads a file or
-sends a message. If an outcome is unconfirmed, do not submit it again.
-
-The same sheet offers **Load saved answers** for retained answers from an earlier
-app session and **Stored replies** for recovery copies. These readers load only
-on explicit action; saved answers cannot be continued here. Chat conversations
-belong to the ChatGPT area and remain separate from Settings.
+No button or menu item opens the **Chat conversations** sheet at present, so a
+conversation with a typed message, saved answers and stored replies cannot be
+reached from the window.
 
 ## Settings and support
 
 **Settings → General** has the Setup status card and **Open Setup**, **Install updates automatically**, **Version**, **Check for updates**, **Update recovery…** for a recorded update, and **Save support file…**. Appearance and Keyboard shortcuts remain separate pages. Workspace access, commands and connection setup belong in Setup.
 
-If an action's result is unconfirmed, choose **Review unresolved actions** in the sidebar to open **Unresolved actions**. This control appears only while something is unresolved. Inspect the original action and use **Refresh status** to observe available evidence. Existing workspace edits also offer **Observe existing edit** and, after review, **Record result delivery**; other actions do not gain operation readback from refreshing. Refresh, navigation and reopening a page do not repeat it or turn uncertainty into success. Do not re-enter the key, rerun the ChatGPT test or change the connection to obtain a green status while an earlier action remains unconfirmed.
+If an action's result is unconfirmed, choose **Review unresolved actions** in the sidebar to open **Unresolved actions**. This control appears only while something is unresolved. Inspect the original action and use **Refresh status** to observe available evidence. Existing workspace edits also offer **Observe existing edit** and, after review, **Record result delivery**; other actions do not gain operation readback from refreshing. Refresh, navigation and reopening a page do not repeat it or turn uncertainty into success. Do not re-enter the key, rerun the ChatGPT test or change the connection to obtain a green status while an earlier action remains unconfirmed. The one exception is the Stop: you may press **Disconnect** or **Cancel** while other results are unconfirmed, and after a Stop that could not be confirmed you may press **Disconnect** again.
 
 For support, save a support file from General and attach it to a GitHub issue. The export excludes messages, keys and file contents.

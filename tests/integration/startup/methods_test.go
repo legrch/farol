@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/rand"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,10 +14,11 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/legrch/farol/boot"
-	launchcommand "github.com/legrch/farol/modules/computer/command/launch"
-	shellinfra "github.com/legrch/farol/modules/computer/infra/shell"
-	"github.com/legrch/farol/modules/task/desktop/delegation"
+	"github.com/legrch/farol/apps/engine/boot"
+	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/command/launch"
+	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
+	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/profile"
 )
 
@@ -87,7 +89,16 @@ func launchFixture(t *testing.T, mutations bool) nativeLaunch {
 	}
 }
 
-func registeredMethods(t *testing.T, launch nativeLaunch) []string {
+// pollingLanes are the lanes of the reads that wait long, in every startup graph.
+var pollingLanes = map[string]envelope.Lane{
+	"chat.browser.next":               {Name: "browser", Body: "BrowserNext"},
+	"computer.settings.document.next": {Name: "settings", Body: "SettingsDocumentNext"},
+	"computer.connector.health":       {Name: "health", Body: "ComputerConnectorHealthRequest"},
+}
+
+// registeredMethods composes the launch's runtime and returns the sorted names
+// of its methods with the lanes they carry after the runtime's own wrapping.
+func registeredMethods(t *testing.T, launch nativeLaunch) ([]string, map[string]envelope.Lane) {
 	t.Helper()
 	runtime, err := boot.NewNativeRuntime(context.Background(), launch, "startup-methods")
 	if err != nil {
@@ -102,15 +113,18 @@ func registeredMethods(t *testing.T, launch nativeLaunch) []string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	names := make([]string, 0, len(methods))
+	names, lanes := make([]string, 0, len(methods)), make(map[string]envelope.Lane)
 	for name, method := range methods {
 		if method.Handle == nil {
 			t.Fatalf("method %s has no handler after the runtime's own wrapping", name)
 		}
 		names = append(names, name)
+		if method.Lane != (envelope.Lane{}) {
+			lanes[name] = method.Lane
+		}
 	}
 	slices.Sort(names)
-	return names
+	return names, lanes
 }
 
 // stateful gives a launch the state directory the desktop always names, which
@@ -144,9 +158,12 @@ func TestRegisteredMethodSetMatchesTheGolden(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := registeredMethods(t, tc.launch(t))
+			got, lanes := registeredMethods(t, tc.launch(t))
 			if !slices.Equal(got, tc.want) {
 				t.Fatalf("registered method set changed\nwant:\n%s\ngot:\n%s", strings.Join(tc.want, "\n"), strings.Join(got, "\n"))
+			}
+			if !maps.Equal(lanes, pollingLanes) {
+				t.Fatalf("polling lanes = %v, want %v", lanes, pollingLanes)
 			}
 		})
 	}

@@ -6,11 +6,43 @@ import { afterEach, describe, it, expect } from "vitest";
 import {
   assertDeliveryPolicy,
   assertLinuxPolicy,
+  assertPortableGate,
   assertUnstablePolicy,
   graphCommands,
   readWorkflow,
   taskCommands,
 } from "../../tooling/delivery-policy.mjs";
+import { coreParts } from "../../tooling/core-test-plan.mjs";
+import { portableParts } from "../../tooling/portable-test-plan.mjs";
+
+const parts = Object.keys(coreParts);
+const coreJobs = parts.map((part) => `portable_core_${part}`);
+const linuxCoreJobs = parts.map((part) => `linux_dev_core_${part}`);
+// The same fault in every job that runs a part of the core gate.
+const inEveryCoreJob = (cases) =>
+  parts.flatMap((part) =>
+    cases.map(([name, mutate]) => [
+      `${name} (portable_core_${part})`,
+      (p, ...rest) => mutate(p.jobs[`portable_core_${part}`], p, part, ...rest),
+    ]),
+  );
+const coreRun = (job) =>
+  job.steps.find((step) => step.run?.startsWith("task test:core:"));
+const portableNumbers = Array.from({ length: portableParts }, (_, i) => i + 1);
+const portableJobs = portableNumbers.map((n) => `portable_tests_${n}`);
+const linuxPortableJobs = portableNumbers.map((n) => `linux_dev_portable_${n}`);
+// The same fault in every job that runs a part of the portable tests.
+const inEveryPortableJob = (cases) =>
+  portableNumbers.flatMap((number) =>
+    cases.map(([name, mutate]) => [
+      `${name} (portable_tests_${number})`,
+      (p, ...rest) =>
+        mutate(p.jobs[`portable_tests_${number}`], p, number, ...rest),
+    ]),
+  );
+const portableRun = (job) =>
+  job.steps.find((step) => step.run?.startsWith("task ci:portable:"));
+const scripts = JSON.parse(fs.readFileSync("package.json", "utf8")).scripts;
 
 const policy = JSON.parse(
   fs.readFileSync(".github/delivery-policy.json", "utf8"),
@@ -238,28 +270,69 @@ describe("on-demand Linux workflow", () => {
         l.permissions.contents = "write";
       },
     ],
+    ...linuxCoreJobs.flatMap((id) => [
+      [
+        `write-capable job (${id})`,
+        (l) => {
+          l.jobs[id].permissions = { contents: "write" };
+        },
+      ],
+      [
+        `Mac runner (${id})`,
+        (l) => {
+          l.jobs[id]["runs-on"] = "macos-26";
+        },
+      ],
+      [
+        `interpolated input (${id})`,
+        (l) => {
+          l.jobs[id].steps.at(-2).run = "task ${{ inputs.scope }}";
+        },
+      ],
+      [
+        `own command list (${id})`,
+        (l) => {
+          l.jobs[id].steps.at(-2).run = "go test ./...";
+        },
+      ],
+      [
+        `pull request check name (${id})`,
+        (l) => {
+          l.jobs[id].name = "portable_core";
+        },
+      ],
+      [
+        `dropped part (${id})`,
+        (l) => {
+          delete l.jobs[id];
+        },
+      ],
+    ]),
+    ...linuxPortableJobs.flatMap((id) => [
+      [
+        `dropped part (${id})`,
+        (l) => {
+          delete l.jobs[id];
+        },
+      ],
+      [
+        `own command list (${id})`,
+        (l) => {
+          l.jobs[id].steps.at(-3).run = "npm run test:cloud";
+        },
+      ],
+      [
+        `pull request check name (${id})`,
+        (l) => {
+          l.jobs[id].name = "portable";
+        },
+      ],
+    ]),
     [
-      "write-capable job",
+      "the portable scope without the static checks",
       (l) => {
-        l.jobs.linux_dev_core.permissions = { contents: "write" };
-      },
-    ],
-    [
-      "Mac runner",
-      (l) => {
-        l.jobs.linux_dev_core["runs-on"] = "macos-26";
-      },
-    ],
-    [
-      "interpolated input",
-      (l) => {
-        l.jobs.linux_dev_core.steps.at(-2).run = "task ${{ inputs.scope }}";
-      },
-    ],
-    [
-      "own command list",
-      (l) => {
-        l.jobs.linux_dev_core.steps.at(-2).run = "go test ./...";
+        l.jobs.linux_dev_checks.if =
+          "inputs.scope == 'all' || inputs.scope == 'checks'";
       },
     ],
     [
@@ -296,7 +369,9 @@ describe("on-demand Linux workflow", () => {
     [
       "secret use",
       (l) => {
-        l.jobs.linux_dev_portable.steps[3].env = { KEY: "${{ secrets.KEY }}" };
+        l.jobs.linux_dev_portable_1.steps[3].env = {
+          KEY: "${{ secrets.KEY }}",
+        };
       },
     ],
     [
@@ -312,15 +387,9 @@ describe("on-demand Linux workflow", () => {
       },
     ],
     [
-      "pull request check name",
-      (l) => {
-        l.jobs.linux_dev_core.name = "portable_core";
-      },
-    ],
-    [
       "no timeout",
       (l) => {
-        delete l.jobs.linux_dev_portable["timeout-minutes"];
+        delete l.jobs.linux_dev_portable_1["timeout-minutes"];
       },
     ],
     [
@@ -438,6 +507,42 @@ describe("dry unstable build workflow", () => {
       "unversioned action",
       (u) => {
         u.jobs.decide.steps[0].uses = "actions/checkout@v4";
+      },
+    ],
+    [
+      "no run of main left to warm the Linux downloads",
+      (u) => {
+        delete u.jobs.warm;
+      },
+    ],
+    [
+      "warm run of any branch",
+      (u) => {
+        u.jobs.warm.if = "github.repository == 'legrch/farol'";
+      },
+    ],
+    [
+      "a failed warm run that fails the unstable run",
+      (u) => {
+        delete u.jobs.warm["continue-on-error"];
+      },
+    ],
+    [
+      "write-capable warm job",
+      (u) => {
+        u.jobs.warm.permissions = { contents: "write" };
+      },
+    ],
+    [
+      "warm run of another revision",
+      (u) => {
+        u.jobs.warm.steps[0].with.ref = "refs/pull/1/merge";
+      },
+    ],
+    [
+      "warm run that does more than the setup",
+      (u) => {
+        u.jobs.warm.steps.push({ run: "task ci" });
       },
     ],
   ])("rejects drift: %s", (_name, mutate) => {
@@ -597,14 +702,49 @@ const reviewedBeforeSplit = [
     `${workflowGuard} node tests/e2e/deep-test-ipc-order.e2e.mjs`,
   ].map((command) => `darwin\t${command}`),
 ].sort();
-const allJobs = ["checks", "portable", "portable_core", "native"];
+// The second reviewed change: `portable` runs in parts. The static checks and
+// the secret scan that `npm run ci:cloud` and its task ran there again are left
+// to `checks`, so what is left of that command is `test:cloud`, divided by file.
+const wholeTests = `linux\t${ownerGuard} npm run test:cloud`;
+const reviewedNow = [...reviewedBeforeSplit];
+reviewedNow.splice(
+  reviewedNow.indexOf(`linux\t${ownerGuard} npm run ci:cloud`),
+  1,
+  wholeTests,
+);
+reviewedNow.splice(reviewedNow.indexOf("linux\t./scripts/scan-secrets.sh"), 1);
+reviewedNow.sort();
+// `portable`, `portable_core` and `required` only read results. Each part of the
+// tests runs its share, `--part=<number>/<parts>`, and each part of the core
+// gate `check-core.mjs --part=<name>`: exactly one run of every part stands for
+// the one whole run. tests/tooling/portable-parts.test.mjs and
+// tests/tooling/core-parts.test.mjs prove that the parts add up to it.
+const allJobs = ["checks", ...portableJobs, ...coreJobs, "native"];
+const wholeCore = `linux\t${ownerGuard} node tooling/check-core.mjs`;
 const checkGraph = (p, tf, su = setup) => {
   assertDeliveryPolicy(policy, p, release, su, tf);
-  expect(graphCommands(p, tf, allJobs)).toEqual(reviewedBeforeSplit);
+  const commands = graphCommands(p, tf, allJobs);
+  const core = commands.filter((line) => line.startsWith(wholeCore));
+  expect(core).toEqual(
+    parts.map((part) => `${wholeCore} --part=${part}`).sort(),
+  );
+  const tests = commands.filter((line) => line.startsWith(wholeTests));
+  expect(tests).toEqual(
+    portableNumbers.map((n) => `${wholeTests} -- --part=${n}/${portableParts}`),
+  );
+  expect(
+    [
+      ...commands.filter(
+        (line) => !core.includes(line) && !tests.includes(line),
+      ),
+      wholeCore,
+      wholeTests,
+    ].sort(),
+  ).toEqual(reviewedNow);
 };
 
 describe("parallel pull request graph", () => {
-  it("runs exactly the commands of the single-job graph, per platform", () => {
+  it("runs each command of the single-job graph once, per platform", () => {
     checkGraph(pr, taskfile);
   });
 
@@ -626,17 +766,206 @@ describe("parallel pull request graph", () => {
   });
 
   it("fits the observed split: core jobs bounded, no cache of results", () => {
-    expect(pr.jobs.portable_core["timeout-minutes"]).toBe(20);
+    for (const id of coreJobs) expect(pr.jobs[id]["timeout-minutes"]).toBe(25);
+    for (const id of portableJobs)
+      expect(pr.jobs[id]["timeout-minutes"]).toBe(20);
+    expect(pr.jobs.portable["timeout-minutes"]).toBe(2);
+    expect(pr.jobs.portable_core["timeout-minutes"]).toBe(2);
     expect(pr.jobs.native["timeout-minutes"]).toBe(25);
     expect(JSON.stringify(pr)).not.toMatch(/actions\/cache|upload-artifact/u);
   });
 
   it.each([
     ["drop a needs dependency", (p) => delete p.jobs.native.needs],
+    ...inEveryCoreJob([
+      ["drop a needs dependency", (job) => delete job.needs],
+      ["delete the clean-tree guard", (job) => job.steps.pop()],
+      [
+        "weaken the clean-tree guard",
+        (job) => (job.steps.at(-1).run = "git diff --check\n"),
+      ],
+      ["drop the part's task", (job) => (coreRun(job).run = "true")],
+      [
+        "run another part's task",
+        (job, _p, part) =>
+          (coreRun(job).run =
+            `task test:core:${parts.find((other) => other !== part)}`),
+      ],
+      [
+        "persist credentials",
+        (job) => (job.steps[0].with["persist-credentials"] = true),
+      ],
+      [
+        "A1 continue-on-error on the run step",
+        (job) => (coreRun(job)["continue-on-error"] = true),
+      ],
+      [
+        "A1 continue-on-error on the job",
+        (job) => (job["continue-on-error"] = true),
+      ],
+      ["A1 condition on the run step", (job) => (coreRun(job).if = "false")],
+      ["A1 matrix strategy", (job) => (job.strategy = { "fail-fast": false })],
+      ["A2 ref main", (job) => (job.steps[0].with.ref = "main")],
+      ["A2 conditional checkout", (job) => (job.steps[0].if = "false")],
+      [
+        "A2 checkout not first",
+        (job) => ([job.steps[0], job.steps[1]] = [job.steps[1], job.steps[0]]),
+      ],
+      [
+        "A2 checkout of another action version",
+        (job) => (job.steps[0].uses = "actions/checkout@" + "a".repeat(40)),
+      ],
+      [
+        "heavy job not skippable by classifier only",
+        (job) => (job.if = "true"),
+      ],
+      [
+        "R2-3 third-party action",
+        (job) =>
+          job.steps.splice(2, 0, { uses: "actions/cache@" + "a".repeat(40) }),
+      ],
+      ["R2-3 setup-ci missing", (job) => job.steps.splice(1, 1)],
+      ["R3-1 identity step removed", (job) => job.steps.splice(2, 1)],
+      [
+        "R3-1 identity step compares against another variable",
+        (job) =>
+          (job.steps[2].run =
+            'test "$(git rev-parse HEAD)" = "$GITHUB_BASE_REF"'),
+      ],
+      ["R3-3 timeout changed", (job) => (job["timeout-minutes"] = 60)],
+      [
+        "part without a job",
+        (_job, p, part) => delete p.jobs[`portable_core_${part}`],
+      ],
+      [
+        "aggregate does not wait for the part",
+        (_job, p, part) =>
+          (p.jobs.portable_core.needs = p.jobs.portable_core.needs.filter(
+            (id) => id !== `portable_core_${part}`,
+          )),
+      ],
+      [
+        "aggregate ignores the part's result",
+        (_job, p, part) =>
+          delete p.jobs.portable_core.steps[0].env[part.toUpperCase()],
+      ],
+      [
+        "aggregate does not test the part's result",
+        (_job, p, part) =>
+          (p.jobs.portable_core.steps[0].run =
+            p.jobs.portable_core.steps[0].run.replace(
+              `test "$${part.toUpperCase()}" = success\n`,
+              "",
+            )),
+      ],
+      [
+        "aggregate accepts a skipped part",
+        (_job, p, part) =>
+          (p.jobs.portable_core.steps[0].run =
+            p.jobs.portable_core.steps[0].run.replace(
+              `test "$${part.toUpperCase()}" = success`,
+              `test "$${part.toUpperCase()}" != failure`,
+            )),
+      ],
+      [
+        "drop the part's task from the Taskfile run",
+        (_job, _p, part, tf) => (tf.tasks[`test:core:${part}`].cmds = ["true"]),
+      ],
+      [
+        "narrow the part's task to macOS",
+        (_job, _p, part, tf) =>
+          (tf.tasks[`test:core:${part}`].platforms = ["darwin"]),
+      ],
+    ]),
+    ...inEveryPortableJob([
+      ["drop a needs dependency", (job) => delete job.needs],
+      ["delete the clean-tree guard", (job) => job.steps.pop()],
+      ["drop the part's task", (job) => (portableRun(job).run = "true")],
+      [
+        "run another part's task",
+        (job, _p, number) =>
+          (portableRun(job).run = `task ci:portable:${number === 1 ? 2 : 1}`),
+      ],
+      ["drop the failed-case print", (job) => job.steps.splice(-2, 1)],
+      [
+        "part without a job",
+        (_job, p, number) => delete p.jobs[`portable_tests_${number}`],
+      ],
+      [
+        "aggregate does not wait for the part",
+        (_job, p, number) =>
+          (p.jobs.portable.needs = p.jobs.portable.needs.filter(
+            (id) => id !== `portable_tests_${number}`,
+          )),
+      ],
+      [
+        "aggregate does not test the part's result",
+        (_job, p, number) =>
+          (p.jobs.portable.steps[0].run = p.jobs.portable.steps[0].run.replace(
+            `test "$TESTS_${number}" = success\n`,
+            "",
+          )),
+      ],
+      [
+        "aggregate accepts a skipped part",
+        (_job, p, number) =>
+          (p.jobs.portable.steps[0].run = p.jobs.portable.steps[0].run.replace(
+            `test "$TESTS_${number}" = success`,
+            `test "$TESTS_${number}" != failure`,
+          )),
+      ],
+      [
+        "drop the part's share from its task",
+        (_job, _p, number, tf) =>
+          (tf.tasks[`ci:portable:${number}`].cmds = tf.tasks[
+            `ci:portable:${number}`
+          ].cmds.filter((cmd) => !String(cmd).includes("--part="))),
+      ],
+      [
+        "drop the last command of the part's task",
+        (_job, _p, number, tf) => tf.tasks[`ci:portable:${number}`].cmds.pop(),
+      ],
+    ]),
     [
-      "drop a needs dependency (portable_core)",
-      (p) => delete p.jobs.portable_core.needs,
+      "portable aggregate skipped when a part failed",
+      (p) => (p.jobs.portable.if = "needs.changes.outputs.docs_only != 'true'"),
     ],
+    [
+      "portable aggregate with continue-on-error",
+      (p) => (p.jobs.portable["continue-on-error"] = true),
+    ],
+    [
+      "portable aggregate script appended with exit 0",
+      (p) => (p.jobs.portable.steps[0].run += "exit 0\n"),
+    ],
+    ["portable aggregate removed", (p) => delete p.jobs.portable],
+    ["aggregate never runs", (p) => (p.jobs.portable_core.if = "false")],
+    [
+      "aggregate skipped when a part failed",
+      (p) =>
+        (p.jobs.portable_core.if = "needs.changes.outputs.docs_only != 'true'"),
+    ],
+    [
+      "aggregate that runs on docs-only changes",
+      (p) => (p.jobs.portable_core.if = "always()"),
+    ],
+    [
+      "aggregate with continue-on-error",
+      (p) => (p.jobs.portable_core["continue-on-error"] = true),
+    ],
+    [
+      "aggregate step with continue-on-error",
+      (p) => (p.jobs.portable_core.steps[0]["continue-on-error"] = true),
+    ],
+    [
+      "aggregate step disabled",
+      (p) => (p.jobs.portable_core.steps[0].if = "false"),
+    ],
+    [
+      "aggregate script appended with exit 0",
+      (p) => (p.jobs.portable_core.steps[0].run += "exit 0\n"),
+    ],
+    ["aggregate removed", (p) => delete p.jobs.portable_core],
     [
       "swap macos-26 for ubuntu on native",
       (p) => (p.jobs.native["runs-on"] = "ubuntu-24.04"),
@@ -664,11 +993,7 @@ describe("parallel pull request graph", () => {
     ],
     [
       "delete the portable clean-tree guard",
-      (p) => p.jobs.portable.steps.pop(),
-    ],
-    [
-      "delete the portable_core clean-tree guard",
-      (p) => p.jobs.portable_core.steps.pop(),
+      (p) => p.jobs.portable_tests_1.steps.pop(),
     ],
     ["delete the native clean-tree guard", (p) => p.jobs.native.steps.pop()],
     ["delete the checks clean-tree guard", (p) => p.jobs.checks.steps.pop()],
@@ -751,24 +1076,9 @@ describe("parallel pull request graph", () => {
       },
     ],
     [
-      "drop test:core from portable_core",
-      (p) => {
-        p.jobs.portable_core.steps.find((s) => s.run === "task test:core").run =
-          "true";
-      },
-    ],
-    [
       "run the full ci:cloud in portable (duplicate core)",
       (p) => {
-        p.jobs.portable.steps.find(
-          (s) => s.run === "task ci:cloud:portable",
-        ).run = "task ci:cloud";
-      },
-    ],
-    [
-      "persist credentials",
-      (p) => {
-        p.jobs.portable_core.steps[0].with["persist-credentials"] = true;
+        portableRun(p.jobs.portable_tests_1).run = "task ci:cloud";
       },
     ],
     [
@@ -793,13 +1103,6 @@ describe("parallel pull request graph", () => {
       (p) => (p.jobs.required["continue-on-error"] = true),
     ],
     [
-      "A1 continue-on-error on a heavy job run step",
-      (p) =>
-        (p.jobs.portable_core.steps.find((s) => s.run === "task test:core")[
-          "continue-on-error"
-        ] = true),
-    ],
-    [
       "A1 continue-on-error on a heavy job",
       (p) => (p.jobs.native["continue-on-error"] = true),
     ],
@@ -816,27 +1119,17 @@ describe("parallel pull request graph", () => {
       (p) => (p.jobs.required.steps[0].shell = "bash --noprofile --norc {0}"),
     ],
     [
-      "A1 condition on a heavy run step",
-      (p) =>
-        (p.jobs.portable_core.steps.find((s) => s.run === "task test:core").if =
-          "false"),
-    ],
-    [
       "A1 matrix strategy on a heavy job",
-      (p) => (p.jobs.portable.strategy = { "fail-fast": false }),
+      (p) => (p.jobs.portable_tests_1.strategy = { "fail-fast": false }),
     ],
     // A2: heavy jobs are bound to the candidate.
-    [
-      "A2 ref main on portable_core",
-      (p) => (p.jobs.portable_core.steps[0].with.ref = "main"),
-    ],
     [
       "A2 ref main on native",
       (p) => (p.jobs.native.steps[0].with.ref = "main"),
     ],
     [
       "A2 repository on a checkout",
-      (p) => (p.jobs.portable.steps[0].with.repository = "other/farol"),
+      (p) => (p.jobs.portable_tests_1.steps[0].with.repository = "other/farol"),
     ],
     [
       "A2 path on a checkout",
@@ -851,10 +1144,6 @@ describe("parallel pull request graph", () => {
       (p) => (p.jobs.checks.steps[0].with["sparse-checkout"] = "docs"),
     ],
     [
-      "A2 conditional checkout",
-      (p) => (p.jobs.portable_core.steps[0].if = "false"),
-    ],
-    [
       "A2 second checkout",
       (p) =>
         p.jobs.native.steps.splice(
@@ -864,25 +1153,12 @@ describe("parallel pull request graph", () => {
         ),
     ],
     [
-      "A2 checkout not first",
-      (p) => {
-        const steps = p.jobs.portable_core.steps;
-        [steps[0], steps[1]] = [steps[1], steps[0]];
-      },
-    ],
-    [
-      "A2 checkout of another action version",
-      (p) =>
-        (p.jobs.portable_core.steps[0].uses =
-          "actions/checkout@" + "a".repeat(40)),
-    ],
-    [
       "A2 continue-on-error on the checkout",
       (p) => (p.jobs.native.steps[0]["continue-on-error"] = true),
     ],
     [
       "A2 shallow checkout",
-      (p) => (p.jobs.portable.steps[0].with["fetch-depth"] = 1),
+      (p) => (p.jobs.portable_tests_1.steps[0].with["fetch-depth"] = 1),
     ],
     // A3: Task execution modifiers the expansion does not model.
     [
@@ -941,10 +1217,6 @@ describe("parallel pull request graph", () => {
       },
     ],
     ["required not always", (p) => (p.jobs.required.if = "success()")],
-    [
-      "heavy job not skippable by classifier only",
-      (p) => (p.jobs.portable_core.if = "true"),
-    ],
     [
       "new job outside the graph",
       (p) => (p.jobs.extra = structuredClone(p.jobs.checks)),
@@ -1071,33 +1343,18 @@ describe("parallel pull request graph", () => {
       },
     ],
     [
-      "R2-3 third-party action in a heavy job",
-      (p) =>
-        p.jobs.portable_core.steps.splice(2, 0, {
-          uses: "actions/cache@" + "a".repeat(40),
-        }),
-    ],
-    [
       "R2-3 third-party action at the end of a heavy job",
       (p) => p.jobs.native.steps.push({ uses: "evil/action@v1" }),
     ],
     [
       "R2-3 setup-ci input added to a portable job",
-      (p) => (p.jobs.portable.steps[1].with = { native: "true" }),
+      (p) => (p.jobs.portable_tests_1.steps[1].with = { native: "true" }),
     ],
     [
       "R2-3 setup-ci input default changed",
       (_p, _tf, su) => (su.inputs.native.default = "true"),
     ],
-    [
-      "R2-3 setup-ci missing from a heavy job",
-      (p) => p.jobs.portable_core.steps.splice(1, 1),
-    ],
     // R3-1: the working tree is the candidate before and after the workload.
-    [
-      "R3-1 identity step removed from portable_core",
-      (p) => p.jobs.portable_core.steps.splice(2, 1),
-    ],
     [
       "R3-1 identity step removed from checks",
       (p) => p.jobs.checks.steps.splice(2, 1),
@@ -1109,7 +1366,7 @@ describe("parallel pull request graph", () => {
     [
       "R3-1 identity step moved after the workload",
       (p) => {
-        const steps = p.jobs.portable.steps;
+        const steps = p.jobs.portable_tests_1.steps;
         const [identity] = steps.splice(2, 1);
         steps.splice(steps.length - 1, 0, identity);
       },
@@ -1117,12 +1374,6 @@ describe("parallel pull request graph", () => {
     [
       "R3-1 identity step weakened to non-empty",
       (p) => (p.jobs.native.steps[2].run = 'test -n "$(git rev-parse HEAD)"'),
-    ],
-    [
-      "R3-1 identity step compares against another variable",
-      (p) =>
-        (p.jobs.portable_core.steps[2].run =
-          'test "$(git rev-parse HEAD)" = "$GITHUB_BASE_REF"'),
     ],
     [
       "R3-1 identity step made conditional",
@@ -1162,7 +1413,7 @@ describe("parallel pull request graph", () => {
     [
       "R3-2 failure print moved directly after setup in portable",
       (p) => {
-        const steps = p.jobs.portable.steps;
+        const steps = p.jobs.portable_tests_1.steps;
         const index = steps.findIndex((s) => s.if === "failure()");
         steps.splice(2, 0, ...steps.splice(index, 1));
       },
@@ -1170,7 +1421,7 @@ describe("parallel pull request graph", () => {
     [
       "R3-2 failure print moved after identity in portable",
       (p) => {
-        const steps = p.jobs.portable.steps;
+        const steps = p.jobs.portable_tests_1.steps;
         const index = steps.findIndex((s) => s.if === "failure()");
         steps.splice(3, 0, ...steps.splice(index, 1));
       },
@@ -1197,8 +1448,40 @@ describe("parallel pull request graph", () => {
       (p) => (p.jobs.native.steps[3].name = "Run something else"),
     ],
     [
-      "R3-3 timeout changed",
+      "R3-3 aggregate timeout changed",
       (p) => (p.jobs.portable_core["timeout-minutes"] = 60),
+    ],
+    // Downloads are saved by runs of main only.
+    [
+      "cache saved by every run",
+      (_p, _tf, su) =>
+        delete su.runs.steps.find((step) =>
+          step.uses?.startsWith("actions/cache/save@"),
+        ).if,
+    ],
+    [
+      "combined cache action that saves in every run",
+      (_p, _tf, su) => {
+        const step = su.runs.steps.find((item) => item.id === "go-modules");
+        step.uses = step.uses.replace("cache/restore@", "cache@");
+      },
+    ],
+    [
+      "setup-node saving the npm cache itself",
+      (_p, _tf, su) => (su.runs.steps[0].with.cache = "npm"),
+    ],
+    [
+      "build output in a saved cache",
+      (_p, _tf, su) =>
+        (su.runs.steps.find((step) =>
+          step.uses?.startsWith("actions/cache/save@"),
+        ).with.path = "~/.cache/go-build"),
+    ],
+    [
+      "build output in a restored cache",
+      (_p, _tf, su) =>
+        (su.runs.steps.find((step) => step.id === "go-modules").with.path =
+          "~/.cache/go-build"),
     ],
     [
       "R3-3 checks step name changed",
@@ -1321,9 +1604,110 @@ describe("required gate script matrix", () => {
   });
 });
 
+describe.each([
+  ["portable", portableNumbers.map((n) => `TESTS_${n}`)],
+  ["portable_core", parts.map((part) => part.toUpperCase())],
+])("aggregate script of %s", (id, variables) => {
+  const script = pr.jobs[id].steps[0].run;
+  const keys = ["CHANGES", ...variables];
+  const green = Object.fromEntries(keys.map((key) => [key, "success"]));
+  const run = (env) =>
+    spawnSync("bash", ["-e", "-c", script], {
+      env: { PATH: process.env.PATH, ...env },
+      encoding: "utf8",
+    }).status;
+
+  it("exits zero only when the change check and every part succeeded", () => {
+    expect(run(green)).toBe(0);
+    for (const key of keys)
+      for (const value of ["failure", "cancelled", "skipped", "", undefined]) {
+        const env = { ...green };
+        if (value === undefined) delete env[key];
+        else env[key] = value;
+        const status = run(env);
+        expect(Number.isInteger(status), `${key}=${value}`).toBe(true);
+        expect(status, `${key}=${value}`).not.toBe(0);
+      }
+  });
+});
+
+// `portable` leaves the static checks and the secret scan to `checks`. This
+// holds the two together, apart from the pinned copies of the jobs: the pins
+// could be changed along with the workflow.
+describe("what portable leaves to checks", () => {
+  const holds = (p) => assertPortableGate(policy, p, setup, taskfile, scripts);
+  const work = (p) =>
+    p.jobs.checks.steps.find((step) => step.run?.includes("scan:secrets"));
+
+  it("is run by checks or by a part of portable, the whole of it", () => {
+    expect(() => holds(pr)).not.toThrow();
+  });
+
+  it.each([
+    "npm run typecheck",
+    "npm run lint",
+    "npm run format:check",
+    "npm run architecture",
+    "npm run runtime:check",
+    "npm run docs:check",
+    "task scan:secrets",
+  ])("turns red when checks no longer runs %s", (command) => {
+    const p = structuredClone(pr);
+    const step = work(p);
+    expect(step.run).toContain(`${command}\n`);
+    step.run = step.run.replace(`${command}\n`, "");
+    expect(() => holds(p)).toThrow(/no required job runs/u);
+  });
+
+  it.each([
+    ["is conditional", (p) => (p.jobs.checks.if = "false")],
+    [
+      "is not waited for",
+      (p) =>
+        (p.jobs.required.needs = p.jobs.required.needs.filter(
+          (id) => id !== "checks",
+        )),
+    ],
+    [
+      "is not tested",
+      (p) =>
+        (p.jobs.required.steps[0].run = p.jobs.required.steps[0].run.replace(
+          'test "$CHECKS" = success\n',
+          "",
+        )),
+    ],
+  ])("turns red when checks %s", (_name, mutate) => {
+    const p = structuredClone(pr);
+    mutate(p);
+    expect(() => holds(p)).toThrow();
+  });
+
+  it("turns red when checks leaves the required names", () => {
+    const names = policy.requiredChecks.filter((id) => id !== "checks");
+    expect(() =>
+      assertPortableGate(
+        { ...policy, requiredChecks: names },
+        pr,
+        setup,
+        taskfile,
+        scripts,
+      ),
+    ).toThrow(/checks is required/u);
+  });
+
+  it("turns red when ci:cloud gains a step that no job runs", () => {
+    expect(() =>
+      assertPortableGate(policy, pr, setup, taskfile, {
+        ...scripts,
+        "ci:cloud": `${scripts["ci:cloud"]} && npm run another:check`,
+      }),
+    ).toThrow(/no required job runs/u);
+  });
+});
+
 describe("candidate identity checks in real bash and git", () => {
-  const identity = pr.jobs.portable.steps[2];
-  const guard = pr.jobs.portable.steps.at(-1);
+  const identity = pr.jobs.portable_tests_1.steps[2];
+  const guard = pr.jobs.portable_tests_1.steps.at(-1);
   const sh = (cwd, script, env) =>
     spawnSync("bash", ["-e", "-c", script], {
       cwd,

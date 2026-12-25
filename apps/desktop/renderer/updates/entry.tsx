@@ -3,9 +3,10 @@ import {
   automaticUpdateAvailable,
   automaticUpdateEnabled,
   confirmedRestartAllowed,
+  installClearsHold,
   updateCheckAllowed,
 } from "../../../../src/ui/renderer/update-eligibility";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { WindowController } from "../../../../src/ui/renderer/controller";
 import type { UpdatesOwnerAPI } from "./contract";
@@ -16,13 +17,14 @@ import {
   type UpdatesState,
 } from "./contract";
 import { updateVersionLabel } from "../../../../src/ui/renderer/update-eligibility";
+import { keepFocus } from "../focus";
 import type { UpdatesProjection } from "./contract";
 import {
   UpdateDownloadProgress,
   updateDownloadMessage,
 } from "../../../../src/ui/renderer/download";
 import {
-  updateBlockMessage,
+  updateHoldMessage,
   updateResultMessage,
 } from "../../../../src/ui/update-block-message";
 import { updateOutcomeUnresolved } from "../../../../src/modules/release/contract/installed";
@@ -75,6 +77,8 @@ export function attachUpdatesOwner(
 export function UpdatesWindow({ api }: { api: UpdatesAPI }) {
   const [state, setState] = useState<UpdatesState>({ status: "unavailable" });
   const [restartWaitSeconds, setRestartWaitSeconds] = useState(0);
+  const frame = useRef<HTMLElement>(null);
+  useEffect(() => keepFocus(frame.current!), []);
   useEffect(() => {
     let active = true;
     let revision = 0;
@@ -126,29 +130,32 @@ export function UpdatesWindow({ api }: { api: UpdatesAPI }) {
   const release = update?.phase === "available" || update?.phase === "ready";
   const title = !update
     ? "Updates unavailable"
-    : projection?.outcome === "unknown"
-      ? "Update status unconfirmed"
-      : update.phase === "available"
-        ? "A new version is available"
-        : update.phase === "ready"
-          ? "Ready to install"
-          : update.phase === "checking"
-            ? "Checking for updates"
-            : update.phase === "downloading"
-              ? "Downloading update"
-              : update.phase === "applying"
-                ? "Restarting to update"
-                : update.phase === "recovery"
-                  ? "Update needs recovery"
-                  : update.phase === "failed"
-                    ? "The update did not finish"
-                    : update.phase === "unavailable"
-                      ? "Updates unavailable"
-                      : update.phase === "idle" && update.checkedAt !== null
-                        ? "You’re up to date"
-                        : "Farol Updates";
+    : update.phase === "failed" && updateOutcomeUnresolved(update.code)
+      ? "Update result not confirmed"
+      : projection?.outcome === "unknown"
+        ? "Update status unconfirmed"
+        : update.phase === "available"
+          ? "A new version is available"
+          : update.phase === "ready"
+            ? "Ready to install"
+            : update.phase === "checking"
+              ? "Checking for updates"
+              : update.phase === "downloading"
+                ? "Downloading update"
+                : update.phase === "applying"
+                  ? "Restarting to update"
+                  : update.phase === "recovery"
+                    ? "Update needs recovery"
+                    : update.phase === "failed"
+                      ? "The update did not finish"
+                      : update.phase === "unavailable"
+                        ? "Updates unavailable"
+                        : update.phase === "idle" && update.checkedAt !== null
+                          ? "You’re up to date"
+                          : "Farol Updates";
   return (
     <main
+      ref={frame}
       className="desktop native-updates"
       data-theme="system"
       aria-label="Farol Updates"
@@ -175,6 +182,7 @@ export function UpdatesWindow({ api }: { api: UpdatesAPI }) {
               "failed",
               update.recoveryRequired,
               update.code,
+              update.retryAt,
             )}
           </p>
         ) : update.phase === "unavailable" ? (
@@ -222,9 +230,18 @@ export function UpdatesWindow({ api }: { api: UpdatesAPI }) {
           <p className="update-notes">{update.notes}</p>
         </details>
       )}
-      {update && "blockedBy" in update && update.blockedBy && (
-        <p role="status">{updateBlockMessage(update.blockedBy)}</p>
-      )}
+      {/* Install and Relaunch closes tabs and drafts itself, nothing else. */}
+      {update &&
+        "blockedBy" in update &&
+        update.blockedBy &&
+        !installClearsHold(update) && (
+          <p role="status">
+            {updateHoldMessage(
+              update.blockedBy,
+              update.phase === "ready" && update.installsByItself,
+            )}
+          </p>
+        )}
       {projection && (
         <div className="automatic-update-choice">
           <label>

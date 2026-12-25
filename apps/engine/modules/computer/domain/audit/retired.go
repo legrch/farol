@@ -1,0 +1,36 @@
+package audit
+
+// retiredList holds the codes earlier builds recorded and the vocabulary has
+// since lost. No new row takes one; a stored line that has one is still read.
+const retiredList = `
+CHAT_CHECKPOINT_CAPACITY CHAT_CHECKPOINT_CONFLICT CHAT_CHECKPOINT_INVALID
+CHAT_CHECKPOINT_PUBLICATION_UNKNOWN CHAT_CHECKPOINT_PUBLISH_REFUSED
+CHAT_CHECKPOINT_SUMMARY_FAILED CHAT_CHECKPOINT_UNAVAILABLE CHAT_CONTEXT_ESTIMATE_FAILED
+CHAT_CONTEXT_INCOMPLETE CHAT_CONTEXT_INVALID CHAT_CONTEXT_PAIRING
+CHAT_CONTEXT_REQUIRED_TOO_LARGE CHAT_CONTEXT_SOURCE_LIMIT CHAT_CONTEXT_STALE
+CHAT_LIFECYCLE_SOURCE_INCOMPLETE CHAT_RESPONSE_EVENT_INVALID FAROL_CALLER_RECEIPT_CROSSED
+FAROL_CONTINUATION_SELECTION_CONFLICT FAROL_GO_CALLER_RELAY_UNAVAILABLE
+FAROL_GO_FRAME_INVALID FAROL_GO_HANDLE_CROSSED FAROL_GO_HANDLE_MISSING
+FAROL_GO_LEGACY_EXECUTOR_DISABLED FAROL_GO_OUTCOME_UNKNOWN FAROL_GO_PREPARED_OWNER_CROSSED
+FAROL_GO_REQUEST_UNSUPPORTED FAROL_GO_SELECTION_CONFLICT FAROL_GO_THREAD_UNSETTLED
+FAROL_REASONING_INVALID FAROL_REASONING_UNSUPPORTED FRESH_START_SETTINGS_UNAVAILABLE
+ROUTE_B_STATE_ROOT_NOT_ABSOLUTE STARTUP_LEGACY_PREPARATION_ARCHIVE_INVALID
+STARTUP_LEGACY_PREPARATION_CHANGED STARTUP_LEGACY_PREPARATION_CONSUMED
+STARTUP_LEGACY_PREPARATION_SELECTION_CHANGED STARTUP_LEGACY_PREPARATION_SELECTION_INVALID
+chat_caller_cardinality_invalid chat_caller_cursor_invalid chat_caller_delivery_crossed
+chat_caller_delivery_gap chat_caller_delivery_lost chat_caller_handle_crossed
+chat_caller_output_crossed chat_caller_request_failed chat_caller_request_invalid
+chat_caller_response_context chat_caller_response_invalid chat_caller_transport_closed
+chat_computer_handle_invalid chat_computer_return_already_attempted
+chat_computer_return_crossed chat_computer_tool_invalid`
+
+var retiredCodes = set(retiredList)
+
+// readable reads a retired code of a stored line as unmapped, so that the line keeps
+// what it says happened.
+func readable(in object) object {
+	if code, ok := text(in["code"]); ok && retiredCodes[code] {
+		in["code"] = Marshal(unmapped)
+	}
+	return in
+}

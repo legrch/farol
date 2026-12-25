@@ -1,8 +1,9 @@
 // The primary startup steps that run once Quit is armed. A Quit can begin
 // between any two of them, so each owner is opened only after `proceed`, and
 // Quit's drain waits here for the step in flight before it collects owners.
-// Nothing here retries or cancels a step: a step in flight always runs to its
-// own end.
+// Nothing here retries or cancels a step, and Quit always waits for the one in
+// flight to settle. A step may itself end early once Quit begins, as the start of
+// the Go core does; see bridge/abandon.ts.
 
 export type Sequence = Readonly<{
   /** Between steps: throws once Quit has begun, which ends startup there. */

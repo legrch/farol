@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { vi } from "vitest";
 import { createConfigurationDeep } from "../../apps/desktop/configuration/deep";
+import { connectorCheckWorkspace } from "../../apps/desktop/connector/check";
 import type { OperationRecord } from "../../apps/desktop/bridge/operation";
 import { createOperationLedger } from "../../apps/desktop/chat/ledger";
 import { memoryLedger } from "./ledger";
@@ -55,12 +56,12 @@ export async function deepFixture() {
     recoveryReady: true,
     recoverable: [] as readonly OperationRecord[],
     pendingReadonly: null as object | null,
-    pendingAttachment: null as object | null,
     recoverableTask: null as object | null,
     connectorStart: null as Promise<void> | null,
     fenceAdmissible: true,
     runtimeUncertain: false,
-    conversationFailure: null as unknown,
+    directStart: null as object | null,
+    readonlyConversation: null as object | null,
     pageVisible: true,
     bindingCurrent: true,
     appName: "Farol" as string | null,
@@ -126,11 +127,12 @@ export async function deepFixture() {
   const admission = openAdmission({
     chatGptReadonlyTask: () => false,
     directChatStart: () => false,
-    chatGptAttachmentTask: () => false,
     workspaceEdit: () => false,
     codexAgent: () => false,
     hostCheck: () => false,
     connectorStart: () => false,
+    engineRestart: () => false,
+    engineDown: () => false,
   });
   const ledger = memoryLedger();
   const operationLedger = createOperationLedger(() => ledger.bridge);
@@ -159,7 +161,6 @@ export async function deepFixture() {
       state.recoverable = value;
     },
     pendingChatGptReadonlyTask: () => state.pendingReadonly,
-    pendingChatGptAttachmentTask: () => state.pendingAttachment,
     recoverableChatGptTask: () => state.recoverableTask,
     connectorStartInFlight: () => state.connectorStart,
     summaryFenceRecovery: () => null,
@@ -168,8 +169,8 @@ export async function deepFixture() {
     operationLedger,
     buildIdentity: { buildId: fixtureBuildId },
     configurationFailure: ((error: string) => ({ ok: false, error })) as never,
-    chatGptConversationAdmissionFailure: () =>
-      state.conversationFailure as never,
+    directChatStart: () => state.directStart,
+    goReadonlyConversation: () => state.readonlyConversation,
     currentSurfaceLayout: () => ({ pageVisible: state.pageVisible }),
     connectorRuntimeUncertain: (() => state.runtimeUncertain) as never,
     computerConnectorAdmission: (() => ({
@@ -177,7 +178,10 @@ export async function deepFixture() {
     })) as never,
     currentConnectorAttachment: (() => state.attachment) as never,
     selectedConnectorApp: (() => state.appName) as never,
-    connectorWorkspaceSelection: (() => state.workspaceSelection) as never,
+    connectorCheckWorkspace: (settings) =>
+      state.workspaceSelection === undefined
+        ? connectorCheckWorkspace(settings)
+        : state.workspaceSelection,
     connectorAppBindingCurrent: bindingCurrent,
   });
   const deep = createConfigurationDeep(ports);

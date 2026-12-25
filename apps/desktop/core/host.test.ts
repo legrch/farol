@@ -7,7 +7,7 @@ import {
   vi,
   type MockInstance,
 } from "vitest";
-import { desktopCoreArtifactRoot } from "../dev-core-layout.ts";
+import { desktopCoreArtifactRoot } from "./layout.ts";
 import {
   DesktopGoCore,
   startDesktopGoCore,
@@ -524,6 +524,27 @@ describe("normal Go host startup", () => {
     await host.close();
     expect(host.backendAvailable).toBe(false);
   });
+  it("tells the loss of its own backend", () => {
+    const f = transport();
+    const remove = vi.fn();
+    const onLost = vi.fn(() => remove);
+    Object.assign(f.client, { onLost });
+    const host = new DesktopGoCore(f.client, () => settings);
+    const listener = vi.fn();
+    expect(host.onLost(listener)).toBe(remove);
+    expect(onLost).toHaveBeenCalledExactlyOnceWith(listener);
+  });
+  it("tells how its own backend ended, also once it is closed", async () => {
+    const f = transport();
+    const remove = vi.fn();
+    const onEnded = vi.fn(() => remove);
+    Object.assign(f.client, { onEnded });
+    const host = new DesktopGoCore(f.client, () => settings);
+    await host.close();
+    const listener = vi.fn();
+    expect(host.onEnded(listener)).toBe(remove);
+    expect(onEnded).toHaveBeenCalledExactlyOnceWith(listener);
+  });
   it.each([
     { sourceDirty: true },
     { buildId: "1".repeat(64) },
@@ -663,6 +684,40 @@ describe("normal Go host startup", () => {
     const shown: unknown[] = [];
     host.documents.follow((state) => shown.push(state.error));
     expect(shown).toEqual(["SETTINGS_UNSAFE"]);
+    expect(selection.browser).toHaveBeenCalledTimes(1);
+    await host.close();
+  });
+
+  it("keeps the host over a change that the lost core left open", async () => {
+    const f = transport();
+    publishing(f, () => ({
+      data: {
+        status: "refused",
+        code: "SETTINGS_UNAVAILABLE",
+        state: { sequence: "1", served: "none", withheld: true },
+      },
+    }));
+    const unanswered = [{ kind: "remove", now: "n", input: "{}" }];
+    const host = await startDesktopGoCore({ ...selection, unanswered });
+    expect(f.request).toHaveBeenCalledWith(
+      "computer.settings.document.publish",
+      { unanswered },
+      expect.anything(),
+    );
+    await host.close();
+  });
+
+  // The document is shown as it stands: the Stop refuses the publication alone.
+  it("keeps the host over a publication that a Stop left unfinished refuses", async () => {
+    const f = transport();
+    publishing(f, () => ({
+      data: {
+        status: "refused",
+        code: "AUTHORITY_CHANGE_IN_PROGRESS",
+        state: { sequence: "1", served: "none" },
+      },
+    }));
+    const host = await startDesktopGoCore(selection);
     expect(selection.browser).toHaveBeenCalledTimes(1);
     await host.close();
   });
@@ -1041,6 +1096,26 @@ describe("normal Go host startup", () => {
     expect(start).not.toHaveBeenCalled();
   });
 
+  it("starts no process where the owner withholds it at the spawn", async () => {
+    let spawned = false;
+    start.mockImplementation(async (_deadline, native) => {
+      native!.profile.beforeSpawn();
+      spawned = true;
+      return transport().client;
+    });
+    const withheld = new Error("restart_withheld");
+    await expect(
+      startDesktopGoCore({
+        ...selection,
+        beforeSpawn: () => {
+          throw withheld;
+        },
+      }),
+    ).rejects.toBe(withheld);
+    expect(spawned).toBe(false);
+    expect(profileClose).toHaveBeenCalledOnce();
+  });
+
   it("publishes current settings before exposing the started host", async () => {
     const f = transport();
     start.mockImplementation(async (_deadline, native) => {
@@ -1111,6 +1186,19 @@ describe("normal Go host startup", () => {
     expect(withdraw).toHaveBeenCalledTimes(1);
     expect(f.close).toHaveBeenCalledTimes(1);
     expect(() => host.chat).toThrow("host_chat_unavailable");
+  });
+
+  it("withdraws the assignments of a lost engine at once, without a close", async () => {
+    const f = transport();
+    start.mockResolvedValue(f.client);
+    const connection = selection.browser(context);
+    const withdraw = vi.fn();
+    selection = { ...selection, browser: () => ({ ...connection, withdraw }) };
+    const host = await startDesktopGoCore(selection);
+    host.withdrawBrowser();
+    expect(withdraw).toHaveBeenCalledOnce();
+    expect(f.close).not.toHaveBeenCalled();
+    await host.close();
   });
 
   it("does not construct a browser after refused Go publication", async () => {
@@ -1187,6 +1275,40 @@ describe("the read-only ChatGPT task of the normal Go host", () => {
     });
     expect(start).not.toHaveBeenCalled();
   });
+
+  // Go knows a connector that began after the desktop's look, and refuses before
+  // it withdraws anything. Another refusal stays a failure of the publication.
+  it.each([
+    ["CONNECTOR_STOP_REQUIRED", true],
+    ["AUTHORITY_CHANGE_IN_PROGRESS", true],
+    ["SETTINGS_UNAVAILABLE", false],
+  ])(
+    "prepares nothing over a publication refused as %s",
+    async (code, told) => {
+      const f = transport((method, outcome) =>
+        method === methods[0]
+          ? {
+              ...outcome,
+              data: {
+                status: "refused",
+                code,
+                state: { sequence: "1", served: "none" },
+              },
+            }
+          : outcome,
+      );
+      const host = new DesktopGoCore(f.client, () => settings);
+      const asked = host.prepareReadonlyTask(picked);
+      if (told)
+        await expect(asked).resolves.toEqual({ status: "refused", code });
+      else
+        await expect(asked).rejects.toMatchObject({
+          state: "refused",
+          code: "computer_publication_failed",
+        });
+      expect(f.events).toEqual([methods[0]]);
+    },
+  );
 
   it.each(methods)(
     "does not replay or continue after unknown %s",
@@ -1321,6 +1443,110 @@ describe("normal host Go Settings mutation route", () => {
   });
 });
 
+// An engine that is gone: every poll that was out fails, no request is taken any
+// more, and the exit that is seen is a kill, not a clean one.
+it.each([
+  ["a crashed engine", null, null],
+  ["an exit nobody saw", "backend_terminal_unobserved", null],
+  ["a crashed engine whose view is stuck", null, "VIEW_STUCK"],
+  [
+    "an exit nobody saw, whose view is stuck too",
+    "backend_terminal_unobserved",
+    "VIEW_STUCK",
+  ],
+] as const)("releases the core of %s", async (_name, unseen, stuck) => {
+  const f = transport();
+  start.mockResolvedValueOnce(f.client);
+  const withdraw = vi.fn();
+  const view = stuck && new Error(stuck);
+  const dispose = vi.fn(() => {
+    if (view) throw view;
+  });
+  const connection = selection.browser(context);
+  const host = await startDesktopGoCore({
+    ...selection,
+    startupPurpose: "fresh",
+    previousHostDrainConfirmed: false,
+    browser: () => ({ ...connection, withdraw, dispose }),
+  });
+  await f.close.getMockImplementation()!();
+  f.request.mockRejectedValue(
+    new BridgeError("unavailable", "backend_unavailable"),
+  );
+  const failure = unseen && new BridgeError("unknown", unseen);
+  if (failure) f.closeAndObserve.mockRejectedValueOnce(failure);
+  else
+    f.closeAndObserve.mockResolvedValueOnce({
+      exitCode: null,
+      signal: "SIGKILL",
+      forced: false,
+    });
+  const released = host.discard();
+  // How the engine ended comes before a view that could not be destroyed.
+  if (failure ?? view) await expect(released).rejects.toBe(failure ?? view);
+  else {
+    await expect(released).resolves.toBeUndefined();
+    // The start's own cleanup ran to its end before it rejected the kill.
+    await expect(host.abortStartup()).rejects.toMatchObject({
+      code: "fresh_session_terminal_unconfirmed",
+    });
+  }
+  expect(withdraw).toHaveBeenCalledOnce();
+  expect(f.closeAndObserve).toHaveBeenCalledOnce();
+  expect(dispose).toHaveBeenCalledOnce();
+  expect(f.events).not.toContain("core.fresh.close");
+  expect(host.backendAvailable).toBe(false);
+  expect(() => host.chat).toThrow("host_chat_unavailable");
+});
+
+// A first publication that fails ends the start. The kill of an engine that
+// does not exit by itself must not turn its refusal into something else, and a
+// publication an engine that had died never got is no refusal.
+it.each([
+  [
+    "an engine that refused it",
+    false,
+    { state: "refused", code: "computer_publication_failed" },
+  ],
+  [
+    "an engine that had died",
+    true,
+    { state: "unknown", code: "fresh_session_terminal_unconfirmed" },
+  ],
+] as const)(
+  "says what ended a publication of %s",
+  async (_name, died, expected) => {
+    let gone = false;
+    const f = transport((method, outcome) => {
+      if (method !== methods[0]) return outcome;
+      gone = died;
+      throw died
+        ? new BridgeError("unavailable", "backend_unavailable")
+        : new BridgeError("refused", "publication_refused");
+    });
+    Object.defineProperty(f.client, "verifiedContext", {
+      get: () => {
+        if (gone) throw new BridgeError("unavailable", "backend_unavailable");
+        return context;
+      },
+    });
+    start.mockResolvedValueOnce(f.client);
+    f.closeAndObserve.mockResolvedValueOnce({
+      exitCode: null,
+      signal: "SIGKILL",
+      forced: true,
+    });
+    await expect(
+      startDesktopGoCore({
+        ...selection,
+        startupPurpose: "fresh",
+        previousHostDrainConfirmed: false,
+      }),
+    ).rejects.toMatchObject(expected);
+    expect(f.closeAndObserve).toHaveBeenCalledOnce();
+  },
+);
+
 // Fresh admission has its own current-session drain, never a previous ACK.
 it("starts a fresh session with the qualified mutation storage", async () => {
   const f = transport();
@@ -1342,6 +1568,33 @@ it("starts a fresh session with the qualified mutation storage", async () => {
   expect(f.closeAndObserve).toHaveBeenCalledOnce();
   expect(host.limitedSession).toBe(false);
 });
+
+it.each([
+  ["fresh", { "core.fresh.close": 16000 }],
+  [
+    undefined,
+    { "core.retirement.prepare": 16000, "core.retirement.ack": 1000 },
+  ],
+] as const)(
+  "keeps each call of the close within Quit's budget (%s)",
+  async (startupPurpose, limits) => {
+    const f = transport();
+    start.mockResolvedValue(f.client);
+    const host = await startDesktopGoCore({
+      ...selection,
+      ...(startupPurpose
+        ? { startupPurpose, previousHostDrainConfirmed: false }
+        : {}),
+    });
+    const now = vi.spyOn(Date, "now").mockReturnValue(1760000000000);
+    await host.close();
+    now.mockRestore();
+    for (const [method, limit] of Object.entries(limits))
+      expect(
+        f.request.mock.calls.find(([name]) => name === method)?.[2],
+      ).toMatchObject({ deadlineAtMillis: 1760000000000 + limit });
+  },
+);
 
 it("waits for the quiesced Settings poll before closing the fresh child pipe", async () => {
   const f = transport();

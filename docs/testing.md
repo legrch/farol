@@ -6,7 +6,7 @@ Activate the pinned local toolchain and use the verified source checkout. With
 already-cached modules, this bounded read-only contract test needs no provider:
 
 ```sh
-GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local go test -mod=readonly ./modules/computer/contracts/mutation -run '^TestMutationContractReadCannotDispatchOrAcknowledge$' -count=1 -v
+GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local go test -mod=readonly ./apps/engine/modules/computer/contracts/mutation -run '^TestMutationContractReadCannotDispatchOrAcknowledge$' -count=1 -v
 ```
 
 Record the actual source SHA/tree, command, platform and terminal result. This
@@ -62,7 +62,9 @@ downloads are disabled. Integration Vitest files run in serial groups of at most
 16 files, each with a five-minute deadline. This prevents the combined runtime of
 several compiler/native suites from exhausting one collection-wide deadline.
 Each suite has a declared deadline; suites run once in
-sequence, stopping on the first failure or unknown terminal. Cleanup observes the
+sequence, stopping on the first failure or unknown terminal. The cloud scope runs
+on after a red suite and still fails; it stops after an unknown terminal or a suite
+killed for its deadline. Cleanup observes the
 exact owned child and permits at most one bounded termination request. Unknown
 children remain recorded and must be reconciled before another native run.
 Catchable SIGINT/SIGTERM stops further issuance and uses that same bounded cleanup.

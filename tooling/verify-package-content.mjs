@@ -388,6 +388,12 @@ export async function verifyPackageContent({
     notices.includes("github.com/m-mizutani/masq v0.2.3 (Apache-2.0)"),
     "PACKAGE_MASQ_NOTICE_INVALID",
   );
+  requireValue(
+    notices.includes("connectrpc.com/connect/v2 v2.2.0 (Apache-2.0)") &&
+      notices.includes("github.com/legrch/netgex v1.12.0 (MIT)") &&
+      notices.includes("google.golang.org/protobuf v1.36.12 (BSD-3-Clause)"),
+    "PACKAGE_RPC_NOTICE_INVALID",
+  );
 
   const launcherPath = path.join(appPath, "Contents/MacOS/Farol");
   const launcherStat = await fs.lstat(launcherPath);

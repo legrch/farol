@@ -98,8 +98,8 @@ describe("the executable root Go architecture boundary", () => {
     });
     expect(valid.status).toBe(0);
     for (const target of [
-      "boot",
-      "modules/computer/contracts/workspace",
+      "apps/engine/boot",
+      "apps/engine/modules/computer/contracts/workspace",
       "pkg/ipc",
     ]) {
       denied(edge("cmd/dev", target), "GO_DEV_TOOL_DEPENDENCY");
@@ -124,58 +124,70 @@ describe("the executable root Go architecture boundary", () => {
     expect((JSON.parse(result.stdout) as Report).violations).toEqual([]);
   });
   it("lets only boot assemble components and use its containers", () => {
-    for (const from of ["boot", "boot/container"])
+    for (const from of ["apps/engine/boot", "apps/engine/boot/container"])
       expect(edge(from, "pkg/assembly").status, from).toBe(0);
     for (const from of [
-      "modules/chat/infra/client",
-      "modules/chat/desktop/turn",
-      "modules/chat/command/recovery",
+      "apps/engine/modules/chat/infra/client",
+      "apps/engine/modules/chat/desktop/turn",
+      "apps/engine/modules/chat/command/recovery",
       "pkg/limit",
-      "transport/desktop",
-      "transport/cli",
+      "pkg/server",
+      "pkg/pipe",
     ])
       denied(edge(from, "pkg/assembly"), "GO_ASSEMBLY_IMPORT");
-    expect(edge("boot", "boot/container").status).toBe(0);
-    denied(edge("cmd/farol", "boot/container"), "GO_CONTAINER_IMPORT");
+    expect(edge("apps/engine/boot", "apps/engine/boot/container").status).toBe(
+      0,
+    );
     denied(
-      edge("modules/chat/command/recovery", "boot/container"),
+      edge("apps/engine/cmd/farol", "apps/engine/boot/container"),
+      "GO_CONTAINER_IMPORT",
+    );
+    denied(
+      edge("apps/engine/cmd/farol", "apps/engine/boot/bind"),
+      "GO_CONTAINER_IMPORT",
+    );
+    denied(
+      edge(
+        "apps/engine/modules/chat/command/recovery",
+        "apps/engine/boot/container",
+      ),
       "GO_MODULE_TO_BOOT",
     );
     denied(
-      edge("transport/desktop", "boot/container"),
-      "GO_TRANSPORT_DEPENDENCY",
+      edge("pkg/server", "apps/engine/boot/container"),
+      "GO_KIT_DEPENDENCY",
     );
   });
   it("checks a representative K0 root without needing Go installed", () => {
     const result = check({
-      "cmd/farol/main.go": source(prefix + "boot"),
-      "boot/main.go": source(prefix + "transport/desktop"),
-      "transport/desktop/server.go": source(
-        prefix + "modules/task/contracts/task",
+      "apps/engine/cmd/farol/main.go": source(prefix + "apps/engine/boot"),
+      "apps/engine/boot/main.go": source(prefix + "pkg/server"),
+      "pkg/server/server.go": source(prefix + "pkg/ipc"),
+      "apps/engine/modules/task/contracts/task/contract.go": source(
+        prefix + "apps/engine/modules/task/app/services/task",
       ),
-      "modules/task/contracts/task/contract.go": source(
-        prefix + "modules/task/app/services/task",
+      "apps/engine/modules/task/app/services/task/create.go": source(
+        prefix + "apps/engine/modules/task/domain/task",
       ),
-      "modules/task/app/services/task/create.go": source(
-        prefix + "modules/task/domain/task",
+      "apps/engine/modules/task/domain/task/task.go": source("errors"),
+      "apps/engine/modules/task/infra/peer/computer/client.go": source(
+        prefix + "apps/engine/modules/computer/contracts/workspace",
       ),
-      "modules/task/domain/task/task.go": source("errors"),
-      "modules/task/infra/peer/computer/client.go": source(
-        prefix + "modules/computer/contracts/workspace",
+      "apps/engine/modules/computer/contracts/workspace/contract.go": source(
+        prefix + "apps/engine/kernel/domain/id",
       ),
-      "modules/computer/contracts/workspace/contract.go": source(
-        prefix + "pkg/kernel/domain/id",
-      ),
-      "pkg/kernel/domain/id/id.go": source(),
-      "pkg/kernel/app/port/clock/clock.go": source(
-        prefix + "pkg/kernel/domain/id",
+      "apps/engine/kernel/domain/id/id.go": source(),
+      "apps/engine/kernel/app/port/clock/clock.go": source(
+        prefix + "apps/engine/kernel/domain/id",
       ),
       "pkg/clock/clock.go": source("time"),
-      "modules/chat/infra/client/client.go": source("example.org/provider/sdk"),
-      "modules/release/infra/repos/release/repo.go": source("os"),
+      "apps/engine/modules/chat/infra/client/client.go": source(
+        "example.org/provider/sdk",
+      ),
+      "apps/engine/modules/release/infra/repos/release/repo.go": source("os"),
       "pkg/ipc/frame.go": source("io"),
       "gen/desktop/v1/types.go": source("encoding/json"),
-      "modules/task/domain/task/task_test.go": source("os"),
+      "apps/engine/modules/task/domain/task/task_test.go": source("os"),
     });
     expect(result.status, JSON.stringify(result.report)).toBe(0);
     expect(result.report.productionFiles).toBe(15);
@@ -184,66 +196,130 @@ describe("the executable root Go architecture boundary", () => {
 
   it("allows an independent contract adapter to delegate through context", () => {
     const result = check({
-      "modules/computer/contracts/workspace/contract.go": `package fixture\nimport ("context"; _ "${prefix}modules/computer/app/services/workspace")\n`,
-      "modules/computer/app/services/workspace/service.go": source("context"),
+      "apps/engine/modules/computer/contracts/workspace/contract.go": `package fixture\nimport ("context"; _ "${prefix}apps/engine/modules/computer/app/services/workspace")\n`,
+      "apps/engine/modules/computer/app/services/workspace/service.go":
+        source("context"),
     });
     expect(result.status, JSON.stringify(result.report)).toBe(0);
   });
 
   const allowed = [
-    ["modules/chat/domain/turn", "modules/chat/domain/id"],
-    ["modules/chat/domain/turn", "pkg/kernel/domain/id"],
-    ["modules/chat/app/services/turn", "modules/chat/app/port"],
-    ["modules/chat/app/services/turn", "modules/chat/app/ports/capability"],
-    ["modules/chat/infra/repos/turn", "modules/chat/app/ports/repo"],
-    ["modules/chat/app/services/turn", "modules/chat/app/capabilities/guard"],
-    ["modules/chat/app/capabilities/guard", "pkg/kernel/app/port/clock"],
-    ["modules/chat/infra/peer/task", "modules/task/contracts/task"],
-    ["modules/chat/contracts/turn", "pkg/kernel/domain/id"],
-    ["modules/chat/contracts/turn", "modules/chat/domain/turn"],
-    ["modules/chat/contracts/turn", "modules/chat/app/services/turn"],
-    ["pkg/kernel/app/port/clock", "pkg/kernel/domain/id"],
-    ["pkg/kernel/infra/peer", "pkg/kernel/app/port/clock"],
+    [
+      "apps/engine/modules/chat/domain/turn",
+      "apps/engine/modules/chat/domain/id",
+    ],
+    ["apps/engine/modules/chat/domain/turn", "apps/engine/kernel/domain/id"],
+    [
+      "apps/engine/modules/chat/app/services/turn",
+      "apps/engine/modules/chat/app/port",
+    ],
+    [
+      "apps/engine/modules/chat/app/services/turn",
+      "apps/engine/modules/chat/app/ports/capability",
+    ],
+    [
+      "apps/engine/modules/chat/infra/repos/turn",
+      "apps/engine/modules/chat/app/ports/repo",
+    ],
+    [
+      "apps/engine/modules/chat/app/services/turn",
+      "apps/engine/modules/chat/app/capabilities/guard",
+    ],
+    [
+      "apps/engine/modules/chat/app/capabilities/guard",
+      "apps/engine/kernel/app/port/clock",
+    ],
+    [
+      "apps/engine/modules/chat/infra/peer/task",
+      "apps/engine/modules/task/contracts/task",
+    ],
+    ["apps/engine/modules/chat/contracts/turn", "apps/engine/kernel/domain/id"],
+    [
+      "apps/engine/modules/chat/contracts/turn",
+      "apps/engine/modules/chat/domain/turn",
+    ],
+    [
+      "apps/engine/modules/chat/contracts/turn",
+      "apps/engine/modules/chat/app/services/turn",
+    ],
+    ["apps/engine/kernel/app/port/clock", "apps/engine/kernel/domain/id"],
+    ["apps/engine/kernel/infra/peer", "apps/engine/kernel/app/port/clock"],
     // ADR-0002 shared code: flat kits serve infrastructure, adapters and kits.
-    ["modules/chat/infra/client", "pkg/limit"],
-    ["modules/chat/infra/peer", "pkg/limit"],
-    ["transport/desktop", "pkg/limit"],
-    ["pkg/limit", "pkg/kernel/domain/digest"],
-    ["pkg/limit", "pkg/kernel/app/port/clock"],
+    ["apps/engine/modules/chat/infra/client", "pkg/limit"],
+    ["apps/engine/modules/chat/infra/peer", "pkg/limit"],
+    ["pkg/server", "pkg/limit"],
+    ["pkg/limit", "apps/engine/kernel/domain/digest"],
+    ["pkg/limit", "apps/engine/kernel/app/port/clock"],
     ["pkg/limit", "pkg/clock"],
     ["pkg/limit", "pkg/ipc"],
-    ["modules/chat/domain/turn", "pkg/kernel/domain/digest"],
-    ["modules/chat/contracts/turn", "pkg/kernel/domain/digest"],
+    [
+      "apps/engine/modules/chat/domain/turn",
+      "apps/engine/kernel/domain/digest",
+    ],
+    [
+      "apps/engine/modules/chat/contracts/turn",
+      "apps/engine/kernel/domain/digest",
+    ],
     // ADR-0002 module-owned desktop adapter.
-    ["modules/chat/desktop/turn", "modules/chat/contracts/turn"],
-    ["modules/chat/desktop/turn", "modules/chat/app/services/turn"],
-    ["modules/chat/desktop/turn", "modules/chat/domain/turn"],
-    ["modules/chat/desktop/turn", "pkg/kernel/domain/digest"],
-    ["modules/chat/desktop/turn", "pkg/limit"],
-    ["modules/chat/desktop/turn", "pkg/ipc"],
-    ["modules/chat/desktop/turn", "gen/desktop/v1"],
-    ["modules/chat/desktop/turn", "transport/desktop"],
-    ["boot", "modules/chat/desktop/turn"],
+    [
+      "apps/engine/modules/chat/desktop/turn",
+      "apps/engine/modules/chat/contracts/turn",
+    ],
+    [
+      "apps/engine/modules/chat/desktop/turn",
+      "apps/engine/modules/chat/app/services/turn",
+    ],
+    [
+      "apps/engine/modules/chat/desktop/turn",
+      "apps/engine/modules/chat/domain/turn",
+    ],
+    [
+      "apps/engine/modules/chat/desktop/turn",
+      "apps/engine/kernel/domain/digest",
+    ],
+    ["apps/engine/modules/chat/desktop/turn", "pkg/limit"],
+    ["apps/engine/modules/chat/desktop/turn", "pkg/ipc"],
+    ["apps/engine/modules/chat/desktop/turn", "gen/desktop/v1"],
+    ["apps/engine/modules/chat/desktop/turn", "pkg/server"],
+    ["apps/engine/boot", "apps/engine/modules/chat/desktop/turn"],
     // ADR-0003 module-owned command adapter: own contracts/app/domain, kernel
-    // domain/app, kits, pkg/ipc, the generated wire and transport/cli.
-    ["modules/chat/command/recovery", "modules/chat/contracts/turn"],
-    ["modules/chat/command/recovery", "modules/chat/app/services/turn"],
-    ["modules/chat/command/recovery", "modules/chat/app/port"],
-    ["modules/chat/command/recovery", "modules/chat/domain/turn"],
-    ["modules/chat/command/recovery", "pkg/kernel/domain/digest"],
-    ["modules/chat/command/recovery", "pkg/kernel/app/port/clock"],
-    ["modules/chat/command/recovery", "pkg/limit"],
-    ["modules/chat/command/recovery", "pkg/ipc"],
-    ["modules/chat/command/recovery", "gen/desktop/v1"],
-    ["modules/chat/command/recovery", "transport/cli"],
-    ["boot", "modules/chat/command/recovery"],
-    ["boot", "pkg/kernel/infra/peer"],
-    // ADR-0002 command-line adapter: boot and module command adapters
-    // (ADR-0003) import it; it imports kits and the kernel domain (and the
-    // standard library, checked separately below).
-    ["boot", "transport/cli"],
-    ["transport/cli", "pkg/limit"],
-    ["transport/cli", "pkg/kernel/domain/digest"],
+    // domain/app, kits, pkg/ipc, the generated wire and the command kit.
+    [
+      "apps/engine/modules/chat/command/recovery",
+      "apps/engine/modules/chat/contracts/turn",
+    ],
+    [
+      "apps/engine/modules/chat/command/recovery",
+      "apps/engine/modules/chat/app/services/turn",
+    ],
+    [
+      "apps/engine/modules/chat/command/recovery",
+      "apps/engine/modules/chat/app/port",
+    ],
+    [
+      "apps/engine/modules/chat/command/recovery",
+      "apps/engine/modules/chat/domain/turn",
+    ],
+    [
+      "apps/engine/modules/chat/command/recovery",
+      "apps/engine/kernel/domain/digest",
+    ],
+    [
+      "apps/engine/modules/chat/command/recovery",
+      "apps/engine/kernel/app/port/clock",
+    ],
+    ["apps/engine/modules/chat/command/recovery", "pkg/limit"],
+    ["apps/engine/modules/chat/command/recovery", "pkg/ipc"],
+    ["apps/engine/modules/chat/command/recovery", "gen/desktop/v1"],
+    ["apps/engine/modules/chat/command/recovery", "pkg/pipe"],
+    ["apps/engine/boot", "apps/engine/modules/chat/command/recovery"],
+    ["apps/engine/boot", "apps/engine/kernel/infra/peer"],
+    // The command kit: boot and module command adapters (ADR-0003) import it;
+    // it imports kits and the kernel domain (and the standard library, checked
+    // separately below).
+    ["apps/engine/boot", "pkg/pipe"],
+    ["pkg/pipe", "pkg/limit"],
+    ["pkg/pipe", "apps/engine/kernel/domain/digest"],
   ] as const;
   for (const [from, to] of allowed)
     it(`accepts ${from} -> ${to}`, () => {
@@ -253,342 +329,837 @@ describe("the executable root Go architecture boundary", () => {
 
   const forbidden = [
     [
-      "modules/chat/domain/turn",
-      "modules/chat/infra/client",
+      "apps/engine/modules/chat/domain/turn",
+      "apps/engine/modules/chat/infra/client",
       "GO_LAYER_DIRECTION",
     ],
     [
-      "modules/chat/domain/turn",
-      "pkg/kernel/app/port/clock",
+      "apps/engine/modules/chat/domain/turn",
+      "apps/engine/kernel/app/port/clock",
       "GO_LAYER_DIRECTION",
     ],
     [
-      "modules/chat/app/services/turn",
-      "modules/chat/infra/client",
+      "apps/engine/modules/chat/app/services/turn",
+      "apps/engine/modules/chat/infra/client",
       "GO_LAYER_DIRECTION",
     ],
     [
-      "modules/chat/app/services/turn",
-      "transport/desktop",
+      "apps/engine/modules/chat/app/services/turn",
+      "pkg/server",
       "GO_LAYER_DIRECTION",
     ],
-    ["modules/chat/app/services/turn", "boot", "GO_MODULE_TO_BOOT"],
-    ["modules/chat/app/services/turn", "pkg/ipc", "GO_LAYER_DIRECTION"],
-    ["modules/chat/app/services/turn", "gen/desktop/v1", "GO_LAYER_DIRECTION"],
     [
-      "modules/chat/app/services/turn",
-      "modules/chat/app/services/slot",
+      "apps/engine/modules/chat/app/services/turn",
+      "apps/engine/boot",
+      "GO_MODULE_TO_BOOT",
+    ],
+    [
+      "apps/engine/modules/chat/app/services/turn",
+      "pkg/ipc",
+      "GO_LAYER_DIRECTION",
+    ],
+    [
+      "apps/engine/modules/chat/app/services/turn",
+      "gen/desktop/v1",
+      "GO_LAYER_DIRECTION",
+    ],
+    [
+      "apps/engine/modules/chat/app/services/turn",
+      "apps/engine/modules/chat/app/services/slot",
       "GO_SERVICE_DEPENDENCY",
     ],
-    ["modules/chat/infra/client", "boot", "GO_MODULE_TO_BOOT"],
     [
-      "modules/chat/infra/client",
-      "pkg/kernel/infra/peer",
+      "apps/engine/modules/chat/infra/client",
+      "apps/engine/boot",
+      "GO_MODULE_TO_BOOT",
+    ],
+    [
+      "apps/engine/modules/chat/infra/client",
+      "apps/engine/kernel/infra/peer",
       "GO_MODULE_TO_KERNEL_INFRA",
     ],
     [
-      "modules/chat/infra/client",
-      "modules/task/contracts/task",
+      "apps/engine/modules/chat/infra/client",
+      "apps/engine/modules/task/contracts/task",
       "GO_CROSS_MODULE",
     ],
     [
-      "modules/chat/infra/peer/task",
-      "modules/task/app/services/task",
+      "apps/engine/modules/chat/infra/peer/task",
+      "apps/engine/modules/task/app/services/task",
       "GO_CROSS_MODULE",
     ],
     [
-      "modules/chat/infra/peer/task",
-      "modules/task/domain/task",
+      "apps/engine/modules/chat/infra/peer/task",
+      "apps/engine/modules/task/domain/task",
       "GO_CROSS_MODULE",
     ],
     [
-      "modules/chat/infra/peer/task",
-      "modules/task/infra/client",
+      "apps/engine/modules/chat/infra/peer/task",
+      "apps/engine/modules/task/infra/client",
       "GO_CROSS_MODULE",
     ],
     [
-      "modules/chat/app/services/turn",
-      "modules/task/contracts/task",
+      "apps/engine/modules/chat/app/services/turn",
+      "apps/engine/modules/task/contracts/task",
       "GO_CROSS_MODULE",
     ],
-    ["pkg/kernel/domain/id", "modules/task/domain/task", "GO_KERNEL_TO_MODULE"],
     [
-      "pkg/kernel/app/port/clock",
-      "pkg/kernel/infra/peer",
+      "apps/engine/kernel/domain/id",
+      "apps/engine/modules/task/domain/task",
+      "GO_KERNEL_TO_MODULE",
+    ],
+    [
+      "apps/engine/kernel/app/port/clock",
+      "apps/engine/kernel/infra/peer",
       "GO_LAYER_DIRECTION",
     ],
     [
-      "pkg/kernel/infra/clock",
-      "modules/task/contracts/task",
+      "apps/engine/kernel/infra/clock",
+      "apps/engine/modules/task/contracts/task",
       "GO_KERNEL_TO_MODULE",
     ],
     [
-      "pkg/kernel/infra/peer/task",
-      "modules/task/contracts/task",
+      "apps/engine/kernel/infra/peer/task",
+      "apps/engine/modules/task/contracts/task",
       "GO_KERNEL_TO_MODULE",
     ],
     [
-      "pkg/kernel/infra/peer/task",
-      "modules/task/contracts/task/extra",
+      "apps/engine/kernel/infra/peer/task",
+      "apps/engine/modules/task/contracts/task/extra",
       "GO_KERNEL_TO_MODULE",
     ],
     [
-      "pkg/kernel/infra/peer/task",
-      "modules/task/domain/task",
+      "apps/engine/kernel/infra/peer/task",
+      "apps/engine/modules/task/domain/task",
       "GO_KERNEL_TO_MODULE",
     ],
-    ["cmd/farol", "modules/task/app/services/task", "GO_CMD_NOT_THIN"],
+    [
+      "apps/engine/cmd/farol",
+      "apps/engine/modules/task/app/services/task",
+      "GO_CMD_NOT_THIN",
+    ],
     [
       "gen/desktop/v1",
-      "modules/task/contracts/task",
+      "apps/engine/modules/task/contracts/task",
       "GO_GENERATED_DEPENDENCY",
     ],
     // ADR-0002 shared code: kits stay out of pure layers and import no owner.
-    ["modules/chat/domain/turn", "pkg/limit", "GO_LAYER_DIRECTION"],
-    ["modules/chat/app/services/turn", "pkg/limit", "GO_LAYER_DIRECTION"],
-    ["modules/chat/app/port", "pkg/limit", "GO_LAYER_DIRECTION"],
-    ["modules/chat/contracts/turn", "pkg/limit", "GO_CONTRACT_LEAK"],
+    ["apps/engine/modules/chat/domain/turn", "pkg/limit", "GO_LAYER_DIRECTION"],
     [
-      "modules/chat/contracts/turn",
-      "pkg/kernel/app/port/clock",
+      "apps/engine/modules/chat/app/services/turn",
+      "pkg/limit",
+      "GO_LAYER_DIRECTION",
+    ],
+    ["apps/engine/modules/chat/app/port", "pkg/limit", "GO_LAYER_DIRECTION"],
+    [
+      "apps/engine/modules/chat/contracts/turn",
+      "pkg/limit",
       "GO_CONTRACT_LEAK",
     ],
-    ["pkg/kernel/domain/digest", "pkg/limit", "GO_LAYER_DIRECTION"],
-    ["pkg/kernel/app/port/clock", "pkg/limit", "GO_LAYER_DIRECTION"],
-    ["pkg/kernel/infra/peer", "pkg/limit", "GO_LAYER_DIRECTION"],
-    ["pkg/limit", "modules/chat/contracts/turn", "GO_KIT_DEPENDENCY"],
-    ["pkg/limit", "boot", "GO_KIT_DEPENDENCY"],
-    ["pkg/limit", "transport/desktop", "GO_KIT_DEPENDENCY"],
+    [
+      "apps/engine/modules/chat/contracts/turn",
+      "apps/engine/kernel/app/port/clock",
+      "GO_CONTRACT_LEAK",
+    ],
+    ["apps/engine/kernel/domain/digest", "pkg/limit", "GO_LAYER_DIRECTION"],
+    ["apps/engine/kernel/app/port/clock", "pkg/limit", "GO_LAYER_DIRECTION"],
+    ["apps/engine/kernel/infra/peer", "pkg/limit", "GO_LAYER_DIRECTION"],
+    [
+      "pkg/limit",
+      "apps/engine/modules/chat/contracts/turn",
+      "GO_KIT_DEPENDENCY",
+    ],
+    ["pkg/limit", "apps/engine/boot", "GO_KIT_DEPENDENCY"],
+    ["pkg/limit", "pkg/server", "GO_KIT_DEPENDENCY"],
     ["pkg/limit", "gen/desktop/v1", "GO_KIT_DEPENDENCY"],
-    ["pkg/limit", "pkg/kernel/infra/peer", "GO_KIT_DEPENDENCY"],
+    ["pkg/limit", "apps/engine/kernel/infra/peer", "GO_KIT_DEPENDENCY"],
     ["pkg/ipc", "pkg/limit", "GO_IPC_DEPENDENCY"],
-    ["cmd/farol", "pkg/limit", "GO_CMD_NOT_THIN"],
-    ["transport/desktop", "pkg/kernel/infra/peer", "GO_TRANSPORT_DEPENDENCY"],
+    ["apps/engine/cmd/farol", "pkg/limit", "GO_CMD_NOT_THIN"],
+    ["pkg/server", "apps/engine/kernel/infra/peer", "GO_KIT_DEPENDENCY"],
     // ADR-0002 module-owned desktop adapter: own contracts/app/domain only.
     [
-      "modules/chat/desktop/turn",
-      "modules/chat/infra/client",
+      "apps/engine/modules/chat/desktop/turn",
+      "apps/engine/modules/chat/infra/client",
       "GO_DESKTOP_DEPENDENCY",
     ],
     [
-      "modules/chat/desktop/turn",
-      "modules/chat/desktop/slot",
+      "apps/engine/modules/chat/desktop/turn",
+      "apps/engine/modules/chat/desktop/slot",
       "GO_DESKTOP_DEPENDENCY",
     ],
-    ["modules/chat/desktop/turn", "boot", "GO_MODULE_TO_BOOT"],
     [
-      "modules/chat/desktop/turn",
-      "modules/task/contracts/task",
+      "apps/engine/modules/chat/desktop/turn",
+      "apps/engine/boot",
+      "GO_MODULE_TO_BOOT",
+    ],
+    [
+      "apps/engine/modules/chat/desktop/turn",
+      "apps/engine/modules/task/contracts/task",
       "GO_CROSS_MODULE",
     ],
     [
-      "modules/chat/desktop/turn",
-      "pkg/kernel/infra/peer",
+      "apps/engine/modules/chat/desktop/turn",
+      "apps/engine/kernel/infra/peer",
       "GO_MODULE_TO_KERNEL_INFRA",
     ],
     [
-      "modules/chat/infra/client",
-      "modules/chat/desktop/turn",
+      "apps/engine/modules/chat/infra/client",
+      "apps/engine/modules/chat/desktop/turn",
       "GO_LAYER_DIRECTION",
     ],
     [
-      "modules/chat/app/services/turn",
-      "modules/chat/desktop/turn",
+      "apps/engine/modules/chat/app/services/turn",
+      "apps/engine/modules/chat/desktop/turn",
       "GO_LAYER_DIRECTION",
     ],
     [
-      "modules/chat/contracts/turn",
-      "modules/chat/desktop/turn",
+      "apps/engine/modules/chat/contracts/turn",
+      "apps/engine/modules/chat/desktop/turn",
       "GO_CONTRACT_LEAK",
     ],
     [
-      "transport/desktop",
-      "modules/chat/desktop/turn",
-      "GO_TRANSPORT_DEPENDENCY",
+      "pkg/server",
+      "apps/engine/modules/chat/desktop/turn",
+      "GO_KIT_DEPENDENCY",
     ],
     // ADR-0003 command adapter: never its own infra, another module, a desktop
-    // or command package, transport/desktop, kernel infrastructure, boot or cmd.
+    // or command package, a framed kit, kernel infrastructure, boot or cmd.
     [
-      "modules/chat/command/recovery",
-      "modules/chat/infra/client",
+      "apps/engine/modules/chat/command/recovery",
+      "apps/engine/modules/chat/infra/client",
       "GO_COMMAND_DEPENDENCY",
     ],
     [
-      "modules/chat/command/recovery",
-      "modules/chat/infra/peer",
+      "apps/engine/modules/chat/command/recovery",
+      "apps/engine/modules/chat/infra/peer",
       "GO_COMMAND_DEPENDENCY",
     ],
     [
-      "modules/chat/command/recovery",
-      "modules/chat/desktop/turn",
+      "apps/engine/modules/chat/command/recovery",
+      "apps/engine/modules/chat/desktop/turn",
       "GO_COMMAND_DEPENDENCY",
     ],
     [
-      "modules/chat/command/recovery",
-      "modules/chat/command/inspection",
+      "apps/engine/modules/chat/command/recovery",
+      "apps/engine/modules/chat/command/inspection",
       "GO_COMMAND_DEPENDENCY",
     ],
     [
-      "modules/chat/command/recovery",
-      "modules/chat/command/recovery/shared",
+      "apps/engine/modules/chat/command/recovery",
+      "apps/engine/modules/chat/command/recovery/shared",
       "GO_COMMAND_DEPENDENCY",
     ],
     [
-      "modules/chat/command/recovery",
-      "transport/desktop",
+      "apps/engine/modules/chat/command/recovery",
+      "pkg/server",
       "GO_COMMAND_DEPENDENCY",
     ],
     [
-      "modules/chat/command/recovery",
-      "modules/task/contracts/task",
+      "apps/engine/modules/chat/command/recovery",
+      "apps/engine/modules/task/contracts/task",
       "GO_CROSS_MODULE",
     ],
     [
-      "modules/chat/command/recovery",
-      "modules/task/command/launcher",
+      "apps/engine/modules/chat/command/recovery",
+      "apps/engine/modules/task/command/launcher",
       "GO_CROSS_MODULE",
     ],
-    ["modules/chat/command/recovery", "boot", "GO_MODULE_TO_BOOT"],
-    ["modules/chat/command/recovery", "cmd/farol", "GO_MODULE_TO_BOOT"],
     [
-      "modules/chat/command/recovery",
-      "pkg/kernel/infra/peer",
+      "apps/engine/modules/chat/command/recovery",
+      "apps/engine/boot",
+      "GO_MODULE_TO_BOOT",
+    ],
+    [
+      "apps/engine/modules/chat/command/recovery",
+      "apps/engine/cmd/farol",
+      "GO_MODULE_TO_BOOT",
+    ],
+    [
+      "apps/engine/modules/chat/command/recovery",
+      "apps/engine/kernel/infra/peer",
       "GO_MODULE_TO_KERNEL_INFRA",
     ],
     // Nothing but boot imports a command adapter in production code.
     [
-      "modules/chat/domain/turn",
-      "modules/chat/command/recovery",
+      "apps/engine/modules/chat/domain/turn",
+      "apps/engine/modules/chat/command/recovery",
       "GO_LAYER_DIRECTION",
     ],
     [
-      "modules/chat/app/services/turn",
-      "modules/chat/command/recovery",
+      "apps/engine/modules/chat/app/services/turn",
+      "apps/engine/modules/chat/command/recovery",
       "GO_LAYER_DIRECTION",
     ],
     [
-      "modules/chat/contracts/turn",
-      "modules/chat/command/recovery",
+      "apps/engine/modules/chat/contracts/turn",
+      "apps/engine/modules/chat/command/recovery",
       "GO_CONTRACT_LEAK",
     ],
     [
-      "modules/chat/infra/client",
-      "modules/chat/command/recovery",
+      "apps/engine/modules/chat/infra/client",
+      "apps/engine/modules/chat/command/recovery",
       "GO_LAYER_DIRECTION",
     ],
     [
-      "modules/chat/infra/peer",
-      "modules/chat/command/recovery",
+      "apps/engine/modules/chat/infra/peer",
+      "apps/engine/modules/chat/command/recovery",
       "GO_LAYER_DIRECTION",
     ],
     [
-      "modules/chat/desktop/turn",
-      "modules/chat/command/recovery",
+      "apps/engine/modules/chat/desktop/turn",
+      "apps/engine/modules/chat/command/recovery",
       "GO_DESKTOP_DEPENDENCY",
     ],
     [
-      "modules/task/domain/task",
-      "modules/chat/command/recovery",
+      "apps/engine/modules/task/domain/task",
+      "apps/engine/modules/chat/command/recovery",
       "GO_CROSS_MODULE",
     ],
     [
-      "modules/task/infra/peer/chat",
-      "modules/chat/command/recovery",
+      "apps/engine/modules/task/infra/peer/chat",
+      "apps/engine/modules/chat/command/recovery",
       "GO_CROSS_MODULE",
     ],
     [
-      "transport/desktop",
-      "modules/chat/command/recovery",
-      "GO_TRANSPORT_DEPENDENCY",
+      "pkg/server",
+      "apps/engine/modules/chat/command/recovery",
+      "GO_KIT_DEPENDENCY",
     ],
     [
-      "transport/cli",
-      "modules/chat/command/recovery",
-      "GO_TRANSPORT_DEPENDENCY",
+      "pkg/pipe",
+      "apps/engine/modules/chat/command/recovery",
+      "GO_KIT_DEPENDENCY",
     ],
-    ["pkg/limit", "modules/chat/command/recovery", "GO_KIT_DEPENDENCY"],
     [
-      "pkg/kernel/domain/digest",
-      "modules/chat/command/recovery",
+      "pkg/limit",
+      "apps/engine/modules/chat/command/recovery",
+      "GO_KIT_DEPENDENCY",
+    ],
+    [
+      "apps/engine/kernel/domain/digest",
+      "apps/engine/modules/chat/command/recovery",
       "GO_KERNEL_TO_MODULE",
     ],
     [
-      "pkg/kernel/infra/peer",
-      "modules/chat/command/recovery",
+      "apps/engine/kernel/infra/peer",
+      "apps/engine/modules/chat/command/recovery",
       "GO_KERNEL_TO_MODULE",
     ],
-    ["pkg/ipc", "modules/chat/command/recovery", "GO_IPC_DEPENDENCY"],
+    [
+      "pkg/ipc",
+      "apps/engine/modules/chat/command/recovery",
+      "GO_IPC_DEPENDENCY",
+    ],
     [
       "gen/desktop/v1",
-      "modules/chat/command/recovery",
+      "apps/engine/modules/chat/command/recovery",
       "GO_GENERATED_DEPENDENCY",
     ],
-    ["cmd/farol", "modules/chat/command/recovery", "GO_CMD_NOT_THIN"],
-    // transport/cli stays closed to every other module layer; only boot and a
+    [
+      "apps/engine/cmd/farol",
+      "apps/engine/modules/chat/command/recovery",
+      "GO_CMD_NOT_THIN",
+    ],
+    // The command kit stays closed to every other module layer; only boot and a
     // command adapter import it.
     [
-      "modules/chat/app/capabilities/guard",
-      "transport/cli",
+      "apps/engine/modules/chat/app/capabilities/guard",
+      "pkg/pipe",
       "GO_LAYER_DIRECTION",
     ],
-    ["modules/chat/app/port", "transport/cli", "GO_LAYER_DIRECTION"],
-    ["modules/chat/infra/peer/task", "transport/cli", "GO_LAYER_DIRECTION"],
-    ["transport/cli", "modules/chat/contracts/turn", "GO_TRANSPORT_DEPENDENCY"],
+    ["apps/engine/modules/chat/app/port", "pkg/pipe", "GO_LAYER_DIRECTION"],
     [
-      "transport/cli",
-      "modules/chat/app/services/turn",
-      "GO_TRANSPORT_DEPENDENCY",
+      "apps/engine/modules/chat/infra/peer/task",
+      "pkg/pipe",
+      "GO_LAYER_DIRECTION",
     ],
-    ["transport/cli", "modules/chat/infra/client", "GO_TRANSPORT_DEPENDENCY"],
-    // ADR-0002 command-line adapter: no other module layer, kit, kernel or
-    // generated code imports it (boot and command adapters do, ADR-0003), and it
-    // reaches only kits and the kernel domain.
-    ["modules/chat/domain/turn", "transport/cli", "GO_LAYER_DIRECTION"],
-    ["modules/chat/app/services/turn", "transport/cli", "GO_LAYER_DIRECTION"],
-    ["modules/chat/contracts/turn", "transport/cli", "GO_CONTRACT_LEAK"],
-    ["modules/chat/infra/client", "transport/cli", "GO_LAYER_DIRECTION"],
-    ["modules/chat/infra/peer", "transport/cli", "GO_LAYER_DIRECTION"],
-    ["modules/chat/desktop/turn", "transport/cli", "GO_DESKTOP_DEPENDENCY"],
-    ["pkg/limit", "transport/cli", "GO_KIT_DEPENDENCY"],
-    ["pkg/kernel/domain/digest", "transport/cli", "GO_LAYER_DIRECTION"],
-    ["pkg/ipc", "transport/cli", "GO_IPC_DEPENDENCY"],
-    ["gen/desktop/v1", "transport/cli", "GO_GENERATED_DEPENDENCY"],
-    ["cmd/farol", "transport/cli", "GO_CMD_NOT_THIN"],
-    ["transport/desktop", "transport/cli", "GO_TRANSPORT_DEPENDENCY"],
-    ["transport/cli", "boot", "GO_TRANSPORT_DEPENDENCY"],
-    ["transport/cli", "transport/desktop", "GO_TRANSPORT_DEPENDENCY"],
-    ["transport/cli", "modules/task/contracts/task", "GO_TRANSPORT_DEPENDENCY"],
-    ["transport/cli", "modules/task/domain/task", "GO_TRANSPORT_DEPENDENCY"],
-    ["transport/cli", "modules/chat/desktop/turn", "GO_TRANSPORT_DEPENDENCY"],
-    ["transport/cli", "pkg/kernel/app/port/clock", "GO_TRANSPORT_DEPENDENCY"],
-    ["transport/cli", "pkg/kernel/infra/peer", "GO_TRANSPORT_DEPENDENCY"],
-    ["transport/cli", "pkg/ipc", "GO_TRANSPORT_DEPENDENCY"],
-    ["transport/cli", "gen/desktop/v1", "GO_TRANSPORT_DEPENDENCY"],
+    [
+      "pkg/pipe",
+      "apps/engine/modules/chat/contracts/turn",
+      "GO_KIT_DEPENDENCY",
+    ],
+    [
+      "pkg/pipe",
+      "apps/engine/modules/chat/app/services/turn",
+      "GO_KIT_DEPENDENCY",
+    ],
+    ["pkg/pipe", "apps/engine/modules/chat/infra/client", "GO_KIT_DEPENDENCY"],
+    // No other kit, kernel or generated code imports the command kit, and it reaches
+    // only kits and the kernel domain.
+    ["apps/engine/modules/chat/domain/turn", "pkg/pipe", "GO_LAYER_DIRECTION"],
+    [
+      "apps/engine/modules/chat/app/services/turn",
+      "pkg/pipe",
+      "GO_LAYER_DIRECTION",
+    ],
+    ["apps/engine/modules/chat/contracts/turn", "pkg/pipe", "GO_CONTRACT_LEAK"],
+    ["apps/engine/modules/chat/infra/client", "pkg/pipe", "GO_LAYER_DIRECTION"],
+    ["apps/engine/modules/chat/infra/peer", "pkg/pipe", "GO_LAYER_DIRECTION"],
+    [
+      "apps/engine/modules/chat/desktop/turn",
+      "pkg/pipe",
+      "GO_DESKTOP_DEPENDENCY",
+    ],
+    ["pkg/limit", "pkg/pipe", "GO_KIT_DEPENDENCY"],
+    ["apps/engine/kernel/domain/digest", "pkg/pipe", "GO_LAYER_DIRECTION"],
+    ["pkg/ipc", "pkg/pipe", "GO_IPC_DEPENDENCY"],
+    ["gen/desktop/v1", "pkg/pipe", "GO_GENERATED_DEPENDENCY"],
+    ["apps/engine/cmd/farol", "pkg/pipe", "GO_CMD_NOT_THIN"],
+    ["pkg/server", "pkg/pipe", "GO_KIT_DEPENDENCY"],
+    ["pkg/pipe", "apps/engine/boot", "GO_KIT_DEPENDENCY"],
+    ["pkg/pipe", "pkg/server", "GO_KIT_DEPENDENCY"],
+    [
+      "pkg/pipe",
+      "apps/engine/modules/task/contracts/task",
+      "GO_KIT_DEPENDENCY",
+    ],
+    ["pkg/pipe", "apps/engine/modules/task/domain/task", "GO_KIT_DEPENDENCY"],
+    ["pkg/pipe", "apps/engine/modules/chat/desktop/turn", "GO_KIT_DEPENDENCY"],
+    ["pkg/pipe", "apps/engine/kernel/app/port/clock", "GO_KIT_DEPENDENCY"],
+    ["pkg/pipe", "apps/engine/kernel/infra/peer", "GO_KIT_DEPENDENCY"],
+    ["pkg/pipe", "pkg/ipc", "GO_KIT_DEPENDENCY"],
+    ["pkg/pipe", "gen/desktop/v1", "GO_KIT_DEPENDENCY"],
   ] as const;
   for (const [from, to, code] of forbidden)
     it(`rejects ${from} -> ${to}`, () =>
       denied(edge(from, to), code, `${from}/policy.go`));
 
-  it("lets transport/cli use the standard library but no third-party module", () => {
+  const rpcLibraries = [
+    "github.com/legrch/netgex/rpc",
+    "github.com/legrch/netgex/errx",
+    "connectrpc.com/connect/v2",
+    "google.golang.org/protobuf/proto",
+  ];
+  it("lets a module's rpc adapter reach its own use cases and the call libraries", () => {
+    for (const target of [
+      "apps/engine/modules/computer/contracts/workspace",
+      "apps/engine/modules/computer/app/services/workspace",
+      "apps/engine/modules/computer/domain/authority",
+      "gen/computer/v1",
+      "gen/computer/v1/computerv1connect",
+      "gen/desktop/v1",
+      "pkg/server",
+      "pkg/ipc",
+    ])
+      expect(
+        edge("apps/engine/modules/computer/rpc/workspace", target).status,
+        target,
+      ).toBe(0);
+    for (const from of [
+      "apps/engine/modules/computer/rpc/workspace",
+      "apps/engine/boot/container",
+    ])
+      for (const library of rpcLibraries)
+        expect(
+          check({ [`${from}/chat.go`]: source(library) }).report.violations,
+          `${from} -> ${library}`,
+        ).toEqual([]);
+    expect(
+      edge(
+        "apps/engine/boot/container",
+        "apps/engine/modules/computer/rpc/workspace",
+      ).status,
+    ).toBe(0);
+  });
+  it("keeps the call libraries out of every other layer", () => {
+    for (const from of [
+      "apps/engine/modules/computer/domain/authority",
+      "apps/engine/modules/computer/app/services/workspace",
+      "apps/engine/modules/computer/app/ports/store",
+      "apps/engine/modules/computer/app/capabilities/fence",
+      "apps/engine/modules/computer/contracts/workspace",
+      "apps/engine/modules/computer/infra/filesystem",
+      "apps/engine/modules/computer/desktop/connector",
+      "apps/engine/modules/computer/command/launch",
+      "pkg/server",
+      "pkg/pipe",
+      "pkg/limit",
+      "pkg/ipc",
+      "apps/engine/kernel/domain/digest",
+      "gen/desktop/v1",
+      "cmd/dev",
+      "apps/engine/cmd/farol",
+    ])
+      for (const library of rpcLibraries)
+        denied(
+          check({ [`${from}/policy.go`]: source(library) }),
+          "GO_RPC_IMPORT",
+          `${from}/policy.go`,
+        );
+  });
+  it("gives the library's table of commands to boot and the command adapters alone", () => {
+    const library = "github.com/legrch/netgex/command";
+    for (const from of [
+      "apps/engine/boot",
+      "apps/engine/modules/chat/command/recovery",
+      "apps/engine/modules/computer/command/launch",
+    ])
+      expect(
+        check({ [`${from}/policy.go`]: source(library) }).report.violations,
+        from,
+      ).toEqual([]);
+    for (const from of [
+      "apps/engine/modules/computer/rpc/workspace",
+      "apps/engine/modules/computer/domain/authority",
+      "apps/engine/modules/computer/app/services/workspace",
+      "apps/engine/modules/computer/app/ports/store",
+      "apps/engine/modules/computer/contracts/workspace",
+      "apps/engine/modules/computer/infra/filesystem",
+      "apps/engine/modules/computer/desktop/connector",
+      "pkg/pipe",
+      "pkg/server",
+      "pkg/limit",
+      "pkg/ipc",
+      "apps/engine/kernel/domain/digest",
+      "gen/computer/v1",
+      "gen/desktop/v1",
+      "cmd/dev",
+      "apps/engine/cmd/farol",
+    ])
+      denied(
+        check({ [`${from}/policy.go`]: source(library) }),
+        "GO_RPC_IMPORT",
+        `${from}/policy.go`,
+      );
+  });
+  it("refuses a table of commands of its own", () => {
+    for (const file of ["pkg/command/command.go", "pkg/command/table.go"])
+      denied(check({ [file]: source("io") }), "GO_UNCLASSIFIED", file);
+  });
+  it("admits no server, telemetry or transport of the call libraries", () => {
+    for (const from of [
+      "apps/engine/modules/computer/rpc/workspace",
+      "apps/engine/boot/container",
+      "gen/computer/v1",
+    ])
+      for (const library of [
+        "github.com/legrch/netgex",
+        "github.com/legrch/netgex/server",
+        "github.com/legrch/netgex/transports/mcp",
+        "connectrpc.com/connect/v2/connecthttp",
+        "connectrpc.com/connect/v2/connectinprocess",
+      ])
+        denied(
+          check({ [`${from}/chat.go`]: source(library) }),
+          "GO_RPC_IMPORT",
+        );
+  });
+  for (const [from, to, code] of [
+    [
+      "apps/engine/modules/computer/rpc/workspace",
+      "apps/engine/boot",
+      "GO_MODULE_TO_BOOT",
+    ],
+    [
+      "apps/engine/modules/computer/rpc/workspace",
+      "apps/engine/modules/computer/infra/filesystem",
+      "GO_RPC_DEPENDENCY",
+    ],
+    [
+      "apps/engine/modules/computer/rpc/workspace",
+      "apps/engine/modules/computer/desktop/connector",
+      "GO_RPC_DEPENDENCY",
+    ],
+    [
+      "apps/engine/modules/computer/rpc/workspace",
+      "apps/engine/modules/computer/rpc/settings",
+      "GO_RPC_DEPENDENCY",
+    ],
+    [
+      "apps/engine/modules/computer/rpc/workspace",
+      "pkg/pipe",
+      "GO_RPC_DEPENDENCY",
+    ],
+    [
+      "apps/engine/modules/computer/rpc/workspace",
+      "gen/task/v1",
+      "GO_RPC_DEPENDENCY",
+    ],
+    [
+      "apps/engine/modules/computer/rpc/workspace",
+      "apps/engine/modules/chat/contracts/turn",
+      "GO_CROSS_MODULE",
+    ],
+    [
+      "apps/engine/modules/chat/rpc/turn",
+      "apps/engine/modules/computer/rpc/workspace",
+      "GO_CROSS_MODULE",
+    ],
+    [
+      "apps/engine/modules/computer/domain/authority",
+      "apps/engine/modules/computer/rpc/workspace",
+      "GO_LAYER_DIRECTION",
+    ],
+    [
+      "apps/engine/modules/computer/app/services/workspace",
+      "gen/computer/v1",
+      "GO_LAYER_DIRECTION",
+    ],
+    [
+      "apps/engine/modules/computer/contracts/workspace",
+      "gen/computer/v1",
+      "GO_CONTRACT_LEAK",
+    ],
+    [
+      "apps/engine/modules/computer/infra/filesystem",
+      "apps/engine/modules/computer/rpc/workspace",
+      "GO_LAYER_DIRECTION",
+    ],
+    [
+      "apps/engine/modules/computer/desktop/connector",
+      "apps/engine/modules/computer/rpc/workspace",
+      "GO_DESKTOP_DEPENDENCY",
+    ],
+    [
+      "apps/engine/modules/computer/desktop/connector",
+      "gen/computer/v1",
+      "GO_DESKTOP_DEPENDENCY",
+    ],
+    [
+      "pkg/server",
+      "apps/engine/modules/computer/rpc/workspace",
+      "GO_KIT_DEPENDENCY",
+    ],
+    ["pkg/server", "gen/computer/v1", "GO_KIT_DEPENDENCY"],
+    ["gen/computer/v1", "gen/desktop/v1", "GO_GENERATED_DEPENDENCY"],
+    ["gen/computer/v1", "gen/task/v1", "GO_GENERATED_DEPENDENCY"],
+    ["gen/desktop/v1", "gen/computer/v1", "GO_GENERATED_DEPENDENCY"],
+  ] as const)
+    it(`rejects ${from} -> ${to}`, () =>
+      denied(edge(from, to), code, `${from}/policy.go`));
+  it("gives the kit of a typed call to boot and the typed adapters alone", () => {
+    const kit = "pkg/invocation";
+    for (const library of rpcLibraries)
+      expect(
+        check({ [`${kit}/invocation.go`]: source(library) }).report.violations,
+        library,
+      ).toEqual([]);
+    denied(
+      check({
+        [`${kit}/invocation.go`]: source("github.com/legrch/netgex/command"),
+      }),
+      "GO_RPC_IMPORT",
+    );
+    for (const from of [
+      "apps/engine/boot/bind",
+      "apps/engine/boot/container",
+      "apps/engine/modules/chat/rpc/archive",
+    ])
+      expect(edge(from, kit).status, from).toBe(0);
+    for (const from of [
+      "apps/engine/modules/chat/desktop/turn",
+      "apps/engine/modules/chat/command/recovery",
+      "apps/engine/modules/chat/infra/client",
+      "apps/engine/modules/chat/app/services/turn",
+      "apps/engine/modules/chat/contracts/turn",
+      "apps/engine/modules/chat/domain/turn",
+      "pkg/server",
+      "pkg/limit",
+      "gen/desktop/v1",
+    ])
+      denied(edge(from, kit), "GO_RPC_IMPORT", `${from}/policy.go`);
+    for (const to of [
+      "gen/method/v1",
+      "gen/desktop/v1",
+      "pkg/envelope",
+      "pkg/ipc",
+    ])
+      expect(edge(kit, to).status, to).toBe(0);
+    for (const to of [
+      "gen/chat/v1",
+      "apps/engine/modules/chat/rpc/archive",
+      "apps/engine/modules/chat/contracts/turn",
+      "apps/engine/boot/bind",
+    ])
+      denied(edge(kit, to), "GO_KIT_DEPENDENCY", `${kit}/policy.go`);
+  });
+  it("lets every typed contract name its methods in one way", () => {
+    expect(edge("gen/chat/v1", "gen/method/v1").status).toBe(0);
+    for (const [from, to, code] of [
+      ["gen/method/v1", "gen/chat/v1", "GO_GENERATED_DEPENDENCY"],
+      ["pkg/envelope", "gen/method/v1", "GO_KIT_DEPENDENCY"],
+      [
+        "apps/engine/modules/chat/app/services/turn",
+        "gen/method/v1",
+        "GO_LAYER_DIRECTION",
+      ],
+    ] as const)
+      denied(edge(from, to), code, `${from}/policy.go`);
+    denied(
+      check({ "gen/method/v1/methodv1connect/name.go": source() }),
+      "GO_UNCLASSIFIED",
+    );
+  });
+  it("admits no transport, at the root or in shared code", () => {
+    for (const directory of [
+      "transport/rpc",
+      "transport/desktop",
+      "transport/cli",
+      "pkg/transport",
+      "pkg/rpc",
+      "apps/engine/kernel/domain/transport",
+      "apps/engine/kernel/infra/transport",
+    ])
+      denied(
+        check({ [`${directory}/server.go`]: source() }),
+        "GO_UNCLASSIFIED",
+        `${directory}/server.go`,
+      );
+  });
+  it("holds the command kit to its directions", () => {
+    for (const from of [
+      "apps/engine/boot",
+      "apps/engine/modules/chat/command/recovery",
+    ])
+      expect(edge(from, "pkg/pipe").status, from).toBe(0);
+    for (const [from, to, code] of [
+      [
+        "apps/engine/modules/chat/infra/client",
+        "pkg/pipe",
+        "GO_LAYER_DIRECTION",
+      ],
+      [
+        "apps/engine/modules/chat/desktop/turn",
+        "pkg/pipe",
+        "GO_DESKTOP_DEPENDENCY",
+      ],
+      ["pkg/limit", "pkg/pipe", "GO_KIT_DEPENDENCY"],
+      [
+        "pkg/pipe",
+        "apps/engine/modules/chat/contracts/turn",
+        "GO_KIT_DEPENDENCY",
+      ],
+      ["pkg/pipe", "gen/desktop/v1", "GO_KIT_DEPENDENCY"],
+      ["pkg/pipe", "apps/engine/boot", "GO_KIT_DEPENDENCY"],
+    ] as const)
+      denied(edge(from, to), code, `${from}/policy.go`);
+  });
+  it("keeps the framed kits free of every application", () => {
+    for (const kit of ["pkg/envelope", "pkg/server", "pkg/socket"]) {
+      for (const to of [
+        "pkg/limit",
+        "pkg/ipc",
+        "apps/engine/kernel/domain/failure",
+        "gen/desktop/v1",
+      ])
+        expect(edge(kit, to).status, `${kit} -> ${to}`).toBe(0);
+      for (const from of [
+        "apps/engine/boot/container",
+        "apps/engine/modules/chat/desktop/turn",
+        "apps/engine/modules/computer/rpc/workspace",
+      ])
+        expect(edge(from, kit).status, `${from} -> ${kit}`).toBe(0);
+      for (const to of [
+        "apps/engine/modules/chat/contracts/turn",
+        "apps/engine/modules/chat/domain/turn",
+        "apps/engine/modules/chat/desktop/turn",
+        "apps/engine/modules/computer/rpc/workspace",
+        "gen/computer/v1",
+        "pkg/pipe",
+        "apps/engine/kernel/infra/peer",
+        "apps/engine/boot/container",
+      ])
+        denied(edge(kit, to), "GO_KIT_DEPENDENCY", `${kit}/policy.go`);
+      for (const [from, code] of [
+        ["apps/engine/modules/chat/app/services/turn", "GO_LAYER_DIRECTION"],
+        ["apps/engine/modules/chat/infra/client", "GO_LAYER_DIRECTION"],
+        ["apps/engine/modules/chat/command/recovery", "GO_COMMAND_DEPENDENCY"],
+        ["pkg/limit", "GO_KIT_DEPENDENCY"],
+      ] as const)
+        denied(edge(from, kit), code, `${from}/policy.go`);
+    }
+    expect(edge("pkg/server", "pkg/envelope").status).toBe(0);
+    expect(edge("pkg/socket", "pkg/server").status).toBe(0);
+  });
+  it("lets a framed kit name the envelope of the wire and nothing else of it", () => {
+    const file = "pkg/server/server.go";
+    const using = (body: string, alias = "wire ") =>
+      check({
+        [file]: `package server\nimport ${alias}"${prefix}gen/desktop/v1"\n${body}\n`,
+        "gen/desktop/v1/wire.go": "package desktop\n",
+      });
+    const valid = using(
+      "var _ wire.Request\nvar _ wire.Response\nvar _ = wire.Validate\nvar _ = wire.KnownMethod",
+    );
+    expect(valid.status, JSON.stringify(valid.report)).toBe(0);
+    for (const refused of [
+      using("var _ wire.ComputerConnectorHello"),
+      using("var _ desktop.ChatArchiveListRequest", ""),
+      using("var _ Request", ". "),
+    ])
+      denied(refused, "GO_KIT_DEPENDENCY", file);
+  });
+  it("refuses a module's name in a framed kit", () => {
+    const file = "pkg/socket/socket.go";
+    const naming = (text: string) =>
+      check({ [file]: `package socket\nconst name = ${text}\n` });
+    for (const text of ['"computer.workspace.list"', "`chat.browser.next`"])
+      denied(naming(text), "GO_KIT_NAMES_MODULE", file);
+    expect(naming('"desktop-call"').status).toBe(0);
+    expect(
+      check({
+        "apps/engine/modules/chat/desktop/turn/turn.go":
+          'package turn\nconst name = "chat.browser.next"\n',
+      }).status,
+    ).toBe(0);
+  });
+  it("holds no folder of transports, whatever file is in it", () => {
+    for (const file of [
+      "transport/desktop/server.go",
+      "transport/desktop/notes.md",
+      "transport/README.md",
+    ])
+      denied(
+        check({
+          [file]: "package desktop\n",
+          [enforcementFile]: enforcement({
+            migrated: migrate("GO_TRANSPORT_ROOT", "transport"),
+          }),
+        }),
+        "GO_TRANSPORT_ROOT",
+        file,
+      );
+    const inEngine = "apps/engine/transport/notes.md";
+    denied(check({ [inEngine]: "notes\n" }), "GO_ENGINE_ROOT", inEngine);
+  });
+  it("admits the names of a generator only in generated contracts", () => {
+    const made = "// Code generated by a plugin. DO NOT EDIT.\n" + source();
     const valid = check({
-      "transport/cli/serve.go":
-        'package cli\nimport ("flag"; "os")\nvar _ = flag.Bool\nvar _ = os.Args\n',
+      "gen/computer/v1/workspace.pb.go": made,
+      "gen/computer/v1/computerv1connect/workspace.connect.go": made,
     });
     expect(valid.status, JSON.stringify(valid.report)).toBe(0);
     denied(
-      check({ "transport/cli/serve.go": source("example.org/provider/sdk") }),
-      "GO_TRANSPORT_DEPENDENCY",
-      "transport/cli/serve.go",
+      check({ "gen/computer/v1/workspace.pb.go": source() }),
+      "GO_SHORT_NAME",
     );
     denied(
-      check({ "transport/cli/serve.go": source("C") }),
-      "GO_TRANSPORT_DEPENDENCY",
-      "transport/cli/serve.go",
+      check({ "gen/desktop/v1/workspace.connect.go": made }),
+      "GO_SHORT_NAME",
+    );
+    denied(check({ "gen/other/v1/workspace.pb.go": made }), "GO_UNCLASSIFIED");
+  });
+
+  it("lets the command kit use the standard library but no third-party module", () => {
+    const valid = check({
+      "pkg/pipe/serve.go":
+        'package pipe\nimport ("flag"; "os")\nvar _ = flag.Bool\nvar _ = os.Args\n',
+    });
+    expect(valid.status, JSON.stringify(valid.report)).toBe(0);
+    denied(
+      check({ "pkg/pipe/serve.go": source("example.org/provider/sdk") }),
+      "GO_KIT_DEPENDENCY",
+      "pkg/pipe/serve.go",
+    );
+    denied(
+      check({ "pkg/pipe/serve.go": source("C") }),
+      "GO_KIT_DEPENDENCY",
+      "pkg/pipe/serve.go",
     );
   });
 
   it("allows only deterministic SHA-256 value hashing in pure code", () => {
-    const file = "modules/computer/domain/connector/policy.go";
+    const file = "apps/engine/modules/computer/domain/connector/policy.go";
     const valid = check({
       [file]:
         'package connector\nimport "crypto/sha256"\nvar _ = sha256.Sum256([]byte("x"))\n',
@@ -619,7 +1190,8 @@ describe("the executable root Go architecture boundary", () => {
       it(`rejects ${dependency} in ${layer}`, () =>
         denied(
           check({
-            [`modules/chat/${layer}/turn/policy.go`]: source(dependency),
+            [`apps/engine/modules/chat/${layer}/turn/policy.go`]:
+              source(dependency),
           }),
           "GO_PURE_IMPORT",
         ));
@@ -634,7 +1206,8 @@ describe("the executable root Go architecture boundary", () => {
     for (const layer of ["domain", "app/services"] as const)
       it(`accepts exact approved Unicode import ${dependency} in ${layer}`, () => {
         const result = check({
-          [`modules/computer/${layer}/workspace/policy.go`]: source(dependency),
+          [`apps/engine/modules/computer/${layer}/workspace/policy.go`]:
+            source(dependency),
         });
         expect(result.status, JSON.stringify(result.report)).toBe(0);
       });
@@ -656,7 +1229,7 @@ describe("the executable root Go architecture boundary", () => {
       it(`rejects unapproved Unicode/native import ${dependency} in ${layer}`, () =>
         denied(
           check({
-            [`modules/computer/${layer}/workspace/policy.go`]:
+            [`apps/engine/modules/computer/${layer}/workspace/policy.go`]:
               source(dependency),
           }),
           "GO_PURE_IMPORT",
@@ -721,20 +1294,22 @@ describe("the executable root Go architecture boundary", () => {
   for (const [name, fixture, code] of escapeFixtures)
     it(`rejects the ${name} escape`, () =>
       denied(
-        check({ "modules/chat/app/services/turn/policy.go": fixture }),
+        check({
+          "apps/engine/modules/chat/app/services/turn/policy.go": fixture,
+        }),
         code,
       ));
 
   it("ignores fake imports and loader directives in strings/comments", () => {
     const result = check({
-      "modules/chat/domain/turn/policy.go":
+      "apps/engine/modules/chat/domain/turn/policy.go":
         'package turn\n// import "os"\n/* //go:linkname hidden */\nconst text = `import "plugin"\n//go:linkname hidden`\nconst quoted = "import \"os\""\n',
     });
     expect(result.status, JSON.stringify(result.report)).toBe(0);
   });
   it("does not interpret directives embedded in block comments", () => {
     const result = check({
-      "modules/chat/domain/turn/policy.go":
+      "apps/engine/modules/chat/domain/turn/policy.go":
         "package turn\n/*\n//go:linkname hidden runtime.hidden\n*/\n",
     });
     expect(result.status, JSON.stringify(result.report)).toBe(0);
@@ -742,14 +1317,14 @@ describe("the executable root Go architecture boundary", () => {
   it("rejects a real linkname directive even without an unsafe import", () =>
     denied(
       check({
-        "modules/chat/domain/turn/policy.go":
+        "apps/engine/modules/chat/domain/turn/policy.go":
           "package turn\n//go:linkname hidden runtime.hidden\nfunc hidden()\n",
       }),
       "GO_LINKNAME",
     ));
   it("accepts pure formatting, explicit UTC time values and app context ports", () => {
     const result = check({
-      "modules/chat/app/port/clock.go":
+      "apps/engine/modules/chat/app/port/clock.go":
         'package port\nimport ("fmt"; clock "time"; "context")\ntype Clock interface { Read(context.Context) clock.Time }\nvar duration = clock.Second\nvar zone = clock.UTC\nvar format = fmt.Sprintf\n',
     });
     expect(result.status, JSON.stringify(result.report)).toBe(0);
@@ -775,7 +1350,7 @@ var timestamp = time.Parse
   it("does not extend the generated timestamp exception to domain", () =>
     denied(
       check({
-        "modules/chat/domain/turn/policy.go":
+        "apps/engine/modules/chat/domain/turn/policy.go":
           'package turn\nimport "time"\nvar timestamp = time.Parse\n',
       }),
       "GO_PURE_AMBIENT",
@@ -791,47 +1366,47 @@ var timestamp = time.Parse
   it("checks platform-tagged sources even on another host", () =>
     denied(
       check({
-        "modules/chat/domain/turn/windows.go":
+        "apps/engine/modules/chat/domain/turn/windows.go":
           "//go:build windows\n\n" + source("os"),
       }),
       "GO_PURE_IMPORT",
     ));
   it("finds package cycles with their complete path", () => {
     const result = check({
-      "modules/chat/domain/turn/turn.go": source(
-        prefix + "modules/chat/domain/slot",
+      "apps/engine/modules/chat/domain/turn/turn.go": source(
+        prefix + "apps/engine/modules/chat/domain/slot",
       ),
-      "modules/chat/domain/slot/slot.go": source(
-        prefix + "modules/chat/domain/id",
+      "apps/engine/modules/chat/domain/slot/slot.go": source(
+        prefix + "apps/engine/modules/chat/domain/id",
       ),
-      "modules/chat/domain/id/id.go": source(
-        prefix + "modules/chat/domain/turn",
+      "apps/engine/modules/chat/domain/id/id.go": source(
+        prefix + "apps/engine/modules/chat/domain/turn",
       ),
     });
     denied(result, "GO_CYCLE");
     expect(
       result.report.violations.find((item) => item.code === "GO_CYCLE")?.detail,
     ).toContain(
-      "modules/chat/domain/id -> modules/chat/domain/turn -> modules/chat/domain/slot -> modules/chat/domain/id",
+      "apps/engine/modules/chat/domain/id -> apps/engine/modules/chat/domain/turn -> apps/engine/modules/chat/domain/slot -> apps/engine/modules/chat/domain/id",
     );
   });
   it("rejects unresolved local package imports", () =>
     denied(
       check({
-        "modules/chat/domain/turn/turn.go": source(
-          prefix + "modules/chat/domain/missing",
+        "apps/engine/modules/chat/domain/turn/turn.go": source(
+          prefix + "apps/engine/modules/chat/domain/missing",
         ),
       }),
       "GO_LOCAL_IMPORT",
     ));
   for (const location of [
     "unexpected/policy.go",
-    "modules/agent/domain/task/task.go",
-    "modules/chat/service/service.go",
-    "modules/chat/app/service/turn/create.go",
-    "modules/chat/app/ports/ports.go",
-    "modules/chat/app/ports/turn/turn.go",
-    "modules/chat/app/ports/repo/turn/turn.go",
+    "apps/engine/modules/agent/domain/task/task.go",
+    "apps/engine/modules/chat/service/service.go",
+    "apps/engine/modules/chat/app/service/turn/create.go",
+    "apps/engine/modules/chat/app/ports/ports.go",
+    "apps/engine/modules/chat/app/ports/turn/turn.go",
+    "apps/engine/modules/chat/app/ports/repo/turn/turn.go",
     "pkg/misc/policy.go",
     "pkg/turnkit/policy.go",
     "pkg/chat/policy.go",
@@ -854,7 +1429,9 @@ var timestamp = time.Parse
   ])
     it(`rejects the filename ${filename}`, () =>
       denied(
-        check({ [`modules/task/domain/task/${filename}`]: source() }),
+        check({
+          [`apps/engine/modules/task/domain/task/${filename}`]: source(),
+        }),
         "GO_SHORT_NAME",
       ));
   for (const filename of [
@@ -866,31 +1443,33 @@ var timestamp = time.Parse
   ])
     it(`accepts the Go toolchain suffix in ${filename}`, () => {
       const result = check({
-        "modules/task/domain/task/read.go": source(),
-        [`modules/task/domain/task/${filename}`]: source(),
+        "apps/engine/modules/task/domain/task/read.go": source(),
+        [`apps/engine/modules/task/domain/task/${filename}`]: source(),
       });
       expect(result.status, JSON.stringify(result.report)).toBe(0);
     });
   for (const location of [
-    "pkg/kernel/domain/policy.go",
-    "pkg/kernel/domain/digest/extra/policy.go",
-    "pkg/kernel/app/port/policy.go",
-    "pkg/kernel/app/clock/policy.go",
-    "pkg/kernel/infra/clock/policy.go",
-    "pkg/kernel/infra/peer/chat/policy.go",
+    "apps/engine/kernel/domain/policy.go",
+    "apps/engine/kernel/domain/digest/extra/policy.go",
+    "apps/engine/kernel/app/port/policy.go",
+    "apps/engine/kernel/app/clock/policy.go",
+    "apps/engine/kernel/infra/clock/policy.go",
+    "apps/engine/kernel/infra/peer/chat/policy.go",
   ])
     it(`rejects the kernel layout ${location}`, () =>
       denied(check({ [location]: source() }), "GO_KERNEL_LAYOUT", location));
   it("rejects generic helper names", () =>
     denied(
-      check({ "modules/task/domain/task/utils.go": source() }),
+      check({ "apps/engine/modules/task/domain/task/utils.go": source() }),
       "GO_GENERIC_NAME",
     ));
   it("permits a documented generated naming exception only in gen", () => {
     const generated = "// Code generated by protoc. DO NOT EDIT.\npackage v1\n";
     expect(check({ "gen/desktop/v1/desktop.pb.go": generated }).status).toBe(0);
     denied(
-      check({ "modules/task/domain/task/desktop.pb.go": generated }),
+      check({
+        "apps/engine/modules/task/domain/task/desktop.pb.go": generated,
+      }),
       "GO_SHORT_NAME",
     );
     denied(
@@ -918,8 +1497,8 @@ var timestamp = time.Parse
   it("rejects other nested modules", () =>
     denied(
       check({
-        "modules/chat/go.mod": "module escape\n",
-        "modules/chat/domain/turn/turn.go": source(),
+        "apps/engine/modules/chat/go.mod": "module escape\n",
+        "apps/engine/modules/chat/domain/turn/turn.go": source(),
       }),
       "GO_NESTED_MODULE",
     ));
@@ -937,7 +1516,7 @@ var timestamp = time.Parse
   it("excludes historical root dist output including framework symlinks", () => {
     const result = check(
       {
-        "modules/chat/domain/turn/policy.go": source(),
+        "apps/engine/modules/chat/domain/turn/policy.go": source(),
         "dist/package/go.mod": "module historical\n",
         "dist/package/Electron.framework/Versions/A/escape.go": source("os"),
       },
@@ -950,18 +1529,22 @@ var timestamp = time.Parse
   });
   it("still checks authored Go in nested source directories named dist", () =>
     denied(
-      check({ "modules/chat/domain/dist/policy.go": source("os") }),
+      check({ "apps/engine/modules/chat/domain/dist/policy.go": source("os") }),
       "GO_PURE_IMPORT",
-      "modules/chat/domain/dist/policy.go",
+      "apps/engine/modules/chat/domain/dist/policy.go",
     ));
   it.each([
-    ["modules/chat/domain/turn/linked.go", "policy.go"],
-    ["modules/chat/domain/dist", "turn"],
+    ["apps/engine/modules/chat/domain/turn/linked.go", "policy.go"],
+    ["apps/engine/modules/chat/domain/dist", "turn"],
   ])("still rejects source symlinks at %s", (name, target) =>
     denied(
-      check({ "modules/chat/domain/turn/policy.go": source() }, true, {
-        [name]: target,
-      }),
+      check(
+        { "apps/engine/modules/chat/domain/turn/policy.go": source() },
+        true,
+        {
+          [name]: target,
+        },
+      ),
       "GO_SYMLINK",
       name,
     ),
@@ -975,7 +1558,10 @@ var timestamp = time.Parse
     expect(result.report.productionFiles).toBe(0);
   });
   it("requires a root module once root production Go exists", () =>
-    denied(check({ "boot/main.go": source() }, false), "GO_MODULE_MISSING"));
+    denied(
+      check({ "apps/engine/boot/main.go": source() }, false),
+      "GO_MODULE_MISSING",
+    ));
   it("rejects an unexpected root module identity", () =>
     denied(
       check({ "go.mod": "module githubXcom/legrch/farol\ngo 1.27.3\n" }),
@@ -989,7 +1575,7 @@ var timestamp = time.Parse
   it("fails closed for malformed import declarations", () =>
     denied(
       check({
-        "modules/chat/domain/turn/policy.go":
+        "apps/engine/modules/chat/domain/turn/policy.go":
           'package turn\nimport ("errors"; os)\n',
       }),
       "GO_PARSE",
@@ -997,22 +1583,26 @@ var timestamp = time.Parse
   it("does not mistake external prefix lookalikes for owned imports", () =>
     denied(
       check({
-        "modules/chat/domain/turn/policy.go": source(
+        "apps/engine/modules/chat/domain/turn/policy.go": source(
           "github.com/legrch/farol-extra/modules/chat/domain/turn",
         ),
       }),
       "GO_PURE_IMPORT",
     ));
-  it.each(["app/services/task", "domain/task", "infra/peer/computer"])(
-    "rejects transport bypass of module contracts: %s",
-    (layer) => {
-      const result = check({
-        "transport/desktop/server.go": source(prefix + "modules/task/" + layer),
-        ["modules/task/" + layer + "/target.go"]: source(),
-      });
-      denied(result, "GO_TRANSPORT_DEPENDENCY");
-    },
-  );
+  it.each([
+    "contracts/task",
+    "app/services/task",
+    "domain/task",
+    "infra/peer/computer",
+  ])("rejects an import of a module by a framed kit: %s", (layer) => {
+    const result = check({
+      "pkg/server/server.go": source(
+        prefix + "apps/engine/modules/task/" + layer,
+      ),
+      ["apps/engine/modules/task/" + layer + "/target.go"]: source(),
+    });
+    denied(result, "GO_KIT_DEPENDENCY");
+  });
 });
 
 // Checked-in synthetic snippets exercise lexical rules, not Go compilation,
@@ -1080,11 +1670,13 @@ const migrationCodes = [
   "GO_ERROR_TEXT",
   "GO_ERROR_INLINE",
   "GO_CONTRACT_SERVICE",
+  "GO_TRANSPORT_ROOT",
 ];
 // The migration switch only grows. When a module migrates a rule, add the
 // scope to the enforcement file AND here in the same pull request; removing a
 // migrated scope from the file fails this floor.
 const migratedFloor: Record<string, string[]> = {
+  GO_TRANSPORT_ROOT: ["transport"],
   // Every rule blocks in every scope that has no recorded finding for it.
   GO_PACKAGE_NAME: [
     "boot",
@@ -1378,7 +1970,7 @@ function run(files: Record<string, string>, args: string[]) {
 }
 
 describe("ADR-0002 enforcement switch", () => {
-  const wordFile = "modules/chat/domain/turn/turnpolicy.go";
+  const wordFile = "apps/engine/modules/chat/domain/turn/turnpolicy.go";
   const wordFinding = {
     code: "GO_FILE_WORD",
     file: wordFile,
@@ -1386,7 +1978,7 @@ describe("ADR-0002 enforcement switch", () => {
   };
   const taskFinding = {
     code: "GO_FILE_WORD",
-    file: "modules/task/domain/task/taskpolicy.go",
+    file: "apps/engine/modules/task/domain/task/taskpolicy.go",
     detail: "File name outside the admitted vocabulary: taskpolicy",
   };
   const files = {
@@ -1503,9 +2095,9 @@ describe("ADR-0002 enforcement switch", () => {
   it("fails a new finding even when a fix keeps the count equal", () => {
     // The ADR-0001 import guards keep exact rows: swapping one
     // infrastructure-to-service edge for another fails as new and stale.
-    const service = "modules/chat/app/services/turn/service.go";
-    const other = "modules/chat/app/services/slot/service.go";
-    const client = "modules/chat/infra/client/client.go";
+    const service = "apps/engine/modules/chat/app/services/turn/service.go";
+    const other = "apps/engine/modules/chat/app/services/slot/service.go";
+    const client = "apps/engine/modules/chat/infra/client/client.go";
     const edge = (target: string) => ({
       code: "GO_INFRA_SERVICE",
       file: client,
@@ -1514,9 +2106,9 @@ describe("ADR-0002 enforcement switch", () => {
     const result = check({
       [service]: "package turn\n",
       [other]: "package slot\n",
-      [client]: `package client\nimport _ "${prefix}modules/chat/app/services/slot"\n`,
+      [client]: `package client\nimport _ "${prefix}apps/engine/modules/chat/app/services/slot"\n`,
       [enforcementFile]: enforcement({
-        baseline: [edge("modules/chat/app/services/turn")],
+        baseline: [edge("apps/engine/modules/chat/app/services/turn")],
       }),
     });
     expect(result.report.report.counts.GO_INFRA_SERVICE).toEqual({ chat: 1 });
@@ -1528,12 +2120,12 @@ describe("ADR-0002 enforcement switch", () => {
       {
         code: "GO_REPORT_NEW",
         file: client,
-        detail: `GO_INFRA_SERVICE ${prefix}modules/chat/app/services/slot: not in the baseline; fix it (adding a row needs reviewed --write-baseline --admit-new)`,
+        detail: `GO_INFRA_SERVICE ${prefix}apps/engine/modules/chat/app/services/slot: not in the baseline; fix it (adding a row needs reviewed --write-baseline --admit-new)`,
       },
       {
         code: "GO_BASELINE_STALE",
         file: client,
-        detail: `GO_INFRA_SERVICE ${prefix}modules/chat/app/services/turn: no matching report finding; delete the row (node tooling/check-go-architecture.mjs --write-baseline)`,
+        detail: `GO_INFRA_SERVICE ${prefix}apps/engine/modules/chat/app/services/turn: no matching report finding; delete the row (node tooling/check-go-architecture.mjs --write-baseline)`,
       },
     ]);
   });
@@ -1550,11 +2142,11 @@ describe("ADR-0002 enforcement switch", () => {
   });
 
   const boot = (conditions: number) => ({
-    "boot/boot.go": `package boot\nfunc open(a bool) {\n${"\tif a {\n\t}\n".repeat(conditions)}}\n`,
+    "apps/engine/boot/boot.go": `package boot\nfunc open(a bool) {\n${"\tif a {\n\t}\n".repeat(conditions)}}\n`,
   });
   const conditionRow = (amount: number) => ({
     code: "GO_BOOT_LOGIC",
-    file: "boot/boot.go",
+    file: "apps/engine/boot/boot.go",
     detail: "conditions other than err != nil",
     amount,
   });
@@ -1569,7 +2161,7 @@ describe("ADR-0002 enforcement switch", () => {
     expect(at(2, 3)).toEqual([
       {
         code: "GO_REPORT_NEW",
-        file: "boot/boot.go",
+        file: "apps/engine/boot/boot.go",
         detail:
           "GO_BOOT_LOGIC conditions other than err != nil: amount 3 exceeds the baseline 2; remove the new occurrences",
       },
@@ -1577,7 +2169,7 @@ describe("ADR-0002 enforcement switch", () => {
     expect(at(2, 1)).toEqual([
       {
         code: "GO_BASELINE_STALE",
-        file: "boot/boot.go",
+        file: "apps/engine/boot/boot.go",
         detail:
           "GO_BOOT_LOGIC conditions other than err != nil: amount 1 is below the baseline 2; set it to 1 (node tooling/check-go-architecture.mjs --write-baseline)",
       },
@@ -1592,7 +2184,10 @@ describe("ADR-0002 enforcement switch", () => {
         baseline: [
           conditionRow(4),
           taskFinding,
-          { ...wordFinding, file: "modules/chat/domain/turn/gone.go" },
+          {
+            ...wordFinding,
+            file: "apps/engine/modules/chat/domain/turn/gone.go",
+          },
         ],
       }),
     };
@@ -1623,7 +2218,9 @@ describe("ADR-0002 enforcement switch", () => {
             { ...wordFinding, reason: "Fixture", removal: "Rename the file" },
             { ...taskFinding, reason: "Fixture", removal: "Rename the file" },
           ],
-          baseline: [{ ...wordFinding, file: "modules/chat/gone.go" }],
+          baseline: [
+            { ...wordFinding, file: "apps/engine/modules/chat/gone.go" },
+          ],
         }),
       },
       ["--write-baseline"],
@@ -1640,7 +2237,7 @@ describe("ADR-0002 enforcement switch", () => {
   });
 
   it("cannot migrate away an existing blocking rule", () => {
-    const file = "modules/chat/app/services/turn/read.go";
+    const file = "apps/engine/modules/chat/app/services/turn/read.go";
     const result = check({
       [file]: 'package turn\nimport _ "os"\n',
       [enforcementFile]: enforcement(),
@@ -1680,7 +2277,9 @@ describe("ADR-0002 enforcement switch", () => {
     ],
     [
       "wildcard baseline row",
-      JSON.parse(enforcement({ baseline: [{ ...row, file: "modules/**" }] })),
+      JSON.parse(
+        enforcement({ baseline: [{ ...row, file: "apps/engine/modules/**" }] }),
+      ),
     ],
     [
       "zero amount",
@@ -1736,8 +2335,8 @@ function reportsOf(files: Record<string, string>, code: string) {
     (finding) => finding.code === code,
   );
 }
-const turn = "modules/chat/domain/turn";
-const service = "modules/chat/app/services/turn";
+const turn = "apps/engine/modules/chat/domain/turn";
+const service = "apps/engine/modules/chat/app/services/turn";
 const behavior = 'package turn\nfunc Valid(s string) bool { return s != "" }\n';
 
 describe("ADR-0002 migration rules", () => {
@@ -1745,7 +2344,9 @@ describe("ADR-0002 migration rules", () => {
     for (const word of ["budget", "peer", "settings", "failure", "selftest"])
       expect(
         reportsOf(
-          { [`modules/chat/domain/${word}/policy.go`]: `package ${word}\n` },
+          {
+            [`apps/engine/modules/chat/domain/${word}/policy.go`]: `package ${word}\n`,
+          },
           "GO_PACKAGE_NAME",
         ),
       ).toEqual([]);
@@ -1767,20 +2368,24 @@ describe("ADR-0002 migration rules", () => {
     ])
       expect(
         reportsOf(
-          { [`modules/chat/domain/${word}/policy.go`]: `package ${word}\n` },
+          {
+            [`apps/engine/modules/chat/domain/${word}/policy.go`]: `package ${word}\n`,
+          },
           "GO_PACKAGE_NAME",
         ),
       ).toEqual([]);
     for (const word of ["errors", "details", "events", "native", "value"])
       expect(
         reportsOf(
-          { [`modules/chat/domain/${word}/policy.go`]: `package ${word}\n` },
+          {
+            [`apps/engine/modules/chat/domain/${word}/policy.go`]: `package ${word}\n`,
+          },
           "GO_PACKAGE_NAME",
         ),
       ).toEqual([
         {
           code: "GO_PACKAGE_NAME",
-          file: `modules/chat/domain/${word}`,
+          file: `apps/engine/modules/chat/domain/${word}`,
           detail: `Package name outside the admitted vocabulary: ${word}`,
         },
       ]);
@@ -1791,7 +2396,10 @@ describe("ADR-0002 migration rules", () => {
       reportsOf({ [`${turn}/policy.go`]: "package turn\n" }, "GO_PACKAGE_DIR"),
     ).toEqual([]);
     expect(
-      reportsOf({ "cmd/farol/main.go": "package main\n" }, "GO_PACKAGE_DIR"),
+      reportsOf(
+        { "apps/engine/cmd/farol/main.go": "package main\n" },
+        "GO_PACKAGE_DIR",
+      ),
     ).toEqual([]);
     expect(
       reportsOf({ [`${turn}/policy.go`]: "package state\n" }, "GO_PACKAGE_DIR"),
@@ -1803,11 +2411,14 @@ describe("ADR-0002 migration rules", () => {
       },
     ]);
     expect(
-      reportsOf({ "cmd/farol/main.go": "package farol\n" }, "GO_PACKAGE_DIR"),
+      reportsOf(
+        { "apps/engine/cmd/farol/main.go": "package farol\n" },
+        "GO_PACKAGE_DIR",
+      ),
     ).toEqual([
       {
         code: "GO_PACKAGE_DIR",
-        file: "cmd/farol",
+        file: "apps/engine/cmd/farol",
         detail: "Package clause farol must equal main",
       },
     ]);
@@ -1985,7 +2596,7 @@ describe("ADR-0002 migration rules", () => {
         "package turn\ntype Cause struct{ err error }\nfunc (c *Cause) Unwrap() error { return c.err }\n",
       [`${service}/policy.go`]: behavior,
       [`${service}/policy_test.go`]: "package turn\n",
-      "cmd/farol/main.go": "package main\nfunc main() { run() }\n",
+      "apps/engine/cmd/farol/main.go": "package main\nfunc main() { run() }\n",
     };
     expect(reportsOf(declarations, "GO_TEST_MISSING")).toEqual([]);
     const behaviors = {
@@ -2031,26 +2642,29 @@ describe("ADR-0002 migration rules", () => {
 
   it("GO_BOOT_TEST rejects boot tests and test data", () => {
     expect(
-      reportsOf({ "boot/boot.go": "package boot\n" }, "GO_BOOT_TEST"),
+      reportsOf(
+        { "apps/engine/boot/boot.go": "package boot\n" },
+        "GO_BOOT_TEST",
+      ),
     ).toEqual([]);
     expect(
       reportsOf(
         {
-          "boot/boot.go": "package boot\n",
-          "boot/boot_test.go": "package boot\n",
-          "boot/testdata/source.json": "{}\n",
+          "apps/engine/boot/boot.go": "package boot\n",
+          "apps/engine/boot/boot_test.go": "package boot\n",
+          "apps/engine/boot/testdata/source.json": "{}\n",
         },
         "GO_BOOT_TEST",
       ),
     ).toEqual([
       {
         code: "GO_BOOT_TEST",
-        file: "boot/boot_test.go",
+        file: "apps/engine/boot/boot_test.go",
         detail: "Boot has no tests; whole-graph tests live under tests/",
       },
       {
         code: "GO_BOOT_TEST",
-        file: "boot/testdata",
+        file: "apps/engine/boot/testdata",
         detail: "Boot has no test data",
       },
     ]);
@@ -2071,10 +2685,14 @@ describe("ADR-0002 migration rules", () => {
 
   it("GO_BOOT_FILE admits boot.go and the ADR-0005 containers", () => {
     const valid = Object.fromEntries([
-      ["boot/boot.go", "package boot\n"],
+      ["apps/engine/boot/boot.go", "package boot\n"],
       ...containerStems.map((stem) => [
-        `boot/container/${stem}.go`,
+        `apps/engine/boot/container/${stem}.go`,
         "package container\n",
+      ]),
+      ...["chat", "computer", "release", "task"].map((stem) => [
+        `apps/engine/boot/bind/${stem}.go`,
+        "package bind\n",
       ]),
     ]);
     expect(reportsOf(valid, "GO_BOOT_FILE")).toEqual([]);
@@ -2083,38 +2701,49 @@ describe("ADR-0002 migration rules", () => {
     expect(
       reportsOf(
         {
-          "boot/wiring.go": "package boot\n",
-          "boot/chat_darwin.go": "package boot\n",
+          "apps/engine/boot/wiring.go": "package boot\n",
+          "apps/engine/boot/chat_darwin.go": "package boot\n",
           // Every composition moved to the container: its boot file is refused.
-          "boot/chat.go": "package boot\n",
-          "boot/computer.go": "package boot\n",
-          "boot/release.go": "package boot\n",
-          "boot/task.go": "package boot\n",
-          "boot/container/container.go": "package container\n",
-          "boot/container/serve_darwin.go": "package container\n",
-          "boot/container/area/release.go": "package area\n",
-          "boot/wiring/release.go": "package wiring\n",
+          "apps/engine/boot/chat.go": "package boot\n",
+          "apps/engine/boot/computer.go": "package boot\n",
+          "apps/engine/boot/release.go": "package boot\n",
+          "apps/engine/boot/task.go": "package boot\n",
+          "apps/engine/boot/container/container.go": "package container\n",
+          "apps/engine/boot/container/serve_darwin.go": "package container\n",
+          "apps/engine/boot/bind/workspace.go": "package bind\n",
+          "apps/engine/boot/container/area/release.go": "package area\n",
+          "apps/engine/boot/wiring/release.go": "package wiring\n",
         },
         "GO_BOOT_FILE",
       ),
     ).toEqual(
       [
-        ["boot/chat.go", `Boot holds only ${set}`],
-        ["boot/chat_darwin.go", `Boot holds only ${set}`],
-        ["boot/computer.go", `Boot holds only ${set}`],
         [
-          "boot/container/area/release.go",
-          "Boot has no subpackage but boot/container",
+          "apps/engine/boot/bind/workspace.go",
+          "A binding holds only chat.go, computer.go, release.go, task.go",
         ],
-        ["boot/container/container.go", `A container holds only ${containers}`],
+        ["apps/engine/boot/chat.go", `Boot holds only ${set}`],
+        ["apps/engine/boot/chat_darwin.go", `Boot holds only ${set}`],
+        ["apps/engine/boot/computer.go", `Boot holds only ${set}`],
         [
-          "boot/container/serve_darwin.go",
+          "apps/engine/boot/container/area/release.go",
+          "Boot has no subpackage but apps/engine/boot/bind and apps/engine/boot/container",
+        ],
+        [
+          "apps/engine/boot/container/container.go",
           `A container holds only ${containers}`,
         ],
-        ["boot/release.go", `Boot holds only ${set}`],
-        ["boot/task.go", `Boot holds only ${set}`],
-        ["boot/wiring.go", `Boot holds only ${set}`],
-        ["boot/wiring/release.go", "Boot has no subpackage but boot/container"],
+        [
+          "apps/engine/boot/container/serve_darwin.go",
+          `A container holds only ${containers}`,
+        ],
+        ["apps/engine/boot/release.go", `Boot holds only ${set}`],
+        ["apps/engine/boot/task.go", `Boot holds only ${set}`],
+        ["apps/engine/boot/wiring.go", `Boot holds only ${set}`],
+        [
+          "apps/engine/boot/wiring/release.go",
+          "Boot has no subpackage but apps/engine/boot/bind and apps/engine/boot/container",
+        ],
       ].map(([file, detail]) => ({ code: "GO_BOOT_FILE", file, detail })),
     );
   });
@@ -2123,13 +2752,16 @@ describe("ADR-0002 migration rules", () => {
     expect(
       reportsOf(
         {
-          "boot/container/release.go": "package container\n",
-          "boot/container/release_test.go": "package container\n",
-          "boot/container/testdata/source.json": "{}\n",
+          "apps/engine/boot/container/release.go": "package container\n",
+          "apps/engine/boot/container/release_test.go": "package container\n",
+          "apps/engine/boot/container/testdata/source.json": "{}\n",
         },
         "GO_BOOT_TEST",
       ).map(({ file }) => file),
-    ).toEqual(["boot/container/release_test.go", "boot/container/testdata"]);
+    ).toEqual([
+      "apps/engine/boot/container/release_test.go",
+      "apps/engine/boot/container/testdata",
+    ]);
   });
 
   it("GO_BOOT_LOGIC gives a container the boot limits with unexported areas", () => {
@@ -2148,7 +2780,9 @@ type (
 )
 func (a *releaseArea) service() *Service { return NewService(a.buildID) }
 `;
-    expect(found({ "boot/container/release.go": areas })).toEqual([]);
+    expect(found({ "apps/engine/boot/container/release.go": areas })).toEqual(
+      [],
+    );
     const open = `package container
 type Container struct{}
 type (
@@ -2163,7 +2797,7 @@ type (
 \tdoubled [size * 2]struct{}
 )
 `;
-    expect(found({ "boot/container/release.go": open })).toEqual([
+    expect(found({ "apps/engine/boot/container/release.go": open })).toEqual([
       "container types other than unexported structs: 9",
     ]);
     const logic = `package container
@@ -2178,7 +2812,7 @@ func run(modes []string) {
 \tselect {}
 }
 `;
-    expect(found({ "boot/container/serve.go": logic })).toEqual([
+    expect(found({ "apps/engine/boot/container/serve.go": logic })).toEqual([
       "conditions other than err != nil: 1",
       "for statements: 1",
       "go statements: 1",
@@ -2187,7 +2821,7 @@ func run(modes []string) {
     ]);
     expect(
       found({
-        "boot/container/task.go":
+        "apps/engine/boot/container/task.go":
           "package container\n" + "// line\n".repeat(400),
       }),
     ).toEqual(["lines beyond the 400-line budget: 1"]);
@@ -2207,7 +2841,7 @@ func run(modes []string) {
       found(
         Object.fromEntries(
           Object.entries(owners).map(([stem, name]) => [
-            `boot/container/${stem}.go`,
+            `apps/engine/boot/container/${stem}.go`,
             `package container\ntype ${name} struct{}\n`,
           ]),
         ),
@@ -2216,17 +2850,17 @@ func run(modes []string) {
     expect(
       found({
         // Another file's owner, another exported type and another shape.
-        "boot/container/chat.go":
+        "apps/engine/boot/container/chat.go":
           "package container\ntype NativeRuntime struct{}\n",
-        "boot/container/serve.go":
+        "apps/engine/boot/container/serve.go":
           "package container\ntype (\n\tnativeRuntime struct{}\n\tNativeRuntime struct{}\n)\n",
-        "boot/container/task.go":
+        "apps/engine/boot/container/task.go":
           "package container\ntype TaskProfile = taskProfile\n",
       }),
     ).toEqual([
-      "boot/container/chat.go: 1",
-      "boot/container/serve.go: 1",
-      "boot/container/task.go: 1",
+      "apps/engine/boot/container/chat.go: 1",
+      "apps/engine/boot/container/serve.go: 1",
+      "apps/engine/boot/container/task.go: 1",
     ]);
   });
 
@@ -2260,7 +2894,7 @@ func (r *nativeRuntime) open(chats *chatArea[int]) { chats.openHistory() }
 func (a *chatArea[T]) other() { _ = &storageArea{} }
 func (s *ComputerIngress) other() { _ = &storageArea{} }
 `;
-    expect(found({ "boot/container/serve.go": areas })).toEqual([]);
+    expect(found({ "apps/engine/boot/container/serve.go": areas })).toEqual([]);
     const held = `package container
 import kept ${keeper}
 type (
@@ -2271,8 +2905,8 @@ type (
 \tlisted[T any] struct{ all []*chatArea }
 )
 `;
-    expect(found({ "boot/container/serve.go": held })).toEqual([
-      "boot/container/serve.go: structs that keep components outside an area: 5",
+    expect(found({ "apps/engine/boot/container/serve.go": held })).toEqual([
+      "apps/engine/boot/container/serve.go: structs that keep components outside an area: 5",
     ]);
     const built = `package container
 func (r *nativeRuntime) Methods() { _ = (&taskArea{owned: &r.owners}).codexRead() }
@@ -2280,8 +2914,8 @@ func (r nativeRuntime) Close() { _ = new(storageArea) }
 func (r *nativeRuntime) release() { newChatAreas(r).close() }
 func (r *nativeRuntime) later() { var kept computerArea; kept.ingress() }
 `;
-    expect(found({ "boot/container/task.go": built })).toEqual([
-      "boot/container/task.go: runtime methods beside start that name an area: 4",
+    expect(found({ "apps/engine/boot/container/task.go": built })).toEqual([
+      "apps/engine/boot/container/task.go: runtime methods beside start that name an area: 4",
     ]);
   });
 
@@ -2300,9 +2934,9 @@ func (m *chatModule) service() (*Service, error) {
 \treturn NewService(store), nil
 }
 `;
-    expect(reportsOf({ "boot/chat.go": composition }, "GO_BOOT_LOGIC")).toEqual(
-      [],
-    );
+    expect(
+      reportsOf({ "apps/engine/boot/chat.go": composition }, "GO_BOOT_LOGIC"),
+    ).toEqual([]);
     const logic = `package boot
 type chatModule struct{}
 type helper struct{}
@@ -2322,7 +2956,7 @@ func run(modes []string, ch chan int) {
 }
 `;
     expect(
-      reportsOf({ "boot/chat.go": logic }, "GO_BOOT_LOGIC").map(
+      reportsOf({ "apps/engine/boot/chat.go": logic }, "GO_BOOT_LOGIC").map(
         ({ detail, amount }) => `${detail}: ${amount}`,
       ),
     ).toEqual([
@@ -2335,7 +2969,10 @@ func run(modes []string, ch chan int) {
     ]);
     expect(
       reportsOf(
-        { "boot/task.go": "package boot\n" + "// line\n".repeat(400) },
+        {
+          "apps/engine/boot/task.go":
+            "package boot\n" + "// line\n".repeat(400),
+        },
         "GO_BOOT_LOGIC",
       ).map(({ detail, amount }) => `${detail}: ${amount}`),
     ).toEqual(["lines beyond the 400-line budget: 1"]);
@@ -2376,7 +3013,7 @@ func (m *taskModule) open(ok bool) error {
 }
 `;
     expect(
-      reportsOf({ "boot/task.go": compound }, "GO_BOOT_LOGIC").map(
+      reportsOf({ "apps/engine/boot/task.go": compound }, "GO_BOOT_LOGIC").map(
         ({ detail, amount }) => `${detail}: ${amount}`,
       ),
     ).toEqual(["conditions other than err != nil: 8"]);
@@ -2400,9 +3037,9 @@ func (r *Runner) Run(id string) error { return nil }
       reportsOf(
         {
           [`${service}/create.go`]: valid,
-          "modules/chat/app/capabilities/guard/guard.go":
+          "apps/engine/modules/chat/app/capabilities/guard/guard.go":
             "package guard\nfunc (g *Service) Admit(id string) error { return nil }\n",
-          "modules/chat/contracts/turn/create.go":
+          "apps/engine/modules/chat/contracts/turn/create.go":
             "package turn\ntype CreateRequest struct{}\ntype CreateResponse struct{}\n",
         },
         "GO_OPERATION_SHAPE",
@@ -2421,7 +3058,7 @@ func (s *Service) Write(ctx context.Context, cmd SaveCommand) (*SaveResult, erro
       reportsOf(
         {
           [`${service}/approve.go`]: invalid,
-          "modules/chat/contracts/turn/create.go":
+          "apps/engine/modules/chat/contracts/turn/create.go":
             "package turn\ntype (\n\tCreateCommand struct{}\n\tcreateQuery struct{}\n)\n",
         },
         "GO_OPERATION_SHAPE",
@@ -2477,7 +3114,7 @@ it("excludes only registered ignored child worktrees while retaining parent and 
       path.join(unregistered, "go.mod"),
       "module unregistered\n",
     );
-    const bad = "modules/computer/domain/policy/policy.go";
+    const bad = "apps/engine/modules/computer/domain/policy/policy.go";
     for (const root of [directory, child]) {
       fs.mkdirSync(path.dirname(path.join(root, bad)), { recursive: true });
       fs.writeFileSync(path.join(root, bad), source("os"));
@@ -2525,11 +3162,11 @@ describe("ADR-0003 module command adapters", () => {
       ]),
     ),
   });
-  const adapter = "modules/release/command/launcher";
+  const adapter = "apps/engine/modules/release/command/launcher";
   const behavior = (name: string) =>
     `package launcher\nfunc ${name}() int { return 0 }\n`;
 
-  it("recognises modules/<module>/command/<feature> as a module layer", () => {
+  it("recognises apps/engine/modules/<module>/command/<feature> as a module layer", () => {
     // A command adapter is not unclassified Go, and it sits in a scope of its
     // own so its migration rules can block before the module migrates.
     const result = check({
@@ -2558,12 +3195,14 @@ describe("ADR-0003 module command adapters", () => {
     denied(orphan, "GO_TEST_ORPHAN", `${adapter}/other_test.go`);
     denied(
       check({
-        "modules/release/command/helper/launcher.go": behavior("Run"),
-        "modules/release/command/helper/launcher_test.go": "package helper\n",
+        "apps/engine/modules/release/command/helper/launcher.go":
+          behavior("Run"),
+        "apps/engine/modules/release/command/helper/launcher_test.go":
+          "package helper\n",
         [enforcementFile]: migratedCommand,
       }),
       "GO_CATCH_ALL_NAME",
-      "modules/release/command/helper",
+      "apps/engine/modules/release/command/helper",
     );
     denied(
       check({
@@ -2576,7 +3215,8 @@ describe("ADR-0003 module command adapters", () => {
   });
 
   it("keeps the same findings a report outside the command scope", () => {
-    const file = "modules/release/infra/native/launcher/launchpolicy.go";
+    const file =
+      "apps/engine/modules/release/infra/native/launcher/launchpolicy.go";
     const result = check({
       [file]: behavior("Run"),
       [enforcementFile]: migratedCommand,
@@ -2615,9 +3255,9 @@ describe("ADR-0003 module command adapters", () => {
 
   it("admits command packages only under a known module", () => {
     for (const file of [
-      "modules/other/command/launcher/launcher.go",
-      "modules/release/command.go",
-      "modules/release/commands/launcher/launcher.go",
+      "apps/engine/modules/other/command/launcher/launcher.go",
+      "apps/engine/modules/release/command.go",
+      "apps/engine/modules/release/commands/launcher/launcher.go",
       "command/launcher/launcher.go",
       "transport/command/launcher.go",
     ])
@@ -2638,9 +3278,9 @@ describe("ADR-0003 module command adapters", () => {
 });
 
 describe("ADR-0004 passive ports, capabilities and formats", () => {
-  const flat = "modules/chat/app/port";
-  const repo = "modules/chat/app/ports/repo";
-  const scenario = "modules/chat/app/services/start";
+  const flat = "apps/engine/modules/chat/app/port";
+  const repo = "apps/engine/modules/chat/app/ports/repo";
+  const scenario = "apps/engine/modules/chat/app/services/start";
   const details = (files: Record<string, string>, code: string) =>
     reportsOf(files, code).map(({ detail }) => detail);
   const inChat = (files: Record<string, string>, code: string) =>
@@ -2656,16 +3296,18 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
       "GO_PORT_IMPORT",
       `${repo}/journal.go`,
       {
-        [`${repo}/journal.go`]: `package repo\nimport _ "${prefix}modules/chat/app/ports/client"\n`,
-        "modules/chat/app/ports/client/clock.go": "package client\n",
+        [`${repo}/journal.go`]: `package repo\nimport _ "${prefix}apps/engine/modules/chat/app/ports/client"\n`,
+        "apps/engine/modules/chat/app/ports/client/clock.go":
+          "package client\n",
       },
     ],
     [
       "GO_CAPABILITY_IMPORT",
       `${scenario}/start.go`,
       {
-        [`${scenario}/start.go`]: `package start\nimport _ "${prefix}modules/chat/app/capabilities/consent"\n`,
-        "modules/chat/app/capabilities/consent/consent.go": "package consent\n",
+        [`${scenario}/start.go`]: `package start\nimport _ "${prefix}apps/engine/modules/chat/app/capabilities/consent"\n`,
+        "apps/engine/modules/chat/app/capabilities/consent/consent.go":
+          "package consent\n",
       },
     ],
     [
@@ -2693,9 +3335,9 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
     ],
     [
       "GO_CONTRACT_SERVICE",
-      "modules/chat/contracts/turn/contract.go",
+      "apps/engine/modules/chat/contracts/turn/contract.go",
       {
-        "modules/chat/contracts/turn/contract.go": `package turn\nimport "${prefix}${service}"\ntype Contract struct{ service *turn.Service }\n`,
+        "apps/engine/modules/chat/contracts/turn/contract.go": `package turn\nimport "${prefix}${service}"\ntype Contract struct{ service *turn.Service }\n`,
         [`${service}/create.go`]: "package turn\ntype Service struct{}\n",
       },
     ],
@@ -2780,8 +3422,9 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
           [`${repo}/journal.go`]:
             'package repo\nimport "errors"\n// func Open() {}\n/* var count int */\nconst Text = "func Open() {}; var count int"\ntype Mode string\ntype Check func(string) error\ntype Claim struct {\n\tRun func() error\n}\ntype Journal interface {\n\tWalk(func(Claim) bool) error\n}\nvar ErrBusy = errors.New("busy")\n',
           [`${flat}/journal.go`]: "package port\ntype Claim struct{}\n",
-          "modules/chat/domain/turn/turn_test.go": "package turn\n",
-          "pkg/kernel/app/port/peer/peer.go": "package peer\nfunc Open() {}\n",
+          "apps/engine/modules/chat/domain/turn/turn_test.go": "package turn\n",
+          "apps/engine/kernel/app/port/peer/peer.go":
+            "package peer\nfunc Open() {}\n",
         },
         "GO_PORT_SHAPE",
       ),
@@ -2789,12 +3432,12 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
   });
 
   it("GO_PORT_IMPORT allows a lower kind and the flat port only", () => {
-    const target = "modules/chat/app/ports/client";
+    const target = "apps/engine/modules/chat/app/ports/client";
     const files = (directory: string, imported: string) => ({
       [`${directory}/journal.go`]: `package repo\nimport _ "${prefix}${imported}"\n// import _ "${prefix}${target}"\n`,
       [`${imported}/clock.go`]: "package client\n",
     });
-    const kinds = "modules/chat/app/ports";
+    const kinds = "apps/engine/modules/chat/app/ports";
     for (const [from, to] of [
       [repo, target],
       [repo, `${kinds}/store`],
@@ -2811,27 +3454,30 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
       [target, repo],
       [`${kinds}/capability`, target],
       [flat, target],
-      ["modules/chat/infra/repos/turn", target],
+      ["apps/engine/modules/chat/infra/repos/turn", target],
     ] as [string, string][])
       expect(reportsOf(files(from, to), "GO_PORT_IMPORT")).toEqual([]);
   });
 
   it("GO_CAPABILITY_IMPORT covers services and infrastructure, not inbound adapters or boot", () => {
-    const capability = "modules/chat/app/capabilities/consent";
+    const capability = "apps/engine/modules/chat/app/capabilities/consent";
     const files = (directory: string) => ({
       [`${directory}/policy.go`]: source(prefix + capability),
       [`${capability}/consent.go`]: "package consent\n",
     });
-    for (const directory of [scenario, "modules/chat/infra/native/recovery"])
+    for (const directory of [
+      scenario,
+      "apps/engine/modules/chat/infra/native/recovery",
+    ])
       expect(details(files(directory), "GO_CAPABILITY_IMPORT")).toEqual([
         prefix + capability,
       ]);
     for (const directory of [
-      "modules/chat/desktop/turn",
-      "modules/chat/command/turn",
-      "modules/chat/contracts/turn",
-      "modules/chat/app/capabilities/archive",
-      "boot",
+      "apps/engine/modules/chat/desktop/turn",
+      "apps/engine/modules/chat/command/turn",
+      "apps/engine/modules/chat/contracts/turn",
+      "apps/engine/modules/chat/app/capabilities/archive",
+      "apps/engine/boot",
     ])
       expect(reportsOf(files(directory), "GO_CAPABILITY_IMPORT")).toEqual([]);
     expect(
@@ -2859,9 +3505,9 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
         {
           [`${scenario}/start.go`]:
             'package start\n// import "encoding/json"\n// type A struct { X string `json:"x"` }\nconst tag = `json:"x"`\nconst text = "struct { encoding/json }"\ntype A struct {\n\tX string `yaml:"x"` // `json:"x"`\n\tY string `doc:"not json:y"`\n}\n',
-          "modules/chat/domain/turn/turn.go":
+          "apps/engine/modules/chat/domain/turn/turn.go":
             'package turn\nimport _ "encoding/json"\ntype A struct {\n\tX string `json:"x"`\n}\n',
-          "modules/chat/infra/repos/turn/turn.go":
+          "apps/engine/modules/chat/infra/repos/turn/turn.go":
             'package turn\nimport _ "encoding/json"\n',
           [`${scenario}/start_test.go`]:
             'package start\nimport _ "encoding/json"\n',
@@ -2952,7 +3598,7 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
     expect(
       inChat(
         {
-          "modules/chat/infra/repos/turn/turn.go":
+          "apps/engine/modules/chat/infra/repos/turn/turn.go":
             'package turn\nimport . "errors"\nvar ErrBusy = New("busy")\nfunc Open() error { return New("lost") }\nfunc Read(r Reader) error { return r.New("other") }\n',
         },
         "GO_ERROR_INLINE",
@@ -2978,9 +3624,9 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
 
   // One contract package beside the application, domain and kernel packages it
   // may import; the findings are the import paths GO_CONTRACT_SERVICE reports.
-  const published = "modules/chat/contracts/turn";
-  const consent = "modules/chat/app/capabilities/consent";
-  const identity = "pkg/kernel/domain/identity";
+  const published = "apps/engine/modules/chat/contracts/turn";
+  const consent = "apps/engine/modules/chat/app/capabilities/consent";
+  const identity = "apps/engine/kernel/domain/identity";
   const contractFindings = (imported: string, body: string) =>
     details(
       {
@@ -2993,7 +3639,7 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
         [`${repo}/journal.go`]: "package repo\ntype Key struct{}\n",
         [`${turn}/policy.go`]: "package turn\ntype Turn struct{}\n",
         [`${identity}/policy.go`]: "package identity\ntype ID string\n",
-        "modules/chat/contracts/start/contract.go":
+        "apps/engine/modules/chat/contracts/start/contract.go":
           "package start\ntype Request struct{}\n",
       },
       "GO_CONTRACT_SERVICE",
@@ -3105,7 +3751,7 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
     ],
     [
       "a sibling contract type",
-      "modules/chat/contracts/start",
+      "apps/engine/modules/chat/contracts/start",
       "type Response struct{ Request start.Request }",
     ],
     [
@@ -3126,7 +3772,7 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
     expect(
       reportsOf(
         {
-          "modules/chat/desktop/turn/adapter.go": `package turn\nimport "${prefix}${service}"\ntype Adapter struct{ Service *turn.Service }\n`,
+          "apps/engine/modules/chat/desktop/turn/adapter.go": `package turn\nimport "${prefix}${service}"\ntype Adapter struct{ Service *turn.Service }\n`,
           [`${service}/create.go`]: "package turn\ntype Service struct{}\n",
         },
         "GO_CONTRACT_SERVICE",

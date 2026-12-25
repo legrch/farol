@@ -119,8 +119,8 @@ package, OTA or Python retirement. Existing source/native evidence is unchanged.
 
 ## Closed-predecessor updater scope
 
-The Release updater (`modules/release/app/services/updater/closed.go`, with the
-native custody in `modules/release/infra/native/updater`) composes the existing
+The Release updater (`apps/engine/modules/release/app/services/updater/closed.go`, with the
+native custody in `apps/engine/modules/release/infra/native/updater`) composes the existing
 request parser, protocol and JSON codecs, byte-channel owners, physical routes, slot verifier, handoff verifier,
 bound native process observer and update lock. The scope itself has no CLI selection; the two entries described below wrap it. Only
 closed `apply` and `rollback` requests with explicit `legacy` or `shared`
@@ -201,21 +201,21 @@ failed fence is unknown, never success. The desktop launcher
 below when it transfers the promotion lease and the live `farol run-live-release-helper`
 entry otherwise; both call it through this scope, and Python is no longer an
 alternative. Both entries share one absolute process budget
-(`EntryBudget` in `modules/release/domain/updater/budget.go`, 600 seconds): the desktop's 300 second readiness ceiling,
+(`EntryBudget` in `apps/engine/modules/release/domain/updater/budget.go`, 600 seconds): the desktop's 300 second readiness ceiling,
 the request's 120 second maximum wait, and 180 seconds for the staged copy, promotion
 and relaunch. A 120 second budget from process start let a maximal wait spend the whole
 bound before execution began (the earlier bound, now replaced). It is captured before any request IO and never extended. The pure
-`terminal` (`modules/release/app/services/updater/terminal.go`) maps its outcome to the Python contract: success
+`terminal` (`apps/engine/modules/release/app/services/updater/terminal.go`) maps its outcome to the Python contract: success
 `{"phase","operationId"}` exit 0; a result code or a direct, clean application
 refusal `{"phase","error","operationId"}` exit 70; everything else
 (internal, uncertain, wrapped or non-Failure errors, malformed phase or code)
 `{"phase":"unknown","error":"internal","operationId"}` exit 79.
-`modules/release/command/updater` is the executable entry
+`apps/engine/modules/release/command/updater` is the executable entry
 `farol run-closed-release-helper`. It accepts no further argv (any extra argument
 exits 2 with no descriptor or stdout use) and fixes its original absolute
 bound at process start plus 600 s (`EntryBudget` in
-`modules/release/domain/updater`, shared with the live entry). The native custody
-(`modules/release/infra/native/updater/custody.go`) wraps fd3 request, fd4 ACK, fd5
+`apps/engine/modules/release/domain/updater`, shared with the live entry). The native custody
+(`apps/engine/modules/release/infra/native/updater/custody.go`) wraps fd3 request, fd4 ACK, fd5
 borrowed lease and fd6 continuation only there.
 The request's `waitSeconds` (at most 120 s) cannot be read before request work and
 never tightens it. It runs the callback's single `execute`
@@ -231,7 +231,7 @@ and before any handoff frame, a refusal emits ONE `refused` handoff frame
 `emit_handoff(request, "refused", code)`), then the terminal line
 `{"phase","error","operationId"}` and exit 70. The desktop settles that frame as
 `refused` with the code as the reason (`native/helper.ts`) and does not
-quit. `modules/release/app/services/updater/refusal.go` owns the rule for both entries. A refusal
+quit. `apps/engine/modules/release/app/services/updater/refusal.go` owns the rule for both entries. A refusal
 qualifies only when it is provably clean: a DIRECT, non-nil error of an owner
 whose own flags say neither internal nor uncertain (`executionapp.Failure`,
 `handoff.Failure`/`Code`, `slot.VerificationFailure`, `route.Error`,
@@ -253,7 +253,7 @@ the compiled entry under the same gate with real digest-matching trees: apply to
 changed staged trees send the refused frame and exit 70) and the relaunch and
 extra-argv refusals.
 
-`modules/release/app/services/updater/live.go` and the same command package add the
+`apps/engine/modules/release/app/services/updater/live.go` and the same command package add the
 live-predecessor sibling `farol run-live-release-helper` for apply and rollback, each
 with or without `relaunch` (Quit-and-install and "Install update now"), and for
 `recover` with `relaunch: true` (the desktop's Recover button): fd3 request and
@@ -266,28 +266,79 @@ no-replay and sticky uncertainty are the closed owners'. Offline recover
 (`relaunch: false`, which has no production caller), a closed predecessor and a
 request without an install location refuse before any IO.
 
+A relaunch request that ends after the ACK with no launch asked for gets its app
+back where the helper knows from its own calls which build the slot holds. An
+attempt that asked for neither an exchange nor a launch (a journal write on a
+full disk, a `ps` that timed out, a preflight that changed its mind), or only for
+an exchange that was certainly refused, such as `exchange_unsupported`, opens the
+installed app once: the source of an apply with the hint phase
+`rollback_completed`, the target of a rollback with `completed`. An attempt that
+could not write a journal phase, or the rejected-target record of a
+compensation, after a swap opens the slot's build once as well, when every
+exchange it asked for returned success: the target after an apply's exchange
+(`completed`, after its executable signatures are checked), the source after a
+compensated apply or a rollback's exchange (`rollback_completed`). A write that
+was attempted and failed leaves the runtime unable to do anything further; where
+only a check before the write failed, the compensation may still run. Either way
+startup settles by the installed content, whatever phase the journal kept; it
+reads no rejected-target record. Either counts as not written whatever stopped
+the write, a custody check that failed inside it too; custody is checked again
+before the open.
+
+Each of these opens happens only on certainty: the wait saw the process gone, or
+signal zero answers ESRCH later (an app slower to quit than `waitSeconds` is
+asked about until 180 s before the original bound, which leaves room for the
+lease, the digest and the open); the promotion lease and the Quit observation
+succeed; a custody check passes right before the open; and the slot's tree digest
+is the expected build's. None reads or writes the journal, so startup settles the
+operation as after any interrupted helper, and the terminal outcome is unchanged.
+Nothing is opened after a frame that could not be sent, a failed Quit, a custody
+check that fails right after the exit or right before the open, a panic while
+waiting for the exit, a recover request, a launch that was asked for, an exchange
+that did not say whether it happened, a tree that differed or could not be
+verified since the last swap that returned success (a target that did not match
+and stayed in the slot is not opened; once a compensation swaps it back, the
+restored source is judged by its own verification), or any other failure after a
+swap that left no launch behind. A panic inside the
+execution before an exchange, or a custody check that fails during it, does not
+stop the reopening by itself: custody and the digest are checked again before the
+open.
+
+Every launch the helper makes is `/usr/bin/open -n`. The LaunchServices root of
+the desktop still runs while the helper does, from the bundle in the slot or the
+one swapped out of it, because it waits for this helper; without `-n` `open` may
+count it as the running app, only activate it, drop the arguments and return
+zero. That holds for the first launch of a verified target, for the reopenings
+above and for the launch of the restored source after a compensated apply, a
+rollback or a recovery that settled `rolled_back`. The reference helper passes no
+`-n`. A second start of the root from the same slot neither refuses nor hands
+over: it holds no lock and starts its own Electron, and Electron's
+single-instance lock and the promotion lease keep a second app out. The
+installer's first launch passes `-n` as well.
+
 Live recover runs the apply order (`update_helper.py` 1366-1376): marker capture,
 pre-ACK readiness (the original `inspect_recovery`, observation only), process
 identity, `waiting_for_exit`, exit, Quit proof, then one `Reconcile`. `recovery.Policies` adapts `recovery.ObserveCaptured`
 and `NewCaptured` as the `HelperRecoveryPolicies` port, and the live helper attaches it
 to the Milestone for `recover` only; apply and rollback carry no policy and the closed
-helper still refuses recover. A recovery relaunches only when it settled `verified`
-(then it follows the relaunch contract below, with the hint action `recover` and phase
-`completed`); `cancelled` and `rolled_back` outcomes exit 0 and never launch. A live
+helper still refuses recover. A recovery relaunches when it settled `verified` or `rolled_back`
+(for `verified` it follows the relaunch contract below, with the hint action `recover` and phase
+`completed`). A `cancelled` outcome never launches; a `rolled_back` one launches
+the restored source with `-n`, as a compensated apply does. A live
 rollback gets no post-Quit reconcile: its preflight phase set plus `Readiness.Recheck`
 matches Python.
 
 Relaunch follows `update_helper.py` run() (1382-1403) through the existing
-`Milestone.Execute`: only a verified apply or recovery launches. After `verified` it verifies the
+`Milestone.Execute`. After `verified` it verifies the
 permanent installed slot, journals `launch_requested`, measures
 this helper process, builds the hint with phase `completed` and this helper's own pid
 and start, and opens the image once with `/usr/bin/open`, following the Sparkle and
 Squirrel.Mac model the owner chose (`relaunch-image-verification.md`). A zero exit
 journals `completed`; a clean nonzero launch is `launch_failed` (exit 70, phase
 `launch_requested`). The helper's open result does not prove a new GUI primary;
-native installed acceptance must observe it. A rollback that asks for relaunch
-settles `rolled_back` and never launches, exactly as Python (the desktop's Roll back
-button sends it). The live helper alone supplies the launch capabilities
+native installed acceptance must observe it. A relaunch request that settles
+`rolled_back` journals `rollback_launch_requested`, opens the restored source in
+the permanent slot and journals `rollback_completed`. The live helper alone supplies the launch capabilities
 (`RelaunchArguments` from the bound protocol, `MeasureSelf` over the native probe and
 the process-wait policy, joined before return); the closed helper supplies none and
 still refuses relaunch. A timeout or other unknown outcome of `open` keeps the
@@ -306,11 +357,18 @@ The launch is exercised in `infra/native/execution`:
 deterministic Milestone relaunch tests (in `runtime_test.go`, which also holds the recovery ones) and, under
 `FAROL_RELAUNCH_NATIVE=1`, `TestNativeMilestoneRelaunchEndToEnd` over scratch bundles,
 which replaces `open` with a direct exec of a scratch executable and covers zero and nonzero open outcomes. Updater wiring
-tests (`live_test.go` and `execution_test.go` in `modules/release/app/services/updater`) cover which capabilities each helper carries.
+tests (`live_test.go` and `execution_test.go` in `apps/engine/modules/release/app/services/updater`) cover which capabilities each helper carries.
 Not covered: the real LaunchServices `/usr/bin/open`, a shared install end to end
 (it needs a root-owned Applications parent; the canonical-slot argument binding
 is covered by `launchBound` and the argument tests), and any packaged or installed
-run. The former private capture witness no longer covers this path.
+run. The former private capture witness no longer covers this path. Also not
+covered: that an `open -n` of a reopening or a restore starts a new process with
+the hint while the root of the same bundle runs. The case is in the opt-in
+`TestDesktopLauncherNativeRelaunchAfterHelper` and has not been run on a Mac.
+Not covered either: that the opened app starts on a disk that is really full. It
+probably does not: the copy of its image into `installed-execution/.capture-*`
+fails and `DESKTOP_STARTUP_FAILED` has no notice. A later launch removes the
+partial copy before it copies again.
 
 The `closed_predecessor_ready` frame is selected: the desktop launcher
 (`native/helper.ts`) reads it as the readiness handshake and then
@@ -318,13 +376,13 @@ transfers the promotion lease. It is transport evidence only and grants no
 application effect by itself; execution still needs the continuation frame and
 the custody rechecks above.
 
-`modules/release/app/services/updater/closed_test.go` uses private symbolic native/transport seams with
+`apps/engine/modules/release/app/services/updater/closed_test.go` uses private symbolic native/transport seams with
 the real parser/codecs. It checks correlation, order, boundary refusal, original
 bounds, sticky uncertainty, copied/retained wrappers, joined return, panic and
 cause retention, and with a symbolic readiness seam: its order before the frame,
 refusal containment, the original bound, panic retention and the observation
 admission's nil/ended refusals. These deterministic tests prove no physical inherited role,
-lease, route or process. `modules/release/app/services/updater/updater_test.go` is a separately gated
+lease, route or process. `apps/engine/modules/release/app/services/updater/updater_test.go` is a separately gated
 Darwin fixture: Root alone allocates it with `FAROL_CLOSED_HELPER_NATIVE=1`. Each
 case creates a fresh disposable home, actual predecessor process, inherited
 fd3/fd4/fd5/fd6 helper child and physical slot/lease/routes. It retains directories,

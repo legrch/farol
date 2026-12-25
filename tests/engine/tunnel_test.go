@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"regexp"
@@ -34,19 +35,78 @@ const standInPrefix = "stand-in-"
 
 // holdName is the file in HOME that keeps the stand-in from publishing its
 // health, unreadyName the one that keeps a published stand-in from getting
-// ready, failName the one that makes writing its profile end badly and deafName
-// the one that makes a stand-in ignore TERM.
+// ready, failName the one that names the client's command which ends badly, the
+// writing of its profile where it is empty, sickName the one that makes checking
+// it end badly, deafName
+// the one that makes a stand-in ignore TERM, and childName the one for which a
+// running stand-in leaves a child behind that lives as long as the file stands.
 const (
 	holdName    = "hold-client"
 	unreadyName = "unready-client"
 	failName    = "fail-profile"
+	sickName    = "fail-doctor"
 	deafName    = "deaf-client"
+	commandName = "held-command"
+	childName   = "keep-child"
 )
+
+// childCommand is the mode of the stand-in's child, childReady the file beside
+// childName that stands while the child holds the client's lock.
+const (
+	childCommand = "child"
+	childReady   = childName + ".ready"
+)
+
+// clientLock is the descriptor of its lock that the engine gives a client.
+const clientLock = 4
+
+// leavesChild starts, once a test asks for it, a child outside the client's
+// group that inherited its lock.
+func leavesChild() {
+	for {
+		if _, err := os.Lstat(filepath.Join(os.Getenv("HOME"), childName)); err == nil {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	// Only the copy on the child's own descriptor reaches it.
+	syscall.CloseOnExec(clientLock)
+	child := exec.Command(os.Args[0], childCommand)
+	child.ExtraFiles = []*os.File{os.NewFile(clientLock, "client-lock")}
+	child.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if err := child.Start(); err != nil {
+		noted("no child: " + err.Error() + "\n")
+		return
+	}
+	_ = child.Wait()
+}
+
+// clientChild holds what it inherited until childName is gone.
+func clientChild() int {
+	home := os.Getenv("HOME")
+	ready := filepath.Join(home, childReady)
+	if os.WriteFile(ready, nil, 0600) != nil {
+		return 1
+	}
+	for {
+		if _, err := os.Lstat(filepath.Join(home, childName)); err != nil {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if os.NewFile(3, "client-lock").Close() != nil || os.Remove(ready) != nil {
+		return 1
+	}
+	return 0
+}
 
 // tunnelClient stands in for the tunnel-client: the three commands the engine
 // runs, the health file and the readiness endpoint on loopback. It reaches no
 // service. Each run notes its command and the names of its environment in HOME.
 func tunnelClient() int {
+	if len(os.Args) == 2 && os.Args[1] == childCommand {
+		return clientChild()
+	}
 	var names []string
 	for _, pair := range os.Environ() {
 		name, _, _ := strings.Cut(pair, "=")
@@ -56,10 +116,25 @@ func tunnelClient() int {
 	if len(os.Args) < 2 || !noted(strings.Join(os.Args[1:], " ")+"\n"+"environment "+strings.Join(names, ",")+"\n") {
 		return 1
 	}
-	if os.Args[1] != "run" {
-		if _, err := os.Lstat(filepath.Join(os.Getenv("HOME"), failName)); err == nil && os.Args[1] == "init" {
+	// A test holds one of the client's commands by naming it in this file.
+	for {
+		held, err := os.ReadFile(filepath.Join(os.Getenv("HOME"), commandName))
+		if err != nil || string(held) != os.Args[1] {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	// A test makes one of the client's commands end by naming it in the first of
+	// these files, and its check by making the second.
+	if failed, err := os.ReadFile(filepath.Join(os.Getenv("HOME"), failName)); err == nil {
+		if string(failed) == os.Args[1] || len(failed) == 0 && os.Args[1] == "init" {
 			return 1
 		}
+	}
+	if _, err := os.Lstat(filepath.Join(os.Getenv("HOME"), sickName)); err == nil && os.Args[1] == "doctor" {
+		return 1
+	}
+	if os.Args[1] != "run" {
 		return 0
 	}
 	if _, err := os.Lstat(filepath.Join(os.Getenv("HOME"), deafName)); err == nil {
@@ -89,6 +164,7 @@ func tunnelClient() int {
 		os.Rename(written, flags["--health.url-file"]) != nil {
 		return 1
 	}
+	go leavesChild()
 	started := time.Now()
 	_ = http.Serve(listener, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.String() {
@@ -154,16 +230,24 @@ var launchFile = regexp.MustCompile(`'--launch-contract' '([^']+)'`)
 // host.
 func (fx *fixture) standIn(t *testing.T) tunnel {
 	t.Helper()
-	if fx.client != nil {
-		return *fx.client
+	if fx.client == nil {
+		copied := fx.copies(t, "bin")
+		fx.client = &copied
 	}
-	for _, directory := range []string{"bin", "tmp"} {
+	return *fx.client
+}
+
+// copies stands a copy of the test binary in that directory of the fixture, as
+// the desktop's client at another path.
+func (fx *fixture) copies(t *testing.T, into string) tunnel {
+	t.Helper()
+	for _, directory := range []string{into, "tmp"} {
 		must(t, os.MkdirAll(filepath.Join(fx.root, directory), 0700))
 	}
 	source, err := os.Open(os.Args[0])
 	must(t, err)
 	defer source.Close()
-	path := filepath.Join(fx.root, "bin", standInName)
+	path := filepath.Join(fx.root, into, standInName)
 	sum := sha256.New()
 	// No process may be forked while the copy is open for writing: it would
 	// inherit the descriptor and Linux would refuse to run the copy.
@@ -175,9 +259,8 @@ func (fx *fixture) standIn(t *testing.T) tunnel {
 	}
 	syscall.ForkLock.RUnlock()
 	must(t, err)
-	fx.client = &tunnel{host: wire.ComputerTunnelHost{Root: filepath.Join(fx.state, "tunnel"), Home: fx.home, Temp: filepath.Join(fx.root, "tmp")},
+	return tunnel{host: wire.ComputerTunnelHost{Root: filepath.Join(fx.state, "tunnel"), Home: fx.home, Temp: filepath.Join(fx.root, "tmp")},
 		executable: wire.ComputerTunnelExecutable{Path: path, Sha256: hex.EncodeToString(sum.Sum(nil))}}
-	return *fx.client
 }
 
 func (e *engine) observe(query wire.ComputerTunnelObserve) wire.ComputerTunnelObservation {

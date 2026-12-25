@@ -131,7 +131,7 @@ describe("drained Quit announcement", () => {
   it("sends exactly the bytes the Go launcher recognizes", () => {
     const go = readFileSync(
       new URL(
-        "../../../../../modules/release/infra/native/desktop/lifetime_darwin.go",
+        "../../../../../apps/engine/modules/release/infra/native/desktop/lifetime_darwin.go",
         import.meta.url,
       ),
       "utf8",

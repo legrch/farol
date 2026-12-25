@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import { remoteOwner, TestRegistry } from "../../../tests/support/tasks";
+import type { CodexContextControllerOptions } from "../provider/context";
 import { createContextHost, type ContextHostPorts } from "./context";
 
 // The Route B and context host over scripted owners. Main's `let`s are fields
@@ -50,10 +51,13 @@ function build(
     return fake<ChatGptRoute>(surface);
   });
   const fallbackRoutes: unknown[] = [];
+  const fallbackEnds: ReturnType<typeof vi.fn>[] = [];
   const createContextSummaryFallbackRoute = vi.fn(
     (task: Readonly<{ taskId: string }>, url?: string) => {
       fallbackRoutes.push({ task, url });
-      return fake<ChatGptRoute>({ id: "fallback" });
+      const dispose = vi.fn();
+      fallbackEnds.push(dispose);
+      return fake<ChatGptRoute>({ id: "fallback", dispose });
     },
   );
   const persistLiveTaskState = vi.fn(async () => {
@@ -74,7 +78,10 @@ function build(
     ports: { publishTasksState: () => publishTasksState() },
   });
 
-  const continuity = { id: "continuity" };
+  const continuity = {
+    compact: vi.fn(async () => "compacted"),
+    prepareTurn: vi.fn(async () => "prepared"),
+  };
   const restore = vi.fn(
     async (_tasks: readonly string[], _loaded: boolean, _model: string) =>
       options.restore ? options.restore() : restored(),
@@ -122,6 +129,7 @@ function build(
     createLiveChatGptRoute,
     createContextSummaryFallbackRoute,
     connectContextSession,
+    observeLaunch: () => null,
     createCodexContextController,
     startRouteBRuntime:
       fake<ContextHostPorts["startRouteBRuntime"]>(startRouteBRuntime),
@@ -151,6 +159,7 @@ function build(
     createLiveChatGptRoute,
     createContextSummaryFallbackRoute,
     fallbackRoutes,
+    fallbackEnds,
     persistLiveTaskState,
     publishTasksState,
     openLiveTaskSurface,
@@ -265,10 +274,35 @@ describe("context controller start", () => {
       providerProfileId: "profile-isolated-farol",
       connect: h.connectContextSession,
     });
-    expect(h.controllerOptions[0]?.summaryRoutes).toMatchObject({
-      createFallback: h.createContextSummaryFallbackRoute,
-      recoverFallback: h.createContextSummaryFallbackRoute,
+    const { summaryRoutes } = h
+      .controllerOptions[0] as unknown as CodexContextControllerOptions;
+    summaryRoutes.createFallback({ taskId: threadA });
+    summaryRoutes.recoverFallback!({ taskId: threadB }, "https://saved");
+    expect(h.fallbackRoutes).toEqual([
+      { task: { taskId: threadA }, url: undefined },
+      { task: { taskId: threadB }, url: "https://saved" },
+    ]);
+  });
+
+  // Go asks for the end of a page it opened for a summary; a core that is gone
+  // does not.
+  it("ends the summary pages of a lost core, and drops what it said", async () => {
+    const h = build({});
+    await h.host.initializeCodexContextController();
+    await h.host.reconcileContextAfterRestart();
+    expect(h.host.recovery.get()).not.toBeNull();
+    const { summaryRoutes } = h
+      .controllerOptions[0] as unknown as CodexContextControllerOptions;
+    summaryRoutes.createFallback({ taskId: threadA }).dispose();
+    summaryRoutes.createFallback({ taskId: threadA });
+    summaryRoutes.recoverFallback!({ taskId: threadB }, "https://saved");
+    h.fallbackEnds[1]!.mockImplementation(() => {
+      throw new Error("PAGE_STUCK");
     });
+    expect(() => h.host.forgetController()).toThrow("PAGE_STUCK");
+    expect(h.host.recovery.get()).toBeNull();
+    h.host.forgetController();
+    for (const end of h.fallbackEnds) expect(end).toHaveBeenCalledOnce();
   });
 
   it("keeps no controller where Go's context owner cannot be reached", async () => {
@@ -284,16 +318,52 @@ describe("context controller start", () => {
   it("reads retained routes and live tasks afresh", async () => {
     const h = build({});
     await h.host.initializeCodexContextController();
-    const given = h.controllerOptions[0] as unknown as {
-      liveTask(taskId: string): boolean;
-      summaryRoutes: { retained(task: { taskId: string }): unknown };
-    };
-    expect(given.liveTask(threadA)).toBe(false);
+    const given = h
+      .controllerOptions[0] as unknown as CodexContextControllerOptions;
+    expect(given.liveTask!(threadA)).toBe(false);
     h.registry.admit(task(threadA, "Task"));
-    expect(given.liveTask(threadA)).toBe(true);
+    expect(given.liveTask!(threadA)).toBe(true);
     expect(given.summaryRoutes.retained({ taskId: threadA })).toBeNull();
     h.liveTaskRoutes.set(threadA, h.surface as unknown as ChatGptRoute);
-    expect(given.summaryRoutes.retained({ taskId: threadA })).toBe(h.surface);
+    given.summaryRoutes.retained({ taskId: threadA })!.dispose();
+    expect(h.surface.dispose).toHaveBeenCalledOnce();
+  });
+
+  it("counts the summary pages of a controller that another replaced until each ended", async () => {
+    const h = build({});
+    await h.host.initializeCodexContextController();
+    const { summaryRoutes } = h
+      .controllerOptions[0] as unknown as CodexContextControllerOptions;
+    const ends: ((failed?: boolean) => void)[] = [];
+    const page = () =>
+      new Promise<never>((resolve, reject) =>
+        ends.push((failed) =>
+          failed ? reject(new Error("PAGE")) : resolve(undefined as never),
+        ),
+      );
+    h.liveTaskRoutes.set(
+      threadA,
+      fake<ChatGptRoute>({ runReadonlyTask: page, observeReadonlyTask: page }),
+    );
+    const route = summaryRoutes.retained({ taskId: threadA })!;
+    const run = route.runReadonlyTask("summary");
+    const observed = route.observeReadonlyTask!({
+      prompt: "summary",
+      turnUserId: "user",
+      turnAssistantId: null,
+    });
+    // Its own core holds the thread as long as it has to.
+    expect(h.host.leftSummary(threadA)).toBe(false);
+
+    await h.host.initializeCodexContextController();
+    expect(h.host.leftSummary(threadA)).toBe(true);
+    expect(h.host.leftSummary(threadB)).toBe(false);
+    ends[0]!();
+    await run;
+    expect(h.host.leftSummary(threadA)).toBe(true);
+    ends[1]!(true);
+    await expect(observed).rejects.toThrow("PAGE");
+    expect(h.host.leftSummary(threadA)).toBe(false);
   });
 
   it("calls a stored address cleared only once the owner wrote it", async () => {
@@ -358,12 +428,46 @@ describe("Route B runtime start", () => {
       surfaces: h.routeBTaskSurfaces,
       owner: h.turnOwner,
       ready: h.writable,
-      compaction: h.controller.continuity,
+      compaction: {
+        compact: expect.any(Function),
+        prepareTurn: expect.any(Function),
+      },
     });
     // A second start finds the runtime and leaves it alone.
     await h.host.initializeRouteBRuntime();
     expect(h.startRouteBRuntime).toHaveBeenCalledOnce();
     expect(h.host.routeB.get()).toBe(h.runtime);
+  });
+
+  it("compacts and prepares over the controller of the moment", async () => {
+    const h = build({});
+    await h.host.initializeCodexContextController();
+    await h.host.initializeRouteBRuntime();
+    const { compaction } = h.runtimeStarts[0] as Pick<
+      Parameters<ContextHostPorts["startRouteBRuntime"]>[0],
+      "compaction"
+    >;
+    const compact = () => compaction.compact(fake({}));
+    const prepare = () => compaction.prepareTurn!(fake({}));
+
+    // Another Go core has another controller; the runtime stays.
+    const next = {
+      compact: vi.fn(async () => "compacted by the next"),
+      prepareTurn: vi.fn(async () => "prepared by the next"),
+    };
+    h.host.controller.set(fake({ continuity: next }));
+    await expect(compact()).resolves.toBe("compacted by the next");
+    await expect(prepare()).resolves.toBe("prepared by the next");
+    expect(h.controller.continuity.compact).not.toHaveBeenCalled();
+    expect(h.controller.continuity.prepareTurn).not.toHaveBeenCalled();
+
+    h.host.controller.set(null);
+    await expect(compact()).resolves.toMatchObject({
+      error: { code: "FAROL_COMPACTION_STATE_FAILED" },
+    });
+    await expect(prepare()).resolves.toMatchObject({
+      error: { code: "FAROL_COMPACTION_RECONCILIATION_FAILED" },
+    });
   });
 
   it("hands the runtime the relay read at the start when there is one", async () => {

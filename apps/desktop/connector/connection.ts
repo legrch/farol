@@ -13,6 +13,7 @@ export type ExplicitConnectionCheck = Readonly<{
 export type ConnectionCheckCode =
   | "CONNECTION_CHECK_PREREQUISITES_REQUIRED"
   | "CONNECTION_CHECK_HOST_NOT_READY"
+  | "CONNECTOR_APP_TARGET_REQUIRED"
   | "CONNECTION_CHECK_CONNECTOR_NOT_SET_UP"
   | "CONNECTION_CHECK_RUNTIME_NOT_RUNNING"
   | "CONNECTION_CHECK_SETUP_UNRESOLVED"
@@ -28,7 +29,10 @@ export type ConnectionCheckCode =
   | "CHATGPT_APP_SELECTION_MISSING"
   | "CHATGPT_APP_SELECTION_AMBIGUOUS"
   | "CHATGPT_APP_SELECTION_CONFLICT"
-  | "CHATGPT_APP_SELECTION_LOST";
+  | "CHATGPT_APP_SELECTION_LOST"
+  | "CHATGPT_SIGN_IN_REQUIRED"
+  | "CHATGPT_ROUTE_UNAVAILABLE"
+  | "CHATGPT_TASK_IN_PROGRESS";
 export class ConnectionCheckRefusal extends Error {
   constructor(readonly code: ConnectionCheckCode) {
     super(code);
@@ -49,6 +53,24 @@ export type ConnectionCheckCommandResult =
       operationId: string;
       code: ConnectionCheckCode;
     }>;
+// What the page said of a message it did not send, as the check says it, or
+// null where it gave no reason of its own.
+const pageRefusals: Readonly<Record<string, ConnectionCheckCode>> = {
+  CHATGPT_SIGN_IN_REQUIRED: "CHATGPT_SIGN_IN_REQUIRED",
+  CHATGPT_PAGE_UNREACHABLE: "CHATGPT_ROUTE_UNAVAILABLE",
+  CHATGPT_TASK_IN_PROGRESS: "CHATGPT_TASK_IN_PROGRESS",
+  CHATGPT_COMPOSER_DRAFT_PRESENT: "CHATGPT_COMPOSER_DRAFT_PRESENT",
+  CHATGPT_COMPOSER_UNAVAILABLE: "CHATGPT_COMPOSER_UNAVAILABLE",
+  CHATGPT_UI_UNRECOGNIZED: "CHATGPT_UI_UNRECOGNIZED",
+  CHATGPT_APP_SELECTION_MISSING: "CHATGPT_APP_SELECTION_MISSING",
+  CHATGPT_APP_SELECTION_AMBIGUOUS: "CHATGPT_APP_SELECTION_AMBIGUOUS",
+  CHATGPT_APP_SELECTION_CONFLICT: "CHATGPT_APP_SELECTION_CONFLICT",
+  CHATGPT_APP_SELECTION_LOST: "CHATGPT_APP_SELECTION_LOST",
+};
+export const pageRefusal = (code: string | null): ConnectionCheckCode | null =>
+  code !== null && Object.hasOwn(pageRefusals, code)
+    ? pageRefusals[code]!
+    : null;
 // Ping binds no document: this digest only fills the field Go requires.
 export type ConnectionCheckDocument = Readonly<{ documentDigest: string }>;
 export type ConnectionCheckBrowser = Readonly<{
@@ -68,7 +90,11 @@ export type ConnectionCheckBrowser = Readonly<{
 type GoOwner = Pick<
   ConnectionCheckBridge,
   "claim" | "prepare" | "advance" | "observe"
->;
+> &
+  Readonly<{
+    /** This engine is gone, and with it every receipt it could still have. */
+    lost(): boolean;
+  }>;
 /** How long Ping keeps waiting for the model's connector call after the prompt
  * was sent, counted from the dispatch. */
 export const CONNECTION_CHECK_RECEIPT_WAIT_MS = 90_000;
@@ -87,7 +113,7 @@ const realTiming: ConnectionCheckTiming = {
   delay: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 };
 // Go settled the check as unknown because the connector slot could not record
-// the Send (modules/computer/desktop/check/outcome.go): a known terminal answer, not a lost reply.
+// the Send (apps/engine/modules/computer/desktop/check/outcome.go): a known terminal answer, not a lost reply.
 const sendUnrecorded = (error: unknown) =>
   error instanceof BridgeError &&
   error.code === "computer_connection_check_send_unrecorded";
@@ -102,10 +128,13 @@ export function connectionCheckRuntimeReady(
   return Boolean(runtime?.isRunning() && !runtime.hasUnresolvedEffect());
 }
 
-/** Why the connector runtime cannot carry a Ping. PREREQUISITES_REQUIRED stays
- * the ChatGPT page; this names the connector causes so the owner is not sent to
- * the wrong place. Order: not set up, then an unresolved effect (including an unknown runtime outcome),
- * then a set-up connection that is down. */
+/** Why the connector cannot carry a check: the one ordered list of causes that
+ * Ping and Full check refuse through, so that one state has one name. An
+ * unconfirmed outcome comes first, then a connection not set up, then one that
+ * is down, then an app not chosen. Null where none of them holds; Ping keeps
+ * PREREQUISITES_REQUIRED for the ChatGPT page. "Not set up" means no folder or
+ * no tunnel: a connection that was stopped, or left by another build or
+ * generation, is down and not never set up. */
 export function connectionCheckRuntimeRefusal(input: {
   appSelected: boolean;
   workspaceKnown: boolean;
@@ -115,19 +144,19 @@ export function connectionCheckRuntimeRefusal(input: {
   generationsCurrent: boolean;
   running: boolean;
   unresolvedEffect: boolean;
-}): ConnectionCheckCode {
-  if (
-    !input.appSelected ||
-    !input.workspaceKnown ||
-    !input.tunnelPresent ||
-    input.runtimeState === "missing" ||
-    !input.buildCurrent ||
-    !input.generationsCurrent
-  )
-    return "CONNECTION_CHECK_CONNECTOR_NOT_SET_UP";
+}): ConnectionCheckCode | null {
   if (input.unresolvedEffect || input.runtimeState === "outcome_unknown")
     return "CONNECTION_CHECK_SETUP_UNRESOLVED";
-  return "CONNECTION_CHECK_RUNTIME_NOT_RUNNING";
+  if (!input.workspaceKnown || !input.tunnelPresent)
+    return "CONNECTION_CHECK_CONNECTOR_NOT_SET_UP";
+  if (
+    input.runtimeState !== "ready" ||
+    !input.buildCurrent ||
+    !input.generationsCurrent ||
+    !input.running
+  )
+    return "CONNECTION_CHECK_RUNTIME_NOT_RUNNING";
+  return input.appSelected ? null : "CONNECTOR_APP_TARGET_REQUIRED";
 }
 
 // Mechanical Desktop adapter only: Go retains identity, mode, nonce, phases and
@@ -238,6 +267,8 @@ export async function runExplicitConnectionCheck(
     return unknown();
   } // A possibly published preparation is observation-only.
   const receiptAvailable = async () => {
+    // Asked first: a Send that still waits for the receipt has to end too.
+    if (go.lost()) throw new BridgeError("unavailable", "backend_unavailable");
     if (!authorized || rpcUncertain) return false;
     const value = await go.observe(operationId);
     if (
@@ -329,23 +360,15 @@ export async function runExplicitConnectionCheck(
         (result.state === "failed_before_submit" ||
           result.state === "not_authenticated")
       ) {
-        const known: readonly ConnectionCheckCode[] = [
-          "CHATGPT_COMPOSER_DRAFT_PRESENT",
-          "CHATGPT_COMPOSER_UNAVAILABLE",
-          "CHATGPT_UI_UNRECOGNIZED",
-          "CHATGPT_APP_SELECTION_MISSING",
-          "CHATGPT_APP_SELECTION_AMBIGUOUS",
-          "CHATGPT_APP_SELECTION_CONFLICT",
-          "CHATGPT_APP_SELECTION_LOST",
-        ];
         return refuseBeforeDispatch(
-          known.includes(result.code as ConnectionCheckCode)
-            ? (result.code as ConnectionCheckCode)
-            : "CONNECTION_CHECK_PREREQUISITES_REQUIRED",
+          pageRefusal(result.code) ?? "CONNECTION_CHECK_PREREQUISITES_REQUIRED",
         );
       }
       if (!authorized || rpcUncertain) return unknown();
     }
+    // The next engine has no receipt of this check, and it is not started
+    // before the check's admissions are given back.
+    if (go.lost()) return unknown();
     // A failed read is "not yet", never an end: only the final state decides.
     // A lost browser acknowledgement is the same case: only the exact original
     // Go receipt confirms, and the browser is never activated a second time.

@@ -40,7 +40,7 @@ the separately observed catalogue. It preserves configured insertion order,
 the first matching runtime model, hidden-model observations, optional defaults,
 and the existing yes/no/unknown and nullable effort-availability results. An
 unavailable catalogue cannot supply another default or grant account authority.
-The desktop adapter `modules/task/desktop/model` serves `task.models.describe`
+The desktop adapter `apps/engine/modules/task/desktop/model` serves `task.models.describe`
 and `task.model.resolve`, mapping each request and its closed outcomes; `boot`
 only composes the services and registers them.
 

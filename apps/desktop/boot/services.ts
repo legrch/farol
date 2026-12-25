@@ -4,6 +4,7 @@ import { startCodexCallerRelay } from "../../../src/apps/desktop/codex-caller-re
 import { createInstalledUpdateRuntime } from "../update/runtime";
 import { ChatGptSignInBlockLedger } from "../../../src/apps/desktop/chatgpt/route";
 import { channels } from "../../../src/pkg/ipc/channels";
+import { engineDown } from "../../../src/pkg/ipc/runtime";
 import { createOperationLedger } from "../chat/ledger";
 import { createPreparedTasks } from "../chat/prepared";
 import { createRetainedConversation } from "../chat/retained";
@@ -23,7 +24,11 @@ import type { TaskStep } from "./tasks";
 // Admission, the connector, the installed update host and the two local
 // bridges. Nothing here starts; each reads later owners when it runs.
 
-export type ServiceStepPorts = Readonly<{ applyLayout: () => void }>;
+export type ServiceStepPorts = Readonly<{
+  applyLayout: () => void;
+  /** No Stop of the owner is without a done answer. */
+  stopsAnswered: () => boolean;
+}>;
 
 export function composeServices(
   base: DesktopBase,
@@ -45,31 +50,31 @@ export function composeServices(
   const operationLedger = createOperationLedger(
     () => cells.desk.goCore.get()?.operations ?? null,
   );
-  // Go's prepared ChatGPT task; its removals of copies are what Quit waits for.
+  // Go's prepared ChatGPT task; its removal of old copies is what Quit waits for.
   const preparedTasks = createPreparedTasks(
     () => cells.desk.goCore.get()?.preparedTasks ?? null,
-    operationLedger,
     cells.chatTask.stagingCleanups,
-    () =>
-      (cells.chatTask.readonlyTask.get() ?? cells.chatTask.attachmentTask.get())
-        ?.operationId,
+    () => cells.chatTask.readonlyTask.get()?.operationId,
   );
   // Go's saved conversation, as it last answered it.
   const retainedConversation = createRetainedConversation(
     () => cells.desk.goCore.get()?.retainedConversation ?? null,
+    () => base.pageNotice.conversationSetAside(),
   );
   // Pending owners are read lazily; construction does not observe later state.
   const desktopAdmission = new DesktopAdmission(
     {
       chatGptReadonlyTask: () => cells.chatTask.readonlyTask.get() !== null,
       directChatStart: () => cells.chat.directStart.get() !== null,
-      chatGptAttachmentTask: () => cells.chatTask.attachmentTask.get() !== null,
       workspaceEdit: () => cells.work.edit.get() !== null,
       codexAgent: () => done.codexAgentOperationActive(),
       hostCheck: () => cells.work.hostCheckClients.size > 0,
       connectorStart: () => cells.connector.startInFlight.get() !== null,
+      engineRestart: () => cells.run.engine.get() === "restarting",
+      engineDown: () => engineDown(cells.run.engine.get()),
     },
     done.desktopFacts,
+    () => cells.desk.goCore.get()?.hurry() ?? (() => undefined),
   );
   // The connector host; see apps/desktop/connector/assembly. Supervision is
   // built here, where its status tracker always was, and reads each owner below
@@ -132,6 +137,7 @@ export function composeServices(
     authority: done.desktopAuthority,
     taskMutations: () => done.taskMutations,
     connection: () => cells.desk.goCore.get()?.connection ?? null,
+    stopsAnswered: () => later.stopsAnswered(),
     routes: () => [
       ...done.managedChatGptRoutes,
       ...retainedRoutes(cells.chat.route.get()),

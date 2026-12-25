@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { describeTaskOwner } from "../../../tests/support/task-contract";
 import {
   fakeRegistry,
@@ -6,7 +6,7 @@ import {
   TestRegistry,
   Unconfirmed,
 } from "../../../tests/support/tasks";
-import { createPromotionFence } from "../host/fence";
+import { createPromotionFence } from "../../../tests/support/fence";
 import type { RegistryAnswer } from "./owner";
 import {
   createRemoteTaskOwner,
@@ -1068,7 +1068,9 @@ describe("opening", () => {
         createLiveChatGptRoute: () => ({ dispose: () => undefined }),
         liveTaskRoutes: new Map(),
         chatGptHomeUrl: () => "https://chatgpt.com/",
+        selectedTaskId: () => "",
         setSelectedTaskId: () => undefined,
+        selectionMoved: () => undefined,
         publishTasksState: () => undefined,
         turnMark: () => 0,
         agentStartRolledBack: async () => undefined,
@@ -1114,5 +1116,343 @@ describe("opening", () => {
     // The write of the open ended, and nothing is sent after it.
     await expect(h.owner.saved()).resolves.toBe(true);
     expect(h.go.sent).toEqual(["open"]);
+  });
+
+  describe("under another engine", () => {
+    const ADDRESS = "https://chatgpt.com/c/two";
+    const third = {
+      taskId: "task-2",
+      sessionId: "session-2",
+      turnId: "turn-2",
+      label: "Task 2",
+    };
+
+    async function engines(how: Readonly<{ unopened?: boolean }> = {}) {
+      const registry = stored();
+      const disk = { full: false, hold: null as Promise<void> | null };
+      const engine = () =>
+        fakeRegistry({
+          registry,
+          closed: true,
+          save: async () => {
+            await disk.hold;
+            if (disk.full) throw new Error("DISK");
+          },
+        });
+      const first = engine();
+      let go: TaskRegistryClient = first;
+      const routes = new Map<string, { dispose: () => void }>();
+      const disposed: string[] = [];
+      const selected: string[] = [];
+      // How often the window was laid out for a moved selection.
+      const moved = vi.fn();
+      const owner = createRemoteTaskOwner({
+        registry: () => go,
+        createLiveChatGptRoute: (taskId) => ({
+          dispose: () => disposed.push(taskId),
+        }),
+        liveTaskRoutes: routes,
+        chatGptHomeUrl: () => "https://chatgpt.com/",
+        selectedTaskId: () => selected.at(-1) ?? "",
+        setSelectedTaskId: (taskId) => selected.push(taskId),
+        selectionMoved: moved,
+        publishTasksState: () => undefined,
+        turnMark: () => 0,
+        agentStartRolledBack: async () => undefined,
+      });
+      if (!how.unopened) value(await owner.open());
+      const successor = () => {
+        const next = engine();
+        go = next;
+        return next;
+      };
+      const lifecycle = (taskId: string) =>
+        owner.state?.tasks.find((task) => task.taskId === taskId)?.lifecycle;
+      return {
+        owner,
+        registry,
+        disk,
+        first,
+        successor,
+        routes,
+        disposed,
+        selected,
+        moved,
+        lifecycle,
+        ref: (taskId: string) => owner.ref(taskId)!,
+      };
+    }
+
+    it("keeps the pages and the selection, and saves again", async () => {
+      const h = await engines();
+      value(await h.owner.observe(h.ref("task-1"), { activity: "running" }));
+      // The engine goes with a command under way.
+      h.first.loseNext();
+      await h.owner.edit(h.ref("task-1"), { pinned: true });
+      await expect(h.owner.saved()).resolves.toBe(false);
+      const pages = new Map(h.routes);
+      const shown = h.owner.state!.revision;
+      // Another writer of the file admitted a task the window has no page of.
+      h.registry.admit({ ...h.registry.get("task-0")!, ...third });
+      h.successor();
+      value(await h.owner.open());
+      for (const [taskId, page] of pages)
+        expect(h.routes.get(taskId)).toBe(page);
+      expect([...h.routes.keys()]).toContain("task-2");
+      expect(h.selected).toEqual(["task-0"]);
+      expect(h.moved).not.toHaveBeenCalled();
+      expect(h.lifecycle("task-1")).toBe("outcome_unknown");
+      expect(h.owner.state!.revision).toBeGreaterThan(shown);
+      expect(h.owner.writable()).toBe(true);
+      expect(h.owner.loaded()).toBe(true);
+      await expect(h.owner.saved()).resolves.toBe(true);
+      await h.owner.seal(Date.now() + 5_000, Promise.resolve(none));
+    });
+
+    it("shows the last tasks read-only until it has read them", async () => {
+      const h = await engines();
+      h.first.loseNext();
+      await h.owner.edit(h.ref("task-1"), { pinned: true });
+      const last = h.owner.state!.tasks;
+      const next = h.successor();
+      const readOnly = async () => {
+        expect(h.owner.state?.tasks).toEqual(last);
+        expect(h.owner.writable()).toBe(false);
+        expect(h.owner.loaded()).toBe(false);
+        for (const answer of [
+          h.owner.admit({ origin: "owner" }),
+          h.owner.read(),
+          h.owner.steps({
+            command: "activate",
+            task: "task-0",
+            closed: false,
+            demo: false,
+            pending: false,
+            writable: false,
+          }),
+        ])
+          await expect(answer).resolves.toEqual(unavailable);
+      };
+      await readOnly();
+      expect(next.sent).toEqual([]);
+      vi.spyOn(next, "open").mockResolvedValueOnce({
+        status: "refused",
+        code: "TASK_STATE_UNAVAILABLE",
+      });
+      await expect(h.owner.open()).resolves.toMatchObject({
+        status: "refused",
+      });
+      await readOnly();
+      expect(next.sent).toEqual([]);
+      await expect(h.owner.saved()).resolves.toBe(false);
+    });
+
+    it.each(["running", "outcome_unknown"] as const)(
+      "sends it what was owed, an address and a page's %s",
+      async (activity) => {
+        const h = await engines();
+        h.disk.full = true;
+        await h.owner.observe(h.ref("task-1"), { conversation: ADDRESS });
+        await h.owner.observe(h.ref("task-1"), { activity });
+        await h.owner.observe(h.ref("task-1"), { window: "failed" });
+        h.disk.full = false;
+        const next = h.successor();
+        value(await h.owner.open());
+        await expect(h.owner.saved()).resolves.toBe(true);
+        expect(next.sent).toEqual(["open", "observe", "observe", "read"]);
+        expect(h.registry.held.urls.get("task-1")).toBe(ADDRESS);
+        expect(h.lifecycle("task-1")).toBe(activity);
+      },
+    );
+
+    it("completes a page that started and stopped meanwhile", async () => {
+      const h = await engines();
+      h.disk.full = true;
+      await h.owner.observe(h.ref("task-1"), { activity: "running" });
+      await h.owner.observe(h.ref("task-1"), { activity: "idle" });
+      h.disk.full = false;
+      h.successor();
+      value(await h.owner.open());
+      expect(h.lifecycle("task-1")).toBe("completed");
+      await expect(h.owner.saved()).resolves.toBe(true);
+    });
+
+    it("keeps a turn's unknown outcome over what its page was owed", async () => {
+      const h = await engines();
+      value(await h.owner.observe(h.ref("task-1"), { activity: "running" }));
+      h.first.loseNext();
+      await h.owner.edit(h.ref("task-0"), { pinned: true });
+      // Nothing reaches the engine any more, so both are owed.
+      await h.owner.observe(h.ref("task-1"), { activity: "running" });
+      await h.owner.observe(h.ref("task-1"), { activity: "idle" });
+      const next = h.successor();
+      value(await h.owner.open());
+      expect(h.lifecycle("task-1")).toBe("outcome_unknown");
+      await expect(h.owner.saved()).resolves.toBe(true);
+      expect(next.sent).toEqual(["open", "read"]);
+    });
+
+    it("forgets the doubt of a first open once a later engine read the file", async () => {
+      const h = await engines({ unopened: true });
+      h.first.loseNext();
+      await expect(h.owner.open()).resolves.toMatchObject({
+        status: "unknown",
+      });
+      await expect(h.owner.saved()).resolves.toBe(false);
+      h.successor();
+      value(await h.owner.open());
+      await expect(h.owner.saved()).resolves.toBe(true);
+      await h.owner.seal(Date.now() + 5_000, Promise.resolve(none));
+    });
+
+    it("keeps that doubt when the same engine answers", async () => {
+      const h = await engines({ unopened: true });
+      h.first.loseNext({ keepClient: true });
+      await expect(h.owner.open()).resolves.toMatchObject({
+        status: "unknown",
+      });
+      value(await h.owner.open());
+      await expect(h.owner.saved()).resolves.toBe(false);
+    });
+
+    it("sends it no command that was asked of the last one", async () => {
+      const h = await engines();
+      let release!: () => void;
+      h.disk.hold = new Promise<void>((resolve) => (release = resolve));
+      const running = h.owner.edit(h.ref("task-0"), { label: "First" });
+      const queued = h.owner.edit(h.ref("task-1"), { label: "Second" });
+      await flush();
+      h.first.loseNext();
+      const next = h.successor();
+      const opened = h.owner.open();
+      h.disk.hold = null;
+      release();
+      await running;
+      await expect(queued).resolves.toEqual(unavailable);
+      value(await opened);
+      expect(next.sent).toEqual(["open"]);
+    });
+
+    it("drops the page of a task the last one had closed", async () => {
+      const h = await engines();
+      h.first.loseNext();
+      await h.owner.close(h.ref("task-0"));
+      h.successor();
+      value(await h.owner.open());
+      expect(h.disposed).toEqual(["task-0"]);
+      expect([...h.routes.keys()]).toEqual(["task-1"]);
+    });
+
+    it("moves the selection off a task the last one had closed", async () => {
+      const h = await engines();
+      h.first.loseNext();
+      await h.owner.close(h.ref("task-0"));
+      expect(h.selected).toEqual(["task-0"]);
+      h.successor();
+      value(await h.owner.open());
+      expect(h.selected).toEqual(["task-0", "task-1"]);
+      expect(h.moved).toHaveBeenCalledOnce();
+    });
+
+    it("selects nothing where no task is left", async () => {
+      const h = await engines();
+      value(await h.owner.close(h.ref("task-1")));
+      h.first.loseNext();
+      await h.owner.close(h.ref("task-0"));
+      h.successor();
+      value(await h.owner.open());
+      expect(h.selected).toEqual(["task-0", ""]);
+    });
+  });
+
+  describe("after a refusal", () => {
+    let clock = 0;
+    beforeEach(() => {
+      clock = 0;
+      vi.spyOn(performance, "now").mockImplementation(() => clock);
+    });
+    afterEach(() => void vi.restoreAllMocks());
+
+    const refusal = {
+      status: "refused",
+      code: "TASK_STATE_UNAVAILABLE",
+    } as const;
+
+    async function refused() {
+      const h = opening();
+      const asked = vi.spyOn(h.go, "open").mockResolvedValueOnce(refusal);
+      await expect(h.owner.open()).resolves.toEqual(refusal);
+      return { ...h, asked };
+    }
+
+    type Owner = ReturnType<typeof opening>["owner"];
+
+    it.each([
+      ["display read", (owner: Owner) => owner.read()],
+      [
+        "judgement",
+        (owner: Owner) =>
+          owner.steps({
+            command: "create",
+            closed: false,
+            demo: false,
+            pending: false,
+            writable: false,
+          }),
+      ],
+      ["command", (owner: Owner) => owner.admit({ origin: "owner" })],
+    ])("is asked for again by the next %s, once", async (_, trigger) => {
+      const h = await refused();
+      clock = 4_999;
+      await trigger(h.owner);
+      await flush();
+      expect(h.asked).toHaveBeenCalledTimes(1);
+      clock = 5_000;
+      await Promise.all([trigger(h.owner), trigger(h.owner)]);
+      await flush();
+      expect(h.asked).toHaveBeenCalledTimes(2);
+      expect(h.owner.writable()).toBe(true);
+      expect(h.built).toHaveLength(2);
+      expect(h.published.length).toBeGreaterThan(0);
+      // Only the open of the start selects: the owner may be on the home page.
+      expect(h.selected).toEqual([]);
+    });
+
+    it("sends a command behind the open it asked for", async () => {
+      const h = await refused();
+      clock = 5_000;
+      value(await h.owner.admit({ origin: "owner" }));
+      expect(h.go.sent).toEqual(["open", "admit"]);
+    });
+
+    it("is asked for once a pause while it lasts, and not after Quit", async () => {
+      const h = await refused();
+      h.asked.mockResolvedValue(refusal);
+      for (const at of [5_000, 5_001, 9_999, 10_000]) {
+        clock = at;
+        await h.owner.read();
+        await flush();
+      }
+      expect(h.asked).toHaveBeenCalledTimes(3);
+      await h.owner.seal(Date.now() + 5_000, Promise.resolve(none));
+      clock = 60_000;
+      await h.owner.read();
+      await flush();
+      expect(h.asked).toHaveBeenCalledTimes(3);
+    });
+
+    it("leaves an open of unknown outcome alone", async () => {
+      const h = opening();
+      const asked = vi.spyOn(h.go, "open");
+      h.go.loseNext();
+      await expect(h.owner.open()).resolves.toMatchObject({
+        status: "unknown",
+      });
+      clock = 60_000;
+      await h.owner.read();
+      await h.owner.admit({ origin: "owner" });
+      await flush();
+      expect(asked).toHaveBeenCalledTimes(1);
+    });
   });
 });

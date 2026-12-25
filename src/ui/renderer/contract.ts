@@ -1,6 +1,10 @@
+import type { PageNotice, PageNoticeRequest } from "../../pkg/ipc/runtime";
 import type { UpdatesProjection } from "../../../apps/desktop/renderer/updates/contract";
 import type { OperationEntry } from "../../../apps/desktop/renderer/operations-contract";
-import type { ConnectionStatusView } from "../../../apps/desktop/renderer/status";
+import type {
+  ConnectionRuntime,
+  ConnectionStatusView,
+} from "../../../apps/desktop/renderer/status";
 import type { NavigationShortcuts } from "../../pkg/ipc/shortcuts";
 import type { AgentDraftStore } from "../draft";
 import type { ConversationDraftStore } from "./conversation-draft";
@@ -20,6 +24,7 @@ import type {
   InstalledUpdateView,
 } from "../../modules/release/contract/installed";
 import type { WindowState } from "../../pkg/ipc/shell";
+import type { EngineAction, EngineState } from "../../pkg/ipc/runtime";
 import type {
   ChatHistoryContext,
   ChatHistoryQuery,
@@ -32,9 +37,12 @@ export type PreloadApi = Readonly<{
   publishUpdates?(value: UpdatesProjection): void;
   onUpdatesCommand?(listener: (value: unknown) => void): () => void;
   settleUpdates?(value: { sequence: number }): void;
-  operations?(): Promise<unknown>;
+  /** With the revision held, the reply carries no log while that stands. */
+  operations?(known?: string): Promise<unknown>;
   selfTest?(command: unknown): Promise<unknown>;
-  bootstrap(): Promise<unknown>;
+  /** With settle, read behind every change of the settings under way. */
+  bootstrap(settle?: true): Promise<unknown>;
+  engine?(action: EngineAction): Promise<unknown>;
   configure(command: ProductConfigurationCommand): Promise<unknown>;
   chatHistory?(request: unknown): Promise<unknown>;
   retiredReplies?(request: unknown): Promise<unknown>;
@@ -69,6 +77,8 @@ export type PreloadApi = Readonly<{
   }): Promise<unknown>;
   onBrowserHistoryState?(listener: (value: unknown) => void): () => void;
   onTaskSurfaceState(listener: (value: unknown) => void): () => void;
+  pageNotice?(request: PageNoticeRequest): Promise<unknown>;
+  onPageNotice?(listener: (value: unknown) => void): () => void;
   onLayout(listener: (value: unknown) => void): () => void;
   onShellAction(listener: (value: unknown) => void): () => void;
   onWindowState(listener: (value: unknown) => void): () => void;
@@ -119,8 +129,10 @@ export type Intent = Readonly<{
   code: string | null;
   /** Current dispatcher promise only; not a settlement or authority receipt. */
   inFlight?: true;
-  /** A start that the owner's own confirmed Stop overtook: no failure. */
+  /** What the owner stopped or dismissed themselves: no failure. */
   cancelled?: true;
+  /** A later read showed what an unconfirmed settings write left. */
+  savedValueRead?: true;
   /** UI access observation; the original transport outcome is preserved. */
   workspaceReadback?: Readonly<{
     requestId: number;
@@ -139,6 +151,10 @@ export type Intent = Readonly<{
     ProductConfigurationEvidence,
     { kind: "chatgpt.readiness" }
   >;
+  /** A Full check's result is retained until the window acknowledges it. */
+  deepTestRetained?: true;
+  /** The earlier ChatGPT task whose unread result was just read. */
+  retainedTask?: string;
   /** What an explicit Ping did at each best-effort step; never a grant. */
   connectionCheck?: Readonly<{
     steps: NonNullable<
@@ -154,6 +170,8 @@ export type Intent = Readonly<{
     operationId: string;
     outcome: "known" | "unknown";
   }>;
+  /** When a start refused for the number made lately is admitted again. */
+  retryAtMillis?: string;
 }>;
 export type ActivityEntry = Readonly<{
   /** Current host writer still owns this exact lifecycle; not durable proof. */
@@ -239,8 +257,16 @@ export type WindowSnapshot = Readonly<{
     rejectedMetadata?: number;
   }>;
   runtime: "starting" | "ready";
+  /** Absent until main said it: running. */
+  engine?: EngineState;
+  /** The restarts of the engine that have finished. */
+  engineRestarts?: number;
+  /** The last read did not come back: what it last said may be old. */
+  readFailed?: boolean;
   independentSession?: boolean;
   connectionStatus?: ConnectionStatusView;
+  /** What this core observes of the connector; absent reads as not running. */
+  connectionRuntime?: ConnectionRuntime | undefined;
   /**
    * Main's in-memory statement that it can still settle the credential fence
    * of exactly this generation and revision. Advisory presentation only: it
@@ -252,12 +278,9 @@ export type WindowSnapshot = Readonly<{
    * was sent, by intent id. Never persisted, never sent back as authority.
    */
   recoveryRetries?: Readonly<Record<string, CredentialRecovery>>;
-  /**
-   * Window-local: by intent id, the connector generation a save-and-connect
-   * had to pass, so that the window knows when its key is written.
-   */
-  keySaves?: Readonly<Record<string, number>>;
   route: "loading" | "loaded" | "failed";
+  /** What main says about the embedded page, above it. */
+  pageNotice?: PageNotice | null;
   signInObservation: SignInObservation | null;
   /** Presentation context only; never evidence that sign-in succeeded. */
   setupSignInReturn?: Destination | null;
@@ -334,6 +357,8 @@ export type NativeRefreshResult =
       generation: number;
       configuration: Extract<ProductConfigurationSnapshot, { status: "ready" }>;
       evidence: null;
+      /** The read asked to be behind every change was so. */
+      settled?: boolean;
     }>
   | Readonly<{
       status: "unqualified";
@@ -364,8 +389,13 @@ export interface RendererFacade {
   acknowledgeWorkspaceEdit(operationId: string): Promise<Intent>;
   shortcuts(value: NavigationShortcuts): Promise<Intent>;
   refresh(): Promise<void>;
+  /** Try again or Quit, of an engine that keeps stopping. */
+  engine?(action: EngineAction): Promise<void>;
   refreshSignInStatus?(): void;
+  answerPageNotice?(action: "open" | "again" | "dismiss", id: number): void;
   refreshReadback?(): Promise<NativeRefreshResult>;
+  /** Releases a folder check that a later read could not confirm. */
+  lapseFolderCheck?(intention: string): void;
   reconcileWorkspaceReadback?(
     receipt: NativeRefreshResult,
     intention: string,

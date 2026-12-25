@@ -31,9 +31,15 @@ describe("application menu wiring", () => {
       about: "requestAbout",
       updates: "requestUpdates",
       settings: "requestSettings",
-      toggleSidebar: "ports.requestSidebarToggle",
-      quickSwitcher: "ports.requestQuickSwitcher",
+      toggleSidebar: "requestSidebar",
     });
+    // The two commands on the window open it first.
+    expect(actions.replace(/\s+/g, " ")).toContain(
+      "quickSwitcher: () => shellRequests().inWindow(ports.requestQuickSwitcher),",
+    );
+    expect(source.replace(/\s+/g, " ")).toContain(
+      "shellRequests().inWindow(() => ports.requestSidebarToggle(action));",
+    );
     expect(body).toContain("ports.menu.setApplicationMenu(");
     expect(source).toMatch(/const requestAbout = aboutCommand\(/);
   });
@@ -80,11 +86,11 @@ describe("application menu wiring", () => {
       "closed: () => services.desktopAdmission.closed(),",
       "updater: () => services.installedUpdates.updater,",
       "requestUpdateCheck: () => services.installedUpdates.requestCheck(),",
-      "recoverWindowOpenFailure: () => views.recoverWindowOpenFailure(),",
+      "recoverWindowOpenFailure: (error) => views.recoverWindowOpenFailure(error),",
       "ensureWindow: () => views.ensureWindow(),",
       "placement: (size) => views.selectedVisibleTestPlacement(size),",
       "publisher: () => navigation.publishShellAction,",
-      "requestSidebarToggle: () => navigation.requestSidebarToggle(),",
+      "requestSidebarToggle: (action) => navigation.requestSidebarToggle(action),",
       "requestQuickSwitcher: () => navigation.requestQuickSwitcher(),",
     ])
       expect(host).toContain(` ${lent}`);
@@ -104,10 +110,10 @@ describe("application menu wiring", () => {
       at("present", "done.installIpc();"),
     );
     expect(at("startup", "presentLaunch({")).toBeLessThan(
-      at("startup", "await openConfiguration(base);"),
+      at("startup", "await openConfiguration(base, done);"),
     );
     expect(
       at("startup", "showStartupSplash: done.showStartupSplash,"),
-    ).toBeLessThan(at("startup", "await openConfiguration(base);"));
+    ).toBeLessThan(at("startup", "await openConfiguration(base, done);"));
   });
 });
